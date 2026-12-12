@@ -387,14 +387,16 @@ async function readJsonRecord(path: string): Promise<Record<string, unknown> | u
 export function codexMcpServers(toml: string): Record<string, Record<string, unknown>> {
   const servers: Record<string, Record<string, unknown>> = {};
   let current: Record<string, unknown> | undefined;
-  for (const line of toml.split(/\r?\n/)) {
-    const table = /^\s*\[([^\]]+)\]\s*(?:#.*)?$/.exec(line);
+  for (const raw of toml.split(/\r?\n/)) {
+    // Trimmed first, so no pattern below backtracks over runs of spaces.
+    const line = raw.trim();
+    const table = /^\[([^\]]+)\](?:\s*#.*)?$/.exec(line);
     if (table) {
       const name = /^mcp_servers\.(?:"([^"]+)"|([A-Za-z0-9_-]+))$/.exec(table[1]!.trim());
       current = name ? (servers[name[1] ?? name[2]!] = {}) : undefined;
       continue;
     }
-    const field = current ? /^\s*(command|args)\s*=\s*(.+?)\s*$/.exec(line) : null;
+    const field = current ? /^(command|args)\s*=\s*(\S.*)$/.exec(line) : null;
     if (!field) continue;
     try {
       current![field[1]!] = JSON.parse(field[2]!);

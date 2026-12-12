@@ -1,7 +1,7 @@
 import { ConfigStore } from "./config.js";
 import { CliError, type CliExitCode } from "./errors.js";
 import { fetchWithNetworkErrors } from "./http.js";
-import { checkHarness, detectHarnesses, type HarnessCheck, type InitHarness } from "./harness.js";
+import { INIT_HARNESSES, checkHarness, detectHarnesses, type HarnessCheck, type InitHarness } from "./harness.js";
 import { mcpPath, mcpRequest, type Audience } from "./mcp-client.js";
 import { MCP_SERVER_NAMES, launchCommand, type McpServerEntry } from "./plugin.js";
 import type { ResolvedProfile, Runtime } from "./types.js";
@@ -166,7 +166,9 @@ export async function runDoctor(runtime: Runtime, options: DoctorOptions = {}): 
   }
   if (!options.skipHarnesses) {
     // The agents init connected with this profile; detection only for a profile that has no record.
-    const connected = profile ? (await new ConfigStore(runtime).loadConfig()).profiles[profile.name]?.harnesses : undefined;
+    // config.json is hand-editable: keep only names this CLI knows.
+    const saved: unknown = profile ? (await new ConfigStore(runtime).loadConfig()).profiles[profile.name]?.harnesses : undefined;
+    const connected = Array.isArray(saved) ? saved.filter((name): name is InitHarness => INIT_HARNESSES.includes(name as InitHarness)) : undefined;
     const harnesses = options.harnesses ?? (connected?.length ? connected : await detectHarnesses(runtime, false));
     if (harnesses.length === 0) {
       checks.push({ id: "harness", status: "warn", detail: "No agent (Claude Code, Codex, Cursor, OpenCode, Pi) was found on this machine.", fix: "Install one, then run scalius init." });

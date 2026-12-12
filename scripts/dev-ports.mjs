@@ -189,7 +189,7 @@ export async function runScheduledTick({
       }
     } catch (error) {
       result.failures += 1;
-      log(`Scheduled tick failed (${result.failures} of ${result.ticks}): ${url} did not answer (${error instanceof Error ? error.message : error}).`);
+      log(`Scheduled tick failed (${result.failures} of ${result.ticks}): ${url} did not answer (${error instanceof Error ? error.message : String(error)}).`);
     }
   }
   return result;
