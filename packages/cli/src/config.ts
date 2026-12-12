@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { chmod, link, mkdir, open, readFile, rename, unlink } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { CliError } from "./errors.js";
+import type { InitHarness } from "./harness.js";
 import type { ConfigFile, CredentialsFile, ResolvedProfile, Runtime, StoredCredential } from "./types.js";
 
 const MAX_CONFIG_BYTES = 10 * 1024 * 1024;
@@ -139,8 +140,17 @@ export class ConfigStore {
   async putProfile(name: string, server: string, makeActive = true): Promise<void> {
     validateProfileName(name);
     const config = await this.loadConfig();
-    config.profiles[name] = { server: normalizeServer(server) };
+    config.profiles[name] = { ...config.profiles[name], server: normalizeServer(server) };
     if (makeActive || !config.activeProfile) config.activeProfile = name;
+    await this.saveConfig(config);
+  }
+
+  /** Adds the agents `scalius init` connected to the profile's saved list. */
+  async recordHarnesses(name: string, harnesses: readonly InitHarness[]): Promise<void> {
+    const config = await this.loadConfig();
+    const profile = config.profiles[name];
+    if (!profile || harnesses.length === 0) return;
+    profile.harnesses = [...new Set([...(profile.harnesses ?? []), ...harnesses])];
     await this.saveConfig(config);
   }
 
