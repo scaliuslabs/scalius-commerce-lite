@@ -6168,7 +6168,7 @@ export const putApiV1AdminSettingsShippingMethodsPickup = <ThrowOnError extends 
 });
 
 /**
- * Start from Dhaka-centric zones (inside/outside, or inside/near/outside Dhaka), only without zones
+ * Start from Dhaka-centric zones (inside/outside, or inside/near/outside Dhaka), only without zones; charges default to the template's
  */
 export const putApiV1AdminSettingsShippingMethodsTemplate = <ThrowOnError extends boolean = false>(options: Options<PutApiV1AdminSettingsShippingMethodsTemplateData, ThrowOnError>): RequestResult<PutApiV1AdminSettingsShippingMethodsTemplateResponses, PutApiV1AdminSettingsShippingMethodsTemplateErrors, ThrowOnError> => (options.client ?? client).put<PutApiV1AdminSettingsShippingMethodsTemplateResponses, PutApiV1AdminSettingsShippingMethodsTemplateErrors, ThrowOnError>({
     url: '/api/v1/admin/settings/shipping-methods/template',
