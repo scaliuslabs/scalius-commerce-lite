@@ -3,27 +3,32 @@ import type { Database } from "@scalius/database/client";
 import { runWithReadObserver, type ReadObserver } from "@scalius/database/read-observer";
 import type { RealtimeTopic } from "@scalius/shared/realtime";
 import { EVENT_SOURCE_TABLES } from "../events/source-tables";
-import { REALTIME_TABLE_TOPICS } from "../realtime/tables";
+import { REALTIME_ACCESS_TABLES, REALTIME_TABLE_TOPICS } from "../realtime/tables";
 
 const READ_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 const WRITE_STATEMENT = /^\s*(?:WITH\b[\s\S]*?\b)?(?:INSERT|UPDATE|DELETE|REPLACE)\b/i;
-const OBSERVED_TABLES: ReadonlySet<string> = new Set([...EVENT_SOURCE_TABLES, ...Object.keys(REALTIME_TABLE_TOPICS)]);
+const OBSERVED_TABLES: ReadonlySet<string> = new Set([...EVENT_SOURCE_TABLES, ...Object.keys(REALTIME_TABLE_TOPICS), ...REALTIME_ACCESS_TABLES]);
 
 /**
  * Notes whether a request (or a background run) wrote a table that fires event
- * triggers, and which realtime topics its writes touched (including tables
- * whose events have no subscriber). The database transports report each statement's tables; for the
+ * triggers, which realtime topics its writes touched (including tables
+ * whose events have no subscriber) and whether it changed staff access. The database transports report each statement's tables; for the
  * observed tables they also hand over the SQL, so only writes count.
  */
 export function createEventWriteObserver(): ReadObserver & {
   readonly wrote: boolean;
+  readonly accessChanged: boolean;
   readonly realtimeTopics: ReadonlySet<RealtimeTopic>;
 } {
   let wrote = false;
+  let accessChanged = false;
   const realtimeTopics = new Set<RealtimeTopic>();
   return {
     get wrote() {
       return wrote;
+    },
+    get accessChanged() {
+      return accessChanged;
     },
     realtimeTopics,
     valueTables: OBSERVED_TABLES,
@@ -32,6 +37,7 @@ export function createEventWriteObserver(): ReadObserver & {
       if (!WRITE_STATEMENT.test(sql)) return;
       for (const table of tables) {
         if (EVENT_SOURCE_TABLES.has(table)) wrote = true;
+        if (REALTIME_ACCESS_TABLES.has(table)) accessChanged = true;
         const topic = REALTIME_TABLE_TOPICS[table];
         if (topic) realtimeTopics.add(topic);
       }
@@ -46,14 +52,16 @@ export function createEventWriteObserver(): ReadObserver & {
  * all for requests that wrote no evented table). The scheduled drain remains
  * the at-least-once backstop. The same drain tells
  * the realtime hub what changed (one RPC, no read); a write to a realtime
- * table without events (inbox, reviews) sends only that notice.
+ * table without events (inbox, reviews) sends only that notice. A write to a
+ * role or permission table closes every dashboard socket, so open tabs read
+ * their access again.
  */
 export const eventDispatchMiddleware: MiddlewareHandler<{ Bindings: Env }> = async (c, next) => {
   if (READ_METHODS.has(c.req.method)) return next();
   const observer = createEventWriteObserver();
   await runWithReadObserver(observer, () => next());
   const topics = [...observer.realtimeTopics];
-  if (!observer.wrote && topics.length === 0) return;
+  if (!observer.wrote && topics.length === 0 && !observer.accessChanged) return;
   let executionCtx: ExecutionContext;
   try {
     executionCtx = c.executionCtx as unknown as ExecutionContext;
@@ -62,6 +70,10 @@ export const eventDispatchMiddleware: MiddlewareHandler<{ Bindings: Env }> = asy
   }
   const waitUntil = (promise: Promise<unknown>) => executionCtx.waitUntil(promise);
   const env = c.env;
+  if (observer.accessChanged) {
+    waitUntil(import("../realtime/publish").then(({ publishAccessChanged }) => publishAccessChanged(env)));
+  }
+  if (!observer.wrote && topics.length === 0) return;
   if (!observer.wrote) {
     waitUntil(
       import("../realtime/publish").then(({ publishRealtime, tableChanges }) => publishRealtime(env, tableChanges(topics))),

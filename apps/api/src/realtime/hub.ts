@@ -22,6 +22,7 @@ import {
   MAX_SAVED_FIELDS,
   MAX_WATCHED_KEYS,
   PRESENCE_KEY_TOPICS,
+  REALTIME_CLOSE_ACCESS,
   REALTIME_CLOSE_REAUTH,
   REALTIME_PING,
   REALTIME_PONG,
@@ -194,6 +195,17 @@ export class RealtimeHub extends DurableObject<Env> {
       sockets += 1;
     }
     return { sockets };
+  }
+
+  /**
+   * RPC from the API Worker: a role or permission changed. Every socket
+   * closes, so each dashboard reads its access again and reconnects with
+   * the topics it now has (a role names many people; such writes are rare).
+   */
+  async accessChanged(): Promise<{ sockets: number }> {
+    const sockets = this.ctx.getWebSockets();
+    for (const socket of sockets) socket.close(REALTIME_CLOSE_ACCESS, "Access changed");
+    return { sockets: sockets.length };
   }
 
   /** RPC: the staff members with an open dashboard (Web Push skips them; agents may read it). */

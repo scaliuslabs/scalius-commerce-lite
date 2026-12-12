@@ -84,6 +84,18 @@ export function dedupeChanges(changes: readonly RealtimeChange[]): RealtimeChang
   });
 }
 
+/** Tells every open dashboard its staff member's access may have changed: one RPC, never throws. */
+export async function publishAccessChanged(env: Env): Promise<void> {
+  const hub = realtimeHub(env);
+  if (!hub) return;
+  try {
+    await hub.accessChanged();
+  } catch (error) {
+    // The dashboard's route context still refreshes within its fresh window.
+    console.warn("[realtime] Access notice failed:", error instanceof Error ? error.name : "unknown");
+  }
+}
+
 /** Sends notices to the hub: one RPC, never throws. */
 export async function publishRealtime(env: Env, changes: readonly RealtimeChange[]): Promise<void> {
   if (changes.length === 0) return;

@@ -248,3 +248,8 @@ export const REALTIME_HUB_NAME = "store";
 
 /** Close codes the client acts on: reconnect (and authenticate again) now. */
 export const REALTIME_CLOSE_REAUTH = 4001;
+/**
+ * A role or permission changed: every tab reads its staff member's access
+ * again (what it may show) before it reconnects with the new topics.
+ */
+export const REALTIME_CLOSE_ACCESS = 4002;
