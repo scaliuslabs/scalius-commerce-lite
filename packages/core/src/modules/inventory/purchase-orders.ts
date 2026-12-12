@@ -45,6 +45,7 @@ import { resolveActiveInventoryLocation } from "./locations";
 import { assertActiveSupplier } from "./suppliers";
 import { PURCHASE_ORDER_LIFECYCLE, PURCHASE_ORDER_MACHINE, PURCHASE_ORDER_OPEN_SQL, PURCHASE_ORDER_OPEN_STATUSES } from "./purchasing-state";
 import { addedQuantitySql, commandActorName, commandActorType, commandActorUserIdSql, executeStockCommand, idsFromJsonSql, readStockCommandSkus, type CommandActorType, type StockCommandEdge } from "./stock-commands";
+import { documentNumberFromQuery } from "./document-number-query";
 import { unitCostAmountSchema, unitCostToMinor } from "./unit-costs";
 import { spreadsheetSafeCsvCell } from "@scalius/shared/spreadsheet-csv";
 
@@ -293,12 +294,6 @@ function summaryFrom(row: HeaderRow): PurchaseOrderSummary {
   };
 }
 
-/** `PO1001`, `#1001` or `1001` searches by number. */
-function numberFromQuery(q: string): number | null {
-  const match = /^#?\s*(?:po)?\s*-?\s*(\d{1,9})$/i.exec(q.trim());
-  return match ? Number(match[1]) : null;
-}
-
 export async function listPurchaseOrders(db: Database, query: ListPurchaseOrdersQuery = {}) {
   const { q, status, supplierId, locationId, page, limit } = parseInventoryInput(listPurchaseOrdersQuerySchema, query, "Invalid purchase order");
   const conditions: SQL[] = [];
@@ -307,7 +302,8 @@ export async function listPurchaseOrders(db: Database, query: ListPurchaseOrders
   if (supplierId) conditions.push(eq(purchaseOrders.supplierId, supplierId));
   if (locationId) conditions.push(eq(purchaseOrders.destinationLocationId, locationId));
   if (q) {
-    const number = numberFromQuery(q);
+    // `PO1001`, `#1001` or `1001` searches by number.
+    const number = documentNumberFromQuery(q, "po");
     conditions.push(or(
       ...(number !== null ? [eq(purchaseOrders.number, number)] : []),
       containsText(purchaseOrders.reference, q),

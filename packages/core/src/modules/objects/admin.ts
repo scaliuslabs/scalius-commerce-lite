@@ -5,6 +5,7 @@ import { OBJECT_OPERATION_RESPONSE_MAX_BYTES, objectHandleFrom, objectRecordTitl
 import { ObjectError } from "./errors";
 import { getObjectType } from "./types";
 import { queryObjectRecords, objectCursorAfter, getObjectRecordVersion, writeObjectRecords, deleteObjectRecord, type ObjectQueryInput } from "./records";
+import { trimTrailingCharacter } from "@scalius/shared/text-scan";
 
 export type { ObjectRecordView } from "@scalius/shared/plugins/objects";
 export function objectDeclaration(type: ObjectTypeView) {
@@ -76,7 +77,7 @@ async function handleFromTitle(db: Database, type: ObjectTypeView, id: string, d
     .limit(HANDLE_SUFFIXES).all()).map((row) => row.handle));
   for (let n = 1; n <= HANDLE_SUFFIXES; n++) {
     const suffix = n === 1 ? "" : `-${n}`;
-    const candidate = `${base.slice(0, 100 - suffix.length).replace(/-+$/, "")}${suffix}`;
+    const candidate = `${trimTrailingCharacter(base.slice(0, 100 - suffix.length), "-")}${suffix}`;
     if (!taken.has(candidate)) return candidate;
   }
   return undefined;

@@ -13,6 +13,7 @@ import { readFileSync, realpathSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { escapeRegExp } from "./text-escape.mjs";
 
 const scriptDirectory = dirname(fileURLToPath(import.meta.url));
 export const SDK_SOURCE = resolve(scriptDirectory, "../packages/api-client/src/generated/sdk.gen.ts");
@@ -61,7 +62,7 @@ export function splitSdkOperations(code, parse) {
 
 /** The module of one operation: its statement plus the imports it reads. */
 export function operationModule(operation, imports, resolvedSource) {
-  const used = imports.filter(({ local }) => new RegExp(`(?<![\\w$])${local.replace(/\$/g, "\\$")}(?![\\w$])`).test(operation.code));
+  const used = imports.filter(({ local }) => new RegExp(`(?<![\\w$])${escapeRegExp(local)}(?![\\w$])`).test(operation.code));
   const lines = used.map(({ local, imported, source }) =>
     `import { ${imported === local ? local : `${imported} as ${local}`} } from ${JSON.stringify(resolvedSource(source))};`,
   );

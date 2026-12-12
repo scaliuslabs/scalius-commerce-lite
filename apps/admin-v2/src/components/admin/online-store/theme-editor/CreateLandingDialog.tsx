@@ -10,12 +10,13 @@ import { useMessages } from "~/i18n";
 import { themeEditorFull } from "~/i18n/theme-editor-panes";
 import type { Theme } from "../theme-fields";
 import type { LandingPreset } from "./landing-presets";
+import { trimCharacter } from "@scalius/shared/text-scan";
 
 const ProductSelect = lazy(() => import("../schema-form/resource-fields").then((module) => ({ default: module.ProductSelect })));
 const BLANK = "blank";
 
 function landingHandle(title: string): string {
-  return title.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 100);
+  return trimCharacter(title.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-"), "-").slice(0, 100);
 }
 
 /** Naming a new landing page: its title and the handle in its address. */

@@ -54,6 +54,7 @@ import {
     writeSettingsDocuments,
     type SettingsStoreKv,
 } from "../../settings-store";
+import { trimTrailingCharacter } from "@scalius/shared/text-scan";
 
 type SQLiteBatchItem = BatchItem<"sqlite">;
 
@@ -218,7 +219,7 @@ export async function applyStoreSetup(
     }
 
     const marketName = countryNameOf(values.countryCode).slice(0, MARKET_NAME_MAX_LENGTH).trim() || values.countryCode;
-    const handle = (toHandle(marketName) || values.countryCode.toLowerCase()).slice(0, MARKET_HANDLE_MAX_LENGTH).replace(/-+$/, "")
+    const handle = trimTrailingCharacter((toHandle(marketName) || values.countryCode.toLowerCase()).slice(0, MARKET_HANDLE_MAX_LENGTH), "-")
         || values.countryCode.toLowerCase();
     const increment = defaultPriceIncrementMinor(values.currencyCode);
     const guard = buildBatchGuard(db, storeIsNewSql(), STORE_SETUP_DONE) as SQLiteBatchItem;

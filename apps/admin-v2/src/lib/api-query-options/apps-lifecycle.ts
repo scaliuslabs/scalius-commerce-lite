@@ -18,6 +18,7 @@ import type { AppRegistrySettings, RegistryApp, RegistryState, TrustedAppKey } f
 import { AdminApiResponseError } from "../admin-api-error";
 import { apiData } from "../api";
 import type { AppDetail } from "./apps";
+import { trimCharacter } from "@scalius/shared/text-scan";
 
 export type { AppRegistrySettings, RegistryApp, RegistryState, TrustedAppKey };
 
@@ -100,7 +101,7 @@ export function appErrorMessage(error: unknown): string | null {
 
 /** The registry's id: its name in lowercase letters, digits and dashes, unique among the list and never `official`. */
 export function registryIdFor(name: string, taken: ReadonlySet<string>): string {
-  const base = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 28) || "registry";
+  const base = trimCharacter(name.toLowerCase().replace(/[^a-z0-9]+/g, "-"), "-").slice(0, 28) || "registry";
   let id = base === "official" ? "registry" : base;
   for (let n = 2; taken.has(id); n += 1) id = `${base === "official" ? "registry" : base}-${n}`;
   return id;
