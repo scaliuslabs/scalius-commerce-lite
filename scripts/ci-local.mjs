@@ -34,7 +34,11 @@ import { CONTRACT_TESTS } from "../packages/shared/src/contract/seals.ts";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
-/** Groups of the cheap gates that run at once, each group's steps in order. */
+/**
+ * Groups of the cheap gates that run at once, each group's steps in order: the TypeScript pair,
+ * the repository and rulebook checks, the contract seals. Measured on a loaded host each group
+ * took 1.5 to 2.2 minutes; three heavy processes at once, as before.
+ */
 const GATE_GROUPS = 3;
 /** Test processes for the suite (vitest.config.ts): this lane owns the machine. */
 const SUITE_WORKERS = "6";
@@ -67,22 +71,22 @@ export function ciSteps({ base, scripts, reportDir = "<run>/suite-report", relea
     { id: "regen", name: "Generated file freshness", cmd: "pnpm regen:check" },
     { id: "typecheck", name: "Typecheck", cmd: "pnpm typecheck", group: "types" },
     { id: "lint", name: "Lint", cmd: "pnpm lint", group: "types" },
+    { id: "hygiene", name: "Repository hygiene", cmd: "node scripts/repository-hygiene.mjs", group: "checks" },
+    // The whole change from its base, committed or not: a fix in a later commit cannot hide behind HEAD alone.
+    { id: "whitespace", name: "Whitespace guard", cmd: `git diff --check --no-renames "$(git merge-base ${base} HEAD)"`, group: "checks" },
+    { id: "audit", name: "Dependency audit", cmd: "pnpm audit --audit-level moderate", group: "checks" },
+    { id: "env", name: "Worker env binding guard", cmd: "pnpm check:env", group: "checks" },
+    { id: "migrations", name: "Migration metadata guard", cmd: "pnpm --filter @scalius/database check:migrations", group: "checks" },
     {
       id: "rules",
       name: "Rulebook check",
       cmd: `node rules/cli.mjs check --base ${base} && node rules/cli.mjs coverage --enforce --base ${base}`,
-      group: "rules",
+      group: "checks",
     },
-    { id: "impact", name: "Rule impact", cmd: `node rules/cli.mjs impact --base ${base} --enforce`, group: "rules" },
+    { id: "impact", name: "Rule impact", cmd: `node rules/cli.mjs impact --base ${base} --enforce`, group: "checks" },
     // The theme and app contract: every seal test, then the judge from the latest locked release tag. In --quick.
     // Each seal test records what it generated (SCALIUS_CONTRACT_RUN); the judge (the anchor tag's own script) requires one record per seal.
-    { id: "contract", name: "Contract seals and lock", cmd: `SCALIUS_CONTRACT_RUN=ci-$$ pnpm exec vitest run ${CONTRACT_TESTS.join(" ")} --maxWorkers=2 && node scripts/contract-lock.mjs judge --run ci-$$`, group: "rules" },
-    { id: "hygiene", name: "Repository hygiene", cmd: "node scripts/repository-hygiene.mjs", group: "repo" },
-    // The whole change from its base, committed or not: a fix in a later commit cannot hide behind HEAD alone.
-    { id: "whitespace", name: "Whitespace guard", cmd: `git diff --check --no-renames "$(git merge-base ${base} HEAD)"`, group: "repo" },
-    { id: "audit", name: "Dependency audit", cmd: "pnpm audit --audit-level moderate", group: "repo" },
-    { id: "env", name: "Worker env binding guard", cmd: "pnpm check:env", group: "repo" },
-    { id: "migrations", name: "Migration metadata guard", cmd: "pnpm --filter @scalius/database check:migrations", group: "repo" },
+    { id: "contract", name: "Contract seals and lock", cmd: `SCALIUS_CONTRACT_RUN=ci-$$ pnpm exec vitest run ${CONTRACT_TESTS.join(" ")} --maxWorkers=2 && node scripts/contract-lock.mjs judge --run ci-$$`, group: "contract" },
     // Before the suite: its tests of the built apps (the storefront's chunk graph) read the build on disk, and a build
     // left by an earlier tree would be judged in this one's name.
     { id: "build", name: "Build", cmd: "pnpm build", broad: true },
