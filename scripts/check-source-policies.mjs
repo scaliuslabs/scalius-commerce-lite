@@ -1036,6 +1036,28 @@ function collectWholeModuleMockViolations() {
     .map((file) => ({ name: relative(root, file), text: readFileSync(file, "utf8") })));
 }
 
+/**
+ * Vitest's on-disk module cache (`fsModuleCache`, vitest.config.ts) refuses to cache a module
+ * whose text holds the literal `import.meta.glob(`, since its file list depends on other
+ * files. A typed call (`glob<T>(`) or a space before the parenthesis escapes that check, and
+ * the module was served from the cache with the file list of the run that wrote it (a test
+ * missed files added since). Call it untyped and cast the result.
+ */
+export function typedGlobViolations(files) {
+  const violations = [];
+  for (const { name, text } of files) {
+    for (const match of text.matchAll(/import\.meta\.glob(?!\()/g)) {
+      violations.push(`${name}:${text.slice(0, match.index).split("\n").length}: ${text.slice(match.index, match.index + 30).split("\n")[0]}`);
+    }
+  }
+  return violations;
+}
+
+function collectTypedGlobViolations() {
+  return typedGlobViolations(MOCK_TEST_ROOTS.flatMap(testSourceFiles)
+    .map((file) => ({ name: relative(root, file), text: readFileSync(file, "utf8") })));
+}
+
 // ---------------------------------------------------------------------------
 // How a customer signs in has one writer
 // ---------------------------------------------------------------------------
@@ -1416,6 +1438,7 @@ export function collectSourcePolicyViolations() {
     ...collectBuyerEnglishViolations().map((v) => `storefront buyer words come from the en + bn catalogues (apps/storefront/src/lib/*-copy.ts), so a Bangla store never shows English\n    ${v}`),
     ...collectPhysicalUtilityViolations().map((v) => `dashboard and storefront classes use logical sides (ms-, pe-, inset-s-, text-start), so right-to-left pages mirror\n    ${v}`),
     ...mutableModuleVariables().map((v) => `no mutable module state\n    ${v}`),
+    ...collectTypedGlobViolations().map((v) => `a glob import is called untyped and cast (import.meta.glob(...) as Record<...>), so Vitest's module cache never keeps a stale file list\n    ${v}`),
     ...collectWholeModuleMockViolations().map((v) => `a test mock of an internal module spreads the real module (async (importOriginal) => ({ ...(await importOriginal()), ... })) or says why it replaces it (// whole-module mock: <reason>)\n    ${v}`),
     ...collectCoreBoundaryViolations().map((v) => `core domain boundaries (scripts/core-boundaries.mjs)\n    ${v}`),
     ...collectSignInWriteViolations().map((v) => `how a customer signs in is written only by ${SIGN_IN_WRITER}, which names the version each write read\n    ${v}`),
@@ -1429,6 +1452,6 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
     for (const violation of violations) console.error(`- ${violation}`);
     process.exitCode = 1;
   } else {
-    console.log(`Source policy check: OK (${policies.length + 6} policies)`);
+    console.log(`Source policy check: OK (${policies.length + 7} policies)`);
   }
 }
