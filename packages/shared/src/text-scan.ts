@@ -3,6 +3,35 @@ export function trimTrailingCharacter(value: string, character: string): string 
   return trimTrailingCharacters(value, (candidate) => candidate === character);
 }
 
+/**
+ * Remove a repeated single-code-unit character from both ends by index.
+ * A pattern that trims both ends retries its trailing branch from every
+ * character of a long interior run, so slugs, handles and keys never trim
+ * with one.
+ */
+export function trimCharacter(value: string, character: string): string {
+  let start = 0;
+  while (start < value.length && value[start] === character) start += 1;
+  return trimTrailingCharacter(value.slice(start), character);
+}
+
+/**
+ * Whether `value` holds every part in order, ignoring case: the linear form of
+ * `/a.*b.*c/i` for a database error's text, which can carry the whole failed
+ * statement and its parameters (a pattern with `.*` between names rescans a
+ * long text from every start).
+ */
+export function mentionsInOrder(value: string, ...parts: readonly string[]): boolean {
+  const text = value.toLowerCase();
+  let from = 0;
+  for (const part of parts) {
+    const at = text.indexOf(part.toLowerCase(), from);
+    if (at === -1) return false;
+    from = at + part.length;
+  }
+  return true;
+}
+
 /** Trim a final character class with one backwards pass (the predicate sees one code unit). */
 export function trimTrailingCharacters(value: string, isTrimmed: (character: string) => boolean): string {
   let end = value.length;

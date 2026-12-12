@@ -13,6 +13,7 @@ import {
 } from "@scalius/core/modules/payments";
 import { RUNNER_NEVER_FINISHED } from "@scalius/core/utils/queue-claim";
 import { noActiveRefundAttemptForOrderColumnCondition, SHIPMENT_CLAIM_PARKED_PAYMENT_EVENT, shipmentClaimLocksOrderSql } from "@scalius/core/modules/order-kernel";
+import { trimCharacter } from "@scalius/shared/text-scan";
 
 // The states and moves are core's WEBHOOK_EVENT_MACHINE (payments/webhook-events.ts).
 export type { WebhookEventClaimToken, WebhookEventStatus };
@@ -98,11 +99,13 @@ export function legacyWebhookEventId(
   eventType: string,
   sourceEventId: string,
 ): string {
-  return `${provider}:${eventType}:${sourceEventId}`
-    .toLowerCase()
-    .replace(/[^a-z0-9:_-]+/g, "-")
-    .replace(/-+/g, "-")
-    .replace(/^-+|-+$/g, "");
+  return trimCharacter(
+    `${provider}:${eventType}:${sourceEventId}`
+      .toLowerCase()
+      .replace(/[^a-z0-9:_-]+/g, "-")
+      .replace(/-+/g, "-"),
+    "-",
+  );
 }
 
 function storedSourceEvent(row: { payload: string | null; result: string | null }): { eventType?: unknown; eventId?: unknown } | null {

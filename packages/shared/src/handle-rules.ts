@@ -8,6 +8,8 @@
  * a pure-ASCII name reads the same through `handleSpelling` with no spelling.
  */
 
+import { trimCharacter, trimTrailingCharacter } from "./text-scan";
+
 export const HANDLE_MIN_LENGTH = 3;
 export const HANDLE_MAX_LENGTH = 100;
 export const HANDLE_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -59,11 +61,7 @@ export function handleSpelling(spell: (text: string) => string): HandleSpelling 
       .replace(/[ßæœøđłþ]/g, (char) => LATIN_LETTERS_WITHOUT_DECOMPOSITION[char]!)
       .normalize("NFKD")
       .replace(/\p{M}+/gu, "");
-    return folded
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-+|-+$/g, "")
-      .slice(0, HANDLE_MAX_LENGTH)
-      .replace(/-+$/, "");
+    return trimTrailingCharacter(trimCharacter(folded.replace(/[^a-z0-9]+/g, "-"), "-").slice(0, HANDLE_MAX_LENGTH), "-");
   };
   return {
     toHandle,
@@ -73,7 +71,7 @@ export function handleSpelling(spell: (text: string) => string): HandleSpelling 
       return handle ? `${resource}-${handle}` : `${resource}-${shortHash(text.normalize("NFC").trim())}`;
     },
     skuCodeFromText(text, max = 60) {
-      const code = toHandle(text).toUpperCase().slice(0, max).replace(/-+$/, "");
+      const code = trimTrailingCharacter(toHandle(text).toUpperCase().slice(0, max), "-");
       return code.length >= 3 ? code : `SKU-${shortHash(text.normalize("NFC").trim()).toUpperCase()}`;
     },
   };
@@ -89,7 +87,7 @@ export function nextFreeHandle(base: string, taken: Iterable<string>): string {
   if (!used.has(base)) return base;
   for (let suffix = 2; ; suffix += 1) {
     const tail = `-${suffix}`;
-    const candidate = `${base.slice(0, HANDLE_MAX_LENGTH - tail.length).replace(/-+$/, "")}${tail}`;
+    const candidate = `${trimTrailingCharacter(base.slice(0, HANDLE_MAX_LENGTH - tail.length), "-")}${tail}`;
     if (!used.has(candidate)) return candidate;
   }
 }

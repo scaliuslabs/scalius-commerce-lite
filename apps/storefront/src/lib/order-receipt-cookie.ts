@@ -1,5 +1,7 @@
 const RECEIPT_COOKIE_PREFIX = "scalius_receipt_";
 const RECEIPT_FINALIZE_COOKIE_PREFIX = "scalius_receipt_finalize_";
+import { trimCharacter } from "@scalius/shared/text-scan";
+
 export const ORDER_RECEIPT_COOKIE_MAX_AGE_SECONDS = 7 * 24 * 60 * 60;
 export const ORDER_RECEIPT_FINALIZE_COOKIE_MAX_AGE_SECONDS = 10 * 60;
 const CHECKOUT_ID_PATTERN = /^[A-Za-z0-9:_-]{16,128}$/;
@@ -20,11 +22,7 @@ function fnv1a32(value: string): string {
 }
 
 function safeCookieNameSegment(value: string): string {
-  const cleaned = value
-    .trim()
-    .replace(/[^A-Za-z0-9_-]/g, "_")
-    .replace(/_+/g, "_")
-    .replace(/^_+|_+$/g, "");
+  const cleaned = trimCharacter(value.trim().replace(/[^A-Za-z0-9_-]/g, "_").replace(/_+/g, "_"), "_");
   return cleaned.slice(0, 48) || "order";
 }
 

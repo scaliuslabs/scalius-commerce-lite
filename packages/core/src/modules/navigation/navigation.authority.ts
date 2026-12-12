@@ -7,6 +7,7 @@ import {
 } from "@scalius/shared/navigation-target";
 import { parseNavigationHref } from "@scalius/shared/navigation-href";
 import { NAVIGATION_SYSTEM_TARGETS, type NavigationSystemTarget } from "@scalius/shared/navigation-system-targets";
+import { trimCharacter } from "@scalius/shared/text-scan";
 
 export const NAVIGATION_MENU_ITEM_LIMIT = 10_000;
 export const NAVIGATION_MENU_MAX_DEPTH = 3;
@@ -136,13 +137,7 @@ export class NavigationPlacementRevisionConflictError extends AppError {
 }
 
 export function normalizeNavigationMenuHandle(value: string): string {
-    const normalized = value
-        .normalize("NFKD")
-        .toLowerCase()
-        .trim()
-        .replace(/[^a-z0-9]+/g, "-")
-        .replace(/^-+|-+$/g, "")
-        .replace(/-{2,}/g, "-");
+    const normalized = trimCharacter(value.normalize("NFKD").toLowerCase().trim().replace(/[^a-z0-9]+/g, "-"), "-");
     if (!normalized || normalized.length > 80) {
         throw new ValidationError("Menu handle must contain letters or numbers and be 80 characters or fewer.");
     }

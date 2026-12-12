@@ -9,6 +9,7 @@ import { createRequire } from "node:module";
 import { dirname, extname, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { collectCoreBoundaryViolations } from "./core-boundaries.mjs";
+import { escapeRegExp } from "./text-escape.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 const ts = createRequire(import.meta.url)("typescript");
@@ -378,6 +379,17 @@ export const policies = [
     sample: String.raw`return pathname.replace(/\/+$/, "");`,
   },
   {
+    rule: "a slug, handle or key is trimmed of its edge dashes or underscores with the shared scanner, never a repeated-character edge regex",
+    why: "`replace(/^-+|-+$/g, \"\")` and `replace(/-+$/, \"\")` retry the trailing branch from every character of a long run that does not end the text (quadratic); trimCharacter and trimTrailingCharacter in packages/shared/src/text-scan.ts read the two ends once",
+    paths: ["apps/storefront/src", "apps/admin-v2/src", "apps/api/src", "packages/core/src", "packages/shared/src", "packages/plugin-sdk/src", "plugins"],
+    forbid: [
+      /\/\^([-_])\+\|\1\+\$\/[dgimsuvy]*/,
+      /\/\^\[[-_]\]\+\|\[[-_]\]\+\$\/[dgimsuvy]*/,
+      /\/[-_]\+\$\/[dgimsuvy]*/,
+    ],
+    sample: String.raw`return name.replace(/^-+|-+$/g, "");`,
+  },
+  {
   rule: "merchant field values use the bounded shared pattern matcher, never a native whole-pattern constructor",
   why: "small merchant patterns can backtrack exponentially even on short values; the shared matcher bounds state expansion and total evaluated work",
   paths: [
@@ -591,7 +603,8 @@ export const policies = [
     why: "`import { type CheckoutLanguageData }` compiles to a bare `import \"...\"` that still runs the module: the payment step downloaded the whole English checkout catalogue (11.5 KiB gzip) through one such type import (rules/platform/storefront-buyer-javascript-budget.md)",
     paths: [storefront, "packages/shared/src"],
     forbid: [
-      /^import \{(?:\s*type\s+[A-Za-z_$][\w$]*\s*,?)+\s*\} from /m,
+      // Every specifier is `type Name`; the repeated group begins with a comma, so no two splits of one text match.
+      /^import \{\s*type\s+[A-Za-z_$][\w$]*(?:\s*,\s*type\s+[A-Za-z_$][\w$]*)*[\s,]*\} from /m,
       // The catalogue module re-exports these from checkout-language-format.ts: import them from there.
       /import \{[^}]*\b(?:checkoutLanguageBaseCode|formatCheckoutLanguageText)\b[^}]*\} from "(?:@scalius\/shared|\.)\/checkout-language"/,
     ],
@@ -832,7 +845,7 @@ const hashedInlineScripts = (() => {
 
 /** The initializer of `const name = …` in the text, or null. */
 function constInitializer(text, name) {
-  const match = new RegExp(String.raw`(?:^|[^.\w$])const\s+${name.replace(/\$/g, "\\$")}\s*=`).exec(text);
+  const match = new RegExp(String.raw`(?:^|[^.\w$])const\s+${escapeRegExp(name)}\s*=`).exec(text);
   if (!match) return null;
   const statement = ts.createSourceFile("binding.ts", `const binding =${text.slice(match.index + match[0].length)}`, ts.ScriptTarget.Latest, true).statements[0];
   return statement && ts.isVariableStatement(statement) ? statement.declarationList.declarations[0]?.initializer ?? null : null;

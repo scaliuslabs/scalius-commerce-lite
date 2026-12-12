@@ -7,6 +7,7 @@ import {
 import { PLUGIN_ID_PATTERN } from "./ids";
 import { PLUGIN_FIELD_KEY_PATTERN, PLUGIN_FIELD_KEY_RULE, PLUGIN_OBJECT_TYPE_PATTERN, PLUGIN_OBJECT_TYPE_RULE } from "./manifest-patterns";
 import { OBJECT_STATUSES, type ObjectStatus } from "./object-status";
+import { trimCharacter, trimTrailingCharacter } from "../text-scan";
 
 export const OBJECT_MERCHANT_NAMESPACE = "custom";
 export const OBJECT_TYPE_ID_PREFIX = "oty_";
@@ -217,7 +218,7 @@ export function objectRecordTitle(
 }
 
 export function objectHandleFrom(value: string): string {
-  return value.toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 100).replace(/-+$/g, "") || "record";
+  return trimTrailingCharacter(trimCharacter(value.toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-"), "-").slice(0, 100), "-") || "record";
 }
 
 /** The bounded projection carried by product, order and customer admin detail reads. */

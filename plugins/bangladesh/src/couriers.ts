@@ -519,7 +519,7 @@ const STEADFAST_OK = { status: 200, body: { status: "success", message: "Webhook
 export function steadfastPushEventId(payload: Record<string, unknown>): string {
   const part = (value: unknown) => {
     const raw = value === undefined || value === null || value === "" ? "unknown" : String(value);
-    return raw.toLowerCase().replace(/[^a-z0-9:_-]+/g, "-").replace(/-+/g, "-").replace(/^-+|-+$/g, "").slice(0, 120) || "unknown";
+    return trimTrailingCharacter(raw.toLowerCase().replace(/[^a-z0-9:_-]+/g, "-").replace(/-+/g, "-").replace(/^-/, ""), "-").slice(0, 120) || "unknown";
   };
   const type = typeof payload.notification_type === "string" ? payload.notification_type : "unknown";
   const eventPart = type === "delivery_status" ? payload.status : payload.updated_at ?? payload.tracking_message ?? "unknown";

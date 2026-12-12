@@ -26,6 +26,7 @@ import {
 } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import { nanoid } from "nanoid";
+import { mentionsInOrder } from "@scalius/shared/text-scan";
 import { inJsonArray } from "../../utils/in-json-array";
 import { deps } from "../../cache-deps";
 import { applyTranslation, foldedTranslationChain, translationRowsSql, type TranslationScope } from "../translations";
@@ -181,7 +182,7 @@ async function rethrowNavigationMutationError(
         );
     }
     const message = errorText(error);
-    if (/navigation_menus_active_handle_unique|UNIQUE constraint failed.*navigation_menus/i.test(message)) {
+    if (isMenuHandleConflict(message)) {
         throw new ConflictError("Another menu already has this name. Use a different name.");
     }
     throw error;
@@ -261,6 +262,18 @@ async function executeMenuItemMutation(
 }
 
 /** The error and its causes: drivers wrap constraint failures (e.g. Drizzle's "Failed query"). */
+/** Whether a database error names the unique menu handle (an error's text can carry the whole failed statement). */
+function isMenuHandleConflict(message: string): boolean {
+    return mentionsInOrder(message, "navigation_menus_active_handle_unique")
+        || mentionsInOrder(message, "unique constraint failed", "navigation_menus");
+}
+
+/** Whether a database error names the unique placement slot. */
+function isPlacementSlotConflict(message: string): boolean {
+    return mentionsInOrder(message, "navigation_placements_active_slot_unique")
+        || mentionsInOrder(message, "unique constraint failed", "navigation_placements");
+}
+
 function errorText(error: unknown): string {
     const parts: string[] = [];
     let current: unknown = error;
@@ -291,7 +304,7 @@ export async function createNavigationMenu(
         return row;
     } catch (error) {
         const message = errorText(error);
-        if (/navigation_menus_active_handle_unique|UNIQUE constraint failed.*navigation_menus/i.test(message)) {
+        if (isMenuHandleConflict(message)) {
             throw new ConflictError("Another menu already has this name. Use a different name.");
         }
         throw error;
@@ -1796,7 +1809,7 @@ export async function saveNavigationPlacement(
     } catch (error) {
         if (error instanceof NavigationPlacementRevisionConflictError) throw error;
         const message = errorText(error);
-        if (/navigation_placements_active_slot_unique|UNIQUE constraint failed.*navigation_placements/i.test(message)) {
+        if (isPlacementSlotConflict(message)) {
             throw new ConflictError("Another menu already occupies this storefront placement.");
         }
         throw error;
@@ -1959,7 +1972,7 @@ export async function createNavigationMenuWithItems(
             ...menuItemInserts(db, rows),
         ] as never);
     } catch (error) {
-        if (/navigation_menus_active_handle_unique|UNIQUE constraint failed.*navigation_menus/i.test(errorText(error))) {
+        if (isMenuHandleConflict(errorText(error))) {
             throw new ConflictError("Another menu already has this handle. Use a different one.");
         }
         throw error;

@@ -27,6 +27,7 @@ import { NotFoundError, ConflictError } from "../utils/api-error";
 import { ok, created, noContent } from "../utils/api-response";
 import { successEnvelope, noContentResponse, errorResponses, conflictResponse } from "../schemas/responses";
 import { optionalNullableTimestampSchema, optionalTimestampSchema } from "../schemas/timestamps";
+import { mentionsInOrder } from "@scalius/shared/text-scan";
 
 /** The batch guard for an update: the language still exists at the revision the editor loaded. */
 const CHECKOUT_LANGUAGE_REVISION_GUARD = "CHECKOUT_LANGUAGE_REVISION_GUARD";
@@ -205,8 +206,8 @@ function rethrowCheckoutLanguageConstraint(error: unknown): never {
   error = storeLanguageWriteError(error);
   const message = checkoutLanguageConstraintText(error);
   if (
-    /checkout_languages_code_unique|unique constraint failed:\s*checkout_languages\.code|unique constraint.*checkout_languages.*code/i
-      .test(message)
+    /checkout_languages_code_unique|unique constraint failed:\s*checkout_languages\.code/i.test(message)
+    || mentionsInOrder(message, "unique constraint", "checkout_languages", "code")
   ) {
     throw new ConflictError("A checkout language with this code already exists.");
   }

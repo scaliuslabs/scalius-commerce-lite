@@ -44,6 +44,7 @@ import {
 import { QUANTITY_EXCEEDS_OPEN } from "./purchase-orders";
 import { digitalStockError, isDigitalKind, variantOptionLabelSql } from "../products";
 import { inventoryOperationKeySchema } from "./inventory.validation";
+import { documentNumberFromQuery } from "./document-number-query";
 import { blankToNull, dateOnlySchema, optionalTextSchema, parseInventoryInput } from "./validation";
 import { resolveActiveInventoryLocation, type InventoryLocationRef } from "./locations";
 import { addedQuantitySql, commandActorName, commandActorType, commandActorUserIdSql, executeStockCommand, idsFromJsonSql, readStockCommandSkus, type CommandActorType, type StockCommandEdge } from "./stock-commands";
@@ -285,11 +286,6 @@ function summaryFrom(row: HeaderRow): TransferSummary {
   };
 }
 
-function numberFromQuery(q: string): number | null {
-  const match = /^#?\s*t?\s*-?\s*(\d{1,9})$/i.exec(q.trim());
-  return match ? Number(match[1]) : null;
-}
-
 function headerQuery(db: Database) {
   return db.select(headerFields)
     .from(inventoryTransfers)
@@ -306,7 +302,7 @@ export async function listTransfers(db: Database, query: ListTransfersQuery = {}
     conditions.push(or(eq(inventoryTransfers.originLocationId, locationId), eq(inventoryTransfers.destinationLocationId, locationId))!);
   }
   if (q) {
-    const number = numberFromQuery(q);
+    const number = documentNumberFromQuery(q, "t");
     conditions.push(or(
       ...(number !== null ? [eq(inventoryTransfers.number, number)] : []),
       containsText(inventoryTransfers.reference, q),

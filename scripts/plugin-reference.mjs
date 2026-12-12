@@ -18,7 +18,16 @@ const PROTECTED = {
 
 const anchor = (name) => name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 const code = (text) => `\`${text}\``;
-const cell = (text) => String(text).replace(/\|/g, "\\|").replace(/\n+/g, " ").trim();
+/**
+ * One Markdown table cell. A pipe is written `\|`; backslashes that run into it
+ * are doubled first, so a literal `\|` cannot read as an escaped pipe. Other
+ * backslashes stay as written (a pattern in a code span reads literally).
+ */
+export const cell = (text) => String(text).replace(/\|/g, (_pipe, at, whole) => {
+  let slashes = 0;
+  while (slashes < at && whole[at - 1 - slashes] === "\\") slashes += 1;
+  return `${"\\".repeat(slashes)}\\|`;
+}).replace(/\n+/g, " ").trim();
 
 /** A schema's type as a short, readable expression: `string`, `OrderResource[]`, `"a" | "b"`, `{ id, name? }`. */
 export function schemaType(schema, depth = 0) {

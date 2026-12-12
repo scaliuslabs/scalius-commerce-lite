@@ -55,6 +55,7 @@ import {
 } from "@scalius/shared/presentment";
 import { readStoreCurrency } from "./pricing";
 import { checkoutCopyFollowsDefaultWrites, ensureStoreLanguageWrites, storeLanguageWriteError } from "../translations";
+import { trimTrailingCharacter } from "@scalius/shared/text-scan";
 
 type SQLiteBatchItem = BatchItem<"sqlite">;
 
@@ -393,7 +394,7 @@ function countryWrites(db: Database, id: string, countries: readonly string[]): 
 }
 
 async function derivedHandle(db: Database, name: string): Promise<string> {
-    const base = (toHandle(name) || "market").slice(0, MARKET_HANDLE_MAX_LENGTH).replace(/-+$/, "") || "market";
+    const base = trimTrailingCharacter((toHandle(name) || "market").slice(0, MARKET_HANDLE_MAX_LENGTH), "-") || "market";
     const rows = await db.select({ handle: markets.handle }).from(markets)
         .where(handleOrNumberedCopy(markets.handle, base));
     return nextFreeHandle(base, rows.map((row) => row.handle));

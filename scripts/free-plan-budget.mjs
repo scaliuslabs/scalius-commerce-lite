@@ -296,10 +296,11 @@ export function renderWorkerdTable(report) {
     lines.push(`${row.id.padEnd(34)} ${pad(number(row.cold.cpuMs, 0), 7)} ${pad(number(median(row.warm), 0), 9)} ${pad(number(row.warm.length ? Math.min(...row.warm.map((timing) => timing.cpuMs)) : 0, 0), 9)} ${pad(calls, 9)}`);
   }
   lines.push("", "Password hashing in workerd (15 runs after a warm-up):");
-  for (const password of report.passwords) {
-    lines.push(`  ${password.spec}`);
-    lines.push(`    hash   min/median/max ${number(password.hash.min, 0)} / ${number(password.hash.median, 0)} / ${number(password.hash.max, 0)} ms`);
-    lines.push(`    verify min/median/max ${number(password.verify.min, 0)} / ${number(password.verify.median, 0)} / ${number(password.verify.max, 0)} ms`);
+  // Timings of the hashing settings only (an algorithm name and an iteration count): no credential is in the report.
+  for (const cost of report.hashCosts) {
+    lines.push(`  ${cost.spec}`);
+    lines.push(`    hash   min/median/max ${number(cost.hash.min, 0)} / ${number(cost.hash.median, 0)} / ${number(cost.hash.max, 0)} ms`);
+    lines.push(`    verify min/median/max ${number(cost.verify.min, 0)} / ${number(cost.verify.median, 0)} / ${number(cost.verify.max, 0)} ms`);
   }
   return lines.join("\n");
 }

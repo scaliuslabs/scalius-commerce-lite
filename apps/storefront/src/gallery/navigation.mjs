@@ -32,8 +32,15 @@ export function galleryNavigationRedirect(url, entryId, headers, page) {
   return `${target.pathname}${target.search}`;
 }
 
+const SCRIPT_ESCAPES = { "<": "\\u003C", ">": "\\u003E", "&": "\\u0026", "\u2028": "\\u2028", "\u2029": "\\u2029" };
+
+/** A JSON string literal that cannot close a script element or end a line (the id is also checked against the case-id pattern). */
+function scriptStringLiteral(value) {
+  return JSON.stringify(String(value)).replace(/[<>&\u2028\u2029]/g, (char) => SCRIPT_ESCAPES[char]);
+}
+
 /** Catalog load-more replaces the URL with a production href; retain this tab's fixture id only. */
 export function galleryHistoryScript(entryId) {
   if (!/^[a-z0-9-]{1,240}$/.test(entryId)) throw new Error("Invalid gallery entry");
-  return `<script data-gallery-context>(function(){const id=${JSON.stringify(entryId)};for(const method of ["pushState","replaceState"]){const original=history[method];history[method]=function(state,title,href){if(href!=null){const next=new URL(href,location.href);if(next.origin===location.origin&&!next.pathname.startsWith("/__gallery/")){next.searchParams.set("__gallery_entry",id);href=next.href;}}return original.call(this,state,title,href);};}})();</script>`;
+  return `<script data-gallery-context>(function(){const id=${scriptStringLiteral(entryId)};for(const method of ["pushState","replaceState"]){const original=history[method];history[method]=function(state,title,href){if(href!=null){const next=new URL(href,location.href);if(next.origin===location.origin&&!next.pathname.startsWith("/__gallery/")){next.searchParams.set("__gallery_entry",id);href=next.href;}}return original.call(this,state,title,href);};}})();</script>`;
 }

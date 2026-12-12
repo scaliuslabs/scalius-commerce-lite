@@ -26,6 +26,7 @@ import { pathToFileURL } from "node:url";
 import { API_DIR, ROOT, assertOwnedState, childEnv, openDb, origins, tx, wranglerBin } from "./lib/context.mjs";
 import { seedMenus } from "./menus.mjs";
 import { LEGACY_POOL_INDEXES, POOL_SIZE, generatePool } from "./pool.mjs";
+import { plainTextFromHtml } from "../text-escape.mjs";
 
 export const STORE_FILE = "fidelity-store.json";
 export const POOL_DIR = "pool";
@@ -177,7 +178,7 @@ export function seedReferenceProducts(db, mediaUrl) {
         `Shop ${fixture.category.toLowerCase()} online.`, now, now);
       brand.run(brandId, fixture.brand, `fidelity-${key}-brand`, now, now);
       product.run(productId, fixture.name, fixture.description, fixture.price, categoryId, slug, fixture.name,
-        fixture.description.replace(/<[^>]*>/g, "").trim(), now, now, brandId);
+        plainTextFromHtml(fixture.description), now, now, brandId);
       fixture.images.forEach((index, position) => productMedia.run(imageIds[position], productId,
         `med_pool_${String(index).padStart(3, "0")}`, `${fixture.name} view ${position + 1}`, position === 0 ? 1 : 0,
         position, now, now));

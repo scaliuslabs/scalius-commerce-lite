@@ -4,6 +4,7 @@
 // the channel names.
 import { toHandle } from "./handle";
 import { ORDER_CHANNEL_SOURCE_MAX_LENGTH } from "./order-channel";
+import { trimTrailingCharacter } from "./text-scan";
 
 /**
  * Normalizes a free-text source label to the stored slug: Bangla is
@@ -13,10 +14,7 @@ import { ORDER_CHANNEL_SOURCE_MAX_LENGTH } from "./order-channel";
  */
 export function normalizeOrderChannelSource(value: unknown): string | null {
   if (typeof value !== "string") return null;
-  const slug = toHandle(value)
-    .replace(/-/g, "_")
-    .slice(0, ORDER_CHANNEL_SOURCE_MAX_LENGTH)
-    .replace(/_+$/, "");
+  const slug = trimTrailingCharacter(toHandle(value).replace(/-/g, "_").slice(0, ORDER_CHANNEL_SOURCE_MAX_LENGTH), "_");
   return slug.length > 0 ? slug : null;
 }
 

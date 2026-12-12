@@ -79,6 +79,18 @@ function stripLeadingSqlComments(statement: string): string {
   return remaining;
 }
 
+/**
+ * The text of a statement that is only `SELECT '<text>'`, optionally ended by
+ * one `;`, or null. Read by trimming and one anchored pattern with a single
+ * quantifier in front of the quote, so a long run of blanks costs one pass.
+ */
+function selectedLiteral(statement: string): string | null {
+  let sql = stripLeadingSqlComments(statement).trim();
+  if (sql.endsWith(";")) sql = sql.slice(0, -1).trimEnd();
+  const match = /^SELECT\s+'([a-z_:]*)'$/i.exec(sql);
+  return match ? match[1]! : null;
+}
+
 export function isFts5MigrationStatement(statement: string): boolean {
   const sql = stripLeadingSqlComments(statement);
   return (
@@ -109,7 +121,7 @@ export function isLegacyNavigationRecursiveBackfill(
  * its search index (`search-index.ts`); D1 runs it as a no-op.
  */
 export function isSearchIndexMarker(statement: string): boolean {
-  return /^SELECT\s+'search_fts_terms'\s*;?\s*$/i.test(stripLeadingSqlComments(statement).trim());
+  return selectedLiteral(statement)?.toLowerCase() === "search_fts_terms";
 }
 
 /**
@@ -118,7 +130,7 @@ export function isSearchIndexMarker(statement: string): boolean {
  * rebuilt: `searchIndexSqliteRefreshStatements`); D1 runs it as a no-op.
  */
 export function isSearchIndexRefreshMarker(statement: string): boolean {
-  return /^SELECT\s+'search_fts_terms:refresh'\s*;?\s*$/i.test(stripLeadingSqlComments(statement).trim());
+  return selectedLiteral(statement)?.toLowerCase() === "search_fts_terms:refresh";
 }
 
 /**
@@ -129,7 +141,8 @@ export function isSearchIndexRefreshMarker(statement: string): boolean {
  * it as a no-op. Null for any other statement; an unknown source throws.
  */
 export function searchIndexSourceMarker(statement: string): SearchSource | null {
-  const match = /^SELECT\s+'search_fts_terms:([a-z_]+)'\s*;?\s*$/i.exec(stripLeadingSqlComments(statement).trim());
+  const literal = selectedLiteral(statement);
+  const match = literal === null ? null : /^search_fts_terms:([a-z_]+)$/i.exec(literal);
   if (!match) return null;
   const source = match[1]!;
   if (!Object.hasOwn(SEARCH_SOURCES, source)) throw new Error(`Unknown search index source ${source}.`);

@@ -15,6 +15,7 @@ import { conversationTopicsMessages } from "~/i18n/conversation-topics";
 import { settingsMessages } from "~/i18n/settings";
 import { SettingsLoadFailure } from "./SettingsLoadFailure";
 import { SettingsCard, SettingsCardLoading } from "./SettingsPage";
+import { trimCharacter } from "@scalius/shared/text-scan";
 
 type Values = { messageTopics: ConversationTopic[] };
 
@@ -25,7 +26,7 @@ type Values = { messageTopics: ConversationTopic[] };
  * and a saved topic keeps its key when renamed.
  */
 export function topicKeyFor(label: string, taken: ReadonlySet<string>): string {
-  const fromName = label.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, CONVERSATION_TOPIC_LIMITS.keyLength);
+  const fromName = trimCharacter(label.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g, "-"), "-").slice(0, CONVERSATION_TOPIC_LIMITS.keyLength);
   if (fromName && !taken.has(fromName)) return fromName;
   for (let n = 1; ; n += 1) if (!taken.has(`topic-${n}`)) return `topic-${n}`;
 }

@@ -6,6 +6,7 @@ import {
 } from "@scalius/core/auth/rbac/permissions";
 import type { PermissionName } from "@scalius/core/auth/rbac/types";
 import { sameFormValue } from "~/lib/form-values";
+import { trimCharacter } from "@scalius/shared/text-scan";
 
 // ── Permission groups (plain merchant words; keys stay exactly as stored) ──
 
@@ -262,10 +263,6 @@ export function canGrantRole(
 
 /** Stored role key from the name the merchant types (lowercase, digits, underscores). */
 export function roleKey(displayName: string, fallback: () => string = () => `role_${Date.now().toString(36)}`): string {
-  const key = displayName
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "_")
-    .replace(/^_+|_+$/g, "")
-    .slice(0, 50);
+  const key = trimCharacter(displayName.toLowerCase().replace(/[^a-z0-9]+/g, "_"), "_").slice(0, 50);
   return key || fallback();
 }
