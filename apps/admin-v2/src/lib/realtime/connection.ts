@@ -26,6 +26,7 @@
 import {
   MAX_BROWSER_SOCKETS,
   MAX_WATCHED_KEYS,
+  REALTIME_CLOSE_ACCESS,
   REALTIME_CLOSE_REAUTH,
   REALTIME_PING,
   REALTIME_PONG,
@@ -49,6 +50,8 @@ export interface RealtimeListener {
   status?(status: RealtimeStatus): void;
   /** The keys this connection cannot watch now (past its bound): their editors show no presence. Empty when all are watched. */
   unavailable?(keys: readonly string[]): void;
+  /** A role or permission changed (`REALTIME_CLOSE_ACCESS`): read this staff member's access again. */
+  access?(): void;
 }
 
 /**
@@ -295,7 +298,8 @@ export class RealtimeConnection {
       this.clearTimers();
       this.setStatus("closed");
       const code = (event as CloseEvent).code;
-      if (code === REALTIME_CLOSE_REAUTH) this.attempts = 0;
+      if (code === REALTIME_CLOSE_REAUTH || code === REALTIME_CLOSE_ACCESS) this.attempts = 0;
+      if (code === REALTIME_CLOSE_ACCESS) this.emit((listener) => listener.access?.());
       this.scheduleRetry(!opened);
     });
   }
@@ -447,6 +451,7 @@ export class RealtimeSocketPool implements RealtimeSocket {
       saved: (key, by, rev, fields) => this.emit((listener) => listener.saved?.(key, by, rev, fields)),
       resync: (staleBefore) => this.emit((listener) => listener.resync?.(staleBefore)),
       status: (status) => this.emit((listener) => listener.status?.(status)),
+      access: () => this.emit((listener) => listener.access?.()),
     });
   }
 
@@ -591,7 +596,8 @@ type TabMessage =
   | { t: "presence"; key: string; people: RealtimePresence[] }
   | { t: "saved"; key: string; by: RealtimePerson; rev: number | null; fields: string[]; origin?: string }
   | { t: "resync"; staleBefore: number }
-  | { t: "unavailable"; keys: string[] };
+  | { t: "unavailable"; keys: string[] }
+  | { t: "access" };
 
 /** The browser channel a tab group talks on (`BroadcastChannel`, or a test's). */
 export interface TabChannel {
@@ -810,6 +816,10 @@ export class SharedRealtimeConnection implements RealtimeHandle {
         this.setStatus(status);
       },
       unavailable: (keys) => this.setUnavailable([...keys]),
+      access: () => {
+        this.post({ t: "access" });
+        this.emit((listener) => listener.access?.());
+      },
     });
     this.syncInner();
     for (const [key, state] of this.focusState) inner.focus(key, state.field, state.editing);
@@ -905,6 +915,9 @@ export class SharedRealtimeConnection implements RealtimeHandle {
       case "unavailable":
         this.unavailable = message.keys;
         this.emit((listener) => listener.unavailable?.(message.keys));
+        break;
+      case "access":
+        this.emit((listener) => listener.access?.());
         break;
       default:
         break;

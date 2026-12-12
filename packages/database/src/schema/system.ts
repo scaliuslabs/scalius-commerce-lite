@@ -193,6 +193,8 @@ export const themeSettingsVersions = sqliteTable("theme_settings_versions", {
     id: text("id").primaryKey(),
     publishedRevision: integer("published_revision").notNull().unique(),
     theme: text("theme").notNull(),
+    // `rollback` is history: the rollback command (removed in October 2026)
+    // wrote it, and stores keep those rows. Nothing writes it now.
     source: text("source", { enum: ["publish", "rollback", "migration"] })
         .notNull(),
     sourceRevision: integer("source_revision"),

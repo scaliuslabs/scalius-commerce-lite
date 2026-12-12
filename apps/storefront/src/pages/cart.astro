@@ -71,10 +71,10 @@ import { checkoutLanguageBaseCode } from "@scalius/shared/checkout-language-form
 import { ENGLISH_CHECKOUT_LANGUAGE_DATA } from "@scalius/shared/checkout-language";
 import { CART_REQUEST_MAX_BYTES, readBoundedForm } from "@/lib/bounded-body";
 
-// The GET render is a buyer-agnostic shell that the edge caches under the
-// store's cache generation (lib/cache-policy.ts isBuyerShellPathname): it
-// reads only public, generation-cached settings and never a cookie, a query
-// parameter or the buyer's cart. The lines paint from localStorage and
+// The GET render is a buyer-agnostic shell that the edge caches like any
+// public page, validated by the dependencies of its reads
+// (lib/cache-policy.ts isBuyerShellPathname): it reads only public settings
+// and never a cookie, a query parameter or the buyer's cart. The lines paint from localStorage and
 // everything buyer-specific comes from no-store APIs or the POST below.
 // Parallel fetch: layout + cities + shipping methods + checkout language +
 const [

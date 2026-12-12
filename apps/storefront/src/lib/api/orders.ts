@@ -226,8 +226,9 @@ function getApiErrorCode(data: unknown): string | undefined {
 }
 
 /**
- * Submits a new order to the backend.
- * This is an authenticated request.
+ * Submits a new order to the backend. The request carries no store
+ * credential (`auth: false`); a signed-in buyer's customer session, when
+ * given, goes in `X-Customer-Session`.
  *
  * @param payload The data for the new order, including customer info and items.
  * @returns A promise resolving to an object with the new order's ID or an error.

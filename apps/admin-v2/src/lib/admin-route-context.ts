@@ -5,6 +5,9 @@ export const ADMIN_ROUTE_CONTEXT_FRESH_MS = 60_000;
 // Keep an already-rendered admin tab responsive after long idle/background periods.
 // Server APIs still enforce current auth/RBAC; this cache only avoids blocking
 // client route transitions before the background guard refresh completes.
+// A role or permission change reaches open tabs at once: the realtime hub
+// closes their socket with REALTIME_CLOSE_ACCESS and RealtimeBridge calls
+// refreshAdminRouteContext.
 export const ADMIN_ROUTE_CONTEXT_STALE_MS = 4 * 60 * 60_000;
 
 

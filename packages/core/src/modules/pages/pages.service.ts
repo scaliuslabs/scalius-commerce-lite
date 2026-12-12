@@ -78,13 +78,16 @@ const PAGE_FIELDS = { title: "title", content: "content", excerpt: "excerpt", me
 /**
  * The page or article a handle names: its source handle first, else a
  * localized handle (the page's language first, else any), so a buyer who
- * switched language on a localized URL still reaches it.
+ * switched language on a localized URL still reaches it. A page and an
+ * article may share a handle (/foo and /blog/foo), so both lookups stay
+ * inside the content type.
  */
-function pageIdBySlug(slug: string, translation: TranslationScope | null): SQL {
+function pageIdBySlug(slug: string, translation: TranslationScope | null, contentType: ContentEntryType): SQL {
   return sql`${pages.id} = coalesce(
-    (SELECT source_page.id FROM ${pages} AS source_page WHERE source_page.slug = ${slug}),
+    (SELECT source_page.id FROM ${pages} AS source_page WHERE source_page.content_type = ${contentType} AND source_page.slug = ${slug}),
     (SELECT page_handle.resource_id FROM localized_slugs AS page_handle
-     WHERE page_handle.resource_type = 'page' AND page_handle.slug = ${slug}
+     JOIN ${pages} AS handle_page ON handle_page.id = page_handle.resource_id
+     WHERE page_handle.resource_type = 'page' AND page_handle.slug = ${slug} AND handle_page.content_type = ${contentType}
      ORDER BY page_handle.locale = ${sql.raw(`'${translation?.locale ?? ""}'`)} DESC, page_handle.locale LIMIT 1)
   )`;
 }
@@ -216,10 +219,24 @@ export function publicPageVisibilityCondition(
   ) as SQL;
 }
 
+/** An error's message and its causes' (a driver error arrives wrapped in the query error). */
+function errorChainText(error: unknown, depth = 0): string {
+  if (!(error instanceof Error) || depth > 4) return String(error ?? "");
+  return `${error.message} ${errorChainText((error as { cause?: unknown }).cause, depth + 1)}`;
+}
+
+/**
+ * The slug's unique index (per content type, trash included) refused the
+ * write, or a localized handle of the same type holds it (LOCALIZED_SLUG_TAKEN).
+ */
 function isPageSlugConstraintError(error: unknown): boolean {
-  const message = error instanceof Error ? error.message : String(error);
-  return /pages(?:_slug_idx|\.slug)|UNIQUE constraint failed: pages\.slug/i.test(
-    message,
+  return /pages_content_type_slug_idx|UNIQUE constraint failed: pages\.content_type, pages\.slug|LOCALIZED_SLUG_TAKEN/i.test(errorChainText(error));
+}
+
+/** The slug is taken by another row of the same content type, live or in trash. */
+function pageSlugTaken(contentType: ContentEntryType): ConflictError {
+  return new ConflictError(
+    `${contentType === "article" ? "An article" : "A page"} with this slug already exists, including in trash.`,
   );
 }
 
@@ -414,12 +431,12 @@ export async function getPublicPageById(db: Database, id: string, translation: T
 }
 
 export async function getPublicPageBySlug(db: Database, slug: string, translation: TranslationScope | null = null) {
-  const read = await readPublicPage(db, and(pageIdBySlug(slug, translation), publicPageVisibilityCondition("page"))!, translation);
+  const read = await readPublicPage(db, and(pageIdBySlug(slug, translation, "page"), publicPageVisibilityCondition("page"))!, translation);
   const page = read?.page ?? null;
 
   if (page) {
-    // Slugs are unique: another page can take this one only after this row's
-    // slug, status or existence changes, which advances its own key.
+    // Slugs are unique per content type: another page can take this one only
+    // after this row's slug, status or existence changes, which advances its own key.
     deps.page(page.id);
     // Found by a localized handle: another page can take that handle in the page's language.
     if ("sourceSlug" in page && page.sourceSlug !== slug) deps.localizedSlugSpace("page");
@@ -544,7 +561,7 @@ export async function getPublicArticleBySlug(db: Database, slug: string, transla
       .select(publicPageColumns(translation))
       .from(pages)
       .where(
-        and(pageIdBySlug(slug, translation), publicPageVisibilityCondition("article")),
+        and(pageIdBySlug(slug, translation, "article"), publicPageVisibilityCondition("article")),
       )
       .get()) ?? null;
   const article = read ? presentTranslatedPage(translation, read) : null;
@@ -676,14 +693,10 @@ export async function createPage(
     const existing = await db
       .select({ id: pages.id })
       .from(pages)
-      .where(eq(pages.slug, data.slug))
+      .where(and(eq(pages.contentType, data.contentType), eq(pages.slug, data.slug)))
       .get();
 
-    if (existing) {
-      throw new ConflictError(
-        "A page with this slug already exists, including in trash.",
-      );
-    }
+    if (existing) throw pageSlugTaken(data.contentType);
   }
 
   const publishedAt = data.isPublished
@@ -745,6 +758,7 @@ export async function createPage(
           db,
           table: pages,
           column: pages.slug,
+          scope: eq(pages.contentType, data.contentType),
           isReserved: (slug) =>
             !isValidContentEntryPath(data.contentType, contentEntryPath(data.contentType, slug)) ||
             (data.contentType === "page" && Boolean(authority.reservedSlugs?.has(slug))),
@@ -759,11 +773,7 @@ export async function createPage(
     if (isMediaReferenceDeletingGuardError(error)) {
       throw new ConflictError(MEDIA_REFERENCE_DELETING_MESSAGE);
     }
-    if (isPageSlugConstraintError(error)) {
-      throw new ConflictError(
-        "A page with this slug already exists, including in trash.",
-      );
-    }
+    if (isPageSlugConstraintError(error)) throw pageSlugTaken(data.contentType);
     throw error;
   }
 
@@ -812,13 +822,9 @@ export async function updatePage(
     const slugConflict = await db
       .select({ id: pages.id })
       .from(pages)
-      .where(and(eq(pages.slug, data.slug), ne(pages.id, id)))
+      .where(and(eq(pages.contentType, existing.contentType), eq(pages.slug, data.slug), ne(pages.id, id)))
       .get();
-    if (slugConflict) {
-      throw new ConflictError(
-        "A page with this slug already exists, including in trash.",
-      );
-    }
+    if (slugConflict) throw pageSlugTaken(existing.contentType);
   }
 
   // A saved page keeps its address when a route later claims it: only a new or
@@ -906,11 +912,7 @@ export async function updatePage(
       .returning({ revision: pages.revision })
       .get();
   } catch (error) {
-    if (isPageSlugConstraintError(error)) {
-      throw new ConflictError(
-        "A page with this slug already exists, including in trash.",
-      );
-    }
+    if (isPageSlugConstraintError(error)) throw pageSlugTaken(existing.contentType);
     throw error;
   }
   if (!updated) {

@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "a5591b45-8631-4a3a-90eb-04edca590843",
-  "prevId": "7c69bb6d-dbed-4815-90d1-65c3592fdd43",
+  "id": "f0354d06-2b81-40a4-87af-7a64e50a7068",
+  "prevId": "a5591b45-8631-4a3a-90eb-04edca590843",
   "tables": {
     "account": {
       "name": "account",
@@ -23376,9 +23376,10 @@
         }
       },
       "indexes": {
-        "pages_slug_idx": {
-          "name": "pages_slug_idx",
+        "pages_content_type_slug_idx": {
+          "name": "pages_content_type_slug_idx",
           "columns": [
+            "content_type",
             "slug"
           ],
           "isUnique": true

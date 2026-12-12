@@ -8,7 +8,7 @@ import type { CategoryNavigationTree } from "./storefront";
 /**
  * The whole reachable category tree (bounded, top levels first) for the
  * /categories index; the header gets a budget-sized cut with the layout.
- * The API caches it by cache generation; null on failure.
+ * The API caches it, validated by its dependencies; null on failure.
  */
 export async function getCategoryNavigation(): Promise<CategoryNavigationTree | null> {
   try {

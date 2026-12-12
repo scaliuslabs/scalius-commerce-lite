@@ -2,7 +2,7 @@
 
 import { getConfiguredSdkClient } from "./transport";
 import type { LocationData, ShippingMethod } from "./types";
-import { withEdgeCache, CACHE_TTL } from "@/lib/api/transport";
+import { coalesceRead } from "@/lib/api/transport";
 import { unwrapData } from "./unwrap";
 import {
   getApiV1LocationsCities,
@@ -13,11 +13,11 @@ import {
 
 /**
  * Fetches a list of all active cities for shipping.
- * Coalesced per request; the API caches it by cache generation.
+ * Coalesced per request; the API caches it, validated by its dependencies.
  * @returns A promise resolving to an array of city LocationData objects or null on failure.
  */
 export async function getCities(): Promise<LocationData[] | null> {
-  return withEdgeCache(
+  return coalesceRead(
     "global_shipping_cities",
     async () => {
       try {
@@ -30,13 +30,12 @@ export async function getCities(): Promise<LocationData[] | null> {
         return null;
       }
     },
-    { ttlSeconds: CACHE_TTL.LONG },
   );
 }
 
 /**
  * Fetches a list of all active zones for a given city.
- * Coalesced per request; the API caches it by cache generation.
+ * Coalesced per request; the API caches it, validated by its dependencies.
  * @param cityId The ID of the parent city.
  * @returns A promise resolving to an array of zone LocationData objects or null on failure.
  */
@@ -46,7 +45,7 @@ export async function getZones(cityId: string): Promise<LocationData[] | null> {
     return null;
   }
 
-  return withEdgeCache(
+  return coalesceRead(
     `shipping_zones_${cityId}`,
     async () => {
       try {
@@ -60,13 +59,12 @@ export async function getZones(cityId: string): Promise<LocationData[] | null> {
         return null;
       }
     },
-    { ttlSeconds: CACHE_TTL.LONG },
   );
 }
 
 /**
  * Fetches a list of all active areas for a given zone.
- * Coalesced per request; the API caches it by cache generation.
+ * Coalesced per request; the API caches it, validated by its dependencies.
  * @param zoneId The ID of the parent zone.
  * @returns A promise resolving to an array of area LocationData objects or null on failure.
  */
@@ -76,7 +74,7 @@ export async function getAreas(zoneId: string): Promise<LocationData[] | null> {
     return null;
   }
 
-  return withEdgeCache(
+  return coalesceRead(
     `shipping_areas_${zoneId}`,
     async () => {
       try {
@@ -90,17 +88,16 @@ export async function getAreas(zoneId: string): Promise<LocationData[] | null> {
         return null;
       }
     },
-    { ttlSeconds: CACHE_TTL.LONG },
   );
 }
 
 /**
  * Fetches all active shipping methods available for the store.
- * Coalesced per request; the API caches it by cache generation.
+ * Coalesced per request; the API caches it, validated by its dependencies.
  * @returns A promise resolving to an array of ShippingMethod objects or null on failure.
  */
 export async function getShippingMethods(): Promise<ShippingMethod[] | null> {
-  return withEdgeCache(
+  return coalesceRead(
     "global_shipping_methods",
     async () => {
       try {
@@ -113,6 +110,5 @@ export async function getShippingMethods(): Promise<ShippingMethod[] | null> {
         return null;
       }
     },
-    { ttlSeconds: CACHE_TTL.LONG },
   );
 }

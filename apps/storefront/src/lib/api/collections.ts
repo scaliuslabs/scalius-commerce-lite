@@ -10,7 +10,7 @@ import type {
   BuyerPriceRange,
 } from "./types";
 import { normalizeProductFacets, normalizeRatingFacet, readListingSort, type ProductListOptions } from "./products";
-import { withEdgeCache, CACHE_TTL } from "@/lib/api/transport";
+import { coalesceRead } from "@/lib/api/transport";
 import { unwrapData } from "./unwrap";
 import { isIdentifierNotFound } from "./identifier-read";
 import {
@@ -31,7 +31,7 @@ export interface SitemapCollection {
  */
 export async function getSitemapCollections(options: SitemapPageOptions = {}): Promise<PaginatedResponse<SitemapCollection> | null> {
   const { page, limit } = sitemapPageBounds(options);
-  return withEdgeCache(
+  return coalesceRead(
     `sitemap_collections_${page}_${limit}`,
     async () => {
       try {
@@ -47,7 +47,6 @@ export async function getSitemapCollections(options: SitemapPageOptions = {}): P
         return null;
       }
     },
-    { ttlSeconds: CACHE_TTL.LONG },
   );
 }
 import { buildCanonicalQueryString } from "@/lib/canonical-query";
@@ -130,7 +129,7 @@ export async function getCollectionDirectory(): Promise<CollectionDirectoryEntry
 
 /**
  * Fetches a single collection by its ID, including its associated products and category details.
- * Coalesced per request; the API caches it by cache generation.
+ * Coalesced per request; the API caches it, validated by its dependencies.
  * @param id The unique identifier of the collection.
  * @returns A promise resolving to a detailed Collection object or null if not found.
  */
@@ -158,7 +157,7 @@ export async function getCollectionByIdResult(
   const queryString = buildCanonicalQueryString(options, {
     defaultParams: { page: 1, limit: 20 },
   });
-  const result = await withEdgeCache<CollectionByIdResult>(
+  const result = await coalesceRead<CollectionByIdResult>(
     `collection_by_id_${id}::${queryString || "default"}`,
     async () => {
       try {
@@ -193,7 +192,6 @@ export async function getCollectionByIdResult(
         return null;
       }
     },
-    { ttlSeconds: CACHE_TTL.AVAILABILITY },
   );
 
   return result ?? { state: "unavailable" };

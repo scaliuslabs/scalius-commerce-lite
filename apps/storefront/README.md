@@ -17,7 +17,7 @@ Install, configure and deploy from the repository root (see the [root README](..
 
 ## Stack
 
-Astro 7 with `@astrojs/cloudflare` (passthrough image service), React 19 islands, Tailwind CSS 4, Nano Stores (cart state), Radix primitives, Lucide icons and Partytown (third-party analytics).
+Astro 7 with `@astrojs/cloudflare` (passthrough image service), React 19 (one Astro island, the receipt's `OrderSuccessButtons`, plus the cart flyout, sign-in dialog and command palette, each mounted on demand with `createRoot` from `src/components/client/mount-*.tsx`), Tailwind CSS 4, Nano Stores (cart state), Radix primitives, Lucide icons and Partytown (third-party analytics).
 
 ## Worker, bindings and request path
 
@@ -132,7 +132,7 @@ Proxies exist where the browser needs a same-origin cookie, the derived `API_TOK
 - `scripts/generate-build-id.js` writes `src/config/build-id.ts` (git-ignored). `BUILD_ID` is `commit-<16 chars of the commit SHA>` when the CI provider sets one, else `src-<hash of src/, public/, bundled workspace packages, config and the lockfile>`.
 - Generated JS and CSS live under `/_astro/<BUILD_ID>/`. Keep that build-scoped path: an Astro entry file name can stay the same when a client module changes, and Cloudflare serves generated assets as immutable.
 - `integrations/build-env-isolation.mjs` keeps `.dev.vars`, `.env*` and `process.env` values out of `dist/`. Only the built-in `import.meta.env` keys (`ASSETS_PREFIX`, `BASE_URL`, `DEV`, `MODE`, `PROD`, `SITE`, `SSR`) are inlined. Never write a bare `import.meta.env` (not even in a comment) or `process.env` in source. `__SCALIUS_DEV_API_ORIGIN__` exists only for `astro dev`.
-- `astro.config.mjs` lists React, React DOM, `react-dom/server` and the JSX runtimes in `resolve.dedupe`. Keep them together: two React copies cause invalid-hook errors in the account and cart islands under `astro dev`.
+- `astro.config.mjs` lists React, React DOM, `react-dom/server` and the JSX runtimes in `resolve.dedupe`. Keep them together: two React copies cause invalid-hook errors in the React components under `astro dev`.
 
 ## Import boundaries
 

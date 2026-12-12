@@ -6,7 +6,7 @@ import type {
   SeoSettings,
   CheckoutLanguageData,
 } from "./types";
-import { withEdgeCache, CACHE_TTL } from "@/lib/api/transport";
+import { coalesceRead } from "@/lib/api/transport";
 import { unwrapEnvelope, unwrapData } from "./unwrap";
 import {
   getApiV1Seo,
@@ -16,10 +16,10 @@ import { normalizeSeoDiscoverySettings } from "@scalius/shared/seo-discovery";
 
 /**
  * Fetches the global SEO settings for the site.
- * Coalesced per request; the API caches it by cache generation.
+ * Coalesced per request; the API caches it, validated by its dependencies.
  */
 export async function getSeoSettings(): Promise<SeoSettings | null> {
-  return withEdgeCache(
+  return coalesceRead(
     "global_seo_settings",
     async () => {
       try {
@@ -37,16 +37,15 @@ export async function getSeoSettings(): Promise<SeoSettings | null> {
         return null;
       }
     },
-    { ttlSeconds: CACHE_TTL.LONG },
   );
 }
 
 /**
  * Fetches the active language configuration for the checkout page.
- * Coalesced per request; the API caches it by cache generation.
+ * Coalesced per request; the API caches it, validated by its dependencies.
  */
 export async function getActiveCheckoutLanguage(): Promise<CheckoutLanguageData | null> {
-  return withEdgeCache(
+  return coalesceRead(
     "global_checkout_language",
     async () => {
       try {
@@ -62,6 +61,5 @@ export async function getActiveCheckoutLanguage(): Promise<CheckoutLanguageData 
         return null;
       }
     },
-    { ttlSeconds: CACHE_TTL.LONG },
   );
 }

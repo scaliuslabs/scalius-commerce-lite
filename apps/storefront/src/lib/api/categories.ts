@@ -3,7 +3,7 @@ import { sitemapPageBounds, type SitemapPageOptions } from "@scalius/shared/site
 
 import { getConfiguredSdkClient } from "./transport";
 import type { Category, PaginatedResponse } from "./types";
-import { withEdgeCache, CACHE_TTL } from "@/lib/api/transport";
+import { coalesceRead } from "@/lib/api/transport";
 import { unwrapData } from "./unwrap";
 import {
   getApiV1Categories,
@@ -22,7 +22,7 @@ export interface SitemapCategory {
  */
 export async function getSitemapCategories(options: SitemapPageOptions = {}): Promise<PaginatedResponse<SitemapCategory> | null> {
   const { page, limit } = sitemapPageBounds(options);
-  return withEdgeCache(
+  return coalesceRead(
     `sitemap_categories_${page}_${limit}`,
     async () => {
       try {
@@ -38,17 +38,16 @@ export async function getSitemapCategories(options: SitemapPageOptions = {}): Pr
         return null;
       }
     },
-    { ttlSeconds: CACHE_TTL.LONG },
   );
 }
 
 /**
  * Fetches a list of all categories.
- * Coalesced per request; the API caches it by cache generation.
+ * Coalesced per request; the API caches it, validated by its dependencies.
  * @returns A promise resolving to an array of Category objects or null on failure.
  */
 export async function getAllCategories(): Promise<Category[] | null> {
-  return withEdgeCache(
+  return coalesceRead(
     "global_all_categories",
     async () => {
       try {
@@ -61,7 +60,6 @@ export async function getAllCategories(): Promise<Category[] | null> {
         return null;
       }
     },
-    { ttlSeconds: CACHE_TTL.LONG },
   );
 }
 

@@ -14,7 +14,7 @@
  *   binding read fails or is slow; sensitive reads and every write fail closed.
  * - `auth: true` attaches the system JWT, acquired from /auth/token with the
  *   request's derived API_TOKEN and cached for that request only.
- * - Identical in-flight reads are coalesced per request (`withEdgeCache`).
+ * - Identical in-flight reads are coalesced per request (`coalesceRead`).
  *
  * `resolveBackendTarget()` is the same transport for same-origin proxy routes,
  * which forward a browser request verbatim to a fixed internal API path, and
@@ -649,15 +649,15 @@ async function flushReadBatch(
 // ---------------------------------------------------------------------------
 
 /**
- * Deduplicate identical backend reads within one SSR request. Persistent public
- * caching is validated against committed dependency revisions; in-flight I/O must never be
- * retained at module scope because Workers can serve concurrent requests from
- * the same isolate.
+ * Merges identical backend reads within one SSR request: the second caller of
+ * a key gets the first caller's promise. A failed read answers null. Nothing
+ * outlives the request: in-flight I/O is never kept at module scope, because
+ * Workers serve concurrent requests from one isolate. Persistent caching is
+ * the API's and the page cache's, validated by dependencies.
  */
-export async function withEdgeCache<T>(
+export async function coalesceRead<T>(
   key: string,
   fetcher: () => Promise<T | null>,
-  _options: { ttlSeconds?: number } = {},
 ): Promise<T | null> {
   const inflight = getRuntimeInflightReads();
   const existing = inflight?.get(key);
@@ -674,15 +674,6 @@ export async function withEdgeCache<T>(
   inflight?.set(key, request);
   return request;
 }
-
-// Accepted by `withEdgeCache` call sites but unused: persistent freshness comes
-// from dependency validation.
-export const CACHE_TTL = {
-  AVAILABILITY: 0,
-  LONG: 0,
-  MEDIUM: 0,
-  SHORT: 0,
-} as const;
 
 // ---------------------------------------------------------------------------
 // SDK Client Instances

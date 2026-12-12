@@ -2,7 +2,7 @@
 // 5,000-URL sitemap document, with the complete count the index pages by.
 import { sitemapPageBounds, type SitemapPageOptions } from "@scalius/shared/sitemap-pagination";
 import { getApiV1ArticlesSitemap, getApiV1PagesSitemap } from "@scalius/api-client/sdk";
-import { getConfiguredSdkClient, withEdgeCache, CACHE_TTL } from "./transport";
+import { getConfiguredSdkClient, coalesceRead } from "./transport";
 import type { PaginatedResponse } from "./types";
 import { unwrapData } from "./unwrap";
 
@@ -25,7 +25,7 @@ export async function getSitemapContent(
 ): Promise<PaginatedResponse<SitemapContentEntry> | null> {
   const { page, limit } = sitemapPageBounds(options);
   const read = kind === "pages" ? getApiV1PagesSitemap : getApiV1ArticlesSitemap;
-  return withEdgeCache(
+  return coalesceRead(
     `sitemap_${kind}_${page}_${limit}`,
     async () => {
       try {
@@ -41,6 +41,5 @@ export async function getSitemapContent(
         return null;
       }
     },
-    { ttlSeconds: CACHE_TTL.LONG },
   );
 }

@@ -5,7 +5,7 @@
 // navigation source over the whole reachable category tree. The header's
 // own HTML carries these panels cut to its link budget; nav-panels.ts swaps
 // them in on the buyer's first hover, focus or touch on the menu. Cached like
-// any public page under the store's cache generation.
+// any public page, validated by the dependencies of its reads.
 export const partial = true;
 
 import { getCategoryNavigation } from "@/lib/api";
