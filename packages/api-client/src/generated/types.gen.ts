@@ -64385,9 +64385,26 @@ export type PutApiV1AdminSettingsShippingMethodsTemplateData = {
     body: {
         template: 'dhaka_two_zone' | 'dhaka_three_zone';
         /**
-         * The language of the zone names and delivery promises; default English.
+         * The language of the zone names and delivery promises; default the store's default language (English when it is neither).
          */
         language?: 'en' | 'bn';
+        /**
+         * Charges in major units (taka) instead of the template's: inside Dhaka 70, near Dhaka 110, outside Dhaka 130.
+         */
+        fees?: {
+            /**
+             * Decimal major units (12.50 means 12.50, not minor units) of the store currency.
+             */
+            inside?: number;
+            /**
+             * Decimal major units (12.50 means 12.50, not minor units) of the store currency.
+             */
+            near?: number;
+            /**
+             * Decimal major units (12.50 means 12.50, not minor units) of the store currency.
+             */
+            outside?: number;
+        };
     };
     path?: never;
     query?: never;

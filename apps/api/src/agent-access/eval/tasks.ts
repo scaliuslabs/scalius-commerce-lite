@@ -592,7 +592,7 @@ export const MERCHANT_TASKS: readonly MerchantTask[] = [
     async run(ctx) {
       await ctx.agent.search(this.prompt(ctx.fx), this.ops);
       await ctx.agent.describe([...this.ops, "dashboard.shipping_methods.list"]);
-      await ctx.agent.change("dashboard.shipping_zones.apply_template", { body: { template: "dhaka_two_zone" } });
+      await ctx.agent.change("dashboard.shipping_zones.apply_template", { body: { template: "dhaka_two_zone", fees: { inside: 60, outside: 120 } } });
       const methods = await ctx.agent.read("dashboard.shipping_methods.list");
       ctx.facts.methods = rowsOf(methods).map((method) => ({ name: method.name, fee: method.fee ?? method.price ?? method.amount }));
     },
@@ -600,7 +600,7 @@ export const MERCHANT_TASKS: readonly MerchantTask[] = [
       const fees = JSON.stringify(ctx.facts.methods ?? []);
       return fees.includes("60") && fees.includes("120") ? [] : [`delivery methods ${fees}`];
     },
-    knownGap: "apply_template creates the Inside Dhaka and Bangladesh zones, but shipping_methods.list returns names without a fee field, so the agent can neither see nor confirm the ৳60/৳120 rates; setting them needs zone rate ids no read surfaces.",
+    knownGap: "apply_template creates the Inside Dhaka and Outside Dhaka zones at the charges asked for, but shipping_methods.list returns names without a fee field, so the agent cannot confirm the ৳60/৳120 rates.",
   },
   {
     n: 23,
