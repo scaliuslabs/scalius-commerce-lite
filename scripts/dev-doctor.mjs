@@ -166,13 +166,38 @@ function checkRepoShape(checks) {
   }
 }
 
+/**
+ * `.nvmrc` names the lowest supported release of one major ("24.21"): any later release of
+ * that major passes, as the README's prerequisite and `engines` say. Below it, or on another
+ * major, the doctor warns.
+ */
+export function nodeVersionCheck(currentNode, expectedNode) {
+  const parse = (value) => String(value ?? "").trim().replace(/^v/, "").split(".").map((part) => Number.parseInt(part, 10));
+  const expected = parse(expectedNode);
+  const current = parse(currentNode);
+  if (!expectedNode || expected.some(Number.isNaN)) return { status: "pass", detail: `Running Node ${currentNode}.` };
+  let atLeast = true;
+  for (let index = 1; index < expected.length; index += 1) {
+    const have = current[index] ?? 0;
+    if (have !== expected[index]) {
+      atLeast = have > expected[index];
+      break;
+    }
+  }
+  if (current[0] === expected[0] && atLeast) return { status: "pass", detail: `Running Node ${currentNode}.` };
+  return {
+    status: "warn",
+    detail: `Running Node ${currentNode}; .nvmrc asks for ${expectedNode} or a later ${expected[0]}.x.`,
+    action: `Run nvm use (or install Node ${expectedNode}) before debugging runtime issues.`,
+  };
+}
+
 function checkTooling(checks) {
-  const expectedNode = readText(resolve(root, ".nvmrc"))?.trim();
-  const currentNode = process.versions.node;
-  if (expectedNode && !currentNode.startsWith(`${expectedNode}.`)) {
-    warn(checks, "Node version", `Running Node ${currentNode}, .nvmrc asks for ${expectedNode}.`, `Use Node ${expectedNode} before debugging runtime issues.`);
+  const node = nodeVersionCheck(process.versions.node, readText(resolve(root, ".nvmrc"))?.trim());
+  if (node.status === "warn") {
+    warn(checks, "Node version", node.detail, node.action);
   } else {
-    pass(checks, "Node version", `Running Node ${currentNode}.`);
+    pass(checks, "Node version", node.detail);
   }
 
   const pnpmExecutable = resolvePnpmExecutable();
