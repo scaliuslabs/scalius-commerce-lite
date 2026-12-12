@@ -1618,6 +1618,13 @@
       "when": 1795782797334,
       "tag": "0230_theme_template_bases",
       "breakpoints": true
+    },
+    {
+      "idx": 231,
+      "version": "6",
+      "when": 1797109113545,
+      "tag": "0231_content_slug_per_type",
+      "breakpoints": true
     }
   ]
 }

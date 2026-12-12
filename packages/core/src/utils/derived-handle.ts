@@ -1,3 +1,4 @@
+import { and, type SQL } from "drizzle-orm";
 import type { SQLiteColumn, SQLiteTable } from "drizzle-orm/sqlite-core";
 import { handleOrNumberedCopy } from "./text-match";
 import type { Database } from "@scalius/database/client";
@@ -12,6 +13,8 @@ export interface DerivedHandleTarget {
     table: SQLiteTable;
     /** The handle column; its unique index covers soft-deleted rows too. */
     column: SQLiteColumn;
+    /** The rows the unique index spans, when it is narrower than the table (pages: one content type). */
+    scope?: SQL;
     /** Handles the storefront keeps for itself, e.g. `cart` for pages. */
     isReserved?: (handle: string) => boolean;
     /** The insert failed on this column's unique index. */
@@ -35,7 +38,7 @@ export async function insertWithDerivedHandle<T>(
     const rows = await target.db
         .select({ handle: target.column })
         .from(target.table)
-        .where(handleOrNumberedCopy(target.column, base))
+        .where(and(target.scope, handleOrNumberedCopy(target.column, base)))
         .limit(TAKEN_HANDLE_LOOKUP_LIMIT);
     const taken = new Set(rows.map((row) => String(row.handle)));
     for (let attempt = 1; ; attempt += 1) {

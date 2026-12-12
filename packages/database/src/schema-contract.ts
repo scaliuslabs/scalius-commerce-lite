@@ -22,8 +22,8 @@ export const DATABASE_SCHEMA_LEGACY_BASELINE = {
 } as const;
 
 export const CURRENT_DATABASE_SCHEMA = {
-  version: 230,
-  name: "0230_theme_template_bases",
+  version: 231,
+  name: "0231_content_slug_per_type",
 } as const;
 
 export const CURRENT_DATABASE_SCHEMA_MIGRATIONS = [
@@ -931,6 +931,11 @@ export const CURRENT_DATABASE_SCHEMA_MIGRATIONS = [
     version: 230,
     name: "0230_theme_template_bases",
     sourceSha256: "39d369848574fe15aafbda081ec9432ce16d20075b9038ce7d051e44ee29e0db",
+  },
+  {
+    version: 231,
+    name: "0231_content_slug_per_type",
+    sourceSha256: "b89be376252308a9f743f3529a2ba60bbedd21fedef0e3384fa3191435bc7be3",
   },
 ] as const;
 

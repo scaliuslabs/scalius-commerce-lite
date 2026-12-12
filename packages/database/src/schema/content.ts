@@ -96,7 +96,10 @@ export const pages = sqliteTable(
     deletedAt: integer("deleted_at", { mode: "timestamp" }),
   },
   (table) => [
-    uniqueIndex("pages_slug_idx").on(table.slug),
+    // A page's address is /<slug> and an article's /blog/<slug>: the two never
+    // collide, so a slug is unique per content type. A row in trash keeps its
+    // slug, so a restore never takes another row's address.
+    uniqueIndex("pages_content_type_slug_idx").on(table.contentType, table.slug),
     // The search-text backfill's queue: rows with no search text yet.
     index("pages_search_text_pending_idx").on(table.id).where(sql`${table.contentSearchText} IS NULL AND ${table.contentSearchRev} >= 0`),
     index("pages_deleted_at_idx").on(table.deletedAt),
