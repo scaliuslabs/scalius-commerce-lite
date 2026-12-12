@@ -66,6 +66,11 @@ import {
 import { addressPlaceCountrySql } from "./places";
 import { isForeignPresentment, type PresentmentMoney } from "@scalius/shared/presentment";
 import { storeAmountMinor, storeAmountMinorOrNull } from "@scalius/shared/market-pricing";
+import {
+    DELIVERY_ZONE_TEMPLATE_FEES,
+    type DeliveryZoneTemplate,
+    type DeliveryZoneTemplateFees,
+} from "@scalius/shared/delivery-zone-templates";
 
 type Statement = BatchItem<"sqlite">;
 
@@ -1202,7 +1207,7 @@ export async function updatePickupRates(
 
 // ── Starter templates ──────────────────────────────────────────────────
 
-export type DeliveryZoneTemplate = "dhaka_two_zone" | "dhaka_three_zone";
+export type { DeliveryZoneTemplate, DeliveryZoneTemplateFees };
 
 const NEAR_DHAKA = ["savar", "gazipur", "narayanganj", "keraniganj"];
 const TEMPLATE_GUARD = "DELIVERY_ZONE_TEMPLATE_GUARD";
@@ -1212,21 +1217,30 @@ const TEMPLATE_GUARD = "DELIVERY_ZONE_TEMPLATE_GUARD";
  * Dhaka (the Dhaka city), for three zones also Near Dhaka (Savar, Gazipur,
  * Narayanganj, Keraniganj where present), and Outside Dhaka (the rest of the
  * country). Only for a store without zones. Names and delivery promises are
- * written in the language the merchant set it up in (they are the store's own
- * text from then on, editable like any zone).
+ * written in the language asked for (they are the store's own text from then
+ * on, editable like any zone). The charges are the template's
+ * (`DELIVERY_ZONE_TEMPLATE_FEES`) unless the merchant chose others.
  */
 const TEMPLATE_COPY = {
     en: { inside: "Inside Dhaka", near: "Near Dhaka", outside: "Outside Dhaka", fast: "Delivery in 1–2 days", slow: "Delivery in 2–3 days" },
     bn: { inside: "ঢাকার ভিতরে", near: "ঢাকার কাছে", outside: "ঢাকার বাইরে", fast: "১–২ দিনে ডেলিভারি", slow: "২–৩ দিনে ডেলিভারি" },
 } as const;
 
+export type DeliveryZoneTemplateLanguage = keyof typeof TEMPLATE_COPY;
+
+export function isDeliveryZoneTemplateLanguage(value: string): value is DeliveryZoneTemplateLanguage {
+    return Object.hasOwn(TEMPLATE_COPY, value);
+}
+
 export async function applyDeliveryZoneTemplate(
     db: Database,
     template: DeliveryZoneTemplate,
     currency: StoreCurrency,
-    language: keyof typeof TEMPLATE_COPY = "en",
+    language: DeliveryZoneTemplateLanguage = "en",
+    chosenFees: Partial<DeliveryZoneTemplateFees> = {},
 ): Promise<void> {
     const copy = TEMPLATE_COPY[language];
+    const fees = { ...DELIVERY_ZONE_TEMPLATE_FEES[template], ...chosenFees };
     const existing = await db.select({ id: deliveryZones.id }).from(deliveryZones).limit(1);
     if (existing.length > 0) {
         throw new ConflictError("Templates are for stores without shipping zones. Edit your zones instead.");
@@ -1252,23 +1266,18 @@ export async function applyDeliveryZoneTemplate(
         {
             name: copy.inside,
             locationIds: dhaka.map((row) => row.id),
-            rates: [{
-                name: copy.inside,
-                fee: template === "dhaka_three_zone" ? 70 : 60,
-                description: copy.fast,
-                isActive: true,
-            }],
+            rates: [{ name: copy.inside, fee: fees.inside, description: copy.fast, isActive: true }],
         },
         ...(nearDhaka.length > 0 ? [{
             name: copy.near,
             locationIds: nearDhaka.map((row) => row.id),
-            rates: [{ name: copy.near, fee: 90, description: copy.slow, isActive: true }],
+            rates: [{ name: copy.near, fee: fees.near ?? fees.outside, description: copy.slow, isActive: true }],
         }] : []),
         {
             // The rest of the country: named for what it is beside Inside Dhaka (reports list zones by name).
             name: copy.outside,
             regions: [{ countryCode: DELIVERY_HIERARCHY_COUNTRY }],
-            rates: [{ name: copy.outside, fee: 120, description: copy.slow, isActive: true }],
+            rates: [{ name: copy.outside, fee: fees.outside, description: copy.slow, isActive: true }],
         },
     ];
     const statements = zones.flatMap((input, sortOrder) => {
