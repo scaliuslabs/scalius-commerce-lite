@@ -1,5 +1,4 @@
-import { BUILD_ID } from "@/config/build-id";
-import { withEdgeCache, CACHE_TTL } from "@/lib/api/transport";
+import { coalesceRead } from "@/lib/api/transport";
 import { apiFetch } from "./transport";
 import { unwrapEnvelope } from "./unwrap";
 import { isIdentifierNotFound, refusalBody } from "./identifier-read";
@@ -25,8 +24,8 @@ export async function getArticles(
   if (options.tag) params.set("tag", options.tag);
   const query = params.toString();
 
-  return withEdgeCache(
-    `all_articles_${query || "default"}_${BUILD_ID}`,
+  return coalesceRead(
+    `all_articles_${query || "default"}`,
     async () => {
       try {
         const response = await apiFetch(
@@ -46,7 +45,6 @@ export async function getArticles(
         return null;
       }
     },
-    { ttlSeconds: CACHE_TTL.LONG },
   );
 }
 
@@ -57,8 +55,8 @@ export async function getArticles(
 export async function getArticleBySlug(slug: string): Promise<Page | "missing" | null> {
   if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) return "missing";
 
-  return withEdgeCache<Page | "missing">(
-    `article_slug_${slug}_${BUILD_ID}`,
+  return coalesceRead<Page | "missing">(
+    `article_slug_${slug}`,
     async () => {
       try {
         const response = await apiFetch(
@@ -77,6 +75,5 @@ export async function getArticleBySlug(slug: string): Promise<Page | "missing" |
         return null;
       }
     },
-    { ttlSeconds: CACHE_TTL.LONG },
   );
 }

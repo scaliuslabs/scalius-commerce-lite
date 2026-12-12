@@ -11,7 +11,7 @@ import type {
   ProductFacet,
   ProductRecommendations,
 } from "./types";
-import { withEdgeCache, CACHE_TTL } from "@/lib/api/transport";
+import { coalesceRead } from "@/lib/api/transport";
 import { unwrapData, unwrapEnvelope } from "./unwrap";
 import { isIdentifierNotFound } from "./identifier-read";
 import { LIST_CURSOR_ERROR_CODE } from "@scalius/shared/pagination";
@@ -59,7 +59,7 @@ export async function getProductRecommendations(
   const query = sourceIds.length > 0
     ? { productIds: sourceIds.join(","), limit }
     : { limit };
-  return withEdgeCache(
+  return coalesceRead(
     `product_recommendations_${sourceIds.join(",") || "store"}_${limit}`,
     async () => {
       try {
@@ -78,7 +78,6 @@ export async function getProductRecommendations(
         return null;
       }
     },
-    { ttlSeconds: CACHE_TTL.AVAILABILITY },
   );
 }
 
@@ -95,7 +94,7 @@ export async function getProductBySlugResult(
     return { state: "unavailable" };
   }
 
-  const result = await withEdgeCache<ProductBySlugResult>(
+  const result = await coalesceRead<ProductBySlugResult>(
     `product_slug_${slug}`,
     async () => {
       try {
@@ -130,7 +129,6 @@ export async function getProductBySlugResult(
         return null;
       }
     },
-    { ttlSeconds: CACHE_TTL.AVAILABILITY },
   );
 
   return result ?? { state: "unavailable" };
@@ -138,7 +136,7 @@ export async function getProductBySlugResult(
 
 /**
  * Fetches the complete data needed for a product detail page.
- * Coalesced per request; the API caches it by cache generation.
+ * Coalesced per request; the API caches it, validated by its dependencies.
  * @param slug The URL-friendly slug of the product.
  * @param _requiresAuth - Unused (preserved for signature compat).
  * @returns A promise that resolves to the product page data or null if not found.
@@ -153,7 +151,7 @@ export async function getProductBySlug(
 
 /**
  * Fetches all variants for a given product ID.
- * Coalesced per request; the API caches it by cache generation.
+ * Coalesced per request; the API caches it, validated by its dependencies.
  * @param productId The unique identifier of the product.
  * @returns A promise that resolves to an array of product variants or null on failure.
  */
@@ -165,7 +163,7 @@ export async function getProductVariants(
     return null;
   }
 
-  return withEdgeCache(
+  return coalesceRead(
     `product_variants_${productId}`,
     async () => {
       try {
@@ -193,7 +191,6 @@ export async function getProductVariants(
         return null;
       }
     },
-    { ttlSeconds: CACHE_TTL.AVAILABILITY },
   );
 }
 
@@ -418,7 +415,7 @@ export async function getProductsByCategory(
   // v2 drops category payloads cached before buyer priceRange became authoritative.
   const cacheKey = `category_products_v2_${categorySlug}_${queryString || "default"}`;
 
-  return withEdgeCache(
+  return coalesceRead(
     cacheKey,
     async () => {
       try {
@@ -474,7 +471,6 @@ export async function getProductsByCategory(
         return null;
       }
     },
-    { ttlSeconds: CACHE_TTL.AVAILABILITY },
   );
 }
 
@@ -493,7 +489,7 @@ export async function getAllProducts(
   });
   const cacheKey = `all_products_${queryString || "default"}`;
 
-  return withEdgeCache(
+  return coalesceRead(
     cacheKey,
     async () => {
       try {
@@ -511,7 +507,6 @@ export async function getAllProducts(
         return null;
       }
     },
-    { ttlSeconds: CACHE_TTL.AVAILABILITY },
   );
 }
 
@@ -530,10 +525,9 @@ export async function getFeedProducts(
   });
   const cacheKey = `feed_products_${queryString || "default"}`;
 
-  return withEdgeCache(
+  return coalesceRead(
     cacheKey,
     () => readDedicatedFeedProducts(normalizedOptions),
-    { ttlSeconds: CACHE_TTL.AVAILABILITY },
   );
 }
 
@@ -550,7 +544,7 @@ export async function getSitemapProducts(
   const after = options.after;
   const cacheKey = `sitemap_products_page=${page}&limit=${limit}${after ? `&after=${after}` : ""}`;
 
-  return withEdgeCache(
+  return coalesceRead(
     cacheKey,
     async () => {
       try {
@@ -570,7 +564,6 @@ export async function getSitemapProducts(
         return null;
       }
     },
-    { ttlSeconds: CACHE_TTL.AVAILABILITY },
   );
 }
 
@@ -582,7 +575,7 @@ export interface SitemapProductOutline {
 }
 
 export async function getSitemapProductsOutline(limit: number): Promise<SitemapProductOutline | null> {
-  return withEdgeCache(
+  return coalesceRead(
     `sitemap_products_outline_limit=${limit}`,
     async () => {
       try {
@@ -608,7 +601,6 @@ export async function getSitemapProductsOutline(limit: number): Promise<SitemapP
         return null;
       }
     },
-    { ttlSeconds: CACHE_TTL.AVAILABILITY },
   );
 }
 

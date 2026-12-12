@@ -2,7 +2,7 @@
 // Fetches checkout configuration from the backend (enabled payment gateways).
 
 import { getConfiguredSdkClient } from "./transport";
-import { withEdgeCache, CACHE_TTL } from "@/lib/api/transport";
+import { coalesceRead } from "@/lib/api/transport";
 import { unwrapData } from "./unwrap";
 import { getApiV1CheckoutConfig } from "@scalius/api-client/sdk";
 import type { CustomerIdentitySettings } from "@scalius/shared/customer-auth-policy";
@@ -91,7 +91,7 @@ const CHECKOUT_UNAVAILABLE: CheckoutConfig = {
  * Backend/API failures fail closed instead of guessing COD availability.
  */
 export async function getCheckoutConfig(): Promise<CheckoutConfig> {
-  const result = await withEdgeCache<CheckoutConfig>(
+  const result = await coalesceRead<CheckoutConfig>(
     "checkout_config",
     async () => {
       try {
@@ -104,7 +104,6 @@ export async function getCheckoutConfig(): Promise<CheckoutConfig> {
         return null;
       }
     },
-    { ttlSeconds: CACHE_TTL.SHORT },
   );
   return result ?? CHECKOUT_UNAVAILABLE;
 }

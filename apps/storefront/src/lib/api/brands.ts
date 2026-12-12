@@ -1,9 +1,9 @@
 import { sitemapPageBounds, type SitemapPageOptions } from "@scalius/shared/sitemap-pagination";
 // src/lib/api/brands.ts
 // Brand reads: the brand page listing and the brand sitemap. Coalesced per
-// request; the API caches them under the store's cache generation.
+// request; the API caches them, validated by their dependencies.
 
-import { getConfiguredSdkClient, withEdgeCache, CACHE_TTL } from "./transport";
+import { getConfiguredSdkClient, coalesceRead } from "./transport";
 import type { Brand, BrandProductsResponse, PaginatedResponse, Product } from "./types";
 import { unwrapData } from "./unwrap";
 import { isIdentifierNotFound } from "./identifier-read";
@@ -43,7 +43,7 @@ export async function getProductsByBrand(
     defaultParams: { page: 1, limit: 20 },
   });
 
-  return withEdgeCache(
+  return coalesceRead(
     `brand_products_${brandSlug}_${queryString || "default"}`,
     async () => {
       try {
@@ -84,14 +84,13 @@ export async function getProductsByBrand(
         return null;
       }
     },
-    { ttlSeconds: CACHE_TTL.AVAILABILITY },
   );
 }
 
 /** Brand pages for the sitemap (already filtered for noIndex and excludeFromSitemap), or null on failure. */
 export async function getSitemapBrands(options: SitemapPageOptions = {}): Promise<PaginatedResponse<SitemapBrand> | null> {
   const { page, limit } = sitemapPageBounds(options);
-  return withEdgeCache(
+  return coalesceRead(
     `sitemap_brands_${page}_${limit}`,
     async () => {
       try {
@@ -107,6 +106,5 @@ export async function getSitemapBrands(options: SitemapPageOptions = {}): Promis
         return null;
       }
     },
-    { ttlSeconds: CACHE_TTL.LONG },
   );
 }

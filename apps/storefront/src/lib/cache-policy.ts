@@ -128,7 +128,7 @@ export const PRIVATE_NO_STORE_CACHE_CONTROL = "private, no-cache, no-store, must
 /**
  * Keeps this render out of the shared page cache. A page calls it when its
  * HTML was built from a failed read (a fail-closed fallback), so a transient
- * API error is not served to every buyer until the next generation change.
+ * API error is not served to every buyer until its dependencies change.
  */
 export function markRenderUncacheable(headers: Headers): void {
   headers.set("Cache-Control", PRIVATE_NO_STORE_CACHE_CONTROL);

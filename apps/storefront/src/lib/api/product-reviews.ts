@@ -1,10 +1,10 @@
 // One page of a product's published reviews (GET /products/{id}/reviews):
 // the "Show more" proxy (/api/reviews/<productId>) and the review page
-// (/products/<slug>/reviews) read it. The public API caches it under the
-// store's cache generation like every /products read. Review text is never
+// (/products/<slug>/reviews) read it. The public API caches it like every
+// /products read, validated by its dependencies. Review text is never
 // logged; failures log the status only.
 import { getApiV1ProductsByIdReviews } from "@scalius/api-client/sdk";
-import { getConfiguredSdkClient, withEdgeCache, CACHE_TTL } from "./transport";
+import { getConfiguredSdkClient, coalesceRead } from "./transport";
 import { unwrapData } from "./unwrap";
 import { isIdentifierNotFound } from "./identifier-read";
 import type { ProductReviews } from "./types";
@@ -35,7 +35,7 @@ export async function getProductReviewsPage(
     limit,
   };
   const key = `product_reviews_${productId}_${view.sort}_${view.rating ?? "all"}_${view.cursor ?? "first"}_${limit}`;
-  const result = await withEdgeCache<ProductReviewsPageResult>(
+  const result = await coalesceRead<ProductReviewsPageResult>(
     key,
     async () => {
       try {
@@ -56,7 +56,6 @@ export async function getProductReviewsPage(
         return null;
       }
     },
-    { ttlSeconds: CACHE_TTL.AVAILABILITY },
   );
   return result ?? { state: "unavailable" };
 }

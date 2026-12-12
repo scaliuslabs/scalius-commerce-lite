@@ -338,8 +338,8 @@ const facetValueText = (row: Element) =>
 /**
  * The listing's facets with every value (up to the API's cap: 100, 500
  * brands), for "See more": the same product-list request as the live count,
- * for the page's own URL, read once per page. The public API caches it
- * under the store's cache generation.
+ * for the page's own URL, read once per page. The public API caches it,
+ * validated by its dependencies.
  */
 let listingFacetsRequest: { key: string; facets: Promise<ProductFacet[] | null> } | null = null;
 function readListingFacets(endpoint: string): Promise<ProductFacet[] | null> {

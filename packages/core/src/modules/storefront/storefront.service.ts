@@ -246,8 +246,8 @@ export async function getHomepageData(
     pageSlug?: string;
     /**
      * A page template (`pages.templates[template]`): the sections around a
-     * product, listing, cart or CMS page's fixed part, the same way as a
-     * landing page.
+     * product, listing or CMS page's fixed part, the same way as a landing
+     * page.
      */
     template?: StorefrontPageTemplate;
     /**
@@ -533,7 +533,7 @@ export async function getLandingPageData(
 
 /**
  * The live theme's page template sections' data (the sections around a
- * product, listing, cart or CMS page's fixed part). A template without
+ * product, listing or CMS page's fixed part). A template without
  * sections costs the one first batch (the theme row and the collections).
  */
 export async function getTemplateSectionsData(

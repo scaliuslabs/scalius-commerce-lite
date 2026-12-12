@@ -3,10 +3,9 @@
 // Reduces multiple API calls to single optimized requests
 
 import { getConfiguredSdkClient } from "./transport";
-import { withEdgeCache, CACHE_TTL } from "@/lib/api/transport";
+import { coalesceRead } from "@/lib/api/transport";
 import { applyPlatformOrigins, getRuntime } from "./runtime";
 import { unwrapEnvelope } from "./unwrap";
-import { BUILD_ID } from "@/config/build-id";
 import type {
   CollectionWithProducts,
   Product,
@@ -221,7 +220,7 @@ export interface LayoutData {
    */
   markets?: MarketMatrix;
   /**
-   * The published theme document (v7). Untrusted until
+   * The published theme document (`STOREFRONT_THEME_DOCUMENT_VERSION`). Untrusted until
    * `readStorefrontTheme` (lib/storefront-theme-context) validates it.
    */
   theme?: unknown;
@@ -322,15 +321,12 @@ export interface ThemePreviewData {
 /**
  * Fetches all homepage data in a single consolidated request.
  * Reduces 4 + N API calls to 1.
- * Uses the bounded availability TTL because homepage collections expose products.
- *
- * IMPORTANT: Cache key includes BUILD_ID to ensure fresh data after deployments.
  *
  * @returns A promise resolving to HomepageData or null on failure.
  */
 export async function getHomepageData(): Promise<HomepageData | null> {
-  return withEdgeCache(
-    `storefront_homepage_${BUILD_ID}`,
+  return coalesceRead(
+    `storefront_homepage`,
     async () => {
       try {
         const { data } = await getApiV1StorefrontHomepage({
@@ -342,7 +338,6 @@ export async function getHomepageData(): Promise<HomepageData | null> {
         return null;
       }
     },
-    { ttlSeconds: CACHE_TTL.AVAILABILITY },
   );
 }
 

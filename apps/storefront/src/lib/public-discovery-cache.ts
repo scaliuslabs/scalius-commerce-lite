@@ -9,8 +9,8 @@ import {
 // shell is stored at the edge but stays no-store in the browser: the buyer's
 // typed contact details and address live in that document.
 const HTML_BROWSER_CACHE_CONTROL = "no-cache";
-// The gateway owns edge storage (keyed by cache generation). Browser
-// copies must revalidate so crawlers never outlive the bounded edge policy.
+// The gateway owns edge storage (validated by dependencies). Browser
+// copies must revalidate so crawlers never outlive the edge copy.
 const DISCOVERY_BROWSER_CACHE_CONTROL =
   "public, max-age=0, no-cache, must-revalidate";
 const PUBLIC_DISCOVERY_CONTENT_TYPES = [

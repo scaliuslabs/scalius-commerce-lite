@@ -2,10 +2,9 @@
 
 import { apiFetch, getConfiguredSdkClient } from "./transport";
 import type { Page, PaginatedResponse } from "./types";
-import { withEdgeCache, CACHE_TTL } from "@/lib/api/transport";
+import { coalesceRead } from "@/lib/api/transport";
 import { unwrapData, unwrapEnvelope } from "./unwrap";
 import { isIdentifierNotFound } from "./identifier-read";
-import { BUILD_ID } from "@/config/build-id";
 import type { HomepageSectionData } from "./storefront";
 import {
   getApiV1Pages,
@@ -33,14 +32,14 @@ export interface LandingPageData {
  * Starts beside the layout read and joins its one public batch.
  */
 export async function getLandingPageData(slug: string): Promise<LandingPageData | "missing" | null> {
-  return withEdgeCache<LandingPageData | "missing">(`landing_${slug}_${BUILD_ID}`, async () => {
+  return coalesceRead<LandingPageData | "missing">(`landing_${slug}`, async () => {
     const { data, error, response } = await getApiV1StorefrontLandingBySlug({
       client: getConfiguredSdkClient(), path: { slug },
     });
     if (isIdentifierNotFound(response?.status, error, ["slug"])) return "missing";
     if (!response?.ok) return null;
     return unwrapEnvelope<LandingPageData>(data);
-  }, { ttlSeconds: CACHE_TTL.LONG });
+  });
 }
 
 /**
@@ -50,7 +49,7 @@ export async function getLandingPageData(slug: string): Promise<LandingPageData 
  * its one public batch.
  */
 export async function getTemplateSectionsData(kind: StorefrontPageTemplate, resource?: string): Promise<HomepageSectionData | null> {
-  return withEdgeCache<HomepageSectionData | null>(`template_${kind}_${resource ?? ""}_${BUILD_ID}`, async () => {
+  return coalesceRead<HomepageSectionData | null>(`template_${kind}_${resource ?? ""}`, async () => {
     try {
       if (resource) {
         const response = await apiFetch(`/storefront/template/${kind}?resource=${encodeURIComponent(resource)}`, {}, { auth: false });
@@ -64,7 +63,7 @@ export async function getTemplateSectionsData(kind: StorefrontPageTemplate, reso
     } catch {
       return null;
     }
-  }, { ttlSeconds: CACHE_TTL.LONG });
+  });
 }
 
 /**
@@ -74,8 +73,8 @@ export async function getTemplateSectionsData(kind: StorefrontPageTemplate, reso
 export async function getPageRenderData(
   slug: string,
 ): Promise<PageRenderData | "missing" | null> {
-  return withEdgeCache<PageRenderData | "missing">(
-    `page_render_${slug}_${BUILD_ID}`,
+  return coalesceRead<PageRenderData | "missing">(
+    `page_render_${slug}`,
     async () => {
       try {
         const { data, error, response } = await getApiV1StorefrontPagesSlugBySlug({
@@ -90,7 +89,6 @@ export async function getPageRenderData(
         return null;
       }
     },
-    { ttlSeconds: CACHE_TTL.LONG },
   );
 }
 
@@ -105,7 +103,7 @@ export interface PageListOptions {
 
 /**
  * Fetches a paginated list of all CMS pages.
- * Coalesced per request; the API caches it by cache generation.
+ * Coalesced per request; the API caches it, validated by its dependencies.
  *
  * @param options Filtering, sorting, and pagination options.
  * @returns A promise resolving to a paginated list of Page objects or null on failure.
@@ -122,7 +120,7 @@ export async function getAllPages(
   const queryString = params.toString();
   const cacheKey = `all_pages_${queryString || "default"}`;
 
-  return withEdgeCache(
+  return coalesceRead(
     cacheKey,
     async () => {
       try {
@@ -140,6 +138,5 @@ export async function getAllPages(
         return null;
       }
     },
-    { ttlSeconds: CACHE_TTL.LONG },
   );
 }
