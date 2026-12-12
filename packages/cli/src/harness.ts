@@ -1,9 +1,9 @@
 import { access, cp, mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { constants } from "node:fs";
-import { delimiter, dirname, join } from "node:path";
+import { delimiter, dirname, isAbsolute, join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { CliError } from "./errors.js";
-import { LOCAL_MARKETPLACE, PLUGIN_NAME, mcpConfig, type McpServerEntry } from "./plugin.js";
+import { LOCAL_MARKETPLACE, MCP_SERVER_NAMES, PLUGIN_NAME, mcpConfig, pluginBundleRoot, type LaunchCommand, type McpServerEntry } from "./plugin.js";
 import { installSkillSuite, readSkillStamp, removeSkillSuite, skillRoot, type AgentHarness } from "./skill.js";
 import type { CommandResult, Runtime } from "./types.js";
 import { packageVersion } from "./version.js";
@@ -365,7 +365,121 @@ export async function installHarness(
   }
 }
 
-export async function checkHarness(runtime: Runtime, harness: InitHarness, servers: readonly McpServerEntry[]): Promise<HarnessCheck> {
+// ─── Registered launch commands ──────────────────────────────────────────────
+// `scalius init` registers the absolute Node binary and CLI script it ran
+// from, so an agent started without the user's shell PATH (a desktop app,
+// nvm not loaded) still finds them. Removing that Node or reinstalling
+// scalius under another one leaves the agent a launch that cannot start, and
+// the agent says nothing: doctor reads each registration back and checks it.
+
+const LABELS: Record<InitHarness, string> = { claude: "Claude Code", codex: "Codex", cursor: "Cursor", opencode: "OpenCode", pi: "Pi", agents: "Agent Skills client" };
+
+async function readJsonRecord(path: string): Promise<Record<string, unknown> | undefined> {
+  try {
+    const parsed = JSON.parse(await readFile(path, "utf8")) as unknown;
+    return isRecord(parsed) ? parsed : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** `[mcp_servers.<name>]` tables of a Codex config.toml: one-line `command` and `args` values only. */
+export function codexMcpServers(toml: string): Record<string, Record<string, unknown>> {
+  const servers: Record<string, Record<string, unknown>> = {};
+  let current: Record<string, unknown> | undefined;
+  for (const raw of toml.split(/\r?\n/)) {
+    // Trimmed first, so no pattern below backtracks over runs of spaces.
+    const line = raw.trim();
+    const table = /^\[([^\]]+)\](?:\s*#.*)?$/.exec(line);
+    if (table) {
+      const name = /^mcp_servers\.(?:"([^"]+)"|([A-Za-z0-9_-]+))$/.exec(table[1]!.trim());
+      current = name ? (servers[name[1] ?? name[2]!] = {}) : undefined;
+      continue;
+    }
+    const field = current ? /^(command|args)\s*=\s*(\S.*)$/.exec(line) : null;
+    if (!field) continue;
+    try {
+      current![field[1]!] = JSON.parse(field[2]!);
+    } catch {
+      // A TOML literal or multi-line value: leave it unchecked.
+    }
+  }
+  return servers;
+}
+
+/** The MCP server table each harness launches from, as `scalius init` wrote it; undefined when the MCP server is added by hand. */
+async function registeredServers(runtime: Runtime, harness: InitHarness): Promise<Record<string, unknown> | undefined> {
+  const home = runtime.homedir();
+  switch (harness) {
+    case "claude": {
+      const plugin = join(skillRoot(runtime, "claude"), PLUGIN_NAME);
+      const file = await exists(join(plugin, ".claude-plugin", "plugin.json"))
+        ? await readJsonRecord(join(plugin, ".mcp.json"))
+        : await readJsonRecord(join(home, ".claude.json"));
+      return isRecord(file?.mcpServers) ? file.mcpServers : undefined;
+    }
+    case "codex": {
+      const own = codexMcpServers(await readFile(join(codexHome(runtime), "config.toml"), "utf8").catch(() => ""));
+      if (Object.values(MCP_SERVER_NAMES).some((name) => own[name])) return own;
+      const bundle = await readJsonRecord(join(pluginBundleRoot(runtime), PLUGIN_NAME, ".mcp.json"));
+      return isRecord(bundle?.mcpServers) ? bundle.mcpServers : undefined;
+    }
+    case "cursor": {
+      const file = await readJsonRecord(cursorConfigPath(runtime));
+      return isRecord(file?.mcpServers) ? file.mcpServers : undefined;
+    }
+    case "opencode": {
+      const file = await readJsonRecord(opencodeConfigPath(runtime));
+      return isRecord(file?.mcp) ? file.mcp : undefined;
+    }
+    case "pi":
+    case "agents": return undefined;
+  }
+}
+
+function launchOf(entry: unknown): LaunchCommand | undefined {
+  if (!isRecord(entry)) return undefined;
+  if (Array.isArray(entry.command)) {
+    const [command, ...args] = entry.command.map(String);
+    return command ? { command, args } : undefined;
+  }
+  return typeof entry.command === "string" ? { command: entry.command, args: Array.isArray(entry.args) ? entry.args.map(String) : [] } : undefined;
+}
+
+/** The `scalius init` line that rewrites this harness's registration in place, keeping the pairing. */
+export function reconnectCommand(harness: InitHarness, options: { server?: string; storefront?: boolean } = {}): string {
+  return ["scalius init", ...(options.server ? [`--server ${options.server}`] : []), `--harness ${harness}`, ...(options.storefront ? ["--storefront"] : [])].join(" ");
+}
+
+/** Fails when a registered Scalius MCP server launches a Node binary or CLI script that no longer exists. */
+export async function launchCheck(runtime: Runtime, harness: InitHarness, server?: string): Promise<HarnessCheck | undefined> {
+  const registered = await registeredServers(runtime, harness);
+  if (!registered) return undefined;
+  const missing: string[] = [];
+  for (const name of Object.values(MCP_SERVER_NAMES)) {
+    const launch = launchOf(registered[name]);
+    if (!launch) continue;
+    for (const path of [launch.command, launch.args[0]]) {
+      if (path && isAbsolute(path) && !missing.includes(path) && !(await exists(path))) missing.push(path);
+    }
+  }
+  if (missing.length === 0) return undefined;
+  return {
+    id: `harness.${harness}`,
+    status: "fail",
+    detail: `${LABELS[harness]} starts the Scalius MCP server with ${missing.join(" and ")}, which no longer ${missing.length === 1 ? "exists" : "exist"} (Node was removed, or scalius was reinstalled under another Node).`,
+    fix: reconnectCommand(harness, { server, storefront: Boolean(registered[MCP_SERVER_NAMES.storefront]) }),
+  };
+}
+
+/** One harness's registration, skills and launch paths; `server` makes the fix command exact. */
+export async function checkHarness(runtime: Runtime, harness: InitHarness, servers: readonly McpServerEntry[], server?: string): Promise<HarnessCheck> {
+  const check = await checkRegistration(runtime, harness, servers);
+  if (check.status === "fail") return check;
+  return await launchCheck(runtime, harness, server) ?? check;
+}
+
+async function checkRegistration(runtime: Runtime, harness: InitHarness, servers: readonly McpServerEntry[]): Promise<HarnessCheck> {
   switch (harness) {
     case "claude": return checkClaude(runtime, servers);
     case "codex": return checkCodex(runtime, servers);

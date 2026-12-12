@@ -53,18 +53,20 @@ overrides:
   # One Slot implementation for direct and transitive Radix primitives. 1.4
   # preserves each wrapper's aria-describedby instead of dropping help text.
   "@radix-ui/react-slot": "1.4.0"
+  # Miniflare pins ws exactly (8.21.0, below the 8.23.0 fix, GHSA-37g9-w4hg-h9qr), and
+  # the Wrangler that takes ws 8.23 also moves workerd, the Miniflare dev-registry patch
+  # and the D1 statement tests. Same major, same API: move ws alone until that bump.
+  "ws@8": "8.23.2"
+  # svgo (astro) and css-select 6 take css-what ^7, below the 8.1.0 fix (GHSA-4x64-245j-54h4,
+  # GHSA-2xp8-p559-r942, GHSA-9j36-46c5-8qff). 8.1 keeps parse/stringify/isTraversal and the
+  # selector types, so svgo's selector handling is unchanged. Drop it when svgo ships css-what 8.
+  css-what: "8.1.0"
+  # @hey-api/shared (the SDK generator) pins cross-spawn 7.0.6, below the 7.1.1 fix
+  # (GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh, GHSA-w3gc-668g-rf8f). One copy, same major.
+  "cross-spawn@7": "^7.1.2"
   # Typography pins v6; v7 makes AST insertions during iteration safe.
   # Its generated prose CSS must stay equivalent when this override changes.
   "@tailwindcss/typography@0.5.20>postcss-selector-parser": "7.1.6"
-
-auditConfig:
-  ignoreGhsas:
-    # minimatch below 11.0.1 (GHSA-g3hv-75wg-m249) runs only in the lint stack
-    # (eslint's config array, typescript-estree, @shadcn/lint: minimatch ^10), on
-    # globs from this repo's own config, and no 10.x fix exists. This ignore covers
-    # the whole tree: re-check by 2026-12-31, and drop it the day `pnpm why minimatch
-    # -P` shows a runtime dependent or the lint stack moves to minimatch 11.
-    - GHSA-g3hv-75wg-m249
 
 allowBuilds:
   '@firebase/util': true

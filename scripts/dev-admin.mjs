@@ -10,14 +10,19 @@
  * This is intentionally local-only. It creates admins through the real
  * /api/v1/setup endpoint so Better Auth owns password hashing. The same
  * request sets up the new store (country, currency, time zone, units: the
- * dashboard's "Tell us about your store" step); Bangladesh by default.
+ * dashboard's "Tell us about your store" step); Bangladesh by default. A new
+ * Bangladesh store then takes the dashboard's Bangladesh step through the same
+ * admin operations (scripts/dev-bangladesh-start.mjs): the pack and its places
+ * on, and the starting delivery charges, so it can take a cash-on-delivery
+ * order at once. `--no-bangladesh` skips it; `bangladesh` runs it again.
  */
 
 import { execFileSync, spawn } from "child_process";
 import { readFileSync } from "fs";
 import { dirname, resolve } from "path";
 import { fileURLToPath } from "url";
-import { DEV_PORT_ENV, devOrigins, exportDevPorts, readStackPorts, syncLocalPlatform } from "./dev-ports.mjs";
+import { DEV_PORT_ENV, devOrigins, devScheduledUrl, exportDevPorts, readDevPorts, readStackPorts, syncLocalPlatform } from "./dev-ports.mjs";
+import { startBangladeshStore } from "./dev-bangladesh-start.mjs";
 import { localAuthResetSql } from "./dev-admin-reset.mjs";
 import { assertStateSecrets, checkoutSecretFingerprints, recordStateSecrets } from "./dev-state-secrets.mjs";
 import {
@@ -35,7 +40,7 @@ const root = resolve(__dirname, "..");
 const apiDir = resolve(root, "apps", "api");
 const pnpmExecutable = resolvePnpmExecutable();
 const args = process.argv.slice(2);
-const validCommands = new Set(["create", "reset", "status", "help"]);
+const validCommands = new Set(["create", "reset", "status", "bangladesh", "help"]);
 
 const positionalCommand = args[0] && !args[0].startsWith("--") ? args[0] : undefined;
 const command = positionalCommand || "create";
@@ -97,6 +102,7 @@ const config = {
   timeZone: options["time-zone"] || null,
   currency: options.currency || null,
   noStart: Boolean(options["no-start"]),
+  bangladesh: !options["no-bangladesh"],
   skipMigrations: Boolean(options["skip-migrations"] || options["no-migrate"]),
   wranglerState: resolveLocalStatePath(root, options.state || defaults.wranglerState),
 };
@@ -121,8 +127,11 @@ try {
     });
   } else if (command === "create") {
     await withApi(async () => {
-      await createAdmin({ allowExisting: true });
+      const created = await createAdmin({ allowExisting: true });
+      if (created && config.country === "BD" && config.bangladesh) await startBangladesh();
     });
+  } else if (command === "bangladesh") {
+    await withApi(startBangladesh);
   } else if (command === "reset") {
     ensureLocalMigrations();
     // The reset recreates every sign-in under this checkout's secrets, so it may start on a state
@@ -149,7 +158,9 @@ function printHelp() {
 Local admin helper
 
 Commands:
-  create   Create the first local admin if none exists
+  create   Create the first local admin if none exists; a new Bangladesh store also
+           gets the dashboard's Bangladesh step (pack and places on, delivery charges)
+  bangladesh  Run that Bangladesh step on this store again (skips what is done)
   reset    Delete local auth/session data, then create a fresh local admin
   status   Print whether a local admin exists
 
@@ -167,6 +178,7 @@ Options:
                         ports the stack recorded in --state). A running stack's saved web
                         addresses are never changed; a temporary API gets these ports
   --state <path>        Wrangler local state path; relative paths resolve from repo root
+  --no-bangladesh       Leave a new Bangladesh store without its Bangladesh step
   --no-start            Require API to already be running
   --skip-migrations     Do not apply local D1 migrations before starting/resetting
 
@@ -293,7 +305,7 @@ async function createAdmin({ allowExisting }) {
     if (allowExisting) {
       console.log("Local admin already exists; leaving credentials unchanged.");
       console.log("Use pnpm dev:admin:reset to recreate the local admin account.");
-      return;
+      return false;
     }
     throw new Error("Admin still exists after auth reset.");
   }
@@ -314,6 +326,20 @@ async function createAdmin({ allowExisting }) {
   console.log(`  Email:     ${config.email}`);
   console.log(`  Store:     ${config.storeName}, ${config.country} (${result?.storeSetup ?? "not_requested"})`);
   console.log("  Password:  use the value supplied through --password or LOCAL_ADMIN_PASSWORD");
+  return result?.storeSetup === "applied";
+}
+
+/** The dashboard's Bangladesh step, through the same admin operations (scripts/dev-bangladesh-start.mjs). */
+async function startBangladesh() {
+  const platform = await requestJson("GET", "/api/v1/platform").catch(() => null);
+  console.log("\nBangladesh store start:");
+  await startBangladeshStore({
+    apiBaseUrl: config.apiBaseUrl,
+    dashboardUrl: trimTrailingSlash(platform?.dashboardUrl || devOrigins().dashboardUrl),
+    email: config.email,
+    password: config.password,
+    scheduledUrl: devScheduledUrl(readDevPorts()),
+  });
 }
 
 /**

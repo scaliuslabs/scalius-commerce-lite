@@ -189,7 +189,7 @@ export async function runScheduledTick({
       }
     } catch (error) {
       result.failures += 1;
-      log(`Scheduled tick failed (${result.failures} of ${result.ticks}): ${url} did not answer (${error instanceof Error ? error.message : error}).`);
+      log(`Scheduled tick failed (${result.failures} of ${result.ticks}): ${url} did not answer (${error instanceof Error ? error.message : String(error)}).`);
     }
   }
   return result;
@@ -459,7 +459,9 @@ async function main() {
   if (options.command === "port") {
     const ports = readDevPorts();
     if (!Object.hasOwn(ports, options.app ?? "")) throw new Error("Usage: node scripts/dev-ports.mjs port <api|storefront|admin>");
-    console.log(ports[options.app]);
+    // A string, never the number: console.log colours a number when FORCE_COLOR is set (CI,
+    // IDE task runners, agent launchers), and `wrangler dev --port $(...)` then reads NaN.
+    console.log(String(ports[options.app]));
     return;
   }
   if (options.command === "api-worker-name") {

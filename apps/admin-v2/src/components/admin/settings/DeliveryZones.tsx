@@ -44,6 +44,7 @@ import { settingsMessages } from "~/i18n/settings";
 import { shippingMessages } from "~/i18n/settings-shipping";
 import { cn } from "@scalius/shared/utils";
 import { PLACE_ADDRESS_COUNTRY, deliveryHierarchyField } from "@scalius/shared/places";
+import { DELIVERY_ZONE_TEMPLATE_FEES } from "@scalius/shared/delivery-zone-templates";
 import { ConfirmDialog } from "../shared/ConfirmDialog";
 import { useSaveBar } from "../shared/SaveBar";
 import { SettingsLoadFailure } from "./SettingsLoadFailure";
@@ -928,8 +929,8 @@ function PickupForm({ pickup }: { pickup: DeliveryZones["pickup"] }) {
 // ── The cards ──────────────────────────────────────────────────────────
 
 const TEMPLATES = [
-  { id: "dhaka_two_zone", title: "templateTwo", value: "templateTwoValue", inside: 60 },
-  { id: "dhaka_three_zone", title: "templateThree", value: "templateThreeValue", inside: 70 },
+  { id: "dhaka_two_zone", title: "templateTwo", value: "templateTwoValue", fees: DELIVERY_ZONE_TEMPLATE_FEES.dhaka_two_zone },
+  { id: "dhaka_three_zone", title: "templateThree", value: "templateThreeValue", fees: DELIVERY_ZONE_TEMPLATE_FEES.dhaka_three_zone },
 ] as const;
 
 function useRateSummary() {
@@ -1015,7 +1016,7 @@ export function DeliveryZonesCard() {
                     <span className="min-w-0 flex-1">
                       <span className="block text-body font-medium">{t(option.title)}</span>
                       <span className="block text-body text-muted-foreground">
-                        {t(option.value, { inside: fmt(option.inside), near: fmt(90), outside: fmt(120) })}
+                        {t(option.value, { inside: fmt(option.fees.inside), near: fmt(option.fees.near ?? option.fees.outside), outside: fmt(option.fees.outside) })}
                       </span>
                     </span>
                     <Button

@@ -23,13 +23,11 @@ import { ADMIN_PERMISSIONS } from "~/lib/admin-permissions";
 import { activateApp, enableAppFeature } from "~/lib/api-mutations/apps";
 import { appQueryOptions, type AppDetail } from "~/lib/api-query-options/apps";
 import { areaCountsQuery } from "~/lib/api-query-options/settings-screens";
-import { BANGLADESH_PACK_ID } from "~/lib/bangladesh-pack";
+import { BANGLADESH_PACK_ID, BANGLADESH_PLACES_FEATURE } from "~/lib/bangladesh-pack";
 import { queryKeys } from "~/lib/query-keys";
 import { FeatureAccess, hasFeatureAccess } from "../apps/AppFeatures";
 import { useCommand } from "~/lib/use-command";
 
-/** The pack's feature that loads Bangladesh's places when it is turned on. */
-export const BANGLADESH_PLACES_FEATURE = "places";
 /** The pack's page that shows the places and their load's progress. */
 const BANGLADESH_PLACES_PAGE = "places";
 

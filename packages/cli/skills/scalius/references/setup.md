@@ -25,7 +25,7 @@ Run `init` again to update skills and registrations after upgrading; it replaces
 
 ## Doctor
 
-`scalius doctor` checks, in order: Node version, profile, the store's agent metadata, the credential and its expiry, the MCP tools, the store context, and each agent's skills and server. Each failing line prints its fix.
+`scalius doctor` checks, in order: Node version, profile, the store's agent metadata, the credential and its expiry, the MCP tools, the store context, and each agent `init` connected: its skills, its server, and that the Node binary and CLI script the server starts still exist (removing a Node version or reinstalling scalius under another one breaks them). `--harness codex` checks a named agent instead. Each failing line prints its fix.
 
 ## Audiences
 

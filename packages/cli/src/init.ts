@@ -110,6 +110,8 @@ export async function runInit(runtime: Runtime, options: InitOptions): Promise<{
     if (install.mcp.status === "manual" && install.mcp.next) next.push(`${harness}: ${install.mcp.next}`);
   }
 
+  for (const name of new Set(Object.values(profiles))) await store.recordHarnesses(name, harnesses);
+
   let doctor: DoctorReport | null = null;
   if (profiles.dashboard) {
     doctor = await runDoctor(runtime, { profile: profiles.dashboard, audience: "dashboard", harnesses });

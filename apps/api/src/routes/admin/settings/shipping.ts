@@ -12,6 +12,7 @@ import {
     MAX_ZONE_RATES,
     MAX_ZONE_REGIONS,
     applyDeliveryZoneTemplate,
+    isDeliveryZoneTemplateLanguage,
     createDeliveryZone,
     deleteDeliveryZone,
     listDeliveryZones,
@@ -21,6 +22,8 @@ import {
 } from "@scalius/core/modules/delivery";
 import { getCurrencyConfig } from "@scalius/core/modules/settings";
 import { readStoreCurrency } from "@scalius/core/modules/markets";
+import { readDefaultStoreLanguage } from "@scalius/core/modules/translations";
+import { DELIVERY_ZONE_TEMPLATES, type DeliveryZoneTemplate } from "@scalius/shared/delivery-zone-templates";
 import { isQualifiedProviderId } from "@scalius/shared/plugins/providers/kinds";
 
 import { ok, created, noContent } from "../../../utils/api-response";
@@ -197,15 +200,20 @@ const templateRoute = createRoute({
     path: "/template",
     operationId: "dashboard.shipping_zones.apply_template",
     tags: TAGS,
-    summary: "Start from Dhaka-centric zones (inside/outside, or inside/near/outside Dhaka), only without zones",
+    summary: "Start from Dhaka-centric zones (inside/outside, or inside/near/outside Dhaka), only without zones; charges default to the template's",
     request: {
         body: {
             required: true,
             content: {
                 "application/json": {
                     schema: z.object({
-                        template: z.enum(["dhaka_two_zone", "dhaka_three_zone"]),
-                        language: z.enum(["en", "bn"]).optional().openapi({ description: "The language of the zone names and delivery promises; default English." }),
+                        template: z.enum(DELIVERY_ZONE_TEMPLATES as [DeliveryZoneTemplate, ...DeliveryZoneTemplate[]]),
+                        language: z.enum(["en", "bn"]).optional().openapi({ description: "The language of the zone names and delivery promises; default the store's default language (English when it is neither)." }),
+                        fees: z.object({
+                            inside: amount("Enter a charge up to 1,00,000.").optional(),
+                            near: amount("Enter a charge up to 1,00,000.").optional(),
+                            outside: amount("Enter a charge up to 1,00,000.").optional(),
+                        }).optional().openapi({ description: "Charges in major units (taka) instead of the template's: inside Dhaka 70, near Dhaka 110, outside Dhaka 130." }),
                     }),
                 },
             },
@@ -220,8 +228,16 @@ const templateRoute = createRoute({
 
 app.openapi(templateRoute, async (c) => {
     const db = c.get("db");
-    const { template, language } = c.req.valid("json");
-    await applyDeliveryZoneTemplate(db, template, await readStoreCurrency(db), language);
+    const { template, language, fees } = c.req.valid("json");
+    // Zone and rate names are buyer-facing: the storefront's default language unless asked otherwise.
+    const storeLanguage = language ?? await readDefaultStoreLanguage(db);
+    await applyDeliveryZoneTemplate(
+        db,
+        template,
+        await readStoreCurrency(db),
+        isDeliveryZoneTemplateLanguage(storeLanguage) ? storeLanguage : "en",
+        fees,
+    );
 
     return noContent(c);
 });
