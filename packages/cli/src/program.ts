@@ -162,7 +162,7 @@ export function createProgram(runtime: Runtime): Command {
 
   program.command("doctor")
     .description("check every link from this machine to the store, with the fix for each problem")
-    .option("--harness <names>", "auto, or comma-separated harness names", "auto")
+    .option("--harness <names>", "auto (the agents init connected), or comma-separated harness names", "auto")
     .addOption(surfaceOption())
     .action(async (options: { harness: string; surface: Audience }, command) => {
       const harnesses = parseHarnesses(options.harness);
