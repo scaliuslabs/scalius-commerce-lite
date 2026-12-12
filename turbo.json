@@ -1,16 +1,6 @@
 {
   "$schema": "https://turborepo.dev/schema.json",
-  "globalDependencies": [
-    ".env*",
-    "apps/api/.dev.vars",
-    "apps/api/.env*",
-    "apps/admin-v2/.env*",
-    "apps/storefront/.dev.vars",
-    "apps/storefront/.env*",
-    "pnpm-lock.yaml",
-    "eslint.config.js",
-    ".oxlintrc.json"
-  ],
+  "globalDependencies": ["pnpm-lock.yaml"],
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
@@ -82,7 +72,8 @@
       "inputs": [
         "src/**",
         "scripts/**",
-        "eslint.config.js",
+        "$TURBO_ROOT$/eslint.config.js",
+        "$TURBO_ROOT$/.oxlintrc.json",
         "package.json",
         "tsconfig.json",
         "*.config.*",
