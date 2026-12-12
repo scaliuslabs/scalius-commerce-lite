@@ -6,7 +6,9 @@
 //   nothing; every service is a feature that starts off.
 // - Active: its features to choose from, recommended ones ticked (Places:
 //   turning it on loads the places), one review of what the ticked ones may
-//   do, then where to enter their keys.
+//   do, the starting delivery charges (BangladeshDeliveryCharges: Inside and
+//   Outside Dhaka, shown and editable before they are added), then where to
+//   enter the services' keys.
 // - Not compiled in: the operator's `pnpm plugin add` command, as the Apps
 //   page shows it.
 import { useState } from "react";
@@ -23,9 +25,10 @@ import { ActivateAppDialog } from "../apps/AppDialogs";
 import { localizedAppDetail } from "../apps/app-detail-text";
 import { FeatureChecklist } from "../apps/FeatureChecklist";
 import { AppIcon } from "../apps/AppIcon";
+import { BangladeshDeliveryCharges } from "./BangladeshDeliveryCharges";
 
 export { BANGLADESH_PACK_ID } from "~/lib/bangladesh-pack";
-import { BANGLADESH_PACK_ID } from "~/lib/bangladesh-pack";
+import { BANGLADESH_PACK_ID, BANGLADESH_PLACES_FEATURE } from "~/lib/bangladesh-pack";
 
 export function BangladeshPackStep({ onDone }: { onDone: () => void }) {
   const t = useMessages(storeSetupMessages);
@@ -57,10 +60,11 @@ export function BangladeshPackStep({ onDone }: { onDone: () => void }) {
           <Badge variant="success" className="self-start">{t("bdPackActive")}</Badge>
           <p className="text-body">{t(isSuperAdmin ? "bdPackChoose" : "bdPackAskSuperAdminFeatures")}</p>
           {detail.data ? <FeatureChecklist app={localizedAppDetail(detail.data, locale)} canTurnOn={isSuperAdmin && detail.data.runtimeAvailable} /> : null}
+          {/* Staff who can't read the pack's features still see the charges; the places' counts gate adding them. */}
+          <BangladeshDeliveryCharges placesOn={detail.data ? detail.data.features.some((feature) => feature.id === BANGLADESH_PLACES_FEATURE && feature.enabled) : true} />
           <p className="text-body">{t("bdPackNext")}</p>
           <ul className="flex list-disc flex-col gap-1 ps-5 text-body">
             <li><Link className="text-link hover:underline" to="/admin/apps/$pluginId" params={{ pluginId: BANGLADESH_PACK_ID }}>{t("bdPackNextKeys")}</Link></li>
-            <li><Link className="text-link hover:underline" to="/admin/settings/shipping">{t("bdPackNextZones")}</Link></li>
           </ul>
         </div>
       ) : installed ? (
