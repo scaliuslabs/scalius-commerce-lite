@@ -128,6 +128,7 @@ async function mcpChecks(runtime: Runtime, profile: ResolvedProfile, audience: A
 export interface DoctorOptions {
   profile?: string;
   audience?: Audience;
+  /** Check these agents; by default the ones init connected with the profile. */
   harnesses?: InitHarness[];
   /** Skip the harness checks (init runs them after registering). */
   skipHarnesses?: boolean;
@@ -164,13 +165,15 @@ export async function runDoctor(runtime: Runtime, options: DoctorOptions = {}): 
     }
   }
   if (!options.skipHarnesses) {
-    const harnesses = options.harnesses ?? await detectHarnesses(runtime, false);
+    // The agents init connected with this profile; detection only for a profile that has no record.
+    const connected = profile ? (await new ConfigStore(runtime).loadConfig()).profiles[profile.name]?.harnesses : undefined;
+    const harnesses = options.harnesses ?? (connected?.length ? connected : await detectHarnesses(runtime, false));
     if (harnesses.length === 0) {
       checks.push({ id: "harness", status: "warn", detail: "No agent (Claude Code, Codex, Cursor, OpenCode, Pi) was found on this machine.", fix: "Install one, then run scalius init." });
     }
     const servers: McpServerEntry[] = [{ audience, name: MCP_SERVER_NAMES[audience], launch: launchCommand(runtime, audience, profile?.name) }];
     for (const harness of harnesses) {
-      const check = await checkHarness(runtime, harness, servers);
+      const check = await checkHarness(runtime, harness, servers, profile?.server);
       checks.push({ ...check, ...(check.status === "fail" ? { exitCode: 5 as const } : {}) });
     }
   }

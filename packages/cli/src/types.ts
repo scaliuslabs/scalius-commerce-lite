@@ -1,4 +1,5 @@
 import type { Readable, Writable } from "node:stream";
+import type { InitHarness } from "./harness.js";
 
 export type OutputMode = "human" | "json";
 
@@ -31,6 +32,8 @@ export interface Runtime {
 
 export interface Profile {
   server: string;
+  /** The agents `scalius init` connected with this profile; `scalius doctor` checks these by default. */
+  harnesses?: InitHarness[];
 }
 
 export interface ConfigFile {
