@@ -6,11 +6,20 @@
  * passes: `pnpm test --reporter=dot` keeps the serial pass, and
  * `pnpm test <path>...` starts only the pass(es) that own those paths, so a
  * targeted run boots Vitest (config, global setup) once, not twice.
+ *
+ * `--report-dir <dir>` keeps the results for the rulebook proof
+ * (scripts/test-report.mjs): each pass also writes Vitest's JSON report to
+ * `<dir>/<pass>.json` and its exit status, tree and env to `<dir>/<pass>.meta.json`.
  */
 import { spawnSync } from "node:child_process";
-import { pathToFileURL } from "node:url";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { resolvePnpmExecutable } from "./dev-local-utils.mjs";
 import { SERIAL_TESTS, TEST_PASS_ENV } from "./test-passes.mjs";
+import { insideRepo, reportEnv, treeDigest } from "./test-report.mjs";
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
 /** File filters among the arguments: paths, not flags or flag values. */
 function fileFilters(args) {
@@ -30,19 +39,55 @@ export function passesFor(args) {
   };
 }
 
-function vitest(pnpm, pass, args, passed) {
-  const result = spawnSync(pnpm, ["exec", "vitest", "run", "--passWithNoTests", ...args, ...passed], {
+/** `--report-dir <dir>` (or `=<dir>`) taken out of the arguments: `{ reportDir, args }`. */
+export function takeReportDir(argv) {
+  const args = [];
+  let reportDir = null;
+  for (let index = 0; index < argv.length; index += 1) {
+    const arg = argv[index];
+    if (arg === "--report-dir") {
+      reportDir = argv[(index += 1)];
+      if (!reportDir) throw new Error("--report-dir needs a folder");
+    } else if (arg.startsWith("--report-dir=")) reportDir = arg.slice("--report-dir=".length);
+    else args.push(arg);
+  }
+  return { reportDir: reportDir ? resolve(reportDir) : null, args };
+}
+
+/** The Vitest arguments that add a pass's JSON report beside the reporter the run asked for. */
+export function reportArgs(reportDir, pass, args) {
+  if (!reportDir) return [];
+  const chosen = args.some((arg) => arg === "--reporter" || arg.startsWith("--reporter="));
+  return [...(chosen ? [] : ["--reporter=default"]), "--reporter=json", `--outputFile.json=${join(reportDir, `${pass}.json`)}`];
+}
+
+function vitest(pnpm, pass, args, passed, report) {
+  const result = spawnSync(pnpm, ["exec", "vitest", "run", "--passWithNoTests", ...args, ...passed, ...reportArgs(report?.dir, pass, passed)], {
     stdio: "inherit",
     env: { ...process.env, [TEST_PASS_ENV]: pass },
   });
-  return result.status ?? 1;
+  const exit = result.status ?? 1;
+  if (report) {
+    writeFileSync(join(report.dir, `${pass}.meta.json`), `${JSON.stringify({ pass, exit, signal: result.signal, ...report.meta, args: passed }, null, 2)}\n`);
+  }
+  return exit;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const pnpm = resolvePnpmExecutable();
-  const passed = process.argv.slice(2);
+  const { reportDir, args: passed } = takeReportDir(process.argv.slice(2));
+  let report = null;
+  if (reportDir) {
+    // A stale pass from an earlier run must not stand in for one this run skipped or lost.
+    mkdirSync(reportDir, { recursive: true });
+    for (const pass of ["parallel", "serial"]) {
+      for (const file of [`${pass}.json`, `${pass}.meta.json`]) rmSync(join(reportDir, file), { force: true });
+    }
+    const head = spawnSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).stdout.trim();
+    report = { dir: reportDir, meta: { head, tree: treeDigest(root, { exclude: insideRepo(root, reportDir) }), env: reportEnv() } };
+  }
   const passes = passesFor(passed);
-  const parallel = passes.parallel ? vitest(pnpm, "parallel", [], passed) : 0;
-  const serial = passes.serial ? vitest(pnpm, "serial", ["--maxWorkers=1"], passed) : 0;
+  const parallel = passes.parallel ? vitest(pnpm, "parallel", [], passed, report) : 0;
+  const serial = passes.serial ? vitest(pnpm, "serial", ["--maxWorkers=1"], passed, report) : 0;
   process.exit(parallel || serial);
 }
