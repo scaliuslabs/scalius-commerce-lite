@@ -14,11 +14,13 @@
 // ... --state <dir>` starts an isolated stack there. Nothing else is needed to test:
 // the Turborepo cache is shared across worktrees by Turborepo itself, the
 // migrated SQLite images live in the user cache, and the TypeScript build
-// info is per worktree under node_modules/.cache. No dev server starts.
+// info is per worktree under node_modules/.cache: it, and Vitest's results
+// and dependency records, are copied from the main checkout so the first
+// typecheck and the first `--changed` run start warm. No dev server starts.
 // `remove` deletes the worktree and its branch once that branch is merged
 // (`--force` drops unmerged work and a dirty tree too).
 import { spawnSync } from "node:child_process";
-import { existsSync, statfsSync } from "node:fs";
+import { cpSync, existsSync, statfsSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -80,6 +82,17 @@ export function provisionLocalEnv(path) {
   run(process.execPath, [join(path, "scripts/dev-setup.mjs"), "--env-only"], { cwd: path });
 }
 
+/** Build state that holds no absolute path and only speeds up the first run: TypeScript's build info and Vitest's results and dependency records. */
+export const WARM_CACHES = ["node_modules/.cache/tsbuild", "node_modules/.vite/vitest"];
+
+/** Copies the main checkout's warm caches into a new worktree (timestamps kept, so `tsc --build` compares files as it would there). */
+export function copyWarmCaches(from, to) {
+  return WARM_CACHES.filter((cache) => existsSync(join(from, cache)) && !existsSync(join(to, cache))).map((cache) => {
+    cpSync(join(from, cache), join(to, cache), { recursive: true, preserveTimestamps: true });
+    return cache;
+  });
+}
+
 const gib = (bytes) => `${(bytes / 1024 ** 3).toFixed(2)} GiB`;
 
 function add(name, flags) {
@@ -98,6 +111,7 @@ function add(name, flags) {
   if (install.status !== 0) throw new Error(`pnpm install --offline failed in ${path} (exit ${install.status}); the store lacks a package: run pnpm install once in ${main}.`);
   run(process.execPath, [join(path, "scripts/regen-after-merge.mjs"), "--install"], { cwd: path });
   provisionLocalEnv(path);
+  copyWarmCaches(main, path);
   const done = Date.now();
   const used = Math.max(0, before - freeBytes(main));
   console.log([
