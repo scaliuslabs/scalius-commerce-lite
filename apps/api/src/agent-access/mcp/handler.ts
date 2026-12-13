@@ -6,7 +6,16 @@ import { isAgentOAuthPropsForResource } from "./auth";
 import { createAgentMcpServerForRequest, peekMcpMethod } from "./server";
 import { loadAgentAccessBackend } from "../backend";
 import { withAgentDispatchPrincipal } from "../dispatch-context";
-import { currentMcpTrace, finishMcpTrace, mcpTraceEnabled, runWithMcpTrace, startMcpTrace, tracePhase } from "./trace";
+import {
+  currentMcpTrace,
+  finishMcpTrace,
+  mcpTraceMode,
+  requestW3cTraceId,
+  runWithMcpTrace,
+  startMcpTrace,
+  tracePhase,
+  withServerTiming,
+} from "./trace";
 
 const ARTIFACT_CHILD_PATTERN = /^\/api\/v1\/mcp\/(dashboard|storefront)\/artifacts\/(aah_[A-Za-z0-9_-]{20})$/;
 
@@ -79,18 +88,24 @@ export abstract class AgentMcpHandler extends WorkerEntrypoint<Env, AgentOAuthPr
         headers: { "Cache-Control": "private, no-store" },
       });
     }
-    // Local development traces every phase of the request (mcp/trace.ts);
-    // a deployed store runs the same path untraced.
-    if (!mcpTraceEnabled(this.env)) return this.handleMcp(request, route, canonicalHostname);
-    const trace = startMcpTrace(this.surface);
+    // Every request is traced (mcp/trace.ts): local development records each
+    // phase with its arguments and response; a deployed store records numbers
+    // only (phase groups, one Analytics Engine data point per tool call).
+    const trace = startMcpTrace(this.surface, {
+      mode: mcpTraceMode(this.env),
+      metrics: this.env.AGENT_METRICS,
+      w3cTraceId: await requestW3cTraceId(request),
+      store: canonicalHostname,
+    });
     return runWithMcpTrace(trace, async () => {
       // Until the SDK returns its Response: the whole request for a JSON
       // answer, only the headers for a stream (the tool then runs on).
       const response = await tracePhase("http.respond", () => this.handleMcp(request, route, canonicalHostname));
-      // A tool call logs itself with its result (traceTool); a streamed answer
-      // may still be running, so only a finished JSON answer is closed here.
+      // A tool call closes the trace with its result (traceTool); a streamed
+      // answer may still be running, so only a finished JSON answer is closed
+      // here, and only it carries Server-Timing.
       if (!response.headers.get("Content-Type")?.includes("text/event-stream")) finishMcpTrace(undefined, response.status);
-      return response;
+      return withServerTiming(response, trace);
     });
   }
 

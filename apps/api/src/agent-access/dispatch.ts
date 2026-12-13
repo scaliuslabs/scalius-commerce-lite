@@ -22,7 +22,7 @@ import {
 
 import { AGENT_GRANT_INACTIVE, AGENT_GRANT_INACTIVE_MESSAGE } from "@scalius/core/errors";
 import { AgentDispatchError, type AgentInputPrimitive, type AgentOperationInput } from "./dispatch-error";
-import { tracePhase, withholdMcpTraceResponse } from "./mcp/trace";
+import { currentMcpW3cTraceId, tracePhase, withholdMcpTraceResponse } from "./mcp/trace";
 
 export { AgentDispatchError };
 export type { AgentInputPrimitive, AgentOperationInput } from "./dispatch-error";
@@ -850,6 +850,8 @@ export async function dispatchOperationAs<P extends OperationPrincipal>(
       const attribution = auditEventId && authority.writeAttribution
         ? await tracePhase("dispatch.attribution", () => authority.writeAttribution!(principal, env, options.approvalId ?? null), traceLabel)
         : null;
+      // The W3C trace id the MCP client sent links its trace to this row (mcp/trace.ts).
+      const w3cTraceId = currentMcpW3cTraceId();
       if (!options.validateOnly) await tracePhase("dispatch.audit", async () => authority.writeAudit({
         ...authority.auditActor(principal),
         ...(auditEventId ? {
@@ -868,6 +870,7 @@ export async function dispatchOperationAs<P extends OperationPrincipal>(
           transport: operation.transport,
           ...(options.confirmedBy ? { confirmedBy: options.confirmedBy } : {}),
           ...(options.dryRun ? { dryRun: true } : {}),
+          ...(w3cTraceId ? { w3cTraceId } : {}),
           ...(attribution ?? {}),
         },
       }, env), traceLabel);
