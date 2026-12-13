@@ -54,6 +54,7 @@ Free profile. The table is generated from `apps/api/src/testing/free-plan-budget
 | `checkout-99-commit` | 14 | 382 | 726 | 827 | 133 | - |
 | `checkout-kit-commit` | 14 | 74 | 71 | 78 | 18 | - |
 | `admin-order-list` | 3 | 7 | 0 | 54 | 0 | - |
+| `admin-setup-guide` | 16 | 20 | 0 | 2,123 | 7 | - |
 | `admin-order-list-deep` | 3 | 7 | 0 | 53 | 0 | - |
 | `admin-order-list-gift-cards` | 3 | 7 | 0 | 53 | 0 | - |
 | `admin-sku-picker` | 4 | 4 | 0 | 23 | 0 | - |
@@ -83,7 +84,7 @@ Free profile. The table is generated from `apps/api/src/testing/free-plan-budget
 | `order-3-line-commit-subscribers-3` | 27 | 86 | 72 | 81 | 16 | - |
 | `order-3-line-commit-subscribers-8` | 27 | 86 | 82 | 101 | 16 | - |
 | `order-status-change-subscribers-1` | 24 | 44 | 15 | 41 | 1 | - |
-| `order-refund-subscribers-1` | 36 | 65 | 49 | 54 | 3 | - |
+| `order-refund-subscribers-1` | 36 | 65 | 49 | 55 | 3 | - |
 | `order-status-change-subscribers-3` | 27 | 49 | 20 | 48 | 1 | - |
 | `order-refund-subscribers-3` | 35 | 62 | 61 | 78 | 3 | - |
 | `order-3-line-commit-app-subscriber` | 24 | 83 | 61 | 66 | 16 | - |
