@@ -8,7 +8,6 @@
 import { useId, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { cn } from "@scalius/shared/utils";
 import type { PluginUiNode } from "@scalius/shared/plugins/ui";
-import { niceMaximum } from "~/components/admin/analytics/SalesTrendChart";
 import { formatNumber, useMessages } from "~/i18n";
 import { appUiMessages } from "~/i18n/app-ui";
 
@@ -23,15 +22,26 @@ const FILL = ["fill-chart-1", "fill-chart-2", "fill-chart-3", "fill-chart-4", "f
 const SWATCH = ["bg-chart-1", "bg-chart-2", "bg-chart-3", "bg-chart-4", "bg-chart-5"] as const;
 const TEXT = ["text-chart-1", "text-chart-2", "text-chart-3", "text-chart-4", "text-chart-5"] as const;
 
-/** The axis: clean ends around every value and zero (a negative end mirrors a clean top). */
-function axis(values: number[]): { low: number; high: number } {
+/**
+ * One value scale for the whole axis: a clean step (1, 2, 2.5 or 5 × 10ⁿ)
+ * that spans every value and zero in at most four steps, its ends on whole
+ * steps, and a tick at every step. Each tick is drawn at its value, so a
+ * label always sits on its gridline, negatives included.
+ */
+export function chartScale(values: readonly number[]): { low: number; high: number; ticks: number[] } {
   const highest = Math.max(0, ...values);
   const lowest = Math.min(0, ...values);
-  return {
-    low: lowest < 0 ? -niceMaximum(-lowest) : 0,
-    // All below zero: the axis tops out at zero; nothing at all: one clean step.
-    high: highest > 0 ? niceMaximum(highest) : lowest < 0 ? 0 : 1,
-  };
+  if (highest === lowest) return { low: 0, high: 1, ticks: [1, 0.5, 0] };
+  const rough = (highest - lowest) / 4;
+  const base = 10 ** Math.floor(Math.log10(rough));
+  const step = [1, 2, 2.5, 5, 10].map((multiple) => multiple * base).find((candidate) => candidate >= rough * (1 - 1e-9))!;
+  // Whole steps, read back without binary noise (0.1 × 3 is 0.3).
+  const at = (index: number) => Number((index * step).toPrecision(12));
+  const from = Math.floor(lowest / step + 1e-9);
+  const to = Math.ceil(highest / step - 1e-9);
+  const ticks: number[] = [];
+  for (let index = to; index >= from; index -= 1) ticks.push(at(index));
+  return { low: at(from), high: at(to), ticks };
 }
 
 export function AppChart({ node, format }: { node: Chart; format: (value: number) => string }) {
@@ -129,20 +139,20 @@ function Cartesian({ node, format, active, setActive, keyboard, readout }: PartP
   const count = node.labels.length;
   const last = count - 1;
   const values = node.series.flatMap((series) => series.values.filter((value): value is number => value !== null));
-  const { low, high } = axis(values);
+  const { low, high, ticks } = chartScale(values);
   const span = high - low || 1;
   const bars = node.kind === "bar";
   const slot = WIDTH / count;
   const x = (index: number) => (bars ? slot * (index + 0.5) : count <= 1 ? WIDTH / 2 : (index / last) * WIDTH);
   const y = (value: number) => HEIGHT - ((value - low) / span) * (HEIGHT - TOP);
-  const ticks = low < 0 && high > 0 ? [high, 0, low] : [high, (high + low) / 2, low];
   const path = (series: Array<number | null>) => series.reduce<{ d: string; open: boolean }>((acc, value, index) => {
     if (value === null) return { ...acc, open: false };
     return { d: `${acc.d}${acc.open ? "L" : "M"}${x(index).toFixed(1)},${y(value).toFixed(1)}`, open: true };
   }, { d: "", open: false }).d;
   const flip = active !== null && active > last / 2;
   const crosshair = active === null ? 0 : (x(active) / WIDTH) * 100;
-  const onPointerMove = (event: PointerEvent<HTMLDivElement>) => {
+  // The pointer's nearest point: as it moves, and where a finger taps (a phone has no hover).
+  const onPointer = (event: PointerEvent<HTMLDivElement>) => {
     const rect = event.currentTarget.getBoundingClientRect();
     if (rect.width <= 0) return;
     const ratio = (event.clientX - rect.left) / rect.width;
@@ -155,70 +165,82 @@ function Cartesian({ node, format, active, setActive, keyboard, readout }: PartP
     <div className="space-y-3">
       {node.series.length > 1 ? <Legend items={node.series.map((series) => ({ name: series.name }))} /> : null}
       <div className="flex gap-2">
-        <div className="flex h-48 shrink-0 flex-col justify-between text-end text-caption text-muted-foreground tabular-nums" aria-hidden>
-          {ticks.map((tick, index) => <span key={index} className="-my-2">{format(tick)}</span>)}
-        </div>
-        <div className="relative h-48 min-w-0 flex-1" onPointerMove={onPointerMove} onPointerLeave={() => setActive(null)}>
-          <svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} preserveAspectRatio="none" className="size-full overflow-visible rounded-sm" {...keyboard}>
-            <defs>
-              {node.series.map((_, index) => (
-                <linearGradient key={index} id={`${washId}-${index}`} x1="0" x2="0" y1="0" y2="1" className={TEXT[index]}>
-                  <stop offset="0" stopColor="currentColor" stopOpacity={0.12} />
-                  <stop offset="1" stopColor="currentColor" stopOpacity={0.02} />
-                </linearGradient>
-              ))}
-            </defs>
-            {ticks.map((tick, index) => (
-              <line key={index} x1={0} x2={WIDTH} y1={y(tick)} y2={y(tick)} className="stroke-border" strokeWidth={1} vectorEffect="non-scaling-stroke" />
-            ))}
-            {bars ? node.series.map((series, index) => series.values.map((value, point) => (value === null ? null : (
-              <rect
-                key={`${index}-${point}`}
-                x={x(point) - groupWidth / 2 + index * barWidth}
-                width={Math.max(1, barWidth - 2)}
-                y={Math.min(y(value), y(0))}
-                height={Math.max(1, Math.abs(y(value) - y(0)))}
-                className={cn(FILL[index], active !== null && active !== point && "opacity-50")}
-              />
-            )))) : node.series.map((series, index) => {
-              const d = path(series.values);
-              const whole = series.values.every((value) => value !== null);
-              return (
-                <g key={index}>
-                  {node.kind === "area" && whole && count > 1 ? <path d={`${d}L${WIDTH},${y(Math.max(low, 0))}L0,${y(Math.max(low, 0))}Z`} fill={`url(#${washId}-${index})`} /> : null}
-                  <path d={d} fill="none" className={STROKE[index]} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
-                </g>
-              );
-            })}
-            {active !== null && !bars ? (
-              <line x1={x(active)} x2={x(active)} y1={0} y2={HEIGHT} className="stroke-muted-foreground" strokeWidth={1} vectorEffect="non-scaling-stroke" />
-            ) : null}
-          </svg>
-          {/* Dots in HTML so they stay round on a stretched chart: one per series at the point read. */}
-          {active !== null && !bars ? node.series.map((series, index) => (series.values[active] === null ? null : (
+        {/* The value axis: each label at its own value, level with its gridline; the hidden copies give the column its width. */}
+        <div className="relative h-48 shrink-0 text-end text-caption text-muted-foreground tabular-nums" aria-hidden>
+          {ticks.map((tick, index) => <span key={`w${index}`} className="invisible block h-0">{format(tick)}</span>)}
+          {ticks.map((tick, index) => (
             <span
               key={index}
-              aria-hidden
-              className={cn("pointer-events-none absolute top-(--dot-y) left-(--dot-x) size-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-card", SWATCH[index])}
-              style={{ "--dot-x": `${crosshair}%`, "--dot-y": `${(y(series.values[active]!) / HEIGHT) * 100}%` } as CSSProperties}
-            />
-          ))) : null}
-          {readout ? (
-            <div
-              role="status"
-              aria-live="polite"
-              className={cn("pointer-events-none absolute top-0 z-10 min-w-40 max-w-64 rounded-lg bg-popover px-3 py-2 text-body shadow-popover", flip ? "right-(--tip-edge)" : "left-(--tip-edge)")}
-              style={{ "--tip-edge": `${flip ? 100 - crosshair + 2 : crosshair + 2}%` } as CSSProperties}
+              className="absolute end-0 top-(--tick-y) -translate-y-1/2 whitespace-nowrap"
+              style={{ "--tick-y": `${(y(tick) / HEIGHT) * 100}%` } as CSSProperties}
             >
-              {readout}
-            </div>
-          ) : null}
+              {format(tick)}
+            </span>
+          ))}
         </div>
-      </div>
-      <div className="ms-14 flex justify-between gap-2 text-caption text-muted-foreground" aria-hidden>
-        <span className="min-w-0 truncate">{node.labels[0]}</span>
-        {count > 2 ? <span className="min-w-0 truncate">{node.labels[Math.floor(last / 2)]}</span> : null}
-        <span className="min-w-0 truncate">{count > 1 ? node.labels[last] : null}</span>
+        <div className="min-w-0 flex-1 space-y-2">
+          <div className="relative h-48" onPointerMove={onPointer} onPointerDown={onPointer} onPointerLeave={() => setActive(null)}>
+            <svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} preserveAspectRatio="none" className="size-full overflow-visible rounded-sm" {...keyboard}>
+              <defs>
+                {node.series.map((_, index) => (
+                  <linearGradient key={index} id={`${washId}-${index}`} x1="0" x2="0" y1="0" y2="1" className={TEXT[index]}>
+                    <stop offset="0" stopColor="currentColor" stopOpacity={0.12} />
+                    <stop offset="1" stopColor="currentColor" stopOpacity={0.02} />
+                  </linearGradient>
+                ))}
+              </defs>
+              {ticks.map((tick, index) => (
+                <line key={index} x1={0} x2={WIDTH} y1={y(tick)} y2={y(tick)} className="stroke-border" strokeWidth={1} vectorEffect="non-scaling-stroke" />
+              ))}
+              {bars ? node.series.map((series, index) => series.values.map((value, point) => (value === null ? null : (
+                <rect
+                  key={`${index}-${point}`}
+                  x={x(point) - groupWidth / 2 + index * barWidth}
+                  width={Math.max(1, barWidth - 2)}
+                  y={Math.min(y(value), y(0))}
+                  height={Math.max(1, Math.abs(y(value) - y(0)))}
+                  className={cn(FILL[index], active !== null && active !== point && "opacity-50")}
+                />
+              )))) : node.series.map((series, index) => {
+                const d = path(series.values);
+                const whole = series.values.every((value) => value !== null);
+                return (
+                  <g key={index}>
+                    {node.kind === "area" && whole && count > 1 ? <path d={`${d}L${WIDTH},${y(Math.max(low, 0))}L0,${y(Math.max(low, 0))}Z`} fill={`url(#${washId}-${index})`} /> : null}
+                    <path d={d} fill="none" className={STROKE[index]} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+                  </g>
+                );
+              })}
+              {active !== null && !bars ? (
+                <line x1={x(active)} x2={x(active)} y1={0} y2={HEIGHT} className="stroke-muted-foreground" strokeWidth={1} vectorEffect="non-scaling-stroke" />
+              ) : null}
+            </svg>
+            {/* Dots in HTML so they stay round on a stretched chart: one per series at the point read. */}
+            {active !== null && !bars ? node.series.map((series, index) => (series.values[active] === null ? null : (
+              <span
+                key={index}
+                aria-hidden
+                className={cn("pointer-events-none absolute top-(--dot-y) left-(--dot-x) size-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-card", SWATCH[index])}
+                style={{ "--dot-x": `${crosshair}%`, "--dot-y": `${(y(series.values[active]!) / HEIGHT) * 100}%` } as CSSProperties}
+              />
+            ))) : null}
+            {readout ? (
+              <div
+                role="status"
+                aria-live="polite"
+                className={cn("pointer-events-none absolute top-0 z-10 min-w-40 max-w-64 rounded-lg bg-popover px-3 py-2 text-body shadow-popover", flip ? "right-(--tip-edge)" : "left-(--tip-edge)")}
+                style={{ "--tip-edge": `${flip ? 100 - crosshair + 2 : crosshair + 2}%` } as CSSProperties}
+              >
+                {readout}
+              </div>
+            ) : null}
+          </div>
+          <div className="flex justify-between gap-2 text-caption text-muted-foreground" aria-hidden>
+            <span className="min-w-0 truncate">{node.labels[0]}</span>
+            {count > 2 ? <span className="min-w-0 truncate">{node.labels[Math.floor(last / 2)]}</span> : null}
+            <span className="min-w-0 truncate">{count > 1 ? node.labels[last] : null}</span>
+          </div>
+        </div>
       </div>
     </div>
   );
@@ -256,6 +278,7 @@ function Donut({ node, format, active, setActive, keyboard, readout }: PartProps
               strokeDasharray={`${slice.length} ${CIRCUMFERENCE - slice.length}`}
               strokeDashoffset={-slice.offset}
               onPointerEnter={() => setActive(index)}
+              onPointerDown={() => setActive(index)}
             />
           )))}
         </svg>
@@ -264,7 +287,8 @@ function Donut({ node, format, active, setActive, keyboard, readout }: PartProps
           <span className="max-w-full truncate text-caption text-muted-foreground">{active === null ? node.series[0]!.name : node.labels[active]}</span>
         </div>
       </div>
-      <div className="min-w-0 flex-1 space-y-2">
+      {/* Beside the ring where there is room, under it on a phone: never squeezed to a letter a line. */}
+      <div className="min-w-48 flex-1 space-y-2">
         <Legend items={node.labels.map((label, index) => ({ name: label, value: `${format(values[index]!)} · ${percent(values[index]!)}` }))} />
         {readout ? <div role="status" aria-live="polite" className="sr-only">{readout}</div> : null}
       </div>

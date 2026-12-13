@@ -34,7 +34,6 @@ import {
   type PluginUiInputDraft,
   type PluginUiInputProblem,
 } from "@scalius/shared/plugins/ui-form";
-import { getDecimalPlaces } from "@scalius/shared/currency";
 import { PageHeader } from "~/components/admin/resource/PageHeader";
 import { ConfirmDialog } from "~/components/admin/shared/ConfirmDialog";
 import { Alert, AlertDescription, AlertTitle } from "~/components/ui/alert";
@@ -54,7 +53,6 @@ import { Skeleton } from "~/components/ui/skeleton";
 import { LazyPart } from "~/components/admin/states/loading-sign";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "~/components/ui/table";
 import { Textarea } from "~/components/ui/textarea";
-import { useCurrency } from "~/hooks/use-currency";
 import { formatDateTime, formatNumber, useLocale, useMessages } from "~/i18n";
 import { AdminApiResponseError } from "~/lib/admin-api-error";
 import { uploadAppFile } from "~/lib/app-route";
@@ -65,6 +63,7 @@ import { appErrorMessage, hasActionEffect, openTarget, runAppRoute, showActionTo
 import { targetLocation, useCanUseApps, type AppSurfaces } from "./surfaces";
 import { ColorFieldControl, MoneyFieldControl, MultiSelectControl, ResourcePickerControl } from "./app-form-controls";
 import { columnFilterValues, nextSort, tableRows, type TableFilters, type TableSort } from "./app-table";
+import { useAppMoney } from "./app-money";
 
 /** The chart's drawing loads only when a tree holds a chart. */
 const AppChart = lazy(() => import("./AppChart").then((module) => ({ default: module.AppChart })));
@@ -137,17 +136,6 @@ export function formatAppDate(value: string): string {
   return dateOnly
     ? formatDateTime(date, { dateStyle: "medium", timeZone: "UTC" })
     : formatDateTime(date, { dateStyle: "medium", timeStyle: "short" });
-}
-
-/** Integer minor units in the store currency (or the cell's own currency). */
-function useMinorMoney() {
-  const { fmt, code } = useCurrency();
-  return (minor: number, shown: string): string => {
-    const digits = getDecimalPlaces(shown);
-    const major = minor / 10 ** digits;
-    if (shown === code) return fmt(major);
-    return `${shown} ${formatNumber(major, { minimumFractionDigits: digits, maximumFractionDigits: digits })}`;
-  };
 }
 
 function usePlainValue() {
@@ -309,11 +297,10 @@ const FormContext = createContext<FormState | null>(null);
 /** A check's words, its dates and money written the dashboard's way. */
 function useProblemText() {
   const t = useMessages(appUiMessages);
-  const money = useMinorMoney();
-  const { code } = useCurrency();
+  const money = useAppMoney();
   return (problem: PluginUiInputProblem, input: PluginUiInput): string => {
-    const currency = input.type === "money-field" ? input.currency ?? code : code;
-    const shown = (value: string | number) => (problem.kind === "date" ? formatAppDate(String(value)) : problem.kind === "money" ? money(Number(value), currency) : value);
+    const currency = input.type === "money-field" ? input.currency ?? money.storeCurrency : money.storeCurrency;
+    const shown = (value: string | number) => (problem.kind === "date" ? formatAppDate(String(value)) : problem.kind === "money" ? money.format(Number(value), currency) : value);
     const vars = problem.vars ? Object.fromEntries(Object.entries(problem.vars).map(([key, value]) => [key, shown(value)])) : undefined;
     return t(problem.code, vars);
   };
@@ -324,7 +311,7 @@ function FormNode({ node }: { node: Extract<PluginUiNode, { type: "form" }> }) {
   const canUse = useCanUseApps();
   const send = useSendAction();
   const problemText = useProblemText();
-  const { code: storeCurrency } = useCurrency();
+  const { storeCurrency } = useAppMoney();
   const formId = useId();
   const entries = useMemo(() => pluginUiFormInputs(node.children), [node.children]);
   const inputs = useMemo(() => entries.map((entry) => entry.input), [entries]);
@@ -506,7 +493,7 @@ function InputNode({ node }: { node: PluginUiInput }) {
       control = <MultiSelectControl node={node} value={value} set={set} field={field} />;
       break;
     case "money-field":
-      control = <MoneyFieldControl node={node} value={value} set={set} field={field} />;
+      control = <MoneyFieldControl node={node} value={value} set={set} field={field} report={(message) => form.setFieldError(node.name, message)} />;
       break;
     case "color-field":
       control = <ColorFieldControl node={node} value={value} set={set} field={field} />;
@@ -831,13 +818,14 @@ function EmptyStateNode({ node }: { node: Extract<PluginUiNode, { type: "empty-s
 
 function CellView({ cell }: { cell: PluginUiCell | undefined }) {
   const plain = usePlainValue();
-  const money = useMinorMoney();
+  const { format: money } = useAppMoney();
   if (cell === undefined) return null;
   if (cell === null || typeof cell !== "object") return <>{plain(cell)}</>;
   if ("badge" in cell) return <Badge variant={BADGE_VARIANT[cell.tone ?? "neutral"]}>{cell.badge}</Badge>;
   if ("to" in cell) return <PluginLink to={cell.to} className="text-link hover:underline">{cell.text}</PluginLink>;
   if ("amountMinor" in cell) return <span className="tabular-nums">{money(cell.amountMinor, cell.currency)}</span>;
-  return <time dateTime={cell.date}>{formatAppDate(cell.date)}</time>;
+  // One line on a phone too: a date never breaks inside its cell.
+  return <time dateTime={cell.date} className="whitespace-nowrap">{formatAppDate(cell.date)}</time>;
 }
 
 /** Sorting and filtering of a table's own rows, for its `sortable` and `filterable` columns (app-table.ts). */
@@ -1075,7 +1063,7 @@ function RichTextNode({ node }: { node: Extract<PluginUiNode, { type: "rich-text
 
 /** A chart's values written the dashboard's way: numbers, percentages, or money from minor units. */
 function useChartFormat(node: Extract<PluginUiNode, { type: "chart" }>) {
-  const money = useMinorMoney();
+  const { format: money } = useAppMoney();
   return (value: number): string => {
     if (node.format === "money" && node.currency) return money(value, node.currency);
     if (node.format === "percent") return formatNumber(value / 100, { style: "percent", maximumFractionDigits: 1 });
@@ -1168,7 +1156,8 @@ function Node({ node }: { node: PluginUiNode }) {
     case "image":
       return <ImageNode node={node} />;
     case "link":
-      return <PluginLink to={node.to} className="text-body text-link hover:underline">{node.text}</PluginLink>;
+      // A link block is a line of its own: two in a row never run together.
+      return <PluginLink to={node.to} className="block w-fit text-body text-link hover:underline">{node.text}</PluginLink>;
     case "divider":
       return <Separator />;
     case "button":
