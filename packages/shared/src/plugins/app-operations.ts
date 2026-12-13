@@ -211,6 +211,28 @@ export const STABLE_APP_OPERATIONS = {
   "theme.apply_template": "dashboard.resources.theme.apply_template",
   "theme.set_section_settings": "dashboard.resources.theme.section_settings_set",
 
+  // ── Product attributes (a PIM's typed specs, their values and groups, category sets) ──
+  "attributes.list": "dashboard.resources.attributes.list",
+  "attributes.get": "dashboard.resources.attributes.get",
+  "attributes.create": "dashboard.resources.attributes.create",
+  "attributes.update": "dashboard.resources.attributes.update",
+  "attributes.trash": "dashboard.resources.attributes.trash",
+  "attributes.restore": "dashboard.resources.attributes.restore",
+  "attribute_values.list": "dashboard.resources.attribute_values.list",
+  "attribute_values.get": "dashboard.resources.attribute_values.get",
+  "attribute_values.create": "dashboard.resources.attribute_values.create",
+  "attribute_values.update": "dashboard.resources.attribute_values.update",
+  "attribute_values.delete": "dashboard.resources.attribute_values.delete",
+  "attribute_groups.list": "dashboard.resources.attribute_groups.list",
+  "attribute_groups.get": "dashboard.resources.attribute_groups.get",
+  "attribute_groups.create": "dashboard.resources.attribute_groups.create",
+  "attribute_groups.update": "dashboard.resources.attribute_groups.update",
+  "attribute_groups.delete": "dashboard.resources.attribute_groups.delete",
+  "attribute_sets.get": "dashboard.resources.attribute_sets.get",
+  "attribute_sets.set": "dashboard.resources.attribute_sets.set",
+  "product_specs.list": "dashboard.resources.product_specs.list",
+  "product_specs.set": "dashboard.resources.product_specs.set",
+
   // ── Abandoned checkouts ──
   "abandoned_checkouts.list": "dashboard.resources.abandoned_checkouts.list",
   "abandoned_checkouts.get": "dashboard.resources.abandoned_checkouts.get",

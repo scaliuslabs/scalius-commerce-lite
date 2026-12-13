@@ -35,6 +35,13 @@ import type {
     CreateAttributeValueRowInput,
     UpdateAttributeValueRowInput,
 } from "./attributes.validation";
+import {
+    assertRevisionCurrent,
+    isRevisionGuardError,
+    nextRevision,
+    rethrowRevisionConflict,
+    revisionGuards,
+} from "./revisions";
 
 const VALUE_ROW_PAGE_LIMIT = 100;
 /** Presets an attribute definition may carry through its `options` list. */
@@ -62,6 +69,7 @@ async function readLiveValueRow(db: Database, attributeId: string, valueId: stri
             normalizedValue: attributeValues.normalizedValue,
             sortOrder: attributeValues.sortOrder,
             swatchHex: attributeValues.swatchHex,
+            revision: attributeValues.revision,
         })
         .from(attributeValues)
         .where(and(
@@ -229,6 +237,7 @@ export async function createAttributeValueRow(
                 normalizedValue: attributeValues.normalizedValue,
                 sortOrder: attributeValues.sortOrder,
                 swatchHex: attributeValues.swatchHex,
+                revision: attributeValues.revision,
             });
         return { value: row! };
     } catch (error) {
@@ -251,10 +260,12 @@ export async function updateAttributeValueRow(
     valueId: string,
     input: UpdateAttributeValueRowInput,
     refresh: CatalogProjectionRefresh,
+    options: { expectedRevision?: number } = {},
 ) {
     const attribute = await readLiveAttributeDefinition(db, attributeId);
     assertHasVocabulary(attribute);
     const current = await readLiveValueRow(db, attributeId, valueId);
+    await assertRevisionCurrent(db, "attribute_value", valueId, options.expectedRevision);
     if (input.swatchHex && attribute.valueType !== "enum") {
         throw new ValidationError("Only enum values have a swatch colour.", { field: "swatchHex" });
     }
@@ -265,24 +276,27 @@ export async function updateAttributeValueRow(
     const renamed = value !== undefined && value !== current.value;
     const reordered = input.sortOrder !== undefined && input.sortOrder !== current.sortOrder;
     try {
-        await db.update(attributeValues)
-            .set({
-                ...(value !== undefined ? { value, normalizedValue: sql`lower(trim(${value}))` } : {}),
-                ...(input.swatchHex !== undefined ? { swatchHex: lowerSwatch(input.swatchHex) } : {}),
-                ...(input.sortOrder !== undefined ? { sortOrder: input.sortOrder } : {}),
-                updatedAt: sql`unixepoch()`,
-            })
-            .where(and(
-                eq(attributeValues.id, valueId),
-                eq(attributeValues.attributeId, attributeId),
-                isNull(attributeValues.deletedAt),
-            ))
-            .run();
+        await safeBatch(db, [
+            ...revisionGuards(db, "attribute_value", valueId, options.expectedRevision),
+            db.update(attributeValues)
+                .set({
+                    ...(value !== undefined ? { value, normalizedValue: sql`lower(trim(${value}))` } : {}),
+                    ...(input.swatchHex !== undefined ? { swatchHex: lowerSwatch(input.swatchHex) } : {}),
+                    ...(input.sortOrder !== undefined ? { sortOrder: input.sortOrder } : {}),
+                    revision: nextRevision("attribute_value"),
+                    updatedAt: sql`unixepoch()`,
+                })
+                .where(and(
+                    eq(attributeValues.id, valueId),
+                    eq(attributeValues.attributeId, attributeId),
+                    isNull(attributeValues.deletedAt),
+                )),
+        ] as never);
     } catch (error) {
         if (isUniqueViolation(error, ATTRIBUTE_VALUE_UNIQUE_PATTERN)) {
             throw new ConflictError(`Value "${value}" already exists for this attribute`);
         }
-        throw error;
+        return rethrowRevisionConflict(db, "attribute_value", valueId, options.expectedRevision, error);
     }
     let productsUpdated = 0;
     if (attribute.valueType === "enum" && (renamed || reordered)) {
@@ -301,12 +315,14 @@ export async function deleteAttributeValueRow(
     db: Database,
     attributeId: string,
     valueId: string,
-    options: { mergeIntoValueId?: string },
+    options: { mergeIntoValueId?: string; expectedRevision?: number },
     refresh: CatalogProjectionRefresh,
 ) {
     const attribute = await readLiveAttributeDefinition(db, attributeId);
     assertHasVocabulary(attribute);
     const current = await readLiveValueRow(db, attributeId, valueId);
+    // Checked before a merge moves any product, and again in the delete's batch.
+    await assertRevisionCurrent(db, "attribute_value", valueId, options.expectedRevision);
     let productsMerged = 0;
 
     if (options.mergeIntoValueId !== undefined) {
@@ -344,16 +360,20 @@ export async function deleteAttributeValueRow(
 
     try {
         await safeBatch(db, [
+            ...revisionGuards(db, "attribute_value", valueId, options.expectedRevision),
             buildBatchGuard(db, sql`NOT EXISTS (
                 SELECT 1 FROM ${productAttributeValues} WHERE ${productAttributeValues.valueId} = ${valueId}
             )`, "attribute_value_in_use"),
             db.update(attributeValues)
-                .set({ deletedAt: sql`unixepoch()`, updatedAt: sql`unixepoch()` })
+                .set({ deletedAt: sql`unixepoch()`, updatedAt: sql`unixepoch()`, revision: nextRevision("attribute_value") })
                 .where(and(eq(attributeValues.id, valueId), isNull(attributeValues.deletedAt))),
         ] as never);
     } catch (error) {
         if (isBatchGuardError(error, "attribute_value_in_use")) {
             throw new ConflictError("Products started using this value while it was being deleted. Try again.");
+        }
+        if (isRevisionGuardError("attribute_value", error)) {
+            await rethrowRevisionConflict(db, "attribute_value", valueId, options.expectedRevision, error);
         }
         throw error;
     }
@@ -388,6 +408,7 @@ export async function reorderAttributeValueRows(
     await db.update(attributeValues)
         .set({
             sortOrder: sql`(SELECT CAST(json_extract(entry.value, '$.s') AS INTEGER) FROM json_each(${payload}) AS entry WHERE CAST(json_extract(entry.value, '$.i') AS TEXT) = ${attributeValues.id})`,
+            revision: nextRevision("attribute_value"),
             updatedAt: sql`unixepoch()`,
         })
         .where(and(
@@ -490,7 +511,7 @@ export async function planAttributeValuePresets(
             )`, "attribute_value_in_use"));
         }
         statements.push(db.update(attributeValues)
-            .set({ deletedAt: sql`unixepoch()`, updatedAt: sql`unixepoch()` })
+            .set({ deletedAt: sql`unixepoch()`, updatedAt: sql`unixepoch()`, revision: nextRevision("attribute_value") })
             .where(and(
                 eq(attributeValues.attributeId, attribute.id),
                 isNull(attributeValues.deletedAt),
@@ -505,6 +526,7 @@ export async function planAttributeValuePresets(
                 value: sql`CAST(${pick("v")} AS TEXT)`,
                 normalizedValue: sql`lower(trim(CAST(${pick("v")} AS TEXT)))`,
                 sortOrder: sql`CAST(${pick("s")} AS INTEGER)`,
+                revision: nextRevision("attribute_value"),
                 updatedAt: sql`unixepoch()`,
             })
             .where(and(

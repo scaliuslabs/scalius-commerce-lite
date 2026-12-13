@@ -14,6 +14,7 @@ import {
     PRODUCT_CONDITION_VALUES,
 } from "@scalius/shared/product-condition";
 import { isBrandId } from "@scalius/shared/catalog-brand";
+import { ATTRIBUTE_VALUE_MAX_LENGTH } from "@scalius/shared/catalog-attributes";
 import {
   addGiftCardInputIssues,
   catalogMoneySchema,
@@ -140,7 +141,7 @@ export const createProductMediaInputSchema = z.array(z.object({
 const productAttributeSchema = z.array(
     z.object({
         attributeId: z.string().trim().min(1).max(100),
-        value: z.string().trim().min(1).max(100),
+        value: z.string().trim().min(1).max(ATTRIBUTE_VALUE_MAX_LENGTH),
     }),
 )
     .max(90, "Assign at most 90 attributes to a product")

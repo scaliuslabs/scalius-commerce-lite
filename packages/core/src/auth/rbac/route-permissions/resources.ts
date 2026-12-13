@@ -110,6 +110,9 @@ export const RESOURCE_ROUTE_PERMISSIONS: RoutePermissionMap = {
   "/api/v1/admin/resources/products/*/variants": { POST: productsEdit },
   "/api/v1/admin/resources/products/*/variants/*": { PATCH: productsEdit },
   "/api/v1/admin/resources/products/*/variants/*/restore": { POST: productsEdit },
+  // A product's attribute values, read and set as the editor's specifications section.
+  "/api/v1/admin/resources/product-specs": { GET: products },
+  "/api/v1/admin/resources/product-specs/*": { PUT: productsEdit },
   // An app's own trashed content; each item re-checks its type's delete permission.
   "/api/v1/admin/resources/app-content/delete": {
     POST: { anyOf: [PERMISSIONS.PRODUCTS_DELETE, PERMISSIONS.CATEGORIES_DELETE, PERMISSIONS.COLLECTIONS_DELETE, PERMISSIONS.MEDIA_DELETE] },

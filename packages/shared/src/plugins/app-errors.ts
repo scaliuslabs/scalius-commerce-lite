@@ -124,6 +124,11 @@ export const APP_ERROR_CODES = {
   review_state_conflict: { status: 409, meaning: "The review's status cannot move to the one asked (a withdrawn review, a rejected one back to pending)." },
   shipping_zone_revision_conflict: { status: 409, meaning: "The shipping zone (or local pickup) changed since its revision was read." },
   shipping_profile_revision_conflict: { status: 409, meaning: "The shipping profile changed since its revision was read." },
+  // Product attributes (attributes.*, attribute_values.*, attribute_groups.*, attribute_sets.*).
+  attribute_revision_conflict: { status: 409, meaning: "The attribute changed since its revision was read." },
+  attribute_value_revision_conflict: { status: 409, meaning: "The attribute value changed since its revision was read." },
+  attribute_group_revision_conflict: { status: 409, meaning: "The attribute group changed since its revision was read." },
+  attribute_set_revision_conflict: { status: 409, meaning: "The category's own attribute set changed since its revision was read." },
 
   // ── Domain refusals of stable operations ──
   price_changed: { status: 409, meaning: "A price moved since it was read; read it again." },

@@ -212,7 +212,7 @@ const RECORD_SEGMENTS: Readonly<Record<string, ApprovalRecordKind>> = {
   "purchase-orders": "purchase_order", transfers: "transfer", "inventory-transfers": "transfer", media: "media",
   analytics: "analytics_tag", "checkout-languages": "checkout_language", "custom-field-definitions": "custom_field",
   "digital-assets": "digital_asset", "delivery-providers": "delivery_provider", attributes: "attribute",
-  "payment-methods": "saved_payment_method", groups: "attribute_group", folders: "media_folder",
+  "payment-methods": "saved_payment_method", groups: "attribute_group", "attribute-groups": "attribute_group", "product-specs": "product", folders: "media_folder",
   "url-redirects": "url_redirect", returns: "order_return",
 };
 
