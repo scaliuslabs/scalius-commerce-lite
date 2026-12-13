@@ -8,6 +8,9 @@ import { adminResourceCatalogContentRoutes } from "../routes/admin/resources-cat
 import { adminResourceThemeRoutes } from "../routes/admin/resources-theme";
 import { adminPageRoutes } from "../routes/admin/pages";
 import { adminTranslationRoutes } from "../routes/admin/translations";
+import { adminResourceTranslationRoutes } from "../routes/admin/resources-translations";
+import { adminResourceSeoRoutes } from "../routes/admin/resources-seo";
+import { adminResourceNotificationTemplateRoutes } from "../routes/admin/resources-notification-templates";
 import { customFieldDefinitionRoutes, customFieldValueRoutes } from "../routes/admin/custom-fields";
 import { adminObjectRoutes } from "../routes/admin/objects";
 import { adminSettingsRoutes } from "../routes/admin/settings";
@@ -23,6 +26,9 @@ export const adminContentParts: RouteGroupParts<"admin-content"> = {
     adminResourceMenuRoutes,
     adminResourceCatalogContentRoutes,
     adminTranslationRoutes,
+    adminResourceTranslationRoutes,
+    adminResourceSeoRoutes,
+    adminResourceNotificationTemplateRoutes,
     adminSettingsRoutes,
     customFieldDefinitionRoutes,
     customFieldValueRoutes,

@@ -36,6 +36,7 @@ import { AppError, ConflictError, NotFoundError, ValidationError } from "@scaliu
 import {
   MENU_ITEM_PREFIX,
   pageTableSources,
+  pageTableSourcesAfter,
   readMenuItems,
   readProductParts,
   readTableSources,
@@ -117,6 +118,10 @@ function cleanContext(input: TranslationContextInput): { locale: string; marketI
 
 function isEditorType(type: string): type is EditorResourceType {
   return (EDITOR_RESOURCE_TYPES as readonly string[]).includes(type);
+}
+
+function isTranslatableType(type: string): type is TranslatableResourceType {
+  return Object.hasOwn(TRANSLATABLE_RESOURCES, type);
 }
 
 /** What counts as the resource's source fields: its fixed fields with text, and a menu's custom links. */
@@ -240,6 +245,11 @@ function present(
   };
 }
 
+/** Refuses a language the store does not have (or a market it does not have): 404. */
+export async function assertTranslationContext(db: Database, input: { locale: string; marketId?: string | null }): Promise<void> {
+  await assertContext(db, cleanContext(input));
+}
+
 async function assertContext(db: Database, context: { locale: string; marketId: string | null }): Promise<void> {
   const [language, market] = await Promise.all([
     db.select({ locale: storeLanguages.locale }).from(storeLanguages).where(eq(storeLanguages.locale, context.locale)).get(),
@@ -288,14 +298,57 @@ export async function listTranslatableResources(
   };
 }
 
-/** One resource with its translation in a language (and market); a product with its parts. */
+/**
+ * One keyset page of a type's resources (every translatable type, a product's
+ * parts included) in id order after `afterId`, each with its translation in a
+ * language (and market): the app API's sync walk.
+ */
+export async function listResourceTranslationsAfter(
+  db: Database,
+  type: string,
+  input: TranslationContextInput & { afterId?: string; limit: number },
+): Promise<{ items: TranslatableResource[]; more: boolean }> {
+  if (!isTranslatableType(type)) throw new ValidationError("Choose a resource type to translate.");
+  const context = cleanContext(input);
+  const limit = Math.min(Math.max(Math.trunc(input.limit), 1), 100);
+  let sources: ResourceSource[];
+  let more: boolean;
+  if (type === "payment_method") {
+    // Code, not rows: in code-unit order, the order a cursor's id compares in.
+    const all = paymentSources(input.paymentMethods)
+      .sort((left, right) => (left.id < right.id ? -1 : left.id > right.id ? 1 : 0))
+      .filter((source) => !input.afterId || source.id > input.afterId);
+    sources = all.slice(0, limit);
+    more = all.length > limit;
+  } else {
+    const page = await pageTableSourcesAfter(db, type, { afterId: input.afterId, limit });
+    sources = await withMenuItems(db, page.items);
+    more = page.more;
+  }
+  const [stored, slugs] = await readStored(db, type, sources.map((source) => source.id), context);
+  return {
+    items: sources.map((source) => present(
+      source,
+      stored.find((row) => row.resourceId === source.id),
+      slugs.find((row) => row.resourceId === source.id && row.resourceType === type)?.slug ?? null,
+      context,
+    )),
+    more,
+  };
+}
+
+/**
+ * One resource with its translation in a language (and market); a product
+ * with its parts. Every translatable type reads (a product's option, option
+ * value or SKU on its own, with no parts); the editor names its own types.
+ */
 export async function getResourceTranslations(
   db: Database,
   type: string,
   id: string,
   input: TranslationContextInput,
 ): Promise<ResourceTranslationsView> {
-  if (!isEditorType(type)) throw new ValidationError("Choose a resource type to translate.");
+  if (!isTranslatableType(type)) throw new ValidationError("Choose a resource type to translate.");
   const context = cleanContext(input);
   const [source] = await readSources(db, type, [id], input.paymentMethods);
   if (!source) throw new NotFoundError("Nothing to translate here: the resource does not exist or is in the trash.");
@@ -335,6 +388,40 @@ function translationWriteError(error: unknown): unknown {
   }
   if (/FOREIGN KEY|foreign key/i.test(text)) return new NotFoundError("The language or market no longer exists. Reload and try again.");
   return error;
+}
+
+function translationIdentity(type: string, id: string, context: { locale: string; marketId: string | null }) {
+  return and(
+    eq(translations.resourceType, type as TranslatableResourceType),
+    eq(translations.resourceId, id),
+    eq(translations.locale, context.locale),
+    context.marketId ? eq(translations.marketId, context.marketId) : isNull(translations.marketId),
+  );
+}
+
+/**
+ * The batch guard of an observed revision: the translation row and the
+ * localized handle (every-market) are still exactly as read, so a competing
+ * write between the read and this batch refuses it.
+ */
+function revisionGuard(
+  db: Database,
+  entry: { type: string; id: string },
+  context: { locale: string; marketId: string | null },
+  current: StoredTranslation | undefined,
+  currentSlug: string | null,
+): SQLiteBatchItem {
+  const identity = translationIdentity(entry.type, entry.id, context);
+  const rowUnchanged = current
+    ? sql`EXISTS (SELECT 1 FROM ${translations} WHERE ${identity} AND ${translations.id} = ${current.id}
+        AND ${translations.fields} = ${current.fields} AND ${translations.sourceDigest} = ${current.sourceDigest}
+        AND ${eq(translations.updatedAt, current.updatedAt!)})`
+    : sql`NOT EXISTS (SELECT 1 FROM ${translations} WHERE ${identity})`;
+  const slugIdentity = sql`${localizedSlugs.resourceType} = ${entry.type} AND ${localizedSlugs.resourceId} = ${entry.id} AND ${localizedSlugs.locale} = ${context.locale}`;
+  const slugUnchanged = context.marketId ? sql`1 = 1` : currentSlug
+    ? sql`EXISTS (SELECT 1 FROM ${localizedSlugs} WHERE ${slugIdentity} AND ${localizedSlugs.slug} = ${currentSlug})`
+    : sql`NOT EXISTS (SELECT 1 FROM ${localizedSlugs} WHERE ${slugIdentity})`;
+  return buildBatchGuard(db, sql`${rowUnchanged} AND ${slugUnchanged}`, "TRANSLATION_REVISION_CONFLICT");
 }
 
 /**
@@ -388,12 +475,7 @@ export async function saveTranslations(
     const source = sources.get(`${entry.type}:${entry.id}`);
     if (!source) throw new NotFoundError("Nothing to translate here: a resource does not exist or is in the trash.");
     const fields = normalizeTranslationFields(entry.type, entry.fields);
-    const identity = and(
-      eq(translations.resourceType, entry.type),
-      eq(translations.resourceId, entry.id),
-      eq(translations.locale, context.locale),
-      context.marketId ? eq(translations.marketId, context.marketId) : isNull(translations.marketId),
-    );
+    const identity = translationIdentity(entry.type, entry.id, context);
     const current = currentTranslations.find((row) => row.resourceType === entry.type && row.resourceId === entry.id);
     // Rich fields (already within their input bound and sanitized on normalize; sanitizing again changes
     // nothing) fit the stored bound, unless no longer than the stored translation.
@@ -413,16 +495,7 @@ export async function saveTranslations(
       if (entry.revision !== translationRevision(current, currentSlug)) {
         throw new ConflictError("This translation changed while you were editing. Reload it and try again.");
       }
-      const rowUnchanged = current
-        ? sql`EXISTS (SELECT 1 FROM ${translations} WHERE ${identity} AND ${translations.id} = ${current.id}
-            AND ${translations.fields} = ${current.fields} AND ${translations.sourceDigest} = ${current.sourceDigest}
-            AND ${eq(translations.updatedAt, current.updatedAt!)})`
-        : sql`NOT EXISTS (SELECT 1 FROM ${translations} WHERE ${identity})`;
-      const slugIdentity = sql`${localizedSlugs.resourceType} = ${entry.type} AND ${localizedSlugs.resourceId} = ${entry.id} AND ${localizedSlugs.locale} = ${context.locale}`;
-      const slugUnchanged = context.marketId ? sql`1 = 1` : currentSlug
-        ? sql`EXISTS (SELECT 1 FROM ${localizedSlugs} WHERE ${slugIdentity} AND ${localizedSlugs.slug} = ${currentSlug})`
-        : sql`NOT EXISTS (SELECT 1 FROM ${localizedSlugs} WHERE ${slugIdentity})`;
-      guards.push(buildBatchGuard(db, sql`${rowUnchanged} AND ${slugUnchanged}`, "TRANSLATION_REVISION_CONFLICT"));
+      guards.push(revisionGuard(db, entry, context, current, currentSlug));
     }
     if (Object.keys(fields).length === 0) {
       writes.push(db.delete(translations).where(identity) as unknown as SQLiteBatchItem);
@@ -483,30 +556,43 @@ export async function saveTranslations(
   }
 }
 
-/** Deletes a resource's translation (and, every-market, its handle) in a language. */
+/**
+ * Deletes a resource's translation (and, every-market, its handle) in a
+ * language. With `expectedRevision` (the read's `revision`) a translation or
+ * handle changed since refuses it (409) and nothing at all to delete is 404;
+ * without it the delete is unconditional (the dashboard's).
+ */
 export async function deleteResourceTranslation(
   db: Database,
   type: string,
   id: string,
-  input: { locale: string; marketId?: string | null },
+  input: { locale: string; marketId?: string | null; expectedRevision?: string | null },
 ): Promise<void> {
-  if (!(type in TRANSLATABLE_RESOURCES)) throw new ValidationError("Unknown resource type.");
+  if (!isTranslatableType(type)) throw new ValidationError("Unknown resource type.");
   const context = cleanContext(input);
-  const writes: SQLiteBatchItem[] = [
-    db.delete(translations).where(and(
-      eq(translations.resourceType, type as TranslatableResourceType),
-      eq(translations.resourceId, id),
-      eq(translations.locale, context.locale),
-      context.marketId ? eq(translations.marketId, context.marketId) : isNull(translations.marketId),
-    )) as unknown as SQLiteBatchItem,
-  ];
-  if (!context.marketId && isSluggedResourceType(type)) {
+  const slugged = !context.marketId && isSluggedResourceType(type);
+  const guards: SQLiteBatchItem[] = [];
+  if (input.expectedRevision !== undefined) {
+    const [[current], slugs] = await readStored(db, type, [id], context);
+    const currentSlug = slugged ? slugs.find((row) => row.resourceType === type)?.slug ?? null : null;
+    const revision = translationRevision(current, currentSlug);
+    if (revision === null) throw new NotFoundError("This resource has no translation in this language to delete.");
+    if (input.expectedRevision !== revision) {
+      throw new ConflictError("This translation changed since you read it. Read it again and retry.");
+    }
+    guards.push(revisionGuard(db, { type, id }, context, current, currentSlug));
+  }
+  const writes: SQLiteBatchItem[] = [db.delete(translations).where(translationIdentity(type, id, context)) as unknown as SQLiteBatchItem];
+  if (slugged) {
     writes.push(db.delete(localizedSlugs).where(and(
       eq(localizedSlugs.resourceType, type),
       eq(localizedSlugs.resourceId, id),
       eq(localizedSlugs.locale, context.locale),
     )) as unknown as SQLiteBatchItem);
   }
-  await safeBatch(db, writes as never);
+  try {
+    await safeBatch(db, [...guards, ...writes] as never);
+  } catch (error) {
+    throw translationWriteError(error);
+  }
 }
-

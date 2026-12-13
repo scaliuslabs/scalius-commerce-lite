@@ -22,8 +22,8 @@ export const DATABASE_SCHEMA_LEGACY_BASELINE = {
 } as const;
 
 export const CURRENT_DATABASE_SCHEMA = {
-  version: 231,
-  name: "0231_content_slug_per_type",
+  version: 232,
+  name: "0232_url_redirect_revisions",
 } as const;
 
 export const CURRENT_DATABASE_SCHEMA_MIGRATIONS = [
@@ -936,6 +936,11 @@ export const CURRENT_DATABASE_SCHEMA_MIGRATIONS = [
     version: 231,
     name: "0231_content_slug_per_type",
     sourceSha256: "b89be376252308a9f743f3529a2ba60bbedd21fedef0e3384fa3191435bc7be3",
+  },
+  {
+    version: 232,
+    name: "0232_url_redirect_revisions",
+    sourceSha256: "1092d8175b9cde55a49eab7ba7f06ff05fff57d9e5ce609942b61fea2c1fefea",
   },
 ] as const;
 

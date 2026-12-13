@@ -23,6 +23,7 @@ import {
     type Database,
 } from "@scalius/database/client";
 import { NotFoundError, ConflictError, ValidationError } from "@scalius/core/errors";
+import { ownHandleCanonicalPath, type ResourceSeoPatch } from "@scalius/shared/seo-canonical";
 import type { BatchItem } from "drizzle-orm/batch";
 import {
     buyerResolvableCategoryProductExists,
@@ -692,6 +693,52 @@ async function unpublishLifecycleCondition(
     if (status === "published") return undefined;
     await assertCategoriesNotUsedByActiveDynamicCollections(db, claims);
     return categoriesHaveNoActiveDynamicCollectionReferencesCondition(claims);
+}
+
+/**
+ * Changes only a category's search engine fields (the app API's
+ * `seo_fields.update`, write_seo) under the revision read: a field left out
+ * keeps its value; the revision advances once. The canonical override is the
+ * category's own route or blank, as the editor checks it.
+ */
+export async function updateCategorySeo(
+    db: Database,
+    id: string,
+    patch: ResourceSeoPatch,
+    expectedRevision: number,
+): Promise<{ revision: number }> {
+    const existing = await db
+        .select({ slug: categories.slug, deletedAt: categories.deletedAt })
+        .from(categories)
+        .where(eq(categories.id, id))
+        .get();
+    if (!existing) throw new NotFoundError("Category not found");
+    if (existing.deletedAt) throw new ConflictError("Restore this category before editing it.");
+    let canonicalPath: string | null | undefined;
+    try {
+        canonicalPath = patch.canonicalPath === undefined ? undefined : ownHandleCanonicalPath("category", existing.slug, patch.canonicalPath);
+    } catch (error) {
+        throw new ValidationError((error as Error).message, { field: "canonicalPath" });
+    }
+    const updated = await db
+        .update(categories)
+        .set(truthfulUpdatedAt(categories, {
+            ...(patch.metaTitle !== undefined ? { metaTitle: patch.metaTitle?.trim() || null } : {}),
+            ...(patch.metaDescription !== undefined ? { metaDescription: patch.metaDescription?.trim() || null } : {}),
+            ...(canonicalPath !== undefined ? { canonicalPath } : {}),
+            ...(patch.noIndex !== undefined ? { noIndex: patch.noIndex } : {}),
+            ...(patch.excludeFromSitemap !== undefined ? { excludeFromSitemap: patch.excludeFromSitemap } : {}),
+            revision: sql`${categories.revision} + 1`,
+            updatedAt: sql`unixepoch()`,
+        }))
+        .where(and(eq(categories.id, id), eq(categories.revision, expectedRevision), isNull(categories.deletedAt)))
+        .returning({ revision: categories.revision })
+        .get();
+    if (!updated) {
+        await assertCategoryClaimsCurrent(db, [{ id, expectedRevision }], "active");
+        throw new ConflictError("Category could not be updated. Reload and try again.");
+    }
+    return { revision: updated.revision };
 }
 
 /**

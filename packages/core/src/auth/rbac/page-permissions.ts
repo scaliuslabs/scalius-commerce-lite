@@ -35,6 +35,7 @@ const SETTINGS_PAGE_PERMISSIONS = [
   PERMISSIONS.SETTINGS_GENERAL_VIEW,
   PERMISSIONS.WEBHOOKS_VIEW,
   PERMISSIONS.SETTINGS_NOTIFICATIONS_EDIT,
+  PERMISSIONS.SETTINGS_NOTIFICATION_TEMPLATES_EDIT,
   PERMISSIONS.TAXES_VIEW,
   // Locations (their addresses): inventory operations or store settings.
   PERMISSIONS.INVENTORY_VIEW,
@@ -174,6 +175,7 @@ const PAGE_PERMISSION_MAP: Record<string, PagePermissionConfig> = {
   "/admin/settings/notifications": {
     anyOf: [
       PERMISSIONS.SETTINGS_NOTIFICATIONS_EDIT,
+      PERMISSIONS.SETTINGS_NOTIFICATION_TEMPLATES_EDIT,
       PERMISSIONS.SETTINGS_GENERAL_VIEW,
     ],
   },
@@ -327,7 +329,7 @@ const DYNAMIC_PAGE_PERMISSIONS: Array<{
   // One customer message, opened from Settings → Notifications: as the page.
   {
     pattern: /^\/admin\/settings\/notifications\/[^/]+$/,
-    config: { anyOf: [PERMISSIONS.SETTINGS_NOTIFICATIONS_EDIT, PERMISSIONS.SETTINGS_GENERAL_VIEW] },
+    config: { anyOf: [PERMISSIONS.SETTINGS_NOTIFICATIONS_EDIT, PERMISSIONS.SETTINGS_NOTIFICATION_TEMPLATES_EDIT, PERMISSIONS.SETTINGS_GENERAL_VIEW] },
   },
 
   // Staff and roles: one page each, opened from Settings → Users.

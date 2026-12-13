@@ -95,6 +95,14 @@ const en = {
   scope_write_reviews_help: "Add reviews (an import from another platform, a reviews app) and publish or reject them. A review shows Verified purchase only on a delivered order line.",
   scope_read_analytics: "View sales numbers",
   scope_read_analytics_help: "Orders, sales, refunds and average order value over a period of up to a year.",
+  scope_read_translations: "View translations",
+  scope_read_translations_help: "The text of your products, collections, categories, brands, pages, menus and delivery and payment methods, with its translations in each of your languages. Never prices, stock or orders.",
+  scope_write_translations: "Translate your store",
+  scope_write_translations_help: "Translate that text and its web addresses into your languages, and delete a translation. It can't change the original text. Buyers see a translation at once, checkout's delivery and payment names included.",
+  scope_write_seo: "Manage SEO and redirects",
+  scope_write_seo_help: "Your homepage title and description, social image, product feed and return policy settings, and the redirects that lead old store addresses to new ones. It can't change menus or pages.",
+  scope_write_notification_templates: "Edit customer message wording",
+  scope_write_notification_templates_help: "The wording of the emails and SMS your store sends buyers, in each of your languages. It can't change how messages are sent, which ones go out, or staff alerts. Buyers receive the new wording from your store's own address.",
 } satisfies ScopeCopy;
 
 const bn = {
@@ -184,6 +192,14 @@ const bn = {
   scope_write_reviews_help: "রিভিউ যোগ করা (অন্য প্ল্যাটফর্ম থেকে ইমপোর্ট, রিভিউ অ্যাপ) এবং প্রকাশ বা বাতিল করা। শুধু ডেলিভার হওয়া অর্ডার লাইনের রিভিউতেই ভেরিফায়েড পারচেজ দেখায়।",
   scope_read_analytics: "বিক্রির হিসাব দেখা",
   scope_read_analytics_help: "এক বছর পর্যন্ত সময়ের অর্ডার, বিক্রি, রিফান্ড ও গড় অর্ডারের মূল্য।",
+  scope_read_translations: "অনুবাদ দেখা",
+  scope_read_translations_help: "আপনার প্রোডাক্ট, কালেকশন, ক্যাটাগরি, ব্র্যান্ড, পেজ, মেনু এবং ডেলিভারি ও পেমেন্ট পদ্ধতির লেখা, আর আপনার প্রতিটি ভাষায় তার অনুবাদ। দাম, স্টক বা অর্ডার কখনো নয়।",
+  scope_write_translations: "স্টোর অনুবাদ করা",
+  scope_write_translations_help: "সেই লেখা ও তার ওয়েব ঠিকানা আপনার ভাষাগুলোতে অনুবাদ করা এবং কোনো অনুবাদ ডিলিট করা। মূল লেখা বদলাতে পারে না। ক্রেতারা অনুবাদ সঙ্গে সঙ্গে দেখেন, চেকআউটের ডেলিভারি ও পেমেন্টের নামসহ।",
+  scope_write_seo: "SEO ও রিডাইরেক্ট ম্যানেজ করা",
+  scope_write_seo_help: "হোমপেজের টাইটেল ও বিবরণ, সোশ্যাল ছবি, প্রোডাক্ট ফিড ও রিটার্ন পলিসির সেটিংস, এবং পুরোনো স্টোর ঠিকানাকে নতুন ঠিকানায় নেওয়ার রিডাইরেক্ট। মেনু বা পেজ বদলাতে পারে না।",
+  scope_write_notification_templates: "কাস্টমার মেসেজের লেখা এডিট করা",
+  scope_write_notification_templates_help: "আপনার স্টোর ক্রেতাদের যে ইমেইল ও SMS পাঠায় তার লেখা, আপনার প্রতিটি ভাষায়। মেসেজ কীভাবে যায়, কোনগুলো যায় বা স্টাফ অ্যালার্ট বদলাতে পারে না। ক্রেতারা নতুন লেখা আপনার স্টোরের নিজের ঠিকানা থেকে পান।",
 } satisfies ScopeCopy;
 
 export const appScopeMessages = defineMessages({ en, bn });

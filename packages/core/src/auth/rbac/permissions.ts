@@ -160,16 +160,33 @@ export const PERMISSIONS = {
   SETTINGS_THEME_EDIT: "settings.theme.edit",
 
   // =============================================
-  // Settings - Header/Footer/SEO (3 permissions)
+  // Settings - Header/Footer/SEO (3 permissions). URL redirects are managed
+  // with the menus (header) or with the SEO settings (an app: write_seo).
   // =============================================
   SETTINGS_HEADER_EDIT: "settings.header.edit",
   SETTINGS_FOOTER_EDIT: "settings.footer.edit",
   SETTINGS_SEO_EDIT: "settings.seo.edit",
 
   // =============================================
-  // Settings - Notifications (1 permission)
+  // Settings - Notifications (2 permissions)
   // =============================================
   SETTINGS_NOTIFICATIONS_EDIT: "settings.notifications.edit",
+  /**
+   * The wording of customer emails and SMS only (an app: the Sensitive
+   * write_notification_templates scope): never the sending setup, its
+   * credentials or who receives staff alerts, which stay with
+   * settings.notifications.edit (which also edits the wording).
+   */
+  SETTINGS_NOTIFICATION_TEMPLATES_EDIT: "settings.notification_templates.edit",
+
+  // =============================================
+  // Translations (2 permissions): read and change every translatable
+  // resource's translations (Translate & adapt) without the resource's own
+  // permissions. Each kind's own view and edit permission still reaches it
+  // (translation-permissions.ts).
+  // =============================================
+  TRANSLATIONS_VIEW: "translations.view",
+  TRANSLATIONS_EDIT: "translations.edit",
 
   // =============================================
   // Settings - Delivery Locations (2 permissions)

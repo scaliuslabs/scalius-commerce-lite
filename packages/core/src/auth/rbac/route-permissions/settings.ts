@@ -3,6 +3,15 @@ import { PERMISSIONS } from "../permissions";
 import { providerPortRouteUnion } from "../provider-permissions";
 import { ANY_STAFF, TRANSLATION_VIEW, type RoutePermissionMap } from "./shared";
 
+/** Reading customer notifications: the store settings, or either notification permission. */
+const NOTIFICATIONS_READ = [
+  PERMISSIONS.SETTINGS_GENERAL_VIEW,
+  PERMISSIONS.SETTINGS_NOTIFICATIONS_EDIT,
+  PERMISSIONS.SETTINGS_NOTIFICATION_TEMPLATES_EDIT,
+];
+/** Changing the wording of customer messages: the whole notification setup, or the wording alone. */
+const NOTIFICATION_TEMPLATES_EDIT = [PERMISSIONS.SETTINGS_NOTIFICATIONS_EDIT, PERMISSIONS.SETTINGS_NOTIFICATION_TEMPLATES_EDIT];
+
 export const SETTINGS_ROUTE_PERMISSIONS: RoutePermissionMap = {
   // =============================================
   // Settings API (SENSITIVE)
@@ -257,6 +266,21 @@ export const SETTINGS_ROUTE_PERMISSIONS: RoutePermissionMap = {
     PUT: { permission: PERMISSIONS.SETTINGS_SEO_EDIT },
     POST: { permission: PERMISSIONS.SETTINGS_SEO_EDIT },
   },
+  // The stable app API's SEO settings (resources-seo.ts): read with the store
+  // settings (read_settings) or the SEO permission (write_seo).
+  "/api/v1/admin/resources/seo-settings": {
+    GET: { anyOf: [PERMISSIONS.SETTINGS_GENERAL_VIEW, PERMISSIONS.SETTINGS_SEO_EDIT] },
+    PATCH: { permission: PERMISSIONS.SETTINGS_SEO_EDIT },
+  },
+  // Each product's, category's, collection's, brand's and page's search engine
+  // fields on their own (resources-seo.ts, write_seo): the SEO permission,
+  // without the resources' own.
+  "/api/v1/admin/resources/seo-fields": {
+    GET: { permission: PERMISSIONS.SETTINGS_SEO_EDIT },
+  },
+  "/api/v1/admin/resources/seo-fields/*/*": {
+    PATCH: { permission: PERMISSIONS.SETTINGS_SEO_EDIT },
+  },
   "/api/v1/admin/settings/seo/feed-diagnostics": {
     GET: { permission: PERMISSIONS.SETTINGS_GENERAL_VIEW },
   },
@@ -389,22 +413,37 @@ export const SETTINGS_ROUTE_PERMISSIONS: RoutePermissionMap = {
     GET: { permission: PERMISSIONS.ANALYTICS_VIEW },
     POST: { permission: PERMISSIONS.ANALYTICS_EDIT },
   },
-  // Whoever may change customer notifications reads them (the Notifications page opens for either).
+  // Whoever may change customer notifications or their wording reads them (the Notifications page opens for each).
   "/api/v1/admin/settings/notification-channels": {
-    GET: { anyOf: [PERMISSIONS.SETTINGS_GENERAL_VIEW, PERMISSIONS.SETTINGS_NOTIFICATIONS_EDIT] },
+    GET: { anyOf: NOTIFICATIONS_READ },
     POST: { permission: PERMISSIONS.SETTINGS_NOTIFICATIONS_EDIT },
     PUT: { permission: PERMISSIONS.SETTINGS_NOTIFICATIONS_EDIT },
   },
   "/api/v1/admin/settings/notification-channels/admin-channels": {
     PUT: { permission: PERMISSIONS.SETTINGS_NOTIFICATIONS_EDIT },
   },
+  // The wording of customer messages: either notification permission.
+  "/api/v1/admin/settings/notification-channels/templates": {
+    GET: { anyOf: NOTIFICATIONS_READ },
+    PUT: { anyOf: NOTIFICATION_TEMPLATES_EDIT },
+  },
   "/api/v1/admin/settings/notification-channels/templates/test": {
-    POST: { permission: PERMISSIONS.SETTINGS_NOTIFICATIONS_EDIT },
+    POST: { anyOf: NOTIFICATION_TEMPLATES_EDIT },
   },
   "/api/v1/admin/settings/notification-channels/*": {
-    GET: { anyOf: [PERMISSIONS.SETTINGS_GENERAL_VIEW, PERMISSIONS.SETTINGS_NOTIFICATIONS_EDIT] },
+    GET: { anyOf: NOTIFICATIONS_READ },
     POST: { permission: PERMISSIONS.SETTINGS_NOTIFICATIONS_EDIT },
     PUT: { permission: PERMISSIONS.SETTINGS_NOTIFICATIONS_EDIT },
+  },
+  // The stable app API's notification templates (resources-notification-templates.ts):
+  // read with the store settings (read_settings), written with the wording
+  // permission (write_notification_templates); never the sending setup.
+  "/api/v1/admin/resources/notification-templates": {
+    GET: { anyOf: NOTIFICATIONS_READ },
+  },
+  "/api/v1/admin/resources/notification-templates/*": {
+    GET: { anyOf: NOTIFICATIONS_READ },
+    PATCH: { anyOf: NOTIFICATION_TEMPLATES_EDIT },
   },
   "/api/v1/admin/settings": {
     GET: { permission: PERMISSIONS.SETTINGS_GENERAL_VIEW },

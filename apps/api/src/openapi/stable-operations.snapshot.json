@@ -7241,7 +7241,9 @@
     "read_content",
     "write_content",
     "read_settings",
-    "write_navigation"
+    "write_navigation",
+    "read_translations",
+    "write_translations"
    ],
    "input": {
     "parameters": [
@@ -14194,6 +14196,326 @@
     ]
    }
   },
+  "notification_templates.get": {
+   "method": "GET",
+   "path": "/api/v1/admin/resources/notification-templates/{event}",
+   "statuses": [
+    200
+   ],
+   "risk": "read",
+   "idempotency": "none",
+   "revision": "none",
+   "scopes": [
+    "read_settings",
+    "write_notification_templates"
+   ],
+   "input": {
+    "parameters": [
+     {
+      "schema": {
+       "type": "string",
+       "enum": [
+        "order_created",
+        "order_confirmed",
+        "order_processing",
+        "order_shipped",
+        "order_ready_for_pickup",
+        "order_delivered",
+        "order_completed",
+        "order_cancelled",
+        "order_returned",
+        "order_updated",
+        "return_approved",
+        "return_received",
+        "refund_processing",
+        "refund_failed",
+        "order_refunded",
+        "order_partially_refunded",
+        "payment_balance_paid",
+        "support_request_submitted",
+        "support_request_status_updated",
+        "order_digital_delivered",
+        "gift_card_issued",
+        "gift_card_sent",
+        "review_request",
+        "conversation_reply"
+       ],
+       "description": "The message: an order event (`order_shipped`, `order_delivered`...), digital delivery, a gift card, a review request or a reply in the inbox. The list may grow."
+      },
+      "required": true,
+      "description": "The message: an order event (`order_shipped`, `order_delivered`...), digital delivery, a gift card, a review request or a reply in the inbox. The list may grow.",
+      "name": "event",
+      "in": "path"
+     },
+     {
+      "schema": {
+       "type": "string",
+       "pattern": "^[a-z]{2}$",
+       "description": "One of the store's languages (`languages.list`); omit for the store's default language."
+      },
+      "required": false,
+      "description": "One of the store's languages (`languages.list`); omit for the store's default language.",
+      "name": "locale",
+      "in": "query"
+     }
+    ]
+   },
+   "output": {
+    "type": "object",
+    "properties": {
+     "success": {
+      "type": "boolean",
+      "enum": [
+       true
+      ]
+     },
+     "data": {
+      "type": "object",
+      "properties": {
+       "notificationTemplate": {
+        "$ref": "#/components/schemas/NotificationTemplateResource"
+       }
+      },
+      "required": [
+       "notificationTemplate"
+      ]
+     }
+    },
+    "required": [
+     "success",
+     "data"
+    ]
+   }
+  },
+  "notification_templates.list": {
+   "method": "GET",
+   "path": "/api/v1/admin/resources/notification-templates",
+   "statuses": [
+    200
+   ],
+   "risk": "read",
+   "idempotency": "none",
+   "revision": "none",
+   "scopes": [
+    "read_settings",
+    "write_notification_templates"
+   ],
+   "input": {
+    "parameters": [
+     {
+      "schema": {
+       "type": "string",
+       "pattern": "^[a-z]{2}$",
+       "description": "One of the store's languages (`languages.list`); omit for the store's default language."
+      },
+      "required": false,
+      "description": "One of the store's languages (`languages.list`); omit for the store's default language.",
+      "name": "locale",
+      "in": "query"
+     },
+     {
+      "schema": {
+       "type": "string",
+       "maxLength": 1024,
+       "description": "The `nextCursor` of the page before; leave it out for the first page."
+      },
+      "required": false,
+      "description": "The `nextCursor` of the page before; leave it out for the first page.",
+      "name": "cursor",
+      "in": "query"
+     },
+     {
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 50,
+       "default": 50,
+       "description": "At most this many items (default and maximum 50)."
+      },
+      "required": false,
+      "description": "At most this many items (default and maximum 50).",
+      "name": "limit",
+      "in": "query"
+     }
+    ]
+   },
+   "output": {
+    "type": "object",
+    "properties": {
+     "success": {
+      "type": "boolean",
+      "enum": [
+       true
+      ]
+     },
+     "data": {
+      "type": "object",
+      "properties": {
+       "notificationTemplates": {
+        "type": "array",
+        "items": {
+         "$ref": "#/components/schemas/NotificationTemplateResource"
+        }
+       },
+       "nextCursor": {
+        "type": "string",
+        "nullable": true,
+        "description": "Pass it as `cursor` for the next page; null on the last page."
+       }
+      },
+      "required": [
+       "notificationTemplates",
+       "nextCursor"
+      ]
+     }
+    },
+    "required": [
+     "success",
+     "data"
+    ]
+   }
+  },
+  "notification_templates.update": {
+   "method": "PATCH",
+   "path": "/api/v1/admin/resources/notification-templates/{event}",
+   "statuses": [
+    200
+   ],
+   "risk": "write",
+   "idempotency": "supported",
+   "revision": "required",
+   "scopes": [
+    "write_notification_templates"
+   ],
+   "input": {
+    "parameters": [
+     {
+      "schema": {
+       "type": "string",
+       "enum": [
+        "order_created",
+        "order_confirmed",
+        "order_processing",
+        "order_shipped",
+        "order_ready_for_pickup",
+        "order_delivered",
+        "order_completed",
+        "order_cancelled",
+        "order_returned",
+        "order_updated",
+        "return_approved",
+        "return_received",
+        "refund_processing",
+        "refund_failed",
+        "order_refunded",
+        "order_partially_refunded",
+        "payment_balance_paid",
+        "support_request_submitted",
+        "support_request_status_updated",
+        "order_digital_delivered",
+        "gift_card_issued",
+        "gift_card_sent",
+        "review_request",
+        "conversation_reply"
+       ],
+       "description": "The message: an order event (`order_shipped`, `order_delivered`...), digital delivery, a gift card, a review request or a reply in the inbox. The list may grow."
+      },
+      "required": true,
+      "description": "The message: an order event (`order_shipped`, `order_delivered`...), digital delivery, a gift card, a review request or a reply in the inbox. The list may grow.",
+      "name": "event",
+      "in": "path"
+     },
+     {
+      "schema": {
+       "type": "string",
+       "pattern": "^[\\x20-\\x7E]{8,200}$",
+       "minLength": 8,
+       "maxLength": 200
+      },
+      "required": false,
+      "description": "Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.",
+      "name": "idempotency-key",
+      "in": "header"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "expectedRevision": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The `revision` you read; a template change since is refused with 409 and nothing is saved."
+         },
+         "locale": {
+          "type": "string",
+          "pattern": "^[a-z]{2}$",
+          "description": "One of the store's languages (`languages.list`); omit for the store's default language."
+         },
+         "email": {
+          "type": "object",
+          "properties": {
+           "subject": {
+            "type": "string",
+            "maxLength": 200
+           },
+           "body": {
+            "type": "string",
+            "maxLength": 10000
+           }
+          },
+          "additionalProperties": false
+         },
+         "sms": {
+          "type": "object",
+          "properties": {
+           "body": {
+            "type": "string",
+            "maxLength": 1000
+           }
+          },
+          "additionalProperties": false
+         }
+        },
+        "required": [
+         "expectedRevision"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    }
+   },
+   "output": {
+    "type": "object",
+    "properties": {
+     "success": {
+      "type": "boolean",
+      "enum": [
+       true
+      ]
+     },
+     "data": {
+      "type": "object",
+      "properties": {
+       "notificationTemplate": {
+        "$ref": "#/components/schemas/NotificationTemplateResource"
+       }
+      },
+      "required": [
+       "notificationTemplate"
+      ]
+     }
+    },
+    "required": [
+     "success",
+     "data"
+    ]
+   }
+  },
   "orders.create": {
    "method": "POST",
    "path": "/api/v1/admin/resources/orders",
@@ -21067,6 +21389,452 @@
     ]
    }
   },
+  "seo_fields.list": {
+   "method": "GET",
+   "path": "/api/v1/admin/resources/seo-fields",
+   "statuses": [
+    200
+   ],
+   "risk": "read",
+   "idempotency": "none",
+   "revision": "none",
+   "scopes": [
+    "write_seo"
+   ],
+   "input": {
+    "parameters": [
+     {
+      "schema": {
+       "type": "string",
+       "enum": [
+        "product",
+        "category",
+        "collection",
+        "brand",
+        "page"
+       ],
+       "description": "`product`, `category`, `collection`, `brand` or `page` (pages and articles). The list may grow."
+      },
+      "required": true,
+      "description": "`product`, `category`, `collection`, `brand` or `page` (pages and articles). The list may grow.",
+      "name": "resourceType",
+      "in": "query"
+     },
+     {
+      "schema": {
+       "type": "string",
+       "maxLength": 4000,
+       "description": "Comma-separated resource ids, at most 50."
+      },
+      "required": false,
+      "description": "Comma-separated resource ids, at most 50.",
+      "name": "ids",
+      "in": "query"
+     },
+     {
+      "schema": {
+       "type": "string",
+       "maxLength": 1024,
+       "description": "The `nextCursor` of the page before; leave it out for the first page."
+      },
+      "required": false,
+      "description": "The `nextCursor` of the page before; leave it out for the first page.",
+      "name": "cursor",
+      "in": "query"
+     },
+     {
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 50,
+       "default": 20,
+       "description": "At most this many records; a page may hold fewer to stay within the response budget."
+      },
+      "required": false,
+      "description": "At most this many records; a page may hold fewer to stay within the response budget.",
+      "name": "limit",
+      "in": "query"
+     },
+     {
+      "schema": {
+       "type": "string",
+       "format": "date-time",
+       "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync."
+      },
+      "required": false,
+      "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync.",
+      "name": "updatedSince",
+      "in": "query"
+     }
+    ]
+   },
+   "output": {
+    "type": "object",
+    "properties": {
+     "success": {
+      "type": "boolean",
+      "enum": [
+       true
+      ]
+     },
+     "data": {
+      "type": "object",
+      "properties": {
+       "seoFields": {
+        "type": "array",
+        "items": {
+         "$ref": "#/components/schemas/SeoFieldsResource"
+        }
+       },
+       "nextCursor": {
+        "type": "string",
+        "nullable": true,
+        "description": "Pass it as `cursor` for the next page; null on the last page."
+       }
+      },
+      "required": [
+       "seoFields",
+       "nextCursor"
+      ]
+     }
+    },
+    "required": [
+     "success",
+     "data"
+    ]
+   }
+  },
+  "seo_fields.update": {
+   "method": "PATCH",
+   "path": "/api/v1/admin/resources/seo-fields/{resourceType}/{resourceId}",
+   "statuses": [
+    200
+   ],
+   "risk": "write",
+   "idempotency": "supported",
+   "revision": "required",
+   "scopes": [
+    "write_seo"
+   ],
+   "input": {
+    "parameters": [
+     {
+      "schema": {
+       "type": "string",
+       "enum": [
+        "product",
+        "category",
+        "collection",
+        "brand",
+        "page"
+       ],
+       "description": "`product`, `category`, `collection`, `brand` or `page` (pages and articles). The list may grow."
+      },
+      "required": true,
+      "description": "`product`, `category`, `collection`, `brand` or `page` (pages and articles). The list may grow.",
+      "name": "resourceType",
+      "in": "path"
+     },
+     {
+      "schema": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 180
+      },
+      "required": true,
+      "name": "resourceId",
+      "in": "path"
+     },
+     {
+      "schema": {
+       "type": "string",
+       "pattern": "^[\\x20-\\x7E]{8,200}$",
+       "minLength": 8,
+       "maxLength": 200
+      },
+      "required": false,
+      "description": "Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.",
+      "name": "idempotency-key",
+      "in": "header"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "expectedRevision": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The resource's `revision` you read (`seo_fields.list`, or its own resource's); a resource changed since is refused with 409 and nothing is saved."
+         },
+         "metaTitle": {
+          "type": "string",
+          "nullable": true,
+          "maxLength": 1000,
+          "description": "Null or empty clears it. Products allow 200 characters, categories, collections and brands 70."
+         },
+         "metaDescription": {
+          "type": "string",
+          "nullable": true,
+          "maxLength": 2000,
+          "description": "Null or empty clears it. Products allow 500 characters, categories, collections and brands 200."
+         },
+         "canonicalPath": {
+          "type": "string",
+          "nullable": true,
+          "maxLength": 2048,
+          "description": "Null or empty is the resource's own address. A product, category or brand takes only its own route; a collection its own id route; a page or article another page or article route."
+         },
+         "noIndex": {
+          "type": "boolean"
+         },
+         "excludeFromSitemap": {
+          "type": "boolean"
+         }
+        },
+        "required": [
+         "expectedRevision"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    }
+   },
+   "output": {
+    "type": "object",
+    "properties": {
+     "success": {
+      "type": "boolean",
+      "enum": [
+       true
+      ]
+     },
+     "data": {
+      "type": "object",
+      "properties": {
+       "seoFields": {
+        "$ref": "#/components/schemas/SeoFieldsResource"
+       }
+      },
+      "required": [
+       "seoFields"
+      ]
+     }
+    },
+    "required": [
+     "success",
+     "data"
+    ]
+   }
+  },
+  "seo_settings.get": {
+   "method": "GET",
+   "path": "/api/v1/admin/resources/seo-settings",
+   "statuses": [
+    200
+   ],
+   "risk": "read",
+   "idempotency": "none",
+   "revision": "none",
+   "scopes": [
+    "read_settings",
+    "write_seo"
+   ],
+   "input": {},
+   "output": {
+    "type": "object",
+    "properties": {
+     "success": {
+      "type": "boolean",
+      "enum": [
+       true
+      ]
+     },
+     "data": {
+      "type": "object",
+      "properties": {
+       "seoSettings": {
+        "$ref": "#/components/schemas/SeoSettingsResource"
+       }
+      },
+      "required": [
+       "seoSettings"
+      ]
+     }
+    },
+    "required": [
+     "success",
+     "data"
+    ]
+   }
+  },
+  "seo_settings.update": {
+   "method": "PATCH",
+   "path": "/api/v1/admin/resources/seo-settings",
+   "statuses": [
+    200
+   ],
+   "risk": "write",
+   "idempotency": "supported",
+   "revision": "required",
+   "scopes": [
+    "write_seo"
+   ],
+   "input": {
+    "parameters": [
+     {
+      "schema": {
+       "type": "string",
+       "pattern": "^[\\x20-\\x7E]{8,200}$",
+       "minLength": 8,
+       "maxLength": 200
+      },
+      "required": false,
+      "description": "Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.",
+      "name": "idempotency-key",
+      "in": "header"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "expectedRevision": {
+          "type": "integer",
+          "minimum": 0
+         },
+         "homepageTitle": {
+          "type": "string",
+          "maxLength": 200
+         },
+         "homepageMetaDescription": {
+          "type": "string",
+          "maxLength": 1000
+         },
+         "socialImage": {
+          "type": "string",
+          "maxLength": 2048
+         },
+         "discovery": {
+          "type": "object",
+          "properties": {
+           "feeds": {
+            "type": "object",
+            "properties": {
+             "productCatalogEnabled": {
+              "type": "boolean"
+             },
+             "includeUnavailableProducts": {
+              "type": "boolean"
+             },
+             "variantStrategy": {
+              "type": "string",
+              "enum": [
+               "products",
+               "variants"
+              ]
+             },
+             "title": {
+              "type": "string",
+              "maxLength": 200
+             },
+             "description": {
+              "type": "string",
+              "maxLength": 2000
+             }
+            }
+           }
+          }
+         },
+         "returnPolicy": {
+          "type": "object",
+          "properties": {
+           "enabled": {
+            "type": "boolean"
+           },
+           "country": {
+            "type": "string",
+            "pattern": "^[A-Za-z]{2}$"
+           },
+           "category": {
+            "type": "string",
+            "enum": [
+             "finite",
+             "unlimited",
+             "no_returns"
+            ]
+           },
+           "returnWindowDays": {
+            "type": "integer",
+            "nullable": true,
+            "minimum": 1,
+            "maximum": 365
+           },
+           "returnFees": {
+            "type": "string",
+            "enum": [
+             "free",
+             "customer_responsibility"
+            ]
+           },
+           "returnMethod": {
+            "type": "string",
+            "enum": [
+             "mail",
+             "in_store",
+             "both"
+            ]
+           },
+           "policyUrl": {
+            "type": "string",
+            "maxLength": 2048
+           }
+          }
+         }
+        },
+        "required": [
+         "expectedRevision"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    }
+   },
+   "output": {
+    "type": "object",
+    "properties": {
+     "success": {
+      "type": "boolean",
+      "enum": [
+       true
+      ]
+     },
+     "data": {
+      "type": "object",
+      "properties": {
+       "seoSettings": {
+        "$ref": "#/components/schemas/SeoSettingsResource"
+       }
+      },
+      "required": [
+       "seoSettings"
+      ]
+     }
+    },
+    "required": [
+     "success",
+     "data"
+    ]
+   }
+  },
   "shipments.create": {
    "method": "POST",
    "path": "/api/v1/admin/resources/orders/{id}/shipments",
@@ -22394,6 +23162,1069 @@
       "required": [
        "theme",
        "section"
+      ]
+     }
+    },
+    "required": [
+     "success",
+     "data"
+    ]
+   }
+  },
+  "translations.delete": {
+   "method": "DELETE",
+   "path": "/api/v1/admin/resources/translations/{resourceType}/{resourceId}",
+   "statuses": [
+    200
+   ],
+   "risk": "destructive",
+   "idempotency": "supported",
+   "revision": "required",
+   "scopes": [
+    "write_translations"
+   ],
+   "input": {
+    "parameters": [
+     {
+      "schema": {
+       "type": "string",
+       "enum": [
+        "product",
+        "product_variant",
+        "product_option",
+        "product_option_value",
+        "collection",
+        "category",
+        "brand",
+        "page",
+        "menu",
+        "shipping_method",
+        "payment_method"
+       ],
+       "description": "`product`, `product_option`, `product_option_value` and `product_variant` (a SKU), `collection`, `category`, `brand`, `page` (pages and articles), `menu`, `shipping_method` (a delivery rate or pickup point) or `payment_method`. The list may grow."
+      },
+      "required": true,
+      "description": "`product`, `product_option`, `product_option_value` and `product_variant` (a SKU), `collection`, `category`, `brand`, `page` (pages and articles), `menu`, `shipping_method` (a delivery rate or pickup point) or `payment_method`. The list may grow.",
+      "name": "resourceType",
+      "in": "path"
+     },
+     {
+      "schema": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 128
+      },
+      "required": true,
+      "name": "resourceId",
+      "in": "path"
+     },
+     {
+      "schema": {
+       "type": "string",
+       "pattern": "^[a-z]{2}$",
+       "description": "One of the store's languages (`languages.list`), ISO 639-1."
+      },
+      "required": true,
+      "description": "One of the store's languages (`languages.list`), ISO 639-1.",
+      "name": "locale",
+      "in": "query"
+     },
+     {
+      "schema": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 64,
+       "description": "A market's own adaptation (`markets.list`); omit for the translation every market shows."
+      },
+      "required": false,
+      "description": "A market's own adaptation (`markets.list`); omit for the translation every market shows.",
+      "name": "marketId",
+      "in": "query"
+     },
+     {
+      "schema": {
+       "type": "string",
+       "pattern": "^[0-9a-f]{14}$",
+       "description": "The translation's `revision` you read."
+      },
+      "required": true,
+      "description": "The translation's `revision` you read.",
+      "name": "expectedRevision",
+      "in": "query"
+     },
+     {
+      "schema": {
+       "type": "string",
+       "pattern": "^[\\x20-\\x7E]{8,200}$",
+       "minLength": 8,
+       "maxLength": 200
+      },
+      "required": false,
+      "description": "Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.",
+      "name": "idempotency-key",
+      "in": "header"
+     }
+    ]
+   },
+   "output": {
+    "type": "object",
+    "properties": {
+     "success": {
+      "type": "boolean",
+      "enum": [
+       true
+      ]
+     },
+     "data": {
+      "type": "object",
+      "properties": {
+       "resourceType": {
+        "type": "string",
+        "enum": [
+         "product",
+         "product_variant",
+         "product_option",
+         "product_option_value",
+         "collection",
+         "category",
+         "brand",
+         "page",
+         "menu",
+         "shipping_method",
+         "payment_method"
+        ],
+        "description": "`product`, `product_option`, `product_option_value` and `product_variant` (a SKU), `collection`, `category`, `brand`, `page` (pages and articles), `menu`, `shipping_method` (a delivery rate or pickup point) or `payment_method`. The list may grow."
+       },
+       "resourceId": {
+        "type": "string"
+       },
+       "locale": {
+        "type": "string"
+       },
+       "marketId": {
+        "type": "string",
+        "nullable": true
+       },
+       "deleted": {
+        "type": "boolean",
+        "enum": [
+         true
+        ]
+       }
+      },
+      "required": [
+       "resourceType",
+       "resourceId",
+       "locale",
+       "marketId",
+       "deleted"
+      ]
+     }
+    },
+    "required": [
+     "success",
+     "data"
+    ]
+   }
+  },
+  "translations.get": {
+   "method": "GET",
+   "path": "/api/v1/admin/resources/translations/{resourceType}/{resourceId}",
+   "statuses": [
+    200
+   ],
+   "risk": "read",
+   "idempotency": "none",
+   "revision": "none",
+   "scopes": [
+    "read_translations",
+    "write_translations"
+   ],
+   "input": {
+    "parameters": [
+     {
+      "schema": {
+       "type": "string",
+       "enum": [
+        "product",
+        "product_variant",
+        "product_option",
+        "product_option_value",
+        "collection",
+        "category",
+        "brand",
+        "page",
+        "menu",
+        "shipping_method",
+        "payment_method"
+       ],
+       "description": "`product`, `product_option`, `product_option_value` and `product_variant` (a SKU), `collection`, `category`, `brand`, `page` (pages and articles), `menu`, `shipping_method` (a delivery rate or pickup point) or `payment_method`. The list may grow."
+      },
+      "required": true,
+      "description": "`product`, `product_option`, `product_option_value` and `product_variant` (a SKU), `collection`, `category`, `brand`, `page` (pages and articles), `menu`, `shipping_method` (a delivery rate or pickup point) or `payment_method`. The list may grow.",
+      "name": "resourceType",
+      "in": "path"
+     },
+     {
+      "schema": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 128
+      },
+      "required": true,
+      "name": "resourceId",
+      "in": "path"
+     },
+     {
+      "schema": {
+       "type": "string",
+       "pattern": "^[a-z]{2}$",
+       "description": "One of the store's languages (`languages.list`), ISO 639-1."
+      },
+      "required": true,
+      "description": "One of the store's languages (`languages.list`), ISO 639-1.",
+      "name": "locale",
+      "in": "query"
+     },
+     {
+      "schema": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 64,
+       "description": "A market's own adaptation (`markets.list`); omit for the translation every market shows."
+      },
+      "required": false,
+      "description": "A market's own adaptation (`markets.list`); omit for the translation every market shows.",
+      "name": "marketId",
+      "in": "query"
+     }
+    ]
+   },
+   "output": {
+    "type": "object",
+    "properties": {
+     "success": {
+      "type": "boolean",
+      "enum": [
+       true
+      ]
+     },
+     "data": {
+      "type": "object",
+      "properties": {
+       "translation": {
+        "$ref": "#/components/schemas/TranslationResource"
+       }
+      },
+      "required": [
+       "translation"
+      ]
+     }
+    },
+    "required": [
+     "success",
+     "data"
+    ]
+   }
+  },
+  "translations.list": {
+   "method": "GET",
+   "path": "/api/v1/admin/resources/translations",
+   "statuses": [
+    200
+   ],
+   "risk": "read",
+   "idempotency": "none",
+   "revision": "none",
+   "scopes": [
+    "read_translations",
+    "write_translations"
+   ],
+   "input": {
+    "parameters": [
+     {
+      "schema": {
+       "type": "string",
+       "pattern": "^[a-z]{2}$",
+       "description": "One of the store's languages (`languages.list`), ISO 639-1."
+      },
+      "required": true,
+      "description": "One of the store's languages (`languages.list`), ISO 639-1.",
+      "name": "locale",
+      "in": "query"
+     },
+     {
+      "schema": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 64,
+       "description": "A market's own adaptation (`markets.list`); omit for the translation every market shows."
+      },
+      "required": false,
+      "description": "A market's own adaptation (`markets.list`); omit for the translation every market shows.",
+      "name": "marketId",
+      "in": "query"
+     },
+     {
+      "schema": {
+       "type": "string",
+       "enum": [
+        "product",
+        "product_variant",
+        "product_option",
+        "product_option_value",
+        "collection",
+        "category",
+        "brand",
+        "page",
+        "menu",
+        "shipping_method",
+        "payment_method"
+       ],
+       "description": "`product`, `product_option`, `product_option_value` and `product_variant` (a SKU), `collection`, `category`, `brand`, `page` (pages and articles), `menu`, `shipping_method` (a delivery rate or pickup point) or `payment_method`. The list may grow."
+      },
+      "required": true,
+      "description": "`product`, `product_option`, `product_option_value` and `product_variant` (a SKU), `collection`, `category`, `brand`, `page` (pages and articles), `menu`, `shipping_method` (a delivery rate or pickup point) or `payment_method`. The list may grow.",
+      "name": "resourceType",
+      "in": "query"
+     },
+     {
+      "schema": {
+       "type": "string",
+       "maxLength": 1024,
+       "description": "The `nextCursor` of the page before; leave it out for the first page."
+      },
+      "required": false,
+      "description": "The `nextCursor` of the page before; leave it out for the first page.",
+      "name": "cursor",
+      "in": "query"
+     },
+     {
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 100,
+       "default": 50,
+       "description": "At most this many resources (default 50)."
+      },
+      "required": false,
+      "description": "At most this many resources (default 50).",
+      "name": "limit",
+      "in": "query"
+     }
+    ]
+   },
+   "output": {
+    "type": "object",
+    "properties": {
+     "success": {
+      "type": "boolean",
+      "enum": [
+       true
+      ]
+     },
+     "data": {
+      "type": "object",
+      "properties": {
+       "translations": {
+        "type": "array",
+        "items": {
+         "$ref": "#/components/schemas/TranslationResource"
+        }
+       },
+       "nextCursor": {
+        "type": "string",
+        "nullable": true,
+        "description": "Pass it as `cursor` for the next page; null on the last page."
+       }
+      },
+      "required": [
+       "translations",
+       "nextCursor"
+      ]
+     }
+    },
+    "required": [
+     "success",
+     "data"
+    ]
+   }
+  },
+  "translations.set": {
+   "method": "PUT",
+   "path": "/api/v1/admin/resources/translations/{resourceType}/{resourceId}",
+   "statuses": [
+    200
+   ],
+   "risk": "write",
+   "idempotency": "supported",
+   "revision": "required",
+   "scopes": [
+    "write_translations"
+   ],
+   "input": {
+    "parameters": [
+     {
+      "schema": {
+       "type": "string",
+       "enum": [
+        "product",
+        "product_variant",
+        "product_option",
+        "product_option_value",
+        "collection",
+        "category",
+        "brand",
+        "page",
+        "menu",
+        "shipping_method",
+        "payment_method"
+       ],
+       "description": "`product`, `product_option`, `product_option_value` and `product_variant` (a SKU), `collection`, `category`, `brand`, `page` (pages and articles), `menu`, `shipping_method` (a delivery rate or pickup point) or `payment_method`. The list may grow."
+      },
+      "required": true,
+      "description": "`product`, `product_option`, `product_option_value` and `product_variant` (a SKU), `collection`, `category`, `brand`, `page` (pages and articles), `menu`, `shipping_method` (a delivery rate or pickup point) or `payment_method`. The list may grow.",
+      "name": "resourceType",
+      "in": "path"
+     },
+     {
+      "schema": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 128
+      },
+      "required": true,
+      "name": "resourceId",
+      "in": "path"
+     },
+     {
+      "schema": {
+       "type": "string",
+       "pattern": "^[\\x20-\\x7E]{8,200}$",
+       "minLength": 8,
+       "maxLength": 200
+      },
+      "required": false,
+      "description": "Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.",
+      "name": "idempotency-key",
+      "in": "header"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "locale": {
+          "type": "string",
+          "pattern": "^[a-z]{2}$",
+          "description": "One of the store's languages (`languages.list`), ISO 639-1."
+         },
+         "marketId": {
+          "type": "string",
+          "nullable": true,
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "A market's own adaptation (`markets.list`); omit for the translation every market shows."
+         },
+         "expectedRevision": {
+          "type": "string",
+          "nullable": true,
+          "pattern": "^[0-9a-f]{14}$",
+          "description": "The translation's `revision` you read; null asserts it has none yet. A translation or handle changed since is refused with 409 and nothing is saved."
+         },
+         "fields": {
+          "type": "object",
+          "additionalProperties": {
+           "type": "string",
+           "maxLength": 200000
+          },
+          "description": "The whole translation by field (the keys of `source`): a field left out or empty shows the source. Rich text fields are HTML, sanitized as the editor's. An unknown field or one over its limit is refused with 400."
+         },
+         "sourceDigest": {
+          "type": "object",
+          "additionalProperties": {
+           "type": "string",
+           "pattern": "^[0-9a-f]{14}$"
+          },
+          "description": "The `sourceDigest` you read: a translated field whose source changed since is refused with 409 (translate it again from the new source)."
+         },
+         "slug": {
+          "type": "string",
+          "nullable": true,
+          "maxLength": 100,
+          "description": "The web address handle in this language (lowercase letters, digits and single dashes); null or empty keeps the source's. Products, categories, brands and pages, every-market translations only. A handle another resource of the kind uses is refused with 409."
+         }
+        },
+        "required": [
+         "locale",
+         "expectedRevision",
+         "fields"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    }
+   },
+   "output": {
+    "type": "object",
+    "properties": {
+     "success": {
+      "type": "boolean",
+      "enum": [
+       true
+      ]
+     },
+     "data": {
+      "type": "object",
+      "properties": {
+       "translation": {
+        "$ref": "#/components/schemas/TranslationResource"
+       }
+      },
+      "required": [
+       "translation"
+      ]
+     }
+    },
+    "required": [
+     "success",
+     "data"
+    ]
+   }
+  },
+  "url_redirects.batch_create": {
+   "method": "POST",
+   "path": "/api/v1/admin/resources/url-redirects/batch",
+   "statuses": [
+    200
+   ],
+   "risk": "write",
+   "idempotency": "supported",
+   "revision": "none",
+   "scopes": [
+    "write_seo"
+   ],
+   "input": {
+    "parameters": [
+     {
+      "schema": {
+       "type": "string",
+       "pattern": "^[\\x20-\\x7E]{8,200}$",
+       "minLength": 8,
+       "maxLength": 200
+      },
+      "required": false,
+      "description": "Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.",
+      "name": "idempotency-key",
+      "in": "header"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "redirects": {
+          "type": "array",
+          "items": {
+           "type": "object",
+           "properties": {
+            "fromPath": {
+             "type": "string",
+             "minLength": 1,
+             "maxLength": 2048
+            },
+            "toPath": {
+             "type": "string",
+             "minLength": 1,
+             "maxLength": 2048
+            }
+           },
+           "required": [
+            "fromPath",
+            "toPath"
+           ],
+           "additionalProperties": false
+          },
+          "minItems": 1,
+          "maxItems": 500
+         },
+         "replaceExisting": {
+          "type": "boolean",
+          "default": false,
+          "description": "Re-point an old address that already redirects elsewhere; otherwise it refuses the call (409)."
+         }
+        },
+        "required": [
+         "redirects"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    }
+   },
+   "output": {
+    "type": "object",
+    "properties": {
+     "success": {
+      "type": "boolean",
+      "enum": [
+       true
+      ]
+     },
+     "data": {
+      "type": "object",
+      "properties": {
+       "items": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "outcome": {
+           "type": "string",
+           "enum": [
+            "created",
+            "updated",
+            "unchanged"
+           ]
+          },
+          "id": {
+           "type": "string"
+          },
+          "revision": {
+           "type": "integer",
+           "minimum": 1
+          }
+         },
+         "required": [
+          "outcome",
+          "id",
+          "revision"
+         ]
+        },
+        "maxItems": 500
+       }
+      },
+      "required": [
+       "items"
+      ]
+     }
+    },
+    "required": [
+     "success",
+     "data"
+    ]
+   }
+  },
+  "url_redirects.create": {
+   "method": "POST",
+   "path": "/api/v1/admin/resources/url-redirects",
+   "statuses": [
+    201
+   ],
+   "risk": "write",
+   "idempotency": "supported",
+   "revision": "none",
+   "scopes": [
+    "write_seo"
+   ],
+   "input": {
+    "parameters": [
+     {
+      "schema": {
+       "type": "string",
+       "pattern": "^[\\x20-\\x7E]{8,200}$",
+       "minLength": 8,
+       "maxLength": 200
+      },
+      "required": false,
+      "description": "Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.",
+      "name": "idempotency-key",
+      "in": "header"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "fromPath": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048
+         },
+         "toPath": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048
+         }
+        },
+        "required": [
+         "fromPath",
+         "toPath"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    }
+   },
+   "output": {
+    "type": "object",
+    "properties": {
+     "success": {
+      "type": "boolean",
+      "enum": [
+       true
+      ]
+     },
+     "data": {
+      "type": "object",
+      "properties": {
+       "urlRedirect": {
+        "$ref": "#/components/schemas/UrlRedirectResource"
+       }
+      },
+      "required": [
+       "urlRedirect"
+      ]
+     }
+    },
+    "required": [
+     "success",
+     "data"
+    ]
+   }
+  },
+  "url_redirects.delete": {
+   "method": "DELETE",
+   "path": "/api/v1/admin/resources/url-redirects/{id}",
+   "statuses": [
+    200
+   ],
+   "risk": "destructive",
+   "idempotency": "supported",
+   "revision": "required",
+   "scopes": [
+    "write_seo"
+   ],
+   "input": {
+    "parameters": [
+     {
+      "schema": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 64
+      },
+      "required": true,
+      "name": "id",
+      "in": "path"
+     },
+     {
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "description": "The redirect's `revision` you read."
+      },
+      "required": true,
+      "description": "The redirect's `revision` you read.",
+      "name": "expectedRevision",
+      "in": "query"
+     },
+     {
+      "schema": {
+       "type": "string",
+       "pattern": "^[\\x20-\\x7E]{8,200}$",
+       "minLength": 8,
+       "maxLength": 200
+      },
+      "required": false,
+      "description": "Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.",
+      "name": "idempotency-key",
+      "in": "header"
+     }
+    ]
+   },
+   "output": {
+    "type": "object",
+    "properties": {
+     "success": {
+      "type": "boolean",
+      "enum": [
+       true
+      ]
+     },
+     "data": {
+      "type": "object",
+      "properties": {
+       "id": {
+        "type": "string"
+       },
+       "deleted": {
+        "type": "boolean",
+        "enum": [
+         true
+        ]
+       }
+      },
+      "required": [
+       "id",
+       "deleted"
+      ]
+     }
+    },
+    "required": [
+     "success",
+     "data"
+    ]
+   }
+  },
+  "url_redirects.get": {
+   "method": "GET",
+   "path": "/api/v1/admin/resources/url-redirects/{id}",
+   "statuses": [
+    200
+   ],
+   "risk": "read",
+   "idempotency": "none",
+   "revision": "none",
+   "scopes": [
+    "write_seo"
+   ],
+   "input": {
+    "parameters": [
+     {
+      "schema": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 64
+      },
+      "required": true,
+      "name": "id",
+      "in": "path"
+     }
+    ]
+   },
+   "output": {
+    "type": "object",
+    "properties": {
+     "success": {
+      "type": "boolean",
+      "enum": [
+       true
+      ]
+     },
+     "data": {
+      "type": "object",
+      "properties": {
+       "urlRedirect": {
+        "$ref": "#/components/schemas/UrlRedirectResource"
+       }
+      },
+      "required": [
+       "urlRedirect"
+      ]
+     }
+    },
+    "required": [
+     "success",
+     "data"
+    ]
+   }
+  },
+  "url_redirects.list": {
+   "method": "GET",
+   "path": "/api/v1/admin/resources/url-redirects",
+   "statuses": [
+    200
+   ],
+   "risk": "read",
+   "idempotency": "none",
+   "revision": "none",
+   "scopes": [
+    "write_seo"
+   ],
+   "input": {
+    "parameters": [
+     {
+      "schema": {
+       "type": "string",
+       "maxLength": 1024,
+       "description": "The `nextCursor` of the page before; leave it out for the first page."
+      },
+      "required": false,
+      "description": "The `nextCursor` of the page before; leave it out for the first page.",
+      "name": "cursor",
+      "in": "query"
+     },
+     {
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 50,
+       "default": 20,
+       "description": "At most this many records; a page may hold fewer to stay within the response budget."
+      },
+      "required": false,
+      "description": "At most this many records; a page may hold fewer to stay within the response budget.",
+      "name": "limit",
+      "in": "query"
+     },
+     {
+      "schema": {
+       "type": "string",
+       "format": "date-time",
+       "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync."
+      },
+      "required": false,
+      "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync.",
+      "name": "updatedSince",
+      "in": "query"
+     },
+     {
+      "schema": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 255
+      },
+      "required": false,
+      "name": "search",
+      "in": "query"
+     }
+    ]
+   },
+   "output": {
+    "type": "object",
+    "properties": {
+     "success": {
+      "type": "boolean",
+      "enum": [
+       true
+      ]
+     },
+     "data": {
+      "type": "object",
+      "properties": {
+       "urlRedirects": {
+        "type": "array",
+        "items": {
+         "$ref": "#/components/schemas/UrlRedirectResource"
+        }
+       },
+       "nextCursor": {
+        "type": "string",
+        "nullable": true,
+        "description": "Pass it as `cursor` for the next page; null on the last page."
+       }
+      },
+      "required": [
+       "urlRedirects",
+       "nextCursor"
+      ]
+     }
+    },
+    "required": [
+     "success",
+     "data"
+    ]
+   }
+  },
+  "url_redirects.update": {
+   "method": "PATCH",
+   "path": "/api/v1/admin/resources/url-redirects/{id}",
+   "statuses": [
+    200
+   ],
+   "risk": "write",
+   "idempotency": "supported",
+   "revision": "required",
+   "scopes": [
+    "write_seo"
+   ],
+   "input": {
+    "parameters": [
+     {
+      "schema": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 64
+      },
+      "required": true,
+      "name": "id",
+      "in": "path"
+     },
+     {
+      "schema": {
+       "type": "string",
+       "pattern": "^[\\x20-\\x7E]{8,200}$",
+       "minLength": 8,
+       "maxLength": 200
+      },
+      "required": false,
+      "description": "Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.",
+      "name": "idempotency-key",
+      "in": "header"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "expectedRevision": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The redirect's `revision` you read; a redirect changed since is refused with 409 and nothing is saved."
+         },
+         "fromPath": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048
+         },
+         "toPath": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048
+         }
+        },
+        "required": [
+         "expectedRevision"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    }
+   },
+   "output": {
+    "type": "object",
+    "properties": {
+     "success": {
+      "type": "boolean",
+      "enum": [
+       true
+      ]
+     },
+     "data": {
+      "type": "object",
+      "properties": {
+       "urlRedirect": {
+        "$ref": "#/components/schemas/UrlRedirectResource"
+       }
+      },
+      "required": [
+       "urlRedirect"
       ]
      }
     },
@@ -29365,6 +31196,112 @@
     "items"
    ]
   },
+  "NotificationTemplateResource": {
+   "type": "object",
+   "properties": {
+    "event": {
+     "type": "string",
+     "enum": [
+      "order_created",
+      "order_confirmed",
+      "order_processing",
+      "order_shipped",
+      "order_ready_for_pickup",
+      "order_delivered",
+      "order_completed",
+      "order_cancelled",
+      "order_returned",
+      "order_updated",
+      "return_approved",
+      "return_received",
+      "refund_processing",
+      "refund_failed",
+      "order_refunded",
+      "order_partially_refunded",
+      "payment_balance_paid",
+      "support_request_submitted",
+      "support_request_status_updated",
+      "order_digital_delivered",
+      "gift_card_issued",
+      "gift_card_sent",
+      "review_request",
+      "conversation_reply"
+     ],
+     "description": "The message: an order event (`order_shipped`, `order_delivered`...), digital delivery, a gift card, a review request or a reply in the inbox. The list may grow."
+    },
+    "locale": {
+     "type": "string",
+     "description": "The store language it is in."
+    },
+    "email": {
+     "type": "object",
+     "properties": {
+      "subject": {
+       "type": "string",
+       "maxLength": 200
+      },
+      "body": {
+       "type": "string",
+       "maxLength": 10000,
+       "description": "Plain text with `{{variables}}`; the store's email frame (logo, order summary) goes around it."
+      }
+     },
+     "required": [
+      "subject",
+      "body"
+     ]
+    },
+    "sms": {
+     "type": "object",
+     "properties": {
+      "body": {
+       "type": "string",
+       "maxLength": 1000
+      }
+     },
+     "required": [
+      "body"
+     ]
+    },
+    "customized": {
+     "type": "object",
+     "properties": {
+      "email": {
+       "type": "boolean"
+      },
+      "sms": {
+       "type": "boolean"
+      }
+     },
+     "required": [
+      "email",
+      "sms"
+     ],
+     "description": "Whether this language's own wording is stored; otherwise it is the platform's words (default language) or each field falls back to the default language's."
+    },
+    "variables": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "description": "The `{{variables}}` this message may use; any other is refused."
+    },
+    "revision": {
+     "type": "integer",
+     "minimum": 0,
+     "description": "The templates' revision: send it as `expectedRevision` to change one. Any template change advances it."
+    }
+   },
+   "required": [
+    "event",
+    "locale",
+    "email",
+    "sms",
+    "customized",
+    "variables",
+    "revision"
+   ]
+  },
   "ObjectField": {
    "type": "object",
    "properties": {
@@ -32337,6 +34274,197 @@
     "reply"
    ]
   },
+  "SeoFieldsResource": {
+   "type": "object",
+   "properties": {
+    "resourceType": {
+     "type": "string",
+     "enum": [
+      "product",
+      "category",
+      "collection",
+      "brand",
+      "page"
+     ],
+     "description": "`product`, `category`, `collection`, `brand` or `page` (pages and articles). The list may grow."
+    },
+    "resourceId": {
+     "type": "string"
+    },
+    "handle": {
+     "type": "string",
+     "nullable": true,
+     "description": "The resource's web address handle (`/products/<handle>`)."
+    },
+    "metaTitle": {
+     "type": "string",
+     "nullable": true,
+     "description": "The title search engines show; null uses the resource's name."
+    },
+    "metaDescription": {
+     "type": "string",
+     "nullable": true,
+     "description": "The description search engines show; null derives one."
+    },
+    "canonicalPath": {
+     "type": "string",
+     "nullable": true,
+     "description": "The canonical address override; null is the resource's own address."
+    },
+    "noIndex": {
+     "type": "boolean",
+     "description": "Asks search engines not to index the page."
+    },
+    "excludeFromSitemap": {
+     "type": "boolean",
+     "description": "Leaves the page out of the sitemap."
+    },
+    "revision": {
+     "type": "integer",
+     "minimum": 1,
+     "description": "The resource's own revision (the one its resource exposes): send it as `expectedRevision` to change these fields."
+    },
+    "updatedAt": {
+     "type": "string",
+     "format": "date-time"
+    }
+   },
+   "required": [
+    "resourceType",
+    "resourceId",
+    "handle",
+    "metaTitle",
+    "metaDescription",
+    "canonicalPath",
+    "noIndex",
+    "excludeFromSitemap",
+    "revision",
+    "updatedAt"
+   ]
+  },
+  "SeoSettingsResource": {
+   "type": "object",
+   "properties": {
+    "revision": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "homepageTitle": {
+     "type": "string",
+     "maxLength": 200
+    },
+    "homepageMetaDescription": {
+     "type": "string",
+     "maxLength": 1000
+    },
+    "socialImage": {
+     "type": "string",
+     "maxLength": 2048
+    },
+    "discovery": {
+     "type": "object",
+     "properties": {
+      "feeds": {
+       "type": "object",
+       "properties": {
+        "productCatalogEnabled": {
+         "type": "boolean"
+        },
+        "includeUnavailableProducts": {
+         "type": "boolean"
+        },
+        "variantStrategy": {
+         "type": "string",
+         "enum": [
+          "products",
+          "variants"
+         ]
+        },
+        "title": {
+         "type": "string",
+         "maxLength": 200
+        },
+        "description": {
+         "type": "string",
+         "maxLength": 2000
+        }
+       },
+       "required": [
+        "productCatalogEnabled",
+        "includeUnavailableProducts",
+        "variantStrategy",
+        "title",
+        "description"
+       ]
+      }
+     },
+     "required": [
+      "feeds"
+     ]
+    },
+    "returnPolicy": {
+     "type": "object",
+     "properties": {
+      "enabled": {
+       "type": "boolean"
+      },
+      "country": {
+       "type": "string"
+      },
+      "category": {
+       "type": "string",
+       "enum": [
+        "finite",
+        "unlimited",
+        "no_returns"
+       ]
+      },
+      "returnWindowDays": {
+       "type": "integer",
+       "nullable": true,
+       "minimum": 1,
+       "maximum": 365
+      },
+      "returnFees": {
+       "type": "string",
+       "enum": [
+        "free",
+        "customer_responsibility"
+       ]
+      },
+      "returnMethod": {
+       "type": "string",
+       "enum": [
+        "mail",
+        "in_store",
+        "both"
+       ]
+      },
+      "policyUrl": {
+       "type": "string",
+       "maxLength": 2048
+      }
+     },
+     "required": [
+      "enabled",
+      "country",
+      "category",
+      "returnWindowDays",
+      "returnFees",
+      "returnMethod",
+      "policyUrl"
+     ]
+    }
+   },
+   "required": [
+    "revision",
+    "homepageTitle",
+    "homepageMetaDescription",
+    "socialImage",
+    "discovery",
+    "returnPolicy"
+   ]
+  },
   "ShipmentResource": {
    "type": "object",
    "properties": {
@@ -33176,6 +35304,155 @@
     "kind",
     "handle",
     "sectionId"
+   ]
+  },
+  "TranslationResource": {
+   "type": "object",
+   "properties": {
+    "resourceType": {
+     "type": "string",
+     "enum": [
+      "product",
+      "product_variant",
+      "product_option",
+      "product_option_value",
+      "collection",
+      "category",
+      "brand",
+      "page",
+      "menu",
+      "shipping_method",
+      "payment_method"
+     ],
+     "description": "`product`, `product_option`, `product_option_value` and `product_variant` (a SKU), `collection`, `category`, `brand`, `page` (pages and articles), `menu`, `shipping_method` (a delivery rate or pickup point) or `payment_method`. The list may grow."
+    },
+    "resourceId": {
+     "type": "string"
+    },
+    "locale": {
+     "type": "string"
+    },
+    "marketId": {
+     "type": "string",
+     "nullable": true
+    },
+    "title": {
+     "type": "string",
+     "description": "The resource's source title (a SKU's code, an option value's value), to show beside it."
+    },
+    "source": {
+     "type": "object",
+     "additionalProperties": {
+      "type": "string",
+      "nullable": true
+     },
+     "description": "The source text by field: `name`, `description`, `metaTitle`, `metaDescription`, `content`, `excerpt`, `title`, `value`, `preorderMessage`, `pickupHours`; a menu's links as `item:<link id>`. Rich text fields (`description`, `content`) are HTML."
+    },
+    "sourceDigest": {
+     "type": "object",
+     "additionalProperties": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{14}$"
+     },
+     "description": "A digest of each source field: send it back with `translations.set` to refuse a save whose source changed since."
+    },
+    "fields": {
+     "type": "object",
+     "additionalProperties": {
+      "type": "string"
+     },
+     "description": "The translated text by field; a field without one shows the source (empty when nothing is translated)."
+    },
+    "outdated": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "description": "Translated fields whose source changed since they were translated: they still show until translated again."
+    },
+    "status": {
+     "type": "string",
+     "enum": [
+      "translated",
+      "outdated",
+      "partial",
+      "untranslated"
+     ]
+    },
+    "sourceSlug": {
+     "type": "string",
+     "nullable": true,
+     "description": "The source web address handle (products, categories, brands and pages)."
+    },
+    "slug": {
+     "type": "string",
+     "nullable": true,
+     "description": "The handle in this language, or null for the source's. Every-market translations only."
+    },
+    "revision": {
+     "type": "string",
+     "nullable": true,
+     "pattern": "^[0-9a-f]{14}$",
+     "description": "Send it as `expectedRevision` to change or delete this translation; null while nothing is translated."
+    },
+    "updatedAt": {
+     "type": "string",
+     "nullable": true,
+     "format": "date-time"
+    }
+   },
+   "required": [
+    "resourceType",
+    "resourceId",
+    "locale",
+    "marketId",
+    "title",
+    "source",
+    "sourceDigest",
+    "fields",
+    "outdated",
+    "status",
+    "sourceSlug",
+    "slug",
+    "revision",
+    "updatedAt"
+   ]
+  },
+  "UrlRedirectResource": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string"
+    },
+    "fromPath": {
+     "type": "string",
+     "description": "The old address, a path on the store (`/products/old-name`)."
+    },
+    "toPath": {
+     "type": "string",
+     "description": "Where it leads, a path on the store. Never itself an old address: a chain is collapsed when written, so a lookup is one hop."
+    },
+    "revision": {
+     "type": "integer",
+     "minimum": 1,
+     "description": "Send it as `expectedRevision` to change or delete the redirect; it advances with every change, a re-point by another redirect's write included."
+    },
+    "createdAt": {
+     "type": "string",
+     "format": "date-time"
+    },
+    "updatedAt": {
+     "type": "string",
+     "format": "date-time"
+    }
+   },
+   "required": [
+    "id",
+    "fromPath",
+    "toPath",
+    "revision",
+    "createdAt",
+    "updatedAt"
    ]
   },
   "VariantResource": {

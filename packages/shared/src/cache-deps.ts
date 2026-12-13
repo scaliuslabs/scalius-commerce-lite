@@ -824,7 +824,7 @@ const CACHE_DEP_TABLE_RULES = {
   },
   url_redirects: {
     kinds: ["rd"],
-    noise: ["created_at", "updated_at"],
+    noise: ["revision", "created_at", "updated_at"],
     note: "Read only when a storefront path answers 404 (the redirect lookup); every change advances the one key.",
     rules: everyChange([{ dep: "rd" }]),
   },

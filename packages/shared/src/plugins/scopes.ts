@@ -263,6 +263,43 @@ export const PLUGIN_SCOPES = {
   write_reviews: { rbac: ["reviews.view", "reviews.moderate"], staff: "reviews.moderate" },
   /** Sales numbers over a bounded period: orders, revenue, average order value and, where the store records them, sessions. */
   read_analytics: { rbac: ["dashboard.analytics"], staff: "dashboard.analytics" },
+
+  // ── Translations, SEO and customer message wording (a translation, SEO or
+  // messaging app needs no core change) ──
+  /**
+   * Every translatable resource's source text and its translations by
+   * language and market: products with their options, option values and
+   * SKUs, collections, categories, brands, pages, menus, delivery and
+   * payment methods, with each one's status and localized web address. It
+   * reads only text a translation needs, never prices, stock or orders.
+   */
+  read_translations: { rbac: ["translations.view"], staff: "translations.view" },
+  /**
+   * Translate every translatable resource and its web address in the
+   * store's languages, and delete a translation, without editing the
+   * resource itself. Sensitive: buyers read a translation at once, the
+   * checkout's delivery and payment method names included.
+   */
+  write_translations: { rbac: ["translations.view", "translations.edit"], staff: "translations.edit", sensitive: true },
+  /**
+   * The store's SEO settings (homepage title and description, social image,
+   * product feed and return policy markup) and its URL redirects: read,
+   * change, add (thousands at once in an import), re-point and delete the old
+   * store addresses that lead to new ones. Never menus or pages.
+   */
+  write_seo: { rbac: ["settings.seo.edit"], staff: "settings.seo.edit" },
+  /**
+   * Change the wording of customer emails and SMS per message and language:
+   * order updates, digital delivery, gift card and review request messages.
+   * Never the sending setup, its credentials, which messages are sent or who
+   * receives staff alerts; reading them needs `read_settings` or this.
+   * Sensitive: the store sends this wording to its buyers from its own address.
+   */
+  write_notification_templates: {
+    rbac: ["settings.notification_templates.edit"],
+    staff: "settings.notification_templates.edit",
+    sensitive: true,
+  },
 } as const satisfies Record<string, PluginScopeDefinition>;
 
 export type PluginScope = keyof typeof PLUGIN_SCOPES;

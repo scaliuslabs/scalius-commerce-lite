@@ -137,6 +137,28 @@ export async function pageTableSources(
 }
 
 /**
+ * One keyset page of a table-backed type's live resources in id order, after
+ * `afterId`: the app API's sync walk (an id never moves, so a resource added
+ * or removed between pages neither repeats nor skips the others). Reads one
+ * row past `limit` so the caller knows whether more follow.
+ */
+export async function pageTableSourcesAfter(
+  db: Database,
+  type: TranslatableResourceType,
+  options: { afterId?: string; limit: number },
+): Promise<{ items: ResourceSource[]; more: boolean }> {
+  const source = TABLE_SOURCES[type];
+  if (!source) return { items: [], more: false };
+  const conditions: SQL[] = [];
+  if (source.live) conditions.push(sql.raw(source.live));
+  if (options.afterId) conditions.push(sql`"id" > ${options.afterId}`);
+  const where = conditions.length ? sql` WHERE ${sql.join(conditions, sql` AND `)}` : sql``;
+  const rows = await namedRows<Record<string, unknown>>(db.all(sql`SELECT ${selectColumns(source)} FROM ${ident(source.table)}${where}
+    ORDER BY "id" LIMIT ${options.limit + 1}`), columnNames(source));
+  return { items: rows.slice(0, options.limit).map((row) => toSource(type, source, row)), more: rows.length > options.limit };
+}
+
+/**
  * A product's parts: its options and option values. A SKU shows buyers no
  * text of its own (its title is its option values), so the editor lists none.
  */

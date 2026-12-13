@@ -775,7 +775,7 @@ export const PERMISSION_METADATA: Record<
   [PERMISSIONS.SETTINGS_SEO_EDIT]: {
     name: PERMISSIONS.SETTINGS_SEO_EDIT,
     displayName: "Edit SEO Settings",
-    description: "Modify site SEO configuration",
+    description: "Modify site SEO configuration, URL redirects and each resource's search engine fields",
     resource: "settings",
     action: "seo.edit",
     category: "Settings",
@@ -790,6 +790,36 @@ export const PERMISSION_METADATA: Record<
     resource: "settings",
     action: "notifications.edit",
     category: "Settings",
+    isSensitive: false,
+  },
+
+  [PERMISSIONS.SETTINGS_NOTIFICATION_TEMPLATES_EDIT]: {
+    name: PERMISSIONS.SETTINGS_NOTIFICATION_TEMPLATES_EDIT,
+    displayName: "Edit Notification Templates",
+    description: "Change the wording of customer emails and SMS, without the sending setup",
+    resource: "settings",
+    action: "notification_templates.edit",
+    category: "Settings",
+    isSensitive: false,
+  },
+
+  // Translations
+  [PERMISSIONS.TRANSLATIONS_VIEW]: {
+    name: PERMISSIONS.TRANSLATIONS_VIEW,
+    displayName: "View Translations",
+    description: "See every translatable resource's text and its translations",
+    resource: "translations",
+    action: "view",
+    category: "Pages",
+    isSensitive: false,
+  },
+  [PERMISSIONS.TRANSLATIONS_EDIT]: {
+    name: PERMISSIONS.TRANSLATIONS_EDIT,
+    displayName: "Edit Translations",
+    description: "Translate every translatable resource and its web address, without editing the resource",
+    resource: "translations",
+    action: "edit",
+    category: "Pages",
     isSensitive: false,
   },
 

@@ -95,7 +95,16 @@ export {
 } from "./notifications.service";
 export { buyerMessageScope, buyerStorefrontLink, messageLanguageOf, readOrderMessageScope, readStoreLocales, composeAuthOtpMessage, readStoreIdentity, readStoreName, type BuyerMessageScope } from "./store-messages";
 export { describeNotificationProviderBlock } from "./notification-provider-health";
-export { getNotificationTemplates, getNotificationTemplatesInLanguage, saveNotificationTemplate, type NotificationTemplatesInLanguage } from "./notification-templates.service";
+export {
+  getNotificationTemplates,
+  getNotificationTemplatesInLanguage,
+  getNotificationTemplateView,
+  listNotificationTemplateViews,
+  saveNotificationTemplate,
+  updateNotificationTemplate,
+  type NotificationTemplateView,
+  type NotificationTemplatesInLanguage,
+} from "./notification-templates.service";
 export {
   CONVERSATION_SMS_COALESCE_SECONDS,
   renderConversationEmail,
