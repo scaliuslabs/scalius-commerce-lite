@@ -22,6 +22,7 @@ import {
   homepageCategoryTiles,
   homepageContent,
   homepageEmptyState,
+  homepageSectionsBesideEmptyState,
   homepageHero,
   homepageLeadSection,
   homepageLead,
@@ -159,6 +160,8 @@ const phoneCategorySizes = phoneCategoryStyle ? {
 // A homepage on which no section shows anything (a new store) says so, never
 // a blank band; the theme editor's preview keeps the empty regions it edits.
 const emptyState = requestTheme.preview ? null : homepageEmptyState(homeSections, content);
+// The empty state wins over the recently-viewed island: never both.
+const drawnSections = homepageSectionsBesideEmptyState(homeSections, emptyState);
 const copy = catalogCopy(pageLanguage());
 
 // --- SEO: canonical URL for homepage ---
@@ -210,7 +213,7 @@ const canonicalUrl = buildAbsoluteStorefrontSeoUrl("/");
   <h1 class="sr-only">{homepageHeading}</h1>
 
   <HomepageSections
-    sections={homeSections}
+    sections={drawnSections}
     content={content}
     leadSectionId={leadSection?.id ?? null}
     headerLeadSectionId={headerLead?.kind === "app" ? headerLead.instanceId : null}
