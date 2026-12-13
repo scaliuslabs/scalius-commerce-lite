@@ -60,7 +60,7 @@ export interface NativePostgresOptions {
   label: string;
   /** Load the rows the migrations seed (default). `false`: the bare schema. */
   seed?: boolean;
-  /** An ICU locale for the database's default collation (default: the server's, "C" on the test server). */
+  /** An ICU locale for the database's default collation (default: "C", whatever the server's default). */
   icuLocale?: string;
 }
 
@@ -191,14 +191,19 @@ function currentMigrationSeed(): { tables: SeedTables; digest: string } {
   }
 }
 
+/**
+ * Every test database names its collation: "C" unless the test asks for an ICU locale. The
+ * server's own default (en_US.utf8 in the postgres image, "C" on `ci:local`'s cluster) never
+ * decides how a test sorts text.
+ */
 function localeSql(icuLocale: string | undefined): string {
   return icuLocale
     ? ` TEMPLATE template0 ENCODING 'UTF8' LOCALE 'C' LOCALE_PROVIDER icu ICU_LOCALE '${icuLocale.replace(/[^A-Za-z0-9-]/g, "")}'`
-    : "";
+    : " TEMPLATE template0 ENCODING 'UTF8' LOCALE 'C' LOCALE_PROVIDER libc";
 }
 
 /** Raise it when the way a template is built changes, so no server keeps one built the old way. */
-const TEMPLATE_BUILD = 1;
+const TEMPLATE_BUILD = 2;
 
 /** A template no test process has opened for this long is dropped when another one is built. */
 const TEMPLATE_IDLE_MS = 24 * 60 * 60 * 1000;
