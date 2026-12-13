@@ -117,6 +117,8 @@ export const APP_ERROR_CODES = {
   inventory_transfer_state_conflict: { status: 409, meaning: "The stock transfer's status refuses the write (a shipped one's lines, nothing left in transit)." },
   review_revision_conflict: { status: 409, meaning: "The review changed since its revision was read." },
   review_state_conflict: { status: 409, meaning: "The review's status cannot move to the one asked (a withdrawn review, a rejected one back to pending)." },
+  shipping_zone_revision_conflict: { status: 409, meaning: "The shipping zone (or local pickup) changed since its revision was read." },
+  shipping_profile_revision_conflict: { status: 409, meaning: "The shipping profile changed since its revision was read." },
 
   // ── Domain refusals of stable operations ──
   price_changed: { status: 409, meaning: "A price moved since it was read; read it again." },

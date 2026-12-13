@@ -279,11 +279,11 @@ export const DASHBOARD_SETTINGS_OPERATIONS = {
   "dashboard.shipping_profiles.list": {},
   "dashboard.shipping_profiles.create": { impact: "money" },
   "dashboard.shipping_profiles.update": { impact: "money", revision: "required" },
-  "dashboard.shipping_profiles.delete": { risk: "destructive" },
+  "dashboard.shipping_profiles.delete": { risk: "destructive", revision: "optional" },
   // Only for a store without zones: the batch refuses a second start.
   "dashboard.shipping_zones.apply_template": { impact: "money", batch: "forbidden" },
   "dashboard.shipping_zones.create": { impact: "money" },
-  "dashboard.shipping_zones.delete": { risk: "destructive" },
+  "dashboard.shipping_zones.delete": { risk: "destructive", revision: "optional" },
   "dashboard.shipping_zones.pickup_update": { impact: "money", revision: "required" },
   "dashboard.shipping_zones.update": { impact: "money", revision: "required" },
   "dashboard.shipping_zones.rate_update": { impact: "money", revision: "required", limits: { request: 16_384, response: 8_192 } },

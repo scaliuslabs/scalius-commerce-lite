@@ -810,12 +810,16 @@ function ZoneForm({ zone, zones }: { zone: Zone | null; zones: Zone[] }) {
     onError: onConflict,
   });
   const remove = useCommand({
-    mutationFn: () => send("delete", `${ZONES_URL}/${encodeURIComponent(zone!.id)}`),
+    // Deletes the revision on screen: a zone someone changed since is refused and reloaded.
+    mutationFn: () => send("delete", `${ZONES_URL}/${encodeURIComponent(zone!.id)}?expectedRevision=${zone!.revision}`),
     onSuccess: async () => {
       toast.success(t("zoneDeleted"));
       await refresh();
     },
-    onError: () => toast.error(common("saveFailed")),
+    onError: (error) => {
+      toast.error(common("saveFailed"));
+      onConflict(error);
+    },
   });
   const setCountries = (codes: string[]) =>
     setDraft((current) => ({

@@ -232,12 +232,16 @@ function ProfileForm({ profile, options, storeWeightGrams }: {
     },
   });
   const remove = useCommand({
-    mutationFn: () => send("delete", `${PROFILES_URL}/${encodeURIComponent(profile!.id)}`),
+    // Deletes the revision on screen: a profile someone changed since is refused and reloaded.
+    mutationFn: () => send("delete", `${PROFILES_URL}/${encodeURIComponent(profile!.id)}?expectedRevision=${profile!.revision}`),
     onSuccess: async () => {
       toast.success(t("profileDeleted"));
       await refresh();
     },
-    onError: () => toast.error(common("saveFailed")),
+    onError: (error) => {
+      toast.error(common("saveFailed"));
+      if (error instanceof AdminApiResponseError && error.status === 409) void refresh();
+    },
   });
   // Unweighed products weigh nothing in a weight charge when no default weight applies (QA D12).
   const weighs = draft.rates.some((rate) => rate.minWeightGrams !== null || rate.maxWeightGrams !== null);

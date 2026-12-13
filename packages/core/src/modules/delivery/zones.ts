@@ -1030,6 +1030,25 @@ async function assertRegionsAssignable(db: Database, zoneId: string | null, regi
     throw new ValidationError(message, { issues: [{ path: ["regions"], message }] });
 }
 
+/**
+ * A rate sent with an id keeps that live rate of the zone (or of local
+ * pickup), so orders and shipping-profile rates that name it stay with it.
+ * Any other id, or one id sent twice, is refused: it never becomes a new rate.
+ */
+function assertKnownRateIds(rates: readonly ParsedRate[], currentIds: readonly string[]): void {
+    const current = new Set(currentIds);
+    const seen = new Set<string>();
+    const issues: Issue[] = [];
+    rates.forEach((rate, index) => {
+        if (!rate.id) return;
+        if (!current.has(rate.id) || seen.has(rate.id)) {
+            issues.push({ path: ["rates", index, "id"], message: "This rate isn't in this zone. Reload and try again." });
+        }
+        seen.add(rate.id);
+    });
+    throwIssues(issues);
+}
+
 function rethrowZoneWriteConflict(error: unknown): never {
     if (error instanceof Error && /UNIQUE|unique constraint|duplicate key/i.test(error.message)) {
         throw new ConflictError("Someone else just changed shipping zones. Reload and try again.");
@@ -1051,6 +1070,7 @@ export async function createDeliveryZone(
     currency: StoreCurrency,
 ): Promise<{ id: string; revision: number }> {
     const zone = parseZone(input, currency);
+    assertKnownRateIds(zone.rates, []);
     await assertLocationsAssignable(db, null, zone.locationIds);
     await assertRegionsAssignable(db, null, zone.regions);
     const id = `dz_${nanoid()}`;
@@ -1072,6 +1092,33 @@ export async function createDeliveryZone(
 
 const ZONE_REVISION_GUARD = "DELIVERY_ZONE_REVISION_GUARD";
 
+/** The guard that applies a zone write only to the revision the caller read. */
+function zoneRevisionGuard(db: Database, id: string, expectedRevision: number) {
+    return buildBatchGuard(
+        db,
+        sql`EXISTS (SELECT 1 FROM delivery_zones WHERE id = ${id} AND revision = ${expectedRevision})`,
+        ZONE_REVISION_GUARD,
+    );
+}
+
+/** The zone's current revision, or a refusal naming it when it is not the one the caller read. */
+async function assertZoneRevision(db: Database, id: string, expectedRevision: number | undefined): Promise<void> {
+    const current = await db.select({ revision: deliveryZones.revision }).from(deliveryZones)
+        .where(eq(deliveryZones.id, id)).get();
+    if (!current) throw new NotFoundError("Shipping zone not found");
+    if (expectedRevision !== undefined && current.revision !== expectedRevision) {
+        throw new SettingsRevisionConflictError("delivery_zone", expectedRevision, current.revision);
+    }
+}
+
+/** A write's guard tripped: another write moved the zone first. Names its revision now (0: deleted). */
+async function rethrowZoneRevisionGuard(db: Database, id: string, expectedRevision: number, error: unknown): Promise<void> {
+    if (!isBatchGuardError(error, ZONE_REVISION_GUARD)) return;
+    const latest = await db.select({ revision: deliveryZones.revision }).from(deliveryZones)
+        .where(eq(deliveryZones.id, id)).get();
+    throw new SettingsRevisionConflictError("delivery_zone", expectedRevision, latest?.revision ?? 0);
+}
+
 export async function updateDeliveryZone(
     db: Database,
     id: string,
@@ -1079,34 +1126,23 @@ export async function updateDeliveryZone(
     expectedRevision: number,
     currency: StoreCurrency,
 ): Promise<{ id: string; revision: number }> {
-    const current = await db.select({ revision: deliveryZones.revision }).from(deliveryZones)
-        .where(eq(deliveryZones.id, id)).get();
-    if (!current) throw new NotFoundError("Shipping zone not found");
-    if (current.revision !== expectedRevision) {
-        throw new SettingsRevisionConflictError("delivery_zone", expectedRevision, current.revision);
-    }
+    await assertZoneRevision(db, id, expectedRevision);
     const zone = parseZone(input, currency);
+    const currentRateIds = await liveRateIds(db, id);
+    assertKnownRateIds(zone.rates, currentRateIds);
     await assertLocationsAssignable(db, id, zone.locationIds);
     await assertRegionsAssignable(db, id, zone.regions);
     try {
         await safeBatch(db, [
             // The whole write applies only to the revision the merchant edited.
-            buildBatchGuard(
-                db,
-                sql`EXISTS (SELECT 1 FROM delivery_zones WHERE id = ${id} AND revision = ${expectedRevision})`,
-                ZONE_REVISION_GUARD,
-            ),
+            zoneRevisionGuard(db, id, expectedRevision),
             db.update(deliveryZones)
                 .set({ name: zone.name, revision: expectedRevision + 1, updatedAt: now })
                 .where(eq(deliveryZones.id, id)),
-            ...zoneStatements(db, id, zone, await liveRateIds(db, id)),
+            ...zoneStatements(db, id, zone, currentRateIds),
         ] as never);
     } catch (error) {
-        if (isBatchGuardError(error, ZONE_REVISION_GUARD)) {
-            const latest = await db.select({ revision: deliveryZones.revision }).from(deliveryZones)
-                .where(eq(deliveryZones.id, id)).get();
-            throw new SettingsRevisionConflictError("delivery_zone", expectedRevision, latest?.revision ?? 0);
-        }
+        await rethrowZoneRevisionGuard(db, id, expectedRevision, error);
         rethrowZoneWriteConflict(error);
     }
     return { id, revision: expectedRevision + 1 };
@@ -1132,12 +1168,7 @@ export async function updateDeliveryZoneRate(
     expectedRevision: number,
     currency: StoreCurrency,
 ): Promise<{ id: string; revision: number }> {
-    const current = await db.select({ revision: deliveryZones.revision }).from(deliveryZones)
-        .where(eq(deliveryZones.id, zoneId)).get();
-    if (!current) throw new NotFoundError("Shipping zone not found");
-    if (current.revision !== expectedRevision) {
-        throw new SettingsRevisionConflictError("delivery_zone", expectedRevision, current.revision);
-    }
+    await assertZoneRevision(db, zoneId, expectedRevision);
     const rate = await db.select({ id: shippingMethods.id }).from(shippingMethods)
         .where(and(eq(shippingMethods.id, rateId), eq(shippingMethods.zoneId, zoneId), isNull(shippingMethods.deletedAt))).get();
     if (!rate) throw new NotFoundError("Delivery rate not found in this zone");
@@ -1152,36 +1183,37 @@ export async function updateDeliveryZoneRate(
     throwIssues(issues);
     try {
         await safeBatch(db, [
-            buildBatchGuard(
-                db,
-                sql`EXISTS (SELECT 1 FROM delivery_zones WHERE id = ${zoneId} AND revision = ${expectedRevision})`,
-                ZONE_REVISION_GUARD,
-            ),
+            zoneRevisionGuard(db, zoneId, expectedRevision),
             db.update(deliveryZones)
                 .set({ revision: expectedRevision + 1, updatedAt: now })
                 .where(eq(deliveryZones.id, zoneId)),
             db.update(shippingMethods).set({ ...values, updatedAt: now }).where(eq(shippingMethods.id, rateId)),
         ] as never);
     } catch (error) {
-        if (isBatchGuardError(error, ZONE_REVISION_GUARD)) {
-            const latest = await db.select({ revision: deliveryZones.revision }).from(deliveryZones)
-                .where(eq(deliveryZones.id, zoneId)).get();
-            throw new SettingsRevisionConflictError("delivery_zone", expectedRevision, latest?.revision ?? 0);
-        }
+        await rethrowZoneRevisionGuard(db, zoneId, expectedRevision, error);
         throw error;
     }
     return { id: zoneId, revision: expectedRevision + 1 };
 }
 
-/** Deletes a zone; its rates are soft-deleted and its addresses fall to the next matching zone, or none. */
-export async function deleteDeliveryZone(db: Database, id: string): Promise<void> {
-    const existing = await db.select({ id: deliveryZones.id }).from(deliveryZones).where(eq(deliveryZones.id, id)).get();
-    if (!existing) throw new NotFoundError("Shipping zone not found");
-    await safeBatch(db, [
-        db.update(shippingMethods).set({ deletedAt: now, updatedAt: now })
-            .where(and(eq(shippingMethods.zoneId, id), isNull(shippingMethods.deletedAt))),
-        db.delete(deliveryZones).where(eq(deliveryZones.id, id)),
-    ] as never);
+/**
+ * Deletes a zone; its rates are soft-deleted and its addresses fall to the
+ * next matching zone, or none. With `expectedRevision`, only the revision the
+ * caller read is deleted (a zone edited since is refused).
+ */
+export async function deleteDeliveryZone(db: Database, id: string, expectedRevision?: number): Promise<void> {
+    await assertZoneRevision(db, id, expectedRevision);
+    try {
+        await safeBatch(db, [
+            ...(expectedRevision !== undefined ? [zoneRevisionGuard(db, id, expectedRevision)] : []),
+            db.update(shippingMethods).set({ deletedAt: now, updatedAt: now })
+                .where(and(eq(shippingMethods.zoneId, id), isNull(shippingMethods.deletedAt))),
+            db.delete(deliveryZones).where(eq(deliveryZones.id, id)),
+        ] as never);
+    } catch (error) {
+        if (expectedRevision !== undefined) await rethrowZoneRevisionGuard(db, id, expectedRevision, error);
+        throw error;
+    }
 }
 
 /** Saves the local pickup rates against the revision the editor loaded. */
@@ -1194,10 +1226,12 @@ export async function updatePickupRates(
     const issues: Issue[] = [];
     const parsed = parseRates(rates, currency, issues, "pickup");
     throwIssues(issues);
+    const currentRateIds = await liveRateIds(db, null);
+    assertKnownRateIds(parsed, currentRateIds);
     try {
         const { revision } = await pickupDocument.write(db, {}, undefined, {
             expectedRevision,
-            after: rateWriteStatements(db, null, parsed, await liveRateIds(db, null)),
+            after: rateWriteStatements(db, null, parsed, currentRateIds),
         });
         return { revision };
     } catch (error) {

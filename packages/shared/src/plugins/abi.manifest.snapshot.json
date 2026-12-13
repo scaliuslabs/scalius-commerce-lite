@@ -153,7 +153,7 @@
    },
    "scopes": {
     "default": [],
-    "maxItems": 43,
+    "maxItems": 44,
     "type": "array",
     "items": {
      "type": "string",
@@ -193,6 +193,7 @@
       "write_themes",
       "write_navigation",
       "write_places",
+      "write_shipping",
       "read_product_costs",
       "read_conversations",
       "write_conversations",
@@ -2080,6 +2081,7 @@
           "write_themes",
           "write_navigation",
           "write_places",
+          "write_shipping",
           "read_product_costs",
           "read_conversations",
           "write_conversations",
@@ -3853,7 +3855,7 @@
       },
       "scopes": {
        "default": [],
-       "maxItems": 43,
+       "maxItems": 44,
        "type": "array",
        "items": {
         "type": "string",
@@ -3893,6 +3895,7 @@
          "write_themes",
          "write_navigation",
          "write_places",
+         "write_shipping",
          "read_product_costs",
          "read_conversations",
          "write_conversations",
