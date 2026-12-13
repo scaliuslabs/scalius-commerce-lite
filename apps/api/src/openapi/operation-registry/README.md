@@ -113,6 +113,6 @@ the same batch), stock writes one ledger-v2 stock command per chunk.
 ## Changing a stable operation
 
 Add a field, a value or an optional input and accept it with
-`vitest run -u apps/api/src/openapi/stable-operations.test.ts`. Anything else
+`vitest run apps/api/src/openapi/stable-operations.test.ts -u` (the flag after the path: `vitest run -u <file>` takes the path as `-u`'s value and runs the whole suite). Anything else
 (remove, rename, retype, narrow, require) is a new operation. Promoting a beta
 operation is additive; demoting a stable one is breaking.

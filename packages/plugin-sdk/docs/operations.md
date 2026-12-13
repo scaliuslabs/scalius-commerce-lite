@@ -2,7 +2,7 @@
 
 # Stable app API reference
 
-Every operation an app may call with `ctx.api.call(name, { path, query, body, idempotencyKey })`: 260 operations in 62 areas, generated from the contract this SDK release is sealed with (`stableContract` in `@scalius/plugin-sdk/testing`, which `createContractApi` checks calls against). Each answers `{ ok, status, data, error }`; `data` is the response below. A scope listed is enough on its own: a `write_*` scope includes its `read_*`. Money is integer minor units beside a `currency`; every list takes `cursor` and `limit` and answers `nextCursor`.
+Every operation an app may call with `ctx.api.call(name, { path, query, body, idempotencyKey })`: 277 operations in 67 areas, generated from the contract this SDK release is sealed with (`stableContract` in `@scalius/plugin-sdk/testing`, which `createContractApi` checks calls against). Each answers `{ ok, status, data, error }`; `data` is the response below. A scope listed is enough on its own: a `write_*` scope includes its `read_*`. Money is integer minor units beside a `currency`; every list takes `cursor` and `limit` and answers `nextCursor`.
 
 ## Operations
 
@@ -38,6 +38,7 @@ Every operation an app may call with `ctx.api.call(name, { path, query, body, id
 | markets | [`create`](#markets-create), [`delete`](#markets-delete), [`get`](#markets-get), [`list`](#markets-list), [`update`](#markets-update) |
 | media | [`get`](#media-get), [`import_url`](#media-import-url), [`list`](#media-list), [`trash`](#media-trash), [`update`](#media-update) |
 | menus | [`create`](#menus-create), [`get`](#menus-get), [`update`](#menus-update) |
+| notification_templates | [`get`](#notification-templates-get), [`list`](#notification-templates-list), [`update`](#notification-templates-update) |
 | object_types | [`create`](#object-types-create), [`delete`](#object-types-delete), [`get`](#object-types-get), [`list`](#object-types-list), [`update`](#object-types-update) |
 | objects | [`delete`](#objects-delete), [`get`](#objects-get), [`list`](#objects-list), [`upsert`](#objects-upsert) |
 | order_timeline | [`list`](#order-timeline-list) |
@@ -56,6 +57,8 @@ Every operation an app may call with `ctx.api.call(name, { path, query, body, id
 | returns | [`approve`](#returns-approve), [`cancel`](#returns-cancel), [`create`](#returns-create), [`get`](#returns-get), [`list`](#returns-list), [`receive`](#returns-receive) |
 | reviews | [`create`](#reviews-create), [`get`](#reviews-get), [`list`](#reviews-list), [`reply`](#reviews-reply), [`set_status`](#reviews-set-status) |
 | sales_channels | [`list_products`](#sales-channels-list-products) |
+| seo_fields | [`list`](#seo-fields-list), [`update`](#seo-fields-update) |
+| seo_settings | [`get`](#seo-settings-get), [`update`](#seo-settings-update) |
 | shipments | [`create`](#shipments-create), [`get`](#shipments-get), [`list`](#shipments-list) |
 | shipping_profiles | [`create`](#shipping-profiles-create), [`delete`](#shipping-profiles-delete), [`get`](#shipping-profiles-get), [`list`](#shipping-profiles-list), [`update`](#shipping-profiles-update) |
 | shipping_zones | [`create`](#shipping-zones-create), [`delete`](#shipping-zones-delete), [`get`](#shipping-zones-get), [`list`](#shipping-zones-list), [`update`](#shipping-zones-update) |
@@ -67,6 +70,8 @@ Every operation an app may call with `ctx.api.call(name, { path, query, body, id
 | tax_regions | [`create`](#tax-regions-create), [`delete`](#tax-regions-delete), [`get`](#tax-regions-get), [`list`](#tax-regions-list), [`update`](#tax-regions-update) |
 | tax_settings | [`get`](#tax-settings-get), [`update`](#tax-settings-update) |
 | theme | [`apply_template`](#theme-apply-template), [`get`](#theme-get), [`set_section_settings`](#theme-set-section-settings) |
+| translations | [`delete`](#translations-delete), [`get`](#translations-get), [`list`](#translations-list), [`set`](#translations-set) |
+| url_redirects | [`batch_create`](#url-redirects-batch-create), [`create`](#url-redirects-create), [`delete`](#url-redirects-delete), [`get`](#url-redirects-get), [`list`](#url-redirects-list), [`update`](#url-redirects-update) |
 | variants | [`bulk_set_prices`](#variants-bulk-set-prices), [`bulk_set_stock`](#variants-bulk-set-stock), [`create`](#variants-create), [`get`](#variants-get), [`lookup`](#variants-lookup), [`restore`](#variants-restore), [`retire`](#variants-retire), [`update`](#variants-update) |
 | warranties | [`get`](#warranties-get), [`issue`](#warranties-issue), [`list`](#warranties-list), [`void`](#warranties-void) |
 | webhook_subscriptions | [`create`](#webhook-subscriptions-create), [`delete`](#webhook-subscriptions-delete), [`list`](#webhook-subscriptions-list), [`update`](#webhook-subscriptions-update) |
@@ -2798,7 +2803,7 @@ Response `data`:
 
 ### languages.list
 
-`GET /api/v1/admin/settings/languages`. Scopes: any one of `read_products`, `write_products`, `read_content`, `write_content`, `read_settings`, `write_navigation`, `write_shipping`. Risk: read.
+`GET /api/v1/admin/settings/languages`. Scopes: any one of `read_products`, `write_products`, `read_content`, `write_content`, `read_settings`, `write_navigation`, `write_shipping`, `read_translations`, `write_translations`. Risk: read.
 
 - Idempotency: none (a read).
 
@@ -3139,6 +3144,76 @@ Response `data`:
 | `menu` | [MenuResource](#menuresource) | yes |  |
 | `published` | boolean | yes | Whether this call published the saved revision |
 | `publishError` | { code: string, message: string } \| null | yes |  |
+
+## notification_templates
+
+### notification_templates.get
+
+`GET /api/v1/admin/resources/notification-templates/{event}`. Scopes: any one of `read_settings`, `write_notification_templates`. Risk: read.
+
+- Idempotency: none (a read).
+
+Parameters:
+
+| Name | In | Type | Required | Notes |
+| --- | --- | --- | --- | --- |
+| `event` | path | "order_created" \| "order_confirmed" \| "order_processing" \| "order_shipped" \| "order_ready_for_pickup" \| "order_delivered" \| "order_completed" \| "order_cancelled" \| "order_returned" \| "order_updated" \| "return_approved" \| "return_received" \| "refund_processing" \| "refund_failed" \| "order_refunded" \| "order_partially_refunded" \| "payment_balance_paid" \| "support_request_submitted" \| "support_request_status_updated" \| "order_digital_delivered" \| "gift_card_issued" \| "gift_card_sent" \| "review_request" \| "conversation_reply" | yes | The message: an order event (`order_shipped`, `order_delivered`...), digital delivery, a gift card, a review request or a reply in the inbox. The list may grow |
+| `locale` | query | string |  | One of the store's languages (`languages.list`); omit for the store's default language; pattern `^[a-z]{2}$` |
+
+Response `data`:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `notificationTemplate` | [NotificationTemplateResource](#notificationtemplateresource) | yes |  |
+
+### notification_templates.list
+
+`GET /api/v1/admin/resources/notification-templates`. Scopes: any one of `read_settings`, `write_notification_templates`. Risk: read.
+
+- Idempotency: none (a read).
+
+Parameters:
+
+| Name | In | Type | Required | Notes |
+| --- | --- | --- | --- | --- |
+| `locale` | query | string |  | One of the store's languages (`languages.list`); omit for the store's default language; pattern `^[a-z]{2}$` |
+| `cursor` | query | string |  | The `nextCursor` of the page before; leave it out for the first page; at most 1024 characters |
+| `limit` | query | integer |  | At most this many items (default and maximum 50); 1 to 50; default `50` |
+
+Response `data`:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `notificationTemplates` | [NotificationTemplateResource](#notificationtemplateresource)[] | yes |  |
+| `nextCursor` | string \| null | yes | Pass it as `cursor` for the next page; null on the last page |
+
+### notification_templates.update
+
+`PATCH /api/v1/admin/resources/notification-templates/{event}`. Scopes: any one of `write_notification_templates`. Risk: write.
+
+- Idempotency: supported: pass `idempotencyKey` to make a retry safe.
+- Revision: required: pass the `revision` you read as `expectedRevision`; a changed resource answers 409.
+
+Parameters:
+
+| Name | In | Type | Required | Notes |
+| --- | --- | --- | --- | --- |
+| `event` | path | "order_created" \| "order_confirmed" \| "order_processing" \| "order_shipped" \| "order_ready_for_pickup" \| "order_delivered" \| "order_completed" \| "order_cancelled" \| "order_returned" \| "order_updated" \| "return_approved" \| "return_received" \| "refund_processing" \| "refund_failed" \| "order_refunded" \| "order_partially_refunded" \| "payment_balance_paid" \| "support_request_submitted" \| "support_request_status_updated" \| "order_digital_delivered" \| "gift_card_issued" \| "gift_card_sent" \| "review_request" \| "conversation_reply" | yes | The message: an order event (`order_shipped`, `order_delivered`...), digital delivery, a gift card, a review request or a reply in the inbox. The list may grow |
+
+Body:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `expectedRevision` | integer | yes | The `revision` you read; a template change since is refused with 409 and nothing is saved; at least 0 |
+| `locale` | string |  | One of the store's languages (`languages.list`); omit for the store's default language; pattern `^[a-z]{2}$` |
+| `email` | { subject?: string, body?: string } |  |  |
+| `sms` | { body?: string } |  |  |
+
+Response `data`:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `notificationTemplate` | [NotificationTemplateResource](#notificationtemplateresource) | yes |  |
 
 ## object_types
 
@@ -5088,6 +5163,100 @@ Response `data`:
 | `productIds` | string[] | yes |  |
 | `nextCursor` | string \| null | yes | Pass it as `cursor` for the next page; null on the last page |
 
+## seo_fields
+
+### seo_fields.list
+
+`GET /api/v1/admin/resources/seo-fields`. Scopes: any one of `write_seo`. Risk: read.
+
+- Idempotency: none (a read).
+
+Parameters:
+
+| Name | In | Type | Required | Notes |
+| --- | --- | --- | --- | --- |
+| `resourceType` | query | "product" \| "category" \| "collection" \| "brand" \| "page" | yes | `product`, `category`, `collection`, `brand` or `page` (pages and articles). The list may grow |
+| `ids` | query | string |  | Comma-separated resource ids, at most 50; at most 4000 characters |
+| `cursor` | query | string |  | The `nextCursor` of the page before; leave it out for the first page; at most 1024 characters |
+| `limit` | query | integer |  | At most this many records; a page may hold fewer to stay within the response budget; 1 to 50; default `20` |
+| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync; ISO 8601 date-time |
+
+Response `data`:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `seoFields` | [SeoFieldsResource](#seofieldsresource)[] | yes |  |
+| `nextCursor` | string \| null | yes | Pass it as `cursor` for the next page; null on the last page |
+
+### seo_fields.update
+
+`PATCH /api/v1/admin/resources/seo-fields/{resourceType}/{resourceId}`. Scopes: any one of `write_seo`. Risk: write.
+
+- Idempotency: supported: pass `idempotencyKey` to make a retry safe.
+- Revision: required: pass the `revision` you read as `expectedRevision`; a changed resource answers 409.
+
+Parameters:
+
+| Name | In | Type | Required | Notes |
+| --- | --- | --- | --- | --- |
+| `resourceType` | path | "product" \| "category" \| "collection" \| "brand" \| "page" | yes | `product`, `category`, `collection`, `brand` or `page` (pages and articles). The list may grow |
+| `resourceId` | path | string | yes | 1 to 180 characters |
+
+Body:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `expectedRevision` | integer | yes | The resource's `revision` you read (`seo_fields.list`, or its own resource's); a resource changed since is refused with 409 and nothing is saved; at least 1 |
+| `metaTitle` | string \| null |  | Null or empty clears it. Products allow 200 characters, categories, collections and brands 70; at most 1000 characters |
+| `metaDescription` | string \| null |  | Null or empty clears it. Products allow 500 characters, categories, collections and brands 200; at most 2000 characters |
+| `canonicalPath` | string \| null |  | Null or empty is the resource's own address. A product, category or brand takes only its own route; a collection its own id route; a page or article another page or article route; at most 2048 characters |
+| `noIndex` | boolean |  |  |
+| `excludeFromSitemap` | boolean |  |  |
+
+Response `data`:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `seoFields` | [SeoFieldsResource](#seofieldsresource) | yes |  |
+
+## seo_settings
+
+### seo_settings.get
+
+`GET /api/v1/admin/resources/seo-settings`. Scopes: any one of `read_settings`, `write_seo`. Risk: read.
+
+- Idempotency: none (a read).
+
+Response `data`:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `seoSettings` | [SeoSettingsResource](#seosettingsresource) | yes |  |
+
+### seo_settings.update
+
+`PATCH /api/v1/admin/resources/seo-settings`. Scopes: any one of `write_seo`. Risk: write.
+
+- Idempotency: supported: pass `idempotencyKey` to make a retry safe.
+- Revision: required: pass the `revision` you read as `expectedRevision`; a changed resource answers 409.
+
+Body:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `expectedRevision` | integer | yes | at least 0 |
+| `homepageTitle` | string |  | at most 200 characters |
+| `homepageMetaDescription` | string |  | at most 1000 characters |
+| `socialImage` | string |  | at most 2048 characters |
+| `discovery` | { feeds?: { productCatalogEnabled?, includeUnavailableProducts?, variantStrategy?, title?, description? } } |  |  |
+| `returnPolicy` | { enabled?: boolean, country?: string, category?: "finite" \| "unlimited" \| "no_returns", returnWindowDays?: integer \| null, returnFees?: "free" \| "customer_responsibility", returnMethod?: "mail" \| "in_store" \| "both", policyUrl?: string } |  |  |
+
+Response `data`:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `seoSettings` | [SeoSettingsResource](#seosettingsresource) | yes |  |
+
 ## shipments
 
 ### shipments.create
@@ -5981,6 +6150,238 @@ Response `data`:
 | --- | --- | --- | --- |
 | `theme` | [ThemeResource](#themeresource) | yes |  |
 | `section` | [ThemeSection](#themesection) | yes |  |
+
+## translations
+
+### translations.delete
+
+`DELETE /api/v1/admin/resources/translations/{resourceType}/{resourceId}`. Scopes: any one of `write_translations`. Risk: destructive.
+
+- Idempotency: supported: pass `idempotencyKey` to make a retry safe.
+- Revision: required: pass the `revision` you read as `expectedRevision`; a changed resource answers 409.
+
+Parameters:
+
+| Name | In | Type | Required | Notes |
+| --- | --- | --- | --- | --- |
+| `resourceType` | path | "product" \| "product_variant" \| "product_option" \| "product_option_value" \| "collection" \| "category" \| "brand" \| "page" \| "menu" \| "shipping_method" \| "payment_method" | yes | `product`, `product_option`, `product_option_value` and `product_variant` (a SKU), `collection`, `category`, `brand`, `page` (pages and articles), `menu`, `shipping_method` (a delivery rate or pickup point) or `payment_method`. The list may grow |
+| `resourceId` | path | string | yes | 1 to 128 characters |
+| `locale` | query | string | yes | One of the store's languages (`languages.list`), ISO 639-1; pattern `^[a-z]{2}$` |
+| `marketId` | query | string |  | A market's own adaptation (`markets.list`); omit for the translation every market shows; 1 to 64 characters |
+| `expectedRevision` | query | string | yes | The translation's `revision` you read; pattern `^[0-9a-f]{14}$` |
+
+Response `data`:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `resourceType` | "product" \| "product_variant" \| "product_option" \| "product_option_value" \| "collection" \| "category" \| "brand" \| "page" \| "menu" \| "shipping_method" \| "payment_method" | yes | `product`, `product_option`, `product_option_value` and `product_variant` (a SKU), `collection`, `category`, `brand`, `page` (pages and articles), `menu`, `shipping_method` (a delivery rate or pickup point) or `payment_method`. The list may grow |
+| `resourceId` | string | yes |  |
+| `locale` | string | yes |  |
+| `marketId` | string \| null | yes |  |
+| `deleted` | true | yes |  |
+
+### translations.get
+
+`GET /api/v1/admin/resources/translations/{resourceType}/{resourceId}`. Scopes: any one of `read_translations`, `write_translations`. Risk: read.
+
+- Idempotency: none (a read).
+
+Parameters:
+
+| Name | In | Type | Required | Notes |
+| --- | --- | --- | --- | --- |
+| `resourceType` | path | "product" \| "product_variant" \| "product_option" \| "product_option_value" \| "collection" \| "category" \| "brand" \| "page" \| "menu" \| "shipping_method" \| "payment_method" | yes | `product`, `product_option`, `product_option_value` and `product_variant` (a SKU), `collection`, `category`, `brand`, `page` (pages and articles), `menu`, `shipping_method` (a delivery rate or pickup point) or `payment_method`. The list may grow |
+| `resourceId` | path | string | yes | 1 to 128 characters |
+| `locale` | query | string | yes | One of the store's languages (`languages.list`), ISO 639-1; pattern `^[a-z]{2}$` |
+| `marketId` | query | string |  | A market's own adaptation (`markets.list`); omit for the translation every market shows; 1 to 64 characters |
+
+Response `data`:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `translation` | [TranslationResource](#translationresource) | yes |  |
+
+### translations.list
+
+`GET /api/v1/admin/resources/translations`. Scopes: any one of `read_translations`, `write_translations`. Risk: read.
+
+- Idempotency: none (a read).
+
+Parameters:
+
+| Name | In | Type | Required | Notes |
+| --- | --- | --- | --- | --- |
+| `locale` | query | string | yes | One of the store's languages (`languages.list`), ISO 639-1; pattern `^[a-z]{2}$` |
+| `marketId` | query | string |  | A market's own adaptation (`markets.list`); omit for the translation every market shows; 1 to 64 characters |
+| `resourceType` | query | "product" \| "product_variant" \| "product_option" \| "product_option_value" \| "collection" \| "category" \| "brand" \| "page" \| "menu" \| "shipping_method" \| "payment_method" | yes | `product`, `product_option`, `product_option_value` and `product_variant` (a SKU), `collection`, `category`, `brand`, `page` (pages and articles), `menu`, `shipping_method` (a delivery rate or pickup point) or `payment_method`. The list may grow |
+| `cursor` | query | string |  | The `nextCursor` of the page before; leave it out for the first page; at most 1024 characters |
+| `limit` | query | integer |  | At most this many resources (default 50); 1 to 100; default `50` |
+
+Response `data`:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `translations` | [TranslationResource](#translationresource)[] | yes |  |
+| `nextCursor` | string \| null | yes | Pass it as `cursor` for the next page; null on the last page |
+
+### translations.set
+
+`PUT /api/v1/admin/resources/translations/{resourceType}/{resourceId}`. Scopes: any one of `write_translations`. Risk: write.
+
+- Idempotency: supported: pass `idempotencyKey` to make a retry safe.
+- Revision: required: pass the `revision` you read as `expectedRevision`; a changed resource answers 409.
+
+Parameters:
+
+| Name | In | Type | Required | Notes |
+| --- | --- | --- | --- | --- |
+| `resourceType` | path | "product" \| "product_variant" \| "product_option" \| "product_option_value" \| "collection" \| "category" \| "brand" \| "page" \| "menu" \| "shipping_method" \| "payment_method" | yes | `product`, `product_option`, `product_option_value` and `product_variant` (a SKU), `collection`, `category`, `brand`, `page` (pages and articles), `menu`, `shipping_method` (a delivery rate or pickup point) or `payment_method`. The list may grow |
+| `resourceId` | path | string | yes | 1 to 128 characters |
+
+Body:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `locale` | string | yes | One of the store's languages (`languages.list`), ISO 639-1; pattern `^[a-z]{2}$` |
+| `marketId` | string \| null |  | A market's own adaptation (`markets.list`); omit for the translation every market shows; 1 to 64 characters |
+| `expectedRevision` | string \| null | yes | The translation's `revision` you read; null asserts it has none yet. A translation or handle changed since is refused with 409 and nothing is saved; pattern `^[0-9a-f]{14}$` |
+| `fields` | Record<string, string> | yes | The whole translation by field (the keys of `source`): a field left out or empty shows the source. Rich text fields are HTML, sanitized as the editor's. An unknown field or one over its limit is refused with 400 |
+| `sourceDigest` | Record<string, string> |  | The `sourceDigest` you read: a translated field whose source changed since is refused with 409 (translate it again from the new source) |
+| `slug` | string \| null |  | The web address handle in this language (lowercase letters, digits and single dashes); null or empty keeps the source's. Products, categories, brands and pages, every-market translations only. A handle another resource of the kind uses is refused with 409; at most 100 characters |
+
+Response `data`:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `translation` | [TranslationResource](#translationresource) | yes |  |
+
+## url_redirects
+
+### url_redirects.batch_create
+
+`POST /api/v1/admin/resources/url-redirects/batch`. Scopes: any one of `write_seo`. Risk: write.
+
+- Idempotency: supported: pass `idempotencyKey` to make a retry safe.
+
+Body:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `redirects` | { fromPath: string, toPath: string }[] | yes | 1 to 500 items |
+| `replaceExisting` | boolean |  | Re-point an old address that already redirects elsewhere; otherwise it refuses the call (409); default `false` |
+
+Response `data`:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `items` | { outcome: "created" \| "updated" \| "unchanged", id: string, revision: integer }[] | yes | at most 500 items |
+
+### url_redirects.create
+
+`POST /api/v1/admin/resources/url-redirects`. Scopes: any one of `write_seo`. Risk: write.
+
+- Idempotency: supported: pass `idempotencyKey` to make a retry safe.
+
+Body:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `fromPath` | string | yes | 1 to 2048 characters |
+| `toPath` | string | yes | 1 to 2048 characters |
+
+Response `data`:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `urlRedirect` | [UrlRedirectResource](#urlredirectresource) | yes |  |
+
+### url_redirects.delete
+
+`DELETE /api/v1/admin/resources/url-redirects/{id}`. Scopes: any one of `write_seo`. Risk: destructive.
+
+- Idempotency: supported: pass `idempotencyKey` to make a retry safe.
+- Revision: required: pass the `revision` you read as `expectedRevision`; a changed resource answers 409.
+
+Parameters:
+
+| Name | In | Type | Required | Notes |
+| --- | --- | --- | --- | --- |
+| `id` | path | string | yes | 1 to 64 characters |
+| `expectedRevision` | query | integer | yes | The redirect's `revision` you read; at least 1 |
+
+Response `data`:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `id` | string | yes |  |
+| `deleted` | true | yes |  |
+
+### url_redirects.get
+
+`GET /api/v1/admin/resources/url-redirects/{id}`. Scopes: any one of `write_seo`. Risk: read.
+
+- Idempotency: none (a read).
+
+Parameters:
+
+| Name | In | Type | Required | Notes |
+| --- | --- | --- | --- | --- |
+| `id` | path | string | yes | 1 to 64 characters |
+
+Response `data`:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `urlRedirect` | [UrlRedirectResource](#urlredirectresource) | yes |  |
+
+### url_redirects.list
+
+`GET /api/v1/admin/resources/url-redirects`. Scopes: any one of `write_seo`. Risk: read.
+
+- Idempotency: none (a read).
+
+Parameters:
+
+| Name | In | Type | Required | Notes |
+| --- | --- | --- | --- | --- |
+| `cursor` | query | string |  | The `nextCursor` of the page before; leave it out for the first page; at most 1024 characters |
+| `limit` | query | integer |  | At most this many records; a page may hold fewer to stay within the response budget; 1 to 50; default `20` |
+| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync; ISO 8601 date-time |
+| `search` | query | string |  | 1 to 255 characters |
+
+Response `data`:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `urlRedirects` | [UrlRedirectResource](#urlredirectresource)[] | yes |  |
+| `nextCursor` | string \| null | yes | Pass it as `cursor` for the next page; null on the last page |
+
+### url_redirects.update
+
+`PATCH /api/v1/admin/resources/url-redirects/{id}`. Scopes: any one of `write_seo`. Risk: write.
+
+- Idempotency: supported: pass `idempotencyKey` to make a retry safe.
+- Revision: required: pass the `revision` you read as `expectedRevision`; a changed resource answers 409.
+
+Parameters:
+
+| Name | In | Type | Required | Notes |
+| --- | --- | --- | --- | --- |
+| `id` | path | string | yes | 1 to 64 characters |
+
+Body:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `expectedRevision` | integer | yes | The redirect's `revision` you read; a redirect changed since is refused with 409 and nothing is saved; at least 1 |
+| `fromPath` | string |  | 1 to 2048 characters |
+| `toPath` | string |  | 1 to 2048 characters |
+
+Response `data`:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `urlRedirect` | [UrlRedirectResource](#urlredirectresource) | yes |  |
 
 ## variants
 
@@ -6968,6 +7369,18 @@ Type: { type: "resource", resourceType: "page" | "category" | "collection" | "pr
 | `deletedAt` | string \| null | yes | ISO 8601 date-time |
 | `items` | { id: string, parentId: string \| null, label: string, labelMode: "custom" \| "resource", target: [MenuLinkTarget](#menulinktarget), openInNewTab: boolean, isEnabled: boolean }[] \| null | yes | Its links in tree order; null when it holds more than 150 (edit those in the dashboard); at most 150 items |
 
+### NotificationTemplateResource
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `event` | "order_created" \| "order_confirmed" \| "order_processing" \| "order_shipped" \| "order_ready_for_pickup" \| "order_delivered" \| "order_completed" \| "order_cancelled" \| "order_returned" \| "order_updated" \| "return_approved" \| "return_received" \| "refund_processing" \| "refund_failed" \| "order_refunded" \| "order_partially_refunded" \| "payment_balance_paid" \| "support_request_submitted" \| "support_request_status_updated" \| "order_digital_delivered" \| "gift_card_issued" \| "gift_card_sent" \| "review_request" \| "conversation_reply" | yes | The message: an order event (`order_shipped`, `order_delivered`...), digital delivery, a gift card, a review request or a reply in the inbox. The list may grow |
+| `locale` | string | yes | The store language it is in |
+| `email` | { subject: string, body: string } | yes |  |
+| `sms` | { body: string } | yes |  |
+| `customized` | { email: boolean, sms: boolean } | yes | Whether this language's own wording is stored; otherwise it is the platform's words (default language) or each field falls back to the default language's |
+| `variables` | string[] | yes | The `{{variables}}` this message may use; any other is refused |
+| `revision` | integer | yes | The templates' revision: send it as `expectedRevision` to change one. Any template change advances it; at least 0 |
+
 ### ObjectField
 
 | Field | Type | Required | Notes |
@@ -7341,6 +7754,32 @@ Type: { type: "resource", resourceType: "page" | "category" | "collection" | "pr
 | `moderationReason` | "spam" \| "abusive" \| "personal_info" \| "off_topic" \| "not_about_product" \| null \| null | yes |  |
 | `reply` | string \| null | yes | at most 2000 characters |
 
+### SeoFieldsResource
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `resourceType` | "product" \| "category" \| "collection" \| "brand" \| "page" | yes | `product`, `category`, `collection`, `brand` or `page` (pages and articles). The list may grow |
+| `resourceId` | string | yes |  |
+| `handle` | string \| null | yes | The resource's web address handle (`/products/<handle>`) |
+| `metaTitle` | string \| null | yes | The title search engines show; null uses the resource's name |
+| `metaDescription` | string \| null | yes | The description search engines show; null derives one |
+| `canonicalPath` | string \| null | yes | The canonical address override; null is the resource's own address |
+| `noIndex` | boolean | yes | Asks search engines not to index the page |
+| `excludeFromSitemap` | boolean | yes | Leaves the page out of the sitemap |
+| `revision` | integer | yes | The resource's own revision (the one its resource exposes): send it as `expectedRevision` to change these fields; at least 1 |
+| `updatedAt` | string | yes | ISO 8601 date-time |
+
+### SeoSettingsResource
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `revision` | integer | yes | at least 0 |
+| `homepageTitle` | string | yes | at most 200 characters |
+| `homepageMetaDescription` | string | yes | at most 1000 characters |
+| `socialImage` | string | yes | at most 2048 characters |
+| `discovery` | { feeds: { productCatalogEnabled, includeUnavailableProducts, variantStrategy, title, description } } | yes |  |
+| `returnPolicy` | { enabled: boolean, country: string, category: "finite" \| "unlimited" \| "no_returns", returnWindowDays: integer \| null, returnFees: "free" \| "customer_responsibility", returnMethod: "mail" \| "in_store" \| "both", policyUrl: string } | yes |  |
+
 ### ShipmentResource
 
 | Field | Type | Required | Notes |
@@ -7557,6 +7996,36 @@ Type: { type: "resource", resourceType: "page" | "category" | "collection" | "pr
 | `kind` | "category" \| "collection" | yes |  |
 | `handle` | string | yes |  |
 | `sectionId` | string \| null | yes |  |
+
+### TranslationResource
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `resourceType` | "product" \| "product_variant" \| "product_option" \| "product_option_value" \| "collection" \| "category" \| "brand" \| "page" \| "menu" \| "shipping_method" \| "payment_method" | yes | `product`, `product_option`, `product_option_value` and `product_variant` (a SKU), `collection`, `category`, `brand`, `page` (pages and articles), `menu`, `shipping_method` (a delivery rate or pickup point) or `payment_method`. The list may grow |
+| `resourceId` | string | yes |  |
+| `locale` | string | yes |  |
+| `marketId` | string \| null | yes |  |
+| `title` | string | yes | The resource's source title (a SKU's code, an option value's value), to show beside it |
+| `source` | Record<string, string \| null> | yes | The source text by field: `name`, `description`, `metaTitle`, `metaDescription`, `content`, `excerpt`, `title`, `value`, `preorderMessage`, `pickupHours`; a menu's links as `item:<link id>`. Rich text fields (`description`, `content`) are HTML |
+| `sourceDigest` | Record<string, string> | yes | A digest of each source field: send it back with `translations.set` to refuse a save whose source changed since |
+| `fields` | Record<string, string> | yes | The translated text by field; a field without one shows the source (empty when nothing is translated) |
+| `outdated` | string[] | yes | Translated fields whose source changed since they were translated: they still show until translated again |
+| `status` | "translated" \| "outdated" \| "partial" \| "untranslated" | yes |  |
+| `sourceSlug` | string \| null | yes | The source web address handle (products, categories, brands and pages) |
+| `slug` | string \| null | yes | The handle in this language, or null for the source's. Every-market translations only |
+| `revision` | string \| null | yes | Send it as `expectedRevision` to change or delete this translation; null while nothing is translated; pattern `^[0-9a-f]{14}$` |
+| `updatedAt` | string \| null | yes | ISO 8601 date-time |
+
+### UrlRedirectResource
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `id` | string | yes |  |
+| `fromPath` | string | yes | The old address, a path on the store (`/products/old-name`) |
+| `toPath` | string | yes | Where it leads, a path on the store. Never itself an old address: a chain is collapsed when written, so a lookup is one hop |
+| `revision` | integer | yes | Send it as `expectedRevision` to change or delete the redirect; it advances with every change, a re-point by another redirect's write included; at least 1 |
+| `createdAt` | string | yes | ISO 8601 date-time |
+| `updatedAt` | string | yes | ISO 8601 date-time |
 
 ### VariantResource
 
