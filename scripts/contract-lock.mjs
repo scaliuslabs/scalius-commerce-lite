@@ -371,6 +371,12 @@ export function platformOf(root) {
   return platformIn(existsSync(file) ? readFileSync(file, "utf8") : null) ?? SCALIUS_PLATFORM_VERSION;
 }
 
+/** The contract version a tree states (`PLUGIN_API_VERSION`, packages/shared/src/plugins/api-version.ts). */
+export function contractVersionOf(root) {
+  const file = join(root, "packages/shared/src/plugins/api-version.ts");
+  return (existsSync(file) ? readFileSync(file, "utf8") : "").match(/PLUGIN_API_VERSION = "([^"]+)"/)?.[1] ?? PLUGIN_API_VERSION;
+}
+
 const RELEASE_TAG = /^v(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$/;
 
 /** Whether release tags must carry a good signature: asked for, or a signing key is configured here. */
@@ -947,7 +953,8 @@ async function main(args) {
     return refused === 0 ? 0 : 1;
   }
   if (args.includes("--write")) {
-    const { problems, lock, lines = [] } = await writeLock(root, { allowNoReplay: args.includes("--allow-no-replay"), verifySignatures: args.includes("--verify-signatures") ? true : undefined });
+    // The judged tree's versions, not this script's checkout's (`--root`).
+    const { problems, lock, lines = [] } = await writeLock(root, { allowNoReplay: args.includes("--allow-no-replay"), platform: platformOf(root), contractVersion: contractVersionOf(root), verifySignatures: args.includes("--verify-signatures") ? true : undefined });
     for (const line of lines) console.log(line);
     for (const problem of problems) console.error(problem);
     if (!lock) return 1;
