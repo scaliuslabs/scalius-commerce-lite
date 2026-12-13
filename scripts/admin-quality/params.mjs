@@ -57,6 +57,19 @@ export const PARAM_SOURCES = {
   // An app page section: Activity exists on every sectioned app page (an unknown section opens the overview).
   section: { url: () => `${A}/apps`, keys: [], id: () => "activity", fixed: "activity", needs: ["pluginId"], none: "no apps installed" },
   checkoutId: { url: () => `${A}/abandoned-checkouts?limit=1`, keys: ["checkouts"], none: "the store has no abandoned checkouts" },
+  // A variant's and a return's address redirect to their product's and order's page.
+  variantId: {
+    needs: ["productId"],
+    url: (values) => `${A}/products/${encodeURIComponent(values.productId)}/variants`,
+    keys: ["variants"],
+    none: "the first product has no SKUs",
+  },
+  returnId: {
+    needs: ["orderId"],
+    url: (values) => `${A}/orders/${encodeURIComponent(values.orderId)}/returns`,
+    keys: ["returns"],
+    none: "the first order has no returns",
+  },
   event: {
     url: () => `${A}/settings/notification-channels/templates`,
     keys: [],
