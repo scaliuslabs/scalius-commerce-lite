@@ -13,8 +13,35 @@ Reflect.set(globalThis, Symbol.for("scalius.appErrorDetails.strict"), true);
 // Background work handed to a test execution context (scripts/test-background.mjs) never outlives its file: a file
 // that ends with such work still pending, or rejected, fails (its logs would land after the file, and at the worker's
 // teardown fail a green run).
-import { afterAll, beforeAll } from "vitest";
+import { afterAll, beforeAll, inject } from "vitest";
 import { unsettledBackground } from "./test-background.mjs";
+import { childEntries, installRecorder, newChildLog, RECORD_DIR, recordNativeReaders, recorderState, ROOT, runState } from "./test-read-recorder.mjs";
+
+// What this test file reads with fs, the packages it loads and what the processes it
+// spawns read join Vitest's per-file dependency record (scripts/test-read-recorder.mjs),
+// which `pnpm test:affected` selects by. Registered first, so it runs after every other
+// afterAll of the file. A reused worker (`isolate: false`) records the reads of all its
+// files so far: a module evaluated once reads once.
+const recorder = recorderState();
+recorder.run ??= inject("scaliusRecordRun") ?? runState(recorder);
+installRecorder({ log: recorder.log ?? newChildLog(recorder) });
+afterAll(() => {
+  const worker = Reflect.get(globalThis, "__vitest_worker__");
+  const dependencies = worker?.dependencies;
+  if (!(dependencies instanceof Set)) {
+    if (worker && worker.config?.experimental?.recordDependencies !== true) return;
+    throw new Error("Vitest no longer exposes the per-file dependency set (__vitest_worker__.dependencies) that scripts/test-read-recorder.mjs adds this file's reads to; update the recorder for this Vitest version.");
+  }
+  if (!recorder.run) return;
+  for (const entry of childEntries(recorder.log)) recorder.entries.add(entry);
+  if (worker.filepath) recordNativeReaders(worker.filepath, recorder);
+  const record = (entry) => dependencies.add(entry === "" ? ROOT : `${ROOT}/${entry}`);
+  for (const entry of recorder.entries) record(entry);
+  record(`${RECORD_DIR}/commit/${recorder.run.commit}`);
+  for (const path of recorder.run.dirty) record(`${RECORD_DIR}/dirty/${path}`);
+  if (worker.environment?.name) record(`${RECORD_DIR}/env/${worker.environment.name}`);
+  record(`${RECORD_DIR}/time/${Date.now()}`);
+});
 
 beforeAll(() => { unsettledBackground(); });
 afterAll(async () => {

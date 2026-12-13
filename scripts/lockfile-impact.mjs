@@ -1,18 +1,10 @@
 /**
- * Which workspace importers a `pnpm-lock.yaml` change (or a workspace
- * `package.json` change) can reach, so `pnpm test:affected` selects those
- * packages' tests instead of the whole suite.
- *
- * An importer is affected when one of its direct dependency entries changed, or
- * when any snapshot in its transitive closure (in the old or the new lockfile)
- * changed or appeared or vanished. A workspace package that links an affected
- * one is affected too, and so is the root whenever anything is (its tests import
- * workspace source by relative path). Anything this module cannot read says "all".
+ * Which npm packages a `pnpm-lock.yaml` change replaced, for `pnpm test:affected`:
+ * a test whose record loaded one of them (scripts/test-read-recorder.mjs) runs, and
+ * a change to the test toolchain (Vitest, Vite and what they run on) runs everything.
+ * Anything this module cannot read says "all".
  */
 import YAML from "yaml";
-
-const DEPENDENCY_FIELDS = ["dependencies", "devDependencies", "optionalDependencies"];
-const SNAPSHOT_FIELDS = ["dependencies", "optionalDependencies"];
 
 /** @returns {object | undefined} the parsed lockfile, or undefined when it cannot be read. */
 export function parseLock(text) {
@@ -26,7 +18,7 @@ export function parseLock(text) {
 }
 
 /** `name@1.0.0(peer@2)` to `name@1.0.0`: the `packages:` key of a `snapshots:` key. */
-function packageKey(snapshotKey) {
+export function packageKey(snapshotKey) {
   const peer = snapshotKey.indexOf("(");
   return peer < 0 ? snapshotKey : snapshotKey.slice(0, peer);
 }
@@ -35,141 +27,74 @@ function packageKey(snapshotKey) {
 function snapshotKeyOf(name, version) {
   if (typeof version !== "string" || version.startsWith("link:")) return undefined;
   if (version.startsWith("npm:")) return version.slice(4);
-  // An alias (`typescript7: typescript@7.0.2`) names its target; a plain version starts with a digit.
-  if (/^(?:@[^/@]+\/)?[^/@]+@/.test(version)) return version;
-  return `${name}@${version}`;
+  // A plain version starts with a digit (`5.0.4(vite@8.3.8)` carries its peers); an alias
+  // (`typescript7: typescript@7.0.2`) names its target.
+  if (/^\d/.test(version)) return `${name}@${version}`;
+  return /^(?:@[^/@]+\/)?[^/@]+@/.test(version) ? version : `${name}@${version}`;
 }
 
-function directEntries(importer) {
-  const entries = new Map();
-  for (const field of DEPENDENCY_FIELDS) {
-    for (const [name, entry] of Object.entries(importer?.[field] ?? {})) entries.set(`${field}:${name}`, JSON.stringify(entry));
-  }
-  return entries;
-}
-
-function closureOf(importer, lock) {
+/**
+ * The `name@version` of every package reachable from the snapshot keys, without
+ * following a package's peer dependencies (a peer is the host's choice: Vitest
+ * lists happy-dom as one, and only a DOM test loads it).
+ */
+export function closure(lock, keys) {
   const seen = new Set();
-  const queue = [];
-  for (const field of DEPENDENCY_FIELDS) {
-    for (const [name, entry] of Object.entries(importer?.[field] ?? {})) {
-      const key = snapshotKeyOf(name, entry?.version);
-      if (key) queue.push(key);
-    }
-  }
+  const queue = [...keys];
   while (queue.length > 0) {
     const key = queue.pop();
     if (seen.has(key)) continue;
     seen.add(key);
+    const peers = lock.packages?.[packageKey(key)]?.peerDependencies ?? {};
     const snapshot = lock.snapshots?.[key];
-    for (const field of SNAPSHOT_FIELDS) {
+    for (const field of ["dependencies", "optionalDependencies"]) {
       for (const [name, version] of Object.entries(snapshot?.[field] ?? {})) {
+        if (name in peers) continue;
         const next = snapshotKeyOf(name, version);
         if (next && !seen.has(next)) queue.push(next);
       }
     }
   }
-  return seen;
+  return new Set([...seen].map(packageKey));
 }
 
-function fingerprint(lock, key) {
-  const snapshot = lock.snapshots?.[key];
-  if (!snapshot) return undefined;
-  return JSON.stringify([snapshot, lock.packages?.[packageKey(key)]?.resolution]);
-}
-
-/** Snapshot keys whose content differs between the two lockfiles (added, removed or changed). */
-function changedSnapshotKeys(base, head) {
-  const changed = new Set();
-  for (const key of new Set([...Object.keys(base.snapshots ?? {}), ...Object.keys(head.snapshots ?? {})])) {
-    if (fingerprint(base, key) !== fingerprint(head, key)) changed.add(key);
-  }
-  return changed;
-}
-
-/** The given importers, the importers (keys such as "apps/api") that link them transitively, and the root when any. */
-export function withDependents(importers, lock) {
-  const affected = new Set(importers);
-  const directory = (from, link) => {
-    const parts = from === "." ? [] : from.split("/");
-    for (const part of link.slice("link:".length).split("/")) {
-      if (part === "..") parts.pop();
-      else if (part !== ".") parts.push(part);
-    }
-    return parts.length === 0 ? "." : parts.join("/");
-  };
-  const links = new Map();
-  for (const [from, importer] of Object.entries(lock.importers ?? {})) {
-    for (const field of DEPENDENCY_FIELDS) {
-      for (const entry of Object.values(importer?.[field] ?? {})) {
-        if (typeof entry?.version !== "string" || !entry.version.startsWith("link:")) continue;
-        const target = directory(from, entry.version);
-        links.set(target, [...(links.get(target) ?? []), from]);
-      }
-    }
-  }
-  const queue = [...affected];
-  while (queue.length > 0) {
-    for (const dependent of links.get(queue.pop()) ?? []) {
-      if (affected.has(dependent)) continue;
-      affected.add(dependent);
-      queue.push(dependent);
-    }
-  }
-  // The root's tests (tests/, scripts/, rules/) import workspace source by relative path, so the
-  // root depends on every package whether or not its manifest links it.
-  if (affected.size > 0) affected.add(".");
-  return affected;
+/** The snapshot keys of every installed version of the packages the predicate picks by name. */
+function keysNamed(lock, pick) {
+  return Object.keys(lock.snapshots ?? {}).filter((key) => pick(packageKey(key).replace(/(.)@[^@]*$/, "$1")));
 }
 
 /**
- * What a lockfile change reaches.
- * @returns {{ all: boolean, reason?: string, importers: Set<string>, rootDirect?: boolean }}
+ * The packages every test runs on: Vitest, Vite (with its transformer) and the Vitest
+ * packages, with esbuild, which Vite can transform with. They load in the main
+ * process or before a test's recorder does, so no record names them.
  */
-export function lockImpact(baseText, headText) {
+export function toolchainPackages(lock) {
+  return closure(lock, keysNamed(lock, (name) => name === "vitest" || name === "vite" || name === "esbuild" || name.startsWith("@vitest/")));
+}
+
+/** The packages a test environment (`happy-dom`, `jsdom`) loads before the test: every installed version's closure. */
+export function environmentPackages(lock, name) {
+  return closure(lock, keysNamed(lock, (candidate) => candidate === name));
+}
+
+/**
+ * The packages one lockfile replaced: each `name@version` whose `packages:` entry
+ * appeared, vanished or changed. A changed peer resolution keeps the package's own
+ * files; the peer it now loads is a change of its own.
+ * @returns {{ all: boolean, reason?: string, packages: Set<string>, base?: object, head?: object }}
+ */
+export function packageChanges(baseText, headText) {
   const base = parseLock(baseText);
   const head = parseLock(headText);
-  if (!base || !head) return { all: true, reason: "a lockfile could not be read", importers: new Set() };
+  if (!base || !head) return { all: true, reason: "a lockfile could not be read", packages: new Set() };
   for (const field of ["lockfileVersion", "settings", "patchedDependencies"]) {
     if (JSON.stringify(base[field]) !== JSON.stringify(head[field])) {
-      return { all: true, reason: `the lockfile ${field} changed`, importers: new Set() };
+      return { all: true, reason: `the lockfile ${field} changed`, packages: new Set() };
     }
   }
-  const changedKeys = changedSnapshotKeys(base, head);
-  const importers = new Set();
-  let rootDirect = false;
-  for (const name of new Set([...Object.keys(base.importers), ...Object.keys(head.importers)])) {
-    const before = base.importers[name];
-    const after = head.importers[name];
-    let hit = !before || !after;
-    if (!hit) {
-      const left = directEntries(before);
-      const right = directEntries(after);
-      hit = left.size !== right.size || [...left].some(([key, value]) => right.get(key) !== value);
-      if (hit && name === ".") rootDirect = true;
-    }
-    if (!hit && changedKeys.size > 0) {
-      const closure = new Set([...closureOf(before, base), ...closureOf(after, head)]);
-      hit = [...changedKeys].some((key) => closure.has(key));
-    }
-    if (hit) importers.add(name);
+  const packages = new Set();
+  for (const key of new Set([...Object.keys(base.packages ?? {}), ...Object.keys(head.packages ?? {})])) {
+    if (JSON.stringify(base.packages?.[key]) !== JSON.stringify(head.packages?.[key])) packages.add(key);
   }
-  return { all: false, importers: withDependents(importers, head), rootDirect };
-}
-
-/** The importer keys of a lockfile, workspace root first. */
-export function importerNames(lock) {
-  return Object.keys(lock.importers ?? {});
-}
-
-/**
- * The test files that belong to the given importers. A file belongs to the
- * deepest importer directory that contains it; the root importer owns the rest.
- */
-export function testsOfImporters(importers, allImporters, testFiles) {
-  const directories = allImporters.filter((name) => name !== ".").sort((a, b) => b.length - a.length);
-  return testFiles.filter((file) => {
-    const owner = directories.find((directory) => file.startsWith(`${directory}/`)) ?? ".";
-    return importers.has(owner);
-  });
+  return { all: false, packages, base, head };
 }
