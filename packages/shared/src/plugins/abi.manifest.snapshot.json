@@ -153,7 +153,7 @@
    },
    "scopes": {
     "default": [],
-    "maxItems": 44,
+    "maxItems": 46,
     "type": "array",
     "items": {
      "type": "string",
@@ -190,6 +190,8 @@
       "write_gift_cards",
       "write_webhooks",
       "read_settings",
+      "write_taxes",
+      "write_markets",
       "write_themes",
       "write_navigation",
       "write_places",
@@ -2078,6 +2080,8 @@
           "write_gift_cards",
           "write_webhooks",
           "read_settings",
+          "write_taxes",
+          "write_markets",
           "write_themes",
           "write_navigation",
           "write_places",
@@ -3855,7 +3859,7 @@
       },
       "scopes": {
        "default": [],
-       "maxItems": 44,
+       "maxItems": 46,
        "type": "array",
        "items": {
         "type": "string",
@@ -3892,6 +3896,8 @@
          "write_gift_cards",
          "write_webhooks",
          "read_settings",
+         "write_taxes",
+         "write_markets",
          "write_themes",
          "write_navigation",
          "write_places",
