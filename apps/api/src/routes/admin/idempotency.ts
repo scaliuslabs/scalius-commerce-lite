@@ -160,6 +160,16 @@ const RERUN_SAFE_POSTS: ReadonlySet<string> = new Set([
   // repeat import leaves its redirects `unchanged`; neither makes a second.
   "dashboard.resources.url_redirects.batch_create",
   "dashboard.resources.url_redirects.create",
+  // Natural keys the schema holds: a market's countries and handle, a tax class's
+  // live name, a tax region's scope, a shipping profile's name, a zone's regions
+  // and places (each in one zone). A repeat is refused (409), never a second.
+  "dashboard.resources.markets.create",
+  "dashboard.resources.tax_classes.create",
+  "dashboard.resources.tax_regions.create",
+  "dashboard.resources.shipping_profiles.create",
+  "dashboard.resources.shipping_zones.create",
+  // A target state: a product already in its profile answers `unchanged`.
+  "dashboard.resources.product_shipping_profiles.set",
 ]);
 
 /**
