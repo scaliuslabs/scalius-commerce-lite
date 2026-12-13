@@ -20,6 +20,8 @@
 // an app reaches (the bridge, the app API dispatch, retries and the stable
 // route modules) to it.
 
+import { isAppErrorCodeName, type AppErrorCodeName } from "./app-error-code-names";
+
 export interface AppErrorCodeEntry {
   /** The HTTP status an operation answers with it (a `ctx.*` refusal carries the code only). */
   readonly status: number;
@@ -247,13 +249,14 @@ export const APP_ERROR_CODES = {
   settings_key_unavailable: { status: 503, meaning: "The app's secret settings cannot be read right now." },
   quota_storage: { status: 507, meaning: "The app is over its storage quota." },
   quota_subrequests: { status: 429, meaning: "The run made the most platform calls it may." },
-} as const satisfies Record<string, AppErrorCodeEntry>;
+} as const satisfies Record<AppErrorCodeName, AppErrorCodeEntry>;
 
 export type AppErrorCode = keyof typeof APP_ERROR_CODES;
 
 /** The codes a `ctx.*` object refusal carries (`ObjectError`). */
 export type ObjectErrorCode = Extract<AppErrorCode, `object_${string}`>;
 
+/** Whether `value` is a sealed code: read from the names alone, so the runtime that asks never carries the table. */
 export function isAppErrorCode(value: unknown): value is AppErrorCode {
-  return typeof value === "string" && Object.hasOwn(APP_ERROR_CODES, value);
+  return isAppErrorCodeName(value);
 }

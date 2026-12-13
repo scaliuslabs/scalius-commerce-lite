@@ -23,7 +23,10 @@ import {
 } from "@scalius/shared/plugins/handlers";
 import { providerErrorOf, type ProviderErrorCategory } from "@scalius/shared/plugins/providers/kinds";
 import type { PluginJobStepInput } from "@scalius/shared/plugins/jobs";
-import { isAppErrorCode, type AppErrorCode } from "@scalius/shared/plugins/app-errors";
+// The code names alone: every app bundles the runtime, never the sealed table's meanings and details.
+import { isAppErrorCodeName } from "@scalius/shared/plugins/app-error-code-names";
+// Type only: an inline `type` specifier would leave a bare import of the table's module behind (verbatimModuleSyntax).
+import type { AppErrorCode } from "@scalius/shared/plugins/app-errors";
 
 /** What the host hands every invocation: identity, store facts, settings, declared objects, handler inventory. */
 export interface PluginContextSeed {
@@ -135,7 +138,7 @@ function rehydrate(error: unknown): Error {
   const message = error instanceof Error ? error.message : String(error);
   const match = /^\[([a-z_.]+)\] ([\s\S]*)$/.exec(message);
   // The bridge forwards sealed codes only; anything else is the platform's own failure.
-  return match && isAppErrorCode(match[1]) ? new PluginPlatformError(match[1], match[2]!) : new PluginPlatformError("internal_error", match ? match[2]! : message);
+  return match && isAppErrorCodeName(match[1]) ? new PluginPlatformError(match[1], match[2]!) : new PluginPlatformError("internal_error", match ? match[2]! : message);
 }
 
 /** Read-check-write attempts of `update` and `increment` before they report the conflict. */
