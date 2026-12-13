@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { seededName } from "~/lib/seeded-names";
-import { AppActionsMenu } from "~/components/admin/apps/ui/AppActions";
+import { AppActionsMenu } from "~/components/admin/apps/ui/AppActionsMenu";
 import { AppResourceCards } from "~/components/admin/apps/ui/AppResourceCards";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";

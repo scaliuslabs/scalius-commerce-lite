@@ -9,6 +9,8 @@ dist/
 
 # turbo
 .turbo/
+# TanStack Router plugin scratch files
+.tanstack/
 
 # dependencies
 node_modules/

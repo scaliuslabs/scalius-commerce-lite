@@ -37,7 +37,7 @@ import {
   type Product,
 } from "./types";
 import { LazyCustomFieldsCard } from "../custom-fields/LazyCustomFieldsCard";
-import { AppActionsMenu } from "../apps/ui/AppActions";
+import { AppActionsMenu } from "../apps/ui/AppActionsMenu";
 import { AppResourceCards } from "../apps/ui/AppResourceCards";
 import { richTextOrNull } from "~/lib/rich-text-value";
 import { sortedUniqueStrings } from "~/lib/form-values";
