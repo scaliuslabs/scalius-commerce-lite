@@ -153,7 +153,7 @@
    },
    "scopes": {
     "default": [],
-    "maxItems": 46,
+    "maxItems": 50,
     "type": "array",
     "items": {
      "type": "string",
@@ -203,7 +203,11 @@
       "read_staff",
       "read_reviews",
       "write_reviews",
-      "read_analytics"
+      "read_analytics",
+      "read_translations",
+      "write_translations",
+      "write_seo",
+      "write_notification_templates"
      ]
     }
    },
@@ -2093,7 +2097,11 @@
           "read_staff",
           "read_reviews",
           "write_reviews",
-          "read_analytics"
+          "read_analytics",
+          "read_translations",
+          "write_translations",
+          "write_seo",
+          "write_notification_templates"
          ]
         }
        },
@@ -3859,7 +3867,7 @@
       },
       "scopes": {
        "default": [],
-       "maxItems": 46,
+       "maxItems": 50,
        "type": "array",
        "items": {
         "type": "string",
@@ -3909,7 +3917,11 @@
          "read_staff",
          "read_reviews",
          "write_reviews",
-         "read_analytics"
+         "read_analytics",
+         "read_translations",
+         "write_translations",
+         "write_seo",
+         "write_notification_templates"
         ]
        }
       },
