@@ -154,3 +154,12 @@ export type AgentAuthorizationDecisionResult =
 export type AgentDeviceDecisionResult =
   | { status: "approved"; grantId: string; credentialId: string }
   | { status: "denied" };
+
+/** An agent change waiting for its owner, as the dashboard lists it: worded from its change rows, opened to approve. */
+export interface PendingAgentApproval {
+  approvalId: string;
+  rows: import("./approval-describe").ChangeRow[];
+  operationIds: string[];
+  expiresAt: string;
+  requester: import("./ChangeApprovalDetails").ChangeRequester | null;
+}

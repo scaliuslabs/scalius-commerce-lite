@@ -87381,6 +87381,79 @@ export type PostApiV1AdminAgentAccessBrowserHandoffsByHandoffIdResponses = {
 
 export type PostApiV1AdminAgentAccessBrowserHandoffsByHandoffIdResponse = PostApiV1AdminAgentAccessBrowserHandoffsByHandoffIdResponses[keyof PostApiV1AdminAgentAccessBrowserHandoffsByHandoffIdResponses];
 
+export type GetApiV1AdminAgentAccessApprovalsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/admin/agent-access/approvals';
+};
+
+export type GetApiV1AdminAgentAccessApprovalsErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type GetApiV1AdminAgentAccessApprovalsError = GetApiV1AdminAgentAccessApprovalsErrors[keyof GetApiV1AdminAgentAccessApprovalsErrors];
+
+export type GetApiV1AdminAgentAccessApprovalsResponses = {
+    /**
+     * The pending changes
+     */
+    200: {
+        success: true;
+        data: {
+            approvals: Array<{
+                approvalId: string;
+                rows: Array<{
+                    kind: 'change' | 'money' | 'target' | 'setting' | 'words' | 'note';
+                    operationId: string;
+                    field: string | null;
+                    text: string;
+                    amount?: string;
+                    currency?: string | null;
+                    values?: Array<string | number | boolean | null>;
+                    type?: 'enum' | 'text' | 'number' | 'boolean' | 'id' | 'empty' | 'masked';
+                    code?: 'money_field' | 'step_reference' | 'body_not_shown';
+                    count?: number;
+                    record?: 'product' | 'variant' | 'order' | 'order_item' | 'customer' | 'saved_payment_method' | 'discount' | 'category' | 'collection' | 'brand' | 'page' | 'menu' | 'staff' | 'role' | 'payment' | 'dispute' | 'delivery_zone' | 'shipping_method' | 'shipping_profile' | 'place' | 'market' | 'location' | 'sales_channel' | 'price_list' | 'segment' | 'tax_class' | 'tax_region' | 'tax_rate' | 'webhook' | 'gift_card' | 'warranty_policy' | 'app' | 'agent_connection' | 'supplier' | 'purchase_order' | 'transfer' | 'media' | 'analytics_tag' | 'checkout_language' | 'custom_field' | 'digital_asset' | 'delivery_provider' | 'attribute' | 'attribute_group' | 'media_folder' | 'url_redirect' | 'order_return' | 'part';
+                    entries?: Array<number>;
+                }>;
+                operationIds: Array<string>;
+                expiresAt: string;
+                requester: {
+                    name: string;
+                    client: string | null;
+                    kind: 'oauth' | 'pat' | 'cli';
+                } | null;
+            }>;
+        };
+    };
+};
+
+export type GetApiV1AdminAgentAccessApprovalsResponse = GetApiV1AdminAgentAccessApprovalsResponses[keyof GetApiV1AdminAgentAccessApprovalsResponses];
+
 export type GetApiV1AdminAgentAccessApprovalsByApprovalIdData = {
     body?: never;
     path: {

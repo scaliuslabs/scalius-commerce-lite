@@ -118,6 +118,13 @@ export const DASHBOARD_STAFF_OPERATIONS = {
     reason:
       "The grant owner's approval of a gated agent change; only that owner's 2FA-verified browser session may answer it, never an agent.",
   },
+  "dashboard.agent_access.approval.list": {
+    exposure: "excluded",
+    risk: "security",
+    limits: { request: 4_096, response: 65_536 },
+    reason:
+      "Browser-only list of the signed-in owner's pending agent changes, so they can be approved without the agent's link; agents never read it.",
+  },
   "dashboard.agent_access.approval.get": {
     exposure: "excluded",
     risk: "security",

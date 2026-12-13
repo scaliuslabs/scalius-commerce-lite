@@ -731,6 +731,29 @@ const approvalSchema = z.object({
   /** A digest of the records as shown; send it back with an approval (refused with 409 `approval_changed` when they changed). */
   recordsDigest: z.string(),
 });
+const pendingApprovalsSchema = z.object({
+  approvals: z.array(approvalSchema.pick({ approvalId: true, rows: true, operationIds: true, expiresAt: true, requester: true })),
+});
+const listApprovalsRoute = createRoute({
+  method: "get",
+  path: "/approvals",
+  operationId: "dashboard.agent_access.approval.list",
+  tags: ["Admin - Agent Access"],
+  summary: "List the changes agents wait for you to approve",
+  description: "Browser-only: the signed-in owner's pending agent changes, newest first, each with what it does and who asks; open one to approve or decline it.",
+  responses: {
+    200: { description: "The pending changes", content: { "application/json": { schema: successEnvelope(pendingApprovalsSchema) } } },
+    ...errorResponses,
+  },
+});
+app.openapi(listApprovalsRoute, async (c) => {
+  const ownerUserId = assertBrowserHandoffSession(c);
+  const { listPendingAgentApprovals } = await import("../../agent-access/approvals");
+  const approvals = await listPendingAgentApprovals(c.get("db"), c.env, ownerUserId);
+  noStore(c);
+  return ok(c, { approvals });
+});
+
 const getApprovalRoute = createRoute({
   method: "get",
   path: "/approvals/{approvalId}",
@@ -788,12 +811,16 @@ app.openapi(decideApprovalRoute, async (c) => {
       ? await approveAgentChange(c.get("db"), c.env, approvalId, ownerUserId, recordsDigest ?? null)
       : await decideAgentApproval(c.get("db"), approvalId, ownerUserId, decision);
   } catch (error) {
+    // A refused decision is logged as well as a recorded one: a 409 the owner keeps hitting shows up.
+    if (error instanceof AgentApprovalNotReviewableError || error instanceof AgentApprovalChangedError) {
+      logOpsEvent("warn", "agent_access.approval_refused", { decision, code: error.code, approval: approvalId.slice(0, 10) });
+    }
     if (error instanceof AgentApprovalNotReviewableError) throw new AppError(409, error.code, error.message, { reasons: error.reasons });
     if (error instanceof AgentApprovalChangedError) throw new AppError(409, error.code, error.message);
     throw error;
   }
   if (!applied) throw new NotFoundError("This approval request is unavailable, already answered, or expired");
-  logOpsEvent("info", "agent_access.approval_decided", { decision });
+  logOpsEvent("info", "agent_access.approval_decided", { decision, approval: approvalId.slice(0, 10) });
   noStore(c);
   return ok(c, { decision });
 });

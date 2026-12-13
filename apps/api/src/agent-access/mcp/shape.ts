@@ -21,6 +21,10 @@ export interface ShapedMeta {
   returned?: number;
   pageRows?: number;
   hint?: string;
+  /** Select pointers that matched nothing, each with the pointers under the payload's root keys that do. */
+  selectMissed?: Array<{ pointer: string; tryInstead?: string[] }>;
+  /** The payload's top-level keys, when a select pointer missed. */
+  rootKeys?: string[];
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -151,6 +155,35 @@ export function selectPointers(value: unknown, pointers: readonly string[]): unk
     return candidate;
   };
   return projected === undefined ? null : compact(projected);
+}
+
+/** Whether a pick found something: a `*` over rows matches when any row has the field (an empty list matches). */
+function matched(picked: unknown): boolean {
+  if (picked === undefined) return false;
+  if (Array.isArray(picked)) return picked.length === 0 || picked.some(matched);
+  if (isRecord(picked)) return Object.values(picked).every(matched);
+  return true;
+}
+
+/**
+ * The select pointers that matched nothing in `value`. A payload keeps its own
+ * root (`{product: {...}}`), so `/price` misses where `/product/price` holds:
+ * each miss names the pointers under the root keys that would match.
+ */
+export function selectMisses(value: unknown, pointers: readonly string[]): Pick<ShapedMeta, "selectMissed" | "rootKeys"> {
+  const missed: NonNullable<ShapedMeta["selectMissed"]> = [];
+  const roots = isRecord(value) ? Object.keys(value).filter((key) => !POISON_KEYS.has(key)) : [];
+  for (const pointer of pointers) {
+    const tokens = parsePointer(pointer);
+    if (matched(pick(value, tokens))) continue;
+    const tryInstead = roots
+      .filter((root) => root !== tokens[0] && matched(pick(value, [root, ...tokens])))
+      .map((root) => `/${root.replace(/~/g, "~0").replace(/\//g, "~1")}${pointer}`)
+      .slice(0, 3);
+    missed.push({ pointer, ...(tryInstead.length > 0 ? { tryInstead } : {}) });
+  }
+  if (missed.length === 0) return {};
+  return { selectMissed: missed, ...(roots.length > 0 ? { rootKeys: roots.slice(0, 20) } : {}) };
 }
 
 interface ArraySlot {

@@ -22,7 +22,7 @@ import {
 } from "../dispatch";
 import {
   AGENT_MAX_BATCH_STEPS,
-  AGENT_MAX_PARALLEL_READS,
+  AGENT_MAX_PARALLEL_READ_STEPS,
   AGENT_MAX_RESULT_BYTES,
   checkAgentRateLimit,
 } from "../limits";
@@ -33,6 +33,8 @@ import {
   AgentApprovalPendingError,
   APPROVAL_ID_PATTERN,
   approvalSummary,
+  findApprovedAgentApproval,
+  peekAgentApproval,
   redeemAgentApproval,
   requestAgentApproval,
 } from "../approvals";
@@ -53,7 +55,7 @@ import { confirmSummaryRows } from "./confirm-summary";
 import { summaryCurrencies } from "../summary-currencies";
 import { loadStoreContext, storeContextLine } from "./context";
 import { changedMoneyFields } from "../money-change";
-import { describeForAgent, dryRunSupportOf } from "./describe";
+import { describeForAgent, describeOperationBrief, dryRunSupportOf } from "./describe";
 import {
   agentErrorResult,
   buildAgentToolError,
@@ -79,6 +81,7 @@ import {
   fitToBudget,
   jsonBytes,
   cursorMeta,
+  selectMisses,
   selectPointers,
   unwrapRouteBody,
   type ShapedMeta,
@@ -201,7 +204,13 @@ interface McpServerDependencies {
   surface: AgentResource;
   env: Env;
   ctx: ExecutionContext;
+  /** How long a retry waits for a pending approval before answering it is still pending (default `APPROVAL_WAIT_MS`). */
+  approvalWaitMs?: number;
 }
+
+/** A retry with a pending approval waits up to this for the owner (under common client timeouts of 60 s). */
+export const APPROVAL_WAIT_MS = 20_000;
+const APPROVAL_POLL_MS = 1_500;
 
 // ─── Principal ───────────────────────────────────────────────────────────────
 
@@ -392,7 +401,10 @@ async function shapeOperationResult(
   if (result.oneTimeSecret) return { ok: true, data: unwrapRouteBody(result.data), meta };
   let data = unwrapRouteBody(result.data);
   Object.assign(meta, cursorMeta(data));
-  if (options.select && options.select.length > 0) data = selectPointers(data, options.select);
+  if (options.select && options.select.length > 0) {
+    Object.assign(meta, selectMisses(data, options.select));
+    data = selectPointers(data, options.select);
+  }
   const fitted = fitToBudget(data, options.budget, { paged: meta.nextCursor !== undefined || meta.hasMore !== undefined });
   return { ok: true, data: fitted.data, meta: { ...meta, ...fitted.meta } };
 }
@@ -545,7 +557,7 @@ async function runReadSteps(
   let index = 0;
   while (index < prepared.length) {
     const wave: PreparedStep[] = [];
-    while (index < prepared.length && wave.length < AGENT_MAX_PARALLEL_READS) {
+    while (index < prepared.length && wave.length < AGENT_MAX_PARALLEL_READ_STEPS) {
       const candidate = prepared[index]!;
       if (candidate.operation.batch !== "parallel" || containsStepReference(candidate.input)) break;
       wave.push(candidate);
@@ -790,6 +802,12 @@ async function resolveConfirmation(
     }
     return { kind: "confirmed", by: "approval", token: approvalId };
   }
+  // The owner already approved exactly this change (the agent repeated it without the id): run it on that approval.
+  const given = await tracePhase("approval.find_given", () => findApprovedAgentApproval(getDb(deps.env), deps.env, principal, binding));
+  if (given) {
+    await tracePhase("approval.redeem", () => redeemAgentApproval(getDb(deps.env), deps.env, principal, given, binding));
+    return { kind: "confirmed", by: "approval", token: given };
+  }
   const trustsClientDialog =
     approvalProofFor(principal.grantKind, steps) === "dashboard_or_client_dialog" &&
     supportsFormElicitation(ctx);
@@ -844,7 +862,7 @@ async function resolveConfirmation(
       buildAgentToolError({
         code: "confirmation_required",
         status: 428,
-        message: "Nothing ran: this change needs a staff member's approval in the Scalius dashboard. Send the store owner confirmation.approvalUrl, then repeat the same call with approvalId; until they approve it answers confirmation_required again, so wait and retry before confirmation.expiresAt.",
+        message: "Nothing ran: this change needs a staff member's approval in the Scalius dashboard. Send the store owner confirmation.approvalUrl, then repeat the same call with approvalId: the call waits up to 20 s for their answer and says confirmation_required again while it is pending. Repeating the same change always gives the same link.",
       }),
       { confirmation: { ...link, ...reason } },
     ),
@@ -852,6 +870,19 @@ async function resolveConfirmation(
 }
 
 // ─── Dry run ─────────────────────────────────────────────────────────────────
+
+/** A dry-run step the route refused: the call answers with the route's own error. */
+class DryRunRefusal extends Error {
+  constructor(readonly error: AgentToolError) {
+    super(error.message);
+  }
+}
+
+/** Whether the route can be asked to validate this operation's input without running (the dashboard's admin boundary). */
+function routeValidates(deps: McpServerDependencies, operation: AgentOperationManifestEntry): boolean {
+  return deps.surface === "dashboard" && !operation.requiredClientAction &&
+    (operation.transport === "json" || operation.transport === "continuation");
+}
 
 async function dryRunStep(
   deps: McpServerDependencies,
@@ -866,13 +897,29 @@ async function dryRunStep(
   // Validates path, body properties, transport and idempotency exactly as dispatch will, without sending.
   buildInternalRequest(step.operation, input, deps.env, "dry-run");
   if (support === "none") {
+    // The route's own validation answers (its schema, enums, bounds), as it
+    // does before an approval: nothing runs, and it is neither rate-charged
+    // nor audited (the dry run itself was charged once). Only the dashboard's
+    // admin boundary answers it; elsewhere the check stays the request's shape.
+    const routeChecked = routeValidates(deps, step.operation);
+    if (routeChecked) {
+      const result = await tracePhase("dry_run.route_validate", () => dispatchAgentOperation({
+        operation: step.operation, input, principal, env: deps.env, ctx: deps.ctx, validateOnly: true,
+      }), { step: step.id, operationId: step.operation.operationId });
+      if (!result.ok) {
+        const shaped = await shapeOperationResult(step.operation, result, { budget: AGENT_READ_BUDGET_BYTES }, principal);
+        throw new DryRunRefusal(shaped.error!);
+      }
+    }
     const read = await tracePhase("dry_run.verify_hint", () => siblingRead(deps, principal, step.operation), { step: step.id, operationId: step.operation.operationId });
     return {
       id: step.id,
       operationId: step.operation.operationId,
       support: "none",
-      validated: true,
-      note: "Input is valid. This operation has no route preview: nothing was sent.",
+      validated: routeChecked ? true : "shape",
+      note: routeChecked
+        ? "The route accepts this input. This operation has no preview: nothing was written."
+        : "The request's shape is valid; the route checks the rest when it runs. Nothing was sent.",
       ...(read ? { verifyWith: read } : {}),
     };
   }
@@ -924,6 +971,55 @@ async function siblingRead(
   return null;
 }
 
+// ─── Input contracts on refusals ────────────────────────────────────────────
+
+/** Refusals of the input itself: the agent can fix the call from the operation's contract. */
+const INPUT_ERROR_CODES: ReadonlySet<string> = new Set([
+  "invalid_input",
+  "validation_error",
+  "unknown_body_property",
+  "missing_path_parameter",
+  "unknown_path_parameter",
+  "body_not_allowed",
+  "invalid_json_body",
+  "limit_not_supported",
+  "invalid_cursor",
+  "idempotency_not_supported",
+]);
+export const INPUT_CONTRACT_MAX_BYTES = 1536;
+
+type ToolCallResult = { isError?: boolean; content: Array<{ type: string; text?: string }>; structuredContent?: Record<string, unknown> };
+
+/**
+ * An input refusal carries the operation's compact contract (its inputs, one
+ * example, its rules), so the agent corrects the call without a describe
+ * round trip. Only for an operation this connection may run: the check is the
+ * same one scalius_describe makes.
+ */
+async function withInputContract<R>(deps: McpServerDependencies, result: R): Promise<R> {
+  const value = (result as ToolCallResult | undefined)?.structuredContent;
+  // A single call's error, or the step a steps[] call stopped at.
+  const failedStep = Array.isArray(value?.steps)
+    ? (value.steps as Array<{ ok?: boolean; error?: Partial<AgentToolError> }>).find((step) => step.ok === false)
+    : undefined;
+  const error = (value?.error ?? failedStep?.error) as Partial<AgentToolError> | undefined;
+  if (!value || value.ok !== false || !error?.code || !INPUT_ERROR_CODES.has(error.code) || typeof error.operationId !== "string") return result;
+  try {
+    const principal = await principalOrThrow(deps);
+    const operation = await getAuthorizedOperation(error.operationId, deps.surface, principal);
+    if (!operation) return result;
+    const brief = describeOperationBrief(operation, "compact") as Record<string, unknown>;
+    const id = { operationId: operation.operationId };
+    let contract: Record<string, unknown> = { ...id, inputs: brief.inputs, example: brief.example, ...(brief.rules ? { rules: brief.rules } : {}) };
+    if (jsonBytes(contract) > INPUT_CONTRACT_MAX_BYTES) contract = { ...id, inputs: brief.inputs, more: "scalius_describe" };
+    if (jsonBytes(contract) > INPUT_CONTRACT_MAX_BYTES) return result;
+    const next = { ...value, contract };
+    return { ...(result as ToolCallResult), content: [{ type: "text", text: JSON.stringify(next) }], structuredContent: next } as R;
+  } catch {
+    return result;
+  }
+}
+
 // ─── Tools ───────────────────────────────────────────────────────────────────
 
 const readArgsSchema = z.object({
@@ -940,8 +1036,10 @@ const writeArgsSchema = z.object({
   input: inputArgSchema.optional(),
   steps: z.array(stepArgSchema).max(AGENT_MAX_BATCH_STEPS).optional(),
   dryRun: z.boolean().optional(),
+  requestApproval: z.boolean().optional(),
   approvalId: z.string().regex(APPROVAL_ID_PATTERN).optional(),
   idempotencyKey: z.string().min(8).max(200).optional(),
+  verify: z.boolean().optional(),
 });
 const READ_ARGS_JSON: JsonSchema = {
   type: "object",
@@ -962,7 +1060,9 @@ const WRITE_ARGS_JSON: JsonSchema = {
     input: INPUT_JSON,
     steps: stepsJson("Instead of operationId: up to 20 writes in order; stops at the first failure"),
     dryRun: { type: "boolean", description: "Validate and preview; writes nothing" },
-    approvalId: { type: "string", description: "confirmation.approvalId, after the merchant approved the change at confirmation.approvalUrl" },
+    requestApproval: { type: "boolean", description: "With dryRun on a change that needs approval: also returns its approval link, so the owner can approve while you prepare" },
+    approvalId: { type: "string", description: "confirmation.approvalId: the call waits up to 20 s for the merchant's answer" },
+    verify: { type: "boolean", description: "After a successful single change, read the record back (meta.verifyWith) and return it as verified" },
     idempotencyKey: { type: "string" },
   },
 };
@@ -1016,6 +1116,13 @@ async function runWrite(deps: McpServerDependencies, args: WriteArgs, ctx: ToolC
       input: args.idempotencyKey ? { ...input, idempotencyKey: args.idempotencyKey } : input,
     }];
   }
+  // A retry naming an approval learns where it stands before any money read
+  // or validation runs: while the owner has not answered, it waits for them,
+  // and answers pending without touching the store.
+  if (args.approvalId && !args.dryRun) {
+    const pending = await tracePhase("approval.wait", () => waitForApproval(deps, principal, prepared, args.approvalId!));
+    if (pending) return pending;
+  }
   // A write that sets money in only some fields is gated when this request changes one.
   for (const step of prepared) {
     if (step.operation.impact === "money_fields") {
@@ -1038,7 +1145,7 @@ async function runWrite(deps: McpServerDependencies, args: WriteArgs, ctx: ToolC
       }));
     }
     // A preview may use a filter; the change itself names its records.
-    const filtered = args.dryRun ? undefined : prepared.find((step) => stepGated(step) && filterSelectionOf(step.input) !== null);
+    const filtered = args.dryRun && !args.requestApproval ? undefined : prepared.find((step) => stepGated(step) && filterSelectionOf(step.input) !== null);
     if (filtered) {
       return agentErrorResult(errorFromUnknown(filterSelectionRefusal(filtered.operation.operationId, filterSelectionOf(filtered.input)!), filtered.operation.operationId));
     }
@@ -1056,12 +1163,28 @@ async function runWrite(deps: McpServerDependencies, args: WriteArgs, ctx: ToolC
       try {
         steps.push(await tracePhase("dry_run", () => dryRunStep(deps, principal, step), { step: step.id, operationId: step.operation.operationId }));
       } catch (error) {
+        if (error instanceof DryRunRefusal) {
+          return agentErrorResult(error.error, args.steps ? { dryRun: true, written: false, step: step.id } : { dryRun: true, written: false });
+        }
         return agentErrorResult(errorFromUnknown(error, step.operation.operationId));
       }
     }
-    const confirmation = !waived
-      ? { summary: await tracePhase("dry_run.approval_summary", async () => approvalSummary(getDb(deps.env), confirmSummaryRows(confirmSteps, await summaryCurrencies(deps.env, confirmSteps)))), approvalRequired: true, ...approvalReason(principal, confirmSteps) }
-      : null;
+    let confirmation: Record<string, unknown> | null = null;
+    if (!waived) {
+      const rows = confirmSummaryRows(confirmSteps, await tracePhase("dry_run.summary_currencies", () => summaryCurrencies(deps.env, confirmSteps)));
+      if (args.requestApproval) {
+        // The route accepted every step: ask the owner now, for exactly this change.
+        await tracePhase("approval.audit_denied", () => auditConfirmationRequired(deps, principal, confirmSteps));
+        const link = await tracePhase("approval.request", async () => requestAgentApproval(getDb(deps.env), deps.env, principal, {
+          binding: await confirmBinding(confirmSteps),
+          rows,
+          operationIds: confirmSteps.filter((step) => isConfirmGated(step.operation, step.changedMoneyFields)).map((step) => step.operation.operationId),
+        }));
+        confirmation = { ...link, approvalRequired: true, ...approvalReason(principal, confirmSteps) };
+      } else {
+        confirmation = { summary: await tracePhase("dry_run.approval_summary", () => approvalSummary(getDb(deps.env), rows)), approvalRequired: true, ...approvalReason(principal, confirmSteps) };
+      }
+    }
     return toolResult({
       ok: true,
       dryRun: true,
@@ -1086,7 +1209,97 @@ async function runWrite(deps: McpServerDependencies, args: WriteArgs, ctx: ToolC
   }
   const step = prepared[0]!;
   const input = await withIdempotencyKey(step.operation, step.input, confirmation ? `${confirmation.token}:main` : undefined);
-  return singleResult(deps, principal, step.operation, input, options, stepGated(step) ? confirmation ?? undefined : undefined, step.changedMoneyFields);
+  const written = await singleResult(deps, principal, step.operation, input, options, stepGated(step) ? confirmation ?? undefined : undefined, step.changedMoneyFields);
+  return args.verify ? withVerification(deps, principal, step.operation, step.input, written) : written;
+}
+
+// ─── Approval wait and read-back ─────────────────────────────────────────────
+
+/**
+ * Waits for the owner's answer to the approval a retry names, polling its row
+ * (a read, nothing runs) up to `approvalWaitMs`. Returns the pending answer
+ * when they have not decided; null when they approved, so the write proceeds
+ * and redeems it. A decline or an approval for another change throws as
+ * redeeming would.
+ */
+async function waitForApproval(
+  deps: McpServerDependencies,
+  principal: AgentPrincipal,
+  prepared: readonly PreparedStep[],
+  approvalId: string,
+): Promise<ReturnType<typeof agentErrorResult> | null> {
+  const binding = await confirmBinding(prepared.map(({ operation, input }) => ({ operation, input })));
+  const deadline = Date.now() + Math.max(0, deps.approvalWaitMs ?? APPROVAL_WAIT_MS);
+  for (;;) {
+    try {
+      await peekAgentApproval(getDb(deps.env), deps.env, principal, approvalId, binding);
+      return null;
+    } catch (error) {
+      if (!(error instanceof AgentApprovalPendingError)) throw error;
+      if (Date.now() + APPROVAL_POLL_MS > deadline) {
+        return agentErrorResult(
+          buildAgentToolError({ code: "confirmation_required", status: 428, message: error.message }),
+          { confirmation: { ...error.confirmation, pending: true } },
+        );
+      }
+    }
+    await new Promise((resolve) => setTimeout(resolve, APPROVAL_POLL_MS));
+  }
+}
+
+/** The path inputs a read of the written record takes, from the write's own input or its result. */
+function verifyInput(read: AgentOperationManifestEntry, writeInput: AgentOperationInput, data: unknown): AgentOperationInput | null {
+  const wanted = read.pathTemplate.match(/\{([^}]+)\}/g)?.map((part) => part.slice(1, -1)) ?? [];
+  if (wanted.length === 0) return read.operationId.endsWith(".list") ? null : {};
+  const path: Record<string, string> = {};
+  const record = isPlainRecord(data) ? data : {};
+  const nested = Object.values(record).find((value) => isPlainRecord(value) && typeof (value as Record<string, unknown>).id === "string") as Record<string, unknown> | undefined;
+  for (const name of wanted) {
+    const value = writeInput.path?.[name] ?? record[name] ?? (name === "id" ? nested?.id : undefined);
+    if (typeof value !== "string" && typeof value !== "number") return null;
+    path[name] = String(value);
+  }
+  return { path };
+}
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/**
+ * Adds the record as it now reads to a successful write (`verified`), from
+ * the resource's own read: the check an agent would make next, in the same
+ * call. A read it cannot address or run leaves the write's result as it was,
+ * with `meta.verifyWith` naming the read to call.
+ */
+async function withVerification<R>(
+  deps: McpServerDependencies,
+  principal: AgentPrincipal,
+  operation: AgentOperationManifestEntry,
+  writeInput: AgentOperationInput,
+  written: R,
+): Promise<R> {
+  const value = (written as ToolCallResult).structuredContent;
+  if (!value || value.ok !== true || !("data" in value)) return written;
+  const readId = await siblingRead(deps, principal, operation);
+  const read = readId ? await getAuthorizedOperation(readId, deps.surface, principal) : null;
+  const input = read ? verifyInput(read, writeInput, value.data) : null;
+  const meta = isPlainRecord(value.meta) ? value.meta : {};
+  let next: Record<string, unknown>;
+  if (!read || !input) {
+    next = { ...value, meta: { ...meta, ...(readId ? { verifyWith: readId } : {}), verified: "not_addressable" } };
+  } else {
+    try {
+      const result = await tracePhase("write.verify", () => dispatchAgentOperation({ operation: read, input, principal, env: deps.env, ctx: deps.ctx }), { operationId: read.operationId });
+      const shaped = await shapeOperationResult(read, result, { budget: AGENT_READ_BUDGET_BYTES / 2 }, principal);
+      next = shaped.ok
+        ? { ...value, verified: shaped.data, meta: { ...meta, verifyWith: read.operationId } }
+        : { ...value, meta: { ...meta, verifyWith: read.operationId, verified: "failed", verifyError: shaped.error?.code } };
+    } catch (error) {
+      next = { ...value, meta: { ...meta, verifyWith: read.operationId, verified: "failed", verifyError: errorFromUnknown(error, read.operationId).code } };
+    }
+  }
+  return { ...(written as ToolCallResult), content: [{ type: "text", text: JSON.stringify(next) }], structuredContent: next } as R;
 }
 
 export interface AgentMcpServerOptions {
@@ -1225,22 +1438,22 @@ export function createAgentMcpServer(deps: McpServerDependencies, options: Agent
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
   }, async (args) => traceTool("scalius_read", args, async () => {
     try {
-      return await runRead(deps, args);
+      return await withInputContract(deps, await runRead(deps, args));
     } catch (error) {
-      return errorResult(error, args.operationId);
+      return withInputContract(deps, errorResult(error, args.operationId));
     }
   }));
 
   server.registerTool("scalius_write", {
-    description: "Run changes: operationId + input, or steps in order. dryRun:true validates and previews. Destructive or financial changes need the merchant's approval: they open confirmation.approvalUrl, then repeat the call with approvalId.",
+    description: "Run changes: operationId + input, or steps in order. dryRun:true validates with the route and previews. Destructive or financial changes need the merchant's approval: they open confirmation.approvalUrl, then repeat the call with approvalId (it waits up to 20 s for them). verify:true reads the record back.",
     inputSchema: listed(writeArgsSchema, WRITE_ARGS_JSON),
     outputSchema: sharedOutputSchema,
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
   }, async (args, ctx) => traceTool("scalius_write", args, async () => {
     try {
-      return await runWrite(deps, args, ctx as ToolContextLike | undefined) as ReturnType<typeof toolResult>;
+      return await withInputContract(deps, await runWrite(deps, args, ctx as ToolContextLike | undefined) as ReturnType<typeof toolResult>);
     } catch (error) {
-      return errorResult(error, args.operationId);
+      return withInputContract(deps, errorResult(error, args.operationId));
     }
   }));
 

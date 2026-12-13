@@ -304870,6 +304870,343 @@
         }
       }
     },
+    "/api/v1/admin/agent-access/approvals": {
+      "get": {
+        "operationId": "dashboard.agent_access.approval.list",
+        "tags": [
+          "Admin - Agent Access"
+        ],
+        "summary": "List the changes agents wait for you to approve",
+        "description": "Browser-only: the signed-in owner's pending agent changes, newest first, each with what it does and who asks; open one to approve or decline it.",
+        "responses": {
+          "200": {
+            "description": "The pending changes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "approvals": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "approvalId": {
+                                "type": "string"
+                              },
+                              "rows": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "kind": {
+                                      "type": "string",
+                                      "enum": [
+                                        "change",
+                                        "money",
+                                        "target",
+                                        "setting",
+                                        "words",
+                                        "note"
+                                      ]
+                                    },
+                                    "operationId": {
+                                      "type": "string"
+                                    },
+                                    "field": {
+                                      "type": "string",
+                                      "nullable": true
+                                    },
+                                    "text": {
+                                      "type": "string"
+                                    },
+                                    "amount": {
+                                      "type": "string"
+                                    },
+                                    "currency": {
+                                      "type": "string",
+                                      "nullable": true
+                                    },
+                                    "values": {
+                                      "type": "array",
+                                      "items": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string"
+                                          },
+                                          {
+                                            "type": "number"
+                                          },
+                                          {
+                                            "type": "boolean"
+                                          }
+                                        ],
+                                        "nullable": true
+                                      }
+                                    },
+                                    "type": {
+                                      "type": "string",
+                                      "enum": [
+                                        "enum",
+                                        "text",
+                                        "number",
+                                        "boolean",
+                                        "id",
+                                        "empty",
+                                        "masked"
+                                      ]
+                                    },
+                                    "code": {
+                                      "type": "string",
+                                      "enum": [
+                                        "money_field",
+                                        "step_reference",
+                                        "body_not_shown"
+                                      ]
+                                    },
+                                    "count": {
+                                      "type": "integer",
+                                      "minimum": 0
+                                    },
+                                    "record": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "product",
+                                            "variant",
+                                            "order",
+                                            "order_item",
+                                            "customer",
+                                            "saved_payment_method",
+                                            "discount",
+                                            "category",
+                                            "collection",
+                                            "brand",
+                                            "page",
+                                            "menu",
+                                            "staff",
+                                            "role",
+                                            "payment",
+                                            "dispute",
+                                            "delivery_zone",
+                                            "shipping_method",
+                                            "shipping_profile",
+                                            "place",
+                                            "market",
+                                            "location",
+                                            "sales_channel",
+                                            "price_list",
+                                            "segment",
+                                            "tax_class",
+                                            "tax_region",
+                                            "tax_rate",
+                                            "webhook",
+                                            "gift_card",
+                                            "warranty_policy",
+                                            "app",
+                                            "agent_connection",
+                                            "supplier",
+                                            "purchase_order",
+                                            "transfer",
+                                            "media",
+                                            "analytics_tag",
+                                            "checkout_language",
+                                            "custom_field",
+                                            "digital_asset",
+                                            "delivery_provider",
+                                            "attribute",
+                                            "attribute_group",
+                                            "media_folder",
+                                            "url_redirect",
+                                            "order_return"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "part"
+                                          ]
+                                        }
+                                      ]
+                                    },
+                                    "entries": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "integer",
+                                        "minimum": 0
+                                      }
+                                    }
+                                  },
+                                  "required": [
+                                    "kind",
+                                    "operationId",
+                                    "field",
+                                    "text"
+                                  ]
+                                }
+                              },
+                              "operationIds": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "expiresAt": {
+                                "type": "string"
+                              },
+                              "requester": {
+                                "type": "object",
+                                "nullable": true,
+                                "properties": {
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "client": {
+                                    "type": "string",
+                                    "nullable": true
+                                  },
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": [
+                                      "oauth",
+                                      "pat",
+                                      "cli"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "name",
+                                  "client",
+                                  "kind"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "approvalId",
+                              "rows",
+                              "operationIds",
+                              "expiresAt",
+                              "requester"
+                            ]
+                          }
+                        }
+                      },
+                      "required": [
+                        "approvals"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "adminSession": []
+          }
+        ],
+        "x-scalius-agent": {
+          "surface": "dashboard",
+          "exposure": "excluded",
+          "stability": "internal",
+          "principals": [
+            "admin"
+          ],
+          "risk": "security",
+          "openWorld": false,
+          "idempotency": "none",
+          "revision": "none",
+          "batch": "forbidden",
+          "transport": "json",
+          "maximumResponseBytes": 65536,
+          "maxRequestBytes": 4096,
+          "sensitiveOutput": false,
+          "oneTimeSecretOutput": false,
+          "exclusionReason": "Browser-only list of the signed-in owner's pending agent changes, so they can be approved without the agent's link; agents never read it.",
+          "dryRun": "none",
+          "confirmation": "none",
+          "impact": "none"
+        },
+        "x-scalius-rbac": {
+          "type": "unmapped"
+        }
+      }
+    },
     "/api/v1/admin/agent-access/approvals/{approvalId}": {
       "get": {
         "operationId": "dashboard.agent_access.approval.get",

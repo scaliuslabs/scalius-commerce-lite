@@ -177,22 +177,38 @@ export function exampleInput(operation: AgentOperationManifestEntry, optional = 
   return optional ? exampleInput(operation, false) : { ...example, body: "<too large: see detail full>" };
 }
 
-/** The route's `data` fields; a row array lists its row fields. */
+const pointerToken = (name: string) => name.replace(/~/g, "~0").replace(/\//g, "~1");
+
+/**
+ * The route's `data` as `select` pointers, the way scalius_read takes them: a
+ * field is `/name`, a nested record's fields `/name/{a,b}`, a row array's row
+ * fields `/name/*\/{id,price}`. A payload keeps its own root, so a product
+ * read answers `/product/{id,price,...}`, never a bare `/price`.
+ */
 function responseFields(operation: AgentOperationManifestEntry): string[] {
   const output = node(operation.outputSchema);
   if (!isRecord(output) || !isRecord(output.properties)) return [];
   const data = node(output.properties.data);
   if (!isRecord(data)) return [];
-  const names = (value: unknown) => fieldList(value).map((field) => field.split(":")[0]!.replace(/!$/, "")).slice(0, 12);
-  if (schemaType(data) === "array") return [`[]{${names(node(data.items)).join(",")}}`];
+  const names = (value: unknown) => fieldList(value).map((field) => pointerToken(field.split(":")[0]!.replace(/!$/, ""))).slice(0, 12);
+  const group = (items: string[]) => (items.length === 1 ? items[0]! : `{${items.join(",")}}`);
+  if (schemaType(data) === "array") {
+    const items = names(node(data.items));
+    return [items.length > 0 ? `/*/${group(items)}` : "/*"];
+  }
   if (!isRecord(data.properties)) return [schemaType(data)];
   return Object.entries(data.properties).slice(0, 24).map(([name, value]) => {
     const field = node(value);
+    const base = `/${pointerToken(name)}`;
     if (isRecord(field) && schemaType(field) === "array") {
       const items = names(node(field.items));
-      return items.length > 0 ? `${name}[]{${items.join(",")}}` : `${name}[]`;
+      return items.length > 0 ? `${base}/*/${group(items)}` : `${base}/*`;
     }
-    return name;
+    if (isRecord(field) && isRecord(field.properties)) {
+      const items = names(field);
+      return items.length > 0 ? `${base}/${group(items)}` : base;
+    }
+    return base;
   });
 }
 
