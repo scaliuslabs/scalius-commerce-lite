@@ -40,6 +40,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { onTestFinished } from "vitest";
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import {
+  applyD1Limits,
   createMigratedSqlite,
   createSqliteClock,
   createSqliteD1Binding,
@@ -90,6 +91,14 @@ export class DvcHarnessStopped extends Error {
 
 /** The process's live harness (see the file comment). */
 let liveHarness: DvcHarness | null = null;
+
+/**
+ * The seeded store, serialized once per process and provider, with its schema model: every harness
+ * restores a copy instead of seeding and reading the schema again (the seed is the same whatever the
+ * harness's seed, and the model is read-only; the row log and the other TEMP objects are installed per harness).
+ */
+const seededStores = new Map<"d1" | "turso", { image: Uint8Array; model: SchemaModel }>();
+type SerializableSqlite = DatabaseSync & { serialize(): Uint8Array; deserialize(image: Uint8Array): void };
 
 export interface DvcHarnessConfig {
   readonly seed: string;
@@ -277,7 +286,18 @@ export class DvcHarness {
     liveHarness?.stop(`harness ${config.seed} started`);
     const rng = new Rng(config.seed);
     // Turso runs on its own schema (no FTS5; the search index instead).
-    const sqlite = createMigratedSqlite({ provider: config.provider === "turso" ? "turso" : "d1" });
+    const provider = config.provider === "turso" ? "turso" : "d1";
+    const seeded = seededStores.get(provider);
+    let sqlite: DatabaseSync;
+    if (seeded) {
+      sqlite = new DatabaseSync(":memory:");
+      (sqlite as SerializableSqlite).deserialize(seeded.image);
+      // As createMigratedSqlite leaves a database.
+      sqlite.exec("PRAGMA foreign_keys = ON");
+      applyD1Limits(sqlite);
+    } else {
+      sqlite = createMigratedSqlite({ provider });
+    }
     try {
       let harnessNow = () => DVC_SEED_EPOCH * 1000;
       // SQL publication guards and JS deadlines must advance on the same clock.
@@ -285,8 +305,14 @@ export class DvcHarness {
       const binding = createSqliteD1Binding(sqlite);
       const seedDb = drizzle(binding, { schema }) as unknown as Database;
       config.setSystemTime(DVC_SEED_EPOCH * 1000);
-      await seedDvcStore(sqlite, seedDb);
-      const model = loadSchemaModel(sqlite);
+      let model: SchemaModel;
+      if (seeded) {
+        model = seeded.model;
+      } else {
+        await seedDvcStore(sqlite, seedDb);
+        model = loadSchemaModel(sqlite);
+        seededStores.set(provider, { image: (sqlite as SerializableSqlite).serialize(), model });
+      }
       const rowLog = RowLog.install(sqlite, model);
       const reference = new ReferenceClock(sqlite, rowLog);
       reference.sync();

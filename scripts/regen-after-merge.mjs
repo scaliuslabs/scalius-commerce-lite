@@ -15,7 +15,8 @@
 // commits keep the upstream side of every generated file.
 
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -43,7 +44,7 @@ export const GENERATORS = [
   { name: "Address metadata", node: [ADDRESS_GENERATOR], when: addressMetadataStale },
   // The API Worker's Text-module copies of shared data (the address table among them).
   { name: "API Worker text data", node: ["scripts/generate-worker-text-data.mjs"] },
-  { name: "API contract and SDK", pnpm: ["generate:sdk"] },
+  { name: "API contract and SDK", pnpm: ["generate:sdk"], memo: true },
   { name: "Plugin SDK stable contract", node: ["scripts/plugin-contract.mjs"] },
   { name: "CLI recipes", pnpm: ["--filter", "scalius", "generate:recipes"] },
   { name: "Bundled plugins", node: ["scripts/plugins.mjs", "build"] },
@@ -52,6 +53,7 @@ export const GENERATORS = [
     name: "Plugin SDK ABI declarations",
     // The public export ships no tests, so its checkout has no seal to run; the private CI seals it.
     requires: "packages/shared/src/plugins/abi.snapshot.test.ts",
+    memo: true,
     pnpm: ["exec", "vitest", "run", "packages/shared/src/plugins/abi.snapshot.test.ts", "--project", "pure", "-u", "-t", "seals the SDK export map"],
   },
 ];
@@ -71,6 +73,41 @@ export function generatedFiles() {
     if (out[index + 2] === MERGE_DRIVER) covered.push(out[index]);
   }
   return covered;
+}
+
+/**
+ * A hash of every tracked and untracked file's contents (generated files
+ * included) and the Node version. A `memo` generator is skipped when this is
+ * what it was after its last successful run: no source, no generated file and
+ * no tool changed, so it would write nothing.
+ */
+function treeFingerprint() {
+  const files = git(["ls-files", "-z", "-co", "--exclude-standard"]).split("\0").filter((file) => file && existsSync(join(root, file)));
+  const hash = createHash("sha256").update(process.version).update(files.join("\n"));
+  for (let index = 0; index < files.length; index += 1000) hash.update(git(["hash-object", "--", ...files.slice(index, index + 1000)]));
+  return hash.digest("hex");
+}
+
+const stampPath = (generator) => join(root, "node_modules/.cache/regen", `${generator.name.replace(/\W+/gu, "-").toLowerCase()}.sha256`);
+
+/**
+ * Contents and times of the generated files. Some generators (openapi-ts, the
+ * agent contract writers) rewrite every file with identical bytes; a newer
+ * mtime makes `tsc --build` recheck the project and Vitest rerun its tests,
+ * so `restoreUnchangedTimes` puts the old times back on any file whose bytes did not change.
+ */
+export function snapshotFiles(paths) {
+  const snapshot = new Map();
+  for (const path of paths) {
+    if (existsSync(path)) snapshot.set(path, { bytes: readFileSync(path), stat: statSync(path) });
+  }
+  return snapshot;
+}
+
+export function restoreUnchangedTimes(snapshot) {
+  for (const [path, { bytes, stat }] of snapshot) {
+    if (existsSync(path) && statSync(path).mtimeMs !== stat.mtimeMs && readFileSync(path).equals(bytes)) utimesSync(path, stat.atime, stat.mtime);
+  }
 }
 
 function changedGenerated() {
@@ -100,7 +137,21 @@ async function runGenerator(generator) {
     console.log(`\n> ${generator.name}: inputs unchanged, skipped`);
     return;
   }
+  if (generator.memo && existsSync(stampPath(generator)) && readFileSync(stampPath(generator), "utf8") === treeFingerprint()) {
+    console.log(`\n> ${generator.name}: no source or generated file changed since its last run, skipped`);
+    return;
+  }
   console.log(`\n> ${generator.name}`);
+  const started = Date.now();
+  await runStep(generator);
+  console.log(`  ${generator.name}: ${((Date.now() - started) / 1000).toFixed(1)}s`);
+  if (generator.memo) {
+    mkdirSync(join(root, "node_modules/.cache/regen"), { recursive: true });
+    writeFileSync(stampPath(generator), treeFingerprint());
+  }
+}
+
+async function runStep(generator) {
   if (generator.run) return generator.run();
   const [command, args] = generator.pnpm ? [resolvePnpmExecutable(), generator.pnpm] : [process.execPath, generator.node];
   const env = { ...process.env };
@@ -121,7 +172,12 @@ async function main() {
   if (args.includes("--install")) return install();
   if (args.includes("--list")) return console.log(generatedFiles().join("\n"));
   const before = changedGenerated();
-  for (const generator of GENERATORS) await runGenerator(generator);
+  const snapshot = snapshotFiles(generatedFiles().map((file) => join(root, file)));
+  try {
+    for (const generator of GENERATORS) await runGenerator(generator);
+  } finally {
+    restoreUnchangedTimes(snapshot);
+  }
   const changed = [...changedGenerated()].filter((file) => !before.has(file));
   if (changed.length === 0) {
     console.log("\nGenerated files are current.");
