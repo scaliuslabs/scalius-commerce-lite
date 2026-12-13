@@ -130,8 +130,12 @@ export type RemoteImageOutcome =
   | { status: "ready"; media: ReadyMedia }
   /** `retryable`: the source or the store was down or slow (a 5xx), not refused: the same URL may work again. */
   | { status: "failed"; message: string; retryable: boolean }
-  /** Not started: the budget ran out (or the Worker its subrequests); send it again. */
-  | { status: "pending" };
+  /**
+   * Not started: the time budget ran out (`time`), or the Worker refused a
+   * download for its per-invocation limits, D1 queries or subrequests
+   * (`worker_limit`); send it again.
+   */
+  | { status: "pending"; reason: "time" | "worker_limit" };
 
 /**
  * Each URL's media: reused when a ready media was downloaded from it before
@@ -153,12 +157,12 @@ export async function importRemoteImages(
   const prefixes = new Map(await Promise.all(unique.map(async (url) => [url, await importedMediaIdPrefix(url)] as const)));
   const reusable = await findReusableMedia(db, unique, prefixes);
   for (const [url, found] of reusable) outcomes.set(url, { status: "ready", media: found });
-  let stoppedEarly = false;
+  let stopped: "time" | "worker_limit" | null = null;
   const downloads = unique.filter((url) => !reusable.has(url));
   await mapWithBoundedConcurrency(downloads, options.concurrency ?? REMOTE_IMAGE_CONCURRENCY, async (url) => {
-    if (stoppedEarly || budget.exhausted()) {
-      stoppedEarly = true;
-      outcomes.set(url, { status: "pending" });
+    if (!stopped && budget.exhausted()) stopped = "time";
+    if (stopped) {
+      outcomes.set(url, { status: "pending", reason: stopped });
       return;
     }
     try {
@@ -167,14 +171,14 @@ export async function importRemoteImages(
       outcomes.set(url, { status: "ready", media: { id: created.id, kind: created.kind } });
     } catch (error) {
       if (isWorkerLimitError(error)) {
-        stoppedEarly = true;
-        outcomes.set(url, { status: "pending" });
+        stopped = "worker_limit";
+        outcomes.set(url, { status: "pending", reason: stopped });
         return;
       }
       outcomes.set(url, { status: "failed", message: failureMessage(error), retryable: !(error instanceof AppError) || error.status >= 500 });
     }
   });
-  return { outcomes, stoppedEarly };
+  return { outcomes, stoppedEarly: stopped !== null };
 }
 
 /** Downloads (or reuses) each image and attaches the new ones to their products. */
@@ -230,7 +234,7 @@ export async function importProductImages(
         result.images.push({ url: image.url, status: "already_attached", mediaId: already, message: null });
         continue;
       }
-      const outcome = outcomes.get(image.url) ?? { status: "pending" as const };
+      const outcome: RemoteImageOutcome = outcomes.get(image.url) ?? { status: "pending", reason: "time" };
       if (outcome.status === "pending") {
         result.images.push({ url: image.url, status: "pending", mediaId: null, message: null });
       } else if (outcome.status === "failed") {

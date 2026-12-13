@@ -78166,7 +78166,7 @@ export type PostApiV1AdminProductsData = {
              */
             mediaId?: string;
             /**
-             * A public HTTPS image address, instead of mediaId: the create downloads it into the media library (once per store: a URL imported before is reused) and attaches it.
+             * A public HTTPS image address, instead of mediaId: the create downloads it into the media library (once per store: a URL imported before is reused) and attaches it. One create imports at most 2 addresses of files up to 5 MB on Workers Free (20 up to 20 MB on Paid), so it fits the request's database queries; import more or larger files with dashboard.media.import_url and name them by mediaId.
              */
             sourceUrl?: string;
             altText?: string | null;

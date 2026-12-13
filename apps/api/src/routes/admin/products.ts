@@ -89,7 +89,7 @@ import { relatedObjectRecordSchema } from "../../schemas/related-objects";
 import { EVENT_REPRESENTATION_SCHEMAS } from "@scalius/shared/events";
 import { readProductRepresentations } from "../../events/representations";
 import { requestActorId } from "./request-actor";
-import { idempotencyKeyHeaderSchema, scopedRequestKey } from "./idempotency";
+import { idempotencyKeyHeaderSchema, idempotentRequestDigest, scopedRequestKey } from "./idempotency";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 import { MAX_SKU_STOCK, MAX_SKU_WEIGHT_GRAMS } from "@scalius/shared/product-options";
 import { MAX_MAJOR_AMOUNT } from "@scalius/shared/money";
@@ -797,7 +797,7 @@ const createProductRoute = createRoute({
     operationId: "dashboard.products.create",
     tags: ["Admin - Products"],
     summary: "Create a product",
-    description: "Create the complete product atomically. Discover categoryId with dashboard.categories.form_options and attributeId with dashboard.attributes.list_summaries. Each media[] item names its file by exactly one of mediaId (a media library file: the id an upload or dashboard.media.import_url returns) or sourceUrl (a public HTTPS image address: the create downloads it, a few at a time within one deadline, and reuses a URL imported before; one that cannot be downloaded refuses the create). Its attachment id (pmed_*) is optional and only needed when a variant's imageId names that image (variant imageId is the pmed_* id, never the media file's id); without isPrimary the first item is featured. collectionIds adds the product to manual collections in the same write. Option/value/variant draft IDs only correlate this request. Each variant selectedOptionValueIds must follow option order. Send an Idempotency-Key: a retry with it answers the product the first request created (Idempotent-Replayed: true) instead of creating another; another body under the key is refused.",
+    description: "Create the complete product atomically. Discover categoryId with dashboard.categories.form_options and attributeId with dashboard.attributes.list_summaries. Each media[] item names its file by exactly one of mediaId (a media library file: the id an upload or dashboard.media.import_url returns) or sourceUrl (a public HTTPS image address: once the rest of the request has passed its checks, the create downloads it, a few at a time within one deadline, and reuses a URL imported before; one the source refuses refuses the create, 400, and one it cannot serve now answers 503 with nothing created; at most a plan's number of addresses per create, see sourceUrl). Its attachment id (pmed_*) is optional and only needed when a variant's imageId names that image (variant imageId is the pmed_* id, never the media file's id); without isPrimary the first item is featured. collectionIds adds the product to manual collections in the same write. Option/value/variant draft IDs only correlate this request. Each variant selectedOptionValueIds must follow option order. Send an Idempotency-Key: a retry of the same request with it answers the product the first one created (Idempotent-Replayed: true), even after that answer was lost, instead of creating another; another body under the key is refused while the key is kept (24 hours) and is never answered with another body's product.",
     request: {
         headers: idempotencyKeyHeaderSchema,
         body: { content: { "application/json": { schema: createProductRequestSchema } } },
@@ -815,12 +815,18 @@ const createProductRoute = createRoute({
 });
 
 /**
- * The product id an Idempotency-Key always creates (caller and operation
- * scoped): a retry finds the product its first attempt made, even when that
- * attempt's answer was lost, and two racing attempts make one product.
+ * The product id a request under an Idempotency-Key always creates: the
+ * caller, the operation, the key and the request itself (the digest its
+ * Idempotency-Key record compares). A retry of the same request finds the
+ * product its first attempt made, even when that attempt's answer was lost
+ * and its record is gone, and two racing attempts make one product. Another
+ * body under the key is another request: it is refused while the key's
+ * record is kept (422 idempotency_key_reused), and is never answered with a
+ * product another body made.
  */
 async function keyedProductId(c: Context, key: string): Promise<string> {
-    return `prod_${(await sha256Hex(`product-create\n${await scopedRequestKey(c, "dashboard.products.create", key)}`)).slice(0, 24)}`;
+    const scoped = await scopedRequestKey(c, "dashboard.products.create", key);
+    return `prod_${(await sha256Hex(`product-create\n${scoped}\n${await idempotentRequestDigest(c)}`)).slice(0, 24)}`;
 }
 
 /** The product a key created earlier, or null; one in the trash is refused rather than created again. */
@@ -834,50 +840,78 @@ async function keyedProduct(db: Database, id: string): Promise<{ id: string; agg
     return { id: row.id, aggregateRevision: row.aggregateRevision };
 }
 
+const WORKER_LIMIT_MESSAGE = "The product was not created: this request reached the Worker's limit on database queries. Images already downloaded are kept in the media library and reused; send the same request again, or name fewer images by sourceUrl (import the rest with dashboard.media.import_url and name them by mediaId).";
+
 /**
- * The request with every `sourceUrl` image downloaded into the media library
- * (named after its URL, so a URL imported before is reused) and named by its
- * media id. Downloads run a few at a time under one shared deadline; one that
- * is refused fails the create (400), one the source was too slow or down for
- * answers 503, so the retry downloads only what is still missing.
+ * The create's media list with every `sourceUrl` image downloaded into the
+ * media library (named after its URL, so a URL imported before is reused)
+ * and named by its media id, as a step `createProduct` runs once every check
+ * that needs no media has passed: a create refused for its category, slug,
+ * SKUs or collections downloads nothing. Downloads run a few at a time under
+ * one shared deadline; one the source refuses fails the create (400), one
+ * the source was too slow or down for answers 503, so the retry downloads
+ * only what is still missing. Checked before anything is read: the Upload
+ * media permission, and at most `planLimits().productImageImports.perCreate`
+ * addresses; each file is at most its `maxBytes` (refused, 400, before it is
+ * stored), so the create's D1 queries stay within the plan's.
  */
-async function withImportedMedia(c: Context, db: Database, request: CreateProductRequest): Promise<CreateProductInput> {
+function importedMedia(c: Context, db: Database, request: CreateProductRequest): {
+    data: CreateProductInput;
+    media?: () => Promise<CreateProductInput["media"]>;
+} {
     const urls = request.media.flatMap((item) => item.sourceUrl !== undefined ? [item.sourceUrl] : []);
-    if (urls.length > 0 && !(c.get("adminPermissions") as ReadonlySet<string> | undefined)?.has(PERMISSIONS.MEDIA_UPLOAD)) {
+    const named = request.media.map(({ sourceUrl: _url, mediaId, ...attachment }) => ({ ...attachment, mediaId: mediaId ?? "" }));
+    const data = { ...request, media: named };
+    if (urls.length === 0) return { data };
+    if (!(c.get("adminPermissions") as ReadonlySet<string> | undefined)?.has(PERMISSIONS.MEDIA_UPLOAD)) {
         throw new ForbiddenError("Importing an image by sourceUrl needs the Upload media permission. Name a media library file by mediaId instead.");
     }
-    if (urls.length === 0) return { ...request, media: request.media.map(({ sourceUrl: _url, mediaId, ...attachment }) => ({ ...attachment, mediaId: mediaId! })) };
-    // Loaded only for a create that imports: the store-transfer module is not part of every product write.
-    const { ImportBudget, importRemoteImages } = await import("@scalius/core/modules/store-transfer");
-    const deadline = Date.now() + MEDIA_IMPORT_TIMEOUT_MS;
-    const { outcomes } = await importRemoteImages(db, urls, {
-        budget: new ImportBudget(MEDIA_IMPORT_TIMEOUT_MS),
-        importMedia: async ({ sourceUrl, mediaId, filename }) => {
-            const file = await importMediaFromUrl({
-                db, bucket: c.env.BUCKET, sourceUrl, mediaId, ...(filename ? { filename } : {}),
-                timeoutMs: Math.max(1, deadline - Date.now()),
+    const { perCreate: bound, maxBytes } = planLimits().productImageImports;
+    if (urls.length > bound) {
+        throw new ValidationError(
+            `One product create imports at most ${bound} images by sourceUrl on this plan; this one names ${urls.length}. Import the rest with dashboard.media.import_url first and name them by mediaId.`,
+            { field: "media", limit: bound },
+        );
+    }
+    return {
+        data,
+        media: async () => {
+            // Loaded only for a create that imports: the store-transfer module is not part of every product write.
+            const { ImportBudget, importRemoteImages } = await import("@scalius/core/modules/store-transfer");
+            const deadline = Date.now() + MEDIA_IMPORT_TIMEOUT_MS;
+            const { outcomes } = await importRemoteImages(db, urls, {
+                budget: new ImportBudget(MEDIA_IMPORT_TIMEOUT_MS),
+                importMedia: async ({ sourceUrl, mediaId, filename }) => {
+                    const file = await importMediaFromUrl({
+                        db, bucket: c.env.BUCKET, sourceUrl, mediaId, ...(filename ? { filename } : {}),
+                        timeoutMs: Math.max(1, deadline - Date.now()),
+                        maxBytes,
+                    });
+                    return { id: file.id, kind: file.kind };
+                },
             });
-            return { id: file.id, kind: file.kind };
+            const refused: Array<{ path: Array<string | number>; message: string }> = [];
+            let unavailable: "source" | "worker_limit" | null = null;
+            const media = request.media.map((item, index) => {
+                const { sourceUrl, mediaId, ...attachment } = item;
+                if (sourceUrl === undefined) return { ...attachment, mediaId: mediaId! };
+                const outcome = outcomes.get(sourceUrl);
+                if (outcome?.status === "ready") return { ...attachment, mediaId: outcome.media.id };
+                if (outcome?.status === "failed" && !outcome.retryable) refused.push({ path: ["media", index, "sourceUrl"], message: outcome.message });
+                else if (outcome?.status === "pending" && outcome.reason === "worker_limit") unavailable = "worker_limit";
+                else unavailable ??= "source";
+                return { ...attachment, mediaId: "" };
+            });
+            if (refused.length > 0) {
+                throw new ValidationError(`media.${refused[0]!.path[1]}.sourceUrl: ${refused[0]!.message}`, { field: refused[0]!.path.join("."), issues: refused });
+            }
+            if (unavailable === "worker_limit") throw new ServiceUnavailableError(WORKER_LIMIT_MESSAGE);
+            if (unavailable) {
+                throw new ServiceUnavailableError("The product was not created: an image source did not answer in time or is unavailable. Images already downloaded are kept in the media library and reused; send the same request again, or upload the file and name it by mediaId.");
+            }
+            return media;
         },
-    });
-    const refused: Array<{ path: Array<string | number>; message: string }> = [];
-    let unavailable = false;
-    const media = request.media.map((item, index) => {
-        const { sourceUrl, mediaId, ...attachment } = item;
-        if (sourceUrl === undefined) return { ...attachment, mediaId: mediaId! };
-        const outcome = outcomes.get(sourceUrl);
-        if (outcome?.status === "ready") return { ...attachment, mediaId: outcome.media.id };
-        if (outcome?.status === "failed" && !outcome.retryable) refused.push({ path: ["media", index, "sourceUrl"], message: outcome.message });
-        else unavailable = true;
-        return { ...attachment, mediaId: "" };
-    });
-    if (refused.length > 0) {
-        throw new ValidationError(`media.${refused[0]!.path[1]}.sourceUrl: ${refused[0]!.message}`, { field: refused[0]!.path.join("."), issues: refused });
-    }
-    if (unavailable) {
-        throw new ServiceUnavailableError("An image source did not answer in time or is unavailable; nothing was created. Send the same request again (images already downloaded are reused), or upload the file and name it by mediaId.");
-    }
-    return { ...request, media };
+    };
 }
 
 app.openapi(createProductRoute, async (c) => {
@@ -888,6 +922,7 @@ app.openapi(createProductRoute, async (c) => {
     if ((request.collectionIds?.length ?? 0) > 0 && !(c.get("adminPermissions") as ReadonlySet<string> | undefined)?.has(PERMISSIONS.COLLECTIONS_EDIT)) {
         throw new ForbiddenError("Adding a product to collections needs the Edit collections permission. Leave collectionIds out to create it alone.");
     }
+    const { data, media } = importedMedia(c, db, request);
     const key = c.req.valid("header")["idempotency-key"];
     const id = key ? await keyedProductId(c, key) : undefined;
     const replay = async () => {
@@ -899,11 +934,13 @@ app.openapi(createProductRoute, async (c) => {
     const earlier = await replay();
     if (earlier) return earlier;
 
-    const data = await withImportedMedia(c, db, request);
     let result: { id: string; aggregateRevision: number };
     try {
-        result = await createProduct(db, data, id ? { id } : {});
+        result = await createProduct(db, data, { ...(id ? { id } : {}), ...(media ? { media } : {}) });
     } catch (error) {
+        const { isWorkerLimitError } = await import("@scalius/core/modules/store-transfer");
+        // The create's batch is one statement: a create stopped by the Worker's limits wrote nothing.
+        if (isWorkerLimitError(error)) throw new ServiceUnavailableError(WORKER_LIMIT_MESSAGE);
         // A concurrent attempt under the same key created it first.
         const raced = await replay();
         if (raced) return raced;

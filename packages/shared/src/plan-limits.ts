@@ -237,6 +237,20 @@ export interface PlanLimits {
     readonly brands: number;
   };
   /**
+   * Images one product create (`dashboard.products.create`) imports by
+   * `sourceUrl` (routes/admin/products.ts), and the largest file it imports
+   * that way. A create without images is about 15 D1 queries; importing adds
+   * one look for addresses imported before, then about 10 per image of one
+   * upload part (the session's claim, the part, the completion and the
+   * commit) and 2 per further 5 MiB part. Free imports 2
+   * files of one part: 36 queries, under Workers Free's 50 with the
+   * platform's own and room (routes/admin/products-create.d1.test.ts measures
+   * it). Paid imports 20 files up to the 20 MiB image maximum (4 parts, 16
+   * queries each): about 340 of its 1,000. More, or larger, files are
+   * imported first (`dashboard.media.import_url`) and named by mediaId.
+   */
+  readonly productImageImports: { readonly perCreate: number; readonly maxBytes: number };
+  /**
    * Public request budgets per client (apps/api/src/middleware/request-limit.ts).
    * The standard limiter allows 60 a minute per key, so a budget above that
    * is spread over `ceil(n / 60)` keys picked at random: an approximate
@@ -366,6 +380,7 @@ export const PLAN_LIMITS: Readonly<Record<WorkersPlan, PlanLimits>> = Object.fre
     bulkOrders: Object.freeze({ confirm: 30, confirmStockRepairs: 1, send: 1, ship: 1 }),
     uploads: Object.freeze({ maxBytes: 5 * 1024 * 1024, maxFiles: 3, stagedPerVisitor: 20, sweepPerRun: 10 }),
     batchCreates: Object.freeze({ products: 5, categories: 12, brands: 19 }),
+    productImageImports: Object.freeze({ perCreate: 2, maxBytes: 5 * 1024 * 1024 }),
     requests: Object.freeze({ readsPerMinute: 600, providerCallbacksPerMinute: 300 }),
     plugins: Object.freeze({
       cpuMs: 50,
@@ -426,6 +441,7 @@ export const PLAN_LIMITS: Readonly<Record<WorkersPlan, PlanLimits>> = Object.fre
     bulkOrders: Object.freeze({ confirm: 90, confirmStockRepairs: 20, send: 30, ship: 20 }),
     uploads: Object.freeze({ maxBytes: 20 * 1024 * 1024, maxFiles: 10, stagedPerVisitor: 60, sweepPerRun: 50 }),
     batchCreates: Object.freeze({ products: 20, categories: 50, brands: 50 }),
+    productImageImports: Object.freeze({ perCreate: 20, maxBytes: 20 * 1024 * 1024 }),
     requests: Object.freeze({ readsPerMinute: 3_000, providerCallbacksPerMinute: 1_200 }),
     plugins: Object.freeze({
       cpuMs: 200,

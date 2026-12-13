@@ -170276,7 +170276,7 @@
           "openWorld": true,
           "idempotency": "supported",
           "revision": "none",
-          "batch": "sequential",
+          "batch": "forbidden",
           "transport": "json",
           "maximumResponseBytes": 65536,
           "maxRequestBytes": 1048576,
@@ -273458,7 +273458,7 @@
           "Admin - Products"
         ],
         "summary": "Create a product",
-        "description": "Create the complete product atomically. Discover categoryId with dashboard.categories.form_options and attributeId with dashboard.attributes.list_summaries. Each media[] item names its file by exactly one of mediaId (a media library file: the id an upload or dashboard.media.import_url returns) or sourceUrl (a public HTTPS image address: the create downloads it, a few at a time within one deadline, and reuses a URL imported before; one that cannot be downloaded refuses the create). Its attachment id (pmed_*) is optional and only needed when a variant's imageId names that image (variant imageId is the pmed_* id, never the media file's id); without isPrimary the first item is featured. collectionIds adds the product to manual collections in the same write. Option/value/variant draft IDs only correlate this request. Each variant selectedOptionValueIds must follow option order. Send an Idempotency-Key: a retry with it answers the product the first request created (Idempotent-Replayed: true) instead of creating another; another body under the key is refused.",
+        "description": "Create the complete product atomically. Discover categoryId with dashboard.categories.form_options and attributeId with dashboard.attributes.list_summaries. Each media[] item names its file by exactly one of mediaId (a media library file: the id an upload or dashboard.media.import_url returns) or sourceUrl (a public HTTPS image address: once the rest of the request has passed its checks, the create downloads it, a few at a time within one deadline, and reuses a URL imported before; one the source refuses refuses the create, 400, and one it cannot serve now answers 503 with nothing created; at most a plan's number of addresses per create, see sourceUrl). Its attachment id (pmed_*) is optional and only needed when a variant's imageId names that image (variant imageId is the pmed_* id, never the media file's id); without isPrimary the first item is featured. collectionIds adds the product to manual collections in the same write. Option/value/variant draft IDs only correlate this request. Each variant selectedOptionValueIds must follow option order. Send an Idempotency-Key: a retry of the same request with it answers the product the first one created (Idempotent-Replayed: true), even after that answer was lost, instead of creating another; another body under the key is refused while the key is kept (24 hours) and is never answered with another body's product.",
         "parameters": [
           {
             "schema": {
@@ -273601,7 +273601,7 @@
                         "sourceUrl": {
                           "type": "string",
                           "maxLength": 2048,
-                          "description": "A public HTTPS image address, instead of mediaId: the create downloads it into the media library (once per store: a URL imported before is reused) and attaches it."
+                          "description": "A public HTTPS image address, instead of mediaId: the create downloads it into the media library (once per store: a URL imported before is reused) and attaches it. One create imports at most 2 addresses of files up to 5 MB on Workers Free (20 up to 20 MB on Paid), so it fits the request's database queries; import more or larger files with dashboard.media.import_url and name them by mediaId."
                         },
                         "altText": {
                           "type": "string",
@@ -305231,7 +305231,8 @@
           "impact": "none"
         },
         "x-scalius-rbac": {
-          "type": "unmapped"
+          "type": "permission",
+          "permission": "agent_access.manage"
         }
       }
     },
