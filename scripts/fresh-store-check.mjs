@@ -14,8 +14,8 @@
  *  4. store setup: POST store-setup writes them once, the second answers 409 store_setup_done;
  *  5. readiness: checkout asks for shipping, never for Bangladesh places before a rate serves Bangladesh;
  *  6. apps: after the scheduled sync the bundled apps are installed and inactive;
- *  7. sample catalog (needs dummyjson.com; --no-sample skips): read, import, the setup guide
- *     does not count it, the storefront lists one, and "remove" trashes them all (--keep-samples keeps them);
+ *  7. sample catalog (needs dummyjson.com; --no-sample skips): read, the sample import, the setup guide
+ *     does not count it, the storefront lists one sold out, and "remove" trashes them all (--keep-samples keeps them);
  *  8. storefront: the home page renders.
  * The admin's password comes from FRESH_CHECK_ADMIN_PASSWORD or is generated per run and never printed.
  */
@@ -23,7 +23,7 @@ import { randomBytes } from "node:crypto";
 import { pathToFileURL } from "node:url";
 import { buildCookieHeader, extractSetCookieHeaders } from "./admin-session-cookie.mjs";
 import { parseOptions } from "./dev-local-utils.mjs";
-import { devOrigins, devScheduledUrl, readStackPorts } from "./dev-ports.mjs";
+import { devOrigins, readStackPorts, scheduledUrlAt } from "./dev-ports.mjs";
 
 const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]"]);
 const BUNDLED_APPS = ["scalius.bangladesh", "scalius.noor"];
@@ -33,11 +33,13 @@ export function freshCheckConfig(rawArgs = process.argv.slice(2), env = process.
   if (options.help) return { help: true };
   const ports = readStackPorts({ env, state: typeof options.state === "string" ? options.state : undefined });
   const origins = devOrigins(ports);
+  const apiUrl = origin(options.api ?? origins.apiUrl, "--api");
   const config = {
-    apiUrl: origin(options.api ?? origins.apiUrl, "--api"),
+    apiUrl,
+    // The tick goes to the API this check writes to: an explicit --api, else the state's.
+    scheduledUrl: scheduledUrlAt(apiUrl),
     adminUrl: origin(options.admin ?? origins.dashboardUrl, "--admin"),
     storefrontUrl: origin(options.storefront ?? origins.storefrontUrl, "--storefront"),
-    ports,
     email: typeof options.email === "string" ? options.email : "fresh-check@local.scalius.test",
     password: env.FRESH_CHECK_ADMIN_PASSWORD || `Fc-${randomBytes(12).toString("base64url")}9!`,
     sample: options["no-sample"] !== true,
@@ -156,7 +158,7 @@ export async function runFreshStoreCheck(config, log = console.log) {
 
   await run("apps: after the scheduled sync the bundled apps are installed and inactive", async (result) => {
     // One scheduled tick syncs bundled apps (listing them does too).
-    await fetch(devScheduledUrl(config.ports), { signal: AbortSignal.timeout(60_000) }).then((response) => response.arrayBuffer()).catch(() => undefined);
+    await fetch(config.scheduledUrl, { signal: AbortSignal.timeout(60_000) }).then((response) => response.arrayBuffer()).catch(() => undefined);
     const { data } = await admin("GET", "/api/v1/admin/apps");
     const apps = data?.apps ?? [];
     for (const id of BUNDLED_APPS) {
@@ -167,22 +169,22 @@ export async function runFreshStoreCheck(config, log = console.log) {
   });
 
   if (config.sample) {
-    await run("sample catalog: imports through the product import, does not count as the merchant's, and trashes", async (result) => {
+    await run("sample catalog: imports through the sample import, does not count as the merchant's, and trashes", async (result) => {
       const { data } = await admin("GET", "/api/v1/admin/settings/store-setup/sample-catalog");
       const items = data?.items ?? [];
       if (!expect(result, items.length > 0, "no sample items")) return;
       const created = [];
       for (let start = 0; start < items.length; start += 10) {
         const batch = items.slice(start, start + 10);
-        const answer = (await admin("POST", "/api/v1/admin/import/products", { body: { mode: "create", dryRun: false, items: batch } })).data;
-        created.push(...(answer?.results ?? []).filter((entry) => entry.status === "created" || entry.status === "skipped"));
+        const answer = (await admin("POST", "/api/v1/admin/settings/store-setup/sample-catalog/products", { body: { items: batch } })).data;
+        created.push(...(answer?.results ?? []).filter((entry) => entry.status === "created"));
         expect(result, answer?.processed === batch.length, `a batch processed ${answer?.processed} of ${batch.length}`);
       }
       expect(result, created.length === items.length, `${created.length} of ${items.length} sample products in the store`);
       const first = created.find((entry) => entry.productId);
       if (first) {
         const item = items.find((entry) => entry.ref === first.ref);
-        const photos = (await admin("POST", "/api/v1/admin/import/product-images", {
+        const photos = (await admin("POST", "/api/v1/admin/settings/store-setup/sample-catalog/photos", {
           body: { items: [{ productId: first.productId, images: item.images.map((image) => ({ ...image, skus: [] })) }] },
         })).data;
         const status = photos?.results?.[0]?.images?.[0]?.status;
