@@ -917,7 +917,7 @@ function compatibleDeclaration(before: Declaration, after: Declaration, oldSourc
     const root = rootOf(oldSource, oldNode.name.text);
     if (valueType(root) && !oldNode.typeParameters) return compatibleValue(oldNode.type, newNode.type, [root], oldSource, newSource);
     return compatibleType(oldNode.type, newNode.type, oldSource, newSource)
-      && (oldNode.typeParameters || !constantTypes(oldSource).has(oldNode.name.text) || compatibleValue(oldNode.type, newNode.type, [root], oldSource, newSource));
+      && (!!oldNode.typeParameters || !constantTypes(oldSource).has(oldNode.name.text) || compatibleValue(oldNode.type, newNode.type, [root], oldSource, newSource));
   }
   // A constant keeps its modifiers and name; its declared type grows as a value.
   if (ts.isVariableDeclaration(oldNode) && ts.isVariableDeclaration(newNode) && oldNode.type && newNode.type && !oldNode.initializer && !newNode.initializer) {

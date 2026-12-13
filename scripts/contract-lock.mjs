@@ -1228,7 +1228,7 @@ async function main(args) {
     const { problems, pin } = await writeAnchorPin(root, { verifySignatures, signer: flag(args, "--signer") });
     for (const problem of problems) console.error(`refused: ${problem}`);
     if (!pin) return 1;
-    console.log(`Wrote ${ANCHOR_FILE}: tag ${pin.tag}, commit ${pin.commit}, lock sha256 ${pin.lockSha256}. Commit it, and put these three values in the release notes.`);
+    console.log(`Wrote ${ANCHOR_FILE}: tag ${pin.tag}, commit ${pin.commit}, lock sha256 ${pin.lockSha256}${pin.signer ? `, signer ${pin.signer}` : ""}. Commit it, and put these ${pin.signer ? "four" : "three"} values in the release notes.`);
     return 0;
   }
   if (args.includes("judge") || args.includes("verify") || args.includes("status")) {
