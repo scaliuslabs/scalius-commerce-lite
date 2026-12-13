@@ -4,6 +4,7 @@
 // ticks on one axis, a crosshair and one readout that follow the pointer or
 // the arrow keys (one tab stop: arrows, Home and End), a legend whenever
 // colour tells series apart, and the numbers as a table for screen readers.
+// On a right-to-left page the plot mirrors: its first point sits at the right.
 // Loaded only when a tree holds a chart (PluginUiRenderer).
 import { useId, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { cn } from "@scalius/shared/utils";
@@ -44,15 +45,20 @@ export function chartScale(values: readonly number[]): { low: number; high: numb
   return { low: at(from), high: at(to), ticks };
 }
 
+/** Whether the element lays out right to left (the plot then runs from the right edge). */
+const rtl = (element: Element) => getComputedStyle(element).direction === "rtl";
+
 export function AppChart({ node, format }: { node: Chart; format: (value: number) => string }) {
   const t = useMessages(appUiMessages);
   const titleId = useId();
   const [active, setActive] = useState<number | null>(null);
   const count = node.labels.length;
   const last = count - 1;
-  const onKeyDown = (event: KeyboardEvent) => {
+  const onKeyDown = (event: KeyboardEvent<Element>) => {
     const from = active ?? last;
-    const next = { ArrowLeft: from - 1, ArrowRight: from + 1, ArrowUp: from - 1, ArrowDown: from + 1, Home: 0, End: last }[event.key];
+    // The plot mirrors on a right-to-left page, so the arrow toward its start steps back.
+    const back = rtl(event.currentTarget) ? "ArrowRight" : "ArrowLeft";
+    const next = { [back]: from - 1, [back === "ArrowLeft" ? "ArrowRight" : "ArrowLeft"]: from + 1, ArrowUp: from - 1, ArrowDown: from + 1, Home: 0, End: last }[event.key];
     if (next === undefined) return;
     event.preventDefault();
     setActive(Math.min(last, Math.max(0, next)));
@@ -155,7 +161,7 @@ function Cartesian({ node, format, active, setActive, keyboard, readout }: PartP
   const onPointer = (event: PointerEvent<HTMLDivElement>) => {
     const rect = event.currentTarget.getBoundingClientRect();
     if (rect.width <= 0) return;
-    const ratio = (event.clientX - rect.left) / rect.width;
+    const ratio = (rtl(event.currentTarget) ? rect.right - event.clientX : event.clientX - rect.left) / rect.width;
     setActive(Math.min(last, Math.max(0, bars ? Math.floor(ratio * count) : Math.round(ratio * last))));
   };
   const groupWidth = slot * 0.7;
@@ -180,7 +186,7 @@ function Cartesian({ node, format, active, setActive, keyboard, readout }: PartP
         </div>
         <div className="min-w-0 flex-1 space-y-2">
           <div className="relative h-48" onPointerMove={onPointer} onPointerDown={onPointer} onPointerLeave={() => setActive(null)}>
-            <svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} preserveAspectRatio="none" className="size-full overflow-visible rounded-sm" {...keyboard}>
+            <svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} preserveAspectRatio="none" className="size-full overflow-visible rounded-sm rtl:-scale-x-100" {...keyboard}>
               <defs>
                 {node.series.map((_, index) => (
                   <linearGradient key={index} id={`${washId}-${index}`} x1="0" x2="0" y1="0" y2="1" className={TEXT[index]}>
@@ -220,7 +226,7 @@ function Cartesian({ node, format, active, setActive, keyboard, readout }: PartP
               <span
                 key={index}
                 aria-hidden
-                className={cn("pointer-events-none absolute top-(--dot-y) left-(--dot-x) size-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-card", SWATCH[index])}
+                className={cn("pointer-events-none absolute inset-s-(--dot-x) top-(--dot-y) size-3 -translate-x-1/2 -translate-y-1/2 rtl:translate-x-1/2 rounded-full border-2 border-card", SWATCH[index])}
                 style={{ "--dot-x": `${crosshair}%`, "--dot-y": `${(y(series.values[active]!) / HEIGHT) * 100}%` } as CSSProperties}
               />
             ))) : null}
@@ -228,7 +234,7 @@ function Cartesian({ node, format, active, setActive, keyboard, readout }: PartP
               <div
                 role="status"
                 aria-live="polite"
-                className={cn("pointer-events-none absolute top-0 z-10 min-w-40 max-w-64 rounded-lg bg-popover px-3 py-2 text-body shadow-popover", flip ? "right-(--tip-edge)" : "left-(--tip-edge)")}
+                className={cn("pointer-events-none absolute top-0 z-10 min-w-40 max-w-64 rounded-lg bg-popover px-3 py-2 text-body shadow-popover", flip ? "inset-e-(--tip-edge)" : "inset-s-(--tip-edge)")}
                 style={{ "--tip-edge": `${flip ? 100 - crosshair + 2 : crosshair + 2}%` } as CSSProperties}
               >
                 {readout}
