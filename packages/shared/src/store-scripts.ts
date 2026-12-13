@@ -88,9 +88,19 @@ function scriptType(attributes: ReadonlyMap<string, string>): string | undefined
 }
 
 /**
- * What one snippet needs: its runnable inline scripts (a Partytown or data
- * block runs nowhere on the page and needs none), and the origins its own
- * script, image and frame addresses name.
+ * Whether a block of a saved snippet can run on the page. A Partytown block
+ * runs in Partytown's worker, and on the main thread when Partytown's service
+ * worker cannot start (a private window, some in-app browsers), so the page
+ * policy must allow it like any script; a data block never runs.
+ */
+function runsOnPage(type: string | undefined): boolean {
+  return isRunnableScriptType(type) || (type ?? "").trim().toLowerCase() === "text/partytown";
+}
+
+/**
+ * What one snippet needs: the inline scripts that can run on the page (a
+ * data block needs none), and the origins its own script, image and frame
+ * addresses name.
  */
 export function snippetSources(config: string): SnippetSources {
   const sources: SnippetSources = { inline: [], script: [], img: [], frame: [], refused: [] };
@@ -102,7 +112,7 @@ export function snippetSources(config: string): SnippetSources {
     } else sources.refused.push(value.slice(0, 200));
   };
   for (const block of htmlScriptBlocks(config)) {
-    if (!isRunnableScriptType(scriptType(block.attributes))) continue;
+    if (!runsOnPage(scriptType(block.attributes))) continue;
     const src = block.attributes.get("src");
     if (src === undefined) sources.inline.push(block.body);
     else add(sources.script, src);
