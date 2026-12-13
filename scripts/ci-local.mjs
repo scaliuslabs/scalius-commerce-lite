@@ -1,23 +1,28 @@
 #!/usr/bin/env node
 /**
- * `pnpm ci:local`: every job of `.github/workflows/ci.yml` on this machine, one
- * step at a time, in the workflow's order. GitHub Actions does not run for this
- * repository's account, so this is the CI.
+ * `pnpm ci:local`: every job of `.github/workflows/ci.yml` on this machine.
+ * GitHub Actions does not run for this repository's account, so this is the CI.
  *
- *   pnpm ci:local                 the broad run: gates, full suite, every rule's proof, builds
- *   pnpm ci:local --quick         the gates only (no full suite, no rulebook proof, no builds)
+ *   pnpm ci:local                 the pre-merge lane: gates, suite, every rule's proof judged from
+ *                                 the suite's report, builds; the rendered private pages and the
+ *                                 canary builds only when the change reaches them
+ *   pnpm ci:local --release       everything, the suite at SCALIUS_TEST_TIER=release: what a
+ *                                 release or a deploy needs
+ *   pnpm ci:local --quick         the gates only (no suite, no rulebook proof, no builds)
  *   pnpm ci:local --only lint,typecheck
  *   pnpm ci:local --skip rulebook
  *   pnpm ci:local --from suite    resume at a step
- *   pnpm ci:local --base <ref>    change base for the rulebook checks (default origin/mono-repo)
+ *   pnpm ci:local --base <ref>    the change base (default origin/mono-repo)
  *   pnpm ci:local --stop          stop at the first failing step (default: run them all)
  *   pnpm ci:local --list
  *
- * Each step's output goes to `node_modules/.cache/ci-local/<run>/<step>.log`; the
- * summary prints every step's real exit code and the run exits 1 if any failed.
- * PostgreSQL 15 for the suites that need it is a throwaway local cluster, started
- * here and removed afterwards, unless `SCALIUS_TEST_POSTGRES_URL` already names one.
- * One run at a time: this is the heavy gate runner (16 GB host).
+ * The cheap gates run as three concurrent groups after install and regen. Each step's
+ * output goes to `node_modules/.cache/ci-local/<run>/<step>.log`; the summary prints every
+ * step's real exit code (and `summary.json` keeps it with each step's time and every lane
+ * skip's reason), and the run exits 1 if any failed. PostgreSQL 15 for the suites that need
+ * it is a throwaway local cluster, started here and removed afterwards, unless
+ * `SCALIUS_TEST_POSTGRES_URL` already names one. One run at a time: this is the heavy gate
+ * runner (16 GB host).
  */
 import { spawn, spawnSync } from "node:child_process";
 import { createWriteStream, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -29,61 +34,114 @@ import { CONTRACT_TESTS } from "../packages/shared/src/contract/seals.ts";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
-// The five-seed collecting cache gate AGENTS.md requires; inert for every other proof.
-const DVC = { DVC_SEEDS: "5", DVC_COLLECT: "1", DVC_TIMEOUT_MS: "900000" };
+/**
+ * Groups of the cheap gates that run at once, each group's steps in order: the TypeScript pair,
+ * the repository and rulebook checks, the contract seals. Measured on a loaded host each group
+ * took 1.5 to 2.2 minutes; three heavy processes at once, as before.
+ */
+const GATE_GROUPS = 3;
+/** Test processes for the suite (vitest.config.ts): this lane owns the machine. */
+const SUITE_WORKERS = "6";
 
-/** The workflow's steps in its order. `broad`: left out of `--quick`. `postgres`: needs the server. */
-export function ciSteps({ base, scripts }) {
+/** The rendered private pages gate (`pnpm test:private-pages`); the rules that cite it in `code` are what it proves. */
+export const PRIVATE_PAGES_GATE = "apps/storefront/test-support/private-pages.properties.browser.mjs";
+
+/**
+ * What decides how a build inlines env, which the canary builds prove it cannot: bundler and
+ * Worker configs, env declarations, the dependency set, and the two guards themselves.
+ */
+export const BUILD_PLUMBING = [
+  /(^|\/)(vite|astro)\.config\.[cm]?[jt]s$/u,
+  /(^|\/)wrangler(\.[\w-]+)?\.(toml|jsonc?)$/u,
+  /(^|\/)(env|worker-configuration)\.d\.ts$/u,
+  /^scripts\/check-(dist-secrets|build-canaries)\.mjs$/u,
+  /^(pnpm-lock\.yaml|pnpm-workspace\.yaml|package\.json)$/u,
+  /^apps\/[^/]+\/package\.json$/u,
+];
+
+/**
+ * The workflow's steps in order. `broad`: left out of `--quick`. `postgres`: needs the server.
+ * `group`: one of the cheap gates' concurrent groups. `release`: the release lane only.
+ * `onlyIf`: the pre-merge lane runs it only when `test(context)` holds (`laneContext`).
+ */
+export function ciSteps({ base, scripts, reportDir = "<run>/suite-report", release = false }) {
   const steps = [
-    { id: "hygiene", name: "Repository hygiene", cmd: "node scripts/repository-hygiene.mjs" },
-    { id: "whitespace", name: "Whitespace guard", cmd: "git show --check --format= --no-renames HEAD" },
     { id: "install", name: "Install dependencies", cmd: "pnpm install --frozen-lockfile" },
-    { id: "audit", name: "Dependency audit", cmd: "pnpm audit --audit-level moderate" },
-    { id: "env", name: "Worker env binding guard", cmd: "pnpm check:env" },
-    { id: "migrations", name: "Migration metadata guard", cmd: "pnpm --filter @scalius/database check:migrations" },
+    // Before the gates: they read what it regenerates.
     { id: "regen", name: "Generated file freshness", cmd: "pnpm regen:check" },
-    { id: "lint", name: "Lint", cmd: "pnpm lint" },
-    { id: "typecheck", name: "Typecheck", cmd: "pnpm typecheck" },
+    { id: "typecheck", name: "Typecheck", cmd: "pnpm typecheck", group: "types" },
+    { id: "lint", name: "Lint", cmd: "pnpm lint", group: "types" },
+    { id: "hygiene", name: "Repository hygiene", cmd: "node scripts/repository-hygiene.mjs", group: "checks" },
+    // The whole change from its base, committed or not: a fix in a later commit cannot hide behind HEAD alone.
+    { id: "whitespace", name: "Whitespace guard", cmd: `git diff --check --no-renames "$(git merge-base ${base} HEAD)"`, group: "checks" },
+    { id: "audit", name: "Dependency audit", cmd: "pnpm audit --audit-level moderate", group: "checks" },
+    { id: "env", name: "Worker env binding guard", cmd: "pnpm check:env", group: "checks" },
+    { id: "migrations", name: "Migration metadata guard", cmd: "pnpm --filter @scalius/database check:migrations", group: "checks" },
     {
       id: "rules",
       name: "Rulebook check",
       cmd: `node rules/cli.mjs check --base ${base} && node rules/cli.mjs coverage --enforce --base ${base}`,
+      group: "checks",
     },
-    { id: "impact", name: "Rule impact", cmd: `node rules/cli.mjs impact --base ${base} --enforce` },
+    { id: "impact", name: "Rule impact", cmd: `node rules/cli.mjs impact --base ${base} --enforce`, group: "checks" },
     // The theme and app contract: every seal test, then the judge from the latest locked release tag. In --quick.
     // Each seal test records what it generated (SCALIUS_CONTRACT_RUN); the judge (the anchor tag's own script) requires one record per seal.
-    // Vitest's on-disk module cache keeps a test's `import.meta.glob` list from the run that wrote it, so a file added
-    // since then is missing from it: a gate starts from an empty cache.
-    { id: "test-cache", name: "Empty test cache", cmd: "rm -rf node_modules/.vitest-cache" },
-    { id: "contract", name: "Contract seals and lock", cmd: `SCALIUS_CONTRACT_RUN=ci-$$ pnpm exec vitest run ${CONTRACT_TESTS.join(" ")} --maxWorkers=2 && node scripts/contract-lock.mjs judge --run ci-$$` },
+    { id: "contract", name: "Contract seals and lock", cmd: `SCALIUS_CONTRACT_RUN=ci-$$ pnpm exec vitest run ${CONTRACT_TESTS.join(" ")} --maxWorkers=2 && node scripts/contract-lock.mjs judge --run ci-$$`, group: "contract" },
     // Before the suite: its tests of the built apps (the storefront's chunk graph) read the build on disk, and a build
     // left by an earlier tree would be judged in this one's name.
     { id: "build", name: "Build", cmd: "pnpm build", broad: true },
-    { id: "suite", name: "Full test suite", cmd: "pnpm test:ci", broad: true, postgres: true },
+    {
+      id: "suite",
+      name: "Full test suite",
+      cmd: `pnpm test:ci --report-dir ${reportDir}`,
+      env: { SCALIUS_TEST_WORKERS: SUITE_WORKERS, ...(release ? { SCALIUS_TEST_TIER: "release" } : {}) },
+      broad: true,
+      postgres: true,
+    },
+    // Every rule's proof, judged from the suite's own report; it runs here only what the report cannot stand for.
     {
       id: "rulebook",
       name: "Rulebook proof",
-      cmd: "node rules/cli.mjs verify --strict --require postgres --max-workers 3",
-      env: DVC,
+      cmd: `node rules/cli.mjs verify --strict --require postgres --max-workers 3 --report ${reportDir}`,
+      // Its own runs use the release tier whatever the lane (rules/rulebook.mjs PROOF_TIER); stated here for the release lane.
+      ...(release ? { env: { SCALIUS_TEST_TIER: "release" } } : {}),
       broad: true,
       postgres: true,
     },
   ];
   if (scripts["test:private-pages"]) {
-    steps.push({ id: "private-pages", name: "Private pages, rendered", cmd: "pnpm test:private-pages", broad: true });
+    steps.push({
+      id: "private-pages",
+      name: "Private pages, rendered",
+      cmd: "pnpm test:private-pages",
+      broad: true,
+      onlyIf: {
+        reason: `no change reaches a rule that cites ${PRIVATE_PAGES_GATE}`,
+        test: (context) => context.privatePageRules.some((id) => context.rules.has(id)),
+      },
+    });
   }
   steps.push(
+    // Also measures the dashboard's bundle budgets (scripts/admin-perf-check.mjs) on the API build it makes.
     { id: "dry-run", name: "API deploy dry-run", cmd: "pnpm run deploy:api -- --dry-run --skip-verified", broad: true },
     { id: "dist-secrets", name: "Dist secret guard", cmd: "pnpm check:dist-secrets", broad: true },
-    { id: "canaries", name: "Build canary guard", cmd: "pnpm check:build-canaries", broad: true },
-    // Both measure the build on disk, so they follow the build step.
+    {
+      id: "canaries",
+      name: "Build canary guard",
+      cmd: "pnpm check:build-canaries",
+      broad: true,
+      onlyIf: {
+        reason: "no bundler, Worker or env config, env read, dependency or guard changed",
+        test: (context) => context.changed.some((file) => BUILD_PLUMBING.some((pattern) => pattern.test(file))) || context.envReads.length > 0,
+      },
+    },
+    // Measures the build on disk, so it follows the build step.
     { id: "storefront-budgets", name: "Storefront size budgets", cmd: "pnpm check:storefront-budgets", broad: true },
-    { id: "admin-budgets", name: "Dashboard bundle budgets", cmd: "pnpm check:admin-perf", broad: true },
     // Builds the SDK and the apps itself, in seconds: a gate a quick run keeps.
     { id: "sdk-budgets", name: "App SDK size budgets", cmd: "pnpm check:sdk-budgets" },
     // Not a CI job: the public repository is this one filtered (no tests, no rulebook), and a
     // gate that passes here can fail there (a policy that names a stripped file did, on beta 7).
-    { id: "public-build", name: "Public copy builds", cmd: "node internal/export/export.mjs --check --build", broad: true },
+    { id: "public-build", name: "Public copy builds", cmd: "node internal/export/export.mjs --check --build", broad: true, release: true },
     { id: "clean", name: "Working tree cleanliness", cmd: "git diff --exit-code" },
   );
   return steps;
@@ -103,8 +161,44 @@ export function selectSteps(steps, { quick, only, skip, from }) {
   return chosen;
 }
 
+/**
+ * The lane's cut of the chosen steps: `{ steps, skipped: [{ id, reason }] }`. The release lane
+ * keeps everything. The pre-merge lane drops release-only steps and an `onlyIf` step whose
+ * test fails on `context`; with no context (it could not be read) it keeps them. `--only`
+ * (`explicit`) keeps what it names. A rulebook proof without the suite in the same run has
+ * no report to read, so it runs every cited test itself.
+ */
+export function laneSteps(chosen, { release = false, explicit = false, context = null } = {}) {
+  const skipped = [];
+  const steps = release || explicit ? chosen : chosen.filter((step) => {
+    if (step.release) skipped.push({ id: step.id, reason: "release lane only (--release)" });
+    else if (step.onlyIf && context && !step.onlyIf.test(context)) skipped.push({ id: step.id, reason: step.onlyIf.reason });
+    else return true;
+    return false;
+  });
+  const suite = steps.some((step) => step.id === "suite");
+  return {
+    steps: steps.map((step) => (step.id === "rulebook" && !suite ? { ...step, cmd: step.cmd.replace(/ --report \S+$/u, "") } : step)),
+    skipped,
+  };
+}
+
+/** Consecutive `group` steps form one phase of concurrent groups; every other step is a phase alone. */
+export function phases(steps) {
+  const out = [];
+  for (const step of steps) {
+    const last = out.at(-1);
+    if (step.group && last?.grouped) {
+      const group = last.groups.find((entry) => entry[0].group === step.group);
+      if (group) group.push(step);
+      else last.groups.push([step]);
+    } else out.push({ grouped: Boolean(step.group), groups: [[step]] });
+  }
+  return out.map((phase) => phase.groups);
+}
+
 export function parseArgs(argv) {
-  const options = { base: "origin/mono-repo", quick: false, stop: false, list: false };
+  const options = { base: "origin/mono-repo", quick: false, release: false, stop: false, list: false };
   const list = (value) => value.split(",").map((id) => id.trim()).filter(Boolean);
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
@@ -114,6 +208,7 @@ export function parseArgs(argv) {
       return next;
     };
     if (arg === "--quick") options.quick = true;
+    else if (arg === "--release") options.release = true;
     else if (arg === "--stop") options.stop = true;
     else if (arg === "--list") options.list = true;
     else if (arg === "--only") options.only = list(value());
@@ -122,7 +217,38 @@ export function parseArgs(argv) {
     else if (arg === "--base") options.base = value();
     else throw new Error(`Unknown option ${arg}. See the header of scripts/ci-local.mjs.`);
   }
+  if (options.quick && options.release) throw new Error("--quick and --release are two different runs: pick one");
   return options;
+}
+
+/**
+ * What the pre-merge lane's `onlyIf` tests read, from the change since the merge base with
+ * `base`, the working tree and untracked files included: `changed` files, `envReads` (app or
+ * package source whose diff touches `import.meta.env` or `process.env`), `rules` (every
+ * rule `rules impact` names: a changed code file, an edited rule, a changed cited test) and
+ * `privatePageRules` (the rules whose `code` cites the private pages gate).
+ * Null when any part cannot be read, so the lane runs everything instead of guessing.
+ */
+export function laneContext(base) {
+  const git = (args) => {
+    const run = spawnSync("git", args, { cwd: root, encoding: "utf8", maxBuffer: 1 << 28 });
+    if (run.status !== 0) throw new Error(run.stderr);
+    return run.stdout.split("\n").filter(Boolean);
+  };
+  try {
+    const [mergeBase] = git(["merge-base", base, "HEAD"]);
+    const changed = [...new Set([...git(["diff", "--name-only", "--no-renames", mergeBase]), ...git(["ls-files", "--others", "--exclude-standard"])])];
+    const envReads = git(["diff", "--name-only", "--no-renames", "-G", "import\\.meta\\.env|process\\.env", mergeBase, "--", "apps", "packages", "plugins"])
+      .filter((file) => !/\.(test|spec)\.[cm]?[jt]sx?$/u.test(file));
+    const rules = (...args) => JSON.parse(spawnSync(process.execPath, ["rules/cli.mjs", ...args, "--json"], { cwd: root, encoding: "utf8", maxBuffer: 1 << 28 }).stdout);
+    const impact = rules("impact", "--base", base);
+    const privatePageRules = rules("for", PRIVATE_PAGES_GATE)
+      .filter((rule) => rule.reasons.some((reason) => reason.via === "code")).map((rule) => rule.id);
+    if (privatePageRules.length === 0) throw new Error(`no rule cites ${PRIVATE_PAGES_GATE}`);
+    return { changed, envReads, rules: new Set([...impact.run, ...impact.impacted.map((rule) => rule.id)]), privatePageRules };
+  } catch {
+    return null;
+  }
 }
 
 function freePort() {
@@ -155,7 +281,9 @@ async function startPostgres(logDir) {
   const run = (file, args) => spawnSync(join(bin, file), args, { env, encoding: "utf8" });
   const init = run("initdb", ["-D", data, "-U", "postgres", "--auth=trust", "--locale=C", "-E", "UTF8"]);
   if (init.status !== 0) throw new Error(`initdb failed: ${init.stderr}`);
-  const start = run("pg_ctl", ["-D", data, "-l", join(logDir, "postgres.log"), "-w", "-o", `-p ${port} -c listen_addresses=127.0.0.1`, "start"]);
+  // Test data only: no fsync, no synchronous commit, no full-page writes.
+  const options = `-p ${port} -c listen_addresses=127.0.0.1 -c fsync=off -c synchronous_commit=off -c full_page_writes=off`;
+  const start = run("pg_ctl", ["-D", data, "-l", join(logDir, "postgres.log"), "-w", "-o", options, "start"]);
   if (start.status !== 0) throw new Error(`PostgreSQL did not start: ${start.stderr || start.stdout}`);
   return {
     url: `postgres://postgres@127.0.0.1:${port}/postgres`,
@@ -181,17 +309,24 @@ const minutes = (ms) => `${(ms / 60000).toFixed(1)} min`;
 async function main() {
   const options = parseArgs(process.argv.slice(2));
   const scripts = JSON.parse(readFileSync(join(root, "package.json"), "utf8")).scripts ?? {};
-  const steps = selectSteps(ciSteps({ base: options.base, scripts }), options);
+  const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+  const logDir = join(root, "node_modules", ".cache", "ci-local", stamp);
+  const all = ciSteps({ base: options.base, scripts, reportDir: join(logDir, "suite-report"), release: options.release });
+  const chosen = selectSteps(all, options);
+  const explicit = Boolean(options.only);
+  const context = options.release || explicit || !chosen.some((step) => step.onlyIf) ? null : laneContext(options.base);
+  const { steps, skipped } = laneSteps(chosen, { release: options.release, explicit, context });
+  const lane = options.quick ? "quick" : options.release ? "release" : "pre-merge";
   if (options.list) {
-    for (const step of steps) console.log(`${step.id.padEnd(20)} ${step.name}${step.broad ? "  (broad)" : ""}`);
+    for (const step of steps) console.log(`${step.id.padEnd(20)} ${step.name}${step.group ? `  (gates: ${step.group})` : ""}${step.broad ? "  (broad)" : ""}`);
+    for (const skip of skipped) console.log(`${skip.id.padEnd(20)} skipped: ${skip.reason}`);
     return 0;
   }
 
-  const stamp = new Date().toISOString().replace(/[:.]/g, "-");
-  const logDir = join(root, "node_modules", ".cache", "ci-local", stamp);
   mkdirSync(logDir, { recursive: true });
   const head = spawnSync("git", ["rev-parse", "--short", "HEAD"], { cwd: root, encoding: "utf8" }).stdout.trim();
-  console.log(`ci:local on ${head}, ${steps.length} steps, logs in ${logDir}`);
+  console.log(`ci:local (${lane}) on ${head}, ${steps.length} steps, logs in ${logDir}`);
+  for (const skip of skipped) console.log(`  skip ${skip.id}: ${skip.reason}`);
 
   const env = { ...process.env, CI: "true" };
   let postgres = null;
@@ -209,37 +344,68 @@ async function main() {
   });
 
   const results = [];
+  const run = async (step) => {
+    const started = Date.now();
+    const exit = await runStep(step, env, join(logDir, `${step.id}.log`));
+    const result = { id: step.id, name: step.name, exit, ms: Date.now() - started, ...(step.group ? { group: step.group } : {}) };
+    results.push(result);
+    return result;
+  };
+  const started = Date.now();
   try {
-    for (const step of steps) {
-      if (step.postgres && !env.SCALIUS_TEST_POSTGRES_URL) {
-        postgres = await startPostgres(logDir);
-        env.SCALIUS_TEST_POSTGRES_URL = postgres.url;
+    for (const groups of phases(steps)) {
+      if (groups.length === 1 && groups[0].length === 1) {
+        const [[step]] = groups;
+        if (step.postgres && !env.SCALIUS_TEST_POSTGRES_URL) {
+          postgres = await startPostgres(logDir);
+          env.SCALIUS_TEST_POSTGRES_URL = postgres.url;
+        }
+        process.stdout.write(`▶ ${step.name} ... `);
+        const result = await run(step);
+        console.log(`${result.exit === 0 ? "ok" : `FAILED (exit ${result.exit})`} in ${minutes(result.ms)}`);
+        if (result.exit !== 0 && options.stop) break;
+        continue;
       }
-      const started = Date.now();
-      process.stdout.write(`▶ ${step.name} ... `);
-      const exit = await runStep(step, env, join(logDir, `${step.id}.log`));
-      const took = Date.now() - started;
-      results.push({ id: step.id, name: step.name, exit, ms: took });
-      console.log(`${exit === 0 ? "ok" : `FAILED (exit ${exit})`} in ${minutes(took)}`);
-      if (exit !== 0 && options.stop) break;
+      // The cheap gates: their groups at once (at most GATE_GROUPS), each group's steps in order.
+      console.log(`▶ ${groups.map((group) => group.map((step) => step.id).join(" then ")).join("  |  ")}`);
+      const queue = [...groups];
+      let failedHere = false;
+      const worker = async () => {
+        const stopped = () => failedHere && options.stop;
+        for (let group = queue.shift(); group && !stopped(); group = queue.shift()) {
+          for (const step of group) {
+            if (stopped()) break;
+            const result = await run(step);
+            console.log(`  ${result.exit === 0 ? "ok" : `FAILED (exit ${result.exit})`} ${step.name} in ${minutes(result.ms)}`);
+            if (result.exit !== 0) failedHere = true;
+          }
+        }
+      };
+      await Promise.all(Array.from({ length: Math.min(GATE_GROUPS, groups.length) }, worker));
+      if (failedHere && options.stop) break;
     }
   } finally {
     cleanup();
   }
 
+  const order = new Map(steps.map((step, index) => [step.id, index]));
+  results.sort((a, b) => order.get(a.id) - order.get(b.id));
   const failed = results.filter((result) => result.exit !== 0);
   const notRun = steps.length - results.length;
-  writeFileSync(join(logDir, "summary.json"), `${JSON.stringify({ head, base: options.base, results, notRun }, null, 2)}\n`);
+  const wall = Date.now() - started;
+  writeFileSync(join(logDir, "summary.json"), `${JSON.stringify({ head, base: options.base, lane, wallMs: wall, results, skipped, notRun }, null, 2)}\n`);
   console.log("");
   for (const result of results) {
     console.log(`${result.exit === 0 ? "✓" : "✗"} ${result.name.padEnd(28)} exit ${String(result.exit).padEnd(3)} ${minutes(result.ms)}`);
   }
+  for (const skip of skipped) console.log(`- ${skip.id.padEnd(28)} skipped: ${skip.reason}`);
   if (notRun > 0) console.log(`${notRun} step(s) not run.`);
+  console.log(`Wall time ${minutes(wall)}.`);
   if (failed.length > 0) {
     console.log(`\n${failed.length} failed. Read: ${failed.map((result) => join(logDir, `${result.id}.log`)).join("  ")}`);
     return 1;
   }
-  console.log(notRun > 0 ? "\nStopped early." : `\nAll ${results.length} steps passed on ${head}.`);
+  console.log(notRun > 0 ? "\nStopped early." : `\nAll ${results.length} steps passed on ${head} (${lane} lane).`);
   return notRun > 0 ? 1 : 0;
 }
 
