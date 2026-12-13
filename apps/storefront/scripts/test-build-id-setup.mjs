@@ -1,4 +1,4 @@
-// Vitest global setup: storefront modules import the generated
+// Vitest global setup (and the gallery server): storefront modules import the generated
 // src/config/build-id.ts, which a fresh checkout or worktree does not have
 // until a build, typecheck or `pnpm dev` writes it.
 import { spawnSync } from "node:child_process";

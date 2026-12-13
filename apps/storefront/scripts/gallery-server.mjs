@@ -170,6 +170,9 @@ export async function startStorefrontGallery({ port = DEFAULT_GALLERY_PORT, host
   const address = http.address();
   const origin = `http://${host}:${typeof address === "object" && address ? address.port : port}`;
 
+  // Pages import the generated src/config/build-id.ts, which a fresh checkout has only after a
+  // build, typecheck or `pnpm dev`: write it as the tests' setup does.
+  (await import("./test-build-id-setup.mjs")).default();
   const { getViteConfig } = await import("astro/config");
   const { createServer } = await import("vite");
   // The storefront's own Astro config (integrations, Tailwind, Vite settings)
