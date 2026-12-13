@@ -2,7 +2,7 @@
 
 # Stable app API reference
 
-Every operation an app may call with `ctx.api.call(name, { path, query, body, idempotencyKey })`: 209 operations in 51 areas, generated from the contract this SDK release is sealed with (`stableContract` in `@scalius/plugin-sdk/testing`, which `createContractApi` checks calls against). Each answers `{ ok, status, data, error }`; `data` is the response below. A scope listed is enough on its own: a `write_*` scope includes its `read_*`. Money is integer minor units beside a `currency`; every list takes `cursor` and `limit` and answers `nextCursor`.
+Every operation an app may call with `ctx.api.call(name, { path, query, body, idempotencyKey })`: 210 operations in 51 areas, generated from the contract this SDK release is sealed with (`stableContract` in `@scalius/plugin-sdk/testing`, which `createContractApi` checks calls against). Each answers `{ ok, status, data, error }`; `data` is the response below. A scope listed is enough on its own: a `write_*` scope includes its `read_*`. Money is integer minor units beside a `currency`; every list takes `cursor` and `limit` and answers `nextCursor`.
 
 ## Operations
 
@@ -38,7 +38,7 @@ Every operation an app may call with `ctx.api.call(name, { path, query, body, id
 | objects | [`delete`](#objects-delete), [`get`](#objects-get), [`list`](#objects-list), [`upsert`](#objects-upsert) |
 | order_timeline | [`list`](#order-timeline-list) |
 | order_uploads | [`list`](#order-uploads-list) |
-| orders | [`create`](#orders-create), [`get`](#orders-get), [`list`](#orders-list), [`mark_delivered`](#orders-mark-delivered), [`mark_pickup_ready`](#orders-mark-pickup-ready), [`quote`](#orders-quote), [`release_hold`](#orders-release-hold), [`set_status`](#orders-set-status) |
+| orders | [`create`](#orders-create), [`get`](#orders-get), [`list`](#orders-list), [`mark_delivered`](#orders-mark-delivered), [`mark_pickup_ready`](#orders-mark-pickup-ready), [`quote`](#orders-quote), [`release_hold`](#orders-release-hold), [`set_status`](#orders-set-status), [`update`](#orders-update) |
 | pages | [`create`](#pages-create), [`get`](#pages-get), [`list`](#pages-list), [`update`](#pages-update) |
 | payment_methods | [`delete`](#payment-methods-delete), [`list`](#payment-methods-list) |
 | payments | [`capture`](#payments-capture), [`charge`](#payments-charge), [`create`](#payments-create), [`list`](#payments-list), [`void`](#payments-void) |
@@ -3081,6 +3081,34 @@ Body:
 | `reason` | "customer_changed_mind" \| "unreachable" \| "fake_order" \| "out_of_stock" \| "other" |  |  |
 | `notifyCustomer` | boolean |  | False sends the customer no message about this change (a test or duplicate order). Default true |
 | `expectedRevision` | integer |  | The order's revision you read: `revision` in the order orders.get and every order write answer (the dashboard's order page calls it `version`). A change since is refused with 409 `order_revision_conflict` and nothing changes. Omit it to act on the order as it is; at least 1 |
+
+Response `data`:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `order` | [OrderResource](#orderresource) | yes |  |
+
+### orders.update
+
+`PATCH /api/v1/admin/resources/orders/{id}`. Scopes: any one of `write_orders`. Risk: write.
+
+- Idempotency: supported: pass `idempotencyKey` to make a retry safe.
+- Revision: required: pass the `revision` you read as `expectedRevision`; a changed resource answers 409.
+
+Parameters:
+
+| Name | In | Type | Required | Notes |
+| --- | --- | --- | --- | --- |
+| `id` | path | string | yes | 1 to 128 characters |
+
+Body:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `expectedRevision` | integer | yes | The order `revision` you read (orders.get, or any order write's answer); a change since is refused with 409 `order_revision_conflict` and nothing changes; at least 1 |
+| `contact` | { name?: string, email?: string \| null, phone?: string } |  | The buyer's contact: only the fields sent change |
+| `shippingAddress` | { countryCode: string, company?: string \| null, line1: string, line2?: string \| null, dependentLocality?: string \| null, locality?: string \| null, adminArea?: string \| null, postalCode?: string \| null, placeIds?: { city?, zone?, area? } } |  | Replaces where the order ships, checked by its country's rules (the store's delivery places under `placeIds`); the recipient stays as it was. Only for an order that ships (`requiresShipping`). Needs read_customer_addresses |
+| `billingAddress` | { countryCode: string, company?: string \| null, line1?: string \| null, line2?: string \| null, dependentLocality?: string \| null, locality?: string \| null, adminArea?: string \| null, postalCode?: string \| null, placeIds?: { city?, zone?, area? }, name?: string \| null } \| null |  | Replaces the billing address; null makes the shipping address bill (an order that ships nothing then has none). `name` left out keeps the billing name it had. Needs read_customer_addresses, and read_customer_names to send `name` |
 
 Response `data`:
 

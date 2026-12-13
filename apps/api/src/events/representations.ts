@@ -111,8 +111,9 @@ function shippingAddress(order: OrderRow) {
 function billingAddress(order: OrderRow) {
   if (order.billingSameAsShipping || !order.billingCountryCode) return null;
   return {
-    name: order.billingName ?? null,
-    phone: order.billingPhone ?? null,
+    // Null columns mean the contact's, as for shipping (orders schema).
+    name: order.billingName ?? order.customerName ?? null,
+    phone: order.billingPhone ?? order.customerPhone ?? null,
     company: order.billingCompany ?? null,
     line1: order.billingAddress ?? null,
     line2: order.billingAddressLine2 ?? null,

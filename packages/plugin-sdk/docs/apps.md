@@ -146,7 +146,7 @@ Rules worth knowing:
 Buyer contact data is protected field by field. `address` means the street: address lines, company and neighbourhood. The region (country, admin area, city, delivery places, postal code) is never protected, because shipping, tax and functions need it.
 
 - Without a contact scope, the matching fields of an operation's output read `null`. They are marked `x-scalius-protected` in the contract.
-- Filtering or searching by a contact field without its scope is refused with 403 `contact_scope_required`.
+- Filtering or searching by a contact field without its scope is refused with 403 `contact_scope_required`. So is setting one: an app never writes what it may not read (`orders.update`: a contact's name, email or phone, and the shipping and billing addresses).
 - A provider port declares the contact data it carries. A courier needs names, phones and addresses. SMS, courier history and messaging need phones. Email needs emails. Address needs addresses. A payment provider receives in `buyer` only the fields its scopes reveal. A manifest that declares a provider without its required scopes is refused.
 - Checkout function inputs and event facts carry no contact data, except `cart.validate`'s `contact`, whose fields read `null` without their scopes, as above ([Commerce hooks](commerce-hooks.md#points)).
 

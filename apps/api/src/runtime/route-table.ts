@@ -140,6 +140,8 @@ export const ROUTE_TABLE = [
   // The stable app API's resources (orders, products, customers and their
   // parts), bulk runs, gift cards, PIM product writes and an app's own webhooks.
   { mount: "/admin/resources", router: "adminResourceRoutes", group: "admin-sales" },
+  // An order-editing app corrects an order's contact and addresses (orders.update).
+  { mount: "/admin/resources", router: "adminResourceOrderDetailsRoutes", group: "admin-sales" },
   { mount: "/admin/resources", router: "adminResourceBulkRoutes", group: "admin-sales" },
   { mount: "/admin/resources", router: "adminResourceGiftCardRoutes", group: "admin-sales" },
   { mount: "/admin/resources", router: "adminResourceProductRoutes", group: "admin-sales" },
