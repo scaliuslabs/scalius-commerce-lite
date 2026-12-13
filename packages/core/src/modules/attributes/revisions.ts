@@ -79,7 +79,7 @@ export function revisionGuard(
     const spec = KINDS[kind];
     return buildBatchGuard(db, sql`EXISTS (
         SELECT 1 FROM ${spec.table} WHERE ${spec.id} = ${id} AND ${spec.revision} = ${expectedRevision}
-    )`, spec.code);
+    )`, KINDS[kind].code);
 }
 
 /** The guards a write puts first in its batch: one when it names a revision, none otherwise. */
