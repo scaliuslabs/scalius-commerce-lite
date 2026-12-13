@@ -6,7 +6,7 @@
 // order and stop early before a page passes the response budget, so a sync
 // walks every change once without offsets or counts.
 import { linePropertyInputSchema, linePurchaseOptionsInputSchema } from "../../schemas/order-lines";
-import { postalAddressLinesInputSchema } from "../../schemas/postal-address";
+import { orderBillingAddressInputSchema, orderBillingFieldsOf, orderShippingFieldsOf, postalAddressLinesInputSchema } from "../../schemas/postal-address";
 import { boundedPage, boundedPageQuery, nextCursorSchema } from "../../utils/bounded-page";
 import { createRoute, z } from "@hono/zod-openapi";
 import { adminRouter } from "./admin-router";
@@ -312,8 +312,7 @@ const orderCreateObject = z.object({
   }).strict()).min(1).max(MAX_ORDER_LINES),
   shippingMethodId: z.string().trim().min(1).max(180).nullable().optional().openapi({ description: "The delivery or pickup method; a physical line needs one with an address, or a pickup method." }),
   shippingAddress: addressInputSchema.nullable().optional().openapi({ description: "Where it ships; none for pickup, digital and service orders." }),
-  billingAddress: addressInputSchema.extend({ name: optionalText(100), line1: z.string().trim().max(500).nullable().optional() })
-    .nullable().optional().openapi({ description: "Omit or null when the shipping address bills." }),
+  billingAddress: orderBillingAddressInputSchema.nullable().optional().openapi({ description: "Omit or null when the shipping address bills." }),
   shippingMinor: minorMoney(z.number().int().min(0).max(MAX_MINOR_AMOUNT)).openapi({ description: "The delivery charge, in minor units of the store currency." }),
   discountMinor: minorMoney(z.number().int().min(0).max(MAX_MINOR_AMOUNT)).optional().openapi({ description: "An order discount set by hand, in minor units of the store currency." }),
   paymentMethod: manualOrderPaymentMethodSchema.default("cod").openapi({
@@ -373,34 +372,11 @@ function manualOrderInputOfBody(c: Context, body: OrderPricedBody) {
       salesChannelId: body.salesChannelId ?? null,
     });
   }
-  const ship = body.shippingAddress ?? null;
-  const bill = body.billingAddress ?? null;
   return {
     input: {
       customerId: body.customerId ?? null,
-      shippingCountryCode: ship?.countryCode ?? null,
-      shippingAddress: ship?.line1 ?? null,
-      shippingAddressLine2: ship?.line2 ?? null,
-      shippingDependentLocality: ship?.dependentLocality ?? null,
-      shippingLocality: ship?.locality ?? null,
-      shippingAdminArea: ship?.adminArea ?? null,
-      shippingPostalCode: ship?.postalCode ?? null,
-      shippingCompany: ship?.company ?? null,
-      city: ship?.placeIds?.city ?? null,
-      zone: ship?.placeIds?.zone ?? null,
-      area: ship?.placeIds?.area ?? null,
-      billingSameAsShipping: bill ? false : null,
-      ...(bill ? {
-        billingCountryCode: bill.countryCode,
-        billingName: bill.name ?? null,
-        billingCompany: bill.company ?? null,
-        billingAddress: bill.line1 ?? null,
-        billingAddressLine2: bill.line2 ?? null,
-        billingDependentLocality: bill.dependentLocality ?? null,
-        billingLocality: bill.locality ?? null,
-        billingAdminArea: bill.adminArea ?? null,
-        billingPostalCode: bill.postalCode ?? null,
-      } : {}),
+      ...orderShippingFieldsOf(body.shippingAddress ?? null),
+      ...orderBillingFieldsOf(body.billingAddress ?? null),
       notes: body.notes ?? null,
       discountMinor: body.discountMinor ?? null,
       shippingMinor: body.shippingMinor,

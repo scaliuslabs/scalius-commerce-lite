@@ -18,6 +18,32 @@ export const DASHBOARD_RESOURCE_OPERATIONS = {
     batch: "forbidden",
     uncurated: true,
   },
+  // ── Order edits (routes/admin/resources-order-details.ts) ──
+  // The dashboard's details edit (core updateOrderDetails) under the order's
+  // required revision. Like dashboard.orders.update_details, a new phone or
+  // delivery address changes who receives the goods and pays on delivery: an
+  // agent's change of one waits for the owner.
+  "dashboard.resources.orders.update": {
+    revision: "required",
+    batch: "forbidden",
+    uncurated: true,
+    moneyFields: {
+      read: "dashboard.resources.orders.get",
+      preconditions: [{ input: "/body/expectedRevision", read: "/data/order/revision" }],
+      fields: {
+        "/body/contact/phone": "/data/order/contact/phone",
+        "/body/shippingAddress/countryCode": "/data/order/shippingAddress/countryCode",
+        "/body/shippingAddress/line1": "/data/order/shippingAddress/line1",
+        "/body/shippingAddress/line2": "/data/order/shippingAddress/line2",
+        "/body/shippingAddress/dependentLocality": "/data/order/shippingAddress/dependentLocality",
+        "/body/shippingAddress/locality": "/data/order/shippingAddress/locality",
+        "/body/shippingAddress/adminArea": "/data/order/shippingAddress/adminArea",
+        "/body/shippingAddress/postalCode": "/data/order/shippingAddress/postalCode",
+        "/body/shippingAddress/company": "/data/order/shippingAddress/company",
+        "/body/shippingAddress/placeIds": "/data/order/shippingAddress/placeIds",
+      },
+    },
+  },
   "dashboard.resources.payments.list": { uncurated: true },
   // A payment received against an invoice: the payment row's id is derived
   // from the required Idempotency-Key, so a repeat records nothing more.

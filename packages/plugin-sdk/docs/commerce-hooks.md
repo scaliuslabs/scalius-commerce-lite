@@ -12,7 +12,7 @@ Scopes come in three tiers: access scopes (grant store permissions), contact dat
 
 Contact data is protected in one place and projected everywhere:
 
-- Operation outputs mark protected fields `x-scalius-protected`. Without the matching `read_customer_*` scope they read `null`. A filter or search by such a field is refused with 403 `contact_scope_required`.
+- Operation outputs mark protected fields `x-scalius-protected`. Without the matching `read_customer_*` scope they read `null`. A filter or search by such a field, or a write of one (`orders.update`), is refused with 403 `contact_scope_required`.
 - Webhook `data` is projected through the endpoint's chosen customer data (none by default).
 - Provider inputs are projected from the app's grant. A port declares the contact data it needs; a manifest that declares the port without those scopes is refused, and the host refuses a port whose stored grant lacks them (`provider_customer_data_not_approved`).
 - Function inputs and event facts carry no contact data, with one exception: `cart.validate`'s `contact` (below), whose fields are projected from your grant like an operation's output.
@@ -261,7 +261,7 @@ A third-party app calling a beta or internal operation gets `api_operation_not_s
   - If the first answer was lost, a repeat after two minutes never acts twice: a keyed write answers its first result (and refuses another request under the key with 422 `idempotency_key_reused`), a revision-guarded write refuses as stale, and a create with no key of its own answers 409 `idempotency_outcome_unknown` (read to check, and create with a new key only if it is missing).
   - No request body carries a key.
 - **Revision preconditions.** A write that is not a create takes the revision it was based on (`expectedRevision`, or `expectedStockVersion` for a SKU's stock). A stale value is 409 and changes nothing. On the order's commands (`orders.set_status`, `orders.mark_delivered`, `orders.mark_pickup_ready`, `fulfillments.void`, `payments.create`, `payments.charge`) and the stock writes (`inventory.adjust`, `inventory.set_stock`) it is optional, and stays so: given and stale, it is refused with `order_revision_conflict` or `stock_version_conflict`; omitted, the write acts on the record as it is (the order's own states still refuse a move they do not allow). The bulk writes leave a changed record alone and list it in their failures. A few writes take none yet; adding one later is additive.
-- **Contact data.** Protected fields read `null` without their scope; filtering by them is refused (`contact_scope_required`).
+- **Contact data.** Protected fields read `null` without their scope; filtering by them or setting them is refused (`contact_scope_required`).
 - **Named refusals.** A refusal names what happened, so an app can tell a stale read from a lost race from a mistake:
   - a stale revision: `order_revision_conflict`, `stock_version_conflict`, `return_revision_conflict`, `segment_revision_conflict`, `supplier_revision_conflict`, `purchase_order_revision_conflict`, `inventory_transfer_revision_conflict` (read again, then retry with the new revision);
   - a document past that step: `purchase_order_state_conflict`, `inventory_transfer_state_conflict`; more than is still open: `quantity_exceeds_open`; stock already promised: `stock_committed`; a retired SKU: `variant_retired`; a supplier with open purchase orders: `supplier_has_open_purchase_orders`;

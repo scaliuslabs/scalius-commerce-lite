@@ -30444,6 +30444,150 @@ export type GetApiV1AdminResourcesOrdersByIdResponses = {
 
 export type GetApiV1AdminResourcesOrdersByIdResponse = GetApiV1AdminResourcesOrdersByIdResponses[keyof GetApiV1AdminResourcesOrdersByIdResponses];
 
+export type PatchApiV1AdminResourcesOrdersByIdData = {
+    body: {
+        /**
+         * The order `revision` you read (orders.get, or any order write's answer); a change since is refused with 409 `order_revision_conflict` and nothing changes.
+         */
+        expectedRevision: number;
+        /**
+         * The buyer's contact: only the fields sent change.
+         */
+        contact?: {
+            /**
+             * Needs read_customer_names.
+             */
+            name?: string;
+            /**
+             * Null removes it. Needs read_customer_emails.
+             */
+            email?: string | null;
+            /**
+             * Needs read_customer_phones. A new phone files the order under that phone's customer (unless a storefront account owns the order).
+             */
+            phone?: string;
+        };
+        /**
+         * Replaces where the order ships, checked by its country's rules (the store's delivery places under `placeIds`); the recipient stays as it was. Only for an order that ships (`requiresShipping`). Needs read_customer_addresses.
+         */
+        shippingAddress?: {
+            /**
+             * ISO 3166-1 alpha-2.
+             */
+            countryCode: string;
+            company?: string | null;
+            line1: string;
+            line2?: string | null;
+            dependentLocality?: string | null;
+            locality?: string | null;
+            adminArea?: string | null;
+            postalCode?: string | null;
+            /**
+             * The store's own delivery places: up to three optional levels (`city`, `zone`, `area`) whose meaning a regional pack defines. Leave it out, or a level null, where the store has none.
+             */
+            placeIds?: {
+                city?: string | null;
+                zone?: string | null;
+                area?: string | null;
+            };
+        };
+        /**
+         * Replaces the billing address; null makes the shipping address bill (an order that ships nothing then has none). `name` left out keeps the billing name it had. Needs read_customer_addresses, and read_customer_names to send `name`.
+         */
+        billingAddress?: {
+            /**
+             * ISO 3166-1 alpha-2.
+             */
+            countryCode: string;
+            company?: string | null;
+            line1?: string | null;
+            line2?: string | null;
+            dependentLocality?: string | null;
+            locality?: string | null;
+            adminArea?: string | null;
+            postalCode?: string | null;
+            /**
+             * The store's own delivery places: up to three optional levels (`city`, `zone`, `area`) whose meaning a regional pack defines. Leave it out, or a level null, where the store has none.
+             */
+            placeIds?: {
+                city?: string | null;
+                zone?: string | null;
+                area?: string | null;
+            };
+            name?: string | null;
+        } | null;
+    };
+    headers?: {
+        /**
+         * Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/resources/orders/{id}';
+};
+
+export type PatchApiV1AdminResourcesOrdersByIdErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Conflict
+     */
+    409: ErrorResponse;
+    /**
+     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
+     */
+    413: {
+        success: false;
+        error: {
+            code: string;
+            message: string;
+            details?: unknown;
+        };
+    };
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type PatchApiV1AdminResourcesOrdersByIdError = PatchApiV1AdminResourcesOrdersByIdErrors[keyof PatchApiV1AdminResourcesOrdersByIdErrors];
+
+export type PatchApiV1AdminResourcesOrdersByIdResponses = {
+    /**
+     * The order
+     */
+    200: {
+        success: true;
+        data: {
+            order: OrderResource;
+        };
+    };
+};
+
+export type PatchApiV1AdminResourcesOrdersByIdResponse = PatchApiV1AdminResourcesOrdersByIdResponses[keyof PatchApiV1AdminResourcesOrdersByIdResponses];
+
 export type PostApiV1AdminResourcesOrdersQuoteData = {
     body: {
         /**

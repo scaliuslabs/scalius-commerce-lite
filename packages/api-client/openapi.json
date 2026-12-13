@@ -116143,6 +116143,442 @@
           "type": "permission",
           "permission": "orders.view"
         }
+      },
+      "patch": {
+        "operationId": "dashboard.resources.orders.update",
+        "tags": [
+          "App API - Orders"
+        ],
+        "summary": "Correct an order's contact and addresses",
+        "description": "Changes the buyer's contact and the order's shipping and billing addresses under the order's revision, as staff do on the order page: only the fields sent change, and a request that changes nothing answers the order as it is. Allowed until anything is sent (no shipment, hand-over or courier booking; not archived, cancelled or completed); otherwise 409 `conflict` naming why. The delivery charge, tax, lines and market stay as placed (lines and money change through the order page's amendment). A refused address answers 400 `validation_error` with `reason` `address_invalid` (shipping) or `billing_address_invalid`, each issue naming the field within that address. Each contact field needs the read_customer_* scope that reads it, refused before the order is read with 403 `contact_scope_required` naming every field and scope missing. A new phone files a guest order under that phone's customer. The order's timeline records the edit (by the app) and `order.updated` follows. Answers the order.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[\\x20-\\x7E]{8,200}$",
+              "minLength": 8,
+              "maxLength": 200
+            },
+            "required": false,
+            "description": "Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.",
+            "name": "idempotency-key",
+            "in": "header"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "expectedRevision": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "The order `revision` you read (orders.get, or any order write's answer); a change since is refused with 409 `order_revision_conflict` and nothing changes."
+                  },
+                  "contact": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "minLength": 3,
+                        "maxLength": 100,
+                        "description": "Needs read_customer_names."
+                      },
+                      "email": {
+                        "type": "string",
+                        "nullable": true,
+                        "maxLength": 254,
+                        "format": "email",
+                        "description": "Null removes it. Needs read_customer_emails."
+                      },
+                      "phone": {
+                        "type": "string",
+                        "minLength": 7,
+                        "maxLength": 16,
+                        "description": "Needs read_customer_phones. A new phone files the order under that phone's customer (unless a storefront account owns the order)."
+                      }
+                    },
+                    "additionalProperties": false,
+                    "description": "The buyer's contact: only the fields sent change."
+                  },
+                  "shippingAddress": {
+                    "type": "object",
+                    "properties": {
+                      "countryCode": {
+                        "type": "string",
+                        "minLength": 2,
+                        "maxLength": 2,
+                        "description": "ISO 3166-1 alpha-2."
+                      },
+                      "company": {
+                        "type": "string",
+                        "nullable": true,
+                        "maxLength": 100
+                      },
+                      "line1": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 500
+                      },
+                      "line2": {
+                        "type": "string",
+                        "nullable": true,
+                        "maxLength": 200
+                      },
+                      "dependentLocality": {
+                        "type": "string",
+                        "nullable": true,
+                        "maxLength": 120
+                      },
+                      "locality": {
+                        "type": "string",
+                        "nullable": true,
+                        "maxLength": 120
+                      },
+                      "adminArea": {
+                        "type": "string",
+                        "nullable": true,
+                        "maxLength": 120
+                      },
+                      "postalCode": {
+                        "type": "string",
+                        "nullable": true,
+                        "maxLength": 20
+                      },
+                      "placeIds": {
+                        "type": "object",
+                        "properties": {
+                          "city": {
+                            "type": "string",
+                            "nullable": true,
+                            "minLength": 1,
+                            "maxLength": 180
+                          },
+                          "zone": {
+                            "type": "string",
+                            "nullable": true,
+                            "minLength": 1,
+                            "maxLength": 180
+                          },
+                          "area": {
+                            "type": "string",
+                            "nullable": true,
+                            "minLength": 1,
+                            "maxLength": 180
+                          }
+                        },
+                        "additionalProperties": false,
+                        "description": "The store's own delivery places: up to three optional levels (`city`, `zone`, `area`) whose meaning a regional pack defines. Leave it out, or a level null, where the store has none."
+                      }
+                    },
+                    "required": [
+                      "countryCode",
+                      "line1"
+                    ],
+                    "additionalProperties": false,
+                    "description": "Replaces where the order ships, checked by its country's rules (the store's delivery places under `placeIds`); the recipient stays as it was. Only for an order that ships (`requiresShipping`). Needs read_customer_addresses."
+                  },
+                  "billingAddress": {
+                    "type": "object",
+                    "nullable": true,
+                    "properties": {
+                      "countryCode": {
+                        "type": "string",
+                        "minLength": 2,
+                        "maxLength": 2,
+                        "description": "ISO 3166-1 alpha-2."
+                      },
+                      "company": {
+                        "type": "string",
+                        "nullable": true,
+                        "maxLength": 100
+                      },
+                      "line1": {
+                        "type": "string",
+                        "nullable": true,
+                        "maxLength": 500
+                      },
+                      "line2": {
+                        "type": "string",
+                        "nullable": true,
+                        "maxLength": 200
+                      },
+                      "dependentLocality": {
+                        "type": "string",
+                        "nullable": true,
+                        "maxLength": 120
+                      },
+                      "locality": {
+                        "type": "string",
+                        "nullable": true,
+                        "maxLength": 120
+                      },
+                      "adminArea": {
+                        "type": "string",
+                        "nullable": true,
+                        "maxLength": 120
+                      },
+                      "postalCode": {
+                        "type": "string",
+                        "nullable": true,
+                        "maxLength": 20
+                      },
+                      "placeIds": {
+                        "type": "object",
+                        "properties": {
+                          "city": {
+                            "type": "string",
+                            "nullable": true,
+                            "minLength": 1,
+                            "maxLength": 180
+                          },
+                          "zone": {
+                            "type": "string",
+                            "nullable": true,
+                            "minLength": 1,
+                            "maxLength": 180
+                          },
+                          "area": {
+                            "type": "string",
+                            "nullable": true,
+                            "minLength": 1,
+                            "maxLength": 180
+                          }
+                        },
+                        "additionalProperties": false,
+                        "description": "The store's own delivery places: up to three optional levels (`city`, `zone`, `area`) whose meaning a regional pack defines. Leave it out, or a level null, where the store has none."
+                      },
+                      "name": {
+                        "type": "string",
+                        "nullable": true,
+                        "maxLength": 100
+                      }
+                    },
+                    "required": [
+                      "countryCode"
+                    ],
+                    "additionalProperties": false,
+                    "description": "Replaces the billing address; null makes the shipping address bill (an order that ships nothing then has none). `name` left out keeps the billing name it had. Needs read_customer_addresses, and read_customer_names to send `name`."
+                  }
+                },
+                "required": [
+                  "expectedRevision"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The order",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "order": {
+                          "$ref": "#/components/schemas/OrderResource"
+                        }
+                      },
+                      "required": [
+                        "order"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "error"
+                  ],
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "adminSession": []
+          },
+          {
+            "agentBearer": []
+          }
+        ],
+        "x-scalius-agent": {
+          "surface": "dashboard",
+          "exposure": "execute",
+          "stability": "stable",
+          "principals": [
+            "admin"
+          ],
+          "risk": "write",
+          "openWorld": false,
+          "idempotency": "supported",
+          "revision": "required",
+          "batch": "forbidden",
+          "transport": "json",
+          "maximumResponseBytes": 65536,
+          "maxRequestBytes": 1048576,
+          "sensitiveOutput": false,
+          "oneTimeSecretOutput": false,
+          "when": "Use when an app corrects an unshipped order's customer name, phone, email, delivery or billing address (an address check, a confirmation call).",
+          "dryRun": "none",
+          "confirmation": "none",
+          "impact": "money_fields",
+          "moneyFields": {
+            "read": "dashboard.resources.orders.get",
+            "preconditions": [
+              {
+                "input": "/body/expectedRevision",
+                "read": "/data/order/revision"
+              }
+            ],
+            "fields": {
+              "/body/contact/phone": "/data/order/contact/phone",
+              "/body/shippingAddress/countryCode": "/data/order/shippingAddress/countryCode",
+              "/body/shippingAddress/line1": "/data/order/shippingAddress/line1",
+              "/body/shippingAddress/line2": "/data/order/shippingAddress/line2",
+              "/body/shippingAddress/dependentLocality": "/data/order/shippingAddress/dependentLocality",
+              "/body/shippingAddress/locality": "/data/order/shippingAddress/locality",
+              "/body/shippingAddress/adminArea": "/data/order/shippingAddress/adminArea",
+              "/body/shippingAddress/postalCode": "/data/order/shippingAddress/postalCode",
+              "/body/shippingAddress/company": "/data/order/shippingAddress/company",
+              "/body/shippingAddress/placeIds": "/data/order/shippingAddress/placeIds"
+            }
+          }
+        },
+        "x-scalius-rbac": {
+          "type": "permission",
+          "permission": "orders.edit"
+        }
       }
     },
     "/api/v1/admin/resources/orders/quote": {
@@ -346845,6 +347281,14 @@
           "mode": "operation-fallback",
           "workflowIds": [
             "operation.dashboard.resources.orders.release_hold"
+          ]
+        },
+        {
+          "operationId": "dashboard.resources.orders.update",
+          "surface": "dashboard",
+          "mode": "operation-fallback",
+          "workflowIds": [
+            "operation.dashboard.resources.orders.update"
           ]
         },
         {

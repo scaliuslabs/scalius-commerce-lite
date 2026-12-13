@@ -234,6 +234,7 @@ export const DASHBOARD_WHEN_B: Readonly<Record<string, string>> = {
   "dashboard.resources.orders.get": "Use when an app or sync reads one order in its webhook representation (minor units).",
   "dashboard.resources.orders.list": "Use when syncing orders page by page by updatedAt (webhook representation), or listing overdue invoices (overdue=true).",
   "dashboard.resources.orders.quote": "Use when a till or an app needs an order's total, tax and discounts before placing it (a point-of-sale total before taking cash); writes nothing.",
+  "dashboard.resources.orders.update": "Use when an app corrects an unshipped order's customer name, phone, email, delivery or billing address (an address check, a confirmation call).",
   "dashboard.resources.orders.release_hold": "Use when an app approves an order it held for review (a company manager said yes) and releases its own hold.",
   "dashboard.resources.payments.list": "Use when reading an order's payments and refunds in minor units.",
   "dashboard.resources.refunds.create": "Use when an app gives money back on an order, in minor units, naming the order lines it is for.",

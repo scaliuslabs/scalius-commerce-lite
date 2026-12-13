@@ -35,3 +35,54 @@ export const postalAddressInputSchema = postalAddressLinesInputSchema.extend({
 }).strict();
 
 export type PostalAddressInput = z.output<typeof postalAddressInputSchema>;
+
+/**
+ * An order's billing address: the lines with the billing name (the contact
+ * when left out); `line1` may be left out for a minimal one (the country,
+ * region and postal code a country's rules ask for).
+ */
+export const orderBillingAddressInputSchema = postalAddressLinesInputSchema.extend({
+  name: optionalText(100),
+  line1: z.string().trim().max(500).nullable().optional(),
+}).strict();
+
+type PostalAddressLines = z.output<typeof postalAddressLinesInputSchema>;
+type OrderBillingAddressLines = z.output<typeof orderBillingAddressInputSchema>;
+
+/** The order core's flat shipping fields of a stable address (place ids under `placeIds`). */
+export function orderShippingFieldsOf(address: PostalAddressLines | null) {
+  return {
+    shippingCountryCode: address?.countryCode ?? null,
+    shippingAddress: address?.line1 ?? null,
+    shippingAddressLine2: address?.line2 ?? null,
+    shippingDependentLocality: address?.dependentLocality ?? null,
+    shippingLocality: address?.locality ?? null,
+    shippingAdminArea: address?.adminArea ?? null,
+    shippingPostalCode: address?.postalCode ?? null,
+    shippingCompany: address?.company ?? null,
+    city: address?.placeIds?.city ?? null,
+    zone: address?.placeIds?.zone ?? null,
+    area: address?.placeIds?.area ?? null,
+  };
+}
+
+/**
+ * The order core's flat billing fields of a stable billing address: null
+ * means the shipping address bills (an order that ships nothing then has
+ * none).
+ */
+export function orderBillingFieldsOf(address: OrderBillingAddressLines | null) {
+  if (!address) return { billingSameAsShipping: null };
+  return {
+    billingSameAsShipping: false,
+    billingCountryCode: address.countryCode,
+    billingName: address.name ?? null,
+    billingCompany: address.company ?? null,
+    billingAddress: address.line1 ?? null,
+    billingAddressLine2: address.line2 ?? null,
+    billingDependentLocality: address.dependentLocality ?? null,
+    billingLocality: address.locality ?? null,
+    billingAdminArea: address.adminArea ?? null,
+    billingPostalCode: address.postalCode ?? null,
+  };
+}

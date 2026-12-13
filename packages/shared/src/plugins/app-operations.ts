@@ -85,6 +85,8 @@ export const STABLE_APP_OPERATIONS = {
   "orders.mark_delivered": "dashboard.orders.mark_delivered",
   "orders.mark_pickup_ready": "dashboard.orders.pickup_ready",
   "orders.release_hold": "dashboard.resources.orders.release_hold",
+  // ── Order edits: an order-editing or address-checking app corrects the contact and addresses ──
+  "orders.update": "dashboard.resources.orders.update",
   "order_timeline.list": "dashboard.orders.timeline",
   "order_uploads.list": "dashboard.orders.uploads",
   "returns.list": "dashboard.resources.returns.list",

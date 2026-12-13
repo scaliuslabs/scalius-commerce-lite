@@ -28,7 +28,8 @@ const staff = { permission: PERMISSIONS.STAFF_VIEW };
 
 export const RESOURCE_ROUTE_PERMISSIONS: RoutePermissionMap = {
   "/api/v1/admin/resources/orders": { GET: orders, POST: { permission: PERMISSIONS.ORDERS_CREATE } },
-  "/api/v1/admin/resources/orders/*": { GET: orders },
+  // An app corrects an order's contact and addresses: what the order page's Edit needs.
+  "/api/v1/admin/resources/orders/*": { GET: orders, PATCH: { permission: PERMISSIONS.ORDERS_EDIT } },
   // A quote previews the create: the same permission, nothing written.
   "/api/v1/admin/resources/orders/quote": { POST: { permission: PERMISSIONS.ORDERS_CREATE } },
   // An app releases the hold it placed: what releasing any hold needs on the order page.
