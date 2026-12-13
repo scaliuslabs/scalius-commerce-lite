@@ -1,3 +1,24 @@
+/**
+ * Test tiers. `SCALIUS_TEST_TIER` selects what the suite holds:
+ *
+ *  - unset or `change`: the per-change suite (the pre-merge lane). Every proof stays; a proof that
+ *    replays a deployed migration chain over populated rows, or walks extra seeds, runs one
+ *    well-chosen case instead of all of them.
+ *  - `release`: the same suite plus the deep tier (the release lane and the rulebook proof).
+ *
+ * A test joins the deep tier in one of two ways:
+ *  1. Whole file: its path is in `DEEP_TESTS` below. The per-change suite does not collect it.
+ *     (With `SCALIUS_TEST_PASS=serial` the per-change suite therefore collects nothing: the
+ *     serial pass belongs to the release tier.)
+ *  2. Inside the file: a case or a seed list reads `process.env.SCALIUS_TEST_TIER === "release"`
+ *     (the migration tests replay every later migration in each populated case, the oracle
+ *     tests run their extra seeds, the settings migration also runs Turso). A test that
+ *     already has its own switch (the DVC random walk, `DVC_SEEDS`) also runs in the release
+ *     tier.
+ *
+ * A rule-cited test must still be collected by a lane CI runs: the per-change tier keeps every
+ * cited file, so only an uncited file belongs in `DEEP_TESTS`.
+ */
 import { readFileSync } from "node:fs";
 import { enableCompileCache } from "node:module";
 import { availableParallelism } from "node:os";
@@ -11,6 +32,13 @@ function fromRoot(path: string): string {
   return fileURLToPath(new URL(path, import.meta.url));
 }
 
+const releaseTier = process.env.SCALIUS_TEST_TIER === "release";
+if (process.env.SCALIUS_TEST_TIER && !["change", "release"].includes(process.env.SCALIUS_TEST_TIER)) {
+  throw new Error(`SCALIUS_TEST_TIER must be "change" or "release", got "${process.env.SCALIUS_TEST_TIER}"`);
+}
+// Ops tooling tests: each builds a full migrated database (and a Turso export or upload bundle)
+// and runs for most of a minute on its own. No rule cites them.
+const DEEP_TESTS = [...SERIAL_TESTS];
 const adminSrc = fromRoot("./apps/admin-v2/src/");
 const storefrontSrc = fromRoot("./apps/storefront/src/");
 // Node's on-disk compile cache for this process and the forked test workers.
@@ -133,6 +161,7 @@ export default defineConfig({
             "audit/**",
             ...PURE_TESTS,
             ...(pass === "parallel" ? SERIAL_TESTS : []),
+            ...(releaseTier ? [] : DEEP_TESTS),
           ],
           // Every migrated D1/Turso image the suite asks for, built once for
           // all test processes; the storefront's generated build id.
