@@ -3,10 +3,13 @@
 
 import { ProviderError, type PluginContext } from "@scalius/plugin-sdk";
 
+/** The code of {@link requireText}'s refusal: a setting the merchant has not saved. */
+export const SETTING_MISSING_CODE = "bangladesh_setting_missing";
+
 /** A text setting, trimmed; a missing one is a misconfiguration (the platform normally refuses the call first). */
 export function requireText(ctx: PluginContext, key: string, label: string): string {
   const text = optionalText(ctx, key);
-  if (!text) throw new ProviderError("misconfigured", `${label} is required.`, { code: "bangladesh_setting_missing" });
+  if (!text) throw new ProviderError("misconfigured", `${label} is required.`, { code: SETTING_MISSING_CODE });
   return text;
 }
 
