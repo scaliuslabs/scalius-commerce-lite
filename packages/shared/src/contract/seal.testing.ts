@@ -5,7 +5,7 @@
 import { expect } from "vitest";
 import { SCALIUS_PLATFORM_VERSION, SUPPORTED_PLUGIN_API_VERSIONS } from "../plugins/api-version";
 import { comparePluginVersions } from "../plugins/versions";
-import { CONTRACT_ADVISORIES_DIR, CONTRACT_FREEZE_RELEASE, contractOpenBreaks, sha256Hex, type ContractLock, type LedgerEntry, type OpenBreak } from "./lock";
+import { CONTRACT_ADVISORIES_DIR, CONTRACT_FIRST_FREEZE, contractOpenBreaks, sha256Hex, type ContractLock, type LedgerEntry, type OpenBreak } from "./lock";
 
 interface NodeIo {
   readFileSync(path: string, encoding: "utf8"): string;
@@ -94,9 +94,9 @@ export async function anchorPinned(root?: string): Promise<boolean> {
  */
 export function missingLockProblem(lock: ContractLock | null, platform: string = SCALIUS_PLATFORM_VERSION, pinned = false): string | null {
   if (lock !== null) return null;
-  if (pinned) return `contract.anchor.json pins the ${CONTRACT_FREEZE_RELEASE} freeze and contract.lock.json is missing: restore it (git show v${CONTRACT_FREEZE_RELEASE}:contract.lock.json).`;
-  return comparePluginVersions(platform, CONTRACT_FREEZE_RELEASE) >= 0
-    ? `This is ${platform}, at or past the ${CONTRACT_FREEZE_RELEASE} freeze, and contract.lock.json is missing: restore it (git show v${CONTRACT_FREEZE_RELEASE}:contract.lock.json).`
+  if (pinned) return "contract.anchor.json pins the contract's freeze tag and contract.lock.json is missing: restore it (git show <the tag it pins>:contract.lock.json).";
+  return comparePluginVersions(platform, CONTRACT_FIRST_FREEZE) >= 0
+    ? `This is ${platform}, at or past the ${CONTRACT_FIRST_FREEZE} freeze, and contract.lock.json is missing: restore it (git show <the newest freeze tag>:contract.lock.json).`
     : null;
 }
 
