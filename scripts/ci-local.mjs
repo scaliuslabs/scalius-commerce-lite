@@ -103,6 +103,8 @@ export function ciSteps({ base, scripts, reportDir = "<run>/suite-report", relea
       id: "rulebook",
       name: "Rulebook proof",
       cmd: `node rules/cli.mjs verify --strict --require postgres --max-workers 3 --report ${reportDir}`,
+      // Its own runs use the release tier whatever the lane (rules/rulebook.mjs PROOF_TIER); stated here for the release lane.
+      ...(release ? { env: { SCALIUS_TEST_TIER: "release" } } : {}),
       broad: true,
       postgres: true,
     },

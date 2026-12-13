@@ -7,6 +7,11 @@
  * `pnpm test <path>...` starts only the pass(es) that own those paths, so a
  * targeted run boots Vitest (config, global setup) once, not twice.
  *
+ * The serial files are the deep tier (vitest.config.ts): the serial pass runs
+ * at `SCALIUS_TEST_TIER=release`, or when a filter names one of its files (then
+ * at the release tier, which collects it); otherwise it would collect nothing,
+ * and is not started.
+ *
  * `--report-dir <dir>` keeps the results for the rulebook proof
  * (scripts/test-report.mjs): each pass also writes Vitest's JSON report to
  * `<dir>/<pass>.json` and its exit status, tree and env to `<dir>/<pass>.meta.json`.
@@ -61,14 +66,30 @@ export function reportArgs(reportDir, pass, args) {
   return [...(chosen ? [] : ["--reporter=default"]), "--reporter=json", `--outputFile.json=${join(reportDir, `${pass}.json`)}`];
 }
 
-function vitest(pnpm, pass, args, passed, report) {
+/**
+ * The passes a run starts, each with the env it adds: `[{ pass, env }]`. The
+ * serial pass runs only in the release tier, or at it when a filter names a
+ * serial file.
+ */
+export function runPlan(args, env = process.env) {
+  const passes = passesFor(args);
+  const plan = passes.parallel ? [{ pass: "parallel", env: {} }] : [];
+  const named = fileFilters(args).some((filter) => SERIAL_TESTS.some((file) => file.endsWith(filter) || filter.endsWith(file)));
+  if (passes.serial && (env.SCALIUS_TEST_TIER === "release" || named)) plan.push({ pass: "serial", env: { SCALIUS_TEST_TIER: "release" } });
+  return plan;
+}
+
+function vitest(pnpm, { pass, env: added }, passed, report) {
+  const env = { ...process.env, ...added, [TEST_PASS_ENV]: pass };
+  const args = pass === "serial" ? ["--maxWorkers=1"] : [];
   const result = spawnSync(pnpm, ["exec", "vitest", "run", "--passWithNoTests", ...args, ...passed, ...reportArgs(report?.dir, pass, passed)], {
     stdio: "inherit",
-    env: { ...process.env, [TEST_PASS_ENV]: pass },
+    env,
   });
   const exit = result.status ?? 1;
   if (report) {
-    writeFileSync(join(report.dir, `${pass}.meta.json`), `${JSON.stringify({ pass, exit, signal: result.signal, ...report.meta, args: passed }, null, 2)}\n`);
+    const meta = { pass, exit, signal: result.signal, ...report.meta, env: reportEnv(env), args: passed };
+    writeFileSync(join(report.dir, `${pass}.meta.json`), `${JSON.stringify(meta, null, 2)}\n`);
   }
   return exit;
 }
@@ -84,10 +105,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       for (const file of [`${pass}.json`, `${pass}.meta.json`]) rmSync(join(reportDir, file), { force: true });
     }
     const head = spawnSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).stdout.trim();
-    report = { dir: reportDir, meta: { head, tree: treeDigest(root, { exclude: insideRepo(root, reportDir) }), env: reportEnv() } };
+    report = { dir: reportDir, meta: { head, tree: treeDigest(root, { exclude: insideRepo(root, reportDir) }) } };
   }
-  const passes = passesFor(passed);
-  const parallel = passes.parallel ? vitest(pnpm, "parallel", [], passed, report) : 0;
-  const serial = passes.serial ? vitest(pnpm, "serial", ["--maxWorkers=1"], passed, report) : 0;
-  process.exit(parallel || serial);
+  const exits = runPlan(passed).map((pass) => vitest(pnpm, pass, passed, report));
+  process.exit(exits.find((exit) => exit !== 0) ?? 0);
 }
