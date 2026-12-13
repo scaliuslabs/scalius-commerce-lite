@@ -1,0 +1,6 @@
+{
+ "tag": "v2.0.0-rc.2",
+ "commit": "31d36ecbef2742111f905342cfc73f0a76fa73d1",
+ "lockSha256": "7a6aa39cfd55bc95d592814ca07bc9585e9fe032d6e8b00c2f82544dc567c75e",
+ "signer": "ssh:SHA256:qwgfx8a96A3yVbmYl6p7Xpt1zeuwMFSlhKpLZIw5wbk"
+}
