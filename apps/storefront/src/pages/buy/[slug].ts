@@ -8,6 +8,7 @@ import { serializeJsonForInlineScript } from "@/lib/safe-json";
 import { cspHashSource } from "@scalius/shared/http-security";
 import { ownCspHeaders } from "@/lib/middleware-helper/own-csp";
 import { validateCartItems, type CartValidationIssue } from "@/lib/api/orders";
+import { pendingStorefrontContextCookie } from "@/lib/checkout/context-session";
 import type { CartItem, CartItemOption } from "@/store/cart";
 import type { ProductVariant } from "@/lib/api/types";
 import { escapeHtml } from "@scalius/shared/html-escape";
@@ -192,7 +193,17 @@ export const POST: APIRoute = async ({ params, request, locals }) => {
   });
 };
 
-async function quickBuy({
+/** The quick buy's answer, with the storefront context its check started (the next checkout continues on it). */
+async function quickBuy(request: QuickBuyRequest): Promise<Response> {
+  const response = await checkQuickBuy(request);
+  const contextCookie = pendingStorefrontContextCookie(request.page.request.headers.get("cookie"));
+  if (!contextCookie) return response;
+  const headers = new Headers(response.headers);
+  headers.append("Set-Cookie", contextCookie);
+  return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+}
+
+async function checkQuickBuy({
   slug,
   requestedVariantId,
   quantity: requestedQuantity,
@@ -269,7 +280,7 @@ async function quickBuy({
     let failed = false;
     let refusal: unknown = null;
     const checked = await validateNewCartLine(async (items) => {
-      const result = await validateCartItems(items);
+      const result = await validateCartItems(items, {}, null, page.request.headers);
       if (result.success) return result.data;
       failed = true;
       refusal = result.details;

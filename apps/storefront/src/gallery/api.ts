@@ -663,17 +663,32 @@ async function taxQuote(entry: GalleryEntry, request: Request) {
   };
 }
 
+/** The fixture store's one storefront context (any browser's), and the cart each entry last put in it. */
+const GALLERY_CONTEXT_ID = "asc_galleryfixturectx000";
+const GALLERY_CONTEXT_TOKEN = "sbt_galleryfixturecontexttoken00000000000000000";
+const galleryContextCarts = new WeakMap<GalleryEntry, object>();
+
 /** Answers one request the storefront sent to the fixture API origin. */
 export async function answerFixtureApi(entry: GalleryEntry, request: Request): Promise<Response> {
   const url = new URL(request.url);
   url.pathname = apiPath(url.pathname);
   const json = { "Content-Type": "application/json" };
-  if (url.pathname === "/api/v1/orders/cart-validation" && request.method === "POST") {
-    if (entry.scenario.slowCheckMs) await new Promise((done) => setTimeout(done, entry.scenario.slowCheckMs));
-    return new Response(envelope({ ...await cartValidation(entry, request), buyerUi: checkoutApps(entry) }), { headers: json });
+  // The buyer's storefront context: one fixture context, its checkout steps answered from the posted cart.
+  if (url.pathname === "/api/v1/storefront/agent-contexts/browser" && request.method === "POST") {
+    return new Response(envelope({ context: { id: GALLERY_CONTEXT_ID, revision: 1 }, token: GALLERY_CONTEXT_TOKEN }), { status: 201, headers: json });
   }
-  if (url.pathname === "/api/v1/orders/tax-quote" && request.method === "POST") {
-    return new Response(envelope(await taxQuote(entry, request)), { headers: json });
+  const contextStep = /^\/api\/v1\/storefront\/agent-contexts\/asc_[A-Za-z0-9_-]{20}(\/state|\/checkout\/(?:check|quote))?$/.exec(url.pathname)?.[1];
+  if (contextStep === "/checkout/check" && request.method === "POST") {
+    if (entry.scenario.slowCheckMs) await new Promise((done) => setTimeout(done, entry.scenario.slowCheckMs));
+    return new Response(envelope({ ...await cartValidation(entry, request), buyerUi: checkoutApps(entry), contextRevision: 1 }), { headers: json });
+  }
+  if (contextStep === "/state" && request.method === "PUT") {
+    galleryContextCarts.set(entry, await request.json().catch(() => ({})) as object);
+    return new Response(envelope({ id: GALLERY_CONTEXT_ID, revision: 1 }), { headers: json });
+  }
+  if (contextStep === "/checkout/quote" && request.method === "POST") {
+    const synced = galleryContextCarts.get(entry) ?? null;
+    return new Response(envelope({ ...await taxQuote(entry, new Request(request.url, { method: "POST", body: JSON.stringify({ ...synced, ...await request.json() as object }) })), contextRevision: 1 }), { headers: json });
   }
   if (url.pathname === "/api/v1/auth/token") {
     return new Response(envelope({ token: "gallery-token", expiresIn: 3600 }), { headers: json });

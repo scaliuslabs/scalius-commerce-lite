@@ -181,6 +181,8 @@ export const POST: APIRoute = async ({ request }) => {
       ...(attributes ? { attributes } : {}),
       ...discount,
     }, getCustomerSessionTokenFromCookie(request.headers.get("cookie")), request.headers);
+    // The browser's storefront context, when this check started it.
+    const contextCookie: Record<string, string> = result.setCookie ? { "Set-Cookie": result.setCookie } : {};
     if (!result.success) {
       // The API's rate limit keeps its wait, in the details and in Retry-After (`rate-limited.ts`).
       const wait = withRateLimitWait(result.details, result.retryAfterSeconds);
@@ -192,14 +194,14 @@ export const POST: APIRoute = async ({ request }) => {
         }),
         {
           status: result.status && result.status >= 400 ? result.status : 400,
-          headers: { "Content-Type": "application/json", "Cache-Control": "private, no-store", ...wait.headers },
+          headers: { "Content-Type": "application/json", "Cache-Control": "private, no-store", ...wait.headers, ...contextCookie },
         },
       );
     }
 
     return new Response(JSON.stringify({ success: true, data: result.data }), {
       status: 200,
-      headers: { "Content-Type": "application/json", "Cache-Control": "private, no-store" },
+      headers: { "Content-Type": "application/json", "Cache-Control": "private, no-store", ...contextCookie },
     });
   } catch (error) {
     console.error("[checkout/validate-cart] Error:", error);

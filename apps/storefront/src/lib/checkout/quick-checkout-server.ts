@@ -6,6 +6,7 @@ import { buyerApiErrorText } from "../buyer-api-errors";
  */
 import type { AddressRules } from "@scalius/shared/address";
 import { apiFetch } from "@/lib/api/transport";
+import { runStorefrontContextStep } from "./context-session";
 import type { CartRuleError } from "@/lib/api/orders";
 import type { ShippingMethod } from "@/lib/api/types";
 import {
@@ -84,19 +85,17 @@ export function quoteHeaders(clientHeaders: HeadersInit | undefined, customerSes
 export async function fetchQuickCheckoutQuote(
   input: Record<string, unknown>,
   customerSessionToken: string | null,
+  /** The buyer's request cookies: the quote prices their storefront context. */
+  cookieHeader: string | null,
 ): Promise<QuickCheckoutQuoteResult> {
-  // The same parser and cart checks as the browser; only the transport differs.
-  const fetcher = ((_url: string, init?: RequestInit) =>
-    apiFetch(
-      "/orders/tax-quote",
-      {
-        method: "POST",
-        headers: quoteHeaders(init?.headers, customerSessionToken),
-        body: init?.body,
-        cache: "no-store",
-      },
-      { retries: 0, timeout: QUOTE_TIMEOUT_MS, auth: false },
-    )) as typeof fetch;
+  // The same parser and cart checks as the browser; only the transport differs:
+  // the cart goes into the buyer's storefront context, which the quote prices.
+  const fetcher = (async (_url: string, init?: RequestInit) => {
+    const headers = Object.fromEntries(quoteHeaders(init?.headers, customerSessionToken).entries());
+    const request = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>;
+    const { response } = await runStorefrontContextStep("quote", request, { cookieHeader, headers, timeout: QUOTE_TIMEOUT_MS });
+    return response;
+  }) as typeof fetch;
   try {
     return { ok: true, quote: await fetchAuthoritativeTaxQuote(input, fetcher) };
   } catch (error) {

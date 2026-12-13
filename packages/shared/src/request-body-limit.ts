@@ -41,7 +41,7 @@ export interface LimitedRequest {
   exceeded(): boolean;
 }
 
-function declaredLength(request: Request): number | null {
+function declaredLength(request: Request | Response): number | null {
   const raw = request.headers.get("content-length");
   if (raw === null || raw.trim() === "") return null;
   const value = Number(raw);
@@ -106,4 +106,21 @@ export async function bufferRequestBody(request: Request, maxBytes: number): Pro
   headers.set("content-length", String(bytes.byteLength));
   headers.delete("transfer-encoding");
   return new Request(request, { body: bytes, headers });
+}
+
+/**
+ * An upstream answer's whole body as UTF-8 text, at most `maxBytes` of it, or
+ * {@link PayloadTooLargeError}: a provider's response is counted the same way
+ * as a request (a declared length past the ceiling is refused before a byte is
+ * read), and the rest of an oversized body is cancelled.
+ */
+export async function readLimitedResponseText(response: Response, maxBytes: number): Promise<string> {
+  const declared = declaredLength(response);
+  if (response.body === null || (declared !== null && declared > maxBytes)) {
+    await response.body?.cancel().catch(() => undefined);
+    if (response.body === null) return "";
+    throw new PayloadTooLargeError(maxBytes);
+  }
+  const init: RequestInit & { duplex: "half" } = { method: "POST", body: response.body, duplex: "half" };
+  return readLimitedText(new Request("https://upstream.invalid/body", init), maxBytes);
 }

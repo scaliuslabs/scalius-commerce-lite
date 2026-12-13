@@ -127,7 +127,7 @@ export const ROUTE_TABLE = [
   // The dashboard's cache controls carry merchant data and need a dashboard session.
   { use: "/cache/*", middleware: ["privateNoStore", "dashboardOriginGuard", "adminAuth"], group: "system" },
   // The storefront order router is public but proof and origin guarded:
-  // create, cart validation, status and receipt stay reachable without a bearer token.
+  // status and receipt stay reachable without a bearer token (a cart's checkout runs on its storefront context).
   { use: "/orders/*", middleware: ["cookieOriginGuard"], group: "public-buyer" },
   { mount: "/products", router: "productRoutes", group: "public-catalog" },
   { mount: "/products", router: "productReviewRoutes", group: "public-catalog" },

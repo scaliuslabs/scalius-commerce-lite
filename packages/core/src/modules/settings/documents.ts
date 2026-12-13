@@ -45,6 +45,7 @@ import {
   type StrictSettingsRead,
 } from "../../settings-store";
 import { majorMoney } from "@scalius/shared/money-field";
+import { DEFAULT_STORE_COUNTRY_NAME, DEFAULT_STORE_CURRENCY, DEFAULT_STORE_CURRENCY_SYMBOL } from "@scalius/shared/store-defaults";
 
 type JsonRecord = Record<string, unknown>;
 
@@ -204,7 +205,7 @@ export const businessDocument = defineSettingsDocument<BusinessInfo>({
     city: "",
     stateRegion: "",
     postalCode: "",
-    country: "Bangladesh",
+    country: DEFAULT_STORE_COUNTRY_NAME,
     phone: "",
     email: "",
     taxId: "",
@@ -226,11 +227,11 @@ export interface CurrencySettings {
 }
 
 const DEFAULT_CURRENCY_SETTINGS: CurrencySettings = {
-  currencyCode: "BDT",
-  currencySymbol: "৳",
+  currencyCode: DEFAULT_STORE_CURRENCY as SupportedCurrencyCode,
+  currencySymbol: DEFAULT_STORE_CURRENCY_SYMBOL,
 };
 
-/** An unsupported stored code means the whole document falls back to BDT. */
+/** An unsupported stored code means the whole document falls back to the launch currency (BDT). */
 export const currencyDocument = defineSettingsDocument<CurrencySettings>({
   key: "currency",
   schema: z.preprocess(

@@ -47,6 +47,8 @@ type ProcessOrderOptions = {
   /** The page's language code, for the country's name in a refusal. */
   languageCode?: string;
   customerSessionToken?: string | null;
+  /** The buyer's own request headers: their cookies name the storefront context the order runs on. */
+  buyerHeaders?: Headers;
   /** Settings → Checkout: every order asks for a full billing address. */
   requireFullBillingAddress?: boolean;
   /** The store's methods and whether it holds a live gift card (checkout configuration), for what can pay instead of cash. */
@@ -335,6 +337,8 @@ export async function processOrder(
             ? { city: cityId, zone: zoneId, area: areaId }
             : {}),
       },
+      options.customerSessionToken,
+      options.buyerHeaders,
     );
 
     if (!cartValidation.success) {
@@ -453,6 +457,7 @@ export async function processOrder(
 
     const result = await createOrder(payload, {
       customerSessionToken: options.customerSessionToken,
+      cookieHeader: options.buyerHeaders?.get("cookie") ?? null,
     });
 
     // The order's own batch deleted this checkout's abandoned snapshot.

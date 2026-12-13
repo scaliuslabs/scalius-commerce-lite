@@ -16,7 +16,7 @@
 // cannot (SectionSkin.astro).
 import { HOMEPAGE_PHONE_REORDER_SCRIPT } from "@/lib/inline-boot-scripts";
 import type { StorefrontSection } from "@scalius/shared/storefront-theme";
-import { resolveDocumentBindings, storefrontSectionNeedsContent, storefrontSectionSchema } from "@scalius/shared/storefront-theme";
+import { resolveDocumentBindings, storefrontSectionSchema } from "@scalius/shared/storefront-theme";
 import Container from "@/components/ui/Container.astro";
 import { bindingResourceMedia } from "@/lib/setting-bindings";
 import {
@@ -34,8 +34,10 @@ import {
   homepageRenderUnits,
   homepageSectionProducts,
   homepageSectionTabs,
+  homepageSectionEmptyReason,
   homepageShopByCards,
   type HomepageContent,
+  type HomepageSectionEmptyReason,
 } from "@/lib/homepage-sections";
 import Hero from "@/components/hero.astro";
 import UspStrip from "./UspStrip.astro";
@@ -108,17 +110,26 @@ const phoneOrder = new Map(phoneUnits.map((unit, index) => [unit, index]));
 const money = { currencySymbol, currencyCode };
 const unitIds = (unit: (typeof units)[number]) => unit.kind === "banners" ? unit.sections.map((section) => section.id) : [unit.section.id];
 const shown = only ? units.filter((unit) => unitIds(unit).includes(only)) : units;
-// The theme editor's page preview: a section that needs content (a hero
-// without slides) draws a placeholder in its place, so the merchant sees why
-// nothing shows and can select it. The published page draws nothing there.
+// The theme editor's page preview: a section that draws nothing (a hero
+// without slides, a product rail on a store with no products, a delivery
+// strip with no delivery method) draws a placeholder in its place saying
+// why, so the merchant sees it and can select it. The published page draws
+// nothing there.
 const placeholders = previewMarks && !only
-  ? sections.filter((section) => !section.hidden && section.type !== "app" && storefrontSectionNeedsContent(section))
+  ? sections.flatMap((section) => {
+    const reason = homepageSectionEmptyReason(section, content);
+    return reason ? [{ section, reason }] : [];
+  })
   : [];
 const sectionIndex = new Map(sections.map((section, index) => [section.id, index]));
-type Entry = { kind: "unit"; unit: (typeof shown)[number] } | { kind: "placeholder"; section: StorefrontSection };
+type Entry = { kind: "unit"; unit: (typeof shown)[number] } | { kind: "placeholder"; section: StorefrontSection; reason: HomepageSectionEmptyReason };
+const placeholderWords = (reason: HomepageSectionEmptyReason) =>
+  reason === "hero" ? copy.emptyHero
+  : reason === "content" ? copy.emptySection
+  : { title: copy.emptyData.title, text: copy.emptyData.text[reason] };
 const entries: Entry[] = [
   ...shown.map((unit): Entry => ({ kind: "unit", unit })),
-  ...placeholders.map((section): Entry => ({ kind: "placeholder", section })),
+  ...placeholders.map(({ section, reason }): Entry => ({ kind: "placeholder", section, reason })),
 ].sort((left, right) =>
   (sectionIndex.get(left.kind === "unit" ? unitIds(left.unit)[0]! : left.section.id) ?? 0)
   - (sectionIndex.get(right.kind === "unit" ? unitIds(right.unit)[0]! : right.section.id) ?? 0));
@@ -131,9 +142,9 @@ const root = only
 <div {...root}>
   {entries.map((entry) => {
     if (entry.kind === "placeholder") {
-      const words = entry.section.type === "hero" ? copy.emptyHero : copy.emptySection;
+      const words = placeholderWords(entry.reason);
       return (
-        <div class="contents" data-home-placeholder data-home-section={entry.section.type} data-section-id={entry.section.id} data-theme-section-id={entry.section.id}>
+        <div class="contents" data-home-placeholder={entry.reason} data-home-section={entry.section.type} data-section-id={entry.section.id} data-theme-section-id={entry.section.id}>
           <Container class="home-section">
             <div class:list={["flex flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed border-border bg-muted/40 px-6 text-center", entry.section.type === "hero" ? "min-h-56 md:min-h-72" : "min-h-32"]} role="note">
               <p class="text-base font-semibold text-foreground">{words.title}</p>

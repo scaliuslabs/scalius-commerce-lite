@@ -1,7 +1,11 @@
 import { checkoutAttributesSchema, readCheckoutAttributes } from "@scalius/shared/plugins";
 import { MAX_LINE_QUANTITY, MAX_ORDER_LINES } from "@scalius/shared/order-limits";
 // Checkout: the idempotent storefront order commit.
-import { OpenAPIHono, createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
+import { minorMoney } from "@scalius/shared/money-field";
+import { AgentStorefrontContextRevisionConflictError } from "@scalius/core/modules/agent-storefront";
+import { contextBillingFallback } from "./tax-quote";
+import { contextCartFields, lazyCallCustomerId, type CheckoutHandlerContext, type ContextCheckoutCall } from "./context-checkout";
 import { PaymentMethod, PaymentStatus, InventoryPool } from "@scalius/database/schema";
 import { discountCodesSchema } from "../../schemas/storefront-discounts";
 import { isOnlinePaymentMethod, isPaymentMethodId, type PaymentProviders } from "@scalius/core/modules/payments";
@@ -22,7 +26,7 @@ import {
 import {
     assertStorefrontAppPaymentMethod,
     assertStorefrontGiftCardTenderReviewed,
-    buildCheckoutAttemptIdentity,
+    buildContextCheckoutAttemptIdentity,
     commitStorefrontOrderPayload,
     createAppLinePricer,
     createAtomicCheckoutAttempt,
@@ -69,7 +73,6 @@ import {
 } from "./shared";
 import { notificationSender } from "../../background/notification-sender";
 
-const app = new OpenAPIHono<{ Bindings: Env }>();
 
 type CheckoutCustomerIdentity = {
   customerId: string;
@@ -227,6 +230,7 @@ const checkoutTrackingSignalsSchema = z.object({
   description: "The buyer's consent choice and first-party tracking ids, read by the storefront from its own cookies. Never required; stored only when a server tracking destination is on.",
 });
 
+/** The order as checkout prepares it: the buyer's submit merged with the context's cart, delivery, codes and presence. */
 const createOrderSchema = z.object({
   presence: checkoutPresenceSchema.openapi({
     description: "The storefront presence the buyer orders on (`bn`, `en-in`); omit at the root. The order keeps it: the buyer's emails and SMS speak its language and link into it.",
@@ -296,8 +300,8 @@ const createOrderSchema = z.object({
       productId: z.string().min(1, "Product is required").max(180),
       variantId: persistedStorefrontVariantIdSchema,
       quantity: z.number().int("Quantity must be a whole number").min(1, "Quantity must be at least 1").max(MAX_LINE_QUANTITY, `Quantity must be at most ${MAX_LINE_QUANTITY}`),
-      /** The unit price the buyer saw: base plus the surcharges of its buyer inputs. */
-      price: z.number().min(0, "Price must be greater than or equal to 0"),
+      /** The unit price the buyer saw, when the cart carries one; the reviewed quote's fingerprint fences the price either way. */
+      price: z.number().min(0, "Price must be greater than or equal to 0").optional(),
       productName: z.string().max(255).optional().nullable(),
       variantLabel: z.string().max(500).optional().nullable(),
       properties: linePropertiesInputSchema,
@@ -363,6 +367,81 @@ const createOrderSchema = z.object({
 
 type CreateOrderInput = z.infer<typeof createOrderSchema>;
 
+const idempotencyKeySchema = z.string()
+  .trim()
+  .min(16)
+  .max(128)
+  .regex(/^[A-Za-z0-9:_-]+$/);
+
+export const checkoutIdempotencyHeadersSchema = z.object({
+  "idempotency-key": idempotencyKeySchema.optional().openapi({
+    description: "Standard retry key. May replace body.idempotencyKey; if both are sent they must match.",
+  }),
+});
+
+/**
+ * What the buyer submits: who they are, where it goes, how they pay, and the
+ * context revision and quote they reviewed. The cart, delivery selection,
+ * discount codes and presence are the context's.
+ */
+export const checkoutSubmitBodySchema = z.object({
+  expectedRevision: z.number().int().min(1).openapi({ description: "The context revision of the quote the buyer reviewed (`contextRevision`)." }),
+  expectedQuoteFingerprint: z.string().regex(/^taxq_[A-Za-z0-9_-]{22}$/, "A current reviewed checkout quote is required").openapi({
+    description: "Exact quote fingerprint reviewed and confirmed by the buyer before this submit.",
+    example: "taxq_abcdefghijklmnopqrstuv",
+  }),
+  idempotencyKey: idempotencyKeySchema.optional().openapi({ description: "Retry key: a retry with the same key and details replays the order. May come as the Idempotency-Key header." }),
+  customerName: z.string().min(3, "Customer name must be at least 3 characters").max(100, "Customer name must be less than 100 characters"),
+  customerPhone: z.string().trim().max(32, "Phone number too long").nullable().optional().openapi({
+    example: "+8801712345678",
+    description: "Customer phone number, read in the delivery country (international E.164 form avoids ambiguity, for example +8801712345678). Null only when the store lets this order go without one: only digital or service lines, paid in full online, outside Bangladesh; customerEmail is then required.",
+  }),
+  customerEmail: z.email().nullable(),
+  customerWhatsapp: z.string().trim().max(32).nullable().optional().openapi({ description: "Kept only when the store asks for a separate WhatsApp number." }),
+  shippingAddress: z.string().max(500, "Address must be less than 500 characters").nullable().optional().openapi({
+    description: "Street address. Required only when a line ships; omit it for a pickup method or a cart with nothing physical.",
+  }),
+  shippingAddressLine2: z.string().trim().max(200).nullable().optional(),
+  shippingDependentLocality: z.string().trim().max(120).nullable().optional(),
+  shippingLocality: z.string().trim().max(120).nullable().optional().openapi({
+    description: "Outside Bangladesh: the city or town, when the country's address rules ask for it (storefront.address_rules.get).",
+  }),
+  ...billingAddressBodyShape,
+  attributes: checkoutAttributesSchema.optional(),
+  notes: z.string().max(500, "Notes must be less than 500 characters").nullable(),
+  shippingRateToken: z.string().min(1).max(2048).optional().nullable(),
+  paymentMethod: z
+    .string()
+    .max(160)
+    .refine((method) => isPaymentMethodId(method) || method === GIFT_CARD_PAYMENT_METHOD, "Unsupported payment method")
+    .default(PaymentMethod.COD)
+    .openapi({ description: "`cod`, a gateway id or an app provider's `<plugin id>:<provider id>` (online methods continue to secure payment), or `gift_card` only when the applied gift cards cover the whole order." }),
+  giftCards: giftCardHandlesSchema,
+  expectedAmountDueMinor: minorMoney(z.number().int().nonnegative(), "order").optional().openapi({
+    description: "The amount due the buyer reviewed in the quote (`amountDueMinor`, the order's currency). Required with gift cards: a card that changed since then is a 409 gift_card_changed.",
+  }),
+  marketingConsent: z.object({ language: z.string().trim().max(16).nullable(), channels: z.array(z.enum(["email", "sms", "whatsapp"])).min(1).max(3) }).strict().nullable().optional(),
+  termsAccepted: z.boolean().optional().openapi({
+    description: "The buyer agreed to the store's terms. Required (true) when the checkout config says `requireTermsAcceptance`: without it submit is refused with `details.reason: terms_acceptance_required`.",
+  }),
+}).strict();
+
+/** The header a browser's submit carries its consent and tracking ids in (the storefront reads them from its own cookies). */
+export const STOREFRONT_TRACKING_SIGNALS_HEADER = "X-Storefront-Tracking-Signals";
+
+/** A browser's tracking signals, from its header: null for anything that is not one (never a refusal). */
+export function readStorefrontTrackingSignals(value: string | undefined) {
+  if (!value || value.length > 4_096) return null;
+  try {
+    const parsed = checkoutTrackingSignalsSchema.safeParse(JSON.parse(value));
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
+}
+
+export type CheckoutSubmitBody = z.infer<typeof checkoutSubmitBodySchema>;
+
 function assertGatewayCurrencyReadiness(data: CreateOrderInput, currencyCode: string, providers: PaymentProviders): void {
   if (!isOnlinePaymentMethod(data.paymentMethod)) return;
   const issue = providers.currencyIssue(data.paymentMethod, currencyCode);
@@ -397,10 +476,16 @@ function assertGatewayPrecommitReadiness(
 }
 
 const checkoutCreatedPayloadSchema = z.object({
-  checkoutToken: z.string(),
-  receiptToken: z.string(),
-  statusToken: z.string(),
+  status: z.literal("complete"),
+  /** The context revision after the order (its cart is now empty). */
+  contextRevision: z.number().int().min(1),
+  /** A browser's receipt and status bearers (the storefront keeps them in HttpOnly cookies); never given to a buyer agent. */
+  checkoutToken: z.string().optional(),
+  receiptToken: z.string().optional(),
+  statusToken: z.string().optional(),
   orderId: z.string(),
+  orderStatus: z.string().optional(),
+  paymentStatus: z.string().optional(),
   paymentMethod: z.string(),
   totalAmount: z.number(),
   totalAmountMinor: z.number().int(),
@@ -427,64 +512,79 @@ const checkoutCreatedPayloadSchema = z.object({
 
 type CheckoutCreatedPayload = z.infer<typeof checkoutCreatedPayloadSchema>;
 
-const createOrderRoute = createRoute({
-  method: "post",
-  path: "/",
-  tags: ["Orders"],
-  summary: "Create a new storefront order",
-  request: {
-    body: {
-      content: {
-        "application/json": {
-          schema: createOrderSchema
-        }
-      }
-    }
-  },
-  responses: {
-    201: {
-      description: "Order created",
-      content: { "application/json": { schema: z.object({
-        success: z.literal(true),
-        data: checkoutCreatedPayloadSchema,
-      }) } },
-    },
-    202: {
-      description: "Order submit is already processing",
-      content: { "application/json": { schema: z.object({
-        success: z.literal(true),
-        data: z.object({
-          statusToken: z.string(),
-          orderId: z.string(),
-          status: z.literal("processing"),
-          message: z.string(),
-        }),
-      }) } },
-    },
-    400: errorResponses[400],
-    401: errorResponses[401],
-    403: errorResponses[403],
-    409: conflictResponse,
-    429: errorResponses[429],
-    500: errorResponses[500],
-    503: serviceUnavailableResponse,
-  }
-});
+export const storefrontCheckoutSubmitSchema = checkoutCreatedPayloadSchema.openapi("StorefrontCheckoutSubmit");
 
-app.openapi(createOrderRoute, async (c) => {
+function resolveIdempotencyKey(headerKey: string | undefined, bodyKey: string | undefined): string {
+  if (headerKey && bodyKey && headerKey !== bodyKey) {
+    throw new ValidationError("Idempotency-Key header must match body.idempotencyKey.");
+  }
+  const key = headerKey ?? bodyKey;
+  if (!key) throw new ValidationError("Idempotency-Key header or body.idempotencyKey is required.");
+  return key;
+}
+
+/**
+ * Places the context's order: the one checkout commit, for a browser and a
+ * buyer agent alike. It replays a committed retry first, then requires the
+ * context at the reviewed revision and the order at the reviewed quote; the
+ * commit fences the revision and clears the cart in the order's batch.
+ */
+export async function submitContextCheckout(
+  c: CheckoutHandlerContext,
+  call: ContextCheckoutCall,
+  submitted: CheckoutSubmitBody,
+  headerIdempotencyKey: string | undefined,
+  /** A browser's consent and tracking ids (`STOREFRONT_TRACKING_SIGNALS_HEADER`); a buyer agent has none. */
+  trackingSignals: ReturnType<typeof readStorefrontTrackingSignals> = null,
+): Promise<CheckoutCreatedPayload> {
   const db = c.get("db");
-  const data = c.req.valid("json");
   const requestUrl = c.req.url;
   const diagnostics = createCheckoutDiagnostics(c.env);
+  const { idempotencyKey: bodyIdempotencyKey, ...body } = submitted;
+  const idempotencyKey = resolveIdempotencyKey(headerIdempotencyKey, bodyIdempotencyKey);
+  const browser = call.state.owner === "browser";
+  const contextId = call.state.row.id;
+  // A browser's key is its checkout id (its abandoned-checkout snapshot ends with the order).
+  const checkoutRequestId = browser ? idempotencyKey : `agent:${contextId}:${idempotencyKey}`;
+  const attemptIdentity = await buildContextCheckoutAttemptIdentity(
+    { checkoutRequestId, customerWhatsapp: body.customerWhatsapp, customerPhone: body.customerPhone },
+    // The revision is the submit's precondition, not what was asked: a retry
+    // after the commit (the context moved on) still replays the order.
+    { contextId, body: (({ expectedRevision: _revision, ...asked }) => asked)(body) },
+  );
+  // A buyer agent's tracking signals mean nothing (the storefront reads them from its own buyer's cookies).
+  const signals = browser ? trackingSignals : null;
+  if (call.state.items.length === 0) {
+    // The commit emptied the cart: only a retry of that order replays.
+    const replay = await resolveExistingCheckoutAttempt<CheckoutCreatedPayload>(db, attemptIdentity, lazyCallCustomerId(c, call));
+    if (replay) return replay.response;
+    throw new ValidationError("Add at least one item before checkout.");
+  }
+  let data: CreateOrderInput;
+  try {
+    data = createOrderSchema.parse({
+      ...body,
+      ...contextCartFields(call),
+      checkoutRequestId,
+      shippingCharge: 0,
+      trackingSignals: signals,
+    });
+  } catch (error) {
+    if (error instanceof z.ZodError) throw new ValidationError("Invalid input data", error.issues);
+    throw error;
+  }
+
+  // A buyer agent's cart with nothing physical is billed at its context's delivery place (decided below, once the
+  // authority knows what ships); its market reads that country either way, as the quote priced it.
+  const agentBilling = contextBillingFallback(call, body);
 
   try {
-    const attemptIdentity = await buildCheckoutAttemptIdentity(data);
-    const sessionToken = getCustomerSessionTokenFromRequest(c);
+    const sessionInput = call.session;
     // What the apps' line prices and cart transforms see besides the cart
     // (and the signed-in buyer, from the read batch).
     const appContext = {
       attributes: data.attributes,
-      channel: "online_store" as const,
+      channel: call.channel,
       destination: data.shippingCountryCode ? { country: data.shippingCountryCode, city: null, zone: null } : null,
       discountCodes: data.discountCodes,
     };
@@ -526,14 +626,13 @@ app.openapi(createOrderRoute, async (c) => {
         customerPhone: data.customerPhone,
         // The order's market prices the lines (MARKETS-DESIGN D5); a segment
         // price list reads the session row of this batch.
-        billingCountryCode: data.billingCountryCode,
+        billingCountryCode: data.billingCountryCode ?? agentBilling?.billingCountryCode,
+        salesChannelId: call.salesChannelId,
       },
       getCredentialEncryptionKey(c.env as Record<string, unknown>),
       {
-        beforePrepare: () => enforceCheckoutPreparationLimit(c.env, c.req.raw),
-        session: sessionToken
-          ? { token: sessionToken, hashKey: getCustomerSessionHashKey(c.env as unknown as Record<string, unknown>) }
-          : null,
+        beforePrepare: () => call.buyerRequest ? enforceCheckoutPreparationLimit(c.env, call.buyerRequest) : Promise.resolve(),
+        session: sessionInput,
         // App payment providers join from the registrations the read batch carries.
         paymentProviders: (registrations) => paymentProvidersFromRegistrations(requestProviderRuntime(c), registrations),
         // The apps' checkout functions, from the registrations the read batch
@@ -560,11 +659,15 @@ app.openapi(createOrderRoute, async (c) => {
     diagnostics?.mark("attempt");
 
     if (existingAttempt) {
-      return created(c, existingAttempt.response);
+      return existingAttempt.response;
+    }
+    if (call.state.row.revision !== body.expectedRevision) {
+      throw new AgentStorefrontContextRevisionConflictError(contextId, body.expectedRevision, call.state.row.revision);
     }
 
     const checkoutAuthority = checkoutReads.authority();
     const { currency, cartValidation, deliveryPreflight } = checkoutAuthority;
+    if (agentBilling && !deliveryPreflight.fulfilment.requiresDeliveryMethod) data = { ...data, ...agentBilling };
     const apps = checkoutReads.apps;
     diagnostics?.mark("authority");
 
@@ -577,7 +680,7 @@ app.openapi(createOrderRoute, async (c) => {
       data.paymentMethod as CheckoutPaymentMethodId,
       checkoutAuthority,
       paymentProviders,
-      sessionToken
+      sessionInput
         ? { sent: true, customerId: checkoutReads.session()?.customerId ?? null, taxExemption: checkoutReads.session()?.taxExemption ?? null }
         : { sent: false, customerId: null },
     );
@@ -647,7 +750,7 @@ app.openapi(createOrderRoute, async (c) => {
       }),
       checkoutAuthority.taxAuthority,
       { masterSecret: readMasterSecret(c.env) },
-      { apps, channel: "online_store", paymentProviders, appProviders: requestAppProviders(c) },
+      { apps, channel: call.channel, paymentProviders, appProviders: requestAppProviders(c) },
     );
 
     // The consent snapshot and match signals the server tracking senders use
@@ -720,16 +823,21 @@ app.openapi(createOrderRoute, async (c) => {
     // Only authoritative, policy-valid checkouts consume the strict buyer
     // quota; the coarse IP budget already bounded their preparation work.
     // All database writes still remain in the single commit below.
-    await enforceCheckoutRateLimits(c.env, c.req.raw, data);
+    if (call.buyerRequest) await enforceCheckoutRateLimits(c.env, call.buyerRequest, data);
     diagnostics?.mark("rate_limit");
 
     const executionCtx = getOptionalExecutionContext(c);
 
     const responsePayload: CheckoutCreatedPayload = {
-      checkoutToken: result.checkoutToken,
-      receiptToken: result.checkoutToken,
-      statusToken: checkoutAttempt.statusToken,
+      status: "complete",
+      contextRevision: call.state.row.revision + 1,
+      // The bearers go to the browser's own storefront, never to a buyer agent (its order grant authorizes it).
+      ...(browser
+        ? { checkoutToken: result.checkoutToken, receiptToken: result.checkoutToken, statusToken: checkoutAttempt.statusToken }
+        : {}),
       orderId: result.orderId,
+      orderStatus: result.commitPayload.orderData.status,
+      paymentStatus: result.commitPayload.orderData.paymentStatus,
       paymentMethod: result.paymentMethod,
       totalAmount: fromMinor(result.taxQuote.totalMinor, result.taxQuote.decimalPlaces),
       totalAmountMinor: result.taxQuote.totalMinor,
@@ -749,7 +857,9 @@ app.openapi(createOrderRoute, async (c) => {
         applied: fromMinor(card.appliedMinor, result.taxQuote.decimalPlaces),
         appliedMinor: card.appliedMinor,
       })),
-      message: "Order created",
+      message: browser || result.paymentMethod === PaymentMethod.COD || result.giftCardTender.amountDueMinor === 0
+        ? "Order created"
+        : "Order created. Start secure payment with storefront.orders.payment.begin.",
     };
 
     let committed: Awaited<ReturnType<typeof commitStorefrontOrderPayload>>;
@@ -757,7 +867,16 @@ app.openapi(createOrderRoute, async (c) => {
       committed = await commitStorefrontOrderPayload(
         db,
         result.commitPayload,
-        { attempt: checkoutAttempt, response: responsePayload },
+        {
+          attempt: checkoutAttempt,
+          response: responsePayload,
+          storefrontContext: {
+            contextId,
+            grantId: call.state.row.grantId,
+            expectedRevision: call.state.row.revision,
+            expiresAt: call.state.row.expiresAt,
+          },
+        },
         checkoutReads.commitReads,
       );
     } catch (commitError) {
@@ -771,7 +890,7 @@ app.openapi(createOrderRoute, async (c) => {
         return null;
       });
       if (recoveredAttempt) {
-        return created(c, recoveredAttempt.response);
+        return recoveredAttempt.response;
       }
       throw commitError;
     }
@@ -816,9 +935,9 @@ app.openapi(createOrderRoute, async (c) => {
 
     diagnostics?.mark("post_commit");
     diagnostics?.apply(c);
-    if (sessionEnded) c.header(CUSTOMER_SESSION_ENDED_HEADER, "1");
+    if (sessionEnded && browser) c.header(CUSTOMER_SESSION_ENDED_HEADER, "1");
 
-    return created(c, responsePayload);
+    return responsePayload;
   } catch (error: unknown) {
     if (error instanceof z.ZodError) {
       throw new ValidationError("Invalid input data", error.issues);
@@ -826,6 +945,4 @@ app.openapi(createOrderRoute, async (c) => {
 
     throw error;
   }
-});
-
-export { app as checkoutRoutes };
+}

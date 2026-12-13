@@ -22,8 +22,8 @@ export const DATABASE_SCHEMA_LEGACY_BASELINE = {
 } as const;
 
 export const CURRENT_DATABASE_SCHEMA = {
-  version: 233,
-  name: "0233_url_redirect_revisions",
+  version: 234,
+  name: "0234_url_redirect_revisions",
 } as const;
 
 export const CURRENT_DATABASE_SCHEMA_MIGRATIONS = [
@@ -939,12 +939,17 @@ export const CURRENT_DATABASE_SCHEMA_MIGRATIONS = [
   },
   {
     version: 232,
-    name: "0232_attribute_revisions",
-    sourceSha256: "7b3fe4deace069b01904910cadb8d6d1c2a8c248e0644fe892547be353b61c6a",
+    name: "0232_browser_checkout_contexts",
+    sourceSha256: "cfbe3541bbb8eb01abd951eb0b0cb12671a773cd9f98d288ab458e26bd04d990",
   },
   {
     version: 233,
-    name: "0233_url_redirect_revisions",
+    name: "0233_attribute_revisions",
+    sourceSha256: "7b3fe4deace069b01904910cadb8d6d1c2a8c248e0644fe892547be353b61c6a",
+  },
+  {
+    version: 234,
+    name: "0234_url_redirect_revisions",
     sourceSha256: "1092d8175b9cde55a49eab7ba7f06ff05fff57d9e5ce609942b61fea2c1fefea",
   },
 ] as const;

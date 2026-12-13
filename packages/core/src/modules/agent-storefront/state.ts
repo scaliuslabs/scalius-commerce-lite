@@ -1,12 +1,36 @@
 import { ConflictError, ValidationError } from "@scalius/core/errors";
 import { DELIVERY_HIERARCHY_COUNTRY } from "@scalius/shared/markets";
+import { MAX_LINE_QUANTITY, MAX_ORDER_LINES } from "@scalius/shared/order-limits";
+import type { LinePropertyInput } from "@scalius/shared/line-identity";
 
-export const AGENT_STOREFRONT_MAX_CART_LINES = 99;
+export const AGENT_STOREFRONT_MAX_CART_LINES = MAX_ORDER_LINES;
+/** What an agent's cart operations accept for one line; a browser cart line takes up to MAX_LINE_QUANTITY. */
 export const AGENT_STOREFRONT_MAX_LINE_QUANTITY = 99;
+/** The discount codes a context holds at once (the checkout's own limit). */
+export const STOREFRONT_CONTEXT_MAX_DISCOUNT_CODES = 10;
 
+/**
+ * One line of a context's cart. An agent's line is a variant and a quantity;
+ * a browser's line also carries its cart key, the buyer's inputs and purchase
+ * options and the unit price the buyer saw (checked, never trusted), as the
+ * storefront cart holds them. A line's identity is its cart key, else its
+ * variant.
+ */
 export interface AgentStorefrontCartLine {
   variantId: string;
   quantity: number;
+  cartKey?: string;
+  productId?: string;
+  price?: number;
+  productName?: string | null;
+  variantLabel?: string | null;
+  properties?: LinePropertyInput[];
+  purchaseOptions?: string[];
+}
+
+/** A line's identity in its cart. */
+export function storefrontCartLineKey(line: Pick<AgentStorefrontCartLine, "cartKey" | "variantId">): string {
+  return line.cartKey ?? line.variantId;
 }
 
 /**
@@ -49,18 +73,50 @@ function normalizeVariantId(value: unknown): string {
   return variantId;
 }
 
-function normalizeQuantity(value: unknown): number {
+function normalizeQuantity(value: unknown, max = AGENT_STOREFRONT_MAX_LINE_QUANTITY): number {
   if (
     typeof value !== "number"
     || !Number.isInteger(value)
     || value < 1
-    || value > AGENT_STOREFRONT_MAX_LINE_QUANTITY
+    || value > max
   ) {
     throw new ValidationError(
-      `Quantity must be a whole number from 1 to ${AGENT_STOREFRONT_MAX_LINE_QUANTITY}.`,
+      `Quantity must be a whole number from 1 to ${max}.`,
     );
   }
   return value;
+}
+
+function optionalString(value: unknown, max: number): string | undefined {
+  return typeof value === "string" && value.length > 0 && value.length <= max ? value : undefined;
+}
+
+/**
+ * A stored line, its optional browser facts kept only in their stored shape
+ * (the API validated them on the way in; anything else is dropped).
+ */
+function normalizeStoredLine(row: Record<string, unknown>): AgentStorefrontCartLine {
+  const line: AgentStorefrontCartLine = {
+    variantId: normalizeVariantId(row.variantId),
+    quantity: normalizeQuantity(row.quantity, MAX_LINE_QUANTITY),
+  };
+  const cartKey = optionalString(row.cartKey, 256);
+  if (cartKey) line.cartKey = cartKey;
+  const productId = optionalString(row.productId, 180);
+  if (productId) line.productId = productId;
+  if (typeof row.price === "number" && Number.isFinite(row.price) && row.price >= 0) line.price = row.price;
+  if (row.productName === null || optionalString(row.productName, 255)) line.productName = row.productName as string | null;
+  if (row.variantLabel === null || optionalString(row.variantLabel, 500)) line.variantLabel = row.variantLabel as string | null;
+  if (Array.isArray(row.properties) && row.properties.length > 0) {
+    line.properties = row.properties.filter((entry): entry is LinePropertyInput =>
+      Boolean(entry) && typeof entry === "object"
+      && typeof (entry as LinePropertyInput).key === "string"
+      && typeof (entry as LinePropertyInput).value === "string");
+  }
+  if (Array.isArray(row.purchaseOptions) && row.purchaseOptions.length > 0) {
+    line.purchaseOptions = row.purchaseOptions.filter((entry): entry is string => typeof entry === "string");
+  }
+  return line;
 }
 
 export function parseAgentStorefrontCartJson(value: string): AgentStorefrontCartLine[] {
@@ -75,16 +131,15 @@ export function parseAgentStorefrontCartJson(value: string): AgentStorefrontCart
   }
 
   const lines: AgentStorefrontCartLine[] = [];
-  const variantIds = new Set<string>();
+  const keys = new Set<string>();
   try {
     for (const entry of parsed) {
-      if (!entry || typeof entry !== "object") throw new Error("invalid line");
-      const row = entry as Record<string, unknown>;
-      const variantId = normalizeVariantId(row.variantId);
-      const quantity = normalizeQuantity(row.quantity);
-      if (variantIds.has(variantId)) throw new Error("duplicate variant");
-      variantIds.add(variantId);
-      lines.push({ variantId, quantity });
+      if (!entry || typeof entry !== "object" || Array.isArray(entry)) throw new Error("invalid line");
+      const line = normalizeStoredLine(entry as Record<string, unknown>);
+      const key = storefrontCartLineKey(line);
+      if (keys.has(key)) throw new Error("duplicate line");
+      keys.add(key);
+      lines.push(line);
     }
   } catch {
     throw new ConflictError("This storefront context has invalid cart state. Close it and start a new context.");
@@ -98,18 +153,38 @@ export function serializeAgentStorefrontCart(lines: readonly AgentStorefrontCart
       `A storefront cart supports at most ${AGENT_STOREFRONT_MAX_CART_LINES} distinct items.`,
     );
   }
-  const variantIds = new Set<string>();
-  return JSON.stringify(lines.map((line) => {
-    const variantId = normalizeVariantId(line.variantId);
-    if (variantIds.has(variantId)) {
-      throw new ValidationError("Each saved product variant can appear only once in the cart.");
+  const keys = new Set<string>();
+  return JSON.stringify(lines.map((input) => {
+    const line = normalizeStoredLine(input as unknown as Record<string, unknown>);
+    const key = storefrontCartLineKey(line);
+    if (keys.has(key)) {
+      throw new ValidationError(line.cartKey
+        ? "Each cart line can appear only once in the cart."
+        : "Each saved product variant can appear only once in the cart.");
     }
-    variantIds.add(variantId);
-    return {
-      variantId,
-      quantity: normalizeQuantity(line.quantity),
-    };
+    keys.add(key);
+    return line;
   }));
+}
+
+/** The discount codes a context row holds, in the order applied. */
+export function parseStorefrontContextDiscountCodes(value: string): string[] {
+  try {
+    const parsed: unknown = JSON.parse(value);
+    if (Array.isArray(parsed) && parsed.every((code) => typeof code === "string")) return parsed as string[];
+  } catch {
+    // Fails closed below.
+  }
+  throw new ConflictError("This storefront context has invalid discount state. Close it and start a new context.");
+}
+
+/** Codes trimmed, upper-cased and de-duplicated, as a context stores them. */
+export function normalizeStorefrontContextDiscountCodes(codes: readonly string[]): string[] {
+  const normalized = [...new Set(codes.map(normalizeAgentStorefrontDiscountCode))];
+  if (normalized.length > STOREFRONT_CONTEXT_MAX_DISCOUNT_CODES) {
+    throw new ValidationError(`Apply at most ${STOREFRONT_CONTEXT_MAX_DISCOUNT_CODES} discount codes.`);
+  }
+  return normalized;
 }
 
 export function addAgentStorefrontCartLine(
@@ -118,7 +193,7 @@ export function addAgentStorefrontCartLine(
 ): AgentStorefrontCartLine[] {
   const variantId = normalizeVariantId(input.variantId);
   const quantity = normalizeQuantity(input.quantity);
-  const existing = lines.find((line) => line.variantId === variantId);
+  const existing = lines.find((line) => storefrontCartLineKey(line) === variantId);
   if (existing) {
     const nextQuantity = existing.quantity + quantity;
     if (nextQuantity > AGENT_STOREFRONT_MAX_LINE_QUANTITY) {
@@ -126,7 +201,7 @@ export function addAgentStorefrontCartLine(
         `Quantity must not exceed ${AGENT_STOREFRONT_MAX_LINE_QUANTITY}.`,
       );
     }
-    return lines.map((line) => line.variantId === variantId
+    return lines.map((line) => storefrontCartLineKey(line) === variantId
       ? { variantId, quantity: nextQuantity }
       : { ...line });
   }
@@ -145,10 +220,10 @@ export function setAgentStorefrontCartLineQuantity(
 ): AgentStorefrontCartLine[] {
   const variantId = normalizeVariantId(variantIdInput);
   const quantity = normalizeQuantity(quantityInput);
-  if (!lines.some((line) => line.variantId === variantId)) {
+  if (!lines.some((line) => storefrontCartLineKey(line) === variantId)) {
     throw new ValidationError("This variant is not in the storefront cart.");
   }
-  return lines.map((line) => line.variantId === variantId
+  return lines.map((line) => storefrontCartLineKey(line) === variantId
     ? { variantId, quantity }
     : { ...line });
 }
@@ -158,11 +233,11 @@ export function removeAgentStorefrontCartLine(
   variantIdInput: string,
 ): AgentStorefrontCartLine[] {
   const variantId = normalizeVariantId(variantIdInput);
-  if (!lines.some((line) => line.variantId === variantId)) {
+  if (!lines.some((line) => storefrontCartLineKey(line) === variantId)) {
     throw new ValidationError("This variant is not in the storefront cart.");
   }
   return lines
-    .filter((line) => line.variantId !== variantId)
+    .filter((line) => storefrontCartLineKey(line) !== variantId)
     .map((line) => ({ ...line }));
 }
 

@@ -43,6 +43,8 @@ export function validateBuyerCart(
     appContext: AppContext;
     /** The cart check: its lines read in this presence's language, each kit line answers its items. */
     buyerRead?: ValidateOptions["buyerRead"];
+    /** The channel whose catalogue the cart buys from (absent: the online store). */
+    salesChannelId?: string;
   },
 ) {
   return validateStorefrontCartItems(db, input.items, {
@@ -56,5 +58,6 @@ export function validateBuyerCart(
     purchaseOptions: checkoutPurchaseOptions(apps),
     lineInputs: checkoutLineInputs(apps),
     ...(input.buyerRead ? { buyerRead: input.buyerRead } : {}),
+    ...(input.salesChannelId ? { salesChannelId: input.salesChannelId } : {}),
   });
 }

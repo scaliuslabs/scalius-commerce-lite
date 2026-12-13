@@ -438,22 +438,87 @@ export function homepageSectionRenders(section: StorefrontSection, content: Home
   }
 }
 
+/** Why a section the buyer page draws nothing for is empty (the theme editor's placeholder says it). */
+export type HomepageSectionEmptyReason = "hero" | "content" | "products" | "categories" | "brands" | "delivery" | "data";
+
+/**
+ * Why a visible section draws nothing, or null while it draws: the
+ * merchant's own content for it is missing ("hero", "content": its settings
+ * leave it nothing, or the photos and words they name are gone or blank),
+ * or the store data it reads has nothing for it yet (a new store's product
+ * lists, unpublished categories, no delivery method for a delivery-facts
+ * strip). The theme editor's preview draws a placeholder saying so; the
+ * buyer page draws nothing. App sections draw what their app drew.
+ */
+export function homepageSectionEmptyReason(section: StorefrontSection, content: HomepageContent): HomepageSectionEmptyReason | null {
+  if (section.hidden || section.type === "app" || homepageSectionRenders(section, content)) return null;
+  if (storefrontSectionNeedsContent(section)) return section.type === "hero" ? "hero" : "content";
+  switch (section.type) {
+    // Settings that name the merchant's own photos and words, which are gone
+    // (a deleted photo) or blank: the merchant's content is missing, not the store's data.
+    case "hero":
+    case "banner":
+    case "banner_mosaic":
+    case "shop_by":
+    case "editorial":
+    case "faq":
+    case "utility_cards":
+    case "seo_text":
+    case "specifications":
+      return "content";
+    case "collections":
+    case "product_rail":
+    case "product_grid":
+    case "deal_block":
+    case "product_tabs":
+    case "lookbook":
+    case "endless_grid":
+      return "products";
+    case "category_tiles":
+      return "categories";
+    case "brand_wall":
+      return "brands";
+    case "usp_strip":
+      return "delivery";
+    default:
+      return "data";
+  }
+}
+
 /**
  * What a homepage on which no section shows anything says instead of a blank
  * band: null while any section shows something; "no-products" when the
  * product lists its sections read all came back empty (a new store); else
  * "browse" (sections hidden or empty while the catalog may hold products).
+ * The recently-viewed island is not something the page shows: it ships
+ * hidden and stays so on a first visit (the default theme has one, so a new
+ * store's home would otherwise be a blank band). While the empty state shows,
+ * the island is left out ({@link homepageSectionsBesideEmptyState}): a
+ * returning buyer never sees their history beside "no products yet".
  */
 export function homepageEmptyState(
   sections: readonly StorefrontSection[],
   content: HomepageContent,
 ): "no-products" | "browse" | null {
-  if (sections.some((section) => homepageSectionRenders(section, content))) return null;
+  if (sections.some((section) => section.type !== "recently_viewed" && homepageSectionRenders(section, content))) return null;
   const lists = [...content.lists.values()];
   const anyProduct = content.homeProduct !== null
     || lists.some((list) => list.products.length > 0)
     || [...content.collections.values()].some((collection) => (collection.products?.length ?? 0) > 0);
   return lists.length > 0 && !anyProduct ? "no-products" : "browse";
+}
+
+/**
+ * The sections the homepage draws beside its empty state: all of them while
+ * there is none; with one, every section but the recently-viewed island (the
+ * empty state wins, so the page never says "no products yet" under a buyer's
+ * recently viewed products).
+ */
+export function homepageSectionsBesideEmptyState<T extends StorefrontSection>(
+  sections: readonly T[],
+  emptyState: ReturnType<typeof homepageEmptyState>,
+): T[] {
+  return emptyState ? sections.filter((section) => section.type !== "recently_viewed") : [...sections];
 }
 
 /**

@@ -181,6 +181,17 @@ Export mode needs no admin origin, credential or session. It opens the source fi
 - The export refuses instead of repairing, and every refusal names the rows in the way: a source at another schema revision, reserved stock or order lines on the exported catalog, a foreign key that points outside the export, or a bad media object key or file.
 - To load a bundle, run `seed.sql` against a freshly migrated, empty catalog at the same schema revision, with `PRAGMA foreign_keys = ON`. It is one transaction, so a load over existing rows aborts and rolls back.
 
+## 8. Checking a fresh store locally
+
+`pnpm fresh-store:check --state <dir>` runs against a local stack started on a never-used state directory
+(`pnpm dev --state <dir>`) and checks what a new deployment gives a merchant: a current schema, the
+first-admin gate (created once, then 403), the Bangladesh defaults, store setup once (then 409),
+readiness asking for shipping but not for places, both bundled apps installed and inactive after the
+scheduled sync, the sample catalog (import, photo, not counted, trashed) and the storefront home. It
+talks only to loopback ports, takes the admin password from `FRESH_CHECK_ADMIN_PASSWORD` or generates
+one it never prints, and exits non-zero when a step fails. `--no-sample` skips the DummyJSON step
+offline, `--keep-samples` leaves them for a look, `--json` prints the results as JSON.
+
 ## Verification
 
 After a deploy, check the live store. `pnpm release:check` does not read these two endpoints.

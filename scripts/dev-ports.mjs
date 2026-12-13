@@ -154,7 +154,12 @@ export const DEV_SCHEDULED_TICK_SECONDS = 60;
  * its configured cron by itself, so retries, the outbox and app crons would sit still.
  */
 export function devScheduledUrl(ports = readDevPorts()) {
-  return `http://127.0.0.1:${ports.api}/cdn-cgi/local/scheduled?cron=*+*+*+*+*`;
+  return scheduledUrlAt(`http://127.0.0.1:${ports.api}`);
+}
+
+/** The local scheduled trigger of the API Worker at `apiOrigin` (one cron tick). */
+export function scheduledUrlAt(apiOrigin) {
+  return `${new URL(apiOrigin).origin}/cdn-cgi/local/scheduled?cron=*+*+*+*+*`;
 }
 
 /**

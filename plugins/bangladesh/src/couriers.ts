@@ -35,7 +35,7 @@ import {
   type PluginContext,
   type ProviderHttpRequest,
 } from "@scalius/plugin-sdk";
-import { optionalText, requireText } from "./common";
+import { SETTING_MISSING_CODE, optionalText, requireText } from "./common";
 import { toLocalPhone } from "./fraud";
 
 export const PATHAO_HOSTS = ["api-hermes.pathao.com", "courier-api-sandbox.pathao.com"];
@@ -216,6 +216,14 @@ class CourierHttpError extends Error {
  */
 export function connectionTestFailure(courier: string, credentials: string, failure: unknown): { ok: false; message: string } {
   const unchanged = "Your saved settings are unchanged.";
+  // A setting is wrong or missing: say which, never "couldn't be reached". Only a
+  // missing setting is one to save; any other misconfiguration names its own fix.
+  if (failure instanceof ProviderError && failure.category === "misconfigured") {
+    return {
+      ok: false,
+      message: failure.code === SETTING_MISSING_CODE ? `${failure.message} Save it in ${courier}'s settings, then test again.` : failure.message,
+    };
+  }
   if (failure instanceof CourierHttpError) {
     const { status } = failure;
     if (status === 400 || status === 401 || status === 403 || status === 422) {

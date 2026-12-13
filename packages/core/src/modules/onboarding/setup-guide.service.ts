@@ -1,7 +1,8 @@
 // Home's setup guide (Shopify's "Setup guide"): which of the store's first
 // steps are done. Nothing is stored per step; each answer is read from the
-// store's own data in one statement, so a step is checked only when it is
-// true and unchecks if the data goes away. The steps that need the payment
+// store's own data in one statement whose reads are bounded by what it
+// counts (drafts, digital SKUs, sample records), never by the catalogue, so a
+// step is checked only when it is true and unchecks if the data goes away. The steps that need the payment
 // providers, the web address or the Bangladesh pack are answered by the API
 // route, which holds those readers. Whether a staff member dismissed the
 // guide is the staff-setup-guide document (modules/settings).
@@ -19,15 +20,22 @@ import {
 import type { Database } from "@scalius/database/client";
 import { PLACE_ADDRESS_COUNTRY } from "@scalius/shared/places";
 import { qualifiedColumn } from "../../utils/qualified-column";
+import { sampleProductCountSql, sampleProductSql } from "./sample-catalog.service";
 
 export interface SetupGuideFacts {
-    /** A live product: active and not in the trash. A draft is not for sale. */
+    /**
+     * A live product of the merchant's own: active, not in the trash, and not
+     * a sample the merchant left as the sample import made it (store setup's
+     * sample catalog; an edited sample is the merchant's). A draft is not for sale.
+     */
     hasProducts: boolean;
+    /** Unedited sample products outside the trash, counted up to {@link DRAFT_PRODUCT_COUNT_CAP} (read from the sample record, never the catalogue). */
+    sampleProducts: number;
     /** Drafts outside the trash, counted up to {@link DRAFT_PRODUCT_COUNT_CAP}. */
     draftProducts: number;
     /** The newest draft, so the guide can open it when it is the only one. */
     newestDraftProductId: string | null;
-    /** A live product a test buyer can add to the cart from the storefront (not a gift card); the newest. */
+    /** A live product a test buyer can add to the cart from the storefront (not a gift card, not a sample: samples are not for sale); the newest. */
     testOrderProductSlug: string | null;
     /** The theme was published from the editor at least once (a restore counts, the first seed does not). */
     themePublished: boolean;
@@ -75,7 +83,9 @@ const bangladeshAddressable = sql`EXISTS (
 export async function getSetupGuideFacts(db: Database): Promise<SetupGuideFacts> {
     const row = await db
         .select({
-            hasProducts: sql<number>`EXISTS (SELECT 1 FROM ${products} WHERE ${products.isActive} = 1 AND ${products.deletedAt} IS NULL)`,
+            hasProducts: sql<number>`EXISTS (SELECT 1 FROM ${products} WHERE ${products.isActive} = 1 AND ${products.deletedAt} IS NULL
+                AND NOT (${sampleProductSql()}))`,
+            sampleProducts: sampleProductCountSql(DRAFT_PRODUCT_COUNT_CAP),
             draftProducts: sql<number>`(SELECT COUNT(*) FROM (
                 SELECT 1 FROM ${products} WHERE ${products.isActive} = 0 AND ${products.deletedAt} IS NULL
                 LIMIT ${DRAFT_PRODUCT_COUNT_CAP}
@@ -85,6 +95,7 @@ export async function getSetupGuideFacts(db: Database): Promise<SetupGuideFacts>
                 ORDER BY ${products.createdAt} DESC, ${products.id} DESC LIMIT 1)`,
             testOrderProductSlug: sql<string | null>`(SELECT ${products.slug} FROM ${products}
                 WHERE ${products.isActive} = 1 AND ${products.deletedAt} IS NULL AND ${products.isGiftCard} = 0
+                  AND NOT (${sampleProductSql()})
                 ORDER BY ${products.createdAt} DESC, ${products.id} DESC LIMIT 1)`,
             themePublished: sql<number>`EXISTS (SELECT 1 FROM ${themeSettingsVersions} WHERE ${themeSettingsVersions.source} IN ('publish', 'rollback'))`,
             shippingReady: sql<number>`EXISTS (
@@ -107,22 +118,21 @@ export async function getSetupGuideFacts(db: Database): Promise<SetupGuideFacts>
                   AND ${servesBangladesh}
             )`,
             hasOrders: sql<number>`EXISTS (SELECT 1 FROM ${orders} WHERE ${orders.channel} = 'online_store')`,
+            // Read from the live digital SKUs (their partial index), never the whole catalogue:
+            // a gift card's SKUs are always digital (the product rules guard), so it is among them.
+            // CROSS JOIN keeps that order (SQLite never reorders it).
             onlinePaidProducts: sql<number>`(SELECT COUNT(*) FROM (
-                SELECT 1 FROM ${products} AS online_paid
-                WHERE online_paid.deleted_at IS NULL AND online_paid.is_active = 1
+                SELECT DISTINCT digital_sku.product_id FROM ${productVariants} AS digital_sku
+                CROSS JOIN ${products} AS online_paid
+                WHERE digital_sku.fulfillment_kind = 'digital' AND digital_sku.deleted_at IS NULL
+                  AND online_paid.id = digital_sku.product_id
+                  AND online_paid.deleted_at IS NULL AND online_paid.is_active = 1
                   AND (
                     online_paid.is_gift_card = 1
-                    OR (
-                      EXISTS (
-                        SELECT 1 FROM ${productVariants} AS digital_sku
-                        WHERE digital_sku.product_id = online_paid.id
-                          AND digital_sku.fulfillment_kind = 'digital' AND digital_sku.deleted_at IS NULL
-                      )
-                      AND NOT EXISTS (
-                        SELECT 1 FROM ${productVariants} AS handed_sku
-                        WHERE handed_sku.product_id = online_paid.id
-                          AND handed_sku.deleted_at IS NULL AND handed_sku.fulfillment_kind <> 'digital'
-                      )
+                    OR NOT EXISTS (
+                      SELECT 1 FROM ${productVariants} AS handed_sku
+                      WHERE handed_sku.product_id = online_paid.id
+                        AND handed_sku.deleted_at IS NULL AND handed_sku.fulfillment_kind <> 'digital'
                     )
                   )
                 LIMIT ${ONLINE_PAID_PRODUCT_COUNT_CAP}
@@ -132,6 +142,7 @@ export async function getSetupGuideFacts(db: Database): Promise<SetupGuideFacts>
         .get();
     return {
         hasProducts: Boolean(Number(row?.hasProducts ?? 0)),
+        sampleProducts: Number(row?.sampleProducts ?? 0),
         draftProducts: Number(row?.draftProducts ?? 0),
         newestDraftProductId: row?.newestDraftProductId ?? null,
         testOrderProductSlug: row?.testOrderProductSlug ?? null,

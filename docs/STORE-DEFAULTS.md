@@ -20,7 +20,8 @@ no tax region and no shipping zone. Headless installs send the same fields as `s
 Setup with Bangladesh as the country is followed by the Bangladesh step (`BangladeshPackStep`), so the
 store can take a cash-on-delivery order as soon as setup ends. Nothing in it is a demo record: every
 value is one a merchant keeps or edits. Products, customers and pages stay empty (`pnpm demo:store`
-makes a demo store on request).
+makes a demo store on request); the welcome flow then offers sample products, which the merchant may
+decline (see Sample products).
 
 | What | Value | Where it lives | Editable in |
 | --- | --- | --- | --- |
@@ -51,6 +52,43 @@ Local development takes the same step through the same admin operations: `pnpm d
 `node scripts/dev-admin.mjs create` (Bangladesh by default) end with the pack and its places on and the
 charges added (`scripts/dev-bangladesh-start.mjs`); `--no-bangladesh` skips it, and
 `node scripts/dev-admin.mjs bangladesh` runs it again on an existing store (it skips what is done).
+
+## The launch market
+
+A new store is Bangladesh's until setup says otherwise: BD, BDT (৳), English, `Asia/Dhaka`, metric. The
+constants live together in `packages/shared/src/store-defaults.ts` (`DEFAULT_STORE_COUNTRY`,
+`DEFAULT_STORE_CURRENCY`, `DEFAULT_STORE_LANGUAGE`, `DEFAULT_STORE_TIME_ZONE`), and the currency default,
+the business document's country and store setup's fallbacks read them. Changing the launch market is one
+edit there, plus the backup market's seed migration.
+
+Checkout readiness asks for Bangladesh places (City, Thana, Area) only when a live delivery rate serves
+Bangladesh. A store selling elsewhere, or one whose Bangladesh rate is paused, is not told to load them.
+
+## Sample products
+
+After store setup, a taka store whose staff member may create products, edit them, upload media and create
+categories is offered sample products. Accepting loads 44 products, two in each of 22
+categories, with one photo each, from DummyJSON (`dummyjson.com`, a free placeholder catalog).
+
+- `GET /api/v1/admin/settings/store-setup/sample-catalog` fetches DummyJSON at that moment (at most 1 MiB,
+  10 s) and answers product import items: prices in whole taka (USD × 120, rounded to tens), a compare-at
+  price for discounts of 5% or more, SKUs `SAMPLE-…`, stock tracked and zero. Nothing from DummyJSON is
+  stored in this repository: its licence is unstated. It answers 409 for a store not in taka, 503 when
+  DummyJSON cannot be read.
+- On show, never for sale: a sample is active and listed (storefront, theme editor) as sold out; the cart
+  check and checkout refuse it as out of stock.
+- The dashboard sends the items to `POST …/sample-catalog/products` (the product import, mode create, which
+  takes only the sample's own items) and the photos to `POST …/sample-catalog/photos` (the image import).
+  The products route records each product it created in `system_kv` (`sample-product:<id>`, at the
+  revision it left it); an item the store already had (same SKU or name) is skipped, never recorded, and
+  gets no photos. A rerun skips what is already there.
+- A sample product is a recorded product whose revision has not moved since (the photo attach moves the
+  record with it). The setup guide's product step does not count it, and its count reads only the record,
+  never the catalogue. A sample the merchant edits is theirs. Home offers "Remove sample products"
+  (`POST …/sample-catalog/trash`, 25 records a call, restorable): unedited samples move to the trash,
+  edited ones are kept and reported (`kept`).
+- Photos are stored as originals. Cards show the placeholder until an open dashboard tab renders their
+  WebP renditions (about a minute for 44 photos); product pages show the original at once.
 
 ## Store time zone
 

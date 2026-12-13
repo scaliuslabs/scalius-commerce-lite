@@ -15,7 +15,9 @@ import {
   importProducts,
   INVENTORY_EXPORT_PAGE_MAX,
   PRODUCT_EXPORT_PAGE_MAX,
+  type RemoteMediaImporter,
 } from "@scalius/core/modules/store-transfer";
+import type { Database } from "@scalius/database/client";
 import { productImageBatchSchema, productImportBatchSchema } from "@scalius/shared/store-transfer/products";
 import { customerImportBatchSchema } from "@scalius/shared/store-transfer/customers";
 import { inventoryImportBatchSchema } from "@scalius/shared/store-transfer/inventory";
@@ -54,7 +56,8 @@ const CUSTOMER_MODE_PERMISSIONS: Record<"create" | "upsert", readonly string[]> 
   upsert: [PERMISSIONS.CUSTOMERS_CREATE, PERMISSIONS.CUSTOMERS_EDIT],
 };
 
-function assertBodySize(c: Ctx): void {
+/** An import body past {@link IMPORT_REQUEST_MAX_BYTES} is refused by its declared length, before it is read. */
+export function assertBodySize(c: Ctx): void {
   const length = Number(c.req.header("content-length") ?? "0");
   if (Number.isFinite(length) && length > IMPORT_REQUEST_MAX_BYTES) {
     throw new AppError(413, "payload_too_large", `Send at most ${IMPORT_REQUEST_MAX_BYTES} bytes per import request; split the batch.`);
@@ -82,7 +85,7 @@ const productResultSchema = z.object({
   issues: z.array(issueSchema),
 });
 
-const productBatchResponseSchema = z.object({
+export const productBatchResponseSchema = z.object({
   results: z.array(productResultSchema),
   ...batchProgress,
   references: z.object({
@@ -104,6 +107,28 @@ const imageResultSchema = z.object({
     message: z.string().nullable(),
   })),
 });
+
+export const productImageBatchResponseSchema = z.object({ results: z.array(imageResultSchema), stoppedEarly: z.boolean() });
+
+/** The references a product import may create: brands and categories with category permissions, attributes with theirs. */
+export function productImportRights(c: Ctx) {
+  const granted = permissionsOf(c);
+  return {
+    // Brands are managed with category permissions (see the brand routes).
+    brands: granted.has(PERMISSIONS.CATEGORIES_CREATE),
+    categories: granted.has(PERMISSIONS.CATEGORIES_CREATE),
+    attributes: granted.has(PERMISSIONS.ATTRIBUTES_CREATE),
+  };
+}
+
+/** Downloads a remote image into the media library for the image import. */
+export function remoteMediaImporter(db: Database, bucket: R2Bucket): RemoteMediaImporter {
+  return async ({ sourceUrl, mediaId, filename }) => {
+    const file = await importMediaFromUrl({ db, bucket, sourceUrl, mediaId, ...(filename ? { filename } : {}) });
+    // Renditions stay pending; an open dashboard tab renders them in the background.
+    return { id: file.id, kind: file.kind };
+  };
+}
 
 const customerResultSchema = z.object({
   ref: z.string(),
@@ -160,16 +185,7 @@ importApp.openapi(productsRoute, async (c) => {
   if (batch.mode !== "price" && batch.items.some((item) => item.variants.some((variant) => (variant.stock ?? 0) > 0))) {
     requireImportPermissions(c, [PERMISSIONS.PRODUCTS_ADJUST_STOCK]);
   }
-  const granted = permissionsOf(c);
-  return ok(c, await importProducts(c.get("db"), batch, {
-    actorId: staffId(c),
-    rights: {
-      // Brands are managed with category permissions (see the brand routes).
-      brands: granted.has(PERMISSIONS.CATEGORIES_CREATE),
-      categories: granted.has(PERMISSIONS.CATEGORIES_CREATE),
-      attributes: granted.has(PERMISSIONS.ATTRIBUTES_CREATE),
-    },
-  }));
+  return ok(c, await importProducts(c.get("db"), batch, { actorId: staffId(c), rights: productImportRights(c) }));
 });
 
 const productImagesRoute = createRoute({
@@ -182,7 +198,7 @@ const productImagesRoute = createRoute({
     + "Images already on the product are left as they are, so re-sending is safe. Images left `pending` ran out of the request's time budget: send them again. Failed images say why and never fail the product.",
   request: { body: { required: true, content: { "application/json": { schema: productImageBatchSchema } } } },
   responses: {
-    200: { description: "What happened to each image", content: { "application/json": { schema: successEnvelope(z.object({ results: z.array(imageResultSchema), stoppedEarly: z.boolean() })) } } },
+    200: { description: "What happened to each image", content: { "application/json": { schema: successEnvelope(productImageBatchResponseSchema) } } },
     ...errorResponses,
   },
 });
@@ -190,15 +206,7 @@ const productImagesRoute = createRoute({
 importApp.openapi(productImagesRoute, async (c) => {
   assertBodySize(c);
   const batch = c.req.valid("json");
-  const db = c.get("db");
-  const response = await importProductImages(db, batch, {
-    importMedia: async ({ sourceUrl, mediaId, filename }) => {
-      const file = await importMediaFromUrl({ db, bucket: c.env.BUCKET, sourceUrl, mediaId, ...(filename ? { filename } : {}) });
-      // Renditions stay pending; an open dashboard tab renders them in the background.
-      return { id: file.id, kind: file.kind };
-    },
-  });
-  return ok(c, response);
+  return ok(c, await importProductImages(c.get("db"), batch, { importMedia: remoteMediaImporter(c.get("db"), c.env.BUCKET) }));
 });
 
 const customersRoute = createRoute({

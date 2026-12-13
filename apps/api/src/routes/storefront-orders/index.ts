@@ -2,8 +2,6 @@
 // Mount order is route registration order, which is also the published
 // OpenAPI path order: append new routers, do not reorder.
 import { OpenAPIHono } from "@hono/zod-openapi";
-import { cartValidationRoutes } from "./cart-validation";
-import { checkoutRoutes } from "./checkout";
 import { orderConversationRoutes } from "./conversation";
 import { receiptDownloadRoutes } from "./downloads";
 import { paymentRecoveryRoutes } from "./payment-recovery";
@@ -11,7 +9,6 @@ import { receiptRoutes } from "./receipt";
 import { receiptReviewRoutes } from "./reviews";
 import { checkoutStatusRoutes } from "./status";
 import { receiptSupportRequestRoutes } from "./support-requests";
-import { taxQuoteRoutes } from "./tax-quote";
 import { receiptWarrantyRoutes } from "./warranties";
 import { buyerUploadRoutes } from "./uploads";
 
@@ -21,9 +18,6 @@ app.route("/", checkoutStatusRoutes);
 app.route("/", paymentRecoveryRoutes);
 app.route("/", receiptRoutes);
 app.route("/", receiptSupportRequestRoutes);
-app.route("/", cartValidationRoutes);
-app.route("/", taxQuoteRoutes);
-app.route("/", checkoutRoutes);
 app.route("/", orderConversationRoutes);
 app.route("/", receiptReviewRoutes);
 app.route("/", receiptDownloadRoutes);

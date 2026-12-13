@@ -30,6 +30,13 @@ export const STOREFRONT_ORDER_OPERATIONS = {
   "storefront.address_rules.countries": { limits: { request: 16_384, response: 16_384 } },
   "storefront.address_rules.get": { limits: { request: 16_384, response: 32_768 } },
   "storefront.checkout_language.get_active": { limits: { request: 16_384, response: 16_384 } },
+  "storefront.checkout.check": {
+    exposure: "excluded",
+    principals: ["visitor"],
+    risk: "read",
+    reason:
+      "A browser's cart page, drawer and new line ask about the cart the browser holds (its lines, the prices it showed, its codes), storing nothing; an agent checks its context's cart with storefront.checkout.validate.",
+  },
   "storefront.checkout.get_config": { limits: { request: 16_384, response: 16_384 } },
   "storefront.checkout.quote": { risk: "read" },
   "storefront.checkout.submit": {
@@ -98,12 +105,7 @@ export const STOREFRONT_ORDER_OPERATIONS = {
     limits: { request: 16_384 },
     reason: "Unbounded browser location aggregate; use storefront.locations.zone_summaries.",
   },
-  "storefront.orders_cart_validation.cart_validation": {
-    exposure: "excluded",
-    risk: "read",
-    reason:
-      "Legacy stateless browser cart preflight; use storefront.checkout.validate against authoritative context lines and delivery state.",
-  },
+
   "storefront.orders_payment_recovery_send_otp.send_otp": {
     exposure: "excluded",
     risk: "security",
@@ -167,22 +169,10 @@ export const STOREFRONT_ORDER_OPERATIONS = {
     reason:
       "Opaque browser checkout-attempt polling is transport recovery; retry storefront.checkout.submit with the same idempotency key or use continuation status.",
   },
-  "storefront.orders_tax_quote.tax_quote": {
-    exposure: "excluded",
-    risk: "read",
-    reason:
-      "Legacy stateless browser quote accepts client cart and buyer facts; use storefront.checkout.quote against server-owned context state.",
-  },
+
   "storefront.orders.get": {},
   "storefront.orders.list": {},
-  "storefront.orders.orders": {
-    exposure: "excluded",
-    risk: "financial",
-    idempotency: "required",
-    sensitive: true,
-    reason:
-      "Legacy browser checkout accepts client-owned cart and buyer state and returns bearer tokens; use revision-checked, idempotent storefront.checkout.submit.",
-  },
+
   "storefront.orders.payment.begin": {
     exposure: "continuation",
     risk: "financial",

@@ -215,7 +215,7 @@ const setupGuideSchema = z.object({
     countryCode: z.string().length(2).openapi({ description: "The store's country; the guide shows country-specific steps for it." }),
     setupNeeded: z.boolean().openapi({ description: "The new-store setup step (name, country, currency, time zone) still applies." }),
     steps: z.object({
-        product: z.boolean().openapi({ description: "A live product exists: active and outside the trash." }),
+        product: z.boolean().openapi({ description: "A live product of the merchant's own exists: active, outside the trash and not a sample product." }),
         details: z.boolean().openapi({ description: "The store has a name." }),
         theme: z.boolean().openapi({ description: "The theme was published from the editor." }),
         payments: z.boolean().openapi({ description: "Checkout offers a payment method that is ready, in the store's currency and for its country." }),
@@ -227,6 +227,9 @@ const setupGuideSchema = z.object({
         count: z.number().int().min(0).openapi({ description: "Draft products outside the trash (counted up to 1,000)." }),
         newestId: z.string().nullable().openapi({ description: "The newest draft product, or null when there is none." }),
     }).openapi({ description: "Drafts, which the product step asks the merchant to make active." }),
+    sampleProducts: z.number().int().min(0).openapi({
+        description: "Sample products store setup's sample import created and the merchant has not edited, outside the trash, counted up to 1,000. They are not for sale and do not finish the product step; an edited one is the merchant's own.",
+    }),
     testOrderUrl: z.string().nullable().openapi({
         description: "A storefront link that puts a live product in the cart and opens checkout; null until the store has a web address and a live product.",
     }),
@@ -304,6 +307,7 @@ async function readSetupSteps(c: Context<{ Bindings: Env }>) {
         countryCode,
         setupNeeded: setup.needed,
         drafts: { count: facts.draftProducts, newestId: facts.newestDraftProductId },
+        sampleProducts: facts.sampleProducts,
         testOrderUrl: /^https?:\/\//.test(storefrontOrigin) && facts.testOrderProductSlug
             ? `${storefrontOrigin}/buy/${encodeURIComponent(facts.testOrderProductSlug)}`
             : null,
@@ -354,7 +358,7 @@ app.openapi(setupGuideRoute, async (c) => {
 
 const SETUP_CHECKLIST_STEPS = [
     { id: "details", title: "Name the store and choose its country and currency", operationId: "dashboard.settings.store_setup_apply" },
-    { id: "product", title: "Add a product and make it active", operationId: "dashboard.products.create" },
+    { id: "product", title: "Add a product of your own and make it active (sample products do not count)", operationId: "dashboard.products.create" },
     { id: "payments", title: "Offer a payment method buyers in the store's country can use", operationId: "dashboard.payments.methods_update" },
     { id: "shipping", title: "Set delivery rates or local pickup", operationId: "dashboard.shipping_zones.create" },
     { id: "theme", title: "Publish the theme", operationId: "dashboard.theme.publish" },

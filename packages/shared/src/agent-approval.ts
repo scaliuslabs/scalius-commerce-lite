@@ -59,7 +59,7 @@ export const NO_EFFECT_FIELDS: ReadonlySet<string> = new Set([
   "revision", "aggregateRevision", "basePublishedRevision", "quoteFingerprint",
   "expected", "expectedRevision", "expectedVersion", "expectedAggregateRevision", "expectedStockVersion",
   "expectedDraftRevision", "expectedPublishedRevision", "expectedTotalMinor", "expectedPriceMinor", "expectedCost",
-  "expectedTaxExempt", "expectedTaxExemptionId", "expectedQuoteFingerprint",
+  "expectedTaxExempt", "expectedTaxExemptionId", "expectedQuoteFingerprint", "expectedAmountDueMinor",
 ]);
 
 /**

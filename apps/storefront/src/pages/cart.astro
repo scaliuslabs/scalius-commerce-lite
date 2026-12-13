@@ -31,6 +31,7 @@ import { bangladeshAddressesOffered, physicalDeliveryOffered } from "@/lib/deliv
 import { catalogCopy } from "@/lib/catalog-copy";
 import { marketingConsentCheckbox } from "@/lib/checkout/marketing-consent";
 import { cashOrderNeedsSignIn, cashUnpayableRefused, processOrder } from "@/lib/cart/server";
+import { pendingStorefrontContextCookie } from "@/lib/checkout/context-session";
 import { CheckoutCopyError, checkoutFailureText } from "@/lib/checkout/error-messages";
 import { checkoutAttemptRecoveryHref } from "@/lib/checkout/attempt-recovery";
 import {
@@ -235,7 +236,11 @@ if (Astro.request.method === "POST" && codPlaceable) {
         ),
         requireFullBillingAddress: checkoutConfig.requireFullBillingAddress === true,
         payment: { gateways: checkoutConfig.gateways, giftCardsLive: checkoutConfig.giftCardsLive === true },
+        buyerHeaders: Astro.request.headers,
       });
+      // The storefront context this order ran on, when the request started it.
+      const contextCookie = pendingStorefrontContextCookie(Astro.request.headers.get("cookie"));
+      if (contextCookie) Astro.response.headers.append("Set-Cookie", contextCookie);
 
       if (
         result.success &&
@@ -247,6 +252,7 @@ if (Astro.request.method === "POST" && codPlaceable) {
         const response = Astro.redirect(
           `/order-success?orderId=${encodeURIComponent(result.orderId)}`,
         );
+        if (contextCookie) response.headers.append("Set-Cookie", contextCookie);
         // Placed as a guest's: the ended session's cookies go.
         if ("customerSessionEnded" in result && result.customerSessionEnded) {
           for (const cookie of ENDED_CUSTOMER_SESSION_COOKIES) response.headers.append("Set-Cookie", cookie);

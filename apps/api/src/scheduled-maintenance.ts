@@ -37,6 +37,7 @@ import {
 import { dueIdleSessionProbes, dueSessionCancelProbes, reconcileDueRefundAttempts, reconcileExternalRefundWebhooks } from "@scalius/core/modules/payments";
 import { planLimits } from "@scalius/shared/plan-limits";
 import { sweepExpiredStaffAttempts } from "@scalius/core/auth/staff-attempts";
+import { sweepExpiredBrowserStorefrontContexts } from "@scalius/core/modules/agent-storefront";
 import { getCredentialEncryptionKey } from "./utils/encryption-key";
 import { appPaymentProvidersLoader } from "./plugins/providers/payment";
 import { sendOrderNotificationsForStatus, sendOrderRefundNotification } from "./utils/order-notifications";
@@ -658,6 +659,16 @@ export const MAINTENANCE_SWEEPS: readonly MaintenanceSweep[] = [
           `[scheduled] Customer session cleanup: scanned=${customerSessionCleanup.scanned}, ` +
             `deleted=${customerSessionCleanup.deleted}, limit=${customerSessionCleanup.limit}, ` +
             `hasMore=${customerSessionCleanup.hasMore}`,
+        );
+      }
+      // A browser's storefront context (its cart and checkout) past its 7 days: the other buyer-session rows, in the same job.
+      const browserContextCleanup = await timed("browser_context_cleanup", () =>
+        sweepExpiredBrowserStorefrontContexts(db, new Date(), { limit: scaled(CUSTOMER_SESSION_SWEEP_LIMIT) }),
+      );
+      if (browserContextCleanup.scanned > 0 || browserContextCleanup.hasMore) {
+        console.log(
+          `[scheduled] Browser context cleanup: scanned=${browserContextCleanup.scanned}, ` +
+            `deleted=${browserContextCleanup.deleted}, limit=${browserContextCleanup.limit}, hasMore=${browserContextCleanup.hasMore}`,
         );
       }
     },

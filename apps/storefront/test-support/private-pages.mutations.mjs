@@ -129,7 +129,7 @@ export const MUTATIONS = {
   },
   "G7 the cart's check answers 503": {
     why: "the fixture store's cart check answers 503: a page drawn over a failing request",
-    rewrites: [rewrite("apps/storefront/src/gallery/api.ts", '  if (url.pathname === "/api/v1/orders/cart-validation" && request.method === "POST") {\n', '  if (url.pathname === "/api/v1/orders/cart-validation" && request.method === "POST") return new Response("{}", { status: 503 });\n  if (url.pathname === "/api/v1/orders/cart-validation" && request.method === "PUT") {\n')],
+    rewrites: [rewrite("apps/storefront/src/gallery/api.ts", '  if (contextStep === "/checkout/check" && request.method === "POST") {\n', '  if (contextStep === "/checkout/check" && request.method === "POST") return new Response("{}", { status: 503 });\n  if (contextStep === "/checkout/check" && request.method === "PUT") {\n')],
     cases: [S8],
     expect: /^5xx: 503 POST/,
   },

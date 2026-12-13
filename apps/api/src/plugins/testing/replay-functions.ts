@@ -1,6 +1,6 @@
 // A released bundle's functions, run as a store runs them (tests/replay/bundles.test.ts): the
-// buyer's real cart check and checkout quote (`POST /orders/cart-validation`, `POST
-// /orders/tax-quote`, the routes themselves) on a seeded store with the release installed and
+// buyer's real cart check and checkout quote (a browser's storefront context `checkout/validate`
+// and `checkout/quote`, the routes themselves) on a seeded store with the release installed and
 // approved. Every function and buyer UI extension those requests reach runs through the host the
 // routes build (`createCheckoutAppFunctions`, `runPluginFunctions`, `PluginHost`, the
 // `SandboxLoader`): the cart the apps read is core's own (`buildAppFunctionCart` from the seeded
@@ -22,9 +22,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Worker } from "node:worker_threads";
-import { OpenAPIHono } from "@hono/zod-openapi";
 import { vi } from "vitest";
-import { getDb } from "@scalius/database/client";
 import { createSqliteD1Database } from "@scalius/database/testing/sqlite-d1";
 import { activatePlugin, PluginError, writePluginSettings, type PluginInstallation } from "@scalius/core/modules/plugins";
 import { COOKIE_NAME, hashCustomerSessionToken } from "@scalius/core/modules/customers";
@@ -38,8 +36,7 @@ import { PluginHost, pluginBridgeAuthority, type PluginInvocationOutcome } from 
 import { pluginBundleKey } from "../loaders/sandbox";
 import type { PluginRelease } from "../releases";
 import { installRelease } from "../releases";
-import { orderRoutes } from "../../routes/storefront-orders/index";
-import { errorResponseFromError } from "../../utils/api-response";
+import { storefrontBrowser } from "../../testing/storefront-checkout";
 import { PLUGIN_TEST_CREDENTIAL_KEY, pluginTestCtx, pluginTestEnv, settleBackground } from "./fixtures";
 import type { ReplayVerdict } from "./replay";
 
@@ -538,13 +535,6 @@ export async function replayFunctions(release: PluginRelease, settings: ReplaySe
       return hostMethods.notice.apply(this, args);
     };
 
-    const app = new OpenAPIHono<{ Bindings: Env }>().basePath("/api/v1");
-    app.onError((error, c) => {
-      const { body, status } = errorResponseFromError(error);
-      return c.json(body, status);
-    });
-    app.use("*", async (c, next) => { c.set("db", getDb(env)); await next(); });
-    app.route("/orders", orderRoutes);
     const attributes = Object.fromEntries(Object.entries(settings?.attributes ?? {}).map(([key, value]) => [`${appId}.${key}`, value]));
     const buyerAnswers = Object.keys(attributes).length > 0 ? { attributes } : {};
     for (const scenario of scenarios(appId, settings)) {
@@ -554,18 +544,18 @@ export async function replayFunctions(release: PluginRelease, settings: ReplaySe
       ];
       for (const [route, body] of routes) {
         const log: RequestLog = { records: [], incidents: [] };
-        const response = await request.run(log, () => app.request(`/api/v1/orders/${route}`, {
-          method: "POST",
+        // One buyer's browser: the cart goes into its storefront context, then the context's own step answers.
+        const browser = storefrontBrowser(env, {
+          executionCtx: ctx,
           headers: {
-            "Content-Type": "application/json",
             "x-storefront-language": scenario.language,
             "x-storefront-locale": `${scenario.language}-BD`,
             ...(scenario.signedIn ? { Cookie: `${COOKIE_NAME}=${SESSION_TOKEN}` } : {}),
           },
-          body: JSON.stringify(body),
-        }, env, ctx as never));
+        });
+        const response = await request.run(log, () => browser.request(`/orders/${route}`, body));
         const prefix = `${route} · ${scenario.label}`;
-        result.requests[prefix] = requestVerdict(response.status, await response.json().catch(() => null));
+        result.requests[prefix] = requestVerdict(response.status, response.json);
         const seen = new Map<string, number>();
         const unique = (label: string) => {
           const count = (seen.get(label) ?? 0) + 1;

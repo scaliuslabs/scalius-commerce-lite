@@ -15,7 +15,7 @@ import type { EmailRuntimeContext, EmailRuntimeSettings, SendEmailResult } from 
 import type { AppProviders } from "../../integrations/provider-port";
 import { getFirebaseAdminMessaging } from "../../integrations/firebase/admin";
 import { pushCollapseKey } from "../../integrations/push-collapse-key";
-import { readFirebaseServiceAccountJson } from "../../integrations/firebase/settings";
+import { readFirebaseSettings } from "../../integrations/firebase/settings";
 import {
     normalizeWhatsAppRecipient,
     type SendWhatsAppTemplateMessageResult,
@@ -358,24 +358,43 @@ async function sendAdminFcmNotice(
 ): Promise<void> {
     let serviceAccountJson: string | undefined;
     try {
-        serviceAccountJson = await readFirebaseServiceAccountJson(db, credentialEncryptionKeyFromEnv(env));
+        const firebase = await readFirebaseSettings(db, credentialEncryptionKeyFromEnv(env));
+        // Firebase never set up: nothing to send and nothing to record (as sendAdminFcmPush).
+        if (!firebase.serviceAccountStored) return;
+        serviceAccountJson = firebase.serviceAccountJson;
     } catch {
         return;
     }
-    const messaging = getFirebaseAdminMessaging(env, serviceAccountJson);
-    const tokens = (await db
-        .select({ token: adminFcmTokens.token })
-        .from(adminFcmTokens)
-        .where(and(eq(adminFcmTokens.isActive, true), staffPermissionSql(adminFcmTokens.userId, permission))))
-        .map((row) => row.token);
-    if (tokens.length === 0) return;
-    const response = await messaging.sendEachForMulticast({
-        notification: { title: notice.title, body: notice.body },
-        ...(notice.link ? { webpush: { fcmOptions: { link: notice.link } } } : {}),
-        data: { ...notice.data, ...(notice.link ? { link: notice.link } : {}) },
-        tokens,
-    });
-    await deactivateInvalidFcmTokens(db, tokens, response.responses);
+    // Best effort (no outbox row, no receipts): a saved account that cannot be
+    // used still records its setup failure, so `push:fcm` shows it until the
+    // Firebase settings are saved again.
+    try {
+        const messaging = getFirebaseAdminMessaging(env, serviceAccountJson);
+        const tokens = (await db
+            .select({ token: adminFcmTokens.token })
+            .from(adminFcmTokens)
+            .where(and(eq(adminFcmTokens.isActive, true), staffPermissionSql(adminFcmTokens.userId, permission))))
+            .map((row) => row.token);
+        if (tokens.length === 0) return;
+        const response = await messaging.sendEachForMulticast({
+            notification: { title: notice.title, body: notice.body },
+            ...(notice.link ? { webpush: { fcmOptions: { link: notice.link } } } : {}),
+            data: { ...notice.data, ...(notice.link ? { link: notice.link } : {}) },
+            tokens,
+        });
+        const setupFailure = response.responses
+            .map((answer) => answer.success ? undefined : getFcmProviderSetupFailureReason(answer.error))
+            .find((reason) => reason !== undefined);
+        if (setupFailure) {
+            await blockProviderForMerchantActionableFailure(db, { channel: "push", provider: "fcm", reason: setupFailure });
+        }
+        await deactivateInvalidFcmTokens(db, tokens, response.responses);
+    } catch (error: unknown) {
+        if (isNonRetryableDispatchError(error)) {
+            await blockProviderForMerchantActionableFailure(db, { channel: "push", provider: "fcm", reason: normalizeError(error) });
+        }
+        console.warn("[Notifications] Admin push notice was not sent:", error instanceof Error ? error.message : error);
+    }
 }
 
 /** An absolute dashboard link for a dashboard path, or null without a dashboard origin. */
@@ -471,6 +490,19 @@ async function sendAdminFcmPush(
     const receiptFields = { ...spec.receipt, channel: "push" as const, provider: "fcm" };
 
     try {
+        let serviceAccountJson: string | undefined;
+        try {
+            const firebase = await readFirebaseSettings(db, credentialEncryptionKeyFromEnv(env));
+            // Firebase never set up is not a provider failure: no receipt, no
+            // health marker, no log. A saved but unusable account still blocks below.
+            if (!firebase.serviceAccountStored) return EMPTY_DISPATCH_RESULT;
+            serviceAccountJson = firebase.serviceAccountJson;
+        } catch (e: unknown) {
+            console.warn(
+                "Failed to read the Firebase service account from settings; admin push is unavailable:",
+                e,
+            );
+        }
         if (options.outboxId) {
             const blocked = await recordProviderBlockedDeliveryIfNeeded({
                 db,
@@ -483,18 +515,6 @@ async function sendAdminFcmPush(
                 outcomes.push(blocked);
                 return buildDispatchResult(outcomes);
             }
-        }
-        let serviceAccountJson: string | undefined;
-        try {
-            serviceAccountJson = await readFirebaseServiceAccountJson(
-                db,
-                credentialEncryptionKeyFromEnv(env),
-            );
-        } catch (e: unknown) {
-            console.warn(
-                "Failed to read the Firebase service account from settings; admin push is unavailable:",
-                e,
-            );
         }
 
         const messaging = getFirebaseAdminMessaging(env, serviceAccountJson);

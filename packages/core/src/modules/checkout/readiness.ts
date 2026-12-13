@@ -4,7 +4,7 @@
 // must not block downloads or services on shipping setup.
 
 import type { Database } from "@scalius/database/client";
-import { places, shippingMethods } from "@scalius/database/schema";
+import { deliveryZoneLocations, deliveryZoneRegions, places, shippingMethods } from "@scalius/database/schema";
 import { PLACE_ADDRESS_COUNTRY } from "@scalius/shared/places";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import type { SQL } from "drizzle-orm";
@@ -60,18 +60,34 @@ export async function getCheckoutDeliveryReadiness(
             .from(sql`(SELECT 1 AS one) AS readiness_row`)
             .leftJoin(shippingMethods, and(...shippingConditions))
             .limit(1),
+        // One row: whether a Bangladesh address can be chosen, and whether a
+        // live delivery rate serves Bangladesh (only then do its places matter).
         db
-            .select({ id: places.id })
-            .from(places)
-            .where(and(...zoneConditions))
+            .select({
+                hierarchy: sql<number>`EXISTS (SELECT 1 FROM ${places} WHERE ${and(...zoneConditions)})`,
+                servesBangladesh: sql<number>`EXISTS (
+                    SELECT 1 FROM ${shippingMethods} AS bd_rate
+                    WHERE bd_rate.is_active = 1 AND bd_rate.deleted_at IS NULL
+                      AND bd_rate.kind = 'delivery' AND bd_rate.zone_id IS NOT NULL
+                      AND (
+                        EXISTS (SELECT 1 FROM ${deliveryZoneRegions} AS bd_region
+                          WHERE bd_region.zone_id = bd_rate.zone_id AND bd_region.country_code = ${sql.raw(`'${PLACE_ADDRESS_COUNTRY}'`)})
+                        OR EXISTS (SELECT 1 FROM ${deliveryZoneLocations} AS bd_location WHERE bd_location.zone_id = bd_rate.zone_id)
+                      )
+                )`,
+            })
+            .from(sql`(SELECT 1 AS one) AS readiness_places`)
             .limit(1),
     ]);
 
     const hasActiveShippingMethod = activeShippingMethodRows[0]?.id != null;
-    const hasActiveDeliveryHierarchy = activeHierarchyRows.length > 0;
+    const hasActiveDeliveryHierarchy = Boolean(Number(activeHierarchyRows[0]?.hierarchy ?? 0));
+    const servesBangladesh = Boolean(Number(activeHierarchyRows[0]?.servesBangladesh ?? 0));
     const issues: ReadinessIssue[] = [];
     if (!hasActiveShippingMethod) issues.push(CHECKOUT_READINESS_SHIPPING_ISSUE);
-    if (!hasActiveDeliveryHierarchy) issues.push(CHECKOUT_READINESS_LOCATION_ISSUE);
+    // Bangladesh's City/Thana choice matters only where a rate delivers in
+    // Bangladesh: a store selling elsewhere never needs Bangladesh's places.
+    if (!hasActiveDeliveryHierarchy && servesBangladesh) issues.push(CHECKOUT_READINESS_LOCATION_ISSUE);
 
     const value = readiness.from(issues);
     return {
