@@ -118,6 +118,27 @@ function typeCompatible(before: unknown, after: unknown, direction: SchemaDirect
     : now.every((type) => typeWithin(type, was));
 }
 
+/**
+ * Whether `after` takes everything `before` did, with no line: an unkeyed variant's counterpart. Remembered per
+ * pair of schema objects, so unkeyed unions nested in unkeyed unions are tried once per pair, never again.
+ */
+const tried = new WeakMap<object, WeakMap<object, Map<SchemaDirection, boolean>>>();
+function takesWhole(before: Side, after: Side, direction: SchemaDirection, seen: Set<string>): boolean {
+  const keyed = isRecord(before.schema) && isRecord(after.schema);
+  const known = keyed ? tried.get(before.schema as object)?.get(after.schema as object)?.get(direction) : undefined;
+  if (known !== undefined) return known;
+  const trial: string[] = [];
+  compare(before, after, direction, "", trial, new Set(seen));
+  const whole = trial.length === 0;
+  if (keyed) {
+    const row = tried.get(before.schema as object) ?? new WeakMap<object, Map<SchemaDirection, boolean>>();
+    tried.set(before.schema as object, row);
+    const cell = row.get(after.schema as object) ?? new Map<SchemaDirection, boolean>();
+    row.set(after.schema as object, cell.set(direction, whole));
+  }
+  return whole;
+}
+
 function compare(before: Side, after: Side, direction: SchemaDirection, path: string, out: string[], seen: Set<string>): void {
   // A recursive component (a tree) would nest forever: each pair of
   // references is compared once, at the first place it appears.
@@ -146,11 +167,7 @@ function compare(before: Side, after: Side, direction: SchemaDirection, path: st
       // Unkeyed variants have no order that means anything (a variant added in the middle shifts the rest):
       // an old variant is kept by any new one that takes it whole, and judged against its place otherwise.
       if (!keyed) {
-        const whole = (index: number) => {
-          const trial: string[] = [];
-          compare(bSides[bIndex]!, aSides[index]!, direction, `${path}[variant ${bIndex}]`, trial, new Set(seen));
-          return trial.length === 0;
-        };
+        const whole = (index: number) => takesWhole(bSides[bIndex]!, aSides[index]!, direction, seen);
         if (aIndex === null || !whole(aIndex)) {
           const other = aSides.findIndex((_, index) => index !== aIndex && whole(index));
           if (other >= 0) aIndex = other;
@@ -167,6 +184,10 @@ function compare(before: Side, after: Side, direction: SchemaDirection, path: st
   }
 
   if (!typeCompatible(b.type, a.type, direction)) out.push(`${at}: type changed from ${String(b.type)} to ${String(a.type)}.`);
+  // A request that took any value (no type, no enum) and now names a type accepts less; so does one whose
+  // array items were open and are now typed.
+  if (direction === "request" && b.type === undefined && a.type !== undefined && !Array.isArray(b.enum)) out.push(`${at}: any value was accepted, now only ${String(a.type)}.`);
+  if (direction === "request" && b.items === undefined && a.items !== undefined && (b.type === undefined || b.type === "array")) out.push(`${at}[]: the items were open and are now typed.`);
 
   const bEnum = enumValues(b);
   const aEnum = enumValues(a);

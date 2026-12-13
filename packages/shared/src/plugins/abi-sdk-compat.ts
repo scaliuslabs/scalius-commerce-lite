@@ -153,12 +153,24 @@ function compatibleMembers(
   oldSource: ts.SourceFile, newSource: ts.SourceFile,
 ): boolean {
   const existing = new Set(before.map((member) => memberKey(member, oldSource)));
-  for (const member of before) {
-    const candidates = after.filter((next) => memberKey(next, newSource) === memberKey(member, oldSource));
-    if (!candidates.some((next) => compatibleMember(member, next, oldSource, newSource))) return false;
-  }
+  if (![...existing].every((key) => keptInOrder(before.filter((member) => memberKey(member, oldSource) === key),
+    after.filter((member) => memberKey(member, newSource) === key), (member, next) => compatibleMember(member, next, oldSource, newSource)))) return false;
   // A new required member breaks apps that construct the public type.
   return after.every((member) => existing.has(memberKey(member, newSource)) || !!member.questionToken);
+}
+
+/** A signature: what may be one more overload of a key. */
+const isSignature = (member: ts.Node) => ts.isMethodSignature(member) || ts.isCallSignatureDeclaration(member) || ts.isConstructSignatureDeclaration(member)
+  || ts.isFunctionDeclaration(member) || ts.isMethodDeclaration(member) || ts.isConstructorDeclaration(member);
+
+/**
+ * The members of one key (a property, or a method's or function's overloads):
+ * each old one stays in its place and only grows, and only overloads follow
+ * them. TypeScript resolves a call to the first overload that fits, so a new
+ * overload placed before an old one changes what existing calls mean.
+ */
+function keptInOrder<T extends ts.Node>(was: readonly T[], now: readonly T[], kept: (before: T, after: T) => boolean): boolean {
+  return now.length >= was.length && was.every((member, index) => kept(member, now[index]!)) && now.slice(was.length).every(isSignature);
 }
 
 /**
@@ -313,21 +325,28 @@ function propertyName(member: ts.TypeElement): string | null {
  * read any other way (an imported or generic type, a union) declares nothing
  * here.
  */
-function declaredKeys(node: ts.TypeNode, source: ts.SourceFile, seen: ReadonlySet<string> = new Set()): string[] {
+function declaredKeys(node: ts.TypeNode, source: ts.SourceFile, seen: ReadonlySet<string> = new Set()): string[] | null {
   const inner = unparenthesized(node);
   if (ts.isTypeLiteralNode(inner)) return inner.members.flatMap((member) => propertyName(member) ?? []);
-  if (ts.isIntersectionTypeNode(inner)) return inner.types.flatMap((part) => declaredKeys(part, source, seen));
-  if (ts.isTypeReferenceNode(inner) && ts.isIdentifier(inner.typeName) && !seen.has(inner.typeName.text)) {
-    const name = inner.typeName.text;
-    const visited = new Set(seen).add(name);
-    return source.statements.flatMap((statement) => {
-      if (ts.isInterfaceDeclaration(statement) && statement.name.text === name) {
-        return statement.members.flatMap((member) => propertyName(member) ?? []);
-      }
-      return ts.isTypeAliasDeclaration(statement) && statement.name.text === name ? declaredKeys(statement.type, source, visited) : [];
-    });
+  if (ts.isIntersectionTypeNode(inner)) {
+    const parts = inner.types.map((part) => declaredKeys(part, source, seen));
+    return parts.every((keys) => keys !== null) ? parts.flat() as string[] : null;
   }
-  return [];
+  if (ts.isTypeReferenceNode(inner) && ts.isIdentifier(inner.typeName) && !inner.typeArguments) {
+    const name = inner.typeName.text;
+    // A cycle declares nothing new.
+    if (seen.has(name)) return [];
+    const visited = new Set(seen).add(name);
+    const found = source.statements.flatMap((statement): (string[] | null)[] => {
+      if (ts.isInterfaceDeclaration(statement) && statement.name.text === name && !statement.heritageClauses && !statement.typeParameters) {
+        return [statement.members.flatMap((member) => propertyName(member) ?? [])];
+      }
+      return ts.isTypeAliasDeclaration(statement) && statement.name.text === name && !statement.typeParameters ? [declaredKeys(statement.type, source, visited)] : [];
+    });
+    return found.length > 0 && found.every((keys) => keys !== null) ? found.flat() as string[] : null;
+  }
+  // An imported, generic, mapped or other part: its keys are not known here.
+  return null;
 }
 
 /** The property names `after` gained over `before`, through parentheses and same-arity intersections. */
@@ -356,7 +375,10 @@ function gainedKeyCollides(
   return after.some((part, index) => {
     const gained = gainedKeys(before[index]!, part);
     if (gained.length === 0) return false;
-    const reserved = new Set([...taken, ...after.flatMap((other, otherIndex) => (otherIndex === index ? [] : declaredKeys(other, newSource)))]);
+    const others = after.flatMap((other, otherIndex) => (otherIndex === index ? [] : [declaredKeys(other, newSource)]));
+    // A part whose keys are not known here (an imported or generic type) may declare the gained key: refused, never assumed.
+    if (others.some((keys) => keys === null)) return true;
+    const reserved = new Set([...taken, ...others.flat() as string[]]);
     return gained.some((key) => reserved.has(key));
   });
 }
@@ -415,24 +437,46 @@ function compatibleUnion(
   // list may be absent (`| undefined`, `| null`), which it stays. A scalar or an object becoming a union
   // (`boolean | string`), or a value becoming nullable, retypes a value every reader holds: a break.
   const gained = unmatchedAfter.filter((next) => !claimed.has(next));
-  if (gained.length === 0) return true;
   const open = before.filter((node) => !isAbsence(node));
+  // A union discriminated by one key whose old members give it disjoint values stays so: a kept member may not
+  // widen its discriminant onto another's value (`{ type: "a" | "b" } | { type: "b" }`), nor may a gained one.
+  const key = open.length >= 2 ? commonDiscriminant(open, oldSource) : undefined;
+  if (key !== undefined && disjointDiscriminant(open, key, oldSource)) {
+    const now = after.filter((node) => !isAbsence(node));
+    const values = now.map((node) => discriminantValues(node, key, newSource));
+    // A member of the new union that does not give the key is judged below (only gained members may lack it, and then fail).
+    const given = values.flatMap((each) => each ?? []);
+    if (new Set(given).size !== given.length) return false;
+  }
+  if (gained.length === 0) return true;
   if (open.length === 0) return false;
   if (open.every((node) => listLiteralKind(node) !== null)) {
     const kinds = new Set(open.map(listLiteralKind));
     return gained.every((node) => kinds.has(listLiteralKind(node)));
   }
-  // A discriminated union: every old member gives one key string literals (a member may be an object
-  // literal, an intersection holding the key in one part, or a same-file alias of either), and each gained
-  // member gives that key values no other member of the new union gives, so no old value changes shape.
-  const key = [...new Set(literalKeys(open[0]!, oldSource))].find((candidate) => open.every((node) => discriminantValues(node, candidate, oldSource) !== null));
-  if (key === undefined) return false;
+  // A discriminated union of at least two members (a single object type becoming a union retypes the value every
+  // reader holds): every old member gives one key string literals (a member may be an object literal, an
+  // intersection holding the key in one part, or a same-file alias of either), with no value twice, and each
+  // gained member gives that key values no other member of the new union gives.
+  if (key === undefined || !disjointDiscriminant(open, key, oldSource)) return false;
   return gained.every((node) => {
     const values = discriminantValues(node, key, newSource);
     if (!values?.length) return false;
     const others = new Set(after.filter((other) => other !== node).flatMap((other) => discriminantValues(other, key, newSource) ?? []));
     return values.every((value) => !others.has(value));
   });
+}
+
+/** The key every member gives string literals, no value twice if such a key exists (the first of the first member's keys). */
+function commonDiscriminant(members: readonly ts.TypeNode[], source: ts.SourceFile): string | undefined {
+  const given = [...new Set(literalKeys(members[0]!, source))].filter((candidate) => members.every((node) => discriminantValues(node, candidate, source) !== null));
+  return given.find((candidate) => disjointDiscriminant(members, candidate, source)) ?? given[0];
+}
+
+/** Whether no two members give `key` the same value. */
+function disjointDiscriminant(members: readonly ts.TypeNode[], key: string, source: ts.SourceFile): boolean {
+  const values = members.flatMap((node) => discriminantValues(node, key, source) ?? []);
+  return new Set(values).size === values.length;
 }
 
 /**
@@ -685,9 +729,11 @@ function compatibleType(
 }
 
 /**
- * How a host-made constant grows below its top level, by path (a constant's
- * name, then keys and tuple places; `*` is any one key). Everything a path
- * here does not name stays as it is below the top level. Sealed: the release
+ * How a host-made constant grows below its top level, and which host-made
+ * maps declared as types grow at all, by path (a constant's or type's name,
+ * then keys and tuple places; `*` is any one key). Everything a path here
+ * does not name stays as it is below a constant's top level; a type is read
+ * this way only when its own name is an entry. Sealed: the release
  * judge loads this module from the anchor tag (scripts/contract-lock.mjs), so
  * an entry added, widened or removed holds only from the next freeze the
  * owner signs, and a test holds every entry to a part of the committed
@@ -696,6 +742,8 @@ function compatibleType(
  *   grows     the object or list at the path, and everything inside it, gains
  *             keys and trailing entries (a reader sees more); what it holds
  *             stays (a literal, a kept entry's place).
+ *   keys      the object at the path gains keys; each kept key's value grows
+ *             as data (a host-made map an app reads by key, never builds).
  *   rises     a number literal at the path only rises (a limit only loosens).
  *   words     a string literal at the path may change: it is words, held by
  *             the protocol seal's wording rule (a `wording` entry).
@@ -703,7 +751,7 @@ function compatibleType(
  */
 export interface ConstantGrowth {
   path: readonly string[];
-  kind: "grows" | "rises" | "words" | "promotes";
+  kind: "grows" | "keys" | "rises" | "words" | "promotes";
   why: string;
 }
 
@@ -714,10 +762,28 @@ export const SDK_CONSTANT_GROWTH: readonly ConstantGrowth[] = [
   { path: ["APP_ERROR_CODES", "*"], kind: "grows", why: "An error code gains declared details; its status stays." },
   { path: ["APP_ERROR_CODES", "*", "meaning"], kind: "words", why: "A code's meaning is words: the protocol seal holds a rewording to a wording entry." },
   { path: ["STOREFRONT_COMPONENT_LIMITS", "*"], kind: "rises", why: "A storefront limit only loosens (promise.md); the protocol seal refuses one that falls." },
+  { path: ["Ports"], kind: "keys", why: "The provider ports' wire schemas by port: a new port. Apps read it by key (ProviderOperationInput); which operations an app implements comes from PROVIDER_OPERATIONS." },
+  { path: ["Ports", "*"], kind: "keys", why: "A port's wire schemas by operation: a new optional operation's input and output." },
+  { path: ["BuyerEventData"], kind: "keys", why: "Each buyer event's data by its name: a new event. A pixel reads one event's data by its name; each kept event's data grows as data." },
 ];
 
 const pathMatches = (pattern: readonly string[], path: readonly string[]) =>
   pattern.length === path.length && pattern.every((segment, index) => segment === "*" || segment === path[index]);
+
+/** Whether the object at `path` takes new keys, its kept values read as data (a `keys` entry names it). */
+function keysAt(path: readonly string[]): boolean {
+  return SDK_CONSTANT_GROWTH.some((entry) => entry.kind === "keys" && pathMatches(entry.path, path));
+}
+
+/** Whether an entry names `path` or a path below it (so it is read as a value there, by its own entry). */
+function namedAtOrBelow(path: readonly string[]): boolean {
+  return SDK_CONSTANT_GROWTH.some((entry) => entry.path.length >= path.length && pathMatches(entry.path.slice(0, path.length), path));
+}
+
+/** Whether a declared type is a host-made map the table reads as a value (its own name is an entry). */
+function valueType(name: string): boolean {
+  return SDK_CONSTANT_GROWTH.some((entry) => entry.path.length === 1 && entry.path[0] === name);
+}
 
 /** Whether the object or list at `path` may gain keys or entries: at a constant's top level, or inside a `grows` path. */
 function growsAt(path: readonly string[]): boolean {
@@ -755,18 +821,37 @@ function compatibleValue(before: ts.TypeNode, after: ts.TypeNode, path: readonly
   }
   const was = unparenthesized(before);
   const now = unparenthesized(after);
-  if (ts.isTypeLiteralNode(was) && ts.isTypeLiteralNode(now)) {
-    const kept = new Set(was.members.map((member) => memberKey(member, oldSource)));
-    return was.members.every((member) => now.members.some((next) => {
-      if (memberKey(next, newSource) !== memberKey(member, oldSource)) return false;
-      if (ts.isPropertySignature(member) && ts.isPropertySignature(next) && member.type && next.type) {
-        return propertyHeader(member, oldSource) === propertyHeader(next, newSource)
-          && compatibleValue(member.type, next.type, [...path, propertyName(member) ?? memberKey(member, oldSource)], oldSource, newSource);
-      }
-      return compatibleMember(member, next, oldSource, newSource);
-    })) && (growsAt(path) || now.members.every((next) => kept.has(memberKey(next, newSource))));
-  }
+  if (ts.isTypeLiteralNode(was) && ts.isTypeLiteralNode(now)) return compatibleValueMembers(was.members, now.members, path, oldSource, newSource);
+  // A literal is the value itself (a limit, a status, a required operation's name): it never widens into a union.
+  if (isLiteralValue(was)) return false;
   return compatibleType(before, after, oldSource, newSource);
+}
+
+/** A literal type, or a union of nothing else (absence aside): a value, not an open list. */
+function isLiteralValue(node: ts.TypeNode): boolean {
+  const inner = unparenthesized(node);
+  if (ts.isUnionTypeNode(inner)) return inner.types.every((member) => isLiteralValue(member) || isAbsence(member));
+  return ts.isLiteralTypeNode(inner) || inner.kind === ts.SyntaxKind.TrueKeyword || inner.kind === ts.SyntaxKind.FalseKeyword;
+}
+
+/**
+ * The members of a value's object (or of a host-made map declared as a type): each kept key keeps its
+ * header and its value only grows (as data where a `keys` path holds it, as a value elsewhere); new keys
+ * join only where the path grows or takes keys.
+ */
+function compatibleValueMembers(before: readonly ts.TypeElement[], after: readonly ts.TypeElement[], path: readonly string[], oldSource: ts.SourceFile, newSource: ts.SourceFile): boolean {
+  const kept = new Set(before.map((member) => memberKey(member, oldSource)));
+  const asData = keysAt(path);
+  const member = (was: ts.TypeElement, next: ts.TypeElement) => {
+    if (ts.isPropertySignature(was) && ts.isPropertySignature(next) && was.type && next.type) {
+      const name = propertyName(was) ?? memberKey(was, oldSource);
+      if (propertyHeader(was, oldSource) !== propertyHeader(next, newSource)) return false;
+      return asData && !namedAtOrBelow([...path, name]) ? compatibleType(was.type, next.type, oldSource, newSource) : compatibleValue(was.type, next.type, [...path, name], oldSource, newSource);
+    }
+    return compatibleMember(was, next, oldSource, newSource);
+  };
+  return [...kept].every((key) => keptInOrder(before.filter((each) => memberKey(each, oldSource) === key), after.filter((each) => memberKey(each, newSource) === key), member))
+    && (growsAt(path) || asData || after.every((next) => kept.has(memberKey(next, newSource))));
 }
 
 /** A class keeps its header (modifiers, name, type parameters, heritage); each member only grows; new members are not abstract. */
@@ -789,7 +874,7 @@ function compatibleClass(before: ts.ClassDeclaration, after: ts.ClassDeclaration
     return false;
   };
   const kept = new Set(before.members.map((member) => key(member, oldSource)));
-  return before.members.every((member) => after.members.some((next) => same(member, next)))
+  return [...kept].every((name) => keptInOrder(before.members.filter((member) => key(member, oldSource) === name), after.members.filter((member) => key(member, newSource) === name), same))
     && after.members.every((next) => kept.has(key(next, newSource)) || !modifiers(next, newSource).split(" ").includes("abstract"));
 }
 
@@ -797,19 +882,14 @@ function compatibleDeclaration(before: Declaration, after: Declaration, oldSourc
   if (before.text === after.text) return true;
   const oldNode = before.node;
   const newNode = after.node;
-  if (ts.isInterfaceDeclaration(oldNode) && ts.isInterfaceDeclaration(newNode)) {
-    const header = (node: ts.InterfaceDeclaration, source: ts.SourceFile) => print(
-      ts.factory.updateInterfaceDeclaration(node, node.modifiers, node.name, node.typeParameters, node.heritageClauses, []), source,
-    );
-    return header(oldNode, oldSource) === header(newNode, newSource)
-      && compatibleMembers(oldNode.members, newNode.members, oldSource, newSource);
-  }
   if (ts.isTypeAliasDeclaration(oldNode) && ts.isTypeAliasDeclaration(newNode)) {
     const header = (node: ts.TypeAliasDeclaration, source: ts.SourceFile) => print(
       ts.factory.updateTypeAliasDeclaration(node, node.modifiers, node.name, node.typeParameters, ts.factory.createKeywordTypeNode(ts.SyntaxKind.AnyKeyword)), source,
     );
-    return header(oldNode, oldSource) === header(newNode, newSource)
-      && compatibleType(oldNode.type, newNode.type, oldSource, newSource);
+    if (header(oldNode, oldSource) !== header(newNode, newSource)) return false;
+    return valueType(oldNode.name.text) && !oldNode.typeParameters
+      ? compatibleValue(oldNode.type, newNode.type, [oldNode.name.text], oldSource, newSource)
+      : compatibleType(oldNode.type, newNode.type, oldSource, newSource);
   }
   // A constant keeps its modifiers and name; its declared type grows as a value.
   if (ts.isVariableDeclaration(oldNode) && ts.isVariableDeclaration(newNode) && oldNode.type && newNode.type && !oldNode.initializer && !newNode.initializer) {
@@ -830,6 +910,37 @@ function compatibleDeclaration(before: Declaration, after: Declaration, oldSourc
   return false;
 }
 
+const interfaceHeader = (node: ts.InterfaceDeclaration, source: ts.SourceFile) => print(
+  ts.factory.updateInterfaceDeclaration(node, node.modifiers, node.name, node.typeParameters, node.heritageClauses, []), source,
+);
+
+/**
+ * One name's declarations kept: an interface is all its declarations merged
+ * (a second `interface X { … }` adds to X, so it is judged as X gaining
+ * members, and no declaration may bring a header the old ones lacked); a
+ * function's overloads keep their order; anything else each old declaration
+ * kept by one new one.
+ */
+function keptDeclarations(previous: readonly Declaration[], candidates: readonly Declaration[], oldSource: ts.SourceFile, newSource: ts.SourceFile): boolean {
+  const interfaces = (list: readonly Declaration[]) => list.every((declaration) => ts.isInterfaceDeclaration(declaration.node));
+  if (interfaces(previous) && interfaces(candidates)) {
+    const was = previous.map((declaration) => declaration.node as ts.InterfaceDeclaration);
+    const now = candidates.map((declaration) => declaration.node as ts.InterfaceDeclaration);
+    const headers = new Set(was.map((node) => interfaceHeader(node, oldSource)));
+    if (!now.every((node) => headers.has(interfaceHeader(node, newSource)))) return false;
+    const before = was.flatMap((node) => [...node.members]);
+    const after = now.flatMap((node) => [...node.members]);
+    const name = was[0]!.name.text;
+    return valueType(name) && !was[0]!.typeParameters ? compatibleValueMembers(before, after, [name], oldSource, newSource) : compatibleMembers(before, after, oldSource, newSource);
+  }
+  const functions = (list: readonly Declaration[]) => list.every((declaration) => ts.isFunctionDeclaration(declaration.node));
+  if (functions(previous) && functions(candidates)) {
+    return keptInOrder(previous.map((declaration) => declaration.node), candidates.map((declaration) => declaration.node),
+      (was, now) => compatibleDeclaration(previous.find((declaration) => declaration.node === was)!, candidates.find((declaration) => declaration.node === now)!, oldSource, newSource));
+  }
+  return previous.every((declaration) => candidates.some((candidate) => compatibleDeclaration(declaration, candidate, oldSource, newSource)));
+}
+
 /** Conservative structural compatibility of the emitted public SDK surface. */
 export function sdkBreakingChanges(before: string, after: string): string[] {
   const was = parseSnapshot(before);
@@ -846,7 +957,7 @@ export function sdkBreakingChanges(before: string, after: string): string[] {
     for (const [name, previous] of declarations(oldSource)) {
       const candidates = current.get(name);
       if (!candidates) problems.push(`sdk.${file}#${name}: the declaration was removed.`);
-      else if (!previous.every((declaration) => candidates.some((candidate) => compatibleDeclaration(declaration, candidate, oldSource, newSource)))) {
+      else if (!keptDeclarations(previous, candidates, oldSource, newSource)) {
         problems.push(`sdk.${file}#${name}: an existing signature changed or gained a required member.`);
       }
     }
@@ -863,23 +974,34 @@ export function sdkBreakingChanges(before: string, after: string): string[] {
  */
 export function unusedConstantGrowth(snapshot: string): string[] {
   const { files } = parseSnapshot(snapshot);
+  const membersReached = (members: readonly ts.TypeElement[], path: readonly string[], kind: ConstantGrowth["kind"]): boolean => {
+    if (path.length === 0) return kind === "grows" || kind === "keys";
+    const [segment, ...rest] = path;
+    return members.some((member) => ts.isPropertySignature(member) && !!member.type && (segment === "*" || segment === propertyName(member)) && reached(member.type, rest, kind));
+  };
   const reached = (node: ts.TypeNode, path: readonly string[], kind: ConstantGrowth["kind"]): boolean => {
     const inner = unparenthesized(node);
     if (path.length === 0) {
       if (kind === "grows") return ts.isTypeLiteralNode(inner) || readonlyTuple(inner) !== null;
+      if (kind === "keys") return ts.isTypeLiteralNode(inner);
       if (!ts.isLiteralTypeNode(inner)) return false;
       return kind === "rises" ? ts.isNumericLiteral(inner.literal) : ts.isStringLiteral(inner.literal);
     }
     const [segment, ...rest] = path;
     const tuple = readonlyTuple(inner);
     if (tuple) return tuple.some((element, index) => (segment === "*" || segment === String(index)) && reached(element, rest, kind));
-    if (!ts.isTypeLiteralNode(inner)) return false;
-    return inner.members.some((member) => ts.isPropertySignature(member) && !!member.type
-      && (segment === "*" || segment === propertyName(member)) && reached(member.type, rest, kind));
+    return ts.isTypeLiteralNode(inner) && membersReached(inner.members, path, kind);
   };
-  return SDK_CONSTANT_GROWTH.filter((entry) => ![...files.values()].some((source) => source.statements.some((statement) => ts.isVariableStatement(statement)
-    && statement.declarationList.declarations.some((declaration) => ts.isIdentifier(declaration.name) && declaration.name.text === entry.path[0]
-      && !!declaration.type && reached(declaration.type, entry.path.slice(1), entry.kind)))))
+  const describes = (statement: ts.Statement, entry: ConstantGrowth): boolean => {
+    const [name, ...rest] = entry.path;
+    if (ts.isVariableStatement(statement)) {
+      return statement.declarationList.declarations.some((declaration) => ts.isIdentifier(declaration.name) && declaration.name.text === name && !!declaration.type && reached(declaration.type, rest, entry.kind));
+    }
+    if (ts.isTypeAliasDeclaration(statement)) return statement.name.text === name && reached(statement.type, rest, entry.kind);
+    if (ts.isInterfaceDeclaration(statement)) return statement.name.text === name && membersReached(statement.members, rest, entry.kind);
+    return false;
+  };
+  return SDK_CONSTANT_GROWTH.filter((entry) => ![...files.values()].some((source) => source.statements.some((statement) => describes(statement, entry))))
     .map((entry) => `SDK_CONSTANT_GROWTH ${entry.path.join(".")} (${entry.kind}) describes nothing in the SDK snapshot.`);
 }
 
