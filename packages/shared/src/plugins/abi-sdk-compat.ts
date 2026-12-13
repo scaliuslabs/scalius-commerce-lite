@@ -82,18 +82,22 @@ function declarations(source: ts.SourceFile): Map<string, Declaration[]> {
   const add = (name: string, node: ts.Node, text = print(node, source)) => {
     result.set(name, [...(result.get(name) ?? []), { node, text }]);
   };
+  // One name of a grouped import or export, whether type-only on the statement (`import type { A }`) or on the name
+  // (`import { type A }`): the two spellings say the same; a value name becoming type-only, or the reverse, does not.
+  const named = (entry: ts.ImportSpecifier | ts.ExportSpecifier, typeOnly: boolean) =>
+    `${typeOnly || entry.isTypeOnly ? "type " : ""}${entry.propertyName ? `${print(entry.propertyName, source)} as ` : ""}${print(entry.name, source)}`;
   for (const statement of source.statements) {
     if (ts.isExportDeclaration(statement) && statement.exportClause && ts.isNamedExports(statement.exportClause)) {
       for (const entry of statement.exportClause.elements) {
         add(`export:${entry.name.text}`, entry,
-          `${statement.isTypeOnly ? "type " : ""}${print(entry, source)} from ${statement.moduleSpecifier ? print(statement.moduleSpecifier, source) : "local"}`);
+          `${named(entry, statement.isTypeOnly)} from ${statement.moduleSpecifier ? print(statement.moduleSpecifier, source) : "local"}`);
       }
     } else if (ts.isImportDeclaration(statement) && statement.importClause) {
       const clause = statement.importClause;
       const prefix = `${clause.isTypeOnly ? "type " : ""}from ${print(statement.moduleSpecifier, source)} `;
       if (clause.name) add(`import:${clause.name.text}`, clause.name, `${prefix}default`);
       if (clause.namedBindings && ts.isNamedImports(clause.namedBindings)) {
-        for (const entry of clause.namedBindings.elements) add(`import:${entry.name.text}`, entry, prefix + print(entry, source));
+        for (const entry of clause.namedBindings.elements) add(`import:${entry.name.text}`, entry, `from ${print(statement.moduleSpecifier, source)} ${named(entry, clause.isTypeOnly)}`);
       } else if (clause.namedBindings) {
         add(`import:${clause.namedBindings.name.text}`, clause.namedBindings, prefix + print(clause.namedBindings, source));
       }
@@ -730,8 +734,9 @@ function compatibleType(
 
 /**
  * How a host-made constant grows below its top level, and which host-made
- * maps declared as types grow at all, by path (a constant's or type's name,
- * then keys and tuple places; `*` is any one key). Everything a path here
+ * maps declared as types grow at all, by path (a constant's or type's
+ * declaration file and name, `<file>#<name>`, then keys and tuple places;
+ * `*` is any one key). Everything a path here
  * does not name stays as it is below a constant's top level; a type is read
  * this way only when its own name is an entry. Sealed: the release
  * judge loads this module from the anchor tag (scripts/contract-lock.mjs), so
@@ -755,16 +760,26 @@ export interface ConstantGrowth {
   why: string;
 }
 
+const KINDS = "packages/shared/src/plugins/providers/kinds.d.ts";
+const SCOPES = "packages/shared/src/plugins/scopes.d.ts";
+const ERRORS = "packages/shared/src/plugins/app-errors.d.ts";
+const STOREFRONT = "packages/shared/src/plugins/storefront-protocol.d.ts";
+const PROVIDERS = "packages/shared/src/plugins/providers.d.ts";
+const BUYER_EVENTS = "packages/shared/src/plugins/buyer-events.d.ts";
+
+/** A declaration's root in a path: its declaration file and its name, so an entry binds that one declaration, never a namesake elsewhere. */
+const rootOf = (source: ts.SourceFile, name: string) => `${source.fileName}#${name}`;
+
 export const SDK_CONSTANT_GROWTH: readonly ConstantGrowth[] = [
-  { path: ["PROVIDER_OPERATIONS", "*", "optional"], kind: "grows", why: "A port's optional operations: an app may implement one more, never must. Its required operations are not here: an app implements every one." },
-  { path: ["PROVIDER_PORT_TIERS", "*"], kind: "promotes", why: "A beta port may become stable; the protocol seal refuses a stable port going back." },
-  { path: ["PLUGIN_SCOPES", "*"], kind: "grows", why: "A scope reaches more permissions (a stable operation joins it) or gains a key such as `sensitive`; its staff permission stays." },
-  { path: ["APP_ERROR_CODES", "*"], kind: "grows", why: "An error code gains declared details; its status stays." },
-  { path: ["APP_ERROR_CODES", "*", "meaning"], kind: "words", why: "A code's meaning is words: the protocol seal holds a rewording to a wording entry." },
-  { path: ["STOREFRONT_COMPONENT_LIMITS", "*"], kind: "rises", why: "A storefront limit only loosens (promise.md); the protocol seal refuses one that falls." },
-  { path: ["Ports"], kind: "keys", why: "The provider ports' wire schemas by port: a new port. Apps read it by key (ProviderOperationInput); which operations an app implements comes from PROVIDER_OPERATIONS." },
-  { path: ["Ports", "*"], kind: "keys", why: "A port's wire schemas by operation: a new optional operation's input and output." },
-  { path: ["BuyerEventData"], kind: "keys", why: "Each buyer event's data by its name: a new event. A pixel reads one event's data by its name; each kept event's data grows as data." },
+  { path: [`${KINDS}#PROVIDER_OPERATIONS`, "*", "optional"], kind: "grows", why: "A port's optional operations: an app may implement one more, never must. Its required operations are not here: an app implements every one." },
+  { path: [`${KINDS}#PROVIDER_PORT_TIERS`, "*"], kind: "promotes", why: "A beta port may become stable; the protocol seal refuses a stable port going back." },
+  { path: [`${SCOPES}#PLUGIN_SCOPES`, "*"], kind: "grows", why: "A scope reaches more permissions (a stable operation joins it) or gains a key such as `sensitive`; its staff permission stays." },
+  { path: [`${ERRORS}#APP_ERROR_CODES`, "*"], kind: "grows", why: "An error code gains declared details; its status stays." },
+  { path: [`${ERRORS}#APP_ERROR_CODES`, "*", "meaning"], kind: "words", why: "A code's meaning is words: the protocol seal holds a rewording to a wording entry." },
+  { path: [`${STOREFRONT}#STOREFRONT_COMPONENT_LIMITS`, "*"], kind: "rises", why: "A storefront limit only loosens (promise.md); the protocol seal refuses one that falls." },
+  { path: [`${PROVIDERS}#Ports`], kind: "keys", why: "The provider ports' wire schemas by port: a new port. Apps read it by key (ProviderOperationInput); which operations an app implements comes from PROVIDER_OPERATIONS." },
+  { path: [`${PROVIDERS}#Ports`, "*"], kind: "keys", why: "A port's wire schemas by operation: a new optional operation's input and output." },
+  { path: [`${BUYER_EVENTS}#BuyerEventData`], kind: "keys", why: "Each buyer event's data by its name: a new event. A pixel reads one event's data by its name; each kept event's data grows as data." },
 ];
 
 const pathMatches = (pattern: readonly string[], path: readonly string[]) =>
@@ -780,9 +795,21 @@ function namedAtOrBelow(path: readonly string[]): boolean {
   return SDK_CONSTANT_GROWTH.some((entry) => entry.path.length >= path.length && pathMatches(entry.path.slice(0, path.length), path));
 }
 
-/** Whether a declared type is a host-made map the table reads as a value (its own name is an entry). */
-function valueType(name: string): boolean {
-  return SDK_CONSTANT_GROWTH.some((entry) => entry.path.length === 1 && entry.path[0] === name);
+/** Whether a declared type is a host-made map the table reads as a value (its own root is an entry). */
+function valueType(root: string): boolean {
+  return SDK_CONSTANT_GROWTH.some((entry) => entry.path.length === 1 && entry.path[0] === root);
+}
+
+/**
+ * The same-file types a constant is declared as (`declare const LIMITS: Limits`): what such a type says is the
+ * constant's value, so besides growing as data it holds as a value (a literal never widens into a union).
+ */
+function constantTypes(source: ts.SourceFile): Set<string> {
+  return new Set(source.statements.flatMap((statement) => (ts.isVariableStatement(statement) ? statement.declarationList.declarations : [])
+    .flatMap((declaration) => {
+      const type = declaration.type && unparenthesized(declaration.type);
+      return type && ts.isTypeReferenceNode(type) && ts.isIdentifier(type.typeName) && !type.typeArguments ? [type.typeName.text] : [];
+    })));
 }
 
 /** Whether the object or list at `path` may gain keys or entries: at a constant's top level, or inside a `grows` path. */
@@ -887,16 +914,17 @@ function compatibleDeclaration(before: Declaration, after: Declaration, oldSourc
       ts.factory.updateTypeAliasDeclaration(node, node.modifiers, node.name, node.typeParameters, ts.factory.createKeywordTypeNode(ts.SyntaxKind.AnyKeyword)), source,
     );
     if (header(oldNode, oldSource) !== header(newNode, newSource)) return false;
-    return valueType(oldNode.name.text) && !oldNode.typeParameters
-      ? compatibleValue(oldNode.type, newNode.type, [oldNode.name.text], oldSource, newSource)
-      : compatibleType(oldNode.type, newNode.type, oldSource, newSource);
+    const root = rootOf(oldSource, oldNode.name.text);
+    if (valueType(root) && !oldNode.typeParameters) return compatibleValue(oldNode.type, newNode.type, [root], oldSource, newSource);
+    return compatibleType(oldNode.type, newNode.type, oldSource, newSource)
+      && (oldNode.typeParameters || !constantTypes(oldSource).has(oldNode.name.text) || compatibleValue(oldNode.type, newNode.type, [root], oldSource, newSource));
   }
   // A constant keeps its modifiers and name; its declared type grows as a value.
   if (ts.isVariableDeclaration(oldNode) && ts.isVariableDeclaration(newNode) && oldNode.type && newNode.type && !oldNode.initializer && !newNode.initializer) {
     const prefix = (declaration: Declaration, node: ts.VariableDeclaration, source: ts.SourceFile) =>
       declaration.text.slice(0, declaration.text.length - print(node, source).length) + print(node.name, source);
     return prefix(before, oldNode, oldSource) === prefix(after, newNode, newSource)
-      && compatibleValue(oldNode.type, newNode.type, [print(oldNode.name, oldSource)], oldSource, newSource);
+      && compatibleValue(oldNode.type, newNode.type, [rootOf(oldSource, print(oldNode.name, oldSource))], oldSource, newSource);
   }
   // A function keeps its modifiers and name; its signature only grows (compatibleSignature).
   if (ts.isFunctionDeclaration(oldNode) && ts.isFunctionDeclaration(newNode) && oldNode.type && newNode.type) {
@@ -931,7 +959,10 @@ function keptDeclarations(previous: readonly Declaration[], candidates: readonly
     const before = was.flatMap((node) => [...node.members]);
     const after = now.flatMap((node) => [...node.members]);
     const name = was[0]!.name.text;
-    return valueType(name) && !was[0]!.typeParameters ? compatibleValueMembers(before, after, [name], oldSource, newSource) : compatibleMembers(before, after, oldSource, newSource);
+    const root = rootOf(oldSource, name);
+    if (valueType(root) && !was[0]!.typeParameters) return compatibleValueMembers(before, after, [root], oldSource, newSource);
+    return compatibleMembers(before, after, oldSource, newSource)
+      && (!!was[0]!.typeParameters || !constantTypes(oldSource).has(name) || compatibleValueMembers(before, after, [root], oldSource, newSource));
   }
   const functions = (list: readonly Declaration[]) => list.every((declaration) => ts.isFunctionDeclaration(declaration.node));
   if (functions(previous) && functions(candidates)) {
@@ -993,7 +1024,8 @@ export function unusedConstantGrowth(snapshot: string): string[] {
     return ts.isTypeLiteralNode(inner) && membersReached(inner.members, path, kind);
   };
   const describes = (statement: ts.Statement, entry: ConstantGrowth): boolean => {
-    const [name, ...rest] = entry.path;
+    const [root, ...rest] = entry.path;
+    const name = root!.slice(root!.indexOf("#") + 1);
     if (ts.isVariableStatement(statement)) {
       return statement.declarationList.declarations.some((declaration) => ts.isIdentifier(declaration.name) && declaration.name.text === name && !!declaration.type && reached(declaration.type, rest, entry.kind));
     }
@@ -1001,7 +1033,7 @@ export function unusedConstantGrowth(snapshot: string): string[] {
     if (ts.isInterfaceDeclaration(statement)) return statement.name.text === name && membersReached(statement.members, rest, entry.kind);
     return false;
   };
-  return SDK_CONSTANT_GROWTH.filter((entry) => ![...files.values()].some((source) => source.statements.some((statement) => describes(statement, entry))))
+  return SDK_CONSTANT_GROWTH.filter((entry) => ![...files.values()].some((source) => entry.path[0]!.startsWith(`${source.fileName}#`) && source.statements.some((statement) => describes(statement, entry))))
     .map((entry) => `SDK_CONSTANT_GROWTH ${entry.path.join(".")} (${entry.kind}) describes nothing in the SDK snapshot.`);
 }
 
