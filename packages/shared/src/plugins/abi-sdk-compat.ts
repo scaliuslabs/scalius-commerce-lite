@@ -82,24 +82,31 @@ function declarations(source: ts.SourceFile): Map<string, Declaration[]> {
   const add = (name: string, node: ts.Node, text = print(node, source)) => {
     result.set(name, [...(result.get(name) ?? []), { node, text }]);
   };
-  // One name of a grouped import or export, whether type-only on the statement (`import type { A }`) or on the name
-  // (`import { type A }`): the two spellings say the same; a value name becoming type-only, or the reverse, does not.
-  const named = (entry: ts.ImportSpecifier | ts.ExportSpecifier, typeOnly: boolean) =>
-    `${typeOnly || entry.isTypeOnly ? "type " : ""}${entry.propertyName ? `${print(entry.propertyName, source)} as ` : ""}${print(entry.name, source)}`;
+  // In a declaration file every import and export-from is type-level, so `import { A }` and `import type { A }`
+  // (and `{ type A }`, a default, a namespace, `export … from`) say the same; and `./a`, `./a.js` and `./a.d.ts`
+  // name one module. A changed module or name stays a change.
+  const module = (specifier: ts.Expression) => {
+    const text = ts.isStringLiteral(specifier) ? specifier.text : print(specifier, source);
+    return JSON.stringify(text.startsWith(".") ? text.replace(/(?:\.d)?\.(?:[mc]?[jt]s)$/, "") : text);
+  };
+  const named = (entry: ts.ImportSpecifier | ts.ExportSpecifier) => `${entry.propertyName ? `${print(entry.propertyName, source)} as ` : ""}${print(entry.name, source)}`;
   for (const statement of source.statements) {
     if (ts.isExportDeclaration(statement) && statement.exportClause && ts.isNamedExports(statement.exportClause)) {
       for (const entry of statement.exportClause.elements) {
-        add(`export:${entry.name.text}`, entry,
-          `${named(entry, statement.isTypeOnly)} from ${statement.moduleSpecifier ? print(statement.moduleSpecifier, source) : "local"}`);
+        add(`export:${entry.name.text}`, entry, `${named(entry)} from ${statement.moduleSpecifier ? module(statement.moduleSpecifier) : "local"}`);
       }
+    } else if (ts.isExportDeclaration(statement) && statement.moduleSpecifier) {
+      // `export * from` and `export * as N from`, with or without `type`.
+      const as = statement.exportClause && ts.isNamespaceExport(statement.exportClause) ? ` as ${statement.exportClause.name.text}` : "";
+      add(`export*${as}:${module(statement.moduleSpecifier)}`, statement, `*${as} from ${module(statement.moduleSpecifier)}`);
     } else if (ts.isImportDeclaration(statement) && statement.importClause) {
       const clause = statement.importClause;
-      const prefix = `${clause.isTypeOnly ? "type " : ""}from ${print(statement.moduleSpecifier, source)} `;
-      if (clause.name) add(`import:${clause.name.text}`, clause.name, `${prefix}default`);
+      const from = `from ${module(statement.moduleSpecifier)}`;
+      if (clause.name) add(`import:${clause.name.text}`, clause.name, `${from} default`);
       if (clause.namedBindings && ts.isNamedImports(clause.namedBindings)) {
-        for (const entry of clause.namedBindings.elements) add(`import:${entry.name.text}`, entry, `from ${print(statement.moduleSpecifier, source)} ${named(entry, clause.isTypeOnly)}`);
+        for (const entry of clause.namedBindings.elements) add(`import:${entry.name.text}`, entry, `${from} ${named(entry)}`);
       } else if (clause.namedBindings) {
-        add(`import:${clause.namedBindings.name.text}`, clause.namedBindings, prefix + print(clause.namedBindings, source));
+        add(`import:${clause.namedBindings.name.text}`, clause.namedBindings, `${from} * as ${clause.namedBindings.name.text}`);
       }
     } else if (ts.isVariableStatement(statement)) {
       const prefix = `${statement.modifiers?.map((node) => print(node, source)).join(" ") ?? ""} ${statement.declarationList.flags}`;
@@ -801,15 +808,47 @@ function valueType(root: string): boolean {
 }
 
 /**
- * The same-file types a constant is declared as (`declare const LIMITS: Limits`): what such a type says is the
- * constant's value, so besides growing as data it holds as a value (a literal never widens into a union).
+ * The same-file types a constant's value is spelled with (`declare const LIMITS: Limits`, or `{ readonly x: L }`
+ * at any depth of its objects, fixed readonly tuples and unions, and on through those types' own bodies): what such
+ * a type says is part of the constant's value, so besides growing as data it holds as a value (a literal never
+ * widens into a union). A type a constant reaches only through a function, a generic's argument, an array or a
+ * tuple with a rest (a list whose element type is an open list of names) is data, never its value.
  */
+const constantTypesOf = new WeakMap<ts.SourceFile, Set<string>>();
 function constantTypes(source: ts.SourceFile): Set<string> {
-  return new Set(source.statements.flatMap((statement) => (ts.isVariableStatement(statement) ? statement.declarationList.declarations : [])
-    .flatMap((declaration) => {
-      const type = declaration.type && unparenthesized(declaration.type);
-      return type && ts.isTypeReferenceNode(type) && ts.isIdentifier(type.typeName) && !type.typeArguments ? [type.typeName.text] : [];
-    })));
+  const known = constantTypesOf.get(source);
+  if (known) return known;
+  const local = new Map<string, ts.Node>();
+  for (const statement of source.statements) {
+    if ((ts.isTypeAliasDeclaration(statement) || ts.isInterfaceDeclaration(statement)) && !statement.typeParameters) local.set(statement.name.text, statement);
+  }
+  const held = new Set<string>();
+  const walk = (node: ts.Node): void => {
+    if (ts.isParenthesizedTypeNode(node)) return walk(node.type);
+    if (ts.isTypeLiteralNode(node) || ts.isInterfaceDeclaration(node)) {
+      for (const member of node.members) if (ts.isPropertySignature(member) && member.type) walk(member.type);
+      return;
+    }
+    if (ts.isTypeAliasDeclaration(node)) return walk(node.type);
+    if (ts.isUnionTypeNode(node)) return node.types.forEach(walk);
+    // A readonly tuple of fixed places is a list of values; one with a rest (`[Scope, ...Scope[]]`) or an array is a
+    // list whose element type is data (an open list of names), never a value held.
+    const tuple = ts.isTypeNode(node) ? readonlyTuple(unparenthesized(node)) : null;
+    if (tuple && tuple.every((element) => !ts.isRestTypeNode(element) && !ts.isOptionalTypeNode(element) && !ts.isNamedTupleMember(element))) return tuple.forEach(walk);
+    if (ts.isTypeReferenceNode(node) && ts.isIdentifier(node.typeName) && !node.typeArguments) {
+      const name = node.typeName.text;
+      const declared = local.get(name);
+      if (declared && !held.has(name)) {
+        held.add(name);
+        walk(declared);
+      }
+    }
+  };
+  for (const statement of source.statements) {
+    if (ts.isVariableStatement(statement)) for (const declaration of statement.declarationList.declarations) if (declaration.type) walk(declaration.type);
+  }
+  constantTypesOf.set(source, held);
+  return held;
 }
 
 /** Whether the object or list at `path` may gain keys or entries: at a constant's top level, or inside a `grows` path. */

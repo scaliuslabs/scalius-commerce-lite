@@ -78,12 +78,17 @@
 // the lock it replaces, its pin, its signer) runs from the archive of the
 // freeze it replaces (`link`, chainJudgements), so a re-freeze commit that
 // weakens this script's checks is still judged by the previous freeze's. The
-// residual: the dispatcher that starts those archived runs is this tree's
-// code (judgeWithAnchor here, which ci-local.mjs and release-check.mjs call),
-// so a tree that rewrites the dispatcher itself can skip them. Every such
-// change shows in the "rules changed" line (this script is in it) and in the
-// diff the owner reviews before signing a freeze tag; no freeze anchors
-// without the owner's signature, bound from rc.2 on to the key his pin names.
+// residuals, plainly: (1) the rc.1 -> rc.2 link has no archived judge before
+// it (rc.1's script knows no re-freeze), so rc.2's own script admits it: the
+// owner's review of `git diff v2.0.0-rc.1 <commit> -- <judge sources>` and the
+// remote `v*` tag ruleset are its only gates. (2) The dispatcher that starts
+// the archived runs (judgeWithAnchor, chainJudgements; ci-local.mjs and
+// release-check.mjs call it) is this tree's code, so a tree that stubs it
+// passes its own judge locally, tagged or not; only the remote tag ruleset
+// keeps such a tag off origin. For a second check the owner runs the `link`
+// command of a reviewed copy of this script kept outside the repository (an
+// extracted `git archive` of scripts and packages/shared/src) on the commit:
+// `node <copy>/scripts/contract-lock.mjs link --ref <commit> --root <repo>`.
 //
 // Every command takes `--root <dir>` (default: this checkout).
 
@@ -375,10 +380,10 @@ async function lockAt(root, ref, previous) {
  * wording entry written after that lock; the entries before it untouched), and every file frozen then is
  * still as it was. Read from git at `ref`, so the same judgement holds at `--write` (HEAD), on the
  * re-freeze commit (`--freeze-commit`) and at its tag, every time the tag anchors a judge. A re-freeze
- * moves the anchor and the rules it holds; it never accepts a break. `lines` (when given) names the
- * judge's modules that changed since the anchor: what the owner signs.
+ * moves the anchor and the rules it holds; it never accepts a break. What the owner signs is named
+ * apart (rulesChangedLine), so a commit that stubs this check still shows that it changed it.
  */
-async function refreezeProblems(root, ref, previous, anchor, { contractVersion, lines = null }) {
+async function refreezeProblems(root, ref, previous, anchor, { contractVersion }) {
   const problems = [];
   if (contractVersion !== previous.contractVersion) {
     problems.push(`A re-freeze keeps the contract version (${previous.contractVersion}, here ${contractVersion}): a new contract version needs per-version snapshots and the host adapter first (promise.md, Versions).`);
@@ -419,11 +424,13 @@ async function refreezeProblems(root, ref, previous, anchor, { contractVersion, 
     if (!entries) problems.push(`${path}: a ledger of the ${previous.platform} lock is missing.`);
     else if (await ledgerDigest(entries.slice(0, atLock.entries)) !== atLock.sha256) problems.push(`${path}: the ${atLock.entries} entries recorded at the ${previous.platform} lock changed.`);
   }
-  if (lines) {
-    const changed = judgeChanges(root, anchor.commit, ref);
-    lines.push(`  rules   changed since ${anchor.tag}: ${changed.length ? changed.join(", ") : "none"}`);
-  }
   return problems;
+}
+
+/** The line the owner reviews before signing a re-freeze: every module of the judge that changed since the anchor it replaces. */
+function rulesChangedLine(root, anchor, ref) {
+  const changed = judgeChanges(root, anchor.commit, ref);
+  return `  rules   changed since ${anchor.tag}: ${changed.length ? changed.join(", ") : "none"}`;
 }
 
 /**
@@ -450,7 +457,8 @@ export async function writeLock(root = DEFAULT_ROOT, { allowNoReplay = false, pl
     if (allowNoReplay) return { problems: ["--allow-no-replay is for the first lock only: a re-freeze freezes a replay bundle built against its release (the runbook's Re-freeze, step 2)."] };
     if (platformIn(gitText(root, "HEAD", "packages/shared/src/plugins/api-version.ts")) !== platform) return { problems: [`Commit the release bump to ${platform} first: a re-freeze is judged at HEAD.`] };
     if (readFileSync(join(root, LOCK_FILE), "utf8") !== anchor.text || gitText(root, "HEAD", LOCK_FILE) !== anchor.text) return { problems: [`${LOCK_FILE} is not the lock ${anchor.tag} carries, byte for byte (here and at HEAD): a re-freeze replaces the anchored lock as it is.`] };
-    const refused = await refreezeProblems(root, "HEAD", existing, anchor, { contractVersion, lines });
+    lines.push(rulesChangedLine(root, anchor, "HEAD"));
+    const refused = await refreezeProblems(root, "HEAD", existing, anchor, { contractVersion });
     if (refused.length > 0) return { problems: refused, lines };
     previous = pin;
   }
@@ -687,7 +695,8 @@ async function refreezeLinkProblems(root, ref, lock, { lines = null } = {}) {
   const before = parsedLock(gitText(root, `${ref}^1`, LOCK_FILE));
   const tag = freezeTag(before.platform);
   const commit = gitOk(root, ["rev-parse", "--verify", "--quiet", `refs/tags/${tag}^{commit}`]);
-  problems.push(...await refreezeProblems(root, ref, before, { tag, commit }, { contractVersion: lock.contractVersion, lines }));
+  lines?.push(rulesChangedLine(root, { tag, commit }, ref));
+  problems.push(...await refreezeProblems(root, ref, before, { tag, commit }, { contractVersion: lock.contractVersion }));
   if (!replayFrozenAtRef(root, ref, lock.platform)) problems.push(`No replay bundle built against ${lock.platform} or later is frozen: a re-freeze freezes one (the runbook's Re-freeze, step 2).`);
   const written = await lockAt(root, ref, lock.previous);
   if (!written || canonicalJson(written) !== canonicalJson(lock)) problems.push(`${LOCK_FILE} is not the lock this commit writes (node scripts/contract-lock.mjs --write): a re-freeze's lock records its tree as it is.`);
@@ -809,8 +818,11 @@ export async function writeAnchorPin(root = DEFAULT_ROOT, { verifySignatures, si
   const signer = release === FREEZE ? null : tagSigner(root, anchor.tag);
   // The first signed freeze binds the owner's key: the owner states it from outside the tree (his own key's
   // fingerprint), and it must be the key that signed the tag; later freezes are bound to their previous pin's key.
+  // Never says which key signed the tag: the owner's statement must come from his own records, not from this output.
   if (signer !== null && parsedLock(anchor.text)?.previous?.signer === undefined && stated !== signer) {
-    return { problems: [`${anchor.tag} is the first signed freeze: pass the owner's key as you know it, --signer ${signer.startsWith("ssh:") ? "ssh:SHA256:<from ssh-keygen -lf <your key>.pub>" : "gpg:<fingerprint from gpg --fingerprint>"}; it must be the key that signed the tag (here ${signer}).`] };
+    return { problems: [stated
+      ? `${anchor.tag} is the first signed freeze, and the key --signer states does not match the key that signed the tag.`
+      : `${anchor.tag} is the first signed freeze: pass the owner's key from your own records, --signer ssh:SHA256:<fingerprint> (ssh-keygen -lf <your key>.pub) or --signer gpg:<fingerprint> (gpg --fingerprint); it must be the key that signed the tag.`] };
   }
   const pin = { tag: anchor.tag, commit: anchor.commit, lockSha256: await sha256Hex(anchor.text), ...(signer ? { signer } : {}) };
   writeFileSync(join(root, ANCHOR_FILE), `${JSON.stringify(pin, null, 1)}\n`);
@@ -1207,7 +1219,8 @@ async function main(args) {
   const verifySignatures = args.includes("--verify-signatures") ? true : undefined;
   if (args.includes("link")) {
     // The link into a re-freeze's commit, judged by this script (the replaced freeze's, archived, when the dispatcher runs it).
-    const ref = flag(args, "--ref") ?? "HEAD";
+    // The commit the ref names (a tag names its tag object; the link is its commit's).
+    const ref = gitOk(root, ["rev-parse", "--verify", "--quiet", `${flag(args, "--ref") ?? "HEAD"}^{commit}`]) ?? "HEAD";
     const lock = parsedLock(gitText(root, ref, LOCK_FILE));
     const lines = [];
     const problems = lock?.previous === undefined ? [`${ref} carries no re-freeze's lock.`] : await refreezeLinkProblems(root, ref, lock, { lines });
