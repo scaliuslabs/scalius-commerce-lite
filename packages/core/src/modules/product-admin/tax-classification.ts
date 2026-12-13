@@ -185,7 +185,7 @@ export async function readTaxClassifications(db: Database, kind: TaxClassificati
             taxClassId: products.taxClassId,
             revision: products.aggregateRevision,
             updatedAt: products.updatedAt,
-        }).from(products).where(and(inJsonArray(products.id, ids), isNull(products.deletedAt)))
+        }).from(products).where(and(inJsonArray(products.id, ids), sql`+${products.deletedAt} IS NULL`))
         : await db.select({
             id: productVariants.id,
             productId: productVariants.productId,
@@ -193,7 +193,7 @@ export async function readTaxClassifications(db: Database, kind: TaxClassificati
             revision: products.aggregateRevision,
             updatedAt: productVariants.updatedAt,
         }).from(productVariants).innerJoin(products, eq(products.id, productVariants.productId))
-            .where(and(inJsonArray(productVariants.id, ids), isNull(productVariants.deletedAt), isNull(products.deletedAt)));
+            .where(and(inJsonArray(productVariants.id, ids), sql`+${productVariants.deletedAt} IS NULL`, sql`+${products.deletedAt} IS NULL`));
     const byId = new Map(rows.map((row) => [row.id, row]));
     return ids.flatMap((id) => {
         const row = byId.get(id);
@@ -232,19 +232,19 @@ export async function setTaxClassifications(db: Database, targets: readonly TaxC
     const productIds = [...new Set(targets.map((target) => target.productId))];
     const variantIds = [...new Set(targets.flatMap((target) => target.variantId ? [target.variantId] : []))];
     const [classRows, productRows, variantRows] = await db.batch([
-        db.select({ id: taxClasses.id }).from(taxClasses).where(and(inJsonArray(taxClasses.id, classIds), isNull(taxClasses.deletedAt))),
+        db.select({ id: taxClasses.id }).from(taxClasses).where(and(inJsonArray(taxClasses.id, classIds), sql`+${taxClasses.deletedAt} IS NULL`)),
         db.select({
             id: products.id,
             taxClassId: products.taxClassId,
             version: products.taxClassificationVersion,
             revision: products.aggregateRevision,
-        }).from(products).where(and(inJsonArray(products.id, productIds), isNull(products.deletedAt))),
+        }).from(products).where(and(inJsonArray(products.id, productIds), sql`+${products.deletedAt} IS NULL`)),
         db.select({
             id: productVariants.id,
             productId: productVariants.productId,
             taxClassId: productVariants.taxClassId,
             version: productVariants.taxClassificationVersion,
-        }).from(productVariants).where(and(inJsonArray(productVariants.id, variantIds), isNull(productVariants.deletedAt))),
+        }).from(productVariants).where(and(inJsonArray(productVariants.id, variantIds), sql`+${productVariants.deletedAt} IS NULL`)),
     ]);
     const activeClasses = new Set(classRows.map((row) => row.id));
     // `readRevision`: the revision before this call, which every target's expectedRevision names.

@@ -88,7 +88,7 @@ export async function readProductShippingProfiles(db: Database, productIds: read
         shippingProfileId: products.shippingProfileId,
         revision: products.aggregateRevision,
         updatedAt: products.updatedAt,
-    }).from(products).where(and(inJsonArray(products.id, [...new Set(productIds)]), isNull(products.deletedAt)));
+    }).from(products).where(and(inJsonArray(products.id, [...new Set(productIds)]), sql`+${products.deletedAt} IS NULL`));
     const byId = new Map(rows.map((row) => [row.productId, row]));
     return productIds.flatMap((id) => {
         const row = byId.get(id);
@@ -132,7 +132,7 @@ export async function setProductShippingProfiles(db: Database, targets: readonly
         db.select({ id: shippingProfiles.id, freeDelivery: shippingProfiles.freeDelivery }).from(shippingProfiles)
             .where(inJsonArray(shippingProfiles.id, profileIds)),
         db.select({ id: products.id, shippingProfileId: products.shippingProfileId, revision: products.aggregateRevision })
-            .from(products).where(and(inJsonArray(products.id, productIds), isNull(products.deletedAt))),
+            .from(products).where(and(inJsonArray(products.id, productIds), sql`+${products.deletedAt} IS NULL`)),
     ]);
     const profileById = new Map(profileRows.map((row) => [row.id, row]));
     // `readRevision`: the revision before this call, which every target's expectedRevision names.
