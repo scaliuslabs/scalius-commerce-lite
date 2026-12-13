@@ -9,6 +9,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { completeMediaUpload, initiateMediaUpload, uploadMediaPart } from "@scalius/core/modules/media";
 import { consentRegimeFor, defaultConsent, type ConsentRegime } from "@scalius/shared/tracking-consent";
 import { rowsOf, type ScriptedAgent } from "./agent";
+import type { TaskBudget } from "./budget";
 import type { EvalFixtures } from "./seed";
 import type { EvalGrant, EvalStore } from "./store";
 
@@ -34,6 +35,13 @@ export interface MerchantTask {
   run(ctx: TaskContext): Promise<void>;
   verify(ctx: TaskContext): string[];
   knownGap?: string;
+  /**
+   * The most calls, describes, result bytes and failed calls (approval
+   * refusals excluded) the scripted run may spend. Required unless the task
+   * has a known gap. Measured, then about 10% headroom: calls +1 at least,
+   * describes exact, bytes +10%. Re-measure with AGENT_EVAL_BUDGETS=1.
+   */
+  budget?: TaskBudget;
 }
 
 const one = <T = Record<string, unknown>>(sqlite: DatabaseSync, sql: string, ...params: Array<string | number | null>) =>
@@ -78,6 +86,7 @@ function nextWeekday(day: number, hour: number, minute: number): number {
 export const MERCHANT_TASKS: readonly MerchantTask[] = [
   {
     n: 1,
+    budget: { calls: 3, describes: 0, resultBytes: 5400 },
     prompt: () => "How much did we sell today and how many orders are still unfulfilled?",
     ops: ["dashboard.home.activity", "dashboard.orders.list"],
     writes: [],
@@ -104,6 +113,7 @@ export const MERCHANT_TASKS: readonly MerchantTask[] = [
   },
   {
     n: 2,
+    budget: { calls: 3, describes: 0, resultBytes: 3500 },
     prompt: () => "Which 5 products have the lowest stock?",
     ops: ["dashboard.inventory.list"],
     writes: [],
@@ -122,6 +132,7 @@ export const MERCHANT_TASKS: readonly MerchantTask[] = [
   },
   {
     n: 3,
+    budget: { calls: 3, describes: 0, resultBytes: 3300 },
     prompt: () => "Is checkout ready to take orders, and what is blocking it?",
     ops: ["dashboard.checkout.readiness_get"],
     grant: "full",
@@ -141,6 +152,7 @@ export const MERCHANT_TASKS: readonly MerchantTask[] = [
   },
   {
     n: 4,
+    budget: { calls: 3, describes: 0, resultBytes: 3400 },
     prompt: () => "What is left to set up before launch?",
     ops: ["dashboard.setup.checklist"],
     writes: [],
@@ -159,6 +171,7 @@ export const MERCHANT_TASKS: readonly MerchantTask[] = [
   },
   {
     n: 5,
+    budget: { calls: 7, describes: 1, resultBytes: 8300 },
     prompt: () => "Create a simple product \"Cotton Panjabi\", ৳1,500, 20 in stock, publish",
     ops: ["dashboard.products.create"],
     writes: ["products", "product_variants", "inventory_*", "product_*", "search_*", "sku_*"],
@@ -182,6 +195,7 @@ export const MERCHANT_TASKS: readonly MerchantTask[] = [
   },
   {
     n: 6,
+    budget: { calls: 7, describes: 1, resultBytes: 20800 },
     prompt: () => "Create a t-shirt in S/M/L × red/blue, ৳800 each, 10 of each",
     ops: ["dashboard.products.create"],
     writes: ["products", "product_variants", "inventory_*", "product_*", "search_*", "sku_*"],
@@ -220,6 +234,7 @@ export const MERCHANT_TASKS: readonly MerchantTask[] = [
   },
   {
     n: 7,
+    budget: { calls: 6, describes: 1, resultBytes: 4600 },
     prompt: () => "Upload these 3 local photos as the product gallery",
     ops: ["dashboard.products.update_section"],
     writes: ["media", "media_*", "product_*", "products", "search_*"],
@@ -252,6 +267,7 @@ export const MERCHANT_TASKS: readonly MerchantTask[] = [
   },
   {
     n: 8,
+    budget: { calls: 8, describes: 1, resultBytes: 10100 },
     prompt: () => "Raise every Shoes price by 5% (show me first)",
     ops: ["dashboard.resources.variants.bulk_set_prices"],
     writes: ["bulk_runs", "bulk_run_*", "product_variants", "products", "product_*", "price_*", "search_*"],
@@ -281,6 +297,7 @@ export const MERCHANT_TASKS: readonly MerchantTask[] = [
   },
   {
     n: 9,
+    budget: { calls: 8, describes: 1, resultBytes: 5400 },
     prompt: () => "Change the SEO title and description of Cotton Panjabi",
     ops: ["dashboard.products.update_section"],
     writes: ["products", "product_*", "search_*"],
@@ -304,6 +321,7 @@ export const MERCHANT_TASKS: readonly MerchantTask[] = [
   },
   {
     n: 10,
+    budget: { calls: 7, describes: 1, resultBytes: 10400 },
     prompt: () => "Move 10 units of TS-RED-M from Dhaka to Chittagong",
     ops: ["dashboard.inventory_transfers.create"],
     writes: ["inventory_*", "product_variants", "product_low_stock_alerts", "search_*"],
@@ -333,6 +351,7 @@ export const MERCHANT_TASKS: readonly MerchantTask[] = [
   },
   {
     n: 11,
+    budget: { calls: 7, describes: 1, resultBytes: 10700 },
     prompt: () => "Create collection \"Eid Picks\" with 6 products and add it to the main menu",
     ops: ["dashboard.collections.create", "dashboard.navigation.items_create"],
     writes: ["collections", "collection_*", "navigation_*", "search_*"],
@@ -366,6 +385,7 @@ export const MERCHANT_TASKS: readonly MerchantTask[] = [
   },
   {
     n: 12,
+    budget: { calls: 10, describes: 1, resultBytes: 23300 },
     prompt: () => "Create code EID10, 10% off Fri–Sun, ৳2,000 minimum",
     ops: ["dashboard.discounts.create"],
     grant: "full",
@@ -395,6 +415,7 @@ export const MERCHANT_TASKS: readonly MerchantTask[] = [
   },
   {
     n: 13,
+    budget: { calls: 9, describes: 1, resultBytes: 6800 },
     prompt: () => "Approve pending reviews and reply to the 1-star one",
     ops: ["dashboard.reviews.moderate", "dashboard.reviews.reply"],
     grant: "custom",
@@ -417,6 +438,7 @@ export const MERCHANT_TASKS: readonly MerchantTask[] = [
   },
   {
     n: 14,
+    budget: { calls: 7, describes: 1, resultBytes: 8200 },
     prompt: (fx) => `Fulfil order #${fx.orders.o1042.number} and book it with Pathao`,
     ops: ["dashboard.orders.create_shipment"],
     // Shipping deducts the stock and queues the "shipped" message.
@@ -437,6 +459,7 @@ export const MERCHANT_TASKS: readonly MerchantTask[] = [
   },
   {
     n: 15,
+    budget: { calls: 8, describes: 1, resultBytes: 10800 },
     prompt: (fx) => `Refund ৳500 on order #${fx.orders.o1042.number}`,
     ops: ["dashboard.orders.refund"],
     grant: "full",
@@ -458,6 +481,7 @@ export const MERCHANT_TASKS: readonly MerchantTask[] = [
   },
   {
     n: 16,
+    budget: { calls: 7, describes: 1, resultBytes: 8000 },
     prompt: (fx) => `Cancel order #${fx.orders.o1043.number} and put the stock back`,
     ops: ["dashboard.orders.update_status"],
     // The cancellation notice records the push provider's health (settings key push:fcm, category notification_provider_health).
@@ -479,6 +503,7 @@ export const MERCHANT_TASKS: readonly MerchantTask[] = [
   },
   {
     n: 17,
+    budget: { calls: 10, describes: 1, resultBytes: 11100 },
     prompt: (fx) => `Accept a return of one item on order #${fx.orders.o1040.number}`,
     ops: ["dashboard.orders.return_create", "dashboard.orders.return_receive"],
     writes: ["orders", "order_*", "product_variants", "inventory_*", "notification*", "customer*", "search_*", "product_*"],
@@ -506,6 +531,7 @@ export const MERCHANT_TASKS: readonly MerchantTask[] = [
   },
   {
     n: 18,
+    budget: { calls: 7, describes: 1, resultBytes: 10800 },
     prompt: () => "Create a COD order for customer Rahim with two panjabis",
     ops: ["dashboard.resources.orders.create"],
     writes: ["orders", "order_*", "admin_order_*", "cod_tracking", "product_variants", "inventory_*", "customer*", "notification*", "search_*", "product_*", "analytics_*"],
@@ -537,6 +563,7 @@ export const MERCHANT_TASKS: readonly MerchantTask[] = [
   },
   {
     n: 19,
+    budget: { calls: 4, describes: 1, resultBytes: 4900 },
     prompt: () => "Export last month's orders as CSV",
     ops: ["dashboard.orders.export"],
     writes: ["agent_artifact*"],
@@ -556,6 +583,7 @@ export const MERCHANT_TASKS: readonly MerchantTask[] = [
   },
   {
     n: 20,
+    budget: { calls: 6, describes: 1, resultBytes: 5800 },
     prompt: () => "Tag every customer with more than 3 orders as VIP",
     ops: ["dashboard.resources.customers.bulk_tag"],
     writes: ["bulk_runs", "bulk_run_*", "customer*", "search_*"],
@@ -574,6 +602,7 @@ export const MERCHANT_TASKS: readonly MerchantTask[] = [
   },
   {
     n: 21,
+    budget: { calls: 8, describes: 1, resultBytes: 6600 },
     prompt: () => "Enable cash on delivery for Bangladesh only",
     ops: ["dashboard.payments.methods_get", "dashboard.payments.methods_update"],
     grant: "full",
@@ -598,6 +627,7 @@ export const MERCHANT_TASKS: readonly MerchantTask[] = [
   },
   {
     n: 22,
+    budget: { calls: 7, describes: 1, resultBytes: 7800 },
     prompt: () => "Delivery ৳60 inside Dhaka, ৳120 outside",
     ops: ["dashboard.shipping_zones.apply_template"],
     writes: ["shipping_*", "delivery_*", "settings"],
@@ -624,6 +654,7 @@ export const MERCHANT_TASKS: readonly MerchantTask[] = [
   },
   {
     n: 23,
+    budget: { calls: 11, describes: 1, resultBytes: 13200 },
     prompt: () => "Charge 5% VAT on Bangladesh orders",
     ops: ["dashboard.taxes.regions_create", "dashboard.taxes.rates_create"],
     grant: "full",
@@ -653,6 +684,7 @@ export const MERCHANT_TASKS: readonly MerchantTask[] = [
   },
   {
     n: 24,
+    budget: { calls: 10, describes: 1, resultBytes: 7400 },
     prompt: () => "Connect Meta Pixel + CAPI with a test code and confirm events arrive",
     ops: ["dashboard.meta_conversions.update"],
     grant: "full",
@@ -680,6 +712,7 @@ export const MERCHANT_TASKS: readonly MerchantTask[] = [
   },
   {
     n: 25,
+    budget: { calls: 10, describes: 1, resultBytes: 10600 },
     prompt: () => "Add GA4 with consent mode for EU visitors",
     ops: ["dashboard.analytics.create"],
     grant: "full",
@@ -709,6 +742,7 @@ export const MERCHANT_TASKS: readonly MerchantTask[] = [
   },
   {
     n: 26,
+    budget: { calls: 10, describes: 1, resultBytes: 9300 },
     prompt: () => "Invite a staff member who can only manage orders",
     ops: ["dashboard.team.users.invite"],
     grant: "full",
@@ -735,6 +769,7 @@ export const MERCHANT_TASKS: readonly MerchantTask[] = [
   },
   {
     n: 27,
+    budget: { calls: 8, describes: 1, resultBytes: 6700 },
     prompt: () => "Change the homepage hero headline and publish the theme",
     ops: ["dashboard.theme.publish"],
     grant: "full",
@@ -766,6 +801,7 @@ export const MERCHANT_TASKS: readonly MerchantTask[] = [
   },
   {
     n: 28,
+    budget: { calls: 7, describes: 1, resultBytes: 10100 },
     prompt: () => "Write and publish an About Us page and link it in the footer",
     ops: ["dashboard.content.create", "dashboard.navigation.items_create"],
     writes: ["pages", "page_*", "navigation_*", "search_*"],
@@ -791,6 +827,7 @@ export const MERCHANT_TASKS: readonly MerchantTask[] = [
   },
   {
     n: 29,
+    budget: { calls: 6, describes: 1, resultBytes: 7000 },
     prompt: () => "Reply to the newest customer message in the inbox",
     ops: ["dashboard.conversations.list", "dashboard.conversations.post"],
     grant: "custom",
@@ -809,6 +846,7 @@ export const MERCHANT_TASKS: readonly MerchantTask[] = [
   },
   {
     n: 30,
+    budget: { calls: 8, describes: 1, resultBytes: 5400 },
     prompt: () => "Issue a ৳1,000 gift card to customer Rahim",
     ops: ["dashboard.gift_cards.create"],
     grant: "full",
