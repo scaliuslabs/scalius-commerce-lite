@@ -58,6 +58,10 @@ export const AGENT_ACCESS_ROUTE_PERMISSIONS: RoutePermissionMap = {
     GET: { permission: PERMISSIONS.AGENT_ACCESS_MANAGE },
     POST: { permission: PERMISSIONS.AGENT_ACCESS_MANAGE },
   },
+  // The owner's list of changes waiting for them (opened from it, answered above).
+  "/api/v1/admin/agent-access/approvals": {
+    GET: { permission: PERMISSIONS.AGENT_ACCESS_MANAGE },
+  },
   "/api/v1/admin/agent-access/approvals/*": {
     GET: { permission: PERMISSIONS.AGENT_ACCESS_MANAGE },
     POST: { permission: PERMISSIONS.AGENT_ACCESS_MANAGE },

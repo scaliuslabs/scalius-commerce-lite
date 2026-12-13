@@ -2,6 +2,7 @@ import {
   deleteApiV1AdminAgentAccessConnectionsRevoked,
   postApiV1AdminAgentAccessConnectionsByGrantIdDismissSecurityNotice,
   deleteApiV1AdminAgentAccessGrantsByGrantId,
+  getApiV1AdminAgentAccessApprovals,
   getApiV1AdminAgentAccessAuthorizationRequestsByRequestId,
   getApiV1AdminAgentAccessConnections,
   getApiV1AdminAgentAccessConnectionsByGrantIdEvents,
@@ -33,6 +34,7 @@ import type {
   AgentRotateResult,
   AgentSecretResult,
   CreateAgentTokenInput,
+  PendingAgentApproval,
 } from "./types";
 
 /**
@@ -92,6 +94,11 @@ export function rotateAgentCredential(credentialId: string): Promise<AgentRotate
 }
 
 /** Newest audit events for one connection. */
+/** The signed-in owner's agent changes waiting for approval (a 2FA-verified session only). */
+export async function listPendingAgentApprovals(): Promise<PendingAgentApproval[]> {
+  return (await typed<{ approvals: PendingAgentApproval[] }>(apiData(getApiV1AdminAgentAccessApprovals()))).approvals;
+}
+
 export function listAgentConnectionEvents(
   grantId: string,
   params?: { page?: number; limit?: number },

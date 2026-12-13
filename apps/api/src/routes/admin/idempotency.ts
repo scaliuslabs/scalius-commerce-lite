@@ -84,6 +84,21 @@ export async function scopedRequestKey(c: Context, operationId: string, key: str
   return `api-${(await sha256Hex(`${callerScope(c)}\n${operationId}\n${key}`)).slice(0, 48)}`;
 }
 
+/**
+ * The request an Idempotency-Key record compares (method, path, query and the
+ * body as sent): one digest per request, kept on the context so the route
+ * that derives a resource's id from the key and the request reads the same
+ * value the record keeps.
+ */
+export async function idempotentRequestDigest(c: Context): Promise<string> {
+  const known = c.get("idempotentRequestDigest");
+  if (known) return known;
+  const url = new URL(c.req.url);
+  const digest = await sha256Hex(`${c.req.method}\n${url.pathname}\n${url.search}\n${await c.req.text()}`);
+  c.set("idempotentRequestDigest", digest);
+  return digest;
+}
+
 function refuse(status: number, code: string, message: string): never {
   throw new AppError(status, code, message);
 }
@@ -111,6 +126,8 @@ const RERUN_SAFE_POSTS: ReadonlySet<string> = new Set([
   "dashboard.orders.fulfillment_void",
   "dashboard.orders.mark_delivered",
   "dashboard.orders.pickup_ready",
+  // The product's id derives from the key (routes/admin/products.ts): a rerun answers the product it made.
+  "dashboard.products.create",
   "dashboard.resources.app_content.delete",
   "dashboard.resources.conversations.messages_create",
   "dashboard.resources.customers.bulk_tag",
@@ -219,8 +236,15 @@ const IN_PROGRESS = "A request with this Idempotency-Key is still running. Retry
  * under the key is refused. The bulk editor's save reports per-row outcomes
  * that a re-run could not reproduce (its saved rows' revisions moved on). A
  * chargeback recorded by hand moves money: its key answers the first response.
+ * The editor's product create (the agents' one create) names its product after
+ * the key, and another body under a used key is refused rather than answered
+ * with the first product.
  */
-const REPLAYED_BETA_OPERATIONS: ReadonlySet<string> = new Set(["dashboard.products.bulk_edit_save", "dashboard.orders.dispute_record"]);
+const REPLAYED_BETA_OPERATIONS: ReadonlySet<string> = new Set([
+  "dashboard.products.bulk_edit_save",
+  "dashboard.orders.dispute_record",
+  "dashboard.products.create",
+]);
 
 /**
  * Replays a stable mutating operation's first response for a repeated
@@ -241,8 +265,7 @@ export const idempotentReplay: MiddlewareHandler<{ Bindings: Env }> = async (c, 
 
   const scope = callerScope(c);
   const storeKey = `${KEY_PREFIX}${await sha256Hex(`${scope}\n${operation.operationId}\n${key}`)}`;
-  const url = new URL(c.req.url);
-  const request = await sha256Hex(`${c.req.method}\n${url.pathname}\n${url.search}\n${await c.req.text()}`);
+  const request = await idempotentRequestDigest(c);
 
   const claimed = await claim(c, storeKey, request);
   let own: string;

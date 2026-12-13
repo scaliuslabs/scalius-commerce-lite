@@ -5,6 +5,12 @@ export const AGENT_MAX_REQUEST_BODY_BYTES = 1024 * 1024;
 export const AGENT_MAX_RESULT_BYTES = 64 * 1024;
 export const AGENT_MAX_BATCH_STEPS = 20;
 export const AGENT_MAX_PARALLEL_READS = 2;
+/**
+ * Independent scalius_read steps (no $step reference between them) run this
+ * many at a time. Reviewed workflows keep their two lanes; an agent's own
+ * batch of reads is bounded by its 20 steps and the grant's rate limit.
+ */
+export const AGENT_MAX_PARALLEL_READ_STEPS = 4;
 
 export class AgentPayloadTooLargeError extends Error {
   constructor(readonly maxBytes = AGENT_MAX_REQUEST_BODY_BYTES) {

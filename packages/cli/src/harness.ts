@@ -1,9 +1,8 @@
-import { access, cp, mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
-import { constants } from "node:fs";
-import { delimiter, dirname, isAbsolute, join } from "node:path";
+import { cp, mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import { dirname, isAbsolute, join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { CliError } from "./errors.js";
-import { LOCAL_MARKETPLACE, MCP_SERVER_NAMES, PLUGIN_NAME, mcpConfig, pluginBundleRoot, type LaunchCommand, type McpServerEntry } from "./plugin.js";
+import { LOCAL_MARKETPLACE, MCP_SERVER_NAMES, PLUGIN_NAME, executablesOnPath, mcpConfig, pluginBundleRoot, type LaunchCommand, type McpServerEntry } from "./plugin.js";
 import { installSkillSuite, readSkillStamp, removeSkillSuite, skillRoot, type AgentHarness } from "./skill.js";
 import type { CommandResult, Runtime } from "./types.js";
 import { packageVersion } from "./version.js";
@@ -35,6 +34,11 @@ export interface HarnessCheck {
   fix?: string;
 }
 
+/** The command line (and environment) a harness has registered for one Scalius MCP server. */
+export interface RegisteredLaunch extends LaunchCommand {
+  server: string;
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -43,19 +47,7 @@ const exists = (path: string) => stat(path).then(() => true, () => false);
 
 /** The first executable named `name` on PATH. */
 export async function which(runtime: Runtime, name: string): Promise<string | undefined> {
-  const extensions = runtime.platform === "win32" ? [".cmd", ".exe", ""] : [""];
-  for (const directory of (runtime.env.PATH ?? "").split(delimiter).filter(Boolean)) {
-    for (const extension of extensions) {
-      const candidate = join(directory, `${name}${extension}`);
-      try {
-        await access(candidate, constants.X_OK);
-        return candidate;
-      } catch {
-        // Not here.
-      }
-    }
-  }
-  return undefined;
+  return (await executablesOnPath(runtime, name))[0];
 }
 
 async function run(runtime: Runtime, command: string, args: string[], timeoutMs = 60_000): Promise<CommandResult> {
@@ -372,7 +364,7 @@ export async function installHarness(
 // scalius under another one leaves the agent a launch that cannot start, and
 // the agent says nothing: doctor reads each registration back and checks it.
 
-const LABELS: Record<InitHarness, string> = { claude: "Claude Code", codex: "Codex", cursor: "Cursor", opencode: "OpenCode", pi: "Pi", agents: "Agent Skills client" };
+export const HARNESS_LABELS: Record<InitHarness, string> = { claude: "Claude Code", codex: "Codex", cursor: "Cursor", opencode: "OpenCode", pi: "Pi", agents: "Agent Skills client" };
 
 async function readJsonRecord(path: string): Promise<Record<string, unknown> | undefined> {
   try {
@@ -437,13 +429,25 @@ async function registeredServers(runtime: Runtime, harness: InitHarness): Promis
   }
 }
 
+/** One registered entry's command line and environment (`env`, or OpenCode's `environment`). */
 function launchOf(entry: unknown): LaunchCommand | undefined {
   if (!isRecord(entry)) return undefined;
+  const variables = isRecord(entry.env) ? entry.env : isRecord(entry.environment) ? entry.environment : undefined;
+  const env = variables ? { env: Object.fromEntries(Object.entries(variables).map(([key, value]) => [key, String(value)])) } : {};
   if (Array.isArray(entry.command)) {
     const [command, ...args] = entry.command.map(String);
-    return command ? { command, args } : undefined;
+    return command ? { command, args, ...env } : undefined;
   }
-  return typeof entry.command === "string" ? { command: entry.command, args: Array.isArray(entry.args) ? entry.args.map(String) : [] } : undefined;
+  return typeof entry.command === "string" ? { command: entry.command, args: Array.isArray(entry.args) ? entry.args.map(String) : [], ...env } : undefined;
+}
+
+/** What each Scalius MCP server in a harness's registered table starts. */
+function launchesIn(registered: Record<string, unknown> | undefined): RegisteredLaunch[] {
+  if (!registered) return [];
+  return Object.values(MCP_SERVER_NAMES).flatMap((name) => {
+    const launch = launchOf(registered[name]);
+    return launch ? [{ server: name, ...launch }] : [];
+  });
 }
 
 /** The `scalius init` line that rewrites this harness's registration in place, keeping the pairing. */
@@ -454,11 +458,12 @@ export function reconnectCommand(harness: InitHarness, options: { server?: strin
 /** Fails when a registered Scalius MCP server launches a Node binary or CLI script that no longer exists. */
 export async function launchCheck(runtime: Runtime, harness: InitHarness, server?: string): Promise<HarnessCheck | undefined> {
   const registered = await registeredServers(runtime, harness);
-  if (!registered) return undefined;
+  return registered ? missingLaunchCheck(harness, registered, launchesIn(registered), server) : undefined;
+}
+
+async function missingLaunchCheck(harness: InitHarness, registered: Record<string, unknown>, launches: readonly RegisteredLaunch[], server?: string): Promise<HarnessCheck | undefined> {
   const missing: string[] = [];
-  for (const name of Object.values(MCP_SERVER_NAMES)) {
-    const launch = launchOf(registered[name]);
-    if (!launch) continue;
+  for (const launch of launches) {
     for (const path of [launch.command, launch.args[0]]) {
       if (path && isAbsolute(path) && !missing.includes(path) && !(await exists(path))) missing.push(path);
     }
@@ -467,16 +472,27 @@ export async function launchCheck(runtime: Runtime, harness: InitHarness, server
   return {
     id: `harness.${harness}`,
     status: "fail",
-    detail: `${LABELS[harness]} starts the Scalius MCP server with ${missing.join(" and ")}, which no longer ${missing.length === 1 ? "exists" : "exist"} (Node was removed, or scalius was reinstalled under another Node).`,
+    detail: `${HARNESS_LABELS[harness]} starts the Scalius MCP server with ${missing.join(" and ")}, which no longer ${missing.length === 1 ? "exists" : "exist"} (Node was removed, or scalius was reinstalled under another Node).`,
     fix: reconnectCommand(harness, { server, storefront: Boolean(registered[MCP_SERVER_NAMES.storefront]) }),
   };
 }
 
-/** One harness's registration, skills and launch paths; `server` makes the fix command exact. */
-export async function checkHarness(runtime: Runtime, harness: InitHarness, servers: readonly McpServerEntry[], server?: string): Promise<HarnessCheck> {
+/**
+ * One harness's registration, skills and launch paths; `server` makes the fix
+ * command exact. `launches` is what the harness registered (read once, for
+ * doctor's npx warning and `--latency`).
+ */
+export async function checkHarness(
+  runtime: Runtime,
+  harness: InitHarness,
+  servers: readonly McpServerEntry[],
+  server?: string,
+): Promise<HarnessCheck & { launches: RegisteredLaunch[] }> {
+  const registered = await registeredServers(runtime, harness);
+  const launches = launchesIn(registered);
   const check = await checkRegistration(runtime, harness, servers);
-  if (check.status === "fail") return check;
-  return await launchCheck(runtime, harness, server) ?? check;
+  if (check.status === "fail" || !registered) return { ...check, launches };
+  return { ...(await missingLaunchCheck(harness, registered, launches, server) ?? check), launches };
 }
 
 async function checkRegistration(runtime: Runtime, harness: InitHarness, servers: readonly McpServerEntry[]): Promise<HarnessCheck> {

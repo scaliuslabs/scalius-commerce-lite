@@ -132,6 +132,7 @@
     "price-lists -> products",
     "price-lists -> settings",
     "product-admin -> attributes",
+    "product-admin -> collections",
     "product-admin -> inventory",
     "product-admin -> markets",
     "product-admin -> products",

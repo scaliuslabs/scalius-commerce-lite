@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { ConfigStore } from "./config.js";
-import { CliError } from "./errors.js";
+import { CliError, asCliError } from "./errors.js";
 import { compileJq } from "./jq.js";
 import { callTool, toolError, type Audience, type ToolResult } from "./mcp-client.js";
 import { findOperation, getIndexedOperations, isObjectOperationId } from "./openapi.js";
@@ -14,10 +14,11 @@ import type { IndexedOperation, OutputMode, ResolvedProfile, Runtime, Structured
 // terminal), and every change follows search -> describe -> dry run ->
 // approve -> write -> verify. A gated change runs only after a person
 // approves it in the dashboard: the server answers 428 with an approval link
-// for the store owner. On a terminal the CLI prints the link and waits for
-// Enter, then repeats the call with the approval id; otherwise (a pipe, an
-// agent) the command ends with exit 10 until it is run again with
-// --approval <id>. --yes never approves a gated change.
+// for the store owner. With --wait-approval the CLI prints the link and
+// repeats the call until the approval is given, declined or the wait ends; on
+// a terminal it waits for Enter; otherwise (a pipe, an agent) the command
+// ends with exit 10 until it is run again with --approval <id>. --yes never
+// approves a gated change.
 
 export interface OutputOptions {
   mode: OutputMode;
@@ -312,6 +313,10 @@ export interface WriteOptions {
   yes: boolean;
   /** The approval the merchant gave in the dashboard for exactly this change. */
   approval?: string;
+  /** Seconds to wait for the dashboard approval, repeating the call (`--wait-approval`), on a terminal or off. */
+  waitApproval?: number;
+  /** Open the approval link in the default browser (`--open`). */
+  openApproval?: boolean;
   idempotencyKey?: string;
   /** false: return the envelope without printing it (bulk --wait prints the run instead). */
   print?: boolean;
@@ -379,6 +384,7 @@ interface ApprovalLink {
   summary: string;
   approvalId?: string;
   approvalUrl?: string;
+  expiresAt?: string;
   confirmation?: unknown;
 }
 
@@ -389,45 +395,187 @@ function approvalLinkOf(value: Record<string, unknown>, fallbackSummary: string)
     summary: typeof confirmation?.summary === "string" ? confirmation.summary : fallbackSummary,
     ...(typeof confirmation?.approvalId === "string" ? { approvalId: confirmation.approvalId } : {}),
     ...(typeof confirmation?.approvalUrl === "string" ? { approvalUrl: confirmation.approvalUrl } : {}),
+    ...(typeof confirmation?.expiresAt === "string" ? { expiresAt: confirmation.expiresAt } : {}),
     ...(confirmation ? { confirmation } : {}),
   };
 }
 
-function approvalNeeded(link: ApprovalLink, yes: boolean): CliError {
+function approvalNeeded(link: ApprovalLink, yes: boolean, waited?: number): CliError {
   const where = link.approvalUrl && link.approvalId
     ? ` Approve it at ${link.approvalUrl}, then run the same command again with --approval ${link.approvalId}.`
     : "";
   const message = yes
     ? `--yes cannot approve this change: the store asks a person to approve it (${link.summary}).${where}`
-    : `This change needs the merchant's approval: ${link.summary}.${where}`;
+    : waited !== undefined
+      ? `No approval within ${waited} s: ${link.summary}.${where}`
+      : `This change needs the merchant's approval: ${link.summary}.${where}`;
   return new CliError(10, "confirmation_required", message, link.confirmation ? { confirmation: link.confirmation } : undefined, {
     status: 428,
     retryable: false,
     hint: link.approvalUrl
-      ? `Send the merchant ${link.approvalUrl}. Once they approve it, run the same command again with --approval ${link.approvalId}. Nothing was changed.`
+      ? `Send the merchant ${link.approvalUrl}. Once they approve it, run the same command again with --approval ${link.approvalId} (or with --wait-approval to wait for it). Nothing was changed.`
       : "Ask the merchant to approve the change, then run it again. Nothing was changed.",
   });
 }
 
-/**
- * A gated change's dashboard approval. On a terminal the person opens the link
- * and presses Enter once approved (the request is then repeated with the
- * approval id); elsewhere the command ends with exit 10 and sends nothing
- * more. --yes changes neither.
- */
-async function settleApprovalLink(runtime: Runtime, yes: boolean, link: ApprovalLink): Promise<string> {
-  if (!link.approvalId || !link.approvalUrl || !interactive(runtime)) throw approvalNeeded(link, yes);
-  const answer = await promptLine(
-    runtime,
-    `Approve in the dashboard: ${link.summary}\n${link.approvalUrl}\nPress Enter once approved (n to cancel) `,
-  );
-  if (/^n(o)?$/i.test(answer)) {
-    throw new CliError(10, "confirmation_declined", "The change was not approved; nothing was written.");
-  }
-  return link.approvalId;
+const MAX_APPROVAL_PROMPTS = 3;
+/** Between two checks of a pending approval when the server names no wait. */
+const APPROVAL_POLL_MS = 3_000;
+/** The least time between two checks when the server answered at once, so a 0 retryAfterMs never spins. */
+const APPROVAL_MIN_POLL_MS = 1_000;
+export const DEFAULT_APPROVAL_WAIT_SECONDS = 600;
+
+/** How a gated change waits for the store owner's dashboard approval. */
+export interface ApprovalOptions {
+  yes: boolean;
+  /** Seconds to wait for the approval, repeating the call with its id (`--wait-approval`), on a terminal or off. */
+  waitSeconds?: number;
+  /** Open each new approval link in the default browser (`--open`). */
+  open?: boolean;
+  /** One JSON line per state change on stderr, instead of text. */
+  json?: boolean;
 }
 
-const MAX_APPROVAL_PROMPTS = 3;
+type ApprovalState = "pending" | "renewed" | "approved" | "declined" | "timeout" | "failed" | "interrupted";
+
+/**
+ * A gated change's dashboard approval, across the repeated calls of one
+ * invocation. The CLI never answers for the merchant (`--yes` included): it
+ * repeats the identical call (same input, same idempotency key) with the
+ * approval id once a person approved it in the dashboard.
+ *
+ * - `--wait-approval`: prints the summary and link to stderr, then repeats
+ *   the call every few seconds (as the server's `retryAfterMs` says; a slow
+ *   428, a server that holds a pending retry, is normal) until it runs, is
+ *   declined (exit 10, stop) or the wait ends (exit 10 with the link). An
+ *   approval that expires while waiting is asked for again.
+ * - On a terminal: the person presses Enter once approved.
+ * - Otherwise (a pipe, an agent): exit 10 with the link, nothing more sent.
+ */
+class ApprovalFlow {
+  private prompts = 0;
+  private deadline?: number;
+  private pendingId?: string;
+  private announced?: string;
+  private readonly opened = new Set<string>();
+  /** A terminal state was reported: the wait has its last event. */
+  private final = false;
+
+  constructor(private readonly runtime: Runtime, private readonly options: ApprovalOptions, private readonly fallbackSummary: string) {}
+
+  private get waiting(): boolean {
+    return this.options.waitSeconds !== undefined;
+  }
+
+  private report(state: ApprovalState, link?: ApprovalLink, error?: CliError): void {
+    if (state !== "pending" && state !== "renewed") this.final = true;
+    if (this.options.json) {
+      this.runtime.stderr.write(`${JSON.stringify({
+        event: "approval",
+        state,
+        ...(link ? { summary: link.summary, approvalId: link.approvalId, approvalUrl: link.approvalUrl, ...(link.expiresAt ? { expiresAt: link.expiresAt } : {}) } : {}),
+        ...(state === "pending" || state === "renewed" ? { waitSeconds: this.options.waitSeconds } : {}),
+        ...(error ? { error: { code: error.errorCode, message: error.message } } : {}),
+      })}\n`);
+      return;
+    }
+    const text: Record<ApprovalState, string> = {
+      pending: `Waiting up to ${String(this.options.waitSeconds)} s for the store owner to approve: ${link?.summary ?? ""}\n${link?.approvalUrl ?? ""}`,
+      renewed: `The approval expired before it was given; a new one: ${link?.summary ?? ""}\n${link?.approvalUrl ?? ""}`,
+      approved: "Approved in the dashboard; the change was sent.",
+      declined: "The store owner declined this change; nothing was written.",
+      timeout: `No approval within ${String(this.options.waitSeconds)} s; nothing was written.`,
+      failed: `The change was approved in the dashboard, but sending it failed: ${error?.message ?? "unknown error"}`,
+      interrupted: "Interrupted while waiting for the approval; nothing was written.",
+    };
+    writeDiagnostic(this.runtime, text[state]);
+  }
+
+  private async open(link: ApprovalLink): Promise<void> {
+    if (!this.options.open || !link.approvalUrl || this.opened.has(link.approvalUrl)) return;
+    this.opened.add(link.approvalUrl);
+    try {
+      await this.runtime.openUrl(link.approvalUrl);
+    } catch {
+      writeDiagnostic(this.runtime, "The browser could not be opened. Use the link above from any browser.");
+    }
+  }
+
+  /** The call ran: say so when it waited for an approval. */
+  settled(): void {
+    if (this.announced) this.report("approved");
+  }
+
+  /** The command ends with an error: every wait that announced an approval ends with one last event. */
+  ended(error: unknown): void {
+    if (!this.announced || this.final) return;
+    const cliError = asCliError(error);
+    this.report(cliError.exitCode === 130 ? "interrupted" : "failed", undefined, cliError);
+  }
+
+  /**
+   * After a refused call: the approval id to repeat it with (`null`: repeat
+   * it without one, for a new approval), or `undefined` when the error is not
+   * about approval. Throws when the command must end.
+   */
+  async next(value: Record<string, unknown>, error: CliError, calledAt: number, sentApprovalId: string | undefined): Promise<string | null | undefined> {
+    if (error.errorCode === "confirmation_declined") {
+      if (this.announced) this.report("declined");
+      throw error;
+    }
+    if (error.errorCode === "approval_invalid" && this.waiting && this.pendingId && sentApprovalId === this.pendingId && !this.timedOut()) {
+      // The approval this run was waiting on expired unanswered: ask for a new one.
+      this.pendingId = undefined;
+      return null;
+    }
+    if (error.errorCode !== "confirmation_required") return undefined;
+    const link = approvalLinkOf(value, this.fallbackSummary);
+    if (!this.waiting) {
+      await this.open(link);
+      if (this.prompts >= MAX_APPROVAL_PROMPTS) throw approvalNeeded(link, this.options.yes);
+      this.prompts += 1;
+      return this.prompt(link);
+    }
+    if (!link.approvalId || !link.approvalUrl) throw approvalNeeded(link, this.options.yes);
+    this.deadline ??= this.runtime.now() + this.options.waitSeconds! * 1000;
+    if (this.announced !== link.approvalId) {
+      this.report(this.announced ? "renewed" : "pending", link);
+      this.announced = link.approvalId;
+      await this.open(link);
+    }
+    this.pendingId = link.approvalId;
+    const remaining = this.deadline - this.runtime.now();
+    if (remaining <= 0) {
+      this.report("timeout", link);
+      throw approvalNeeded(link, false, this.options.waitSeconds);
+    }
+    const took = this.runtime.now() - calledAt;
+    const suggested = error.envelope.retryAfterMs;
+    const delay = suggested !== undefined
+      ? Math.max(suggested, took < APPROVAL_MIN_POLL_MS ? APPROVAL_MIN_POLL_MS - took : 0)
+      : Math.max(0, APPROVAL_POLL_MS - took);
+    if (delay > 0) await this.runtime.sleep(Math.min(delay, remaining));
+    if (this.runtime.signal?.aborted) throw new CliError(130, "interrupted", "Operation interrupted.");
+    return link.approvalId;
+  }
+
+  private timedOut(): boolean {
+    return this.deadline !== undefined && this.runtime.now() >= this.deadline;
+  }
+
+  /** On a terminal the person opens the link and presses Enter once approved; elsewhere exit 10. */
+  private async prompt(link: ApprovalLink): Promise<string> {
+    if (!link.approvalId || !link.approvalUrl || !interactive(this.runtime)) throw approvalNeeded(link, this.options.yes);
+    const answer = await promptLine(
+      this.runtime,
+      `Approve in the dashboard: ${link.summary}\n${link.approvalUrl}\nPress Enter once approved (n to cancel) `,
+    );
+    if (/^n(o)?$/i.test(answer)) {
+      throw new CliError(10, "confirmation_declined", "The change was not approved; nothing was written.");
+    }
+    return link.approvalId;
+  }
+}
 
 /** The idempotency key this invocation uses for every attempt of one write. */
 export function idempotencyKeyFor(operation: IndexedOperation, requested: string | undefined): string | undefined {
@@ -462,7 +610,7 @@ function previewText(envelope: Record<string, unknown>, note?: string): string {
     JSON.stringify(envelope.data, null, 2),
     ...(confirmation ? [
       `Needs approval: ${String(confirmation.summary)}`,
-      "Run it without --dry-run: the store owner approves it in the dashboard from the link it prints, then the same command runs (a terminal waits for Enter; otherwise rerun it with --approval).",
+      "Run it without --dry-run: the store owner approves it in the dashboard from the link it prints, then the same command runs (with --wait-approval it waits for the approval; a terminal waits for Enter; otherwise rerun it with --approval).",
     ] : []),
   ].join("\n");
 }
@@ -472,29 +620,50 @@ async function sendWrite(
   profile: ResolvedProfile,
   audience: Audience,
   args: Record<string, unknown>,
-  yes: boolean,
+  approval: ApprovalOptions,
   idempotent: boolean,
   fallbackSummary: string,
 ): Promise<ToolResult> {
+  const flow = new ApprovalFlow(runtime, approval, fallbackSummary);
+  try {
+    return await sendWriteWith(runtime, profile, audience, args, idempotent, flow);
+  } catch (error) {
+    flow.ended(error);
+    throw error;
+  }
+}
+
+async function sendWriteWith(
+  runtime: Runtime,
+  profile: ResolvedProfile,
+  audience: Audience,
+  args: Record<string, unknown>,
+  idempotent: boolean,
+  flow: ApprovalFlow,
+): Promise<ToolResult> {
   let current = { ...args };
-  let prompts = 0;
-  for (let attempt = 1; ; attempt += 1) {
+  for (let failures = 1; ; ) {
+    const calledAt = runtime.now();
     const result = await callTool(runtime, profile, audience, "scalius_write", current, { retry: idempotent });
-    if (!result.isError) return result;
+    if (!result.isError) {
+      flow.settled();
+      return result;
+    }
     const error = toolError(result.value);
-    if (error.errorCode === "confirmation_required") {
-      // The server's 428 with a dashboard approval link (or the same link
-      // again: not approved yet). Repeat the identical request (same input,
-      // same idempotency key) with the approval id once a person approved.
-      const link = approvalLinkOf(result.value, fallbackSummary);
-      if (prompts >= MAX_APPROVAL_PROMPTS) throw approvalNeeded(link, yes);
-      prompts += 1;
-      current = { ...current, approvalId: await settleApprovalLink(runtime, yes, link) };
+    // The server's 428 with a dashboard approval link (or the same link
+    // again: not approved yet). Repeat the identical request (same input,
+    // same idempotency key) with the approval id once a person approved.
+    const sent = typeof current.approvalId === "string" ? current.approvalId : undefined;
+    const approvalId = await flow.next(result.value, error, calledAt, sent);
+    if (approvalId !== undefined) {
+      const { approvalId: _previous, ...rest } = current;
+      current = approvalId === null ? rest : { ...rest, approvalId };
       continue;
     }
-    if (!idempotent || attempt >= MAX_WRITE_ATTEMPTS) throw error;
+    if (!idempotent || failures >= MAX_WRITE_ATTEMPTS) throw error;
     if (error.envelope.retryable !== true) throw error;
-    await runtime.sleep(error.envelope.retryAfterMs ?? 1_000 * attempt);
+    await runtime.sleep(error.envelope.retryAfterMs ?? 1_000 * failures);
+    failures += 1;
   }
 }
 
@@ -527,7 +696,7 @@ export async function write(runtime: Runtime, output: OutputOptions, operationId
     profile,
     audience,
     { ...base, ...(options.approval ? { approvalId: options.approval } : {}) },
-    options.yes,
+    { yes: options.yes, waitSeconds: options.waitApproval, open: options.openApproval, json: output.mode === "json" },
     idempotencyKey !== undefined,
     localSummary(operation, options.input),
   );
@@ -569,7 +738,7 @@ export async function batch(
   runtime: Runtime,
   output: OutputOptions,
   value: unknown,
-  options: { dryRun: boolean; yes: boolean; approval?: string },
+  options: { dryRun: boolean; yes: boolean; approval?: string; waitApproval?: number; openApproval?: boolean },
 ): Promise<number> {
   const steps = parseSteps(value);
   const audiences = new Set(steps.map((step) => audienceForOperation(step.operationId)));
@@ -605,20 +774,25 @@ export async function batch(
     emit(runtime, output, envelope, () => previewText(envelope));
     return 11;
   }
+  // The server's 428 covers the whole batch: nothing ran. Repeat the identical steps once a person approved.
+  const fallback = resolved.map(({ step, operation }) => localSummary(operation, step.input ?? {})).join("; ");
+  const flow = new ApprovalFlow(runtime, { yes: options.yes, waitSeconds: options.waitApproval, open: options.openApproval, json: output.mode === "json" }, fallback);
   let approvalId = options.approval;
-  let prompts = 0;
   let result: ToolResult;
-  for (;;) {
-    result = await callTool(runtime, profile, audience, "scalius_write", { steps: keyed, ...(approvalId ? { approvalId } : {}) }, { retry: false });
-    if (!(result.isError && !Array.isArray(result.value.steps))) break;
-    const error = toolError(result.value);
-    if (error.errorCode !== "confirmation_required") throw error;
-    // The server's 428 for the whole batch: nothing ran. Repeat the identical steps once a person approved.
-    const fallback = resolved.map(({ step, operation }) => localSummary(operation, step.input ?? {})).join("; ");
-    const link = approvalLinkOf(result.value, fallback);
-    if (prompts >= MAX_APPROVAL_PROMPTS) throw approvalNeeded(link, options.yes);
-    prompts += 1;
-    approvalId = await settleApprovalLink(runtime, options.yes, link);
+  try {
+    for (;;) {
+      const calledAt = runtime.now();
+      result = await callTool(runtime, profile, audience, "scalius_write", { steps: keyed, ...(approvalId ? { approvalId } : {}) }, { retry: false });
+      if (!(result.isError && !Array.isArray(result.value.steps))) break;
+      const error = toolError(result.value);
+      const next = await flow.next(result.value, error, calledAt, approvalId);
+      if (next === undefined) throw error;
+      approvalId = next ?? undefined;
+    }
+  } catch (error) {
+    flow.ended(error);
+    throw error;
   }
+  flow.settled();
   return finish(result);
 }

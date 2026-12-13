@@ -1,6 +1,6 @@
-import { cp, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
-import { existsSync } from "node:fs";
-import { join } from "node:path";
+import { access, cp, mkdir, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
+import { constants, existsSync } from "node:fs";
+import { basename, delimiter, dirname, isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { randomUUID } from "node:crypto";
 import { configDirectory } from "./config.js";
@@ -13,8 +13,9 @@ import { packageVersion } from "./version.js";
 // the layout Claude Code and Codex both load (`.claude-plugin/plugin.json`,
 // `.codex-plugin/plugin.json`, `.mcp.json`, `skills/`). The package root is
 // itself the published plugin (its `.mcp.json` runs `npx scalius@<version>
-// mcp`); `scalius init` materializes a per-user copy whose MCP entry runs
-// this exact CLI with the paired profile.
+// mcp`, the first-run fallback); `scalius init` materializes a per-user copy
+// whose MCP entry runs an installed CLI of this version by its absolute path
+// (no npx resolution on every agent start) with the paired profile.
 
 export const PLUGIN_NAME = "scalius";
 export const LOCAL_MARKETPLACE = "scalius-local";
@@ -36,14 +37,92 @@ function packageRoot(): string {
   return fileURLToPath(new URL("..", import.meta.url));
 }
 
-/** How a harness starts the stdio bridge: this installed CLI, or a pinned npx package when run from a throwaway npx cache. */
-export function launchCommand(runtime: Runtime, audience: Audience, profileName?: string): LaunchCommand {
-  const script = runtime.entryScript;
+/** Every executable named `name` on PATH, in PATH order. */
+export async function executablesOnPath(runtime: Runtime, name: string): Promise<string[]> {
+  const extensions = runtime.platform === "win32" ? [".cmd", ".exe", ""] : [""];
+  const found: string[] = [];
+  // A relative PATH entry (`.`, `node_modules/.bin`) is the working directory's, not the machine's.
+  for (const directory of (runtime.env.PATH ?? "").split(delimiter).filter((entry) => entry && isAbsolute(entry))) {
+    for (const extension of extensions) {
+      const candidate = join(directory, `${name}${extension}`);
+      try {
+        await access(candidate, constants.X_OK);
+        found.push(candidate);
+      } catch {
+        // Not here.
+      }
+    }
+  }
+  return found;
+}
+
+/** A throwaway copy: npx, npm exec, pnpm dlx or a package cache, gone after the command (or never kept). */
+export function isEphemeralScript(script: string): boolean {
+  return /[\\/](?:_npx|\.npm|npm-cache|dlx-[^\\/]*|pnpm[\\/]dlx)[\\/]/.test(script);
+}
+
+/** A launch that resolves the package through npx on every start. */
+export function launchesThroughNpx(command: string): boolean {
+  return /^npx(?:\.cmd|\.exe)?$/i.test(basename(command));
+}
+
+/** `<root>/dist/cli.js` when `<root>` is the scalius package of this exact version. */
+async function scaliusScriptIn(root: string): Promise<string | undefined> {
+  try {
+    const manifest = JSON.parse(await readFile(join(root, "package.json"), "utf8")) as { name?: unknown; version?: unknown };
+    if (manifest.name !== "scalius" || manifest.version !== packageVersion()) return undefined;
+    const script = await realpath(join(root, "dist", "cli.js"));
+    return isEphemeralScript(script) ? undefined : script;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * The package root of a `scalius` command on PATH: a symlink's target package
+ * (npm on macOS and Linux), or the package a shell or cmd shim names (pnpm,
+ * npm on Windows), relative to the shim.
+ */
+async function packageRootOf(command: string): Promise<string | undefined> {
+  const resolved = await realpath(command).catch(() => undefined);
+  if (!resolved || isEphemeralScript(resolved)) return undefined;
+  if (/\.[cm]?js$/.test(resolved)) return dirname(dirname(resolved));
+  const shim = (await readFile(resolved, "utf8").catch(() => "")).slice(0, 8192);
+  const named = /(?:\$basedir|%~?dp0%?)[\\/]((?:[^"'\s]*[\\/])?node_modules[\\/]scalius)[\\/]dist[\\/]cli\.js/.exec(shim);
+  return named ? join(dirname(resolved), ...named[1]!.split(/[\\/]/)) : undefined;
+}
+
+/**
+ * The absolute entry script of an installed scalius CLI of this version: the
+ * running one unless it is a throwaway npx copy, else a global install on an
+ * absolute PATH entry. A project's `node_modules/scalius` never counts: the
+ * result goes into user-level agent configs, which every project reads, and a
+ * repository must not choose that command. Undefined when only a throwaway
+ * copy exists (the npx fallback).
+ */
+export async function installedEntryScript(runtime: Runtime): Promise<string | undefined> {
+  const running = runtime.entryScript;
+  if (running && !isEphemeralScript(running) && existsSync(running)) return running;
+  for (const command of await executablesOnPath(runtime, "scalius")) {
+    const root = await packageRootOf(command);
+    const script = root ? await scaliusScriptIn(root) : undefined;
+    if (script) return script;
+  }
+  return undefined;
+}
+
+/**
+ * How a harness starts the stdio bridge: Node with an installed CLI's
+ * absolute script (no package resolution per start), or, only when no
+ * install of this version exists, the pinned npx package as a first-run
+ * fallback that `scalius doctor` flags.
+ */
+export async function launchCommand(runtime: Runtime, audience: Audience, profileName?: string): Promise<LaunchCommand> {
   const selection = [...(profileName ? ["--profile", profileName] : []), "mcp", ...(audience === "storefront" ? ["--surface", "storefront"] : [])];
   const configHome = runtime.env.SCALIUS_CONFIG_HOME?.trim();
   const env = configHome ? { env: { SCALIUS_CONFIG_HOME: configHome } } : {};
-  const ephemeral = !script || /[\\/](?:_npx|\.npm|npm-cache|dlx-[^\\/]*|pnpm[\\/]dlx)[\\/]/.test(script) || !existsSync(script);
-  if (!ephemeral) return { command: process.execPath, args: [script, ...selection], ...env };
+  const script = await installedEntryScript(runtime);
+  if (script) return { command: process.execPath, args: [script, ...selection], ...env };
   return { command: "npx", args: ["-y", `scalius@${packageVersion()}`, ...selection], ...env };
 }
 
