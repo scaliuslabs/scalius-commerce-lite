@@ -12,19 +12,27 @@
  * new migration that seeds a row reaches every suite without an edit here, and
  * the load needs no superuser (no trigger or constraint switch-off).
  *
+ * Building that takes seconds, so it is built once per server: a template
+ * database named by the digest of the schema, the seed rows and the locale
+ * (`scalius_tpl_<digest>`), which every test database then copies
+ * (`CREATE DATABASE … TEMPLATE`). A change to any of them names a new
+ * template; one advisory lock per name makes concurrent test processes build
+ * it once. A template stays on the server for later runs until a day passes
+ * with no test process opening it and another template is built.
+ *
  * Never import this from Worker code.
  */
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import type { DatabaseSync, SQLOutputValue } from "node:sqlite";
-import { Client, types } from "pg";
+import { Client, Pool, type PoolClient, types } from "pg";
 
-import { getDb } from "../client";
+import { connectNativePostgres, createPostgresDatabase, type NativePostgresConnectionOptions } from "../postgres-adapter";
 import type { Database } from "../types";
 import { createMigratedSqlite } from "./sqlite-d1";
 
 /**
- * Each test builds its own database from the canonical schema plus the
- * migration seed, which takes longer than vitest's default 5 s. A suite gives
+ * Each test copies its own database from a template and a suite may load a
+ * large fixture, which takes longer than vitest's default 5 s. A suite gives
  * its `describe` this timeout (`{ timeout: NATIVE_POSTGRES_TEST_TIMEOUT }`)
  * so the set passes without a `--testTimeout` flag.
  */
@@ -63,6 +71,16 @@ export interface NativePostgresOptions {
  */
 const NOT_SEEDED = new Set(["scalius_schema_migrations"]);
 
+/** PostgreSQL binds at most 65,535 parameters per statement. */
+const MAX_PARAMETERS = 60_000;
+
+/**
+ * Sessions the adapter may hold at once on one test database. The adapter
+ * opens a session per operation (Hyperdrive pools them in production); here a
+ * pool reuses them, and a burst still gets one session per operation.
+ */
+const POOL_SESSIONS = 40;
+
 const parseBigint = ((oid: number, format?: "text" | "binary") =>
   oid === 20 ? Number : types.getTypeParser(oid, format)) as typeof types.getTypeParser;
 
@@ -78,7 +96,10 @@ interface CanonicalSchema {
   /** The indexes and triggers. */
   postDataSql: string;
 }
+type SeedTables = Array<{ name: string; rows: Array<Record<string, SQLOutputValue>> }>;
 let canonicalSchema: Promise<CanonicalSchema> | null = null;
+let migrationSeed: { tables: SeedTables; digest: string } | null = null;
+const templates = new Map<string, Promise<string>>();
 const open = new Set<() => Promise<void>>();
 
 function quote(identifier: string): string {
@@ -86,7 +107,7 @@ function quote(identifier: string): string {
 }
 
 /** Tables with rows in the migrated SQLite database, parents before the tables that reference them. */
-function seededTables(sqlite: DatabaseSync): Array<{ name: string; rows: Array<Record<string, SQLOutputValue>> }> {
+function seededTables(sqlite: DatabaseSync): SeedTables {
   const names = (sqlite.prepare(`
     SELECT name FROM sqlite_master
     WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '%_fts%' AND name NOT LIKE 'd1_%' AND name NOT LIKE '_cf_%'
@@ -111,6 +132,36 @@ function seededTables(sqlite: DatabaseSync): Array<{ name: string; rows: Array<R
 }
 
 /**
+ * Inserts the tables' rows, many rows per statement, into the tables the
+ * PostgreSQL database has, then analyzes them: a store fresh from a bulk load
+ * has no statistics until autovacuum finds it, and the planner's guesses
+ * without them made fixture reads several times slower.
+ */
+async function insertTables(client: Client, tables: SeedTables): Promise<void> {
+  const present = new Set((await client.query(
+    "SELECT table_name FROM information_schema.tables WHERE table_schema = current_schema()",
+  )).rows.map((row) => row.table_name as string));
+  const loaded = tables.filter(({ name }) => present.has(name));
+  for (const { name, rows } of loaded) {
+    const columns = Object.keys(rows[0]!);
+    const perStatement = Math.max(1, Math.floor(MAX_PARAMETERS / columns.length));
+    for (let start = 0; start < rows.length; start += perStatement) {
+      const chunk = rows.slice(start, start + perStatement);
+      const tuples = chunk.map((_, row) =>
+        `(${columns.map((_, column) => `$${row * columns.length + column + 1}`).join(", ")})`);
+      await client.query(
+        `INSERT INTO ${quote(name)} (${columns.map(quote).join(", ")}) VALUES ${tuples.join(", ")}`,
+        chunk.flatMap((row) => columns.map((column) => {
+          const value = row[column];
+          return typeof value === "bigint" ? value.toString() : value;
+        })),
+      );
+    }
+  }
+  if (loaded.length > 0) await client.query(`ANALYZE ${loaded.map(({ name }) => quote(name)).join(", ")}`);
+}
+
+/**
  * Copies the rows of a migrated SQLite database (by default the pristine
  * current one: the migration seed) into the tables the PostgreSQL database
  * has. Load it between a schema bundle's `preDataSql` and `postDataSql`.
@@ -121,25 +172,127 @@ export async function loadMigrationSeed(
 ): Promise<void> {
   const seed = sqlite ?? createMigratedSqlite({ provider: "turso" });
   try {
-    const present = new Set((await client.query(
-      "SELECT table_name FROM information_schema.tables WHERE table_schema = current_schema()",
-    )).rows.map((row) => row.table_name as string));
-    for (const { name, rows } of seededTables(seed)) {
-      if (!present.has(name)) continue;
-      for (const row of rows) {
-        const columns = Object.keys(row);
-        await client.query(
-          `INSERT INTO ${quote(name)} (${columns.map(quote).join(", ")}) VALUES (${columns.map((_, index) => `$${index + 1}`).join(", ")})`,
-          columns.map((column) => {
-            const value = row[column];
-            return typeof value === "bigint" ? value.toString() : value;
-          }),
-        );
-      }
-    }
+    await insertTables(client, seededTables(seed));
   } finally {
     if (!sqlite) seed.close();
   }
+}
+
+function currentMigrationSeed(): { tables: SeedTables; digest: string } {
+  if (migrationSeed) return migrationSeed;
+  const sqlite = createMigratedSqlite({ provider: "turso" });
+  try {
+    const tables = seededTables(sqlite);
+    const digest = createHash("sha256").update(JSON.stringify(tables, (_, value: unknown) =>
+      typeof value === "bigint" ? `${value}n` : value)).digest("hex");
+    return migrationSeed = { tables, digest };
+  } finally {
+    sqlite.close();
+  }
+}
+
+function localeSql(icuLocale: string | undefined): string {
+  return icuLocale
+    ? ` TEMPLATE template0 ENCODING 'UTF8' LOCALE 'C' LOCALE_PROVIDER icu ICU_LOCALE '${icuLocale.replace(/[^A-Za-z0-9-]/g, "")}'`
+    : "";
+}
+
+/** Raise it when the way a template is built changes, so no server keeps one built the old way. */
+const TEMPLATE_BUILD = 1;
+
+/** A template no test process has opened for this long is dropped when another one is built. */
+const TEMPLATE_IDLE_MS = 24 * 60 * 60 * 1000;
+
+/** A template's comment is when a test process last opened it. */
+async function markTemplateUsed(admin: Client, template: string): Promise<void> {
+  await admin.query(`COMMENT ON DATABASE ${template} IS '${Date.now()}'`);
+}
+
+/**
+ * The template for this schema, seed and locale on the server `admin` is
+ * connected to, built under its advisory lock unless another process (or an
+ * earlier run) already did.
+ */
+async function ensureTemplate(admin: Client, serverUrl: string, schema: CanonicalSchema, seed: boolean, icuLocale?: string): Promise<string> {
+  const seedRows = seed ? currentMigrationSeed() : null;
+  const digest = createHash("sha256")
+    .update(JSON.stringify([TEMPLATE_BUILD, schema.preDataSql, schema.postDataSql, seedRows?.digest ?? null, icuLocale ?? null]))
+    .digest("hex").slice(0, 24);
+  const template = `scalius_tpl_${digest}`;
+  const building = `${template}_build`;
+  await admin.query("SELECT pg_advisory_lock(hashtext($1))", [template]);
+  try {
+    const exists = Boolean((await admin.query("SELECT 1 FROM pg_database WHERE datname = $1", [template])).rowCount);
+    if (exists) {
+      await markTemplateUsed(admin, template);
+      return template;
+    }
+    // Templates of other schemas that no test process has opened for a day.
+    const stale = (await admin.query(
+      `SELECT datname FROM pg_database WHERE datname ~ '^scalius_tpl_[0-9a-f]{24}$' AND datname <> $1
+        AND CASE WHEN shobj_description(oid, 'pg_database') ~ '^[0-9]+$' THEN shobj_description(oid, 'pg_database')::bigint END < $2`,
+      [template, Date.now() - TEMPLATE_IDLE_MS],
+    )).rows.map((row) => row.datname as string);
+    for (const name of stale) await admin.query(`DROP DATABASE IF EXISTS ${name}`).catch(() => undefined);
+    // A build that a killed process left half done.
+    await admin.query(`DROP DATABASE IF EXISTS ${building} WITH (FORCE)`);
+    await admin.query(`CREATE DATABASE ${building}${localeSql(icuLocale)}`);
+    const url = new URL(serverUrl);
+    url.pathname = `/${building}`;
+    const client = new Client({ connectionString: url.toString() });
+    try {
+      await client.connect();
+      await client.query(schema.preDataSql);
+      if (seedRows) await insertTables(client, seedRows.tables);
+      await client.query(schema.postDataSql);
+    } finally {
+      await client.end();
+    }
+    // Renamed only once complete, and never opened again: a copy needs its template idle.
+    await admin.query(`ALTER DATABASE ${building} RENAME TO ${template}`);
+    await admin.query(`ALTER DATABASE ${template} WITH ALLOW_CONNECTIONS false`);
+    await markTemplateUsed(admin, template);
+    return template;
+  } finally {
+    await admin.query("SELECT pg_advisory_unlock(hashtext($1))", [template]);
+  }
+}
+
+type PooledSession = ReturnType<NonNullable<NativePostgresConnectionOptions["createClient"]>>;
+
+/**
+ * The production adapter over a pool of this database's sessions. The
+ * adapter keeps no session state (every operation is one statement or one
+ * BEGIN … COMMIT, its settings transaction-local), so reusing a session is
+ * invisible to it; a session whose operation failed is discarded, never reused.
+ * `connectNativePostgres` with its own per-operation sessions stays proved by
+ * the suites that pass it directly (postgres-chain, the race suites).
+ */
+function pooledDatabase(url: string): { db: Database; pool: Pool } {
+  const pool = new Pool({ connectionString: url, max: POOL_SESSIONS });
+  // A dropped database ends its idle sessions; that is not a test failure.
+  pool.on("error", () => undefined);
+  const createClient = (): PooledSession => {
+    let session: PoolClient | undefined;
+    let failed = false;
+    return {
+      async connect() { session = await pool.connect(); },
+      async query(config) {
+        try {
+          return await session!.query(config) as unknown as Awaited<ReturnType<PooledSession["query"]>>;
+        } catch (error) {
+          failed = true;
+          throw error;
+        }
+      },
+      async end() {
+        session?.release(failed);
+        session = undefined;
+      },
+    };
+  };
+  const db = createPostgresDatabase(url, { connect: (connectionString) => connectNativePostgres(connectionString, { createClient }) });
+  return { db, pool };
 }
 
 /** A fresh database on the disposable server: the canonical schema and the migration seed. */
@@ -156,6 +309,7 @@ export async function createNativePostgres(options: NativePostgresOptions): Prom
   const url = new URL(serverUrl);
   url.pathname = `/${name}`;
   const client = new Client({ connectionString: url.toString(), types: { getTypeParser: parseBigint } });
+  const { db, pool } = pooledDatabase(url.toString());
   let created = false;
   let closing: Promise<void> | undefined;
   const close = (): Promise<void> => closing ??= (async () => {
@@ -164,6 +318,7 @@ export async function createNativePostgres(options: NativePostgresOptions): Prom
       if (created) await admin.query(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`);
     } finally {
       try {
+        await pool.end().catch(() => undefined);
         await admin.end();
       } finally {
         open.delete(close);
@@ -174,22 +329,38 @@ export async function createNativePostgres(options: NativePostgresOptions): Prom
   open.add(close);
   try {
     await admin.connect();
-    await admin.query(options.icuLocale
-      ? `CREATE DATABASE ${name} TEMPLATE template0 ENCODING 'UTF8' LOCALE 'C' LOCALE_PROVIDER icu ICU_LOCALE '${options.icuLocale.replace(/[^A-Za-z0-9-]/g, "")}'`
-      : `CREATE DATABASE ${name}`);
+    const key = JSON.stringify([options.seed !== false, options.icuLocale ?? null]);
+    let template = templates.get(key);
+    if (!template) {
+      template = ensureTemplate(admin, serverUrl, schema, options.seed !== false, options.icuLocale);
+      templates.set(key, template);
+      template.catch(() => templates.delete(key));
+    }
+    await admin.query(`CREATE DATABASE ${name} TEMPLATE ${await template}`);
     created = true;
     await client.connect();
-    await client.query(schema.preDataSql);
-    if (options.seed !== false) await loadMigrationSeed(client);
-    await client.query(schema.postDataSql);
-    // The production adapter opens and closes a session for each operation;
-    // unlike these two setup sessions it retains no connection or pool.
-    const db = getDb({ DATABASE_PROVIDER: "postgres", POSTGRES_DATABASE_URL: url.toString() });
     return { db, client, url: url.toString(), name, close };
   } catch (error) {
     await close().catch(() => undefined);
     throw error;
   }
+}
+
+/**
+ * Makes every later write to this database fail, for a store that a suite's
+ * cases share (its `beforeAll` loads it once): a case that wrote would make
+ * the next one depend on the order they run in.
+ */
+export async function freezeNativePostgres(client: Client): Promise<void> {
+  await client.query(`
+    CREATE FUNCTION scalius_test_frozen() RETURNS trigger LANGUAGE plpgsql AS $frozen$
+    BEGIN RAISE EXCEPTION 'this shared test store is read-only: % on %', TG_OP, TG_TABLE_NAME; END $frozen$;
+    DO $freeze$ DECLARE target record; BEGIN
+      FOR target IN SELECT schemaname, tablename FROM pg_tables WHERE schemaname NOT IN ('pg_catalog', 'information_schema') LOOP
+        EXECUTE format('CREATE TRIGGER scalius_test_frozen BEFORE INSERT OR UPDATE OR DELETE OR TRUNCATE ON %I.%I FOR EACH STATEMENT EXECUTE FUNCTION scalius_test_frozen()', target.schemaname, target.tablename);
+      END LOOP;
+    END $freeze$;
+  `);
 }
 
 /** Drops every database this process created. Call it from `afterAll`. */
