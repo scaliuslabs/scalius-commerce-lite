@@ -241,7 +241,7 @@ const ShippingRate = z.object({
   })).openapi({ description: "The profile-specific rates behind this option: a profile's items pay the cheapest one whose weight and value bounds hold; items of a profile without one pay `feeMinor`." }),
 }).openapi("ShippingRate");
 
-const ShippingZoneResource = z.object({
+export const ShippingZoneResource = z.object({
   id: z.string().openapi({ description: "The zone's id; the store's local pickup points are the one zone with id `pickup`." }),
   name: z.string(),
   kind: z.enum(["delivery", "pickup"]),
@@ -262,11 +262,11 @@ const ShippingZoneResource = z.object({
   rates: z.array(ShippingRate),
 }).openapi("ShippingZoneResource");
 
-type ShippingZone = z.infer<typeof ShippingZoneResource>;
+export type ShippingZone = z.infer<typeof ShippingZoneResource>;
 type ShippingRateData = z.infer<typeof ShippingRate>;
 type ProfileRateRows = Map<string, ShippingRateData["profileRates"]>;
 
-const PICKUP_ZONE_ID = "pickup";
+export const PICKUP_ZONE_ID = "pickup";
 
 function rateResource(rate: DeliveryRateView, profileRates: ProfileRateRows): ShippingRateData {
   // `listDeliveryZones(db, 0)` converts nothing: with no decimals its "major" amounts are the stored minor units.
@@ -306,7 +306,7 @@ function zoneResource(zone: DeliveryZoneView, currency: string, profileRates: Pr
 }
 
 /** Delivery zones by name, then the store's local pickup points as the last zone. */
-async function readShippingZones(db: Database): Promise<ShippingZone[]> {
+export async function readShippingZones(db: Database): Promise<ShippingZone[]> {
   const [{ code: currency }, view, bands] = await Promise.all([
     readStoreCurrency(db),
     listDeliveryZones(db, 0),

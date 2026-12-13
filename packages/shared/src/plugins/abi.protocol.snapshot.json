@@ -19293,6 +19293,14 @@
    ],
    "staff": "settings.delivery_locations.import"
   },
+  "write_shipping": {
+   "rbac": [
+    "settings.shipping_methods.view",
+    "settings.shipping_methods.edit"
+   ],
+   "staff": "settings.shipping_methods.edit",
+   "sensitive": true
+  },
   "read_product_costs": {
    "rbac": [
     "products.view_costs"
@@ -19645,6 +19653,14 @@
   "review_state_conflict": {
    "status": 409,
    "meaning": "The review's status cannot move to the one asked (a withdrawn review, a rejected one back to pending)."
+  },
+  "shipping_zone_revision_conflict": {
+   "status": 409,
+   "meaning": "The shipping zone (or local pickup) changed since its revision was read."
+  },
+  "shipping_profile_revision_conflict": {
+   "status": 409,
+   "meaning": "The shipping profile changed since its revision was read."
   },
   "price_changed": {
    "status": 409,

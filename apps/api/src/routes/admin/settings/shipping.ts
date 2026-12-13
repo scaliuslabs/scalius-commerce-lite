@@ -124,6 +124,9 @@ const zonesSchema = z.object({
 });
 
 const revisionSchema = z.object({ id: z.string().optional(), revision: z.number().int() });
+const deleteQuery = (description: string) => z.object({
+    expectedRevision: z.coerce.number().int().min(1).optional().openapi({ description }),
+});
 const zoneParams = z.object({ id: z.string().min(1).max(128) });
 
 async function storeDecimalPlaces(db: Parameters<typeof getCurrencyConfig>[0]): Promise<number> {
@@ -322,16 +325,17 @@ const deleteZoneRoute = createRoute({
     operationId: "dashboard.shipping_zones.delete",
     tags: TAGS,
     summary: "Delete a shipping zone; its addresses fall to the next matching zone, or get no delivery rate",
-    request: { params: zoneParams },
+    request: { params: zoneParams, query: deleteQuery("The zone's revision you read: a zone changed since is refused with 409.") },
     responses: {
         204: noContentResponse,
         ...errorResponses,
+        409: conflictResponse,
     },
 });
 
 app.openapi(deleteZoneRoute, async (c) => {
     const db = c.get("db");
-    await deleteDeliveryZone(db, c.req.valid("param").id);
+    await deleteDeliveryZone(db, c.req.valid("param").id, c.req.valid("query").expectedRevision);
 
     return noContent(c);
 });
@@ -455,14 +459,14 @@ app.openapi(createRoute({
     operationId: "dashboard.shipping_profiles.delete",
     tags: PROFILE_TAGS,
     summary: "Delete a shipping profile; its products move to the default profile",
-    request: { params: profileParams },
+    request: { params: profileParams, query: deleteQuery("The profile's revision you read: a profile changed since is refused with 409.") },
     responses: {
         204: noContentResponse,
         ...errorResponses,
         409: conflictResponse,
     },
 }), async (c) => {
-    await deleteShippingProfile(c.get("db"), c.req.valid("param").id);
+    await deleteShippingProfile(c.get("db"), c.req.valid("param").id, c.req.valid("query").expectedRevision);
     return noContent(c);
 });
 

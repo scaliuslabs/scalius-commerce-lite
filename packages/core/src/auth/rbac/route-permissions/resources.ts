@@ -20,6 +20,7 @@ const webhooks = { permission: PERMISSIONS.WEBHOOKS_VIEW };
 const webhooksManage = { permission: PERMISSIONS.WEBHOOKS_MANAGE };
 const general = { permission: PERMISSIONS.SETTINGS_GENERAL_VIEW };
 const shippingMethods = { permission: PERMISSIONS.SETTINGS_SHIPPING_METHODS_VIEW };
+const shippingMethodsEdit = { permission: PERMISSIONS.SETTINGS_SHIPPING_METHODS_EDIT };
 const taxes = { permission: PERMISSIONS.TAXES_VIEW };
 const analytics = { permission: PERMISSIONS.DASHBOARD_ANALYTICS };
 const reviews = { permission: PERMISSIONS.REVIEWS_VIEW };
@@ -65,8 +66,20 @@ export const RESOURCE_ROUTE_PERMISSIONS: RoutePermissionMap = {
   // Store settings an app reads: each with the permission its settings page reads with (an app: read_settings).
   "/api/v1/admin/resources/markets": { GET: general },
   "/api/v1/admin/resources/markets/*": { GET: general },
-  "/api/v1/admin/resources/shipping-zones": { GET: shippingMethods },
-  "/api/v1/admin/resources/shipping-zones/*": { GET: shippingMethods },
+  // Shipping setup an app writes as the dashboard's shipping page does (an app: Sensitive write_shipping).
+  "/api/v1/admin/resources/shipping-zones": { GET: shippingMethods, POST: shippingMethodsEdit },
+  "/api/v1/admin/resources/shipping-zones/*": { GET: shippingMethods, PATCH: shippingMethodsEdit, DELETE: shippingMethodsEdit },
+  "/api/v1/admin/resources/shipping-profiles": { GET: shippingMethods, POST: shippingMethodsEdit },
+  "/api/v1/admin/resources/shipping-profiles/*": { GET: shippingMethods, PATCH: shippingMethodsEdit, DELETE: shippingMethodsEdit },
+  // Which shipping profile each product ships under: what the shipping page
+  // sets for products, as the product editor does (an app: write_shipping,
+  // or a products scope).
+  "/api/v1/admin/resources/product-shipping-profiles": {
+    GET: { anyOf: [PERMISSIONS.SETTINGS_SHIPPING_METHODS_VIEW, PERMISSIONS.PRODUCTS_VIEW] },
+    POST: { anyOf: [PERMISSIONS.SETTINGS_SHIPPING_METHODS_EDIT, PERMISSIONS.PRODUCTS_EDIT] },
+  },
+  // The delivery places a zone or tax region names: whoever edits zones picks them, as whoever manages places reads them.
+  "/api/v1/admin/resources/delivery-locations": { GET: { anyOf: [PERMISSIONS.SETTINGS_SHIPPING_METHODS_VIEW, PERMISSIONS.SETTINGS_DELIVERY_LOCATIONS_VIEW] } },
   "/api/v1/admin/resources/tax-regions": { GET: taxes },
   "/api/v1/admin/resources/tax-regions/*": { GET: taxes },
   // The sales summary (an app: read_analytics).

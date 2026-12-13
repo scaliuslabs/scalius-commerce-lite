@@ -305,6 +305,19 @@ export const STABLE_APP_OPERATIONS = {
   "tax_regions.get": "dashboard.resources.tax_regions.get",
   "analytics.get_summary": "dashboard.resources.analytics.get_summary",
 
+  // ── Shipping setup (write_shipping) ──
+  "shipping_zones.create": "dashboard.resources.shipping_zones.create",
+  "shipping_zones.update": "dashboard.resources.shipping_zones.update",
+  "shipping_zones.delete": "dashboard.resources.shipping_zones.delete",
+  "shipping_profiles.list": "dashboard.resources.shipping_profiles.list",
+  "shipping_profiles.get": "dashboard.resources.shipping_profiles.get",
+  "shipping_profiles.create": "dashboard.resources.shipping_profiles.create",
+  "shipping_profiles.update": "dashboard.resources.shipping_profiles.update",
+  "shipping_profiles.delete": "dashboard.resources.shipping_profiles.delete",
+  "product_shipping_profiles.list": "dashboard.resources.product_shipping_profiles.list",
+  "product_shipping_profiles.set": "dashboard.resources.product_shipping_profiles.set",
+  "delivery_locations.list": "dashboard.resources.delivery_locations.list",
+
   // ── Store settings and webhooks ──
   "languages.list": "dashboard.languages.list",
   "delivery_locations.import": "dashboard.delivery_locations.import",

@@ -92,6 +92,22 @@ export const DASHBOARD_RESOURCE_OPERATIONS = {
   "dashboard.resources.tax_regions.list": { uncurated: true },
   "dashboard.resources.tax_regions.get": { uncurated: true },
   "dashboard.resources.analytics.get_summary": { uncurated: true },
+  // Shipping setup an app writes (routes/admin/resources-shipping.ts, Sensitive write_shipping):
+  // zones with their regions, places and rates under the zone's revision, local
+  // pickup under its own, shipping profiles and the products in them; the
+  // delivery locations zones name.
+  "dashboard.resources.shipping_zones.create": { impact: "money", batch: "forbidden", uncurated: true },
+  "dashboard.resources.shipping_zones.update": { impact: "money", revision: "required", batch: "forbidden", uncurated: true },
+  "dashboard.resources.shipping_zones.delete": { risk: "destructive", revision: "required", uncurated: true },
+  "dashboard.resources.shipping_profiles.list": { uncurated: true },
+  "dashboard.resources.shipping_profiles.get": { uncurated: true },
+  "dashboard.resources.shipping_profiles.create": { impact: "money", batch: "forbidden", uncurated: true },
+  "dashboard.resources.shipping_profiles.update": { impact: "money", revision: "required", batch: "forbidden", uncurated: true },
+  "dashboard.resources.shipping_profiles.delete": { risk: "destructive", revision: "required", uncurated: true },
+  "dashboard.resources.product_shipping_profiles.list": { uncurated: true },
+  // A target-state move per product: each item may name the product's revision.
+  "dashboard.resources.product_shipping_profiles.set": { impact: "money", revision: "optional", batch: "forbidden", uncurated: true },
+  "dashboard.resources.delivery_locations.list": { uncurated: true },
   // Saved customer segments (routes/admin/resources-customer-segments.ts):
   // spend in minor units; members as customers, contact gated.
   "dashboard.resources.customer_segments.list": { uncurated: true },

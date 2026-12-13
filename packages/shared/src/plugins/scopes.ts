@@ -222,6 +222,20 @@ export const PLUGIN_SCOPES = {
     staff: "settings.delivery_locations.import",
   },
   /**
+   * Set up delivery: create, change and delete delivery zones (their
+   * countries, regions, places and rates: flat, free over an amount, or a
+   * courier's quote with a fallback), local pickup points and shipping
+   * profiles with their weight and order-value rates, each under the
+   * revision it read, and move products between profiles. Reads zones,
+   * profiles and places, never markets or taxes. Sensitive: what buyers pay
+   * for delivery changes at once.
+   */
+  write_shipping: {
+    rbac: ["settings.shipping_methods.view", "settings.shipping_methods.edit"],
+    staff: "settings.shipping_methods.edit",
+    sensitive: true,
+  },
+  /**
    * What the store pays for stock: purchase-order costs (unit costs,
    * shipping, other charges and tax) and the SKU unit costs a receipt may
    * move. Alone it reaches no stable operation (a bundled first-party app

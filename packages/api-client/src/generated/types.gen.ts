@@ -5036,6 +5036,108 @@ export type AnalyticsFigures = {
     averageOrderValueMinor: number;
 };
 
+export type ShippingProfileResource = {
+    id: string;
+    /**
+     * 1 to 80 characters, unique in the store (any case).
+     */
+    name: string;
+    /**
+     * The default profile holds every product without another: its items pay each delivery option's own charge, so it has no rates of its own and is never deleted.
+     */
+    isDefault: boolean;
+    /**
+     * Its products ship free on every delivery option. Fixed when the profile is created; such a profile has no rates.
+     */
+    freeShipping: boolean;
+    /**
+     * What an item of this profile without its own weight weighs; null: the default profile's, else 0.
+     */
+    defaultWeightGrams: number | null;
+    /**
+     * Send it as `expectedRevision` to change or delete the profile.
+     */
+    revision: number;
+    /**
+     * Live products in it that ship (a physical SKU, never a gift card).
+     */
+    productCount: number;
+    /**
+     * Of those, products with a physical SKU without a weight.
+     */
+    unweighedProductCount: number;
+    /**
+     * The store currency: every `*Minor` amount of the profile is in it.
+     */
+    currency: string;
+    /**
+     * The profile's own rates behind delivery options. On an option where it has rates, its items pay the cheapest whose weight and subtotal bounds hold (none holding: the option is not offered for them); on an option where it has none, the option's own charge.
+     */
+    rates: Array<{
+        /**
+         * The delivery option it prices for this profile's items: a rate `id` of a shipping zone, or of local pickup.
+         */
+        shippingRateId: string;
+        feeMinor: number;
+        minWeightGrams: number | null;
+        maxWeightGrams: number | null;
+        /**
+         * The profile's items subtotal (before discounts) it starts at; null: no lower bound.
+         */
+        minSubtotalMinor: number | null;
+        maxSubtotalMinor: number | null;
+        /**
+         * Free once the profile's items reach this subtotal (before discounts); null: never.
+         */
+        freeOverMinor: number | null;
+    }>;
+};
+
+export type ProductShippingProfileResource = {
+    productId: string;
+    /**
+     * The profile its items ship under (`shipping_profiles.get`); the default profile's id when it has no other.
+     */
+    shippingProfileId: string;
+    /**
+     * The product's revision (as `products.get` reads it): send it as `expectedRevision` to move the product only if nothing changed it since.
+     */
+    revision: number;
+    /**
+     * When the product last changed: keep the last one you saw to resume a sync with `updatedSince`.
+     */
+    updatedAt: string;
+};
+
+export type DeliveryLocationResource = {
+    id: string;
+    name: string;
+    countryCode: string;
+    /**
+     * 1 is the top level, at most 4 (Bangladesh: 1 city, 2 thana, 3 area).
+     */
+    level: number;
+    /**
+     * The address field it fills (`city`, `zone` for a thana, `area`); null below the third level.
+     */
+    type: 'city' | 'zone' | 'area' | null;
+    parentId: string | null;
+    /**
+     * Buyers pick only active places.
+     */
+    isActive: boolean;
+    /**
+     * The stable key the place dataset gave it (`pathao:area:13193`); null for the merchant's own.
+     */
+    sourceKey: string | null;
+    /**
+     * Couriers' own ids for the place, by courier (`{ "pathao": "32" }`).
+     */
+    externalIds: {
+        [key: string]: string | number;
+    };
+};
+
 export type DigitalAssetResource = {
     id: string;
     productId: string;
@@ -7494,7 +7596,7 @@ export type AppDetail = AppSummary & {
      * The requested scopes, for the consent screen.
      */
     scopes: Array<{
-        name: 'read_products' | 'write_products' | 'read_inventory' | 'write_inventory' | 'read_orders' | 'write_orders' | 'write_payments' | 'write_payment_methods' | 'write_refunds' | 'write_fulfillments' | 'write_digital_access' | 'write_warranties' | 'read_customers' | 'write_customers' | 'write_marketing' | 'send_messages_any' | 'read_customer_names' | 'read_customer_emails' | 'read_customer_phones' | 'read_customer_addresses' | 'read_discounts' | 'write_discounts' | 'read_content' | 'write_content' | 'read_objects' | 'write_objects' | 'read_files' | 'write_files' | 'read_gift_cards' | 'write_gift_cards' | 'write_webhooks' | 'read_settings' | 'write_themes' | 'write_navigation' | 'write_places' | 'read_product_costs' | 'read_conversations' | 'write_conversations' | 'write_payouts' | 'read_staff' | 'read_reviews' | 'write_reviews' | 'read_analytics';
+        name: 'read_products' | 'write_products' | 'read_inventory' | 'write_inventory' | 'read_orders' | 'write_orders' | 'write_payments' | 'write_payment_methods' | 'write_refunds' | 'write_fulfillments' | 'write_digital_access' | 'write_warranties' | 'read_customers' | 'write_customers' | 'write_marketing' | 'send_messages_any' | 'read_customer_names' | 'read_customer_emails' | 'read_customer_phones' | 'read_customer_addresses' | 'read_discounts' | 'write_discounts' | 'read_content' | 'write_content' | 'read_objects' | 'write_objects' | 'read_files' | 'write_files' | 'read_gift_cards' | 'write_gift_cards' | 'write_webhooks' | 'read_settings' | 'write_themes' | 'write_navigation' | 'write_places' | 'write_shipping' | 'read_product_costs' | 'read_conversations' | 'write_conversations' | 'write_payouts' | 'read_staff' | 'read_reviews' | 'write_reviews' | 'read_analytics';
         /**
          * The highest risk among the operations the scope lets this app call.
          */
@@ -7808,7 +7910,7 @@ export type AppGrant = {
     /**
      * Access scopes: store data and actions the app may read or change.
      */
-    scopes: Array<'read_products' | 'write_products' | 'read_inventory' | 'write_inventory' | 'read_orders' | 'write_orders' | 'write_payments' | 'write_payment_methods' | 'write_refunds' | 'write_fulfillments' | 'write_digital_access' | 'write_warranties' | 'read_customers' | 'write_customers' | 'write_marketing' | 'send_messages_any' | 'read_customer_names' | 'read_customer_emails' | 'read_customer_phones' | 'read_customer_addresses' | 'read_discounts' | 'write_discounts' | 'read_content' | 'write_content' | 'read_objects' | 'write_objects' | 'read_files' | 'write_files' | 'read_gift_cards' | 'write_gift_cards' | 'write_webhooks' | 'read_settings' | 'write_themes' | 'write_navigation' | 'write_places' | 'read_product_costs' | 'read_conversations' | 'write_conversations' | 'write_payouts' | 'read_staff' | 'read_reviews' | 'write_reviews' | 'read_analytics'>;
+    scopes: Array<'read_products' | 'write_products' | 'read_inventory' | 'write_inventory' | 'read_orders' | 'write_orders' | 'write_payments' | 'write_payment_methods' | 'write_refunds' | 'write_fulfillments' | 'write_digital_access' | 'write_warranties' | 'read_customers' | 'write_customers' | 'write_marketing' | 'send_messages_any' | 'read_customer_names' | 'read_customer_emails' | 'read_customer_phones' | 'read_customer_addresses' | 'read_discounts' | 'write_discounts' | 'read_content' | 'write_content' | 'read_objects' | 'write_objects' | 'read_files' | 'write_files' | 'read_gift_cards' | 'write_gift_cards' | 'write_webhooks' | 'read_settings' | 'write_themes' | 'write_navigation' | 'write_places' | 'write_shipping' | 'read_product_costs' | 'read_conversations' | 'write_conversations' | 'write_payouts' | 'read_staff' | 'read_reviews' | 'write_reviews' | 'read_analytics'>;
     allowedHosts: Array<string>;
     events: Array<string>;
     functions: Array<string>;
@@ -7872,7 +7974,7 @@ export type AppFeature = {
          * Store access this feature adds, for its consent dialog.
          */
         scopes: Array<{
-            name: 'read_products' | 'write_products' | 'read_inventory' | 'write_inventory' | 'read_orders' | 'write_orders' | 'write_payments' | 'write_payment_methods' | 'write_refunds' | 'write_fulfillments' | 'write_digital_access' | 'write_warranties' | 'read_customers' | 'write_customers' | 'write_marketing' | 'send_messages_any' | 'read_customer_names' | 'read_customer_emails' | 'read_customer_phones' | 'read_customer_addresses' | 'read_discounts' | 'write_discounts' | 'read_content' | 'write_content' | 'read_objects' | 'write_objects' | 'read_files' | 'write_files' | 'read_gift_cards' | 'write_gift_cards' | 'write_webhooks' | 'read_settings' | 'write_themes' | 'write_navigation' | 'write_places' | 'read_product_costs' | 'read_conversations' | 'write_conversations' | 'write_payouts' | 'read_staff' | 'read_reviews' | 'write_reviews' | 'read_analytics';
+            name: 'read_products' | 'write_products' | 'read_inventory' | 'write_inventory' | 'read_orders' | 'write_orders' | 'write_payments' | 'write_payment_methods' | 'write_refunds' | 'write_fulfillments' | 'write_digital_access' | 'write_warranties' | 'read_customers' | 'write_customers' | 'write_marketing' | 'send_messages_any' | 'read_customer_names' | 'read_customer_emails' | 'read_customer_phones' | 'read_customer_addresses' | 'read_discounts' | 'write_discounts' | 'read_content' | 'write_content' | 'read_objects' | 'write_objects' | 'read_files' | 'write_files' | 'read_gift_cards' | 'write_gift_cards' | 'write_webhooks' | 'read_settings' | 'write_themes' | 'write_navigation' | 'write_places' | 'write_shipping' | 'read_product_costs' | 'read_conversations' | 'write_conversations' | 'write_payouts' | 'read_staff' | 'read_reviews' | 'write_reviews' | 'read_analytics';
             /**
              * The highest risk among the operations the scope lets this app call.
              */
@@ -36855,6 +36957,224 @@ export type GetApiV1AdminResourcesShippingZonesResponses = {
 
 export type GetApiV1AdminResourcesShippingZonesResponse = GetApiV1AdminResourcesShippingZonesResponses[keyof GetApiV1AdminResourcesShippingZonesResponses];
 
+export type PostApiV1AdminResourcesShippingZonesData = {
+    body: {
+        /**
+         * The zone's name in the dashboard and reports.
+         */
+        name: string;
+        /**
+         * Every country, admin area and postal prefix the zone serves; a region belongs to one zone. The regions `shipping_zones.get` reads can be sent back as they are.
+         */
+        regions?: Array<{
+            /**
+             * ISO 3166-1 alpha-2.
+             */
+            countryCode: string;
+            /**
+             * Optional, as the zone reads it back: `country` with neither `adminArea` nor `postalPrefix`, `admin_area` with `adminArea`, `postal_prefix` with `postalPrefix`.
+             */
+            scope?: 'country' | 'admin_area' | 'postal_prefix';
+            /**
+             * One admin area (state, province, division) of the country: its address rules' code or name. Bangladesh is served whole or through `placeIds`.
+             */
+            adminArea?: string | null;
+            /**
+             * Postal codes that start with these letters and digits (spaces and dashes ignored, at most 10).
+             */
+            postalPrefix?: string | null;
+        }>;
+        /**
+         * Every delivery place (`delivery_locations.list`: a Bangladesh city, thana or area) the zone serves; a place belongs to one zone.
+         */
+        placeIds?: Array<string>;
+        /**
+         * The zone's whole rate list, in the order checkout offers it: an entry with `id` keeps that rate (send `{ id }` alone to leave it as it is), one without is a new rate, and a rate left out is removed (orders keep what they were charged).
+         */
+        rates?: Array<{
+            /**
+             * A rate of this zone to keep (its `id` as read): the fields left out keep their value, and orders and profile rates that name it stay with it. Leave it out for a new rate.
+             */
+            id?: string;
+            /**
+             * What the buyer sees; unique in the zone (any case). Required for a new rate.
+             */
+            name?: string;
+            /**
+             * The charge, on the store's price increment. Required for a new rate. Integer minor units (100 = 1.00 in a two-decimal currency) of the store currency.
+             */
+            feeMinor?: number;
+            /**
+             * The items subtotal (before discounts) from which the charge is waived; null: never. Integer minor units (100 = 1.00 in a two-decimal currency) of the store currency.
+             */
+            freeOverMinor?: number | null;
+            /**
+             * `flat` (the default: `feeMinor`), or a courier app's rate provider (`<app id>:<provider id>`), which quotes at checkout and falls back to `fallbackFeeMinor` (delivery zones only).
+             */
+            rateSource?: string;
+            /**
+             * The courier service the provider quotes; a flat rate has none (setting `rateSource: flat` clears it).
+             */
+            rateService?: string | null;
+            /**
+             * What a provider-quoted rate charges when no quote comes; a flat rate has none (setting `rateSource: flat` clears it). Integer minor units (100 = 1.00 in a two-decimal currency) of the store currency.
+             */
+            fallbackFeeMinor?: number | null;
+            /**
+             * A line under the name, such as the delivery promise.
+             */
+            description?: string | null;
+            /**
+             * Local pickup only (zone `pickup`): where buyers collect the order. Required for a new pickup point.
+             */
+            pickupAddress?: string | null;
+            /**
+             * Local pickup only (zone `pickup`): when buyers can collect.
+             */
+            pickupHours?: string | null;
+            /**
+             * Offered at checkout; a new rate is active unless false.
+             */
+            isActive?: boolean;
+        }>;
+    };
+    headers?: {
+        /**
+         * Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.
+         */
+        'idempotency-key'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/admin/resources/shipping-zones';
+};
+
+export type PostApiV1AdminResourcesShippingZonesErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Conflict
+     */
+    409: ErrorResponse;
+    /**
+     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
+     */
+    413: {
+        success: false;
+        error: {
+            code: string;
+            message: string;
+            details?: unknown;
+        };
+    };
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type PostApiV1AdminResourcesShippingZonesError = PostApiV1AdminResourcesShippingZonesErrors[keyof PostApiV1AdminResourcesShippingZonesErrors];
+
+export type PostApiV1AdminResourcesShippingZonesResponses = {
+    /**
+     * The zone
+     */
+    201: {
+        success: true;
+        data: {
+            shippingZone: ShippingZoneResource;
+        };
+    };
+};
+
+export type PostApiV1AdminResourcesShippingZonesResponse = PostApiV1AdminResourcesShippingZonesResponses[keyof PostApiV1AdminResourcesShippingZonesResponses];
+
+export type DeleteApiV1AdminResourcesShippingZonesByIdData = {
+    body?: never;
+    headers?: {
+        /**
+         * Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        id: string;
+    };
+    query: {
+        /**
+         * The zone's `revision` you read.
+         */
+        expectedRevision: number;
+    };
+    url: '/api/v1/admin/resources/shipping-zones/{id}';
+};
+
+export type DeleteApiV1AdminResourcesShippingZonesByIdErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Conflict
+     */
+    409: ErrorResponse;
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type DeleteApiV1AdminResourcesShippingZonesByIdError = DeleteApiV1AdminResourcesShippingZonesByIdErrors[keyof DeleteApiV1AdminResourcesShippingZonesByIdErrors];
+
+export type DeleteApiV1AdminResourcesShippingZonesByIdResponses = {
+    /**
+     * Deleted
+     */
+    200: {
+        success: true;
+        data: {
+            id: string;
+            deleted: true;
+        };
+    };
+};
+
+export type DeleteApiV1AdminResourcesShippingZonesByIdResponse = DeleteApiV1AdminResourcesShippingZonesByIdResponses[keyof DeleteApiV1AdminResourcesShippingZonesByIdResponses];
+
 export type GetApiV1AdminResourcesShippingZonesByIdData = {
     body?: never;
     path: {
@@ -36906,6 +37226,159 @@ export type GetApiV1AdminResourcesShippingZonesByIdResponses = {
 };
 
 export type GetApiV1AdminResourcesShippingZonesByIdResponse = GetApiV1AdminResourcesShippingZonesByIdResponses[keyof GetApiV1AdminResourcesShippingZonesByIdResponses];
+
+export type PatchApiV1AdminResourcesShippingZonesByIdData = {
+    body: {
+        /**
+         * The zone's `revision` you read.
+         */
+        expectedRevision: number;
+        name?: string;
+        /**
+         * Every country, admin area and postal prefix the zone serves; a region belongs to one zone. The regions `shipping_zones.get` reads can be sent back as they are.
+         */
+        regions?: Array<{
+            /**
+             * ISO 3166-1 alpha-2.
+             */
+            countryCode: string;
+            /**
+             * Optional, as the zone reads it back: `country` with neither `adminArea` nor `postalPrefix`, `admin_area` with `adminArea`, `postal_prefix` with `postalPrefix`.
+             */
+            scope?: 'country' | 'admin_area' | 'postal_prefix';
+            /**
+             * One admin area (state, province, division) of the country: its address rules' code or name. Bangladesh is served whole or through `placeIds`.
+             */
+            adminArea?: string | null;
+            /**
+             * Postal codes that start with these letters and digits (spaces and dashes ignored, at most 10).
+             */
+            postalPrefix?: string | null;
+        }>;
+        /**
+         * Every delivery place (`delivery_locations.list`: a Bangladesh city, thana or area) the zone serves; a place belongs to one zone.
+         */
+        placeIds?: Array<string>;
+        /**
+         * The zone's whole rate list, in the order checkout offers it: an entry with `id` keeps that rate (send `{ id }` alone to leave it as it is), one without is a new rate, and a rate left out is removed (orders keep what they were charged).
+         */
+        rates?: Array<{
+            /**
+             * A rate of this zone to keep (its `id` as read): the fields left out keep their value, and orders and profile rates that name it stay with it. Leave it out for a new rate.
+             */
+            id?: string;
+            /**
+             * What the buyer sees; unique in the zone (any case). Required for a new rate.
+             */
+            name?: string;
+            /**
+             * The charge, on the store's price increment. Required for a new rate. Integer minor units (100 = 1.00 in a two-decimal currency) of the store currency.
+             */
+            feeMinor?: number;
+            /**
+             * The items subtotal (before discounts) from which the charge is waived; null: never. Integer minor units (100 = 1.00 in a two-decimal currency) of the store currency.
+             */
+            freeOverMinor?: number | null;
+            /**
+             * `flat` (the default: `feeMinor`), or a courier app's rate provider (`<app id>:<provider id>`), which quotes at checkout and falls back to `fallbackFeeMinor` (delivery zones only).
+             */
+            rateSource?: string;
+            /**
+             * The courier service the provider quotes; a flat rate has none (setting `rateSource: flat` clears it).
+             */
+            rateService?: string | null;
+            /**
+             * What a provider-quoted rate charges when no quote comes; a flat rate has none (setting `rateSource: flat` clears it). Integer minor units (100 = 1.00 in a two-decimal currency) of the store currency.
+             */
+            fallbackFeeMinor?: number | null;
+            /**
+             * A line under the name, such as the delivery promise.
+             */
+            description?: string | null;
+            /**
+             * Local pickup only (zone `pickup`): where buyers collect the order. Required for a new pickup point.
+             */
+            pickupAddress?: string | null;
+            /**
+             * Local pickup only (zone `pickup`): when buyers can collect.
+             */
+            pickupHours?: string | null;
+            /**
+             * Offered at checkout; a new rate is active unless false.
+             */
+            isActive?: boolean;
+        }>;
+    };
+    headers?: {
+        /**
+         * Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/resources/shipping-zones/{id}';
+};
+
+export type PatchApiV1AdminResourcesShippingZonesByIdErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Conflict
+     */
+    409: ErrorResponse;
+    /**
+     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
+     */
+    413: {
+        success: false;
+        error: {
+            code: string;
+            message: string;
+            details?: unknown;
+        };
+    };
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type PatchApiV1AdminResourcesShippingZonesByIdError = PatchApiV1AdminResourcesShippingZonesByIdErrors[keyof PatchApiV1AdminResourcesShippingZonesByIdErrors];
+
+export type PatchApiV1AdminResourcesShippingZonesByIdResponses = {
+    /**
+     * The zone
+     */
+    200: {
+        success: true;
+        data: {
+            shippingZone: ShippingZoneResource;
+        };
+    };
+};
+
+export type PatchApiV1AdminResourcesShippingZonesByIdResponse = PatchApiV1AdminResourcesShippingZonesByIdResponses[keyof PatchApiV1AdminResourcesShippingZonesByIdResponses];
 
 export type GetApiV1AdminResourcesTaxRegionsData = {
     body?: never;
@@ -37088,6 +37561,645 @@ export type GetApiV1AdminResourcesAnalyticsSummaryResponses = {
 };
 
 export type GetApiV1AdminResourcesAnalyticsSummaryResponse = GetApiV1AdminResourcesAnalyticsSummaryResponses[keyof GetApiV1AdminResourcesAnalyticsSummaryResponses];
+
+export type GetApiV1AdminResourcesShippingProfilesData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * The `nextCursor` of the page before; leave it out for the first page.
+         */
+        cursor?: string;
+        /**
+         * At most this many items (default and maximum 20).
+         */
+        limit?: number;
+    };
+    url: '/api/v1/admin/resources/shipping-profiles';
+};
+
+export type GetApiV1AdminResourcesShippingProfilesErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type GetApiV1AdminResourcesShippingProfilesError = GetApiV1AdminResourcesShippingProfilesErrors[keyof GetApiV1AdminResourcesShippingProfilesErrors];
+
+export type GetApiV1AdminResourcesShippingProfilesResponses = {
+    /**
+     * Shipping profiles
+     */
+    200: {
+        success: true;
+        data: {
+            shippingProfiles: Array<ShippingProfileResource>;
+            /**
+             * Pass it as `cursor` for the next page; null on the last page.
+             */
+            nextCursor: string | null;
+        };
+    };
+};
+
+export type GetApiV1AdminResourcesShippingProfilesResponse = GetApiV1AdminResourcesShippingProfilesResponses[keyof GetApiV1AdminResourcesShippingProfilesResponses];
+
+export type PostApiV1AdminResourcesShippingProfilesData = {
+    body: {
+        /**
+         * Unique in the store (any case).
+         */
+        name: string;
+        /**
+         * Its products ship free on every delivery option; fixed for the profile's life. Such a profile takes no rates.
+         */
+        freeShipping?: boolean;
+        defaultWeightGrams?: number | null;
+        /**
+         * The profile's whole rate list; several rates on one option make bands (by weight or subtotal).
+         */
+        rates?: Array<{
+            /**
+             * A live rate `id` of a shipping zone, or of local pickup.
+             */
+            shippingRateId: string;
+            /**
+             * What the profile's items pay on that option, on the store's price increment. Integer minor units (100 = 1.00 in a two-decimal currency) of the store currency.
+             */
+            feeMinor: number;
+            minWeightGrams?: number | null;
+            maxWeightGrams?: number | null;
+            /**
+             * Integer minor units (100 = 1.00 in a two-decimal currency) of the store currency.
+             */
+            minSubtotalMinor?: number | null;
+            /**
+             * Integer minor units (100 = 1.00 in a two-decimal currency) of the store currency.
+             */
+            maxSubtotalMinor?: number | null;
+            /**
+             * Integer minor units (100 = 1.00 in a two-decimal currency) of the store currency.
+             */
+            freeOverMinor?: number | null;
+        }>;
+    };
+    headers?: {
+        /**
+         * Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.
+         */
+        'idempotency-key'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/admin/resources/shipping-profiles';
+};
+
+export type PostApiV1AdminResourcesShippingProfilesErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Conflict
+     */
+    409: ErrorResponse;
+    /**
+     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
+     */
+    413: {
+        success: false;
+        error: {
+            code: string;
+            message: string;
+            details?: unknown;
+        };
+    };
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type PostApiV1AdminResourcesShippingProfilesError = PostApiV1AdminResourcesShippingProfilesErrors[keyof PostApiV1AdminResourcesShippingProfilesErrors];
+
+export type PostApiV1AdminResourcesShippingProfilesResponses = {
+    /**
+     * The profile
+     */
+    201: {
+        success: true;
+        data: {
+            shippingProfile: ShippingProfileResource;
+        };
+    };
+};
+
+export type PostApiV1AdminResourcesShippingProfilesResponse = PostApiV1AdminResourcesShippingProfilesResponses[keyof PostApiV1AdminResourcesShippingProfilesResponses];
+
+export type DeleteApiV1AdminResourcesShippingProfilesByIdData = {
+    body?: never;
+    headers?: {
+        /**
+         * Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        id: string;
+    };
+    query: {
+        /**
+         * The profile's `revision` you read.
+         */
+        expectedRevision: number;
+    };
+    url: '/api/v1/admin/resources/shipping-profiles/{id}';
+};
+
+export type DeleteApiV1AdminResourcesShippingProfilesByIdErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Conflict
+     */
+    409: ErrorResponse;
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type DeleteApiV1AdminResourcesShippingProfilesByIdError = DeleteApiV1AdminResourcesShippingProfilesByIdErrors[keyof DeleteApiV1AdminResourcesShippingProfilesByIdErrors];
+
+export type DeleteApiV1AdminResourcesShippingProfilesByIdResponses = {
+    /**
+     * Deleted
+     */
+    200: {
+        success: true;
+        data: {
+            id: string;
+            deleted: true;
+        };
+    };
+};
+
+export type DeleteApiV1AdminResourcesShippingProfilesByIdResponse = DeleteApiV1AdminResourcesShippingProfilesByIdResponses[keyof DeleteApiV1AdminResourcesShippingProfilesByIdResponses];
+
+export type GetApiV1AdminResourcesShippingProfilesByIdData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/resources/shipping-profiles/{id}';
+};
+
+export type GetApiV1AdminResourcesShippingProfilesByIdErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type GetApiV1AdminResourcesShippingProfilesByIdError = GetApiV1AdminResourcesShippingProfilesByIdErrors[keyof GetApiV1AdminResourcesShippingProfilesByIdErrors];
+
+export type GetApiV1AdminResourcesShippingProfilesByIdResponses = {
+    /**
+     * The profile
+     */
+    200: {
+        success: true;
+        data: {
+            shippingProfile: ShippingProfileResource;
+        };
+    };
+};
+
+export type GetApiV1AdminResourcesShippingProfilesByIdResponse = GetApiV1AdminResourcesShippingProfilesByIdResponses[keyof GetApiV1AdminResourcesShippingProfilesByIdResponses];
+
+export type PatchApiV1AdminResourcesShippingProfilesByIdData = {
+    body: {
+        /**
+         * The profile's `revision` you read.
+         */
+        expectedRevision: number;
+        name?: string;
+        defaultWeightGrams?: number | null;
+        /**
+         * The profile's whole rate list; several rates on one option make bands (by weight or subtotal).
+         */
+        rates?: Array<{
+            /**
+             * A live rate `id` of a shipping zone, or of local pickup.
+             */
+            shippingRateId: string;
+            /**
+             * What the profile's items pay on that option, on the store's price increment. Integer minor units (100 = 1.00 in a two-decimal currency) of the store currency.
+             */
+            feeMinor: number;
+            minWeightGrams?: number | null;
+            maxWeightGrams?: number | null;
+            /**
+             * Integer minor units (100 = 1.00 in a two-decimal currency) of the store currency.
+             */
+            minSubtotalMinor?: number | null;
+            /**
+             * Integer minor units (100 = 1.00 in a two-decimal currency) of the store currency.
+             */
+            maxSubtotalMinor?: number | null;
+            /**
+             * Integer minor units (100 = 1.00 in a two-decimal currency) of the store currency.
+             */
+            freeOverMinor?: number | null;
+        }>;
+    };
+    headers?: {
+        /**
+         * Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/resources/shipping-profiles/{id}';
+};
+
+export type PatchApiV1AdminResourcesShippingProfilesByIdErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Conflict
+     */
+    409: ErrorResponse;
+    /**
+     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
+     */
+    413: {
+        success: false;
+        error: {
+            code: string;
+            message: string;
+            details?: unknown;
+        };
+    };
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type PatchApiV1AdminResourcesShippingProfilesByIdError = PatchApiV1AdminResourcesShippingProfilesByIdErrors[keyof PatchApiV1AdminResourcesShippingProfilesByIdErrors];
+
+export type PatchApiV1AdminResourcesShippingProfilesByIdResponses = {
+    /**
+     * The profile
+     */
+    200: {
+        success: true;
+        data: {
+            shippingProfile: ShippingProfileResource;
+        };
+    };
+};
+
+export type PatchApiV1AdminResourcesShippingProfilesByIdResponse = PatchApiV1AdminResourcesShippingProfilesByIdResponses[keyof PatchApiV1AdminResourcesShippingProfilesByIdResponses];
+
+export type GetApiV1AdminResourcesProductShippingProfilesData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * The `nextCursor` of the page before; leave it out for the first page.
+         */
+        cursor?: string;
+        /**
+         * At most this many records; a page may hold fewer to stay within the response budget.
+         */
+        limit?: number;
+        /**
+         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync.
+         */
+        updatedSince?: string;
+        /**
+         * Only these products: 1 to 100 product ids, comma separated.
+         */
+        productIds?: string;
+        /**
+         * Only the products in this profile (the default profile's id: every product without another).
+         */
+        shippingProfileId?: string;
+    };
+    url: '/api/v1/admin/resources/product-shipping-profiles';
+};
+
+export type GetApiV1AdminResourcesProductShippingProfilesErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type GetApiV1AdminResourcesProductShippingProfilesError = GetApiV1AdminResourcesProductShippingProfilesErrors[keyof GetApiV1AdminResourcesProductShippingProfilesErrors];
+
+export type GetApiV1AdminResourcesProductShippingProfilesResponses = {
+    /**
+     * A page of products' shipping profiles
+     */
+    200: {
+        success: true;
+        data: {
+            productShippingProfiles: Array<ProductShippingProfileResource>;
+            /**
+             * Pass it as `cursor` for the next page; null on the last page.
+             */
+            nextCursor: string | null;
+        };
+    };
+};
+
+export type GetApiV1AdminResourcesProductShippingProfilesResponse = GetApiV1AdminResourcesProductShippingProfilesResponses[keyof GetApiV1AdminResourcesProductShippingProfilesResponses];
+
+export type PostApiV1AdminResourcesProductShippingProfilesData = {
+    body: {
+        items: Array<{
+            productId: string;
+            /**
+             * The profile to ship under (`shipping_profiles.list`); the default profile's id puts the product back in the default profile.
+             */
+            shippingProfileId: string;
+            /**
+             * The product's `revision` you read: a product changed since fails alone with `product_revision_conflict`. Leave it out to move the product whatever changed.
+             */
+            expectedRevision?: number;
+        }>;
+    };
+    headers?: {
+        /**
+         * Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.
+         */
+        'idempotency-key'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/admin/resources/product-shipping-profiles';
+};
+
+export type PostApiV1AdminResourcesProductShippingProfilesErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Conflict
+     */
+    409: ErrorResponse;
+    /**
+     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
+     */
+    413: {
+        success: false;
+        error: {
+            code: string;
+            message: string;
+            details?: unknown;
+        };
+    };
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type PostApiV1AdminResourcesProductShippingProfilesError = PostApiV1AdminResourcesProductShippingProfilesErrors[keyof PostApiV1AdminResourcesProductShippingProfilesErrors];
+
+export type PostApiV1AdminResourcesProductShippingProfilesResponses = {
+    /**
+     * One result per item, in request order
+     */
+    200: {
+        success: true;
+        data: {
+            items: Array<{
+                outcome: 'updated' | 'unchanged' | 'failed';
+                productShippingProfile: ProductShippingProfileResource & unknown;
+                error: {
+                    code: string;
+                    message: string;
+                } | null;
+            }>;
+        };
+    };
+};
+
+export type PostApiV1AdminResourcesProductShippingProfilesResponse = PostApiV1AdminResourcesProductShippingProfilesResponses[keyof PostApiV1AdminResourcesProductShippingProfilesResponses];
+
+export type GetApiV1AdminResourcesDeliveryLocationsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * The `nextCursor` of the page before; leave it out for the first page.
+         */
+        cursor?: string;
+        /**
+         * At most this many places (default 100); a page may hold fewer to stay within the response budget.
+         */
+        limit?: number;
+        /**
+         * Only this country's places (ISO 3166-1 alpha-2).
+         */
+        countryCode?: string;
+        level?: number;
+        /**
+         * Only the places directly under this one.
+         */
+        parentId?: string;
+        /**
+         * Only places whose name contains this text (any case).
+         */
+        search?: string;
+    };
+    url: '/api/v1/admin/resources/delivery-locations';
+};
+
+export type GetApiV1AdminResourcesDeliveryLocationsErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type GetApiV1AdminResourcesDeliveryLocationsError = GetApiV1AdminResourcesDeliveryLocationsErrors[keyof GetApiV1AdminResourcesDeliveryLocationsErrors];
+
+export type GetApiV1AdminResourcesDeliveryLocationsResponses = {
+    /**
+     * Places
+     */
+    200: {
+        success: true;
+        data: {
+            deliveryLocations: Array<DeliveryLocationResource>;
+            /**
+             * Pass it as `cursor` for the next page; null on the last page.
+             */
+            nextCursor: string | null;
+        };
+    };
+};
+
+export type GetApiV1AdminResourcesDeliveryLocationsResponse = GetApiV1AdminResourcesDeliveryLocationsResponses[keyof GetApiV1AdminResourcesDeliveryLocationsResponses];
 
 export type GetApiV1AdminResourcesDigitalAssetsData = {
     body?: never;
@@ -64469,7 +65581,12 @@ export type DeleteApiV1AdminSettingsShippingMethodsByIdData = {
     path: {
         id: string;
     };
-    query?: never;
+    query?: {
+        /**
+         * The zone's revision you read: a zone changed since is refused with 409.
+         */
+        expectedRevision?: number;
+    };
     url: '/api/v1/admin/settings/shipping-methods/{id}';
 };
 
@@ -64490,6 +65607,10 @@ export type DeleteApiV1AdminSettingsShippingMethodsByIdErrors = {
      * Not found
      */
     404: ErrorResponse;
+    /**
+     * Conflict
+     */
+    409: ErrorResponse;
     /**
      * Rate limit exceeded
      */
@@ -64897,7 +66018,12 @@ export type DeleteApiV1AdminSettingsShippingMethodsProfilesByIdData = {
     path: {
         id: string;
     };
-    query?: never;
+    query?: {
+        /**
+         * The profile's revision you read: a profile changed since is refused with 409.
+         */
+        expectedRevision?: number;
+    };
     url: '/api/v1/admin/settings/shipping-methods/profiles/{id}';
 };
 
