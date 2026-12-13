@@ -35,6 +35,7 @@ import {
   approvalSummary,
   findApprovedAgentApproval,
   peekAgentApproval,
+  pendingApprovalError,
   redeemAgentApproval,
   requestAgentApproval,
 } from "../approvals";
@@ -1217,10 +1218,12 @@ async function runWrite(deps: McpServerDependencies, args: WriteArgs, ctx: ToolC
 
 /**
  * Waits for the owner's answer to the approval a retry names, polling its row
- * (a read, nothing runs) up to `approvalWaitMs`. Returns the pending answer
- * when they have not decided; null when they approved, so the write proceeds
- * and redeems it. A decline or an approval for another change throws as
- * redeeming would.
+ * (a read, nothing runs) up to `approvalWaitMs`. The wait is one call: it is
+ * rate-charged once before it starts, each poll reads one row (the window
+ * slides at most once a minute), and the summary is read only for the
+ * pending answer it returns. Returns that answer when they have not decided;
+ * null when they approved, so the write proceeds and redeems it. A decline
+ * or an approval for another change throws as redeeming would.
  */
 async function waitForApproval(
   deps: McpServerDependencies,
@@ -1228,20 +1231,19 @@ async function waitForApproval(
   prepared: readonly PreparedStep[],
   approvalId: string,
 ): Promise<ReturnType<typeof agentErrorResult> | null> {
+  await chargeRateLimit(deps, principal);
   const binding = await confirmBinding(prepared.map(({ operation, input }) => ({ operation, input })));
+  const db = getDb(deps.env);
   const deadline = Date.now() + Math.max(0, deps.approvalWaitMs ?? APPROVAL_WAIT_MS);
   for (;;) {
-    try {
-      await peekAgentApproval(getDb(deps.env), deps.env, principal, approvalId, binding);
-      return null;
-    } catch (error) {
-      if (!(error instanceof AgentApprovalPendingError)) throw error;
-      if (Date.now() + APPROVAL_POLL_MS > deadline) {
-        return agentErrorResult(
-          buildAgentToolError({ code: "confirmation_required", status: 428, message: error.message }),
-          { confirmation: { ...error.confirmation, pending: true } },
-        );
-      }
+    const standing = await peekAgentApproval(db, deps.env, principal, approvalId, binding);
+    if (standing.status === "approved") return null;
+    if (Date.now() + APPROVAL_POLL_MS > deadline) {
+      const pending = await pendingApprovalError(db, deps.env, standing);
+      return agentErrorResult(
+        buildAgentToolError({ code: "confirmation_required", status: 428, message: pending.message }),
+        { confirmation: { ...pending.confirmation, pending: true } },
+      );
     }
     await new Promise((resolve) => setTimeout(resolve, APPROVAL_POLL_MS));
   }
@@ -1270,7 +1272,10 @@ function isPlainRecord(value: unknown): value is Record<string, unknown> {
  * Adds the record as it now reads to a successful write (`verified`), from
  * the resource's own read: the check an agent would make next, in the same
  * call. A read it cannot address or run leaves the write's result as it was,
- * with `meta.verifyWith` naming the read to call.
+ * with `meta.verifyWith` naming the read to call. A write whose output is a
+ * secret shown once, or redacted, is returned as it is: its result keeps the
+ * secret out of the text content (`singleResult`), and rebuilding it here
+ * would copy the secret into that text.
  */
 async function withVerification<R>(
   deps: McpServerDependencies,
@@ -1279,6 +1284,7 @@ async function withVerification<R>(
   writeInput: AgentOperationInput,
   written: R,
 ): Promise<R> {
+  if (operation.oneTimeSecretOutput || operation.sensitiveOutput) return written;
   const value = (written as ToolCallResult).structuredContent;
   if (!value || value.ok !== true || !("data" in value)) return written;
   const readId = await siblingRead(deps, principal, operation);
