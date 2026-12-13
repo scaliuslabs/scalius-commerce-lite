@@ -107,7 +107,7 @@ function positiveInteger(name: string, value: string | undefined, maximum: numbe
 /** `--wait-approval` alone waits the default; `--wait-approval=<seconds>` (or `120s`) waits that long. */
 export function waitApprovalSeconds(value: string | boolean | undefined): number | undefined {
   if (value === undefined || value === false) return undefined;
-  if (value === true) return DEFAULT_APPROVAL_WAIT_SECONDS;
+  if (value === true || value === "") return DEFAULT_APPROVAL_WAIT_SECONDS;
   const seconds = /^\d+s?$/.test(value.trim()) ? Number.parseInt(value, 10) : Number.NaN;
   if (!Number.isSafeInteger(seconds) || seconds < 1 || seconds > MAX_APPROVAL_WAIT_SECONDS) {
     throw new CliError(2, "invalid_wait_approval", `--wait-approval takes seconds from 1 to ${MAX_APPROVAL_WAIT_SECONDS} (default ${DEFAULT_APPROVAL_WAIT_SECONDS}): --wait-approval=600.`);
@@ -577,7 +577,23 @@ function argvOutput(argv: readonly string[]): string | undefined {
   return inline?.slice("--output=".length);
 }
 
-export async function runProgram(runtime: Runtime, argv: string[]): Promise<number> {
+/**
+ * `--wait-approval [seconds]` takes its value only when it is a number:
+ * `--wait-approval dashboard.orders.refund` waits the default and leaves the
+ * operation id to the command. Written as `--wait-approval=` (the default) so
+ * the parser does not swallow the next word.
+ */
+export function bindWaitApprovalValue(argv: readonly string[]): string[] {
+  const end = argv.indexOf("--");
+  return argv.map((arg, index) => {
+    if (arg !== "--wait-approval" || (end !== -1 && index > end)) return arg;
+    const next = argv[index + 1];
+    return next === undefined || next.startsWith("-") || /^\d+s?$/.test(next.trim()) ? arg : "--wait-approval=";
+  });
+}
+
+export async function runProgram(runtime: Runtime, rawArgv: string[]): Promise<number> {
+  const argv = bindWaitApprovalValue(rawArgv);
   const program = createProgram(runtime);
   let mode: OutputMode = resolveOutputMode(runtime, argvOutput(argv));
   if ((argv.includes("--help") || argv.includes("-h")) && argv.includes("--json")) {

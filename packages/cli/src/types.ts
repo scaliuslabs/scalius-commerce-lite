@@ -39,8 +39,6 @@ export interface Runtime {
   run?: CommandRunner;
   /** Absolute path of the running CLI entry script, for the stdio MCP launch command. */
   entryScript?: string;
-  /** The working directory, where a project install (`node_modules/scalius`) is looked for; absent means none is. */
-  cwd?: () => string;
   /** Starts the stdio bridge for `doctor --latency`; absent means it cannot be timed. */
   spawn?: ProcessSpawner;
 }

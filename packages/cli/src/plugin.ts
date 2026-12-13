@@ -1,6 +1,6 @@
 import { access, cp, mkdir, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
 import { constants, existsSync } from "node:fs";
-import { basename, delimiter, dirname, join } from "node:path";
+import { basename, delimiter, dirname, isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { randomUUID } from "node:crypto";
 import { configDirectory } from "./config.js";
@@ -41,7 +41,8 @@ function packageRoot(): string {
 export async function executablesOnPath(runtime: Runtime, name: string): Promise<string[]> {
   const extensions = runtime.platform === "win32" ? [".cmd", ".exe", ""] : [""];
   const found: string[] = [];
-  for (const directory of (runtime.env.PATH ?? "").split(delimiter).filter(Boolean)) {
+  // A relative PATH entry (`.`, `node_modules/.bin`) is the working directory's, not the machine's.
+  for (const directory of (runtime.env.PATH ?? "").split(delimiter).filter((entry) => entry && isAbsolute(entry))) {
     for (const extension of extensions) {
       const candidate = join(directory, `${name}${extension}`);
       try {
@@ -93,9 +94,11 @@ async function packageRootOf(command: string): Promise<string | undefined> {
 
 /**
  * The absolute entry script of an installed scalius CLI of this version: the
- * running one unless it is a throwaway npx copy, else a global install on
- * PATH, else a project install (`node_modules/scalius`) above the working
- * directory. Undefined when only a throwaway copy exists (the npx fallback).
+ * running one unless it is a throwaway npx copy, else a global install on an
+ * absolute PATH entry. A project's `node_modules/scalius` never counts: the
+ * result goes into user-level agent configs, which every project reads, and a
+ * repository must not choose that command. Undefined when only a throwaway
+ * copy exists (the npx fallback).
  */
 export async function installedEntryScript(runtime: Runtime): Promise<string | undefined> {
   const running = runtime.entryScript;
@@ -104,13 +107,6 @@ export async function installedEntryScript(runtime: Runtime): Promise<string | u
     const root = await packageRootOf(command);
     const script = root ? await scaliusScriptIn(root) : undefined;
     if (script) return script;
-  }
-  const cwd = runtime.cwd?.();
-  for (let directory = cwd; directory; ) {
-    const script = await scaliusScriptIn(join(directory, "node_modules", "scalius"));
-    if (script) return script;
-    const parent = dirname(directory);
-    directory = parent === directory ? undefined : parent;
   }
   return undefined;
 }

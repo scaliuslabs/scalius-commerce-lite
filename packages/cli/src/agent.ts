@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { ConfigStore } from "./config.js";
-import { CliError } from "./errors.js";
+import { CliError, asCliError } from "./errors.js";
 import { compileJq } from "./jq.js";
 import { callTool, toolError, type Audience, type ToolResult } from "./mcp-client.js";
 import { findOperation, getIndexedOperations, isObjectOperationId } from "./openapi.js";
@@ -436,7 +436,7 @@ export interface ApprovalOptions {
   json?: boolean;
 }
 
-type ApprovalState = "pending" | "renewed" | "approved" | "declined" | "timeout";
+type ApprovalState = "pending" | "renewed" | "approved" | "declined" | "timeout" | "failed" | "interrupted";
 
 /**
  * A gated change's dashboard approval, across the repeated calls of one
@@ -458,6 +458,8 @@ class ApprovalFlow {
   private pendingId?: string;
   private announced?: string;
   private readonly opened = new Set<string>();
+  /** A terminal state was reported: the wait has its last event. */
+  private final = false;
 
   constructor(private readonly runtime: Runtime, private readonly options: ApprovalOptions, private readonly fallbackSummary: string) {}
 
@@ -465,13 +467,15 @@ class ApprovalFlow {
     return this.options.waitSeconds !== undefined;
   }
 
-  private report(state: ApprovalState, link?: ApprovalLink): void {
+  private report(state: ApprovalState, link?: ApprovalLink, error?: CliError): void {
+    if (state !== "pending" && state !== "renewed") this.final = true;
     if (this.options.json) {
       this.runtime.stderr.write(`${JSON.stringify({
         event: "approval",
         state,
         ...(link ? { summary: link.summary, approvalId: link.approvalId, approvalUrl: link.approvalUrl, ...(link.expiresAt ? { expiresAt: link.expiresAt } : {}) } : {}),
         ...(state === "pending" || state === "renewed" ? { waitSeconds: this.options.waitSeconds } : {}),
+        ...(error ? { error: { code: error.errorCode, message: error.message } } : {}),
       })}\n`);
       return;
     }
@@ -481,6 +485,8 @@ class ApprovalFlow {
       approved: "Approved in the dashboard; the change was sent.",
       declined: "The store owner declined this change; nothing was written.",
       timeout: `No approval within ${String(this.options.waitSeconds)} s; nothing was written.`,
+      failed: `The change was approved in the dashboard, but sending it failed: ${error?.message ?? "unknown error"}`,
+      interrupted: "Interrupted while waiting for the approval; nothing was written.",
     };
     writeDiagnostic(this.runtime, text[state]);
   }
@@ -498,6 +504,13 @@ class ApprovalFlow {
   /** The call ran: say so when it waited for an approval. */
   settled(): void {
     if (this.announced) this.report("approved");
+  }
+
+  /** The command ends with an error: every wait that announced an approval ends with one last event. */
+  ended(error: unknown): void {
+    if (!this.announced || this.final) return;
+    const cliError = asCliError(error);
+    this.report(cliError.exitCode === 130 ? "interrupted" : "failed", undefined, cliError);
   }
 
   /**
@@ -612,6 +625,22 @@ async function sendWrite(
   fallbackSummary: string,
 ): Promise<ToolResult> {
   const flow = new ApprovalFlow(runtime, approval, fallbackSummary);
+  try {
+    return await sendWriteWith(runtime, profile, audience, args, idempotent, flow);
+  } catch (error) {
+    flow.ended(error);
+    throw error;
+  }
+}
+
+async function sendWriteWith(
+  runtime: Runtime,
+  profile: ResolvedProfile,
+  audience: Audience,
+  args: Record<string, unknown>,
+  idempotent: boolean,
+  flow: ApprovalFlow,
+): Promise<ToolResult> {
   let current = { ...args };
   for (let failures = 1; ; ) {
     const calledAt = runtime.now();
@@ -750,14 +779,19 @@ export async function batch(
   const flow = new ApprovalFlow(runtime, { yes: options.yes, waitSeconds: options.waitApproval, open: options.openApproval, json: output.mode === "json" }, fallback);
   let approvalId = options.approval;
   let result: ToolResult;
-  for (;;) {
-    const calledAt = runtime.now();
-    result = await callTool(runtime, profile, audience, "scalius_write", { steps: keyed, ...(approvalId ? { approvalId } : {}) }, { retry: false });
-    if (!(result.isError && !Array.isArray(result.value.steps))) break;
-    const error = toolError(result.value);
-    const next = await flow.next(result.value, error, calledAt, approvalId);
-    if (next === undefined) throw error;
-    approvalId = next ?? undefined;
+  try {
+    for (;;) {
+      const calledAt = runtime.now();
+      result = await callTool(runtime, profile, audience, "scalius_write", { steps: keyed, ...(approvalId ? { approvalId } : {}) }, { retry: false });
+      if (!(result.isError && !Array.isArray(result.value.steps))) break;
+      const error = toolError(result.value);
+      const next = await flow.next(result.value, error, calledAt, approvalId);
+      if (next === undefined) throw error;
+      approvalId = next ?? undefined;
+    }
+  } catch (error) {
+    flow.ended(error);
+    throw error;
   }
   flow.settled();
   return finish(result);

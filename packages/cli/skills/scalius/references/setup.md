@@ -17,7 +17,7 @@ Use the store API address from Settings > Store details > Web addresses. `init`:
    - Pi and any other Agent Skills client: skills only; init prints the MCP entry to add.
 3. Runs `scalius doctor`.
 
-The MCP server is local: the agent starts `scalius mcp`, which forwards every MCP message to `https://<store-api>/api/v1/mcp/dashboard` with the paired credential. The credential never enters the agent's configuration. `init` registers an installed CLI of its version by absolute path (a global or project install, or the one it runs from); with only `npx` it registers `npx -y scalius@<version> mcp`, which costs 0.2 to 2.5 s on every agent start, and `doctor` says how to fix it (`npm install -g scalius@<version>`, then `scalius init`).
+The MCP server is local: the agent starts `scalius mcp`, which forwards every MCP message to `https://<store-api>/api/v1/mcp/dashboard` with the paired credential. The credential never enters the agent's configuration. `init` registers an installed CLI of its version by absolute path (a global install, or the one it runs from; never a project's `node_modules`); with only `npx` it registers `npx -y scalius@<version> mcp`, which costs 0.2 to 2.5 s on every agent start, and `doctor` says how to fix it (`npm install -g scalius@<version>`, then `scalius init`).
 
 Options: `--harness claude,codex` (default `auto`), `--storefront` (also connect buyer tools; a second approval), `--no-open` (print the link instead of opening a browser, for a remote shell), `--no-auth` (install only), `--profile-name <name>`.
 

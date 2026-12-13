@@ -139,6 +139,12 @@ export interface DoctorOptions {
   latency?: boolean;
 }
 
+/** The `--profile <name>` a registered launch starts the bridge with. */
+function launchProfile(launch: RegisteredLaunch): string | undefined {
+  const index = launch.args.indexOf("--profile");
+  return index === -1 ? undefined : launch.args[index + 1];
+}
+
 /** The `scalius init` line that rewrites a harness's registration, keeping its storefront server and pairing. */
 function reconnect(harness: InitHarness, launches: readonly RegisteredLaunch[], server?: string): string {
   return reconnectCommand(harness, { server, storefront: launches.some((launch) => launch.server === MCP_SERVER_NAMES.storefront) });
@@ -197,6 +203,7 @@ export async function runDoctor(runtime: Runtime, options: DoctorOptions = {}): 
   const launch = await launchCommand(runtime, audience, profile?.name);
   const servers: McpServerEntry[] = [{ audience, name: MCP_SERVER_NAMES[audience], launch }];
   let registered: { harness: InitHarness; launch: RegisteredLaunch; fix: string } | undefined;
+  let otherProfile: string | undefined;
   if (!options.skipHarnesses) {
     // The agents init connected with this profile; detection only for a profile that has no record.
     // config.json is hand-editable: keep only names this CLI knows.
@@ -211,9 +218,10 @@ export async function runDoctor(runtime: Runtime, options: DoctorOptions = {}): 
     for (const harness of harnesses) {
       const { launches, ...check } = await checkHarness(runtime, harness, servers, profile?.server);
       checks.push({ ...check, ...(check.status === "fail" ? { exitCode: 5 as const } : {}) });
-      // --latency times the first agent's launch of this audience's server.
+      // --latency times the first agent's launch of this audience's server for the profile checked here.
       const own = launches.find((entry) => entry.server === MCP_SERVER_NAMES[audience]);
-      if (!registered && own) registered = { harness, launch: own, fix: reconnect(harness, launches, profile?.server) };
+      if (own && launchProfile(own) === profile?.name) registered ??= { harness, launch: own, fix: reconnect(harness, launches, profile?.server) };
+      else if (own) otherProfile ??= launchProfile(own) ?? "the default profile";
       const npx = npxCheck(harness, launches, installed, profile?.server);
       if (npx) checks.push(npx);
     }
@@ -222,6 +230,8 @@ export async function runDoctor(runtime: Runtime, options: DoctorOptions = {}): 
     const blocked = !profile || checks.some((check) => check.status === "fail" && ["profile", "server", "credential", "mcp"].includes(check.id));
     if (blocked) {
       checks.push({ id: "latency", status: "skip", detail: "Not timed: fix the failures above first." });
+    } else if (!registered && otherProfile) {
+      checks.push({ id: "latency", status: "skip", detail: `Not timed: no connected agent starts the server for profile '${profile?.name}' (the one registered uses '${otherProfile}').`, fix: `scalius init --profile ${profile?.name}` });
     } else {
       report.latency = registered
         ? await measureLatency(runtime, audience, registered.launch, `harness.${registered.harness}`)
