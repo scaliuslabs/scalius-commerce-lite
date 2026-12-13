@@ -219,6 +219,8 @@ export interface CheckoutTaxQuote extends CheckoutDiscountFacts, CheckoutGiftCar
   buyerUi?: UncheckedBuyerUi;
   valid: true;
   quoteFingerprint: string;
+  /** The storefront context revision this quote priced: the order is placed at it (`expectedRevision`). */
+  contextRevision?: number;
   displayLabel: string;
   pricesIncludeTax: boolean;
   shippingTaxed: boolean;
@@ -624,9 +626,13 @@ export function parseTaxQuoteEnvelope(value: unknown): CheckoutTaxQuote {
   const addOns = parseAddOnTotals(data.addOns, subtotalMinor).rows;
   const buyerUi = uncheckedBuyerUi(data.buyerUi);
 
+  const contextRevision = typeof data.contextRevision === "number" && Number.isSafeInteger(data.contextRevision) && data.contextRevision >= 1
+    ? data.contextRevision
+    : undefined;
   return {
     valid: true,
     quoteFingerprint,
+    ...(contextRevision !== undefined ? { contextRevision } : {}),
     ...(buyerUi ? { buyerUi } : {}),
     displayLabel,
     pricesIncludeTax: data.pricesIncludeTax,

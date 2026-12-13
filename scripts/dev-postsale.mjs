@@ -12,6 +12,7 @@ import { readFileSync } from "fs";
 import { dirname, resolve } from "path";
 import { fileURLToPath, pathToFileURL } from "url";
 import { devOrigins, exportDevPorts, readStackPorts } from "./dev-ports.mjs";
+import { runStorefrontContextCheckout } from "../packages/shared/src/storefront-context-checkout.ts";
 import {
   assertSafeLocalMutationUrl,
   assertStringOptions,
@@ -280,9 +281,6 @@ export function buildCheckoutPayload({ sequence = 1, checkoutRequestId } = {}) {
     city: fixture.cityId,
     zone: fixture.zoneId,
     area: fixture.areaId,
-    cityName: null,
-    zoneName: null,
-    areaName: null,
     notes: "Disposable local post-sale smoke order.",
     items: [
       {
@@ -511,17 +509,19 @@ export function buildPaymentReadinessFixtureSql() {
 
 async function runCheckoutSmoke(config) {
   let payload = buildCheckoutPayload({ sequence: 1 });
-  const cart = await requestJson(config, "POST", "/api/v1/orders/cart-validation", buildCartValidationPayload(payload));
+  // One buyer's browser: its context carries the cart from the check to the quote, the order and its replay.
+  const browser = { session: null };
+  const cart = await requestCheckoutStep(config, browser, "validate", buildCartValidationPayload(payload));
   const cartData = unwrapData(cart.body);
   assertCondition(cartData?.valid === true, "Cart validation did not return valid=true.");
-  payload = await attachReviewedQuote(config, payload);
+  payload = await attachReviewedQuote(config, payload, browser);
 
-  const order = await requestJson(config, "POST", "/api/v1/orders", payload, [201]);
+  const order = await requestCheckoutStep(config, browser, "submit", payload, [201]);
   const orderData = unwrapData(order.body);
   assertCondition(orderData?.orderId, "Order create did not return orderId.");
   assertCondition(orderData?.receiptToken, "Order create did not return receiptToken.");
 
-  const replay = await requestJson(config, "POST", "/api/v1/orders", payload, [201]);
+  const replay = await requestCheckoutStep(config, browser, "submit", payload, [201]);
   const replayData = unwrapData(replay.body);
   assertCondition(replayData?.orderId === orderData.orderId, "Committed checkout replay returned a different orderId.");
 
@@ -567,9 +567,6 @@ async function runLoadSmoke(config) {
   const statusCounts = new Map();
   const durations = [];
   const failures = [];
-  const expectedQuoteFingerprint = (
-    await attachReviewedQuote(config, buildCheckoutPayload({ sequence: 1 }))
-  ).expectedQuoteFingerprint;
   let next = 1;
 
   async function worker() {
@@ -577,8 +574,10 @@ async function runLoadSmoke(config) {
       const sequence = next++;
       const startedAt = performance.now();
       try {
-        const payload = { ...buildCheckoutPayload({ sequence }), expectedQuoteFingerprint };
-        const response = await requestJson(config, "POST", "/api/v1/orders", payload, [201, 202, 409, 429, 500, 503]);
+        // Each buyer is their own browser: its context holds the cart its quote priced, and its order places that quote.
+        const browser = { session: null };
+        const payload = await attachReviewedQuote(config, buildCheckoutPayload({ sequence }), browser);
+        const response = await requestCheckoutStep(config, browser, "submit", payload, [201, 202, 409, 429, 500, 503]);
         const elapsed = performance.now() - startedAt;
         durations.push(elapsed);
         increment(statusCounts, response.status);
@@ -614,13 +613,8 @@ async function runLoadSmoke(config) {
   return result;
 }
 
-async function attachReviewedQuote(config, payload) {
-  const quote = await requestJson(
-    config,
-    "POST",
-    "/api/v1/orders/tax-quote",
-    buildTaxQuotePayload(payload),
-  );
+async function attachReviewedQuote(config, payload, browser = { session: null }) {
+  const quote = await requestCheckoutStep(config, browser, "quote", buildTaxQuotePayload(payload));
   return attachAuthoritativeQuote(payload, quote.body);
 }
 
@@ -875,6 +869,28 @@ async function requestJson(config, method, path, body, expectedStatuses = [200],
     body: body ? JSON.stringify(body) : undefined,
     signal: AbortSignal.timeout(30_000),
   });
+  return readJsonResponse(method, path, response, expectedStatuses);
+}
+
+/**
+ * One step of a buyer's checkout on the server-owned storefront context, as
+ * the storefront runs it: the cart goes into the browser's context, then the
+ * context's own step (`validate`, `quote` or `submit`) answers. `browser`
+ * holds the context between steps (a replay runs in the context that placed
+ * the order).
+ */
+async function requestCheckoutStep(config, browser, step, request, expectedStatuses = [200]) {
+  const fetchApi = (path, init) => fetch(`${config.apiBaseUrl}${path}`, {
+    ...init,
+    headers: { accept: "application/json", ...init.headers },
+    signal: AbortSignal.timeout(30_000),
+  });
+  const result = await runStorefrontContextCheckout(fetchApi, browser.session, step, request);
+  if (result.session.contextId) browser.session = result.session;
+  return readJsonResponse("POST", `storefront context ${step}`, result.response, expectedStatuses);
+}
+
+async function readJsonResponse(method, path, response, expectedStatuses) {
   const text = await response.text();
   let parsed = null;
   try {

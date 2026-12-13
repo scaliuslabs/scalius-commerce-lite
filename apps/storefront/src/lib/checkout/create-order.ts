@@ -24,6 +24,8 @@ import { termsAcceptedOrderField } from "./terms-text";
  */
 export type CheckoutOrderRequest = Omit<CreateOrderPayload, "paymentMethod"> & {
   paymentMethod: string;
+  /** The storefront context revision of the reviewed quote. */
+  expectedRevision?: number;
   shippingRateToken?: string;
   giftCards?: Array<{ handle: string }>;
   expectedAmountDueMinor?: number;
@@ -184,6 +186,10 @@ export async function createOrder(
   }
 
   const tender = giftCardOrderFields(checkoutData);
+  // The storefront context revision of the reviewed quote (the server places the order at it).
+  const expectedRevision = typeof checkoutData.expectedRevision === "number" && Number.isSafeInteger(checkoutData.expectedRevision)
+    ? checkoutData.expectedRevision
+    : undefined;
   const attributes = parseCheckoutAttributes(checkoutData.attributes);
 
   const presence = currentPresence();
@@ -219,6 +225,7 @@ export async function createOrder(
     ...marketingConsentOrderField(checkoutData),
     // The terms box beside Pay, when the store asks for it.
     ...termsAcceptedOrderField(checkoutData),
+    ...(expectedRevision !== undefined ? { expectedRevision } : {}),
   };
 
   const res = await fetch("/api/checkout/create-order", {

@@ -5,6 +5,11 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { Agent, fetch as loadFetch } from "undici";
+import {
+  runStorefrontContextCheckout,
+  type StorefrontContextCheckoutStep,
+  type StorefrontContextSession,
+} from "@scalius/shared/storefront-context-checkout";
 
 import {
   createTursoPortabilityExecutor,
@@ -658,9 +663,6 @@ function buildPayload(
     city: fixture.cityId,
     zone: fixture.zoneId,
     area: fixture.areaId,
-    cityName: null,
-    zoneName: null,
-    areaName: null,
     notes,
     items: [{
       cartKey: `load:${variant.label}:${suffix}`,
@@ -671,8 +673,7 @@ function buildPayload(
       productName: "Disposable load-test item",
       variantLabel: null,
     }],
-    discountAmount: null,
-    discountCode: null,
+    discountCodes: [],
     shippingCharge: fixture.shippingCharge,
     shippingMethodId: fixture.shippingMethodId,
     paymentMethod: "cod",
@@ -688,25 +689,39 @@ function buildTaxQuotePayload(payload: Record<string, unknown>): Record<string, 
     zone: payload.zone,
     area: payload.area,
     shippingMethodId: payload.shippingMethodId,
-    discountCode: payload.discountCode,
+    discountCodes: payload.discountCodes,
     customerPhone: payload.customerPhone,
   };
+}
+
+/** One buyer's browser: its storefront context carries the cart from the check to the quote, the order and its replay. */
+interface LoadBrowser {
+  session: StorefrontContextSession | null;
 }
 
 async function reviewCheckoutQuote(
   options: LoadOptions,
   payload: Record<string, unknown>,
+  browser: LoadBrowser = { session: null },
 ): Promise<string> {
-  const quote = await requestJson(
-    options,
-    "POST",
-    "/api/v1/orders/tax-quote",
-    buildTaxQuotePayload(payload),
-  );
+  const quote = await requestCheckoutStep(options, browser, "quote", buildTaxQuotePayload(payload));
   if (quote.result.status !== 200) {
     throw new Error(`Tax quote failed with HTTP ${quote.result.status}.`);
   }
   return readCheckoutQuoteFingerprint(quote.raw);
+}
+
+/**
+ * One buyer's order: its own browser puts the cart in its storefront context
+ * and quotes it, then the order places that quote. A refused quote is the
+ * answer (stock gone) and places nothing.
+ */
+async function placeLoadOrder(options: LoadOptions, payload: Record<string, unknown>): Promise<SafeHttpResult> {
+  const browser: LoadBrowser = { session: null };
+  const quote = await requestCheckoutStep(options, browser, "quote", buildTaxQuotePayload(payload));
+  if (quote.result.status !== 200) return quote.result;
+  payload.expectedQuoteFingerprint = readCheckoutQuoteFingerprint(quote.raw);
+  return (await requestCheckoutStep(options, browser, "submit", payload)).result;
 }
 
 async function requestJson(
@@ -730,15 +745,58 @@ async function requestJson(
       dispatcher: options.dispatcher,
     });
   } catch (error) {
-    return {
-      result: {
-        status: 0,
-        orderId: null,
-        errorCode: describeLoadTransportError(error),
-      },
-      raw: null,
-    };
+    return transportFailure(error);
   }
+  return readLoadResponse(response);
+}
+
+function transportFailure(error: unknown): { result: SafeHttpResult; raw: null } {
+  return {
+    result: {
+      status: 0,
+      orderId: null,
+      errorCode: describeLoadTransportError(error),
+    },
+    raw: null,
+  };
+}
+
+/**
+ * One step of a buyer's checkout on the server-owned storefront context, as
+ * the storefront runs it: the cart goes into the browser's context, then the
+ * context's own step answers (three requests for a browser's first step).
+ */
+async function requestCheckoutStep(
+  options: LoadOptions,
+  browser: LoadBrowser,
+  step: StorefrontContextCheckoutStep,
+  request: Record<string, unknown>,
+): Promise<{ result: SafeHttpResult; raw: Record<string, unknown> | null }> {
+  try {
+    const result = await runStorefrontContextCheckout(async (path, init) => {
+      const response = await loadFetch(`${options.apiOrigin}${path}`, {
+        method: init.method,
+        headers: { Accept: "application/json", ...init.headers },
+        body: init.body,
+        signal: AbortSignal.timeout(options.timeoutMs),
+        dispatcher: options.dispatcher,
+      });
+      // The shared sequence tells a failed answer from a session by this realm's Response.
+      return new Response(await response.arrayBuffer(), {
+        status: response.status,
+        headers: response.headers as unknown as HeadersInit,
+      });
+    }, browser.session, step, request);
+    if (result.session.contextId) browser.session = result.session;
+    return await readLoadResponse(result.response);
+  } catch (error) {
+    return transportFailure(error);
+  }
+}
+
+async function readLoadResponse(
+  response: { status: number; headers: { get(name: string): string | null }; json(): Promise<unknown> },
+): Promise<{ result: SafeHttpResult; raw: Record<string, unknown> | null }> {
   const parsed = await response.json().catch(() => null) as Record<string, unknown> | null;
   const data = parsed?.data as Record<string, unknown> | undefined;
   const error = parsed?.error as Record<string, unknown> | undefined;
@@ -834,18 +892,19 @@ async function runSmoke(
     shippingMethodId: payload.shippingMethodId,
   };
   const startedAt = performance.now();
-  const cart = await requestJson(options, "POST", "/api/v1/orders/cart-validation", cartBody);
+  const browser: LoadBrowser = { session: null };
+  const cart = await requestCheckoutStep(options, browser, "validate", cartBody);
   if (cart.result.status !== 200 || (cart.raw?.data as Record<string, unknown> | undefined)?.valid !== true) {
     throw new Error(`Cart validation failed with HTTP ${cart.result.status}.`);
   }
-  payload.expectedQuoteFingerprint = await reviewCheckoutQuote(options, payload);
+  payload.expectedQuoteFingerprint = await reviewCheckoutQuote(options, payload, browser);
   const checkoutStartedAt = performance.now();
-  const first = await requestJson(options, "POST", "/api/v1/orders", payload);
+  const first = await requestCheckoutStep(options, browser, "submit", payload);
   const checkoutElapsedMs = performance.now() - checkoutStartedAt;
   if (first.result.status !== 201 || !first.result.orderId || !first.result.privateProof) {
     throw new Error(`Smoke checkout failed with HTTP ${first.result.status}.`);
   }
-  const replay = await requestJson(options, "POST", "/api/v1/orders", payload);
+  const replay = await requestCheckoutStep(options, browser, "submit", payload);
   if (replay.result.status !== 201 || replay.result.orderId !== first.result.orderId) {
     throw new Error("Committed checkout replay did not return the original order.");
   }
@@ -912,14 +971,16 @@ async function runIdempotency(
   const notes = `scalius-load:${runId}:${scenario}`;
   const requestId = `${runId}_${scenario}_shared`;
   const payload = buildPayload(options.fixture, options.fixture.spread, notes, 2, requestId);
-  payload.expectedQuoteFingerprint = await reviewCheckoutQuote(options, payload);
+  // The burst is one browser's retries: a retry replays only in the context that placed the order.
+  const browser: LoadBrowser = { session: null };
+  payload.expectedQuoteFingerprint = await reviewCheckoutQuote(options, payload, browser);
   const startedAt = performance.now();
   const results = await runOpenArrival({
     count: options.idempotencyRequests,
     ratePerSecond: 10_000,
     leadInMs: 100,
     async execute() {
-      return (await requestJson(options, "POST", "/api/v1/orders", payload)).result;
+      return (await requestCheckoutStep(options, browser, "submit", payload)).result;
     },
   });
   const loadElapsedMs = performance.now() - startedAt;
@@ -927,7 +988,7 @@ async function runIdempotency(
   if (bad.length > 0) {
     throw new Error(`Idempotency burst returned ${bad.length} responses outside 201/202.`);
   }
-  const replay = await requestJson(options, "POST", "/api/v1/orders", payload);
+  const replay = await requestCheckoutStep(options, browser, "submit", payload);
   if (replay.result.status !== 201 || !replay.result.orderId) {
     throw new Error(`Idempotency replay failed with HTTP ${replay.result.status}.`);
   }
@@ -961,16 +1022,6 @@ async function runSpread(
   const notes = `scalius-load:${runId}:${scenario}`;
   const before = await readVariantState(oracle, options.fixture.spread.variantId);
   if (before.trackInventory !== 0) throw new Error("Spread-test variant must have inventory tracking disabled.");
-  const expectedQuoteFingerprint = await reviewCheckoutQuote(
-    options,
-    buildPayload(
-      options.fixture,
-      options.fixture.spread,
-      notes,
-      10_001,
-      `${runId}_${scenario}_quote`,
-    ),
-  );
   const startedAt = performance.now();
   const results = await runOpenArrival({
     count: options.spreadOrders,
@@ -983,8 +1034,7 @@ async function runSpread(
         10_000 + sequence,
         `${runId}_${scenario}_${String(sequence).padStart(7, "0")}`,
       );
-      payload.expectedQuoteFingerprint = expectedQuoteFingerprint;
-      return (await requestJson(options, "POST", "/api/v1/orders", payload)).result;
+      return placeLoadOrder(options, payload);
     },
   });
   const loadElapsedMs = performance.now() - startedAt;
@@ -1042,16 +1092,6 @@ async function runHot(
   if (options.hotOrders <= available) {
     throw new Error(`Hot test must submit more than the ${available} available units.`);
   }
-  const expectedQuoteFingerprint = await reviewCheckoutQuote(
-    options,
-    buildPayload(
-      options.fixture,
-      options.fixture.hot,
-      notes,
-      20_001,
-      `${runId}_${scenario}_quote`,
-    ),
-  );
   const startedAt = performance.now();
   const results = await runOpenArrival({
     count: options.hotOrders,
@@ -1064,8 +1104,7 @@ async function runHot(
         20_000 + sequence,
         `${runId}_${scenario}_${String(sequence).padStart(7, "0")}`,
       );
-      payload.expectedQuoteFingerprint = expectedQuoteFingerprint;
-      return (await requestJson(options, "POST", "/api/v1/orders", payload)).result;
+      return placeLoadOrder(options, payload);
     },
   });
   const loadElapsedMs = performance.now() - startedAt;

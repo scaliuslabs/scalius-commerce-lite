@@ -1363,8 +1363,19 @@ export async function getCustomerBySession(
     sessionHashKey: string | undefined,
 ): Promise<CustomerSession | null> {
     if (!sessionToken.trim()) return null;
+    const session = await getCustomerBySessionHash(db, await hashCustomerSessionToken(sessionToken, sessionHashKey));
+    return session ? { ...session, token: sessionToken } : null;
+}
 
-    const tokenHash = await hashCustomerSessionToken(sessionToken, sessionHashKey);
+/**
+ * The live session a stored hash names (a buyer agent's context keeps the
+ * hash, never the token); `token` is empty.
+ */
+export async function getCustomerBySessionHash(
+    db: Database,
+    tokenHash: string,
+): Promise<CustomerSession | null> {
+    const sessionToken = "";
     const row = await db
         .select({ session: customerSessions, customer: customers, address: customerAddresses })
         .from(customerSessions)

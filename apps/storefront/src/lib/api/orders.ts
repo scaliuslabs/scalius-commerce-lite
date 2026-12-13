@@ -1,6 +1,7 @@
 // src/lib/api/orders.ts
 
 import { apiFetch } from "./transport";
+import { runStorefrontContextStep } from "../checkout/context-session";
 import { getRuntimePresence } from "./runtime";
 import { isMarketSubfolder } from "@scalius/shared/markets";
 import { CUSTOMER_SESSION_ENDED_HEADER } from "@scalius/shared/customer-auth-policy";
@@ -39,6 +40,8 @@ type CreateOrderResult = {
   retryAfterSeconds?: number;
   /** The session sent no longer signs anyone in: the order is a guest's; clear the session cookies. */
   customerSessionEnded?: boolean;
+  /** The storefront context the order ran on, when it started one: the response sets its cookie. */
+  setCookie?: string | null;
 };
 
 export type CartValidationIssue = {
@@ -208,7 +211,14 @@ export type CartValidationOptions = {
 
 type CreateOrderOptions = {
   customerSessionToken?: string | null;
+  /** The buyer's request cookies: the order is placed from their storefront context. */
+  cookieHeader?: string | null;
+  /** The context revision of the quote the buyer reviewed (absent: the revision this request's cart leaves). */
+  expectedRevision?: number;
 };
+
+/** The storefront context the call ran on, when it started one: the response sets its cookie. */
+type ContextCookie = { setCookie?: string | null };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -239,25 +249,19 @@ export async function createOrder(
   options: CreateOrderOptions = {},
 ): Promise<CreateOrderResult> {
   try {
-    // Call apiFetch with retries: 0 because this mutation must not be retried
-    // automatically; the order commits synchronously (a resubmit replays it).
-    const response = await apiFetch(
-      "/orders",
+    // Placed from the buyer's storefront context, never retried here: the
+    // order commits synchronously and a resubmit replays it by its key.
+    const { response, setCookie } = await runStorefrontContextStep(
+      "submit",
+      // The page's presence (the browser's, else the render's): the order's
+      // messages speak its language and link into it.
+      { ...payload, ...cartPresence(payload.presence) },
       {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...(options.customerSessionToken
-            ? { "X-Customer-Session": options.customerSessionToken }
-            : {}),
-        },
-        // The page's presence (the browser's, else the render's): the order's
-        // messages speak its language and link into it.
-        body: JSON.stringify({ ...payload, ...cartPresence(payload.presence) }),
-        cache: "no-store",
+        cookieHeader: options.cookieHeader,
+        headers: options.customerSessionToken ? { "X-Customer-Session": options.customerSessionToken } : {},
+        ...(options.expectedRevision !== undefined ? { expectedRevision: options.expectedRevision } : {}),
+        timeout: 15_000,
       },
-      // Do not retry the actual creation to prevent double ingestion
-      { retries: 0, timeout: 15000, auth: false },
     );
 
     const data = await response.json() as {
@@ -283,11 +287,12 @@ export async function createOrder(
 
       console.error("Failed to create order:", errorMsg);
       const retryAfterSeconds = response.status === 429 ? apiAnswerWaitSeconds(response, data) : undefined;
-      return { success: false, error: errorMsg, errorCode, status: response.status, details, ...(retryAfterSeconds ? { retryAfterSeconds } : {}) };
+      return { success: false, error: errorMsg, errorCode, status: response.status, details, setCookie, ...(retryAfterSeconds ? { retryAfterSeconds } : {}) };
     }
 
     return {
       success: true,
+      setCookie,
       orderId: data.data?.id || data.data?.orderId,
       receiptToken: data.data?.receiptToken,
       statusToken: data.data?.statusToken,
@@ -312,27 +317,30 @@ function cartPresence(presence: string | null | undefined): { presence?: string 
   return value && isMarketSubfolder(value) ? { presence: value } : {};
 }
 
+/**
+ * Checks the buyer's cart as checkout will charge it: the cart (with the
+ * delivery selection and codes) goes into the buyer's storefront context,
+ * which the check reads. `buyerHeaders` are the buyer's own request's: their
+ * cookies name the context, their language the app words.
+ */
 export async function validateCartItems(
   items: CartValidationRequestItem[],
   options: CartValidationOptions = {},
   customerSessionToken?: string | null,
   buyerHeaders?: Headers,
-): Promise<{ success: true; data: CartValidationResult } | { success: false; error: string; status?: number; details?: unknown; retryAfterSeconds?: number }> {
+): Promise<({ success: true; data: CartValidationResult } | { success: false; error: string; status?: number; details?: unknown; retryAfterSeconds?: number }) & ContextCookie> {
   try {
-    const response = await apiFetch(
-      "/orders/cart-validation",
+    const { response, setCookie } = await runStorefrontContextStep(
+      "validate",
+      // A presence page's market prices the cart (server renders know their presence).
+      { items, ...options, ...cartPresence(options.presence) },
       {
-        method: "POST",
+        cookieHeader: buyerHeaders?.get("cookie"),
         headers: {
           ...await buyerUiLocaleHeaders(buyerHeaders),
-          "Content-Type": "application/json",
           ...(customerSessionToken ? { "X-Customer-Session": customerSessionToken } : {}),
         },
-        // A presence page's market prices the cart (server renders know their presence).
-        body: JSON.stringify({ items, ...options, ...cartPresence(options.presence) }),
-        cache: "no-store",
       },
-      { retries: 1, timeout: 8000, auth: false },
     );
 
     const json = await response.json() as {
@@ -349,6 +357,7 @@ export async function validateCartItems(
         status: response.status,
         error: getCheckoutErrorMessage(json, "We couldn't check your cart. Try again."),
         details: getApiErrorDetails(json),
+        setCookie,
         ...(retryAfterSeconds ? { retryAfterSeconds } : {}),
       };
     }
@@ -357,7 +366,7 @@ export async function validateCartItems(
     const data = json.data.ruleErrors === undefined
       ? json.data
       : { ...json.data, ruleErrors: parseCartRuleErrors(json.data.ruleErrors) };
-    return { success: true, data };
+    return { success: true, data, setCookie };
   } catch (error: unknown) {
     console.error("Error validating cart:", error);
     return {

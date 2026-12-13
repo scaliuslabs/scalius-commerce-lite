@@ -105,18 +105,23 @@ export const ROUTE_LIMIT_RULES: ReadonlyArray<readonly [pattern: string, limit: 
   ["* /storefront/frontier/check", exempt("frontier key; answered at Worker entry before the route groups")],
   ["POST /storefront/theme-preview/*", standard()],
 
+  // A browser's storefront context (the storefront proxies its cart): a new
+  // context is a row, per address. Codes reach a context's checkout through
+  // the browser's cart check and the cart it puts before a quote: each new one
+  // is a strict guess (an agent's validate reads its context's codes; its body
+  // carries none). The steps themselves take the checkout-prepare budget in the
+  // route, as an agent's take its grant's.
+  ["POST /storefront/agent-contexts/browser", standard("storefront-context-create")],
+  ["PUT /storefront/agent-contexts/:contextId/state", guessing(standard(), "discountCodes", "discount-code", discountCode)],
+  ["POST /storefront/agent-contexts/:contextId/checkout/check", guessing(exempt(CHECKOUT_PREPARATION), "discountCodes", "discount-code", discountCode)],
   // Agents: one grant budget per agent.
   ["* /storefront/agent-contexts", exempt(AGENT_GRANT)],
-  ["* /storefront/agent-contexts/*", exempt(AGENT_GRANT)],
+  ["* /storefront/agent-contexts/*", exempt(`${AGENT_GRANT}; a browser's checkout steps: the ${CHECKOUT_PREPARATION}`)],
   ["GET /storefront/agent-continuations/*", read],
   ["POST /storefront/agent-continuations/*", standard()],
 
   // Codes: each new value is a strict guess, wherever a code is tested.
   ["POST /checkout/gift-cards/*", guessing(standard(), "code", "gift-card-code", giftCardCode)],
-  ["POST /orders/tax-quote", guessing(exempt(CHECKOUT_PREPARATION), "discountCodes", "discount-code", discountCode)],
-  ["POST /orders", guessing(exempt(CHECKOUT_PREPARATION), "discountCodes", "discount-code", discountCode)],
-  // The cart check prices the applied codes for the cart page and the drawer.
-  ["POST /orders/cart-validation", guessing(exempt(CHECKOUT_PREPARATION), "discountCodes", "discount-code", discountCode)],
   // Track your order: an order number and a contact, per address (the route adds a per-order budget).
   ["POST /orders/lookup/status", strict("order-lookup")],
   // A buyer's file goes to storage: the strict budget per address.
@@ -264,9 +269,6 @@ export const ROUTE_BODY_RULES: ReadonlyArray<readonly [pattern: string, body: Bo
   ["POST /storefront/frontier/check", "form"],
 
   // Carts and checkout.
-  ["POST /orders", "cart"],
-  ["POST /orders/tax-quote", "cart"],
-  ["POST /orders/cart-validation", "cart"],
   ["POST /abandoned-checkouts", "cart"],
   ["POST /meta/events", "cart"],
   ["POST /storefront/agent-contexts", "cart"],

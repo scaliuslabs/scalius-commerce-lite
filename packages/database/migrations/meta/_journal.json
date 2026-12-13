@@ -1625,6 +1625,13 @@
       "when": 1797109113545,
       "tag": "0231_content_slug_per_type",
       "breakpoints": true
+    },
+    {
+      "idx": 232,
+      "version": "6",
+      "when": 1797132094777,
+      "tag": "0232_browser_checkout_contexts",
+      "breakpoints": true
     }
   ]
 }

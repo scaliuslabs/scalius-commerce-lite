@@ -17,7 +17,28 @@ function hasAnyCookie(cookieHeader: string | null | undefined): boolean {
   return Boolean(cookieHeader?.trim());
 }
 
+/** The header the storefront's proxy carries a browser's context token in (from its HttpOnly cookie). */
+export const STOREFRONT_CONTEXT_TOKEN_HEADER = "X-Storefront-Context-Token";
+/** The path a browser's context is created at (no token yet). */
+const BROWSER_CONTEXT_CREATE_PATH = /\/storefront\/agent-contexts\/browser$/;
+
+/**
+ * A storefront context is driven by a buyer agent's credential or by a
+ * browser (the storefront proxies its cart and checkout with the context's
+ * token). A browser request carries no agent credential; the routes accept it
+ * only on the operations a browser checkout uses.
+ */
 export const agentPrincipalMiddleware: MiddlewareHandler = async (c, next) => {
+  const browserToken = c.req.header(STOREFRONT_CONTEXT_TOKEN_HEADER)?.trim();
+  if (browserToken || (c.req.method === "POST" && BROWSER_CONTEXT_CREATE_PATH.test(routedApiPath(c)))) {
+    if (c.req.header("Authorization")?.trim() || getAgentDispatchPrincipal(c.env)) {
+      throw new ForbiddenError("A browser storefront context cannot be combined with agent credentials");
+    }
+    if (browserToken) c.set("storefrontContextToken", browserToken);
+    c.header("Cache-Control", "private, no-store");
+    await next();
+    return;
+  }
   const dispatchPrincipal = getAgentDispatchPrincipal(c.env);
   const token = getBearerToken(c.req.header("Authorization"));
   if (dispatchPrincipal && (c.req.header("Authorization")?.trim() || hasAnyCookie(c.req.header("Cookie")))) {

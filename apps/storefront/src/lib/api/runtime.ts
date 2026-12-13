@@ -47,6 +47,8 @@ export interface RequestRuntimeEnv extends MasterSecretEnvironment {
 /** Everything one storefront request needs to reach the API and render URLs. */
 export interface StorefrontRuntime {
   BACKEND_API?: Fetcher;
+  /** The buyer's storefront context this request used (`checkout/context-session.ts`): later calls reuse it. */
+  storefrontContext?: { contextId: string; token: string };
   /** Public API URL including the /api/v1 prefix. */
   PUBLIC_API_URL?: string;
   /** Public API origin without the /api/v1 prefix. */

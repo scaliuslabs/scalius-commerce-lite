@@ -1,9 +1,11 @@
-import { buyerUiBlockSchema, checkoutAttributesSchema, PLUGIN_EXTENSION_RUN, type FunctionCart } from "@scalius/shared/plugins";
+import { checkoutAttributesSchema, PLUGIN_EXTENSION_RUN, type FunctionCart } from "@scalius/shared/plugins";
 import { MAX_ORDER_LINES } from "@scalius/shared/order-limits";
 import { storefrontUiSlotsOn } from "@scalius/shared/plugins/storefront-protocol";
 import { addOnFoldLabel } from "@scalius/shared/add-on-folding";
 // Authoritative cart validation preflight.
-import { OpenAPIHono, createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
+import { ValidationError } from "../../utils/api-error";
+import { contextCartFields, lazyCallCustomerId, sessionCustomerOf, presentStorefrontBuyerUi, storefrontBuyerUiSchema, type CheckoutHandlerContext, type ContextCheckoutCall } from "./context-checkout";
 import { InventoryPool } from "@scalius/database/schema";
 import { readStoreCurrency } from "@scalius/core/modules/markets";
 import { translationScope } from "@scalius/core/modules/translations";
@@ -76,7 +78,6 @@ import type { Database } from "@scalius/database/client";
 import type { StorefrontGiftCardIssue } from "@scalius/core/modules/orders";
 import { shopPresentment, type StoreCurrencyRate } from "@scalius/shared/presentment";
 
-const app = new OpenAPIHono<{ Bindings: Env }>();
 
 /**
  * The UI slots this check answers: the cart page's (checkout's first step)
@@ -119,7 +120,7 @@ const cartIssueSchema = z.object({
   propertyKey: z.string().nullable().optional(),
   /** On a bundle line (a kit, an app's bundle): the item SKU the issue is about. */
   componentVariantId: z.string().nullable().optional(),
-});
+}).openapi("StorefrontCartIssue");
 
 /** An app rule the cart breaks (`cart.validate`). Any one blocks checkout. */
 export const cartRuleErrorSchema = z.object({
@@ -127,7 +128,7 @@ export const cartRuleErrorSchema = z.object({
   message: z.string().openapi({ description: "Written by the app for the buyer; show it as text." }),
   index: z.number().int().nullable().openapi({ description: "The cart line it is about (request index); null for the whole cart." }),
   cartKey: z.string().nullable(),
-});
+}).openapi("StorefrontCartRuleError");
 
 const cartValidationItemSchema = buyerCartLineSchema.extend({
   /**
@@ -141,52 +142,54 @@ const cartValidationItemSchema = buyerCartLineSchema.extend({
   }),
 });
 
-const cartValidationRoute = createRoute({
-  method: "post",
-  path: "/cart-validation",
-  tags: ["Orders"],
-  summary: "Validate a storefront cart before checkout",
-  request: {
-    headers: z.object({ "x-storefront-language": z.string().min(1).max(35).optional(), "x-storefront-locale": z.string().min(1).max(35).optional() }),
-    body: {
-      content: {
-        "application/json": {
-          schema: z.object({
-            attributes: checkoutAttributesSchema.optional(),
-            items: z.array(cartValidationItemSchema).min(1).max(MAX_ORDER_LINES).superRefine(cartInputBudget),
-            inventoryPool: z
-              .enum([InventoryPool.REGULAR, InventoryPool.PREORDER, InventoryPool.BACKORDER])
-              .default(InventoryPool.REGULAR),
-            /** The shipping country (absent: Bangladesh); a delivery rate must be one of its shipping zone's. */
-            shippingCountryCode: z.string().trim().length(2).optional().nullable(),
-            city: z.string().min(1).max(180).optional().nullable(),
-            zone: z.string().min(1).max(180).optional().nullable(),
-            area: z.string().max(180).optional().nullable(),
-            /** Another country's admin area and postal code: its shipping zone matches on them. */
-            shippingAdminArea: z.string().trim().max(120).optional().nullable(),
-            shippingPostalCode: z.string().trim().max(20).optional().nullable(),
-            /** A delivery or pickup rate. A pickup rate needs no city or zone. */
-            shippingMethodId: z.string().min(1).max(180).optional().nullable(),
-            shippingRateToken: z.string().min(1).max(2048).optional().nullable(),
-            cod: z.boolean().optional(),
-            presence: checkoutPresenceSchema,
-            giftCards: giftCardHandlesSchema,
-            discountCodes: discountCodeListSchema.optional().openapi({
-              description: "The codes the buyer applied. Sent (even empty), the answer carries `discount`: the cart's discounts as checkout prices them. Each new code is a guess against the client's code budget.",
-            }),
-            customerPhone: phoneNumberSchema.optional().nullable().openapi({ description: "The buyer's phone, for codes limited per customer." }),
-          }),
-        },
-      },
-    },
-  },
-  responses: {
-    200: {
-      description: "Cart validation result",
-      content: {
-        "application/json": {
-          schema: successEnvelope(z.object({
-            buyerUi: z.array(buyerUiBlockSchema),
+/**
+ * What the context's validate takes besides its state: the buyer's facts so
+ * far. The cart, delivery selection, discount codes and presence are the
+ * context's (storefront.context.sync for a browser, the cart operations for
+ * an agent).
+ */
+export const cartValidationBodySchema = z.object({
+  /**
+   * A browser's own cart, checked as it is (nothing stored): the cart page,
+   * the drawer and a line being added ask about the cart the browser holds
+   * (`storefront.checkout.check`). Absent, the context's cart is checked.
+   */
+  items: z.array(cartValidationItemSchema).min(1).max(MAX_ORDER_LINES).superRefine(cartInputBudget).optional(),
+  shippingCountryCode: z.string().trim().length(2).optional().nullable(),
+  city: z.string().min(1).max(180).optional().nullable(),
+  zone: z.string().min(1).max(180).optional().nullable(),
+  area: z.string().max(180).optional().nullable(),
+  shippingAdminArea: z.string().trim().max(120).optional().nullable(),
+  shippingPostalCode: z.string().trim().max(20).optional().nullable(),
+  shippingMethodId: z.string().min(1).max(180).optional().nullable(),
+  presence: checkoutPresenceSchema,
+  discountCodes: discountCodeListSchema.optional(),
+  attributes: checkoutAttributesSchema.optional(),
+  shippingRateToken: z.string().min(1).max(2048).optional().nullable(),
+  cod: z.boolean().optional(),
+  giftCards: giftCardHandlesSchema,
+  customerPhone: phoneNumberSchema.optional().nullable().openapi({ description: "The buyer's phone, for codes limited per customer." }),
+});
+
+export type CartValidationBody = z.infer<typeof cartValidationBodySchema>;
+
+/** What a buyer agent's validate takes: its buyer facts only; it checks its context's own cart, codes and delivery. */
+export const contextValidationBodySchema = cartValidationBodySchema.omit({
+  items: true,
+  shippingCountryCode: true,
+  city: true,
+  zone: true,
+  area: true,
+  shippingAdminArea: true,
+  shippingPostalCode: true,
+  shippingMethodId: true,
+  presence: true,
+  discountCodes: true,
+}).strict();
+
+/** The context's cart as checkout will charge it: prices, issues, app rules, discounts and delivery. */
+export const cartValidationResponseSchema = z.object({
+            buyerUi: storefrontBuyerUiSchema,
             lineInputs: z.array(z.object({ appId: z.string(), inputs: z.array(appLineInputViewSchema) })).openapi({
               description: "The active apps' line inputs, in the buyer's language: what each line's `lineInputs` names, for the cart to draw and edit on the line (answered or not), with each input's confirmation and bulk actions.",
             }),
@@ -237,7 +240,7 @@ const cartValidationRoute = createRoute({
               bundle: z.boolean().openapi({
                 description: "A kit or an app's bundle sold as one line: its quantity is bundle units and its `adjustments` are each once per bundle unit.",
               }),
-            })),
+            }).openapi("StorefrontCartCheckLine")),
             subtotal: z.number(),
             addOns: addOnTotalsSchema,
             /** The cart's currency: its market's (MARKETS-DESIGN step 6). Every amount here is in it. */
@@ -266,16 +269,9 @@ const cartValidationRoute = createRoute({
               /** Where and when to collect, for a pickup method. */
               pickup: z.object({ address: z.string().nullable(), hours: z.string().nullable() }).nullable(),
             }).optional(),
-          })),
-        },
-      },
-    },
-    400: errorResponses[400],
-    429: errorResponses[429],
-    503: serviceUnavailableResponse,
-    500: errorResponses[500],
-  },
-});
+          }).extend({
+  contextRevision: z.number().int().min(1).openapi({ description: "The context revision this answer read." }),
+}).openapi("StorefrontCartValidation");
 
 /**
  * The buyer's applied gift cards that no longer name a usable card (spent,
@@ -303,10 +299,27 @@ async function giftCardHandleIssues(
   });
 }
 
-app.openapi(cartValidationRoute, async (c) => {
+export async function validateContextCart(
+  c: CheckoutHandlerContext,
+  call: ContextCheckoutCall,
+  body: CartValidationBody,
+): Promise<z.infer<typeof cartValidationResponseSchema>> {
   const db = c.get("db");
-  const data = c.req.valid("json");
-  await enforceCheckoutPreparationLimit(c.env, c.req.raw);
+  // Only a browser's check carries its own cart (an agent's validate schema has no items).
+  const { items: browserItems, ...facts } = body;
+  // The browser's own cart as it holds it, else the context's (the codes the
+  // browser sent, else none: the cart page asks for its discounts by sending them).
+  const data = browserItems
+    ? {
+      ...facts,
+      items: browserItems,
+      inventoryPool: InventoryPool.REGULAR,
+      presence: facts.presence ?? null,
+      discountCodes: facts.discountCodes,
+    }
+    : { ...facts, ...contextCartFields(call) };
+  if (data.items.length === 0) throw new ValidationError("Your cart is empty. Please add items before checkout.");
+  if (call.buyerRequest) await enforceCheckoutPreparationLimit(c.env, call.buyerRequest);
   // The apps' checkout functions ride the first read wave: none, no app work.
   const encryptionKey = getCredentialEncryptionKey(c.env as Record<string, unknown>);
   const [currency, builtInPaymentMethods, registrations] = await Promise.all([
@@ -323,7 +336,7 @@ app.openapi(cartValidationRoute, async (c) => {
     ctx: getOptionalExecutionContext(c) as ExecutionContext | undefined,
     db,
     registrations,
-    buyerRequest: c.req.raw,
+    buyerRequest: call.buyerRequest,
   });
   const attributes = validateCheckoutAttributes(apps, data.attributes);
   // Only inputs some line can take: a cart of lines no app input applies to answers none. A line
@@ -353,10 +366,7 @@ app.openapi(cartValidationRoute, async (c) => {
     delivery: Parameters<typeof checkStorefrontCartRules>[1]["delivery"],
   ) => {
     if (!valid || (!apps.points.has("cart.validate") && !apps.points.has(PLUGIN_EXTENSION_RUN))) return [];
-    const token = getCustomerSessionTokenFromRequest(c);
-    const session = token
-      ? await getCustomerBySession(db, token, getCustomerSessionHashKey(c.env as unknown as Record<string, unknown>)).catch(() => null)
-      : null;
+    const session = await sessionCustomerOf(c, call).catch(() => null);
     return checkStorefrontCartRules(db, {
       cartValidation: result,
       attributes,
@@ -366,14 +376,13 @@ app.openapi(cartValidationRoute, async (c) => {
       // Apps see the cart in its currency (its market's).
       currency: { code: money.currencyCode, decimalPlaces: money.decimalPlaces },
       customerId: session?.customerId ?? null,
-      channel: "online_store",
+      channel: call.channel,
     });
   };
-  const sessionCustomerId = lazySessionCustomerId(c, (token) =>
-    getCustomerBySession(db, token, getCustomerSessionHashKey(c.env as unknown as Record<string, unknown>)));
+  const sessionCustomerId = lazyCallCustomerId(c, call);
   const appContext = {
     attributes,
-    channel: "online_store" as const,
+    channel: call.channel,
     customerId: sessionCustomerId,
     destination: data.shippingCountryCode ? { country: data.shippingCountryCode, city: null, zone: null } : null,
     // Apps price the lines knowing the applied codes, as the quote's do.
@@ -394,6 +403,7 @@ app.openapi(cartValidationRoute, async (c) => {
     appContext,
     // Every line in the page's language, and a kit line answers its items.
     buyerRead: { translation: translationScope(data.presence) },
+    salesChannelId: call.salesChannelId,
   });
   // Apps that rewrote the lines (`cart.transform`): the buyer sees their own
   // lines (a bundle priced as its components), checkout the rewritten ones.
@@ -486,8 +496,9 @@ app.openapi(cartValidationRoute, async (c) => {
   const wantsDelivery = Boolean(data.shippingMethodId) || Boolean(data.city && data.zone);
   if (!cartValid || !cartOnly.requiresDeliveryMethod || !wantsDelivery) {
     const [ruleErrors, discount] = await Promise.all([ruleErrorsFor(cartValid, null).then(onBuyerLines), discountFor(null)]);
-    return ok(c, {
-      buyerUi: await buyerUi(),
+    return {
+      contextRevision: call.state.row.revision,
+      buyerUi: presentStorefrontBuyerUi(await buyerUi()),
       lineInputs: cartLineInputs(),
       ...presentCart(cartOnly, propertiesHashes),
       valid: cartValid && ruleErrors.length === 0,
@@ -495,7 +506,7 @@ app.openapi(cartValidationRoute, async (c) => {
       allowedPaymentMethods: await allowedPaymentMethods(cartOnly, null),
       giftCardIssues,
       ...(discount ? { discount } : {}),
-    });
+    };
   }
 
   const delivery = await validateStorefrontDeliveryPreflight(
@@ -521,8 +532,9 @@ app.openapi(cartValidationRoute, async (c) => {
   );
   const presented = presentStorefrontDeliveryPreflight(delivery, decimalPlaces);
   const [ruleErrors, discount] = await Promise.all([ruleErrorsFor(cartValid, delivery).then(onBuyerLines), discountFor(delivery)]);
-  return ok(c, {
-    buyerUi: await buyerUi(),
+  return {
+    contextRevision: call.state.row.revision,
+    buyerUi: presentStorefrontBuyerUi(await buyerUi()),
     lineInputs: cartLineInputs(),
     ...presentCart(delivery.fulfilment, propertiesHashes),
     valid: cartValid && ruleErrors.length === 0,
@@ -543,7 +555,5 @@ app.openapi(cartValidationRoute, async (c) => {
         },
       }
       : {}),
-  });
-});
-
-export { app as cartValidationRoutes };
+  };
+}

@@ -43,27 +43,70 @@ import { buildStorefrontTaxAllocationLineId } from "@scalius/core/modules/tax";
 import { BUILT_IN_PAYMENT_PROVIDERS, getActivePaymentMethods, type PaymentProviders } from "../payments";
 import { fromMinor } from "@scalius/shared/money";
 import { DELIVERY_HIERARCHY_COUNTRY } from "@scalius/shared/markets";
-import { and, eq, gt, isNull, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, isNull, lte, sql } from "drizzle-orm";
+import { sweepExpiredRows } from "../../utils/sweep-expired-rows";
 import { nanoid } from "nanoid";
+import { sha256Hex } from "@scalius/shared/hash";
 import {
   addAgentStorefrontCartLine,
   agentContextBillingLocation,
   normalizeAgentStorefrontDeliverySelection,
   normalizeAgentStorefrontDiscountCode,
   parseAgentStorefrontCartJson,
+  parseStorefrontContextDiscountCodes,
   removeAgentStorefrontCartLine,
   serializeAgentStorefrontCart,
   setAgentStorefrontCartLineQuantity,
   type AgentStorefrontCartLine,
   type AgentStorefrontDeliverySelection,
 } from "./state";
-import { buildAgentStorefrontCheckoutQuoteFingerprint } from "./quote-fingerprint";
 import { billingTaxLocation } from "../orders";
 
 export const AGENT_STOREFRONT_CONTEXT_TTL_SECONDS = 24 * 60 * 60;
 
 type ContextRow = typeof agentStorefrontContexts.$inferSelect;
 type ContinuationRow = typeof agentStorefrontContinuations.$inferSelect;
+
+/** A browser's context: the SHA-256 of the token the storefront keeps in the buyer's HttpOnly cookie. */
+export interface BrowserStorefrontContextOwner {
+  browserTokenHash: string;
+}
+
+/** Who owns a context: a buyer agent's grant (its id) or a browser. */
+export type StorefrontContextOwner = string | BrowserStorefrontContextOwner;
+
+/** How long a browser's context lives; the storefront starts a new one (and puts the cart back) after. */
+export const BROWSER_STOREFRONT_CONTEXT_TTL_SECONDS = 7 * 24 * 60 * 60;
+
+const BROWSER_CONTEXT_TOKEN_PATTERN = /^sbt_[A-Za-z0-9_-]{43}$/;
+
+function storefrontContextOwnerIs(owner: StorefrontContextOwner) {
+  return typeof owner === "string"
+    ? eq(agentStorefrontContexts.grantId, owner)
+    : eq(agentStorefrontContexts.browserTokenHash, owner.browserTokenHash);
+}
+
+export function ownsStorefrontContext(
+  row: Pick<ContextRow, "grantId" | "browserTokenHash">,
+  owner: StorefrontContextOwner,
+): boolean {
+  return typeof owner === "string"
+    ? row.grantId === owner
+    : row.browserTokenHash !== null && row.browserTokenHash === owner.browserTokenHash;
+}
+
+/** The owner a browser token names; null for anything not shaped as one. */
+export async function browserStorefrontContextOwner(token: string | null | undefined): Promise<BrowserStorefrontContextOwner | null> {
+  if (!token || !BROWSER_CONTEXT_TOKEN_PATTERN.test(token)) return null;
+  return { browserTokenHash: await sha256Hex(token) };
+}
+
+function randomBrowserContextToken(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(32));
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return `sbt_${btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/u, "")}`;
+}
 
 export class AgentStorefrontContextRevisionConflictError extends AppError {
   constructor(contextId: string, expectedRevision: number, currentRevision: number | null) {
@@ -116,56 +159,6 @@ interface AgentStorefrontCartState {
 
 /** The decimal cart projection agents read. */
 export type AgentStorefrontCartProjection = ReturnType<typeof presentAgentStorefrontCart>;
-
-export interface AgentStorefrontCheckoutQuote {
-  valid: true;
-  contextRevision: number;
-  quoteFingerprint: string;
-  shippingRateToken: string | null;
-  displayLabel: string;
-  pricesIncludeTax: boolean;
-  shippingTaxed: boolean;
-  currencyCode: string;
-  decimalPlaces: number;
-  settingsVersion: number;
-  subtotalMinor: number;
-  subtotalAmount: number;
-  shippingMinor: number;
-  shippingAmount: number;
-  discountMinor: number;
-  discountAmount: number;
-  taxMinor: number;
-  taxAmount: number;
-  totalMinor: number;
-  totalAmount: number;
-  items: Array<{
-    productId: string;
-    variantId: string;
-    quantity: number;
-    unitPrice: number;
-    productName: string;
-    variantLabel: string | null;
-  }>;
-  /** Installed apps' discounts in `discountMinor`, after the store's own (checkout functions). */
-  appDiscounts: Array<{
-    appId: string;
-    title: string;
-    code: string | null;
-    /** Off the items. */
-    amount: number;
-    amountMinor: number;
-    /** Off delivery. */
-    shippingAmount: number;
-    shippingAmountMinor: number;
-  }>;
-  /** The delivery options when an app changed them (hid, renamed, priced, reordered); null when none did. */
-  shippingRates: Array<{ id: string; name: string; kind: "delivery" | "pickup"; amount: number; amountMinor: number }> | null;
-  /**
-   * The payment methods submit accepts when an app or the delivery country
-   * changed them (cash on delivery serves Bangladesh); null when none did.
-   */
-  paymentMethods: Array<{ id: string; name: string }> | null;
-}
 
 /**
  * Agent carts are `{variantId, quantity}` and never carry buyer inputs, so a
@@ -226,7 +219,7 @@ function projectContext(
     status: row.status,
     revision: row.revision,
     cart: parseAgentStorefrontCartJson(row.cartJson),
-    discountCode: row.discountCode,
+    discountCode: parseStorefrontContextDiscountCodes(row.discountCodesJson)[0] ?? null,
     delivery: {
       // Null in the row is Bangladesh, as before markets.
       countryCode: row.countryCode ?? DELIVERY_HIERARCHY_COUNTRY,
@@ -263,20 +256,20 @@ function assertExpectedRevision(value: number): void {
 
 async function loadOwnedContext(
   db: Database,
-  grantId: string,
+  grantId: StorefrontContextOwner,
   contextId: string,
 ): Promise<ContextRow> {
   const row = await db.select().from(agentStorefrontContexts)
     .where(eq(agentStorefrontContexts.id, contextId))
     .get();
   if (!row) throw new NotFoundError("Storefront context not found.");
-  if (row.grantId !== grantId) throw new ForbiddenError("This connection does not own the storefront context.");
+  if (!ownsStorefrontContext(row, grantId)) throw new ForbiddenError("This connection does not own the storefront context.");
   return row;
 }
 
 async function loadActiveOwnedContext(
   db: Database,
-  grantId: string,
+  grantId: StorefrontContextOwner,
   contextId: string,
   now: Date,
 ): Promise<ContextRow> {
@@ -289,7 +282,7 @@ async function loadActiveOwnedContext(
       .set({ status: "expired", closedAt: now, updatedAt: now })
       .where(and(
         eq(agentStorefrontContexts.id, row.id),
-        eq(agentStorefrontContexts.grantId, grantId),
+        storefrontContextOwnerIs(grantId),
         eq(agentStorefrontContexts.status, "active"),
       ))
       .run();
@@ -300,7 +293,7 @@ async function loadActiveOwnedContext(
 
 async function throwMutationConflict(
   db: Database,
-  grantId: string,
+  grantId: StorefrontContextOwner,
   contextId: string,
   expectedRevision: number,
   now: Date,
@@ -325,7 +318,7 @@ async function throwMutationConflict(
 async function mutateContext(
   db: Database,
   input: {
-    grantId: string;
+    grantId: StorefrontContextOwner;
     contextId: string;
     expectedRevision: number;
     now?: Date;
@@ -353,7 +346,7 @@ async function mutateContext(
     })
     .where(and(
       eq(agentStorefrontContexts.id, input.contextId),
-      eq(agentStorefrontContexts.grantId, input.grantId),
+      storefrontContextOwnerIs(input.grantId),
       eq(agentStorefrontContexts.status, "active"),
       isNull(agentStorefrontContexts.closedAt),
       eq(agentStorefrontContexts.revision, input.expectedRevision),
@@ -396,7 +389,7 @@ export async function createAgentStorefrontContext(
 
 export async function getAgentStorefrontContext(
   db: Database,
-  grantId: string,
+  grantId: StorefrontContextOwner,
   contextId: string,
   options: { now?: Date; touch?: boolean } = {},
 ): Promise<AgentStorefrontContextView> {
@@ -407,7 +400,7 @@ export async function getAgentStorefrontContext(
       .set({ lastUsedAt: now })
       .where(and(
         eq(agentStorefrontContexts.id, contextId),
-        eq(agentStorefrontContexts.grantId, grantId),
+        storefrontContextOwnerIs(grantId),
         eq(agentStorefrontContexts.status, "active"),
         gt(agentStorefrontContexts.expiresAt, now),
       ))
@@ -420,7 +413,7 @@ export async function getAgentStorefrontContext(
 
 export async function closeAgentStorefrontContext(
   db: Database,
-  grantId: string,
+  grantId: StorefrontContextOwner,
   contextId: string,
   expectedRevision: number,
   options: { now?: Date } = {},
@@ -436,6 +429,182 @@ export async function closeAgentStorefrontContext(
   return projectLiveContext(db, row);
 }
 
+/**
+ * A browser's new context, owned by the token returned once (the storefront
+ * keeps it in an HttpOnly cookie; only its hash is stored).
+ */
+export async function createBrowserStorefrontContext(
+  db: Database,
+  options: { now?: Date } = {},
+): Promise<{ context: AgentStorefrontContextView; token: string }> {
+  // From Date.now(): the clock the commit's expiry guard and the other buyer rows read.
+  const now = options.now ?? new Date(Date.now());
+  const token = randomBrowserContextToken();
+  const [row] = await db.insert(agentStorefrontContexts).values({
+    id: `asc_${nanoid(20)}`,
+    browserTokenHash: await sha256Hex(token),
+    status: "active",
+    revision: 1,
+    cartJson: "[]",
+    expiresAt: new Date(now.getTime() + BROWSER_STOREFRONT_CONTEXT_TTL_SECONDS * 1_000),
+    lastUsedAt: now,
+    createdAt: now,
+    updatedAt: now,
+  }).returning();
+  if (!row) throw new ConflictError("The storefront context could not be created.");
+  return { context: projectContext(row), token };
+}
+
+/**
+ * Expired browser contexts, deleted in bounded batches by the scheduled
+ * maintenance (a buyer agent's go with its grant). Each selection is one range
+ * of the (status, expires_at) index.
+ */
+export async function sweepExpiredBrowserStorefrontContexts(
+  db: Database,
+  now = new Date(),
+  options: { limit?: number } = {},
+): Promise<{ scanned: number; deleted: number; limit: number; hasMore: boolean }> {
+  const limit = Math.max(1, Math.min(options.limit ?? 200, 500));
+  return sweepExpiredRows(db, agentStorefrontContexts, agentStorefrontContexts.id, [
+    and(eq(agentStorefrontContexts.status, "active"), lte(agentStorefrontContexts.expiresAt, now), isNull(agentStorefrontContexts.grantId))!,
+    and(inArray(agentStorefrontContexts.status, ["closed", "expired", "revoked"]), isNull(agentStorefrontContexts.grantId))!,
+  ], limit);
+}
+
+/** What a browser puts in its context: the whole cart and checkout state, as the storefront holds it. */
+export interface BrowserStorefrontContextState {
+  lines: AgentStorefrontCartLine[];
+  discountCodes: string[];
+  presence: string | null;
+  delivery: {
+    countryCode: string | null;
+    cityId: string | null;
+    zoneId: string | null;
+    areaId: string | null;
+    adminArea: string | null;
+    postalCode: string | null;
+    shippingMethodId: string | null;
+  };
+}
+
+function syncText(value: string | null | undefined, max: number): string | null {
+  const text = value?.trim();
+  return text ? text.slice(0, max) : null;
+}
+
+/**
+ * Puts the browser's cart and checkout state in its context as one revision.
+ * The state replaces the stored one; nothing is written when nothing changed
+ * (the revision stays, so a quote taken before still submits). Validation is
+ * the checkout's own: validate and quote read this state and say what is wrong.
+ */
+export async function syncBrowserStorefrontContext(
+  db: Database,
+  owner: BrowserStorefrontContextOwner,
+  contextId: string,
+  state: BrowserStorefrontContextState,
+  options: { now?: Date } = {},
+): Promise<AgentStorefrontContextView> {
+  const now = options.now ?? new Date();
+  const current = await loadActiveOwnedContext(db, owner, contextId, now);
+  const country = syncText(state.delivery.countryCode, 2)?.toUpperCase() ?? null;
+  const next = {
+    cartJson: serializeAgentStorefrontCart(state.lines),
+    discountCodesJson: JSON.stringify(state.discountCodes.map((code) => code.trim()).filter(Boolean)),
+    presence: state.presence,
+    countryCode: country === DELIVERY_HIERARCHY_COUNTRY ? null : country,
+    cityId: syncText(state.delivery.cityId, 180),
+    zoneId: syncText(state.delivery.zoneId, 180),
+    areaId: syncText(state.delivery.areaId, 180),
+    adminArea: syncText(state.delivery.adminArea, 120),
+    postalCode: syncText(state.delivery.postalCode, 20),
+    shippingMethodId: syncText(state.delivery.shippingMethodId, 180),
+  } satisfies Partial<ContextRow>;
+  const unchanged = (Object.keys(next) as Array<keyof typeof next>).every((key) => current[key] === next[key]);
+  if (unchanged) return projectContext(current);
+  const row = await mutateContext(db, {
+    grantId: owner,
+    contextId,
+    expectedRevision: current.revision,
+    now,
+    current,
+    buildUpdate: () => next,
+  });
+  return projectContext(row);
+}
+
+/** One buyer line of a context's cart, as checkout reads it (the product resolved for an agent's line). */
+export interface StorefrontContextCheckoutLine {
+  cartKey: string | null;
+  productId: string;
+  variantId: string;
+  quantity: number;
+  price?: number;
+  productName: string | null;
+  variantLabel: string | null;
+  properties?: AgentStorefrontCartLine["properties"];
+  purchaseOptions?: string[];
+}
+
+/** A live context's checkout state: its cart, codes, presence and delivery selection. */
+export interface StorefrontContextCheckoutState {
+  row: ContextRow;
+  owner: "agent" | "browser";
+  items: StorefrontContextCheckoutLine[];
+  discountCodes: string[];
+  presence: string | null;
+  shippingCountryCode: string | null;
+  city: string | null;
+  zone: string | null;
+  area: string | null;
+  shippingAdminArea: string | null;
+  shippingPostalCode: string | null;
+  shippingMethodId: string | null;
+}
+
+export async function readStorefrontContextCheckoutState(
+  db: Database,
+  owner: StorefrontContextOwner,
+  contextId: string,
+  options: { now?: Date } = {},
+): Promise<StorefrontContextCheckoutState> {
+  const row = await loadActiveOwnedContext(db, owner, contextId, options.now ?? new Date());
+  return storefrontContextCheckoutState(db, row);
+}
+
+/** The checkout state of a context row already read and checked. */
+export async function storefrontContextCheckoutState(db: Database, row: ContextRow): Promise<StorefrontContextCheckoutState> {
+  const lines = parseAgentStorefrontCartJson(row.cartJson);
+  const unresolved = lines.filter((line) => !line.productId);
+  const resolved = unresolved.length > 0 ? await resolveProductIdsForCart(db, unresolved) : [];
+  const productByVariant = new Map(resolved.map((line) => [line.variantId, line.productId]));
+  return {
+    row,
+    owner: row.browserTokenHash ? "browser" : "agent",
+    items: lines.map((line) => ({
+      cartKey: line.cartKey ?? null,
+      productId: line.productId ?? productByVariant.get(line.variantId) ?? `unavailable:${line.variantId}`,
+      variantId: line.variantId,
+      quantity: line.quantity,
+      ...(line.price !== undefined ? { price: line.price } : {}),
+      productName: line.productName ?? null,
+      variantLabel: line.variantLabel ?? null,
+      ...(line.properties?.length ? { properties: line.properties } : {}),
+      ...(line.purchaseOptions?.length ? { purchaseOptions: line.purchaseOptions } : {}),
+    })),
+    discountCodes: parseStorefrontContextDiscountCodes(row.discountCodesJson),
+    presence: row.presence,
+    shippingCountryCode: row.countryCode,
+    city: row.cityId,
+    zone: row.zoneId,
+    area: row.areaId,
+    shippingAdminArea: row.adminArea,
+    shippingPostalCode: row.postalCode,
+    shippingMethodId: row.shippingMethodId,
+  };
+}
+
 type CartMutation =
   | { kind: "add"; variantId: string; quantity: number }
   | { kind: "set"; variantId: string; quantity: number }
@@ -444,7 +613,7 @@ type CartMutation =
 
 export async function mutateAgentStorefrontCart(
   db: Database,
-  grantId: string,
+  grantId: StorefrontContextOwner,
   contextId: string,
   expectedRevision: number,
   mutation: CartMutation,
@@ -488,7 +657,7 @@ export async function mutateAgentStorefrontCart(
     buildUpdate: () => ({
       cartJson: serializeAgentStorefrontCart(nextLines),
       // A cart edit always invalidates previously accepted discount state.
-      discountCode: null,
+      discountCodesJson: "[]",
     }),
   });
   return rehydrateAgentStorefrontCart(db, row);
@@ -496,7 +665,7 @@ export async function mutateAgentStorefrontCart(
 
 export async function setAgentStorefrontDiscount(
   db: Database,
-  grantId: string,
+  grantId: StorefrontContextOwner,
   contextId: string,
   expectedRevision: number,
   code: string | null,
@@ -526,7 +695,7 @@ export async function setAgentStorefrontDiscount(
     now,
     current,
     buildUpdate: () => ({
-      discountCode: normalizedCode,
+      discountCodesJson: JSON.stringify(normalizedCode ? [normalizedCode] : []),
     }),
   });
   return rehydrateAgentStorefrontCart(db, row);
@@ -534,7 +703,7 @@ export async function setAgentStorefrontDiscount(
 
 export async function setAgentStorefrontDelivery(
   db: Database,
-  grantId: string,
+  grantId: StorefrontContextOwner,
   contextId: string,
   expectedRevision: number,
   delivery: AgentStorefrontDeliverySelection,
@@ -637,7 +806,7 @@ async function loadAgentStorefrontCart(
   row: ContextRow,
   /** The apps' checkout functions: their line prices price the cart as submit will. */
   apps?: CheckoutAppFunctions,
-  rateOptions?: Pick<AgentStorefrontCheckoutInput, "shippingRateToken" | "cod" | "calculatedRates" | "attributes">,
+  rateOptions?: { shippingRateToken?: string | null; cod?: boolean; calculatedRates?: CalculatedRateOptions; attributes?: Record<string, string> },
 ): Promise<AgentStorefrontCartState> {
   const cart = parseAgentStorefrontCartJson(row.cartJson);
   const identityLines = await resolveProductIdsForCart(db, cart);
@@ -648,7 +817,7 @@ async function loadAgentStorefrontCart(
     channel: "agent" as const,
     customerId: market.customerId,
     destination: row.countryCode ? { country: row.countryCode, city: null, zone: null } : null,
-    discountCodes: row.discountCode ? [row.discountCode] : [],
+    discountCodes: parseStorefrontContextDiscountCodes(row.discountCodesJson),
   };
   const validation = await validateStorefrontCartItems(db, identityLines, {
     currencyCode: currency.code,
@@ -857,206 +1026,12 @@ async function assertAgentStorefrontDiscountValid(
 
 export async function getAgentStorefrontCart(
   db: Database,
-  grantId: string,
+  grantId: StorefrontContextOwner,
   contextId: string,
   options: { now?: Date } = {},
 ): Promise<AgentStorefrontCartProjection> {
   const row = await loadActiveOwnedContext(db, grantId, contextId, options.now ?? new Date());
   return rehydrateAgentStorefrontCart(db, row);
-}
-
-export async function validateAgentStorefrontCheckout(
-  db: Database,
-  grantId: string,
-  contextId: string,
-  options: AgentStorefrontCheckoutInput = {},
-): Promise<AgentStorefrontCartProjection> {
-  const now = options.now ?? new Date();
-  const row = await loadActiveOwnedContext(db, grantId, contextId, now);
-  const cart = await loadAgentStorefrontCart(db, row, options.apps, options);
-  assertAgentStorefrontCheckoutProjection(cart);
-  const attributes = validateCheckoutAttributes(options.apps, options.attributes);
-  if (options.apps?.points.has("cart.validate") || Object.keys(attributes).length > 0) {
-    const { pricing } = await priceAgentStorefrontCheckout(db, row, cart, options);
-    assertNoCheckoutRuleErrors(pricing.ruleErrors);
-    assertDiscountCodesApplied(pricing.typedCodes);
-  } else if (row.discountCode) {
-    await assertAgentStorefrontDiscountValid(
-      db,
-      row,
-      row.discountCode,
-      options.customerPhone?.trim() || undefined,
-      cart,
-      options.apps,
-    );
-  }
-  return presentAgentStorefrontCart(cart);
-}
-
-function assertAgentStorefrontCheckoutProjection(
-  projection: AgentStorefrontCartState,
-): void {
-  if (projection.context.cart.length === 0) {
-    throw new ValidationError("Add at least one item before checkout.");
-  }
-  if (!projection.valid) {
-    throw new ValidationError("Some items in the storefront cart need attention.", {
-      itemIssues: presentAgentStorefrontCartIssues(projection.issues),
-    });
-  }
-  if (!projection.delivery) {
-    // Only a cart with a physical line gets here: it needs one method.
-    throw new ValidationError(projection.context.delivery.shippingMethodId
-      ? projection.context.delivery.countryCode === DELIVERY_HIERARCHY_COUNTRY
-        ? "Select a city and zone for this delivery method, or choose a pickup method."
-        : "Set the delivery address for this delivery method, or choose a pickup method."
-      : "Select a delivery or pickup method before checkout.");
-  }
-}
-
-interface AgentStorefrontCheckoutInput {
-  customerPhone?: string | null;
-  attributes?: Record<string, string>;
-  shippingRateToken?: string | null;
-  cod?: boolean;
-  calculatedRates?: CalculatedRateOptions;
-  now?: Date;
-  /** The apps' checkout functions, channel "agent" (none: platform pricing only). */
-  apps?: CheckoutAppFunctions;
-  /** Reads the enabled payment methods, only when an app adjusts them or the delivery is abroad. */
-  credentialEncryptionKey?: string;
-  /** The request's gateways (built-in and active app providers); built-in ones alone by default. */
-  paymentProviders?: PaymentProviders;
-  /** The request's app providers (an app tax provider). */
-  appProviders?: AppProviders;
-}
-
-async function priceAgentStorefrontCheckout(
-  db: Database,
-  row: ContextRow,
-  projection: AgentStorefrontCartState,
-  input: AgentStorefrontCheckoutInput,
-) {
-  const delivery = projection.delivery!;
-  const discountCode = row.discountCode?.trim().toUpperCase() ?? null;
-  const apps = input.apps ?? NO_CHECKOUT_APP_FUNCTIONS;
-  const attributes = validateCheckoutAttributes(apps, input.attributes);
-  const customerId = await getLiveContextCustomerId(db, row);
-  const customerPhone = input.customerPhone?.trim() || await getLiveContextCustomerPhone(db, row);
-  // Promotions or bundles, then the apps, then tax: the one rule the
-  // storefront quote and the submitted order use (checkout/pricing.ts), so
-  // the reviewed fingerprint is the committed one.
-  const pricing = await priceStorefrontCheckout(db, {
-    cartValidation: projection,
-    delivery,
-    discountCodes: discountCode ? [discountCode] : [],
-    customerId,
-    customerPhone,
-    currency: {
-      code: projection.currencyCode,
-      decimalPlaces: projection.decimalPlaces,
-      priceIncrementMinor: priceIncrementForCurrency(await readStoreCurrency(db), projection.currencyCode),
-    },
-    apps,
-    attributes,
-    appProviders: input.appProviders,
-    channel: "agent",
-    // A cart with nothing physical is taxed at its billing location: the
-    // context's country, region and postal code, as submit bills it.
-    billing: (() => {
-      const location = agentContextBillingLocation(row);
-      return location ? billingTaxLocation(location) : null;
-    })(),
-    // Submit lists delivery options from the order's own address (none for pickup), so the quote does too.
-    location: null,
-  });
-  return { pricing, attributes };
-}
-
-export async function quoteAgentStorefrontCheckout(
-  db: Database,
-  grantId: string,
-  contextId: string,
-  input: AgentStorefrontCheckoutInput = {},
-): Promise<AgentStorefrontCheckoutQuote> {
-  const row = await loadActiveOwnedContext(db, grantId, contextId, input.now ?? new Date());
-  const projection = await loadAgentStorefrontCart(db, row, input.apps, input);
-  assertAgentStorefrontCheckoutProjection(projection);
-  const delivery = projection.delivery!;
-  const discountCode = row.discountCode?.trim().toUpperCase() ?? null;
-  const apps = input.apps ?? NO_CHECKOUT_APP_FUNCTIONS;
-  const { pricing, attributes } = await priceAgentStorefrontCheckout(db, row, projection, input);
-  assertNoCheckoutRuleErrors(pricing.ruleErrors);
-  assertDiscountCodesApplied(pricing.typedCodes);
-  const quote = pricing.taxQuote;
-  // Apps narrow and present the methods submit accepts (read only when an
-  // app adjusts them, or when a delivery abroad may rule a method out:
-  // cash on delivery serves Bangladesh).
-  const paymentProviders = input.paymentProviders ?? BUILT_IN_PAYMENT_PROVIDERS;
-  // Where the order is handed over: the delivery country, else the store's.
-  const paymentCountry = paymentCountryOf(delivery.fulfilment, delivery.address?.countryCode, pricing.storeCountryCode);
-  const abroad = paymentCountry !== null && paymentCountry !== DELIVERY_HIERARCHY_COUNTRY;
-  // A market's own currency may rule a gateway out (`chargeCurrencies`, MARKETS-DESIGN step 6).
-  const foreignCurrency = quote.currencyCode !== projection.money.shopCurrencyCode;
-  let payment: { methods: Array<{ methodId: string; name: string }>; changed: boolean } | null = null;
-  if (apps.points.has("checkout.payment_methods") || abroad || foreignCurrency) {
-    const enabled = (await getActivePaymentMethods(db, input.credentialEncryptionKey, paymentProviders)).enabledMethods;
-    const allowed = resolveCartPaymentMethods(enabled, delivery.fulfilment, paymentCountry, paymentProviders, quote.currencyCode);
-    payment = await resolveAppPaymentMethods(apps, pricing.appCart, allowed, paymentProviders);
-    const withoutCountry = resolveCartPaymentMethods(enabled, delivery.fulfilment);
-    if (allowed.length !== withoutCountry.length) payment = { ...payment, changed: true };
-  }
-  const toAmount = (minor: number) => fromMinor(minor, quote.decimalPlaces);
-  const currentQuoteFingerprint = await buildAgentStorefrontCheckoutQuoteFingerprint({
-    contextRevision: row.revision,
-    shippingMethodId: delivery.shippingMethod?.id ?? null,
-    discountCode,
-    quote,
-    attributes,
-  });
-  return {
-    valid: true,
-    contextRevision: row.revision,
-    quoteFingerprint: currentQuoteFingerprint,
-    shippingRateToken: delivery.rateToken ?? null,
-    displayLabel: quote.displayLabel,
-    pricesIncludeTax: quote.pricesIncludeTax,
-    shippingTaxed: quote.shippingTaxed,
-    currencyCode: quote.currencyCode,
-    decimalPlaces: quote.decimalPlaces,
-    settingsVersion: quote.settingsVersion,
-    subtotalMinor: quote.subtotalMinor,
-    subtotalAmount: toAmount(quote.subtotalMinor),
-    shippingMinor: quote.shippingMinor,
-    shippingAmount: toAmount(quote.shippingMinor),
-    discountMinor: quote.discountMinor,
-    discountAmount: toAmount(quote.discountMinor),
-    taxMinor: quote.taxMinor,
-    taxAmount: toAmount(quote.taxMinor),
-    totalMinor: quote.totalMinor,
-    totalAmount: toAmount(quote.totalMinor),
-    items: projection.items.map((item) => ({
-      productId: item.productId,
-      variantId: item.variantId,
-      quantity: item.quantity,
-      unitPrice: toAmount(item.unitPriceMinor),
-      productName: item.productName,
-      variantLabel: item.variantLabel,
-    })),
-    appDiscounts: pricing.appDiscounts.map((discount) => ({
-      appId: discount.pluginId,
-      title: discount.title,
-      code: discount.code,
-      amount: toAmount(discount.amountMinor),
-      amountMinor: discount.amountMinor,
-      shippingAmount: toAmount(discount.shippingAmountMinor),
-      shippingAmountMinor: discount.shippingAmountMinor,
-    })),
-    shippingRates: pricing.shippingRates ? presentCheckoutRateOptions(pricing.shippingRates, quote.decimalPlaces) : null,
-    paymentMethods: payment?.changed
-      ? payment.methods.map((method) => ({ id: method.methodId, name: method.name }))
-      : null,
-  };
 }
 
 const SECRET_KEY_PATTERN = /(?:otp|token|proof|secret|client.?secret|session.?key|redirect.?url|receipt|cs_tok|chk_|cst_)/iu;
@@ -1089,7 +1064,7 @@ export function parseSafeAgentStorefrontContinuationResult(value: string | null)
 
 export async function getAgentStorefrontContinuationStatus(
   db: Database,
-  grantId: string,
+  grantId: StorefrontContextOwner,
   contextId: string,
   continuationId: string,
   options: { now?: Date } = {},

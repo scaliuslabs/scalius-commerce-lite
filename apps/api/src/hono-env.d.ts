@@ -30,6 +30,8 @@ declare module "hono" {
     };
     adminPermissions: Set<string>;
     agentPrincipal: AgentPrincipal;
+    /** A browser's storefront context token, sent by the storefront proxy (`X-Storefront-Context-Token`). */
+    storefrontContextToken: string;
     /** The dashboard approval an agent's direct request redeemed (agent-access/confirm-gate.ts): its write is recorded with it. */
     agentApproval: { approvalId: string; approvedBy: string };
     /** Set when an installed plugin calls an operation (plugins/admin-request.ts). */

@@ -11,7 +11,8 @@
 // ---------------------------------------------------------------------------
 
 import type {
-  PostApiV1OrdersData,
+  PostApiV1StorefrontAgentContextsByContextIdCheckoutSubmitData,
+  PutApiV1StorefrontAgentContextsByContextIdStateData,
   GetApiV1ProductsResponse as GetProductsResponse,
   GetApiV1ProductsBySlugResponse as GetProductsBySlugResponse,
   GetApiV1CategoriesResponse as GetCategoriesResponse,
@@ -28,7 +29,6 @@ import type {
   GetApiV1LocationsCitiesResponse as GetLocationsCitiesResponse,
   GetApiV1LocationsZonesResponse as GetLocationsZonesResponse,
   GetApiV1LocationsAreasResponse as GetLocationsAreasResponse,
-  PostApiV1OrdersResponse as PostOrdersResponse,
 } from "@scalius/api-client/types";
 import type { SeoDiscoverySettings } from "@scalius/shared/seo-discovery";
 import type { StorefrontSearchSort } from "@scalius/shared/listing-sorts";
@@ -60,11 +60,23 @@ export type {
   GetLocationsCitiesResponse,
   GetLocationsZonesResponse,
   GetLocationsAreasResponse,
-  PostOrdersResponse,
 };
 
-// Extract the order request body type from the SDK endpoint definition.
-export type OrderPostRequest = NonNullable<PostApiV1OrdersData["body"]>;
+/**
+ * The order request the storefront's checkout builds: the buyer's submit
+ * (the storefront context's `checkout/submit` body) beside the cart, delivery
+ * selection, codes and presence the quote put in the context
+ * (`storefront-context-checkout.ts` splits them), keyed by its checkout id.
+ */
+export type OrderPostRequest =
+  & Omit<NonNullable<PostApiV1StorefrontAgentContextsByContextIdCheckoutSubmitData["body"]>, "expectedRevision" | "idempotencyKey">
+  & NonNullable<PutApiV1StorefrontAgentContextsByContextIdStateData["body"]>
+  & {
+    checkoutRequestId: string;
+    shippingCharge?: number;
+    /** The buyer's consent and tracking ids, set by the checkout proxy; they travel beside the order (a header), never in it. */
+    trackingSignals?: object | null;
+  };
 
 // ---------------------------------------------------------------------------
 // Generic API Responses (storefront-specific wrappers)

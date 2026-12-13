@@ -1,7 +1,7 @@
 import type { APIRoute } from "astro";
 import { shouldRejectCrossOriginCookieRequest } from "@scalius/shared/request-origin-guard";
 import type { CartRuleError, CartValidationIssue } from "@/lib/api/orders";
-import { apiFetch } from "@/lib/api/transport";
+import { runStorefrontContextStep } from "@/lib/checkout/context-session";
 import {
   normalizeTaxQuoteRequest,
   parseTaxQuoteEnvelope,
@@ -29,7 +29,6 @@ import { apiAnswerWaitSeconds, rateLimitedResponse } from "@/lib/rate-limited";
 
 export const prerender = false;
 
-const TAX_QUOTE_API_PATH = "/orders/tax-quote";
 const TAX_QUOTE_UPSTREAM_TIMEOUT_MS = 8_000;
 
 
@@ -99,28 +98,31 @@ export const POST: APIRoute = async ({ request }) => {
     const customerSessionToken = getCustomerSessionTokenFromCookie(
       request.headers.get("cookie"),
     );
-    const upstream = await apiFetch(
-      TAX_QUOTE_API_PATH,
+    // The buyer's cart goes into their storefront context, which the quote prices.
+    const { response: upstream, setCookie } = await runStorefrontContextStep(
+      "quote",
+      normalizedRequest as unknown as Record<string, unknown>,
       {
-        method: "POST",
+        cookieHeader: request.headers.get("cookie"),
         headers: {
           ...await buyerUiLocaleHeaders(request.headers),
           Accept: "application/json",
-          "Content-Type": "application/json",
           ...(customerSessionToken
             ? { "X-Customer-Session": customerSessionToken }
             : {}),
         },
-        body: JSON.stringify(normalizedRequest),
-        cache: "no-store",
+        timeout: TAX_QUOTE_UPSTREAM_TIMEOUT_MS,
       },
-      { retries: 0, timeout: TAX_QUOTE_UPSTREAM_TIMEOUT_MS, auth: false },
     );
+    const withContextCookie = (response: Response): Response => {
+      if (setCookie) response.headers.append("Set-Cookie", setCookie);
+      return response;
+    };
 
     if (upstream.status === 429) {
       // The API's rate limit keeps its code and wait (`rate-limited.ts`).
       const refusal = await readBoundedJson(upstream, TAX_QUOTE_MAX_RESPONSE_BYTES);
-      return rateLimitedResponse("Current checkout total is unavailable", apiAnswerWaitSeconds(upstream, refusal.ok ? refusal.value : null));
+      return withContextCookie(rateLimitedResponse("Current checkout total is unavailable", apiAnswerWaitSeconds(upstream, refusal.ok ? refusal.value : null)));
     }
     if (!upstream.ok) {
       let itemIssues: CartValidationIssue[] = [];
@@ -142,7 +144,7 @@ export const POST: APIRoute = async ({ request }) => {
       } catch {
         itemIssues = [];
       }
-      return jsonResponse(
+      return withContextCookie(jsonResponse(
         {
           success: false,
           error: "Current checkout total is unavailable",
@@ -168,13 +170,13 @@ export const POST: APIRoute = async ({ request }) => {
                 : {}),
         },
         safeUpstreamFailureStatus(upstream.status),
-      );
+      ));
     }
 
     const answer = await readBoundedJson(upstream, TAX_QUOTE_MAX_RESPONSE_BYTES);
     if (!answer.ok) throw new SyntaxError("Tax quote is unreadable");
     const quote = parseTaxQuoteEnvelope(answer.value);
-    return jsonResponse({ success: true, data: quote }, 200);
+    return withContextCookie(jsonResponse({ success: true, data: quote }, 200));
   } catch {
     return jsonResponse(
       { success: false, error: "Current checkout total is unavailable" },

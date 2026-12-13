@@ -1,8 +1,10 @@
-import { buyerUiBlockSchema, checkoutAttributesSchema, PLUGIN_EXTENSION_RUN } from "@scalius/shared/plugins";
+import { checkoutAttributesSchema, PLUGIN_EXTENSION_RUN } from "@scalius/shared/plugins";
 import { MAX_ORDER_LINES } from "@scalius/shared/order-limits";
 import { storefrontUiSlotsOn } from "@scalius/shared/plugins/storefront-protocol";
 // Authoritative checkout tax quote.
-import { OpenAPIHono, createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
+import { agentContextBillingLocation, AgentStorefrontContextRevisionConflictError } from "@scalius/core/modules/agent-storefront";
+import { contextCartFields, sessionCustomerOf, presentStorefrontBuyerUi, storefrontBuyerUiSchema, type CheckoutHandlerContext, type ContextCheckoutCall } from "./context-checkout";
 import { buyerCartLineSchema, validateBuyerCart } from "./buyer-cart";
 import { requestAppProviders } from "../../plugins/providers/app-providers";
 import { InventoryPool } from "@scalius/database/schema";
@@ -79,7 +81,6 @@ import {
     getCustomerSessionTokenFromRequest,
 } from "./shared";
 
-const app = new OpenAPIHono<{ Bindings: Env }>();
 
 /** The UI slots the quote answers: checkout's (the cart page and the payment step, which both draw from it). */
 const TAX_QUOTE_UI_SLOTS = storefrontUiSlotsOn("checkout");
@@ -87,7 +88,7 @@ const TAX_QUOTE_UI_SLOTS = storefrontUiSlotsOn("checkout");
 const taxQuoteItemSchema = buyerCartLineSchema;
 
 const taxQuoteResponseSchema = z.object({
-  buyerUi: z.array(buyerUiBlockSchema),
+  buyerUi: storefrontBuyerUiSchema,
   valid: z.literal(true),
   quoteFingerprint: z.string(),
   displayLabel: z.string(),
@@ -182,80 +183,67 @@ const taxQuoteResponseSchema = z.object({
     discountMinor: z.number().int().min(0).optional().openapi({
       description: "The line's own share of the order's discounts, as the order will keep it; present only where the quoted line is the buyer's own (not one a store app rewrote). A line it pays in full (a free gift) reads zero with its price struck.",
     }),
-  })),
+  }).openapi("StorefrontQuoteLine")),
 });
 
-const taxQuoteRoute = createRoute({
-  method: "post",
-  path: "/tax-quote",
-  tags: ["Orders"],
-  summary: "Calculate an authoritative storefront tax quote",
-  request: {
-    headers: z.object({ "x-storefront-language": z.string().min(1).max(35).optional(), "x-storefront-locale": z.string().min(1).max(35).optional() }),
-    body: {
-      required: true,
-      content: {
-        "application/json": {
-          schema: z.object({
-            attributes: checkoutAttributesSchema.optional(),
-            items: z.array(taxQuoteItemSchema).min(1).max(MAX_ORDER_LINES).superRefine(cartInputBudget),
-            inventoryPool: z.enum([
-              InventoryPool.REGULAR,
-              InventoryPool.PREORDER,
-              InventoryPool.BACKORDER,
-            ]).default(InventoryPool.REGULAR),
-            /**
-             * The shipping country (absent: Bangladesh). A delivery rate must
-             * be one of the destination's shipping zone (MARKETS-DESIGN step 3b).
-             */
-            shippingCountryCode: z.string().trim().length(2).optional().nullable(),
-            /** Bangladesh's City/Thana/Area: required for a delivery method there; omitted for pickup or when nothing is physical. */
-            city: z.string().min(1).max(180).optional().nullable(),
-            zone: z.string().min(1).max(180).optional().nullable(),
-            area: z.string().max(180).optional().nullable(),
-            /** Another country's admin area and postal code: its shipping zone matches on them. */
-            shippingAdminArea: z.string().trim().max(120).optional().nullable(),
-            shippingPostalCode: z.string().trim().max(20).optional().nullable(),
-            /** Required when a line is physical; omitted when nothing is. */
-            shippingMethodId: z.string().min(1).max(180).optional().nullable(),
-            shippingRateToken: z.string().min(1).max(2048).optional().nullable(),
-            cod: z.boolean().optional(),
-            /**
-             * Where a cart with nothing physical is taxed: its billing country,
-             * admin area and postal code (a cart that ships is taxed at its
-             * shipping address, a pickup cart where it is collected).
-             */
-            billingCountryCode: billingAddressBodyShape.billingCountryCode,
-            billingAdminArea: billingAddressBodyShape.billingAdminArea,
-            billingPostalCode: billingAddressBodyShape.billingPostalCode,
-            discountCodes: discountCodesSchema,
-            customerPhone: phoneNumberSchema.optional().nullable(),
-            giftCards: giftCardHandlesSchema,
-          }).strict(),
-        },
-      },
-    },
-  },
-  responses: {
-    200: {
-      description: "Authoritative tax quote",
-      content: { "application/json": { schema: successEnvelope(taxQuoteResponseSchema) } },
-    },
-    400: errorResponses[400],
-    429: errorResponses[429],
-    503: serviceUnavailableResponse,
-    500: errorResponses[500],
-  },
-});
+/**
+ * What the context's quote takes besides its state: the buyer's facts so far.
+ * The cart, delivery selection, discount codes and presence are the context's.
+ */
+export const taxQuoteBodySchema = z.object({
+  attributes: checkoutAttributesSchema.optional(),
+  shippingRateToken: z.string().min(1).max(2048).optional().nullable(),
+  cod: z.boolean().optional().openapi({ description: "True when delivery requires cash collection, including the balance after an online deposit." }),
+  /**
+   * Where a cart with nothing physical is taxed: its billing country,
+   * admin area and postal code (a cart that ships is taxed at its
+   * shipping address, a pickup cart where it is collected). A buyer agent's
+   * context bills such a cart at its delivery country when none is sent.
+   */
+  billingCountryCode: billingAddressBodyShape.billingCountryCode,
+  billingAdminArea: billingAddressBodyShape.billingAdminArea,
+  billingPostalCode: billingAddressBodyShape.billingPostalCode,
+  customerPhone: phoneNumberSchema.optional().nullable(),
+  giftCards: giftCardHandlesSchema,
+  expectedRevision: z.number().int().min(1).optional().openapi({
+    description: "Quote only at this context revision (a 409 `agent_storefront_context_revision_conflict` when the context moved since): the revision the caller just set.",
+  }),
+}).strict();
 
-app.openapi(taxQuoteRoute, async (c) => {
+export type TaxQuoteBody = z.infer<typeof taxQuoteBodySchema>;
+
+export const storefrontCheckoutQuoteSchema = taxQuoteResponseSchema.extend({
+  contextRevision: z.number().int().min(1).openapi({ description: "The context revision this quote priced: submit it as `expectedRevision` with `quoteFingerprint`." }),
+}).openapi("StorefrontCheckoutQuote");
+
+/**
+ * Where a buyer agent's cart with nothing physical is billed when the agent
+ * sends no billing country: its context's delivery country, region and
+ * postal code, as the agent set them (null for a browser, which sends its
+ * own, or when the agent sent one).
+ */
+export function contextBillingFallback(call: ContextCheckoutCall, body: { billingCountryCode?: string | null }) {
+  if (call.state.owner !== "agent" || body.billingCountryCode) return null;
+  return agentContextBillingLocation(call.state.row);
+}
+
+export async function quoteContextCheckout(
+  c: CheckoutHandlerContext,
+  call: ContextCheckoutCall,
+  body: TaxQuoteBody,
+): Promise<z.infer<typeof storefrontCheckoutQuoteSchema>> {
   const db = c.get("db");
-  const data = c.req.valid("json");
-  await enforceCheckoutPreparationLimit(c.env, c.req.raw);
+  const { expectedRevision, ...quoted } = body;
+  if (expectedRevision !== undefined && expectedRevision !== call.state.row.revision) {
+    throw new AgentStorefrontContextRevisionConflictError(call.state.row.id, expectedRevision, call.state.row.revision);
+  }
+  // A quote taxes at the billing location only when nothing ships, so an agent's fallback is safe to quote with always.
+  const data = { ...quoted, ...contextBillingFallback(call, quoted), ...contextCartFields(call) };
+  if (data.items.length === 0) throw new ValidationError("Add at least one item before checkout.");
+  if (call.buyerRequest) await enforceCheckoutPreparationLimit(c.env, call.buyerRequest);
   // A signed-in buyer is quoted as the order will be: their per-customer
   // limits and the promotions limited to their customer segments. A missing
   // or stale session quotes as a guest (checkout itself reports it).
-  const customerSessionToken = getCustomerSessionTokenFromRequest(c);
   // The apps' checkout functions ride the first read wave (none, no app work),
   // beside the signed-in buyer: their per-customer limits, their segments for
   // segment-limited promotions (automatic ones need no code) and apps' facts.
@@ -264,18 +252,16 @@ app.openapi(taxQuoteRoute, async (c) => {
     readStoreCurrency(db),
     getActivePaymentMethods(db, encryptionKey),
     listActiveCheckoutRegistrations(db),
-    customerSessionToken
-      ? getCustomerBySession(db, customerSessionToken, getCustomerSessionHashKey(c.env as unknown as Record<string, unknown>))
-      : null,
+    sessionCustomerOf(c, call),
   ]);
   const apps = createCheckoutAppFunctions({
     env: c.env,
     // The buyer's language: every app word and function run speaks it.
-    language: requestBuyerLanguage(null, c.req.header("x-storefront-language")),
+    language: requestBuyerLanguage(data.presence, c.req.header("x-storefront-language")),
     ctx: getOptionalExecutionContext(c) as ExecutionContext | undefined,
     db,
     registrations,
-    buyerRequest: c.req.raw,
+    buyerRequest: call.buyerRequest,
     // An app refusing every buyer's checkout is counted for the merchant (Home, the app's page).
     countRefusals: true,
   });
@@ -284,7 +270,7 @@ app.openapi(taxQuoteRoute, async (c) => {
   const { providers: paymentProviders, paymentMethods } = await checkoutPaymentMethods(c, registrations, builtInPaymentMethods, encryptionKey);
   const appContext = {
     attributes,
-    channel: "online_store" as const,
+    channel: call.channel,
     customerId: sessionCustomer?.customerId ?? null,
     destination: data.shippingCountryCode ? { country: data.shippingCountryCode, city: null, zone: null } : null,
     discountCodes: data.discountCodes,
@@ -303,6 +289,7 @@ app.openapi(taxQuoteRoute, async (c) => {
       customerId: sessionCustomer?.customerId ?? null,
     },
     appContext,
+    salesChannelId: call.salesChannelId,
   });
   // Apps that rewrote the lines (`cart.transform`): issues and the listed
   // lines are the buyer's; tax and discounts are the rewritten lines'.
@@ -349,7 +336,7 @@ app.openapi(taxQuoteRoute, async (c) => {
     },
     apps,
     appProviders: requestAppProviders(c),
-    channel: "online_store",
+    channel: call.channel,
     // A cart with nothing physical is taxed at its billing address, as typed so far.
     billing: billingTaxLocation(data),
     location: {
@@ -415,8 +402,9 @@ app.openapi(taxQuoteRoute, async (c) => {
     const discountMinor = discountByLine.get(buildStorefrontTaxAllocationLineId(item.index, item.variantId));
     return typeof discountMinor === "number" ? { discountMinor } : {};
   };
-  return ok(c, {
-    buyerUi: await buyerUi(),
+  return {
+    contextRevision: call.state.row.revision,
+    buyerUi: presentStorefrontBuyerUi(await buyerUi()),
     valid: true as const,
     quoteFingerprint: await buildStorefrontCheckoutQuoteFingerprint(
       quote,
@@ -496,7 +484,5 @@ app.openapi(taxQuoteRoute, async (c) => {
       ...(buyerView ? {} : lineDiscountMinor(cartValidation.items[position]!)),
       };
     }),
-  });
-});
-
-export { app as taxQuoteRoutes };
+  };
+}

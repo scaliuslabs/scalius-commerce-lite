@@ -629,17 +629,25 @@ export const agentAuditEvents = sqliteTable("agent_audit_events", {
     ),
 ]);
 
+/**
+ * A buyer's server-owned cart and checkout state, owned by exactly one of: a
+ * buyer agent's grant, or a browser (the storefront holds its token in an
+ * HttpOnly cookie; only the token's hash is stored).
+ */
 export const agentStorefrontContexts = sqliteTable("agent_storefront_contexts", {
     id: text("id").primaryKey(),
     grantId: text("grant_id")
-        .notNull()
         .references(() => agentGrants.id, { onDelete: "cascade" }),
+    browserTokenHash: text("browser_token_hash"),
     status: text("status", { enum: ["active", "closed", "expired", "revoked"] })
         .notNull()
         .default("active"),
     revision: integer("revision").notNull().default(1),
     cartJson: text("cart_json").notNull().default("[]"),
-    discountCode: text("discount_code"),
+    /** The applied discount codes, in the order applied (at most 10). */
+    discountCodesJson: text("discount_codes_json").notNull().default("[]"),
+    /** The storefront presence the buyer shops on (`bn`, `en-in`); null at the root. */
+    presence: text("presence"),
     /**
      * The destination checkout prices (MARKETS-DESIGN step 3b): its country
      * (null: Bangladesh), and Bangladesh's City/Thana/Area or another
@@ -665,11 +673,28 @@ export const agentStorefrontContexts = sqliteTable("agent_storefront_contexts", 
         .default(UNIX_NOW),
 }, (table) => [
     index("agent_storefront_contexts_grant_status_idx").on(table.grantId, table.status),
+    uniqueIndex("agent_storefront_contexts_browser_token_idx").on(table.browserTokenHash),
     index("agent_storefront_contexts_status_expiry_idx").on(table.status, table.expiresAt),
     index("agent_storefront_contexts_customer_session_idx")
         .on(table.customerSessionTokenHash),
     index("agent_storefront_contexts_last_used_idx").on(table.lastUsedAt),
     check("agent_storefront_contexts_id_shape", agentIdCheck(table.id, "asc_")),
+    check(
+        "agent_storefront_contexts_owner",
+        sql`(${table.grantId} IS NULL) <> (${table.browserTokenHash} IS NULL)`,
+    ),
+    check(
+        "agent_storefront_contexts_browser_token_shape",
+        sql`${table.browserTokenHash} IS NULL OR (length(${table.browserTokenHash}) = 64 AND ${table.browserTokenHash} NOT GLOB '*[^0-9a-f]*')`,
+    ),
+    check(
+        "agent_storefront_contexts_discount_codes_json",
+        sql`${jsonArrayCheck(table.discountCodesJson)} AND json_array_length(${table.discountCodesJson}) BETWEEN 0 AND 10 AND length(${table.discountCodesJson}) BETWEEN 2 AND 2048`,
+    ),
+    check(
+        "agent_storefront_contexts_presence_shape",
+        sql`${table.presence} IS NULL OR length(${table.presence}) BETWEEN 2 AND 16`,
+    ),
     check(
         "agent_storefront_contexts_status",
         sql`${table.status} IN ('active', 'closed', 'expired', 'revoked')`,
@@ -677,7 +702,7 @@ export const agentStorefrontContexts = sqliteTable("agent_storefront_contexts", 
     check("agent_storefront_contexts_revision", sql`${table.revision} >= 1`),
     check(
         "agent_storefront_contexts_cart_json",
-        sql`${jsonArrayCheck(table.cartJson)} AND json_array_length(${table.cartJson}) BETWEEN 0 AND 99 AND length(${table.cartJson}) BETWEEN 2 AND 65536`,
+        sql`${jsonArrayCheck(table.cartJson)} AND json_array_length(${table.cartJson}) BETWEEN 0 AND 99 AND length(${table.cartJson}) BETWEEN 2 AND 524288`,
     ),
     check("agent_storefront_contexts_expiry", sql`${table.expiresAt} > ${table.createdAt}`),
     // Column check added by 0114 (ALTER TABLE ADD ... CHECK).
