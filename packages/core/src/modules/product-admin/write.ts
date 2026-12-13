@@ -2,6 +2,7 @@
 import { productRuleGuards, rethrowProductRuleViolation } from "./sellable-price";
 import {
     brands,
+    categories,
     collections,
     products,
     productVariants,
@@ -110,14 +111,26 @@ const PRODUCT_AGGREGATE_INSERT_CHUNK = 18;
 const PRODUCT_MEDIA_INSERT_CHUNK = 12;
 
 /** A brand a product may point at: it exists and is not in trash (draft is fine). */
-async function assertLiveBrand(db: Database, brandId: string | null | undefined): Promise<void> {
-    if (!brandId) return;
-    const brand = await db
-        .select({ id: brands.id })
-        .from(brands)
-        .where(and(eq(brands.id, brandId), isNull(brands.deletedAt)))
-        .get();
-    if (!brand) {
+/**
+ * The category and brand a product names are in the store and not in the
+ * trash, in one read for both. An unnamed one is not checked.
+ */
+async function assertLiveCatalogRefs(db: Database, refs: { categoryId?: string | null; brandId?: string | null }): Promise<void> {
+    const { categoryId, brandId } = refs;
+    if (!categoryId && !brandId) return;
+    const live = await db.select({
+        category: categoryId
+            ? sql<unknown>`EXISTS (SELECT 1 FROM ${categories} WHERE ${categories.id} = ${categoryId} AND ${categories.deletedAt} IS NULL)`
+            : sql<unknown>`1`,
+        brand: brandId
+            ? sql<unknown>`EXISTS (SELECT 1 FROM ${brands} WHERE ${brands.id} = ${brandId} AND ${brands.deletedAt} IS NULL)`
+            : sql<unknown>`1`,
+    }).from(sql`(SELECT 1) AS live_catalog_refs`).get();
+    // SQLite answers EXISTS with 1 or 0, PostgreSQL with true or false.
+    if (categoryId && !Number(live?.category)) {
+        throw new ValidationError("That category is unavailable or in trash. Choose another category.", { field: "categoryId" });
+    }
+    if (brandId && !Number(live?.brand)) {
         throw new ValidationError("That brand is unavailable or in trash. Choose another brand.", { field: "brandId" });
     }
 }
@@ -528,8 +541,17 @@ async function collectionJoinStatements(db: Database, productId: string, collect
 export async function createProduct(
     db: Database,
     data: CreateProductInput,
-    /** `id`: the new product's id when the caller derives one (a batch item's retry key); otherwise a fresh one. */
-    options: { id?: string } = {},
+    options: {
+        /** The new product's id when the caller derives one (a retry key); otherwise a fresh one. */
+        id?: string;
+        /**
+         * The media list, supplied once every other check has passed (it replaces
+         * `data.media`): the create route imports images named by address here,
+         * so a create refused for its category, slug, SKUs or collections imports
+         * nothing. Only the checks of the media themselves come after it.
+         */
+        media?: () => Promise<CreateProductInput["media"]>;
+    } = {},
 ): Promise<{ id: string; aggregateRevision: number }> {
     const sanitized = await withSanitizedProductHtml(db, data);
     data = sanitized.data;
@@ -547,7 +569,7 @@ export async function createProduct(
     const productId = options.id ?? "prod_" + nanoid();
     // Typed attribute value rows, validated before any other read (unknown enum values are created first).
     const attributeRows = await prepareProductAttributeValueRows(db, productId, data.attributes ?? []);
-    await assertLiveBrand(db, data.brandId);
+    await assertLiveCatalogRefs(db, { categoryId: data.categoryId, brandId: data.brandId });
     data = withoutGiftCardWarranty(data, data.isGiftCard === true);
     await assertLiveWarrantyPolicy(db, data.warrantyPolicyId);
     (data.optionMatrix?.variants ?? []).forEach((variant, index) => assertSkuWarrantyAllowed(variant, {
@@ -585,7 +607,6 @@ export async function createProduct(
             ? resolveNewVariantBarcode(baseDefaultVariant.id, data.defaultSku.barcode, data.defaultSku.barcodeType)
             : {}),
     };
-    const mediaPlan = await validateProductMediaPlan(db, productId, data.media, false);
     // Each value's swatch image is a ready image in Files, as in the matrix save.
     const swatchMedia = new Map<string, string>();
     (data.optionMatrix?.options ?? []).forEach((option, optionIndex) => option.values.forEach((value, valueIndex) => {
@@ -597,6 +618,9 @@ export async function createProduct(
     const shippingProfile = (await resolveProductShippingProfile(db, data))!;
     // Collections join in the product's own batch: a refused or changed one leaves nothing behind.
     const collectionJoins = await collectionJoinStatements(db, productId, data.collectionIds ?? []);
+    // Every check that needs no media has passed: only now are the media supplied (imported) and checked.
+    if (options.media) data = { ...data, media: await options.media() };
+    const mediaPlan = await validateProductMediaPlan(db, productId, data.media, false);
 
     const productInsert = (slug: string) => db.insert(products).values({
             id: productId,
@@ -1222,7 +1246,7 @@ export async function updateProduct(
     }
 
     const attributeRows = await prepareProductAttributeValueRows(db, id, data.attributes ?? []);
-    await assertLiveBrand(db, data.brandId);
+    await assertLiveCatalogRefs(db, { brandId: data.brandId });
     data = withoutGiftCardWarranty(data, data.isGiftCard ?? existingProduct.isGiftCard === true);
     await assertLiveWarrantyPolicy(db, data.warrantyPolicyId);
     const shippingProfile = await resolveProductShippingProfile(db, data, existingProduct);

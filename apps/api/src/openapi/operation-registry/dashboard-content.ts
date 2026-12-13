@@ -46,11 +46,12 @@ export const DASHBOARD_CONTENT_OPERATIONS = {
   },
   "dashboard.media_folders.list": {},
   "dashboard.media_folders.update": { revision: "required" },
-  // Several imports and the create that names them fit one scalius_write steps[] call; each import
-  // keeps its own deadline (media-url-import.ts). Many images at once: products.create media[].sourceUrl.
+  // One download per call, as every other call that waits on a remote host: each may take the whole
+  // in-request deadline (30 s, media-url-import.ts), so steps[] of them would outlast a client's call.
+  // Many images at once: products.create media[].sourceUrl, under one shared deadline.
   "dashboard.media.import_url": {
     openWorld: true,
-    batch: "sequential",
+    batch: "forbidden",
   },
   "dashboard.media.get": {},
   "dashboard.media.list": {},

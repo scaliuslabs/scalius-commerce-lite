@@ -84,6 +84,21 @@ export async function scopedRequestKey(c: Context, operationId: string, key: str
   return `api-${(await sha256Hex(`${callerScope(c)}\n${operationId}\n${key}`)).slice(0, 48)}`;
 }
 
+/**
+ * The request an Idempotency-Key record compares (method, path, query and the
+ * body as sent): one digest per request, kept on the context so the route
+ * that derives a resource's id from the key and the request reads the same
+ * value the record keeps.
+ */
+export async function idempotentRequestDigest(c: Context): Promise<string> {
+  const known = c.get("idempotentRequestDigest");
+  if (known) return known;
+  const url = new URL(c.req.url);
+  const digest = await sha256Hex(`${c.req.method}\n${url.pathname}\n${url.search}\n${await c.req.text()}`);
+  c.set("idempotentRequestDigest", digest);
+  return digest;
+}
+
 function refuse(status: number, code: string, message: string): never {
   throw new AppError(status, code, message);
 }
@@ -246,8 +261,7 @@ export const idempotentReplay: MiddlewareHandler<{ Bindings: Env }> = async (c, 
 
   const scope = callerScope(c);
   const storeKey = `${KEY_PREFIX}${await sha256Hex(`${scope}\n${operation.operationId}\n${key}`)}`;
-  const url = new URL(c.req.url);
-  const request = await sha256Hex(`${c.req.method}\n${url.pathname}\n${url.search}\n${await c.req.text()}`);
+  const request = await idempotentRequestDigest(c);
 
   const claimed = await claim(c, storeKey, request);
   let own: string;

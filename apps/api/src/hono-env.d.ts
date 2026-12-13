@@ -40,6 +40,8 @@ declare module "hono" {
      * and a repeat is refused instead of replaying the secret (routes/admin/idempotency.ts).
      */
     idempotencySecretResponse: true;
+    /** The digest of the request an Idempotency-Key record compares (routes/admin/idempotency.ts `idempotentRequestDigest`). */
+    idempotentRequestDigest: string;
     /** The single global `Env` declared in apps/api/src/env.d.ts. */
     env: Env;
   }
