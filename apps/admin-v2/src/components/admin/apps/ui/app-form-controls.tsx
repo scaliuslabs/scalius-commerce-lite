@@ -3,24 +3,26 @@
 // search. Each is the dashboard's own control (DESIGN.md "Fields"): its
 // value is the form's draft (`PluginUiInputDraft`, ui-form.ts), money in
 // minor units, a list of chosen values or ids.
-import { useMemo, useState, type CSSProperties } from "react";
+import { useMemo, useRef, useState, type CSSProperties } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { X } from "lucide-react";
+import { cn } from "@scalius/shared/utils";
 import type { PluginUiInput, PluginUiPickerResource } from "@scalius/shared/plugins/ui";
 import type { PluginUiInputDraft } from "@scalius/shared/plugins/ui-form";
 import { getDecimalPlaces } from "@scalius/shared/currency";
-import { fromMinor, toMinor } from "@scalius/shared/money";
-import { MoneyInput } from "~/components/admin/shared/MoneyInput";
+import { formatNumber } from "@scalius/shared/locale-format";
+import { moneyLocale } from "@scalius/shared/money-format";
 import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
 import { ChoiceField } from "~/components/ui/field";
 import { Input } from "~/components/ui/input";
+import { NumberInput, parseLocaleNumber } from "~/components/ui/number-input";
 import { SEARCH_MIN_OPTIONS, SearchableSelect, type SearchableSelectOption } from "~/components/ui/searchable-select";
 import { usePermissions } from "~/contexts/PermissionContext";
-import { useCurrency } from "~/hooks/use-currency";
-import { useMessages } from "~/i18n";
+import { useLocale, useMessages } from "~/i18n";
 import { appUiMessages } from "~/i18n/app-ui";
 import { categoryOptions, PICKER_LOADERS, PICKER_PERMISSION, pickerNames } from "./app-resource-search";
+import { amountFromMinor, minorFromAmount, useAppMoney } from "./app-money";
 
 /** What `Field` gives a control: its id, its note and its state. */
 export interface ControlField {
@@ -120,25 +122,56 @@ export function MultiSelectControl({ node, value, set, field }: ControlProps<"mu
   );
 }
 
-/** Money in minor units, typed as the currency's amount (`MoneyInput`: its symbol inside, its decimals, the store's whole-unit rule). */
-export function MoneyFieldControl({ node, value, set, field }: ControlProps<"money-field">) {
-  const store = useCurrency();
-  const currency = node.currency ?? store.code;
+/** Decimals a typed amount has ("25.505" has 3). */
+function decimalsOf(amount: number): number {
+  const text = String(amount);
+  return text.includes("e") ? 0 : (text.split(".")[1]?.length ?? 0);
+}
+
+/**
+ * Money in minor units, typed as the currency's amount: its symbol inside
+ * the field, written as app blocks write money (app-money.ts), and read back
+ * exactly. What staff typed is never rewritten: an amount with more decimals
+ * than the currency has, or a fraction where amounts are whole, stays as
+ * typed and says how many decimals it takes (`report`); the form sends
+ * nothing until it is fixed. (`MoneyInput` rounds a settled amount to the
+ * currency's places, which would hide such a mistake.)
+ */
+export function MoneyFieldControl({ node, value, set, field, report }: ControlProps<"money-field"> & { report: (message: string | null) => void }) {
+  const t = useMessages(appUiMessages);
+  const money = useAppMoney();
+  const locale = useLocale();
+  const ref = useRef<HTMLInputElement>(null);
+  const currency = (node.currency ?? money.storeCurrency).toUpperCase();
   const digits = getDecimalPlaces(currency);
-  const amount = typeof value === "number" && Number.isSafeInteger(value) ? fromMinor(value, digits) : null;
+  const whole = money.whole(currency);
+  const places = whole ? 0 : digits;
+  // What the field holds, as the number staff typed (the draft is minor units, NaN while it is not one).
+  const [typed, setTyped] = useState<number | null>(() => (typeof value === "number" && Number.isSafeInteger(value) ? amountFromMinor(value, digits) : null));
+  const wholeMessage = t("moneyWhole");
+  const parsedNumber = () => {
+    const parsed = parseLocaleNumber(ref.current?.value ?? "");
+    return parsed === null || Number.isNaN(parsed) ? null : parsed;
+  };
+  // More decimals than the currency has: said at the field as staff type (a whole-unit fraction is the field's own refusal).
+  const decimalsMessage = () => {
+    const parsed = parsedNumber();
+    return parsed !== null && !whole && decimalsOf(parsed) > digits ? t("moneyDecimals", { count: digits }) : null;
+  };
   return (
-    <MoneyInput
+    <NumberInput
       {...field}
-      currencyCode={currency}
-      value={amount}
+      ref={ref}
+      value={typed}
+      prefix={money.symbol(currency)}
+      wholeUnitsMessage={whole ? wholeMessage : undefined}
+      display={(amount) => formatNumber(amount, moneyLocale(currency, locale), { minimumFractionDigits: places, maximumFractionDigits: Math.max(places, decimalsOf(amount)) })}
+      onRefusal={(reason) => report(reason ?? decimalsMessage())}
       onValueChange={(next) => {
-        if (next === null) return set(null);
-        try {
-          set(Math.sign(next) * toMinor(Math.abs(next), digits));
-        } catch {
-          // Outside the money range: not a number the form can send.
-          set(Number.NaN);
-        }
+        setTyped(next);
+        set(next === null ? null : Number.isNaN(next) ? Number.NaN : minorFromAmount(next, digits));
+        // A new value clears the field's message: say it again while the amount is still refused.
+        report(Number.isNaN(next) && whole && parsedNumber() !== null ? wholeMessage : decimalsMessage());
       }}
     />
   );
@@ -153,10 +186,12 @@ export function ColorFieldControl({ node, value, set, field }: ControlProps<"col
   const valid = HEX.test(text.trim());
   return (
     <div className="flex items-center gap-2">
+      {/* No colour yet: an empty swatch, never the picker's black. */}
       <label
-        style={{ "--swatch": valid ? text.trim() : "transparent" } as CSSProperties}
-        className="relative size-11 shrink-0 cursor-pointer rounded-lg border bg-(--swatch) sm:pointer-fine:size-9"
+        style={valid ? { "--swatch": text.trim() } as CSSProperties : undefined}
+        className={cn("relative size-11 shrink-0 cursor-pointer overflow-clip rounded-lg border sm:pointer-fine:size-9", valid ? "bg-(--swatch)" : "bg-card")}
       >
+        {valid ? null : <span aria-hidden="true" className="absolute inset-0 m-auto h-px w-[141%] -rotate-45 bg-border" />}
         <span className="sr-only">{t("pickColor", { name: node.label })}</span>
         <input
           type="color"
@@ -172,7 +207,7 @@ export function ColorFieldControl({ node, value, set, field }: ControlProps<"col
         maxLength={7}
         spellCheck={false}
         autoComplete="off"
-        placeholder="#000000"
+        placeholder={t("colorPlaceholder")}
         onChange={(event) => set(event.target.value.trim() === "" ? null : event.target.value.trim())}
       />
     </div>
@@ -180,13 +215,13 @@ export function ColorFieldControl({ node, value, set, field }: ControlProps<"col
 }
 
 const PICKER_WORDS = {
-  product: { choose: "pickProduct", add: "addProduct" },
-  variant: { choose: "pickVariant", add: "addVariant" },
-  customer: { choose: "pickCustomer", add: "addCustomer" },
-  collection: { choose: "pickCollection", add: "addCollection" },
-  category: { choose: "pickCategory", add: "addCategory" },
-  order: { choose: "pickOrder", add: "addOrder" },
-} as const satisfies Record<PluginUiPickerResource, { choose: string; add: string }>;
+  product: { choose: "pickProduct", add: "addProduct", none: "noneProducts" },
+  variant: { choose: "pickVariant", add: "addVariant", none: "noneVariants" },
+  customer: { choose: "pickCustomer", add: "addCustomer", none: "noneCustomers" },
+  collection: { choose: "pickCollection", add: "addCollection", none: "noneCollections" },
+  category: { choose: "pickCategory", add: "addCategory", none: "noneCategories" },
+  order: { choose: "pickOrder", add: "addOrder", none: "noneOrders" },
+} as const satisfies Record<PluginUiPickerResource, { choose: string; add: string; none: string }>;
 
 /**
  * Records found through the dashboard's own search for that resource (a
@@ -219,9 +254,18 @@ export function ResourcePickerControl({ node, value, set, field }: ControlProps<
     if (option) found.set(option.value, option.label);
   };
   const full = node.multiple === true && ids.length >= (node.max ?? 50);
-  const source = node.resource === "category"
-    ? { options: (categories.data ?? []).map((option) => ({ ...option, disabled: node.multiple === true && ids.includes(option.value) })) }
-    : { load: PICKER_LOADERS[node.resource], queryKey: ["app-ui", "picker", node.resource, node.multiple ? ids.join(",") : ""] as const };
+  // A record already chosen stays in the list, marked and not chosen again (as the multi-select's).
+  const chosen = (option: SearchableSelectOption) => ({ ...option, disabled: node.multiple === true && ids.includes(option.value) });
+  const loader = node.resource === "category" ? null : PICKER_LOADERS[node.resource];
+  const source = loader
+    ? {
+      load: async (request: Parameters<typeof loader>[0]) => {
+        const page = await loader(request);
+        return { ...page, options: page.options.map(chosen) };
+      },
+      queryKey: ["app-ui", "picker", node.resource, node.multiple ? ids.join(",") : ""] as const,
+    }
+    : { options: (categories.data ?? []).map(chosen) };
   const sourceProps = canView ? source : { options: [] };
   const common = {
     id: field.id,
@@ -230,7 +274,7 @@ export function ResourcePickerControl({ node, value, set, field }: ControlProps<
     "aria-describedby": field["aria-describedby"],
     triggerClassName: "w-full",
     searchPlaceholder: t("search"),
-    emptyMessage: t("noMatches"),
+    emptyMessage: t(words.none),
   };
   const select = node.multiple ? (
     <SearchableSelect

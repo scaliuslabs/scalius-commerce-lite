@@ -150,18 +150,17 @@ export function checkInputDraft(input: PluginUiInput, draft: PluginUiInputDraft)
     }
     case "multi-select": {
       const chosen = list(draft);
-      if (chosen.length === 0 && input.required) return { code: "required" };
       if (chosen.some((value) => !input.options.some((option) => option.value === value))) return { code: "notOption" };
-      if (chosen.length > 0 || input.required) {
-        if (input.min !== undefined && chosen.length < input.min) return { code: "tooFew", vars: { min: input.min } };
-      }
+      // A list is filled in by choosing: a required one asks for at least one (or its `min`).
+      const min = Math.max(input.required ? 1 : 0, chosen.length > 0 ? input.min ?? 0 : 0, input.required ? input.min ?? 0 : 0);
+      if (chosen.length < min) return { code: "tooFew", vars: { min } };
       if (input.max !== undefined && chosen.length > input.max) return { code: "tooMany", vars: { max: input.max } };
       return null;
     }
     case "resource-picker": {
       if (input.multiple) {
         const chosen = list(draft);
-        if (chosen.length === 0) return input.required ? { code: "required" } : null;
+        if (chosen.length === 0) return input.required ? { code: "tooFew", vars: { min: 1 } } : null;
         const max = input.max ?? 50;
         return chosen.length > max ? { code: "tooMany", vars: { max } } : null;
       }

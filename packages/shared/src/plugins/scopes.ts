@@ -55,6 +55,11 @@ const PRODUCTS_READ = ["products.view", "categories.view", "collections.view", "
 const INVENTORY_READ = ["inventory.view"] as const;
 const OBJECTS_READ = ["objects.view"] as const;
 
+/**
+ * Every value in the table is a literal or one of the constants above, so an
+ * app bundle that never reads the scopes (the SDK's root re-exports them)
+ * drops the whole table. Keep it so: no spread or call in it.
+ */
 export const PLUGIN_SCOPES = {
   /** Products, variants with their stock totals and per-location levels, collections, categories, brands and attributes. */
   read_products: { rbac: PRODUCTS_READ, staff: "products.view" },
@@ -67,7 +72,11 @@ export const PLUGIN_SCOPES = {
    */
   write_products: {
     rbac: [
-      ...PRODUCTS_READ,
+      // read_products' permissions, written out: a spread may run code, so it would keep the table in apps that never read it.
+      "products.view",
+      "categories.view",
+      "collections.view",
+      "attributes.view",
       "products.create", "products.edit", "products.delete", "products.restore",
       "categories.create", "categories.edit", "categories.delete", "categories.restore",
       "collections.create", "collections.edit", "collections.delete", "collections.restore", "collections.toggle_status",
@@ -82,7 +91,7 @@ export const PLUGIN_SCOPES = {
    * product or SKU write sets; manage locations, suppliers and transfers
    * (purchase orders also need `read_product_costs`).
    */
-  write_inventory: { rbac: [...INVENTORY_READ, "products.adjust_stock", "inventory.manage"], staff: "products.adjust_stock" },
+  write_inventory: { rbac: ["inventory.view", "products.adjust_stock", "inventory.manage"], staff: "products.adjust_stock" },
   /** Orders, their lines, payments, shipments, returns and timeline; abandoned checkouts. Contact fields need the protected data scopes. */
   read_orders: { rbac: ["orders.view"], staff: "orders.view" },
   /**
@@ -173,7 +182,7 @@ export const PLUGIN_SCOPES = {
   /** The store's object types and records outside the app's own namespace (`custom.*`). */
   read_objects: { rbac: OBJECTS_READ, staff: "objects.view" },
   /** Create, edit and delete records of the store's object types. */
-  write_objects: { rbac: [...OBJECTS_READ, "objects.edit"], staff: "objects.edit" },
+  write_objects: { rbac: ["objects.view", "objects.edit"], staff: "objects.edit" },
   /** Files in the media library. */
   read_files: { rbac: ["media.view"], staff: "media.view" },
   /** Import files from an HTTPS address, rename, move and trash them; permanently delete trashed files the app itself imported. */
@@ -339,7 +348,8 @@ export const PLUGIN_SCOPES = {
 export type PluginScope = keyof typeof PLUGIN_SCOPES;
 
 /** Every scope name, in the table's order (read before write within an area). */
-export const PLUGIN_SCOPE_NAMES = Object.keys(PLUGIN_SCOPES) as [PluginScope, ...PluginScope[]];
+// Marked pure: an app bundle that never reads the scopes leaves the whole table out.
+export const PLUGIN_SCOPE_NAMES = /* @__PURE__ */ Object.keys(PLUGIN_SCOPES) as [PluginScope, ...PluginScope[]];
 
 export function isPluginScope(value: string): value is PluginScope {
   return Object.prototype.hasOwnProperty.call(PLUGIN_SCOPES, value);

@@ -9,7 +9,7 @@ export type RecordNoun =
   | "order" | "abandonedCheckout" | "product" | "collection" | "category" | "brand"
   | "customer" | "segment" | "discount" | "giftCard" | "purchaseOrder" | "transfer"
   | "priceList" | "page" | "blogPost" | "contentType" | "entry" | "menu"
-  | "conversation" | "report" | "app" | "market" | "staff" | "role";
+  | "conversation" | "report" | "app" | "market" | "staff" | "role" | "variant" | "return";
 
 export interface RecordResource {
   noun: RecordNoun;

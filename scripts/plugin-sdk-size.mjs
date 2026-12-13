@@ -96,40 +96,46 @@ export const RUNTIME_MODULE_MAX_KIB = 32;
 
 /**
  * Ceilings in KiB (1024 bytes), each about 2 KiB (5% for the large tooling
- * entries) over its measurement on 2026-11-27, after rc.1's fix; beta 8 in
- * brackets where it differs, and rc.1 before the fix where zod was in it.
+ * entries) over its measurement on 2026-12-13, after the scope and error
+ * tables left the app path: the runtime reads the error codes' names alone
+ * (`app-error-code-names.ts`), and the scope table holds no spread, so an app
+ * that never reads it drops it. The 2026-11-27 measurement in brackets.
  */
 export const SDK_SIZE_BUDGETS_KIB = {
   // The published entry with every chunk it imports, unminified.
   entries: {
-    ".": 86, // 82.2 (beta 8: 72.8; before the fix: 845.1)
-    "./runtime": 55, // 52.3 (49.6)
-    "./storefront": 45, // 42.9 (42.5)
+    // The root re-exports the sealed scope and error tables whole: they grew with the stable API wave's
+    // scopes and codes (+5.2), the dashboard UI builders (+1.9) and the code names the runtime reads (+4.4).
+    ".": 97, // 94.9 (82.2)
+    "./runtime": 37, // 35.1 (52.3)
+    "./storefront": 45, // 42.9 (42.9)
     "./storefront/jsx-runtime": 7, // 5.9
     "./storefront/jsx-dev-runtime": 7, // 5.9
-    "./island": 12.5, // 11.1 (10.6)
+    "./island": 12.5, // 11.1 (11.1)
     "./pixel": 3.5, // 2.5
     // Tooling: they run in Node; the ceiling only stops a runaway.
-    "./fixtures": 16.5, // 15.0 (14.4)
-    "./manifest": 1445, // 1375.7 (1362.9)
-    "./testing": 2120, // 2015.9 (1997.6)
-    "./storefront/testing": 1030, // 980.8 (984.6)
+    "./fixtures": 16.5, // 15.0 (15.0)
+    "./manifest": 1445, // 1394.0 (1375.7)
+    // The harness answers every stable operation as the sealed contract does (+105, the wave's operations) and
+    // checks and sends an admin screen as the dashboard does (+21, the newer blocks and the form logic).
+    "./testing": 2260, // 2154.3 (2015.9)
+    "./storefront/testing": 1030, // 981.8 (980.8)
   },
   // Apps bundled against the packed SDK: `plugin.js` (unminified) and `storefront.js` (minified).
   apps: {
-    "scaffold plugin.js": 40, // 38.1 (beta 8: 34.0; before the fix: 742.7)
-    "scaffold --storefront plugin.js": 40.5, // 38.5 (34.3)
+    "scaffold plugin.js": 29, // 27.0 (38.1)
+    "scaffold --storefront plugin.js": 29.5, // 27.3 (38.5)
     "scaffold --storefront storefront.js": 10, // 8.4
-    "scaffold --theme plugin.js": 34.5, // 32.5 (28.7)
+    "scaffold --theme plugin.js": 21.5, // 19.4 (32.5)
     "scaffold --theme storefront.js": 16, // 14.1
-    "root helper storefront.js": 18.5, // 16.6 (15.0; before the fix: 418.5)
-    "example cart-recovery plugin.js": 35, // 32.8 (28.9)
-    "example chat plugin.js": 36, // 33.9 (30.1)
-    "example delivery-slots plugin.js": 43.5, // 41.3 (37.1)
-    "example marketplace plugin.js": 55, // 52.9 (49.0)
-    "example pixel plugin.js": 32, // 30.1 (26.2)
-    "example pos plugin.js": 36, // 33.8 (29.9)
-    "example reviews plugin.js": 42, // 40.1 (36.0)
+    "root helper storefront.js": 14.5, // 12.6 (16.6)
+    "example cart-recovery plugin.js": 22, // 19.7 (32.8)
+    "example chat plugin.js": 23, // 20.9 (33.9)
+    "example delivery-slots plugin.js": 32, // 30.1 (41.3)
+    "example marketplace plugin.js": 42, // 39.8 (52.9)
+    "example pixel plugin.js": 19, // 17.1 (30.1)
+    "example pos plugin.js": 22.5, // 20.7 (33.8)
+    "example reviews plugin.js": 31, // 29.0 (40.1)
   },
 };
 
