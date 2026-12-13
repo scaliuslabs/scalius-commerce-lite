@@ -1646,7 +1646,7 @@ export type PluginUiNode = {
                 };
             } | {
                 kind: 'resource';
-                resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
+                resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
                 id: string;
             } | {
                 kind: 'external';
@@ -1690,6 +1690,13 @@ export type PluginUiNode = {
     type: 'section';
     title?: string;
     description?: string;
+    visibleWhen?: {
+        field: string;
+        equals?: string | number | boolean | null;
+        notEquals?: string | number | boolean | null;
+        in?: Array<string | number | boolean | null>;
+        truthy?: boolean;
+    };
     children: Array<PluginUiNode>;
 } | {
     type: 'card';
@@ -1717,7 +1724,7 @@ export type PluginUiNode = {
                 };
             } | {
                 kind: 'resource';
-                resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
+                resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
                 id: string;
             } | {
                 kind: 'external';
@@ -1782,7 +1789,7 @@ export type PluginUiNode = {
             };
         } | {
             kind: 'resource';
-            resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
+            resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
             id: string;
         } | {
             kind: 'external';
@@ -1826,7 +1833,7 @@ export type PluginUiNode = {
                 };
             } | {
                 kind: 'resource';
-                resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
+                resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
                 id: string;
             } | {
                 kind: 'external';
@@ -1884,6 +1891,9 @@ export type PluginUiNode = {
         key: string;
         label: string;
         align?: 'start' | 'end';
+        type?: 'text' | 'number' | 'money' | 'date' | 'badge' | 'boolean';
+        sortable?: boolean;
+        filterable?: boolean;
     }>;
     rows: Array<{
         id?: string;
@@ -1901,7 +1911,7 @@ export type PluginUiNode = {
                     };
                 } | {
                     kind: 'resource';
-                    resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
+                    resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
                     id: string;
                 } | {
                     kind: 'external';
@@ -1925,7 +1935,7 @@ export type PluginUiNode = {
             };
         } | {
             kind: 'resource';
-            resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
+            resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
             id: string;
         } | {
             kind: 'external';
@@ -1970,7 +1980,7 @@ export type PluginUiNode = {
                 };
             } | {
                 kind: 'resource';
-                resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
+                resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
                 id: string;
             } | {
                 kind: 'external';
@@ -2030,7 +2040,7 @@ export type PluginUiNode = {
         };
     } | {
         kind: 'resource';
-        resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
+        resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
         id: string;
     } | {
         kind: 'external';
@@ -2063,7 +2073,7 @@ export type PluginUiNode = {
             };
         } | {
             kind: 'resource';
-            resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
+            resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
             id: string;
         } | {
             kind: 'external';
@@ -2127,6 +2137,13 @@ export type PluginUiNode = {
     required?: boolean;
     error?: string;
     disabled?: boolean;
+    visibleWhen?: {
+        field: string;
+        equals?: string | number | boolean | null;
+        notEquals?: string | number | boolean | null;
+        in?: Array<string | number | boolean | null>;
+        truthy?: boolean;
+    };
     type: 'text-field';
     value?: string;
     placeholder?: string;
@@ -2140,6 +2157,13 @@ export type PluginUiNode = {
     required?: boolean;
     error?: string;
     disabled?: boolean;
+    visibleWhen?: {
+        field: string;
+        equals?: string | number | boolean | null;
+        notEquals?: string | number | boolean | null;
+        in?: Array<string | number | boolean | null>;
+        truthy?: boolean;
+    };
     type: 'textarea';
     value?: string;
     placeholder?: string;
@@ -2152,6 +2176,13 @@ export type PluginUiNode = {
     required?: boolean;
     error?: string;
     disabled?: boolean;
+    visibleWhen?: {
+        field: string;
+        equals?: string | number | boolean | null;
+        notEquals?: string | number | boolean | null;
+        in?: Array<string | number | boolean | null>;
+        truthy?: boolean;
+    };
     type: 'number-field';
     value?: number | null;
     min?: number;
@@ -2165,6 +2196,13 @@ export type PluginUiNode = {
     required?: boolean;
     error?: string;
     disabled?: boolean;
+    visibleWhen?: {
+        field: string;
+        equals?: string | number | boolean | null;
+        notEquals?: string | number | boolean | null;
+        in?: Array<string | number | boolean | null>;
+        truthy?: boolean;
+    };
     type: 'select';
     value?: string | null;
     options: Array<{
@@ -2179,6 +2217,13 @@ export type PluginUiNode = {
     required?: boolean;
     error?: string;
     disabled?: boolean;
+    visibleWhen?: {
+        field: string;
+        equals?: string | number | boolean | null;
+        notEquals?: string | number | boolean | null;
+        in?: Array<string | number | boolean | null>;
+        truthy?: boolean;
+    };
     type: 'checkbox';
     value?: boolean;
 } | {
@@ -2188,6 +2233,13 @@ export type PluginUiNode = {
     required?: boolean;
     error?: string;
     disabled?: boolean;
+    visibleWhen?: {
+        field: string;
+        equals?: string | number | boolean | null;
+        notEquals?: string | number | boolean | null;
+        in?: Array<string | number | boolean | null>;
+        truthy?: boolean;
+    };
     type: 'date-field';
     value?: string | null;
     min?: string;
@@ -2213,6 +2265,13 @@ export type PluginUiNode = {
     required?: boolean;
     error?: string;
     disabled?: boolean;
+    visibleWhen?: {
+        field: string;
+        equals?: string | number | boolean | null;
+        notEquals?: string | number | boolean | null;
+        in?: Array<string | number | boolean | null>;
+        truthy?: boolean;
+    };
     type: 'file-field';
     accept?: [
         'text/csv'
@@ -2226,6 +2285,199 @@ export type PluginUiNode = {
 } | {
     type: 'mark';
     tone: 'neutral' | 'info' | 'success' | 'warning' | 'critical';
+} | {
+    name: string;
+    label: string;
+    help?: string;
+    required?: boolean;
+    error?: string;
+    disabled?: boolean;
+    visibleWhen?: {
+        field: string;
+        equals?: string | number | boolean | null;
+        notEquals?: string | number | boolean | null;
+        in?: Array<string | number | boolean | null>;
+        truthy?: boolean;
+    };
+    type: 'multi-select';
+    value?: Array<string>;
+    options: Array<{
+        value: string;
+        label: string;
+    }>;
+    min?: number;
+    max?: number;
+} | {
+    name: string;
+    label: string;
+    help?: string;
+    required?: boolean;
+    error?: string;
+    disabled?: boolean;
+    visibleWhen?: {
+        field: string;
+        equals?: string | number | boolean | null;
+        notEquals?: string | number | boolean | null;
+        in?: Array<string | number | boolean | null>;
+        truthy?: boolean;
+    };
+    type: 'money-field';
+    value?: number | null;
+    currency?: string;
+    min?: number;
+    max?: number;
+} | {
+    name: string;
+    label: string;
+    help?: string;
+    required?: boolean;
+    error?: string;
+    disabled?: boolean;
+    visibleWhen?: {
+        field: string;
+        equals?: string | number | boolean | null;
+        notEquals?: string | number | boolean | null;
+        in?: Array<string | number | boolean | null>;
+        truthy?: boolean;
+    };
+    type: 'color-field';
+    value?: string | null;
+} | {
+    name: string;
+    label: string;
+    help?: string;
+    required?: boolean;
+    error?: string;
+    disabled?: boolean;
+    visibleWhen?: {
+        field: string;
+        equals?: string | number | boolean | null;
+        notEquals?: string | number | boolean | null;
+        in?: Array<string | number | boolean | null>;
+        truthy?: boolean;
+    };
+    type: 'resource-picker';
+    resource: 'product' | 'variant' | 'customer' | 'collection' | 'category' | 'order';
+    multiple?: boolean;
+    max?: number;
+    value?: string | Array<string> | null;
+    placeholder?: string;
+} | {
+    type: 'chart';
+    kind: 'line' | 'area' | 'bar' | 'donut';
+    title: string;
+    description?: string;
+    labels: Array<string>;
+    series: Array<{
+        name: string;
+        values: Array<number | null>;
+    }>;
+    format?: 'number' | 'percent' | 'money';
+    currency?: string;
+} | {
+    type: 'rich-text';
+    blocks: Array<{
+        type: 'paragraph';
+        content: Array<{
+            text: string;
+            bold?: boolean;
+            italic?: boolean;
+            code?: boolean;
+            to?: {
+                kind: 'app-page';
+                page: string;
+                query?: {
+                    [key: string]: string;
+                };
+            } | {
+                kind: 'resource';
+                resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
+                id: string;
+            } | {
+                kind: 'external';
+                href: string;
+            } | {
+                kind: 'store';
+                path: string;
+            };
+        }>;
+    } | {
+        type: 'heading';
+        content: Array<{
+            text: string;
+            bold?: boolean;
+            italic?: boolean;
+            code?: boolean;
+            to?: {
+                kind: 'app-page';
+                page: string;
+                query?: {
+                    [key: string]: string;
+                };
+            } | {
+                kind: 'resource';
+                resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
+                id: string;
+            } | {
+                kind: 'external';
+                href: string;
+            } | {
+                kind: 'store';
+                path: string;
+            };
+        }>;
+    } | {
+        type: 'quote';
+        content: Array<{
+            text: string;
+            bold?: boolean;
+            italic?: boolean;
+            code?: boolean;
+            to?: {
+                kind: 'app-page';
+                page: string;
+                query?: {
+                    [key: string]: string;
+                };
+            } | {
+                kind: 'resource';
+                resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
+                id: string;
+            } | {
+                kind: 'external';
+                href: string;
+            } | {
+                kind: 'store';
+                path: string;
+            };
+        }>;
+    } | {
+        type: 'list';
+        ordered?: boolean;
+        items: Array<Array<{
+            text: string;
+            bold?: boolean;
+            italic?: boolean;
+            code?: boolean;
+            to?: {
+                kind: 'app-page';
+                page: string;
+                query?: {
+                    [key: string]: string;
+                };
+            } | {
+                kind: 'resource';
+                resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
+                id: string;
+            } | {
+                kind: 'external';
+                href: string;
+            } | {
+                kind: 'store';
+                path: string;
+            };
+        }>>;
+    }>;
 };
 
 /**
@@ -2519,7 +2771,7 @@ export type CustomerAccountSummary = {
                         };
                     } | {
                         kind: 'resource';
-                        resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
+                        resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
                         id: string;
                     } | {
                         kind: 'external';
@@ -2563,6 +2815,13 @@ export type CustomerAccountSummary = {
             type: 'section';
             title?: string;
             description?: string;
+            visibleWhen?: {
+                field: string;
+                equals?: string | number | boolean | null;
+                notEquals?: string | number | boolean | null;
+                in?: Array<string | number | boolean | null>;
+                truthy?: boolean;
+            };
             children: Array<PluginUiNode>;
         } | {
             type: 'card';
@@ -2590,7 +2849,7 @@ export type CustomerAccountSummary = {
                         };
                     } | {
                         kind: 'resource';
-                        resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
+                        resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
                         id: string;
                     } | {
                         kind: 'external';
@@ -2655,7 +2914,7 @@ export type CustomerAccountSummary = {
                     };
                 } | {
                     kind: 'resource';
-                    resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
+                    resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
                     id: string;
                 } | {
                     kind: 'external';
@@ -2699,7 +2958,7 @@ export type CustomerAccountSummary = {
                         };
                     } | {
                         kind: 'resource';
-                        resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
+                        resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
                         id: string;
                     } | {
                         kind: 'external';
@@ -2757,6 +3016,9 @@ export type CustomerAccountSummary = {
                 key: string;
                 label: string;
                 align?: 'start' | 'end';
+                type?: 'text' | 'number' | 'money' | 'date' | 'badge' | 'boolean';
+                sortable?: boolean;
+                filterable?: boolean;
             }>;
             rows: Array<{
                 id?: string;
@@ -2774,7 +3036,7 @@ export type CustomerAccountSummary = {
                             };
                         } | {
                             kind: 'resource';
-                            resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
+                            resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
                             id: string;
                         } | {
                             kind: 'external';
@@ -2798,7 +3060,7 @@ export type CustomerAccountSummary = {
                     };
                 } | {
                     kind: 'resource';
-                    resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
+                    resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
                     id: string;
                 } | {
                     kind: 'external';
@@ -2843,7 +3105,7 @@ export type CustomerAccountSummary = {
                         };
                     } | {
                         kind: 'resource';
-                        resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
+                        resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
                         id: string;
                     } | {
                         kind: 'external';
@@ -2903,7 +3165,7 @@ export type CustomerAccountSummary = {
                 };
             } | {
                 kind: 'resource';
-                resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
+                resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
                 id: string;
             } | {
                 kind: 'external';
@@ -2936,7 +3198,7 @@ export type CustomerAccountSummary = {
                     };
                 } | {
                     kind: 'resource';
-                    resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
+                    resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
                     id: string;
                 } | {
                     kind: 'external';
@@ -3000,6 +3262,13 @@ export type CustomerAccountSummary = {
             required?: boolean;
             error?: string;
             disabled?: boolean;
+            visibleWhen?: {
+                field: string;
+                equals?: string | number | boolean | null;
+                notEquals?: string | number | boolean | null;
+                in?: Array<string | number | boolean | null>;
+                truthy?: boolean;
+            };
             type: 'text-field';
             value?: string;
             placeholder?: string;
@@ -3013,6 +3282,13 @@ export type CustomerAccountSummary = {
             required?: boolean;
             error?: string;
             disabled?: boolean;
+            visibleWhen?: {
+                field: string;
+                equals?: string | number | boolean | null;
+                notEquals?: string | number | boolean | null;
+                in?: Array<string | number | boolean | null>;
+                truthy?: boolean;
+            };
             type: 'textarea';
             value?: string;
             placeholder?: string;
@@ -3025,6 +3301,13 @@ export type CustomerAccountSummary = {
             required?: boolean;
             error?: string;
             disabled?: boolean;
+            visibleWhen?: {
+                field: string;
+                equals?: string | number | boolean | null;
+                notEquals?: string | number | boolean | null;
+                in?: Array<string | number | boolean | null>;
+                truthy?: boolean;
+            };
             type: 'number-field';
             value?: number | null;
             min?: number;
@@ -3038,6 +3321,13 @@ export type CustomerAccountSummary = {
             required?: boolean;
             error?: string;
             disabled?: boolean;
+            visibleWhen?: {
+                field: string;
+                equals?: string | number | boolean | null;
+                notEquals?: string | number | boolean | null;
+                in?: Array<string | number | boolean | null>;
+                truthy?: boolean;
+            };
             type: 'select';
             value?: string | null;
             options: Array<{
@@ -3052,6 +3342,13 @@ export type CustomerAccountSummary = {
             required?: boolean;
             error?: string;
             disabled?: boolean;
+            visibleWhen?: {
+                field: string;
+                equals?: string | number | boolean | null;
+                notEquals?: string | number | boolean | null;
+                in?: Array<string | number | boolean | null>;
+                truthy?: boolean;
+            };
             type: 'checkbox';
             value?: boolean;
         } | {
@@ -3061,6 +3358,13 @@ export type CustomerAccountSummary = {
             required?: boolean;
             error?: string;
             disabled?: boolean;
+            visibleWhen?: {
+                field: string;
+                equals?: string | number | boolean | null;
+                notEquals?: string | number | boolean | null;
+                in?: Array<string | number | boolean | null>;
+                truthy?: boolean;
+            };
             type: 'date-field';
             value?: string | null;
             min?: string;
@@ -3086,6 +3390,13 @@ export type CustomerAccountSummary = {
             required?: boolean;
             error?: string;
             disabled?: boolean;
+            visibleWhen?: {
+                field: string;
+                equals?: string | number | boolean | null;
+                notEquals?: string | number | boolean | null;
+                in?: Array<string | number | boolean | null>;
+                truthy?: boolean;
+            };
             type: 'file-field';
             accept?: [
                 'text/csv'
@@ -3099,6 +3410,199 @@ export type CustomerAccountSummary = {
         } | {
             type: 'mark';
             tone: 'neutral' | 'info' | 'success' | 'warning' | 'critical';
+        } | {
+            name: string;
+            label: string;
+            help?: string;
+            required?: boolean;
+            error?: string;
+            disabled?: boolean;
+            visibleWhen?: {
+                field: string;
+                equals?: string | number | boolean | null;
+                notEquals?: string | number | boolean | null;
+                in?: Array<string | number | boolean | null>;
+                truthy?: boolean;
+            };
+            type: 'multi-select';
+            value?: Array<string>;
+            options: Array<{
+                value: string;
+                label: string;
+            }>;
+            min?: number;
+            max?: number;
+        } | {
+            name: string;
+            label: string;
+            help?: string;
+            required?: boolean;
+            error?: string;
+            disabled?: boolean;
+            visibleWhen?: {
+                field: string;
+                equals?: string | number | boolean | null;
+                notEquals?: string | number | boolean | null;
+                in?: Array<string | number | boolean | null>;
+                truthy?: boolean;
+            };
+            type: 'money-field';
+            value?: number | null;
+            currency?: string;
+            min?: number;
+            max?: number;
+        } | {
+            name: string;
+            label: string;
+            help?: string;
+            required?: boolean;
+            error?: string;
+            disabled?: boolean;
+            visibleWhen?: {
+                field: string;
+                equals?: string | number | boolean | null;
+                notEquals?: string | number | boolean | null;
+                in?: Array<string | number | boolean | null>;
+                truthy?: boolean;
+            };
+            type: 'color-field';
+            value?: string | null;
+        } | {
+            name: string;
+            label: string;
+            help?: string;
+            required?: boolean;
+            error?: string;
+            disabled?: boolean;
+            visibleWhen?: {
+                field: string;
+                equals?: string | number | boolean | null;
+                notEquals?: string | number | boolean | null;
+                in?: Array<string | number | boolean | null>;
+                truthy?: boolean;
+            };
+            type: 'resource-picker';
+            resource: 'product' | 'variant' | 'customer' | 'collection' | 'category' | 'order';
+            multiple?: boolean;
+            max?: number;
+            value?: string | Array<string> | null;
+            placeholder?: string;
+        } | {
+            type: 'chart';
+            kind: 'line' | 'area' | 'bar' | 'donut';
+            title: string;
+            description?: string;
+            labels: Array<string>;
+            series: Array<{
+                name: string;
+                values: Array<number | null>;
+            }>;
+            format?: 'number' | 'percent' | 'money';
+            currency?: string;
+        } | {
+            type: 'rich-text';
+            blocks: Array<{
+                type: 'paragraph';
+                content: Array<{
+                    text: string;
+                    bold?: boolean;
+                    italic?: boolean;
+                    code?: boolean;
+                    to?: {
+                        kind: 'app-page';
+                        page: string;
+                        query?: {
+                            [key: string]: string;
+                        };
+                    } | {
+                        kind: 'resource';
+                        resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
+                        id: string;
+                    } | {
+                        kind: 'external';
+                        href: string;
+                    } | {
+                        kind: 'store';
+                        path: string;
+                    };
+                }>;
+            } | {
+                type: 'heading';
+                content: Array<{
+                    text: string;
+                    bold?: boolean;
+                    italic?: boolean;
+                    code?: boolean;
+                    to?: {
+                        kind: 'app-page';
+                        page: string;
+                        query?: {
+                            [key: string]: string;
+                        };
+                    } | {
+                        kind: 'resource';
+                        resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
+                        id: string;
+                    } | {
+                        kind: 'external';
+                        href: string;
+                    } | {
+                        kind: 'store';
+                        path: string;
+                    };
+                }>;
+            } | {
+                type: 'quote';
+                content: Array<{
+                    text: string;
+                    bold?: boolean;
+                    italic?: boolean;
+                    code?: boolean;
+                    to?: {
+                        kind: 'app-page';
+                        page: string;
+                        query?: {
+                            [key: string]: string;
+                        };
+                    } | {
+                        kind: 'resource';
+                        resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
+                        id: string;
+                    } | {
+                        kind: 'external';
+                        href: string;
+                    } | {
+                        kind: 'store';
+                        path: string;
+                    };
+                }>;
+            } | {
+                type: 'list';
+                ordered?: boolean;
+                items: Array<Array<{
+                    text: string;
+                    bold?: boolean;
+                    italic?: boolean;
+                    code?: boolean;
+                    to?: {
+                        kind: 'app-page';
+                        page: string;
+                        query?: {
+                            [key: string]: string;
+                        };
+                    } | {
+                        kind: 'resource';
+                        resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
+                        id: string;
+                    } | {
+                        kind: 'external';
+                        href: string;
+                    } | {
+                        kind: 'store';
+                        path: string;
+                    };
+                }>>;
+            }>;
         };
         attributes: Array<{
             key: string;
@@ -15529,7 +16033,7 @@ export type GetApiV1CustomerAuthOrdersByIdResponses = {
                                 };
                             } | {
                                 kind: 'resource';
-                                resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
+                                resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
                                 id: string;
                             } | {
                                 kind: 'external';
@@ -15573,6 +16077,13 @@ export type GetApiV1CustomerAuthOrdersByIdResponses = {
                     type: 'section';
                     title?: string;
                     description?: string;
+                    visibleWhen?: {
+                        field: string;
+                        equals?: string | number | boolean | null;
+                        notEquals?: string | number | boolean | null;
+                        in?: Array<string | number | boolean | null>;
+                        truthy?: boolean;
+                    };
                     children: Array<PluginUiNode>;
                 } | {
                     type: 'card';
@@ -15600,7 +16111,7 @@ export type GetApiV1CustomerAuthOrdersByIdResponses = {
                                 };
                             } | {
                                 kind: 'resource';
-                                resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
+                                resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
                                 id: string;
                             } | {
                                 kind: 'external';
@@ -15665,7 +16176,7 @@ export type GetApiV1CustomerAuthOrdersByIdResponses = {
                             };
                         } | {
                             kind: 'resource';
-                            resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
+                            resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
                             id: string;
                         } | {
                             kind: 'external';
@@ -15709,7 +16220,7 @@ export type GetApiV1CustomerAuthOrdersByIdResponses = {
                                 };
                             } | {
                                 kind: 'resource';
-                                resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
+                                resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
                                 id: string;
                             } | {
                                 kind: 'external';
@@ -15767,6 +16278,9 @@ export type GetApiV1CustomerAuthOrdersByIdResponses = {
                         key: string;
                         label: string;
                         align?: 'start' | 'end';
+                        type?: 'text' | 'number' | 'money' | 'date' | 'badge' | 'boolean';
+                        sortable?: boolean;
+                        filterable?: boolean;
                     }>;
                     rows: Array<{
                         id?: string;
@@ -15784,7 +16298,7 @@ export type GetApiV1CustomerAuthOrdersByIdResponses = {
                                     };
                                 } | {
                                     kind: 'resource';
-                                    resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
+                                    resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
                                     id: string;
                                 } | {
                                     kind: 'external';
@@ -15808,7 +16322,7 @@ export type GetApiV1CustomerAuthOrdersByIdResponses = {
                             };
                         } | {
                             kind: 'resource';
-                            resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
+                            resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
                             id: string;
                         } | {
                             kind: 'external';
@@ -15853,7 +16367,7 @@ export type GetApiV1CustomerAuthOrdersByIdResponses = {
                                 };
                             } | {
                                 kind: 'resource';
-                                resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
+                                resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
                                 id: string;
                             } | {
                                 kind: 'external';
@@ -15913,7 +16427,7 @@ export type GetApiV1CustomerAuthOrdersByIdResponses = {
                         };
                     } | {
                         kind: 'resource';
-                        resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
+                        resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
                         id: string;
                     } | {
                         kind: 'external';
@@ -15946,7 +16460,7 @@ export type GetApiV1CustomerAuthOrdersByIdResponses = {
                             };
                         } | {
                             kind: 'resource';
-                            resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
+                            resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
                             id: string;
                         } | {
                             kind: 'external';
@@ -16010,6 +16524,13 @@ export type GetApiV1CustomerAuthOrdersByIdResponses = {
                     required?: boolean;
                     error?: string;
                     disabled?: boolean;
+                    visibleWhen?: {
+                        field: string;
+                        equals?: string | number | boolean | null;
+                        notEquals?: string | number | boolean | null;
+                        in?: Array<string | number | boolean | null>;
+                        truthy?: boolean;
+                    };
                     type: 'text-field';
                     value?: string;
                     placeholder?: string;
@@ -16023,6 +16544,13 @@ export type GetApiV1CustomerAuthOrdersByIdResponses = {
                     required?: boolean;
                     error?: string;
                     disabled?: boolean;
+                    visibleWhen?: {
+                        field: string;
+                        equals?: string | number | boolean | null;
+                        notEquals?: string | number | boolean | null;
+                        in?: Array<string | number | boolean | null>;
+                        truthy?: boolean;
+                    };
                     type: 'textarea';
                     value?: string;
                     placeholder?: string;
@@ -16035,6 +16563,13 @@ export type GetApiV1CustomerAuthOrdersByIdResponses = {
                     required?: boolean;
                     error?: string;
                     disabled?: boolean;
+                    visibleWhen?: {
+                        field: string;
+                        equals?: string | number | boolean | null;
+                        notEquals?: string | number | boolean | null;
+                        in?: Array<string | number | boolean | null>;
+                        truthy?: boolean;
+                    };
                     type: 'number-field';
                     value?: number | null;
                     min?: number;
@@ -16048,6 +16583,13 @@ export type GetApiV1CustomerAuthOrdersByIdResponses = {
                     required?: boolean;
                     error?: string;
                     disabled?: boolean;
+                    visibleWhen?: {
+                        field: string;
+                        equals?: string | number | boolean | null;
+                        notEquals?: string | number | boolean | null;
+                        in?: Array<string | number | boolean | null>;
+                        truthy?: boolean;
+                    };
                     type: 'select';
                     value?: string | null;
                     options: Array<{
@@ -16062,6 +16604,13 @@ export type GetApiV1CustomerAuthOrdersByIdResponses = {
                     required?: boolean;
                     error?: string;
                     disabled?: boolean;
+                    visibleWhen?: {
+                        field: string;
+                        equals?: string | number | boolean | null;
+                        notEquals?: string | number | boolean | null;
+                        in?: Array<string | number | boolean | null>;
+                        truthy?: boolean;
+                    };
                     type: 'checkbox';
                     value?: boolean;
                 } | {
@@ -16071,6 +16620,13 @@ export type GetApiV1CustomerAuthOrdersByIdResponses = {
                     required?: boolean;
                     error?: string;
                     disabled?: boolean;
+                    visibleWhen?: {
+                        field: string;
+                        equals?: string | number | boolean | null;
+                        notEquals?: string | number | boolean | null;
+                        in?: Array<string | number | boolean | null>;
+                        truthy?: boolean;
+                    };
                     type: 'date-field';
                     value?: string | null;
                     min?: string;
@@ -16096,6 +16652,13 @@ export type GetApiV1CustomerAuthOrdersByIdResponses = {
                     required?: boolean;
                     error?: string;
                     disabled?: boolean;
+                    visibleWhen?: {
+                        field: string;
+                        equals?: string | number | boolean | null;
+                        notEquals?: string | number | boolean | null;
+                        in?: Array<string | number | boolean | null>;
+                        truthy?: boolean;
+                    };
                     type: 'file-field';
                     accept?: [
                         'text/csv'
@@ -16109,6 +16672,199 @@ export type GetApiV1CustomerAuthOrdersByIdResponses = {
                 } | {
                     type: 'mark';
                     tone: 'neutral' | 'info' | 'success' | 'warning' | 'critical';
+                } | {
+                    name: string;
+                    label: string;
+                    help?: string;
+                    required?: boolean;
+                    error?: string;
+                    disabled?: boolean;
+                    visibleWhen?: {
+                        field: string;
+                        equals?: string | number | boolean | null;
+                        notEquals?: string | number | boolean | null;
+                        in?: Array<string | number | boolean | null>;
+                        truthy?: boolean;
+                    };
+                    type: 'multi-select';
+                    value?: Array<string>;
+                    options: Array<{
+                        value: string;
+                        label: string;
+                    }>;
+                    min?: number;
+                    max?: number;
+                } | {
+                    name: string;
+                    label: string;
+                    help?: string;
+                    required?: boolean;
+                    error?: string;
+                    disabled?: boolean;
+                    visibleWhen?: {
+                        field: string;
+                        equals?: string | number | boolean | null;
+                        notEquals?: string | number | boolean | null;
+                        in?: Array<string | number | boolean | null>;
+                        truthy?: boolean;
+                    };
+                    type: 'money-field';
+                    value?: number | null;
+                    currency?: string;
+                    min?: number;
+                    max?: number;
+                } | {
+                    name: string;
+                    label: string;
+                    help?: string;
+                    required?: boolean;
+                    error?: string;
+                    disabled?: boolean;
+                    visibleWhen?: {
+                        field: string;
+                        equals?: string | number | boolean | null;
+                        notEquals?: string | number | boolean | null;
+                        in?: Array<string | number | boolean | null>;
+                        truthy?: boolean;
+                    };
+                    type: 'color-field';
+                    value?: string | null;
+                } | {
+                    name: string;
+                    label: string;
+                    help?: string;
+                    required?: boolean;
+                    error?: string;
+                    disabled?: boolean;
+                    visibleWhen?: {
+                        field: string;
+                        equals?: string | number | boolean | null;
+                        notEquals?: string | number | boolean | null;
+                        in?: Array<string | number | boolean | null>;
+                        truthy?: boolean;
+                    };
+                    type: 'resource-picker';
+                    resource: 'product' | 'variant' | 'customer' | 'collection' | 'category' | 'order';
+                    multiple?: boolean;
+                    max?: number;
+                    value?: string | Array<string> | null;
+                    placeholder?: string;
+                } | {
+                    type: 'chart';
+                    kind: 'line' | 'area' | 'bar' | 'donut';
+                    title: string;
+                    description?: string;
+                    labels: Array<string>;
+                    series: Array<{
+                        name: string;
+                        values: Array<number | null>;
+                    }>;
+                    format?: 'number' | 'percent' | 'money';
+                    currency?: string;
+                } | {
+                    type: 'rich-text';
+                    blocks: Array<{
+                        type: 'paragraph';
+                        content: Array<{
+                            text: string;
+                            bold?: boolean;
+                            italic?: boolean;
+                            code?: boolean;
+                            to?: {
+                                kind: 'app-page';
+                                page: string;
+                                query?: {
+                                    [key: string]: string;
+                                };
+                            } | {
+                                kind: 'resource';
+                                resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
+                                id: string;
+                            } | {
+                                kind: 'external';
+                                href: string;
+                            } | {
+                                kind: 'store';
+                                path: string;
+                            };
+                        }>;
+                    } | {
+                        type: 'heading';
+                        content: Array<{
+                            text: string;
+                            bold?: boolean;
+                            italic?: boolean;
+                            code?: boolean;
+                            to?: {
+                                kind: 'app-page';
+                                page: string;
+                                query?: {
+                                    [key: string]: string;
+                                };
+                            } | {
+                                kind: 'resource';
+                                resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
+                                id: string;
+                            } | {
+                                kind: 'external';
+                                href: string;
+                            } | {
+                                kind: 'store';
+                                path: string;
+                            };
+                        }>;
+                    } | {
+                        type: 'quote';
+                        content: Array<{
+                            text: string;
+                            bold?: boolean;
+                            italic?: boolean;
+                            code?: boolean;
+                            to?: {
+                                kind: 'app-page';
+                                page: string;
+                                query?: {
+                                    [key: string]: string;
+                                };
+                            } | {
+                                kind: 'resource';
+                                resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
+                                id: string;
+                            } | {
+                                kind: 'external';
+                                href: string;
+                            } | {
+                                kind: 'store';
+                                path: string;
+                            };
+                        }>;
+                    } | {
+                        type: 'list';
+                        ordered?: boolean;
+                        items: Array<Array<{
+                            text: string;
+                            bold?: boolean;
+                            italic?: boolean;
+                            code?: boolean;
+                            to?: {
+                                kind: 'app-page';
+                                page: string;
+                                query?: {
+                                    [key: string]: string;
+                                };
+                            } | {
+                                kind: 'resource';
+                                resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
+                                id: string;
+                            } | {
+                                kind: 'external';
+                                href: string;
+                            } | {
+                                kind: 'store';
+                                path: string;
+                            };
+                        }>>;
+                    }>;
                 };
                 attributes: Array<{
                     key: string;
@@ -24649,7 +25405,7 @@ export type GetApiV1OrdersReceiptByIdResponses = {
                                     };
                                 } | {
                                     kind: 'resource';
-                                    resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
+                                    resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
                                     id: string;
                                 } | {
                                     kind: 'external';
@@ -24693,6 +25449,13 @@ export type GetApiV1OrdersReceiptByIdResponses = {
                         type: 'section';
                         title?: string;
                         description?: string;
+                        visibleWhen?: {
+                            field: string;
+                            equals?: string | number | boolean | null;
+                            notEquals?: string | number | boolean | null;
+                            in?: Array<string | number | boolean | null>;
+                            truthy?: boolean;
+                        };
                         children: Array<PluginUiNode>;
                     } | {
                         type: 'card';
@@ -24720,7 +25483,7 @@ export type GetApiV1OrdersReceiptByIdResponses = {
                                     };
                                 } | {
                                     kind: 'resource';
-                                    resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
+                                    resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
                                     id: string;
                                 } | {
                                     kind: 'external';
@@ -24785,7 +25548,7 @@ export type GetApiV1OrdersReceiptByIdResponses = {
                                 };
                             } | {
                                 kind: 'resource';
-                                resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
+                                resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
                                 id: string;
                             } | {
                                 kind: 'external';
@@ -24829,7 +25592,7 @@ export type GetApiV1OrdersReceiptByIdResponses = {
                                     };
                                 } | {
                                     kind: 'resource';
-                                    resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
+                                    resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
                                     id: string;
                                 } | {
                                     kind: 'external';
@@ -24887,6 +25650,9 @@ export type GetApiV1OrdersReceiptByIdResponses = {
                             key: string;
                             label: string;
                             align?: 'start' | 'end';
+                            type?: 'text' | 'number' | 'money' | 'date' | 'badge' | 'boolean';
+                            sortable?: boolean;
+                            filterable?: boolean;
                         }>;
                         rows: Array<{
                             id?: string;
@@ -24904,7 +25670,7 @@ export type GetApiV1OrdersReceiptByIdResponses = {
                                         };
                                     } | {
                                         kind: 'resource';
-                                        resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
+                                        resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
                                         id: string;
                                     } | {
                                         kind: 'external';
@@ -24928,7 +25694,7 @@ export type GetApiV1OrdersReceiptByIdResponses = {
                                 };
                             } | {
                                 kind: 'resource';
-                                resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
+                                resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
                                 id: string;
                             } | {
                                 kind: 'external';
@@ -24973,7 +25739,7 @@ export type GetApiV1OrdersReceiptByIdResponses = {
                                     };
                                 } | {
                                     kind: 'resource';
-                                    resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
+                                    resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
                                     id: string;
                                 } | {
                                     kind: 'external';
@@ -25033,7 +25799,7 @@ export type GetApiV1OrdersReceiptByIdResponses = {
                             };
                         } | {
                             kind: 'resource';
-                            resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
+                            resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
                             id: string;
                         } | {
                             kind: 'external';
@@ -25066,7 +25832,7 @@ export type GetApiV1OrdersReceiptByIdResponses = {
                                 };
                             } | {
                                 kind: 'resource';
-                                resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
+                                resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
                                 id: string;
                             } | {
                                 kind: 'external';
@@ -25130,6 +25896,13 @@ export type GetApiV1OrdersReceiptByIdResponses = {
                         required?: boolean;
                         error?: string;
                         disabled?: boolean;
+                        visibleWhen?: {
+                            field: string;
+                            equals?: string | number | boolean | null;
+                            notEquals?: string | number | boolean | null;
+                            in?: Array<string | number | boolean | null>;
+                            truthy?: boolean;
+                        };
                         type: 'text-field';
                         value?: string;
                         placeholder?: string;
@@ -25143,6 +25916,13 @@ export type GetApiV1OrdersReceiptByIdResponses = {
                         required?: boolean;
                         error?: string;
                         disabled?: boolean;
+                        visibleWhen?: {
+                            field: string;
+                            equals?: string | number | boolean | null;
+                            notEquals?: string | number | boolean | null;
+                            in?: Array<string | number | boolean | null>;
+                            truthy?: boolean;
+                        };
                         type: 'textarea';
                         value?: string;
                         placeholder?: string;
@@ -25155,6 +25935,13 @@ export type GetApiV1OrdersReceiptByIdResponses = {
                         required?: boolean;
                         error?: string;
                         disabled?: boolean;
+                        visibleWhen?: {
+                            field: string;
+                            equals?: string | number | boolean | null;
+                            notEquals?: string | number | boolean | null;
+                            in?: Array<string | number | boolean | null>;
+                            truthy?: boolean;
+                        };
                         type: 'number-field';
                         value?: number | null;
                         min?: number;
@@ -25168,6 +25955,13 @@ export type GetApiV1OrdersReceiptByIdResponses = {
                         required?: boolean;
                         error?: string;
                         disabled?: boolean;
+                        visibleWhen?: {
+                            field: string;
+                            equals?: string | number | boolean | null;
+                            notEquals?: string | number | boolean | null;
+                            in?: Array<string | number | boolean | null>;
+                            truthy?: boolean;
+                        };
                         type: 'select';
                         value?: string | null;
                         options: Array<{
@@ -25182,6 +25976,13 @@ export type GetApiV1OrdersReceiptByIdResponses = {
                         required?: boolean;
                         error?: string;
                         disabled?: boolean;
+                        visibleWhen?: {
+                            field: string;
+                            equals?: string | number | boolean | null;
+                            notEquals?: string | number | boolean | null;
+                            in?: Array<string | number | boolean | null>;
+                            truthy?: boolean;
+                        };
                         type: 'checkbox';
                         value?: boolean;
                     } | {
@@ -25191,6 +25992,13 @@ export type GetApiV1OrdersReceiptByIdResponses = {
                         required?: boolean;
                         error?: string;
                         disabled?: boolean;
+                        visibleWhen?: {
+                            field: string;
+                            equals?: string | number | boolean | null;
+                            notEquals?: string | number | boolean | null;
+                            in?: Array<string | number | boolean | null>;
+                            truthy?: boolean;
+                        };
                         type: 'date-field';
                         value?: string | null;
                         min?: string;
@@ -25216,6 +26024,13 @@ export type GetApiV1OrdersReceiptByIdResponses = {
                         required?: boolean;
                         error?: string;
                         disabled?: boolean;
+                        visibleWhen?: {
+                            field: string;
+                            equals?: string | number | boolean | null;
+                            notEquals?: string | number | boolean | null;
+                            in?: Array<string | number | boolean | null>;
+                            truthy?: boolean;
+                        };
                         type: 'file-field';
                         accept?: [
                             'text/csv'
@@ -25229,6 +26044,199 @@ export type GetApiV1OrdersReceiptByIdResponses = {
                     } | {
                         type: 'mark';
                         tone: 'neutral' | 'info' | 'success' | 'warning' | 'critical';
+                    } | {
+                        name: string;
+                        label: string;
+                        help?: string;
+                        required?: boolean;
+                        error?: string;
+                        disabled?: boolean;
+                        visibleWhen?: {
+                            field: string;
+                            equals?: string | number | boolean | null;
+                            notEquals?: string | number | boolean | null;
+                            in?: Array<string | number | boolean | null>;
+                            truthy?: boolean;
+                        };
+                        type: 'multi-select';
+                        value?: Array<string>;
+                        options: Array<{
+                            value: string;
+                            label: string;
+                        }>;
+                        min?: number;
+                        max?: number;
+                    } | {
+                        name: string;
+                        label: string;
+                        help?: string;
+                        required?: boolean;
+                        error?: string;
+                        disabled?: boolean;
+                        visibleWhen?: {
+                            field: string;
+                            equals?: string | number | boolean | null;
+                            notEquals?: string | number | boolean | null;
+                            in?: Array<string | number | boolean | null>;
+                            truthy?: boolean;
+                        };
+                        type: 'money-field';
+                        value?: number | null;
+                        currency?: string;
+                        min?: number;
+                        max?: number;
+                    } | {
+                        name: string;
+                        label: string;
+                        help?: string;
+                        required?: boolean;
+                        error?: string;
+                        disabled?: boolean;
+                        visibleWhen?: {
+                            field: string;
+                            equals?: string | number | boolean | null;
+                            notEquals?: string | number | boolean | null;
+                            in?: Array<string | number | boolean | null>;
+                            truthy?: boolean;
+                        };
+                        type: 'color-field';
+                        value?: string | null;
+                    } | {
+                        name: string;
+                        label: string;
+                        help?: string;
+                        required?: boolean;
+                        error?: string;
+                        disabled?: boolean;
+                        visibleWhen?: {
+                            field: string;
+                            equals?: string | number | boolean | null;
+                            notEquals?: string | number | boolean | null;
+                            in?: Array<string | number | boolean | null>;
+                            truthy?: boolean;
+                        };
+                        type: 'resource-picker';
+                        resource: 'product' | 'variant' | 'customer' | 'collection' | 'category' | 'order';
+                        multiple?: boolean;
+                        max?: number;
+                        value?: string | Array<string> | null;
+                        placeholder?: string;
+                    } | {
+                        type: 'chart';
+                        kind: 'line' | 'area' | 'bar' | 'donut';
+                        title: string;
+                        description?: string;
+                        labels: Array<string>;
+                        series: Array<{
+                            name: string;
+                            values: Array<number | null>;
+                        }>;
+                        format?: 'number' | 'percent' | 'money';
+                        currency?: string;
+                    } | {
+                        type: 'rich-text';
+                        blocks: Array<{
+                            type: 'paragraph';
+                            content: Array<{
+                                text: string;
+                                bold?: boolean;
+                                italic?: boolean;
+                                code?: boolean;
+                                to?: {
+                                    kind: 'app-page';
+                                    page: string;
+                                    query?: {
+                                        [key: string]: string;
+                                    };
+                                } | {
+                                    kind: 'resource';
+                                    resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
+                                    id: string;
+                                } | {
+                                    kind: 'external';
+                                    href: string;
+                                } | {
+                                    kind: 'store';
+                                    path: string;
+                                };
+                            }>;
+                        } | {
+                            type: 'heading';
+                            content: Array<{
+                                text: string;
+                                bold?: boolean;
+                                italic?: boolean;
+                                code?: boolean;
+                                to?: {
+                                    kind: 'app-page';
+                                    page: string;
+                                    query?: {
+                                        [key: string]: string;
+                                    };
+                                } | {
+                                    kind: 'resource';
+                                    resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
+                                    id: string;
+                                } | {
+                                    kind: 'external';
+                                    href: string;
+                                } | {
+                                    kind: 'store';
+                                    path: string;
+                                };
+                            }>;
+                        } | {
+                            type: 'quote';
+                            content: Array<{
+                                text: string;
+                                bold?: boolean;
+                                italic?: boolean;
+                                code?: boolean;
+                                to?: {
+                                    kind: 'app-page';
+                                    page: string;
+                                    query?: {
+                                        [key: string]: string;
+                                    };
+                                } | {
+                                    kind: 'resource';
+                                    resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
+                                    id: string;
+                                } | {
+                                    kind: 'external';
+                                    href: string;
+                                } | {
+                                    kind: 'store';
+                                    path: string;
+                                };
+                            }>;
+                        } | {
+                            type: 'list';
+                            ordered?: boolean;
+                            items: Array<Array<{
+                                text: string;
+                                bold?: boolean;
+                                italic?: boolean;
+                                code?: boolean;
+                                to?: {
+                                    kind: 'app-page';
+                                    page: string;
+                                    query?: {
+                                        [key: string]: string;
+                                    };
+                                } | {
+                                    kind: 'resource';
+                                    resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
+                                    id: string;
+                                } | {
+                                    kind: 'external';
+                                    href: string;
+                                } | {
+                                    kind: 'store';
+                                    path: string;
+                                };
+                            }>>;
+                        }>;
                     };
                     attributes: Array<{
                         key: string;
@@ -25824,7 +26832,7 @@ export type PostApiV1OrdersCartValidationResponses = {
                                 };
                             } | {
                                 kind: 'resource';
-                                resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
+                                resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
                                 id: string;
                             } | {
                                 kind: 'external';
@@ -25868,6 +26876,13 @@ export type PostApiV1OrdersCartValidationResponses = {
                     type: 'section';
                     title?: string;
                     description?: string;
+                    visibleWhen?: {
+                        field: string;
+                        equals?: string | number | boolean | null;
+                        notEquals?: string | number | boolean | null;
+                        in?: Array<string | number | boolean | null>;
+                        truthy?: boolean;
+                    };
                     children: Array<PluginUiNode>;
                 } | {
                     type: 'card';
@@ -25895,7 +26910,7 @@ export type PostApiV1OrdersCartValidationResponses = {
                                 };
                             } | {
                                 kind: 'resource';
-                                resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
+                                resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
                                 id: string;
                             } | {
                                 kind: 'external';
@@ -25960,7 +26975,7 @@ export type PostApiV1OrdersCartValidationResponses = {
                             };
                         } | {
                             kind: 'resource';
-                            resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
+                            resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
                             id: string;
                         } | {
                             kind: 'external';
@@ -26004,7 +27019,7 @@ export type PostApiV1OrdersCartValidationResponses = {
                                 };
                             } | {
                                 kind: 'resource';
-                                resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
+                                resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
                                 id: string;
                             } | {
                                 kind: 'external';
@@ -26062,6 +27077,9 @@ export type PostApiV1OrdersCartValidationResponses = {
                         key: string;
                         label: string;
                         align?: 'start' | 'end';
+                        type?: 'text' | 'number' | 'money' | 'date' | 'badge' | 'boolean';
+                        sortable?: boolean;
+                        filterable?: boolean;
                     }>;
                     rows: Array<{
                         id?: string;
@@ -26079,7 +27097,7 @@ export type PostApiV1OrdersCartValidationResponses = {
                                     };
                                 } | {
                                     kind: 'resource';
-                                    resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
+                                    resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
                                     id: string;
                                 } | {
                                     kind: 'external';
@@ -26103,7 +27121,7 @@ export type PostApiV1OrdersCartValidationResponses = {
                             };
                         } | {
                             kind: 'resource';
-                            resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
+                            resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
                             id: string;
                         } | {
                             kind: 'external';
@@ -26148,7 +27166,7 @@ export type PostApiV1OrdersCartValidationResponses = {
                                 };
                             } | {
                                 kind: 'resource';
-                                resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
+                                resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
                                 id: string;
                             } | {
                                 kind: 'external';
@@ -26208,7 +27226,7 @@ export type PostApiV1OrdersCartValidationResponses = {
                         };
                     } | {
                         kind: 'resource';
-                        resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
+                        resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
                         id: string;
                     } | {
                         kind: 'external';
@@ -26241,7 +27259,7 @@ export type PostApiV1OrdersCartValidationResponses = {
                             };
                         } | {
                             kind: 'resource';
-                            resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
+                            resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
                             id: string;
                         } | {
                             kind: 'external';
@@ -26305,6 +27323,13 @@ export type PostApiV1OrdersCartValidationResponses = {
                     required?: boolean;
                     error?: string;
                     disabled?: boolean;
+                    visibleWhen?: {
+                        field: string;
+                        equals?: string | number | boolean | null;
+                        notEquals?: string | number | boolean | null;
+                        in?: Array<string | number | boolean | null>;
+                        truthy?: boolean;
+                    };
                     type: 'text-field';
                     value?: string;
                     placeholder?: string;
@@ -26318,6 +27343,13 @@ export type PostApiV1OrdersCartValidationResponses = {
                     required?: boolean;
                     error?: string;
                     disabled?: boolean;
+                    visibleWhen?: {
+                        field: string;
+                        equals?: string | number | boolean | null;
+                        notEquals?: string | number | boolean | null;
+                        in?: Array<string | number | boolean | null>;
+                        truthy?: boolean;
+                    };
                     type: 'textarea';
                     value?: string;
                     placeholder?: string;
@@ -26330,6 +27362,13 @@ export type PostApiV1OrdersCartValidationResponses = {
                     required?: boolean;
                     error?: string;
                     disabled?: boolean;
+                    visibleWhen?: {
+                        field: string;
+                        equals?: string | number | boolean | null;
+                        notEquals?: string | number | boolean | null;
+                        in?: Array<string | number | boolean | null>;
+                        truthy?: boolean;
+                    };
                     type: 'number-field';
                     value?: number | null;
                     min?: number;
@@ -26343,6 +27382,13 @@ export type PostApiV1OrdersCartValidationResponses = {
                     required?: boolean;
                     error?: string;
                     disabled?: boolean;
+                    visibleWhen?: {
+                        field: string;
+                        equals?: string | number | boolean | null;
+                        notEquals?: string | number | boolean | null;
+                        in?: Array<string | number | boolean | null>;
+                        truthy?: boolean;
+                    };
                     type: 'select';
                     value?: string | null;
                     options: Array<{
@@ -26357,6 +27403,13 @@ export type PostApiV1OrdersCartValidationResponses = {
                     required?: boolean;
                     error?: string;
                     disabled?: boolean;
+                    visibleWhen?: {
+                        field: string;
+                        equals?: string | number | boolean | null;
+                        notEquals?: string | number | boolean | null;
+                        in?: Array<string | number | boolean | null>;
+                        truthy?: boolean;
+                    };
                     type: 'checkbox';
                     value?: boolean;
                 } | {
@@ -26366,6 +27419,13 @@ export type PostApiV1OrdersCartValidationResponses = {
                     required?: boolean;
                     error?: string;
                     disabled?: boolean;
+                    visibleWhen?: {
+                        field: string;
+                        equals?: string | number | boolean | null;
+                        notEquals?: string | number | boolean | null;
+                        in?: Array<string | number | boolean | null>;
+                        truthy?: boolean;
+                    };
                     type: 'date-field';
                     value?: string | null;
                     min?: string;
@@ -26391,6 +27451,13 @@ export type PostApiV1OrdersCartValidationResponses = {
                     required?: boolean;
                     error?: string;
                     disabled?: boolean;
+                    visibleWhen?: {
+                        field: string;
+                        equals?: string | number | boolean | null;
+                        notEquals?: string | number | boolean | null;
+                        in?: Array<string | number | boolean | null>;
+                        truthy?: boolean;
+                    };
                     type: 'file-field';
                     accept?: [
                         'text/csv'
@@ -26404,6 +27471,199 @@ export type PostApiV1OrdersCartValidationResponses = {
                 } | {
                     type: 'mark';
                     tone: 'neutral' | 'info' | 'success' | 'warning' | 'critical';
+                } | {
+                    name: string;
+                    label: string;
+                    help?: string;
+                    required?: boolean;
+                    error?: string;
+                    disabled?: boolean;
+                    visibleWhen?: {
+                        field: string;
+                        equals?: string | number | boolean | null;
+                        notEquals?: string | number | boolean | null;
+                        in?: Array<string | number | boolean | null>;
+                        truthy?: boolean;
+                    };
+                    type: 'multi-select';
+                    value?: Array<string>;
+                    options: Array<{
+                        value: string;
+                        label: string;
+                    }>;
+                    min?: number;
+                    max?: number;
+                } | {
+                    name: string;
+                    label: string;
+                    help?: string;
+                    required?: boolean;
+                    error?: string;
+                    disabled?: boolean;
+                    visibleWhen?: {
+                        field: string;
+                        equals?: string | number | boolean | null;
+                        notEquals?: string | number | boolean | null;
+                        in?: Array<string | number | boolean | null>;
+                        truthy?: boolean;
+                    };
+                    type: 'money-field';
+                    value?: number | null;
+                    currency?: string;
+                    min?: number;
+                    max?: number;
+                } | {
+                    name: string;
+                    label: string;
+                    help?: string;
+                    required?: boolean;
+                    error?: string;
+                    disabled?: boolean;
+                    visibleWhen?: {
+                        field: string;
+                        equals?: string | number | boolean | null;
+                        notEquals?: string | number | boolean | null;
+                        in?: Array<string | number | boolean | null>;
+                        truthy?: boolean;
+                    };
+                    type: 'color-field';
+                    value?: string | null;
+                } | {
+                    name: string;
+                    label: string;
+                    help?: string;
+                    required?: boolean;
+                    error?: string;
+                    disabled?: boolean;
+                    visibleWhen?: {
+                        field: string;
+                        equals?: string | number | boolean | null;
+                        notEquals?: string | number | boolean | null;
+                        in?: Array<string | number | boolean | null>;
+                        truthy?: boolean;
+                    };
+                    type: 'resource-picker';
+                    resource: 'product' | 'variant' | 'customer' | 'collection' | 'category' | 'order';
+                    multiple?: boolean;
+                    max?: number;
+                    value?: string | Array<string> | null;
+                    placeholder?: string;
+                } | {
+                    type: 'chart';
+                    kind: 'line' | 'area' | 'bar' | 'donut';
+                    title: string;
+                    description?: string;
+                    labels: Array<string>;
+                    series: Array<{
+                        name: string;
+                        values: Array<number | null>;
+                    }>;
+                    format?: 'number' | 'percent' | 'money';
+                    currency?: string;
+                } | {
+                    type: 'rich-text';
+                    blocks: Array<{
+                        type: 'paragraph';
+                        content: Array<{
+                            text: string;
+                            bold?: boolean;
+                            italic?: boolean;
+                            code?: boolean;
+                            to?: {
+                                kind: 'app-page';
+                                page: string;
+                                query?: {
+                                    [key: string]: string;
+                                };
+                            } | {
+                                kind: 'resource';
+                                resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
+                                id: string;
+                            } | {
+                                kind: 'external';
+                                href: string;
+                            } | {
+                                kind: 'store';
+                                path: string;
+                            };
+                        }>;
+                    } | {
+                        type: 'heading';
+                        content: Array<{
+                            text: string;
+                            bold?: boolean;
+                            italic?: boolean;
+                            code?: boolean;
+                            to?: {
+                                kind: 'app-page';
+                                page: string;
+                                query?: {
+                                    [key: string]: string;
+                                };
+                            } | {
+                                kind: 'resource';
+                                resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
+                                id: string;
+                            } | {
+                                kind: 'external';
+                                href: string;
+                            } | {
+                                kind: 'store';
+                                path: string;
+                            };
+                        }>;
+                    } | {
+                        type: 'quote';
+                        content: Array<{
+                            text: string;
+                            bold?: boolean;
+                            italic?: boolean;
+                            code?: boolean;
+                            to?: {
+                                kind: 'app-page';
+                                page: string;
+                                query?: {
+                                    [key: string]: string;
+                                };
+                            } | {
+                                kind: 'resource';
+                                resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
+                                id: string;
+                            } | {
+                                kind: 'external';
+                                href: string;
+                            } | {
+                                kind: 'store';
+                                path: string;
+                            };
+                        }>;
+                    } | {
+                        type: 'list';
+                        ordered?: boolean;
+                        items: Array<Array<{
+                            text: string;
+                            bold?: boolean;
+                            italic?: boolean;
+                            code?: boolean;
+                            to?: {
+                                kind: 'app-page';
+                                page: string;
+                                query?: {
+                                    [key: string]: string;
+                                };
+                            } | {
+                                kind: 'resource';
+                                resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
+                                id: string;
+                            } | {
+                                kind: 'external';
+                                href: string;
+                            } | {
+                                kind: 'store';
+                                path: string;
+                            };
+                        }>>;
+                    }>;
                 };
                 attributes: Array<{
                     key: string;
@@ -26892,7 +28152,7 @@ export type PostApiV1OrdersTaxQuoteResponses = {
                                 };
                             } | {
                                 kind: 'resource';
-                                resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
+                                resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
                                 id: string;
                             } | {
                                 kind: 'external';
@@ -26936,6 +28196,13 @@ export type PostApiV1OrdersTaxQuoteResponses = {
                     type: 'section';
                     title?: string;
                     description?: string;
+                    visibleWhen?: {
+                        field: string;
+                        equals?: string | number | boolean | null;
+                        notEquals?: string | number | boolean | null;
+                        in?: Array<string | number | boolean | null>;
+                        truthy?: boolean;
+                    };
                     children: Array<PluginUiNode>;
                 } | {
                     type: 'card';
@@ -26963,7 +28230,7 @@ export type PostApiV1OrdersTaxQuoteResponses = {
                                 };
                             } | {
                                 kind: 'resource';
-                                resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
+                                resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
                                 id: string;
                             } | {
                                 kind: 'external';
@@ -27028,7 +28295,7 @@ export type PostApiV1OrdersTaxQuoteResponses = {
                             };
                         } | {
                             kind: 'resource';
-                            resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
+                            resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
                             id: string;
                         } | {
                             kind: 'external';
@@ -27072,7 +28339,7 @@ export type PostApiV1OrdersTaxQuoteResponses = {
                                 };
                             } | {
                                 kind: 'resource';
-                                resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
+                                resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
                                 id: string;
                             } | {
                                 kind: 'external';
@@ -27130,6 +28397,9 @@ export type PostApiV1OrdersTaxQuoteResponses = {
                         key: string;
                         label: string;
                         align?: 'start' | 'end';
+                        type?: 'text' | 'number' | 'money' | 'date' | 'badge' | 'boolean';
+                        sortable?: boolean;
+                        filterable?: boolean;
                     }>;
                     rows: Array<{
                         id?: string;
@@ -27147,7 +28417,7 @@ export type PostApiV1OrdersTaxQuoteResponses = {
                                     };
                                 } | {
                                     kind: 'resource';
-                                    resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
+                                    resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
                                     id: string;
                                 } | {
                                     kind: 'external';
@@ -27171,7 +28441,7 @@ export type PostApiV1OrdersTaxQuoteResponses = {
                             };
                         } | {
                             kind: 'resource';
-                            resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
+                            resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
                             id: string;
                         } | {
                             kind: 'external';
@@ -27216,7 +28486,7 @@ export type PostApiV1OrdersTaxQuoteResponses = {
                                 };
                             } | {
                                 kind: 'resource';
-                                resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
+                                resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
                                 id: string;
                             } | {
                                 kind: 'external';
@@ -27276,7 +28546,7 @@ export type PostApiV1OrdersTaxQuoteResponses = {
                         };
                     } | {
                         kind: 'resource';
-                        resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
+                        resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
                         id: string;
                     } | {
                         kind: 'external';
@@ -27309,7 +28579,7 @@ export type PostApiV1OrdersTaxQuoteResponses = {
                             };
                         } | {
                             kind: 'resource';
-                            resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
+                            resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
                             id: string;
                         } | {
                             kind: 'external';
@@ -27373,6 +28643,13 @@ export type PostApiV1OrdersTaxQuoteResponses = {
                     required?: boolean;
                     error?: string;
                     disabled?: boolean;
+                    visibleWhen?: {
+                        field: string;
+                        equals?: string | number | boolean | null;
+                        notEquals?: string | number | boolean | null;
+                        in?: Array<string | number | boolean | null>;
+                        truthy?: boolean;
+                    };
                     type: 'text-field';
                     value?: string;
                     placeholder?: string;
@@ -27386,6 +28663,13 @@ export type PostApiV1OrdersTaxQuoteResponses = {
                     required?: boolean;
                     error?: string;
                     disabled?: boolean;
+                    visibleWhen?: {
+                        field: string;
+                        equals?: string | number | boolean | null;
+                        notEquals?: string | number | boolean | null;
+                        in?: Array<string | number | boolean | null>;
+                        truthy?: boolean;
+                    };
                     type: 'textarea';
                     value?: string;
                     placeholder?: string;
@@ -27398,6 +28682,13 @@ export type PostApiV1OrdersTaxQuoteResponses = {
                     required?: boolean;
                     error?: string;
                     disabled?: boolean;
+                    visibleWhen?: {
+                        field: string;
+                        equals?: string | number | boolean | null;
+                        notEquals?: string | number | boolean | null;
+                        in?: Array<string | number | boolean | null>;
+                        truthy?: boolean;
+                    };
                     type: 'number-field';
                     value?: number | null;
                     min?: number;
@@ -27411,6 +28702,13 @@ export type PostApiV1OrdersTaxQuoteResponses = {
                     required?: boolean;
                     error?: string;
                     disabled?: boolean;
+                    visibleWhen?: {
+                        field: string;
+                        equals?: string | number | boolean | null;
+                        notEquals?: string | number | boolean | null;
+                        in?: Array<string | number | boolean | null>;
+                        truthy?: boolean;
+                    };
                     type: 'select';
                     value?: string | null;
                     options: Array<{
@@ -27425,6 +28723,13 @@ export type PostApiV1OrdersTaxQuoteResponses = {
                     required?: boolean;
                     error?: string;
                     disabled?: boolean;
+                    visibleWhen?: {
+                        field: string;
+                        equals?: string | number | boolean | null;
+                        notEquals?: string | number | boolean | null;
+                        in?: Array<string | number | boolean | null>;
+                        truthy?: boolean;
+                    };
                     type: 'checkbox';
                     value?: boolean;
                 } | {
@@ -27434,6 +28739,13 @@ export type PostApiV1OrdersTaxQuoteResponses = {
                     required?: boolean;
                     error?: string;
                     disabled?: boolean;
+                    visibleWhen?: {
+                        field: string;
+                        equals?: string | number | boolean | null;
+                        notEquals?: string | number | boolean | null;
+                        in?: Array<string | number | boolean | null>;
+                        truthy?: boolean;
+                    };
                     type: 'date-field';
                     value?: string | null;
                     min?: string;
@@ -27459,6 +28771,13 @@ export type PostApiV1OrdersTaxQuoteResponses = {
                     required?: boolean;
                     error?: string;
                     disabled?: boolean;
+                    visibleWhen?: {
+                        field: string;
+                        equals?: string | number | boolean | null;
+                        notEquals?: string | number | boolean | null;
+                        in?: Array<string | number | boolean | null>;
+                        truthy?: boolean;
+                    };
                     type: 'file-field';
                     accept?: [
                         'text/csv'
@@ -27472,6 +28791,199 @@ export type PostApiV1OrdersTaxQuoteResponses = {
                 } | {
                     type: 'mark';
                     tone: 'neutral' | 'info' | 'success' | 'warning' | 'critical';
+                } | {
+                    name: string;
+                    label: string;
+                    help?: string;
+                    required?: boolean;
+                    error?: string;
+                    disabled?: boolean;
+                    visibleWhen?: {
+                        field: string;
+                        equals?: string | number | boolean | null;
+                        notEquals?: string | number | boolean | null;
+                        in?: Array<string | number | boolean | null>;
+                        truthy?: boolean;
+                    };
+                    type: 'multi-select';
+                    value?: Array<string>;
+                    options: Array<{
+                        value: string;
+                        label: string;
+                    }>;
+                    min?: number;
+                    max?: number;
+                } | {
+                    name: string;
+                    label: string;
+                    help?: string;
+                    required?: boolean;
+                    error?: string;
+                    disabled?: boolean;
+                    visibleWhen?: {
+                        field: string;
+                        equals?: string | number | boolean | null;
+                        notEquals?: string | number | boolean | null;
+                        in?: Array<string | number | boolean | null>;
+                        truthy?: boolean;
+                    };
+                    type: 'money-field';
+                    value?: number | null;
+                    currency?: string;
+                    min?: number;
+                    max?: number;
+                } | {
+                    name: string;
+                    label: string;
+                    help?: string;
+                    required?: boolean;
+                    error?: string;
+                    disabled?: boolean;
+                    visibleWhen?: {
+                        field: string;
+                        equals?: string | number | boolean | null;
+                        notEquals?: string | number | boolean | null;
+                        in?: Array<string | number | boolean | null>;
+                        truthy?: boolean;
+                    };
+                    type: 'color-field';
+                    value?: string | null;
+                } | {
+                    name: string;
+                    label: string;
+                    help?: string;
+                    required?: boolean;
+                    error?: string;
+                    disabled?: boolean;
+                    visibleWhen?: {
+                        field: string;
+                        equals?: string | number | boolean | null;
+                        notEquals?: string | number | boolean | null;
+                        in?: Array<string | number | boolean | null>;
+                        truthy?: boolean;
+                    };
+                    type: 'resource-picker';
+                    resource: 'product' | 'variant' | 'customer' | 'collection' | 'category' | 'order';
+                    multiple?: boolean;
+                    max?: number;
+                    value?: string | Array<string> | null;
+                    placeholder?: string;
+                } | {
+                    type: 'chart';
+                    kind: 'line' | 'area' | 'bar' | 'donut';
+                    title: string;
+                    description?: string;
+                    labels: Array<string>;
+                    series: Array<{
+                        name: string;
+                        values: Array<number | null>;
+                    }>;
+                    format?: 'number' | 'percent' | 'money';
+                    currency?: string;
+                } | {
+                    type: 'rich-text';
+                    blocks: Array<{
+                        type: 'paragraph';
+                        content: Array<{
+                            text: string;
+                            bold?: boolean;
+                            italic?: boolean;
+                            code?: boolean;
+                            to?: {
+                                kind: 'app-page';
+                                page: string;
+                                query?: {
+                                    [key: string]: string;
+                                };
+                            } | {
+                                kind: 'resource';
+                                resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
+                                id: string;
+                            } | {
+                                kind: 'external';
+                                href: string;
+                            } | {
+                                kind: 'store';
+                                path: string;
+                            };
+                        }>;
+                    } | {
+                        type: 'heading';
+                        content: Array<{
+                            text: string;
+                            bold?: boolean;
+                            italic?: boolean;
+                            code?: boolean;
+                            to?: {
+                                kind: 'app-page';
+                                page: string;
+                                query?: {
+                                    [key: string]: string;
+                                };
+                            } | {
+                                kind: 'resource';
+                                resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
+                                id: string;
+                            } | {
+                                kind: 'external';
+                                href: string;
+                            } | {
+                                kind: 'store';
+                                path: string;
+                            };
+                        }>;
+                    } | {
+                        type: 'quote';
+                        content: Array<{
+                            text: string;
+                            bold?: boolean;
+                            italic?: boolean;
+                            code?: boolean;
+                            to?: {
+                                kind: 'app-page';
+                                page: string;
+                                query?: {
+                                    [key: string]: string;
+                                };
+                            } | {
+                                kind: 'resource';
+                                resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
+                                id: string;
+                            } | {
+                                kind: 'external';
+                                href: string;
+                            } | {
+                                kind: 'store';
+                                path: string;
+                            };
+                        }>;
+                    } | {
+                        type: 'list';
+                        ordered?: boolean;
+                        items: Array<Array<{
+                            text: string;
+                            bold?: boolean;
+                            italic?: boolean;
+                            code?: boolean;
+                            to?: {
+                                kind: 'app-page';
+                                page: string;
+                                query?: {
+                                    [key: string]: string;
+                                };
+                            } | {
+                                kind: 'resource';
+                                resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
+                                id: string;
+                            } | {
+                                kind: 'external';
+                                href: string;
+                            } | {
+                                kind: 'store';
+                                path: string;
+                            };
+                        }>>;
+                    }>;
                 };
                 attributes: Array<{
                     key: string;

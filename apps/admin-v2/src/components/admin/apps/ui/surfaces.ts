@@ -12,7 +12,7 @@ import { ADMIN_PERMISSIONS } from "~/lib/admin-permissions";
 import { localizedSurfaces } from "../app-text";
 import { appSurfacesQueryOptions, type AppAdminSurfaces } from "~/lib/api-query-options/apps";
 import type { AppRouteMethod } from "~/lib/app-route";
-import type { PluginUiTarget } from "@scalius/shared/plugins/ui";
+import type { PluginUiResource, PluginUiTarget } from "@scalius/shared/plugins/ui";
 
 export type AppSurfaces = AppAdminSurfaces;
 export type AppPage = AppSurfaces["pages"][number];
@@ -23,8 +23,6 @@ export type AppWidget = AppSurfaces["widgets"][number];
 export type AppTarget = AppCard["target"];
 export type AppPlacement = AppPage["placement"];
 
-/** Scalius resources with a dashboard detail page (what a link can open). */
-export type AppLinkResource = "product" | "order" | "customer" | "category" | "collection" | "brand" | "page";
 
 const NONE: readonly AppSurfaces[] = [];
 
@@ -38,8 +36,12 @@ export function appPagePath(pluginId: string, pageId: string): string {
   return `/admin/apps/${encodeURIComponent(pluginId)}/pages/${encodeURIComponent(pageId)}`;
 }
 
-/** A resource's detail page. */
-export function resourcePath(resource: AppLinkResource, id: string): string {
+/**
+ * A resource's detail page, for every resource a link can open
+ * (`PLUGIN_UI_RESOURCES`): a variant's and a return's routes open their
+ * product's and order's page.
+ */
+export function resourcePath(resource: PluginUiResource, id: string): string {
   const key = encodeURIComponent(id);
   switch (resource) {
     case "product":
@@ -56,6 +58,10 @@ export function resourcePath(resource: AppLinkResource, id: string): string {
       return `/admin/brands/${key}/edit`;
     case "page":
       return `/admin/pages/${key}/edit`;
+    case "variant":
+      return `/admin/variants/${key}`;
+    case "return":
+      return `/admin/returns/${key}`;
   }
 }
 

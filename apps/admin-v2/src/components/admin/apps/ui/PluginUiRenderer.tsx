@@ -8,22 +8,32 @@
 // page header), a resource card or home widget, or an action's answer in a
 // dialog. Inside a card, the app's own `card` nodes become sections, so a
 // card is never drawn inside a card.
-import { createContext, Fragment, useContext, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { createContext, Fragment, lazy, useContext, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { toast } from "~/lib/toast";
-import { ChevronLeft, ChevronRight, CircleAlert, CircleCheck, ExternalLink, Info, TriangleAlert, type LucideIcon } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, CircleAlert, CircleCheck, ExternalLink, Info, Search, TriangleAlert, type LucideIcon } from "lucide-react";
 import {
   pluginUiRouteActions,
   type PluginUiButton,
   type PluginUiCell,
+  type PluginUiCondition,
   type PluginUiDocument,
   type PluginUiInput,
   type PluginUiJson,
   type PluginUiNode,
+  type PluginUiRichPiece,
   type PluginUiRouteAction,
   type PluginUiTarget,
   type PluginUiTone,
 } from "@scalius/shared/plugins/ui";
+import {
+  initialInputDraft,
+  pluginUiConditionHolds,
+  pluginUiFormInputs,
+  pluginUiFormSubmission,
+  type PluginUiInputDraft,
+  type PluginUiInputProblem,
+} from "@scalius/shared/plugins/ui-form";
 import { getDecimalPlaces } from "@scalius/shared/currency";
 import { PageHeader } from "~/components/admin/resource/PageHeader";
 import { ConfirmDialog } from "~/components/admin/shared/ConfirmDialog";
@@ -35,22 +45,29 @@ import { Checkbox } from "~/components/ui/checkbox";
 import { DateInput } from "~/components/ui/date-input";
 import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
-import { Field } from "~/components/ui/field";
+import { Field, FieldSet } from "~/components/ui/field";
 import { NumberInput } from "~/components/ui/number-input";
 import { Progress } from "~/components/ui/progress";
-import { SearchableSelect } from "~/components/ui/searchable-select";
+import { SEARCH_MIN_OPTIONS, SearchableSelect } from "~/components/ui/searchable-select";
 import { Separator } from "~/components/ui/separator";
+import { Skeleton } from "~/components/ui/skeleton";
+import { LazyPart } from "~/components/admin/states/loading-sign";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "~/components/ui/table";
 import { Textarea } from "~/components/ui/textarea";
 import { useCurrency } from "~/hooks/use-currency";
-import { formatDateTime, formatNumber, useMessages } from "~/i18n";
+import { formatDateTime, formatNumber, useLocale, useMessages } from "~/i18n";
 import { AdminApiResponseError } from "~/lib/admin-api-error";
 import { uploadAppFile } from "~/lib/app-route";
 import { formatFileSize } from "~/components/admin/media-manager/utils/formatters";
 import { appUiMessages } from "~/i18n/app-ui";
+import { fieldMessages } from "~/i18n/field";
 import { appErrorMessage, hasActionEffect, openTarget, runAppRoute, showActionToast } from "./run-action";
 import { targetLocation, useCanUseApps, type AppSurfaces } from "./surfaces";
-import { checkInput, initialInputValue, inputValueToJson, type InputProblem, type InputValue } from "./ui-form";
+import { ColorFieldControl, MoneyFieldControl, MultiSelectControl, ResourcePickerControl } from "./app-form-controls";
+import { columnFilterValues, nextSort, tableRows, type TableFilters, type TableSort } from "./app-table";
+
+/** The chart's drawing loads only when a tree holds a chart. */
+const AppChart = lazy(() => import("./AppChart").then((module) => ({ default: module.AppChart })));
 
 /** What the surface around a tree offers it. */
 export interface PluginUiHost {
@@ -271,8 +288,12 @@ function ButtonRow({ buttons, size }: { buttons?: PluginUiButton[]; size?: "sm" 
 interface FormState {
   /** The admin route the form posts to (a file field uploads for it). */
   route: string;
-  values: Record<string, InputValue>;
-  setValue: (name: string, value: InputValue) => void;
+  values: Record<string, PluginUiInputDraft>;
+  setValue: (name: string, value: PluginUiInputDraft) => void;
+  /** Inputs a `visibleWhen` hides: not drawn, not checked, not sent. */
+  hidden: ReadonlySet<string>;
+  /** Whether a section's `visibleWhen` holds for what the form would send now. */
+  holds: (condition: PluginUiCondition) => boolean;
   /** A file field is uploading: the form waits for it before it sends. */
   setBusy: (name: string, busy: boolean) => void;
   /** A file field's own message (a refused or failed upload), until the field changes. */
@@ -285,41 +306,16 @@ interface FormState {
 
 const FormContext = createContext<FormState | null>(null);
 
-/** The form's inputs, wherever they sit in its layout. */
-function collectInputs(nodes: readonly PluginUiNode[]): PluginUiInput[] {
-  const found: PluginUiInput[] = [];
-  const visit = (node: PluginUiNode) => {
-    switch (node.type) {
-      case "text-field":
-      case "textarea":
-      case "number-field":
-      case "select":
-      case "checkbox":
-      case "date-field":
-      case "file-field":
-        found.push(node);
-        return;
-      case "section":
-      case "card":
-      case "stack":
-      case "columns":
-        node.children.forEach(visit);
-        return;
-      default:
-        return;
-    }
-  };
-  nodes.forEach(visit);
-  return found;
-}
-
+/** A check's words, its dates and money written the dashboard's way. */
 function useProblemText() {
   const t = useMessages(appUiMessages);
-  return (problem: InputProblem): string => {
-    const vars = problem.vars
-      ? Object.fromEntries(Object.entries(problem.vars).map(([key, value]) => [key, problem.dates ? formatAppDate(String(value)) : value]))
-      : undefined;
-    return t(problem.key, vars);
+  const money = useMinorMoney();
+  const { code } = useCurrency();
+  return (problem: PluginUiInputProblem, input: PluginUiInput): string => {
+    const currency = input.type === "money-field" ? input.currency ?? code : code;
+    const shown = (value: string | number) => (problem.kind === "date" ? formatAppDate(String(value)) : problem.kind === "money" ? money(Number(value), currency) : value);
+    const vars = problem.vars ? Object.fromEntries(Object.entries(problem.vars).map(([key, value]) => [key, shown(value)])) : undefined;
+    return t(problem.code, vars);
   };
 }
 
@@ -328,10 +324,12 @@ function FormNode({ node }: { node: Extract<PluginUiNode, { type: "form" }> }) {
   const canUse = useCanUseApps();
   const send = useSendAction();
   const problemText = useProblemText();
+  const { code: storeCurrency } = useCurrency();
   const formId = useId();
-  const inputs = useMemo(() => collectInputs(node.children), [node.children]);
-  const [values, setValues] = useState<Record<string, InputValue>>(() =>
-    Object.fromEntries(inputs.map((input) => [input.name, initialInputValue(input)])));
+  const entries = useMemo(() => pluginUiFormInputs(node.children), [node.children]);
+  const inputs = useMemo(() => entries.map((entry) => entry.input), [entries]);
+  const [values, setValues] = useState<Record<string, PluginUiInputDraft>>(() =>
+    Object.fromEntries(inputs.map((input) => [input.name, initialInputDraft(input)])));
   // The app's own messages (on the tree, or from the last answer) stay until the field is edited.
   const [appErrors, setAppErrors] = useState<Record<string, string>>(() =>
     Object.fromEntries(inputs.flatMap((input) => (input.error ? [[input.name, input.error]] : []))));
@@ -340,13 +338,10 @@ function FormNode({ node }: { node: Extract<PluginUiNode, { type: "form" }> }) {
   const [formError, setFormError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusyNames] = useState<ReadonlySet<string>>(() => new Set());
-  const problems = useMemo(
-    () => Object.fromEntries(inputs.flatMap((input) => {
-      const problem = checkInput(input, values[input.name] ?? null);
-      return problem ? [[input.name, problem]] : [];
-    })) as Record<string, InputProblem>,
-    [inputs, values],
-  );
+  // What the form would send now: the inputs a `visibleWhen` shows, checked; the hidden ones neither (ui-form.ts).
+  const submission = useMemo(() => pluginUiFormSubmission(entries, values, storeCurrency), [entries, values, storeCurrency]);
+  const problems = submission.problems;
+  const hidden = useMemo(() => new Set(submission.hidden), [submission]);
   const idOf = (name: string) => `${formId}-${name}`;
   const focus = (name: string) => document.getElementById(idOf(name))?.focus();
 
@@ -354,11 +349,10 @@ function FormNode({ node }: { node: Extract<PluginUiNode, { type: "form" }> }) {
     setPending(true);
     setFormError(null);
     try {
-      const payload = Object.fromEntries(inputs.map((input) => [input.name, inputValueToJson(input, values[input.name] ?? null)]));
-      const outcome = await send(node.action, payload);
+      const outcome = await send(node.action, submission.values);
       if (outcome.error) setFormError(outcome.error);
       if (outcome.errors) {
-        const names = new Set(inputs.map((input) => input.name));
+        const names = new Set(inputs.filter((input) => !hidden.has(input.name)).map((input) => input.name));
         const onFields = Object.fromEntries(Object.entries(outcome.errors).filter(([name]) => names.has(name)));
         const elsewhere = Object.entries(outcome.errors).filter(([name]) => !names.has(name)).map(([, message]) => message);
         setAppErrors(onFields);
@@ -390,6 +384,8 @@ function FormNode({ node }: { node: Extract<PluginUiNode, { type: "form" }> }) {
   const state: FormState = {
     route: node.action.route,
     values,
+    hidden,
+    holds: (condition) => pluginUiConditionHolds(condition, submission.values),
     setValue: (name, value) => {
       setValues((current) => ({ ...current, [name]: value }));
       setAppErrors((current) => {
@@ -415,7 +411,11 @@ function FormNode({ node }: { node: Extract<PluginUiNode, { type: "form" }> }) {
       else next[name] = message;
       return next;
     }),
-    errorOf: (name) => appErrors[name] ?? (submitted && problems[name] ? problemText(problems[name]) : null),
+    errorOf: (name) => {
+      if (hidden.has(name)) return null;
+      const input = inputs.find((entry) => entry.name === name);
+      return appErrors[name] ?? (submitted && problems[name] && input ? problemText(problems[name], input) : null);
+    },
     idOf,
     disabled: pending || !canUse,
     submit,
@@ -451,14 +451,15 @@ function FormNode({ node }: { node: Extract<PluginUiNode, { type: "form" }> }) {
 function InputNode({ node }: { node: PluginUiInput }) {
   const form = useContext(FormContext);
   const t = useMessages(appUiMessages);
-  if (!form) return null;
+  const tField = useMessages(fieldMessages);
+  if (!form || form.hidden.has(node.name)) return null;
   const id = form.idOf(node.name);
   const noteId = `${id}-note`;
   const error = form.errorOf(node.name);
   const describedBy = error || node.help ? noteId : undefined;
   const disabled = form.disabled || node.disabled === true;
   const value = form.values[node.name] ?? null;
-  const set = (next: InputValue) => form.setValue(node.name, next);
+  const set = (next: PluginUiInputDraft) => form.setValue(node.name, next);
   const field = {
     id,
     disabled,
@@ -490,8 +491,29 @@ function InputNode({ node }: { node: PluginUiInput }) {
     );
   }
 
+  // A short list of ticks is a group of choices, named as one (DESIGN.md "FieldSet").
+  if (node.type === "multi-select" && node.options.length < SEARCH_MIN_OPTIONS) {
+    return (
+      <FieldSet label={node.required ? node.label : <>{node.label}<span className="font-normal text-muted-foreground"> {tField("optional")}</span></>} help={node.help} error={error}>
+        <MultiSelectControl node={node} value={value} set={set} field={field} />
+      </FieldSet>
+    );
+  }
+
   let control: ReactNode;
   switch (node.type) {
+    case "multi-select":
+      control = <MultiSelectControl node={node} value={value} set={set} field={field} />;
+      break;
+    case "money-field":
+      control = <MoneyFieldControl node={node} value={value} set={set} field={field} />;
+      break;
+    case "color-field":
+      control = <ColorFieldControl node={node} value={value} set={set} field={field} />;
+      break;
+    case "resource-picker":
+      control = <ResourcePickerControl node={node} value={value} set={set} field={field} />;
+      break;
     case "file-field":
       control = <FileFieldControl node={node} form={form} field={field} />;
       break;
@@ -676,6 +698,8 @@ function TitleBlock({ title, description, inCard }: { title?: string; descriptio
 
 function SectionNode({ node }: { node: Extract<PluginUiNode, { type: "section" }> }) {
   const inCard = useContext(InCardContext);
+  const form = useContext(FormContext);
+  if (node.visibleWhen && form && !form.holds(node.visibleWhen)) return null;
   return (
     <section className="space-y-3">
       <TitleBlock title={node.title} description={node.description} inCard={inCard} />
@@ -816,10 +840,77 @@ function CellView({ cell }: { cell: PluginUiCell | undefined }) {
   return <time dateTime={cell.date}>{formatAppDate(cell.date)}</time>;
 }
 
+/** Sorting and filtering of a table's own rows, for its `sortable` and `filterable` columns (app-table.ts). */
+function useTableView(node: Extract<PluginUiNode, { type: "table" }>) {
+  const locale = useLocale();
+  const [sort, setSort] = useState<TableSort>(null);
+  const [query, setQuery] = useState("");
+  const [filters, setFilters] = useState<TableFilters>({});
+  const rows = useMemo(() => tableRows(node, { sort, query, filters, locale }), [node, sort, query, filters, locale]);
+  const searchable = node.columns.some((column) => column.filterable && column.type === "text");
+  const valueFilters = node.columns.filter((column) => column.filterable && (column.type === "badge" || column.type === "boolean"));
+  const filtering = query.trim() !== "" || Object.keys(filters).length > 0;
+  return {
+    rows, sort, setSort, query, setQuery, filters, searchable, valueFilters, filtering,
+    setFilter: (key: string, value: string) => setFilters((current) => {
+      const next = { ...current };
+      if (value === "") delete next[key];
+      else next[key] = value;
+      return next;
+    }),
+    clear: () => {
+      setQuery("");
+      setFilters({});
+    },
+  };
+}
+
+/** The search box and value filters above a table with filterable columns, and how many rows show. */
+function TableToolbar({ node, view }: { node: Extract<PluginUiNode, { type: "table" }>; view: ReturnType<typeof useTableView> }) {
+  const t = useMessages(appUiMessages);
+  const id = useId();
+  if (!view.searchable && view.valueFilters.length === 0) return null;
+  return (
+    <div className="flex flex-wrap items-center gap-2 border-b px-3 py-2">
+      {view.searchable ? (
+        <div className="min-w-40 flex-1">
+          <Input
+            id={`${id}-search`}
+            type="search"
+            value={view.query}
+            aria-label={t("searchRows")}
+            placeholder={t("searchRows")}
+            prefix={<Search className="size-4 text-muted-foreground" />}
+            onChange={(event) => view.setQuery(event.target.value)}
+          />
+        </div>
+      ) : null}
+      {view.valueFilters.map((column) => (
+        <SearchableSelect
+          key={column.key}
+          triggerClassName="w-auto min-w-36"
+          value={view.filters[column.key] ?? ""}
+          clearable
+          ariaLabel={t("filterBy", { column: column.label })}
+          placeholder={column.label}
+          options={columnFilterValues(node, column.key).map((value) => ({
+            value,
+            label: column.type === "boolean" ? t(value === "true" ? "yes" : "no") : value,
+          }))}
+          onValueChange={(value) => view.setFilter(column.key, value)}
+        />
+      ))}
+      {view.filtering ? <Button type="button" variant="ghost" onClick={view.clear}>{t("clearFilters")}</Button> : null}
+      <p className="sr-only" aria-live="polite">{view.filtering ? t("shownRows", { shown: view.rows.length, total: node.rows.length }) : ""}</p>
+    </div>
+  );
+}
+
 function TableNode({ node }: { node: Extract<PluginUiNode, { type: "table" }> }) {
   const host = useHost();
   const t = useMessages(appUiMessages);
   const inCard = useContext(InCardContext);
+  const view = useTableView(node);
   const pagination = node.pagination;
   const previous = typeof pagination?.previous === "string" ? pagination.previous : null;
   const next = typeof pagination?.next === "string" ? pagination.next : null;
@@ -830,18 +921,38 @@ function TableNode({ node }: { node: Extract<PluginUiNode, { type: "table" }> })
 
   const table = node.rows.length === 0 ? (
     <EmptyBlock title={node.empty?.title ?? t("emptyTitle")} text={node.empty?.text} />
+  ) : view.rows.length === 0 ? (
+    <div className="flex flex-col items-center gap-1 px-4 py-6 text-center">
+      <p className="text-heading-sm">{t("noMatchingRows")}</p>
+      <div className="pt-2"><Button type="button" variant="outline" onClick={view.clear}>{t("clearFilters")}</Button></div>
+    </div>
   ) : (
     <Table>
       {node.caption ? <caption className="sr-only">{node.caption}</caption> : null}
       <TableHeader>
         <TableRow>
-          {node.columns.map((column) => (
-            <TableHead key={column.key} data-numeric={column.align === "end" ? "" : undefined}>{column.label}</TableHead>
-          ))}
+          {node.columns.map((column) => {
+            const numeric = column.align === "end" ? "" : undefined;
+            if (!column.sortable || !column.type) return <TableHead key={column.key} data-numeric={numeric}>{column.label}</TableHead>;
+            const active = view.sort?.key === column.key ? view.sort.direction : null;
+            return (
+              <TableHead key={column.key} data-numeric={numeric} aria-sort={active === "asc" ? "ascending" : active === "desc" ? "descending" : "none"}>
+                <button
+                  type="button"
+                  className="inline-flex items-center gap-1 rounded-md hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  aria-label={t("sortBy", { column: column.label })}
+                  onClick={() => view.setSort(nextSort(view.sort, column))}
+                >
+                  {column.label}
+                  {active === "asc" ? <ArrowUp className="size-3" aria-hidden /> : active === "desc" ? <ArrowDown className="size-3" aria-hidden /> : null}
+                </button>
+              </TableHead>
+            );
+          })}
         </TableRow>
       </TableHeader>
       <TableBody>
-        {node.rows.map((row, index) => (
+        {view.rows.map((row, index) => (
           <TableRow key={row.id ?? index}>
             {node.columns.map((column, columnIndex) => {
               const cell = row.cells[column.key];
@@ -861,6 +972,7 @@ function TableNode({ node }: { node: Extract<PluginUiNode, { type: "table" }> })
       </TableBody>
     </Table>
   );
+  const toolbar = node.rows.length > 0 ? <TableToolbar node={node} view={view} /> : null;
 
   const footer = pager || total !== null ? (
     <div className="flex flex-wrap items-center justify-between gap-2 border-t px-3 py-2">
@@ -899,6 +1011,7 @@ function TableNode({ node }: { node: Extract<PluginUiNode, { type: "table" }> })
       <div className="space-y-2">
         {node.caption ? <p aria-hidden="true" className="text-body font-medium">{node.caption}</p> : null}
         <div className="overflow-clip rounded-lg border">
+          {toolbar}
           {table}
           {footer}
         </div>
@@ -912,10 +1025,74 @@ function TableNode({ node }: { node: Extract<PluginUiNode, { type: "table" }> })
           <CardTitle aria-hidden="true">{node.caption}</CardTitle>
         </CardHeader>
       ) : null}
+      {toolbar}
       {table}
       {footer}
     </Card>
   );
+}
+
+/** One rich-text piece: its words with their marks, or a link inside the running text (underlined, C8). */
+function RichPiece({ piece }: { piece: PluginUiRichPiece }) {
+  let words: ReactNode = piece.text;
+  if (piece.code) words = <code>{words}</code>;
+  if (piece.italic) words = <em>{words}</em>;
+  if (piece.bold) words = <strong className="font-medium">{words}</strong>;
+  if (piece.to) return <PluginLink to={piece.to} className="text-link underline underline-offset-2 [unicode-bidi:isolate]">{words}</PluginLink>;
+  return <>{words}</>;
+}
+
+function RichPieces({ pieces }: { pieces: readonly PluginUiRichPiece[] }) {
+  return <>{pieces.map((piece, index) => <RichPiece key={index} piece={piece} />)}</>;
+}
+
+/** Formatted words, every one a React text node: paragraphs, headings one level under their place, quotes and lists. */
+function RichTextNode({ node }: { node: Extract<PluginUiNode, { type: "rich-text" }> }) {
+  const inCard = useContext(InCardContext);
+  return (
+    <div className="space-y-2 break-words text-body">
+      {node.blocks.map((block, index) => {
+        switch (block.type) {
+          case "paragraph":
+            return <p key={index} className="whitespace-pre-wrap"><RichPieces pieces={block.content} /></p>;
+          case "heading":
+            return inCard
+              ? <h4 key={index} className="text-body font-medium"><RichPieces pieces={block.content} /></h4>
+              : <h3 key={index} className="text-heading-sm"><RichPieces pieces={block.content} /></h3>;
+          case "quote":
+            return <blockquote key={index} className="whitespace-pre-wrap border-s-2 ps-3 text-muted-foreground"><RichPieces pieces={block.content} /></blockquote>;
+          case "list": {
+            const items = block.items.map((item, itemIndex) => <li key={itemIndex}><RichPieces pieces={item} /></li>);
+            return block.ordered
+              ? <ol key={index} className="list-decimal space-y-1 ps-5">{items}</ol>
+              : <ul key={index} className="list-disc space-y-1 ps-5">{items}</ul>;
+          }
+        }
+      })}
+    </div>
+  );
+}
+
+/** A chart's values written the dashboard's way: numbers, percentages, or money from minor units. */
+function useChartFormat(node: Extract<PluginUiNode, { type: "chart" }>) {
+  const money = useMinorMoney();
+  return (value: number): string => {
+    if (node.format === "money" && node.currency) return money(value, node.currency);
+    if (node.format === "percent") return formatNumber(value / 100, { style: "percent", maximumFractionDigits: 1 });
+    return formatNumber(value);
+  };
+}
+
+function ChartNode({ node }: { node: Extract<PluginUiNode, { type: "chart" }> }) {
+  const inCard = useContext(InCardContext);
+  const format = useChartFormat(node);
+  // While its code loads: one block as high as the chart, after 300 ms (L3).
+  const chart = (
+    <LazyPart fallback={<Skeleton className="h-64 w-full" />}>
+      <AppChart node={node} format={format} />
+    </LazyPart>
+  );
+  return inCard ? chart : <Card className="p-4">{chart}</Card>;
 }
 
 function ImageNode({ node }: { node: Extract<PluginUiNode, { type: "image" }> }) {
@@ -1005,6 +1182,10 @@ function Node({ node }: { node: PluginUiNode }) {
       return null;
     case "progress":
       return <ProgressNode node={node} />;
+    case "chart":
+      return <ChartNode node={node} />;
+    case "rich-text":
+      return <RichTextNode node={node} />;
     default:
       return <InputNode node={node} />;
   }

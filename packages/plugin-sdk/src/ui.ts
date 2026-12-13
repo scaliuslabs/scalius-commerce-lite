@@ -17,6 +17,12 @@
 
 import type {
   PluginAdminActionBody,
+  PluginUiChartSeries,
+  PluginUiCondition,
+  PluginUiConditionValue,
+  PluginUiPickerResource,
+  PluginUiRichBlock,
+  PluginUiRichPiece,
   PluginUiAction,
   PluginUiActionResult,
   PluginUiButton,
@@ -33,6 +39,14 @@ import { formatNumber } from "@scalius/shared/locale-format";
 
 type NodeOf<T extends PluginUiNode["type"]> = Extract<PluginUiNode, { type: T }>;
 type Options<T extends PluginUiNode["type"], Omitted extends string = never> = Omit<NodeOf<T>, "type" | Omitted>;
+
+const pieces = (content: string | PluginUiRichPiece[]): PluginUiRichPiece[] => (typeof content === "string" ? [{ text: content }] : content);
+type InputType = Extract<PluginUiNode, { name: string; label: string }>["type"];
+// Newer builders from small factories: every app bundles the `ui` object whole, so it stays small. Their
+// calls are marked pure, so an app that never uses `ui` still leaves it (and what it imports) out.
+const input = <T extends InputType>(type: T) => (name: string, label: string, options: Options<T, "name" | "label"> = {} as Options<T, "name" | "label">): PluginUiNode =>
+  ({ type, name, label, ...options }) as PluginUiNode;
+const block = (type: "paragraph" | "heading" | "quote") => (content: string | PluginUiRichPiece[]): PluginUiRichBlock => ({ type, content: pieces(content) });
 
 /** A UI document: what admin routes and storefront extensions answer. */
 function document(root: PluginUiNode): PluginUiDocument {
@@ -106,9 +120,43 @@ export const ui = {
    * upload id under `name`; hand it to a job and read it with `ctx.uploads.read`.
    */
   fileField: (name: string, label: string, options: Options<"file-field", "name" | "label"> = {}): PluginUiNode => ({ type: "file-field", name, label, ...options }),
-  /** One of the app's `checkout.attributes`, drawn as the store's own input (buyer). */
+  /** Several of `options` (admin); sends the chosen values in the options' order. */
+  multiSelect: (name: string, label: string, options: NodeOf<"multi-select">["options"], rest: Options<"multi-select", "name" | "label" | "options"> = {}): PluginUiNode =>
+    ({ type: "multi-select", name, label, options, ...rest }),
+  /** Money (admin): `value`, `min` (default 0), `max` in minor units of `currency` (default the store's); sends `{ amountMinor, currency }`. */
+  moneyField: /* @__PURE__ */ input("money-field"),
+  /** A colour (admin); sends `#rrggbb`. */
+  colorField: /* @__PURE__ */ input("color-field"),
+  /** Records found through the dashboard's search (admin); sends the id, or with `multiple` up to `max` (50) ids. */
+  resourcePicker: (name: string, label: string, resource: PluginUiPickerResource, options: Options<"resource-picker", "name" | "label" | "resource"> = {}): PluginUiNode =>
+    ({ type: "resource-picker", name, label, resource, ...options }),
+  /** `visibleWhen: ui.when("mode").equals("fixed")`: shown while an earlier input holds it; hidden, not sent. */
+  when: (field: string): {
+    equals: (value: PluginUiConditionValue) => PluginUiCondition;
+    notEquals: (value: PluginUiConditionValue) => PluginUiCondition;
+    in: (values: PluginUiConditionValue[]) => PluginUiCondition;
+    truthy: (truthy?: boolean) => PluginUiCondition;
+  } => ({
+    equals: (equals) => ({ field, equals }),
+    notEquals: (notEquals) => ({ field, notEquals }),
+    in: (values) => ({ field, in: values }),
+    truthy: (truthy = true) => ({ field, truthy }),
+  }),
+  /** A chart (admin): one value per label in each series; `format: "money"` takes minor units of `currency`. */
+  chart: (kind: NodeOf<"chart">["kind"], title: string, labels: string[], series: PluginUiChartSeries[], options: Options<"chart", "kind" | "title" | "labels" | "series"> = {}): PluginUiNode =>
+    ({ type: "chart", kind, title, labels, series, ...options }),
+  /** Formatted words (admin), never markup: blocks from `ui.rich.*`. */
+  richText: (blocks: PluginUiRichBlock[]): PluginUiNode => ({ type: "rich-text", blocks }),
+  /** Blocks of pieces `{ text, bold?, italic?, code?, to? }`, or a string. */
+  rich: {
+    paragraph: /* @__PURE__ */ block("paragraph"),
+    heading: /* @__PURE__ */ block("heading"),
+    quote: /* @__PURE__ */ block("quote"),
+    list: (items: Array<string | PluginUiRichPiece[]>, options: { ordered?: boolean } = {}): PluginUiRichBlock =>
+      ({ type: "list", ...options, items: items.map(pieces) }),
+  },
   /**
-   * One of the app's checkout attributes, drawn by the store. `choices`
+   * One of the app's checkout attributes, drawn by the store (buyer). `choices`
    * (a `text` attribute only, at most 50) offers what the extension computed
    * now, such as the open delivery slots from a list read; the app's
    * `cart.validate` still checks the answer.

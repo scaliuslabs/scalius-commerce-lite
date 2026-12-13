@@ -27,6 +27,8 @@ import { ADMIN_UPLOAD_TYPES, BUYER_UPLOAD_DECLARATION_LIMITS } from "../buyer-up
 import { LINE_INPUT_CHANGE_KEY_PATTERN, LINE_INPUT_CHANGE_LIMITS } from "./line-input-change";
 import { isBlankWords, storeWordsIssues, type StoreWordsLabel } from "../store-words";
 import { cleanAppLine, cleanAppText, stripBidiMarks } from "./app-text";
+import { PLUGIN_ADMIN_TARGETS } from "./admin-targets";
+import { MAX_MINOR_AMOUNT } from "../money";
 
 export const PLUGIN_UI_VERSION = 1 as const;
 
@@ -43,34 +45,84 @@ export const PLUGIN_UI_LIMITS = {
   label: 120,
 } as const;
 
+/**
+ * Bounds of the blocks added after the first seal (charts, rich text, the
+ * multi-select, money, colour and resource fields, `visibleWhen`). The sealed
+ * document schema carries each, so they only ever loosen.
+ */
+export const PLUGIN_UI_BLOCK_LIMITS = {
+  /** Points on a chart's axis (its labels), and values in each series. */
+  chartPoints: 100,
+  /** Series of a line, area or bar chart, and slices of a donut: the dashboard's five chart colours. */
+  chartSeries: 5,
+  /** Ids one resource picker holds. */
+  pickerIds: 50,
+  /** Values a `visibleWhen` `in` lists. */
+  conditionValues: 20,
+  /** Blocks of one rich text. */
+  richTextBlocks: 100,
+  /** Pieces of one rich-text paragraph, heading, quote or list item. */
+  richTextPieces: 50,
+  /** Items of one rich-text list. */
+  richTextItems: 50,
+  /** Characters of one rich text in all. */
+  richTextChars: 10_000,
+} as const;
+
 /** Badge, banner and text tones (DESIGN.md status colors). */
 export const PLUGIN_UI_TONES = ["neutral", "info", "success", "warning", "critical"] as const;
 export type PluginUiTone = (typeof PLUGIN_UI_TONES)[number];
 
-/** Scalius pages an admin link can open (each a resource's detail page). */
-export const PLUGIN_UI_RESOURCES = ["product", "order", "customer", "category", "collection", "brand", "page"] as const;
+/**
+ * Scalius pages an admin link can open: every resource a card or action can
+ * attach to (`PLUGIN_ADMIN_TARGETS`, the one list), each its detail page; a
+ * variant opens its product's page and a return its order's.
+ */
+export const PLUGIN_UI_RESOURCES = PLUGIN_ADMIN_TARGETS;
 export type PluginUiResource = (typeof PLUGIN_UI_RESOURCES)[number];
+
+/** Resources a `resource-picker` finds through the dashboard's own search; it sends their ids. */
+export const PLUGIN_UI_PICKER_RESOURCES = ["product", "variant", "customer", "collection", "category", "order"] as const;
+export type PluginUiPickerResource = (typeof PLUGIN_UI_PICKER_RESOURCES)[number];
+
+/** How a chart draws its series. */
+export const PLUGIN_UI_CHART_KINDS = ["line", "area", "bar", "donut"] as const;
+
+/** How the dashboard writes a chart's values (and a typed table column sorts and filters). */
+export const PLUGIN_UI_CHART_FORMATS = ["number", "percent", "money"] as const;
+
+/** Column types of a table: what its cells hold, how it sorts and how it filters. */
+export const PLUGIN_UI_COLUMN_TYPES = ["text", "number", "money", "date", "badge", "boolean"] as const;
+export type PluginUiColumnType = (typeof PLUGIN_UI_COLUMN_TYPES)[number];
+/** Column types a table filters on: words searched, or one of the values its rows hold. */
+export const PLUGIN_UI_FILTER_COLUMN_TYPES = ["text", "badge", "boolean"] as const satisfies readonly PluginUiColumnType[];
 
 /** Methods a route action may use against the app's own route. */
 export const PLUGIN_UI_ACTION_METHODS = ["POST", "PUT", "PATCH", "DELETE"] as const;
 export type PluginUiActionMethod = (typeof PLUGIN_UI_ACTION_METHODS)[number];
 
 /**
- * Input node types: valid only inside a form. `file-field` is admin only
- * (the buyer surface allows no form): the dashboard uploads the chosen file
- * first and the form sends its upload id (`ctx.uploads`).
+ * Input node types: valid only inside a form (the buyer surface allows no
+ * form). `file-field`: the dashboard uploads the chosen file first and the
+ * form sends its upload id (`ctx.uploads`).
  */
-export const PLUGIN_UI_INPUT_TYPES = ["text-field", "textarea", "number-field", "select", "checkbox", "date-field", "file-field"] as const;
+export const PLUGIN_UI_INPUT_TYPES = [
+  "text-field", "textarea", "number-field", "select", "checkbox", "date-field", "file-field",
+  "multi-select", "money-field", "color-field", "resource-picker",
+] as const;
+export type PluginUiInputType = (typeof PLUGIN_UI_INPUT_TYPES)[number];
 
 const NODE_TYPES = [
   "page", "section", "card", "stack", "columns", "heading", "text", "badge", "banner", "key-value", "stat", "table",
   "empty-state", "image", "link", "divider", "button", "form", ...PLUGIN_UI_INPUT_TYPES, "field", "progress", "disclosure", "mark",
+  "chart", "rich-text",
 ] as const;
 export type PluginUiNodeType = (typeof NODE_TYPES)[number];
 
 /**
  * What each surface allows. `admin`: every node but `field`,
- * `disclosure` and `mark` (`progress` only here), and no toned `stack`;
+ * `disclosure` and `mark` (`progress`, `chart`, `rich-text` and every input
+ * only here), and no toned `stack`;
  * route and navigate actions, links to app pages, resources and https
  * sites, https images. `buyer`: content nodes, buttons, checkout `field`s,
  * `disclosure`s, `mark`s and toned stacks (no pages, forms or tables),
@@ -283,6 +335,21 @@ export interface PluginUiTableColumn {
   key: string;
   label: string;
   align?: "start" | "end";
+  /**
+   * What the column's cells hold, so the dashboard sorts and filters it by
+   * value: `text` (words or link cells), `number`, `money`, `date`, `badge`
+   * or `boolean`; each cell is of that type or null. Needed for `sortable`
+   * and `filterable`.
+   */
+  type?: PluginUiColumnType;
+  /** Staff sort the table's rows by this column (the rows the table holds: never with `pagination`). */
+  sortable?: boolean;
+  /**
+   * Staff filter the rows by this column: a `text` column by the words typed
+   * in the table's search, a `badge` or `boolean` column by one of the values
+   * its rows hold (never with `pagination`).
+   */
+  filterable?: boolean;
 }
 
 export interface PluginUiTableRow {
@@ -291,6 +358,25 @@ export interface PluginUiTableRow {
   /** The row opens this page. */
   to?: PluginUiTarget;
 }
+
+/** A value a `visibleWhen` compares with. */
+export type PluginUiConditionValue = string | number | boolean | null;
+
+/**
+ * When a form's input or section is shown: a test of the value another
+ * input of the same form, one before it, would send (`field` names it). A
+ * hidden input is not drawn, not checked and not sent (its key is left out of
+ * `values`), and reads as null to the conditions after it, so a chain hides
+ * together. A list value (a multi-select, a picker of many) equals a value it
+ * holds and is `in` a list it shares a value with; a money value compares
+ * its `amountMinor`. `truthy: true` holds for any value but null, "", false,
+ * 0 and an empty list; `truthy: false` for those.
+ */
+export type PluginUiCondition =
+  | { field: string; equals: PluginUiConditionValue }
+  | { field: string; notEquals: PluginUiConditionValue }
+  | { field: string; in: PluginUiConditionValue[] }
+  | { field: string; truthy: boolean };
 
 interface InputBase {
   /** The key the value is sent under, unique within its form. */
@@ -301,6 +387,38 @@ interface InputBase {
   /** A validation message from the app (shown under the input). */
   error?: string;
   disabled?: boolean;
+  /** Shown only while this holds (`PluginUiCondition`); hidden, it is neither checked nor sent. */
+  visibleWhen?: PluginUiCondition;
+}
+
+/**
+ * One piece of a rich text's paragraph, heading, quote or list item: words,
+ * optionally bold, italic or set as code, or a link's words with `to` (a
+ * link's rules, as a text node's). Text, never markup.
+ */
+export interface PluginUiRichPiece {
+  text: string;
+  bold?: boolean;
+  italic?: boolean;
+  code?: boolean;
+  to?: PluginUiTarget;
+}
+
+/**
+ * One block of rich text: a paragraph, a heading (drawn one level under the
+ * heading around it), a quote, or a list (`ordered`: numbered) whose items
+ * are runs of pieces. Lists do not nest.
+ */
+export type PluginUiRichBlock =
+  | { type: "paragraph"; content: PluginUiRichPiece[] }
+  | { type: "heading"; content: PluginUiRichPiece[] }
+  | { type: "quote"; content: PluginUiRichPiece[] }
+  | { type: "list"; ordered?: boolean; items: PluginUiRichPiece[][] };
+
+/** A chart's series: its name (the legend) and one value per label, null for a gap. */
+export interface PluginUiChartSeries {
+  name: string;
+  values: Array<number | null>;
 }
 
 export type PluginUiInput =
@@ -318,11 +436,35 @@ export type PluginUiInput =
    * types it takes (`text/csv`, the default: UTF-8 text); `maxBytes`: at most
    * the plan's upload size, which the platform enforces whatever is declared.
    */
-  | (InputBase & { type: "file-field"; accept?: Array<(typeof ADMIN_UPLOAD_TYPES)[number]>; maxBytes?: number });
+  | (InputBase & { type: "file-field"; accept?: Array<(typeof ADMIN_UPLOAD_TYPES)[number]>; maxBytes?: number })
+  /**
+   * Several of the options (admin): ticks for a short list, a searched list
+   * and chips for a long one. Sends the chosen values as a list, in the
+   * options' order. `min` and `max` bound how many (`required`: at least one).
+   */
+  | (InputBase & { type: "multi-select"; value?: string[]; options: Array<{ value: string; label: string }>; min?: number; max?: number })
+  /**
+   * An amount of money (admin), typed and shown the dashboard's way (the
+   * currency's symbol, its decimals, the store's whole-unit rule for its own
+   * currency). `currency` (ISO 4217) defaults to the store's; `value`, `min`
+   * and `max` are integer minor units of it (`min` defaults to 0). Sends
+   * `{ amountMinor, currency }`, or null.
+   */
+  | (InputBase & { type: "money-field"; value?: number | null; currency?: string; min?: number; max?: number })
+  /** A colour (admin): a swatch that opens the system picker beside a `#rrggbb` field. Sends `#rrggbb` (lower case), or null. */
+  | (InputBase & { type: "color-field"; value?: string | null })
+  /**
+   * Records staff find through the dashboard's own search (admin): products,
+   * variants (SKUs), customers, collections, categories or orders. Sends the
+   * id, or null; with `multiple`, a list of up to `max` ids (at most 50). A
+   * staff member who may not see that resource sees the field read-only.
+   */
+  | (InputBase & { type: "resource-picker"; resource: PluginUiPickerResource; multiple?: boolean; max?: number; value?: string | string[] | null; placeholder?: string });
 
 export type PluginUiNode =
   | { type: "page"; title?: string; description?: string; actions?: PluginUiButton[]; children: PluginUiNode[] }
-  | { type: "section"; title?: string; description?: string; children: PluginUiNode[] }
+  /** `visibleWhen` (inside a form): shown, its inputs with it, only while it holds. */
+  | { type: "section"; title?: string; description?: string; visibleWhen?: PluginUiCondition; children: PluginUiNode[] }
   | { type: "card"; title?: string; description?: string; actions?: PluginUiButton[]; children: PluginUiNode[] }
   /**
    * Children in a column, or in a row (`horizontal`): a row lays its pieces
@@ -375,7 +517,27 @@ export type PluginUiNode =
    * success, "i" info, "×" critical, a dot neutral. Decoration beside the
    * words that say the same, so assistive technology skips it.
    */
-  | { type: "mark"; tone: PluginUiTone };
+  | { type: "mark"; tone: PluginUiTone }
+  /**
+   * A chart of the document's own numbers (admin): `line`, `area` or `bar`
+   * series over the `labels` axis, or a `donut` of one series' shares.
+   * `format` writes the values: `number`, `percent` (12.5 is 12.5%) or
+   * `money` (integer minor units of `currency`). `title` names it for
+   * everyone; the dashboard also gives screen readers its numbers as a table
+   * and keyboard users the arrow keys.
+   */
+  | {
+    type: "chart";
+    kind: (typeof PLUGIN_UI_CHART_KINDS)[number];
+    title: string;
+    description?: string;
+    labels: string[];
+    series: PluginUiChartSeries[];
+    format?: (typeof PLUGIN_UI_CHART_FORMATS)[number];
+    currency?: string;
+  }
+  /** Formatted words (admin): paragraphs, headings, quotes and lists of pieces (`PluginUiRichBlock`), never markup. */
+  | { type: "rich-text"; blocks: PluginUiRichBlock[] };
 
 const buttonSchema = z.object({
   type: z.literal("button"),
@@ -398,10 +560,36 @@ const cellSchema = z.union([
   z.object({ date: z.string().max(40).refine((value) => !Number.isNaN(Date.parse(value)), "Use an ISO date.") }).strict(),
 ]);
 const columnKey = z.string().regex(/^[A-Za-z][A-Za-z0-9_-]{0,47}$/);
+/** Whether a cell holds what a column of `type` holds (null always does). */
+function cellFitsColumn(cell: PluginUiCell, type: PluginUiColumnType): boolean {
+  if (cell === null) return true;
+  switch (type) {
+    case "text":
+      return typeof cell === "string" || (typeof cell === "object" && "to" in cell);
+    case "number":
+      return typeof cell === "number";
+    case "boolean":
+      return typeof cell === "boolean";
+    case "badge":
+      return typeof cell === "object" && "badge" in cell;
+    case "money":
+      return typeof cell === "object" && "amountMinor" in cell;
+    case "date":
+      return typeof cell === "object" && "date" in cell;
+  }
+}
+const filterColumnTypes = new Set<string>(PLUGIN_UI_FILTER_COLUMN_TYPES);
 const tableSchema = z.object({
   type: z.literal("table"),
   caption: optionalLabel.optional(),
-  columns: z.array(z.object({ key: columnKey, label: optionalLabel, align: z.enum(["start", "end"]).optional() }).strict())
+  columns: z.array(z.object({
+    key: columnKey,
+    label: optionalLabel,
+    align: z.enum(["start", "end"]).optional(),
+    type: z.enum(PLUGIN_UI_COLUMN_TYPES).optional(),
+    sortable: z.boolean().optional(),
+    filterable: z.boolean().optional(),
+  }).strict())
     .min(1).max(PLUGIN_UI_LIMITS.maxTableColumns),
   rows: z.array(z.object({
     id: recordId.optional(),
@@ -421,15 +609,47 @@ const tableSchema = z.object({
     const unknown = Object.keys(row.cells).find((key) => !keys.includes(key));
     if (unknown) context.addIssue({ code: "custom", path: ["rows", index, "cells", unknown], message: `Unknown column ${unknown}.` });
   });
+  table.columns.forEach((column, index) => {
+    const at = ["columns", index];
+    if ((column.sortable || column.filterable) && !column.type) {
+      context.addIssue({ code: "custom", path: [...at, "type"], message: "A sortable or filterable column says its type." });
+      return;
+    }
+    if (column.filterable && column.type && !filterColumnTypes.has(column.type)) {
+      context.addIssue({ code: "custom", path: [...at, "filterable"], message: `Filter a text, badge or boolean column; a ${column.type} column sorts.` });
+    }
+    if ((column.sortable || column.filterable) && table.pagination) {
+      context.addIssue({ code: "custom", path: [...at], message: "A paged table sorts and filters on the app's side: sortable and filterable columns sort only the rows a table holds." });
+    }
+    if (!column.type) return;
+    const type = column.type;
+    const row = table.rows.findIndex((entry) => entry.cells[column.key] !== undefined && !cellFitsColumn(entry.cells[column.key]!, type));
+    if (row >= 0) context.addIssue({ code: "custom", path: ["rows", row, "cells", column.key], message: `A ${type} column holds ${type} cells or null.` });
+  });
 });
 
+const inputName = z.string().regex(/^[A-Za-z][A-Za-z0-9_.-]{0,63}$/);
+const conditionValue = z.union([z.string().max(128), z.number().finite(), z.boolean(), z.null()]);
+const CONDITION_OPERATORS = ["equals", "notEquals", "in", "truthy"] as const;
+/** A `visibleWhen`: one input's name and exactly one test (`PluginUiCondition`). */
+const conditionSchema = z.object({
+  field: inputName,
+  equals: conditionValue.optional(),
+  notEquals: conditionValue.optional(),
+  in: z.array(conditionValue).min(1).max(PLUGIN_UI_BLOCK_LIMITS.conditionValues).optional(),
+  truthy: z.boolean().optional(),
+}).strict().refine(
+  (condition) => CONDITION_OPERATORS.filter((operator) => condition[operator] !== undefined).length === 1,
+  "Give visibleWhen exactly one of equals, notEquals, in or truthy.",
+);
 const inputBase = {
-  name: z.string().regex(/^[A-Za-z][A-Za-z0-9_.-]{0,63}$/),
+  name: inputName,
   label,
   help: text.optional(),
   required: z.boolean().optional(),
   error: optionalLabel.optional(),
   disabled: z.boolean().optional(),
+  visibleWhen: conditionSchema.optional(),
 };
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD.");
 const inputSchemas = [
@@ -477,6 +697,46 @@ const fileFieldSchema = z.object({
   maxBytes: z.number().int().min(1).max(BUYER_UPLOAD_DECLARATION_LIMITS.maxBytes).optional(),
 }).strict();
 
+const optionValue = z.string().min(1).max(128);
+const options = z.array(z.object({ value: optionValue, label }).strict()).min(1).max(PLUGIN_UI_LIMITS.maxOptions);
+const currencyCode = z.string().regex(/^[A-Z]{3}$/, "Use an ISO 4217 currency code, such as BDT.");
+/** Integer minor units within the platform's money range. */
+const minorAmount = z.number().int().min(-MAX_MINOR_AMOUNT).max(MAX_MINOR_AMOUNT);
+const count = (max: number) => z.number().int().min(0).max(max);
+/** Added after the sealed nodes: the admin form's newer inputs. */
+const newerInputSchemas = [
+  z.object({
+    ...inputBase,
+    type: z.literal("multi-select"),
+    value: z.array(optionValue).max(PLUGIN_UI_LIMITS.maxOptions).optional(),
+    options,
+    min: count(PLUGIN_UI_LIMITS.maxOptions).optional(),
+    max: count(PLUGIN_UI_LIMITS.maxOptions).min(1).optional(),
+  }).strict(),
+  z.object({
+    ...inputBase,
+    type: z.literal("money-field"),
+    value: minorAmount.nullable().optional(),
+    currency: currencyCode.optional(),
+    min: minorAmount.optional(),
+    max: minorAmount.optional(),
+  }).strict(),
+  z.object({
+    ...inputBase,
+    type: z.literal("color-field"),
+    value: z.string().regex(/^#[0-9A-Fa-f]{6}$/, "Use a #rrggbb colour.").overwrite((value) => value.toLowerCase()).nullable().optional(),
+  }).strict(),
+  z.object({
+    ...inputBase,
+    type: z.literal("resource-picker"),
+    resource: z.enum(PLUGIN_UI_PICKER_RESOURCES),
+    multiple: z.boolean().optional(),
+    max: count(PLUGIN_UI_BLOCK_LIMITS.pickerIds).min(1).optional(),
+    value: z.union([recordId, z.array(recordId).max(PLUGIN_UI_BLOCK_LIMITS.pickerIds)]).nullable().optional(),
+    placeholder: optionalLabel.optional(),
+  }).strict(),
+] as const;
+
 /**
  * A span's words, cleaned and never trimmed: plain ones as written (spaces
  * and line breaks kept, bidi marks removed), a link's one line of 1 to 120
@@ -509,13 +769,83 @@ const spans = z.array(spanSchema)
     `A text's pieces hold at most ${PLUGIN_UI_LIMITS.text} characters in all.`,
   );
 
+/**
+ * A rich-text piece: words (bidi marks removed), with marks, or a link's
+ * words (`to`, the link rules of a text node's span: one line, 1 to 120
+ * characters, no space at either end).
+ */
+const richPieceSchema = z.object({
+  text: z.string().min(1, "A piece has words.").max(PLUGIN_UI_LIMITS.text, `A piece holds at most ${PLUGIN_UI_LIMITS.text} characters.`),
+  bold: z.boolean().optional(),
+  italic: z.boolean().optional(),
+  code: z.boolean().optional(),
+  to: pluginUiTargetSchema.optional(),
+}).strict()
+  .overwrite((piece) => ({ ...piece, text: piece.to ? cleanAppLine(piece.text) : stripBidiMarks(piece.text) }))
+  .superRefine((piece, context) => {
+    if (piece.to && (piece.text.length < 1 || piece.text.length > PLUGIN_UI_LIMITS.label || /^\s|\s$/u.test(piece.text))) {
+      context.addIssue({ code: "custom", path: ["text"], message: `A link's words are one line of 1 to ${PLUGIN_UI_LIMITS.label} characters with no space at either end.` });
+    } else if (!piece.to && piece.text === "") {
+      context.addIssue({ code: "custom", path: ["text"], message: "A piece has words." });
+    }
+  });
+const richPieces = z.array(richPieceSchema).min(1).max(PLUGIN_UI_BLOCK_LIMITS.richTextPieces);
+const richBlockSchema = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("paragraph"), content: richPieces }).strict(),
+  z.object({ type: z.literal("heading"), content: richPieces }).strict(),
+  z.object({ type: z.literal("quote"), content: richPieces }).strict(),
+  z.object({ type: z.literal("list"), ordered: z.boolean().optional(), items: z.array(richPieces).min(1).max(PLUGIN_UI_BLOCK_LIMITS.richTextItems) }).strict(),
+]);
+/** Every piece of a rich text, in reading order. */
+export function pluginUiRichPieces(blocks: readonly PluginUiRichBlock[]): PluginUiRichPiece[] {
+  return blocks.flatMap((block) => (block.type === "list" ? block.items.flat() : block.content));
+}
+const richBlocks = z.array(richBlockSchema).min(1).max(PLUGIN_UI_BLOCK_LIMITS.richTextBlocks).refine(
+  (blocks) => pluginUiRichPieces(blocks as PluginUiRichBlock[]).reduce((total, piece) => total + piece.text.length, 0) <= PLUGIN_UI_BLOCK_LIMITS.richTextChars,
+  `A rich text holds at most ${PLUGIN_UI_BLOCK_LIMITS.richTextChars} characters in all.`,
+);
+
+const chartSchema = z.object({
+  type: z.literal("chart"),
+  kind: z.enum(PLUGIN_UI_CHART_KINDS),
+  title: label,
+  description: text.optional(),
+  labels: z.array(label).min(1).max(PLUGIN_UI_BLOCK_LIMITS.chartPoints),
+  series: z.array(z.object({
+    name: label,
+    values: z.array(z.number().finite().nullable()).min(1).max(PLUGIN_UI_BLOCK_LIMITS.chartPoints),
+  }).strict()).min(1).max(PLUGIN_UI_BLOCK_LIMITS.chartSeries),
+  format: z.enum(PLUGIN_UI_CHART_FORMATS).optional(),
+  currency: currencyCode.optional(),
+}).strict().superRefine((chart, context) => {
+  const issue = (path: (string | number)[], message: string) => context.addIssue({ code: "custom", path, message });
+  chart.series.forEach((series, index) => {
+    if (series.values.length !== chart.labels.length) issue(["series", index, "values"], `A series holds one value per label (${chart.labels.length}).`);
+  });
+  if ((chart.format === "money") !== (chart.currency !== undefined)) {
+    issue(["currency"], chart.format === "money" ? "A money chart names its currency." : "Only a money chart names a currency.");
+  }
+  if (chart.format === "money") {
+    chart.series.forEach((series, index) => {
+      const at = series.values.findIndex((value) => value !== null && (!Number.isInteger(value) || Math.abs(value) > MAX_MINOR_AMOUNT));
+      if (at >= 0) issue(["series", index, "values", at], "Money is integer minor units.");
+    });
+  }
+  if (chart.kind === "donut") {
+    if (chart.series.length !== 1) issue(["series"], "A donut draws one series.");
+    if (chart.labels.length > PLUGIN_UI_BLOCK_LIMITS.chartSeries) issue(["labels"], `A donut has at most ${PLUGIN_UI_BLOCK_LIMITS.chartSeries} slices: join the rest as one.`);
+    const at = chart.series[0]?.values.findIndex((value) => value === null || value < 0) ?? -1;
+    if (at >= 0) issue(["series", 0, "values", at], "A donut's slices are zero or more.");
+  }
+});
+
 const children = z.array(z.lazy(() => pluginUiNodeSchema)).max(PLUGIN_UI_LIMITS.maxChildren);
 /** An app's public file (`public/…`, served under its release). */
 const appFile = z.string().max(256).regex(/^public\/[a-zA-Z0-9_/-]+(?:\.[a-zA-Z0-9]+)?$/).refine((path) => !path.includes(".."));
 
 const nodeUnion = z.discriminatedUnion("type", [
   z.object({ type: z.literal("page"), title: optionalLabel.optional(), description: text.optional(), actions: buttons.optional(), children }).strict(),
-  z.object({ type: z.literal("section"), title: optionalLabel.optional(), description: text.optional(), children }).strict(),
+  z.object({ type: z.literal("section"), title: optionalLabel.optional(), description: text.optional(), visibleWhen: conditionSchema.optional(), children }).strict(),
   z.object({ type: z.literal("card"), title: optionalLabel.optional(), description: text.optional(), actions: buttons.optional(), children }).strict(),
   z.object({
     type: z.literal("stack"),
@@ -587,6 +917,9 @@ const nodeUnion = z.discriminatedUnion("type", [
   fileFieldSchema,
   z.object({ type: z.literal("disclosure"), summary: label, open: z.boolean().optional(), children }).strict(),
   z.object({ type: z.literal("mark"), tone }).strict(),
+  ...newerInputSchemas,
+  chartSchema,
+  z.object({ type: z.literal("rich-text"), blocks: richBlocks }).strict(),
 ]);
 
 /**
@@ -634,6 +967,7 @@ function attachedButtons(node: PluginUiNode): readonly PluginUiButton[] {
 function nodeTargets(node: PluginUiNode): PluginUiTarget[] {
   if (node.type === "link") return [node.to];
   if (node.type === "text") return typeof node.text === "string" ? [] : node.text.flatMap((span) => (span.to ? [span.to] : []));
+  if (node.type === "rich-text") return pluginUiRichPieces(node.blocks).flatMap((piece) => (piece.to ? [piece.to] : []));
   if (node.type === "button" && node.action.kind === "navigate") return [node.action.to];
   if (node.type === "table") {
     return node.rows.flatMap((row) => [
@@ -788,6 +1122,12 @@ function checkTree(root: PluginUiNode, surface: PluginUiSurface, context: z.Refi
     if (node.type === "field" && node.choices && new Set(node.choices.map((choice) => choice.value)).size !== node.choices.length) {
       return report([...path, "choices"], "Choice values must be unique.");
     }
+    const when = node.type === "section" || inputTypes.has(node.type) ? (node as { visibleWhen?: PluginUiCondition }).visibleWhen : undefined;
+    if (when) {
+      if (!inForm) return report([...path, "visibleWhen"], "visibleWhen shows or hides part of a form: use it inside a form.");
+      // Only an input before it: the form reads its conditions in order, so none can wait on itself.
+      if (!inForm.has(when.field)) return report([...path, "visibleWhen", "field"], `visibleWhen names ${when.field}, which is not an input before it in this form.`);
+    }
     if (inputTypes.has(node.type)) {
       if (!inForm) return report(path, "Inputs belong inside a form.");
       const name = (node as PluginUiInput).name;
@@ -804,10 +1144,46 @@ function checkTree(root: PluginUiNode, surface: PluginUiSurface, context: z.Refi
     if (node.type === "select" && node.value != null && !node.options.some((option) => option.value === node.value)) {
       return report([...path, "value"], "The value must be one of the options.");
     }
+    const problem = newerInputProblem(node);
+    if (problem) return report([...path, ...problem.at], problem.message);
     const formNames = node.type === "form" ? new Set<string>() : inForm;
     childNodes(node).forEach((child, index) => visit(child, depth + 1, [...path, "children", index], formNames));
   };
   visit(root, 1, [], null);
+}
+
+/** What a newer input's own fields cannot say alone (null when it is sound). */
+function newerInputProblem(node: PluginUiNode): { at: (string | number)[]; message: string } | null {
+  const unique = (values: readonly string[]) => new Set(values).size === values.length;
+  switch (node.type) {
+    case "multi-select": {
+      const values = node.options.map((option) => option.value);
+      if (!unique(values)) return { at: ["options"], message: "Option values must be unique." };
+      if (node.min !== undefined && node.max !== undefined && node.min > node.max) return { at: ["min"], message: "min must not exceed max." };
+      if (node.min !== undefined && node.min > values.length) return { at: ["min"], message: "min must not exceed the options." };
+      const chosen = node.value ?? [];
+      if (!unique(chosen)) return { at: ["value"], message: "Each value is chosen once." };
+      if (chosen.some((value) => !values.includes(value))) return { at: ["value"], message: "Each value must be one of the options." };
+      if (node.max !== undefined && chosen.length > node.max) return { at: ["value"], message: "The value holds more than max." };
+      return null;
+    }
+    case "money-field":
+      return node.min !== undefined && node.max !== undefined && node.min > node.max ? { at: ["min"], message: "min must not exceed max." } : null;
+    case "resource-picker": {
+      if (!node.multiple && node.max !== undefined) return { at: ["max"], message: "max bounds a picker of many: set multiple." };
+      if (node.value == null) return null;
+      if (Array.isArray(node.value) !== (node.multiple === true)) {
+        return { at: ["value"], message: node.multiple ? "A picker of many takes a list of ids." : "A picker of one takes one id." };
+      }
+      if (Array.isArray(node.value)) {
+        if (!unique(node.value)) return { at: ["value"], message: "Each id is chosen once." };
+        if (node.value.length > (node.max ?? PLUGIN_UI_BLOCK_LIMITS.pickerIds)) return { at: ["value"], message: "The value holds more ids than max." };
+      }
+      return null;
+    }
+    default:
+      return null;
+  }
 }
 
 function jsonBytes(value: unknown): number {

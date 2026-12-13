@@ -11,6 +11,7 @@ import { isEventTopicFilter, topicMatchesAnyFilter, type EventTopic, type EventT
 import { SCALIUS_PLATFORM_VERSION, SUPPORTED_PLUGIN_API_VERSIONS } from "./api-version";
 import { parsePluginCronSchedule } from "./cron";
 import { PLUGIN_JOBS_MAX } from "./jobs";
+import { PLUGIN_ADMIN_TARGETS } from "./admin-targets";
 import { FIRST_PARTY_PLUGIN_VENDOR, PLUGIN_ID_PATTERN } from "./ids";
 import {
   PLUGIN_FIELD_KEY_PATTERN, PLUGIN_FIELD_KEY_RULE, PLUGIN_HOST_PATTERN, PLUGIN_KEY_PATTERN, PLUGIN_KEY_RULE, PLUGIN_OBJECT_TYPE_RULE,
@@ -136,9 +137,8 @@ export const PLUGIN_BLOCKING_FUNCTION_POINTS = [
 export const PLUGIN_PROVIDER_KINDS = PROVIDER_KINDS;
 export type PluginProviderKind = (typeof PLUGIN_PROVIDER_KINDS)[number];
 
-/** Resources a dashboard card or action can attach to. */
-export const PLUGIN_ADMIN_TARGETS = ["product", "variant", "order", "customer", "category", "collection", "brand", "page", "return"] as const;
-export type PluginAdminTarget = (typeof PLUGIN_ADMIN_TARGETS)[number];
+/** Resources a dashboard card or action can attach to (and a UI link can open: admin-targets.ts). */
+export { PLUGIN_ADMIN_TARGETS, type PluginAdminTarget } from "./admin-targets";
 
 /** Where a plugin page appears in the dashboard navigation. */
 export const PLUGIN_NAV_PLACEMENTS = ["apps", "orders", "products", "customers", "marketing", "content", "analytics", "settings"] as const;

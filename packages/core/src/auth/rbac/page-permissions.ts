@@ -236,6 +236,11 @@ const DYNAMIC_PAGE_PERMISSIONS: Array<{
     pattern: /^\/admin\/(?:products\/[^/]+\/edit|price-lists\/[^/]+)$/,
     config: { permission: PERMISSIONS.PRODUCTS_VIEW },
   },
+  // A variant opens its product's page (an app's link, a deep link by variant id).
+  {
+    pattern: /^\/admin\/variants\/[^/]+$/,
+    config: { permission: PERMISSIONS.PRODUCTS_VIEW },
+  },
 
   // Catalog and content records open read-only for view roles; saving still
   // needs the edit permission.
@@ -259,6 +264,11 @@ const DYNAMIC_PAGE_PERMISSIONS: Array<{
   },
   {
     pattern: /^\/admin\/orders\/[^/]+$/,
+    config: { permission: PERMISSIONS.ORDERS_VIEW },
+  },
+  // A return opens its order's page (an app's link, a deep link by return id).
+  {
+    pattern: /^\/admin\/returns\/[^/]+$/,
     config: { permission: PERMISSIONS.ORDERS_VIEW },
   },
 
