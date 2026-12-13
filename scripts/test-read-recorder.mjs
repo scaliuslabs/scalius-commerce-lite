@@ -81,6 +81,10 @@ function packageOf(path) {
   return { directory: path.slice(0, marker + "/node_modules/".length) + rest.slice(0, segments).join("/"), name: rest.slice(0, segments).join("/") };
 }
 
+// Taken when the recorder loads, before any test runs: a test that spies on or replaces
+// JSON.parse (to prove its code never parses) must not see the recorder's own reads.
+const parseJson = JSON.parse.bind(JSON);
+
 /** The record entry of a package directory: its `name@version`, or its real path when it links a workspace package. */
 function packageEntry(directory, state) {
   if (state.packageDirs.has(directory)) return state.packageDirs.get(directory);
@@ -89,7 +93,7 @@ function packageEntry(directory, state) {
     const real = state.fs.realpathSync(directory);
     if (real.startsWith(`${ROOT}/`) && !real.includes("/node_modules/")) entry = { link: real };
     else {
-      const manifest = JSON.parse(state.fs.readFileSync(join(real, "package.json"), "utf8"));
+      const manifest = parseJson(state.fs.readFileSync(join(real, "package.json"), "utf8"));
       entry = manifest.name && manifest.version ? `${RECORD_DIR}/pkg/${manifest.name}@${manifest.version}` : undefined;
     }
   } catch {
