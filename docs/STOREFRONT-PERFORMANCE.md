@@ -127,7 +127,7 @@ The `GET /cart` and `GET /checkout` HTML does not depend on the buyer, so the ga
 | The same page again (all parts validated hits) | same test | exactly 1 statement, 1 wave, identical bodies |
 | A page with app drawings | same test ("gives app component sections their products and images") | relative to the plain page: one app source adds 2 round trips and 1 wave, two sources 3 round trips and 2 waves |
 | Batch safety, and batchable reads only in read-only route families | `storefront-batch*.test.ts`, `runtime/storefront-render-families.test.ts` | exact |
-| API Worker size | `pnpm check:api-bundle` (also in every deploy) | at most 90% of 64 MiB uncompressed, and at most 9 MiB of JavaScript (compiled at every isolate start) |
+| API Worker size | `pnpm check:api-bundle` (also in every deploy) | at most 90% of 64 MiB uncompressed, and at most 9.25 MiB of JavaScript (compiled at every isolate start) |
 | CPU of a storefront page on a fresh API isolate | `FREE_PLAN_WORKERD=1` harness (`free-plan-workerd.test.ts`) | under 300 ms for the product and home batches (measured 136 and 124 ms) |
 | Product JSON-LD weight | `commerce-structured-data.product-group.test.ts` | at most 20 KB (`PRODUCT_JSON_LD_MAX_BYTES`) |
 | Dependency cache correctness | `cache-dvc.property.test.ts`, `cache-dvc.race.test.ts` | zero findings |
@@ -325,8 +325,9 @@ workerd compiles every JavaScript module when an isolate starts, whatever the re
 
 - The OpenAPI contract and the agent operation manifest: `apps/api/src/generated/*.gen.txt` (Wrangler's default `*.txt` rule). Their generated `.gen.ts` loaders parse the manifest when an agent route first loads it and serve the contract on the first `/openapi.json` request.
 - The Bangladesh places dataset: a `rules` entry in `apps/api/wrangler.jsonc` makes `places/places.json` a Text module. The pack parses it when a seed runs.
+- Shared tables the browsers import as JavaScript (checkout copy, address and phone metadata, notification copy, the permission table, the approval page's English words): `scripts/generate-worker-text-data.mjs` writes them as `*.gen.txt` and `apps/api/src/text-data/` parses them on first use.
 
-`pnpm check:api-bundle` fails above 9 MiB of JavaScript (`API_SCRIPT_BUDGET_BYTES`). Vitest (`vitest.config.ts`) and Node scripts (`scripts/text-module-hooks.mjs`) load a `*.txt` import as its text, as Wrangler does.
+`pnpm check:api-bundle` fails above 9.25 MiB of JavaScript (`API_SCRIPT_BUDGET_BYTES`). Vitest (`vitest.config.ts`) and Node scripts (`scripts/text-module-hooks.mjs`) load a `*.txt` import as its text, as Wrangler does.
 
 A database client is made per call, so no binding outlives its request. Its relational schema (the `db.query` API) comes from the schema module only, so `packages/database/src/drizzle-clients.ts` derives it once per isolate. Deriving it per call cost about 1.3 ms of CPU each, and a batch makes one client per part.
 

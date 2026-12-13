@@ -18,7 +18,11 @@
 // starts, whatever runs, so the gate also budgets the JavaScript alone. Large
 // data ships as Text modules (generated *.txt, the places dataset), which are
 // strings: 14.6 MiB of JavaScript compiled at a cold start became 7.7 MiB
-// (2026-10-14), about 80 ms less per new isolate.
+// (2026-10-14), about 80 ms less per new isolate. The budget rose from 9 MiB
+// to 9.25 MiB on 2026-12-13 for code only: the stable app API for shipping,
+// tax, markets, attributes, translations and SEO added 194 KiB of route
+// modules, after the approval vocabulary and the operation routing lines
+// (257 KiB of literals) left the script.
 
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
@@ -36,7 +40,7 @@ export const LEGACY_FREE_COMPRESSED_LIMIT_BYTES = 3 * 1024 * 1024;
 export const API_BUNDLE_MARGIN = 0.1;
 export const API_BUNDLE_BUDGET_BYTES = Math.floor(WORKER_SIZE_LIMIT_BYTES * (1 - API_BUNDLE_MARGIN));
 /** JavaScript compiled at every isolate start; data belongs in a Text module. */
-export const API_SCRIPT_BUDGET_BYTES = 9 * 1024 * 1024;
+export const API_SCRIPT_BUDGET_BYTES = 9.25 * 1024 * 1024;
 
 /**
  * Every uploaded module of a Wrangler `--outdir` build (source maps, notes and
