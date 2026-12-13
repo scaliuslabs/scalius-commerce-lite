@@ -583,6 +583,54 @@ app.openapi(createRoute({
   return ok(c, { source: query.source, revision: source.revision, document: source.theme });
 });
 
+const themePageQuerySchema = z.object({
+  page: z.enum(["home", "landing"]),
+  /** The landing page, with `page=landing`. */
+  slug: storefrontLandingSlugSchema.optional(),
+});
+
+app.openapi(createRoute({
+  method: "get",
+  path: "/theme/page-draft",
+  tags: ["Admin - Settings"],
+  summary: "Read the homepage sections or one landing page of the shared draft, with the revisions a save and a publish need",
+  description: "The read half of `page_draft_update`: change a section's settings in `value` and send it back with `expectedDraftRevision` and `basePublishedRevision` as returned; `publish` then takes `publishedRevision` as `expectedPublishedRevision`. A landing page that does not exist reads null.",
+  operationId: "dashboard.theme.page_draft_get",
+  request: { query: themePageQuerySchema },
+  responses: {
+    200: {
+      description: "The draft page",
+      content: {
+        "application/json": {
+          schema: successEnvelope(z.discriminatedUnion("page", [
+            z.object({ page: z.literal("home"), value: storefrontSectionListApiSchema }),
+            z.object({ page: z.literal("landing"), slug: storefrontLandingSlugSchema, value: z.union([storefrontLandingPageApiSchema, z.null()]) }),
+          ]).and(z.object({
+            expectedDraftRevision: revisionSchema,
+            basePublishedRevision: revisionSchema,
+            publishedRevision: revisionSchema,
+          }))),
+        },
+      },
+    },
+    ...errorResponses,
+  },
+}), async (c) => {
+  const query = c.req.valid("query");
+  if ((query.page === "landing") !== (query.slug !== undefined)) {
+    throw new ValidationError("Choose a slug exactly when reading a landing page.");
+  }
+  const { draft, published } = await getThemeWorkspace(c.get("db"));
+  const revisions = {
+    expectedDraftRevision: draft.revision,
+    basePublishedRevision: draft.basePublishedRevision,
+    publishedRevision: published.revision,
+  };
+  return ok(c, query.page === "home"
+    ? { page: "home" as const, value: draft.theme.pages.home, ...revisions }
+    : { page: "landing" as const, slug: query.slug!, value: draft.theme.pages.landing[query.slug!] ?? null, ...revisions });
+});
+
 const themeVersionSummarySchema = z.object({
   id: z.string().max(128),
   revision: revisionSchema,

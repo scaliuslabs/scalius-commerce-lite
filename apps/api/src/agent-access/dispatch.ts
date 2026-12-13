@@ -22,6 +22,7 @@ import {
 
 import { AGENT_GRANT_INACTIVE, AGENT_GRANT_INACTIVE_MESSAGE } from "@scalius/core/errors";
 import { AgentDispatchError, type AgentInputPrimitive, type AgentOperationInput } from "./dispatch-error";
+import { tracePhase, withholdMcpTraceResponse } from "./mcp/trace";
 
 export { AgentDispatchError };
 export type { AgentInputPrimitive, AgentOperationInput } from "./dispatch-error";
@@ -702,6 +703,9 @@ export async function dispatchOperationAs<P extends OperationPrincipal>(
   // A write's one audit row: the admin boundary records it under this id before the route runs, and this completes it.
   const auditEventId = authority.writeAttribution && operation.risk !== "read" && !options.validateOnly ? `aae_${nanoid(20)}` : undefined;
   let answerText: string | null = null;
+  const traceLabel = { operationId: operation.operationId };
+  // A response the agent must see once (a minted credential, a continuation's fields) never reaches a trace log.
+  if (operation.oneTimeSecretOutput || operation.sensitiveOutput) withholdMcpTraceResponse("sensitive_output");
 
   try {
     if (operation.exposure !== "execute" && operation.exposure !== "continuation") {
@@ -719,12 +723,12 @@ export async function dispatchOperationAs<P extends OperationPrincipal>(
 
     // Search/describe authorization is only advisory. Resolve relational
     // authority again immediately before every actual Hono dispatch.
-    const freshPrincipal = await authority.refresh(principal, env);
+    const freshPrincipal = await tracePhase("dispatch.refresh_principal", () => authority.refresh(principal, env), traceLabel);
     if (!freshPrincipal) {
       throw new AgentDispatchError(authority.inactive.code, authority.inactive.message, 401);
     }
     principal = freshPrincipal;
-    if (!(await authority.authorize(principal, operation, env))) {
+    if (!(await tracePhase("dispatch.authorize", () => authority.authorize(principal, operation, env), traceLabel))) {
       throw new AgentDispatchError("operation_forbidden", "Operation is not authorized", 403);
     }
     if (options.validateOnly) {
@@ -732,7 +736,7 @@ export async function dispatchOperationAs<P extends OperationPrincipal>(
       if (principal.kind !== "agent" || operation.surface !== "dashboard") {
         throw new AgentDispatchError("validate_only_unsupported", "Only dashboard operations validate before they run", 500);
       }
-    } else if (!(await authority.withinRateLimit(principal, env))) {
+    } else if (!(await tracePhase("dispatch.rate_limit", () => authority.withinRateLimit(principal, env), traceLabel))) {
       throw new AgentDispatchError("rate_limited", "Operation rate limit exceeded", 429);
     }
 
@@ -743,7 +747,7 @@ export async function dispatchOperationAs<P extends OperationPrincipal>(
     // authority instead of accepting a synthetic HTTP header.
     let response: Response;
     try {
-      response = await fetchRuntimeApiApp(
+      response = await tracePhase(options.validateOnly ? "dispatch.route_validate" : options.dryRun ? "dispatch.route_dry_run" : "dispatch.route", () => fetchRuntimeApiApp(
         internalRequest,
         withOperationDispatchPrincipal(env, principal, {
           confirmed: options.confirmedBy !== undefined,
@@ -754,7 +758,7 @@ export async function dispatchOperationAs<P extends OperationPrincipal>(
           ...(auditEventId ? { auditEventId } : {}),
         }),
         ctx,
-      );
+      ), traceLabel);
     } catch {
       throw new AgentDispatchError(
         "operation_dispatch_failed",
@@ -803,10 +807,10 @@ export async function dispatchOperationAs<P extends OperationPrincipal>(
       };
     }
 
-    const { text, contentType } = await readBoundedResponse(
+    const { text, contentType } = await tracePhase("dispatch.read_response", () => readBoundedResponse(
       response,
       clampAgentResultBytes(operation.maxResponseBytes, operation.operationId),
-    );
+    ), traceLabel);
     if (auditEventId && response.ok) answerText = text;
     const wait = response.ok ? undefined : retryAfterMs(response);
     const output = operation.exposure === "continuation" && operation.sensitiveOutput
@@ -844,9 +848,9 @@ export async function dispatchOperationAs<P extends OperationPrincipal>(
     try {
       // A validation check is not a call: the call it precedes is audited.
       const attribution = auditEventId && authority.writeAttribution
-        ? await authority.writeAttribution(principal, env, options.approvalId ?? null)
+        ? await tracePhase("dispatch.attribution", () => authority.writeAttribution!(principal, env, options.approvalId ?? null), traceLabel)
         : null;
-      if (!options.validateOnly) await authority.writeAudit({
+      if (!options.validateOnly) await tracePhase("dispatch.audit", async () => authority.writeAudit({
         ...authority.auditActor(principal),
         ...(auditEventId ? {
           eventId: auditEventId,
@@ -866,7 +870,7 @@ export async function dispatchOperationAs<P extends OperationPrincipal>(
           ...(options.dryRun ? { dryRun: true } : {}),
           ...(attribution ?? {}),
         },
-      }, env);
+      }, env), traceLabel);
     } catch {
       // Never turn an already-committed domain operation into an apparent
       // execution failure because its secondary audit write was unavailable.

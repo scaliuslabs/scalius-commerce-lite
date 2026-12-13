@@ -59806,6 +59806,146 @@ export type GetApiV1AdminSettingsThemeDocumentResponses = {
 
 export type GetApiV1AdminSettingsThemeDocumentResponse = GetApiV1AdminSettingsThemeDocumentResponses[keyof GetApiV1AdminSettingsThemeDocumentResponses];
 
+export type GetApiV1AdminSettingsThemePageDraftData = {
+    body?: never;
+    path?: never;
+    query: {
+        page: 'home' | 'landing';
+        slug?: string;
+    };
+    url: '/api/v1/admin/settings/theme/page-draft';
+};
+
+export type GetApiV1AdminSettingsThemePageDraftErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type GetApiV1AdminSettingsThemePageDraftError = GetApiV1AdminSettingsThemePageDraftErrors[keyof GetApiV1AdminSettingsThemePageDraftErrors];
+
+export type GetApiV1AdminSettingsThemePageDraftResponses = {
+    /**
+     * The draft page
+     */
+    200: {
+        success: true;
+        data: ({
+            page: 'home';
+            value: StorefrontSectionList;
+        } | {
+            page: 'landing';
+            slug: string;
+            value: StorefrontLandingPage | null;
+        }) & {
+            expectedDraftRevision: number;
+            basePublishedRevision: number;
+            publishedRevision: number;
+        };
+    };
+};
+
+export type GetApiV1AdminSettingsThemePageDraftResponse = GetApiV1AdminSettingsThemePageDraftResponses[keyof GetApiV1AdminSettingsThemePageDraftResponses];
+
+export type PostApiV1AdminSettingsThemePageDraftData = {
+    body: {
+        expectedDraftRevision: number;
+        basePublishedRevision: number;
+        page: 'home';
+        value: StorefrontSectionList;
+    } | {
+        expectedDraftRevision: number;
+        basePublishedRevision: number;
+        page: 'landing';
+        slug: string;
+        value: StorefrontLandingPage | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/admin/settings/theme/page-draft';
+};
+
+export type PostApiV1AdminSettingsThemePageDraftErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Conflict
+     */
+    409: ErrorResponse;
+    /**
+     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
+     */
+    413: {
+        success: false;
+        error: {
+            code: string;
+            message: string;
+            details?: unknown;
+        };
+    };
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type PostApiV1AdminSettingsThemePageDraftError = PostApiV1AdminSettingsThemePageDraftErrors[keyof PostApiV1AdminSettingsThemePageDraftErrors];
+
+export type PostApiV1AdminSettingsThemePageDraftResponses = {
+    /**
+     * Page saved to the draft
+     */
+    200: {
+        success: true;
+        data: {
+            revision: number;
+            basePublishedRevision: number;
+            updatedAt: string | null;
+        };
+    };
+};
+
+export type PostApiV1AdminSettingsThemePageDraftResponse = PostApiV1AdminSettingsThemePageDraftResponses[keyof PostApiV1AdminSettingsThemePageDraftResponses];
+
 export type GetApiV1AdminSettingsThemeVersionsData = {
     body?: never;
     path?: never;
@@ -59931,84 +60071,6 @@ export type PostApiV1AdminSettingsThemeDraftResponses = {
 };
 
 export type PostApiV1AdminSettingsThemeDraftResponse = PostApiV1AdminSettingsThemeDraftResponses[keyof PostApiV1AdminSettingsThemeDraftResponses];
-
-export type PostApiV1AdminSettingsThemePageDraftData = {
-    body: {
-        expectedDraftRevision: number;
-        basePublishedRevision: number;
-        page: 'home';
-        value: StorefrontSectionList;
-    } | {
-        expectedDraftRevision: number;
-        basePublishedRevision: number;
-        page: 'landing';
-        slug: string;
-        value: StorefrontLandingPage | null;
-    };
-    path?: never;
-    query?: never;
-    url: '/api/v1/admin/settings/theme/page-draft';
-};
-
-export type PostApiV1AdminSettingsThemePageDraftErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-    /**
-     * Conflict
-     */
-    409: ErrorResponse;
-    /**
-     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
-     */
-    413: {
-        success: false;
-        error: {
-            code: string;
-            message: string;
-            details?: unknown;
-        };
-    };
-    /**
-     * Rate limit exceeded
-     */
-    429: ErrorResponse;
-    /**
-     * Server error
-     */
-    500: ErrorResponse;
-};
-
-export type PostApiV1AdminSettingsThemePageDraftError = PostApiV1AdminSettingsThemePageDraftErrors[keyof PostApiV1AdminSettingsThemePageDraftErrors];
-
-export type PostApiV1AdminSettingsThemePageDraftResponses = {
-    /**
-     * Page saved to the draft
-     */
-    200: {
-        success: true;
-        data: {
-            revision: number;
-            basePublishedRevision: number;
-            updatedAt: string | null;
-        };
-    };
-};
-
-export type PostApiV1AdminSettingsThemePageDraftResponse = PostApiV1AdminSettingsThemePageDraftResponses[keyof PostApiV1AdminSettingsThemePageDraftResponses];
 
 export type PostApiV1AdminSettingsThemePublishData = {
     body: {

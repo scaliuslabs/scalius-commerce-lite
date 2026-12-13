@@ -85,6 +85,7 @@ import {
 } from "./shape";
 import { unlabelUntrusted } from "./untrusted";
 import { executeAuthorizedWorkflowRead } from "./workflow-read";
+import { tracePhase, tracePhaseSync, traceTool, withholdMcpTraceResponse } from "./trace";
 
 // ─── Protocol ────────────────────────────────────────────────────────────────
 
@@ -229,7 +230,7 @@ async function resolveToolPrincipal(deps: McpServerDependencies): Promise<AgentP
 async function principalOrThrow(deps: McpServerDependencies): Promise<AgentPrincipal> {
   let principal: AgentPrincipal | null;
   try {
-    principal = await resolveToolPrincipal(deps);
+    principal = await tracePhase("auth.principal", () => resolveToolPrincipal(deps));
   } catch {
     principal = null;
   }
@@ -238,7 +239,7 @@ async function principalOrThrow(deps: McpServerDependencies): Promise<AgentPrinc
 }
 
 async function chargeRateLimit(deps: McpServerDependencies, principal: AgentPrincipal): Promise<void> {
-  if (!(await checkAgentRateLimit(deps.env, `grant:${principal.grantId}`))) {
+  if (!(await tracePhase("auth.rate_limit", () => checkAgentRateLimit(deps.env, `grant:${principal.grantId}`)))) {
     throw new AgentDispatchError("rate_limited", "Agent request rate limit exceeded", 429);
   }
 }
@@ -412,7 +413,7 @@ async function authorizedOperationFor(
   operationId: string,
   mode: ToolMode,
 ): Promise<AgentOperationManifestEntry> {
-  const operation = await getAuthorizedOperation(operationId, deps.surface, principal);
+  const operation = await tracePhase("operation.authorize", () => getAuthorizedOperation(operationId, deps.surface, principal), { operationId });
   if (!operation) {
     throw new AgentDispatchError("operation_not_found", "Operation is unavailable or not authorized", 404);
   }
@@ -429,7 +430,7 @@ async function authorizedOperationFor(
 }
 
 function parseInput<T>(schema: z.ZodType<T>, value: unknown, label: string): T {
-  const parsed = schema.safeParse(value ?? {});
+  const parsed = tracePhaseSync("input.validate", () => schema.safeParse(value ?? {}));
   if (parsed.success) return parsed.data;
   const issue = parsed.error.issues[0];
   const path = issue?.path.map(String).join(".") ?? "";
@@ -501,23 +502,26 @@ async function dispatchStep(
   options: ShapeOptions,
   confirmation?: { by: AgentConfirmation; token: string } | null,
 ): Promise<ShapedStep> {
-  try {
-    const result = await dispatchAgentOperation({
-      operation: step.operation,
-      input,
-      principal,
-      env: deps.env,
-      ctx: deps.ctx,
-      ...(confirmation && stepGated(step) ? { confirmedBy: confirmation.by } : {}),
-      ...(confirmation?.by === "approval" && stepGated(step) ? { approvalId: confirmation.token } : {}),
-      ...(step.changedMoneyFields ? { moneyFieldsChanged: step.changedMoneyFields } : {}),
-    });
-    const shaped = await shapeOperationResult(step.operation, result, options, principal);
-    if (input.idempotencyKey && step.operation.idempotency !== "none") shaped.meta.idempotencyKey = input.idempotencyKey;
-    return shaped;
-  } catch (error) {
-    return { ok: false, error: errorFromUnknown(error, step.operation.operationId), meta: { operationId: step.operation.operationId } };
-  }
+  const label = { step: step.id, operationId: step.operation.operationId };
+  return tracePhase("step", async () => {
+    try {
+      const result = await dispatchAgentOperation({
+        operation: step.operation,
+        input,
+        principal,
+        env: deps.env,
+        ctx: deps.ctx,
+        ...(confirmation && stepGated(step) ? { confirmedBy: confirmation.by } : {}),
+        ...(confirmation?.by === "approval" && stepGated(step) ? { approvalId: confirmation.token } : {}),
+        ...(step.changedMoneyFields ? { moneyFieldsChanged: step.changedMoneyFields } : {}),
+      });
+      const shaped = await tracePhase("result.shape", () => shapeOperationResult(step.operation, result, options, principal), label);
+      if (input.idempotencyKey && step.operation.idempotency !== "none") shaped.meta.idempotencyKey = input.idempotencyKey;
+      return shaped;
+    } catch (error) {
+      return { ok: false, error: errorFromUnknown(error, step.operation.operationId), meta: { operationId: step.operation.operationId } } as ShapedStep;
+    }
+  }, label);
 }
 
 /**
@@ -649,10 +653,11 @@ async function singleResult(
     return formatAgentBrowserHandoffResult(handoff);
   }
   if (result.ok && result.artifact) return artifactResult(result);
-  const shaped = await shapeOperationResult(operation, result, options, principal);
+  const shaped = await tracePhase("result.shape", () => shapeOperationResult(operation, result, options, principal), { operationId: operation.operationId });
   if (!shaped.ok) return agentErrorResult(shaped.error!);
   if (input.idempotencyKey && operation.idempotency !== "none") shaped.meta.idempotencyKey = input.idempotencyKey;
   if (result.oneTimeSecret) {
+    withholdMcpTraceResponse("one_time_secret");
     const value = { ok: true, data: shaped.data, meta: shaped.meta };
     return {
       content: [{ type: "text" as const, text: "One-time secret returned in structured content" }],
@@ -765,14 +770,14 @@ async function resolveConfirmation(
   approvalId: string | undefined,
   ctx: ToolContextLike | undefined,
 ): Promise<ConfirmOutcome> {
-  const binding = await confirmBinding(steps);
-  const rows = confirmSummaryRows(steps, await summaryCurrencies(deps.env, steps));
+  const binding = await tracePhase("approval.binding", () => confirmBinding(steps));
+  const rows = confirmSummaryRows(steps, await tracePhase("approval.summary_currencies", () => summaryCurrencies(deps.env, steps)));
   // Why it asks, machine-readable: the class, the money fields that set it
   // off, and that this grant has no standing pre-approval.
   const reason = approvalReason(principal, steps);
   if (approvalId) {
     try {
-      await redeemAgentApproval(getDb(deps.env), deps.env, principal, approvalId, binding);
+      await tracePhase("approval.redeem", () => redeemAgentApproval(getDb(deps.env), deps.env, principal, approvalId, binding));
     } catch (error) {
       if (!(error instanceof AgentApprovalPendingError)) throw error;
       return {
@@ -827,12 +832,12 @@ async function resolveConfirmation(
     };
   }
   await chargeRateLimit(deps, principal);
-  await auditConfirmationRequired(deps, principal, steps);
-  const link = await requestAgentApproval(getDb(deps.env), deps.env, principal, {
+  await tracePhase("approval.audit_denied", () => auditConfirmationRequired(deps, principal, steps));
+  const link = await tracePhase("approval.request", () => requestAgentApproval(getDb(deps.env), deps.env, principal, {
     binding,
     rows,
     operationIds: steps.filter((step) => isConfirmGated(step.operation, step.changedMoneyFields)).map((step) => step.operation.operationId),
-  });
+  }));
   return {
     kind: "respond",
     result: agentErrorResult(
@@ -861,7 +866,7 @@ async function dryRunStep(
   // Validates path, body properties, transport and idempotency exactly as dispatch will, without sending.
   buildInternalRequest(step.operation, input, deps.env, "dry-run");
   if (support === "none") {
-    const read = siblingRead(step.operation);
+    const read = await tracePhase("dry_run.verify_hint", () => siblingRead(deps, principal, step.operation), { step: step.id, operationId: step.operation.operationId });
     return {
       id: step.id,
       operationId: step.operation.operationId,
@@ -874,7 +879,7 @@ async function dryRunStep(
   const options: ShapeOptions = { budget: AGENT_READ_BUDGET_BYTES };
   if (support === "native") {
     const result = await dispatchAgentOperation({ operation: step.operation, input, principal, env: deps.env, ctx: deps.ctx, dryRun: "native" });
-    const shaped = await shapeOperationResult(step.operation, result, options, principal);
+    const shaped = await tracePhase("result.shape", () => shapeOperationResult(step.operation, result, options, principal), { step: step.id, operationId: step.operation.operationId });
     return { id: step.id, operationId: step.operation.operationId, support: "native", preview: stepResultValue(shaped) };
   }
   const previewId = support.slice("preview:".length);
@@ -888,11 +893,33 @@ async function dryRunStep(
   return { id: step.id, operationId: step.operation.operationId, support, preview: stepResultValue(shaped) };
 }
 
-function siblingRead(operation: AgentOperationManifestEntry): string | null {
+/**
+ * A read this connection can run to check a change that has no preview: the
+ * operation's own `get`, the resources API's `get` (`dashboard.products.create`
+ * -> `dashboard.resources.products.get` when the dashboard read is not offered
+ * to agents), then `get_section` and the lists. Each candidate passes the same
+ * exposure and authorization check as scalius_describe, so the hint never
+ * names an operation the agent would be refused.
+ */
+async function siblingRead(
+  deps: McpServerDependencies,
+  principal: AgentPrincipal,
+  operation: AgentOperationManifestEntry,
+): Promise<string | null> {
   const prefix = operation.operationId.slice(0, operation.operationId.lastIndexOf("."));
-  for (const name of ["get", "get_section", "list"]) {
-    const candidate = AGENT_OPERATIONS_BY_ID[`${prefix}.${name}`];
-    if (candidate?.risk === "read") return candidate.operationId;
+  const [surface, ...rest] = prefix.split(".");
+  const resources = rest[0] === "resources" ? null : [surface, "resources", ...rest].join(".");
+  const candidates = [
+    `${prefix}.get`,
+    ...(resources ? [`${resources}.get`] : []),
+    `${prefix}.get_section`,
+    `${prefix}.list`,
+    ...(resources ? [`${resources}.list`] : []),
+  ];
+  for (const id of candidates) {
+    if (AGENT_OPERATIONS_BY_ID[id]?.risk !== "read") continue;
+    const candidate = await getAuthorizedOperation(id, deps.surface, principal);
+    if (candidate) return candidate.operationId;
   }
   return null;
 }
@@ -992,12 +1019,12 @@ async function runWrite(deps: McpServerDependencies, args: WriteArgs, ctx: ToolC
   // A write that sets money in only some fields is gated when this request changes one.
   for (const step of prepared) {
     if (step.operation.impact === "money_fields") {
-      step.changedMoneyFields = await changedMoneyFields(step.operation, step.input, principal, deps.env, deps.ctx);
+      step.changedMoneyFields = await tracePhase("write.money_fields", () => changedMoneyFields(step.operation, step.input, principal, deps.env, deps.ctx), { step: step.id, operationId: step.operation.operationId });
     }
   }
   const gated = prepared.some(stepGated);
   // A grant's policy may waive an approval, never a security one.
-  const waived = !gated || confirmPolicyWaives(await readAgentConfirmPolicy(deps.env, principal), prepared);
+  const waived = !gated || confirmPolicyWaives(await tracePhase("write.confirm_policy", () => readAgentConfirmPolicy(deps.env, principal)), prepared);
   if (!waived) {
     // An approval binds the values the owner reads: a value another step
     // supplies is unknown when they read it.
@@ -1027,13 +1054,13 @@ async function runWrite(deps: McpServerDependencies, args: WriteArgs, ctx: ToolC
     const steps = [];
     for (const step of prepared) {
       try {
-        steps.push(await dryRunStep(deps, principal, step));
+        steps.push(await tracePhase("dry_run", () => dryRunStep(deps, principal, step), { step: step.id, operationId: step.operation.operationId }));
       } catch (error) {
         return agentErrorResult(errorFromUnknown(error, step.operation.operationId));
       }
     }
     const confirmation = !waived
-      ? { summary: await approvalSummary(getDb(deps.env), confirmSummaryRows(confirmSteps, await summaryCurrencies(deps.env, confirmSteps))), approvalRequired: true, ...approvalReason(principal, confirmSteps) }
+      ? { summary: await tracePhase("dry_run.approval_summary", async () => approvalSummary(getDb(deps.env), confirmSummaryRows(confirmSteps, await summaryCurrencies(deps.env, confirmSteps)))), approvalRequired: true, ...approvalReason(principal, confirmSteps) }
       : null;
     return toolResult({
       ok: true,
@@ -1046,9 +1073,9 @@ async function runWrite(deps: McpServerDependencies, args: WriteArgs, ctx: ToolC
 
   let confirmation: { by: AgentConfirmation; token: string } | null = null;
   if (!waived) {
-    const invalid = await validateBeforeApproval(deps, principal, prepared, options);
+    const invalid = await tracePhase("write.validate_before_approval", () => validateBeforeApproval(deps, principal, prepared, options));
     if (invalid) return invalid;
-    const outcome = await resolveConfirmation(deps, principal, confirmSteps, args.approvalId, ctx);
+    const outcome = await tracePhase("write.confirmation", () => resolveConfirmation(deps, principal, confirmSteps, args.approvalId, ctx));
     if (outcome.kind === "respond") return outcome.result;
     confirmation = { by: outcome.by, token: outcome.token };
   }
@@ -1101,14 +1128,14 @@ export function createAgentMcpServer(deps: McpServerDependencies, options: Agent
     }),
     outputSchema: sharedOutputSchema,
     annotations: READ_ONLY,
-  }, async ({ query, limit }) => {
+  }, async ({ query, limit }) => traceTool("scalius_search", { query, limit }, async () => {
     try {
       const principal = await requireToolPrincipal(deps);
-      return toolResult({ ok: true, ...(await searchCapabilities({ query, limit, surface: deps.surface, principal })) });
+      return toolResult({ ok: true, ...(await tracePhase("search.rank", () => searchCapabilities({ query, limit, surface: deps.surface, principal }))) });
     } catch (error) {
       return errorResult(error);
     }
-  });
+  }));
 
   server.registerTool("scalius_describe", {
     description: "How to call up to 5 operations: purpose, inputs (! = required), write rules, one example input, response fields. detail full gives the exact schemas. A workflow id from scalius_search answers its steps and rules.",
@@ -1125,16 +1152,16 @@ export function createAgentMcpServer(deps: McpServerDependencies, options: Agent
     }),
     outputSchema: sharedOutputSchema,
     annotations: READ_ONLY,
-  }, async ({ ids, detail }) => {
+  }, async ({ ids, detail }) => traceTool("scalius_describe", { ids, detail }, async () => {
     try {
       const principal = await requireToolPrincipal(deps);
       const operations: unknown[] = [];
       const links: Array<{ type: "resource_link"; uri: string; name: string; mimeType: string }> = [];
       for (const id of [...new Set(ids)]) {
-        const operation = await getAuthorizedOperation(id, deps.surface, principal);
+        const operation = await tracePhase("operation.authorize", () => getAuthorizedOperation(id, deps.surface, principal), { operationId: id });
         if (!operation) {
           // A workflow scalius_search returned opens here too: its steps and rules.
-          const workflow = await describeAuthorizedWorkflow(id, deps.surface, principal);
+          const workflow = await tracePhase("describe.workflow", () => describeAuthorizedWorkflow(id, deps.surface, principal), { operationId: id });
           if (workflow) {
             operations.push(workflow);
             continue;
@@ -1142,7 +1169,7 @@ export function createAgentMcpServer(deps: McpServerDependencies, options: Agent
           operations.push({ operationId: id, error: buildAgentToolError({ code: "operation_not_found", status: 404, message: "Operation is unavailable or not authorized" }) });
           continue;
         }
-        const described = describeForAgent(operation, detail ?? "compact");
+        const described = tracePhaseSync("describe.operation", () => describeForAgent(operation, detail ?? "compact"), { operationId: id });
         operations.push(described.value);
         if (described.kind === "resource") links.push({ type: "resource_link", uri: described.uri, name: id, mimeType: "application/json" });
       }
@@ -1152,7 +1179,7 @@ export function createAgentMcpServer(deps: McpServerDependencies, options: Agent
     } catch (error) {
       return errorResult(error);
     }
-  });
+  }));
 
   server.registerTool("scalius_answer", {
     description: "Answer a common store-data question in one bounded call. If unavailable, the top scalius_search hits come back instead.",
@@ -1163,20 +1190,20 @@ export function createAgentMcpServer(deps: McpServerDependencies, options: Agent
     }),
     outputSchema: sharedOutputSchema,
     annotations: READ_ONLY,
-  }, async ({ question }) => {
+  }, async ({ question }) => traceTool("scalius_answer", { question }, async () => {
     try {
       const principal = await requireToolPrincipal(deps);
-      const answer = await executeAuthorizedWorkflowRead({
+      const answer = await tracePhase("answer.workflow_read", () => executeAuthorizedWorkflowRead({
         prompt: question,
         surface: deps.surface,
         principal,
         env: deps.env,
         ctx: deps.ctx,
-      });
+      }));
       if (answer.kind === "result") return toolResult({ ok: true, ...answer });
       // A question is answered by reads: the closest reads (and any control to
       // honour), never a change that happens to share its words.
-      const search = await searchCapabilities({ query: question, limit: SEARCH_MAX_LIMIT, surface: deps.surface, principal });
+      const search = await tracePhase("answer.search", () => searchCapabilities({ query: question, limit: SEARCH_MAX_LIMIT, surface: deps.surface, principal }));
       const hits = search.hits.filter(answersQuestion).slice(0, 3);
       return toolResult({
         ok: true,
@@ -1189,33 +1216,33 @@ export function createAgentMcpServer(deps: McpServerDependencies, options: Agent
     } catch (error) {
       return errorResult(error);
     }
-  });
+  }));
 
   server.registerTool("scalius_read", {
     description: "Run read operations: operationId + input, or steps. Results keep to 8 KB: narrow with select, page a cursor list with limit and meta.nextCursor (a numbered list takes its own page).",
     inputSchema: listed(readArgsSchema, READ_ARGS_JSON),
     outputSchema: sharedOutputSchema,
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
-  }, async (args) => {
+  }, async (args) => traceTool("scalius_read", args, async () => {
     try {
       return await runRead(deps, args);
     } catch (error) {
       return errorResult(error, args.operationId);
     }
-  });
+  }));
 
   server.registerTool("scalius_write", {
     description: "Run changes: operationId + input, or steps in order. dryRun:true validates and previews. Destructive or financial changes need the merchant's approval: they open confirmation.approvalUrl, then repeat the call with approvalId.",
     inputSchema: listed(writeArgsSchema, WRITE_ARGS_JSON),
     outputSchema: sharedOutputSchema,
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
-  }, async (args, ctx) => {
+  }, async (args, ctx) => traceTool("scalius_write", args, async () => {
     try {
       return await runWrite(deps, args, ctx as ToolContextLike | undefined) as ReturnType<typeof toolResult>;
     } catch (error) {
       return errorResult(error, args.operationId);
     }
-  });
+  }));
 
   registerAgentResources(server, { surface: deps.surface, env: deps.env, ctx: deps.ctx, principal: () => requireToolPrincipal(deps) });
   if (deps.surface === "dashboard") registerAgentPrompts(server);

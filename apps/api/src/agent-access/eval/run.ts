@@ -194,7 +194,7 @@ async function runTask(store: EvalStore, fx: EvalFixtures, task: MerchantTask): 
 }
 
 export async function runMerchantTaskEval(options: { only?: number[] } = {}): Promise<EvalReport> {
-  const store = createEvalStore();
+  const store = await createEvalStore();
   try {
     const fx = await seedEvalStore(store);
     const tasks: TaskReport[] = [];

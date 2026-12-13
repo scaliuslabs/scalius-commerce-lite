@@ -148,6 +148,7 @@ export const DASHBOARD_CONTENT_OPERATIONS = {
   },
   "dashboard.theme.versions_list": { limits: { request: 16_384, response: 65_536 } },
   "dashboard.theme.draft_save": { revision: "required", limits: { response: 4096 } },
+  "dashboard.theme.page_draft_get": { limits: { response: 65_536 } },
   "dashboard.theme.page_draft_update": { revision: "required", limits: { response: 4096 } },
   "dashboard.theme.version_restore": { revision: "required", limits: { response: 4096 } },
   "dashboard.theme.draft_discard": { risk: "destructive", revision: "required", limits: { response: 4096 } },
