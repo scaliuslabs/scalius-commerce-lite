@@ -14,13 +14,15 @@ import { escapeRegExp } from "./text-escape.mjs";
 const root = resolve(import.meta.dirname, "..");
 const ts = createRequire(import.meta.url)("typescript");
 const codeExtensions = new Set([".ts", ".tsx", ".astro", ".mjs", ".js"]);
+/** The SDK build's git-ignored staging folders (scripts/build-plugin-sdk.mjs), built while tests run. */
+const BUILD_STAGING = /^\.dist-(?:build|old)-/;
 
 /** Files under `path` (a file or directory), skipping tests, declarations, build output and generated code. */
 export function codeFiles(path, extensions = codeExtensions) {
   const absolute = resolve(root, path);
   if (extensions.has(extname(absolute))) return [absolute];
   return readdirSync(absolute, { withFileTypes: true }).flatMap((entry) => {
-    if (entry.name === "node_modules" || entry.name === "dist" || entry.name === "generated" || entry.name === "testing") return [];
+    if (entry.name === "node_modules" || entry.name === "dist" || entry.name === "generated" || entry.name === "testing" || BUILD_STAGING.test(entry.name)) return [];
     const child = resolve(absolute, entry.name);
     if (entry.isDirectory()) return codeFiles(child, extensions);
     // `.gen.js` is an app's compiled storefront module (scripts/plugin-build.mjs): the app's code, not the repository's.
@@ -1020,11 +1022,21 @@ export function wholeModuleMockViolations(files) {
   return violations;
 }
 
+/** A listed file's text, or nothing when it vanished after the listing (a concurrent build's temporary file). */
+function readSource(file) {
+  try {
+    return [{ name: relative(root, file), text: readFileSync(file, "utf8") }];
+  } catch (error) {
+    if (error?.code === "ENOENT") return [];
+    throw error;
+  }
+}
+
 function testSourceFiles(path) {
   const absolute = resolve(root, path);
   if (!existsSync(absolute)) return [];
   return readdirSync(absolute, { withFileTypes: true }).flatMap((entry) => {
-    if (["node_modules", "dist", ".astro", ".wrangler", ".turbo"].includes(entry.name)) return [];
+    if (["node_modules", "dist", ".astro", ".wrangler", ".turbo"].includes(entry.name) || BUILD_STAGING.test(entry.name)) return [];
     const child = resolve(absolute, entry.name);
     if (entry.isDirectory()) return testSourceFiles(child);
     return /\.(?:[cm]?[jt]sx?)$/.test(entry.name) && !entry.name.endsWith(".d.ts") ? [child] : [];
@@ -1033,7 +1045,7 @@ function testSourceFiles(path) {
 
 function collectWholeModuleMockViolations() {
   return wholeModuleMockViolations(MOCK_TEST_ROOTS.flatMap(testSourceFiles)
-    .map((file) => ({ name: relative(root, file), text: readFileSync(file, "utf8") })));
+    .flatMap(readSource));
 }
 
 /**
@@ -1064,7 +1076,7 @@ export function typedGlobViolations(files) {
 
 function collectTypedGlobViolations() {
   return typedGlobViolations(MOCK_TEST_ROOTS.flatMap(testSourceFiles)
-    .map((file) => ({ name: relative(root, file), text: readFileSync(file, "utf8") })));
+    .flatMap(readSource));
 }
 
 // ---------------------------------------------------------------------------
