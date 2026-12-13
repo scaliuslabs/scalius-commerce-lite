@@ -57609,7 +57609,7 @@ export type GetApiV1AdminDashboardSetupGuideResponses = {
             setupNeeded: boolean;
             steps: {
                 /**
-                 * A live product exists: active and outside the trash.
+                 * A live product of the merchant's own exists: active, outside the trash and not a sample product.
                  */
                 product: boolean;
                 /**
@@ -57650,6 +57650,10 @@ export type GetApiV1AdminDashboardSetupGuideResponses = {
                  */
                 newestId: string | null;
             };
+            /**
+             * Sample products store setup's sample import created and the merchant has not edited, outside the trash, counted up to 1,000. They are not for sale and do not finish the product step; an edited one is the merchant's own.
+             */
+            sampleProducts: number;
             /**
              * A storefront link that puts a live product in the cart and opens checkout; null until the store has a web address and a live product.
              */
@@ -64128,6 +64132,398 @@ export type PostApiV1AdminSettingsStoreSetupResponses = {
 };
 
 export type PostApiV1AdminSettingsStoreSetupResponse = PostApiV1AdminSettingsStoreSetupResponses[keyof PostApiV1AdminSettingsStoreSetupResponses];
+
+export type GetApiV1AdminSettingsStoreSetupSampleCatalogData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/admin/settings/store-setup/sample-catalog';
+};
+
+export type GetApiV1AdminSettingsStoreSetupSampleCatalogErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Conflict
+     */
+    409: ErrorResponse;
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+    /**
+     * Service unavailable
+     */
+    503: ErrorResponse;
+};
+
+export type GetApiV1AdminSettingsStoreSetupSampleCatalogError = GetApiV1AdminSettingsStoreSetupSampleCatalogErrors[keyof GetApiV1AdminSettingsStoreSetupSampleCatalogErrors];
+
+export type GetApiV1AdminSettingsStoreSetupSampleCatalogResponses = {
+    /**
+     * Sample catalog
+     */
+    200: {
+        success: true;
+        data: {
+            source: string;
+            currencyCode: string;
+            items: Array<{
+                ref: string;
+                lines?: Array<number>;
+                handle: string | null;
+                handleIsIdentity?: boolean;
+                title: string;
+                descriptionHtml: string | null;
+                brand: string | null;
+                categoryPath: Array<string>;
+                status: 'active' | 'draft';
+                seoTitle: string | null;
+                seoDescription: string | null;
+                isGiftCard?: boolean;
+                condition?: 'new' | 'refurbished' | 'used' | null;
+                options: Array<{
+                    name: string;
+                    values: Array<string>;
+                }>;
+                variants: Array<{
+                    optionValues: Array<string>;
+                    sku: string | null;
+                    /**
+                     * Decimal major units (12.50 means 12.50, not minor units) of the store currency.
+                     */
+                    price: number;
+                    /**
+                     * Decimal major units (12.50 means 12.50, not minor units) of the store currency.
+                     */
+                    compareAtPrice: number | null;
+                    /**
+                     * Decimal major units (12.50 means 12.50, not minor units) of the store currency.
+                     */
+                    cost: number | null;
+                    stock: number | null;
+                    trackInventory: boolean;
+                    weightGrams: number | null;
+                    barcode: string | null;
+                    requiresShipping: boolean;
+                    nonShippingKind?: 'digital' | 'service';
+                    imageUrl: string | null;
+                }>;
+                images?: Array<{
+                    url: string;
+                    alt: string | null;
+                }>;
+                attributes?: Array<{
+                    name: string;
+                    value: string;
+                }>;
+                expected?: {
+                    productId: string;
+                    aggregateRevision: number;
+                } | null;
+            }>;
+        };
+    };
+};
+
+export type GetApiV1AdminSettingsStoreSetupSampleCatalogResponse = GetApiV1AdminSettingsStoreSetupSampleCatalogResponses[keyof GetApiV1AdminSettingsStoreSetupSampleCatalogResponses];
+
+export type PostApiV1AdminSettingsStoreSetupSampleCatalogProductsData = {
+    body: {
+        items: Array<{
+            ref: string;
+            lines?: Array<number>;
+            handle: string | null;
+            handleIsIdentity?: boolean;
+            title: string;
+            descriptionHtml: string | null;
+            brand: string | null;
+            categoryPath: Array<string>;
+            status: 'active' | 'draft';
+            seoTitle: string | null;
+            seoDescription: string | null;
+            isGiftCard?: boolean;
+            condition?: 'new' | 'refurbished' | 'used' | null;
+            options: Array<{
+                name: string;
+                values: Array<string>;
+            }>;
+            variants: Array<{
+                optionValues: Array<string>;
+                sku: string | null;
+                /**
+                 * Decimal major units (12.50 means 12.50, not minor units) of the store currency.
+                 */
+                price: number;
+                /**
+                 * Decimal major units (12.50 means 12.50, not minor units) of the store currency.
+                 */
+                compareAtPrice: number | null;
+                /**
+                 * Decimal major units (12.50 means 12.50, not minor units) of the store currency.
+                 */
+                cost: number | null;
+                stock: number | null;
+                trackInventory: boolean;
+                weightGrams: number | null;
+                barcode: string | null;
+                requiresShipping: boolean;
+                nonShippingKind?: 'digital' | 'service';
+                imageUrl: string | null;
+            }>;
+            images?: Array<{
+                url: string;
+                alt: string | null;
+            }>;
+            attributes?: Array<{
+                name: string;
+                value: string;
+            }>;
+            expected?: {
+                productId: string;
+                aggregateRevision: number;
+            } | null;
+        }>;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/admin/settings/store-setup/sample-catalog/products';
+};
+
+export type PostApiV1AdminSettingsStoreSetupSampleCatalogProductsErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
+     */
+    413: {
+        success: false;
+        error: {
+            code: string;
+            message: string;
+            details?: unknown;
+        };
+    };
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type PostApiV1AdminSettingsStoreSetupSampleCatalogProductsError = PostApiV1AdminSettingsStoreSetupSampleCatalogProductsErrors[keyof PostApiV1AdminSettingsStoreSetupSampleCatalogProductsErrors];
+
+export type PostApiV1AdminSettingsStoreSetupSampleCatalogProductsResponses = {
+    /**
+     * What happened to each item
+     */
+    200: {
+        success: true;
+        data: {
+            results: Array<{
+                ref: string;
+                status: 'created' | 'updated' | 'unchanged' | 'skipped' | 'failed' | 'would_create' | 'would_update' | 'would_skip';
+                productId: string | null;
+                slug: string | null;
+                aggregateRevision: number | null;
+                issues: Array<{
+                    code: string;
+                    message: string;
+                    variantIndex?: number;
+                    field?: string;
+                }>;
+            }>;
+            /**
+             * Items handled. When fewer than sent, send the rest again.
+             */
+            processed: number;
+            stoppedEarly: boolean;
+            references: {
+                brandsToCreate: Array<string>;
+                categoriesToCreate: Array<string>;
+                attributesToCreate: Array<string>;
+            };
+            notes: Array<string>;
+        };
+    };
+};
+
+export type PostApiV1AdminSettingsStoreSetupSampleCatalogProductsResponse = PostApiV1AdminSettingsStoreSetupSampleCatalogProductsResponses[keyof PostApiV1AdminSettingsStoreSetupSampleCatalogProductsResponses];
+
+export type PostApiV1AdminSettingsStoreSetupSampleCatalogPhotosData = {
+    body: {
+        items: Array<{
+            productId: string;
+            images: Array<{
+                url: string;
+                alt: string | null;
+                skus?: Array<string>;
+            }>;
+        }>;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/admin/settings/store-setup/sample-catalog/photos';
+};
+
+export type PostApiV1AdminSettingsStoreSetupSampleCatalogPhotosErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
+     */
+    413: {
+        success: false;
+        error: {
+            code: string;
+            message: string;
+            details?: unknown;
+        };
+    };
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type PostApiV1AdminSettingsStoreSetupSampleCatalogPhotosError = PostApiV1AdminSettingsStoreSetupSampleCatalogPhotosErrors[keyof PostApiV1AdminSettingsStoreSetupSampleCatalogPhotosErrors];
+
+export type PostApiV1AdminSettingsStoreSetupSampleCatalogPhotosResponses = {
+    /**
+     * What happened to each image
+     */
+    200: {
+        success: true;
+        data: {
+            results: Array<{
+                productId: string;
+                aggregateRevision: number | null;
+                error: string | null;
+                images: Array<{
+                    url: string;
+                    status: 'attached' | 'already_attached' | 'failed' | 'pending';
+                    mediaId: string | null;
+                    message: string | null;
+                }>;
+            }>;
+            stoppedEarly: boolean;
+        };
+    };
+};
+
+export type PostApiV1AdminSettingsStoreSetupSampleCatalogPhotosResponse = PostApiV1AdminSettingsStoreSetupSampleCatalogPhotosResponses[keyof PostApiV1AdminSettingsStoreSetupSampleCatalogPhotosResponses];
+
+export type PostApiV1AdminSettingsStoreSetupSampleCatalogTrashData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/admin/settings/store-setup/sample-catalog/trash';
+};
+
+export type PostApiV1AdminSettingsStoreSetupSampleCatalogTrashErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Conflict
+     */
+    409: ErrorResponse;
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type PostApiV1AdminSettingsStoreSetupSampleCatalogTrashError = PostApiV1AdminSettingsStoreSetupSampleCatalogTrashErrors[keyof PostApiV1AdminSettingsStoreSetupSampleCatalogTrashErrors];
+
+export type PostApiV1AdminSettingsStoreSetupSampleCatalogTrashResponses = {
+    /**
+     * Sample products moved to the trash
+     */
+    200: {
+        success: true;
+        data: {
+            trashed: number;
+            /**
+             * Sample products the merchant edited: kept as their own.
+             */
+            kept: number;
+            remaining: number;
+        };
+    };
+};
+
+export type PostApiV1AdminSettingsStoreSetupSampleCatalogTrashResponse = PostApiV1AdminSettingsStoreSetupSampleCatalogTrashResponses[keyof PostApiV1AdminSettingsStoreSetupSampleCatalogTrashResponses];
 
 export type GetApiV1AdminSettingsShippingMethodsData = {
     body?: never;

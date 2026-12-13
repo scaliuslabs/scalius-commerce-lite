@@ -228,7 +228,7 @@ const setupGuideSchema = z.object({
         newestId: z.string().nullable().openapi({ description: "The newest draft product, or null when there is none." }),
     }).openapi({ description: "Drafts, which the product step asks the merchant to make active." }),
     sampleProducts: z.number().int().min(0).openapi({
-        description: "Sample products from store setup (every live SKU starts with SAMPLE-) outside the trash, counted up to 1,000. They do not finish the product step.",
+        description: "Sample products store setup's sample import created and the merchant has not edited, outside the trash, counted up to 1,000. They are not for sale and do not finish the product step; an edited one is the merchant's own.",
     }),
     testOrderUrl: z.string().nullable().openapi({
         description: "A storefront link that puts a live product in the cart and opens checkout; null until the store has a web address and a live product.",

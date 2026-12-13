@@ -202254,7 +202254,7 @@
                           "properties": {
                             "product": {
                               "type": "boolean",
-                              "description": "A live product exists: active and outside the trash."
+                              "description": "A live product of the merchant's own exists: active, outside the trash and not a sample product."
                             },
                             "details": {
                               "type": "boolean",
@@ -202310,6 +202310,11 @@
                             "newestId"
                           ],
                           "description": "Drafts, which the product step asks the merchant to make active."
+                        },
+                        "sampleProducts": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "description": "Sample products store setup's sample import created and the merchant has not edited, outside the trash, counted up to 1,000. They are not for sale and do not finish the product step; an edited one is the merchant's own."
                         },
                         "testOrderUrl": {
                           "type": "string",
@@ -202439,6 +202444,7 @@
                         "setupNeeded",
                         "steps",
                         "drafts",
+                        "sampleProducts",
                         "testOrderUrl",
                         "shippingNeedsPlaces",
                         "bangladeshPack",
@@ -224960,6 +224966,1553 @@
         "x-scalius-rbac": {
           "type": "permission",
           "permission": "settings.general.edit"
+        }
+      }
+    },
+    "/api/v1/admin/settings/store-setup/sample-catalog": {
+      "get": {
+        "tags": [
+          "Admin - Settings"
+        ],
+        "summary": "Get the sample catalog's import items",
+        "description": "Placeholder products from dummyjson.com as product import items (whole-taka prices; every SKU tracks stock and has none, so samples show sold out and cannot be ordered), for a taka store to send to dashboard.settings.store_setup_sample_catalog_products, then their photos to dashboard.settings.store_setup_sample_catalog_photos. Writes nothing. 409 sample_catalog_currency when the store does not sell in BDT; 503 when the source cannot be read.",
+        "operationId": "dashboard.settings.store_setup_sample_catalog",
+        "responses": {
+          "200": {
+            "description": "Sample catalog",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "source": {
+                          "type": "string"
+                        },
+                        "currencyCode": {
+                          "type": "string",
+                          "minLength": 3,
+                          "maxLength": 3
+                        },
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "ref": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 200
+                              },
+                              "lines": {
+                                "type": "array",
+                                "items": {
+                                  "type": "integer",
+                                  "minimum": 1
+                                },
+                                "maxItems": 2000,
+                                "default": []
+                              },
+                              "handle": {
+                                "type": "string",
+                                "nullable": true,
+                                "minLength": 3,
+                                "maxLength": 100,
+                                "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+                              },
+                              "handleIsIdentity": {
+                                "type": "boolean",
+                                "default": true
+                              },
+                              "title": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 255
+                              },
+                              "descriptionHtml": {
+                                "type": "string",
+                                "nullable": true,
+                                "maxLength": 100000
+                              },
+                              "brand": {
+                                "type": "string",
+                                "nullable": true,
+                                "maxLength": 100
+                              },
+                              "categoryPath": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "minLength": 3,
+                                  "maxLength": 100
+                                },
+                                "maxItems": 4
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "active",
+                                  "draft"
+                                ]
+                              },
+                              "seoTitle": {
+                                "type": "string",
+                                "nullable": true,
+                                "maxLength": 200
+                              },
+                              "seoDescription": {
+                                "type": "string",
+                                "nullable": true,
+                                "maxLength": 500
+                              },
+                              "isGiftCard": {
+                                "type": "boolean",
+                                "default": false
+                              },
+                              "condition": {
+                                "type": "string",
+                                "nullable": true,
+                                "enum": [
+                                  "new",
+                                  "refurbished",
+                                  "used",
+                                  null
+                                ],
+                                "default": null
+                              },
+                              "options": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "name": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 40
+                                    },
+                                    "values": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 100
+                                      },
+                                      "minItems": 1,
+                                      "maxItems": 150
+                                    }
+                                  },
+                                  "required": [
+                                    "name",
+                                    "values"
+                                  ]
+                                },
+                                "maxItems": 5
+                              },
+                              "variants": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "optionValues": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 100
+                                      },
+                                      "maxItems": 5
+                                    },
+                                    "sku": {
+                                      "type": "string",
+                                      "nullable": true,
+                                      "minLength": 3,
+                                      "maxLength": 100
+                                    },
+                                    "price": {
+                                      "type": "number",
+                                      "minimum": 0,
+                                      "maximum": 9000000000000,
+                                      "x-scalius-money": {
+                                        "unit": "major",
+                                        "currency": "store"
+                                      },
+                                      "description": "Decimal major units (12.50 means 12.50, not minor units) of the store currency."
+                                    },
+                                    "compareAtPrice": {
+                                      "type": "number",
+                                      "nullable": true,
+                                      "minimum": 0,
+                                      "maximum": 9000000000000,
+                                      "x-scalius-money": {
+                                        "unit": "major",
+                                        "currency": "store"
+                                      },
+                                      "description": "Decimal major units (12.50 means 12.50, not minor units) of the store currency."
+                                    },
+                                    "cost": {
+                                      "type": "number",
+                                      "nullable": true,
+                                      "minimum": 0,
+                                      "maximum": 9000000000000,
+                                      "x-scalius-money": {
+                                        "unit": "major",
+                                        "currency": "store"
+                                      },
+                                      "description": "Decimal major units (12.50 means 12.50, not minor units) of the store currency."
+                                    },
+                                    "stock": {
+                                      "type": "integer",
+                                      "nullable": true,
+                                      "minimum": 0,
+                                      "maximum": 1000000
+                                    },
+                                    "trackInventory": {
+                                      "type": "boolean"
+                                    },
+                                    "weightGrams": {
+                                      "type": "number",
+                                      "nullable": true,
+                                      "minimum": 0,
+                                      "maximum": 1000000
+                                    },
+                                    "barcode": {
+                                      "type": "string",
+                                      "nullable": true,
+                                      "minLength": 1,
+                                      "maxLength": 50
+                                    },
+                                    "requiresShipping": {
+                                      "type": "boolean"
+                                    },
+                                    "nonShippingKind": {
+                                      "type": "string",
+                                      "enum": [
+                                        "digital",
+                                        "service"
+                                      ]
+                                    },
+                                    "imageUrl": {
+                                      "type": "string",
+                                      "nullable": true,
+                                      "minLength": 8,
+                                      "maxLength": 2048
+                                    }
+                                  },
+                                  "required": [
+                                    "optionValues",
+                                    "sku",
+                                    "price",
+                                    "compareAtPrice",
+                                    "cost",
+                                    "stock",
+                                    "trackInventory",
+                                    "weightGrams",
+                                    "barcode",
+                                    "requiresShipping",
+                                    "imageUrl"
+                                  ]
+                                },
+                                "minItems": 1,
+                                "maxItems": 150
+                              },
+                              "images": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "url": {
+                                      "type": "string",
+                                      "minLength": 8,
+                                      "maxLength": 2048
+                                    },
+                                    "alt": {
+                                      "type": "string",
+                                      "nullable": true,
+                                      "maxLength": 500
+                                    }
+                                  },
+                                  "required": [
+                                    "url",
+                                    "alt"
+                                  ]
+                                },
+                                "maxItems": 250,
+                                "default": []
+                              },
+                              "attributes": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "name": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 100
+                                    },
+                                    "value": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 100
+                                    }
+                                  },
+                                  "required": [
+                                    "name",
+                                    "value"
+                                  ]
+                                },
+                                "maxItems": 90,
+                                "default": []
+                              },
+                              "expected": {
+                                "type": "object",
+                                "nullable": true,
+                                "properties": {
+                                  "productId": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 100
+                                  },
+                                  "aggregateRevision": {
+                                    "type": "integer",
+                                    "minimum": 1
+                                  }
+                                },
+                                "required": [
+                                  "productId",
+                                  "aggregateRevision"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "ref",
+                              "handle",
+                              "title",
+                              "descriptionHtml",
+                              "brand",
+                              "categoryPath",
+                              "status",
+                              "seoTitle",
+                              "seoDescription",
+                              "options",
+                              "variants"
+                            ]
+                          }
+                        }
+                      },
+                      "required": [
+                        "source",
+                        "currencyCode",
+                        "items"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "adminSession": []
+          },
+          {
+            "agentBearer": []
+          }
+        ],
+        "x-scalius-agent": {
+          "surface": "dashboard",
+          "exposure": "execute",
+          "stability": "internal",
+          "principals": [
+            "admin"
+          ],
+          "risk": "read",
+          "openWorld": false,
+          "idempotency": "none",
+          "revision": "none",
+          "batch": "parallel",
+          "transport": "json",
+          "maximumResponseBytes": 65536,
+          "maxRequestBytes": 1024,
+          "sensitiveOutput": false,
+          "oneTimeSecretOutput": false,
+          "when": "Use when loading the sample products (DummyJSON, in taka) to import into a new taka store.",
+          "dryRun": "none",
+          "confirmation": "none",
+          "impact": "none"
+        },
+        "x-scalius-rbac": {
+          "type": "permission",
+          "permission": "products.create"
+        }
+      }
+    },
+    "/api/v1/admin/settings/store-setup/sample-catalog/products": {
+      "post": {
+        "tags": [
+          "Admin - Settings"
+        ],
+        "summary": "Add a batch of sample products",
+        "description": "Creates the sample catalog's items (as dashboard.settings.store_setup_sample_catalog gives them, unchanged) through the product import, mode create, and records the products it created: only those count as samples, and only those are removed by dashboard.settings.store_setup_sample_catalog_trash. An item the store already has (same SKU or name) is skipped and never recorded. Re-sending is a no-op; when `processed` is less than the items sent, send the rest again. 400 for an item that is not the sample's.",
+        "operationId": "dashboard.settings.store_setup_sample_catalog_products",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "ref": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200
+                        },
+                        "lines": {
+                          "type": "array",
+                          "items": {
+                            "type": "integer",
+                            "minimum": 1
+                          },
+                          "maxItems": 2000,
+                          "default": []
+                        },
+                        "handle": {
+                          "type": "string",
+                          "nullable": true,
+                          "minLength": 3,
+                          "maxLength": 100,
+                          "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+                        },
+                        "handleIsIdentity": {
+                          "type": "boolean",
+                          "default": true
+                        },
+                        "title": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 255
+                        },
+                        "descriptionHtml": {
+                          "type": "string",
+                          "nullable": true,
+                          "maxLength": 100000
+                        },
+                        "brand": {
+                          "type": "string",
+                          "nullable": true,
+                          "maxLength": 100
+                        },
+                        "categoryPath": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "minLength": 3,
+                            "maxLength": 100
+                          },
+                          "maxItems": 4
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "active",
+                            "draft"
+                          ]
+                        },
+                        "seoTitle": {
+                          "type": "string",
+                          "nullable": true,
+                          "maxLength": 200
+                        },
+                        "seoDescription": {
+                          "type": "string",
+                          "nullable": true,
+                          "maxLength": 500
+                        },
+                        "isGiftCard": {
+                          "type": "boolean",
+                          "default": false
+                        },
+                        "condition": {
+                          "type": "string",
+                          "nullable": true,
+                          "enum": [
+                            "new",
+                            "refurbished",
+                            "used",
+                            null
+                          ],
+                          "default": null
+                        },
+                        "options": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "name": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 40
+                              },
+                              "values": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 100
+                                },
+                                "minItems": 1,
+                                "maxItems": 150
+                              }
+                            },
+                            "required": [
+                              "name",
+                              "values"
+                            ]
+                          },
+                          "maxItems": 5
+                        },
+                        "variants": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "optionValues": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 100
+                                },
+                                "maxItems": 5
+                              },
+                              "sku": {
+                                "type": "string",
+                                "nullable": true,
+                                "minLength": 3,
+                                "maxLength": 100
+                              },
+                              "price": {
+                                "type": "number",
+                                "minimum": 0,
+                                "maximum": 9000000000000,
+                                "x-scalius-money": {
+                                  "unit": "major",
+                                  "currency": "store"
+                                },
+                                "description": "Decimal major units (12.50 means 12.50, not minor units) of the store currency."
+                              },
+                              "compareAtPrice": {
+                                "type": "number",
+                                "nullable": true,
+                                "minimum": 0,
+                                "maximum": 9000000000000,
+                                "x-scalius-money": {
+                                  "unit": "major",
+                                  "currency": "store"
+                                },
+                                "description": "Decimal major units (12.50 means 12.50, not minor units) of the store currency."
+                              },
+                              "cost": {
+                                "type": "number",
+                                "nullable": true,
+                                "minimum": 0,
+                                "maximum": 9000000000000,
+                                "x-scalius-money": {
+                                  "unit": "major",
+                                  "currency": "store"
+                                },
+                                "description": "Decimal major units (12.50 means 12.50, not minor units) of the store currency."
+                              },
+                              "stock": {
+                                "type": "integer",
+                                "nullable": true,
+                                "minimum": 0,
+                                "maximum": 1000000
+                              },
+                              "trackInventory": {
+                                "type": "boolean"
+                              },
+                              "weightGrams": {
+                                "type": "number",
+                                "nullable": true,
+                                "minimum": 0,
+                                "maximum": 1000000
+                              },
+                              "barcode": {
+                                "type": "string",
+                                "nullable": true,
+                                "minLength": 1,
+                                "maxLength": 50
+                              },
+                              "requiresShipping": {
+                                "type": "boolean"
+                              },
+                              "nonShippingKind": {
+                                "type": "string",
+                                "enum": [
+                                  "digital",
+                                  "service"
+                                ]
+                              },
+                              "imageUrl": {
+                                "type": "string",
+                                "nullable": true,
+                                "minLength": 8,
+                                "maxLength": 2048
+                              }
+                            },
+                            "required": [
+                              "optionValues",
+                              "sku",
+                              "price",
+                              "compareAtPrice",
+                              "cost",
+                              "stock",
+                              "trackInventory",
+                              "weightGrams",
+                              "barcode",
+                              "requiresShipping",
+                              "imageUrl"
+                            ]
+                          },
+                          "minItems": 1,
+                          "maxItems": 150
+                        },
+                        "images": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "url": {
+                                "type": "string",
+                                "minLength": 8,
+                                "maxLength": 2048
+                              },
+                              "alt": {
+                                "type": "string",
+                                "nullable": true,
+                                "maxLength": 500
+                              }
+                            },
+                            "required": [
+                              "url",
+                              "alt"
+                            ]
+                          },
+                          "maxItems": 250,
+                          "default": []
+                        },
+                        "attributes": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "name": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 100
+                              },
+                              "value": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 100
+                              }
+                            },
+                            "required": [
+                              "name",
+                              "value"
+                            ]
+                          },
+                          "maxItems": 90,
+                          "default": []
+                        },
+                        "expected": {
+                          "type": "object",
+                          "nullable": true,
+                          "properties": {
+                            "productId": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 100
+                            },
+                            "aggregateRevision": {
+                              "type": "integer",
+                              "minimum": 1
+                            }
+                          },
+                          "required": [
+                            "productId",
+                            "aggregateRevision"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "ref",
+                        "handle",
+                        "title",
+                        "descriptionHtml",
+                        "brand",
+                        "categoryPath",
+                        "status",
+                        "seoTitle",
+                        "seoDescription",
+                        "options",
+                        "variants"
+                      ]
+                    },
+                    "minItems": 1,
+                    "maxItems": 50
+                  }
+                },
+                "required": [
+                  "items"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What happened to each item",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "results": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "ref": {
+                                "type": "string"
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "created",
+                                  "updated",
+                                  "unchanged",
+                                  "skipped",
+                                  "failed",
+                                  "would_create",
+                                  "would_update",
+                                  "would_skip"
+                                ]
+                              },
+                              "productId": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "slug": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "aggregateRevision": {
+                                "type": "integer",
+                                "nullable": true
+                              },
+                              "issues": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "code": {
+                                      "type": "string"
+                                    },
+                                    "message": {
+                                      "type": "string"
+                                    },
+                                    "variantIndex": {
+                                      "type": "integer"
+                                    },
+                                    "field": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "code",
+                                    "message"
+                                  ]
+                                }
+                              }
+                            },
+                            "required": [
+                              "ref",
+                              "status",
+                              "productId",
+                              "slug",
+                              "aggregateRevision",
+                              "issues"
+                            ]
+                          }
+                        },
+                        "processed": {
+                          "type": "integer",
+                          "description": "Items handled. When fewer than sent, send the rest again."
+                        },
+                        "stoppedEarly": {
+                          "type": "boolean"
+                        },
+                        "references": {
+                          "type": "object",
+                          "properties": {
+                            "brandsToCreate": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "categoriesToCreate": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "attributesToCreate": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "required": [
+                            "brandsToCreate",
+                            "categoriesToCreate",
+                            "attributesToCreate"
+                          ]
+                        },
+                        "notes": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      },
+                      "required": [
+                        "results",
+                        "processed",
+                        "stoppedEarly",
+                        "references",
+                        "notes"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "error"
+                  ],
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "adminSession": []
+          },
+          {
+            "agentBearer": []
+          }
+        ],
+        "x-scalius-agent": {
+          "surface": "dashboard",
+          "exposure": "execute",
+          "stability": "internal",
+          "principals": [
+            "admin"
+          ],
+          "risk": "write",
+          "openWorld": false,
+          "idempotency": "supported",
+          "revision": "none",
+          "batch": "sequential",
+          "transport": "json",
+          "maximumResponseBytes": 65536,
+          "maxRequestBytes": 1048576,
+          "sensitiveOutput": false,
+          "oneTimeSecretOutput": false,
+          "when": "Use when adding the sample catalog's products to a new taka store (the items as loaded, unchanged).",
+          "dryRun": "none",
+          "confirmation": "none",
+          "impact": "money"
+        },
+        "x-scalius-rbac": {
+          "type": "permission",
+          "permission": "products.create"
+        }
+      }
+    },
+    "/api/v1/admin/settings/store-setup/sample-catalog/photos": {
+      "post": {
+        "tags": [
+          "Admin - Settings"
+        ],
+        "summary": "Attach photos to sample products",
+        "description": "Attaches remote photos through the image import, only to products the sample import created and nobody has edited since; any other product is answered failed and left untouched. Images left `pending` ran out of the request's time budget: send them again.",
+        "operationId": "dashboard.settings.store_setup_sample_catalog_photos",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "productId": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 100
+                        },
+                        "images": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "url": {
+                                "type": "string",
+                                "minLength": 8,
+                                "maxLength": 2048
+                              },
+                              "alt": {
+                                "type": "string",
+                                "nullable": true,
+                                "maxLength": 500
+                              },
+                              "skus": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 100
+                                },
+                                "maxItems": 150,
+                                "default": []
+                              }
+                            },
+                            "required": [
+                              "url",
+                              "alt"
+                            ]
+                          },
+                          "minItems": 1,
+                          "maxItems": 250
+                        }
+                      },
+                      "required": [
+                        "productId",
+                        "images"
+                      ]
+                    },
+                    "minItems": 1,
+                    "maxItems": 20
+                  }
+                },
+                "required": [
+                  "items"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What happened to each image",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "results": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "productId": {
+                                "type": "string"
+                              },
+                              "aggregateRevision": {
+                                "type": "integer",
+                                "nullable": true
+                              },
+                              "error": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "images": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "url": {
+                                      "type": "string"
+                                    },
+                                    "status": {
+                                      "type": "string",
+                                      "enum": [
+                                        "attached",
+                                        "already_attached",
+                                        "failed",
+                                        "pending"
+                                      ]
+                                    },
+                                    "mediaId": {
+                                      "type": "string",
+                                      "nullable": true
+                                    },
+                                    "message": {
+                                      "type": "string",
+                                      "nullable": true
+                                    }
+                                  },
+                                  "required": [
+                                    "url",
+                                    "status",
+                                    "mediaId",
+                                    "message"
+                                  ]
+                                }
+                              }
+                            },
+                            "required": [
+                              "productId",
+                              "aggregateRevision",
+                              "error",
+                              "images"
+                            ]
+                          }
+                        },
+                        "stoppedEarly": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "results",
+                        "stoppedEarly"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "error"
+                  ],
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "adminSession": []
+          },
+          {
+            "agentBearer": []
+          }
+        ],
+        "x-scalius-agent": {
+          "surface": "dashboard",
+          "exposure": "execute",
+          "stability": "internal",
+          "principals": [
+            "admin"
+          ],
+          "risk": "write",
+          "openWorld": true,
+          "idempotency": "supported",
+          "revision": "none",
+          "batch": "sequential",
+          "transport": "json",
+          "maximumResponseBytes": 65536,
+          "maxRequestBytes": 1048576,
+          "sensitiveOutput": false,
+          "oneTimeSecretOutput": false,
+          "when": "Use when attaching the sample catalog's photos to the sample products it created.",
+          "dryRun": "none",
+          "confirmation": "none",
+          "impact": "none"
+        },
+        "x-scalius-rbac": {
+          "type": "allOf",
+          "permissions": [
+            "media.upload",
+            "products.edit"
+          ]
+        }
+      }
+    },
+    "/api/v1/admin/settings/store-setup/sample-catalog/trash": {
+      "post": {
+        "tags": [
+          "Admin - Settings"
+        ],
+        "summary": "Move sample products to the trash",
+        "description": "Goes through the next slice of the products the sample import created: each one nobody has edited moves to the trash, where it can be restored; one the merchant edited is kept as their own (kept) and no longer counts as a sample. Call again while remaining is above zero.",
+        "operationId": "dashboard.settings.store_setup_sample_catalog_trash",
+        "responses": {
+          "200": {
+            "description": "Sample products moved to the trash",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "trashed": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "kept": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "description": "Sample products the merchant edited: kept as their own."
+                        },
+                        "remaining": {
+                          "type": "integer",
+                          "minimum": 0
+                        }
+                      },
+                      "required": [
+                        "trashed",
+                        "kept",
+                        "remaining"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "adminSession": []
+          },
+          {
+            "agentBearer": []
+          }
+        ],
+        "x-scalius-agent": {
+          "surface": "dashboard",
+          "exposure": "execute",
+          "stability": "internal",
+          "principals": [
+            "admin"
+          ],
+          "risk": "destructive",
+          "openWorld": false,
+          "idempotency": "none",
+          "revision": "none",
+          "batch": "sequential",
+          "transport": "json",
+          "maximumResponseBytes": 1024,
+          "maxRequestBytes": 1024,
+          "sensitiveOutput": false,
+          "oneTimeSecretOutput": false,
+          "when": "Use when removing the sample products the sample import created to the trash, a slice per call (edited ones are kept).",
+          "dryRun": "none",
+          "confirmation": "required",
+          "impact": "none"
+        },
+        "x-scalius-rbac": {
+          "type": "permission",
+          "permission": "products.bulk_operations"
         }
       }
     },
@@ -348469,6 +350022,38 @@
           "mode": "curated",
           "workflowIds": [
             "dashboard.store-setup"
+          ]
+        },
+        {
+          "operationId": "dashboard.settings.store_setup_sample_catalog",
+          "surface": "dashboard",
+          "mode": "operation-fallback",
+          "workflowIds": [
+            "operation.dashboard.settings.store_setup_sample_catalog"
+          ]
+        },
+        {
+          "operationId": "dashboard.settings.store_setup_sample_catalog_photos",
+          "surface": "dashboard",
+          "mode": "operation-fallback",
+          "workflowIds": [
+            "operation.dashboard.settings.store_setup_sample_catalog_photos"
+          ]
+        },
+        {
+          "operationId": "dashboard.settings.store_setup_sample_catalog_products",
+          "surface": "dashboard",
+          "mode": "operation-fallback",
+          "workflowIds": [
+            "operation.dashboard.settings.store_setup_sample_catalog_products"
+          ]
+        },
+        {
+          "operationId": "dashboard.settings.store_setup_sample_catalog_trash",
+          "surface": "dashboard",
+          "mode": "operation-fallback",
+          "workflowIds": [
+            "operation.dashboard.settings.store_setup_sample_catalog_trash"
           ]
         },
         {

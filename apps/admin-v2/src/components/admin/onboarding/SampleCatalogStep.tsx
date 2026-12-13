@@ -1,8 +1,10 @@
 // Store setup's optional last step for a taka store: start with sample
 // products (DummyJSON's placeholder catalog, priced in taka) so the
 // storefront has something to show before the merchant's own products.
-// The products go through the product import and its image import; Home's
-// setup guide does not count them and removes them in one action.
+// The products go through the sample import (the product import and its
+// image import, plus a record of what it created), shown sold out so nobody
+// can order them; Home's setup guide does not count them and removes them in
+// one action, keeping any the merchant edited.
 import { useEffect, useRef, useState } from "react";
 import { Alert, AlertDescription } from "~/components/ui/alert";
 import { Button } from "~/components/ui/button";
@@ -81,6 +83,9 @@ export function SampleCatalogStep({ onDone }: { onDone: () => void }) {
       {state.status === "done" ? (
         <div className="flex flex-col gap-1" role="status">
           <p className="text-body font-medium">{t("sampleDone", { count: state.outcome.products })}</p>
+          {state.outcome.skipped > 0 ? (
+            <p className="text-body text-muted-foreground">{t("sampleSkipped", { count: state.outcome.skipped })}</p>
+          ) : null}
           {state.outcome.photoFailures > 0 ? (
             <p className="text-body text-muted-foreground">{t("samplePhotosFailed", { count: state.outcome.photoFailures })}</p>
           ) : null}

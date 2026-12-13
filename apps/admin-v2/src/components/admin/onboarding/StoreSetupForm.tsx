@@ -77,8 +77,8 @@ export function StoreSetupForm({ status }: { status: StoreSetupStatus }) {
   const [busy, setBusy] = useState(false);
   const [step, setStep] = useState<"form" | "pack" | "sample">("form");
   const { hasPermission } = usePermissions();
-  // The sample is priced in taka and written through the product import (its permissions).
-  const canAddSamples = [ADMIN_PERMISSIONS.PRODUCTS_CREATE, ADMIN_PERMISSIONS.PRODUCTS_EDIT, ADMIN_PERMISSIONS.MEDIA_UPLOAD, ADMIN_PERMISSIONS.CATEGORIES_CREATE, ADMIN_PERMISSIONS.PRODUCTS_ADJUST_STOCK]
+  // The sample is priced in taka and written through the product import (its permissions; samples hold no stock).
+  const canAddSamples = [ADMIN_PERMISSIONS.PRODUCTS_CREATE, ADMIN_PERMISSIONS.PRODUCTS_EDIT, ADMIN_PERMISSIONS.MEDIA_UPLOAD, ADMIN_PERMISSIONS.CATEGORIES_CREATE]
     .every((permission) => hasPermission(permission));
 
   const countries = useMemo(

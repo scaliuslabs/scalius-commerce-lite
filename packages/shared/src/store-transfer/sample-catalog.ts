@@ -10,9 +10,12 @@
 //   whole tens of taka, so it is a multiple of every taka price increment.
 // - A few products per category (vehicles and motorcycles left out), so the
 //   storefront's menus, listings and filters all have something to show.
-// - Every sample SKU starts with `SAMPLE-`: the setup guide does not count
-//   sample products as the merchant's own, and one action moves them all to
-//   the trash.
+// - On show, never for sale: every sample SKU tracks stock and has none, so
+//   the storefront and the theme editor list it (sold out) and no buyer can
+//   put it in a cart or order it.
+// - Every sample SKU starts with `SAMPLE-`, to tell the products apart in the
+//   dashboard. Which products are samples is not read from SKUs: the sample
+//   import records the products it created (core's sample-catalog service).
 // Pure and browser-safe.
 import { z } from "zod";
 import { escapeHtml } from "../html-escape";
@@ -21,7 +24,7 @@ import { trimCharacter } from "../text-scan";
 
 /** Where the sample products come from: every product, only the fields the mapping reads. */
 export const SAMPLE_CATALOG_SOURCE_URL =
-  "https://dummyjson.com/products?limit=0&select=id,title,description,category,price,discountPercentage,stock,brand,sku,weight,images,thumbnail";
+  "https://dummyjson.com/products?limit=0&select=id,title,description,category,price,discountPercentage,brand,sku,weight,images,thumbnail";
 /** The source's host, as the dashboard credits it. */
 export const SAMPLE_CATALOG_SOURCE_HOST = "dummyjson.com";
 
@@ -35,9 +38,8 @@ export const SAMPLE_USD_TO_BDT = 120;
 export const SAMPLE_PER_CATEGORY = 2;
 /** At most this many sample products. */
 export const SAMPLE_CATALOG_MAX = 48;
-/** Units on hand for a sample SKU: the source's stock, kept between these. */
-const SAMPLE_STOCK_MIN = 5;
-const SAMPLE_STOCK_MAX = 100;
+/** Units on hand for a sample SKU: none, so a sample is shown sold out and cannot be ordered. */
+export const SAMPLE_STOCK = 0;
 
 /**
  * The source's categories the sample uses, in menu order, with the names a
@@ -79,7 +81,6 @@ export const sampleSourceProductSchema = z.object({
   category: z.string().trim().min(1).max(100),
   price: z.number().finite().positive().max(1_000_000),
   discountPercentage: z.number().finite().min(0).max(100).default(0),
-  stock: z.number().int().min(0).max(1_000_000).default(0),
   brand: z.string().trim().max(100).optional(),
   sku: z.string().trim().min(1).max(80).optional(),
   weight: z.number().finite().min(0).max(1_000).optional(),
@@ -114,6 +115,23 @@ export function isSampleSku(sku: string | null | undefined): boolean {
   return typeof sku === "string" && sku.toUpperCase().startsWith(SAMPLE_SKU_PREFIX);
 }
 
+const SAMPLE_REF = /^dummyjson-[1-9][0-9]{0,15}$/;
+
+/**
+ * Whether an import item is one {@link sampleImportItem} makes: a
+ * `dummyjson-<id>` ref, sample SKUs that track stock and hold none, nothing
+ * that costs or is a gift card. The sample import takes only these.
+ */
+export function isSampleImportItem(item: ProductImportItem): boolean {
+  return SAMPLE_REF.test(item.ref)
+    && !item.isGiftCard
+    && item.variants.length > 0
+    && item.variants.every((variant) => isSampleSku(variant.sku)
+      && variant.trackInventory
+      && (variant.stock ?? 0) === SAMPLE_STOCK
+      && variant.cost == null);
+}
+
 /** One source product as a product import item. */
 export function sampleImportItem(product: SampleSourceProduct, categoryName: string): ProductImportItem {
   const price = sampleTaka(product.price);
@@ -121,7 +139,6 @@ export function sampleImportItem(product: SampleSourceProduct, categoryName: str
   const listed = product.discountPercentage >= 5 ? sampleTaka(product.price / (1 - product.discountPercentage / 100)) : null;
   const compareAtPrice = listed !== null && listed > price ? listed : null;
   const image = product.images[0] ?? product.thumbnail ?? null;
-  const stock = Math.min(SAMPLE_STOCK_MAX, Math.max(SAMPLE_STOCK_MIN, product.stock));
   // DummyJSON's weight has no unit; a tenth of a kilogram per point keeps parcels plausible.
   const weightGrams = product.weight === undefined ? null : Math.round(Math.min(product.weight, 50) * 100);
   return {
@@ -145,7 +162,7 @@ export function sampleImportItem(product: SampleSourceProduct, categoryName: str
       price,
       compareAtPrice,
       cost: null,
-      stock,
+      stock: SAMPLE_STOCK,
       trackInventory: true,
       weightGrams,
       barcode: null,

@@ -66,20 +66,27 @@ Bangladesh. A store selling elsewhere, or one whose Bangladesh rate is paused, i
 
 ## Sample products
 
-After store setup, a taka store whose staff member may create products, edit them, upload media, create
-categories and adjust stock is offered sample products. Accepting loads 44 products, two in each of 22
+After store setup, a taka store whose staff member may create products, edit them, upload media and create
+categories is offered sample products. Accepting loads 44 products, two in each of 22
 categories, with one photo each, from DummyJSON (`dummyjson.com`, a free placeholder catalog).
 
-- `GET /api/v1/admin/settings/store-setup/sample-catalog` fetches DummyJSON at that moment and answers
-  product import items: prices in whole taka (USD × 120, rounded to tens), a compare-at price for
-  discounts of 5% or more, stock 5–100, SKUs `SAMPLE-…`. Nothing from DummyJSON is stored in this
-  repository: its licence is unstated. It answers 409 for a store not in taka, 503 when DummyJSON cannot be
-  read.
-- The dashboard sends the items through the ordinary product import and the photos through the product
-  image import, so a sample product is an ordinary product. A rerun skips what is already there.
-- A product whose live SKUs all start `SAMPLE-` is a sample product. The setup guide's product step does not
-  count it, and Home offers "Remove sample products", which moves them to the trash
-  (`POST …/sample-catalog/trash`, 25 a call, restorable).
+- `GET /api/v1/admin/settings/store-setup/sample-catalog` fetches DummyJSON at that moment (at most 1 MiB,
+  10 s) and answers product import items: prices in whole taka (USD × 120, rounded to tens), a compare-at
+  price for discounts of 5% or more, SKUs `SAMPLE-…`, stock tracked and zero. Nothing from DummyJSON is
+  stored in this repository: its licence is unstated. It answers 409 for a store not in taka, 503 when
+  DummyJSON cannot be read.
+- On show, never for sale: a sample is active and listed (storefront, theme editor) as sold out; the cart
+  check and checkout refuse it as out of stock.
+- The dashboard sends the items to `POST …/sample-catalog/products` (the product import, mode create, which
+  takes only the sample's own items) and the photos to `POST …/sample-catalog/photos` (the image import).
+  The products route records each product it created in `system_kv` (`sample-product:<id>`, at the
+  revision it left it); an item the store already had (same SKU or name) is skipped, never recorded, and
+  gets no photos. A rerun skips what is already there.
+- A sample product is a recorded product whose revision has not moved since (the photo attach moves the
+  record with it). The setup guide's product step does not count it, and its count reads only the record,
+  never the catalogue. A sample the merchant edits is theirs. Home offers "Remove sample products"
+  (`POST …/sample-catalog/trash`, 25 records a call, restorable): unedited samples move to the trash,
+  edited ones are kept and reported (`kept`).
 - Photos are stored as originals. Cards show the placeholder until an open dashboard tab renders their
   WebP renditions (about a minute for 44 photos); product pages show the original at once.
 

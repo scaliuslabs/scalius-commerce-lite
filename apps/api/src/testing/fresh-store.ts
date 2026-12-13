@@ -7,7 +7,7 @@
  */
 // Extends zod with .openapi() before the shared theme schemas load (the routes need it).
 import "@hono/zod-openapi";
-import { importProducts } from "@scalius/core/modules/store-transfer";
+import { importSampleProducts } from "@scalius/core/modules/onboarding";
 import { rebuildCatalogProjections } from "@scalius/core/modules/products";
 import { sampleImportItem } from "@scalius/shared/store-transfer/sample-catalog";
 
@@ -21,7 +21,7 @@ export interface FreshStore {
   fetch(request: Request): Promise<Response>;
   /** One public read's JSON body (`data` of the envelope) and status. */
   read<T = unknown>(path: string): Promise<{ status: number; data: T }>;
-  /** A small sample catalog, as the dashboard's sample import makes it: 2 products in each of 3 categories, the first with one photo. */
+  /** A small sample catalog, through the dashboard's sample import: 2 products in each of 3 categories (on show, sold out), the first with one photo. */
   importSampleCatalog(): Promise<void>;
   close(): void;
 }
@@ -68,11 +68,10 @@ export async function createFreshStore(): Promise<FreshStore> {
       const items = FRESH_STORE_SAMPLE.map((product) => sampleImportItem({
         description: `${product.title} for the fresh-store test.`,
         discountPercentage: 0,
-        stock: 10,
         images: [],
         ...product,
       }, product.category));
-      const imported = await importProducts(store.db, { mode: "create", dryRun: false, items });
+      const imported = await importSampleProducts(store.db, items);
       const failed = imported.results.filter((result) => result.status !== "created");
       if (failed.length > 0) throw new Error(`Sample import failed: ${JSON.stringify(failed)}`);
       // One photo on the first product (the sample import attaches remote photos in a later step).

@@ -26,10 +26,16 @@ export const SETTINGS_ROUTE_PERMISSIONS: RoutePermissionMap = {
     GET: { permission: PERMISSIONS.SETTINGS_GENERAL_VIEW },
     POST: { permission: PERMISSIONS.SETTINGS_GENERAL_EDIT },
   },
-  // Store setup's sample catalog: reading it writes nothing (the product import
-  // writes it, under its own permissions); emptying it is a bulk trash.
+  // Store setup's sample catalog: reading it writes nothing; adding it is the
+  // product import and its image import (their permissions); emptying it is a bulk trash.
   "/api/v1/admin/settings/store-setup/sample-catalog": {
     GET: { permission: PERMISSIONS.PRODUCTS_CREATE },
+  },
+  "/api/v1/admin/settings/store-setup/sample-catalog/products": {
+    POST: { permission: PERMISSIONS.PRODUCTS_CREATE },
+  },
+  "/api/v1/admin/settings/store-setup/sample-catalog/photos": {
+    POST: { allOf: [PERMISSIONS.PRODUCTS_EDIT, PERMISSIONS.MEDIA_UPLOAD] },
   },
   "/api/v1/admin/settings/store-setup/sample-catalog/trash": {
     POST: { permission: PERMISSIONS.PRODUCTS_BULK_OPERATIONS },

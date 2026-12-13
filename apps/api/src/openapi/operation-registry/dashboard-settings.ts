@@ -275,6 +275,8 @@ export const DASHBOARD_SETTINGS_OPERATIONS = {
   "dashboard.settings.store_setup_apply": { impact: "money", limits: { request: 16_384, response: 8_192 } },
   // The dashboard's own onboarding step: agents add products through the import.
   "dashboard.settings.store_setup_sample_catalog": { stability: "internal", limits: { request: 1_024, response: 65_536 } },
+  "dashboard.settings.store_setup_sample_catalog_products": { stability: "internal", impact: "money", idempotency: "supported", batch: "sequential", limits: { request: 1_048_576 } },
+  "dashboard.settings.store_setup_sample_catalog_photos": { stability: "internal", openWorld: true, idempotency: "supported", batch: "sequential", limits: { request: 1_048_576 } },
   "dashboard.settings.store_setup_sample_catalog_trash": { stability: "internal", risk: "destructive", limits: { request: 1_024, response: 1_024 } },
   "dashboard.settings.storefront_url_get": { limits: { request: 16_384, response: 8_192 } },
   "dashboard.settings.storefront_url_update": { impact: "security", revision: "required", limits: { request: 16_384, response: 8_192 } },

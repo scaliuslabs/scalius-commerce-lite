@@ -75,6 +75,10 @@
  * cases land within those ranges. order-3-line-commit-subscribers-8 reads 98 or 101 rows by the
  * run (both within one case); its worst run is 101. Paid is unchanged.
  *
+ * Home's setup guide (2026-12-13): a new case, `admin-setup-guide` (16 calls, 20 statements). Its facts
+ * statement reads what it counts (sample records, drafts, digital SKUs), never the catalogue
+ * (setup-guide-rows-read.test.ts measures that with D1's own rows read).
+ *
  * Unset admin push (2026-12-13): a store with no Firebase account stops its FCM push after one
  * settings read, so the after-response work interleaves differently and the Free refund drain
  * builds the order's payload instead of the refund's second one: order-refund-subscribers-1
@@ -401,6 +405,7 @@ export const BUDGETS: Record<WorkersPlan, Record<string, Budget>> = {
     // (the order route's one read holds the counters of the kits' items too).
     "checkout-kit-commit": { d1Calls: 14, d1Statements: 74, externalFetches: 0, rowsWritten: 71, rowsRead: 78, fullScans: 18 },
     "admin-order-list": { d1Calls: 3, d1Statements: 7, externalFetches: 0, rowsWritten: 0, rowsRead: 54, fullScans: 0 },
+    "admin-setup-guide": { d1Calls: 16, d1Statements: 20, externalFetches: 0, rowsWritten: 0, rowsRead: 2123, fullScans: 7 },
     "admin-order-list-deep": { d1Calls: 3, d1Statements: 7, externalFetches: 0, rowsWritten: 0, rowsRead: 53, fullScans: 0 },
     "admin-order-list-gift-cards": { d1Calls: 3, d1Statements: 7, externalFetches: 0, rowsWritten: 0, rowsRead: 53, fullScans: 0 },
     // The SKU picker (2026-11-23): a page walks the products' name index (no scan); a search reads its matches and scans the option values (no text index).
@@ -488,6 +493,7 @@ export const BUDGETS: Record<WorkersPlan, Record<string, Budget>> = {
     // (the order route's one read holds the counters of the kits' items too).
     "checkout-kit-commit": { d1Calls: 14, d1Statements: 74, externalFetches: 0, rowsWritten: 71, rowsRead: 78, fullScans: 18 },
     "admin-order-list": { d1Calls: 3, d1Statements: 7, externalFetches: 0, rowsWritten: 0, rowsRead: 54, fullScans: 0 },
+    "admin-setup-guide": { d1Calls: 16, d1Statements: 20, externalFetches: 0, rowsWritten: 0, rowsRead: 2123, fullScans: 7 },
     "admin-order-list-deep": { d1Calls: 3, d1Statements: 7, externalFetches: 0, rowsWritten: 0, rowsRead: 53, fullScans: 0 },
     "admin-order-list-gift-cards": { d1Calls: 3, d1Statements: 7, externalFetches: 0, rowsWritten: 0, rowsRead: 53, fullScans: 0 },
     // The SKU picker (2026-11-23): a page walks the products' name index (no scan); a search reads its matches and scans the option values (no text index).

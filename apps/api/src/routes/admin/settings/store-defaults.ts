@@ -12,11 +12,21 @@ import {
   STORE_NAME_MAX_LENGTH,
   applyStoreSetup,
   getStoreSetupStatus,
+  importSamplePhotos,
+  importSampleProducts,
   readSampleCatalog,
   trashSampleProducts,
 } from "@scalius/core/modules/onboarding";
-import { productImportItemSchema } from "@scalius/shared/store-transfer/products";
-import { SAMPLE_CATALOG_SOURCE_HOST, SAMPLE_SKU_PREFIX } from "@scalius/shared/store-transfer/sample-catalog";
+import { PRODUCT_IMPORT_BATCH_MAX, productImageBatchSchema, productImportItemSchema } from "@scalius/shared/store-transfer/products";
+import { SAMPLE_CATALOG_SOURCE_HOST } from "@scalius/shared/store-transfer/sample-catalog";
+import {
+  assertBodySize,
+  productBatchResponseSchema,
+  productImageBatchResponseSchema,
+  productImportRights,
+  remoteMediaImporter,
+} from "../store-transfer";
+import { requestActorId } from "../request-actor";
 import { ok } from "../../../utils/api-response";
 import { rebuildCatalogProjectionsAfterWrite } from "../../../background/catalog";
 import { successEnvelope, conflictResponse, errorResponses, serviceUnavailableResponse } from "../../../schemas/responses";
@@ -195,7 +205,7 @@ const sampleCatalogRoute = createRoute({
   path: "/store-setup/sample-catalog",
   tags: ["Admin - Settings"],
   summary: "Get the sample catalog's import items",
-  description: `Placeholder products from ${SAMPLE_CATALOG_SOURCE_HOST} as product import items (whole-taka prices, every SKU starting ${SAMPLE_SKU_PREFIX}), for a taka store to send through dashboard.import.products_batch (mode create) and dashboard.import.product_images_batch. Writes nothing. 409 sample_catalog_currency when the store does not sell in BDT; 503 when the source cannot be read.`,
+  description: `Placeholder products from ${SAMPLE_CATALOG_SOURCE_HOST} as product import items (whole-taka prices; every SKU tracks stock and has none, so samples show sold out and cannot be ordered), for a taka store to send to dashboard.settings.store_setup_sample_catalog_products, then their photos to dashboard.settings.store_setup_sample_catalog_photos. Writes nothing. 409 sample_catalog_currency when the store does not sell in BDT; 503 when the source cannot be read.`,
   operationId: "dashboard.settings.store_setup_sample_catalog",
   responses: {
     200: {
@@ -222,12 +232,66 @@ app.openapi(sampleCatalogRoute, async (c) => {
   return ok(c, { source: SAMPLE_CATALOG_SOURCE_HOST, currencyCode: catalog.currencyCode, items: catalog.items });
 });
 
+// Before the body is parsed: an oversized batch is refused without reading it.
+for (const path of ["/store-setup/sample-catalog/products", "/store-setup/sample-catalog/photos"]) {
+  app.use(path, async (c, next) => {
+    assertBodySize(c);
+    await next();
+  });
+}
+
+const sampleProductsRoute = createRoute({
+  method: "post",
+  path: "/store-setup/sample-catalog/products",
+  tags: ["Admin - Settings"],
+  summary: "Add a batch of sample products",
+  description: "Creates the sample catalog's items (as dashboard.settings.store_setup_sample_catalog gives them, unchanged) through the product import, mode create, and records the products it created: only those count as samples, and only those are removed by dashboard.settings.store_setup_sample_catalog_trash. An item the store already has (same SKU or name) is skipped and never recorded. Re-sending is a no-op; when `processed` is less than the items sent, send the rest again. 400 for an item that is not the sample's.",
+  operationId: "dashboard.settings.store_setup_sample_catalog_products",
+  request: {
+    body: {
+      required: true,
+      content: { "application/json": { schema: z.object({ items: z.array(productImportItemSchema).min(1).max(PRODUCT_IMPORT_BATCH_MAX) }) } },
+    },
+  },
+  responses: {
+    200: { description: "What happened to each item", content: { "application/json": { schema: successEnvelope(productBatchResponseSchema) } } },
+    ...errorResponses,
+  },
+});
+
+app.openapi(sampleProductsRoute, async (c) => {
+  const { items } = c.req.valid("json");
+  c.header("Cache-Control", "private, no-store");
+  return ok(c, await importSampleProducts(c.get("db"), items, { actorId: requestActorId(c), rights: productImportRights(c) }));
+});
+
+const samplePhotosRoute = createRoute({
+  method: "post",
+  path: "/store-setup/sample-catalog/photos",
+  tags: ["Admin - Settings"],
+  summary: "Attach photos to sample products",
+  description: "Attaches remote photos through the image import, only to products the sample import created and nobody has edited since; any other product is answered failed and left untouched. Images left `pending` ran out of the request's time budget: send them again.",
+  operationId: "dashboard.settings.store_setup_sample_catalog_photos",
+  request: { body: { required: true, content: { "application/json": { schema: productImageBatchSchema } } } },
+  responses: {
+    200: { description: "What happened to each image", content: { "application/json": { schema: successEnvelope(productImageBatchResponseSchema) } } },
+    ...errorResponses,
+  },
+});
+
+app.openapi(samplePhotosRoute, async (c) => {
+  const batch = c.req.valid("json");
+  const db = c.get("db");
+  c.header("Cache-Control", "private, no-store");
+  return ok(c, await importSamplePhotos(db, batch, { importMedia: remoteMediaImporter(db, c.env.BUCKET) }));
+});
+
 const trashSampleCatalogRoute = createRoute({
   method: "post",
   path: "/store-setup/sample-catalog/trash",
   tags: ["Admin - Settings"],
   summary: "Move sample products to the trash",
-  description: `Moves the next slice of sample products (products whose every live SKU starts with ${SAMPLE_SKU_PREFIX}) to the trash, where they can be restored. Call again while remaining is above zero.`,
+  description: "Goes through the next slice of the products the sample import created: each one nobody has edited moves to the trash, where it can be restored; one the merchant edited is kept as their own (kept) and no longer counts as a sample. Call again while remaining is above zero.",
   operationId: "dashboard.settings.store_setup_sample_catalog_trash",
   responses: {
     200: {
@@ -236,6 +300,7 @@ const trashSampleCatalogRoute = createRoute({
         "application/json": {
           schema: successEnvelope(z.object({
             trashed: z.number().int().min(0),
+            kept: z.number().int().min(0).openapi({ description: "Sample products the merchant edited: kept as their own." }),
             remaining: z.number().int().min(0),
           })),
         },

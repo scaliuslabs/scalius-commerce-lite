@@ -123,16 +123,20 @@ export default function SetupGuide({ guide, canOpen }: { guide: SetupGuideData; 
   const { hasPermission } = usePermissions();
   const canRemoveSamples = hasPermission(ADMIN_PERMISSIONS.PRODUCTS_BULK_OPERATIONS);
   const removeSamples = useCommand({
-    // One slice per call; the server says how many remain.
+    // One slice per call, each settling every sample it reads; the server says how many remain.
     mutationFn: async () => {
+      let kept = 0;
       for (let calls = 0; calls < 50; calls += 1) {
         const result = await apiData(postApiV1AdminSettingsStoreSetupSampleCatalogTrash());
-        if (result.remaining === 0 || result.trashed === 0) return result;
+        kept += result.kept;
+        if (result.remaining === 0) return { kept };
       }
-      return null;
+      throw new Error("Sample products are still left after 50 calls.");
     },
-    onSuccess: async () => {
-      toast(t("samplesRemoved"));
+    onSuccess: async ({ kept }) => {
+      // Samples the merchant edited are theirs now: say they stayed.
+      if (kept > 0) toast(t("samplesRemoved"), { description: t("samplesKept", { count: kept }) });
+      else toast(t("samplesRemoved"));
       await queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.setupGuide() });
     },
     onError: () => toast.error(t("samplesRemoveFailed")),
