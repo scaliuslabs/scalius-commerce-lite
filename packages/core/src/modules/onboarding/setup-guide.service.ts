@@ -19,10 +19,16 @@ import {
 import type { Database } from "@scalius/database/client";
 import { PLACE_ADDRESS_COUNTRY } from "@scalius/shared/places";
 import { qualifiedColumn } from "../../utils/qualified-column";
+import { sampleProductSql } from "./sample-catalog.service";
 
 export interface SetupGuideFacts {
-    /** A live product: active and not in the trash. A draft is not for sale. */
+    /**
+     * A live product of the merchant's own: active, not in the trash, and not
+     * a sample (store setup's sample catalog). A draft is not for sale.
+     */
     hasProducts: boolean;
+    /** Sample products outside the trash, counted up to {@link DRAFT_PRODUCT_COUNT_CAP}. */
+    sampleProducts: number;
     /** Drafts outside the trash, counted up to {@link DRAFT_PRODUCT_COUNT_CAP}. */
     draftProducts: number;
     /** The newest draft, so the guide can open it when it is the only one. */
@@ -75,7 +81,12 @@ const bangladeshAddressable = sql`EXISTS (
 export async function getSetupGuideFacts(db: Database): Promise<SetupGuideFacts> {
     const row = await db
         .select({
-            hasProducts: sql<number>`EXISTS (SELECT 1 FROM ${products} WHERE ${products.isActive} = 1 AND ${products.deletedAt} IS NULL)`,
+            hasProducts: sql<number>`EXISTS (SELECT 1 FROM ${products} WHERE ${products.isActive} = 1 AND ${products.deletedAt} IS NULL
+                AND NOT (${sampleProductSql()}))`,
+            sampleProducts: sql<number>`(SELECT COUNT(*) FROM (
+                SELECT 1 FROM ${products} WHERE ${products.deletedAt} IS NULL AND ${sampleProductSql()}
+                LIMIT ${DRAFT_PRODUCT_COUNT_CAP}
+            ))`,
             draftProducts: sql<number>`(SELECT COUNT(*) FROM (
                 SELECT 1 FROM ${products} WHERE ${products.isActive} = 0 AND ${products.deletedAt} IS NULL
                 LIMIT ${DRAFT_PRODUCT_COUNT_CAP}
@@ -132,6 +143,7 @@ export async function getSetupGuideFacts(db: Database): Promise<SetupGuideFacts>
         .get();
     return {
         hasProducts: Boolean(Number(row?.hasProducts ?? 0)),
+        sampleProducts: Number(row?.sampleProducts ?? 0),
         draftProducts: Number(row?.draftProducts ?? 0),
         newestDraftProductId: row?.newestDraftProductId ?? null,
         testOrderProductSlug: row?.testOrderProductSlug ?? null,

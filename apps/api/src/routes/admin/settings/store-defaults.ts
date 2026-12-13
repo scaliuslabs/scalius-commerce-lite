@@ -12,10 +12,14 @@ import {
   STORE_NAME_MAX_LENGTH,
   applyStoreSetup,
   getStoreSetupStatus,
+  readSampleCatalog,
+  trashSampleProducts,
 } from "@scalius/core/modules/onboarding";
+import { productImportItemSchema } from "@scalius/shared/store-transfer/products";
+import { SAMPLE_CATALOG_SOURCE_HOST, SAMPLE_SKU_PREFIX } from "@scalius/shared/store-transfer/sample-catalog";
 import { ok } from "../../../utils/api-response";
 import { rebuildCatalogProjectionsAfterWrite } from "../../../background/catalog";
-import { successEnvelope, conflictResponse, errorResponses } from "../../../schemas/responses";
+import { successEnvelope, conflictResponse, errorResponses, serviceUnavailableResponse } from "../../../schemas/responses";
 
 const app = adminRouter();
 
@@ -180,6 +184,72 @@ app.openapi(applyStoreSetupRoute, async (c) => {
   }
   c.header("Cache-Control", "private, no-store");
   return ok(c, result.values);
+});
+
+// ─────────────────────────────────────────
+// Sample catalog (store setup's optional last step)
+// ─────────────────────────────────────────
+
+const sampleCatalogRoute = createRoute({
+  method: "get",
+  path: "/store-setup/sample-catalog",
+  tags: ["Admin - Settings"],
+  summary: "Get the sample catalog's import items",
+  description: `Placeholder products from ${SAMPLE_CATALOG_SOURCE_HOST} as product import items (whole-taka prices, every SKU starting ${SAMPLE_SKU_PREFIX}), for a taka store to send through dashboard.import.products_batch (mode create) and dashboard.import.product_images_batch. Writes nothing. 409 sample_catalog_currency when the store does not sell in BDT; 503 when the source cannot be read.`,
+  operationId: "dashboard.settings.store_setup_sample_catalog",
+  responses: {
+    200: {
+      description: "Sample catalog",
+      content: {
+        "application/json": {
+          schema: successEnvelope(z.object({
+            source: z.string(),
+            currencyCode: z.string().length(3),
+            items: z.array(productImportItemSchema),
+          })),
+        },
+      },
+    },
+    409: conflictResponse,
+    503: serviceUnavailableResponse,
+    ...errorResponses,
+  },
+});
+
+app.openapi(sampleCatalogRoute, async (c) => {
+  const catalog = await readSampleCatalog(c.get("db"));
+  c.header("Cache-Control", "private, no-store");
+  return ok(c, { source: SAMPLE_CATALOG_SOURCE_HOST, currencyCode: catalog.currencyCode, items: catalog.items });
+});
+
+const trashSampleCatalogRoute = createRoute({
+  method: "post",
+  path: "/store-setup/sample-catalog/trash",
+  tags: ["Admin - Settings"],
+  summary: "Move sample products to the trash",
+  description: `Moves the next slice of sample products (products whose every live SKU starts with ${SAMPLE_SKU_PREFIX}) to the trash, where they can be restored. Call again while remaining is above zero.`,
+  operationId: "dashboard.settings.store_setup_sample_catalog_trash",
+  responses: {
+    200: {
+      description: "Sample products moved to the trash",
+      content: {
+        "application/json": {
+          schema: successEnvelope(z.object({
+            trashed: z.number().int().min(0),
+            remaining: z.number().int().min(0),
+          })),
+        },
+      },
+    },
+    409: conflictResponse,
+    ...errorResponses,
+  },
+});
+
+app.openapi(trashSampleCatalogRoute, async (c) => {
+  const result = await trashSampleProducts(c.get("db"));
+  c.header("Cache-Control", "private, no-store");
+  return ok(c, result);
 });
 
 export { app as storeDefaultsSettingsRoutes };

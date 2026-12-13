@@ -64,6 +64,8 @@ export interface StorefrontCopy {
     /** Theme editor only: a section that draws nothing until the merchant fills it. */
     emptyHero: { title: string; text: string };
     emptySection: { title: string; text: string };
+    /** Theme editor only: a section that reads store data the store has none of yet, and what it needs. */
+    emptyData: { title: string; text: Record<"products" | "categories" | "brands" | "delivery" | "data", string> };
     featured: string;
     slideOf: (position: number, total: number) => string;
     goToSlide: (position: number) => string;
@@ -147,6 +149,16 @@ const EN: StorefrontCopy = {
       title: "This section has nothing to show yet",
       text: "Buyers don't see it until you add its content in this section's settings.",
     },
+    emptyData: {
+      title: "Nothing from your store to show here yet",
+      text: {
+        products: "This section shows your products. Buyers see it once there are published products for it to show.",
+        categories: "This section shows the categories it names. Buyers see it once enough of them are published.",
+        brands: "This section shows your brands. Buyers see it once enough published brands have products.",
+        delivery: "This strip shows your delivery terms. Buyers see it once a delivery method is set up.",
+        data: "This section shows your store's own data. Buyers see it once there is some for it to show.",
+      },
+    },
     featured: "Featured",
     slideOf: (position, total) => `${position} of ${total}`,
     goToSlide: (position) => `Go to slide ${position}`,
@@ -229,6 +241,16 @@ const BN: StorefrontCopy = {
     emptySection: {
       title: "এই সেকশনে এখনো দেখানোর কিছু নেই",
       text: "এই সেকশনের সেটিংসে কনটেন্ট যোগ না করা পর্যন্ত ক্রেতারা এটি দেখবেন না।",
+    },
+    emptyData: {
+      title: "আপনার স্টোর থেকে এখানে দেখানোর মতো এখনো কিছু নেই",
+      text: {
+        products: "এই সেকশনে আপনার পণ্য দেখায়। প্রকাশিত পণ্য থাকলে তবেই ক্রেতারা এটি দেখবেন।",
+        categories: "এই সেকশনে বাছাই করা ক্যাটাগরিগুলো দেখায়। যথেষ্ট ক্যাটাগরি প্রকাশিত হলে তবেই ক্রেতারা এটি দেখবেন।",
+        brands: "এই সেকশনে আপনার ব্র্যান্ড দেখায়। পণ্যসহ যথেষ্ট প্রকাশিত ব্র্যান্ড থাকলে তবেই ক্রেতারা এটি দেখবেন।",
+        delivery: "এই স্ট্রিপে আপনার ডেলিভারির শর্ত দেখায়। একটি ডেলিভারি পদ্ধতি চালু হলে তবেই ক্রেতারা এটি দেখবেন।",
+        data: "এই সেকশনে আপনার স্টোরের নিজস্ব তথ্য দেখায়। দেখানোর মতো তথ্য থাকলে তবেই ক্রেতারা এটি দেখবেন।",
+      },
     },
     featured: "বিশেষ আয়োজন",
     slideOf: (position, total) => `${total}-এর ${position} নম্বর`,

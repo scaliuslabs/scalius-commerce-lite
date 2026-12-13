@@ -58,16 +58,22 @@ async function readJson<T>(response: PluginHttpResponse): Promise<T | null> {
   }
 }
 
-function refused(rawStatus: string, response: PluginHttpResponse): SmsSend {
+/** The gateway's text without the request's own credential: a refusal can quote the key it refused. */
+function withoutSecret(text: string | undefined, secret: string): string | undefined {
+  return text === undefined ? undefined : text.split(secret).join("[redacted]");
+}
+
+function refused(rawStatus: string, response: PluginHttpResponse, secret: string): SmsSend {
+  const status = withoutSecret(rawStatus, secret)!;
   return {
     success: false,
-    rawStatus: sanitizeSmsProviderDiagnostic(rawStatus) ?? "provider_failure",
-    retryable: classifySmsProviderFailure(rawStatus, response.ok ? undefined : response.status),
+    rawStatus: sanitizeSmsProviderDiagnostic(status) ?? "provider_failure",
+    retryable: classifySmsProviderFailure(status, response.ok ? undefined : response.status),
   };
 }
 
-function sent(providerRef: string | undefined, rawStatus: string | undefined): SmsSend {
-  const status = sanitizeSmsProviderDiagnostic(rawStatus);
+function sent(providerRef: string | undefined, rawStatus: string | undefined, secret: string): SmsSend {
+  const status = sanitizeSmsProviderDiagnostic(withoutSecret(rawStatus, secret));
   return { success: true, ...(providerRef ? { providerRef } : {}), ...(status ? { rawStatus: status } : {}) };
 }
 
@@ -90,9 +96,9 @@ export async function sendSmsNetBd(input: SmsSendInput, ctx: PluginContext): Pro
   if (!json) return unreadable(response);
   if (response.ok && json.error === 0) {
     const requestId = json.data?.request_id;
-    return sent(requestId !== undefined && requestId !== null ? String(requestId) : undefined, json.msg);
+    return sent(requestId !== undefined && requestId !== null ? String(requestId) : undefined, json.msg, apiKey);
   }
-  return refused(`error=${json.error}: ${json.msg}`, response);
+  return refused(`error=${json.error}: ${json.msg}`, response, apiKey);
 }
 
 // ── BDBulkSMS (GreenWeb): token, JSON POST ───────────────────────────────
@@ -108,8 +114,8 @@ export async function sendBdBulkSms(input: SmsSendInput, ctx: PluginContext): Pr
   if (!json) return unreadable(response);
   const first = Array.isArray(json) ? json[0] : undefined;
   // The gateway gives no message id: the platform's reference is the receipt's, never the phone.
-  if (response.ok && first?.status === "SENT") return sent(input.idempotencyKey, first.statusmsg);
-  return refused(first?.statusmsg ?? "Unknown error", response);
+  if (response.ok && first?.status === "SENT") return sent(input.idempotencyKey, first.statusmsg, token);
+  return refused(first?.statusmsg ?? "Unknown error", response, token);
 }
 
 // ── MIM SMS: username + API key + registered sender name, JSON POST ──────
@@ -132,8 +138,8 @@ export async function sendMimSms(input: SmsSendInput, ctx: PluginContext): Promi
   });
   const json = await readJson<{ statusCode: string; status: string; trxnId: string; responseResult: string }>(response);
   if (!json) return unreadable(response);
-  if (response.ok && json.statusCode === "200" && json.status === "Success") return sent(json.trxnId || undefined, json.responseResult);
-  return refused(`${json.statusCode}: ${json.responseResult}`, response);
+  if (response.ok && json.statusCode === "200" && json.status === "Success") return sent(json.trxnId || undefined, json.responseResult, apiKey);
+  return refused(`${json.statusCode}: ${json.responseResult}`, response, apiKey);
 }
 
 // ── GenNet iSMS: account domain + API token + SID, JSON POST ─────────────
@@ -180,7 +186,7 @@ export async function sendGennet(input: SmsSendInput, ctx: PluginContext): Promi
   if (response.ok && json.status_code === 4023) {
     return { success: true, providerRef: csmsId, rawStatus: "Duplicate csms_id - already sent" };
   }
-  return refused(`${json.status_code}: ${json.error_message}`, response);
+  return refused(`${json.status_code}: ${json.error_message}`, response, apiToken);
 }
 
 export const smsProviders = {

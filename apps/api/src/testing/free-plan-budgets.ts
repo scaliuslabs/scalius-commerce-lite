@@ -75,6 +75,12 @@
  * cases land within those ranges. order-3-line-commit-subscribers-8 reads 98 or 101 rows by the
  * run (both within one case); its worst run is 101. Paid is unchanged.
  *
+ * Unset admin push (2026-12-13): a store with no Firebase account stops its FCM push after one
+ * settings read, so the after-response work interleaves differently and the Free refund drain
+ * builds the order's payload instead of the refund's second one: order-refund-subscribers-1
+ * 54 -> 55 rows read, 65 -> 64 statements, the same 36 calls (the ordering noise above; Paid
+ * 82 -> 81 rows read).
+ *
  * Recovery contacts (2026-11-23): a new buyer's email code also asks, in the round trip that
  * already asks whether the email is a closed account's, whether a sign-in reset named it
  * (`customer-otp-verify` 19 -> 20 statements, the same 8 calls).
@@ -425,7 +431,7 @@ export const BUDGETS: Record<WorkersPlan, Record<string, Budget>> = {
     "order-3-line-commit-subscribers-3": { d1Calls: 27, d1Statements: 86, externalFetches: 2, rowsWritten: 72, rowsRead: 81, fullScans: 16 },
     "order-3-line-commit-subscribers-8": { d1Calls: 27, d1Statements: 86, externalFetches: 2, rowsWritten: 82, rowsRead: 101, fullScans: 16 },
     "order-status-change-subscribers-1": { d1Calls: 24, d1Statements: 44, externalFetches: 1, rowsWritten: 15, rowsRead: 41, fullScans: 1 },
-    "order-refund-subscribers-1": { d1Calls: 36, d1Statements: 65, externalFetches: 2, rowsWritten: 49, rowsRead: 54, fullScans: 3 },
+    "order-refund-subscribers-1": { d1Calls: 36, d1Statements: 65, externalFetches: 2, rowsWritten: 49, rowsRead: 55, fullScans: 3 },
     "order-status-change-subscribers-3": { d1Calls: 27, d1Statements: 49, externalFetches: 2, rowsWritten: 20, rowsRead: 48, fullScans: 1 },
     "order-refund-subscribers-3": { d1Calls: 35, d1Statements: 62, externalFetches: 2, rowsWritten: 61, rowsRead: 78, fullScans: 3 },
     "order-3-line-commit-app-subscriber": { d1Calls: 24, d1Statements: 83, externalFetches: 0, rowsWritten: 61, rowsRead: 66, fullScans: 16 },

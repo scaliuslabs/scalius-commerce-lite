@@ -2,7 +2,8 @@
 // your store"): store name, country/region, currency (the country's, CLDR),
 // store language, time zone (the browser's) and units (the country's). One
 // request writes them all; the API refuses a store that is no longer new.
-// A store in Bangladesh then sees the Bangladesh pack step.
+// A store in Bangladesh then sees the Bangladesh pack step, and a taka store
+// is offered sample products (staff who can import products) before Home.
 import { useMemo, useRef, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
@@ -27,6 +28,10 @@ import { setStoreTimeZone } from "~/lib/store-time-zone";
 import { browserTimeZone, timeZoneOptions } from "~/lib/time-zone-options";
 import type { StoreSetupStatus } from "~/lib/api-query-options/store-defaults";
 import { BangladeshPackStep } from "./BangladeshPackStep";
+import { SampleCatalogStep } from "./SampleCatalogStep";
+import { usePermissions } from "~/contexts/PermissionContext";
+import { ADMIN_PERMISSIONS } from "~/lib/admin-permissions";
+import { SAMPLE_CATALOG_CURRENCY } from "@scalius/shared/store-transfer/sample-catalog";
 
 interface Draft {
   storeName: string;
@@ -70,7 +75,11 @@ export function StoreSetupForm({ status }: { status: StoreSetupStatus }) {
   const [nameError, setNameError] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [packStep, setPackStep] = useState(false);
+  const [step, setStep] = useState<"form" | "pack" | "sample">("form");
+  const { hasPermission } = usePermissions();
+  // The sample is priced in taka and written through the product import (its permissions).
+  const canAddSamples = [ADMIN_PERMISSIONS.PRODUCTS_CREATE, ADMIN_PERMISSIONS.PRODUCTS_EDIT, ADMIN_PERMISSIONS.MEDIA_UPLOAD, ADMIN_PERMISSIONS.CATEGORIES_CREATE, ADMIN_PERMISSIONS.PRODUCTS_ADJUST_STOCK]
+    .every((permission) => hasPermission(permission));
 
   const countries = useMemo(
     () => getCountries()
@@ -105,7 +114,17 @@ export function StoreSetupForm({ status }: { status: StoreSetupStatus }) {
 
   async function finish() {
     await queryClient.invalidateQueries({ queryKey: queryKeys.settings.all });
+    await queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.setupGuide() });
     await navigate({ to: "/admin" });
+  }
+
+  /** After the store's details (and Bangladesh's pack): sample products for a taka store, else Home. */
+  async function next(currencyCode: string) {
+    if (currencyCode === SAMPLE_CATALOG_CURRENCY && canAddSamples) {
+      setStep("sample");
+      return;
+    }
+    await finish();
   }
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
@@ -134,18 +153,20 @@ export function StoreSetupForm({ status }: { status: StoreSetupStatus }) {
       // Bangladesh: the regional pack (SMS, fraud checks, places) before Home.
       if (draft.countryCode === "BD") {
         await queryClient.invalidateQueries({ queryKey: queryKeys.settings.all });
-        setPackStep(true);
+        setStep("pack");
         setBusy(false);
         return;
       }
-      await finish();
+      setBusy(false);
+      await next(saved.currencyCode);
     } catch (error) {
       setFailure(error instanceof AdminApiResponseError && error.status === 409 ? t("alreadySetUp") : t("saveFailed"));
       setBusy(false);
     }
   }
 
-  if (packStep) return <BangladeshPackStep onDone={() => void finish()} />;
+  if (step === "pack") return <BangladeshPackStep onDone={() => void next(draft.currencyCode)} />;
+  if (step === "sample") return <SampleCatalogStep onDone={() => void finish()} />;
 
   return (
     <form ref={formRef} method="post" onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">

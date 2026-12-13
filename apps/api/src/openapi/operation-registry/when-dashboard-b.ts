@@ -333,6 +333,8 @@ export const DASHBOARD_WHEN_B: Readonly<Record<string, string>> = {
   "dashboard.settings.store_defaults_update": "Use when changing the store time zone, unit system or weight unit.",
   "dashboard.settings.store_setup_apply": "Use when setting up a brand-new store: name, country, currency, language.",
   "dashboard.settings.store_setup_get": "Use when checking whether the new-store setup step (name, country, currency) is still pending.",
+  "dashboard.settings.store_setup_sample_catalog": "Use when loading the sample products (DummyJSON, in taka) to import into a new taka store.",
+  "dashboard.settings.store_setup_sample_catalog_trash": "Use when removing the sample products (SKUs starting SAMPLE-) to the trash, a slice per call.",
   "dashboard.settings.storefront_url_get": "Use when reading the storefront URL.",
   "dashboard.settings.storefront_url_update": "Use when changing the storefront URL.",
   "dashboard.shipping_methods.list": "Use when reading delivery zones and each zone's rates with their fees (zones[].rates[].fee), and local pickup.",

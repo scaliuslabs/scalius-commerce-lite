@@ -15,7 +15,7 @@ import type { EmailRuntimeContext, EmailRuntimeSettings, SendEmailResult } from 
 import type { AppProviders } from "../../integrations/provider-port";
 import { getFirebaseAdminMessaging } from "../../integrations/firebase/admin";
 import { pushCollapseKey } from "../../integrations/push-collapse-key";
-import { readFirebaseServiceAccountJson } from "../../integrations/firebase/settings";
+import { readFirebaseServiceAccountJson, readFirebaseSettings } from "../../integrations/firebase/settings";
 import {
     normalizeWhatsAppRecipient,
     type SendWhatsAppTemplateMessageResult,
@@ -362,6 +362,8 @@ async function sendAdminFcmNotice(
     } catch {
         return;
     }
+    // Best effort: a store without a usable Firebase account sends only Web Push.
+    if (!serviceAccountJson) return;
     const messaging = getFirebaseAdminMessaging(env, serviceAccountJson);
     const tokens = (await db
         .select({ token: adminFcmTokens.token })
@@ -471,6 +473,19 @@ async function sendAdminFcmPush(
     const receiptFields = { ...spec.receipt, channel: "push" as const, provider: "fcm" };
 
     try {
+        let serviceAccountJson: string | undefined;
+        try {
+            const firebase = await readFirebaseSettings(db, credentialEncryptionKeyFromEnv(env));
+            // Firebase never set up is not a provider failure: no receipt, no
+            // health marker, no log. A saved but unusable account still blocks below.
+            if (!firebase.serviceAccountStored) return EMPTY_DISPATCH_RESULT;
+            serviceAccountJson = firebase.serviceAccountJson;
+        } catch (e: unknown) {
+            console.warn(
+                "Failed to read the Firebase service account from settings; admin push is unavailable:",
+                e,
+            );
+        }
         if (options.outboxId) {
             const blocked = await recordProviderBlockedDeliveryIfNeeded({
                 db,
@@ -483,18 +498,6 @@ async function sendAdminFcmPush(
                 outcomes.push(blocked);
                 return buildDispatchResult(outcomes);
             }
-        }
-        let serviceAccountJson: string | undefined;
-        try {
-            serviceAccountJson = await readFirebaseServiceAccountJson(
-                db,
-                credentialEncryptionKeyFromEnv(env),
-            );
-        } catch (e: unknown) {
-            console.warn(
-                "Failed to read the Firebase service account from settings; admin push is unavailable:",
-                e,
-            );
         }
 
         const messaging = getFirebaseAdminMessaging(env, serviceAccountJson);

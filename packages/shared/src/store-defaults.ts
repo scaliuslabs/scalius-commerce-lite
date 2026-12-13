@@ -5,10 +5,24 @@
 // ./commerce-time, gram conversions ./weight-units, and what a country implies
 // for a new store ./store-country-defaults. Pure, browser-safe.
 
-/**
- * The zone of a store that has not chosen one (and of every store before the
- * setting existed): Bangladesh, the launch market.
- */
+// ── The launch market ─────────────────────────────────────────────────
+// A store that has not run store setup (and every store before these
+// settings existed) is a Bangladesh store: migration 0112's backup market
+// sells in Bangladesh, in taka, in English, on Dhaka time. Every read-time
+// default for those facts comes from here, so the launch market changes in
+// one place (with a migration for the backup market's row).
+
+/** ISO 3166-1 alpha-2 of a store that has not chosen its country. */
+export const DEFAULT_STORE_COUNTRY = "BD";
+/** Its English name: the business address's country field holds a name. */
+export const DEFAULT_STORE_COUNTRY_NAME = "Bangladesh";
+/** Its currency and the currency's narrow symbol. */
+export const DEFAULT_STORE_CURRENCY = "BDT";
+export const DEFAULT_STORE_CURRENCY_SYMBOL = "৳";
+/** The storefront's root language (the backup market's root presence). */
+export const DEFAULT_STORE_LANGUAGE = "en";
+
+/** The zone of a store that has not chosen one: the launch market's. */
 export const DEFAULT_STORE_TIME_ZONE = "Asia/Dhaka";
 /** IANA names are at most about 32 characters; this bounds stored input. */
 export const TIME_ZONE_MAX_LENGTH = 64;

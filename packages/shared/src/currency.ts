@@ -13,6 +13,7 @@ import {
 } from "./currency-policy";
 import { currencySymbol, formatAmount, moneyLocale } from "./money-format";
 import { baseLanguage } from "./locale-format";
+import { DEFAULT_STORE_CURRENCY, DEFAULT_STORE_CURRENCY_SYMBOL } from "./store-defaults";
 
 // Declare window for environments without DOM types (e.g. Cloudflare Workers).
 // Uses a plain object type so it compiles without the DOM lib.
@@ -31,8 +32,8 @@ export interface CurrencyConfig {
 }
 
 export const DEFAULT_CURRENCY: CurrencyConfig = {
-  code: "BDT",
-  symbol: "৳",
+  code: DEFAULT_STORE_CURRENCY,
+  symbol: DEFAULT_STORE_CURRENCY_SYMBOL,
   decimalPlaces: 2,
 };
 

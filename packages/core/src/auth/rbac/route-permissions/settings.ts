@@ -26,6 +26,14 @@ export const SETTINGS_ROUTE_PERMISSIONS: RoutePermissionMap = {
     GET: { permission: PERMISSIONS.SETTINGS_GENERAL_VIEW },
     POST: { permission: PERMISSIONS.SETTINGS_GENERAL_EDIT },
   },
+  // Store setup's sample catalog: reading it writes nothing (the product import
+  // writes it, under its own permissions); emptying it is a bulk trash.
+  "/api/v1/admin/settings/store-setup/sample-catalog": {
+    GET: { permission: PERMISSIONS.PRODUCTS_CREATE },
+  },
+  "/api/v1/admin/settings/store-setup/sample-catalog/trash": {
+    POST: { permission: PERMISSIONS.PRODUCTS_BULK_OPERATIONS },
+  },
   // Settings → Markets: countries, web presences and the backup market's price increment.
   // Translate & adapt reads the market list too (adapting copy per market).
   "/api/v1/admin/settings/markets": {

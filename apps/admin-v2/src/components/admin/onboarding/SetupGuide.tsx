@@ -7,7 +7,7 @@
 import { lazy, Suspense, useState, type CSSProperties, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
-import { postApiV1AdminDashboardSetupGuideDismiss } from "@scalius/api-client/sdk";
+import { postApiV1AdminDashboardSetupGuideDismiss, postApiV1AdminSettingsStoreSetupSampleCatalogTrash } from "@scalius/api-client/sdk";
 import { useShowSetupGuide } from "./use-show-setup-guide";
 import { Button } from "~/components/ui/button";
 import { Card, CardDescription, CardHeader, CardTitle } from "~/components/ui/card";
@@ -20,6 +20,8 @@ import { queryKeys } from "~/lib/query-keys";
 import { toast } from "~/lib/toast";
 import type { getApiV1AdminDashboardSetupGuide } from "@scalius/api-client/sdk";
 import { useCommand } from "~/lib/use-command";
+import { usePermissions } from "~/contexts/PermissionContext";
+import { ADMIN_PERMISSIONS } from "~/lib/admin-permissions";
 
 /**
  * The card is built from what Home's first download already holds (Button,
@@ -55,6 +57,8 @@ interface Step {
   search?: Record<string, string>;
   /** A line under the step's text: what is still in the way (drafts, counted up to 1,000). */
   draftCount?: number;
+  /** Store setup's sample products still in the store (the product step offers removing them). */
+  sampleCount?: number;
   /** The step's action, when it is not the step's usual one. */
   action?: "draftsAction" | "orderManualAction";
   params?: Record<string, string>;
@@ -79,6 +83,7 @@ export function setupGuideSteps(guide: SetupGuideData, canOpen: (to: string) => 
         : { to: "/admin/products", search: { status: "draft" } }),
     }
     : { key: "product", done: steps.product, to: "/admin/products/new", access: "/admin/products/new", body: "productBody" };
+  if (guide.sampleProducts > 0) productStep.sampleCount = guide.sampleProducts;
   // A test order is a buyer's: the storefront with a product in the cart. Until the
   // store has a web address and a live product, the order form is the way to try it.
   const orderStep: Step = testOrderUrl
@@ -114,6 +119,24 @@ export default function SetupGuide({ guide, canOpen }: { guide: SetupGuideData; 
   const phone = useMediaQuery("(max-width: 639px)");
   const [showAll, setShowAll] = useState(false);
   const [open, setOpen] = useState(() => steps.find((step) => !step.done)?.key ?? "");
+
+  const { hasPermission } = usePermissions();
+  const canRemoveSamples = hasPermission(ADMIN_PERMISSIONS.PRODUCTS_BULK_OPERATIONS);
+  const removeSamples = useCommand({
+    // One slice per call; the server says how many remain.
+    mutationFn: async () => {
+      for (let calls = 0; calls < 50; calls += 1) {
+        const result = await apiData(postApiV1AdminSettingsStoreSetupSampleCatalogTrash());
+        if (result.remaining === 0 || result.trashed === 0) return result;
+      }
+      return null;
+    },
+    onSuccess: async () => {
+      toast(t("samplesRemoved"));
+      await queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.setupGuide() });
+    },
+    onError: () => toast.error(t("samplesRemoveFailed")),
+  });
 
   const show = useShowSetupGuide();
   const dismiss = useCommand({
@@ -204,6 +227,18 @@ export default function SetupGuide({ guide, canOpen }: { guide: SetupGuideData; 
                         </p>
                       ) : null}
                     </div>
+                    {step.sampleCount ? (
+                      <div className="flex flex-col items-start gap-2">
+                        <p className="text-body font-medium">
+                          {t("samplesNote", { count: Math.min(step.sampleCount, DRAFT_COUNT_CAP) })}
+                        </p>
+                        {canRemoveSamples ? (
+                          <Button type="button" variant="outline" size="sm" loading={removeSamples.isPending} onClick={() => removeSamples.mutate()}>
+                            {t("samplesRemove")}
+                          </Button>
+                        ) : null}
+                      </div>
+                    ) : null}
                     {step.needsPlaces ? (
                       <Suspense fallback={null}>
                         <BangladeshPlacesNotice />

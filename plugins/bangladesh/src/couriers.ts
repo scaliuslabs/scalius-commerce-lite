@@ -216,6 +216,10 @@ class CourierHttpError extends Error {
  */
 export function connectionTestFailure(courier: string, credentials: string, failure: unknown): { ok: false; message: string } {
   const unchanged = "Your saved settings are unchanged.";
+  // A setting the test needs is missing: name it, never "couldn't be reached".
+  if (failure instanceof ProviderError && failure.category === "misconfigured") {
+    return { ok: false, message: `${failure.message} Save it in ${courier}'s settings, then test again.` };
+  }
   if (failure instanceof CourierHttpError) {
     const { status } = failure;
     if (status === 400 || status === 401 || status === 403 || status === 422) {

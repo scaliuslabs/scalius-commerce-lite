@@ -32,6 +32,8 @@ import { getCountries } from "@scalius/shared/customer-utils";
 import { toHandle } from "@scalius/shared/handle";
 import { MARKET_HANDLE_MAX_LENGTH, MARKET_LOCALE_PATTERN, MARKET_NAME_MAX_LENGTH } from "@scalius/shared/markets";
 import {
+    DEFAULT_STORE_COUNTRY,
+    DEFAULT_STORE_LANGUAGE,
     SYSTEM_WEIGHT_UNITS,
     isUnitSystem,
     isWeightUnit,
@@ -162,9 +164,9 @@ export async function getStoreSetupStatus(db: Database): Promise<StoreSetupStatu
         countryConfigured: countryRows.length > 0,
         current: {
             storeName: business.value.companyName,
-            countryCode: countryRows[0]?.countryCode ?? "BD",
+            countryCode: countryRows[0]?.countryCode ?? DEFAULT_STORE_COUNTRY,
             currencyCode: currency.value.currencyCode,
-            locale: presenceRows[0]?.locale ?? "en",
+            locale: presenceRows[0]?.locale ?? DEFAULT_STORE_LANGUAGE,
             ...storeDefaultsOf(platform.value),
         },
         currencyLocked: Boolean(Number(state?.currencyLocked ?? 0)),
