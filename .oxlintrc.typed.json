@@ -1,0 +1,41 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": [
+    "typescript"
+  ],
+  "categories": {
+    "correctness": "off",
+    "suspicious": "off",
+    "pedantic": "off",
+    "perf": "off",
+    "style": "off",
+    "restriction": "off",
+    "nursery": "off"
+  },
+  "ignorePatterns": [
+    "node_modules/**",
+    "**/node_modules/**",
+    "dist/**",
+    "**/dist/**",
+    ".astro/**",
+    "**/.astro/**",
+    ".wrangler/**",
+    "**/.wrangler/**",
+    "**/migrations/**",
+    "**/*.gen.ts",
+    "**/*.gen.js",
+    ".claude/**",
+    "**/.claude/**",
+    "audit/**",
+    "artifacts/**",
+    "node_modules/.cache/**"
+  ],
+  "rules": {
+    "typescript/no-array-delete": "error",
+    "typescript/no-for-in-array": "error",
+    "typescript/no-unsafe-unary-minus": "error"
+  },
+  "options": {
+    "typeAware": true
+  }
+}
