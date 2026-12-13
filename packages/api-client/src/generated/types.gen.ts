@@ -1580,6 +1580,698 @@ export type AgentContextCart = {
     };
 };
 
+export type StorefrontCartValidation = {
+    /**
+     * Installed apps' blocks for the storefront's own pages, drawn by a browser (the storefront checks each against its block schema). An agent can ignore them.
+     */
+    buyerUi: Array<{
+        [key: string]: unknown;
+    }>;
+    /**
+     * The active apps' line inputs, in the buyer's language: what each line's `lineInputs` names, for the cart to draw and edit on the line (answered or not), with each input's confirmation and bulk actions.
+     */
+    lineInputs: Array<{
+        appId: string;
+        inputs: Array<{
+            key: string;
+            label: string;
+            help?: string;
+            type: 'text' | 'textarea' | 'select' | 'checkbox' | 'file';
+            maxLength?: number;
+            options?: Array<{
+                value: string;
+                label: string;
+                /**
+                 * The choice is taken only after the buyer agrees to `text`: the host asks (a dialog, or a required checkbox without JavaScript) and the answer carries the input's `textRevision`.
+                 */
+                confirm?: {
+                    text: string;
+                    title?: string;
+                    agree?: string;
+                };
+            }>;
+            /**
+             * Checkout needs an answer on every line the input applies to: a buyer's order with one undecided is refused (`decision_required`). `proceedWith` names the choice (one that needs confirmation) the host sets on every undecided line once the buyer agrees to it.
+             */
+            decision?: {
+                proceedWith?: string;
+            };
+            /**
+             * `file`: the types it takes.
+             */
+            accept?: Array<'image/jpeg' | 'image/png' | 'image/webp' | 'application/pdf'>;
+            /**
+             * `file`: the largest file, already bounded by the deployment's plan.
+             */
+            maxBytes?: number;
+            /**
+             * `file`: the most files of one answer, already bounded by the plan.
+             */
+            maxFiles?: number;
+            products?: {
+                customField: string;
+            };
+            variants?: {
+                customField: string;
+            };
+            /**
+             * Cart-wide actions the host draws: set `apply.value` (a checkbox: "true") on every line the input applies to, or clear it from every line.
+             */
+            bulk?: {
+                apply?: {
+                    label: string;
+                    value?: string;
+                };
+                clear?: {
+                    label: string;
+                };
+            };
+            /**
+             * Where the store draws its own control for the input: `product` (the buy form), `cart` (the cart line's control and bulk actions). Absent: both. Empty: the app draws it (its `cart.line.after` block or island).
+             */
+            surfaces?: Array<'product' | 'cart'>;
+            /**
+             * Set when the merchant writes its words (a setting the app names) or a choice needs confirmation: the revision of the words shown. A line's answer sends it back as `revision`, so the app can tell an answer given to older words; a choice that needs confirmation is taken only at the current one.
+             */
+            textRevision?: string;
+        }>;
+    }>;
+    valid: boolean;
+    issues: Array<StorefrontCartIssue>;
+    /**
+     * Rules installed apps set for this cart ("at most 10 per order"), checked only when `issues` is empty. Checkout is blocked while any remain; the checkout quote and the order check them again.
+     */
+    ruleErrors: Array<StorefrontCartRuleError>;
+    items: Array<StorefrontCartCheckLine>;
+    subtotal: number;
+    /**
+     * The apps' add-ons as their own summary rows ("Protection ৳350"), grouped by app and title, and `itemsSubtotal`: the subtotal less them. Draw Subtotal as `itemsSubtotal`, then each row: together they are the subtotal.
+     */
+    addOns: {
+        itemsSubtotal: number;
+        itemsSubtotalMinor: number;
+        rows: Array<{
+            appId: string | null;
+            title: string;
+            amount: number;
+            amountMinor: number;
+            /**
+             * What the row opens to: its lines' detail lines, in order; absent: none.
+             */
+            details?: Array<string>;
+        }>;
+    };
+    currencyCode?: string;
+    decimalPlaces?: number;
+    hasFreeDeliveryProduct: boolean;
+    requiresDeliveryMethod: boolean;
+    /**
+     * `delivery` ships to the buyer's address; `pickup` is collected at the store.
+     */
+    deliveryMethodKind: 'delivery' | 'pickup' | null;
+    requiresShipping: boolean;
+    /**
+     * Payment methods this cart may use. Cash on delivery is offered only when something is shipped, collected or performed.
+     */
+    allowedPaymentMethods: Array<string>;
+    giftCardIssues: Array<{
+        handle: string | null;
+        code: 'gift_card_unusable' | 'gift_card_duplicate' | 'gift_card_not_needed' | 'gift_card_not_eligible';
+        message: string;
+    }>;
+    discount?: StorefrontCartDiscount;
+    delivery?: {
+        /**
+         * `delivery` ships to the buyer's address; `pickup` is collected at the store.
+         */
+        kind: 'delivery' | 'pickup';
+        shippingCharge: number;
+        shippingMethod: {
+            id: string;
+            name: string;
+            description: string | null;
+            baseAmountMinor: number;
+            feeWaived: boolean;
+        };
+        cityName: string | null;
+        zoneName: string | null;
+        areaName: string | null;
+        pickup: {
+            address: string | null;
+            hours: string | null;
+        } | null;
+    };
+    /**
+     * The context revision this answer read.
+     */
+    contextRevision: number;
+};
+
+export type StorefrontCartIssue = {
+    index: number;
+    cartKey?: string | null;
+    productId: string;
+    variantId: string | null;
+    code: 'product_unavailable' | 'variant_required' | 'variant_unavailable' | 'variant_mismatch' | 'quantity_unavailable' | 'price_changed' | 'properties_required' | 'properties_invalid' | 'confirmation_required' | 'decision_required' | 'fulfilment_unavailable' | 'purchase_option_unavailable';
+    action: 'remove' | 'select_variant' | 'reduce_quantity' | 'refresh_item' | 'edit_properties';
+    message: string;
+    productName: string | null;
+    variantLabel: string | null;
+    requestedQuantity: number;
+    availableQuantity?: number;
+    submittedPrice?: number;
+    currentPrice?: number;
+    propertyKey?: string | null;
+    componentVariantId?: string | null;
+};
+
+export type StorefrontCartRuleError = {
+    code: string;
+    /**
+     * Written by the app for the buyer; show it as text.
+     */
+    message: string;
+    /**
+     * The cart line it is about (request index); null for the whole cart.
+     */
+    index: number | null;
+    cartKey: string | null;
+};
+
+export type StorefrontCartCheckLine = {
+    index: number;
+    cartKey?: string | null;
+    productId: string;
+    variantId: string;
+    quantity: number;
+    unitPrice: number;
+    baseUnitPrice: number;
+    propertiesPrice: number;
+    propertiesPriceMinor: number;
+    properties: Array<OrderLineProperty>;
+    adjustments: Array<OrderLineProperty>;
+    /**
+     * The line's purchase options, sorted by id (absent: a one-time purchase). The apps that offer them price them.
+     */
+    purchaseOptions?: Array<{
+        id: string;
+        title: string;
+    }>;
+    /**
+     * The app line inputs (`<app id>.<key>`) that apply to this line, answered or not, by the same rule the buy form and checkout use (the product's and SKU's app flags); an expanded bundle's are its bundle SKU's.
+     */
+    lineInputs: Array<string>;
+    propertiesHash: string;
+    /**
+     * What the SKU is: `physical` (shipped or picked up), `digital`, or `service` (performed, nothing delivered).
+     */
+    fulfillmentKind: 'physical' | 'digital' | 'service';
+    /**
+     * How the order line reaches the buyer, frozen when the order is placed.
+     */
+    fulfillmentType: 'ship' | 'pickup' | 'digital' | 'gift_card' | 'service' | null;
+    productName: string;
+    variantLabel: string | null;
+    freeDelivery: boolean;
+    availableQuantity: number | null;
+    productImageMediaId: string | null;
+    productImage: string | null;
+    /**
+     * A kit line's items, in the kit's order: each one's name and option values in the page's language, its units in one kit and its picture. Null on any other line.
+     */
+    kitItems: Array<KitItem> | null;
+    /**
+     * A kit or an app's bundle sold as one line: its quantity is bundle units and its `adjustments` are each once per bundle unit.
+     */
+    bundle: boolean;
+};
+
+export type OrderLineProperty = {
+    key: string;
+    /**
+     * `file`: an app's upload input; `value` is the upload ids joined by commas (`order_uploads.list` reads the files).
+     */
+    type: 'text' | 'textarea' | 'select' | 'checkbox' | 'file';
+    label: string;
+    value: string;
+    displayValue: string;
+    price: number;
+    priceMinor: number;
+    appId?: string;
+    /**
+     * An app input whose words the merchant writes, or with a choice that needs confirmation: the revision of the words in `label`.
+     */
+    textRevision?: string;
+    /**
+     * The revision of the words the buyer answered (absent: none named).
+     */
+    revision?: string;
+    confirmation?: {
+        text: string;
+    };
+    /**
+     * A choice its app draws itself (an input with `surfaces: []`, a select or a checkbox). Where the row also holds an add-on of the same app, that add-on states it: a buyer surface prints the add-on, not this answer.
+     */
+    appDrawnChoice?: true;
+    details?: Array<string>;
+};
+
+/**
+ * One included item of a kit: its name and option values in the reader's language, its units in one kit and its picture.
+ */
+export type KitItem = {
+    variantId: string;
+    productId: string;
+    /**
+     * In the reader's language.
+     */
+    productName: string;
+    /**
+     * The SKU's chosen option values (platform, format), in option order.
+     */
+    options: Array<{
+        name: string;
+        value: string;
+    }>;
+    /**
+     * Its units in one kit.
+     */
+    quantity: number;
+    imageUrl: string | null;
+    imageMediaId: string | null;
+    imageAlt: string | null;
+};
+
+/**
+ * The applied codes with the store's automatic discounts, then the installed apps' (as checkout stacks them), on the lines this check can sell. Codes that do not apply are listed with the reason and add nothing. The checkout quote stays authoritative.
+ */
+export type StorefrontCartDiscount = {
+    totalDiscount: number;
+    /**
+     * Quantity-bundle saving included in totalDiscount (0 when the promotions save more).
+     */
+    bundleDiscountAmount: number;
+    bundles: Array<{
+        productId: string;
+        quantity: number;
+        discountType: 'percentage' | 'fixed_price';
+        label: string | null;
+    }>;
+    discounts: Array<{
+        /**
+         * Null for a discount an installed app gave (then `appId` is set).
+         */
+        promotionId: string | null;
+        /**
+         * The app that gave the discount; null for the store's own. App discounts apply after the store's.
+         */
+        appId: string | null;
+        title: string;
+        code: string | null;
+        /**
+         * Off the items: shown as a discount line.
+         */
+        amount: number;
+        /**
+         * Off delivery: shown on the delivery line ("Free" with the fee struck through), never as a discount line.
+         */
+        shippingAmount: number;
+        /**
+         * A code only: the automatic discount it replaced, because the code saves more and the two can't be combined.
+         */
+        replaces?: string;
+    }>;
+    offers: Array<{
+        promotionId: string;
+        title: string;
+        code: string | null;
+        kind: 'get' | 'buy';
+        /**
+         * 100 means the items are free.
+         */
+        percentOff: number;
+        quantity: number;
+        shortfallAmount: number | null;
+        products: Array<{
+            id: string;
+            slug: string;
+            name: string;
+            /**
+             * Set for simple products, which can be added in one tap.
+             */
+            variantId: string | null;
+            price: number | null;
+        }>;
+    }>;
+    rejectedCodes: Array<{
+        code: string;
+        reason: 'not_found' | 'needs_phone' | 'minimum_subtotal' | 'minimum_quantity' | 'get_items' | 'buy_items' | 'not_combinable' | 'lower_savings' | 'needs_delivery' | 'delivery_discount_applied' | 'unavailable';
+        message: string;
+        shortfallAmount?: number;
+        shortfallQuantity?: number;
+        conflictsWith?: string;
+        offer?: {
+            promotionId: string;
+            title: string;
+            code: string | null;
+            kind: 'get' | 'buy';
+            /**
+             * 100 means the items are free.
+             */
+            percentOff: number;
+            quantity: number;
+            shortfallAmount: number | null;
+            products: Array<{
+                id: string;
+                slug: string;
+                name: string;
+                /**
+                 * Set for simple products, which can be added in one tap.
+                 */
+                variantId: string | null;
+                price: number | null;
+            }>;
+        };
+        requiresCustomerPhone?: boolean;
+        /**
+         * The code applies, but the quantity-bundle saving is bigger, so the bundle prices the order (reason `lower_savings`).
+         */
+        bundleSavesMore?: true;
+    }>;
+    /**
+     * Each buyer line's share of the store's own discounts (promotions or quantity bundles), as checkout allocates it: a line it pays in full (a free gift) reads free. Store apps' discounts are not split by line here.
+     */
+    lineDiscounts: Array<{
+        /**
+         * The line's position in the request's `items`.
+         */
+        index: number;
+        discountMinor: number;
+    }>;
+};
+
+export type StorefrontCheckoutQuote = {
+    /**
+     * Installed apps' blocks for the storefront's own pages, drawn by a browser (the storefront checks each against its block schema). An agent can ignore them.
+     */
+    buyerUi: Array<{
+        [key: string]: unknown;
+    }>;
+    valid: true;
+    quoteFingerprint: string;
+    displayLabel: string;
+    pricesIncludeTax: boolean;
+    shippingTaxed: boolean;
+    currencyCode: string;
+    decimalPlaces: number;
+    /**
+     * Null when the checkout is in the shop currency.
+     */
+    fx: {
+        /**
+         * The shop currency: the store's books.
+         */
+        shopCurrencyCode: string;
+        /**
+         * Units of the checkout currency per shop currency unit (an exact decimal).
+         */
+        rate: string;
+        /**
+         * `manual`: the market's rate set by the merchant; else a rate provider's id.
+         */
+        source: string;
+        /**
+         * When the rate was set.
+         */
+        asOf: string | null;
+        /**
+         * An order placed now keeps this rate until then.
+         */
+        lockedUntil: string;
+    } | null;
+    settingsVersion: number;
+    subtotalMinor: number;
+    subtotalAmount: number;
+    /**
+     * The apps' add-ons as their own summary rows ("Protection ৳350"), grouped by app and title, and `itemsSubtotal`: the subtotal less them. Draw Subtotal as `itemsSubtotal`, then each row: together they are the subtotal.
+     */
+    addOns: {
+        itemsSubtotal: number;
+        itemsSubtotalMinor: number;
+        rows: Array<{
+            appId: string | null;
+            title: string;
+            amount: number;
+            amountMinor: number;
+            /**
+             * What the row opens to: its lines' detail lines, in order; absent: none.
+             */
+            details?: Array<string>;
+        }>;
+    };
+    shippingMinor: number;
+    shippingAmount: number;
+    discountMinor: number;
+    discountAmount: number;
+    taxMinor: number;
+    taxAmount: number;
+    totalMinor: number;
+    totalAmount: number;
+    amountDueMinor: number;
+    amountDue: number;
+    /**
+     * The gift cards that pay part of this order, in the order they were added. A gift card never pays for gift-card lines; tender never changes taxes or discounts.
+     */
+    giftCardTenders: Array<{
+        handle: string;
+        last4: string;
+        applied: number;
+        appliedMinor: number;
+        balance: number;
+        balanceMinor: number;
+    }>;
+    /**
+     * Gift cards that apply nothing, with the reason. An unusable card always reads "This gift card can't be used."
+     */
+    giftCardIssues: Array<{
+        handle: string | null;
+        code: 'gift_card_unusable' | 'gift_card_duplicate' | 'gift_card_not_needed' | 'gift_card_not_eligible';
+        message: string;
+    }>;
+    shippingMethod: {
+        id: string;
+        name: string;
+        description: string | null;
+        baseAmountMinor: number;
+        feeWaived: boolean;
+    } | null;
+    shippingRateToken: string | null;
+    /**
+     * `delivery` ships to the buyer's address; `pickup` is collected at the store.
+     */
+    deliveryMethodKind: 'delivery' | 'pickup' | null;
+    requiresShipping: boolean;
+    pickup: {
+        address: string | null;
+        hours: string | null;
+    } | null;
+    /**
+     * Payment methods for the amount due. Exactly ["gift_card"] when gift cards cover the whole order; cash on delivery only when something is shipped, collected or performed, and only for a delivery to a country it serves (Bangladesh).
+     */
+    allowedPaymentMethods: Array<string>;
+    /**
+     * One line per applied discount (automatic and code), with its own amount.
+     */
+    discounts: Array<{
+        /**
+         * Null for a discount an installed app gave (then `appId` is set).
+         */
+        promotionId: string | null;
+        /**
+         * The app that gave the discount; null for the store's own. App discounts apply after the store's.
+         */
+        appId: string | null;
+        title: string;
+        code: string | null;
+        /**
+         * Off the items: shown as a discount line.
+         */
+        amount: number;
+        /**
+         * Off delivery: shown on the delivery line ("Free" with the fee struck through), never as a discount line.
+         */
+        shippingAmount: number;
+        /**
+         * A code only: the automatic discount it replaced, because the code saves more and the two can't be combined.
+         */
+        replaces?: string;
+    }>;
+    /**
+     * Automatic Buy X get Y discounts the buyer has earned but not claimed: the items to get are not in the cart yet.
+     */
+    offers: Array<{
+        promotionId: string;
+        title: string;
+        code: string | null;
+        kind: 'get' | 'buy';
+        /**
+         * 100 means the items are free.
+         */
+        percentOff: number;
+        quantity: number;
+        shortfallAmount: number | null;
+        products: Array<{
+            id: string;
+            slug: string;
+            name: string;
+            /**
+             * Set for simple products, which can be added in one tap.
+             */
+            variantId: string | null;
+            price: number | null;
+        }>;
+    }>;
+    /**
+     * Submitted codes that do not apply right now, with the reason. They add nothing to the totals.
+     */
+    rejectedCodes: Array<{
+        code: string;
+        reason: 'not_found' | 'needs_phone' | 'minimum_subtotal' | 'minimum_quantity' | 'get_items' | 'buy_items' | 'not_combinable' | 'lower_savings' | 'needs_delivery' | 'delivery_discount_applied' | 'unavailable';
+        message: string;
+        shortfallAmount?: number;
+        shortfallQuantity?: number;
+        conflictsWith?: string;
+        offer?: {
+            promotionId: string;
+            title: string;
+            code: string | null;
+            kind: 'get' | 'buy';
+            /**
+             * 100 means the items are free.
+             */
+            percentOff: number;
+            quantity: number;
+            shortfallAmount: number | null;
+            products: Array<{
+                id: string;
+                slug: string;
+                name: string;
+                /**
+                 * Set for simple products, which can be added in one tap.
+                 */
+                variantId: string | null;
+                price: number | null;
+            }>;
+        };
+        requiresCustomerPhone?: boolean;
+        /**
+         * The code applies, but the quantity-bundle saving is bigger, so the bundle prices the order (reason `lower_savings`).
+         */
+        bundleSavesMore?: true;
+    }>;
+    /**
+     * Quantity-bundle savings in `discountMinor`. An order is priced by its promotions or by its bundles, never both: a typed code wins, otherwise whichever saves more (promotions on a tie).
+     */
+    bundleDiscountMinor: number;
+    bundleDiscountAmount: number;
+    /**
+     * The bundle tiers that priced this quote (empty when promotions did).
+     */
+    bundles: Array<{
+        productId: string;
+        /**
+         * The tier the product's cart quantity reached ("3 for ...").
+         */
+        quantity: number;
+        discountType: 'percentage' | 'fixed_price';
+        label: string | null;
+    }>;
+    /**
+     * Null when no installed app changed the delivery options (show them as listed). Otherwise exactly the options to show, in this order, with these names and what the buyer pays for each (free-delivery rules applied); options not listed are hidden.
+     */
+    shippingRates: Array<{
+        id: string;
+        name: string;
+        /**
+         * `delivery` ships to the buyer's address; `pickup` is collected at the store.
+         */
+        kind: 'delivery' | 'pickup';
+        amount: number;
+        amountMinor: number;
+    }> | null;
+    /**
+     * Null when no installed app changed the payment methods. Otherwise the methods to show, in this order, with these names; `allowedPaymentMethods` is narrowed the same way. Apps never add or enable a method.
+     */
+    paymentMethods: Array<{
+        id: string;
+        name: string;
+    }> | null;
+    items: Array<StorefrontQuoteLine>;
+    /**
+     * The context revision this quote priced: submit it as `expectedRevision` with `quoteFingerprint`.
+     */
+    contextRevision: number;
+};
+
+export type StorefrontQuoteLine = {
+    cartKey?: string | null;
+    productId: string;
+    variantId: string;
+    quantity: number;
+    unitPrice: number;
+    productName: string;
+    variantLabel: string | null;
+    /**
+     * How the order line reaches the buyer, frozen when the order is placed.
+     */
+    fulfillmentType: 'ship' | 'pickup' | 'digital' | 'gift_card' | 'service';
+    properties: Array<OrderLineProperty>;
+    propertiesPriceMinor: number;
+    adjustments: Array<OrderLineProperty>;
+    /**
+     * The line's purchase options, sorted by id (absent: a one-time purchase). The apps that offer them price them.
+     */
+    purchaseOptions?: Array<{
+        id: string;
+        title: string;
+    }>;
+    propertiesHash: string;
+    /**
+     * The line's own share of the order's discounts, as the order will keep it; present only where the quoted line is the buyer's own (not one a store app rewrote). A line it pays in full (a free gift) reads zero with its price struck.
+     */
+    discountMinor?: number;
+};
+
+export type StorefrontCheckoutSubmit = {
+    status: 'complete';
+    contextRevision: number;
+    checkoutToken?: string;
+    receiptToken?: string;
+    statusToken?: string;
+    orderId: string;
+    orderStatus?: string;
+    paymentStatus?: string;
+    paymentMethod: string;
+    totalAmount: number;
+    totalAmountMinor: number;
+    taxAmount: number;
+    taxAmountMinor: number;
+    taxLabel: string;
+    pricesIncludeTax: boolean;
+    currencyCode: string;
+    decimalPlaces: number;
+    requiresShipping?: boolean;
+    amountDue?: number;
+    amountDueMinor?: number;
+    paidAmountMinor?: number;
+    giftCardTenders?: Array<{
+        last4: string;
+        applied: number;
+        appliedMinor: number;
+    }>;
+    message: string;
+};
+
 export type AppliedGiftCard = {
     /**
      * Opaque, short-lived apply handle. Send it as `giftCards[].handle` with the tax quote and the order; never the code.
@@ -2266,36 +2958,6 @@ export type CheckoutAttributeApps = Array<{
         };
     };
 }>;
-
-export type OrderLineProperty = {
-    key: string;
-    /**
-     * `file`: an app's upload input; `value` is the upload ids joined by commas (`order_uploads.list` reads the files).
-     */
-    type: 'text' | 'textarea' | 'select' | 'checkbox' | 'file';
-    label: string;
-    value: string;
-    displayValue: string;
-    price: number;
-    priceMinor: number;
-    appId?: string;
-    /**
-     * An app input whose words the merchant writes, or with a choice that needs confirmation: the revision of the words in `label`.
-     */
-    textRevision?: string;
-    /**
-     * The revision of the words the buyer answered (absent: none named).
-     */
-    revision?: string;
-    confirmation?: {
-        text: string;
-    };
-    /**
-     * A choice its app draws itself (an input with `surfaces: []`, a select or a checkbox). Where the row also holds an add-on of the same app, that add-on states it: a buyer surface prints the add-on, not this answer.
-     */
-    appDrawnChoice?: true;
-    details?: Array<string>;
-};
 
 export type OrderLineExtras = {
     review?: OrderLineReviewExtra;
@@ -3752,32 +4414,6 @@ export type ProductReviews = {
     summary: PublicReviewSummary;
     items: Array<PublicReview>;
     nextCursor: string | null;
-};
-
-/**
- * One included item of a kit: its name and option values in the reader's language, its units in one kit and its picture.
- */
-export type KitItem = {
-    variantId: string;
-    productId: string;
-    /**
-     * In the reader's language.
-     */
-    productName: string;
-    /**
-     * The SKU's chosen option values (platform, format), in option order.
-     */
-    options: Array<{
-        name: string;
-        value: string;
-    }>;
-    /**
-     * Its units in one kit.
-     */
-    quantity: number;
-    imageUrl: string | null;
-    imageMediaId: string | null;
-    imageAlt: string | null;
 };
 
 export type BuyerWarrantyClaim = {
@@ -11775,6 +12411,145 @@ export type GetApiV1StorefrontAgentContextsByContextIdResponses = {
 
 export type GetApiV1StorefrontAgentContextsByContextIdResponse = GetApiV1StorefrontAgentContextsByContextIdResponses[keyof GetApiV1StorefrontAgentContextsByContextIdResponses];
 
+export type PostApiV1StorefrontAgentContextsBrowserData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/storefront/agent-contexts/browser';
+};
+
+export type PostApiV1StorefrontAgentContextsBrowserErrors = {
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type PostApiV1StorefrontAgentContextsBrowserError = PostApiV1StorefrontAgentContextsBrowserErrors[keyof PostApiV1StorefrontAgentContextsBrowserErrors];
+
+export type PostApiV1StorefrontAgentContextsBrowserResponses = {
+    /**
+     * Context created
+     */
+    201: {
+        success: true;
+        data: {
+            context: AgentContext;
+            token: string;
+        };
+    };
+};
+
+export type PostApiV1StorefrontAgentContextsBrowserResponse = PostApiV1StorefrontAgentContextsBrowserResponses[keyof PostApiV1StorefrontAgentContextsBrowserResponses];
+
+export type PutApiV1StorefrontAgentContextsByContextIdStateData = {
+    body: {
+        items: Array<{
+            cartKey?: string | null;
+            productId: string;
+            variantId: string;
+            quantity: number;
+            productName?: string | null;
+            variantLabel?: string | null;
+            /**
+             * Buyer inputs the line carries: the product's own (engraving text, gift wrap, a fit choice) and the active apps' line inputs under `<app id>.<key>` (a gift message, a protection plan). A ticked checkbox sends "true"; empty optional fields are omitted. Same SKU with different inputs is a different line.
+             */
+            properties?: Array<{
+                /**
+                 * The product's own input key, or an app's line input as `<app id>.<key>` (manifest `checkout.lineInputs`).
+                 */
+                key: string;
+                value: string;
+                /**
+                 * The revision of the words the buyer answered (the drawn input's `textRevision`), for an app input whose words the merchant writes. Not part of the line's identity; frozen on the order line beside the answer.
+                 */
+                revision?: string;
+            }>;
+            /**
+             * Installed apps' purchase options for the line (`<app id>.<key>`: a subscription, another app's protection plan), at most one per app; absent or empty: a one-time purchase. Part of the line's identity: the same SKU with other options is another line. An option no active app offers, or two of one app, is refused (`purchase_option_unavailable`).
+             */
+            purchaseOptions?: Array<string>;
+            /**
+             * The unit price the buyer saw: checked against today's (`price_changed`), never charged.
+             */
+            price?: number;
+        }>;
+        shippingCountryCode?: string | null;
+        city?: string | null;
+        zone?: string | null;
+        area?: string | null;
+        shippingAdminArea?: string | null;
+        shippingPostalCode?: string | null;
+        shippingMethodId?: string | null;
+        discountCodes?: Array<string>;
+        /**
+         * The page's subfolder presence (`en-in`): before an address is known, its market prices the cart. Omit at the root.
+         */
+        presence?: string | null;
+    };
+    path: {
+        contextId: string;
+    };
+    query?: never;
+    url: '/api/v1/storefront/agent-contexts/{contextId}/state';
+};
+
+export type PutApiV1StorefrontAgentContextsByContextIdStateErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Conflict
+     */
+    409: ErrorResponse;
+    /**
+     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
+     */
+    413: {
+        success: false;
+        error: {
+            code: string;
+            message: string;
+            details?: unknown;
+        };
+    };
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type PutApiV1StorefrontAgentContextsByContextIdStateError = PutApiV1StorefrontAgentContextsByContextIdStateErrors[keyof PutApiV1StorefrontAgentContextsByContextIdStateErrors];
+
+export type PutApiV1StorefrontAgentContextsByContextIdStateResponses = {
+    /**
+     * Context state
+     */
+    200: {
+        success: true;
+        data: AgentContext;
+    };
+};
+
+export type PutApiV1StorefrontAgentContextsByContextIdStateResponse = PutApiV1StorefrontAgentContextsByContextIdStateResponses[keyof PutApiV1StorefrontAgentContextsByContextIdStateResponses];
+
 export type PostApiV1StorefrontAgentContextsByContextIdCloseData = {
     body: {
         revision: number;
@@ -12350,18 +13125,21 @@ export type PutApiV1StorefrontAgentContextsByContextIdDeliveryResponse = PutApiV
 
 export type PostApiV1StorefrontAgentContextsByContextIdCheckoutValidateData = {
     body: {
-        /**
-         * Customer phone number. Use international E.164 form to avoid country ambiguity (for example, +8801712345678).
-         */
-        customerPhone?: string | null;
         attributes?: {
             [key: string]: string;
         };
         shippingRateToken?: string | null;
-        /**
-         * True when delivery requires cash collection, including the balance after an online deposit.
-         */
         cod?: boolean;
+        /**
+         * Gift-card apply handles from `POST /checkout/gift-cards/apply`, in the order the buyer added them (at most 5). Omit for no gift cards.
+         */
+        giftCards?: Array<{
+            handle: string;
+        }>;
+        /**
+         * The buyer's phone, for codes limited per customer.
+         */
+        customerPhone?: string | null;
     };
     path: {
         contextId: string;
@@ -12403,31 +13181,162 @@ export type PostApiV1StorefrontAgentContextsByContextIdCheckoutValidateErrors = 
         };
     };
     /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
      * Server error
      */
     500: ErrorResponse;
+    /**
+     * Service unavailable
+     */
+    503: ErrorResponse;
 };
 
 export type PostApiV1StorefrontAgentContextsByContextIdCheckoutValidateError = PostApiV1StorefrontAgentContextsByContextIdCheckoutValidateErrors[keyof PostApiV1StorefrontAgentContextsByContextIdCheckoutValidateErrors];
 
 export type PostApiV1StorefrontAgentContextsByContextIdCheckoutValidateResponses = {
     /**
-     * Validated checkout state
+     * The cart as checkout will charge it
      */
     200: {
         success: true;
-        data: AgentContextCart;
+        data: StorefrontCartValidation;
     };
 };
 
 export type PostApiV1StorefrontAgentContextsByContextIdCheckoutValidateResponse = PostApiV1StorefrontAgentContextsByContextIdCheckoutValidateResponses[keyof PostApiV1StorefrontAgentContextsByContextIdCheckoutValidateResponses];
 
-export type PostApiV1StorefrontAgentContextsByContextIdCheckoutQuoteData = {
+export type PostApiV1StorefrontAgentContextsByContextIdCheckoutCheckData = {
     body: {
+        items?: Array<{
+            cartKey?: string | null;
+            productId: string;
+            variantId: string;
+            quantity: number;
+            productName?: string | null;
+            variantLabel?: string | null;
+            /**
+             * Buyer inputs the line carries: the product's own (engraving text, gift wrap, a fit choice) and the active apps' line inputs under `<app id>.<key>` (a gift message, a protection plan). A ticked checkbox sends "true"; empty optional fields are omitted. Same SKU with different inputs is a different line.
+             */
+            properties?: Array<{
+                /**
+                 * The product's own input key, or an app's line input as `<app id>.<key>` (manifest `checkout.lineInputs`).
+                 */
+                key: string;
+                value: string;
+                /**
+                 * The revision of the words the buyer answered (the drawn input's `textRevision`), for an app input whose words the merchant writes. Not part of the line's identity; frozen on the order line beside the answer.
+                 */
+                revision?: string;
+            }>;
+            /**
+             * Installed apps' purchase options for the line (`<app id>.<key>`: a subscription, another app's protection plan), at most one per app; absent or empty: a one-time purchase. Part of the line's identity: the same SKU with other options is another line. An option no active app offers, or two of one app, is refused (`purchase_option_unavailable`).
+             */
+            purchaseOptions?: Array<string>;
+            /**
+             * The unit price the buyer saw. Absent: the line is quoted at today's price and never answers price_changed.
+             */
+            price?: number;
+        }>;
+        shippingCountryCode?: string | null;
+        city?: string | null;
+        zone?: string | null;
+        area?: string | null;
+        shippingAdminArea?: string | null;
+        shippingPostalCode?: string | null;
+        shippingMethodId?: string | null;
         /**
-         * Customer phone number. Use international E.164 form to avoid country ambiguity (for example, +8801712345678).
+         * The page's subfolder presence (`en-in`): before an address is known, its market prices the cart. Omit at the root.
+         */
+        presence?: string | null;
+        discountCodes?: Array<string>;
+        attributes?: {
+            [key: string]: string;
+        };
+        shippingRateToken?: string | null;
+        cod?: boolean;
+        /**
+         * Gift-card apply handles from `POST /checkout/gift-cards/apply`, in the order the buyer added them (at most 5). Omit for no gift cards.
+         */
+        giftCards?: Array<{
+            handle: string;
+        }>;
+        /**
+         * The buyer's phone, for codes limited per customer.
          */
         customerPhone?: string | null;
+    };
+    path: {
+        contextId: string;
+    };
+    query?: never;
+    url: '/api/v1/storefront/agent-contexts/{contextId}/checkout/check';
+};
+
+export type PostApiV1StorefrontAgentContextsByContextIdCheckoutCheckErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Conflict
+     */
+    409: ErrorResponse;
+    /**
+     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
+     */
+    413: {
+        success: false;
+        error: {
+            code: string;
+            message: string;
+            details?: unknown;
+        };
+    };
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+    /**
+     * Service unavailable
+     */
+    503: ErrorResponse;
+};
+
+export type PostApiV1StorefrontAgentContextsByContextIdCheckoutCheckError = PostApiV1StorefrontAgentContextsByContextIdCheckoutCheckErrors[keyof PostApiV1StorefrontAgentContextsByContextIdCheckoutCheckErrors];
+
+export type PostApiV1StorefrontAgentContextsByContextIdCheckoutCheckResponses = {
+    /**
+     * The cart as checkout will charge it
+     */
+    200: {
+        success: true;
+        data: StorefrontCartValidation;
+    };
+};
+
+export type PostApiV1StorefrontAgentContextsByContextIdCheckoutCheckResponse = PostApiV1StorefrontAgentContextsByContextIdCheckoutCheckResponses[keyof PostApiV1StorefrontAgentContextsByContextIdCheckoutCheckResponses];
+
+export type PostApiV1StorefrontAgentContextsByContextIdCheckoutQuoteData = {
+    body: {
         attributes?: {
             [key: string]: string;
         };
@@ -12436,6 +13345,29 @@ export type PostApiV1StorefrontAgentContextsByContextIdCheckoutQuoteData = {
          * True when delivery requires cash collection, including the balance after an online deposit.
          */
         cod?: boolean;
+        /**
+         * The billing country (ISO 3166-1 alpha-2), one an active market sells to. An order that ships nothing needs one (absent: the store's only selling country); it is taxed and placed there.
+         */
+        billingCountryCode?: string | null;
+        /**
+         * The admin area, as its code or name (GET /api/v1/address-rules/{countryCode}). A minimal billing address sends it when the country's rules require it.
+         */
+        billingAdminArea?: string | null;
+        /**
+         * A minimal billing address sends it when the country's rules require it.
+         */
+        billingPostalCode?: string | null;
+        customerPhone?: string | null;
+        /**
+         * Gift-card apply handles from `POST /checkout/gift-cards/apply`, in the order the buyer added them (at most 5). Omit for no gift cards.
+         */
+        giftCards?: Array<{
+            handle: string;
+        }>;
+        /**
+         * Quote only at this context revision (a 409 `agent_storefront_context_revision_conflict` when the context moved since): the revision the caller just set.
+         */
+        expectedRevision?: number;
     };
     path: {
         contextId: string;
@@ -12477,9 +13409,17 @@ export type PostApiV1StorefrontAgentContextsByContextIdCheckoutQuoteErrors = {
         };
     };
     /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
      * Server error
      */
     500: ErrorResponse;
+    /**
+     * Service unavailable
+     */
+    503: ErrorResponse;
 };
 
 export type PostApiV1StorefrontAgentContextsByContextIdCheckoutQuoteError = PostApiV1StorefrontAgentContextsByContextIdCheckoutQuoteErrors[keyof PostApiV1StorefrontAgentContextsByContextIdCheckoutQuoteErrors];
@@ -12490,65 +13430,7 @@ export type PostApiV1StorefrontAgentContextsByContextIdCheckoutQuoteResponses = 
      */
     200: {
         success: true;
-        data: {
-            valid: true;
-            contextRevision: number;
-            quoteFingerprint: string;
-            shippingRateToken: string | null;
-            displayLabel: string;
-            pricesIncludeTax: boolean;
-            shippingTaxed: boolean;
-            currencyCode: string;
-            decimalPlaces: number;
-            settingsVersion: number;
-            subtotalMinor: number;
-            subtotalAmount: number;
-            shippingMinor: number;
-            shippingAmount: number;
-            discountMinor: number;
-            discountAmount: number;
-            taxMinor: number;
-            taxAmount: number;
-            totalMinor: number;
-            totalAmount: number;
-            items: Array<{
-                productId: string;
-                variantId: string;
-                quantity: number;
-                unitPrice: number;
-                productName: string;
-                variantLabel: string | null;
-            }>;
-            /**
-             * Installed apps' discounts included in discountMinor, after the store's own discount. amount is off the items, shippingAmount off delivery.
-             */
-            appDiscounts: Array<{
-                appId: string;
-                title: string;
-                code: string | null;
-                amount: number;
-                amountMinor: number;
-                shippingAmount: number;
-                shippingAmountMinor: number;
-            }>;
-            /**
-             * The delivery options for this cart when an installed app changed them (hid, renamed, priced or reordered); null when none did. A hidden option is refused at quote and submit.
-             */
-            shippingRates: Array<{
-                id: string;
-                name: string;
-                kind: 'delivery' | 'pickup';
-                amount: number;
-                amountMinor: number;
-            }> | null;
-            /**
-             * The payment methods submit accepts for this cart when an installed app or the delivery country changed them (cash on delivery serves Bangladesh); null when none did. A hidden method is refused at submit.
-             */
-            paymentMethods: Array<{
-                id: string;
-                name: string;
-            }> | null;
-        };
+        data: StorefrontCheckoutQuote;
     };
 };
 
@@ -12556,54 +13438,50 @@ export type PostApiV1StorefrontAgentContextsByContextIdCheckoutQuoteResponse = P
 
 export type PostApiV1StorefrontAgentContextsByContextIdCheckoutSubmitData = {
     body: {
-        attributes?: {
-            [key: string]: string;
-        };
         /**
-         * The buyer read and agreed to the store's terms (the storefront's terms page), which you showed them. Required (true) when the store's checkout config says `requireTermsAcceptance`: without it submit is refused with `details.reason: terms_acceptance_required`. The order records the agreement and this agent.
+         * The context revision of the quote the buyer reviewed (`contextRevision`).
          */
-        termsAccepted?: boolean;
-        shippingRateToken?: string | null;
         expectedRevision: number;
         /**
          * Exact quote fingerprint reviewed and confirmed by the buyer before this submit.
          */
         expectedQuoteFingerprint: string;
+        /**
+         * Retry key: a retry with the same key and details replays the order. May come as the Idempotency-Key header.
+         */
         idempotencyKey?: string;
         customerName: string;
         /**
-         * Customer phone number. Use international E.164 form to avoid country ambiguity (for example, +8801712345678). Required unless the store lets this order go without a phone: only digital or service lines, paid in full online, outside Bangladesh (Customer accounts opt-in). customerEmail is then required.
+         * Customer phone number, read in the delivery country (international E.164 form avoids ambiguity, for example +8801712345678). Null only when the store lets this order go without one: only digital or service lines, paid in full online, outside Bangladesh; customerEmail is then required.
          */
         customerPhone?: string | null;
         customerEmail: string | null;
         /**
-         * Street address. Required only when a line ships; omit it for a pickup method or a cart with nothing physical (services).
+         * Kept only when the store asks for a separate WhatsApp number.
+         */
+        customerWhatsapp?: string | null;
+        /**
+         * Street address. Required only when a line ships; omit it for a pickup method or a cart with nothing physical.
          */
         shippingAddress?: string | null;
-        /**
-         * Outside Bangladesh: the second address line. The country, region and postal code are the context's delivery.
-         */
         shippingAddressLine2?: string | null;
+        shippingDependentLocality?: string | null;
         /**
          * Outside Bangladesh: the city or town, when the country's address rules ask for it (storefront.address_rules.get).
          */
         shippingLocality?: string | null;
         /**
-         * Outside Bangladesh: the district or suburb, when the country's address rules ask for it.
-         */
-        shippingDependentLocality?: string | null;
-        /**
          * An order that ships: false with a billing address sends a separate one; otherwise the shipping address is the billing address (the default).
          */
         billingSameAsShipping?: boolean | null;
         /**
-         * A cart that ships: the billing country of a separate billing address. A cart with nothing physical is billed and taxed at the context's delivery country, region and postal code (storefront.delivery.set) instead.
+         * The billing country (ISO 3166-1 alpha-2), one an active market sells to. An order that ships nothing needs one (absent: the store's only selling country); it is taxed and placed there.
          */
         billingCountryCode?: string | null;
         billingName?: string | null;
         billingCompany?: string | null;
         /**
-         * The billing street line: needed when the store requires a full billing address, or with billingSameAsShipping false.
+         * The first street line (a full billing address).
          */
         billingAddress?: string | null;
         billingAddressLine2?: string | null;
@@ -12617,11 +13495,33 @@ export type PostApiV1StorefrontAgentContextsByContextIdCheckoutSubmitData = {
          * A minimal billing address sends it when the country's rules require it.
          */
         billingPostalCode?: string | null;
+        attributes?: {
+            [key: string]: string;
+        };
         notes: string | null;
+        shippingRateToken?: string | null;
         /**
-         * Selected active checkout payment method (`cod`, a gateway id, or an app provider's `<plugin id>:<provider id>`). Online methods continue through storefront.orders.payment.begin.
+         * `cod`, a gateway id or an app provider's `<plugin id>:<provider id>` (online methods continue to secure payment), or `gift_card` only when the applied gift cards cover the whole order.
          */
-        paymentMethod: string;
+        paymentMethod?: string;
+        /**
+         * Gift-card apply handles from `POST /checkout/gift-cards/apply`, in the order the buyer added them (at most 5). Omit for no gift cards.
+         */
+        giftCards?: Array<{
+            handle: string;
+        }>;
+        /**
+         * The amount due the buyer reviewed in the quote (`amountDueMinor`, the order's currency). Required with gift cards: a card that changed since then is a 409 gift_card_changed. Integer minor units (100 = 1.00 in a two-decimal currency) of the order currency.
+         */
+        expectedAmountDueMinor?: number;
+        marketingConsent?: {
+            language: string | null;
+            channels: Array<'email' | 'sms' | 'whatsapp'>;
+        } | null;
+        /**
+         * The buyer agreed to the store's terms. Required (true) when the checkout config says `requireTermsAcceptance`: without it submit is refused with `details.reason: terms_acceptance_required`.
+         */
+        termsAccepted?: boolean;
     };
     headers?: {
         /**
@@ -12669,6 +13569,10 @@ export type PostApiV1StorefrontAgentContextsByContextIdCheckoutSubmitErrors = {
         };
     };
     /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
      * Server error
      */
     500: ErrorResponse;
@@ -12682,50 +13586,11 @@ export type PostApiV1StorefrontAgentContextsByContextIdCheckoutSubmitError = Pos
 
 export type PostApiV1StorefrontAgentContextsByContextIdCheckoutSubmitResponses = {
     /**
-     * Order submit result
-     */
-    200: {
-        success: true;
-        data: {
-            status: 'complete' | 'processing';
-            contextRevision: number;
-            orderId: string;
-            orderStatus?: string;
-            paymentMethod?: string;
-            paymentStatus?: string;
-            totalAmount?: number;
-            totalAmountMinor?: number;
-            taxAmount?: number;
-            taxAmountMinor?: number;
-            taxLabel?: string;
-            pricesIncludeTax?: boolean;
-            currencyCode?: string;
-            decimalPlaces?: number;
-            message: string;
-        };
-    };
-    /**
-     * Order created
+     * Order created (or the committed order, replayed)
      */
     201: {
         success: true;
-        data: {
-            status: 'complete' | 'processing';
-            contextRevision: number;
-            orderId: string;
-            orderStatus?: string;
-            paymentMethod?: string;
-            paymentStatus?: string;
-            totalAmount?: number;
-            totalAmountMinor?: number;
-            taxAmount?: number;
-            taxAmountMinor?: number;
-            taxLabel?: string;
-            pricesIncludeTax?: boolean;
-            currencyCode?: string;
-            decimalPlaces?: number;
-            message: string;
-        };
+        data: StorefrontCheckoutSubmit;
     };
 };
 
@@ -25681,2311 +26546,6 @@ export type PostApiV1OrdersReceiptByIdSupportRequestsResponses = {
 };
 
 export type PostApiV1OrdersReceiptByIdSupportRequestsResponse = PostApiV1OrdersReceiptByIdSupportRequestsResponses[keyof PostApiV1OrdersReceiptByIdSupportRequestsResponses];
-
-export type PostApiV1OrdersCartValidationData = {
-    body?: {
-        attributes?: {
-            [key: string]: string;
-        };
-        items: Array<{
-            cartKey?: string | null;
-            productId: string;
-            variantId: string;
-            quantity: number;
-            productName?: string | null;
-            variantLabel?: string | null;
-            /**
-             * Buyer inputs the line carries: the product's own (engraving text, gift wrap, a fit choice) and the active apps' line inputs under `<app id>.<key>` (a gift message, a protection plan). A ticked checkbox sends "true"; empty optional fields are omitted. Same SKU with different inputs is a different line.
-             */
-            properties?: Array<{
-                /**
-                 * The product's own input key, or an app's line input as `<app id>.<key>` (manifest `checkout.lineInputs`).
-                 */
-                key: string;
-                value: string;
-                /**
-                 * The revision of the words the buyer answered (the drawn input's `textRevision`), for an app input whose words the merchant writes. Not part of the line's identity; frozen on the order line beside the answer.
-                 */
-                revision?: string;
-            }>;
-            /**
-             * Installed apps' purchase options for the line (`<app id>.<key>`: a subscription, another app's protection plan), at most one per app; absent or empty: a one-time purchase. Part of the line's identity: the same SKU with other options is another line. An option no active app offers, or two of one app, is refused (`purchase_option_unavailable`).
-             */
-            purchaseOptions?: Array<string>;
-            /**
-             * The unit price the buyer saw. Absent: the line is quoted at today's price and never answers price_changed.
-             */
-            price?: number;
-        }>;
-        inventoryPool?: 'regular' | 'preorder' | 'backorder';
-        shippingCountryCode?: string | null;
-        city?: string | null;
-        zone?: string | null;
-        area?: string | null;
-        shippingAdminArea?: string | null;
-        shippingPostalCode?: string | null;
-        shippingMethodId?: string | null;
-        shippingRateToken?: string | null;
-        cod?: boolean;
-        /**
-         * The page's subfolder presence (`en-in`): before an address is known, its market prices the cart. Omit at the root.
-         */
-        presence?: string | null;
-        /**
-         * Gift-card apply handles from `POST /checkout/gift-cards/apply`, in the order the buyer added them (at most 5). Omit for no gift cards.
-         */
-        giftCards?: Array<{
-            handle: string;
-        }>;
-        /**
-         * The codes the buyer applied. Sent (even empty), the answer carries `discount`: the cart's discounts as checkout prices them. Each new code is a guess against the client's code budget.
-         */
-        discountCodes?: Array<string>;
-        /**
-         * The buyer's phone, for codes limited per customer.
-         */
-        customerPhone?: string | null;
-    };
-    headers?: {
-        'x-storefront-language'?: string;
-        'x-storefront-locale'?: string;
-    };
-    path?: never;
-    query?: never;
-    url: '/api/v1/orders/cart-validation';
-};
-
-export type PostApiV1OrdersCartValidationErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
-     */
-    413: {
-        success: false;
-        error: {
-            code: string;
-            message: string;
-            details?: unknown;
-        };
-    };
-    /**
-     * Rate limit exceeded
-     */
-    429: ErrorResponse;
-    /**
-     * Server error
-     */
-    500: ErrorResponse;
-    /**
-     * Service unavailable
-     */
-    503: ErrorResponse;
-};
-
-export type PostApiV1OrdersCartValidationError = PostApiV1OrdersCartValidationErrors[keyof PostApiV1OrdersCartValidationErrors];
-
-export type PostApiV1OrdersCartValidationResponses = {
-    /**
-     * Cart validation result
-     */
-    200: {
-        success: true;
-        data: {
-            buyerUi: Array<{
-                appId: string;
-                releaseId: string;
-                target: 'checkout.contact.after' | 'checkout.delivery.after' | 'cart.page.summary' | 'cart.page.below' | 'checkout.payment.after' | 'checkout.actions.before' | 'checkout.summary.after' | 'cart_drawer.footer' | 'cart.line.after' | 'order.confirmation' | 'account.order' | 'order.line.after' | 'account.overview' | 'account.profile';
-                ui: {
-                    type: 'page';
-                    title?: string;
-                    description?: string;
-                    actions?: Array<{
-                        type: 'button';
-                        label: string;
-                        tone?: 'primary' | 'secondary' | 'critical';
-                        action: {
-                            kind: 'route';
-                            route: string;
-                            subpath?: string;
-                            method?: 'POST' | 'PUT' | 'PATCH' | 'DELETE';
-                            body?: {
-                                [key: string]: PluginUiJson;
-                            };
-                        } | {
-                            kind: 'navigate';
-                            to: {
-                                kind: 'app-page';
-                                page: string;
-                                query?: {
-                                    [key: string]: string;
-                                };
-                            } | {
-                                kind: 'resource';
-                                resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
-                                id: string;
-                            } | {
-                                kind: 'external';
-                                href: string;
-                            } | {
-                                kind: 'store';
-                                path: string;
-                            };
-                        } | {
-                            kind: 'cart';
-                            op: 'add_line';
-                            variantId: string;
-                            quantity: number;
-                            purchaseOption?: string;
-                        } | {
-                            kind: 'cart';
-                            op: 'apply_code';
-                            code: string;
-                        } | {
-                            kind: 'cart';
-                            op: 'set_attribute';
-                            key: string;
-                            value: string;
-                        } | {
-                            kind: 'cart';
-                            op: 'set_line_input';
-                            key: string;
-                            value: string | null;
-                            lineKeys?: Array<string>;
-                        };
-                        confirm?: {
-                            title: string;
-                            text?: string;
-                            confirmLabel?: string;
-                            destructive?: boolean;
-                        };
-                        disabled?: boolean;
-                    }>;
-                    children: Array<PluginUiNode>;
-                } | {
-                    type: 'section';
-                    title?: string;
-                    description?: string;
-                    children: Array<PluginUiNode>;
-                } | {
-                    type: 'card';
-                    title?: string;
-                    description?: string;
-                    actions?: Array<{
-                        type: 'button';
-                        label: string;
-                        tone?: 'primary' | 'secondary' | 'critical';
-                        action: {
-                            kind: 'route';
-                            route: string;
-                            subpath?: string;
-                            method?: 'POST' | 'PUT' | 'PATCH' | 'DELETE';
-                            body?: {
-                                [key: string]: PluginUiJson;
-                            };
-                        } | {
-                            kind: 'navigate';
-                            to: {
-                                kind: 'app-page';
-                                page: string;
-                                query?: {
-                                    [key: string]: string;
-                                };
-                            } | {
-                                kind: 'resource';
-                                resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
-                                id: string;
-                            } | {
-                                kind: 'external';
-                                href: string;
-                            } | {
-                                kind: 'store';
-                                path: string;
-                            };
-                        } | {
-                            kind: 'cart';
-                            op: 'add_line';
-                            variantId: string;
-                            quantity: number;
-                            purchaseOption?: string;
-                        } | {
-                            kind: 'cart';
-                            op: 'apply_code';
-                            code: string;
-                        } | {
-                            kind: 'cart';
-                            op: 'set_attribute';
-                            key: string;
-                            value: string;
-                        } | {
-                            kind: 'cart';
-                            op: 'set_line_input';
-                            key: string;
-                            value: string | null;
-                            lineKeys?: Array<string>;
-                        };
-                        confirm?: {
-                            title: string;
-                            text?: string;
-                            confirmLabel?: string;
-                            destructive?: boolean;
-                        };
-                        disabled?: boolean;
-                    }>;
-                    children: Array<PluginUiNode>;
-                } | {
-                    type: 'stack';
-                    direction?: 'vertical' | 'horizontal';
-                    gap?: 'sm' | 'md' | 'lg';
-                    tone?: 'neutral' | 'info' | 'success' | 'warning' | 'critical';
-                    children: Array<PluginUiNode>;
-                } | {
-                    type: 'columns';
-                    children: Array<PluginUiNode>;
-                } | {
-                    type: 'heading';
-                    text: string;
-                    level?: 2 | 3 | 4;
-                } | {
-                    type: 'text';
-                    text: string | Array<{
-                        text: string;
-                        to?: {
-                            kind: 'app-page';
-                            page: string;
-                            query?: {
-                                [key: string]: string;
-                            };
-                        } | {
-                            kind: 'resource';
-                            resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
-                            id: string;
-                        } | {
-                            kind: 'external';
-                            href: string;
-                        } | {
-                            kind: 'store';
-                            path: string;
-                        };
-                    }>;
-                    tone?: 'neutral' | 'info' | 'success' | 'warning' | 'critical';
-                    size?: 'sm' | 'md';
-                    emphasis?: 'strong' | 'mono';
-                } | {
-                    type: 'badge';
-                    text: string;
-                    tone?: 'neutral' | 'info' | 'success' | 'warning' | 'critical';
-                } | {
-                    type: 'banner';
-                    tone: 'neutral' | 'info' | 'success' | 'warning' | 'critical';
-                    title?: string;
-                    text?: string;
-                    actions?: Array<{
-                        type: 'button';
-                        label: string;
-                        tone?: 'primary' | 'secondary' | 'critical';
-                        action: {
-                            kind: 'route';
-                            route: string;
-                            subpath?: string;
-                            method?: 'POST' | 'PUT' | 'PATCH' | 'DELETE';
-                            body?: {
-                                [key: string]: PluginUiJson;
-                            };
-                        } | {
-                            kind: 'navigate';
-                            to: {
-                                kind: 'app-page';
-                                page: string;
-                                query?: {
-                                    [key: string]: string;
-                                };
-                            } | {
-                                kind: 'resource';
-                                resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
-                                id: string;
-                            } | {
-                                kind: 'external';
-                                href: string;
-                            } | {
-                                kind: 'store';
-                                path: string;
-                            };
-                        } | {
-                            kind: 'cart';
-                            op: 'add_line';
-                            variantId: string;
-                            quantity: number;
-                            purchaseOption?: string;
-                        } | {
-                            kind: 'cart';
-                            op: 'apply_code';
-                            code: string;
-                        } | {
-                            kind: 'cart';
-                            op: 'set_attribute';
-                            key: string;
-                            value: string;
-                        } | {
-                            kind: 'cart';
-                            op: 'set_line_input';
-                            key: string;
-                            value: string | null;
-                            lineKeys?: Array<string>;
-                        };
-                        confirm?: {
-                            title: string;
-                            text?: string;
-                            confirmLabel?: string;
-                            destructive?: boolean;
-                        };
-                        disabled?: boolean;
-                    }>;
-                } | {
-                    type: 'key-value';
-                    items: Array<{
-                        label: string;
-                        value: string | number | boolean | null;
-                        tone?: 'neutral' | 'info' | 'success' | 'warning' | 'critical';
-                    }>;
-                } | {
-                    type: 'stat';
-                    label: string;
-                    value: string | number;
-                    help?: string;
-                } | {
-                    type: 'table';
-                    caption?: string;
-                    columns: Array<{
-                        key: string;
-                        label: string;
-                        align?: 'start' | 'end';
-                    }>;
-                    rows: Array<{
-                        id?: string;
-                        cells: {
-                            [key: string]: string | number | boolean | {
-                                badge: string;
-                                tone?: 'neutral' | 'info' | 'success' | 'warning' | 'critical';
-                            } | {
-                                text: string;
-                                to: {
-                                    kind: 'app-page';
-                                    page: string;
-                                    query?: {
-                                        [key: string]: string;
-                                    };
-                                } | {
-                                    kind: 'resource';
-                                    resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
-                                    id: string;
-                                } | {
-                                    kind: 'external';
-                                    href: string;
-                                } | {
-                                    kind: 'store';
-                                    path: string;
-                                };
-                            } | {
-                                amountMinor: number;
-                                currency: string;
-                            } | {
-                                date: string;
-                            } | null;
-                        };
-                        to?: {
-                            kind: 'app-page';
-                            page: string;
-                            query?: {
-                                [key: string]: string;
-                            };
-                        } | {
-                            kind: 'resource';
-                            resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
-                            id: string;
-                        } | {
-                            kind: 'external';
-                            href: string;
-                        } | {
-                            kind: 'store';
-                            path: string;
-                        };
-                    }>;
-                    pagination?: {
-                        previous?: string | null;
-                        next?: string | null;
-                        total?: number | null;
-                    };
-                    empty?: {
-                        title: string;
-                        text?: string;
-                    };
-                } | {
-                    type: 'empty-state';
-                    title: string;
-                    text?: string;
-                    action?: {
-                        type: 'button';
-                        label: string;
-                        tone?: 'primary' | 'secondary' | 'critical';
-                        action: {
-                            kind: 'route';
-                            route: string;
-                            subpath?: string;
-                            method?: 'POST' | 'PUT' | 'PATCH' | 'DELETE';
-                            body?: {
-                                [key: string]: PluginUiJson;
-                            };
-                        } | {
-                            kind: 'navigate';
-                            to: {
-                                kind: 'app-page';
-                                page: string;
-                                query?: {
-                                    [key: string]: string;
-                                };
-                            } | {
-                                kind: 'resource';
-                                resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
-                                id: string;
-                            } | {
-                                kind: 'external';
-                                href: string;
-                            } | {
-                                kind: 'store';
-                                path: string;
-                            };
-                        } | {
-                            kind: 'cart';
-                            op: 'add_line';
-                            variantId: string;
-                            quantity: number;
-                            purchaseOption?: string;
-                        } | {
-                            kind: 'cart';
-                            op: 'apply_code';
-                            code: string;
-                        } | {
-                            kind: 'cart';
-                            op: 'set_attribute';
-                            key: string;
-                            value: string;
-                        } | {
-                            kind: 'cart';
-                            op: 'set_line_input';
-                            key: string;
-                            value: string | null;
-                            lineKeys?: Array<string>;
-                        };
-                        confirm?: {
-                            title: string;
-                            text?: string;
-                            confirmLabel?: string;
-                            destructive?: boolean;
-                        };
-                        disabled?: boolean;
-                    };
-                } | {
-                    type: 'image';
-                    src: string | {
-                        media: string;
-                    } | {
-                        app: string;
-                    };
-                    alt: string;
-                    width?: number;
-                    height?: number;
-                } | {
-                    type: 'link';
-                    text: string;
-                    to: {
-                        kind: 'app-page';
-                        page: string;
-                        query?: {
-                            [key: string]: string;
-                        };
-                    } | {
-                        kind: 'resource';
-                        resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
-                        id: string;
-                    } | {
-                        kind: 'external';
-                        href: string;
-                    } | {
-                        kind: 'store';
-                        path: string;
-                    };
-                } | {
-                    type: 'divider';
-                } | {
-                    type: 'button';
-                    label: string;
-                    tone?: 'primary' | 'secondary' | 'critical';
-                    action: {
-                        kind: 'route';
-                        route: string;
-                        subpath?: string;
-                        method?: 'POST' | 'PUT' | 'PATCH' | 'DELETE';
-                        body?: {
-                            [key: string]: PluginUiJson;
-                        };
-                    } | {
-                        kind: 'navigate';
-                        to: {
-                            kind: 'app-page';
-                            page: string;
-                            query?: {
-                                [key: string]: string;
-                            };
-                        } | {
-                            kind: 'resource';
-                            resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
-                            id: string;
-                        } | {
-                            kind: 'external';
-                            href: string;
-                        } | {
-                            kind: 'store';
-                            path: string;
-                        };
-                    } | {
-                        kind: 'cart';
-                        op: 'add_line';
-                        variantId: string;
-                        quantity: number;
-                        purchaseOption?: string;
-                    } | {
-                        kind: 'cart';
-                        op: 'apply_code';
-                        code: string;
-                    } | {
-                        kind: 'cart';
-                        op: 'set_attribute';
-                        key: string;
-                        value: string;
-                    } | {
-                        kind: 'cart';
-                        op: 'set_line_input';
-                        key: string;
-                        value: string | null;
-                        lineKeys?: Array<string>;
-                    };
-                    confirm?: {
-                        title: string;
-                        text?: string;
-                        confirmLabel?: string;
-                        destructive?: boolean;
-                    };
-                    disabled?: boolean;
-                } | {
-                    type: 'form';
-                    action: {
-                        kind: 'route';
-                        route: string;
-                        subpath?: string;
-                        method?: 'POST' | 'PUT' | 'PATCH' | 'DELETE';
-                        body?: {
-                            [key: string]: PluginUiJson;
-                        };
-                    };
-                    submitLabel: string;
-                    confirm?: {
-                        title: string;
-                        text?: string;
-                        confirmLabel?: string;
-                        destructive?: boolean;
-                    };
-                    children: Array<PluginUiNode>;
-                } | {
-                    name: string;
-                    label: string;
-                    help?: string;
-                    required?: boolean;
-                    error?: string;
-                    disabled?: boolean;
-                    type: 'text-field';
-                    value?: string;
-                    placeholder?: string;
-                    minLength?: number;
-                    maxLength?: number;
-                    format?: 'text' | 'email' | 'url' | 'tel';
-                } | {
-                    name: string;
-                    label: string;
-                    help?: string;
-                    required?: boolean;
-                    error?: string;
-                    disabled?: boolean;
-                    type: 'textarea';
-                    value?: string;
-                    placeholder?: string;
-                    maxLength?: number;
-                    rows?: number;
-                } | {
-                    name: string;
-                    label: string;
-                    help?: string;
-                    required?: boolean;
-                    error?: string;
-                    disabled?: boolean;
-                    type: 'number-field';
-                    value?: number | null;
-                    min?: number;
-                    max?: number;
-                    step?: number;
-                    integer?: boolean;
-                } | {
-                    name: string;
-                    label: string;
-                    help?: string;
-                    required?: boolean;
-                    error?: string;
-                    disabled?: boolean;
-                    type: 'select';
-                    value?: string | null;
-                    options: Array<{
-                        value: string;
-                        label: string;
-                    }>;
-                    placeholder?: string;
-                } | {
-                    name: string;
-                    label: string;
-                    help?: string;
-                    required?: boolean;
-                    error?: string;
-                    disabled?: boolean;
-                    type: 'checkbox';
-                    value?: boolean;
-                } | {
-                    name: string;
-                    label: string;
-                    help?: string;
-                    required?: boolean;
-                    error?: string;
-                    disabled?: boolean;
-                    type: 'date-field';
-                    value?: string | null;
-                    min?: string;
-                    max?: string;
-                } | {
-                    type: 'field';
-                    attribute: string;
-                    choices?: Array<{
-                        value: string;
-                        label: string;
-                    }>;
-                } | {
-                    type: 'progress';
-                    label: string;
-                    value: number;
-                    max: number;
-                    help?: string;
-                    live?: boolean;
-                } | {
-                    name: string;
-                    label: string;
-                    help?: string;
-                    required?: boolean;
-                    error?: string;
-                    disabled?: boolean;
-                    type: 'file-field';
-                    accept?: [
-                        'text/csv'
-                    ];
-                    maxBytes?: number;
-                } | {
-                    type: 'disclosure';
-                    summary: string;
-                    open?: boolean;
-                    children: Array<PluginUiNode>;
-                } | {
-                    type: 'mark';
-                    tone: 'neutral' | 'info' | 'success' | 'warning' | 'critical';
-                };
-                attributes: Array<{
-                    key: string;
-                    label: string;
-                    help?: string;
-                    type: 'text' | 'multiline' | 'number' | 'boolean' | 'date' | 'choice' | 'file';
-                    required?: boolean;
-                    maxLength?: number;
-                    min?: number;
-                    max?: number;
-                    choices?: Array<{
-                        value: string;
-                        label: string;
-                    }>;
-                    accept?: Array<'image/jpeg' | 'image/png' | 'image/webp' | 'application/pdf'>;
-                    maxBytes?: number;
-                    maxFiles?: number;
-                }>;
-                values: {
-                    [key: string]: string;
-                };
-                media?: {
-                    [key: string]: string;
-                };
-                lineKey?: string;
-            }>;
-            /**
-             * The active apps' line inputs, in the buyer's language: what each line's `lineInputs` names, for the cart to draw and edit on the line (answered or not), with each input's confirmation and bulk actions.
-             */
-            lineInputs: Array<{
-                appId: string;
-                inputs: Array<{
-                    key: string;
-                    label: string;
-                    help?: string;
-                    type: 'text' | 'textarea' | 'select' | 'checkbox' | 'file';
-                    maxLength?: number;
-                    options?: Array<{
-                        value: string;
-                        label: string;
-                        /**
-                         * The choice is taken only after the buyer agrees to `text`: the host asks (a dialog, or a required checkbox without JavaScript) and the answer carries the input's `textRevision`.
-                         */
-                        confirm?: {
-                            text: string;
-                            title?: string;
-                            agree?: string;
-                        };
-                    }>;
-                    /**
-                     * Checkout needs an answer on every line the input applies to: a buyer's order with one undecided is refused (`decision_required`). `proceedWith` names the choice (one that needs confirmation) the host sets on every undecided line once the buyer agrees to it.
-                     */
-                    decision?: {
-                        proceedWith?: string;
-                    };
-                    /**
-                     * `file`: the types it takes.
-                     */
-                    accept?: Array<'image/jpeg' | 'image/png' | 'image/webp' | 'application/pdf'>;
-                    /**
-                     * `file`: the largest file, already bounded by the deployment's plan.
-                     */
-                    maxBytes?: number;
-                    /**
-                     * `file`: the most files of one answer, already bounded by the plan.
-                     */
-                    maxFiles?: number;
-                    products?: {
-                        customField: string;
-                    };
-                    variants?: {
-                        customField: string;
-                    };
-                    /**
-                     * Cart-wide actions the host draws: set `apply.value` (a checkbox: "true") on every line the input applies to, or clear it from every line.
-                     */
-                    bulk?: {
-                        apply?: {
-                            label: string;
-                            value?: string;
-                        };
-                        clear?: {
-                            label: string;
-                        };
-                    };
-                    /**
-                     * Where the store draws its own control for the input: `product` (the buy form), `cart` (the cart line's control and bulk actions). Absent: both. Empty: the app draws it (its `cart.line.after` block or island).
-                     */
-                    surfaces?: Array<'product' | 'cart'>;
-                    /**
-                     * Set when the merchant writes its words (a setting the app names) or a choice needs confirmation: the revision of the words shown. A line's answer sends it back as `revision`, so the app can tell an answer given to older words; a choice that needs confirmation is taken only at the current one.
-                     */
-                    textRevision?: string;
-                }>;
-            }>;
-            valid: boolean;
-            issues: Array<{
-                index: number;
-                cartKey?: string | null;
-                productId: string;
-                variantId: string | null;
-                code: 'product_unavailable' | 'variant_required' | 'variant_unavailable' | 'variant_mismatch' | 'quantity_unavailable' | 'price_changed' | 'properties_required' | 'properties_invalid' | 'confirmation_required' | 'decision_required' | 'fulfilment_unavailable' | 'purchase_option_unavailable';
-                action: 'remove' | 'select_variant' | 'reduce_quantity' | 'refresh_item' | 'edit_properties';
-                message: string;
-                productName: string | null;
-                variantLabel: string | null;
-                requestedQuantity: number;
-                availableQuantity?: number;
-                submittedPrice?: number;
-                currentPrice?: number;
-                propertyKey?: string | null;
-                componentVariantId?: string | null;
-            }>;
-            /**
-             * Rules installed apps set for this cart ("at most 10 per order"), checked only when `issues` is empty. Checkout is blocked while any remain; the checkout quote and the order check them again.
-             */
-            ruleErrors: Array<{
-                code: string;
-                /**
-                 * Written by the app for the buyer; show it as text.
-                 */
-                message: string;
-                /**
-                 * The cart line it is about (request index); null for the whole cart.
-                 */
-                index: number | null;
-                cartKey: string | null;
-            }>;
-            items: Array<{
-                index: number;
-                cartKey?: string | null;
-                productId: string;
-                variantId: string;
-                quantity: number;
-                unitPrice: number;
-                baseUnitPrice: number;
-                propertiesPrice: number;
-                propertiesPriceMinor: number;
-                properties: Array<OrderLineProperty>;
-                adjustments: Array<OrderLineProperty>;
-                /**
-                 * The line's purchase options, sorted by id (absent: a one-time purchase). The apps that offer them price them.
-                 */
-                purchaseOptions?: Array<{
-                    id: string;
-                    title: string;
-                }>;
-                /**
-                 * The app line inputs (`<app id>.<key>`) that apply to this line, answered or not, by the same rule the buy form and checkout use (the product's and SKU's app flags); an expanded bundle's are its bundle SKU's.
-                 */
-                lineInputs: Array<string>;
-                propertiesHash: string;
-                /**
-                 * What the SKU is: `physical` (shipped or picked up), `digital`, or `service` (performed, nothing delivered).
-                 */
-                fulfillmentKind: 'physical' | 'digital' | 'service';
-                /**
-                 * How the order line reaches the buyer, frozen when the order is placed.
-                 */
-                fulfillmentType: 'ship' | 'pickup' | 'digital' | 'gift_card' | 'service' | null;
-                productName: string;
-                variantLabel: string | null;
-                freeDelivery: boolean;
-                availableQuantity: number | null;
-                productImageMediaId: string | null;
-                productImage: string | null;
-                /**
-                 * A kit line's items, in the kit's order: each one's name and option values in the page's language, its units in one kit and its picture. Null on any other line.
-                 */
-                kitItems: Array<KitItem> | null;
-                /**
-                 * A kit or an app's bundle sold as one line: its quantity is bundle units and its `adjustments` are each once per bundle unit.
-                 */
-                bundle: boolean;
-            }>;
-            subtotal: number;
-            /**
-             * The apps' add-ons as their own summary rows ("Protection ৳350"), grouped by app and title, and `itemsSubtotal`: the subtotal less them. Draw Subtotal as `itemsSubtotal`, then each row: together they are the subtotal.
-             */
-            addOns: {
-                itemsSubtotal: number;
-                itemsSubtotalMinor: number;
-                rows: Array<{
-                    appId: string | null;
-                    title: string;
-                    amount: number;
-                    amountMinor: number;
-                    /**
-                     * What the row opens to: its lines' detail lines, in order; absent: none.
-                     */
-                    details?: Array<string>;
-                }>;
-            };
-            currencyCode?: string;
-            decimalPlaces?: number;
-            hasFreeDeliveryProduct: boolean;
-            requiresDeliveryMethod: boolean;
-            /**
-             * `delivery` ships to the buyer's address; `pickup` is collected at the store.
-             */
-            deliveryMethodKind: 'delivery' | 'pickup' | null;
-            requiresShipping: boolean;
-            /**
-             * Payment methods this cart may use. Cash on delivery is offered only when something is shipped, collected or performed.
-             */
-            allowedPaymentMethods: Array<string>;
-            giftCardIssues: Array<{
-                handle: string | null;
-                code: 'gift_card_unusable' | 'gift_card_duplicate' | 'gift_card_not_needed' | 'gift_card_not_eligible';
-                message: string;
-            }>;
-            /**
-             * The applied codes with the store's automatic discounts, then the installed apps' (as checkout stacks them), on the lines this check can sell. Codes that do not apply are listed with the reason and add nothing. The checkout quote stays authoritative.
-             */
-            discount?: {
-                totalDiscount: number;
-                /**
-                 * Quantity-bundle saving included in totalDiscount (0 when the promotions save more).
-                 */
-                bundleDiscountAmount: number;
-                bundles: Array<{
-                    productId: string;
-                    quantity: number;
-                    discountType: 'percentage' | 'fixed_price';
-                    label: string | null;
-                }>;
-                discounts: Array<{
-                    /**
-                     * Null for a discount an installed app gave (then `appId` is set).
-                     */
-                    promotionId: string | null;
-                    /**
-                     * The app that gave the discount; null for the store's own. App discounts apply after the store's.
-                     */
-                    appId: string | null;
-                    title: string;
-                    code: string | null;
-                    /**
-                     * Off the items: shown as a discount line.
-                     */
-                    amount: number;
-                    /**
-                     * Off delivery: shown on the delivery line ("Free" with the fee struck through), never as a discount line.
-                     */
-                    shippingAmount: number;
-                    /**
-                     * A code only: the automatic discount it replaced, because the code saves more and the two can't be combined.
-                     */
-                    replaces?: string;
-                }>;
-                offers: Array<{
-                    promotionId: string;
-                    title: string;
-                    code: string | null;
-                    kind: 'get' | 'buy';
-                    /**
-                     * 100 means the items are free.
-                     */
-                    percentOff: number;
-                    quantity: number;
-                    shortfallAmount: number | null;
-                    products: Array<{
-                        id: string;
-                        slug: string;
-                        name: string;
-                        /**
-                         * Set for simple products, which can be added in one tap.
-                         */
-                        variantId: string | null;
-                        price: number | null;
-                    }>;
-                }>;
-                rejectedCodes: Array<{
-                    code: string;
-                    reason: 'not_found' | 'needs_phone' | 'minimum_subtotal' | 'minimum_quantity' | 'get_items' | 'buy_items' | 'not_combinable' | 'lower_savings' | 'needs_delivery' | 'delivery_discount_applied' | 'unavailable';
-                    message: string;
-                    shortfallAmount?: number;
-                    shortfallQuantity?: number;
-                    conflictsWith?: string;
-                    offer?: {
-                        promotionId: string;
-                        title: string;
-                        code: string | null;
-                        kind: 'get' | 'buy';
-                        /**
-                         * 100 means the items are free.
-                         */
-                        percentOff: number;
-                        quantity: number;
-                        shortfallAmount: number | null;
-                        products: Array<{
-                            id: string;
-                            slug: string;
-                            name: string;
-                            /**
-                             * Set for simple products, which can be added in one tap.
-                             */
-                            variantId: string | null;
-                            price: number | null;
-                        }>;
-                    };
-                    requiresCustomerPhone?: boolean;
-                    /**
-                     * The code applies, but the quantity-bundle saving is bigger, so the bundle prices the order (reason `lower_savings`).
-                     */
-                    bundleSavesMore?: true;
-                }>;
-                /**
-                 * Each buyer line's share of the store's own discounts (promotions or quantity bundles), as checkout allocates it: a line it pays in full (a free gift) reads free. Store apps' discounts are not split by line here.
-                 */
-                lineDiscounts: Array<{
-                    /**
-                     * The line's position in the request's `items`.
-                     */
-                    index: number;
-                    discountMinor: number;
-                }>;
-            };
-            delivery?: {
-                /**
-                 * `delivery` ships to the buyer's address; `pickup` is collected at the store.
-                 */
-                kind: 'delivery' | 'pickup';
-                shippingCharge: number;
-                shippingMethod: {
-                    id: string;
-                    name: string;
-                    description: string | null;
-                    baseAmountMinor: number;
-                    feeWaived: boolean;
-                };
-                cityName: string | null;
-                zoneName: string | null;
-                areaName: string | null;
-                pickup: {
-                    address: string | null;
-                    hours: string | null;
-                } | null;
-            };
-        };
-    };
-};
-
-export type PostApiV1OrdersCartValidationResponse = PostApiV1OrdersCartValidationResponses[keyof PostApiV1OrdersCartValidationResponses];
-
-export type PostApiV1OrdersTaxQuoteData = {
-    body: {
-        attributes?: {
-            [key: string]: string;
-        };
-        items: Array<{
-            cartKey?: string | null;
-            productId: string;
-            variantId: string;
-            quantity: number;
-            productName?: string | null;
-            variantLabel?: string | null;
-            /**
-             * Buyer inputs the line carries: the product's own (engraving text, gift wrap, a fit choice) and the active apps' line inputs under `<app id>.<key>` (a gift message, a protection plan). A ticked checkbox sends "true"; empty optional fields are omitted. Same SKU with different inputs is a different line.
-             */
-            properties?: Array<{
-                /**
-                 * The product's own input key, or an app's line input as `<app id>.<key>` (manifest `checkout.lineInputs`).
-                 */
-                key: string;
-                value: string;
-                /**
-                 * The revision of the words the buyer answered (the drawn input's `textRevision`), for an app input whose words the merchant writes. Not part of the line's identity; frozen on the order line beside the answer.
-                 */
-                revision?: string;
-            }>;
-            /**
-             * Installed apps' purchase options for the line (`<app id>.<key>`: a subscription, another app's protection plan), at most one per app; absent or empty: a one-time purchase. Part of the line's identity: the same SKU with other options is another line. An option no active app offers, or two of one app, is refused (`purchase_option_unavailable`).
-             */
-            purchaseOptions?: Array<string>;
-        }>;
-        inventoryPool?: 'regular' | 'preorder' | 'backorder';
-        shippingCountryCode?: string | null;
-        city?: string | null;
-        zone?: string | null;
-        area?: string | null;
-        shippingAdminArea?: string | null;
-        shippingPostalCode?: string | null;
-        shippingMethodId?: string | null;
-        shippingRateToken?: string | null;
-        cod?: boolean;
-        /**
-         * The billing country (ISO 3166-1 alpha-2), one an active market sells to. An order that ships nothing needs one (absent: the store's only selling country); it is taxed and placed there.
-         */
-        billingCountryCode?: string | null;
-        /**
-         * The admin area, as its code or name (GET /api/v1/address-rules/{countryCode}). A minimal billing address sends it when the country's rules require it.
-         */
-        billingAdminArea?: string | null;
-        /**
-         * A minimal billing address sends it when the country's rules require it.
-         */
-        billingPostalCode?: string | null;
-        /**
-         * Discount codes the buyer applied. Codes of different discount classes combine when either allows it.
-         */
-        discountCodes?: Array<string>;
-        customerPhone?: string | null;
-        /**
-         * Gift-card apply handles from `POST /checkout/gift-cards/apply`, in the order the buyer added them (at most 5). Omit for no gift cards.
-         */
-        giftCards?: Array<{
-            handle: string;
-        }>;
-    };
-    headers?: {
-        'x-storefront-language'?: string;
-        'x-storefront-locale'?: string;
-    };
-    path?: never;
-    query?: never;
-    url: '/api/v1/orders/tax-quote';
-};
-
-export type PostApiV1OrdersTaxQuoteErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
-     */
-    413: {
-        success: false;
-        error: {
-            code: string;
-            message: string;
-            details?: unknown;
-        };
-    };
-    /**
-     * Rate limit exceeded
-     */
-    429: ErrorResponse;
-    /**
-     * Server error
-     */
-    500: ErrorResponse;
-    /**
-     * Service unavailable
-     */
-    503: ErrorResponse;
-};
-
-export type PostApiV1OrdersTaxQuoteError = PostApiV1OrdersTaxQuoteErrors[keyof PostApiV1OrdersTaxQuoteErrors];
-
-export type PostApiV1OrdersTaxQuoteResponses = {
-    /**
-     * Authoritative tax quote
-     */
-    200: {
-        success: true;
-        data: {
-            buyerUi: Array<{
-                appId: string;
-                releaseId: string;
-                target: 'checkout.contact.after' | 'checkout.delivery.after' | 'cart.page.summary' | 'cart.page.below' | 'checkout.payment.after' | 'checkout.actions.before' | 'checkout.summary.after' | 'cart_drawer.footer' | 'cart.line.after' | 'order.confirmation' | 'account.order' | 'order.line.after' | 'account.overview' | 'account.profile';
-                ui: {
-                    type: 'page';
-                    title?: string;
-                    description?: string;
-                    actions?: Array<{
-                        type: 'button';
-                        label: string;
-                        tone?: 'primary' | 'secondary' | 'critical';
-                        action: {
-                            kind: 'route';
-                            route: string;
-                            subpath?: string;
-                            method?: 'POST' | 'PUT' | 'PATCH' | 'DELETE';
-                            body?: {
-                                [key: string]: PluginUiJson;
-                            };
-                        } | {
-                            kind: 'navigate';
-                            to: {
-                                kind: 'app-page';
-                                page: string;
-                                query?: {
-                                    [key: string]: string;
-                                };
-                            } | {
-                                kind: 'resource';
-                                resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
-                                id: string;
-                            } | {
-                                kind: 'external';
-                                href: string;
-                            } | {
-                                kind: 'store';
-                                path: string;
-                            };
-                        } | {
-                            kind: 'cart';
-                            op: 'add_line';
-                            variantId: string;
-                            quantity: number;
-                            purchaseOption?: string;
-                        } | {
-                            kind: 'cart';
-                            op: 'apply_code';
-                            code: string;
-                        } | {
-                            kind: 'cart';
-                            op: 'set_attribute';
-                            key: string;
-                            value: string;
-                        } | {
-                            kind: 'cart';
-                            op: 'set_line_input';
-                            key: string;
-                            value: string | null;
-                            lineKeys?: Array<string>;
-                        };
-                        confirm?: {
-                            title: string;
-                            text?: string;
-                            confirmLabel?: string;
-                            destructive?: boolean;
-                        };
-                        disabled?: boolean;
-                    }>;
-                    children: Array<PluginUiNode>;
-                } | {
-                    type: 'section';
-                    title?: string;
-                    description?: string;
-                    children: Array<PluginUiNode>;
-                } | {
-                    type: 'card';
-                    title?: string;
-                    description?: string;
-                    actions?: Array<{
-                        type: 'button';
-                        label: string;
-                        tone?: 'primary' | 'secondary' | 'critical';
-                        action: {
-                            kind: 'route';
-                            route: string;
-                            subpath?: string;
-                            method?: 'POST' | 'PUT' | 'PATCH' | 'DELETE';
-                            body?: {
-                                [key: string]: PluginUiJson;
-                            };
-                        } | {
-                            kind: 'navigate';
-                            to: {
-                                kind: 'app-page';
-                                page: string;
-                                query?: {
-                                    [key: string]: string;
-                                };
-                            } | {
-                                kind: 'resource';
-                                resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
-                                id: string;
-                            } | {
-                                kind: 'external';
-                                href: string;
-                            } | {
-                                kind: 'store';
-                                path: string;
-                            };
-                        } | {
-                            kind: 'cart';
-                            op: 'add_line';
-                            variantId: string;
-                            quantity: number;
-                            purchaseOption?: string;
-                        } | {
-                            kind: 'cart';
-                            op: 'apply_code';
-                            code: string;
-                        } | {
-                            kind: 'cart';
-                            op: 'set_attribute';
-                            key: string;
-                            value: string;
-                        } | {
-                            kind: 'cart';
-                            op: 'set_line_input';
-                            key: string;
-                            value: string | null;
-                            lineKeys?: Array<string>;
-                        };
-                        confirm?: {
-                            title: string;
-                            text?: string;
-                            confirmLabel?: string;
-                            destructive?: boolean;
-                        };
-                        disabled?: boolean;
-                    }>;
-                    children: Array<PluginUiNode>;
-                } | {
-                    type: 'stack';
-                    direction?: 'vertical' | 'horizontal';
-                    gap?: 'sm' | 'md' | 'lg';
-                    tone?: 'neutral' | 'info' | 'success' | 'warning' | 'critical';
-                    children: Array<PluginUiNode>;
-                } | {
-                    type: 'columns';
-                    children: Array<PluginUiNode>;
-                } | {
-                    type: 'heading';
-                    text: string;
-                    level?: 2 | 3 | 4;
-                } | {
-                    type: 'text';
-                    text: string | Array<{
-                        text: string;
-                        to?: {
-                            kind: 'app-page';
-                            page: string;
-                            query?: {
-                                [key: string]: string;
-                            };
-                        } | {
-                            kind: 'resource';
-                            resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
-                            id: string;
-                        } | {
-                            kind: 'external';
-                            href: string;
-                        } | {
-                            kind: 'store';
-                            path: string;
-                        };
-                    }>;
-                    tone?: 'neutral' | 'info' | 'success' | 'warning' | 'critical';
-                    size?: 'sm' | 'md';
-                    emphasis?: 'strong' | 'mono';
-                } | {
-                    type: 'badge';
-                    text: string;
-                    tone?: 'neutral' | 'info' | 'success' | 'warning' | 'critical';
-                } | {
-                    type: 'banner';
-                    tone: 'neutral' | 'info' | 'success' | 'warning' | 'critical';
-                    title?: string;
-                    text?: string;
-                    actions?: Array<{
-                        type: 'button';
-                        label: string;
-                        tone?: 'primary' | 'secondary' | 'critical';
-                        action: {
-                            kind: 'route';
-                            route: string;
-                            subpath?: string;
-                            method?: 'POST' | 'PUT' | 'PATCH' | 'DELETE';
-                            body?: {
-                                [key: string]: PluginUiJson;
-                            };
-                        } | {
-                            kind: 'navigate';
-                            to: {
-                                kind: 'app-page';
-                                page: string;
-                                query?: {
-                                    [key: string]: string;
-                                };
-                            } | {
-                                kind: 'resource';
-                                resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
-                                id: string;
-                            } | {
-                                kind: 'external';
-                                href: string;
-                            } | {
-                                kind: 'store';
-                                path: string;
-                            };
-                        } | {
-                            kind: 'cart';
-                            op: 'add_line';
-                            variantId: string;
-                            quantity: number;
-                            purchaseOption?: string;
-                        } | {
-                            kind: 'cart';
-                            op: 'apply_code';
-                            code: string;
-                        } | {
-                            kind: 'cart';
-                            op: 'set_attribute';
-                            key: string;
-                            value: string;
-                        } | {
-                            kind: 'cart';
-                            op: 'set_line_input';
-                            key: string;
-                            value: string | null;
-                            lineKeys?: Array<string>;
-                        };
-                        confirm?: {
-                            title: string;
-                            text?: string;
-                            confirmLabel?: string;
-                            destructive?: boolean;
-                        };
-                        disabled?: boolean;
-                    }>;
-                } | {
-                    type: 'key-value';
-                    items: Array<{
-                        label: string;
-                        value: string | number | boolean | null;
-                        tone?: 'neutral' | 'info' | 'success' | 'warning' | 'critical';
-                    }>;
-                } | {
-                    type: 'stat';
-                    label: string;
-                    value: string | number;
-                    help?: string;
-                } | {
-                    type: 'table';
-                    caption?: string;
-                    columns: Array<{
-                        key: string;
-                        label: string;
-                        align?: 'start' | 'end';
-                    }>;
-                    rows: Array<{
-                        id?: string;
-                        cells: {
-                            [key: string]: string | number | boolean | {
-                                badge: string;
-                                tone?: 'neutral' | 'info' | 'success' | 'warning' | 'critical';
-                            } | {
-                                text: string;
-                                to: {
-                                    kind: 'app-page';
-                                    page: string;
-                                    query?: {
-                                        [key: string]: string;
-                                    };
-                                } | {
-                                    kind: 'resource';
-                                    resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
-                                    id: string;
-                                } | {
-                                    kind: 'external';
-                                    href: string;
-                                } | {
-                                    kind: 'store';
-                                    path: string;
-                                };
-                            } | {
-                                amountMinor: number;
-                                currency: string;
-                            } | {
-                                date: string;
-                            } | null;
-                        };
-                        to?: {
-                            kind: 'app-page';
-                            page: string;
-                            query?: {
-                                [key: string]: string;
-                            };
-                        } | {
-                            kind: 'resource';
-                            resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
-                            id: string;
-                        } | {
-                            kind: 'external';
-                            href: string;
-                        } | {
-                            kind: 'store';
-                            path: string;
-                        };
-                    }>;
-                    pagination?: {
-                        previous?: string | null;
-                        next?: string | null;
-                        total?: number | null;
-                    };
-                    empty?: {
-                        title: string;
-                        text?: string;
-                    };
-                } | {
-                    type: 'empty-state';
-                    title: string;
-                    text?: string;
-                    action?: {
-                        type: 'button';
-                        label: string;
-                        tone?: 'primary' | 'secondary' | 'critical';
-                        action: {
-                            kind: 'route';
-                            route: string;
-                            subpath?: string;
-                            method?: 'POST' | 'PUT' | 'PATCH' | 'DELETE';
-                            body?: {
-                                [key: string]: PluginUiJson;
-                            };
-                        } | {
-                            kind: 'navigate';
-                            to: {
-                                kind: 'app-page';
-                                page: string;
-                                query?: {
-                                    [key: string]: string;
-                                };
-                            } | {
-                                kind: 'resource';
-                                resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
-                                id: string;
-                            } | {
-                                kind: 'external';
-                                href: string;
-                            } | {
-                                kind: 'store';
-                                path: string;
-                            };
-                        } | {
-                            kind: 'cart';
-                            op: 'add_line';
-                            variantId: string;
-                            quantity: number;
-                            purchaseOption?: string;
-                        } | {
-                            kind: 'cart';
-                            op: 'apply_code';
-                            code: string;
-                        } | {
-                            kind: 'cart';
-                            op: 'set_attribute';
-                            key: string;
-                            value: string;
-                        } | {
-                            kind: 'cart';
-                            op: 'set_line_input';
-                            key: string;
-                            value: string | null;
-                            lineKeys?: Array<string>;
-                        };
-                        confirm?: {
-                            title: string;
-                            text?: string;
-                            confirmLabel?: string;
-                            destructive?: boolean;
-                        };
-                        disabled?: boolean;
-                    };
-                } | {
-                    type: 'image';
-                    src: string | {
-                        media: string;
-                    } | {
-                        app: string;
-                    };
-                    alt: string;
-                    width?: number;
-                    height?: number;
-                } | {
-                    type: 'link';
-                    text: string;
-                    to: {
-                        kind: 'app-page';
-                        page: string;
-                        query?: {
-                            [key: string]: string;
-                        };
-                    } | {
-                        kind: 'resource';
-                        resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
-                        id: string;
-                    } | {
-                        kind: 'external';
-                        href: string;
-                    } | {
-                        kind: 'store';
-                        path: string;
-                    };
-                } | {
-                    type: 'divider';
-                } | {
-                    type: 'button';
-                    label: string;
-                    tone?: 'primary' | 'secondary' | 'critical';
-                    action: {
-                        kind: 'route';
-                        route: string;
-                        subpath?: string;
-                        method?: 'POST' | 'PUT' | 'PATCH' | 'DELETE';
-                        body?: {
-                            [key: string]: PluginUiJson;
-                        };
-                    } | {
-                        kind: 'navigate';
-                        to: {
-                            kind: 'app-page';
-                            page: string;
-                            query?: {
-                                [key: string]: string;
-                            };
-                        } | {
-                            kind: 'resource';
-                            resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
-                            id: string;
-                        } | {
-                            kind: 'external';
-                            href: string;
-                        } | {
-                            kind: 'store';
-                            path: string;
-                        };
-                    } | {
-                        kind: 'cart';
-                        op: 'add_line';
-                        variantId: string;
-                        quantity: number;
-                        purchaseOption?: string;
-                    } | {
-                        kind: 'cart';
-                        op: 'apply_code';
-                        code: string;
-                    } | {
-                        kind: 'cart';
-                        op: 'set_attribute';
-                        key: string;
-                        value: string;
-                    } | {
-                        kind: 'cart';
-                        op: 'set_line_input';
-                        key: string;
-                        value: string | null;
-                        lineKeys?: Array<string>;
-                    };
-                    confirm?: {
-                        title: string;
-                        text?: string;
-                        confirmLabel?: string;
-                        destructive?: boolean;
-                    };
-                    disabled?: boolean;
-                } | {
-                    type: 'form';
-                    action: {
-                        kind: 'route';
-                        route: string;
-                        subpath?: string;
-                        method?: 'POST' | 'PUT' | 'PATCH' | 'DELETE';
-                        body?: {
-                            [key: string]: PluginUiJson;
-                        };
-                    };
-                    submitLabel: string;
-                    confirm?: {
-                        title: string;
-                        text?: string;
-                        confirmLabel?: string;
-                        destructive?: boolean;
-                    };
-                    children: Array<PluginUiNode>;
-                } | {
-                    name: string;
-                    label: string;
-                    help?: string;
-                    required?: boolean;
-                    error?: string;
-                    disabled?: boolean;
-                    type: 'text-field';
-                    value?: string;
-                    placeholder?: string;
-                    minLength?: number;
-                    maxLength?: number;
-                    format?: 'text' | 'email' | 'url' | 'tel';
-                } | {
-                    name: string;
-                    label: string;
-                    help?: string;
-                    required?: boolean;
-                    error?: string;
-                    disabled?: boolean;
-                    type: 'textarea';
-                    value?: string;
-                    placeholder?: string;
-                    maxLength?: number;
-                    rows?: number;
-                } | {
-                    name: string;
-                    label: string;
-                    help?: string;
-                    required?: boolean;
-                    error?: string;
-                    disabled?: boolean;
-                    type: 'number-field';
-                    value?: number | null;
-                    min?: number;
-                    max?: number;
-                    step?: number;
-                    integer?: boolean;
-                } | {
-                    name: string;
-                    label: string;
-                    help?: string;
-                    required?: boolean;
-                    error?: string;
-                    disabled?: boolean;
-                    type: 'select';
-                    value?: string | null;
-                    options: Array<{
-                        value: string;
-                        label: string;
-                    }>;
-                    placeholder?: string;
-                } | {
-                    name: string;
-                    label: string;
-                    help?: string;
-                    required?: boolean;
-                    error?: string;
-                    disabled?: boolean;
-                    type: 'checkbox';
-                    value?: boolean;
-                } | {
-                    name: string;
-                    label: string;
-                    help?: string;
-                    required?: boolean;
-                    error?: string;
-                    disabled?: boolean;
-                    type: 'date-field';
-                    value?: string | null;
-                    min?: string;
-                    max?: string;
-                } | {
-                    type: 'field';
-                    attribute: string;
-                    choices?: Array<{
-                        value: string;
-                        label: string;
-                    }>;
-                } | {
-                    type: 'progress';
-                    label: string;
-                    value: number;
-                    max: number;
-                    help?: string;
-                    live?: boolean;
-                } | {
-                    name: string;
-                    label: string;
-                    help?: string;
-                    required?: boolean;
-                    error?: string;
-                    disabled?: boolean;
-                    type: 'file-field';
-                    accept?: [
-                        'text/csv'
-                    ];
-                    maxBytes?: number;
-                } | {
-                    type: 'disclosure';
-                    summary: string;
-                    open?: boolean;
-                    children: Array<PluginUiNode>;
-                } | {
-                    type: 'mark';
-                    tone: 'neutral' | 'info' | 'success' | 'warning' | 'critical';
-                };
-                attributes: Array<{
-                    key: string;
-                    label: string;
-                    help?: string;
-                    type: 'text' | 'multiline' | 'number' | 'boolean' | 'date' | 'choice' | 'file';
-                    required?: boolean;
-                    maxLength?: number;
-                    min?: number;
-                    max?: number;
-                    choices?: Array<{
-                        value: string;
-                        label: string;
-                    }>;
-                    accept?: Array<'image/jpeg' | 'image/png' | 'image/webp' | 'application/pdf'>;
-                    maxBytes?: number;
-                    maxFiles?: number;
-                }>;
-                values: {
-                    [key: string]: string;
-                };
-                media?: {
-                    [key: string]: string;
-                };
-                lineKey?: string;
-            }>;
-            valid: true;
-            quoteFingerprint: string;
-            displayLabel: string;
-            pricesIncludeTax: boolean;
-            shippingTaxed: boolean;
-            currencyCode: string;
-            decimalPlaces: number;
-            /**
-             * Null when the checkout is in the shop currency.
-             */
-            fx: {
-                /**
-                 * The shop currency: the store's books.
-                 */
-                shopCurrencyCode: string;
-                /**
-                 * Units of the checkout currency per shop currency unit (an exact decimal).
-                 */
-                rate: string;
-                /**
-                 * `manual`: the market's rate set by the merchant; else a rate provider's id.
-                 */
-                source: string;
-                /**
-                 * When the rate was set.
-                 */
-                asOf: string | null;
-                /**
-                 * An order placed now keeps this rate until then.
-                 */
-                lockedUntil: string;
-            } | null;
-            settingsVersion: number;
-            subtotalMinor: number;
-            subtotalAmount: number;
-            /**
-             * The apps' add-ons as their own summary rows ("Protection ৳350"), grouped by app and title, and `itemsSubtotal`: the subtotal less them. Draw Subtotal as `itemsSubtotal`, then each row: together they are the subtotal.
-             */
-            addOns: {
-                itemsSubtotal: number;
-                itemsSubtotalMinor: number;
-                rows: Array<{
-                    appId: string | null;
-                    title: string;
-                    amount: number;
-                    amountMinor: number;
-                    /**
-                     * What the row opens to: its lines' detail lines, in order; absent: none.
-                     */
-                    details?: Array<string>;
-                }>;
-            };
-            shippingMinor: number;
-            shippingAmount: number;
-            discountMinor: number;
-            discountAmount: number;
-            taxMinor: number;
-            taxAmount: number;
-            totalMinor: number;
-            totalAmount: number;
-            amountDueMinor: number;
-            amountDue: number;
-            /**
-             * The gift cards that pay part of this order, in the order they were added. A gift card never pays for gift-card lines; tender never changes taxes or discounts.
-             */
-            giftCardTenders: Array<{
-                handle: string;
-                last4: string;
-                applied: number;
-                appliedMinor: number;
-                balance: number;
-                balanceMinor: number;
-            }>;
-            /**
-             * Gift cards that apply nothing, with the reason. An unusable card always reads "This gift card can't be used."
-             */
-            giftCardIssues: Array<{
-                handle: string | null;
-                code: 'gift_card_unusable' | 'gift_card_duplicate' | 'gift_card_not_needed' | 'gift_card_not_eligible';
-                message: string;
-            }>;
-            shippingMethod: {
-                id: string;
-                name: string;
-                description: string | null;
-                baseAmountMinor: number;
-                feeWaived: boolean;
-            } | null;
-            shippingRateToken: string | null;
-            /**
-             * `delivery` ships to the buyer's address; `pickup` is collected at the store.
-             */
-            deliveryMethodKind: 'delivery' | 'pickup' | null;
-            requiresShipping: boolean;
-            pickup: {
-                address: string | null;
-                hours: string | null;
-            } | null;
-            /**
-             * Payment methods for the amount due. Exactly ["gift_card"] when gift cards cover the whole order; cash on delivery only when something is shipped, collected or performed, and only for a delivery to a country it serves (Bangladesh).
-             */
-            allowedPaymentMethods: Array<string>;
-            /**
-             * One line per applied discount (automatic and code), with its own amount.
-             */
-            discounts: Array<{
-                /**
-                 * Null for a discount an installed app gave (then `appId` is set).
-                 */
-                promotionId: string | null;
-                /**
-                 * The app that gave the discount; null for the store's own. App discounts apply after the store's.
-                 */
-                appId: string | null;
-                title: string;
-                code: string | null;
-                /**
-                 * Off the items: shown as a discount line.
-                 */
-                amount: number;
-                /**
-                 * Off delivery: shown on the delivery line ("Free" with the fee struck through), never as a discount line.
-                 */
-                shippingAmount: number;
-                /**
-                 * A code only: the automatic discount it replaced, because the code saves more and the two can't be combined.
-                 */
-                replaces?: string;
-            }>;
-            /**
-             * Automatic Buy X get Y discounts the buyer has earned but not claimed: the items to get are not in the cart yet.
-             */
-            offers: Array<{
-                promotionId: string;
-                title: string;
-                code: string | null;
-                kind: 'get' | 'buy';
-                /**
-                 * 100 means the items are free.
-                 */
-                percentOff: number;
-                quantity: number;
-                shortfallAmount: number | null;
-                products: Array<{
-                    id: string;
-                    slug: string;
-                    name: string;
-                    /**
-                     * Set for simple products, which can be added in one tap.
-                     */
-                    variantId: string | null;
-                    price: number | null;
-                }>;
-            }>;
-            /**
-             * Submitted codes that do not apply right now, with the reason. They add nothing to the totals.
-             */
-            rejectedCodes: Array<{
-                code: string;
-                reason: 'not_found' | 'needs_phone' | 'minimum_subtotal' | 'minimum_quantity' | 'get_items' | 'buy_items' | 'not_combinable' | 'lower_savings' | 'needs_delivery' | 'delivery_discount_applied' | 'unavailable';
-                message: string;
-                shortfallAmount?: number;
-                shortfallQuantity?: number;
-                conflictsWith?: string;
-                offer?: {
-                    promotionId: string;
-                    title: string;
-                    code: string | null;
-                    kind: 'get' | 'buy';
-                    /**
-                     * 100 means the items are free.
-                     */
-                    percentOff: number;
-                    quantity: number;
-                    shortfallAmount: number | null;
-                    products: Array<{
-                        id: string;
-                        slug: string;
-                        name: string;
-                        /**
-                         * Set for simple products, which can be added in one tap.
-                         */
-                        variantId: string | null;
-                        price: number | null;
-                    }>;
-                };
-                requiresCustomerPhone?: boolean;
-                /**
-                 * The code applies, but the quantity-bundle saving is bigger, so the bundle prices the order (reason `lower_savings`).
-                 */
-                bundleSavesMore?: true;
-            }>;
-            /**
-             * Quantity-bundle savings in `discountMinor`. An order is priced by its promotions or by its bundles, never both: a typed code wins, otherwise whichever saves more (promotions on a tie).
-             */
-            bundleDiscountMinor: number;
-            bundleDiscountAmount: number;
-            /**
-             * The bundle tiers that priced this quote (empty when promotions did).
-             */
-            bundles: Array<{
-                productId: string;
-                /**
-                 * The tier the product's cart quantity reached ("3 for ...").
-                 */
-                quantity: number;
-                discountType: 'percentage' | 'fixed_price';
-                label: string | null;
-            }>;
-            /**
-             * Null when no installed app changed the delivery options (show them as listed). Otherwise exactly the options to show, in this order, with these names and what the buyer pays for each (free-delivery rules applied); options not listed are hidden.
-             */
-            shippingRates: Array<{
-                id: string;
-                name: string;
-                /**
-                 * `delivery` ships to the buyer's address; `pickup` is collected at the store.
-                 */
-                kind: 'delivery' | 'pickup';
-                amount: number;
-                amountMinor: number;
-            }> | null;
-            /**
-             * Null when no installed app changed the payment methods. Otherwise the methods to show, in this order, with these names; `allowedPaymentMethods` is narrowed the same way. Apps never add or enable a method.
-             */
-            paymentMethods: Array<{
-                id: string;
-                name: string;
-            }> | null;
-            items: Array<{
-                cartKey?: string | null;
-                productId: string;
-                variantId: string;
-                quantity: number;
-                unitPrice: number;
-                productName: string;
-                variantLabel: string | null;
-                /**
-                 * How the order line reaches the buyer, frozen when the order is placed.
-                 */
-                fulfillmentType: 'ship' | 'pickup' | 'digital' | 'gift_card' | 'service';
-                properties: Array<OrderLineProperty>;
-                propertiesPriceMinor: number;
-                adjustments: Array<OrderLineProperty>;
-                /**
-                 * The line's purchase options, sorted by id (absent: a one-time purchase). The apps that offer them price them.
-                 */
-                purchaseOptions?: Array<{
-                    id: string;
-                    title: string;
-                }>;
-                propertiesHash: string;
-                /**
-                 * The line's own share of the order's discounts, as the order will keep it; present only where the quoted line is the buyer's own (not one a store app rewrote). A line it pays in full (a free gift) reads zero with its price struck.
-                 */
-                discountMinor?: number;
-            }>;
-        };
-    };
-};
-
-export type PostApiV1OrdersTaxQuoteResponse = PostApiV1OrdersTaxQuoteResponses[keyof PostApiV1OrdersTaxQuoteResponses];
-
-export type PostApiV1OrdersData = {
-    body?: {
-        /**
-         * The storefront presence the buyer orders on (`bn`, `en-in`); omit at the root. The order keeps it: the buyer's emails and SMS speak its language and link into it.
-         */
-        presence?: string | null;
-        checkoutRequestId: string;
-        /**
-         * Exact authoritative quote fingerprint reviewed by the buyer before submitting the order.
-         */
-        expectedQuoteFingerprint: string;
-        customerName: string;
-        customerPhone?: string | null;
-        customerEmail: string | null;
-        customerWhatsapp?: string | null;
-        shippingCountryCode?: string | null;
-        shippingAddress?: string | null;
-        shippingAddressLine2?: string | null;
-        shippingDependentLocality?: string | null;
-        shippingLocality?: string | null;
-        shippingAdminArea?: string | null;
-        shippingPostalCode?: string | null;
-        city?: string | null;
-        zone?: string | null;
-        area?: string | null;
-        /**
-         * An order that ships: false with a billing address sends a separate one; otherwise the shipping address is the billing address (the default).
-         */
-        billingSameAsShipping?: boolean | null;
-        /**
-         * The billing country (ISO 3166-1 alpha-2), one an active market sells to. An order that ships nothing needs one (absent: the store's only selling country); it is taxed and placed there.
-         */
-        billingCountryCode?: string | null;
-        billingName?: string | null;
-        billingCompany?: string | null;
-        /**
-         * The first street line (a full billing address).
-         */
-        billingAddress?: string | null;
-        billingAddressLine2?: string | null;
-        billingDependentLocality?: string | null;
-        billingLocality?: string | null;
-        /**
-         * The admin area, as its code or name (GET /api/v1/address-rules/{countryCode}). A minimal billing address sends it when the country's rules require it.
-         */
-        billingAdminArea?: string | null;
-        /**
-         * A minimal billing address sends it when the country's rules require it.
-         */
-        billingPostalCode?: string | null;
-        attributes?: {
-            [key: string]: string;
-        };
-        notes: string | null;
-        items: Array<{
-            cartKey?: string | null;
-            productId: string;
-            variantId: string;
-            quantity: number;
-            price: number;
-            productName?: string | null;
-            variantLabel?: string | null;
-            /**
-             * Buyer inputs the line carries: the product's own (engraving text, gift wrap, a fit choice) and the active apps' line inputs under `<app id>.<key>` (a gift message, a protection plan). A ticked checkbox sends "true"; empty optional fields are omitted. Same SKU with different inputs is a different line.
-             */
-            properties?: Array<{
-                /**
-                 * The product's own input key, or an app's line input as `<app id>.<key>` (manifest `checkout.lineInputs`).
-                 */
-                key: string;
-                value: string;
-                /**
-                 * The revision of the words the buyer answered (the drawn input's `textRevision`), for an app input whose words the merchant writes. Not part of the line's identity; frozen on the order line beside the answer.
-                 */
-                revision?: string;
-            }>;
-            /**
-             * Installed apps' purchase options for the line (`<app id>.<key>`: a subscription, another app's protection plan), at most one per app; absent or empty: a one-time purchase. Part of the line's identity: the same SKU with other options is another line. An option no active app offers, or two of one app, is refused (`purchase_option_unavailable`).
-             */
-            purchaseOptions?: Array<string>;
-        }>;
-        /**
-         * Discount codes the buyer applied. Codes of different discount classes combine when either allows it.
-         */
-        discountCodes?: Array<string>;
-        shippingCharge: number;
-        shippingMethodId?: string | null;
-        shippingRateToken?: string | null;
-        paymentMethod?: string;
-        inventoryPool?: 'regular' | 'preorder' | 'backorder';
-        /**
-         * Gift-card apply handles from `POST /checkout/gift-cards/apply`, in the order the buyer added them (at most 5). Omit for no gift cards.
-         */
-        giftCards?: Array<{
-            handle: string;
-        }>;
-        marketingConsent?: {
-            language: string | null;
-            channels: Array<'email' | 'sms' | 'whatsapp'>;
-        } | null;
-        /**
-         * The buyer ticked "I agree to the terms". Required (true) when the store asks for it (checkout config `requireTermsAcceptance`): without it the order is refused with `details.reason: terms_acceptance_required`. The order records the agreement.
-         */
-        termsAccepted?: boolean;
-        /**
-         * The buyer's consent choice and first-party tracking ids, read by the storefront from its own cookies. Never required; stored only when a server tracking destination is on.
-         */
-        trackingSignals?: {
-            consent: {
-                analytics: boolean;
-                marketing: boolean;
-                saleOfData: boolean;
-            } | null;
-            gpc: boolean;
-            fbp: string | null;
-            fbc: string | null;
-            ttp: string | null;
-            ttclid: string | null;
-            gaClientId: string | null;
-            gaSessionId: string | null;
-            gclid: string | null;
-            clientIp: string | null;
-            userAgent: string | null;
-        } | null;
-        /**
-         * The amount due the buyer reviewed in the tax quote (`amountDueMinor`). Required with gift cards: a card that changed since then is a 409 gift_card_changed.
-         */
-        expectedAmountDueMinor?: number;
-    };
-    path?: never;
-    query?: never;
-    url: '/api/v1/orders';
-};
-
-export type PostApiV1OrdersErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Conflict
-     */
-    409: ErrorResponse;
-    /**
-     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
-     */
-    413: {
-        success: false;
-        error: {
-            code: string;
-            message: string;
-            details?: unknown;
-        };
-    };
-    /**
-     * Rate limit exceeded
-     */
-    429: ErrorResponse;
-    /**
-     * Server error
-     */
-    500: ErrorResponse;
-    /**
-     * Service unavailable
-     */
-    503: ErrorResponse;
-};
-
-export type PostApiV1OrdersError = PostApiV1OrdersErrors[keyof PostApiV1OrdersErrors];
-
-export type PostApiV1OrdersResponses = {
-    /**
-     * Order created
-     */
-    201: {
-        success: true;
-        data: {
-            checkoutToken: string;
-            receiptToken: string;
-            statusToken: string;
-            orderId: string;
-            paymentMethod: string;
-            totalAmount: number;
-            totalAmountMinor: number;
-            taxAmount: number;
-            taxAmountMinor: number;
-            taxLabel: string;
-            pricesIncludeTax: boolean;
-            currencyCode: string;
-            decimalPlaces: number;
-            requiresShipping?: boolean;
-            amountDue?: number;
-            amountDueMinor?: number;
-            paidAmountMinor?: number;
-            giftCardTenders?: Array<{
-                last4: string;
-                applied: number;
-                appliedMinor: number;
-            }>;
-            message: string;
-        };
-    };
-    /**
-     * Order submit is already processing
-     */
-    202: {
-        success: true;
-        data: {
-            statusToken: string;
-            orderId: string;
-            status: 'processing';
-            message: string;
-        };
-    };
-};
-
-export type PostApiV1OrdersResponse = PostApiV1OrdersResponses[keyof PostApiV1OrdersResponses];
 
 export type GetApiV1OrdersReceiptByIdConversationData = {
     body?: never;

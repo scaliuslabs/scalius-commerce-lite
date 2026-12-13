@@ -235,7 +235,8 @@ Public API and storefront caches use dependency validation (DVC). SQL triggers a
 
 ```text
 STOREFRONT CHECKOUT (checkout)       DASHBOARD (orders)
-POST /orders                         POST /admin/orders
+POST /storefront/agent-contexts/     POST /admin/orders
+  {id}/checkout/submit
  1. One read batch: idempotency      One manual-order workflow with its
     row, checkout authority,         own idempotency authority
     customer and SKU rows            (orders/admin/create-attempts.ts)
@@ -248,7 +249,9 @@ POST /orders                         POST /admin/orders
  4. Post-commit side effects
 ```
 
-Every storefront and agent checkout commits through `commitStorefrontOrderPayload` (`checkout/commit.ts`) as one `safeBatch()` of guarded statements. Order items exist when the response is sent. The commit asserts the `checkoutAuthorityRevision` it priced against. If catalog, delivery, tax or checkout policy changed, the commit rolls back and the buyer reviews again. A committed order still replays from its idempotency row.
+There is one checkout authority: the server-owned storefront context. A buyer agent drives its context with its grant; the storefront drives a browser's with a token kept in an HttpOnly cookie (`apps/storefront/src/lib/checkout/context-session.ts`). The browser's cart checks send the cart the browser holds and store nothing; a quote first puts the cart, delivery selection, codes and presence in the context (`storefront.context.sync`, no write when nothing changed) and prices that revision; submit places the context's cart at the reviewed quote's revision and fingerprint (`packages/shared/src/storefront-context-checkout.ts`). The handlers are `validateContextCart`, `quoteContextCheckout` and `submitContextCheckout` (`apps/api/src/routes/storefront-orders/`). The no-JavaScript cash checkout (`/checkout/quick`) runs the same steps on the server.
+
+Every storefront and agent checkout commits through `commitStorefrontOrderPayload` (`checkout/commit.ts`) as one `safeBatch()` of guarded statements. The batch also holds the context at the reviewed revision and empties its cart. Order items exist when the response is sent. The commit asserts the `checkoutAuthorityRevision` it priced against. If catalog, delivery, tax or checkout policy changed, the commit rolls back and the buyer reviews again. A committed order still replays from its idempotency row.
 
 Stock holds live only on `product_variants` (`reserved_stock`, `stock_version`), with one ledger-v2 movement per change. A new order starts with `inventory_action = reserved` when any line is tracked.
 

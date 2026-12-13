@@ -174,6 +174,6 @@ A cursor travels in a URL, so it never carries personal data. A sort on personal
 
 Check these live:
 
-- CPU time per request (p50 and p99) for `/api/auth/sign-in/email`, `/api/v1/storefront/batch`, `POST /api/v1/orders` and the cron, and error 1102 ("Worker exceeded resource limits") by route.
+- CPU time per request (p50 and p99) for `/api/auth/sign-in/email`, `/api/v1/storefront/batch`, `POST /api/v1/storefront/agent-contexts/{id}/checkout/submit` and the cron, and error 1102 ("Worker exceeded resource limits") by route.
 - D1 rows written per day, and rows still due after a tick (`notification_outbox`, `event_outbox`, `webhook_events` with `next_attempt_at` in the past).
 - `pnpm ops:check` and `pnpm release:check`. Pass `--api-base-url`, and for the release check `--storefront-url` and `--dashboard-url`. The defaults are the Scalius demo hosts.

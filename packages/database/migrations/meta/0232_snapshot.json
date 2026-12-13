@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "f0354d06-2b81-40a4-87af-7a64e50a7068",
-  "prevId": "a5591b45-8631-4a3a-90eb-04edca590843",
+  "id": "3e7bdf71-ef57-4030-9a58-f44ad57073d6",
+  "prevId": "f0354d06-2b81-40a4-87af-7a64e50a7068",
   "tables": {
     "account": {
       "name": "account",
@@ -27520,7 +27520,14 @@
           "name": "grant_id",
           "type": "text",
           "primaryKey": false,
-          "notNull": true,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "browser_token_hash": {
+          "name": "browser_token_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
           "autoincrement": false
         },
         "status": {
@@ -27547,8 +27554,16 @@
           "autoincrement": false,
           "default": "'[]'"
         },
-        "discount_code": {
-          "name": "discount_code",
+        "discount_codes_json": {
+          "name": "discount_codes_json",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'[]'"
+        },
+        "presence": {
+          "name": "presence",
           "type": "text",
           "primaryKey": false,
           "notNull": false,
@@ -27657,6 +27672,13 @@
           ],
           "isUnique": false
         },
+        "agent_storefront_contexts_browser_token_idx": {
+          "name": "agent_storefront_contexts_browser_token_idx",
+          "columns": [
+            "browser_token_hash"
+          ],
+          "isUnique": true
+        },
         "agent_storefront_contexts_status_expiry_idx": {
           "name": "agent_storefront_contexts_status_expiry_idx",
           "columns": [
@@ -27715,6 +27737,22 @@
           "name": "agent_storefront_contexts_id_shape",
           "value": "length(\"agent_storefront_contexts\".\"id\") = 24 AND substr(\"agent_storefront_contexts\".\"id\", 1, 4) = 'asc_'"
         },
+        "agent_storefront_contexts_owner": {
+          "name": "agent_storefront_contexts_owner",
+          "value": "(\"agent_storefront_contexts\".\"grant_id\" IS NULL) <> (\"agent_storefront_contexts\".\"browser_token_hash\" IS NULL)"
+        },
+        "agent_storefront_contexts_browser_token_shape": {
+          "name": "agent_storefront_contexts_browser_token_shape",
+          "value": "\"agent_storefront_contexts\".\"browser_token_hash\" IS NULL OR (length(\"agent_storefront_contexts\".\"browser_token_hash\") = 64 AND \"agent_storefront_contexts\".\"browser_token_hash\" NOT GLOB '*[^0-9a-f]*')"
+        },
+        "agent_storefront_contexts_discount_codes_json": {
+          "name": "agent_storefront_contexts_discount_codes_json",
+          "value": "json_valid(\"agent_storefront_contexts\".\"discount_codes_json\") AND json_type(\"agent_storefront_contexts\".\"discount_codes_json\") = 'array' AND json_array_length(\"agent_storefront_contexts\".\"discount_codes_json\") BETWEEN 0 AND 10 AND length(\"agent_storefront_contexts\".\"discount_codes_json\") BETWEEN 2 AND 2048"
+        },
+        "agent_storefront_contexts_presence_shape": {
+          "name": "agent_storefront_contexts_presence_shape",
+          "value": "\"agent_storefront_contexts\".\"presence\" IS NULL OR length(\"agent_storefront_contexts\".\"presence\") BETWEEN 2 AND 16"
+        },
         "agent_storefront_contexts_status": {
           "name": "agent_storefront_contexts_status",
           "value": "\"agent_storefront_contexts\".\"status\" IN ('active', 'closed', 'expired', 'revoked')"
@@ -27725,7 +27763,7 @@
         },
         "agent_storefront_contexts_cart_json": {
           "name": "agent_storefront_contexts_cart_json",
-          "value": "json_valid(\"agent_storefront_contexts\".\"cart_json\") AND json_type(\"agent_storefront_contexts\".\"cart_json\") = 'array' AND json_array_length(\"agent_storefront_contexts\".\"cart_json\") BETWEEN 0 AND 99 AND length(\"agent_storefront_contexts\".\"cart_json\") BETWEEN 2 AND 65536"
+          "value": "json_valid(\"agent_storefront_contexts\".\"cart_json\") AND json_type(\"agent_storefront_contexts\".\"cart_json\") = 'array' AND json_array_length(\"agent_storefront_contexts\".\"cart_json\") BETWEEN 0 AND 99 AND length(\"agent_storefront_contexts\".\"cart_json\") BETWEEN 2 AND 524288"
         },
         "agent_storefront_contexts_expiry": {
           "name": "agent_storefront_contexts_expiry",

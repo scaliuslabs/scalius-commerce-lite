@@ -54,6 +54,7 @@ import { describeRejectedCode } from "@/lib/cart/discount-panel";
 import { formatMoney } from "@/lib/currency";
 import { ENDED_CUSTOMER_SESSION_COOKIES, getCustomerSessionTokenFromCookie } from "@/lib/customer-session-cookie";
 import { createOrderReceiptCookieHeader } from "@/lib/order-receipt-cookie";
+import { pendingStorefrontContextCookie } from "@/lib/checkout/context-session";
 import { MIN_SHIPPING_ADDRESS_LENGTH } from "@/lib/checkout/shipping-address";
 import {
   chooseQuickCheckoutRate,
@@ -214,7 +215,8 @@ let rateId = mode === "none" ? "" : chooseQuickCheckoutRate(rates, form.shipping
 
 const customerSessionToken = getCustomerSessionTokenFromCookie(Astro.request.headers.get("cookie"));
 let quoteInput = quickCheckoutQuoteInput(form, mode, rateId);
-let quoteResult = quoteInput ? await fetchQuickCheckoutQuote(quoteInput, customerSessionToken) : null;
+const buyerCookies = Astro.request.headers.get("cookie");
+let quoteResult = quoteInput ? await fetchQuickCheckoutQuote(quoteInput, customerSessionToken, buyerCookies) : null;
 // A store app hid the chosen option for this order: list the options it left
 // and price the first of them, once (the buyer reviews it before placing).
 if (quoteResult && !quoteResult.ok && quoteResult.reason === "rate" && quoteResult.shippingRates) {
@@ -222,7 +224,7 @@ if (quoteResult && !quoteResult.ok && quoteResult.reason === "rate" && quoteResu
   rates = overlayQuotedRates(rates, quoteResult.shippingRates.filter((rate) => rate.id !== refused));
   rateId = chooseQuickCheckoutRate(rates, "");
   quoteInput = quickCheckoutQuoteInput(form, mode, rateId);
-  quoteResult = quoteInput ? await fetchQuickCheckoutQuote(quoteInput, customerSessionToken) : null;
+  quoteResult = quoteInput ? await fetchQuickCheckoutQuote(quoteInput, customerSessionToken, buyerCookies) : null;
 }
 const quote = quoteResult?.ok ? quoteResult.quote : null;
 // The apps' add-on rows the quote answered, over its subtotal.
@@ -342,6 +344,7 @@ if (mode !== "none" && !storeDelivers) {
         languageCode: checkoutLanguageBaseCode(lang.code),
         customerSessionToken,
         requireFullBillingAddress: checkoutConfig.requireFullBillingAddress === true,
+        buyerHeaders: Astro.request.headers,
       },
     );
     if (result.success && "orderId" in result && result.orderId && "receiptToken" in result && result.receiptToken) {
@@ -351,6 +354,8 @@ if (mode !== "none" && !storeDelivers) {
       });
       const receiptCookie = createOrderReceiptCookieHeader(result.orderId, result.receiptToken);
       if (receiptCookie) headers.append("Set-Cookie", receiptCookie);
+      const contextCookie = pendingStorefrontContextCookie(buyerCookies);
+      if (contextCookie) headers.append("Set-Cookie", contextCookie);
       // Placed as a guest's: the ended session's cookies go.
       if ("customerSessionEnded" in result && result.customerSessionEnded) {
         for (const cookie of ENDED_CUSTOMER_SESSION_COOKIES) headers.append("Set-Cookie", cookie);
@@ -418,6 +423,9 @@ const secondaryButtonClass =
   "inline-flex min-h-11 items-center justify-center rounded-lg border border-border bg-background px-4 text-sm font-semibold text-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
 // A payment page: only the payment provider's scripts run here, none of the store's (lib/analytics-csp.ts).
 markPaymentPage(Astro.locals);
+// The storefront context this page's checks ran on, when the request started it.
+const pendingContextCookie = pendingStorefrontContextCookie(Astro.request.headers.get("cookie"));
+if (pendingContextCookie) Astro.response.headers.append("Set-Cookie", pendingContextCookie);
 ---
 
 <Layout

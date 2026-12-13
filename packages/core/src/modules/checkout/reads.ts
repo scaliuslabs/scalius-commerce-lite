@@ -140,11 +140,13 @@ export async function loadStorefrontCheckoutReads<TResponse>(
 
 type CheckoutReadsAuthorityInput = StorefrontCheckoutAuthorityInput & { customerPhone: string | null; customerEmail?: string | null };
 
-/** The buyer's session cookie: hashed, then read in the checkout's batch. */
-export interface CheckoutSessionInput {
-    token: string;
-    hashKey: string | undefined;
-}
+/**
+ * The buyer's session: a browser's cookie (hashed here), or the hash a buyer
+ * agent's context holds; read in the checkout's batch.
+ */
+export type CheckoutSessionInput =
+    | { token: string; hashKey: string | undefined }
+    | { tokenHash: string };
 
 interface CheckoutReadsOptions {
     /** Runs once after idempotent replay, before app pricing, transforms or provider preparation. */
@@ -199,10 +201,12 @@ async function readCheckoutOnce<TResponse>(
     options: CheckoutReadsOptions,
     bind: (apps: CheckoutAppFunctions, customerId: PromiseLike<string | null>) => Pick<StorefrontCheckoutAuthorityInput, "linePricer" | "beforeTransform" | "deferSubmittedPriceCheck">,
 ): Promise<StorefrontCheckoutReads<TResponse>> {
-    const session = options.session
-        ? await hashCustomerSessionToken(options.session.token, options.session.hashKey)
-            .then((tokenHash) => ({ tokenHash }), (error: unknown) => ({ error }))
-        : null;
+    const session = !options.session
+        ? null
+        : "tokenHash" in options.session
+            ? { tokenHash: options.session.tokenHash }
+            : await hashCustomerSessionToken(options.session.token, options.session.hashKey)
+                .then((tokenHash) => ({ tokenHash }), (error: unknown) => ({ error }));
     let signedInCustomerId: string | null = null;
     let signedInTaxExemption: { exemptionId: string | null } | null = null;
     // The signed-in buyer, from this batch's session row: everything that

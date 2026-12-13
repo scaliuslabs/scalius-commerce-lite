@@ -1591,6 +1591,8 @@ function adoptQuote(quote: CheckoutTaxQuote): void {
   const next: Record<string, unknown> = {
     ...checkoutData!,
     expectedQuoteFingerprint: quote.quoteFingerprint,
+    // The context revision this quote priced: the order is placed at it, or refused.
+    expectedRevision: quote.contextRevision,
     shippingRateToken: quote.shippingRateToken ?? null,
   };
   if (appliedGiftCards.length > 0) next.expectedAmountDueMinor = quoteAmountDue(quote).amountDueMinor;

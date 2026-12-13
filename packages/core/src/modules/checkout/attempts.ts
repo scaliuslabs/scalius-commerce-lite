@@ -107,6 +107,27 @@ export async function buildCheckoutAttemptIdentity(
   };
 }
 
+/**
+ * A storefront context checkout's identity: its request id and the hash of
+ * what the buyer sent, bound to the context. The context's cart is not
+ * hashed: its revision fences it, and after the commit clears it a retry
+ * still replays (the same key with other details is refused).
+ */
+export async function buildContextCheckoutAttemptIdentity(
+  input: { checkoutRequestId: string; customerWhatsapp?: string | null; customerPhone?: string | null },
+  submitted: { contextId: string; body: Record<string, unknown> },
+): Promise<CheckoutAttemptIdentity> {
+  const checkoutRequestId = normalizeCheckoutRequestId(input.checkoutRequestId);
+  const requestKey = await checkoutAttemptRequestKey(checkoutRequestId);
+  return {
+    requestKey,
+    requestHash: `context-input:v1:${await sha256Hex(stableStringify(submitted))}`,
+    customerWhatsapp: normalizeCheckoutWhatsapp(input as CreateStorefrontOrderInput),
+    checkoutRequestId,
+    statusToken: buildCheckoutStatusTokenFromRequestKey(requestKey),
+  };
+}
+
 /** The idempotency key (`checkout_attempts.request_key`) of a checkout request id. */
 export async function checkoutAttemptRequestKey(checkoutRequestId: string): Promise<string> {
   return `${CHECKOUT_ATTEMPT_REQUEST_KEY_PREFIX}${await sha256Hex(normalizeCheckoutRequestId(checkoutRequestId))}`;

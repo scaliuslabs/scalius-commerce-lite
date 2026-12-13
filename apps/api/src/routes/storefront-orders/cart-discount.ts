@@ -1,5 +1,5 @@
-// The cart's discounts on the cart check (`POST /orders/cart-validation` with
-// `discountCodes`): the cart page and the drawer read the applied codes'
+// The cart's discounts on the cart check (the context's `checkout/validate`, with
+// the codes held in its state): the cart page and the drawer read the applied codes'
 // effect from the check they already make, priced by the check's own
 // validated cart, delivery, destination, attributes and buyer, through the
 // same authorities the quote calls (the store's discounts, then the apps').
@@ -44,7 +44,7 @@ export const cartDiscountSchema = z.object({
   }),
 }).openapi({
   description: "The applied codes with the store's automatic discounts, then the installed apps' (as checkout stacks them), on the lines this check can sell. Codes that do not apply are listed with the reason and add nothing. The checkout quote stays authoritative.",
-});
+}).openapi("StorefrontCartDiscount");
 
 export type CartDiscount = z.infer<typeof cartDiscountSchema>;
 

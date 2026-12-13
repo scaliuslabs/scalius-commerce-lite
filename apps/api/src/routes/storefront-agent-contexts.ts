@@ -1,6 +1,12 @@
 import { OpenAPIHono, createRoute, z } from "@hono/zod-openapi";
 import { MAX_LINE_QUANTITY, MAX_ORDER_LINES } from "@scalius/shared/order-limits";
 import {
+  browserStorefrontContextOwner,
+  createBrowserStorefrontContext,
+  readStorefrontContextCheckoutState,
+  syncBrowserStorefrontContext,
+  type BrowserStorefrontContextOwner,
+  type StorefrontContextOwner,
   closeAgentStorefrontContext,
   createAgentStorefrontContinuation,
   createAgentStorefrontOrderSupportRequest,
@@ -15,18 +21,23 @@ import {
   listAgentStorefrontCustomerOrders,
   logoutAgentStorefrontCustomer,
   mutateAgentStorefrontCart,
-  quoteAgentStorefrontCheckout,
   refreshAgentStorefrontPaymentContinuation,
   setAgentStorefrontDelivery,
   setAgentStorefrontDiscount,
-  submitAgentStorefrontCheckout,
   updateAgentStorefrontCustomerProfile,
   manageAgentStorefrontCustomerAddresses,
-  validateAgentStorefrontCheckout,
 } from "@scalius/core/modules/agent-storefront";
-import { ForbiddenError, ValidationError } from "@scalius/core/errors";
+import { ForbiddenError, UnauthorizedError } from "@scalius/core/errors";
+import { buyerCartLineSchema } from "./storefront-orders/buyer-cart";
+import { cartValidationBodySchema, cartValidationResponseSchema, contextValidationBodySchema, validateContextCart } from "./storefront-orders/cart-validation";
+import { quoteContextCheckout, storefrontCheckoutQuoteSchema, taxQuoteBodySchema } from "./storefront-orders/tax-quote";
+import { checkoutIdempotencyHeadersSchema, checkoutSubmitBodySchema, readStorefrontTrackingSignals, STOREFRONT_TRACKING_SIGNALS_HEADER, storefrontCheckoutSubmitSchema, submitContextCheckout } from "./storefront-orders/checkout";
+import { contextCheckoutCall } from "./storefront-orders/context-checkout";
+import { checkoutPresenceSchema } from "./storefront-orders/shared";
+import { cartInputBudget } from "../schemas/order-lines";
+import { discountCodeListSchema } from "../schemas/storefront-discounts";
 import { getOrderSupportRequestStatusLabel } from "@scalius/core/modules/orders";
-import { runStorefrontOrderPostCommitSideEffects, type CheckoutAppFunctions } from "@scalius/core/modules/checkout";
+import type { CheckoutAppFunctions } from "@scalius/core/modules/checkout";
 import { listActiveCheckoutRegistrations } from "@scalius/core/modules/plugins";
 import { paymentProvidersFromRegistrations } from "../plugins/providers/payment";
 import { requestProviderRuntime } from "../plugins/providers/runtime";
@@ -62,16 +73,25 @@ const continuationIdSchema = z.string().regex(/^acn_[A-Za-z0-9_-]{20}$/);
 const variantIdSchema = z.string().trim().min(1).max(180).refine((value) => value !== "default");
 const revisionSchema = z.number().int().min(1);
 const quantitySchema = z.number().int().min(1).max(MAX_LINE_QUANTITY);
-const checkoutIdempotencyKeySchema = z.string()
-  .trim()
-  .min(16)
-  .max(64)
-  .regex(/^[A-Za-z0-9:_-]+$/);
-const checkoutIdempotencyHeadersSchema = z.object({
-  "idempotency-key": checkoutIdempotencyKeySchema.optional().openapi({
-    description: "Standard retry key. May replace body.idempotencyKey; if both are sent they must match.",
-  }),
-});
+/**
+ * A browser's whole cart and checkout state, as the storefront cart holds it:
+ * its lines (buyer inputs, purchase options and the price the buyer saw), the
+ * delivery selection, the applied codes and the presence it shops on.
+ */
+const browserContextStateSchema = z.object({
+  items: z.array(buyerCartLineSchema.extend({
+    price: z.number().min(0).optional().openapi({ description: "The unit price the buyer saw: checked against today's (`price_changed`), never charged." }),
+  })).max(MAX_ORDER_LINES).superRefine(cartInputBudget),
+  shippingCountryCode: z.string().trim().length(2).optional().nullable(),
+  city: z.string().min(1).max(180).optional().nullable(),
+  zone: z.string().min(1).max(180).optional().nullable(),
+  area: z.string().max(180).optional().nullable(),
+  shippingAdminArea: z.string().trim().max(120).optional().nullable(),
+  shippingPostalCode: z.string().trim().max(20).optional().nullable(),
+  shippingMethodId: z.string().min(1).max(180).optional().nullable(),
+  discountCodes: discountCodeListSchema.optional(),
+  presence: checkoutPresenceSchema,
+}).strict();
 
 const cartLineSchema = z.object({
   variantId: variantIdSchema,
@@ -162,67 +182,6 @@ const agentCustomerPhoneSchema = z.string().min(7).max(16).openapi({
   example: "+8801712345678",
 }).pipe(phoneNumberSchema);
 
-const checkoutInputSchema = z.object({
-  customerPhone: agentCustomerPhoneSchema.optional().nullable(),
-  attributes: checkoutAttributesSchema.optional(),
-  shippingRateToken: z.string().min(1).max(2048).optional().nullable(),
-  cod: z.boolean().optional().openapi({ description: "True when delivery requires cash collection, including the balance after an online deposit." }),
-}).strict();
-
-const checkoutQuoteSchema = z.object({
-  valid: z.literal(true),
-  contextRevision: revisionSchema,
-  quoteFingerprint: z.string().regex(/^taxq_[A-Za-z0-9_-]{22}$/),
-  shippingRateToken: z.string().max(2048).nullable(),
-  displayLabel: z.string(),
-  pricesIncludeTax: z.boolean(),
-  shippingTaxed: z.boolean(),
-  currencyCode: z.string(),
-  decimalPlaces: z.number().int().nonnegative(),
-  settingsVersion: z.number().int().nonnegative(),
-  subtotalMinor: z.number().int().nonnegative(),
-  subtotalAmount: z.number().nonnegative(),
-  shippingMinor: z.number().int().nonnegative(),
-  shippingAmount: z.number().nonnegative(),
-  discountMinor: z.number().int().nonnegative(),
-  discountAmount: z.number().nonnegative(),
-  taxMinor: z.number().int().nonnegative(),
-  taxAmount: z.number().nonnegative(),
-  totalMinor: z.number().int().nonnegative(),
-  totalAmount: z.number().nonnegative(),
-  items: z.array(z.object({
-    productId: z.string(),
-    variantId: z.string(),
-    quantity: quantitySchema,
-    unitPrice: z.number().nonnegative(),
-    productName: z.string(),
-    variantLabel: z.string().nullable(),
-  })).max(MAX_ORDER_LINES),
-  appDiscounts: z.array(z.object({
-    appId: z.string(),
-    title: z.string(),
-    code: z.string().nullable(),
-    amount: z.number().nonnegative(),
-    amountMinor: z.number().int().nonnegative(),
-    shippingAmount: z.number().nonnegative(),
-    shippingAmountMinor: z.number().int().nonnegative(),
-  })).openapi({
-    description: "Installed apps' discounts included in discountMinor, after the store's own discount. amount is off the items, shippingAmount off delivery.",
-  }),
-  shippingRates: z.array(z.object({
-    id: z.string(),
-    name: z.string(),
-    kind: z.enum(["delivery", "pickup"]),
-    amount: z.number().nonnegative(),
-    amountMinor: z.number().int().nonnegative(),
-  })).nullable().openapi({
-    description: "The delivery options for this cart when an installed app changed them (hid, renamed, priced or reordered); null when none did. A hidden option is refused at quote and submit.",
-  }),
-  paymentMethods: z.array(z.object({ id: z.string(), name: z.string() })).nullable().openapi({
-    description: "The payment methods submit accepts for this cart when an installed app or the delivery country changed them (cash on delivery serves Bangladesh); null when none did. A hidden method is refused at submit.",
-  }),
-});
-
 const continuationViewSchema = z.object({
   id: continuationIdSchema,
   kind: z.enum(["customer_auth", "payment", "payment_recovery"]),
@@ -240,88 +199,6 @@ const startedContinuationSchema = continuationViewSchema.extend({
     }).strict(),
   }).strict(),
   message: z.string().max(256),
-});
-
-const checkoutSubmitSchema = z.object({
-  attributes: checkoutAttributesSchema.optional(),
-  termsAccepted: z.boolean().optional().openapi({
-    description: "The buyer read and agreed to the store's terms (the storefront's terms page), which you showed them. Required (true) when the store's checkout config says `requireTermsAcceptance`: without it submit is refused with `details.reason: terms_acceptance_required`. The order records the agreement and this agent.",
-  }),
-  shippingRateToken: z.string().min(1).max(2048).optional().nullable(),
-  expectedRevision: revisionSchema,
-  expectedQuoteFingerprint: z.string().regex(/^taxq_[A-Za-z0-9_-]{22}$/).openapi({
-    description: "Exact quote fingerprint reviewed and confirmed by the buyer before this submit.",
-    example: "taxq_abcdefghijklmnopqrstuv",
-  }),
-  idempotencyKey: checkoutIdempotencyKeySchema.optional(),
-  customerName: z.string().trim().min(3).max(100),
-  customerPhone: agentCustomerPhoneSchema.nullable().optional().openapi({
-    description: "Customer phone number. Use international E.164 form to avoid country ambiguity (for example, +8801712345678). Required unless the store lets this order go without a phone: only digital or service lines, paid in full online, outside Bangladesh (Customer accounts opt-in). customerEmail is then required.",
-    example: "+8801712345678",
-  }),
-  customerEmail: z.email().nullable(),
-  shippingAddress: z.string().trim().min(10).max(500).nullable().optional().openapi({
-    description: "Street address. Required only when a line ships; omit it for a pickup method or a cart with nothing physical (services).",
-  }),
-  shippingAddressLine2: z.string().trim().max(200).nullable().optional().openapi({
-    description: "Outside Bangladesh: the second address line. The country, region and postal code are the context's delivery.",
-  }),
-  shippingLocality: z.string().trim().max(120).nullable().optional().openapi({
-    description: "Outside Bangladesh: the city or town, when the country's address rules ask for it (storefront.address_rules.get).",
-  }),
-  shippingDependentLocality: z.string().trim().max(120).nullable().optional().openapi({
-    description: "Outside Bangladesh: the district or suburb, when the country's address rules ask for it.",
-  }),
-  billingSameAsShipping: billingAddressBodyShape.billingSameAsShipping,
-  billingCountryCode: billingAddressBodyShape.billingCountryCode.openapi({
-    description: "A cart that ships: the billing country of a separate billing address. A cart with nothing physical is billed and taxed at the context's delivery country, region and postal code (storefront.delivery.set) instead.",
-  }),
-  billingName: billingAddressBodyShape.billingName,
-  billingCompany: billingAddressBodyShape.billingCompany,
-  billingAddress: billingAddressBodyShape.billingAddress.openapi({
-    description: "The billing street line: needed when the store requires a full billing address, or with billingSameAsShipping false.",
-  }),
-  billingAddressLine2: billingAddressBodyShape.billingAddressLine2,
-  billingDependentLocality: billingAddressBodyShape.billingDependentLocality,
-  billingLocality: billingAddressBodyShape.billingLocality,
-  billingAdminArea: billingAddressBodyShape.billingAdminArea,
-  billingPostalCode: billingAddressBodyShape.billingPostalCode,
-  notes: z.string().trim().max(500).nullable(),
-  paymentMethod: z.string().max(160).refine(isPaymentMethodId, "Unknown payment method").openapi({
-    description: "Selected active checkout payment method (`cod`, a gateway id, or an app provider's `<plugin id>:<provider id>`). Online methods continue through storefront.orders.payment.begin.",
-  }),
-}).strict();
-
-function resolveCheckoutIdempotencyKey(
-  headerKey: string | undefined,
-  bodyKey: string | undefined,
-): string {
-  if (headerKey && bodyKey && headerKey !== bodyKey) {
-    throw new ValidationError("Idempotency-Key header must match body.idempotencyKey.");
-  }
-  const idempotencyKey = headerKey ?? bodyKey;
-  if (!idempotencyKey) {
-    throw new ValidationError("Idempotency-Key header or body.idempotencyKey is required.");
-  }
-  return idempotencyKey;
-}
-
-const checkoutSubmitViewSchema = z.object({
-  status: z.enum(["complete", "processing"]),
-  contextRevision: revisionSchema,
-  orderId: z.string(),
-  orderStatus: z.string().optional(),
-  paymentMethod: z.string().optional(),
-  paymentStatus: z.string().optional(),
-  totalAmount: z.number().optional(),
-  totalAmountMinor: z.number().int().optional(),
-  taxAmount: z.number().optional(),
-  taxAmountMinor: z.number().int().optional(),
-  taxLabel: z.string().optional(),
-  pricesIncludeTax: z.boolean().optional(),
-  currencyCode: z.string().optional(),
-  decimalPlaces: z.number().int().optional(),
-  message: z.string(),
 });
 
 const orderPathSchema = z.object({
@@ -382,6 +259,34 @@ function requireStorefrontPrincipal(c: { get(key: "agentPrincipal"): AgentPrinci
     throw new ForbiddenError("A storefront agent connection is required.");
   }
   return principal;
+}
+
+/**
+ * Who drives this request's context: a buyer agent (its grant) or a browser
+ * (the token the storefront proxies from its HttpOnly cookie). A browser
+ * reaches only the operations its checkout uses.
+ */
+async function contextOwner(c: {
+  get(key: "agentPrincipal"): AgentPrincipal;
+  get(key: "storefrontContextToken"): string;
+}): Promise<StorefrontContextOwner> {
+  const principal = c.get("agentPrincipal");
+  if (principal) return requireStorefrontPrincipal(c).grantId;
+  const owner = await browserStorefrontContextOwner(c.get("storefrontContextToken"));
+  if (!owner) throw new UnauthorizedError("A storefront context token is required.");
+  return owner;
+}
+
+async function browserOwner(c: { get(key: "storefrontContextToken"): string }): Promise<BrowserStorefrontContextOwner> {
+  const owner = await browserStorefrontContextOwner(c.get("storefrontContextToken"));
+  if (!owner) throw new UnauthorizedError("A storefront context token is required.");
+  return owner;
+}
+
+/** The context's checkout state, read for this request's owner, and who drives it. */
+async function checkoutCall(c: Parameters<typeof contextCheckoutCall>[0], contextId: string) {
+  const owner = await contextOwner(c as never);
+  return contextCheckoutCall(c, await readStorefrontContextCheckoutState(c.get("db"), owner, contextId));
 }
 
 function noStore(c: { header(name: string, value: string): void }): void {
@@ -467,12 +372,79 @@ const getContextRoute = createRoute({
 
 app.openapi(getContextRoute, async (c) => {
   noStore(c);
-  const principal = requireStorefrontPrincipal(c);
   return ok(c, await getAgentStorefrontContext(
     c.get("db"),
-    principal.grantId,
+    await contextOwner(c),
     c.req.valid("param").contextId,
   ));
+});
+
+const createBrowserContextRoute = createRoute({
+  method: "post",
+  path: "/browser",
+  operationId: "storefront.context.create_browser",
+  tags: ["Storefront Agent Contexts"],
+  summary: "Create a browser's storefront context",
+  description: "The storefront's own cart and checkout: a context owned by the returned token, which the storefront keeps in the buyer's HttpOnly cookie and sends as X-Storefront-Context-Token.",
+  responses: {
+    201: {
+      description: "Context created",
+      content: { "application/json": { schema: successEnvelope(z.object({ context: contextSchema, token: z.string() })) } },
+    },
+    429: errorResponses[429],
+    500: errorResponses[500],
+  },
+});
+
+app.openapi(createBrowserContextRoute, async (c) => {
+  noStore(c);
+  // A browser's context is a row: the route limit bounds how many one address starts (runtime/route-limits.ts).
+  return created(c, await createBrowserStorefrontContext(c.get("db")));
+});
+
+const syncBrowserContextRoute = createRoute({
+  method: "put",
+  path: "/{contextId}/state",
+  operationId: "storefront.context.sync",
+  tags: ["Storefront Agent Contexts"],
+  summary: "Put a browser's cart and checkout state in its context",
+  description: "Replaces the cart lines, delivery selection, discount codes and presence as one revision; nothing changes (same revision) when nothing differs. Validate and quote read this state.",
+  request: {
+    params: contextPathSchema,
+    body: { required: true, content: { "application/json": { schema: browserContextStateSchema } } },
+  },
+  responses: {
+    200: { description: "Context state", content: { "application/json": { schema: successEnvelope(contextSchema) } } },
+    ...mutationErrors,
+  },
+});
+
+app.openapi(syncBrowserContextRoute, async (c) => {
+  noStore(c);
+  const state = c.req.valid("json");
+  return ok(c, await syncBrowserStorefrontContext(c.get("db"), await browserOwner(c), c.req.valid("param").contextId, {
+    // What prices the line, only: the price the buyer saw is the quote's to fence (its fingerprint), and
+    // the names are display copies, so a cart sent again with them differently written is the same cart.
+    lines: state.items.map((item) => ({
+      variantId: item.variantId,
+      quantity: item.quantity,
+      productId: item.productId,
+      ...(item.cartKey ? { cartKey: item.cartKey } : {}),
+      ...(item.properties?.length ? { properties: item.properties } : {}),
+      ...(item.purchaseOptions?.length ? { purchaseOptions: item.purchaseOptions } : {}),
+    })),
+    discountCodes: state.discountCodes ?? [],
+    presence: state.presence ?? null,
+    delivery: {
+      countryCode: state.shippingCountryCode ?? null,
+      cityId: state.city ?? null,
+      zoneId: state.zone ?? null,
+      areaId: state.area ?? null,
+      adminArea: state.shippingAdminArea ?? null,
+      postalCode: state.shippingPostalCode ?? null,
+      shippingMethodId: state.shippingMethodId ?? null,
+    },
+  }));
 });
 
 const closeContextRoute = createRoute({
@@ -685,32 +657,49 @@ const validateCheckoutRoute = createRoute({
   path: "/{contextId}/checkout/validate",
   operationId: "storefront.checkout.validate",
   tags: ["Storefront Agent Contexts"],
-  summary: "Validate authoritative cart and delivery state before checkout",
+  summary: "Check the context's cart as checkout will charge it",
   request: {
     params: contextPathSchema,
-    body: { required: true, content: { "application/json": { schema: checkoutInputSchema } } },
+    body: { required: true, content: { "application/json": { schema: contextValidationBodySchema } } },
   },
   responses: {
-    200: { description: "Validated checkout state", content: { "application/json": { schema: successEnvelope(cartProjectionSchema) } } },
+    200: { description: "The cart as checkout will charge it", content: { "application/json": { schema: successEnvelope(cartValidationResponseSchema) } } },
     400: errorResponses[400],
+    429: errorResponses[429],
+    503: serviceUnavailableResponse,
     ...readErrors,
   },
 });
 app.openapi(validateCheckoutRoute, async (c) => {
   noStore(c);
-  const principal = requireStorefrontPrincipal(c);
-  return ok(c, await validateAgentStorefrontCheckout(
-    c.get("db"),
-    principal.grantId,
-    c.req.valid("param").contextId,
-    { ...c.req.valid("json"), apps: (await agentCheckoutApps(c)).apps, appProviders: requestAppProviders(c),
-      calculatedRates: {
-        couriers: requestCourierProviders(c), masterSecret: readMasterSecret(c.env) ?? undefined,
-        cache: workerCacheHint(c.env, "courier-rates", 600) ?? undefined,
-        credentialEncryptionKey: getCredentialEncryptionKey(c.env as unknown as Record<string, unknown>),
-      },
-    },
-  ));
+  const call = await checkoutCall(c, c.req.valid("param").contextId);
+  return ok(c, await validateContextCart(c, call, c.req.valid("json")));
+});
+
+const checkBrowserCartRoute = createRoute({
+  method: "post",
+  path: "/{contextId}/checkout/check",
+  operationId: "storefront.checkout.check",
+  tags: ["Storefront Agent Contexts"],
+  summary: "Check the cart a browser holds against its context, storing nothing",
+  description: "The cart page, the drawer and a line being added ask about the cart the browser holds (its lines, delivery selection and codes in the body): the same check as storefront.checkout.validate, nothing stored.",
+  request: {
+    params: contextPathSchema,
+    body: { required: true, content: { "application/json": { schema: cartValidationBodySchema } } },
+  },
+  responses: {
+    200: { description: "The cart as checkout will charge it", content: { "application/json": { schema: successEnvelope(cartValidationResponseSchema) } } },
+    400: errorResponses[400],
+    429: errorResponses[429],
+    503: serviceUnavailableResponse,
+    ...readErrors,
+  },
+});
+app.openapi(checkBrowserCartRoute, async (c) => {
+  noStore(c);
+  const owner = await browserOwner(c);
+  const call = contextCheckoutCall(c, await readStorefrontContextCheckoutState(c.get("db"), owner, c.req.valid("param").contextId));
+  return ok(c, await validateContextCart(c, call, c.req.valid("json")));
 });
 
 const quoteCheckoutRoute = createRoute({
@@ -718,39 +707,23 @@ const quoteCheckoutRoute = createRoute({
   path: "/{contextId}/checkout/quote",
   operationId: "storefront.checkout.quote",
   tags: ["Storefront Agent Contexts"],
-  summary: "Quote current cart, discount, delivery, and tax authority",
+  summary: "Quote the context's cart, discounts, delivery, tax and gift cards",
   request: {
     params: contextPathSchema,
-    body: { required: true, content: { "application/json": { schema: checkoutInputSchema } } },
+    body: { required: true, content: { "application/json": { schema: taxQuoteBodySchema } } },
   },
   responses: {
-    200: { description: "Authoritative checkout quote", content: { "application/json": { schema: successEnvelope(checkoutQuoteSchema) } } },
+    200: { description: "Authoritative checkout quote", content: { "application/json": { schema: successEnvelope(storefrontCheckoutQuoteSchema) } } },
     400: errorResponses[400],
+    429: errorResponses[429],
+    503: serviceUnavailableResponse,
     ...readErrors,
   },
 });
 app.openapi(quoteCheckoutRoute, async (c) => {
   noStore(c);
-  const principal = requireStorefrontPrincipal(c);
-  return ok(c, await quoteAgentStorefrontCheckout(
-    c.get("db"),
-    principal.grantId,
-    c.req.valid("param").contextId,
-    {
-      customerPhone: c.req.valid("json").customerPhone,
-      shippingRateToken: c.req.valid("json").shippingRateToken,
-      cod: c.req.valid("json").cod,
-      attributes: c.req.valid("json").attributes,
-      ...await agentCheckoutApps(c),
-      appProviders: requestAppProviders(c),
-      calculatedRates: {
-        couriers: requestCourierProviders(c), masterSecret: readMasterSecret(c.env) ?? undefined,
-        cache: workerCacheHint(c.env, "courier-rates", 600) ?? undefined,
-        credentialEncryptionKey: getCredentialEncryptionKey(c.env as unknown as Record<string, unknown>),
-      },
-      credentialEncryptionKey: getCredentialEncryptionKey(c.env as unknown as Record<string, unknown>),
-    },
-  ));
+  const call = await checkoutCall(c, c.req.valid("param").contextId);
+  return ok(c, await quoteContextCheckout(c, call, c.req.valid("json")));
 });
 
 const submitCheckoutRoute = createRoute({
@@ -758,64 +731,31 @@ const submitCheckoutRoute = createRoute({
   path: "/{contextId}/checkout/submit",
   operationId: "storefront.checkout.submit",
   tags: ["Storefront Agent Contexts"],
-  summary: "Create an idempotent storefront order and bind order authority",
+  summary: "Place the context's order at the reviewed revision and quote",
   request: {
     params: contextPathSchema,
     headers: checkoutIdempotencyHeadersSchema,
-    body: { required: true, content: { "application/json": { schema: checkoutSubmitSchema } } },
+    body: { required: true, content: { "application/json": { schema: checkoutSubmitBodySchema } } },
   },
   responses: {
-    200: { description: "Order submit result", content: { "application/json": { schema: successEnvelope(checkoutSubmitViewSchema) } } },
-    201: { description: "Order created", content: { "application/json": { schema: successEnvelope(checkoutSubmitViewSchema) } } },
+    201: { description: "Order created (or the committed order, replayed)", content: { "application/json": { schema: successEnvelope(storefrontCheckoutSubmitSchema) } } },
     400: errorResponses[400],
     401: errorResponses[401],
     403: errorResponses[403],
     404: errorResponses[404],
     409: conflictResponse,
+    429: errorResponses[429],
     500: errorResponses[500],
     503: serviceUnavailableResponse,
   },
 });
 app.openapi(submitCheckoutRoute, async (c) => {
   noStore(c);
-  const principal = requireStorefrontPrincipal(c);
-  const contextId = c.req.valid("param").contextId;
-  const { idempotencyKey: bodyIdempotencyKey, ...checkoutInput } = c.req.valid("json");
-  const idempotencyKey = resolveCheckoutIdempotencyKey(
-    c.req.valid("header")["idempotency-key"],
-    bodyIdempotencyKey,
-  );
-  const { apps, paymentProviders } = await agentCheckoutApps(c);
-  const submitted = await submitAgentStorefrontCheckout(
-    c.get("db"),
-    principal.grantId,
-    contextId,
-    { ...checkoutInput, customerPhone: checkoutInput.customerPhone ?? null, idempotencyKey },
-    {
-      requestUrl: new URL(
-        `/api/v1/storefront/agent-contexts/${encodeURIComponent(contextId)}/checkout/submit`,
-        c.env.PUBLIC_API_BASE_URL,
-      ).toString(),
-      calculatedRates: {
-        couriers: requestCourierProviders(c), masterSecret: readMasterSecret(c.env) ?? undefined,
-        cache: workerCacheHint(c.env, "courier-rates", 600) ?? undefined,
-        credentialEncryptionKey: getCredentialEncryptionKey(c.env as unknown as Record<string, unknown>),
-      },
-      credentialEncryptionKey: getCredentialEncryptionKey(c.env as unknown as Record<string, unknown>),
-      apps,
-      paymentProviders,
-      appProviders: requestAppProviders(c),
-    },
-  );
-  const executionCtx = getOptionalExecutionContext(c);
-  if (submitted.postCommitPayload) {
-    const postCommit = runStorefrontOrderPostCommitSideEffects(c.get("db"), { ...c.env, sendNotifications: notificationSender(c) }, submitted.postCommitPayload);
-    if (executionCtx) executionCtx.waitUntil(postCommit);
-    else await postCommit;
-  }
-  return submitted.response.status === "complete"
-    ? created(c, submitted.response)
-    : ok(c, submitted.response);
+  const call = await checkoutCall(c, c.req.valid("param").contextId);
+  return created(c, await submitContextCheckout(
+    c, call, c.req.valid("json"), c.req.valid("header")["idempotency-key"],
+    readStorefrontTrackingSignals(c.req.header(STOREFRONT_TRACKING_SIGNALS_HEADER)),
+  ));
 });
 
 function beginContinuationRoute(path: string, operationId: string, summary: string, bodySchema: z.ZodTypeAny) {

@@ -73,9 +73,16 @@ export type StorefrontOrderCommitResult = OrderCommitResult;
 export interface StorefrontOrderCheckoutCommit<TResponse = unknown> {
     attempt: AtomicCheckoutAttempt;
     response: TResponse;
-    agentContext?: {
+    /**
+     * The server-owned storefront context the order was placed from: the
+     * commit holds only if it is still active at the revision the buyer
+     * reviewed, then clears its cart. A buyer agent's context (its grant)
+     * also gets the order's authority grant; a browser's does not need one.
+     */
+    storefrontContext?: {
         contextId: string;
-        grantId: string;
+        /** The buyer agent's grant; null for a browser's context. */
+        grantId: string | null;
         expectedRevision: number;
         expiresAt: Date;
         continuation?: {
@@ -507,7 +514,7 @@ export async function commitStorefrontOrderPayload(
 
     // A buyer agent's checkout carries its storefront context; every other
     // commit is the storefront's own checkout (COMMERCE-HOOKS H2).
-    const channel = checkoutCommit?.agentContext ? "agent" : "online_store";
+    const channel = checkoutCommit?.storefrontContext?.grantId ? "agent" : "online_store";
     // Prefetched rows serve the first attempt only; a retry re-reads.
     let reads = prefetchedReads;
 
@@ -543,8 +550,8 @@ export async function commitStorefrontOrderPayload(
                     })
                     : null,
             ]);
-            const agentPlan = checkoutCommit?.agentContext
-                ? prepareAgentStorefrontCheckoutCommit(db, payload, checkoutCommit.agentContext)
+            const agentPlan = checkoutCommit?.storefrontContext
+                ? prepareStorefrontContextCheckoutCommit(db, payload, checkoutCommit.storefrontContext)
                 : null;
             // Revisions only rise, so an equal sum is every scope unchanged.
             const fenceGuard = buildBatchGuard(db, sql`(
@@ -580,17 +587,19 @@ export async function commitStorefrontOrderPayload(
     });
 }
 
-function prepareAgentStorefrontCheckoutCommit(
+function prepareStorefrontContextCheckoutCommit(
     db: Database,
     payload: StorefrontOrderCommitPayload,
-    context: NonNullable<StorefrontOrderCheckoutCommit["agentContext"]>,
+    context: NonNullable<StorefrontOrderCheckoutCommit["storefrontContext"]>,
 ): { writesBeforeOrder: SQLiteBatchItem[]; writesAfterOrder: SQLiteBatchItem[] } {
     if (!Number.isInteger(context.expectedRevision) || context.expectedRevision < 1) {
         throw new ValidationError("Storefront context revision is invalid.");
     }
     const activeContext = and(
         eq(agentStorefrontContexts.id, context.contextId),
-        eq(agentStorefrontContexts.grantId, context.grantId),
+        context.grantId === null
+            ? isNull(agentStorefrontContexts.grantId)
+            : eq(agentStorefrontContexts.grantId, context.grantId),
         eq(agentStorefrontContexts.status, "active"),
         isNull(agentStorefrontContexts.closedAt),
         eq(agentStorefrontContexts.revision, context.expectedRevision),
@@ -606,12 +615,12 @@ function prepareAgentStorefrontCheckoutCommit(
         .set({
             revision: sql`${agentStorefrontContexts.revision} + 1`,
             cartJson: "[]",
-            discountCode: null,
+            discountCodesJson: "[]",
             lastUsedAt: sql`unixepoch()`,
             updatedAt: sql`unixepoch()`,
         })
         .where(activeContext) as SQLiteBatchItem;
-    const orderGrantWrite = db
+    const orderGrantWrite = context.grantId === null ? null : db
         .insert(agentStorefrontOrderGrants)
         .values({
             contextId: context.contextId,
@@ -638,7 +647,7 @@ function prepareAgentStorefrontCheckoutCommit(
         writesBeforeOrder: [guard],
         writesAfterOrder: [
             contextWrite,
-            orderGrantWrite,
+            ...(orderGrantWrite ? [orderGrantWrite] : []),
             ...(continuationWrite ? [continuationWrite] : []),
         ],
     };
