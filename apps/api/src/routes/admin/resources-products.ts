@@ -28,6 +28,14 @@ import {
 } from "@scalius/core/modules/product-admin";
 import type { Context } from "hono";
 import { MAX_PRODUCT_MEDIA_ASSOCIATIONS } from "@scalius/core/modules/products";
+import { MAX_PRODUCT_ATTRIBUTE_ASSIGNMENTS, readProductSpecs } from "@scalius/core/modules/attributes";
+import { keysetCondition, keysetOrderBy } from "@scalius/core/utils/keyset";
+import type { ListCursorShape } from "@scalius/shared/pagination";
+import { isoTimestampSchema } from "../../schemas/timestamps";
+import { nextCursorSchema } from "../../utils/bounded-page";
+import { epochSeconds, keysetRowsPage, resourcePageQuery, updatedOrder, updatedSeconds } from "../../utils/resource-page";
+import { idsCondition, listIdsQuery } from "./resources";
+import { ATTRIBUTE_VALUE_MAX_LENGTH } from "@scalius/shared/catalog-attributes";
 import { readStoreCurrency } from "@scalius/core/modules/markets";
 import { created, ok } from "../../utils/api-response";
 import { NotFoundError, ValidationError } from "../../utils/api-error";
@@ -36,7 +44,7 @@ import { readProductRepresentations } from "../../events/representations";
 import { refreshRecommendationsAfterWrite } from "../../background/catalog";
 import { products } from "@scalius/database/schema";
 import type { Database } from "@scalius/database/client";
-import { and, inArray, isNull } from "drizzle-orm";
+import { and, gte, inArray, isNotNull, isNull, sql, type SQL } from "drizzle-orm";
 import { planLimits } from "@scalius/shared/plan-limits";
 import { idempotencyKeyHeaderSchema } from "./idempotency";
 import { registerAppContentRoutes } from "./resources-app-content";
@@ -79,6 +87,14 @@ const optionInput = z.object({
     .openapi({ description: "Swatches by value: `{ \"Red\": { \"color\": \"#c0392b\", \"mediaId\": null } }`, a #rrggbb colour and/or a ready image from Files. Each key is one of `values`; a value left out has no swatch." }),
 }).strict();
 
+/** A product's attribute values as the editor saves them: one per attribute, typed by the attribute. */
+const attributeValuesInput = z.array(z.object({
+  attributeId: z.string().trim().min(1).max(100),
+  value: z.string().trim().min(1).max(ATTRIBUTE_VALUE_MAX_LENGTH).openapi({
+    description: "As buyers read it, by the attribute's type: text as written; an enum attribute's value by its text, any case (a value it does not have yet is added to it); a number, with or without the attribute's unit (`15.6`, `15.6 inch`); yes or no (`yes` or `no`, `true` or `false`, `1` or `0`).",
+  }),
+}).strict()).max(MAX_PRODUCT_ATTRIBUTE_ASSIGNMENTS);
+
 const createBody = z.object({
   name: z.string().trim().min(3).max(100),
   description: z.string().min(10).nullable().optional(),
@@ -97,6 +113,8 @@ const createBody = z.object({
     .openapi({ description: "Ready media library files (`media.import_url`), in gallery order; the first is featured." }),
   salesChannelIds: z.array(z.string().min(1).max(160)).max(50).optional()
     .openapi({ description: "The sales channels to publish it to. Omit to publish it to every channel." }),
+  attributes: attributeValuesInput.optional()
+    .openapi({ description: "Its specification values (`product_specs.list` reads them, `product_specs.set` changes them), each attribute once; live attributes only." }),
 }).strict();
 
 type CreateBody = z.infer<typeof createBody>;
@@ -120,7 +138,7 @@ function editorCreateInput(body: CreateBody, places: number): unknown {
     metaDescription: body.metaDescription ?? null,
     canonicalPath: null,
     media: body.mediaIds.map((mediaId, index) => ({ id: `pmed_${nanoid()}`, mediaId, altText: null, isPrimary: index === 0 })),
-    attributes: [],
+    attributes: body.attributes ?? [],
     ...(body.salesChannelIds ? { salesChannelIds: body.salesChannelIds } : {}),
   };
   if (body.options.length === 0) {
@@ -485,6 +503,116 @@ async function readProductAfterWrite(c: Context<{ Bindings: Env }>, db: Database
   if (!product) throw new NotFoundError("Product not found");
   return product;
 }
+
+// ─── Specifications ──────────────────────────────────────────────────────────
+// A product's attribute values (`attributes.*` defines the attributes) as
+// their own resource, `ProductSpecResource`, under the product's revision: a
+// PIM or feed app reads them by cursor and sets a product's whole set at once.
+
+const ProductSpecResource = z.object({
+  productId: z.string(),
+  revision: z.number().int().min(1).openapi({ description: "The product's revision (`ProductResource.revision`): send it as `expectedRevision` to set its values; every change of the product advances it." }),
+  updatedAt: isoTimestampSchema,
+  attributes: z.array(z.object({
+    attributeId: z.string(),
+    valueId: z.string().nullable().openapi({ description: "An enum attribute's value (`attribute_values.get`); null for text, number and yes/no attributes." }),
+    value: z.string().openapi({ description: "The text buyers see: `15.6 inch`, `Yes`, `Red`." }),
+    valueNumber: z.number().nullable().openapi({ description: "A number attribute's number, or 1 (yes) or 0 (no); null for text and enum attributes." }),
+  })).openapi({ description: "One value per attribute (at most 90), by the attribute's sortOrder, then its name." }),
+}).openapi("ProductSpecResource");
+
+type ProductSpecResourceData = z.infer<typeof ProductSpecResource>;
+
+async function readProductSpecResources(db: Database, ids: readonly string[]): Promise<ProductSpecResourceData[]> {
+  return (await readProductSpecs(db, ids)).map((record) => ({
+    productId: record.productId,
+    revision: record.revision,
+    updatedAt: record.updatedAt.toISOString(),
+    attributes: record.values,
+  }));
+}
+
+const SPEC_CURSOR: ListCursorShape = { sort: "updatedAt", direction: "asc", kinds: ["number"] };
+
+app.openapi(createRoute({
+  operationId: "dashboard.resources.product_specs.list",
+  method: "get",
+  path: "/product-specs",
+  tags: ["App API - Products"],
+  summary: "List products' specification values, least recently updated product first",
+  description: "Each product's attribute values (ProductSpecResource) in its (updatedAt, id) order, as `products.list` pages products; productIds reads named products. Start a sync with updatedSince and follow nextCursor; trashed=true reads trashed products instead.",
+  request: {
+    query: z.object({
+      ...resourcePageQuery,
+      productIds: listIdsQuery,
+      trashed: z.enum(["true", "false"]).optional().openapi({ description: "true reads trashed products instead." }),
+    }),
+  },
+  responses: {
+    200: { description: "A page of products' values", content: { "application/json": { schema: successEnvelope(z.object({ productSpecs: z.array(ProductSpecResource), nextCursor: nextCursorSchema })) } } },
+    ...errorResponses,
+  },
+}), async (c) => {
+  const db = c.get("db");
+  const query = c.req.valid("query");
+  const named = idsCondition(products.id, query.productIds);
+  const trashed = query.trashed === "true";
+  // Beside a named list, `+deleted_at` keeps the planner on the ids (resources.ts trashFilter).
+  const where: SQL[] = [named
+    ? (trashed ? sql`+${products.deletedAt} IS NOT NULL` : sql`+${products.deletedAt} IS NULL`)
+    : (trashed ? isNotNull(products.deletedAt) : isNull(products.deletedAt))];
+  if (named) where.push(named);
+  if (query.updatedSince) where.push(gte(sql`${products.updatedAt}`, epochSeconds(query.updatedSince)));
+  const order = updatedOrder(products.updatedAt, products.id);
+  const page = await keysetRowsPage({
+    shape: SPEC_CURSOR,
+    after: (cursor) => keysetCondition(order, cursor),
+    cursor: query.cursor,
+    limit: query.limit,
+    where,
+    rows: (condition, limit) => db.select({ id: products.id }).from(products).where(condition).orderBy(...keysetOrderBy(order)).limit(limit).all(),
+    load: (rows) => readProductSpecResources(db, rows.map((row) => row.id)),
+    position: (spec) => ({ values: [updatedSeconds(spec.updatedAt)], id: spec.productId }),
+  });
+  return ok(c, { productSpecs: page.items, nextCursor: page.nextCursor });
+});
+
+app.openapi(createRoute({
+  operationId: "dashboard.resources.product_specs.set",
+  method: "put",
+  path: "/product-specs/{productId}",
+  tags: ["App API - Products"],
+  summary: "Set a product's specification values under the revision you read",
+  description: "Replaces the product's whole set of attribute values ([] removes them all) in one write that advances the product's revision. Each attribute once, live attributes only (400 otherwise); a value is typed by its attribute. A trashed product is refused with 409 `product_state_conflict`.",
+  request: {
+    params: z.object({ productId: z.string().min(1).max(128) }),
+    headers: idempotencyKeyHeaderSchema,
+    body: {
+      required: true,
+      content: {
+        "application/json": {
+          schema: z.object({
+            expectedRevision: z.number().int().positive().openapi({ description: "The product's `revision` you read; a product changed since is refused with 409 and nothing is saved." }),
+            attributes: attributeValuesInput,
+          }).strict(),
+        },
+      },
+    },
+  },
+  responses: {
+    200: { description: "The product's values", content: { "application/json": { schema: successEnvelope(z.object({ productSpec: ProductSpecResource })) } } },
+    ...writeResponses,
+  },
+}), async (c) => {
+  const db = c.get("db");
+  const { productId } = c.req.valid("param");
+  const { expectedRevision, attributes } = c.req.valid("json");
+  const result = await updateProductResourceSections(db, productId, expectedRevision, { attributes });
+  if (!result) throw new NotFoundError("Product not found");
+  const [productSpec] = await readProductSpecResources(db, [productId]);
+  if (!productSpec) throw new NotFoundError("Product not found");
+  return ok(c, { productSpec });
+});
 
 registerAppContentRoutes(app);
 

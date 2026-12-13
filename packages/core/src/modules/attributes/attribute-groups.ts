@@ -12,6 +12,13 @@ import { ConflictError, NotFoundError, ValidationError } from "@scalius/core/err
 import { isUniqueViolation } from "./attribute-definition";
 import { jsonIdSet } from "./projection-refresh";
 import type { CreateAttributeGroupInput, UpdateAttributeGroupInput } from "./attributes.validation";
+import {
+    assertRevisionCurrent,
+    isRevisionGuardError,
+    nextRevision,
+    rethrowRevisionConflict,
+    revisionGuards,
+} from "./revisions";
 
 /** Live groups a store may have; the list reads them all at once. */
 export const MAX_ATTRIBUTE_GROUPS = 500;
@@ -21,8 +28,19 @@ const groupColumns = {
     id: attributeGroups.id,
     name: attributeGroups.name,
     sortOrder: attributeGroups.sortOrder,
+    revision: attributeGroups.revision,
     createdAt: attributeGroups.createdAt,
     updatedAt: attributeGroups.updatedAt,
+};
+
+/** A group as its writes return it. */
+export type AttributeGroupRow = {
+    id: string;
+    name: string;
+    sortOrder: number;
+    revision: number;
+    createdAt: Date;
+    updatedAt: Date;
 };
 
 async function assertGroupNameFree(db: Database, name: string, excludeId?: string): Promise<void> {
@@ -91,41 +109,65 @@ export async function createAttributeGroup(db: Database, input: CreateAttributeG
     }
 }
 
-export async function updateAttributeGroup(db: Database, groupId: string, input: UpdateAttributeGroupInput) {
+export async function updateAttributeGroup(
+    db: Database,
+    groupId: string,
+    input: UpdateAttributeGroupInput,
+    options: { expectedRevision?: number } = {},
+) {
     const name = input.name?.trim();
+    await assertRevisionCurrent(db, "attribute_group", groupId, options.expectedRevision);
     if (name !== undefined) await assertGroupNameFree(db, name, groupId);
+    let results: unknown[];
     try {
-        const [group] = await db.update(attributeGroups)
-            .set({
-                ...(name !== undefined ? { name } : {}),
-                ...(input.sortOrder !== undefined ? { sortOrder: input.sortOrder } : {}),
-                updatedAt: sql`unixepoch()`,
-            })
-            .where(and(eq(attributeGroups.id, groupId), isNull(attributeGroups.deletedAt)))
-            .returning(groupColumns);
-        if (!group) throw new NotFoundError("Attribute group not found");
-        return { group };
+        results = await safeBatch(db, [
+            ...revisionGuards(db, "attribute_group", groupId, options.expectedRevision),
+            db.update(attributeGroups)
+                .set({
+                    ...(name !== undefined ? { name } : {}),
+                    ...(input.sortOrder !== undefined ? { sortOrder: input.sortOrder } : {}),
+                    revision: nextRevision("attribute_group"),
+                    updatedAt: sql`unixepoch()`,
+                })
+                .where(and(eq(attributeGroups.id, groupId), isNull(attributeGroups.deletedAt)))
+                .returning(groupColumns),
+        ] as never) as unknown[];
     } catch (error) {
+        if (isRevisionGuardError("attribute_group", error)) {
+            await rethrowRevisionConflict(db, "attribute_group", groupId, options.expectedRevision, error);
+        }
         rethrowGroupConflict(error, name);
     }
+    const [group] = results.at(-1) as AttributeGroupRow[];
+    if (!group) throw new NotFoundError("Attribute group not found");
+    return { group };
 }
 
-/** Soft-deletes the group; its attributes become ungrouped in the same batch. */
-export async function trashAttributeGroup(db: Database, groupId: string) {
+/**
+ * Soft-deletes the group; its attributes become ungrouped (each a change of
+ * the attribute) in the same batch. Nothing restores a deleted group.
+ */
+export async function trashAttributeGroup(db: Database, groupId: string, options: { expectedRevision?: number } = {}) {
     const group = await db
         .select({ id: attributeGroups.id })
         .from(attributeGroups)
         .where(and(eq(attributeGroups.id, groupId), isNull(attributeGroups.deletedAt)))
         .get();
     if (!group) throw new NotFoundError("Attribute group not found");
-    await safeBatch(db, [
-        db.update(productAttributes)
-            .set({ groupId: null, updatedAt: sql`unixepoch()` })
-            .where(eq(productAttributes.groupId, groupId)),
-        db.update(attributeGroups)
-            .set({ deletedAt: sql`unixepoch()`, updatedAt: sql`unixepoch()` })
-            .where(and(eq(attributeGroups.id, groupId), isNull(attributeGroups.deletedAt))),
-    ] as never);
+    await assertRevisionCurrent(db, "attribute_group", groupId, options.expectedRevision);
+    try {
+        await safeBatch(db, [
+            ...revisionGuards(db, "attribute_group", groupId, options.expectedRevision),
+            db.update(productAttributes)
+                .set({ groupId: null, revision: nextRevision("attribute"), updatedAt: sql`unixepoch()` })
+                .where(eq(productAttributes.groupId, groupId)),
+            db.update(attributeGroups)
+                .set({ deletedAt: sql`unixepoch()`, revision: nextRevision("attribute_group"), updatedAt: sql`unixepoch()` })
+                .where(and(eq(attributeGroups.id, groupId), isNull(attributeGroups.deletedAt))),
+        ] as never);
+    } catch (error) {
+        return rethrowRevisionConflict(db, "attribute_group", groupId, options.expectedRevision, error);
+    }
 }
 
 /** Sets the sort order of up to 90 live groups in one statement. */
@@ -145,6 +187,7 @@ export async function reorderAttributeGroups(
     await db.update(attributeGroups)
         .set({
             sortOrder: sql`(SELECT CAST(json_extract(entry.value, '$.s') AS INTEGER) FROM json_each(${payload}) AS entry WHERE CAST(json_extract(entry.value, '$.i') AS TEXT) = ${attributeGroups.id})`,
+            revision: nextRevision("attribute_group"),
             updatedAt: sql`unixepoch()`,
         })
         .where(and(

@@ -117,6 +117,11 @@ export const APP_ERROR_CODES = {
   inventory_transfer_state_conflict: { status: 409, meaning: "The stock transfer's status refuses the write (a shipped one's lines, nothing left in transit)." },
   review_revision_conflict: { status: 409, meaning: "The review changed since its revision was read." },
   review_state_conflict: { status: 409, meaning: "The review's status cannot move to the one asked (a withdrawn review, a rejected one back to pending)." },
+  // Product attributes (attributes.*, attribute_values.*, attribute_groups.*, attribute_sets.*).
+  attribute_revision_conflict: { status: 409, meaning: "The attribute changed since its revision was read." },
+  attribute_value_revision_conflict: { status: 409, meaning: "The attribute value changed since its revision was read." },
+  attribute_group_revision_conflict: { status: 409, meaning: "The attribute group changed since its revision was read." },
+  attribute_set_revision_conflict: { status: 409, meaning: "The category's own attribute set changed since its revision was read." },
 
   // ── Domain refusals of stable operations ──
   price_changed: { status: 409, meaning: "A price moved since it was read; read it again." },

@@ -437,6 +437,12 @@ export const categories = sqliteTable(
             .default("draft"),
         revision: integer("revision").notNull().default(1),
         /**
+         * Advances with every change of the category's own attribute set
+         * (`category_attribute_sets`, migration attribute_revisions): the set's
+         * `expectedRevision`, apart from the category's own revision.
+         */
+        attributeSetRevision: integer("attribute_set_revision").notNull().default(1),
+        /**
          * Tree (migration 0088). Write only `parentId`: triggers keep `depth`
          * (0-3), the id `path` ('/root/child/') and `category_closure` exact,
          * and refuse cycles, trashed parents and a fifth level.
@@ -559,6 +565,8 @@ export const attributeGroups = sqliteTable("attribute_groups", {
         .notNull()
         .default(UNIX_NOW),
     deletedAt: integer("deleted_at", { mode: "timestamp" }),
+    /** Advances with every change (migration attribute_revisions): the `expectedRevision` a write takes. */
+    revision: integer("revision").notNull().default(1),
 }, (table) => [
     check("attribute_groups_id_shape", sql`substr(${table.id}, 1, 4) = 'atg_' AND length(${table.id}) BETWEEN 10 AND 68 AND ${table.id} NOT GLOB '*[^A-Za-z0-9_-]*'`),
     check("attribute_groups_name_valid", sql`${table.name} = trim(${table.name}) AND length(${table.name}) BETWEEN 1 AND 80`),
@@ -592,6 +600,8 @@ export const productAttributes = sqliteTable("product_attributes", {
     facetDisplay: text("facet_display", { enum: ["checkbox", "range", "swatch", "search_list"] })
         .notNull()
         .default("checkbox"),
+    /** Advances with every change (migration attribute_revisions): the `expectedRevision` a write takes. */
+    revision: integer("revision").notNull().default(1),
 }, (table) => [
     index("product_attributes_group_idx").on(table.groupId, table.sortOrder),
     check("product_attributes_value_type_check", sql`${table.valueType} IN ('text', 'number', 'boolean', 'enum')`),
@@ -624,6 +634,11 @@ export const attributeValues = sqliteTable("attribute_values", {
         .notNull()
         .default(UNIX_NOW),
     deletedAt: integer("deleted_at", { mode: "timestamp" }),
+    /**
+     * Advances with every change (migration attribute_revisions): the `expectedRevision` a
+     * write takes. Last, as the insert-selects of value rows list it.
+     */
+    revision: integer("revision").notNull().default(1),
 }, (table) => [
     check("attribute_values_id_shape", sql`substr(${table.id}, 1, 4) = 'atv_' AND length(${table.id}) BETWEEN 10 AND 68 AND ${table.id} NOT GLOB '*[^A-Za-z0-9_-]*'`),
     check("attribute_values_value_valid", sql`${table.value} = trim(${table.value}) AND length(${table.value}) BETWEEN 1 AND 200`),

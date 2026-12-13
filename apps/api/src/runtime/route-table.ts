@@ -176,6 +176,9 @@ export const ROUTE_TABLE = [
   // The stable app API's stock documents (levels, suppliers, purchase orders,
   // transfers): longer prefixes than /admin/resources, served with inventory.
   { mount: "/admin/resources", router: "adminResourceInventoryRoutes", group: "admin-catalog", prefixes: ["/admin/resources/inventory-levels", "/admin/resources/suppliers", "/admin/resources/purchase-orders", "/admin/resources/inventory-transfers"] },
+  // The stable app API's product attributes (attributes, their values and
+  // groups, category attribute sets), served with the dashboard's attributes.
+  { mount: "/admin/resources", router: "adminResourceAttributeRoutes", group: "admin-catalog", prefixes: ["/admin/resources/attributes", "/admin/resources/attribute-groups", "/admin/resources/attribute-sets"] },
   { mount: "/admin/inventory/suppliers", router: "adminSupplierRoutes", group: "admin-catalog" },
   { mount: "/admin/inventory/purchase-orders", router: "adminPurchaseOrderRoutes", group: "admin-catalog" },
   { mount: "/admin/inventory/transfers", router: "adminTransferRoutes", group: "admin-catalog" },

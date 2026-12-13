@@ -38,6 +38,7 @@ import {
 import { formatNumber } from "@scalius/shared/locale-format";
 import { canonicalAttributeNumberSql } from "../../utils/attribute-number-sql";
 import { numberDisplayWithUnitInForce } from "./number-display";
+import { nextRevision } from "./revisions";
 
 /** Distinct values an enum conversion may create. */
 export const MAX_ENUM_CONVERSION_VALUES = 2_000;
@@ -184,7 +185,7 @@ export async function convertAttributeValueType(
         result.converted = await rewriteNumberDisplays(db, attribute.id, unit, refresh);
         if (unit !== attribute.unit || facetDisplay !== attribute.facetDisplay) {
             await db.update(productAttributes)
-                .set({ unit, facetDisplay, updatedAt: sql`unixepoch()` })
+                .set({ unit, facetDisplay, revision: nextRevision("attribute"), updatedAt: sql`unixepoch()` })
                 .where(and(eq(productAttributes.id, attribute.id), isNull(productAttributes.deletedAt)));
             // The unit in force now: another unit change may have switched it after this one.
             result.converted += await rewriteNumberDisplays(db, attribute.id, "in force", refresh);
@@ -285,7 +286,7 @@ export async function convertAttributeValueType(
             statements.push(attributeValueInsertStatement(db, attribute.id, newValueRows.slice(index, index + VALUE_INSERT_CHUNK)));
         }
         statements.push(db.update(productAttributes)
-            .set({ valueType: target, facetDisplay, unit, updatedAt: sql`unixepoch()` })
+            .set({ valueType: target, facetDisplay, unit, revision: nextRevision("attribute"), updatedAt: sql`unixepoch()` })
             .where(and(eq(productAttributes.id, attribute.id), isNull(productAttributes.deletedAt))));
         if (target !== attribute.valueType) {
             // Facet rows keyed by the old type would mix with the new keys
@@ -383,7 +384,7 @@ export async function convertAttributeValueType(
     // 4. Number and yes/no attributes keep no value vocabulary.
     if (target === "number" || target === "boolean") {
         const retired = await db.update(attributeValues)
-            .set({ deletedAt: sql`unixepoch()`, updatedAt: sql`unixepoch()` })
+            .set({ deletedAt: sql`unixepoch()`, updatedAt: sql`unixepoch()`, revision: nextRevision("attribute_value") })
             .where(and(eq(attributeValues.attributeId, attribute.id), isNull(attributeValues.deletedAt)))
             .returning({ id: attributeValues.id });
         if (retired.length > 0) result.changed = true;

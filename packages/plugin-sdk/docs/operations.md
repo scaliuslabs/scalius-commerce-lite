@@ -2,7 +2,7 @@
 
 # Stable app API reference
 
-Every operation an app may call with `ctx.api.call(name, { path, query, body, idempotencyKey })`: 209 operations in 51 areas, generated from the contract this SDK release is sealed with (`stableContract` in `@scalius/plugin-sdk/testing`, which `createContractApi` checks calls against). Each answers `{ ok, status, data, error }`; `data` is the response below. A scope listed is enough on its own: a `write_*` scope includes its `read_*`. Money is integer minor units beside a `currency`; every list takes `cursor` and `limit` and answers `nextCursor`.
+Every operation an app may call with `ctx.api.call(name, { path, query, body, idempotencyKey })`: 229 operations in 56 areas, generated from the contract this SDK release is sealed with (`stableContract` in `@scalius/plugin-sdk/testing`, which `createContractApi` checks calls against). Each answers `{ ok, status, data, error }`; `data` is the response below. A scope listed is enough on its own: a `write_*` scope includes its `read_*`. Money is integer minor units beside a `currency`; every list takes `cursor` and `limit` and answers `nextCursor`.
 
 ## Operations
 
@@ -11,6 +11,10 @@ Every operation an app may call with `ctx.api.call(name, { path, query, body, id
 | abandoned_checkouts | [`get`](#abandoned-checkouts-get), [`list`](#abandoned-checkouts-list) |
 | analytics | [`get_summary`](#analytics-get-summary) |
 | app_content | [`delete`](#app-content-delete) |
+| attribute_groups | [`create`](#attribute-groups-create), [`delete`](#attribute-groups-delete), [`get`](#attribute-groups-get), [`list`](#attribute-groups-list), [`update`](#attribute-groups-update) |
+| attribute_sets | [`get`](#attribute-sets-get), [`set`](#attribute-sets-set) |
+| attribute_values | [`create`](#attribute-values-create), [`delete`](#attribute-values-delete), [`get`](#attribute-values-get), [`list`](#attribute-values-list), [`update`](#attribute-values-update) |
+| attributes | [`create`](#attributes-create), [`get`](#attributes-get), [`list`](#attributes-list), [`restore`](#attributes-restore), [`trash`](#attributes-trash), [`update`](#attributes-update) |
 | brands | [`batch_create`](#brands-batch-create), [`create`](#brands-create), [`get`](#brands-get), [`list`](#brands-list), [`restore`](#brands-restore), [`set_status`](#brands-set-status), [`trash`](#brands-trash), [`update`](#brands-update) |
 | bulk_runs | [`get`](#bulk-runs-get), [`list`](#bulk-runs-list) |
 | categories | [`batch_create`](#categories-batch-create), [`create`](#categories-create), [`get`](#categories-get), [`list`](#categories-list), [`restore`](#categories-restore), [`set_status`](#categories-set-status), [`trash`](#categories-trash), [`update`](#categories-update) |
@@ -44,6 +48,7 @@ Every operation an app may call with `ctx.api.call(name, { path, query, body, id
 | payments | [`capture`](#payments-capture), [`charge`](#payments-charge), [`create`](#payments-create), [`list`](#payments-list), [`void`](#payments-void) |
 | payouts | [`create`](#payouts-create), [`get`](#payouts-get), [`list`](#payouts-list), [`reverse`](#payouts-reverse) |
 | price_lists | [`create`](#price-lists-create), [`delete`](#price-lists-delete), [`get`](#price-lists-get), [`list`](#price-lists-list), [`list_prices`](#price-lists-list-prices), [`set_prices`](#price-lists-set-prices), [`update`](#price-lists-update) |
+| product_specs | [`list`](#product-specs-list), [`set`](#product-specs-set) |
 | products | [`batch_create`](#products-batch-create), [`bulk_publish`](#products-bulk-publish), [`bulk_set_status`](#products-bulk-set-status), [`create`](#products-create), [`get`](#products-get), [`list`](#products-list), [`restore`](#products-restore), [`set_publications`](#products-set-publications), [`trash`](#products-trash), [`update`](#products-update) |
 | purchase_orders | [`cancel`](#purchase-orders-cancel), [`create`](#purchase-orders-create), [`get`](#purchase-orders-get), [`list`](#purchase-orders-list), [`mark_ordered`](#purchase-orders-mark-ordered), [`receive`](#purchase-orders-receive), [`update`](#purchase-orders-update) |
 | refunds | [`create`](#refunds-create), [`list`](#refunds-list) |
@@ -143,6 +148,431 @@ Response `data`:
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
 | `items` | { type: "product" \| "category" \| "brand" \| "collection" \| "media", id: string, outcome: "deleted" \| "not_found" \| "not_owned" \| "not_in_trash" \| "conflict" \| "blocked" \| "forbidden", message: string \| null }[] | yes | at most 50 items |
+
+## attribute_groups
+
+### attribute_groups.create
+
+`POST /api/v1/admin/resources/attribute-groups`. Scopes: any one of `write_products`. Risk: write.
+
+- Idempotency: supported: pass `idempotencyKey` to make a retry safe.
+
+Body:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `name` | string | yes | 1 to 80 characters |
+| `sortOrder` | integer |  | Omit to add it last; 0 to 10000 |
+
+Response `data`:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `attributeGroup` | [AttributeGroupResource](#attributegroupresource) | yes |  |
+
+### attribute_groups.delete
+
+`DELETE /api/v1/admin/resources/attribute-groups/{id}`. Scopes: any one of `write_products`. Risk: destructive.
+
+- Idempotency: supported: pass `idempotencyKey` to make a retry safe.
+- Revision: required: pass the `revision` you read as `expectedRevision`; a changed resource answers 409.
+
+Parameters:
+
+| Name | In | Type | Required | Notes |
+| --- | --- | --- | --- | --- |
+| `id` | path | string | yes | 1 to 180 characters |
+| `expectedRevision` | query | integer | yes | The group's `revision` you read; a group changed since is refused with 409 and nothing changes; at least 1 |
+
+Response `data`:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `id` | string | yes |  |
+| `deleted` | true | yes |  |
+
+### attribute_groups.get
+
+`GET /api/v1/admin/resources/attribute-groups/{id}`. Scopes: any one of `read_products`, `write_products`. Risk: read.
+
+- Idempotency: none (a read).
+
+Parameters:
+
+| Name | In | Type | Required | Notes |
+| --- | --- | --- | --- | --- |
+| `id` | path | string | yes | 1 to 180 characters |
+
+Response `data`:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `attributeGroup` | [AttributeGroupResource](#attributegroupresource) | yes |  |
+
+### attribute_groups.list
+
+`GET /api/v1/admin/resources/attribute-groups`. Scopes: any one of `read_products`, `write_products`. Risk: read.
+
+- Idempotency: none (a read).
+
+Parameters:
+
+| Name | In | Type | Required | Notes |
+| --- | --- | --- | --- | --- |
+| `cursor` | query | string |  | The `nextCursor` of the page before; leave it out for the first page; at most 1024 characters |
+| `limit` | query | integer |  | At most this many records; a page may hold fewer to stay within the response budget; 1 to 50; default `20` |
+| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync; ISO 8601 date-time |
+
+Response `data`:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `attributeGroups` | [AttributeGroupResource](#attributegroupresource)[] | yes |  |
+| `nextCursor` | string \| null | yes | Pass it as `cursor` for the next page; null on the last page |
+
+### attribute_groups.update
+
+`PATCH /api/v1/admin/resources/attribute-groups/{id}`. Scopes: any one of `write_products`. Risk: write.
+
+- Idempotency: supported: pass `idempotencyKey` to make a retry safe.
+- Revision: required: pass the `revision` you read as `expectedRevision`; a changed resource answers 409.
+
+Parameters:
+
+| Name | In | Type | Required | Notes |
+| --- | --- | --- | --- | --- |
+| `id` | path | string | yes | 1 to 180 characters |
+
+Body:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `expectedRevision` | integer | yes | The group's `revision` you read; a group changed since is refused with 409 and nothing changes; at least 1 |
+| `name` | string |  | 1 to 80 characters |
+| `sortOrder` | integer |  | 0 to 10000 |
+
+Response `data`:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `attributeGroup` | [AttributeGroupResource](#attributegroupresource) | yes |  |
+
+## attribute_sets
+
+### attribute_sets.get
+
+`GET /api/v1/admin/resources/attribute-sets/{categoryId}`. Scopes: any one of `read_products`, `write_products`. Risk: read.
+
+- Idempotency: none (a read).
+
+Parameters:
+
+| Name | In | Type | Required | Notes |
+| --- | --- | --- | --- | --- |
+| `categoryId` | path | string | yes | 1 to 180 characters |
+
+Response `data`:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `attributeSet` | [AttributeSetResource](#attributesetresource) | yes |  |
+
+### attribute_sets.set
+
+`PUT /api/v1/admin/resources/attribute-sets/{categoryId}`. Scopes: any one of `write_products`. Risk: write.
+
+- Idempotency: supported: pass `idempotencyKey` to make a retry safe.
+- Revision: required: pass the `revision` you read as `expectedRevision`; a changed resource answers 409.
+
+Parameters:
+
+| Name | In | Type | Required | Notes |
+| --- | --- | --- | --- | --- |
+| `categoryId` | path | string | yes | 1 to 180 characters |
+
+Body:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `expectedRevision` | integer | yes | The attribute set's `revision` you read; a attribute set changed since is refused with 409 and nothing changes; at least 1 |
+| `attributes` | { attributeId: string, sortOrder?: integer }[] | yes | at most 90 items |
+
+Response `data`:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `attributeSet` | [AttributeSetResource](#attributesetresource) | yes |  |
+
+## attribute_values
+
+### attribute_values.create
+
+`POST /api/v1/admin/resources/attributes/{id}/values`. Scopes: any one of `write_products`. Risk: write.
+
+- Idempotency: supported: pass `idempotencyKey` to make a retry safe.
+
+Parameters:
+
+| Name | In | Type | Required | Notes |
+| --- | --- | --- | --- | --- |
+| `id` | path | string | yes | 1 to 180 characters |
+
+Body:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `value` | string | yes | 1 to 200 characters |
+| `swatchHex` | string \| null |  | An enum value's swatch colour, `#rrggbb` (stored lowercase); null for none; pattern `^#[0-9a-fA-F]{6}$` |
+| `sortOrder` | integer |  | Omit to add it last; 0 to 10000 |
+
+Response `data`:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `attributeValue` | [AttributeValueResource](#attributevalueresource) | yes |  |
+
+### attribute_values.delete
+
+`DELETE /api/v1/admin/resources/attributes/{id}/values/{valueId}`. Scopes: any one of `write_products`. Risk: destructive.
+
+- Idempotency: supported: pass `idempotencyKey` to make a retry safe.
+- Revision: required: pass the `revision` you read as `expectedRevision`; a changed resource answers 409.
+
+Parameters:
+
+| Name | In | Type | Required | Notes |
+| --- | --- | --- | --- | --- |
+| `id` | path | string | yes | 1 to 180 characters |
+| `valueId` | path | string | yes | 1 to 180 characters |
+| `expectedRevision` | query | integer | yes | The value's `revision` you read; a value changed since is refused with 409 and nothing changes; at least 1 |
+| `mergeIntoValueId` | query | string |  | An enum attribute's other live value to move this value's products to; 1 to 180 characters |
+
+Response `data`:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `id` | string | yes |  |
+| `deleted` | true | yes |  |
+
+### attribute_values.get
+
+`GET /api/v1/admin/resources/attributes/{id}/values/{valueId}`. Scopes: any one of `read_products`, `write_products`. Risk: read.
+
+- Idempotency: none (a read).
+
+Parameters:
+
+| Name | In | Type | Required | Notes |
+| --- | --- | --- | --- | --- |
+| `id` | path | string | yes | 1 to 180 characters |
+| `valueId` | path | string | yes | 1 to 180 characters |
+
+Response `data`:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `attributeValue` | [AttributeValueResource](#attributevalueresource) | yes |  |
+
+### attribute_values.list
+
+`GET /api/v1/admin/resources/attributes/{id}/values`. Scopes: any one of `read_products`, `write_products`. Risk: read.
+
+- Idempotency: none (a read).
+
+Parameters:
+
+| Name | In | Type | Required | Notes |
+| --- | --- | --- | --- | --- |
+| `id` | path | string | yes | 1 to 180 characters |
+| `cursor` | query | string |  | The `nextCursor` of the page before; leave it out for the first page; at most 1024 characters |
+| `limit` | query | integer |  | At most this many records; a page may hold fewer to stay within the response budget; 1 to 100; default `50` |
+| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync; ISO 8601 date-time |
+
+Response `data`:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `attributeValues` | [AttributeValueResource](#attributevalueresource)[] | yes |  |
+| `nextCursor` | string \| null | yes | Pass it as `cursor` for the next page; null on the last page |
+
+### attribute_values.update
+
+`PATCH /api/v1/admin/resources/attributes/{id}/values/{valueId}`. Scopes: any one of `write_products`. Risk: write.
+
+- Idempotency: supported: pass `idempotencyKey` to make a retry safe.
+- Revision: required: pass the `revision` you read as `expectedRevision`; a changed resource answers 409.
+
+Parameters:
+
+| Name | In | Type | Required | Notes |
+| --- | --- | --- | --- | --- |
+| `id` | path | string | yes | 1 to 180 characters |
+| `valueId` | path | string | yes | 1 to 180 characters |
+
+Body:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `expectedRevision` | integer | yes | The value's `revision` you read; a value changed since is refused with 409 and nothing changes; at least 1 |
+| `value` | string |  | 1 to 200 characters |
+| `swatchHex` | string \| null |  | An enum value's swatch colour, `#rrggbb` (stored lowercase); null for none; pattern `^#[0-9a-fA-F]{6}$` |
+| `sortOrder` | integer |  | 0 to 10000 |
+
+Response `data`:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `attributeValue` | [AttributeValueResource](#attributevalueresource) | yes |  |
+
+## attributes
+
+### attributes.create
+
+`POST /api/v1/admin/resources/attributes`. Scopes: any one of `write_products`. Risk: write.
+
+- Idempotency: supported: pass `idempotencyKey` to make a retry safe.
+
+Body:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `name` | string | yes | 2 to 100 characters |
+| `slug` | string |  | Omit to derive it from the name; a taken one gets a -2, -3… suffix. Storefront query keys (`brand`, `category`, `q`, `sort`…) are refused; 2 to 100 characters; pattern `^[a-z0-9]+(?:-[a-z0-9]+)*$` |
+| `valueType` | "text" \| "number" \| "boolean" \| "enum" |  | default `"text"` |
+| `unit` | string \| null |  | Number attributes only; 1 to 16 characters |
+| `groupId` | string \| null |  | A live attribute group; null or omitted leaves it ungrouped; 1 to 180 characters |
+| `sortOrder` | integer |  | Default 0; 0 to 10000 |
+| `filterable` | boolean |  | default `true` |
+| `keySpec` | boolean |  | default `false` |
+| `highlight` | boolean |  | default `false` |
+| `facetDisplay` | "checkbox" \| "range" \| "swatch" \| "search_list" |  | Omit for the type's default (`range` for numbers, `checkbox` otherwise) |
+| `values` | string[] |  | A text or enum attribute's first values, in order (duplicates in any case kept once); add more with `attribute_values.create`; at most 500 items |
+
+Response `data`:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `attribute` | [AttributeResource](#attributeresource) | yes |  |
+
+### attributes.get
+
+`GET /api/v1/admin/resources/attributes/{id}`. Scopes: any one of `read_products`, `write_products`. Risk: read.
+
+- Idempotency: none (a read).
+
+Parameters:
+
+| Name | In | Type | Required | Notes |
+| --- | --- | --- | --- | --- |
+| `id` | path | string | yes | 1 to 180 characters |
+
+Response `data`:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `attribute` | [AttributeResource](#attributeresource) | yes |  |
+
+### attributes.list
+
+`GET /api/v1/admin/resources/attributes`. Scopes: any one of `read_products`, `write_products`. Risk: read.
+
+- Idempotency: none (a read).
+
+Parameters:
+
+| Name | In | Type | Required | Notes |
+| --- | --- | --- | --- | --- |
+| `cursor` | query | string |  | The `nextCursor` of the page before; leave it out for the first page; at most 1024 characters |
+| `limit` | query | integer |  | At most this many records; a page may hold fewer to stay within the response budget; 1 to 50; default `20` |
+| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync; ISO 8601 date-time |
+| `groupId` | query | string |  | Only the attributes of this group; 1 to 180 characters |
+| `trashed` | query | "true" \| "false" |  | true lists trashed attributes instead |
+
+Response `data`:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `attributes` | [AttributeResource](#attributeresource)[] | yes |  |
+| `nextCursor` | string \| null | yes | Pass it as `cursor` for the next page; null on the last page |
+
+### attributes.restore
+
+`POST /api/v1/admin/resources/attributes/{id}/restore`. Scopes: any one of `write_products`. Risk: write.
+
+- Idempotency: supported: pass `idempotencyKey` to make a retry safe.
+- Revision: required: pass the `revision` you read as `expectedRevision`; a changed resource answers 409.
+
+Parameters:
+
+| Name | In | Type | Required | Notes |
+| --- | --- | --- | --- | --- |
+| `id` | path | string | yes | 1 to 180 characters |
+
+Body:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `expectedRevision` | integer | yes | The attribute's `revision` you read; a attribute changed since is refused with 409 and nothing changes; at least 1 |
+
+Response `data`:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `attribute` | [AttributeResource](#attributeresource) | yes |  |
+
+### attributes.trash
+
+`DELETE /api/v1/admin/resources/attributes/{id}`. Scopes: any one of `write_products`. Risk: destructive.
+
+- Idempotency: supported: pass `idempotencyKey` to make a retry safe.
+- Revision: required: pass the `revision` you read as `expectedRevision`; a changed resource answers 409.
+
+Parameters:
+
+| Name | In | Type | Required | Notes |
+| --- | --- | --- | --- | --- |
+| `id` | path | string | yes | 1 to 180 characters |
+| `expectedRevision` | query | integer | yes | The attribute's `revision` you read; a attribute changed since is refused with 409 and nothing changes; at least 1 |
+
+Response `data`:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `attribute` | [AttributeResource](#attributeresource) | yes |  |
+
+### attributes.update
+
+`PATCH /api/v1/admin/resources/attributes/{id}`. Scopes: any one of `write_products`. Risk: write.
+
+- Idempotency: supported: pass `idempotencyKey` to make a retry safe.
+- Revision: required: pass the `revision` you read as `expectedRevision`; a changed resource answers 409.
+
+Parameters:
+
+| Name | In | Type | Required | Notes |
+| --- | --- | --- | --- | --- |
+| `id` | path | string | yes | 1 to 180 characters |
+
+Body:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `expectedRevision` | integer | yes | The attribute's `revision` you read; a attribute changed since is refused with 409 and nothing changes; at least 1 |
+| `name` | string |  | 2 to 100 characters |
+| `slug` | string |  | 2 to 100 characters; pattern `^[a-z0-9]+(?:-[a-z0-9]+)*$` |
+| `unit` | string \| null |  | A number attribute's unit; null removes it. A new unit rewrites the text of every product value (`15.6 inch`); 1 to 16 characters |
+| `groupId` | string \| null |  | A live attribute group; null ungroups it; 1 to 180 characters |
+| `sortOrder` | integer |  | 0 to 10000 |
+| `filterable` | boolean |  |  |
+| `keySpec` | boolean |  |  |
+| `highlight` | boolean |  |  |
+| `facetDisplay` | "checkbox" \| "range" \| "swatch" \| "search_list" |  |  |
+
+Response `data`:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `attribute` | [AttributeResource](#attributeresource) | yes |  |
 
 ## brands
 
@@ -3647,6 +4077,57 @@ Response `data`:
 | --- | --- | --- | --- |
 | `priceList` | [PriceListResource](#pricelistresource) | yes |  |
 
+## product_specs
+
+### product_specs.list
+
+`GET /api/v1/admin/resources/product-specs`. Scopes: any one of `read_products`, `write_products`. Risk: read.
+
+- Idempotency: none (a read).
+
+Parameters:
+
+| Name | In | Type | Required | Notes |
+| --- | --- | --- | --- | --- |
+| `cursor` | query | string |  | The `nextCursor` of the page before; leave it out for the first page; at most 1024 characters |
+| `limit` | query | integer |  | At most this many records; a page may hold fewer to stay within the response budget; 1 to 50; default `20` |
+| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync; ISO 8601 date-time |
+| `productIds` | query | string |  | Only these records: up to 90 comma-separated ids. Ids that match nothing are left out; the rest page in the list's order; 1 to 11610 characters |
+| `trashed` | query | "true" \| "false" |  | true reads trashed products instead |
+
+Response `data`:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `productSpecs` | [ProductSpecResource](#productspecresource)[] | yes |  |
+| `nextCursor` | string \| null | yes | Pass it as `cursor` for the next page; null on the last page |
+
+### product_specs.set
+
+`PUT /api/v1/admin/resources/product-specs/{productId}`. Scopes: any one of `write_products`. Risk: write.
+
+- Idempotency: supported: pass `idempotencyKey` to make a retry safe.
+- Revision: required: pass the `revision` you read as `expectedRevision`; a changed resource answers 409.
+
+Parameters:
+
+| Name | In | Type | Required | Notes |
+| --- | --- | --- | --- | --- |
+| `productId` | path | string | yes | 1 to 128 characters |
+
+Body:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `expectedRevision` | integer | yes | The product's `revision` you read; a product changed since is refused with 409 and nothing is saved; at least 0 |
+| `attributes` | { attributeId: string, value: string }[] | yes | at most 90 items |
+
+Response `data`:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `productSpec` | [ProductSpecResource](#productspecresource) | yes |  |
+
 ## products
 
 ### products.batch_create
@@ -3659,7 +4140,7 @@ Body:
 
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
-| `items` | { name: string, description?: string \| null, slug?: string, status?: "active" \| "draft", condition: "new" \| "refurbished" \| "used", categoryId?: string \| null, brandId?: string \| null, metaTitle?: string \| null, metaDescription?: string \| null, options?: { name, values, standardMapping?, swatches? }[], variants: { sku, priceMinor, optionValues?, barcode?, barcodeType?, trackInventory?, weightGrams? }[], mediaIds?: string[], salesChannelIds?: string[], key: string }[] | yes | The items to create, each the single create's body plus `key`. At most the plan's bound per call (Free fewer than Paid): over it is refused with 400 and nothing is created; 1 to 20 items |
+| `items` | { name: string, description?: string \| null, slug?: string, status?: "active" \| "draft", condition: "new" \| "refurbished" \| "used", categoryId?: string \| null, brandId?: string \| null, metaTitle?: string \| null, metaDescription?: string \| null, options?: { name, values, standardMapping?, swatches? }[], variants: { sku, priceMinor, optionValues?, barcode?, barcodeType?, trackInventory?, weightGrams? }[], mediaIds?: string[], salesChannelIds?: string[], attributes?: { attributeId, value }[], key: string }[] | yes | The items to create, each the single create's body plus `key`. At most the plan's bound per call (Free fewer than Paid): over it is refused with 400 and nothing is created; 1 to 20 items |
 
 Response `data`:
 
@@ -3734,6 +4215,7 @@ Body:
 | `variants` | { sku: string, priceMinor: integer, optionValues?: Record<string, string>, barcode?: string \| null, barcodeType?: "ean13" \| "upc" \| "isbn" \| "gtin" \| "code128" \| "custom" \| null \| null, trackInventory?: boolean, weightGrams?: number \| null }[] | yes | With options, one SKU per combination, each using every option's value; without options, exactly one; 1 to 150 items |
 | `mediaIds` | string[] |  | Ready media library files (`media.import_url`), in gallery order; the first is featured; at most 50 items; default `[]` |
 | `salesChannelIds` | string[] |  | The sales channels to publish it to. Omit to publish it to every channel; at most 50 items |
+| `attributes` | { attributeId: string, value: string }[] |  | Its specification values (`product_specs.list` reads them, `product_specs.set` changes them), each attribute once; live attributes only; at most 90 items |
 
 Response `data`:
 
@@ -5246,6 +5728,58 @@ The resources and shapes the operations name.
 | `createdAt` | string | yes | ISO 8601 date-time |
 | `updatedAt` | string | yes | ISO 8601 date-time |
 
+### AttributeGroupResource
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `id` | string | yes |  |
+| `name` | string | yes | 1 to 80 characters, unique among the store's groups (any case) |
+| `sortOrder` | integer | yes | Its place in the spec table, lowest first (ties by name) |
+| `revision` | integer | yes | Send it as `expectedRevision` to change or delete the group; every change advances it; at least 1 |
+| `createdAt` | string | yes | ISO 8601 date-time |
+| `updatedAt` | string | yes | ISO 8601 date-time |
+
+### AttributeResource
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `id` | string | yes |  |
+| `name` | string | yes | 2 to 100 characters, unique in the store (any case), trashed attributes included |
+| `slug` | string | yes | The storefront filter's query key: lowercase letters, digits and hyphens, unique in the store |
+| `valueType` | "text" \| "number" \| "boolean" \| "enum" | yes | `text` (free text, optional preset values), `number` (a number, with `unit`), `boolean` (yes or no) or `enum` (one of its values, `attribute_values.list`). Fixed once created: changing it rewrites every product value, which stays the dashboard's |
+| `unit` | string \| null | yes | A number attribute's unit (`inch`, `GB`); null for every other type |
+| `groupId` | string \| null | yes | Its attribute group (`attribute_groups.get`); null when ungrouped |
+| `sortOrder` | integer | yes | Its place in the spec table, lowest first (ties by name) |
+| `filterable` | boolean | yes | Buyers filter listings by it |
+| `keySpec` | boolean | yes | Shown on spec cards and in the buy box |
+| `highlight` | boolean | yes | Shown as an at-a-glance chip near the price |
+| `facetDisplay` | "checkbox" \| "range" \| "swatch" \| "search_list" | yes | How its filter shows: `checkbox`, `range` (number only), `swatch` (enum only) or `search_list` |
+| `revision` | integer | yes | Send it as `expectedRevision` to change, trash or restore the attribute; every change advances it; at least 1 |
+| `createdAt` | string | yes | ISO 8601 date-time |
+| `updatedAt` | string | yes | ISO 8601 date-time |
+| `deletedAt` | string \| null | yes | When it was moved to the trash; null when it is not in the trash; ISO 8601 date-time |
+
+### AttributeSetResource
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `categoryId` | string | yes |  |
+| `revision` | integer | yes | The revision of the category's own set (not the category's): send it as `expectedRevision` to set it; every change advances it; at least 1 |
+| `attributes` | { attributeId: string, sortOrder: integer, inheritedFromCategoryId: string \| null }[] | yes | The attributes the category's products are described by: its own set and every ancestor's, live attributes only, root-most first (then sortOrder, then name). Inherited entries change on their ancestor |
+
+### AttributeValueResource
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `id` | string | yes |  |
+| `attributeId` | string | yes |  |
+| `value` | string | yes | The text buyers see, 1 to 200 characters; unique in its attribute (any case) |
+| `sortOrder` | integer | yes | Its place in the attribute's filter, lowest first |
+| `swatchHex` | string \| null | yes | An enum value's swatch colour (`#rrggbb`); null for none |
+| `revision` | integer | yes | Send it as `expectedRevision` to change or delete the value; every change advances it; at least 1 |
+| `createdAt` | string | yes | ISO 8601 date-time |
+| `updatedAt` | string | yes | ISO 8601 date-time |
+
 ### BrandResource
 
 | Field | Type | Required | Notes |
@@ -5962,6 +6496,15 @@ Type: { type: "resource", resourceType: "page" | "category" | "collection" | "pr
 | `salesChannelIds` | string[] | yes |  |
 | `media` | { id: string, mediaId: string, kind: string, url: string, altText: string \| null, featured: boolean }[] | yes |  |
 | `options` | { id: string, name: string, standardMapping: string, values: string[] }[] | yes |  |
+
+### ProductSpecResource
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `productId` | string | yes |  |
+| `revision` | integer | yes | The product's revision (`ProductResource.revision`): send it as `expectedRevision` to set its values; every change of the product advances it; at least 1 |
+| `updatedAt` | string | yes | ISO 8601 date-time |
+| `attributes` | { attributeId: string, valueId: string \| null, value: string, valueNumber: number \| null }[] | yes | One value per attribute (at most 90), by the attribute's sortOrder, then its name |
 
 ### PurchaseOrderResource
 

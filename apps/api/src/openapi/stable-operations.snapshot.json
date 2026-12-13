@@ -9783,6 +9783,1660 @@
     ]
    }
   },
+  "attribute_groups.create": {
+   "method": "POST",
+   "path": "/api/v1/admin/resources/attribute-groups",
+   "statuses": [
+    201
+   ],
+   "risk": "write",
+   "idempotency": "supported",
+   "revision": "none",
+   "scopes": [
+    "write_products"
+   ],
+   "input": {
+    "parameters": [
+     {
+      "schema": {
+       "type": "string",
+       "pattern": "^[\\x20-\\x7E]{8,200}$",
+       "minLength": 8,
+       "maxLength": 200
+      },
+      "required": false,
+      "description": "Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.",
+      "name": "idempotency-key",
+      "in": "header"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+         },
+         "sortOrder": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10000,
+          "description": "Omit to add it last."
+         }
+        },
+        "required": [
+         "name"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    }
+   },
+   "output": {
+    "type": "object",
+    "properties": {
+     "success": {
+      "type": "boolean",
+      "enum": [
+       true
+      ]
+     },
+     "data": {
+      "type": "object",
+      "properties": {
+       "attributeGroup": {
+        "$ref": "#/components/schemas/AttributeGroupResource"
+       }
+      },
+      "required": [
+       "attributeGroup"
+      ]
+     }
+    },
+    "required": [
+     "success",
+     "data"
+    ]
+   }
+  },
+  "attribute_groups.delete": {
+   "method": "DELETE",
+   "path": "/api/v1/admin/resources/attribute-groups/{id}",
+   "statuses": [
+    200
+   ],
+   "risk": "destructive",
+   "idempotency": "supported",
+   "revision": "required",
+   "scopes": [
+    "write_products"
+   ],
+   "input": {
+    "parameters": [
+     {
+      "schema": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 180
+      },
+      "required": true,
+      "name": "id",
+      "in": "path"
+     },
+     {
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "description": "The group's `revision` you read; a group changed since is refused with 409 and nothing changes."
+      },
+      "required": true,
+      "description": "The group's `revision` you read; a group changed since is refused with 409 and nothing changes.",
+      "name": "expectedRevision",
+      "in": "query"
+     },
+     {
+      "schema": {
+       "type": "string",
+       "pattern": "^[\\x20-\\x7E]{8,200}$",
+       "minLength": 8,
+       "maxLength": 200
+      },
+      "required": false,
+      "description": "Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.",
+      "name": "idempotency-key",
+      "in": "header"
+     }
+    ]
+   },
+   "output": {
+    "type": "object",
+    "properties": {
+     "success": {
+      "type": "boolean",
+      "enum": [
+       true
+      ]
+     },
+     "data": {
+      "type": "object",
+      "properties": {
+       "id": {
+        "type": "string"
+       },
+       "deleted": {
+        "type": "boolean",
+        "enum": [
+         true
+        ]
+       }
+      },
+      "required": [
+       "id",
+       "deleted"
+      ]
+     }
+    },
+    "required": [
+     "success",
+     "data"
+    ]
+   }
+  },
+  "attribute_groups.get": {
+   "method": "GET",
+   "path": "/api/v1/admin/resources/attribute-groups/{id}",
+   "statuses": [
+    200
+   ],
+   "risk": "read",
+   "idempotency": "none",
+   "revision": "none",
+   "scopes": [
+    "read_products",
+    "write_products"
+   ],
+   "input": {
+    "parameters": [
+     {
+      "schema": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 180
+      },
+      "required": true,
+      "name": "id",
+      "in": "path"
+     }
+    ]
+   },
+   "output": {
+    "type": "object",
+    "properties": {
+     "success": {
+      "type": "boolean",
+      "enum": [
+       true
+      ]
+     },
+     "data": {
+      "type": "object",
+      "properties": {
+       "attributeGroup": {
+        "$ref": "#/components/schemas/AttributeGroupResource"
+       }
+      },
+      "required": [
+       "attributeGroup"
+      ]
+     }
+    },
+    "required": [
+     "success",
+     "data"
+    ]
+   }
+  },
+  "attribute_groups.list": {
+   "method": "GET",
+   "path": "/api/v1/admin/resources/attribute-groups",
+   "statuses": [
+    200
+   ],
+   "risk": "read",
+   "idempotency": "none",
+   "revision": "none",
+   "scopes": [
+    "read_products",
+    "write_products"
+   ],
+   "input": {
+    "parameters": [
+     {
+      "schema": {
+       "type": "string",
+       "maxLength": 1024,
+       "description": "The `nextCursor` of the page before; leave it out for the first page."
+      },
+      "required": false,
+      "description": "The `nextCursor` of the page before; leave it out for the first page.",
+      "name": "cursor",
+      "in": "query"
+     },
+     {
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 50,
+       "default": 20,
+       "description": "At most this many records; a page may hold fewer to stay within the response budget."
+      },
+      "required": false,
+      "description": "At most this many records; a page may hold fewer to stay within the response budget.",
+      "name": "limit",
+      "in": "query"
+     },
+     {
+      "schema": {
+       "type": "string",
+       "format": "date-time",
+       "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync."
+      },
+      "required": false,
+      "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync.",
+      "name": "updatedSince",
+      "in": "query"
+     }
+    ]
+   },
+   "output": {
+    "type": "object",
+    "properties": {
+     "success": {
+      "type": "boolean",
+      "enum": [
+       true
+      ]
+     },
+     "data": {
+      "type": "object",
+      "properties": {
+       "attributeGroups": {
+        "type": "array",
+        "items": {
+         "$ref": "#/components/schemas/AttributeGroupResource"
+        }
+       },
+       "nextCursor": {
+        "type": "string",
+        "nullable": true,
+        "description": "Pass it as `cursor` for the next page; null on the last page."
+       }
+      },
+      "required": [
+       "attributeGroups",
+       "nextCursor"
+      ]
+     }
+    },
+    "required": [
+     "success",
+     "data"
+    ]
+   }
+  },
+  "attribute_groups.update": {
+   "method": "PATCH",
+   "path": "/api/v1/admin/resources/attribute-groups/{id}",
+   "statuses": [
+    200
+   ],
+   "risk": "write",
+   "idempotency": "supported",
+   "revision": "required",
+   "scopes": [
+    "write_products"
+   ],
+   "input": {
+    "parameters": [
+     {
+      "schema": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 180
+      },
+      "required": true,
+      "name": "id",
+      "in": "path"
+     },
+     {
+      "schema": {
+       "type": "string",
+       "pattern": "^[\\x20-\\x7E]{8,200}$",
+       "minLength": 8,
+       "maxLength": 200
+      },
+      "required": false,
+      "description": "Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.",
+      "name": "idempotency-key",
+      "in": "header"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "expectedRevision": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The group's `revision` you read; a group changed since is refused with 409 and nothing changes."
+         },
+         "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+         },
+         "sortOrder": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10000
+         }
+        },
+        "required": [
+         "expectedRevision"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    }
+   },
+   "output": {
+    "type": "object",
+    "properties": {
+     "success": {
+      "type": "boolean",
+      "enum": [
+       true
+      ]
+     },
+     "data": {
+      "type": "object",
+      "properties": {
+       "attributeGroup": {
+        "$ref": "#/components/schemas/AttributeGroupResource"
+       }
+      },
+      "required": [
+       "attributeGroup"
+      ]
+     }
+    },
+    "required": [
+     "success",
+     "data"
+    ]
+   }
+  },
+  "attribute_sets.get": {
+   "method": "GET",
+   "path": "/api/v1/admin/resources/attribute-sets/{categoryId}",
+   "statuses": [
+    200
+   ],
+   "risk": "read",
+   "idempotency": "none",
+   "revision": "none",
+   "scopes": [
+    "read_products",
+    "write_products"
+   ],
+   "input": {
+    "parameters": [
+     {
+      "schema": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 180
+      },
+      "required": true,
+      "name": "categoryId",
+      "in": "path"
+     }
+    ]
+   },
+   "output": {
+    "type": "object",
+    "properties": {
+     "success": {
+      "type": "boolean",
+      "enum": [
+       true
+      ]
+     },
+     "data": {
+      "type": "object",
+      "properties": {
+       "attributeSet": {
+        "$ref": "#/components/schemas/AttributeSetResource"
+       }
+      },
+      "required": [
+       "attributeSet"
+      ]
+     }
+    },
+    "required": [
+     "success",
+     "data"
+    ]
+   }
+  },
+  "attribute_sets.set": {
+   "method": "PUT",
+   "path": "/api/v1/admin/resources/attribute-sets/{categoryId}",
+   "statuses": [
+    200
+   ],
+   "risk": "write",
+   "idempotency": "supported",
+   "revision": "required",
+   "scopes": [
+    "write_products"
+   ],
+   "input": {
+    "parameters": [
+     {
+      "schema": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 180
+      },
+      "required": true,
+      "name": "categoryId",
+      "in": "path"
+     },
+     {
+      "schema": {
+       "type": "string",
+       "pattern": "^[\\x20-\\x7E]{8,200}$",
+       "minLength": 8,
+       "maxLength": 200
+      },
+      "required": false,
+      "description": "Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.",
+      "name": "idempotency-key",
+      "in": "header"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "expectedRevision": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The attribute set's `revision` you read; a attribute set changed since is refused with 409 and nothing changes."
+         },
+         "attributes": {
+          "type": "array",
+          "items": {
+           "type": "object",
+           "properties": {
+            "attributeId": {
+             "type": "string",
+             "minLength": 1,
+             "maxLength": 180
+            },
+            "sortOrder": {
+             "type": "integer",
+             "minimum": 0,
+             "maximum": 10000,
+             "description": "Omit to keep the list's order."
+            }
+           },
+           "required": [
+            "attributeId"
+           ],
+           "additionalProperties": false
+          },
+          "maxItems": 90
+         }
+        },
+        "required": [
+         "expectedRevision",
+         "attributes"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    }
+   },
+   "output": {
+    "type": "object",
+    "properties": {
+     "success": {
+      "type": "boolean",
+      "enum": [
+       true
+      ]
+     },
+     "data": {
+      "type": "object",
+      "properties": {
+       "attributeSet": {
+        "$ref": "#/components/schemas/AttributeSetResource"
+       }
+      },
+      "required": [
+       "attributeSet"
+      ]
+     }
+    },
+    "required": [
+     "success",
+     "data"
+    ]
+   }
+  },
+  "attribute_values.create": {
+   "method": "POST",
+   "path": "/api/v1/admin/resources/attributes/{id}/values",
+   "statuses": [
+    201
+   ],
+   "risk": "write",
+   "idempotency": "supported",
+   "revision": "none",
+   "scopes": [
+    "write_products"
+   ],
+   "input": {
+    "parameters": [
+     {
+      "schema": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 180
+      },
+      "required": true,
+      "name": "id",
+      "in": "path"
+     },
+     {
+      "schema": {
+       "type": "string",
+       "pattern": "^[\\x20-\\x7E]{8,200}$",
+       "minLength": 8,
+       "maxLength": 200
+      },
+      "required": false,
+      "description": "Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.",
+      "name": "idempotency-key",
+      "in": "header"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "value": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+         },
+         "swatchHex": {
+          "type": "string",
+          "nullable": true,
+          "pattern": "^#[0-9a-fA-F]{6}$",
+          "description": "An enum value's swatch colour, `#rrggbb` (stored lowercase); null for none."
+         },
+         "sortOrder": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10000,
+          "description": "Omit to add it last."
+         }
+        },
+        "required": [
+         "value"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    }
+   },
+   "output": {
+    "type": "object",
+    "properties": {
+     "success": {
+      "type": "boolean",
+      "enum": [
+       true
+      ]
+     },
+     "data": {
+      "type": "object",
+      "properties": {
+       "attributeValue": {
+        "$ref": "#/components/schemas/AttributeValueResource"
+       }
+      },
+      "required": [
+       "attributeValue"
+      ]
+     }
+    },
+    "required": [
+     "success",
+     "data"
+    ]
+   }
+  },
+  "attribute_values.delete": {
+   "method": "DELETE",
+   "path": "/api/v1/admin/resources/attributes/{id}/values/{valueId}",
+   "statuses": [
+    200
+   ],
+   "risk": "destructive",
+   "idempotency": "supported",
+   "revision": "required",
+   "scopes": [
+    "write_products"
+   ],
+   "input": {
+    "parameters": [
+     {
+      "schema": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 180
+      },
+      "required": true,
+      "name": "id",
+      "in": "path"
+     },
+     {
+      "schema": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 180
+      },
+      "required": true,
+      "name": "valueId",
+      "in": "path"
+     },
+     {
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "description": "The value's `revision` you read; a value changed since is refused with 409 and nothing changes."
+      },
+      "required": true,
+      "description": "The value's `revision` you read; a value changed since is refused with 409 and nothing changes.",
+      "name": "expectedRevision",
+      "in": "query"
+     },
+     {
+      "schema": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 180,
+       "description": "An enum attribute's other live value to move this value's products to."
+      },
+      "required": false,
+      "description": "An enum attribute's other live value to move this value's products to.",
+      "name": "mergeIntoValueId",
+      "in": "query"
+     },
+     {
+      "schema": {
+       "type": "string",
+       "pattern": "^[\\x20-\\x7E]{8,200}$",
+       "minLength": 8,
+       "maxLength": 200
+      },
+      "required": false,
+      "description": "Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.",
+      "name": "idempotency-key",
+      "in": "header"
+     }
+    ]
+   },
+   "output": {
+    "type": "object",
+    "properties": {
+     "success": {
+      "type": "boolean",
+      "enum": [
+       true
+      ]
+     },
+     "data": {
+      "type": "object",
+      "properties": {
+       "id": {
+        "type": "string"
+       },
+       "deleted": {
+        "type": "boolean",
+        "enum": [
+         true
+        ]
+       }
+      },
+      "required": [
+       "id",
+       "deleted"
+      ]
+     }
+    },
+    "required": [
+     "success",
+     "data"
+    ]
+   }
+  },
+  "attribute_values.get": {
+   "method": "GET",
+   "path": "/api/v1/admin/resources/attributes/{id}/values/{valueId}",
+   "statuses": [
+    200
+   ],
+   "risk": "read",
+   "idempotency": "none",
+   "revision": "none",
+   "scopes": [
+    "read_products",
+    "write_products"
+   ],
+   "input": {
+    "parameters": [
+     {
+      "schema": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 180
+      },
+      "required": true,
+      "name": "id",
+      "in": "path"
+     },
+     {
+      "schema": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 180
+      },
+      "required": true,
+      "name": "valueId",
+      "in": "path"
+     }
+    ]
+   },
+   "output": {
+    "type": "object",
+    "properties": {
+     "success": {
+      "type": "boolean",
+      "enum": [
+       true
+      ]
+     },
+     "data": {
+      "type": "object",
+      "properties": {
+       "attributeValue": {
+        "$ref": "#/components/schemas/AttributeValueResource"
+       }
+      },
+      "required": [
+       "attributeValue"
+      ]
+     }
+    },
+    "required": [
+     "success",
+     "data"
+    ]
+   }
+  },
+  "attribute_values.list": {
+   "method": "GET",
+   "path": "/api/v1/admin/resources/attributes/{id}/values",
+   "statuses": [
+    200
+   ],
+   "risk": "read",
+   "idempotency": "none",
+   "revision": "none",
+   "scopes": [
+    "read_products",
+    "write_products"
+   ],
+   "input": {
+    "parameters": [
+     {
+      "schema": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 180
+      },
+      "required": true,
+      "name": "id",
+      "in": "path"
+     },
+     {
+      "schema": {
+       "type": "string",
+       "maxLength": 1024,
+       "description": "The `nextCursor` of the page before; leave it out for the first page."
+      },
+      "required": false,
+      "description": "The `nextCursor` of the page before; leave it out for the first page.",
+      "name": "cursor",
+      "in": "query"
+     },
+     {
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 100,
+       "default": 50,
+       "description": "At most this many records; a page may hold fewer to stay within the response budget."
+      },
+      "required": false,
+      "description": "At most this many records; a page may hold fewer to stay within the response budget.",
+      "name": "limit",
+      "in": "query"
+     },
+     {
+      "schema": {
+       "type": "string",
+       "format": "date-time",
+       "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync."
+      },
+      "required": false,
+      "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync.",
+      "name": "updatedSince",
+      "in": "query"
+     }
+    ]
+   },
+   "output": {
+    "type": "object",
+    "properties": {
+     "success": {
+      "type": "boolean",
+      "enum": [
+       true
+      ]
+     },
+     "data": {
+      "type": "object",
+      "properties": {
+       "attributeValues": {
+        "type": "array",
+        "items": {
+         "$ref": "#/components/schemas/AttributeValueResource"
+        }
+       },
+       "nextCursor": {
+        "type": "string",
+        "nullable": true,
+        "description": "Pass it as `cursor` for the next page; null on the last page."
+       }
+      },
+      "required": [
+       "attributeValues",
+       "nextCursor"
+      ]
+     }
+    },
+    "required": [
+     "success",
+     "data"
+    ]
+   }
+  },
+  "attribute_values.update": {
+   "method": "PATCH",
+   "path": "/api/v1/admin/resources/attributes/{id}/values/{valueId}",
+   "statuses": [
+    200
+   ],
+   "risk": "write",
+   "idempotency": "supported",
+   "revision": "required",
+   "scopes": [
+    "write_products"
+   ],
+   "input": {
+    "parameters": [
+     {
+      "schema": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 180
+      },
+      "required": true,
+      "name": "id",
+      "in": "path"
+     },
+     {
+      "schema": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 180
+      },
+      "required": true,
+      "name": "valueId",
+      "in": "path"
+     },
+     {
+      "schema": {
+       "type": "string",
+       "pattern": "^[\\x20-\\x7E]{8,200}$",
+       "minLength": 8,
+       "maxLength": 200
+      },
+      "required": false,
+      "description": "Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.",
+      "name": "idempotency-key",
+      "in": "header"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "expectedRevision": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The value's `revision` you read; a value changed since is refused with 409 and nothing changes."
+         },
+         "value": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+         },
+         "swatchHex": {
+          "type": "string",
+          "nullable": true,
+          "pattern": "^#[0-9a-fA-F]{6}$",
+          "description": "An enum value's swatch colour, `#rrggbb` (stored lowercase); null for none."
+         },
+         "sortOrder": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10000
+         }
+        },
+        "required": [
+         "expectedRevision"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    }
+   },
+   "output": {
+    "type": "object",
+    "properties": {
+     "success": {
+      "type": "boolean",
+      "enum": [
+       true
+      ]
+     },
+     "data": {
+      "type": "object",
+      "properties": {
+       "attributeValue": {
+        "$ref": "#/components/schemas/AttributeValueResource"
+       }
+      },
+      "required": [
+       "attributeValue"
+      ]
+     }
+    },
+    "required": [
+     "success",
+     "data"
+    ]
+   }
+  },
+  "attributes.create": {
+   "method": "POST",
+   "path": "/api/v1/admin/resources/attributes",
+   "statuses": [
+    201
+   ],
+   "risk": "write",
+   "idempotency": "supported",
+   "revision": "none",
+   "scopes": [
+    "write_products"
+   ],
+   "input": {
+    "parameters": [
+     {
+      "schema": {
+       "type": "string",
+       "pattern": "^[\\x20-\\x7E]{8,200}$",
+       "minLength": 8,
+       "maxLength": 200
+      },
+      "required": false,
+      "description": "Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.",
+      "name": "idempotency-key",
+      "in": "header"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+         },
+         "slug": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100,
+          "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+          "description": "Omit to derive it from the name; a taken one gets a -2, -3… suffix. Storefront query keys (`brand`, `category`, `q`, `sort`…) are refused."
+         },
+         "valueType": {
+          "type": "string",
+          "enum": [
+           "text",
+           "number",
+           "boolean",
+           "enum"
+          ],
+          "default": "text"
+         },
+         "unit": {
+          "type": "string",
+          "nullable": true,
+          "minLength": 1,
+          "maxLength": 16,
+          "description": "Number attributes only."
+         },
+         "groupId": {
+          "type": "string",
+          "nullable": true,
+          "minLength": 1,
+          "maxLength": 180,
+          "description": "A live attribute group; null or omitted leaves it ungrouped."
+         },
+         "sortOrder": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10000,
+          "description": "Default 0."
+         },
+         "filterable": {
+          "type": "boolean",
+          "default": true
+         },
+         "keySpec": {
+          "type": "boolean",
+          "default": false
+         },
+         "highlight": {
+          "type": "boolean",
+          "default": false
+         },
+         "facetDisplay": {
+          "type": "string",
+          "enum": [
+           "checkbox",
+           "range",
+           "swatch",
+           "search_list"
+          ],
+          "description": "Omit for the type's default (`range` for numbers, `checkbox` otherwise)."
+         },
+         "values": {
+          "type": "array",
+          "items": {
+           "type": "string",
+           "minLength": 1,
+           "maxLength": 200
+          },
+          "maxItems": 500,
+          "description": "A text or enum attribute's first values, in order (duplicates in any case kept once); add more with `attribute_values.create`."
+         }
+        },
+        "required": [
+         "name"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    }
+   },
+   "output": {
+    "type": "object",
+    "properties": {
+     "success": {
+      "type": "boolean",
+      "enum": [
+       true
+      ]
+     },
+     "data": {
+      "type": "object",
+      "properties": {
+       "attribute": {
+        "$ref": "#/components/schemas/AttributeResource"
+       }
+      },
+      "required": [
+       "attribute"
+      ]
+     }
+    },
+    "required": [
+     "success",
+     "data"
+    ]
+   }
+  },
+  "attributes.get": {
+   "method": "GET",
+   "path": "/api/v1/admin/resources/attributes/{id}",
+   "statuses": [
+    200
+   ],
+   "risk": "read",
+   "idempotency": "none",
+   "revision": "none",
+   "scopes": [
+    "read_products",
+    "write_products"
+   ],
+   "input": {
+    "parameters": [
+     {
+      "schema": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 180
+      },
+      "required": true,
+      "name": "id",
+      "in": "path"
+     }
+    ]
+   },
+   "output": {
+    "type": "object",
+    "properties": {
+     "success": {
+      "type": "boolean",
+      "enum": [
+       true
+      ]
+     },
+     "data": {
+      "type": "object",
+      "properties": {
+       "attribute": {
+        "$ref": "#/components/schemas/AttributeResource"
+       }
+      },
+      "required": [
+       "attribute"
+      ]
+     }
+    },
+    "required": [
+     "success",
+     "data"
+    ]
+   }
+  },
+  "attributes.list": {
+   "method": "GET",
+   "path": "/api/v1/admin/resources/attributes",
+   "statuses": [
+    200
+   ],
+   "risk": "read",
+   "idempotency": "none",
+   "revision": "none",
+   "scopes": [
+    "read_products",
+    "write_products"
+   ],
+   "input": {
+    "parameters": [
+     {
+      "schema": {
+       "type": "string",
+       "maxLength": 1024,
+       "description": "The `nextCursor` of the page before; leave it out for the first page."
+      },
+      "required": false,
+      "description": "The `nextCursor` of the page before; leave it out for the first page.",
+      "name": "cursor",
+      "in": "query"
+     },
+     {
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 50,
+       "default": 20,
+       "description": "At most this many records; a page may hold fewer to stay within the response budget."
+      },
+      "required": false,
+      "description": "At most this many records; a page may hold fewer to stay within the response budget.",
+      "name": "limit",
+      "in": "query"
+     },
+     {
+      "schema": {
+       "type": "string",
+       "format": "date-time",
+       "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync."
+      },
+      "required": false,
+      "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync.",
+      "name": "updatedSince",
+      "in": "query"
+     },
+     {
+      "schema": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 180,
+       "description": "Only the attributes of this group."
+      },
+      "required": false,
+      "description": "Only the attributes of this group.",
+      "name": "groupId",
+      "in": "query"
+     },
+     {
+      "schema": {
+       "type": "string",
+       "enum": [
+        "true",
+        "false"
+       ],
+       "description": "true lists trashed attributes instead."
+      },
+      "required": false,
+      "description": "true lists trashed attributes instead.",
+      "name": "trashed",
+      "in": "query"
+     }
+    ]
+   },
+   "output": {
+    "type": "object",
+    "properties": {
+     "success": {
+      "type": "boolean",
+      "enum": [
+       true
+      ]
+     },
+     "data": {
+      "type": "object",
+      "properties": {
+       "attributes": {
+        "type": "array",
+        "items": {
+         "$ref": "#/components/schemas/AttributeResource"
+        }
+       },
+       "nextCursor": {
+        "type": "string",
+        "nullable": true,
+        "description": "Pass it as `cursor` for the next page; null on the last page."
+       }
+      },
+      "required": [
+       "attributes",
+       "nextCursor"
+      ]
+     }
+    },
+    "required": [
+     "success",
+     "data"
+    ]
+   }
+  },
+  "attributes.restore": {
+   "method": "POST",
+   "path": "/api/v1/admin/resources/attributes/{id}/restore",
+   "statuses": [
+    200
+   ],
+   "risk": "write",
+   "idempotency": "supported",
+   "revision": "required",
+   "scopes": [
+    "write_products"
+   ],
+   "input": {
+    "parameters": [
+     {
+      "schema": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 180
+      },
+      "required": true,
+      "name": "id",
+      "in": "path"
+     },
+     {
+      "schema": {
+       "type": "string",
+       "pattern": "^[\\x20-\\x7E]{8,200}$",
+       "minLength": 8,
+       "maxLength": 200
+      },
+      "required": false,
+      "description": "Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.",
+      "name": "idempotency-key",
+      "in": "header"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "expectedRevision": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The attribute's `revision` you read; a attribute changed since is refused with 409 and nothing changes."
+         }
+        },
+        "required": [
+         "expectedRevision"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    }
+   },
+   "output": {
+    "type": "object",
+    "properties": {
+     "success": {
+      "type": "boolean",
+      "enum": [
+       true
+      ]
+     },
+     "data": {
+      "type": "object",
+      "properties": {
+       "attribute": {
+        "$ref": "#/components/schemas/AttributeResource"
+       }
+      },
+      "required": [
+       "attribute"
+      ]
+     }
+    },
+    "required": [
+     "success",
+     "data"
+    ]
+   }
+  },
+  "attributes.trash": {
+   "method": "DELETE",
+   "path": "/api/v1/admin/resources/attributes/{id}",
+   "statuses": [
+    200
+   ],
+   "risk": "destructive",
+   "idempotency": "supported",
+   "revision": "required",
+   "scopes": [
+    "write_products"
+   ],
+   "input": {
+    "parameters": [
+     {
+      "schema": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 180
+      },
+      "required": true,
+      "name": "id",
+      "in": "path"
+     },
+     {
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "description": "The attribute's `revision` you read; a attribute changed since is refused with 409 and nothing changes."
+      },
+      "required": true,
+      "description": "The attribute's `revision` you read; a attribute changed since is refused with 409 and nothing changes.",
+      "name": "expectedRevision",
+      "in": "query"
+     },
+     {
+      "schema": {
+       "type": "string",
+       "pattern": "^[\\x20-\\x7E]{8,200}$",
+       "minLength": 8,
+       "maxLength": 200
+      },
+      "required": false,
+      "description": "Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.",
+      "name": "idempotency-key",
+      "in": "header"
+     }
+    ]
+   },
+   "output": {
+    "type": "object",
+    "properties": {
+     "success": {
+      "type": "boolean",
+      "enum": [
+       true
+      ]
+     },
+     "data": {
+      "type": "object",
+      "properties": {
+       "attribute": {
+        "$ref": "#/components/schemas/AttributeResource"
+       }
+      },
+      "required": [
+       "attribute"
+      ]
+     }
+    },
+    "required": [
+     "success",
+     "data"
+    ]
+   }
+  },
+  "attributes.update": {
+   "method": "PATCH",
+   "path": "/api/v1/admin/resources/attributes/{id}",
+   "statuses": [
+    200
+   ],
+   "risk": "write",
+   "idempotency": "supported",
+   "revision": "required",
+   "scopes": [
+    "write_products"
+   ],
+   "input": {
+    "parameters": [
+     {
+      "schema": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 180
+      },
+      "required": true,
+      "name": "id",
+      "in": "path"
+     },
+     {
+      "schema": {
+       "type": "string",
+       "pattern": "^[\\x20-\\x7E]{8,200}$",
+       "minLength": 8,
+       "maxLength": 200
+      },
+      "required": false,
+      "description": "Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.",
+      "name": "idempotency-key",
+      "in": "header"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "expectedRevision": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The attribute's `revision` you read; a attribute changed since is refused with 409 and nothing changes."
+         },
+         "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+         },
+         "slug": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100,
+          "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+         },
+         "unit": {
+          "type": "string",
+          "nullable": true,
+          "minLength": 1,
+          "maxLength": 16,
+          "description": "A number attribute's unit; null removes it. A new unit rewrites the text of every product value (`15.6 inch`)."
+         },
+         "groupId": {
+          "type": "string",
+          "nullable": true,
+          "minLength": 1,
+          "maxLength": 180,
+          "description": "A live attribute group; null ungroups it."
+         },
+         "sortOrder": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10000
+         },
+         "filterable": {
+          "type": "boolean"
+         },
+         "keySpec": {
+          "type": "boolean"
+         },
+         "highlight": {
+          "type": "boolean"
+         },
+         "facetDisplay": {
+          "type": "string",
+          "enum": [
+           "checkbox",
+           "range",
+           "swatch",
+           "search_list"
+          ]
+         }
+        },
+        "required": [
+         "expectedRevision"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    }
+   },
+   "output": {
+    "type": "object",
+    "properties": {
+     "success": {
+      "type": "boolean",
+      "enum": [
+       true
+      ]
+     },
+     "data": {
+      "type": "object",
+      "properties": {
+       "attribute": {
+        "$ref": "#/components/schemas/AttributeResource"
+       }
+      },
+      "required": [
+       "attribute"
+      ]
+     }
+    },
+    "required": [
+     "success",
+     "data"
+    ]
+   }
+  },
   "brands.list": {
    "method": "GET",
    "path": "/api/v1/admin/resources/brands",
@@ -17511,6 +19165,233 @@
     ]
    }
   },
+  "product_specs.list": {
+   "method": "GET",
+   "path": "/api/v1/admin/resources/product-specs",
+   "statuses": [
+    200
+   ],
+   "risk": "read",
+   "idempotency": "none",
+   "revision": "none",
+   "scopes": [
+    "read_products",
+    "write_products"
+   ],
+   "input": {
+    "parameters": [
+     {
+      "schema": {
+       "type": "string",
+       "maxLength": 1024,
+       "description": "The `nextCursor` of the page before; leave it out for the first page."
+      },
+      "required": false,
+      "description": "The `nextCursor` of the page before; leave it out for the first page.",
+      "name": "cursor",
+      "in": "query"
+     },
+     {
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 50,
+       "default": 20,
+       "description": "At most this many records; a page may hold fewer to stay within the response budget."
+      },
+      "required": false,
+      "description": "At most this many records; a page may hold fewer to stay within the response budget.",
+      "name": "limit",
+      "in": "query"
+     },
+     {
+      "schema": {
+       "type": "string",
+       "format": "date-time",
+       "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync."
+      },
+      "required": false,
+      "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync.",
+      "name": "updatedSince",
+      "in": "query"
+     },
+     {
+      "schema": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 11610,
+       "description": "Only these records: up to 90 comma-separated ids. Ids that match nothing are left out; the rest page in the list's order."
+      },
+      "required": false,
+      "description": "Only these records: up to 90 comma-separated ids. Ids that match nothing are left out; the rest page in the list's order.",
+      "name": "productIds",
+      "in": "query"
+     },
+     {
+      "schema": {
+       "type": "string",
+       "enum": [
+        "true",
+        "false"
+       ],
+       "description": "true reads trashed products instead."
+      },
+      "required": false,
+      "description": "true reads trashed products instead.",
+      "name": "trashed",
+      "in": "query"
+     }
+    ]
+   },
+   "output": {
+    "type": "object",
+    "properties": {
+     "success": {
+      "type": "boolean",
+      "enum": [
+       true
+      ]
+     },
+     "data": {
+      "type": "object",
+      "properties": {
+       "productSpecs": {
+        "type": "array",
+        "items": {
+         "$ref": "#/components/schemas/ProductSpecResource"
+        }
+       },
+       "nextCursor": {
+        "type": "string",
+        "nullable": true,
+        "description": "Pass it as `cursor` for the next page; null on the last page."
+       }
+      },
+      "required": [
+       "productSpecs",
+       "nextCursor"
+      ]
+     }
+    },
+    "required": [
+     "success",
+     "data"
+    ]
+   }
+  },
+  "product_specs.set": {
+   "method": "PUT",
+   "path": "/api/v1/admin/resources/product-specs/{productId}",
+   "statuses": [
+    200
+   ],
+   "risk": "write",
+   "idempotency": "supported",
+   "revision": "required",
+   "scopes": [
+    "write_products"
+   ],
+   "input": {
+    "parameters": [
+     {
+      "schema": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 128
+      },
+      "required": true,
+      "name": "productId",
+      "in": "path"
+     },
+     {
+      "schema": {
+       "type": "string",
+       "pattern": "^[\\x20-\\x7E]{8,200}$",
+       "minLength": 8,
+       "maxLength": 200
+      },
+      "required": false,
+      "description": "Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.",
+      "name": "idempotency-key",
+      "in": "header"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "expectedRevision": {
+          "type": "integer",
+          "minimum": 0,
+          "exclusiveMinimum": true,
+          "description": "The product's `revision` you read; a product changed since is refused with 409 and nothing is saved."
+         },
+         "attributes": {
+          "type": "array",
+          "items": {
+           "type": "object",
+           "properties": {
+            "attributeId": {
+             "type": "string",
+             "minLength": 1,
+             "maxLength": 100
+            },
+            "value": {
+             "type": "string",
+             "minLength": 1,
+             "maxLength": 200,
+             "description": "As buyers read it, by the attribute's type: text as written; an enum attribute's value by its text, any case (a value it does not have yet is added to it); a number, with or without the attribute's unit (`15.6`, `15.6 inch`); yes or no (`yes` or `no`, `true` or `false`, `1` or `0`)."
+            }
+           },
+           "required": [
+            "attributeId",
+            "value"
+           ],
+           "additionalProperties": false
+          },
+          "maxItems": 90
+         }
+        },
+        "required": [
+         "expectedRevision",
+         "attributes"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    }
+   },
+   "output": {
+    "type": "object",
+    "properties": {
+     "success": {
+      "type": "boolean",
+      "enum": [
+       true
+      ]
+     },
+     "data": {
+      "type": "object",
+      "properties": {
+       "productSpec": {
+        "$ref": "#/components/schemas/ProductSpecResource"
+       }
+      },
+      "required": [
+       "productSpec"
+      ]
+     }
+    },
+    "required": [
+     "success",
+     "data"
+    ]
+   }
+  },
   "products.batch_create": {
    "method": "POST",
    "path": "/api/v1/admin/resources/products/batch",
@@ -17767,6 +19648,32 @@
              },
              "maxItems": 50,
              "description": "The sales channels to publish it to. Omit to publish it to every channel."
+            },
+            "attributes": {
+             "type": "array",
+             "items": {
+              "type": "object",
+              "properties": {
+               "attributeId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 100
+               },
+               "value": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200,
+                "description": "As buyers read it, by the attribute's type: text as written; an enum attribute's value by its text, any case (a value it does not have yet is added to it); a number, with or without the attribute's unit (`15.6`, `15.6 inch`); yes or no (`yes` or `no`, `true` or `false`, `1` or `0`)."
+               }
+              },
+              "required": [
+               "attributeId",
+               "value"
+              ],
+              "additionalProperties": false
+             },
+             "maxItems": 90,
+             "description": "Its specification values (`product_specs.list` reads them, `product_specs.set` changes them), each attribute once; live attributes only."
             },
             "key": {
              "type": "string",
@@ -18414,6 +20321,32 @@
           },
           "maxItems": 50,
           "description": "The sales channels to publish it to. Omit to publish it to every channel."
+         },
+         "attributes": {
+          "type": "array",
+          "items": {
+           "type": "object",
+           "properties": {
+            "attributeId": {
+             "type": "string",
+             "minLength": 1,
+             "maxLength": 100
+            },
+            "value": {
+             "type": "string",
+             "minLength": 1,
+             "maxLength": 200,
+             "description": "As buyers read it, by the attribute's type: text as written; an enum attribute's value by its text, any case (a value it does not have yet is added to it); a number, with or without the attribute's unit (`15.6`, `15.6 inch`); yes or no (`yes` or `no`, `true` or `false`, `1` or `0`)."
+            }
+           },
+           "required": [
+            "attributeId",
+            "value"
+           ],
+           "additionalProperties": false
+          },
+          "maxItems": 90,
+          "description": "Its specification values (`product_specs.list` reads them, `product_specs.set` changes them), each attribute once; live attributes only."
          }
         },
         "required": [
@@ -25881,6 +27814,232 @@
     "updatedAt"
    ]
   },
+  "AttributeGroupResource": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string"
+    },
+    "name": {
+     "type": "string",
+     "description": "1 to 80 characters, unique among the store's groups (any case)."
+    },
+    "sortOrder": {
+     "type": "integer",
+     "description": "Its place in the spec table, lowest first (ties by name)."
+    },
+    "revision": {
+     "type": "integer",
+     "minimum": 1,
+     "description": "Send it as `expectedRevision` to change or delete the group; every change advances it."
+    },
+    "createdAt": {
+     "type": "string",
+     "format": "date-time"
+    },
+    "updatedAt": {
+     "type": "string",
+     "format": "date-time"
+    }
+   },
+   "required": [
+    "id",
+    "name",
+    "sortOrder",
+    "revision",
+    "createdAt",
+    "updatedAt"
+   ]
+  },
+  "AttributeResource": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string"
+    },
+    "name": {
+     "type": "string",
+     "description": "2 to 100 characters, unique in the store (any case), trashed attributes included."
+    },
+    "slug": {
+     "type": "string",
+     "description": "The storefront filter's query key: lowercase letters, digits and hyphens, unique in the store."
+    },
+    "valueType": {
+     "type": "string",
+     "enum": [
+      "text",
+      "number",
+      "boolean",
+      "enum"
+     ],
+     "description": "`text` (free text, optional preset values), `number` (a number, with `unit`), `boolean` (yes or no) or `enum` (one of its values, `attribute_values.list`). Fixed once created: changing it rewrites every product value, which stays the dashboard's."
+    },
+    "unit": {
+     "type": "string",
+     "nullable": true,
+     "description": "A number attribute's unit (`inch`, `GB`); null for every other type."
+    },
+    "groupId": {
+     "type": "string",
+     "nullable": true,
+     "description": "Its attribute group (`attribute_groups.get`); null when ungrouped."
+    },
+    "sortOrder": {
+     "type": "integer",
+     "description": "Its place in the spec table, lowest first (ties by name)."
+    },
+    "filterable": {
+     "type": "boolean",
+     "description": "Buyers filter listings by it."
+    },
+    "keySpec": {
+     "type": "boolean",
+     "description": "Shown on spec cards and in the buy box."
+    },
+    "highlight": {
+     "type": "boolean",
+     "description": "Shown as an at-a-glance chip near the price."
+    },
+    "facetDisplay": {
+     "type": "string",
+     "enum": [
+      "checkbox",
+      "range",
+      "swatch",
+      "search_list"
+     ],
+     "description": "How its filter shows: `checkbox`, `range` (number only), `swatch` (enum only) or `search_list`."
+    },
+    "revision": {
+     "type": "integer",
+     "minimum": 1,
+     "description": "Send it as `expectedRevision` to change, trash or restore the attribute; every change advances it."
+    },
+    "createdAt": {
+     "type": "string",
+     "format": "date-time"
+    },
+    "updatedAt": {
+     "type": "string",
+     "format": "date-time"
+    },
+    "deletedAt": {
+     "type": "string",
+     "nullable": true,
+     "format": "date-time",
+     "description": "When it was moved to the trash; null when it is not in the trash."
+    }
+   },
+   "required": [
+    "id",
+    "name",
+    "slug",
+    "valueType",
+    "unit",
+    "groupId",
+    "sortOrder",
+    "filterable",
+    "keySpec",
+    "highlight",
+    "facetDisplay",
+    "revision",
+    "createdAt",
+    "updatedAt",
+    "deletedAt"
+   ]
+  },
+  "AttributeSetResource": {
+   "type": "object",
+   "properties": {
+    "categoryId": {
+     "type": "string"
+    },
+    "revision": {
+     "type": "integer",
+     "minimum": 1,
+     "description": "The revision of the category's own set (not the category's): send it as `expectedRevision` to set it; every change advances it."
+    },
+    "attributes": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "attributeId": {
+        "type": "string"
+       },
+       "sortOrder": {
+        "type": "integer",
+        "description": "Its place within the set it comes from."
+       },
+       "inheritedFromCategoryId": {
+        "type": "string",
+        "nullable": true,
+        "description": "The ancestor category whose own set lists it; null for the category's own entries."
+       }
+      },
+      "required": [
+       "attributeId",
+       "sortOrder",
+       "inheritedFromCategoryId"
+      ]
+     },
+     "description": "The attributes the category's products are described by: its own set and every ancestor's, live attributes only, root-most first (then sortOrder, then name). Inherited entries change on their ancestor."
+    }
+   },
+   "required": [
+    "categoryId",
+    "revision",
+    "attributes"
+   ]
+  },
+  "AttributeValueResource": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string"
+    },
+    "attributeId": {
+     "type": "string"
+    },
+    "value": {
+     "type": "string",
+     "description": "The text buyers see, 1 to 200 characters; unique in its attribute (any case)."
+    },
+    "sortOrder": {
+     "type": "integer",
+     "description": "Its place in the attribute's filter, lowest first."
+    },
+    "swatchHex": {
+     "type": "string",
+     "nullable": true,
+     "description": "An enum value's swatch colour (`#rrggbb`); null for none."
+    },
+    "revision": {
+     "type": "integer",
+     "minimum": 1,
+     "description": "Send it as `expectedRevision` to change or delete the value; every change advances it."
+    },
+    "createdAt": {
+     "type": "string",
+     "format": "date-time"
+    },
+    "updatedAt": {
+     "type": "string",
+     "format": "date-time"
+    }
+   },
+   "required": [
+    "id",
+    "attributeId",
+    "value",
+    "sortOrder",
+    "swatchHex",
+    "revision",
+    "createdAt",
+    "updatedAt"
+   ]
+  },
   "BrandResource": {
    "type": "object",
    "properties": {
@@ -31777,6 +33936,61 @@
     "salesChannelIds",
     "media",
     "options"
+   ]
+  },
+  "ProductSpecResource": {
+   "type": "object",
+   "properties": {
+    "productId": {
+     "type": "string"
+    },
+    "revision": {
+     "type": "integer",
+     "minimum": 1,
+     "description": "The product's revision (`ProductResource.revision`): send it as `expectedRevision` to set its values; every change of the product advances it."
+    },
+    "updatedAt": {
+     "type": "string",
+     "format": "date-time"
+    },
+    "attributes": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "attributeId": {
+        "type": "string"
+       },
+       "valueId": {
+        "type": "string",
+        "nullable": true,
+        "description": "An enum attribute's value (`attribute_values.get`); null for text, number and yes/no attributes."
+       },
+       "value": {
+        "type": "string",
+        "description": "The text buyers see: `15.6 inch`, `Yes`, `Red`."
+       },
+       "valueNumber": {
+        "type": "number",
+        "nullable": true,
+        "description": "A number attribute's number, or 1 (yes) or 0 (no); null for text and enum attributes."
+       }
+      },
+      "required": [
+       "attributeId",
+       "valueId",
+       "value",
+       "valueNumber"
+      ]
+     },
+     "description": "One value per attribute (at most 90), by the attribute's sortOrder, then its name."
+    }
+   },
+   "required": [
+    "productId",
+    "revision",
+    "updatedAt",
+    "attributes"
    ]
   },
   "PurchaseOrderResource": {

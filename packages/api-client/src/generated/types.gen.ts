@@ -4356,6 +4356,33 @@ export type GiftCardTransactionResource = {
     createdAt: string;
 };
 
+export type ProductSpecResource = {
+    productId: string;
+    /**
+     * The product's revision (`ProductResource.revision`): send it as `expectedRevision` to set its values; every change of the product advances it.
+     */
+    revision: number;
+    updatedAt: string;
+    /**
+     * One value per attribute (at most 90), by the attribute's sortOrder, then its name.
+     */
+    attributes: Array<{
+        attributeId: string;
+        /**
+         * An enum attribute's value (`attribute_values.get`); null for text, number and yes/no attributes.
+         */
+        valueId: string | null;
+        /**
+         * The text buyers see: `15.6 inch`, `Yes`, `Red`.
+         */
+        value: string;
+        /**
+         * A number attribute's number, or 1 (yes) or 0 (no); null for text and enum attributes.
+         */
+        valueNumber: number | null;
+    }>;
+};
+
 export type RefundResource = {
     id: string;
     orderId: string;
@@ -5823,6 +5850,123 @@ export type InventoryTransferResource = {
     cancelledAt: string | null;
     createdAt: string;
     updatedAt: string;
+};
+
+export type AttributeResource = {
+    id: string;
+    /**
+     * 2 to 100 characters, unique in the store (any case), trashed attributes included.
+     */
+    name: string;
+    /**
+     * The storefront filter's query key: lowercase letters, digits and hyphens, unique in the store.
+     */
+    slug: string;
+    /**
+     * `text` (free text, optional preset values), `number` (a number, with `unit`), `boolean` (yes or no) or `enum` (one of its values, `attribute_values.list`). Fixed once created: changing it rewrites every product value, which stays the dashboard's.
+     */
+    valueType: 'text' | 'number' | 'boolean' | 'enum';
+    /**
+     * A number attribute's unit (`inch`, `GB`); null for every other type.
+     */
+    unit: string | null;
+    /**
+     * Its attribute group (`attribute_groups.get`); null when ungrouped.
+     */
+    groupId: string | null;
+    /**
+     * Its place in the spec table, lowest first (ties by name).
+     */
+    sortOrder: number;
+    /**
+     * Buyers filter listings by it.
+     */
+    filterable: boolean;
+    /**
+     * Shown on spec cards and in the buy box.
+     */
+    keySpec: boolean;
+    /**
+     * Shown as an at-a-glance chip near the price.
+     */
+    highlight: boolean;
+    /**
+     * How its filter shows: `checkbox`, `range` (number only), `swatch` (enum only) or `search_list`.
+     */
+    facetDisplay: 'checkbox' | 'range' | 'swatch' | 'search_list';
+    /**
+     * Send it as `expectedRevision` to change, trash or restore the attribute; every change advances it.
+     */
+    revision: number;
+    createdAt: string;
+    updatedAt: string;
+    /**
+     * When it was moved to the trash; null when it is not in the trash.
+     */
+    deletedAt: string | null;
+};
+
+export type AttributeValueResource = {
+    id: string;
+    attributeId: string;
+    /**
+     * The text buyers see, 1 to 200 characters; unique in its attribute (any case).
+     */
+    value: string;
+    /**
+     * Its place in the attribute's filter, lowest first.
+     */
+    sortOrder: number;
+    /**
+     * An enum value's swatch colour (`#rrggbb`); null for none.
+     */
+    swatchHex: string | null;
+    /**
+     * Send it as `expectedRevision` to change or delete the value; every change advances it.
+     */
+    revision: number;
+    createdAt: string;
+    updatedAt: string;
+};
+
+export type AttributeGroupResource = {
+    id: string;
+    /**
+     * 1 to 80 characters, unique among the store's groups (any case).
+     */
+    name: string;
+    /**
+     * Its place in the spec table, lowest first (ties by name).
+     */
+    sortOrder: number;
+    /**
+     * Send it as `expectedRevision` to change or delete the group; every change advances it.
+     */
+    revision: number;
+    createdAt: string;
+    updatedAt: string;
+};
+
+export type AttributeSetResource = {
+    categoryId: string;
+    /**
+     * The revision of the category's own set (not the category's): send it as `expectedRevision` to set it; every change advances it.
+     */
+    revision: number;
+    /**
+     * The attributes the category's products are described by: its own set and every ancestor's, live attributes only, root-most first (then sortOrder, then name). Inherited entries change on their ancestor.
+     */
+    attributes: Array<{
+        attributeId: string;
+        /**
+         * Its place within the set it comes from.
+         */
+        sortOrder: number;
+        /**
+         * The ancestor category whose own set lists it; null for the category's own entries.
+         */
+        inheritedFromCategoryId: string | null;
+    }>;
 };
 
 /**
@@ -31704,6 +31848,16 @@ export type PostApiV1AdminResourcesProductsData = {
          * The sales channels to publish it to. Omit to publish it to every channel.
          */
         salesChannelIds?: Array<string>;
+        /**
+         * Its specification values (`product_specs.list` reads them, `product_specs.set` changes them), each attribute once; live attributes only.
+         */
+        attributes?: Array<{
+            attributeId: string;
+            /**
+             * As buyers read it, by the attribute's type: text as written; an enum attribute's value by its text, any case (a value it does not have yet is added to it); a number, with or without the attribute's unit (`15.6`, `15.6 inch`); yes or no (`yes` or `no`, `true` or `false`, `1` or `0`).
+             */
+            value: string;
+        }>;
     };
     headers?: {
         /**
@@ -33887,6 +34041,16 @@ export type PostApiV1AdminResourcesProductsBatchData = {
              */
             salesChannelIds?: Array<string>;
             /**
+             * Its specification values (`product_specs.list` reads them, `product_specs.set` changes them), each attribute once; live attributes only.
+             */
+            attributes?: Array<{
+                attributeId: string;
+                /**
+                 * As buyers read it, by the attribute's type: text as written; an enum attribute's value by its text, any case (a value it does not have yet is added to it); a number, with or without the attribute's unit (`15.6`, `15.6 inch`); yes or no (`yes` or `no`, `true` or `false`, `1` or `0`).
+                 */
+                value: string;
+            }>;
+            /**
              * Your name for this item (1 to 64 printable characters, unique in the request). Repeating a key returns the item created under it (`replayed`) instead of creating again.
              */
             key: string;
@@ -34270,6 +34434,166 @@ export type PostApiV1AdminResourcesProductsByIdVariantsByVariantIdRestoreRespons
 };
 
 export type PostApiV1AdminResourcesProductsByIdVariantsByVariantIdRestoreResponse = PostApiV1AdminResourcesProductsByIdVariantsByVariantIdRestoreResponses[keyof PostApiV1AdminResourcesProductsByIdVariantsByVariantIdRestoreResponses];
+
+export type GetApiV1AdminResourcesProductSpecsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * The `nextCursor` of the page before; leave it out for the first page.
+         */
+        cursor?: string;
+        /**
+         * At most this many records; a page may hold fewer to stay within the response budget.
+         */
+        limit?: number;
+        /**
+         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync.
+         */
+        updatedSince?: string;
+        /**
+         * Only these records: up to 90 comma-separated ids. Ids that match nothing are left out; the rest page in the list's order.
+         */
+        productIds?: string;
+        /**
+         * true reads trashed products instead.
+         */
+        trashed?: 'true' | 'false';
+    };
+    url: '/api/v1/admin/resources/product-specs';
+};
+
+export type GetApiV1AdminResourcesProductSpecsErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type GetApiV1AdminResourcesProductSpecsError = GetApiV1AdminResourcesProductSpecsErrors[keyof GetApiV1AdminResourcesProductSpecsErrors];
+
+export type GetApiV1AdminResourcesProductSpecsResponses = {
+    /**
+     * A page of products' values
+     */
+    200: {
+        success: true;
+        data: {
+            productSpecs: Array<ProductSpecResource>;
+            /**
+             * Pass it as `cursor` for the next page; null on the last page.
+             */
+            nextCursor: string | null;
+        };
+    };
+};
+
+export type GetApiV1AdminResourcesProductSpecsResponse = GetApiV1AdminResourcesProductSpecsResponses[keyof GetApiV1AdminResourcesProductSpecsResponses];
+
+export type PutApiV1AdminResourcesProductSpecsByProductIdData = {
+    body: {
+        /**
+         * The product's `revision` you read; a product changed since is refused with 409 and nothing is saved.
+         */
+        expectedRevision: number;
+        attributes: Array<{
+            attributeId: string;
+            /**
+             * As buyers read it, by the attribute's type: text as written; an enum attribute's value by its text, any case (a value it does not have yet is added to it); a number, with or without the attribute's unit (`15.6`, `15.6 inch`); yes or no (`yes` or `no`, `true` or `false`, `1` or `0`).
+             */
+            value: string;
+        }>;
+    };
+    headers?: {
+        /**
+         * Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        productId: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/resources/product-specs/{productId}';
+};
+
+export type PutApiV1AdminResourcesProductSpecsByProductIdErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Conflict
+     */
+    409: ErrorResponse;
+    /**
+     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
+     */
+    413: {
+        success: false;
+        error: {
+            code: string;
+            message: string;
+            details?: unknown;
+        };
+    };
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type PutApiV1AdminResourcesProductSpecsByProductIdError = PutApiV1AdminResourcesProductSpecsByProductIdErrors[keyof PutApiV1AdminResourcesProductSpecsByProductIdErrors];
+
+export type PutApiV1AdminResourcesProductSpecsByProductIdResponses = {
+    /**
+     * The product's values
+     */
+    200: {
+        success: true;
+        data: {
+            productSpec: ProductSpecResource;
+        };
+    };
+};
+
+export type PutApiV1AdminResourcesProductSpecsByProductIdResponse = PutApiV1AdminResourcesProductSpecsByProductIdResponses[keyof PutApiV1AdminResourcesProductSpecsByProductIdResponses];
 
 export type PostApiV1AdminResourcesAppContentDeleteData = {
     body: {
@@ -50729,6 +51053,1316 @@ export type PostApiV1AdminResourcesInventoryTransfersByIdCancelResponses = {
 };
 
 export type PostApiV1AdminResourcesInventoryTransfersByIdCancelResponse = PostApiV1AdminResourcesInventoryTransfersByIdCancelResponses[keyof PostApiV1AdminResourcesInventoryTransfersByIdCancelResponses];
+
+export type GetApiV1AdminResourcesAttributesData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * The `nextCursor` of the page before; leave it out for the first page.
+         */
+        cursor?: string;
+        /**
+         * At most this many records; a page may hold fewer to stay within the response budget.
+         */
+        limit?: number;
+        /**
+         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync.
+         */
+        updatedSince?: string;
+        /**
+         * Only the attributes of this group.
+         */
+        groupId?: string;
+        /**
+         * true lists trashed attributes instead.
+         */
+        trashed?: 'true' | 'false';
+    };
+    url: '/api/v1/admin/resources/attributes';
+};
+
+export type GetApiV1AdminResourcesAttributesErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type GetApiV1AdminResourcesAttributesError = GetApiV1AdminResourcesAttributesErrors[keyof GetApiV1AdminResourcesAttributesErrors];
+
+export type GetApiV1AdminResourcesAttributesResponses = {
+    /**
+     * A page of attributes
+     */
+    200: {
+        success: true;
+        data: {
+            attributes: Array<AttributeResource>;
+            /**
+             * Pass it as `cursor` for the next page; null on the last page.
+             */
+            nextCursor: string | null;
+        };
+    };
+};
+
+export type GetApiV1AdminResourcesAttributesResponse = GetApiV1AdminResourcesAttributesResponses[keyof GetApiV1AdminResourcesAttributesResponses];
+
+export type PostApiV1AdminResourcesAttributesData = {
+    body: {
+        name: string;
+        /**
+         * Omit to derive it from the name; a taken one gets a -2, -3… suffix. Storefront query keys (`brand`, `category`, `q`, `sort`…) are refused.
+         */
+        slug?: string;
+        valueType?: 'text' | 'number' | 'boolean' | 'enum';
+        /**
+         * Number attributes only.
+         */
+        unit?: string | null;
+        /**
+         * A live attribute group; null or omitted leaves it ungrouped.
+         */
+        groupId?: string | null;
+        /**
+         * Default 0.
+         */
+        sortOrder?: number;
+        filterable?: boolean;
+        keySpec?: boolean;
+        highlight?: boolean;
+        /**
+         * Omit for the type's default (`range` for numbers, `checkbox` otherwise).
+         */
+        facetDisplay?: 'checkbox' | 'range' | 'swatch' | 'search_list';
+        /**
+         * A text or enum attribute's first values, in order (duplicates in any case kept once); add more with `attribute_values.create`.
+         */
+        values?: Array<string>;
+    };
+    headers?: {
+        /**
+         * Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.
+         */
+        'idempotency-key'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/admin/resources/attributes';
+};
+
+export type PostApiV1AdminResourcesAttributesErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Conflict
+     */
+    409: ErrorResponse;
+    /**
+     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
+     */
+    413: {
+        success: false;
+        error: {
+            code: string;
+            message: string;
+            details?: unknown;
+        };
+    };
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type PostApiV1AdminResourcesAttributesError = PostApiV1AdminResourcesAttributesErrors[keyof PostApiV1AdminResourcesAttributesErrors];
+
+export type PostApiV1AdminResourcesAttributesResponses = {
+    /**
+     * The attribute
+     */
+    201: {
+        success: true;
+        data: {
+            attribute: AttributeResource;
+        };
+    };
+};
+
+export type PostApiV1AdminResourcesAttributesResponse = PostApiV1AdminResourcesAttributesResponses[keyof PostApiV1AdminResourcesAttributesResponses];
+
+export type DeleteApiV1AdminResourcesAttributesByIdData = {
+    body?: never;
+    headers?: {
+        /**
+         * Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        id: string;
+    };
+    query: {
+        /**
+         * The attribute's `revision` you read; a attribute changed since is refused with 409 and nothing changes.
+         */
+        expectedRevision: number;
+    };
+    url: '/api/v1/admin/resources/attributes/{id}';
+};
+
+export type DeleteApiV1AdminResourcesAttributesByIdErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Conflict
+     */
+    409: ErrorResponse;
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type DeleteApiV1AdminResourcesAttributesByIdError = DeleteApiV1AdminResourcesAttributesByIdErrors[keyof DeleteApiV1AdminResourcesAttributesByIdErrors];
+
+export type DeleteApiV1AdminResourcesAttributesByIdResponses = {
+    /**
+     * The trashed attribute
+     */
+    200: {
+        success: true;
+        data: {
+            attribute: AttributeResource;
+        };
+    };
+};
+
+export type DeleteApiV1AdminResourcesAttributesByIdResponse = DeleteApiV1AdminResourcesAttributesByIdResponses[keyof DeleteApiV1AdminResourcesAttributesByIdResponses];
+
+export type GetApiV1AdminResourcesAttributesByIdData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/resources/attributes/{id}';
+};
+
+export type GetApiV1AdminResourcesAttributesByIdErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type GetApiV1AdminResourcesAttributesByIdError = GetApiV1AdminResourcesAttributesByIdErrors[keyof GetApiV1AdminResourcesAttributesByIdErrors];
+
+export type GetApiV1AdminResourcesAttributesByIdResponses = {
+    /**
+     * The attribute
+     */
+    200: {
+        success: true;
+        data: {
+            attribute: AttributeResource;
+        };
+    };
+};
+
+export type GetApiV1AdminResourcesAttributesByIdResponse = GetApiV1AdminResourcesAttributesByIdResponses[keyof GetApiV1AdminResourcesAttributesByIdResponses];
+
+export type PatchApiV1AdminResourcesAttributesByIdData = {
+    body: {
+        /**
+         * The attribute's `revision` you read; a attribute changed since is refused with 409 and nothing changes.
+         */
+        expectedRevision: number;
+        name?: string;
+        slug?: string;
+        /**
+         * A number attribute's unit; null removes it. A new unit rewrites the text of every product value (`15.6 inch`).
+         */
+        unit?: string | null;
+        /**
+         * A live attribute group; null ungroups it.
+         */
+        groupId?: string | null;
+        sortOrder?: number;
+        filterable?: boolean;
+        keySpec?: boolean;
+        highlight?: boolean;
+        facetDisplay?: 'checkbox' | 'range' | 'swatch' | 'search_list';
+    };
+    headers?: {
+        /**
+         * Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/resources/attributes/{id}';
+};
+
+export type PatchApiV1AdminResourcesAttributesByIdErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Conflict
+     */
+    409: ErrorResponse;
+    /**
+     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
+     */
+    413: {
+        success: false;
+        error: {
+            code: string;
+            message: string;
+            details?: unknown;
+        };
+    };
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type PatchApiV1AdminResourcesAttributesByIdError = PatchApiV1AdminResourcesAttributesByIdErrors[keyof PatchApiV1AdminResourcesAttributesByIdErrors];
+
+export type PatchApiV1AdminResourcesAttributesByIdResponses = {
+    /**
+     * The attribute
+     */
+    200: {
+        success: true;
+        data: {
+            attribute: AttributeResource;
+        };
+    };
+};
+
+export type PatchApiV1AdminResourcesAttributesByIdResponse = PatchApiV1AdminResourcesAttributesByIdResponses[keyof PatchApiV1AdminResourcesAttributesByIdResponses];
+
+export type PostApiV1AdminResourcesAttributesByIdRestoreData = {
+    body: {
+        /**
+         * The attribute's `revision` you read; a attribute changed since is refused with 409 and nothing changes.
+         */
+        expectedRevision: number;
+    };
+    headers?: {
+        /**
+         * Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/resources/attributes/{id}/restore';
+};
+
+export type PostApiV1AdminResourcesAttributesByIdRestoreErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Conflict
+     */
+    409: ErrorResponse;
+    /**
+     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
+     */
+    413: {
+        success: false;
+        error: {
+            code: string;
+            message: string;
+            details?: unknown;
+        };
+    };
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type PostApiV1AdminResourcesAttributesByIdRestoreError = PostApiV1AdminResourcesAttributesByIdRestoreErrors[keyof PostApiV1AdminResourcesAttributesByIdRestoreErrors];
+
+export type PostApiV1AdminResourcesAttributesByIdRestoreResponses = {
+    /**
+     * The restored attribute
+     */
+    200: {
+        success: true;
+        data: {
+            attribute: AttributeResource;
+        };
+    };
+};
+
+export type PostApiV1AdminResourcesAttributesByIdRestoreResponse = PostApiV1AdminResourcesAttributesByIdRestoreResponses[keyof PostApiV1AdminResourcesAttributesByIdRestoreResponses];
+
+export type GetApiV1AdminResourcesAttributesByIdValuesData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: {
+        /**
+         * The `nextCursor` of the page before; leave it out for the first page.
+         */
+        cursor?: string;
+        /**
+         * At most this many records; a page may hold fewer to stay within the response budget.
+         */
+        limit?: number;
+        /**
+         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync.
+         */
+        updatedSince?: string;
+    };
+    url: '/api/v1/admin/resources/attributes/{id}/values';
+};
+
+export type GetApiV1AdminResourcesAttributesByIdValuesErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type GetApiV1AdminResourcesAttributesByIdValuesError = GetApiV1AdminResourcesAttributesByIdValuesErrors[keyof GetApiV1AdminResourcesAttributesByIdValuesErrors];
+
+export type GetApiV1AdminResourcesAttributesByIdValuesResponses = {
+    /**
+     * A page of values
+     */
+    200: {
+        success: true;
+        data: {
+            attributeValues: Array<AttributeValueResource>;
+            /**
+             * Pass it as `cursor` for the next page; null on the last page.
+             */
+            nextCursor: string | null;
+        };
+    };
+};
+
+export type GetApiV1AdminResourcesAttributesByIdValuesResponse = GetApiV1AdminResourcesAttributesByIdValuesResponses[keyof GetApiV1AdminResourcesAttributesByIdValuesResponses];
+
+export type PostApiV1AdminResourcesAttributesByIdValuesData = {
+    body: {
+        value: string;
+        /**
+         * An enum value's swatch colour, `#rrggbb` (stored lowercase); null for none.
+         */
+        swatchHex?: string | null;
+        /**
+         * Omit to add it last.
+         */
+        sortOrder?: number;
+    };
+    headers?: {
+        /**
+         * Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/resources/attributes/{id}/values';
+};
+
+export type PostApiV1AdminResourcesAttributesByIdValuesErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Conflict
+     */
+    409: ErrorResponse;
+    /**
+     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
+     */
+    413: {
+        success: false;
+        error: {
+            code: string;
+            message: string;
+            details?: unknown;
+        };
+    };
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type PostApiV1AdminResourcesAttributesByIdValuesError = PostApiV1AdminResourcesAttributesByIdValuesErrors[keyof PostApiV1AdminResourcesAttributesByIdValuesErrors];
+
+export type PostApiV1AdminResourcesAttributesByIdValuesResponses = {
+    /**
+     * The value
+     */
+    201: {
+        success: true;
+        data: {
+            attributeValue: AttributeValueResource;
+        };
+    };
+};
+
+export type PostApiV1AdminResourcesAttributesByIdValuesResponse = PostApiV1AdminResourcesAttributesByIdValuesResponses[keyof PostApiV1AdminResourcesAttributesByIdValuesResponses];
+
+export type DeleteApiV1AdminResourcesAttributesByIdValuesByValueIdData = {
+    body?: never;
+    headers?: {
+        /**
+         * Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        id: string;
+        valueId: string;
+    };
+    query: {
+        /**
+         * The value's `revision` you read; a value changed since is refused with 409 and nothing changes.
+         */
+        expectedRevision: number;
+        /**
+         * An enum attribute's other live value to move this value's products to.
+         */
+        mergeIntoValueId?: string;
+    };
+    url: '/api/v1/admin/resources/attributes/{id}/values/{valueId}';
+};
+
+export type DeleteApiV1AdminResourcesAttributesByIdValuesByValueIdErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Conflict
+     */
+    409: ErrorResponse;
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type DeleteApiV1AdminResourcesAttributesByIdValuesByValueIdError = DeleteApiV1AdminResourcesAttributesByIdValuesByValueIdErrors[keyof DeleteApiV1AdminResourcesAttributesByIdValuesByValueIdErrors];
+
+export type DeleteApiV1AdminResourcesAttributesByIdValuesByValueIdResponses = {
+    /**
+     * Deleted
+     */
+    200: {
+        success: true;
+        data: {
+            id: string;
+            deleted: true;
+        };
+    };
+};
+
+export type DeleteApiV1AdminResourcesAttributesByIdValuesByValueIdResponse = DeleteApiV1AdminResourcesAttributesByIdValuesByValueIdResponses[keyof DeleteApiV1AdminResourcesAttributesByIdValuesByValueIdResponses];
+
+export type GetApiV1AdminResourcesAttributesByIdValuesByValueIdData = {
+    body?: never;
+    path: {
+        id: string;
+        valueId: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/resources/attributes/{id}/values/{valueId}';
+};
+
+export type GetApiV1AdminResourcesAttributesByIdValuesByValueIdErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type GetApiV1AdminResourcesAttributesByIdValuesByValueIdError = GetApiV1AdminResourcesAttributesByIdValuesByValueIdErrors[keyof GetApiV1AdminResourcesAttributesByIdValuesByValueIdErrors];
+
+export type GetApiV1AdminResourcesAttributesByIdValuesByValueIdResponses = {
+    /**
+     * The value
+     */
+    200: {
+        success: true;
+        data: {
+            attributeValue: AttributeValueResource;
+        };
+    };
+};
+
+export type GetApiV1AdminResourcesAttributesByIdValuesByValueIdResponse = GetApiV1AdminResourcesAttributesByIdValuesByValueIdResponses[keyof GetApiV1AdminResourcesAttributesByIdValuesByValueIdResponses];
+
+export type PatchApiV1AdminResourcesAttributesByIdValuesByValueIdData = {
+    body: {
+        /**
+         * The value's `revision` you read; a value changed since is refused with 409 and nothing changes.
+         */
+        expectedRevision: number;
+        value?: string;
+        /**
+         * An enum value's swatch colour, `#rrggbb` (stored lowercase); null for none.
+         */
+        swatchHex?: string | null;
+        sortOrder?: number;
+    };
+    headers?: {
+        /**
+         * Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        id: string;
+        valueId: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/resources/attributes/{id}/values/{valueId}';
+};
+
+export type PatchApiV1AdminResourcesAttributesByIdValuesByValueIdErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Conflict
+     */
+    409: ErrorResponse;
+    /**
+     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
+     */
+    413: {
+        success: false;
+        error: {
+            code: string;
+            message: string;
+            details?: unknown;
+        };
+    };
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type PatchApiV1AdminResourcesAttributesByIdValuesByValueIdError = PatchApiV1AdminResourcesAttributesByIdValuesByValueIdErrors[keyof PatchApiV1AdminResourcesAttributesByIdValuesByValueIdErrors];
+
+export type PatchApiV1AdminResourcesAttributesByIdValuesByValueIdResponses = {
+    /**
+     * The value
+     */
+    200: {
+        success: true;
+        data: {
+            attributeValue: AttributeValueResource;
+        };
+    };
+};
+
+export type PatchApiV1AdminResourcesAttributesByIdValuesByValueIdResponse = PatchApiV1AdminResourcesAttributesByIdValuesByValueIdResponses[keyof PatchApiV1AdminResourcesAttributesByIdValuesByValueIdResponses];
+
+export type GetApiV1AdminResourcesAttributeGroupsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * The `nextCursor` of the page before; leave it out for the first page.
+         */
+        cursor?: string;
+        /**
+         * At most this many records; a page may hold fewer to stay within the response budget.
+         */
+        limit?: number;
+        /**
+         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync.
+         */
+        updatedSince?: string;
+    };
+    url: '/api/v1/admin/resources/attribute-groups';
+};
+
+export type GetApiV1AdminResourcesAttributeGroupsErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type GetApiV1AdminResourcesAttributeGroupsError = GetApiV1AdminResourcesAttributeGroupsErrors[keyof GetApiV1AdminResourcesAttributeGroupsErrors];
+
+export type GetApiV1AdminResourcesAttributeGroupsResponses = {
+    /**
+     * A page of groups
+     */
+    200: {
+        success: true;
+        data: {
+            attributeGroups: Array<AttributeGroupResource>;
+            /**
+             * Pass it as `cursor` for the next page; null on the last page.
+             */
+            nextCursor: string | null;
+        };
+    };
+};
+
+export type GetApiV1AdminResourcesAttributeGroupsResponse = GetApiV1AdminResourcesAttributeGroupsResponses[keyof GetApiV1AdminResourcesAttributeGroupsResponses];
+
+export type PostApiV1AdminResourcesAttributeGroupsData = {
+    body: {
+        name: string;
+        /**
+         * Omit to add it last.
+         */
+        sortOrder?: number;
+    };
+    headers?: {
+        /**
+         * Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.
+         */
+        'idempotency-key'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/admin/resources/attribute-groups';
+};
+
+export type PostApiV1AdminResourcesAttributeGroupsErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Conflict
+     */
+    409: ErrorResponse;
+    /**
+     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
+     */
+    413: {
+        success: false;
+        error: {
+            code: string;
+            message: string;
+            details?: unknown;
+        };
+    };
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type PostApiV1AdminResourcesAttributeGroupsError = PostApiV1AdminResourcesAttributeGroupsErrors[keyof PostApiV1AdminResourcesAttributeGroupsErrors];
+
+export type PostApiV1AdminResourcesAttributeGroupsResponses = {
+    /**
+     * The group
+     */
+    201: {
+        success: true;
+        data: {
+            attributeGroup: AttributeGroupResource;
+        };
+    };
+};
+
+export type PostApiV1AdminResourcesAttributeGroupsResponse = PostApiV1AdminResourcesAttributeGroupsResponses[keyof PostApiV1AdminResourcesAttributeGroupsResponses];
+
+export type DeleteApiV1AdminResourcesAttributeGroupsByIdData = {
+    body?: never;
+    headers?: {
+        /**
+         * Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        id: string;
+    };
+    query: {
+        /**
+         * The group's `revision` you read; a group changed since is refused with 409 and nothing changes.
+         */
+        expectedRevision: number;
+    };
+    url: '/api/v1/admin/resources/attribute-groups/{id}';
+};
+
+export type DeleteApiV1AdminResourcesAttributeGroupsByIdErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Conflict
+     */
+    409: ErrorResponse;
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type DeleteApiV1AdminResourcesAttributeGroupsByIdError = DeleteApiV1AdminResourcesAttributeGroupsByIdErrors[keyof DeleteApiV1AdminResourcesAttributeGroupsByIdErrors];
+
+export type DeleteApiV1AdminResourcesAttributeGroupsByIdResponses = {
+    /**
+     * Deleted
+     */
+    200: {
+        success: true;
+        data: {
+            id: string;
+            deleted: true;
+        };
+    };
+};
+
+export type DeleteApiV1AdminResourcesAttributeGroupsByIdResponse = DeleteApiV1AdminResourcesAttributeGroupsByIdResponses[keyof DeleteApiV1AdminResourcesAttributeGroupsByIdResponses];
+
+export type GetApiV1AdminResourcesAttributeGroupsByIdData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/resources/attribute-groups/{id}';
+};
+
+export type GetApiV1AdminResourcesAttributeGroupsByIdErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type GetApiV1AdminResourcesAttributeGroupsByIdError = GetApiV1AdminResourcesAttributeGroupsByIdErrors[keyof GetApiV1AdminResourcesAttributeGroupsByIdErrors];
+
+export type GetApiV1AdminResourcesAttributeGroupsByIdResponses = {
+    /**
+     * The group
+     */
+    200: {
+        success: true;
+        data: {
+            attributeGroup: AttributeGroupResource;
+        };
+    };
+};
+
+export type GetApiV1AdminResourcesAttributeGroupsByIdResponse = GetApiV1AdminResourcesAttributeGroupsByIdResponses[keyof GetApiV1AdminResourcesAttributeGroupsByIdResponses];
+
+export type PatchApiV1AdminResourcesAttributeGroupsByIdData = {
+    body: {
+        /**
+         * The group's `revision` you read; a group changed since is refused with 409 and nothing changes.
+         */
+        expectedRevision: number;
+        name?: string;
+        sortOrder?: number;
+    };
+    headers?: {
+        /**
+         * Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/resources/attribute-groups/{id}';
+};
+
+export type PatchApiV1AdminResourcesAttributeGroupsByIdErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Conflict
+     */
+    409: ErrorResponse;
+    /**
+     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
+     */
+    413: {
+        success: false;
+        error: {
+            code: string;
+            message: string;
+            details?: unknown;
+        };
+    };
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type PatchApiV1AdminResourcesAttributeGroupsByIdError = PatchApiV1AdminResourcesAttributeGroupsByIdErrors[keyof PatchApiV1AdminResourcesAttributeGroupsByIdErrors];
+
+export type PatchApiV1AdminResourcesAttributeGroupsByIdResponses = {
+    /**
+     * The group
+     */
+    200: {
+        success: true;
+        data: {
+            attributeGroup: AttributeGroupResource;
+        };
+    };
+};
+
+export type PatchApiV1AdminResourcesAttributeGroupsByIdResponse = PatchApiV1AdminResourcesAttributeGroupsByIdResponses[keyof PatchApiV1AdminResourcesAttributeGroupsByIdResponses];
+
+export type GetApiV1AdminResourcesAttributeSetsByCategoryIdData = {
+    body?: never;
+    path: {
+        categoryId: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/resources/attribute-sets/{categoryId}';
+};
+
+export type GetApiV1AdminResourcesAttributeSetsByCategoryIdErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type GetApiV1AdminResourcesAttributeSetsByCategoryIdError = GetApiV1AdminResourcesAttributeSetsByCategoryIdErrors[keyof GetApiV1AdminResourcesAttributeSetsByCategoryIdErrors];
+
+export type GetApiV1AdminResourcesAttributeSetsByCategoryIdResponses = {
+    /**
+     * The attribute set
+     */
+    200: {
+        success: true;
+        data: {
+            attributeSet: AttributeSetResource;
+        };
+    };
+};
+
+export type GetApiV1AdminResourcesAttributeSetsByCategoryIdResponse = GetApiV1AdminResourcesAttributeSetsByCategoryIdResponses[keyof GetApiV1AdminResourcesAttributeSetsByCategoryIdResponses];
+
+export type PutApiV1AdminResourcesAttributeSetsByCategoryIdData = {
+    body: {
+        /**
+         * The attribute set's `revision` you read; a attribute set changed since is refused with 409 and nothing changes.
+         */
+        expectedRevision: number;
+        attributes: Array<{
+            attributeId: string;
+            /**
+             * Omit to keep the list's order.
+             */
+            sortOrder?: number;
+        }>;
+    };
+    headers?: {
+        /**
+         * Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        categoryId: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/resources/attribute-sets/{categoryId}';
+};
+
+export type PutApiV1AdminResourcesAttributeSetsByCategoryIdErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Conflict
+     */
+    409: ErrorResponse;
+    /**
+     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
+     */
+    413: {
+        success: false;
+        error: {
+            code: string;
+            message: string;
+            details?: unknown;
+        };
+    };
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type PutApiV1AdminResourcesAttributeSetsByCategoryIdError = PutApiV1AdminResourcesAttributeSetsByCategoryIdErrors[keyof PutApiV1AdminResourcesAttributeSetsByCategoryIdErrors];
+
+export type PutApiV1AdminResourcesAttributeSetsByCategoryIdResponses = {
+    /**
+     * The attribute set
+     */
+    200: {
+        success: true;
+        data: {
+            attributeSet: AttributeSetResource;
+        };
+    };
+};
+
+export type PutApiV1AdminResourcesAttributeSetsByCategoryIdResponse = PutApiV1AdminResourcesAttributeSetsByCategoryIdResponses[keyof PutApiV1AdminResourcesAttributeSetsByCategoryIdResponses];
 
 export type GetApiV1AdminInventorySuppliersData = {
     body?: never;

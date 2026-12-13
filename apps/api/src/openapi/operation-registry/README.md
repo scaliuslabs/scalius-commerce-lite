@@ -24,7 +24,7 @@ metadata; the plugin dispatch, the MCP server and the CLI read that metadata.
 ## What the stable tier is
 
 Resource-shaped, not dashboard-shaped: a stable operation reads or changes one resource (orders,
-products, variants and inventory, customers, fulfilments, discounts, content, custom fields, Objects); it
+products, variants and inventory, product attributes, customers, fulfilments, discounts, content, custom fields, Objects); it
 does not mirror a screen. What each operation does is in its schema and handler; the snapshot is the list.
 The rules every stable operation keeps (`stable-operations.test.ts` checks them):
 

@@ -269,6 +269,32 @@ export const DASHBOARD_RESOURCE_OPERATIONS = {
   "dashboard.resources.products.bulk_publish": bulkRun({ moneyFields: { fields: {}, buyable: [{ input: "/body/action", equals: ["publish"] }] } }),
   "dashboard.resources.bulk_runs.get": {},
   "dashboard.resources.bulk_runs.list": { uncurated: true },
+  // ── Product attributes (routes/admin/resources-attributes.ts) ──
+  // A PIM's typed attributes, their values and groups, and category attribute
+  // sets (read_products, write_products). Every write that is not a create
+  // takes the record's required revision; deleting a value or a group, or
+  // trashing an attribute, is destructive.
+  "dashboard.resources.attributes.list": { uncurated: true },
+  "dashboard.resources.attributes.get": { uncurated: true },
+  "dashboard.resources.attributes.create": { batch: "forbidden", uncurated: true },
+  "dashboard.resources.attributes.update": { revision: "required", batch: "forbidden", uncurated: true },
+  "dashboard.resources.attributes.trash": { risk: "destructive", revision: "required", batch: "forbidden", uncurated: true },
+  "dashboard.resources.attributes.restore": { revision: "required", batch: "forbidden", uncurated: true },
+  "dashboard.resources.attribute_values.list": { uncurated: true },
+  "dashboard.resources.attribute_values.get": { uncurated: true },
+  "dashboard.resources.attribute_values.create": { batch: "forbidden", uncurated: true },
+  "dashboard.resources.attribute_values.update": { revision: "required", batch: "forbidden", uncurated: true },
+  "dashboard.resources.attribute_values.delete": { risk: "destructive", revision: "required", batch: "forbidden", uncurated: true },
+  "dashboard.resources.attribute_groups.list": { uncurated: true },
+  "dashboard.resources.attribute_groups.get": { uncurated: true },
+  "dashboard.resources.attribute_groups.create": { batch: "forbidden", uncurated: true },
+  "dashboard.resources.attribute_groups.update": { revision: "required", batch: "forbidden", uncurated: true },
+  "dashboard.resources.attribute_groups.delete": { risk: "destructive", revision: "required", batch: "forbidden", uncurated: true },
+  "dashboard.resources.attribute_sets.get": { uncurated: true },
+  "dashboard.resources.attribute_sets.set": { revision: "required", batch: "forbidden", uncurated: true },
+  // A product's attribute values (routes/admin/resources-products.ts), under the product's revision.
+  "dashboard.resources.product_specs.list": { uncurated: true },
+  "dashboard.resources.product_specs.set": { revision: "required", batch: "forbidden", uncurated: true },
 } satisfies Record<string, OperationRegistryEntry>;
 
 function bulkRun(overrides: Partial<OperationRegistryEntry> = {}): OperationRegistryEntry {

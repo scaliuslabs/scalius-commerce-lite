@@ -7,3 +7,5 @@ export * from "./attribute-values";
 export * from "./attribute-types";
 export * from "./category-attribute-sets";
 export * from "./product-attribute-values";
+export * from "./revisions";
+export * from "./attribute-records";
