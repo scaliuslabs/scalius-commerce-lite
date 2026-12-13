@@ -1,11 +1,25 @@
-// The SDK seal reads emitted declarations, not implementation text. Existing
-// declarations are invariant: a type can be both an app input and a host output.
-// New exports, overloads and optional object members (also in a function's
-// result type) are additive, as is a constant's declared type gaining top-level
-// keys or trailing top-level readonly-tuple entries (apps read a constant,
-// never make one); everything nested in a constant is invariant.
-// Retyping an existing signature requires the same explicit acknowledgement as
-// the JSON ABI.
+// The SDK seal reads emitted declarations, not implementation text. It accepts
+// what promise.md calls growth ("a new optional field, operation, event,
+// function point, slot, token, error code or list value") and nothing more,
+// reading each declaration in one of two ways:
+//
+// - Data: a shape an app may build as well as read (an interface, a type
+//   alias, a function's parameters and result, a zod schema's shape). It
+//   grows only by optional members, by members of an open list (string or
+//   number literals, one discriminated union, a zod enum, each also when the
+//   list may be absent: `| undefined`, `| null`), through containers that
+//   only hold it (arrays, `Readonly`, `Partial`, zod's wrappers, a state
+//   machine's states), and by optional trailing parameters. A zod object's
+//   shape gains only `z.ZodOptional` keys: an added field is optional.
+// - Value: a constant (`declare const`) the host made and an app only reads.
+//   At its top level an object gains keys and a readonly tuple trailing
+//   entries; below it, only where `SDK_CONSTANT_GROWTH` says so, and every
+//   other nested object, list and literal stays as it is (a port's required
+//   operations: apps implement every one). Inside a value, a type that is not
+//   an object or tuple literal (a zod schema, a machine) is read as data.
+//
+// New exports, declarations and overloads are additive. Anything else needs
+// the same explicit acknowledgement as the JSON ABI.
 import ts from "typescript";
 
 interface SdkSnapshot {
@@ -14,7 +28,15 @@ interface SdkSnapshot {
 }
 
 const printer = ts.createPrinter({ removeComments: true, newLine: ts.NewLineKind.LineFeed });
-const print = (node: ts.Node, source: ts.SourceFile) => printer.printNode(ts.EmitHint.Unspecified, node, source).trim();
+const printed = new WeakMap<ts.Node, string>();
+const print = (node: ts.Node, source: ts.SourceFile) => {
+  const known = printed.get(node);
+  if (known !== undefined) return known;
+  const text = printer.printNode(ts.EmitHint.Unspecified, node, source).trim();
+  // Synthesized nodes (a header rebuilt by the factory) are printed once and never seen again: only parsed ones are kept.
+  if (node.pos >= 0) printed.set(node, text);
+  return text;
+};
 
 function parseSnapshot(text: string): SdkSnapshot {
   const sections = text.split(/^\/\/ (packages\/[^\n]+\.d\.ts)\n/gm);
@@ -89,8 +111,37 @@ function declarations(source: ts.SourceFile): Map<string, Declaration[]> {
   return result;
 }
 
+/** A member's key: its name; a call, construct or index signature by its kind (a new overload is one more of it). */
 function memberKey(member: ts.TypeElement, source: ts.SourceFile): string {
+  if (ts.isCallSignatureDeclaration(member)) return "(call)";
+  if (ts.isConstructSignatureDeclaration(member)) return "(new)";
+  if (ts.isIndexSignatureDeclaration(member)) return `[${member.parameters.map((parameter) => print(parameter, source)).join(", ")}]`;
   return member.name ? print(member.name, source) : print(member, source);
+}
+
+/** A property's modifiers, name and question mark: what a kept property keeps exactly. */
+function propertyHeader(node: ts.PropertySignature, source: ts.SourceFile): string {
+  return print(ts.factory.updatePropertySignature(node, node.modifiers, node.name, node.questionToken, undefined), source);
+}
+
+/** One member kept as data: the same, a property whose type only grew, or a method, call or index signature that only grew. */
+function compatibleMember(member: ts.TypeElement, next: ts.TypeElement, oldSource: ts.SourceFile, newSource: ts.SourceFile): boolean {
+  if (print(member, oldSource) === print(next, newSource)) return true;
+  if (ts.isPropertySignature(member) && ts.isPropertySignature(next)) {
+    return propertyHeader(member, oldSource) === propertyHeader(next, newSource) && compatibleType(member.type, next.type, oldSource, newSource);
+  }
+  if (ts.isMethodSignature(member) && ts.isMethodSignature(next)) {
+    return print(member.name, oldSource) === print(next.name, newSource) && !!member.questionToken === !!next.questionToken
+      && compatibleSignature(member, next, oldSource, newSource);
+  }
+  if ((ts.isCallSignatureDeclaration(member) && ts.isCallSignatureDeclaration(next)) || (ts.isConstructSignatureDeclaration(member) && ts.isConstructSignatureDeclaration(next))) {
+    return compatibleSignature(member, next, oldSource, newSource);
+  }
+  if (ts.isIndexSignatureDeclaration(member) && ts.isIndexSignatureDeclaration(next)) {
+    const modifiers = (node: ts.IndexSignatureDeclaration, source: ts.SourceFile) => node.modifiers?.map((modifier) => print(modifier, source)).join(" ") ?? "";
+    return modifiers(member, oldSource) === modifiers(next, newSource) && compatibleType(member.type, next.type, oldSource, newSource);
+  }
+  return false;
 }
 
 /**
@@ -104,15 +155,7 @@ function compatibleMembers(
   const existing = new Set(before.map((member) => memberKey(member, oldSource)));
   for (const member of before) {
     const candidates = after.filter((next) => memberKey(next, newSource) === memberKey(member, oldSource));
-    if (!candidates.some((next) => {
-      if (print(member, oldSource) === print(next, newSource)) return true;
-      if (!ts.isPropertySignature(member) || !ts.isPropertySignature(next)) return false;
-      const header = (node: ts.PropertySignature, source: ts.SourceFile) => print(
-        ts.factory.updatePropertySignature(node, node.modifiers, node.name, node.questionToken, undefined), source,
-      );
-      return header(member, oldSource) === header(next, newSource)
-        && compatibleType(member.type, next.type, oldSource, newSource);
-    })) return false;
+    if (!candidates.some((next) => compatibleMember(member, next, oldSource, newSource))) return false;
   }
   // A new required member breaks apps that construct the public type.
   return after.every((member) => existing.has(memberKey(member, newSource)) || !!member.questionToken);
@@ -128,7 +171,17 @@ function compatibleMembers(
  * same file) read as the union they are, so a union may become a list that
  * then grows at its end.
  */
+const canonicalText = new WeakMap<ts.Node, string>();
+
 function canonical(node: ts.TypeNode, source: ts.SourceFile): string {
+  const known = canonicalText.get(node);
+  if (known !== undefined) return known;
+  const text = canonicalOf(node, source);
+  canonicalText.set(node, text);
+  return text;
+}
+
+function canonicalOf(node: ts.TypeNode, source: ts.SourceFile): string {
   const listMembers = (name: string): readonly ts.TypeNode[] | null => {
     for (const statement of source.statements) {
       if (!ts.isVariableStatement(statement)) continue;
@@ -159,6 +212,12 @@ function canonical(node: ts.TypeNode, source: ts.SourceFile): string {
   } finally {
     result.dispose();
   }
+}
+
+/** The same type up to the order TypeScript printed its unions and properties in. */
+function sameType(before: ts.TypeNode | undefined, after: ts.TypeNode | undefined, oldSource: ts.SourceFile, newSource: ts.SourceFile): boolean {
+  if (!before || !after) return before === after;
+  return print(before, oldSource) === print(after, newSource) || canonical(before, oldSource) === canonical(after, newSource);
 }
 
 function unparenthesized(node: ts.TypeNode): ts.TypeNode {
@@ -257,14 +316,29 @@ function compatibleTypeLists(
   return before.length === after.length && before.every((node, index) => compatibleType(node, after[index], oldSource, newSource));
 }
 
+/** `undefined` or `null`: a union member that says the value may be absent, not a kind of value. */
+function isAbsence(node: ts.TypeNode): boolean {
+  const inner = unparenthesized(node);
+  return inner.kind === ts.SyntaxKind.UndefinedKeyword || (ts.isLiteralTypeNode(inner) && inner.literal.kind === ts.SyntaxKind.NullKeyword);
+}
+
+/** A string or number literal type (`"a"`, `3`): a member of an open list, and which kind of list. */
+function listLiteralKind(node: ts.TypeNode): "string" | "number" | null {
+  const inner = unparenthesized(node);
+  if (!ts.isLiteralTypeNode(inner)) return null;
+  if (ts.isStringLiteral(inner.literal)) return "string";
+  return ts.isNumericLiteral(inner.literal) ? "number" : null;
+}
+
 /**
  * A union keeps every member (each may grow, in any order) and, when it is an
- * open list (string or number literals, or one discriminated union), may gain
- * members of its kind: a value it does not know is handled as the reference
- * says, never by an exhaustive switch. A member discriminated by a
- * string literal union (`{ kind: "a" | "b" } & rest`) may also be split into
- * members that partition those literals exactly, each keeping `rest` (and so
- * able to grow it): every old value still belongs to exactly one new member.
+ * open list (string or number literals, or one discriminated union, either
+ * possibly with `undefined` or `null` beside it), may gain members of its
+ * kind: a value it does not know is handled as the reference says, never by
+ * an exhaustive switch. A member discriminated by a string literal union
+ * (`{ kind: "a" | "b" } & rest`) may also be split into members that
+ * partition those literals exactly, each keeping `rest` (and so able to grow
+ * it): every old value still belongs to exactly one new member.
  */
 function compatibleUnion(
   before: readonly ts.TypeNode[], after: readonly ts.TypeNode[], oldSource: ts.SourceFile, newSource: ts.SourceFile,
@@ -286,20 +360,20 @@ function compatibleUnion(
     for (const part of parts) claimed.add(part);
   }
   // A gained member is growth only in an open list: a union of string or number literals gaining
-  // literals, or a union discriminated by one key gaining a member of that key. A scalar or an object
-  // becoming a union (`boolean | string`) retypes a value every reader holds: a break.
+  // literals of a kind it holds, or a union discriminated by one key gaining a member of that key; the
+  // list may be absent (`| undefined`, `| null`), which it stays. A scalar or an object becoming a union
+  // (`boolean | string`), or a value becoming nullable, retypes a value every reader holds: a break.
   const gained = unmatchedAfter.filter((next) => !claimed.has(next));
   if (gained.length === 0) return true;
-  if (before.every(isListLiteral)) return gained.every(isListLiteral);
-  const keys = before.map((node) => discriminated(node, oldSource)?.key ?? null);
+  const open = before.filter((node) => !isAbsence(node));
+  if (open.length === 0) return false;
+  if (open.every((node) => listLiteralKind(node) !== null)) {
+    const kinds = new Set(open.map(listLiteralKind));
+    return gained.every((node) => kinds.has(listLiteralKind(node)));
+  }
+  const keys = open.map((node) => discriminated(node, oldSource)?.key ?? null);
   const key = keys[0];
   return key !== null && key !== undefined && keys.every((each) => each === key) && gained.every((node) => discriminated(node, newSource)?.key === key);
-}
-
-/** A string or number literal type (`"a"`, `3`): a member of an open list. */
-function isListLiteral(node: ts.TypeNode): boolean {
-  const inner = unparenthesized(node);
-  return ts.isLiteralTypeNode(inner) && (ts.isStringLiteral(inner.literal) || ts.isNumericLiteral(inner.literal));
 }
 
 /**
@@ -318,21 +392,219 @@ function listOf(node: ts.TypeNode): { element: ts.TypeNode; readonly: boolean } 
   return null;
 }
 
+/** A tuple's elements and whether it is readonly (`readonly [a, b]` or `[a, b]`); null for any other type. */
+function tupleOf(node: ts.TypeNode): { elements: readonly ts.TypeNode[]; readonly: boolean } | null {
+  const inner = unparenthesized(node);
+  if (ts.isTupleTypeNode(inner)) return { elements: inner.elements, readonly: false };
+  if (ts.isTypeOperatorNode(inner) && inner.operator === ts.SyntaxKind.ReadonlyKeyword && ts.isTupleTypeNode(inner.type)) {
+    return { elements: inner.type.elements, readonly: true };
+  }
+  return null;
+}
+
+/** A readonly tuple's elements (`readonly [a, b]`); null for any other type. */
+function readonlyTuple(node: ts.TypeNode): readonly ts.TypeNode[] | null {
+  return ts.isTypeOperatorNode(node) && node.operator === ts.SyntaxKind.ReadonlyKeyword && ts.isTupleTypeNode(node.type)
+    ? node.type.elements
+    : null;
+}
+
+/** Whether a declaration file declares or imports `name` itself (so a global or zod's `z` is not meant). */
+function declaresName(source: ts.SourceFile, name: string): boolean {
+  return source.statements.some((statement) => {
+    if (ts.isImportDeclaration(statement)) {
+      const clause = statement.importClause;
+      const bound = [clause?.name?.text, ...(clause?.namedBindings
+        ? ts.isNamedImports(clause.namedBindings) ? clause.namedBindings.elements.map((entry) => entry.name.text) : [clause.namedBindings.name.text]
+        : [])];
+      // zod's own `z` is the one this rule knows.
+      return bound.includes(name) && !(name === "z" && /^zod(?:\/|$)/.test((statement.moduleSpecifier as ts.StringLiteral).text));
+    }
+    if (ts.isImportEqualsDeclaration(statement)) return statement.name.text === name;
+    if (ts.isVariableStatement(statement)) return statement.declarationList.declarations.some((entry) => ts.isIdentifier(entry.name) && entry.name.text === name);
+    return "name" in statement && !!statement.name && ts.isIdentifier(statement.name as ts.Node) && (statement.name as ts.Identifier).text === name;
+  });
+}
+
+/** The machine module (`packages/shared/src/machine.ts`), as an emitted declaration imports it. */
+const MACHINE_MODULE = /^(?:(?:\.\.?\/)+|@scalius\/shared\/)machine$/;
+
 /**
- * The same type, or one that only grows where apps cannot notice: an object
+ * A generic this rule knows, by name: TypeScript's `Readonly`, `Partial` and
+ * `Record` (unless the file declares its own), zod's schema types
+ * (`z.Zod…`, unless the file's `z` is not zod's) and the state machine
+ * (`import("./machine").Machine`). Any other generic is held as written: a
+ * type argument that grows can remove keys (`Omit<T, K>`).
+ */
+function knownGeneric(node: ts.TypeNode, source: ts.SourceFile): { name: string; args: readonly ts.TypeNode[] } | null {
+  const inner = unparenthesized(node);
+  if (ts.isTypeReferenceNode(inner)) {
+    const args = inner.typeArguments ?? [];
+    if (ts.isQualifiedName(inner.typeName) && ts.isIdentifier(inner.typeName.left) && inner.typeName.left.text === "z") {
+      return declaresName(source, "z") ? null : { name: `z.${inner.typeName.right.text}`, args };
+    }
+    if (ts.isIdentifier(inner.typeName) && ["Readonly", "Partial", "Record"].includes(inner.typeName.text)) {
+      return declaresName(source, inner.typeName.text) ? null : { name: inner.typeName.text, args };
+    }
+    return null;
+  }
+  if (ts.isImportTypeNode(inner) && !inner.isTypeOf && inner.qualifier && ts.isIdentifier(inner.qualifier)
+    && ts.isLiteralTypeNode(inner.argument) && ts.isStringLiteral(inner.argument.literal) && MACHINE_MODULE.test(inner.argument.literal.text)
+    && ["Machine", "MachineMove"].includes(inner.qualifier.text)) {
+    return { name: `machine.${inner.qualifier.text}`, args: inner.typeArguments ?? [] };
+  }
+  return null;
+}
+
+/** Generics that only hold their arguments: each argument may grow as data. */
+const HOLDERS = new Set(["Readonly", "z.ZodOptional", "z.ZodNullable", "z.ZodArray", "z.ZodDefault", "z.ZodReadonly", "machine.MachineMove"]);
+
+/** A zod object's shape: a kept key only grows; a new key is `z.ZodOptional` (an added field is optional). */
+function compatibleZodShape(before: ts.TypeNode, after: ts.TypeNode, oldSource: ts.SourceFile, newSource: ts.SourceFile): boolean {
+  const was = unparenthesized(before);
+  const now = unparenthesized(after);
+  if (!ts.isTypeLiteralNode(was) || !ts.isTypeLiteralNode(now)) return sameType(before, after, oldSource, newSource);
+  const kept = new Set(was.members.map((member) => memberKey(member, oldSource)));
+  return was.members.every((member) => now.members.some((next) => memberKey(next, newSource) === memberKey(member, oldSource)
+    && compatibleMember(member, next, oldSource, newSource)))
+    && now.members.every((next) => kept.has(memberKey(next, newSource))
+      || (ts.isPropertySignature(next) && !!next.type && knownGeneric(next.type, newSource)?.name === "z.ZodOptional"));
+}
+
+/** A zod enum's values (`{ a: "a"; … }`): every value stays, and the list may gain values (it is open). */
+function compatibleZodEnum(before: ts.TypeNode, after: ts.TypeNode, oldSource: ts.SourceFile, newSource: ts.SourceFile): boolean {
+  const was = unparenthesized(before);
+  const now = unparenthesized(after);
+  if (!ts.isTypeLiteralNode(was) || !ts.isTypeLiteralNode(now)) return sameType(before, after, oldSource, newSource);
+  const kept = new Set(was.members.map((member) => memberKey(member, oldSource)));
+  const value = (member: ts.TypeElement) => ts.isPropertySignature(member) && !member.questionToken && !!member.type
+    && listLiteralKind(member.type) === "string"
+    && ((unparenthesized(member.type) as ts.LiteralTypeNode).literal as ts.StringLiteral).text === propertyName(member);
+  return was.members.every((member) => now.members.some((next) => print(next, newSource) === print(member, oldSource)))
+    && now.members.every((next) => kept.has(memberKey(next, newSource)) || value(next));
+}
+
+/**
+ * A zod union's options: each stays in its place and only grows; a
+ * discriminated union may gain options, a plain one only when every option is
+ * a string literal (an open list of literals).
+ */
+function compatibleZodOptions(before: ts.TypeNode, after: ts.TypeNode, discriminatedUnion: boolean, oldSource: ts.SourceFile, newSource: ts.SourceFile): boolean {
+  const was = tupleOf(before);
+  const now = tupleOf(after);
+  if (!was || !now || was.readonly !== now.readonly || now.elements.length < was.elements.length) return false;
+  if (!was.elements.every((element, index) => compatibleType(element, now.elements[index], oldSource, newSource))) return false;
+  if (now.elements.length === was.elements.length || discriminatedUnion) return true;
+  const literal = (node: ts.TypeNode, source: ts.SourceFile) => {
+    const generic = knownGeneric(node, source);
+    return generic?.name === "z.ZodLiteral" && generic.args.length === 1 && listLiteralKind(generic.args[0]!) === "string";
+  };
+  return was.elements.every((element) => literal(element, oldSource)) && now.elements.every((element) => literal(element, newSource));
+}
+
+/** A machine's move (`{ from; to; by? }`): it keeps its keys and target; `from` and `by` may gain trailing states and actors. */
+function compatibleMove(before: ts.TypeNode, after: ts.TypeNode, oldSource: ts.SourceFile, newSource: ts.SourceFile): boolean {
+  const was = unparenthesized(before);
+  const now = unparenthesized(after);
+  if (!ts.isTypeLiteralNode(was) || !ts.isTypeLiteralNode(now) || was.members.length !== now.members.length) return sameType(before, after, oldSource, newSource);
+  return was.members.every((member) => now.members.some((next) => {
+    if (!ts.isPropertySignature(member) || !ts.isPropertySignature(next) || !member.type || !next.type) return false;
+    if (propertyHeader(member, oldSource) !== propertyHeader(next, newSource)) return false;
+    if (propertyName(member) !== "from" && propertyName(member) !== "by") return sameType(member.type, next.type, oldSource, newSource);
+    const listed = readonlyTuple(member.type);
+    const listedNow = readonlyTuple(next.type);
+    return !!listed && !!listedNow && listedNow.length >= listed.length && listed.every((element, index) => sameType(element, listedNow[index], oldSource, newSource));
+  }));
+}
+
+/** A machine's moves: a move only grows (compatibleMove), and new moves join. */
+function compatibleMoves(before: ts.TypeNode, after: ts.TypeNode, oldSource: ts.SourceFile, newSource: ts.SourceFile): boolean {
+  const was = unparenthesized(before);
+  const now = unparenthesized(after);
+  if (!ts.isTypeLiteralNode(was) || !ts.isTypeLiteralNode(now)) return compatibleType(before, after, oldSource, newSource);
+  return was.members.every((member) => now.members.some((next) => memberKey(next, newSource) === memberKey(member, oldSource)
+    && ts.isPropertySignature(member) && ts.isPropertySignature(next) && propertyHeader(member, oldSource) === propertyHeader(next, newSource)
+    && !!member.type && !!next.type && compatibleMove(member.type, next.type, oldSource, newSource)));
+}
+
+/** A known generic (knownGeneric) whose arguments only grew, as each argument's place allows. */
+function compatibleGeneric(before: ts.TypeNode, after: ts.TypeNode, oldSource: ts.SourceFile, newSource: ts.SourceFile): boolean {
+  const was = knownGeneric(before, oldSource);
+  const now = knownGeneric(after, newSource);
+  if (!was || !now || was.name !== now.name || was.args.length !== now.args.length) return false;
+  const [first, second] = [was.args[0], was.args[1]];
+  const [firstNow, secondNow] = [now.args[0], now.args[1]];
+  const rest = (from: number) => was.args.slice(from).every((arg, index) => sameType(arg, now.args[from + index], oldSource, newSource));
+  if (HOLDERS.has(was.name)) return compatibleTypeLists(was.args, now.args, oldSource, newSource);
+  if (!first || !firstNow) return false;
+  switch (was.name) {
+    case "Partial": {
+      // Every key of a Partial is optional: a record's keys may grow there (an open list of optional keys).
+      const record = knownGeneric(first, oldSource);
+      const recordNow = knownGeneric(firstNow, newSource);
+      if (record?.name === "Record" && recordNow?.name === "Record" && record.args.length === 2 && recordNow.args.length === 2) {
+        return compatibleTypeLists(record.args, recordNow.args, oldSource, newSource);
+      }
+      return compatibleType(first, firstNow, oldSource, newSource);
+    }
+    // A record's keys are each required: they stay; its values may grow.
+    case "Record":
+    case "z.ZodRecord":
+      return was.args.length === 2 && sameType(first, firstNow, oldSource, newSource) && compatibleType(second, secondNow, oldSource, newSource);
+    case "z.ZodObject":
+      return compatibleZodShape(first, firstNow, oldSource, newSource) && rest(1);
+    case "z.ZodEnum":
+      return compatibleZodEnum(first, firstNow, oldSource, newSource) && rest(1);
+    case "z.ZodUnion":
+    case "z.ZodDiscriminatedUnion":
+      return compatibleZodOptions(first, firstNow, was.name === "z.ZodDiscriminatedUnion", oldSource, newSource) && rest(1);
+    // A machine may gain states, and its moves only grow (the protocol seal's machine rule).
+    case "machine.Machine":
+      return was.args.length === 2 && compatibleType(first, firstNow, oldSource, newSource) && !!second && !!secondNow
+        && compatibleMoves(second, secondNow, oldSource, newSource);
+    default:
+      return false;
+  }
+}
+
+/** A parameter keeps its place, rest and optionality; its type may grow as data (an app passes what it passed). */
+function compatibleParameter(before: ts.ParameterDeclaration, after: ts.ParameterDeclaration, oldSource: ts.SourceFile, newSource: ts.SourceFile): boolean {
+  const modifiers = (node: ts.ParameterDeclaration, source: ts.SourceFile) => node.modifiers?.map((modifier) => print(modifier, source)).join(" ") ?? "";
+  const isThis = (node: ts.ParameterDeclaration) => ts.isIdentifier(node.name) && node.name.text === "this";
+  return modifiers(before, oldSource) === modifiers(after, newSource) && isThis(before) === isThis(after)
+    && !!before.dotDotDotToken === !!after.dotDotDotToken && !!before.questionToken === !!after.questionToken
+    && (before.type || after.type ? compatibleType(before.type, after.type, oldSource, newSource) : true);
+}
+
+/**
+ * A function, method, call or construct signature: its type parameters stay
+ * as they are, every parameter keeps its place and may grow as data, new
+ * parameters are optional and trailing, and its result may grow as data.
+ */
+function compatibleSignature(before: ts.SignatureDeclarationBase, after: ts.SignatureDeclarationBase, oldSource: ts.SourceFile, newSource: ts.SourceFile): boolean {
+  const typeParameters = (node: ts.SignatureDeclarationBase, source: ts.SourceFile) => (node.typeParameters ?? []).map((parameter) => print(parameter, source)).join(", ");
+  if (typeParameters(before, oldSource) !== typeParameters(after, newSource)) return false;
+  if (after.parameters.length < before.parameters.length) return false;
+  if (!before.parameters.every((parameter, index) => compatibleParameter(parameter, after.parameters[index]!, oldSource, newSource))) return false;
+  if (!after.parameters.slice(before.parameters.length).every((parameter) => !!parameter.questionToken || !!parameter.dotDotDotToken)) return false;
+  return before.type || after.type ? compatibleType(before.type, after.type, oldSource, newSource) : true;
+}
+
+/**
+ * The same type, or one that only grows as data (see the header): an object
  * literal gains optional members, and that holds inside a union member, an
- * intersection member (same arity), a list's elements and parentheses, at
- * any depth, unless another part of the same intersection already declares the
- * gained key. A removed or narrowed union member, a new required member and a
- * different primitive stay breaks.
+ * intersection member (same arity), a list's elements, a known generic's
+ * arguments, a function type's parameters and result, and parentheses, at
+ * any depth, unless another part of the same intersection already declares
+ * the gained key. A removed or narrowed union member, a new required member
+ * and a different primitive stay breaks.
  */
 function compatibleType(
   before: ts.TypeNode | undefined, after: ts.TypeNode | undefined,
   oldSource: ts.SourceFile, newSource: ts.SourceFile,
 ): boolean {
   if (!before || !after) return before === after;
-  if (print(before, oldSource) === print(after, newSource)) return true;
-  if (canonical(before, oldSource) === canonical(after, newSource)) return true;
+  if (sameType(before, after, oldSource, newSource)) return true;
   const was = unparenthesized(before);
   const now = unparenthesized(after);
   if (ts.isTypeLiteralNode(was) && ts.isTypeLiteralNode(now)) return compatibleMembers(was.members, now.members, oldSource, newSource);
@@ -346,45 +618,120 @@ function compatibleType(
     return compatibleTypeLists(was.types, now.types, oldSource, newSource)
       && !gainedKeyCollides(was.types, now.types, newSource);
   }
-  return false;
+  if ((ts.isFunctionTypeNode(was) && ts.isFunctionTypeNode(now)) || (ts.isConstructorTypeNode(was) && ts.isConstructorTypeNode(now))) {
+    const modifiers = (node: ts.FunctionOrConstructorTypeNode, source: ts.SourceFile) => (ts.isConstructorTypeNode(node) ? node.modifiers?.map((modifier) => print(modifier, source)).join(" ") ?? "" : "");
+    return modifiers(was, oldSource) === modifiers(now, newSource) && compatibleSignature(was, now, oldSource, newSource);
+  }
+  return compatibleGeneric(was, now, oldSource, newSource);
 }
 
-/** A readonly tuple's elements (`readonly [a, b]`); null for any other type. */
-function readonlyTuple(node: ts.TypeNode): readonly ts.TypeNode[] | null {
-  return ts.isTypeOperatorNode(node) && node.operator === ts.SyntaxKind.ReadonlyKeyword && ts.isTupleTypeNode(node.type)
-    ? node.type.elements
-    : null;
+/**
+ * How a host-made constant grows below its top level, by path (a constant's
+ * name, then keys and tuple places; `*` is any one key). Everything a path
+ * here does not name stays as it is below the top level. Sealed: the release
+ * judge loads this module from the anchor tag (scripts/contract-lock.mjs), so
+ * an entry added, widened or removed holds only from the next freeze the
+ * owner signs, and a test holds every entry to a part of the committed
+ * snapshot it describes (unusedConstantGrowth).
+ *
+ *   grows     the object or list at the path, and everything inside it, gains
+ *             keys and trailing entries (a reader sees more); what it holds
+ *             stays (a literal, a kept entry's place).
+ *   rises     a number literal at the path only rises (a limit only loosens).
+ *   words     a string literal at the path may change: it is words, held by
+ *             the protocol seal's wording rule (a `wording` entry).
+ *   promotes  `"beta"` may become `"stable"` (the protocol seal refuses the way back).
+ */
+export interface ConstantGrowth {
+  path: readonly string[];
+  kind: "grows" | "rises" | "words" | "promotes";
+  why: string;
+}
+
+export const SDK_CONSTANT_GROWTH: readonly ConstantGrowth[] = [
+  { path: ["PROVIDER_OPERATIONS", "*", "optional"], kind: "grows", why: "A port's optional operations: an app may implement one more, never must. Its required operations are not here: an app implements every one." },
+  { path: ["PROVIDER_PORT_TIERS", "*"], kind: "promotes", why: "A beta port may become stable; the protocol seal refuses a stable port going back." },
+  { path: ["PLUGIN_SCOPES", "*"], kind: "grows", why: "A scope reaches more permissions (a stable operation joins it) or gains a key such as `sensitive`; its staff permission stays." },
+  { path: ["APP_ERROR_CODES", "*"], kind: "grows", why: "An error code gains declared details; its status stays." },
+  { path: ["APP_ERROR_CODES", "*", "meaning"], kind: "words", why: "A code's meaning is words: the protocol seal holds a rewording to a wording entry." },
+  { path: ["STOREFRONT_COMPONENT_LIMITS", "*"], kind: "rises", why: "A storefront limit only loosens (promise.md); the protocol seal refuses one that falls." },
+];
+
+const pathMatches = (pattern: readonly string[], path: readonly string[]) =>
+  pattern.length === path.length && pattern.every((segment, index) => segment === "*" || segment === path[index]);
+
+/** Whether the object or list at `path` may gain keys or entries: at a constant's top level, or inside a `grows` path. */
+function growsAt(path: readonly string[]): boolean {
+  return path.length === 1 || SDK_CONSTANT_GROWTH.some((entry) => entry.kind === "grows" && entry.path.length <= path.length && pathMatches(entry.path, path.slice(0, entry.path.length)));
+}
+
+/** How a literal at `path` may move, as the table says (rises, words, promotes); null: it stays. */
+function literalMoves(path: readonly string[], before: ts.TypeNode, after: ts.TypeNode): boolean {
+  const kinds = SDK_CONSTANT_GROWTH.filter((entry) => entry.kind !== "grows" && pathMatches(entry.path, path)).map((entry) => entry.kind);
+  const was = unparenthesized(before);
+  const now = unparenthesized(after);
+  if (!ts.isLiteralTypeNode(was) || !ts.isLiteralTypeNode(now)) return false;
+  if (kinds.includes("rises") && ts.isNumericLiteral(was.literal) && ts.isNumericLiteral(now.literal)) return Number(now.literal.text) >= Number(was.literal.text);
+  if (kinds.includes("words") && ts.isStringLiteral(was.literal) && ts.isStringLiteral(now.literal)) return true;
+  if (kinds.includes("promotes") && ts.isStringLiteral(was.literal) && ts.isStringLiteral(now.literal)) return was.literal.text === "beta" && now.literal.text === "stable";
+  return false;
 }
 
 /**
  * A constant's declared type (`declare const X: …`), a value the host makes
- * and an app only reads, grows only at its top level: a readonly tuple keeps
- * every member in its place and may gain trailing ones (a new list entry), an
- * object type keeps every member exactly and may gain new ones (a new key).
- * Every nested member is invariant: a list or object inside a constant (a
- * port's required operations) never grows silently.
+ * and an app only reads: a readonly tuple keeps every entry in its place (each
+ * only grows) and an object type keeps every key (its value only grows); at
+ * the top level, or on a path SDK_CONSTANT_GROWTH says grows, a tuple may gain
+ * trailing entries and an object new keys. Anything else is read as data
+ * (compatibleType): a zod schema, a machine, a function.
  */
-function compatibleConstantType(before: ts.TypeNode, after: ts.TypeNode, oldSource: ts.SourceFile, newSource: ts.SourceFile): boolean {
-  if (print(before, oldSource) === print(after, newSource)) return true;
-  const oldTuple = readonlyTuple(before);
-  const newTuple = oldTuple ? readonlyTuple(after) : null;
+function compatibleValue(before: ts.TypeNode, after: ts.TypeNode, path: readonly string[], oldSource: ts.SourceFile, newSource: ts.SourceFile): boolean {
+  if (sameType(before, after, oldSource, newSource)) return true;
+  if (literalMoves(path, before, after)) return true;
+  const oldTuple = readonlyTuple(unparenthesized(before));
+  const newTuple = oldTuple ? readonlyTuple(unparenthesized(after)) : null;
   if (oldTuple && newTuple) {
-    return newTuple.length >= oldTuple.length
-      && oldTuple.every((element, index) => print(element, oldSource) === print(newTuple[index]!, newSource));
+    return newTuple.length >= oldTuple.length && (newTuple.length === oldTuple.length || growsAt(path))
+      && oldTuple.every((element, index) => compatibleValue(element, newTuple[index]!, [...path, String(index)], oldSource, newSource));
   }
-  if (ts.isTypeLiteralNode(before) && ts.isTypeLiteralNode(after)) {
-    // A kept key keeps its type exactly, up to the order TypeScript printed it in.
-    const header = (node: ts.PropertySignature, source: ts.SourceFile) => print(
-      ts.factory.updatePropertySignature(node, node.modifiers, node.name, node.questionToken, undefined), source,
-    );
-    const same = (member: ts.TypeElement, next: ts.TypeElement) => print(next, newSource) === print(member, oldSource)
-      || (ts.isPropertySignature(member) && ts.isPropertySignature(next) && !!member.type && !!next.type
-        && header(member, oldSource) === header(next, newSource)
-        && canonical(member.type, oldSource) === canonical(next.type, newSource));
-    return before.members.every((member) => after.members.some((next) =>
-      memberKey(next, newSource) === memberKey(member, oldSource) && same(member, next)));
+  const was = unparenthesized(before);
+  const now = unparenthesized(after);
+  if (ts.isTypeLiteralNode(was) && ts.isTypeLiteralNode(now)) {
+    const kept = new Set(was.members.map((member) => memberKey(member, oldSource)));
+    return was.members.every((member) => now.members.some((next) => {
+      if (memberKey(next, newSource) !== memberKey(member, oldSource)) return false;
+      if (ts.isPropertySignature(member) && ts.isPropertySignature(next) && member.type && next.type) {
+        return propertyHeader(member, oldSource) === propertyHeader(next, newSource)
+          && compatibleValue(member.type, next.type, [...path, propertyName(member) ?? memberKey(member, oldSource)], oldSource, newSource);
+      }
+      return compatibleMember(member, next, oldSource, newSource);
+    })) && (growsAt(path) || now.members.every((next) => kept.has(memberKey(next, newSource))));
   }
-  return false;
+  return compatibleType(before, after, oldSource, newSource);
+}
+
+/** A class keeps its header (modifiers, name, type parameters, heritage); each member only grows; new members are not abstract. */
+function compatibleClass(before: ts.ClassDeclaration, after: ts.ClassDeclaration, oldSource: ts.SourceFile, newSource: ts.SourceFile): boolean {
+  const header = (node: ts.ClassDeclaration, source: ts.SourceFile) => print(
+    ts.factory.updateClassDeclaration(node, node.modifiers, node.name, node.typeParameters, node.heritageClauses, []), source,
+  );
+  if (header(before, oldSource) !== header(after, newSource)) return false;
+  const key = (member: ts.ClassElement, source: ts.SourceFile) => (ts.isConstructorDeclaration(member) ? "constructor" : member.name ? print(member.name, source) : print(member, source));
+  const modifiers = (member: ts.ClassElement, source: ts.SourceFile) => (ts.canHaveModifiers(member) ? ts.getModifiers(member)?.map((modifier) => print(modifier, source)).join(" ") ?? "" : "");
+  const same = (member: ts.ClassElement, next: ts.ClassElement) => {
+    if (print(member, oldSource) === print(next, newSource)) return true;
+    if (modifiers(member, oldSource) !== modifiers(next, newSource) || key(member, oldSource) !== key(next, newSource)) return false;
+    if (ts.isPropertyDeclaration(member) && ts.isPropertyDeclaration(next)) {
+      return !!member.questionToken === !!next.questionToken && compatibleType(member.type, next.type, oldSource, newSource);
+    }
+    if ((ts.isMethodDeclaration(member) && ts.isMethodDeclaration(next)) || (ts.isConstructorDeclaration(member) && ts.isConstructorDeclaration(next))) {
+      return !!member.questionToken === !!next.questionToken && compatibleSignature(member, next, oldSource, newSource);
+    }
+    return false;
+  };
+  const kept = new Set(before.members.map((member) => key(member, oldSource)));
+  return before.members.every((member) => after.members.some((next) => same(member, next)))
+    && after.members.every((next) => kept.has(key(next, newSource)) || !modifiers(next, newSource).split(" ").includes("abstract"));
 }
 
 function compatibleDeclaration(before: Declaration, after: Declaration, oldSource: ts.SourceFile, newSource: ts.SourceFile): boolean {
@@ -405,21 +752,22 @@ function compatibleDeclaration(before: Declaration, after: Declaration, oldSourc
     return header(oldNode, oldSource) === header(newNode, newSource)
       && compatibleType(oldNode.type, newNode.type, oldSource, newSource);
   }
-  // A constant keeps its modifiers and name; its declared type grows only at the top level.
+  // A constant keeps its modifiers and name; its declared type grows as a value.
   if (ts.isVariableDeclaration(oldNode) && ts.isVariableDeclaration(newNode) && oldNode.type && newNode.type && !oldNode.initializer && !newNode.initializer) {
     const prefix = (declaration: Declaration, node: ts.VariableDeclaration, source: ts.SourceFile) =>
       declaration.text.slice(0, declaration.text.length - print(node, source).length) + print(node.name, source);
     return prefix(before, oldNode, oldSource) === prefix(after, newNode, newSource)
-      && compatibleConstantType(oldNode.type, newNode.type, oldSource, newSource);
+      && compatibleValue(oldNode.type, newNode.type, [print(oldNode.name, oldSource)], oldSource, newSource);
   }
-  // A function keeps its modifiers, name, type parameters and parameters; its result may gain optional members.
+  // A function keeps its modifiers and name; its signature only grows (compatibleSignature).
   if (ts.isFunctionDeclaration(oldNode) && ts.isFunctionDeclaration(newNode) && oldNode.type && newNode.type) {
     const header = (node: ts.FunctionDeclaration, source: ts.SourceFile) => print(
-      ts.factory.updateFunctionDeclaration(node, node.modifiers, node.asteriskToken, node.name, node.typeParameters, node.parameters, undefined, node.body), source,
+      ts.factory.updateFunctionDeclaration(node, node.modifiers, node.asteriskToken, node.name, undefined, [], undefined, node.body), source,
     );
     return header(oldNode, oldSource) === header(newNode, newSource)
-      && compatibleType(oldNode.type, newNode.type, oldSource, newSource);
+      && compatibleSignature(oldNode, newNode, oldSource, newSource);
   }
+  if (ts.isClassDeclaration(oldNode) && ts.isClassDeclaration(newNode)) return compatibleClass(oldNode, newNode, oldSource, newSource);
   return false;
 }
 
@@ -445,6 +793,35 @@ export function sdkBreakingChanges(before: string, after: string): string[] {
     }
   }
   return problems;
+}
+
+/**
+ * The SDK_CONSTANT_GROWTH entries a snapshot gives nothing to describe: a
+ * `grows` path that reaches no object or tuple, a `rises` path no number
+ * literal, a `words` or `promotes` path no string literal. Empty for the
+ * committed snapshot (abi-sdk-compat.test.ts), so no entry is a typo or a
+ * leftover.
+ */
+export function unusedConstantGrowth(snapshot: string): string[] {
+  const { files } = parseSnapshot(snapshot);
+  const reached = (node: ts.TypeNode, path: readonly string[], kind: ConstantGrowth["kind"]): boolean => {
+    const inner = unparenthesized(node);
+    if (path.length === 0) {
+      if (kind === "grows") return ts.isTypeLiteralNode(inner) || readonlyTuple(inner) !== null;
+      if (!ts.isLiteralTypeNode(inner)) return false;
+      return kind === "rises" ? ts.isNumericLiteral(inner.literal) : ts.isStringLiteral(inner.literal);
+    }
+    const [segment, ...rest] = path;
+    const tuple = readonlyTuple(inner);
+    if (tuple) return tuple.some((element, index) => (segment === "*" || segment === String(index)) && reached(element, rest, kind));
+    if (!ts.isTypeLiteralNode(inner)) return false;
+    return inner.members.some((member) => ts.isPropertySignature(member) && !!member.type
+      && (segment === "*" || segment === propertyName(member)) && reached(member.type, rest, kind));
+  };
+  return SDK_CONSTANT_GROWTH.filter((entry) => ![...files.values()].some((source) => source.statements.some((statement) => ts.isVariableStatement(statement)
+    && statement.declarationList.declarations.some((declaration) => ts.isIdentifier(declaration.name) && declaration.name.text === entry.path[0]
+      && !!declaration.type && reached(declaration.type, entry.path.slice(1), entry.kind)))))
+    .map((entry) => `SDK_CONSTANT_GROWTH ${entry.path.join(".")} (${entry.kind}) describes nothing in the SDK snapshot.`);
 }
 
 /** Always validate before a writer that may accept snapshot updates is invoked. */

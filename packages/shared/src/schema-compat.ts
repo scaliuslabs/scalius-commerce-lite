@@ -84,15 +84,22 @@ function signature(side: Side): string {
     .join("&");
 }
 
-function matchVariants(before: Side[], after: Side[]): Array<[number, number | null]> {
+/**
+ * Each old variant's counterpart: by its discriminator when every old variant has a distinct one,
+ * else (`keyed` false) by its place, which the caller may replace with any variant that takes it whole.
+ */
+function matchVariants(before: Side[], after: Side[]): { keyed: boolean; pairs: Array<[number, number | null]> } {
   const beforeKeys = before.map(signature);
   const afterKeys = after.map(signature);
   const keyed = beforeKeys.every((key) => key !== "") && new Set(beforeKeys).size === beforeKeys.length;
-  return before.map((_, index) => {
-    if (!keyed) return [index, index < after.length ? index : null];
-    const match = afterKeys.indexOf(beforeKeys[index]!);
-    return [index, match >= 0 ? match : null];
-  });
+  return {
+    keyed,
+    pairs: before.map((_, index) => {
+      if (!keyed) return [index, index < after.length ? index : null];
+      const match = afterKeys.indexOf(beforeKeys[index]!);
+      return [index, match >= 0 ? match : null];
+    }),
+  };
 }
 
 /** Whether every value of type `narrow` is a value of type `wide` (an integer is a number). */
@@ -133,7 +140,22 @@ function compare(before: Side, after: Side, direction: SchemaDirection, path: st
   if (bVariants || aVariants) {
     const bSides = (bVariants ?? [b]).map((schema) => ({ schema, components: before.components }));
     const aSides = (aVariants ?? [a]).map((schema) => ({ schema, components: after.components }));
-    for (const [bIndex, aIndex] of matchVariants(bSides, aSides)) {
+    const { keyed, pairs } = matchVariants(bSides, aSides);
+    for (const [bIndex, placed] of pairs) {
+      let aIndex = placed;
+      // Unkeyed variants have no order that means anything (a variant added in the middle shifts the rest):
+      // an old variant is kept by any new one that takes it whole, and judged against its place otherwise.
+      if (!keyed) {
+        const whole = (index: number) => {
+          const trial: string[] = [];
+          compare(bSides[bIndex]!, aSides[index]!, direction, `${path}[variant ${bIndex}]`, trial, new Set(seen));
+          return trial.length === 0;
+        };
+        if (aIndex === null || !whole(aIndex)) {
+          const other = aSides.findIndex((_, index) => index !== aIndex && whole(index));
+          if (other >= 0) aIndex = other;
+        }
+      }
       if (aIndex === null) {
         if (direction === "request") out.push(`${at}: a request variant is no longer accepted.`);
         else continue; // a response that stops producing a variant breaks no client

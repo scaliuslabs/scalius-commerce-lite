@@ -35,8 +35,19 @@
 export const LEDGER_ENTRY_TYPES = ["growth", "pre-lock", "security", "new-version", "wording"] as const;
 export type LedgerEntryType = (typeof LEDGER_ENTRY_TYPES)[number];
 
-/** The release the contract freezes at: from it on a lock must exist, and only it may write the first one. */
-export const CONTRACT_FREEZE_RELEASE = "2.0.0-rc.1";
+/**
+ * Every release the contract is frozen at, oldest first, and only ever appended to. The first froze it:
+ * from it on a lock must exist, only it writes the first lock, and every replay bundle built against it
+ * or later is frozen. Each later one re-freezes (audit/OPERATIONAL_RUNBOOK.md, "Re-freeze"): its commit
+ * replaces the lock with one written at it, which records the anchor it replaces (`previous`) and is
+ * accepted only if every change since that lock passes this tree's rules, and the owner's signed tag on
+ * that commit becomes the anchor every later tree is judged by. No other release writes a lock. The judge
+ * loads this module from the anchor tag, so a release added here re-freezes nothing until the owner
+ * tags it.
+ */
+export const CONTRACT_FREEZE_RELEASES: readonly string[] = ["2.0.0-rc.1", "2.0.0-rc.2"];
+/** The first freeze (rc.1): the lock is required from it on, and the replay freezes every bundle built against it or later. */
+export const CONTRACT_FIRST_FREEZE = CONTRACT_FREEZE_RELEASES[0]!;
 /** Where a security entry's advisory lives (kept in the public export). */
 export const CONTRACT_ADVISORIES_DIR = "packages/plugin-sdk/advisories";
 
@@ -68,12 +79,21 @@ export interface LockedFile {
   blob: string;
 }
 
+/** An anchor: a freeze tag, the commit it names and the sha256 of the lock it carries (`contract.anchor.json`). */
+export interface ContractAnchorPin {
+  tag: string;
+  commit: string;
+  lockSha256: string;
+}
+
 export interface ContractLock {
   lock: 1;
-  /** The platform release the lock was written at (`SCALIUS_PLATFORM_VERSION`). */
+  /** The platform release the lock was written at (`SCALIUS_PLATFORM_VERSION`): a freeze release (CONTRACT_FREEZE_RELEASES). */
   platform: string;
-  /** The contract version at the lock (`PLUGIN_API_VERSION`). */
+  /** The contract version at the lock (`PLUGIN_API_VERSION`): a re-freeze keeps it. */
   contractVersion: string;
+  /** A re-freeze's lock: the anchor it replaced, as that anchor's pin named it. Absent on the first lock. */
+  previous?: ContractAnchorPin;
   /** Compatibility-ruled snapshots by repository path: they may change after the lock only as their ledger allows. */
   seals: Record<string, LockedFile>;
   /** Files that never change after the lock (theme goldens, replay bundles frozen at the lock and their expectations). */

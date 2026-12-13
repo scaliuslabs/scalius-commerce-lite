@@ -11,30 +11,39 @@
 //       is. Re-runnable: run it again after a merge brings untyped entries.
 //       After the lock it refuses: an entry written then is typed by hand.
 //   node scripts/contract-lock.mjs --write [--allow-no-replay]
-//       write contract.lock.json once, on the freeze release's commit (every
-//       sealed file committed, every ledger entry typed, replay bundles frozen
-//       at this release, and where the private reference check is in the tree,
-//       the outside theme release it names frozen: referenceReleaseProblems;
-//       `judge` refuses the same at or past the freeze). Refuses at any other release and over a lock. There
-//       is no relock: rewriting a lock arrives with the first new contract
-//       version, with its per-version snapshots and host adapter.
+//       write contract.lock.json on a freeze release's commit (lock.ts
+//       CONTRACT_FREEZE_RELEASES; every sealed file committed, every ledger
+//       entry typed, a replay bundle built against this release frozen, and
+//       where the private reference check is in the tree, the outside theme
+//       release it names frozen: referenceReleaseProblems; `judge` refuses the
+//       same at or past the freeze). The first lock is written at the first
+//       freeze release, over no lock. A later freeze release re-freezes: over
+//       the anchored lock of an earlier freeze, pinned, only when every change
+//       since that lock passes this tree's rules (a re-freeze moves the anchor,
+//       it never accepts a break) and the contract version holds; the new lock
+//       records the anchor it replaces (`previous`), and the pin is removed for
+//       the new tag's. Refuses at any other release.
 //   node scripts/contract-lock.mjs anchor
 //       right after tagging the freeze commit: write contract.anchor.json (the
 //       freeze tag's name, its commit id and the lock's sha256) for the owner
 //       to commit. Refuses unless the tag is the trusted freeze tag carrying
 //       this tree's lock, and once the file exists.
 //   node scripts/contract-lock.mjs judge [--run <id>] [--freeze-commit]
-//       the release and CI command. The anchor is the freeze tag v2.0.0-rc.1,
-//       always (annotated, its commit at that version, carrying the lock,
-//       reachable from HEAD, and once pinned exactly the tag, commit and lock
-//       contract.anchor.json names). The judge checks the tag's scripts and
-//       rules out into a temporary folder and runs THAT script against this
-//       tree (`verify --root <this tree> --verdict <file>`) in a clean
-//       environment, and reads its verdict from the file it writes after
-//       deciding. With no anchor it refuses whenever the freeze is known here
-//       (the tag reachable, the pin committed, or a version at or past it),
-//       except with `--freeze-commit` on the one commit that adds the lock,
-//       before the tag and its pin exist ("not yet anchored").
+//       the release and CI command. The anchor is the freeze tag of the lock
+//       this tree carries, v<lock.platform> (annotated, its commit at that
+//       version, carrying the lock, reachable from HEAD, and once pinned
+//       exactly the tag, commit and lock contract.anchor.json names). The judge
+//       checks the tag's scripts and rules out into a temporary folder and
+//       runs THAT script against this tree (`verify --root <this tree>
+//       --verdict <file>`) in a clean environment, and reads its verdict from
+//       the file it writes after deciding. With no anchor it refuses whenever
+//       the freeze is known here (a freeze tag reachable, the pin committed, or
+//       a version at or past the first freeze), except with `--freeze-commit`
+//       on the one commit that writes the lock (adds it, or replaces the
+//       anchored lock at a re-freeze), before its tag and pin exist ("not yet
+//       anchored"). It also refuses a tree that states a freeze release its
+//       lock is older than (a re-freeze pending), and one that carries an
+//       older lock than the newest freeze tag reachable from it.
 //   node scripts/contract-lock.mjs verify [--run <id>] [--verify-signatures] [--freeze-commit] [--verdict <file>]
 //       judge this tree with this script: the lock is the anchor's byte for
 //       byte, every seal of the registry and of the lock is there, each
@@ -66,7 +75,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join, posix, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { CONTRACT_ADVISORIES_DIR, CONTRACT_FREEZE_RELEASE, classifyLedgerEntry, ledgerDigest, lockedFile, sha256Hex } from "../packages/shared/src/contract/lock.ts";
+import { CONTRACT_ADVISORIES_DIR, CONTRACT_FIRST_FREEZE, CONTRACT_FREEZE_RELEASES, classifyLedgerEntry, ledgerDigest, lockedFile, sha256Hex } from "../packages/shared/src/contract/lock.ts";
 import { CONTRACT_JUDGE, CONTRACT_LEDGERS, CONTRACT_SEALS } from "../packages/shared/src/contract/seals.ts";
 import { PLUGIN_API_VERSION, SCALIUS_PLATFORM_VERSION, SUPPORTED_PLUGIN_API_VERSIONS } from "../packages/shared/src/plugins/api-version.ts";
 import { comparePluginVersions } from "../packages/shared/src/plugins/versions.ts";
@@ -80,8 +89,18 @@ export const SEALS = CONTRACT_SEALS.map((seal) => seal.path);
 export const GOLDENS_DIR = "packages/shared/src/storefront-theme/compat";
 /** The replay sets (tests/replay/bundles.test.ts `SETS`). */
 export const REPLAY_SETS = ["internal/replay", "apps/api/src/plugins/testing/replay"];
-/** The release the contract freezes at (lock.ts; tests/replay/bundles.test.ts `FREEZE` equals it). */
-export const FREEZE = CONTRACT_FREEZE_RELEASE;
+/** The first freeze (lock.ts): the lock is required from it on, and every replay bundle built against it or later is frozen (tests/replay/bundles.test.ts `FREEZE` equals it). */
+export const FREEZE = CONTRACT_FIRST_FREEZE;
+/** Every freeze release, oldest first (lock.ts CONTRACT_FREEZE_RELEASES): only these write a lock. */
+export const FREEZES = CONTRACT_FREEZE_RELEASES;
+
+/** A freeze release's tag. */
+export const freezeTag = (release) => `v${release}`;
+
+/** The freeze in force for a tree stating `platform`: the newest freeze release at or below it (null before the first). */
+export function freezeAt(platform) {
+  return [...FREEZES].reverse().find((release) => comparePluginVersions(release, platform) <= 0) ?? null;
+}
 /** The lock's modules the judge loads with the rules (lock.ts holds the entry rule). */
 const JUDGE_ENTRIES = [CONTRACT_JUDGE, "packages/shared/src/contract/lock.ts"];
 
@@ -138,6 +157,16 @@ function git(root, args) {
   return execFileSync("git", args, { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 64 * 1024 * 1024 });
 }
 
+/** A git blob's text by its id (a locked snapshot), or null when this clone does not hold it. */
+function blobText(root, blob) {
+  if (!/^[0-9a-f]{40}$/.test(blob)) return null;
+  try {
+    return git(root, ["cat-file", "blob", blob]);
+  } catch {
+    return null;
+  }
+}
+
 function gitText(root, ref, path) {
   try {
     return git(root, ["show", `${ref}:${path}`]);
@@ -180,15 +209,23 @@ export function classifyLedgers(root = DEFAULT_ROOT) {
   return results;
 }
 
-/** The lock for this tree (refuses an untyped ledger entry, a sealed file missing or not committed as it is). */
-export async function buildLock(root = DEFAULT_ROOT, { allowNoReplay = false, platform = SCALIUS_PLATFORM_VERSION, contractVersion = PLUGIN_API_VERSION } = {}) {
+/** Whether a replay bundle built against `release` or later is frozen here (tests/replay: one is frozen at each freeze). */
+function replayFrozenAt(root, release) {
+  return REPLAY_SETS.some((set) => {
+    const listed = join(root, set, "replay.json");
+    return existsSync(listed) && (JSON.parse(readFileSync(listed, "utf8")).bundles ?? []).some((bundle) => comparePluginVersions(bundle.builtAgainst, release) >= 0);
+  });
+}
+
+/** The lock for this tree (refuses an untyped ledger entry, a sealed file missing or not committed as it is). `previous`: the anchor a re-freeze replaces. */
+export async function buildLock(root = DEFAULT_ROOT, { allowNoReplay = false, platform = SCALIUS_PLATFORM_VERSION, contractVersion = PLUGIN_API_VERSION, previous = null } = {}) {
   const problems = [];
   const seals = {};
   const frozen = {};
   const ledgers = {};
   const frozenList = frozenFiles(root);
-  if (!allowNoReplay && !frozenList.some((path) => REPLAY_SETS.some((set) => path.startsWith(`${set}/`)))) {
-    problems.push(`No replay bundle is built against ${FREEZE} or later: freeze this release's first (node tests/replay/freeze.mjs fixtures, then SCALIUS_REPLAY_WRITE=1 pnpm exec vitest run tests/replay/bundles.test.ts), or pass --allow-no-replay.`);
+  if (!allowNoReplay && !replayFrozenAt(root, platform)) {
+    problems.push(`No replay bundle is built against ${platform} or later: freeze this release's first (node tests/replay/freeze.mjs fixtures, then SCALIUS_REPLAY_WRITE=1 pnpm exec vitest run tests/replay/bundles.test.ts), or pass --allow-no-replay.`);
   }
   const files = [...SEALS, ...frozenList];
   for (const path of files) {
@@ -202,16 +239,18 @@ export async function buildLock(root = DEFAULT_ROOT, { allowNoReplay = false, pl
     const entries = readLedger(root, path);
     if (!entries) continue;
     const untyped = entries.filter((entry) => entry.type === undefined).length;
-    if (untyped > 0) problems.push(`${path}: ${untyped} entries have no type (run node scripts/contract-lock.mjs classify first).`);
+    if (untyped > 0) problems.push(`${path}: ${untyped} entries have no type (run node scripts/contract-lock.mjs classify first; after a lock, type them by hand).`);
     ledgers[path] = { entries: entries.length, sha256: await ledgerDigest(entries) };
   }
   if (problems.length > 0) return { problems };
   for (const path of SEALS) seals[path] = await lockedFile(readFileSync(join(root, path)));
   for (const path of frozenList) frozen[await lockKey(path)] = await lockedFile(readFileSync(join(root, path)));
-  return { problems, lock: { lock: 1, platform, contractVersion, seals, frozen, ledgers } };
+  return { problems, lock: { lock: 1, platform, contractVersion, ...(previous ? { previous } : {}), seals, frozen, ledgers } };
 }
 
-/** Writes the lock, once, at the freeze release. A second lock is refused: relocking arrives with the first new contract version. */
+/** A lock's text as written to contract.lock.json. */
+const lockText = (lock) => `${JSON.stringify(lock, null, 1)}\n`;
+
 /**
  * The private reference check (internal/reference-theme, stripped from the public copy) holds the rendered gate's
  * reference look to an outside theme's release, and skips where that release cannot be read. At a release it must not
@@ -230,15 +269,96 @@ export function referenceReleaseProblems(root) {
   return [`The rendered gate's reference look names release ${release ?? "(none)"} of the outside theme, which is not frozen under internal/replay: freeze it first (node tests/replay/freeze.mjs add <zip> --set internal/replay --built-against <platform> --settings <file>), so the reference check runs at this release instead of skipping.`];
 }
 
-export async function writeLock(root = DEFAULT_ROOT, { allowNoReplay = false, platform = SCALIUS_PLATFORM_VERSION, contractVersion = PLUGIN_API_VERSION } = {}) {
-  if (existsSync(join(root, LOCK_FILE))) return { problems: [`${LOCK_FILE} exists: the contract is locked. There is no relock yet: it arrives with the first new contract version (per-version snapshots and the host adapter).`] };
-  if (platform !== FREEZE) return { problems: [`The lock is written at the freeze release ${FREEZE}; this is ${platform}.`] };
+/**
+ * What stands between this tree and replacing `previous` (the anchored lock of an earlier freeze) with a
+ * lock written now: the contract version holds, and every change since `previous` passes THIS tree's rules
+ * as the seals judge it after a lock (each seal still sealed; each difference from the locked snapshot a
+ * line no rule writes, or covered by a security or wording entry written after that lock; the entries
+ * before it untouched), and every file frozen then is still as it was. A re-freeze moves the anchor and the
+ * rules it holds; it never accepts a break. `lines` names the rule modules that changed since the anchor,
+ * which the owner reviews before signing the new tag.
+ */
+async function refreezeProblems(root, previous, anchor, { contractVersion, lines }) {
+  const problems = [];
+  if (contractVersion !== previous.contractVersion) {
+    problems.push(`A re-freeze keeps the contract version (${previous.contractVersion}, here ${contractVersion}): a new contract version needs per-version snapshots and the host adapter first (promise.md, Versions).`);
+  }
+  const judge = await loadJudge(root, null);
+  const advisory = (id) => {
+    const file = join(root, CONTRACT_ADVISORIES_DIR, `${id}.md`);
+    return /^[\w-]+$/.test(id) && existsSync(file) ? readFileSync(file, "utf8") : null;
+  };
+  const sealed = new Map(CONTRACT_SEALS.map((seal) => [seal.path, seal]));
+  for (const path of Object.keys(previous.seals)) {
+    const seal = sealed.get(path);
+    if (!seal) {
+      problems.push(`${path}: sealed by the ${previous.platform} lock, and no longer a seal (contract/seals.ts): a seal never leaves.`);
+      continue;
+    }
+    if (!existsSync(join(root, path))) {
+      problems.push(`${path}: a sealed snapshot is missing.`);
+      continue;
+    }
+    const current = readFileSync(join(root, path), "utf8");
+    const open = await judge.lock.contractOpenBreaks({
+      snapshot: seal.snapshot, path, ledgerPath: seal.ledger, committed: current, current,
+      breakingChanges: judge.comparators.CONTRACT_COMPARATORS[path] ?? (() => [`${path}: this tree has no rule for it.`]),
+      ledger: readLedger(root, seal.ledger) ?? [], lock: previous,
+      lockedText: async (blob) => blobText(root, blob),
+      supportedVersions: SUPPORTED_PLUGIN_API_VERSIONS, advisory, today: new Date().toISOString().slice(0, 10),
+    });
+    for (const entry of open) problems.push(`${path}: since the ${previous.platform} lock: ${entry.change}${entry.refused ? ` (${entry.refused})` : " (no entry accepts it under this tree's rules)"}`);
+  }
+  const present = new Map();
+  for (const path of frozenFiles(root)) present.set(await lockKey(path), path);
+  for (const [key, locked] of Object.entries(previous.frozen)) {
+    const path = present.get(key) ?? (key.includes("#") ? null : key);
+    if (path === null || !existsSync(join(root, path))) problems.push(`${key}: frozen by the ${previous.platform} lock, and gone.`);
+    else if (await sha256Hex(readFileSync(join(root, path))) !== locked.sha256) problems.push(`${key}: frozen by the ${previous.platform} lock, and changed.`);
+  }
+  for (const [path, atLock] of Object.entries(previous.ledgers)) {
+    if (!readLedger(root, path)) problems.push(`${path}: a ledger of the ${previous.platform} lock is missing.`);
+    else if (await ledgerDigest(readLedger(root, path).slice(0, atLock.entries)) !== atLock.sha256) problems.push(`${path}: the ${atLock.entries} entries recorded at the ${previous.platform} lock changed.`);
+  }
+  // What the owner signs: the rule modules this tree changed since the anchor it replaces.
+  const ruled = new Set([...judge.modules, ...(await loadJudge(root, anchor.commit)).modules]);
+  const changed = [...ruled].sort().filter((path) => gitText(root, anchor.commit, path) !== (existsSync(join(root, path)) ? readFileSync(join(root, path), "utf8") : null));
+  lines.push(`  rules   changed since ${anchor.tag}: ${changed.length ? changed.join(", ") : "none"}`);
+  return problems;
+}
+
+/**
+ * Writes the lock at a freeze release. The first lock: at the first freeze release, over no lock. A
+ * re-freeze: at a later freeze release, over the anchored, pinned lock of an earlier one, only when
+ * refreezeProblems finds nothing; the new lock records the replaced anchor (`previous`) and the pin is
+ * removed (the new tag gets its own, `anchor`). Never at any other release.
+ */
+export async function writeLock(root = DEFAULT_ROOT, { allowNoReplay = false, platform = SCALIUS_PLATFORM_VERSION, contractVersion = PLUGIN_API_VERSION, verifySignatures } = {}) {
+  if (!FREEZES.includes(platform)) return { problems: [`A lock is written only at a freeze release (lock.ts CONTRACT_FREEZE_RELEASES: ${FREEZES.join(", ")}); this is ${platform}.`] };
+  const existing = readLock(root);
+  const lines = [];
+  let previous = null;
+  if (!existing) {
+    if (platform !== FREEZE) return { problems: [`The lock is first written at the freeze release ${FREEZE}; this is ${platform}, and ${LOCK_FILE} is missing: restore it (git show <the newest freeze tag>:${LOCK_FILE}).`] };
+  } else {
+    if (comparePluginVersions(platform, existing.platform) <= 0) {
+      return { problems: [`${LOCK_FILE} is locked at ${existing.platform}: a lock is written once per freeze release, and a later one re-freezes (audit/OPERATIONAL_RUNBOOK.md, "Re-freeze"); ${platform} is not past it.`] };
+    }
+    const { anchor, problems } = await resolveAnchorAt(root, existing.platform, { verifySignatures });
+    const pin = readAnchorPin(root);
+    if (!anchor || !pin) return { problems: problems.length ? problems : [`A re-freeze replaces an anchored lock: ${freezeTag(existing.platform)} is not here, or ${ANCHOR_FILE} does not pin it yet (node scripts/contract-lock.mjs anchor).`] };
+    if (readFileSync(join(root, LOCK_FILE), "utf8") !== anchor.text) return { problems: [`${LOCK_FILE} is not the lock ${anchor.tag} carries, byte for byte: a re-freeze replaces the anchored lock as it is.`] };
+    const refused = await refreezeProblems(root, existing, anchor, { contractVersion, lines });
+    if (refused.length > 0) return { problems: refused, lines };
+    previous = { tag: pin.tag, commit: pin.commit, lockSha256: pin.lockSha256 };
+  }
   const reference = referenceReleaseProblems(root);
-  if (reference.length > 0) return { problems: reference };
-  const built = await buildLock(root, { allowNoReplay, platform, contractVersion });
-  if (!built.lock) return built;
-  writeFileSync(join(root, LOCK_FILE), `${JSON.stringify(built.lock, null, 1)}\n`);
-  return { problems: [], lock: built.lock };
+  if (reference.length > 0) return { problems: reference, lines };
+  const built = await buildLock(root, { allowNoReplay, platform, contractVersion, previous });
+  if (!built.lock) return { ...built, lines };
+  writeFileSync(join(root, LOCK_FILE), lockText(built.lock));
+  if (previous) rmSync(join(root, ANCHOR_FILE));
+  return { problems: [], lock: built.lock, lines };
 }
 
 /** The platform version a tree (or a commit's tree) states (packages/shared/src/plugins/api-version.ts). */
@@ -291,9 +411,7 @@ export function trustedReleaseTags(root = DEFAULT_ROOT, { verifySignatures } = {
   }).sort((left, right) => comparePluginVersions(right.version, left.version));
 }
 
-/** The freeze release's tag: the one anchor, for good (there is no relock, so the lock never changes). */
-export const FREEZE_TAG = `v${FREEZE}`;
-/** Committed right after the freeze tag: its name, its commit and the lock's digest, so a moved or re-created tag fails everywhere. */
+/** Committed right after a freeze tag: its name, its commit and the lock's digest, so a moved or re-created tag fails everywhere. */
 export const ANCHOR_FILE = "contract.anchor.json";
 
 export function readAnchorPin(root = DEFAULT_ROOT) {
@@ -309,69 +427,153 @@ function gitOk(root, args) {
   }
 }
 
+/** A lock's text, parsed, or null (absent or not JSON). */
+function parsedLock(text) {
+  try {
+    return text === null ? null : JSON.parse(text);
+  } catch {
+    return null;
+  }
+}
+
 /**
- * The anchor: the freeze tag, annotated, reachable from HEAD, made on a commit
- * that states the freeze version and carries a lock (with a good signature when
- * asked), and, once `contract.anchor.json` is committed, exactly the tag, commit
- * and lock it names. `expected` says an anchor must exist (the tag is known here,
- * or the pin is committed); `problems` say why the one there is not trusted.
+ * The freeze release a tree is anchored to: the one its lock was written at
+ * (a freeze release), else the one its pin names, else the one in force for
+ * the version it states, else the first.
  */
-export async function resolveAnchor(root = DEFAULT_ROOT, { verifySignatures } = {}) {
+export function anchorRelease(root = DEFAULT_ROOT) {
+  const lock = parsedLock(existsSync(join(root, LOCK_FILE)) ? readFileSync(join(root, LOCK_FILE), "utf8") : null);
+  if (lock && FREEZES.includes(lock.platform)) return lock.platform;
+  const pinned = readAnchorPin(root)?.tag?.replace(/^v/, "");
+  if (pinned && FREEZES.includes(pinned)) return pinned;
+  return freezeAt(platformOf(root)) ?? FREEZE;
+}
+
+/**
+ * What git says of a freeze tag: annotated, made on a commit that states its
+ * release and carries a lock written at that release, with a good signature
+ * when asked. `text` is that lock.
+ */
+function freezeTagProblems(root, release, commit, { verifySignatures } = {}) {
+  const tag = freezeTag(release);
+  const problems = [];
+  if (gitOk(root, ["cat-file", "-t", `refs/tags/${tag}`]) !== "tag") problems.push(`${tag} is not an annotated tag.`);
+  if (platformIn(gitText(root, commit, "packages/shared/src/plugins/api-version.ts")) !== release) problems.push(`${tag}'s commit does not state ${release}.`);
+  const text = gitText(root, commit, LOCK_FILE);
+  if (text === null) problems.push(`${tag}'s commit carries no ${LOCK_FILE}.`);
+  else if (parsedLock(text)?.platform !== release) problems.push(`${tag}'s commit carries a lock not written at ${release}.`);
+  if (signaturesWanted(root, verifySignatures) && gitOk(root, ["verify-tag", tag]) === null) problems.push(`${tag}'s signature does not verify.`);
+  return { text, problems };
+}
+
+/**
+ * The anchor at a freeze release: its tag, reachable from HEAD and as
+ * freezeTagProblems holds it, and, once `contract.anchor.json` is committed,
+ * exactly the tag, commit and lock it names. `expected` says an anchor must
+ * exist (the tag is known here, or the pin is committed); `problems` say why
+ * the one there is not trusted.
+ */
+export async function resolveAnchorAt(root, release, { verifySignatures } = {}) {
+  const tag = freezeTag(release);
   const pin = readAnchorPin(root);
-  const commit = gitOk(root, ["rev-parse", "--verify", "--quiet", `refs/tags/${FREEZE_TAG}^{commit}`]) || null;
+  const commit = gitOk(root, ["rev-parse", "--verify", "--quiet", `refs/tags/${tag}^{commit}`]) || null;
   const reachable = commit !== null && gitOk(root, ["merge-base", "--is-ancestor", commit, "HEAD"]) !== null;
   // A tree from before the freeze (the tag exists elsewhere in history, no pin here) is judged as before.
   const expected = pin !== null || reachable;
   if (!expected) return { anchor: null, expected, problems: [] };
   const problems = [];
+  if (pin !== null && pin.tag !== tag) {
+    problems.push(`${ANCHOR_FILE} pins ${pin.tag}, and this tree's lock is the ${release} lock: a re-freeze's --write removes the pin of the anchor it replaces, and the new tag's pin is written after tagging (node scripts/contract-lock.mjs anchor).`);
+    return { anchor: null, expected, problems };
+  }
   if (commit === null) {
     problems.push(`${ANCHOR_FILE} names ${pin.tag}, which is not here: fetch tags and full history (git fetch --tags --unshallow).`);
     return { anchor: null, expected, problems };
   }
-  if (!reachable) problems.push(`${FREEZE_TAG} is not reachable from HEAD.`);
-  if (gitOk(root, ["cat-file", "-t", `refs/tags/${FREEZE_TAG}`]) !== "tag") problems.push(`${FREEZE_TAG} is not an annotated tag.`);
-  if (platformIn(gitText(root, commit, "packages/shared/src/plugins/api-version.ts")) !== FREEZE) problems.push(`${FREEZE_TAG}'s commit does not state ${FREEZE}.`);
-  const text = gitText(root, commit, LOCK_FILE);
-  if (text === null) problems.push(`${FREEZE_TAG}'s commit carries no ${LOCK_FILE}.`);
-  if (signaturesWanted(root, verifySignatures) && gitOk(root, ["verify-tag", FREEZE_TAG]) === null) problems.push(`${FREEZE_TAG}'s signature does not verify.`);
+  if (!reachable) problems.push(`${tag} is not reachable from HEAD.`);
+  const { text, problems: tagProblems } = freezeTagProblems(root, release, commit, { verifySignatures });
+  problems.push(...tagProblems);
   // The pin may be absent only on the commit the freeze tag points at (between tagging and pinning); after it, a missing pin is refused as a changed one is.
-  if (pin === null && commit !== gitOk(root, ["rev-parse", "HEAD"])) problems.push(`${ANCHOR_FILE} is missing: ${FREEZE_TAG} is reachable, so the pin committed right after it must be here (restore it with git show <the commit that added it>:${ANCHOR_FILE}; on the commit right after tagging, write it with node scripts/contract-lock.mjs anchor).`);
+  if (pin === null && commit !== gitOk(root, ["rev-parse", "HEAD"])) problems.push(`${ANCHOR_FILE} is missing: ${tag} is reachable, so the pin committed right after it must be here (restore it with git show <the commit that added it>:${ANCHOR_FILE}; on the commit right after tagging, write it with node scripts/contract-lock.mjs anchor).`);
   if (pin !== null) {
-    // The pin is written once: what the commit that added it holds, it holds for good.
-    const added = gitOk(root, ["log", "--diff-filter=A", "--format=%H", "HEAD", "--", ANCHOR_FILE])?.split("\n").filter(Boolean).at(-1) ?? null;
+    // The pin is written once per freeze: what the commit that last added it holds, it holds until a re-freeze removes it.
+    const added = gitOk(root, ["log", "--diff-filter=A", "--format=%H", "HEAD", "--", ANCHOR_FILE])?.split("\n").filter(Boolean)[0] ?? null;
     if (added && gitText(root, added, ANCHOR_FILE) !== readFileSync(join(root, ANCHOR_FILE), "utf8")) problems.push(`${ANCHOR_FILE} changed since the commit that added it (${added.slice(0, 12)}): the anchor is pinned once, for good.`);
-    if (pin.tag !== FREEZE_TAG || pin.commit !== commit) problems.push(`${FREEZE_TAG} is not the tag ${ANCHOR_FILE} pins (${pin.tag} at ${String(pin.commit).slice(0, 12)}): it was moved or made again.`);
-    if (text !== null && await sha256Hex(text) !== pin.lockSha256) problems.push(`The lock ${FREEZE_TAG} carries is not the one ${ANCHOR_FILE} pins.`);
+    if (pin.commit !== commit) problems.push(`${tag} is not the tag ${ANCHOR_FILE} pins (${pin.tag} at ${String(pin.commit).slice(0, 12)}): it was moved or made again.`);
+    if (text !== null && await sha256Hex(text) !== pin.lockSha256) problems.push(`The lock ${tag} carries is not the one ${ANCHOR_FILE} pins.`);
   }
-  return { anchor: problems.length === 0 ? { tag: FREEZE_TAG, commit, text } : null, expected, problems };
+  return { anchor: problems.length === 0 ? { tag, commit, text } : null, expected, problems };
+}
+
+/** The anchor of this tree: resolveAnchorAt at anchorRelease. */
+export async function resolveAnchor(root = DEFAULT_ROOT, options = {}) {
+  return resolveAnchorAt(root, anchorRelease(root), options);
 }
 
 /**
- * Writes `contract.anchor.json` from the freeze tag, right after tagging (the
- * runbook's release steps): the tag must be the trusted freeze tag carrying
- * exactly this tree's lock. The owner commits the file and records its three
- * values in the release notes.
+ * Writes `contract.anchor.json` from the freeze tag of this tree's lock, right
+ * after tagging (the runbook's release steps): the tag must be the trusted
+ * freeze tag carrying exactly this tree's lock. The owner commits the file and
+ * records its three values in the release notes.
  */
 export async function writeAnchorPin(root = DEFAULT_ROOT, { verifySignatures } = {}) {
   if (existsSync(join(root, ANCHOR_FILE))) return { problems: [`${ANCHOR_FILE} is already committed: the anchor is pinned once, for good.`] };
-  const { anchor, problems } = await resolveAnchor(root, { verifySignatures });
-  if (!anchor) return { problems: problems.length ? problems : [`No ${FREEZE_TAG} tag reachable from HEAD: tag the freeze commit first.`] };
-  if (!existsSync(join(root, LOCK_FILE)) || readFileSync(join(root, LOCK_FILE), "utf8") !== anchor.text) return { problems: [`${LOCK_FILE} here is not the lock ${FREEZE_TAG} carries.`] };
+  const release = anchorRelease(root);
+  const { anchor, problems } = await resolveAnchorAt(root, release, { verifySignatures });
+  if (!anchor) return { problems: problems.length ? problems : [`No ${freezeTag(release)} tag reachable from HEAD: tag the freeze commit first.`] };
+  if (!existsSync(join(root, LOCK_FILE)) || readFileSync(join(root, LOCK_FILE), "utf8") !== anchor.text) return { problems: [`${LOCK_FILE} here is not the lock ${anchor.tag} carries.`] };
   const pin = { tag: anchor.tag, commit: anchor.commit, lockSha256: await sha256Hex(anchor.text) };
   writeFileSync(join(root, ANCHOR_FILE), `${JSON.stringify(pin, null, 1)}\n`);
   return { problems: [], pin };
 }
 
-/** Whether HEAD is the commit that adds the lock (its first parent has none). */
-function headAddsLock(root) {
-  return gitOk(root, ["cat-file", "-e", `HEAD:${LOCK_FILE}`]) !== null && gitOk(root, ["cat-file", "-e", `HEAD^1:${LOCK_FILE}`]) === null;
-}
-
-/** `--freeze-commit` is refused anywhere but the commit that adds the lock, and for good once the anchor is pinned. */
+/**
+ * `--freeze-commit` holds only on the commit that writes the lock: the one
+ * that adds it (its first parent has none) at the first freeze, or a
+ * re-freeze's, which replaces its parent's lock with one that records the
+ * anchor it replaces; and for good never once this tree pins an anchor.
+ */
 function freezeCommitProblem(root) {
   if (existsSync(join(root, ANCHOR_FILE))) return `--freeze-commit is refused: ${ANCHOR_FILE} pins the anchor, so the freeze commit is behind us.`;
-  if (!headAddsLock(root)) return `--freeze-commit holds only on the commit that adds ${LOCK_FILE} (its first parent has none); this is not that commit.`;
+  const now = gitText(root, "HEAD", LOCK_FILE);
+  const before = gitText(root, "HEAD^1", LOCK_FILE);
+  const previous = parsedLock(now)?.previous;
+  const adds = now !== null && before === null && previous === undefined;
+  const replaces = now !== null && before !== null && before !== now && previous !== undefined;
+  if (!adds && !replaces) return `--freeze-commit holds only on the commit that writes ${LOCK_FILE}: the one that adds it (its first parent has none), or a re-freeze's, which replaces its parent's lock and records the anchor it replaces; this is not that commit.`;
+  if (!existsSync(join(root, LOCK_FILE)) || readFileSync(join(root, LOCK_FILE), "utf8") !== now) return `--freeze-commit judges the committed lock: ${LOCK_FILE} here is not the one HEAD carries.`;
   return null;
+}
+
+/**
+ * The freeze tags reachable from HEAD, newest first: trusted release tags
+ * (annotated, at or past the first freeze, their commit stating their version)
+ * whose commit carries a lock written at that very version.
+ */
+export function freezeTagsReached(root = DEFAULT_ROOT, { verifySignatures } = {}) {
+  return trustedReleaseTags(root, { verifySignatures }).filter(({ tag, version }) => parsedLock(gitText(root, `${tag}^{commit}`, LOCK_FILE))?.platform === version);
+}
+
+/**
+ * What the anchor's own judge cannot see, because the tree chose the anchor:
+ * a tree that states a freeze release its lock is older than (a re-freeze is
+ * pending), and one that carries an older lock than the newest freeze tag
+ * reachable from it (a re-freeze undone).
+ */
+export function anchorChoiceProblems(root = DEFAULT_ROOT, { verifySignatures } = {}) {
+  const lock = parsedLock(existsSync(join(root, LOCK_FILE)) ? readFileSync(join(root, LOCK_FILE), "utf8") : null);
+  if (!lock) return [];
+  const problems = [];
+  const platform = platformOf(root);
+  const inForce = freezeAt(platform);
+  if (inForce && FREEZES.includes(lock.platform) && comparePluginVersions(inForce, lock.platform) > 0) {
+    problems.push(`This tree states ${platform}, at the ${inForce} freeze, and carries the ${lock.platform} lock: write the ${inForce} lock (audit/OPERATIONAL_RUNBOOK.md, "Re-freeze").`);
+  }
+  const newest = freezeTagsReached(root, { verifySignatures })[0];
+  if (newest && comparePluginVersions(newest.version, lock.platform) > 0) {
+    problems.push(`The contract was re-frozen at ${newest.tag}, reachable from here, and this tree carries the ${lock.platform} lock: restore ${newest.tag}'s (git show ${newest.tag}:${LOCK_FILE}).`);
+  }
+  return problems;
 }
 
 function shallow(root) {
@@ -489,6 +691,37 @@ async function runProblems(root, run, lines) {
 }
 
 /**
+ * A re-freeze's commit, judged before its tag exists (`--freeze-commit`): the
+ * lock it replaces is its parent's, anchored and pinned, exactly as the
+ * new lock's `previous` names it; every change since that lock passes this
+ * tree's rules (refreezeProblems); and the new lock is exactly what this tree
+ * writes.
+ */
+async function refreezeCommitProblems(root, lock, lines, { verifySignatures } = {}) {
+  const pin = lock.previous;
+  const before = parsedLock(gitText(root, "HEAD^1", LOCK_FILE));
+  if (!before || !FREEZES.includes(before.platform) || comparePluginVersions(before.platform, lock.platform) >= 0) {
+    return [`The lock this commit replaces was not written at an earlier freeze release (lock.ts CONTRACT_FREEZE_RELEASES).`];
+  }
+  const tag = freezeTag(before.platform);
+  if (pin?.tag !== tag || typeof pin.commit !== "string" || typeof pin.lockSha256 !== "string") return [`${LOCK_FILE}'s previous does not name ${tag}, the anchor of the lock it replaces.`];
+  const commit = gitOk(root, ["rev-parse", "--verify", "--quiet", `refs/tags/${tag}^{commit}`]) || null;
+  if (commit === null || gitOk(root, ["merge-base", "--is-ancestor", commit, "HEAD"]) === null) return [`${tag}, the anchor this re-freeze replaces, is not reachable from HEAD: fetch tags and full history (git fetch --tags --unshallow).`];
+  const { text, problems } = freezeTagProblems(root, before.platform, commit, { verifySignatures });
+  if (pin.commit !== commit) problems.push(`${tag} is not the tag ${LOCK_FILE}'s previous names (at ${pin.commit.slice(0, 12)}): it was moved or made again.`);
+  if (text !== null && await sha256Hex(text) !== pin.lockSha256) problems.push(`The lock ${tag} carries is not the one ${LOCK_FILE}'s previous names.`);
+  if (gitText(root, "HEAD^1", LOCK_FILE) !== text) problems.push(`The lock this commit replaces is not the one ${tag} carries, byte for byte.`);
+  const pinned = parsedLock(gitText(root, "HEAD^1", ANCHOR_FILE));
+  if (pinned?.tag !== pin.tag || pinned?.commit !== pin.commit || pinned?.lockSha256 !== pin.lockSha256) problems.push(`The anchor this re-freeze replaces was not pinned as ${LOCK_FILE}'s previous says: its parent's ${ANCHOR_FILE} pins ${tag}, and this commit removes it.`);
+  if (problems.length > 0) return problems;
+  problems.push(...await refreezeProblems(root, before, { tag, commit }, { contractVersion: lock.contractVersion, lines }));
+  const built = await buildLock(root, { allowNoReplay: true, platform: lock.platform, contractVersion: lock.contractVersion, previous: { tag: pin.tag, commit: pin.commit, lockSha256: pin.lockSha256 } });
+  if (!built.lock) problems.push(...built.problems);
+  else if (lockText(built.lock) !== readFileSync(join(root, LOCK_FILE), "utf8")) problems.push(`${LOCK_FILE} is not the lock this tree writes (node scripts/contract-lock.mjs --write): a re-freeze's lock records this tree as it is.`);
+  return problems;
+}
+
+/**
  * Judges this tree against its lock (see the header). `lines` say what was
  * judged; `problems` are refusals.
  */
@@ -498,7 +731,9 @@ export async function verifyLock(root = DEFAULT_ROOT, { platform = platformOf(ro
   const problems = [];
   const misused = freezeCommit ? freezeCommitProblem(root) : null;
   if (misused) return { lock, lines, problems: [misused] };
-  const { anchor, expected, problems: anchorProblems } = await resolveAnchor(root, { verifySignatures });
+  const release = anchorRelease(root);
+  const tag = freezeTag(release);
+  const { anchor, expected, problems: anchorProblems } = await resolveAnchorAt(root, release, { verifySignatures });
   const atOrPastFreeze = comparePluginVersions(platform, FREEZE) >= 0;
   // Before the freeze, with no freeze tag and no pin here, nothing is locked yet.
   if (!expected && !atOrPastFreeze && !lock) {
@@ -511,20 +746,31 @@ export async function verifyLock(root = DEFAULT_ROOT, { platform = platformOf(ro
     problems.push("This is a shallow clone: the anchor tag and the locked snapshots need full history (git fetch --tags --unshallow).");
     return { lock, lines, problems };
   }
-  if (expected && !atOrPastFreeze) problems.push(`This tree states ${platform}, below the freeze ${FREEZE} its history holds: a version never goes back.`);
-  problems.push(...anchorProblems);
+  if (expected && comparePluginVersions(platform, release) < 0) problems.push(`This tree states ${platform}, below the freeze ${release} its history holds: a version never goes back.`);
+  problems.push(...anchorProblems, ...anchorChoiceProblems(root, { verifySignatures }));
   if (!lock) {
-    problems.push(`The contract is locked at ${FREEZE} and ${LOCK_FILE} is missing${anchor ? ` (${anchor.tag} carries it)` : ""}.`);
+    problems.push(`The contract is locked at ${release} and ${LOCK_FILE} is missing${anchor ? ` (${anchor.tag} carries it)` : ""}.`);
     return { lock, lines, problems };
   }
+  const locked = `Locked at ${lock.platform}, contract ${lock.contractVersion}${lock.previous ? `, re-frozen from ${lock.previous.tag}` : ""}.`;
   if (anchor) {
-    lines.push(`Locked at ${lock.platform}, contract ${lock.contractVersion}. Anchored to ${anchor.tag}; judged by ${anchor.tag}'s rules.`);
+    lines.push(`${locked} Anchored to ${anchor.tag}; judged by ${anchor.tag}'s rules.`);
     if (readFileSync(join(root, LOCK_FILE), "utf8") !== anchor.text) problems.push(`${LOCK_FILE} is not the lock ${anchor.tag} carries, byte for byte.`);
-  } else if (!expected && freezeCommit && platform === FREEZE) {
-    // The one lock trusted with no tag behind it: on the commit that adds it, when the release command says so.
-    lines.push(`Locked at ${lock.platform}, contract ${lock.contractVersion}. Not yet anchored: this commit adds the lock and ${FREEZE_TAG} does not exist yet, so judged by this tree's own lock and rules (tag this commit as an annotated, signed ${FREEZE_TAG}).`);
+  } else if (!expected && freezeCommit && platform === release && lock.platform === release) {
+    // The one lock trusted with no tag behind it: on the commit that writes it, when the release command says so.
+    if (lock.previous === undefined) {
+      if (release !== FREEZE) problems.push(`A lock past the first freeze (${FREEZE}) replaces an anchored one and records it (previous): write it with node scripts/contract-lock.mjs --write over the anchored lock.`);
+      lines.push(`${locked} Not yet anchored: this commit adds the lock and ${tag} does not exist yet, so judged by this tree's own lock and rules (tag this commit as an annotated, signed ${tag}).`);
+    } else {
+      lines.push(`${locked} Not yet anchored: this commit replaces ${lock.previous.tag}'s lock and ${tag} does not exist yet, so judged by this tree's own lock and rules, and every change since ${lock.previous.tag}'s lock by them too (tag this commit as an annotated, signed ${tag}).`);
+      problems.push(...await refreezeCommitProblems(root, lock, lines, { verifySignatures }));
+    }
   } else {
-    if (!expected) problems.push(`No ${FREEZE_TAG} tag is here to anchor the lock: fetch tags and full history (git fetch --tags --unshallow).`);
+    if (!expected) {
+      problems.push(`No ${tag} tag is here to anchor the lock: ${lock.previous
+        ? `this tree carries the ${release} lock, re-frozen from ${lock.previous.tag}, which only ${tag}, signed by the owner, anchors (until then only the commit that writes it is judged, with --freeze-commit)`
+        : "fetch tags and full history (git fetch --tags --unshallow)"}.`);
+    }
     return { lock, lines, problems };
   }
   let judge;
@@ -563,7 +809,7 @@ export async function verifyLock(root = DEFAULT_ROOT, { platform = platformOf(ro
     const open = await judge.lock.contractOpenBreaks({
       snapshot: seal.snapshot, path, ledgerPath: seal.ledger, committed: current, current,
       breakingChanges: compare, ledger: readLedger(root, seal.ledger) ?? [], lock,
-      lockedText: async (blob) => (/^[0-9a-f]{40}$/.test(blob) ? (() => { try { return git(root, ["cat-file", "blob", blob]); } catch { return null; } })() : null),
+      lockedText: async (blob) => blobText(root, blob),
       supportedVersions: SUPPORTED_PLUGIN_API_VERSIONS, advisory, today,
     });
     if (open.length === 0) lines.push(`  seal    ${path}: moved since the lock; every change is covered by a ledger entry`);
@@ -586,7 +832,9 @@ export async function verifyLock(root = DEFAULT_ROOT, { platform = platformOf(ro
     }
   }
   // The set grows release by release: what the anchor holds, and what each later release tag froze (a theme golden, a bundle, a replay re-freeze).
-  const releases = anchor ? [{ tag: anchor.tag, commit: anchor.commit }, ...trustedReleaseTags(root, { verifySignatures }).filter(({ tag }) => tag !== anchor.tag).map(({ tag }) => ({ tag, commit: `${tag}^{commit}` }))] : [];
+  const later = trustedReleaseTags(root, { verifySignatures }).filter(({ tag }) => tag !== anchor?.tag).map(({ tag }) => ({ tag, commit: `${tag}^{commit}` }));
+  // A re-freeze's commit, not yet anchored, still holds what every release tag before it froze.
+  const releases = anchor ? [{ tag: anchor.tag, commit: anchor.commit }, ...later] : lock.previous ? later : [];
   const judged = new Set();
   for (const release of releases) {
     for (const path of frozenFilesAt(root, release.commit)) {
@@ -631,10 +879,12 @@ export async function judgeWithAnchor(root = DEFAULT_ROOT, { run = null, verifyS
   if (misused) return { lock: readLock(root), lines: [], problems: [misused], anchored: false, code: 1 };
   const { anchor } = shallow(root) ? { anchor: null } : await resolveAnchor(root, { verifySignatures });
   if (!anchor) {
-    // No trusted freeze tag: this tree's verify refuses (only the commit that adds the lock may claim --freeze-commit).
+    // No trusted freeze tag: this tree's verify refuses (only the commit that writes the lock may claim --freeze-commit).
     const verdict = await verifyLock(root, { run, verifySignatures, freezeCommit });
     return { ...verdict, anchored: false, code: verdict.problems.length === 0 ? 0 : 1 };
   }
+  // The tree chose this anchor (its lock's freeze tag): what that choice hides, the tag's judge may not know to ask.
+  const chosen = anchorChoiceProblems(root, { verifySignatures });
   // The real path (a temporary folder behind a symlink would not run as the main module).
   const dir = realpathSync(mkdtempSync(join(tmpdir(), "scalius-contract-anchor-")));
   try {
@@ -652,7 +902,8 @@ export async function judgeWithAnchor(root = DEFAULT_ROOT, { run = null, verifyS
     if (!verdict || typeof verdict.ok !== "boolean" || !Array.isArray(verdict.problems)) {
       return { lock: readLock(root), lines, problems: [`${anchor.tag}'s judge gave no verdict: ${result.stderr.trim() || `exit ${result.status}`}`], anchored: true, code: 1 };
     }
-    const problems = verdict.ok && verdict.problems.length === 0 && result.status === 0 ? [] : verdict.problems.length > 0 ? verdict.problems : [`${anchor.tag}'s judge refused (exit ${result.status}).`];
+    const judged = verdict.ok && verdict.problems.length === 0 && result.status === 0 ? [] : verdict.problems.length > 0 ? verdict.problems : [`${anchor.tag}'s judge refused (exit ${result.status}).`];
+    const problems = [...new Set([...judged, ...chosen])];
     return { lock: readLock(root), lines, problems, anchored: true, code: problems.length === 0 ? 0 : 1 };
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -695,15 +946,13 @@ async function main(args) {
     }
     return refused === 0 ? 0 : 1;
   }
-  if (args.includes("--relock")) {
-    console.error("There is no relock yet: it arrives with the first new contract version, with its per-version snapshots and host adapter.");
-    return 1;
-  }
   if (args.includes("--write")) {
-    const { problems, lock } = await writeLock(root, { allowNoReplay: args.includes("--allow-no-replay") });
+    const { problems, lock, lines = [] } = await writeLock(root, { allowNoReplay: args.includes("--allow-no-replay"), verifySignatures: args.includes("--verify-signatures") ? true : undefined });
+    for (const line of lines) console.log(line);
     for (const problem of problems) console.error(problem);
     if (!lock) return 1;
     console.log(`Wrote ${LOCK_FILE} at ${lock.platform} (contract ${lock.contractVersion}): ${Object.keys(lock.seals).length} seals, ${Object.keys(lock.frozen).length} frozen files, ${Object.values(lock.ledgers).reduce((sum, value) => sum + value.entries, 0)} ledger entries in ${Object.keys(lock.ledgers).length} ledgers.`);
+    if (lock.previous) console.log(`Re-froze over ${lock.previous.tag} (commit ${lock.previous.commit}, lock sha256 ${lock.previous.lockSha256}) and removed ${ANCHOR_FILE}: commit both, judge that commit with judge --freeze-commit, and have the owner tag it ${freezeTag(lock.platform)}, signed.`);
     return 0;
   }
   const run = flag(args, "--run");
@@ -742,7 +991,7 @@ async function main(args) {
     if (problems.length === 0) console.log(`The release notes name every advisory since the last release tag (${entries.length} security entries).`);
     return problems.length === 0 ? 0 : 1;
   }
-  console.error("Usage: node scripts/contract-lock.mjs classify | --write [--allow-no-replay] | anchor | judge [--run <id>] [--freeze-commit] | verify [--run <id>] [--verify-signatures] [--freeze-commit] | notes <file>   [--root <dir>]");
+  console.error("Usage: node scripts/contract-lock.mjs classify | --write [--allow-no-replay] [--verify-signatures] | anchor | judge [--run <id>] [--freeze-commit] | verify [--run <id>] [--verify-signatures] [--freeze-commit] | notes <file>   [--root <dir>]");
   return 2;
 }
 
