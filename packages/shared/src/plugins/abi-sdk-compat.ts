@@ -248,6 +248,57 @@ function discriminated(node: ts.TypeNode, source: ts.SourceFile): { key: string;
   return values ? { key: memberKey(member, source), values, rest: inner.types.slice(1) } : null;
 }
 
+/**
+ * The string literals a union member gives its discriminant `key`: a required
+ * property of that name typed with string literals, found in an object
+ * literal, in any one part of an intersection, through parentheses, in every
+ * member of a union, and behind a same-file interface or alias without type
+ * arguments (`PluginUiButton`, `InputBase & { type: "select"; … }`). Null when
+ * the member does not give it.
+ */
+function discriminantValues(node: ts.TypeNode, key: string, source: ts.SourceFile, seen: ReadonlySet<string> = new Set()): string[] | null {
+  const inner = unparenthesized(node);
+  const fromMembers = (members: readonly ts.TypeElement[]) => {
+    const member = members.find((each) => propertyName(each) === key);
+    return member && ts.isPropertySignature(member) && !member.questionToken && member.type ? stringLiterals(member.type) : null;
+  };
+  if (ts.isTypeLiteralNode(inner)) return fromMembers(inner.members);
+  if (ts.isIntersectionTypeNode(inner)) {
+    const given = inner.types.map((part) => discriminantValues(part, key, source, seen)).filter((values) => values !== null);
+    return given.length === 1 ? given[0]! : null;
+  }
+  if (ts.isUnionTypeNode(inner)) {
+    const each = inner.types.map((member) => discriminantValues(member, key, source, seen));
+    return each.every((values) => values !== null) ? each.flatMap((values) => values!) : null;
+  }
+  if (ts.isTypeReferenceNode(inner) && ts.isIdentifier(inner.typeName) && !inner.typeArguments && !seen.has(inner.typeName.text)) {
+    const name = inner.typeName.text;
+    const visited = new Set(seen).add(name);
+    for (const statement of source.statements) {
+      if (ts.isInterfaceDeclaration(statement) && statement.name.text === name && !statement.typeParameters) return fromMembers(statement.members);
+      if (ts.isTypeAliasDeclaration(statement) && statement.name.text === name && !statement.typeParameters) return discriminantValues(statement.type, key, source, visited);
+    }
+  }
+  return null;
+}
+
+/** The names of the required, string-literal-typed properties an object literal part of `node` holds: its candidate discriminants. */
+function literalKeys(node: ts.TypeNode, source: ts.SourceFile, seen: ReadonlySet<string> = new Set()): string[] {
+  const inner = unparenthesized(node);
+  if (ts.isTypeLiteralNode(inner)) {
+    return inner.members.flatMap((member) => (ts.isPropertySignature(member) && !member.questionToken && member.type && stringLiterals(member.type) ? propertyName(member) ?? [] : []));
+  }
+  if (ts.isIntersectionTypeNode(inner) || ts.isUnionTypeNode(inner)) return inner.types.flatMap((part) => literalKeys(part, source, seen));
+  if (ts.isTypeReferenceNode(inner) && ts.isIdentifier(inner.typeName) && !inner.typeArguments && !seen.has(inner.typeName.text)) {
+    const name = inner.typeName.text;
+    const visited = new Set(seen).add(name);
+    return source.statements.flatMap((statement) => (ts.isTypeAliasDeclaration(statement) && statement.name.text === name ? literalKeys(statement.type, source, visited)
+      : ts.isInterfaceDeclaration(statement) && statement.name.text === name ? statement.members.flatMap((member) => (ts.isPropertySignature(member) && !member.questionToken && member.type && stringLiterals(member.type) ? propertyName(member) ?? [] : []))
+        : []));
+  }
+  return [];
+}
+
 /** A property's name as written (`c`, `"c"` and `'c'` are one key). */
 function propertyName(member: ts.TypeElement): string | null {
   const name = member.name;
@@ -371,9 +422,17 @@ function compatibleUnion(
     const kinds = new Set(open.map(listLiteralKind));
     return gained.every((node) => kinds.has(listLiteralKind(node)));
   }
-  const keys = open.map((node) => discriminated(node, oldSource)?.key ?? null);
-  const key = keys[0];
-  return key !== null && key !== undefined && keys.every((each) => each === key) && gained.every((node) => discriminated(node, newSource)?.key === key);
+  // A discriminated union: every old member gives one key string literals (a member may be an object
+  // literal, an intersection holding the key in one part, or a same-file alias of either), and each gained
+  // member gives that key values no other member of the new union gives, so no old value changes shape.
+  const key = [...new Set(literalKeys(open[0]!, oldSource))].find((candidate) => open.every((node) => discriminantValues(node, candidate, oldSource) !== null));
+  if (key === undefined) return false;
+  return gained.every((node) => {
+    const values = discriminantValues(node, key, newSource);
+    if (!values?.length) return false;
+    const others = new Set(after.filter((other) => other !== node).flatMap((other) => discriminantValues(other, key, newSource) ?? []));
+    return values.every((value) => !others.has(value));
+  });
 }
 
 /**
