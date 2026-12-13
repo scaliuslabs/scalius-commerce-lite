@@ -59244,6 +59244,14 @@ export type GetApiV1AdminNavigationPlacementsResponses = {
             placements: Array<{
                 [key: string]: unknown;
             }>;
+            slots: Array<{
+                surface: string;
+                slot: string;
+                repeatable: boolean;
+                maxPositions: number;
+                maxDepth: number;
+                maxItems: number;
+            }>;
         };
     };
 };
@@ -59296,6 +59304,14 @@ export type GetApiV1AdminNavigationPlacementSettingsResponses = {
             placements: Array<{
                 [key: string]: unknown;
             }>;
+            slots: Array<{
+                surface: string;
+                slot: string;
+                repeatable: boolean;
+                maxPositions: number;
+                maxDepth: number;
+                maxItems: number;
+            }>;
         };
     };
 };
@@ -59305,8 +59321,14 @@ export type GetApiV1AdminNavigationPlacementSettingsResponse = GetApiV1AdminNavi
 export type PutApiV1AdminNavigationPlacementsByPlacementIdData = {
     body: {
         expectedRevision: number;
-        surface: string;
-        slot: string;
+        /**
+         * The theme slot's surface; with slot, one of: header.primary (one menu), footer.column (up to 4 menus at positions 0-3).
+         */
+        surface: 'header' | 'footer';
+        /**
+         * The theme slot; with surface, one of: header.primary (one menu), footer.column (up to 4 menus at positions 0-3).
+         */
+        slot: 'primary' | 'column';
         position: number;
         menuId: string;
         labelOverride?: string | null;

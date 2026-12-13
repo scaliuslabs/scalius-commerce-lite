@@ -222,7 +222,11 @@ function writeRules(operation: AgentOperationManifestEntry): string[] {
     rules.push(`Needs the merchant's approval only when it changes ${fields.join(", ")} from the stored value; leave them out, or send them unchanged, otherwise.`);
   }
   if (operation.batch === "forbidden") rules.push("Not allowed in steps[].");
-  if (operation.artifactOutput) rules.push("Returns a one-use artifact resource link.");
+  if (operation.artifactOutput) {
+    rules.push(operation.artifactOutput.inlineMaxBytes
+      ? `Returns the file's text in artifact.text up to ${operation.artifactOutput.inlineMaxBytes} bytes; a larger one only as a one-use artifact resource link.`
+      : "Returns a one-use artifact resource link.");
+  }
   return rules;
 }
 

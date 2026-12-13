@@ -128,7 +128,18 @@ export type AgentArtifactOutput = {
   filenamePolicy: "content-disposition";
   maxArtifactBytes: number;
   delivery: "direct-stream" | "authenticated-handle";
+  /**
+   * Opt-in, for merchant-authored text with no buyer input in it: a staged
+   * artifact up to this many bytes also comes back in the tool result, since
+   * most agent clients cannot fetch the authenticated link. Exports that carry
+   * buyer text stay link-only, so that text never reaches the agent unwrapped.
+   */
+  inlineMaxBytes?: number;
 };
+
+/** The most an artifact may put inline in a tool result: a read's own largest budget. */
+export const AGENT_ARTIFACT_INLINE_MAX_BYTES = 65_536;
+const AGENT_ARTIFACT_INLINE_MEDIA_TYPE_PATTERN = /^(?:text\/[a-z0-9.+-]+|application\/(?:[a-z0-9.-]+\+)?json)$/;
 
 export type AgentContinuationOutput = {
   method: "POST";
@@ -386,12 +397,28 @@ function parseArtifactOutput(
   ) {
     throw new Error(`${operationLabel} has invalid x-scalius-agent.artifactOutput policy.`);
   }
+  if (
+    value.inlineMaxBytes !== undefined &&
+    (
+      value.delivery !== "authenticated-handle" ||
+      typeof value.inlineMaxBytes !== "number" ||
+      !Number.isSafeInteger(value.inlineMaxBytes) ||
+      value.inlineMaxBytes < 1 ||
+      value.inlineMaxBytes > Math.min(AGENT_ARTIFACT_INLINE_MAX_BYTES, value.maxArtifactBytes) ||
+      mediaTypes.some((mediaType) => !AGENT_ARTIFACT_INLINE_MEDIA_TYPE_PATTERN.test(mediaType))
+    )
+  ) {
+    throw new Error(
+      `${operationLabel} has invalid x-scalius-agent.artifactOutput.inlineMaxBytes: a text or JSON handle of at most ${AGENT_ARTIFACT_INLINE_MAX_BYTES} bytes.`,
+    );
+  }
   return {
     mediaTypes,
     disposition: value.disposition as AgentArtifactOutput["disposition"],
     filenamePolicy: "content-disposition",
     maxArtifactBytes: value.maxArtifactBytes,
     delivery: value.delivery as AgentArtifactOutput["delivery"],
+    ...(value.inlineMaxBytes === undefined ? {} : { inlineMaxBytes: value.inlineMaxBytes as number }),
   };
 }
 

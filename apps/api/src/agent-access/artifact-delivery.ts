@@ -46,6 +46,8 @@ export interface AgentArtifactResult {
   sizeBytes: number;
   sha256: string;
   expiresInSeconds: 300;
+  /** The file's text, when its operation opts in (`inlineMaxBytes`) and it is that small. */
+  text?: string;
 }
 
 function parseArtifactMediaType(value: string | null): string {
@@ -90,6 +92,16 @@ export function parseArtifactFilename(
     );
   }
   return filename;
+}
+
+function inlineArtifactText(policy: AgentArtifactOutput, bytes: ArrayBuffer): { text?: string } {
+  if (policy.inlineMaxBytes === undefined || bytes.byteLength > policy.inlineMaxBytes) return {};
+  try {
+    return { text: new TextDecoder("utf-8", { fatal: true }).decode(bytes) };
+  } catch {
+    // Not valid UTF-8: the link alone carries it.
+    return {};
+  }
 }
 
 async function stageAgentArtifactInternal(
@@ -235,6 +247,7 @@ async function stageAgentArtifactInternal(
       sizeBytes: bytes.byteLength,
       sha256,
       expiresInSeconds: 300,
+      ...inlineArtifactText(policy, bytes),
     };
   } catch (error) {
     try {

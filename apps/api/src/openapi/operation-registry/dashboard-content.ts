@@ -147,7 +147,8 @@ export const DASHBOARD_CONTENT_OPERATIONS = {
   "dashboard.theme.workspace_get": { limits: { response: 16_384 } },
   "dashboard.theme.document_get": {
     batch: "forbidden",
-    artifact: { mediaTypes: ["application/json"], disposition: "inline", filenamePolicy: "content-disposition", maxArtifactBytes: 1024 * 1024, delivery: "authenticated-handle" },
+    // The theme is the merchant's own words: a document small enough to read comes back inline.
+    artifact: { mediaTypes: ["application/json"], disposition: "inline", filenamePolicy: "content-disposition", maxArtifactBytes: 1024 * 1024, delivery: "authenticated-handle", inlineMaxBytes: 65_536 },
   },
   "dashboard.theme.versions_list": { limits: { request: 16_384, response: 65_536 } },
   "dashboard.theme.draft_save": { revision: "required", limits: { response: 4096 } },

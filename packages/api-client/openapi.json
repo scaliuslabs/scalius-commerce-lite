@@ -205630,10 +205630,51 @@
                             "type": "object",
                             "additionalProperties": {}
                           }
+                        },
+                        "slots": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "surface": {
+                                "type": "string"
+                              },
+                              "slot": {
+                                "type": "string"
+                              },
+                              "repeatable": {
+                                "type": "boolean"
+                              },
+                              "maxPositions": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "exclusiveMinimum": true
+                              },
+                              "maxDepth": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "exclusiveMinimum": true
+                              },
+                              "maxItems": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "exclusiveMinimum": true
+                              }
+                            },
+                            "required": [
+                              "surface",
+                              "slot",
+                              "repeatable",
+                              "maxPositions",
+                              "maxDepth",
+                              "maxItems"
+                            ]
+                          }
                         }
                       },
                       "required": [
-                        "placements"
+                        "placements",
+                        "slots"
                       ]
                     }
                   },
@@ -205772,10 +205813,51 @@
                             "type": "object",
                             "additionalProperties": {}
                           }
+                        },
+                        "slots": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "surface": {
+                                "type": "string"
+                              },
+                              "slot": {
+                                "type": "string"
+                              },
+                              "repeatable": {
+                                "type": "boolean"
+                              },
+                              "maxPositions": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "exclusiveMinimum": true
+                              },
+                              "maxDepth": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "exclusiveMinimum": true
+                              },
+                              "maxItems": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "exclusiveMinimum": true
+                              }
+                            },
+                            "required": [
+                              "surface",
+                              "slot",
+                              "repeatable",
+                              "maxPositions",
+                              "maxDepth",
+                              "maxItems"
+                            ]
+                          }
                         }
                       },
                       "required": [
-                        "placements"
+                        "placements",
+                        "slots"
                       ]
                     }
                   },
@@ -205915,13 +205997,19 @@
                   },
                   "surface": {
                     "type": "string",
-                    "minLength": 1,
-                    "maxLength": 80
+                    "enum": [
+                      "header",
+                      "footer"
+                    ],
+                    "description": "The theme slot's surface; with slot, one of: header.primary (one menu), footer.column (up to 4 menus at positions 0-3)."
                   },
                   "slot": {
                     "type": "string",
-                    "minLength": 1,
-                    "maxLength": 80
+                    "enum": [
+                      "primary",
+                      "column"
+                    ],
+                    "description": "The theme slot; with surface, one of: header.primary (one menu), footer.column (up to 4 menus at positions 0-3)."
                   },
                   "position": {
                     "type": "integer",
@@ -225826,7 +225914,8 @@
             "disposition": "inline",
             "filenamePolicy": "content-disposition",
             "maxArtifactBytes": 1048576,
-            "delivery": "authenticated-handle"
+            "delivery": "authenticated-handle",
+            "inlineMaxBytes": 65536
           },
           "when": "Use when reading the whole theme draft or live theme as a file (colours, fonts, every page and template).",
           "dryRun": "none",

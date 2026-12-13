@@ -34,6 +34,16 @@ export const NAVIGATION_PLACEMENT_REGISTRY = {
 
 export type NavigationPlacementKey = keyof typeof NAVIGATION_PLACEMENT_REGISTRY;
 
+/** Every theme slot a menu can be placed in, so a caller can find one before any is used. */
+export const NAVIGATION_PLACEMENT_SLOTS = Object.values(NAVIGATION_PLACEMENT_REGISTRY);
+type PlacementSlotDefinition = (typeof NAVIGATION_PLACEMENT_SLOTS)[number];
+export const NAVIGATION_PLACEMENT_SURFACES = [
+    ...new Set(NAVIGATION_PLACEMENT_SLOTS.map((definition) => definition.surface)),
+] as [PlacementSlotDefinition["surface"], ...PlacementSlotDefinition["surface"][]];
+export const NAVIGATION_PLACEMENT_SLOT_NAMES = [
+    ...new Set(NAVIGATION_PLACEMENT_SLOTS.map((definition) => definition.slot)),
+] as [PlacementSlotDefinition["slot"], ...PlacementSlotDefinition["slot"][]];
+
 export interface NavigationPlacementDefinition {
     surface: string;
     slot: string;
@@ -87,7 +97,8 @@ export function getNavigationPlacementDefinition(
     const key = `${surface.trim()}.${slot.trim()}` as NavigationPlacementKey;
     const definition = NAVIGATION_PLACEMENT_REGISTRY[key];
     if (!definition) {
-        throw new ValidationError("Choose a navigation placement supported by the current storefront theme.");
+        const choices = NAVIGATION_PLACEMENT_SLOTS.map((slot) => `${slot.surface}.${slot.slot}`).join(", ");
+        throw new ValidationError(`Choose a navigation placement supported by the current storefront theme: ${choices}.`);
     }
     return definition;
 }

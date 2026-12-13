@@ -19,6 +19,9 @@ import {
     listNavigationMenus,
     listNavigationPlacements,
     moveNavigationMenuItem,
+    NAVIGATION_PLACEMENT_SLOT_NAMES,
+    NAVIGATION_PLACEMENT_SLOTS,
+    NAVIGATION_PLACEMENT_SURFACES,
     publishNavigationMenu,
     restoreNavigationMenu,
     rollbackNavigationMenu,
@@ -874,6 +877,19 @@ app.openapi(rollbackMenuRoute, async (c) => {
     return ok(c, result);
 });
 
+/** Every slot the theme offers, used or not: agents and the dashboard find one before placing a menu. */
+const placementSlotsSchema = z.array(z.object({
+    surface: z.string(),
+    slot: z.string(),
+    repeatable: z.boolean(),
+    maxPositions: z.number().int().positive(),
+    maxDepth: z.number().int().positive(),
+    maxItems: z.number().int().positive(),
+}));
+const placementSlotChoices = NAVIGATION_PLACEMENT_SLOTS
+    .map((definition) => `${definition.surface}.${definition.slot} (${definition.maxPositions === 1 ? "one menu" : `up to ${definition.maxPositions} menus at positions 0-${definition.maxPositions - 1}`})`)
+    .join(", ");
+
 const placementManifestRoute = createRoute({
     method: "get",
     path: "/placements",
@@ -885,6 +901,7 @@ const placementManifestRoute = createRoute({
             description: "Navigation placements",
             content: { "application/json": { schema: successEnvelope(z.object({
                 placements: z.array(z.record(z.string(), z.unknown())),
+                slots: placementSlotsSchema,
             })) } },
         },
         ...errorResponses,
@@ -892,7 +909,10 @@ const placementManifestRoute = createRoute({
 });
 
 app.openapi(placementManifestRoute, async (c) => {
-    return ok(c, { placements: await getNavigationPlacementManifest(c.get("db")) });
+    return ok(c, {
+        placements: await getNavigationPlacementManifest(c.get("db")),
+        slots: NAVIGATION_PLACEMENT_SLOTS,
+    });
 });
 
 const listPlacementSettingsRoute = createRoute({
@@ -906,6 +926,7 @@ const listPlacementSettingsRoute = createRoute({
             description: "Navigation placement settings",
             content: { "application/json": { schema: successEnvelope(z.object({
                 placements: z.array(z.record(z.string(), z.unknown())),
+                slots: placementSlotsSchema,
             })) } },
         },
         ...errorResponses,
@@ -913,7 +934,10 @@ const listPlacementSettingsRoute = createRoute({
 });
 
 app.openapi(listPlacementSettingsRoute, async (c) => {
-    return ok(c, { placements: await listNavigationPlacements(c.get("db")) });
+    return ok(c, {
+        placements: await listNavigationPlacements(c.get("db")),
+        slots: NAVIGATION_PLACEMENT_SLOTS,
+    });
 });
 
 const savePlacementRoute = createRoute({
@@ -926,8 +950,8 @@ const savePlacementRoute = createRoute({
         params: z.object({ placementId: z.string().trim().min(1).max(160) }),
         body: { content: { "application/json": { schema: z.object({
             expectedRevision: z.number().int().nonnegative(),
-            surface: z.string().trim().min(1).max(80),
-            slot: z.string().trim().min(1).max(80),
+            surface: z.enum(NAVIGATION_PLACEMENT_SURFACES).describe(`The theme slot's surface; with slot, one of: ${placementSlotChoices}.`),
+            slot: z.enum(NAVIGATION_PLACEMENT_SLOT_NAMES).describe(`The theme slot; with surface, one of: ${placementSlotChoices}.`),
             position: z.number().int().nonnegative(),
             menuId: z.string().trim().min(1).max(200),
             labelOverride: z.string().trim().max(100).nullable().optional(),

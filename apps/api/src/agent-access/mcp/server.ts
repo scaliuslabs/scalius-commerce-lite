@@ -304,11 +304,12 @@ export function formatAgentBrowserHandoffResult(handoff: {
 
 function artifactResult(result: AgentOperationResult) {
   const artifact = result.artifact!;
+  const inline = artifact.text !== undefined;
   return {
     content: [
       {
         type: "text" as const,
-        text: `Artifact ready: ${artifact.filename} (${artifact.sizeBytes} bytes, sha256 ${artifact.sha256})`,
+        text: `Artifact ready: ${artifact.filename} (${artifact.sizeBytes} bytes, sha256 ${artifact.sha256})${inline ? "; its text is in artifact.text" : ""}`,
       },
       {
         type: "resource_link" as const,
@@ -328,6 +329,9 @@ function artifactResult(result: AgentOperationResult) {
         sizeBytes: artifact.sizeBytes,
         sha256: artifact.sha256,
         expiresInSeconds: artifact.expiresInSeconds,
+        // Most clients cannot send the Bearer credential to fetch the link, so a small
+        // artifact whose operation opts in travels in the result itself, once.
+        ...(inline ? { text: artifact.text } : {}),
       },
       meta: { operationId: result.operationId, requestId: result.requestId, status: result.status },
     },

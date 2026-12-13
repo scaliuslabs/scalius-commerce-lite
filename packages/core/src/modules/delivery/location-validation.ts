@@ -6,8 +6,8 @@ import { addressPlaceCountrySql } from "./places";
 import { qualifiedColumn } from "../../utils/qualified-column";
 
 /**
- * The chosen city, thana or area was removed or turned off since the buyer
- * picked it. `details.field` names the level so the storefront can clear
+ * The city, thana or area is missing, or was removed or turned off since the
+ * buyer picked it. `details.field` names the level so the storefront can clear
  * that choice and ask again at the field.
  */
 export const DELIVERY_LOCATION_UNAVAILABLE_REASON = "delivery_location_unavailable";
@@ -41,10 +41,12 @@ export interface ActiveDeliveryLocationRow {
     externalIds?: string | null;
 }
 
+function isChosen(id: string | null | undefined): id is string {
+    return typeof id === "string" && id.trim().length > 0;
+}
+
 function deliveryLocationIds(data: DeliveryLocationSelectionInput): string[] {
-    return [data.city, data.zone, data.area].filter(
-        (id): id is string => typeof id === "string" && id.trim().length > 0,
-    );
+    return [data.city, data.zone, data.area].filter(isChosen);
 }
 
 export function selectActiveDeliveryLocationRowsByIds(
@@ -87,11 +89,14 @@ export function resolveActiveDeliveryLocationNamesFromRows(
     rows: ActiveDeliveryLocationRow[],
 ): ResolvedDeliveryLocationNames {
     const locationMap = new Map(rows.map((location) => [location.id, location]));
+    // A level that was never chosen is not one that "is no longer available".
+    if (!isChosen(data.city)) throw locationUnavailable("Choose a city.", "city");
     const city = locationMap.get(data.city);
     if (!city || city.type !== "city" || city.parentId !== null || city.isActive !== true || city.deletedAt != null) {
         throw locationUnavailable("Selected city is no longer available for checkout.", "city");
     }
 
+    if (!isChosen(data.zone)) throw locationUnavailable("Choose a thana in the chosen city.", "zone");
     const zone = locationMap.get(data.zone);
     if (!zone || zone.type !== "zone" || zone.parentId !== city.id || zone.isActive !== true || zone.deletedAt != null) {
         throw locationUnavailable("Selected thana is no longer available for the chosen city.", "zone");
