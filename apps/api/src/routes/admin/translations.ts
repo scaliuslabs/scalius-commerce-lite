@@ -20,7 +20,7 @@ import {
 import { listActiveProviderPlugins } from "@scalius/core/modules/plugins";
 import { resolveAppProvider } from "@scalius/core/integrations/provider-port";
 import { COD_LABEL, COD_PAYMENT_METHOD } from "@scalius/core/modules/payments";
-import { TRANSLATION_TYPE_PERMISSIONS } from "@scalius/core/auth/rbac/translation-permissions";
+import { mayTranslate } from "@scalius/core/auth/rbac/translation-permissions";
 import {
   ProviderError,
   providerErrorOf,
@@ -58,16 +58,15 @@ function noStore(c: Context) {
  * account an app or agent call runs as.
  */
 async function assertMay(c: Context<{ Bindings: Env }>, type: (typeof TRANSLATION_EDITOR_TYPES)[number], action: "view" | "edit"): Promise<void> {
-  // Who may translate what: the resource's own edit permission (and view to read it), one table with the dashboard's tabs.
-  const permission = TRANSLATION_TYPE_PERMISSIONS[type][action];
+  // Who may translate what: translations.view/edit, or the resource's own edit permission (and view to read it), one table with the dashboard's tabs.
   const permissions = c.get("adminPermissions") as ReadonlySet<string> | undefined;
-  if (!permissions?.has(permission)) {
+  if (!mayTranslate((permission) => permissions?.has(permission) === true, type, action)) {
     throw new ForbiddenError(action === "view" ? "You don't have permission to see this kind of resource." : "You don't have permission to edit this kind of resource.");
   }
 }
 
 /** Payment methods are code: their names as checkout shows them (built-in gateways, cash on delivery, active apps). */
-async function paymentMethodSources(c: Context<{ Bindings: Env }>): Promise<PaymentMethodSource[]> {
+export async function paymentMethodSources(c: Context<{ Bindings: Env }>): Promise<PaymentMethodSource[]> {
   const providers = await requestPaymentProviders(c);
   return providers.methodIds().map((id) => ({
     id,

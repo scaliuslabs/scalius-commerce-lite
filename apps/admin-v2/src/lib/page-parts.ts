@@ -8,7 +8,7 @@
 // draws tabs without declaring them or a reviewed reason they read nothing a
 // role could be refused.
 import type { PermissionName } from "@scalius/core/auth/rbac/types";
-import { TRANSLATION_RESOURCE_TYPES, TRANSLATION_TYPE_PERMISSIONS, readableTranslationTypes } from "@scalius/core/auth/rbac/translation-permissions";
+import { TRANSLATION_RESOURCE_TYPES, readableTranslationTypes, translationPermissionsFor } from "@scalius/core/auth/rbac/translation-permissions";
 
 export interface PagePartRead {
   /** The page path, as `getAdminPagePermission` names it. */
@@ -17,20 +17,20 @@ export interface PagePartRead {
   file: string;
   part: string;
   read: { method: "GET"; path: string; query: Record<string, string> };
-  /** What the API checks for the read beyond its route rule. */
-  permission: PermissionName;
+  /** What the API checks for the read beyond its route rule: any one of these. */
+  permissions: readonly PermissionName[];
   /** Whether the page shows the part to a role with these permissions. */
   shown: (hasPermission: (permission: string) => boolean) => boolean;
 }
 
 export const PAGE_PART_READS: readonly PagePartRead[] = [
-  // Translate & adapt: one tab per kind of resource, each listed by the kind's own view permission.
+  // Translate & adapt: one tab per kind of resource, each listed by translations.view or the kind's own view permission.
   ...TRANSLATION_RESOURCE_TYPES.map((type): PagePartRead => ({
     page: "/admin/translations",
     file: "components/admin/translations/TranslationsWorkspace.tsx",
     part: `tab:${type}`,
     read: { method: "GET", path: "/api/v1/admin/translations/resources", query: { type } },
-    permission: TRANSLATION_TYPE_PERMISSIONS[type].view,
+    permissions: translationPermissionsFor(type, "view"),
     shown: (hasPermission) => readableTranslationTypes(hasPermission).includes(type),
   })),
 ];

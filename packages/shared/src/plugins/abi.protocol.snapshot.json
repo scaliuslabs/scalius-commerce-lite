@@ -23153,6 +23153,33 @@
     "dashboard.analytics"
    ],
    "staff": "dashboard.analytics"
+  },
+  "read_translations": {
+   "rbac": [
+    "translations.view"
+   ],
+   "staff": "translations.view"
+  },
+  "write_translations": {
+   "rbac": [
+    "translations.view",
+    "translations.edit"
+   ],
+   "staff": "translations.edit",
+   "sensitive": true
+  },
+  "write_seo": {
+   "rbac": [
+    "settings.seo.edit"
+   ],
+   "staff": "settings.seo.edit"
+  },
+  "write_notification_templates": {
+   "rbac": [
+    "settings.notification_templates.edit"
+   ],
+   "staff": "settings.notification_templates.edit",
+   "sensitive": true
   }
  },
  "errors": {
@@ -23480,6 +23507,22 @@
   "shipping_profile_revision_conflict": {
    "status": 409,
    "meaning": "The shipping profile changed since its revision was read."
+  },
+  "attribute_revision_conflict": {
+   "status": 409,
+   "meaning": "The attribute changed since its revision was read."
+  },
+  "attribute_value_revision_conflict": {
+   "status": 409,
+   "meaning": "The attribute value changed since its revision was read."
+  },
+  "attribute_group_revision_conflict": {
+   "status": 409,
+   "meaning": "The attribute group changed since its revision was read."
+  },
+  "attribute_set_revision_conflict": {
+   "status": 409,
+   "meaning": "The category's own attribute set changed since its revision was read."
   },
   "price_changed": {
    "status": 409,

@@ -369,6 +369,25 @@ export const STABLE_APP_OPERATIONS = {
   "webhook_subscriptions.create": "dashboard.resources.webhook_subscriptions.create",
   "webhook_subscriptions.update": "dashboard.resources.webhook_subscriptions.update",
   "webhook_subscriptions.delete": "dashboard.resources.webhook_subscriptions.delete",
+
+  // ── Translations, SEO and customer message wording ──
+  "translations.list": "dashboard.resources.translations.list",
+  "translations.get": "dashboard.resources.translations.get",
+  "translations.set": "dashboard.resources.translations.set",
+  "translations.delete": "dashboard.resources.translations.delete",
+  "seo_settings.get": "dashboard.resources.seo_settings.get",
+  "seo_settings.update": "dashboard.resources.seo_settings.update",
+  "seo_fields.list": "dashboard.resources.seo_fields.list",
+  "seo_fields.update": "dashboard.resources.seo_fields.update",
+  "url_redirects.list": "dashboard.resources.url_redirects.list",
+  "url_redirects.get": "dashboard.resources.url_redirects.get",
+  "url_redirects.create": "dashboard.resources.url_redirects.create",
+  "url_redirects.batch_create": "dashboard.resources.url_redirects.batch_create",
+  "url_redirects.update": "dashboard.resources.url_redirects.update",
+  "url_redirects.delete": "dashboard.resources.url_redirects.delete",
+  "notification_templates.list": "dashboard.resources.notification_templates.list",
+  "notification_templates.get": "dashboard.resources.notification_templates.get",
+  "notification_templates.update": "dashboard.resources.notification_templates.update",
 } as const satisfies Record<string, string>;
 
 export type StableAppOperationName = keyof typeof STABLE_APP_OPERATIONS;

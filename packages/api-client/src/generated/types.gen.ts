@@ -4860,6 +4860,33 @@ export type GiftCardTransactionResource = {
     createdAt: string;
 };
 
+export type ProductSpecResource = {
+    productId: string;
+    /**
+     * The product's revision (`ProductResource.revision`): send it as `expectedRevision` to set its values; every change of the product advances it.
+     */
+    revision: number;
+    updatedAt: string;
+    /**
+     * One value per attribute (at most 90), by the attribute's sortOrder, then its name.
+     */
+    attributes: Array<{
+        attributeId: string;
+        /**
+         * An enum attribute's value (`attribute_values.get`); null for text, number and yes/no attributes.
+         */
+        valueId: string | null;
+        /**
+         * The text buyers see: `15.6 inch`, `Yes`, `Red`.
+         */
+        value: string;
+        /**
+         * A number attribute's number, or 1 (yes) or 0 (no); null for text and enum attributes.
+         */
+        valueNumber: number | null;
+    }>;
+};
+
 export type RefundResource = {
     id: string;
     orderId: string;
@@ -6553,6 +6580,123 @@ export type InventoryTransferResource = {
     updatedAt: string;
 };
 
+export type AttributeResource = {
+    id: string;
+    /**
+     * 2 to 100 characters, unique in the store (any case), trashed attributes included.
+     */
+    name: string;
+    /**
+     * The storefront filter's query key: lowercase letters, digits and hyphens, unique in the store.
+     */
+    slug: string;
+    /**
+     * `text` (free text, optional preset values), `number` (a number, with `unit`), `boolean` (yes or no) or `enum` (one of its values, `attribute_values.list`). Fixed once created: changing it rewrites every product value, which stays the dashboard's.
+     */
+    valueType: 'text' | 'number' | 'boolean' | 'enum';
+    /**
+     * A number attribute's unit (`inch`, `GB`); null for every other type.
+     */
+    unit: string | null;
+    /**
+     * Its attribute group (`attribute_groups.get`); null when ungrouped.
+     */
+    groupId: string | null;
+    /**
+     * Its place in the spec table, lowest first (ties by name).
+     */
+    sortOrder: number;
+    /**
+     * Buyers filter listings by it.
+     */
+    filterable: boolean;
+    /**
+     * Shown on spec cards and in the buy box.
+     */
+    keySpec: boolean;
+    /**
+     * Shown as an at-a-glance chip near the price.
+     */
+    highlight: boolean;
+    /**
+     * How its filter shows: `checkbox`, `range` (number only), `swatch` (enum only) or `search_list`.
+     */
+    facetDisplay: 'checkbox' | 'range' | 'swatch' | 'search_list';
+    /**
+     * Send it as `expectedRevision` to change, trash or restore the attribute; every change advances it.
+     */
+    revision: number;
+    createdAt: string;
+    updatedAt: string;
+    /**
+     * When it was moved to the trash; null when it is not in the trash.
+     */
+    deletedAt: string | null;
+};
+
+export type AttributeValueResource = {
+    id: string;
+    attributeId: string;
+    /**
+     * The text buyers see, 1 to 200 characters; unique in its attribute (any case).
+     */
+    value: string;
+    /**
+     * Its place in the attribute's filter, lowest first.
+     */
+    sortOrder: number;
+    /**
+     * An enum value's swatch colour (`#rrggbb`); null for none.
+     */
+    swatchHex: string | null;
+    /**
+     * Send it as `expectedRevision` to change or delete the value; every change advances it.
+     */
+    revision: number;
+    createdAt: string;
+    updatedAt: string;
+};
+
+export type AttributeGroupResource = {
+    id: string;
+    /**
+     * 1 to 80 characters, unique among the store's groups (any case).
+     */
+    name: string;
+    /**
+     * Its place in the spec table, lowest first (ties by name).
+     */
+    sortOrder: number;
+    /**
+     * Send it as `expectedRevision` to change or delete the group; every change advances it.
+     */
+    revision: number;
+    createdAt: string;
+    updatedAt: string;
+};
+
+export type AttributeSetResource = {
+    categoryId: string;
+    /**
+     * The revision of the category's own set (not the category's): send it as `expectedRevision` to set it; every change advances it.
+     */
+    revision: number;
+    /**
+     * The attributes the category's products are described by: its own set and every ancestor's, live attributes only, root-most first (then sortOrder, then name). Inherited entries change on their ancestor.
+     */
+    attributes: Array<{
+        attributeId: string;
+        /**
+         * Its place within the set it comes from.
+         */
+        sortOrder: number;
+        /**
+         * The ancestor category whose own set lists it; null for the category's own entries.
+         */
+        inheritedFromCategoryId: string | null;
+    }>;
+};
+
 /**
  * What may be done to the purchase order now, by command (`dashboard.purchase_orders.<command>`): available, or blocked with its reason.
  */
@@ -6780,7 +6924,9 @@ export type UrlRedirect = {
      * Where it leads, a path on the store.
      */
     toPath: string;
+    revision: number;
     createdAt: string;
+    updatedAt: string;
 };
 
 export type ThemeResource = {
@@ -7028,6 +7174,172 @@ export type SaveTranslation = {
         type: 'product_option' | 'product_option_value' | 'product_variant';
         id: string;
     }>;
+};
+
+export type TranslationResource = {
+    /**
+     * `product`, `product_option`, `product_option_value` and `product_variant` (a SKU), `collection`, `category`, `brand`, `page` (pages and articles), `menu`, `shipping_method` (a delivery rate or pickup point) or `payment_method`. The list may grow.
+     */
+    resourceType: 'product' | 'product_variant' | 'product_option' | 'product_option_value' | 'collection' | 'category' | 'brand' | 'page' | 'menu' | 'shipping_method' | 'payment_method';
+    resourceId: string;
+    locale: string;
+    marketId: string | null;
+    /**
+     * The resource's source title (a SKU's code, an option value's value), to show beside it.
+     */
+    title: string;
+    /**
+     * The source text by field: `name`, `description`, `metaTitle`, `metaDescription`, `content`, `excerpt`, `title`, `value`, `preorderMessage`, `pickupHours`; a menu's links as `item:<link id>`. Rich text fields (`description`, `content`) are HTML.
+     */
+    source: {
+        [key: string]: string | null;
+    };
+    /**
+     * A digest of each source field: send it back with `translations.set` to refuse a save whose source changed since.
+     */
+    sourceDigest: {
+        [key: string]: string;
+    };
+    /**
+     * The translated text by field; a field without one shows the source (empty when nothing is translated).
+     */
+    fields: {
+        [key: string]: string;
+    };
+    /**
+     * Translated fields whose source changed since they were translated: they still show until translated again.
+     */
+    outdated: Array<string>;
+    status: 'translated' | 'outdated' | 'partial' | 'untranslated';
+    /**
+     * The source web address handle (products, categories, brands and pages).
+     */
+    sourceSlug: string | null;
+    /**
+     * The handle in this language, or null for the source's. Every-market translations only.
+     */
+    slug: string | null;
+    /**
+     * Send it as `expectedRevision` to change or delete this translation; null while nothing is translated.
+     */
+    revision: string | null;
+    updatedAt: string | null;
+};
+
+export type SeoSettingsResource = {
+    revision: number;
+    homepageTitle: string;
+    homepageMetaDescription: string;
+    socialImage: string;
+    discovery: {
+        feeds: {
+            productCatalogEnabled: boolean;
+            includeUnavailableProducts: boolean;
+            variantStrategy: 'products' | 'variants';
+            title: string;
+            description: string;
+        };
+    };
+    returnPolicy: {
+        enabled: boolean;
+        country: string;
+        category: 'finite' | 'unlimited' | 'no_returns';
+        returnWindowDays: number | null;
+        returnFees: 'free' | 'customer_responsibility';
+        returnMethod: 'mail' | 'in_store' | 'both';
+        policyUrl: string;
+    };
+};
+
+export type UrlRedirectResource = {
+    id: string;
+    /**
+     * The old address, a path on the store (`/products/old-name`).
+     */
+    fromPath: string;
+    /**
+     * Where it leads, a path on the store. Never itself an old address: a chain is collapsed when written, so a lookup is one hop.
+     */
+    toPath: string;
+    /**
+     * Send it as `expectedRevision` to change or delete the redirect; it advances with every change, a re-point by another redirect's write included.
+     */
+    revision: number;
+    createdAt: string;
+    updatedAt: string;
+};
+
+export type SeoFieldsResource = {
+    /**
+     * `product`, `category`, `collection`, `brand` or `page` (pages and articles). The list may grow.
+     */
+    resourceType: 'product' | 'category' | 'collection' | 'brand' | 'page';
+    resourceId: string;
+    /**
+     * The resource's web address handle (`/products/<handle>`).
+     */
+    handle: string | null;
+    /**
+     * The title search engines show; null uses the resource's name.
+     */
+    metaTitle: string | null;
+    /**
+     * The description search engines show; null derives one.
+     */
+    metaDescription: string | null;
+    /**
+     * The canonical address override; null is the resource's own address.
+     */
+    canonicalPath: string | null;
+    /**
+     * Asks search engines not to index the page.
+     */
+    noIndex: boolean;
+    /**
+     * Leaves the page out of the sitemap.
+     */
+    excludeFromSitemap: boolean;
+    /**
+     * The resource's own revision (the one its resource exposes): send it as `expectedRevision` to change these fields.
+     */
+    revision: number;
+    updatedAt: string;
+};
+
+export type NotificationTemplateResource = {
+    /**
+     * The message: an order event (`order_shipped`, `order_delivered`...), digital delivery, a gift card, a review request or a reply in the inbox. The list may grow.
+     */
+    event: 'order_created' | 'order_confirmed' | 'order_processing' | 'order_shipped' | 'order_ready_for_pickup' | 'order_delivered' | 'order_completed' | 'order_cancelled' | 'order_returned' | 'order_updated' | 'return_approved' | 'return_received' | 'refund_processing' | 'refund_failed' | 'order_refunded' | 'order_partially_refunded' | 'payment_balance_paid' | 'support_request_submitted' | 'support_request_status_updated' | 'order_digital_delivered' | 'gift_card_issued' | 'gift_card_sent' | 'review_request' | 'conversation_reply';
+    /**
+     * The store language it is in.
+     */
+    locale: string;
+    email: {
+        subject: string;
+        /**
+         * Plain text with `{{variables}}`; the store's email frame (logo, order summary) goes around it.
+         */
+        body: string;
+    };
+    sms: {
+        body: string;
+    };
+    /**
+     * Whether this language's own wording is stored; otherwise it is the platform's words (default language) or each field falls back to the default language's.
+     */
+    customized: {
+        email: boolean;
+        sms: boolean;
+    };
+    /**
+     * The `{{variables}}` this message may use; any other is refused.
+     */
+    variables: Array<string>;
+    /**
+     * The templates' revision: send it as `expectedRevision` to change one. Any template change advances it.
+     */
+    revision: number;
 };
 
 export type ThemeAppSurfaces = {
@@ -8222,7 +8534,7 @@ export type AppDetail = AppSummary & {
      * The requested scopes, for the consent screen.
      */
     scopes: Array<{
-        name: 'read_products' | 'write_products' | 'read_inventory' | 'write_inventory' | 'read_orders' | 'write_orders' | 'write_payments' | 'write_payment_methods' | 'write_refunds' | 'write_fulfillments' | 'write_digital_access' | 'write_warranties' | 'read_customers' | 'write_customers' | 'write_marketing' | 'send_messages_any' | 'read_customer_names' | 'read_customer_emails' | 'read_customer_phones' | 'read_customer_addresses' | 'read_discounts' | 'write_discounts' | 'read_content' | 'write_content' | 'read_objects' | 'write_objects' | 'read_files' | 'write_files' | 'read_gift_cards' | 'write_gift_cards' | 'write_webhooks' | 'read_settings' | 'write_taxes' | 'write_markets' | 'write_themes' | 'write_navigation' | 'write_places' | 'write_shipping' | 'read_product_costs' | 'read_conversations' | 'write_conversations' | 'write_payouts' | 'read_staff' | 'read_reviews' | 'write_reviews' | 'read_analytics';
+        name: 'read_products' | 'write_products' | 'read_inventory' | 'write_inventory' | 'read_orders' | 'write_orders' | 'write_payments' | 'write_payment_methods' | 'write_refunds' | 'write_fulfillments' | 'write_digital_access' | 'write_warranties' | 'read_customers' | 'write_customers' | 'write_marketing' | 'send_messages_any' | 'read_customer_names' | 'read_customer_emails' | 'read_customer_phones' | 'read_customer_addresses' | 'read_discounts' | 'write_discounts' | 'read_content' | 'write_content' | 'read_objects' | 'write_objects' | 'read_files' | 'write_files' | 'read_gift_cards' | 'write_gift_cards' | 'write_webhooks' | 'read_settings' | 'write_taxes' | 'write_markets' | 'write_themes' | 'write_navigation' | 'write_places' | 'write_shipping' | 'read_product_costs' | 'read_conversations' | 'write_conversations' | 'write_payouts' | 'read_staff' | 'read_reviews' | 'write_reviews' | 'read_analytics' | 'read_translations' | 'write_translations' | 'write_seo' | 'write_notification_templates';
         /**
          * The highest risk among the operations the scope lets this app call.
          */
@@ -8536,7 +8848,7 @@ export type AppGrant = {
     /**
      * Access scopes: store data and actions the app may read or change.
      */
-    scopes: Array<'read_products' | 'write_products' | 'read_inventory' | 'write_inventory' | 'read_orders' | 'write_orders' | 'write_payments' | 'write_payment_methods' | 'write_refunds' | 'write_fulfillments' | 'write_digital_access' | 'write_warranties' | 'read_customers' | 'write_customers' | 'write_marketing' | 'send_messages_any' | 'read_customer_names' | 'read_customer_emails' | 'read_customer_phones' | 'read_customer_addresses' | 'read_discounts' | 'write_discounts' | 'read_content' | 'write_content' | 'read_objects' | 'write_objects' | 'read_files' | 'write_files' | 'read_gift_cards' | 'write_gift_cards' | 'write_webhooks' | 'read_settings' | 'write_taxes' | 'write_markets' | 'write_themes' | 'write_navigation' | 'write_places' | 'write_shipping' | 'read_product_costs' | 'read_conversations' | 'write_conversations' | 'write_payouts' | 'read_staff' | 'read_reviews' | 'write_reviews' | 'read_analytics'>;
+    scopes: Array<'read_products' | 'write_products' | 'read_inventory' | 'write_inventory' | 'read_orders' | 'write_orders' | 'write_payments' | 'write_payment_methods' | 'write_refunds' | 'write_fulfillments' | 'write_digital_access' | 'write_warranties' | 'read_customers' | 'write_customers' | 'write_marketing' | 'send_messages_any' | 'read_customer_names' | 'read_customer_emails' | 'read_customer_phones' | 'read_customer_addresses' | 'read_discounts' | 'write_discounts' | 'read_content' | 'write_content' | 'read_objects' | 'write_objects' | 'read_files' | 'write_files' | 'read_gift_cards' | 'write_gift_cards' | 'write_webhooks' | 'read_settings' | 'write_taxes' | 'write_markets' | 'write_themes' | 'write_navigation' | 'write_places' | 'write_shipping' | 'read_product_costs' | 'read_conversations' | 'write_conversations' | 'write_payouts' | 'read_staff' | 'read_reviews' | 'write_reviews' | 'read_analytics' | 'read_translations' | 'write_translations' | 'write_seo' | 'write_notification_templates'>;
     allowedHosts: Array<string>;
     events: Array<string>;
     functions: Array<string>;
@@ -8600,7 +8912,7 @@ export type AppFeature = {
          * Store access this feature adds, for its consent dialog.
          */
         scopes: Array<{
-            name: 'read_products' | 'write_products' | 'read_inventory' | 'write_inventory' | 'read_orders' | 'write_orders' | 'write_payments' | 'write_payment_methods' | 'write_refunds' | 'write_fulfillments' | 'write_digital_access' | 'write_warranties' | 'read_customers' | 'write_customers' | 'write_marketing' | 'send_messages_any' | 'read_customer_names' | 'read_customer_emails' | 'read_customer_phones' | 'read_customer_addresses' | 'read_discounts' | 'write_discounts' | 'read_content' | 'write_content' | 'read_objects' | 'write_objects' | 'read_files' | 'write_files' | 'read_gift_cards' | 'write_gift_cards' | 'write_webhooks' | 'read_settings' | 'write_taxes' | 'write_markets' | 'write_themes' | 'write_navigation' | 'write_places' | 'write_shipping' | 'read_product_costs' | 'read_conversations' | 'write_conversations' | 'write_payouts' | 'read_staff' | 'read_reviews' | 'write_reviews' | 'read_analytics';
+            name: 'read_products' | 'write_products' | 'read_inventory' | 'write_inventory' | 'read_orders' | 'write_orders' | 'write_payments' | 'write_payment_methods' | 'write_refunds' | 'write_fulfillments' | 'write_digital_access' | 'write_warranties' | 'read_customers' | 'write_customers' | 'write_marketing' | 'send_messages_any' | 'read_customer_names' | 'read_customer_emails' | 'read_customer_phones' | 'read_customer_addresses' | 'read_discounts' | 'write_discounts' | 'read_content' | 'write_content' | 'read_objects' | 'write_objects' | 'read_files' | 'write_files' | 'read_gift_cards' | 'write_gift_cards' | 'write_webhooks' | 'read_settings' | 'write_taxes' | 'write_markets' | 'write_themes' | 'write_navigation' | 'write_places' | 'write_shipping' | 'read_product_costs' | 'read_conversations' | 'write_conversations' | 'write_payouts' | 'read_staff' | 'read_reviews' | 'write_reviews' | 'read_analytics' | 'read_translations' | 'write_translations' | 'write_seo' | 'write_notification_templates';
             /**
              * The highest risk among the operations the scope lets this app call.
              */
@@ -33584,6 +33896,16 @@ export type PostApiV1AdminResourcesProductsData = {
          * The sales channels to publish it to. Omit to publish it to every channel.
          */
         salesChannelIds?: Array<string>;
+        /**
+         * Its specification values (`product_specs.list` reads them, `product_specs.set` changes them), each attribute once; live attributes only.
+         */
+        attributes?: Array<{
+            attributeId: string;
+            /**
+             * As buyers read it, by the attribute's type: text as written; an enum attribute's value by its text, any case (a value it does not have yet is added to it); a number, with or without the attribute's unit (`15.6`, `15.6 inch`); yes or no (`yes` or `no`, `true` or `false`, `1` or `0`).
+             */
+            value: string;
+        }>;
     };
     headers?: {
         /**
@@ -35767,6 +36089,16 @@ export type PostApiV1AdminResourcesProductsBatchData = {
              */
             salesChannelIds?: Array<string>;
             /**
+             * Its specification values (`product_specs.list` reads them, `product_specs.set` changes them), each attribute once; live attributes only.
+             */
+            attributes?: Array<{
+                attributeId: string;
+                /**
+                 * As buyers read it, by the attribute's type: text as written; an enum attribute's value by its text, any case (a value it does not have yet is added to it); a number, with or without the attribute's unit (`15.6`, `15.6 inch`); yes or no (`yes` or `no`, `true` or `false`, `1` or `0`).
+                 */
+                value: string;
+            }>;
+            /**
              * Your name for this item (1 to 64 printable characters, unique in the request). Repeating a key returns the item created under it (`replayed`) instead of creating again.
              */
             key: string;
@@ -36150,6 +36482,166 @@ export type PostApiV1AdminResourcesProductsByIdVariantsByVariantIdRestoreRespons
 };
 
 export type PostApiV1AdminResourcesProductsByIdVariantsByVariantIdRestoreResponse = PostApiV1AdminResourcesProductsByIdVariantsByVariantIdRestoreResponses[keyof PostApiV1AdminResourcesProductsByIdVariantsByVariantIdRestoreResponses];
+
+export type GetApiV1AdminResourcesProductSpecsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * The `nextCursor` of the page before; leave it out for the first page.
+         */
+        cursor?: string;
+        /**
+         * At most this many records; a page may hold fewer to stay within the response budget.
+         */
+        limit?: number;
+        /**
+         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync.
+         */
+        updatedSince?: string;
+        /**
+         * Only these records: up to 90 comma-separated ids. Ids that match nothing are left out; the rest page in the list's order.
+         */
+        productIds?: string;
+        /**
+         * true reads trashed products instead.
+         */
+        trashed?: 'true' | 'false';
+    };
+    url: '/api/v1/admin/resources/product-specs';
+};
+
+export type GetApiV1AdminResourcesProductSpecsErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type GetApiV1AdminResourcesProductSpecsError = GetApiV1AdminResourcesProductSpecsErrors[keyof GetApiV1AdminResourcesProductSpecsErrors];
+
+export type GetApiV1AdminResourcesProductSpecsResponses = {
+    /**
+     * A page of products' values
+     */
+    200: {
+        success: true;
+        data: {
+            productSpecs: Array<ProductSpecResource>;
+            /**
+             * Pass it as `cursor` for the next page; null on the last page.
+             */
+            nextCursor: string | null;
+        };
+    };
+};
+
+export type GetApiV1AdminResourcesProductSpecsResponse = GetApiV1AdminResourcesProductSpecsResponses[keyof GetApiV1AdminResourcesProductSpecsResponses];
+
+export type PutApiV1AdminResourcesProductSpecsByProductIdData = {
+    body: {
+        /**
+         * The product's `revision` you read; a product changed since is refused with 409 and nothing is saved.
+         */
+        expectedRevision: number;
+        attributes: Array<{
+            attributeId: string;
+            /**
+             * As buyers read it, by the attribute's type: text as written; an enum attribute's value by its text, any case (a value it does not have yet is added to it); a number, with or without the attribute's unit (`15.6`, `15.6 inch`); yes or no (`yes` or `no`, `true` or `false`, `1` or `0`).
+             */
+            value: string;
+        }>;
+    };
+    headers?: {
+        /**
+         * Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        productId: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/resources/product-specs/{productId}';
+};
+
+export type PutApiV1AdminResourcesProductSpecsByProductIdErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Conflict
+     */
+    409: ErrorResponse;
+    /**
+     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
+     */
+    413: {
+        success: false;
+        error: {
+            code: string;
+            message: string;
+            details?: unknown;
+        };
+    };
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type PutApiV1AdminResourcesProductSpecsByProductIdError = PutApiV1AdminResourcesProductSpecsByProductIdErrors[keyof PutApiV1AdminResourcesProductSpecsByProductIdErrors];
+
+export type PutApiV1AdminResourcesProductSpecsByProductIdResponses = {
+    /**
+     * The product's values
+     */
+    200: {
+        success: true;
+        data: {
+            productSpec: ProductSpecResource;
+        };
+    };
+};
+
+export type PutApiV1AdminResourcesProductSpecsByProductIdResponse = PutApiV1AdminResourcesProductSpecsByProductIdResponses[keyof PutApiV1AdminResourcesProductSpecsByProductIdResponses];
 
 export type PostApiV1AdminResourcesAppContentDeleteData = {
     body: {
@@ -55149,6 +55641,1316 @@ export type PostApiV1AdminResourcesInventoryTransfersByIdCancelResponses = {
 
 export type PostApiV1AdminResourcesInventoryTransfersByIdCancelResponse = PostApiV1AdminResourcesInventoryTransfersByIdCancelResponses[keyof PostApiV1AdminResourcesInventoryTransfersByIdCancelResponses];
 
+export type GetApiV1AdminResourcesAttributesData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * The `nextCursor` of the page before; leave it out for the first page.
+         */
+        cursor?: string;
+        /**
+         * At most this many records; a page may hold fewer to stay within the response budget.
+         */
+        limit?: number;
+        /**
+         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync.
+         */
+        updatedSince?: string;
+        /**
+         * Only the attributes of this group.
+         */
+        groupId?: string;
+        /**
+         * true lists trashed attributes instead.
+         */
+        trashed?: 'true' | 'false';
+    };
+    url: '/api/v1/admin/resources/attributes';
+};
+
+export type GetApiV1AdminResourcesAttributesErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type GetApiV1AdminResourcesAttributesError = GetApiV1AdminResourcesAttributesErrors[keyof GetApiV1AdminResourcesAttributesErrors];
+
+export type GetApiV1AdminResourcesAttributesResponses = {
+    /**
+     * A page of attributes
+     */
+    200: {
+        success: true;
+        data: {
+            attributes: Array<AttributeResource>;
+            /**
+             * Pass it as `cursor` for the next page; null on the last page.
+             */
+            nextCursor: string | null;
+        };
+    };
+};
+
+export type GetApiV1AdminResourcesAttributesResponse = GetApiV1AdminResourcesAttributesResponses[keyof GetApiV1AdminResourcesAttributesResponses];
+
+export type PostApiV1AdminResourcesAttributesData = {
+    body: {
+        name: string;
+        /**
+         * Omit to derive it from the name; a taken one gets a -2, -3… suffix. Storefront query keys (`brand`, `category`, `q`, `sort`…) are refused.
+         */
+        slug?: string;
+        valueType?: 'text' | 'number' | 'boolean' | 'enum';
+        /**
+         * Number attributes only.
+         */
+        unit?: string | null;
+        /**
+         * A live attribute group; null or omitted leaves it ungrouped.
+         */
+        groupId?: string | null;
+        /**
+         * Default 0.
+         */
+        sortOrder?: number;
+        filterable?: boolean;
+        keySpec?: boolean;
+        highlight?: boolean;
+        /**
+         * Omit for the type's default (`range` for numbers, `checkbox` otherwise).
+         */
+        facetDisplay?: 'checkbox' | 'range' | 'swatch' | 'search_list';
+        /**
+         * A text or enum attribute's first values, in order (duplicates in any case kept once); add more with `attribute_values.create`.
+         */
+        values?: Array<string>;
+    };
+    headers?: {
+        /**
+         * Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.
+         */
+        'idempotency-key'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/admin/resources/attributes';
+};
+
+export type PostApiV1AdminResourcesAttributesErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Conflict
+     */
+    409: ErrorResponse;
+    /**
+     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
+     */
+    413: {
+        success: false;
+        error: {
+            code: string;
+            message: string;
+            details?: unknown;
+        };
+    };
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type PostApiV1AdminResourcesAttributesError = PostApiV1AdminResourcesAttributesErrors[keyof PostApiV1AdminResourcesAttributesErrors];
+
+export type PostApiV1AdminResourcesAttributesResponses = {
+    /**
+     * The attribute
+     */
+    201: {
+        success: true;
+        data: {
+            attribute: AttributeResource;
+        };
+    };
+};
+
+export type PostApiV1AdminResourcesAttributesResponse = PostApiV1AdminResourcesAttributesResponses[keyof PostApiV1AdminResourcesAttributesResponses];
+
+export type DeleteApiV1AdminResourcesAttributesByIdData = {
+    body?: never;
+    headers?: {
+        /**
+         * Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        id: string;
+    };
+    query: {
+        /**
+         * The attribute's `revision` you read; a attribute changed since is refused with 409 and nothing changes.
+         */
+        expectedRevision: number;
+    };
+    url: '/api/v1/admin/resources/attributes/{id}';
+};
+
+export type DeleteApiV1AdminResourcesAttributesByIdErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Conflict
+     */
+    409: ErrorResponse;
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type DeleteApiV1AdminResourcesAttributesByIdError = DeleteApiV1AdminResourcesAttributesByIdErrors[keyof DeleteApiV1AdminResourcesAttributesByIdErrors];
+
+export type DeleteApiV1AdminResourcesAttributesByIdResponses = {
+    /**
+     * The trashed attribute
+     */
+    200: {
+        success: true;
+        data: {
+            attribute: AttributeResource;
+        };
+    };
+};
+
+export type DeleteApiV1AdminResourcesAttributesByIdResponse = DeleteApiV1AdminResourcesAttributesByIdResponses[keyof DeleteApiV1AdminResourcesAttributesByIdResponses];
+
+export type GetApiV1AdminResourcesAttributesByIdData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/resources/attributes/{id}';
+};
+
+export type GetApiV1AdminResourcesAttributesByIdErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type GetApiV1AdminResourcesAttributesByIdError = GetApiV1AdminResourcesAttributesByIdErrors[keyof GetApiV1AdminResourcesAttributesByIdErrors];
+
+export type GetApiV1AdminResourcesAttributesByIdResponses = {
+    /**
+     * The attribute
+     */
+    200: {
+        success: true;
+        data: {
+            attribute: AttributeResource;
+        };
+    };
+};
+
+export type GetApiV1AdminResourcesAttributesByIdResponse = GetApiV1AdminResourcesAttributesByIdResponses[keyof GetApiV1AdminResourcesAttributesByIdResponses];
+
+export type PatchApiV1AdminResourcesAttributesByIdData = {
+    body: {
+        /**
+         * The attribute's `revision` you read; a attribute changed since is refused with 409 and nothing changes.
+         */
+        expectedRevision: number;
+        name?: string;
+        slug?: string;
+        /**
+         * A number attribute's unit; null removes it. A new unit rewrites the text of every product value (`15.6 inch`).
+         */
+        unit?: string | null;
+        /**
+         * A live attribute group; null ungroups it.
+         */
+        groupId?: string | null;
+        sortOrder?: number;
+        filterable?: boolean;
+        keySpec?: boolean;
+        highlight?: boolean;
+        facetDisplay?: 'checkbox' | 'range' | 'swatch' | 'search_list';
+    };
+    headers?: {
+        /**
+         * Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/resources/attributes/{id}';
+};
+
+export type PatchApiV1AdminResourcesAttributesByIdErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Conflict
+     */
+    409: ErrorResponse;
+    /**
+     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
+     */
+    413: {
+        success: false;
+        error: {
+            code: string;
+            message: string;
+            details?: unknown;
+        };
+    };
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type PatchApiV1AdminResourcesAttributesByIdError = PatchApiV1AdminResourcesAttributesByIdErrors[keyof PatchApiV1AdminResourcesAttributesByIdErrors];
+
+export type PatchApiV1AdminResourcesAttributesByIdResponses = {
+    /**
+     * The attribute
+     */
+    200: {
+        success: true;
+        data: {
+            attribute: AttributeResource;
+        };
+    };
+};
+
+export type PatchApiV1AdminResourcesAttributesByIdResponse = PatchApiV1AdminResourcesAttributesByIdResponses[keyof PatchApiV1AdminResourcesAttributesByIdResponses];
+
+export type PostApiV1AdminResourcesAttributesByIdRestoreData = {
+    body: {
+        /**
+         * The attribute's `revision` you read; a attribute changed since is refused with 409 and nothing changes.
+         */
+        expectedRevision: number;
+    };
+    headers?: {
+        /**
+         * Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/resources/attributes/{id}/restore';
+};
+
+export type PostApiV1AdminResourcesAttributesByIdRestoreErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Conflict
+     */
+    409: ErrorResponse;
+    /**
+     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
+     */
+    413: {
+        success: false;
+        error: {
+            code: string;
+            message: string;
+            details?: unknown;
+        };
+    };
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type PostApiV1AdminResourcesAttributesByIdRestoreError = PostApiV1AdminResourcesAttributesByIdRestoreErrors[keyof PostApiV1AdminResourcesAttributesByIdRestoreErrors];
+
+export type PostApiV1AdminResourcesAttributesByIdRestoreResponses = {
+    /**
+     * The restored attribute
+     */
+    200: {
+        success: true;
+        data: {
+            attribute: AttributeResource;
+        };
+    };
+};
+
+export type PostApiV1AdminResourcesAttributesByIdRestoreResponse = PostApiV1AdminResourcesAttributesByIdRestoreResponses[keyof PostApiV1AdminResourcesAttributesByIdRestoreResponses];
+
+export type GetApiV1AdminResourcesAttributesByIdValuesData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: {
+        /**
+         * The `nextCursor` of the page before; leave it out for the first page.
+         */
+        cursor?: string;
+        /**
+         * At most this many records; a page may hold fewer to stay within the response budget.
+         */
+        limit?: number;
+        /**
+         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync.
+         */
+        updatedSince?: string;
+    };
+    url: '/api/v1/admin/resources/attributes/{id}/values';
+};
+
+export type GetApiV1AdminResourcesAttributesByIdValuesErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type GetApiV1AdminResourcesAttributesByIdValuesError = GetApiV1AdminResourcesAttributesByIdValuesErrors[keyof GetApiV1AdminResourcesAttributesByIdValuesErrors];
+
+export type GetApiV1AdminResourcesAttributesByIdValuesResponses = {
+    /**
+     * A page of values
+     */
+    200: {
+        success: true;
+        data: {
+            attributeValues: Array<AttributeValueResource>;
+            /**
+             * Pass it as `cursor` for the next page; null on the last page.
+             */
+            nextCursor: string | null;
+        };
+    };
+};
+
+export type GetApiV1AdminResourcesAttributesByIdValuesResponse = GetApiV1AdminResourcesAttributesByIdValuesResponses[keyof GetApiV1AdminResourcesAttributesByIdValuesResponses];
+
+export type PostApiV1AdminResourcesAttributesByIdValuesData = {
+    body: {
+        value: string;
+        /**
+         * An enum value's swatch colour, `#rrggbb` (stored lowercase); null for none.
+         */
+        swatchHex?: string | null;
+        /**
+         * Omit to add it last.
+         */
+        sortOrder?: number;
+    };
+    headers?: {
+        /**
+         * Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/resources/attributes/{id}/values';
+};
+
+export type PostApiV1AdminResourcesAttributesByIdValuesErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Conflict
+     */
+    409: ErrorResponse;
+    /**
+     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
+     */
+    413: {
+        success: false;
+        error: {
+            code: string;
+            message: string;
+            details?: unknown;
+        };
+    };
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type PostApiV1AdminResourcesAttributesByIdValuesError = PostApiV1AdminResourcesAttributesByIdValuesErrors[keyof PostApiV1AdminResourcesAttributesByIdValuesErrors];
+
+export type PostApiV1AdminResourcesAttributesByIdValuesResponses = {
+    /**
+     * The value
+     */
+    201: {
+        success: true;
+        data: {
+            attributeValue: AttributeValueResource;
+        };
+    };
+};
+
+export type PostApiV1AdminResourcesAttributesByIdValuesResponse = PostApiV1AdminResourcesAttributesByIdValuesResponses[keyof PostApiV1AdminResourcesAttributesByIdValuesResponses];
+
+export type DeleteApiV1AdminResourcesAttributesByIdValuesByValueIdData = {
+    body?: never;
+    headers?: {
+        /**
+         * Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        id: string;
+        valueId: string;
+    };
+    query: {
+        /**
+         * The value's `revision` you read; a value changed since is refused with 409 and nothing changes.
+         */
+        expectedRevision: number;
+        /**
+         * An enum attribute's other live value to move this value's products to.
+         */
+        mergeIntoValueId?: string;
+    };
+    url: '/api/v1/admin/resources/attributes/{id}/values/{valueId}';
+};
+
+export type DeleteApiV1AdminResourcesAttributesByIdValuesByValueIdErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Conflict
+     */
+    409: ErrorResponse;
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type DeleteApiV1AdminResourcesAttributesByIdValuesByValueIdError = DeleteApiV1AdminResourcesAttributesByIdValuesByValueIdErrors[keyof DeleteApiV1AdminResourcesAttributesByIdValuesByValueIdErrors];
+
+export type DeleteApiV1AdminResourcesAttributesByIdValuesByValueIdResponses = {
+    /**
+     * Deleted
+     */
+    200: {
+        success: true;
+        data: {
+            id: string;
+            deleted: true;
+        };
+    };
+};
+
+export type DeleteApiV1AdminResourcesAttributesByIdValuesByValueIdResponse = DeleteApiV1AdminResourcesAttributesByIdValuesByValueIdResponses[keyof DeleteApiV1AdminResourcesAttributesByIdValuesByValueIdResponses];
+
+export type GetApiV1AdminResourcesAttributesByIdValuesByValueIdData = {
+    body?: never;
+    path: {
+        id: string;
+        valueId: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/resources/attributes/{id}/values/{valueId}';
+};
+
+export type GetApiV1AdminResourcesAttributesByIdValuesByValueIdErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type GetApiV1AdminResourcesAttributesByIdValuesByValueIdError = GetApiV1AdminResourcesAttributesByIdValuesByValueIdErrors[keyof GetApiV1AdminResourcesAttributesByIdValuesByValueIdErrors];
+
+export type GetApiV1AdminResourcesAttributesByIdValuesByValueIdResponses = {
+    /**
+     * The value
+     */
+    200: {
+        success: true;
+        data: {
+            attributeValue: AttributeValueResource;
+        };
+    };
+};
+
+export type GetApiV1AdminResourcesAttributesByIdValuesByValueIdResponse = GetApiV1AdminResourcesAttributesByIdValuesByValueIdResponses[keyof GetApiV1AdminResourcesAttributesByIdValuesByValueIdResponses];
+
+export type PatchApiV1AdminResourcesAttributesByIdValuesByValueIdData = {
+    body: {
+        /**
+         * The value's `revision` you read; a value changed since is refused with 409 and nothing changes.
+         */
+        expectedRevision: number;
+        value?: string;
+        /**
+         * An enum value's swatch colour, `#rrggbb` (stored lowercase); null for none.
+         */
+        swatchHex?: string | null;
+        sortOrder?: number;
+    };
+    headers?: {
+        /**
+         * Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        id: string;
+        valueId: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/resources/attributes/{id}/values/{valueId}';
+};
+
+export type PatchApiV1AdminResourcesAttributesByIdValuesByValueIdErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Conflict
+     */
+    409: ErrorResponse;
+    /**
+     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
+     */
+    413: {
+        success: false;
+        error: {
+            code: string;
+            message: string;
+            details?: unknown;
+        };
+    };
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type PatchApiV1AdminResourcesAttributesByIdValuesByValueIdError = PatchApiV1AdminResourcesAttributesByIdValuesByValueIdErrors[keyof PatchApiV1AdminResourcesAttributesByIdValuesByValueIdErrors];
+
+export type PatchApiV1AdminResourcesAttributesByIdValuesByValueIdResponses = {
+    /**
+     * The value
+     */
+    200: {
+        success: true;
+        data: {
+            attributeValue: AttributeValueResource;
+        };
+    };
+};
+
+export type PatchApiV1AdminResourcesAttributesByIdValuesByValueIdResponse = PatchApiV1AdminResourcesAttributesByIdValuesByValueIdResponses[keyof PatchApiV1AdminResourcesAttributesByIdValuesByValueIdResponses];
+
+export type GetApiV1AdminResourcesAttributeGroupsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * The `nextCursor` of the page before; leave it out for the first page.
+         */
+        cursor?: string;
+        /**
+         * At most this many records; a page may hold fewer to stay within the response budget.
+         */
+        limit?: number;
+        /**
+         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync.
+         */
+        updatedSince?: string;
+    };
+    url: '/api/v1/admin/resources/attribute-groups';
+};
+
+export type GetApiV1AdminResourcesAttributeGroupsErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type GetApiV1AdminResourcesAttributeGroupsError = GetApiV1AdminResourcesAttributeGroupsErrors[keyof GetApiV1AdminResourcesAttributeGroupsErrors];
+
+export type GetApiV1AdminResourcesAttributeGroupsResponses = {
+    /**
+     * A page of groups
+     */
+    200: {
+        success: true;
+        data: {
+            attributeGroups: Array<AttributeGroupResource>;
+            /**
+             * Pass it as `cursor` for the next page; null on the last page.
+             */
+            nextCursor: string | null;
+        };
+    };
+};
+
+export type GetApiV1AdminResourcesAttributeGroupsResponse = GetApiV1AdminResourcesAttributeGroupsResponses[keyof GetApiV1AdminResourcesAttributeGroupsResponses];
+
+export type PostApiV1AdminResourcesAttributeGroupsData = {
+    body: {
+        name: string;
+        /**
+         * Omit to add it last.
+         */
+        sortOrder?: number;
+    };
+    headers?: {
+        /**
+         * Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.
+         */
+        'idempotency-key'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/admin/resources/attribute-groups';
+};
+
+export type PostApiV1AdminResourcesAttributeGroupsErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Conflict
+     */
+    409: ErrorResponse;
+    /**
+     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
+     */
+    413: {
+        success: false;
+        error: {
+            code: string;
+            message: string;
+            details?: unknown;
+        };
+    };
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type PostApiV1AdminResourcesAttributeGroupsError = PostApiV1AdminResourcesAttributeGroupsErrors[keyof PostApiV1AdminResourcesAttributeGroupsErrors];
+
+export type PostApiV1AdminResourcesAttributeGroupsResponses = {
+    /**
+     * The group
+     */
+    201: {
+        success: true;
+        data: {
+            attributeGroup: AttributeGroupResource;
+        };
+    };
+};
+
+export type PostApiV1AdminResourcesAttributeGroupsResponse = PostApiV1AdminResourcesAttributeGroupsResponses[keyof PostApiV1AdminResourcesAttributeGroupsResponses];
+
+export type DeleteApiV1AdminResourcesAttributeGroupsByIdData = {
+    body?: never;
+    headers?: {
+        /**
+         * Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        id: string;
+    };
+    query: {
+        /**
+         * The group's `revision` you read; a group changed since is refused with 409 and nothing changes.
+         */
+        expectedRevision: number;
+    };
+    url: '/api/v1/admin/resources/attribute-groups/{id}';
+};
+
+export type DeleteApiV1AdminResourcesAttributeGroupsByIdErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Conflict
+     */
+    409: ErrorResponse;
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type DeleteApiV1AdminResourcesAttributeGroupsByIdError = DeleteApiV1AdminResourcesAttributeGroupsByIdErrors[keyof DeleteApiV1AdminResourcesAttributeGroupsByIdErrors];
+
+export type DeleteApiV1AdminResourcesAttributeGroupsByIdResponses = {
+    /**
+     * Deleted
+     */
+    200: {
+        success: true;
+        data: {
+            id: string;
+            deleted: true;
+        };
+    };
+};
+
+export type DeleteApiV1AdminResourcesAttributeGroupsByIdResponse = DeleteApiV1AdminResourcesAttributeGroupsByIdResponses[keyof DeleteApiV1AdminResourcesAttributeGroupsByIdResponses];
+
+export type GetApiV1AdminResourcesAttributeGroupsByIdData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/resources/attribute-groups/{id}';
+};
+
+export type GetApiV1AdminResourcesAttributeGroupsByIdErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type GetApiV1AdminResourcesAttributeGroupsByIdError = GetApiV1AdminResourcesAttributeGroupsByIdErrors[keyof GetApiV1AdminResourcesAttributeGroupsByIdErrors];
+
+export type GetApiV1AdminResourcesAttributeGroupsByIdResponses = {
+    /**
+     * The group
+     */
+    200: {
+        success: true;
+        data: {
+            attributeGroup: AttributeGroupResource;
+        };
+    };
+};
+
+export type GetApiV1AdminResourcesAttributeGroupsByIdResponse = GetApiV1AdminResourcesAttributeGroupsByIdResponses[keyof GetApiV1AdminResourcesAttributeGroupsByIdResponses];
+
+export type PatchApiV1AdminResourcesAttributeGroupsByIdData = {
+    body: {
+        /**
+         * The group's `revision` you read; a group changed since is refused with 409 and nothing changes.
+         */
+        expectedRevision: number;
+        name?: string;
+        sortOrder?: number;
+    };
+    headers?: {
+        /**
+         * Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/resources/attribute-groups/{id}';
+};
+
+export type PatchApiV1AdminResourcesAttributeGroupsByIdErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Conflict
+     */
+    409: ErrorResponse;
+    /**
+     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
+     */
+    413: {
+        success: false;
+        error: {
+            code: string;
+            message: string;
+            details?: unknown;
+        };
+    };
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type PatchApiV1AdminResourcesAttributeGroupsByIdError = PatchApiV1AdminResourcesAttributeGroupsByIdErrors[keyof PatchApiV1AdminResourcesAttributeGroupsByIdErrors];
+
+export type PatchApiV1AdminResourcesAttributeGroupsByIdResponses = {
+    /**
+     * The group
+     */
+    200: {
+        success: true;
+        data: {
+            attributeGroup: AttributeGroupResource;
+        };
+    };
+};
+
+export type PatchApiV1AdminResourcesAttributeGroupsByIdResponse = PatchApiV1AdminResourcesAttributeGroupsByIdResponses[keyof PatchApiV1AdminResourcesAttributeGroupsByIdResponses];
+
+export type GetApiV1AdminResourcesAttributeSetsByCategoryIdData = {
+    body?: never;
+    path: {
+        categoryId: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/resources/attribute-sets/{categoryId}';
+};
+
+export type GetApiV1AdminResourcesAttributeSetsByCategoryIdErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type GetApiV1AdminResourcesAttributeSetsByCategoryIdError = GetApiV1AdminResourcesAttributeSetsByCategoryIdErrors[keyof GetApiV1AdminResourcesAttributeSetsByCategoryIdErrors];
+
+export type GetApiV1AdminResourcesAttributeSetsByCategoryIdResponses = {
+    /**
+     * The attribute set
+     */
+    200: {
+        success: true;
+        data: {
+            attributeSet: AttributeSetResource;
+        };
+    };
+};
+
+export type GetApiV1AdminResourcesAttributeSetsByCategoryIdResponse = GetApiV1AdminResourcesAttributeSetsByCategoryIdResponses[keyof GetApiV1AdminResourcesAttributeSetsByCategoryIdResponses];
+
+export type PutApiV1AdminResourcesAttributeSetsByCategoryIdData = {
+    body: {
+        /**
+         * The attribute set's `revision` you read; a attribute set changed since is refused with 409 and nothing changes.
+         */
+        expectedRevision: number;
+        attributes: Array<{
+            attributeId: string;
+            /**
+             * Omit to keep the list's order.
+             */
+            sortOrder?: number;
+        }>;
+    };
+    headers?: {
+        /**
+         * Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        categoryId: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/resources/attribute-sets/{categoryId}';
+};
+
+export type PutApiV1AdminResourcesAttributeSetsByCategoryIdErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Conflict
+     */
+    409: ErrorResponse;
+    /**
+     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
+     */
+    413: {
+        success: false;
+        error: {
+            code: string;
+            message: string;
+            details?: unknown;
+        };
+    };
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type PutApiV1AdminResourcesAttributeSetsByCategoryIdError = PutApiV1AdminResourcesAttributeSetsByCategoryIdErrors[keyof PutApiV1AdminResourcesAttributeSetsByCategoryIdErrors];
+
+export type PutApiV1AdminResourcesAttributeSetsByCategoryIdResponses = {
+    /**
+     * The attribute set
+     */
+    200: {
+        success: true;
+        data: {
+            attributeSet: AttributeSetResource;
+        };
+    };
+};
+
+export type PutApiV1AdminResourcesAttributeSetsByCategoryIdResponse = PutApiV1AdminResourcesAttributeSetsByCategoryIdResponses[keyof PutApiV1AdminResourcesAttributeSetsByCategoryIdResponses];
+
 export type GetApiV1AdminInventorySuppliersData = {
     body?: never;
     path?: never;
@@ -60953,6 +62755,1298 @@ export type PutApiV1AdminTranslationsByTypeByIdResponses = {
 };
 
 export type PutApiV1AdminTranslationsByTypeByIdResponse = PutApiV1AdminTranslationsByTypeByIdResponses[keyof PutApiV1AdminTranslationsByTypeByIdResponses];
+
+export type GetApiV1AdminResourcesTranslationsData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * One of the store's languages (`languages.list`), ISO 639-1.
+         */
+        locale: string;
+        /**
+         * A market's own adaptation (`markets.list`); omit for the translation every market shows.
+         */
+        marketId?: string;
+        /**
+         * `product`, `product_option`, `product_option_value` and `product_variant` (a SKU), `collection`, `category`, `brand`, `page` (pages and articles), `menu`, `shipping_method` (a delivery rate or pickup point) or `payment_method`. The list may grow.
+         */
+        resourceType: 'product' | 'product_variant' | 'product_option' | 'product_option_value' | 'collection' | 'category' | 'brand' | 'page' | 'menu' | 'shipping_method' | 'payment_method';
+        /**
+         * The `nextCursor` of the page before; leave it out for the first page.
+         */
+        cursor?: string;
+        /**
+         * At most this many resources (default 50).
+         */
+        limit?: number;
+    };
+    url: '/api/v1/admin/resources/translations';
+};
+
+export type GetApiV1AdminResourcesTranslationsErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type GetApiV1AdminResourcesTranslationsError = GetApiV1AdminResourcesTranslationsErrors[keyof GetApiV1AdminResourcesTranslationsErrors];
+
+export type GetApiV1AdminResourcesTranslationsResponses = {
+    /**
+     * A page of translations
+     */
+    200: {
+        success: true;
+        data: {
+            translations: Array<TranslationResource>;
+            /**
+             * Pass it as `cursor` for the next page; null on the last page.
+             */
+            nextCursor: string | null;
+        };
+    };
+};
+
+export type GetApiV1AdminResourcesTranslationsResponse = GetApiV1AdminResourcesTranslationsResponses[keyof GetApiV1AdminResourcesTranslationsResponses];
+
+export type DeleteApiV1AdminResourcesTranslationsByResourceTypeByResourceIdData = {
+    body?: never;
+    headers?: {
+        /**
+         * Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        /**
+         * `product`, `product_option`, `product_option_value` and `product_variant` (a SKU), `collection`, `category`, `brand`, `page` (pages and articles), `menu`, `shipping_method` (a delivery rate or pickup point) or `payment_method`. The list may grow.
+         */
+        resourceType: 'product' | 'product_variant' | 'product_option' | 'product_option_value' | 'collection' | 'category' | 'brand' | 'page' | 'menu' | 'shipping_method' | 'payment_method';
+        resourceId: string;
+    };
+    query: {
+        /**
+         * One of the store's languages (`languages.list`), ISO 639-1.
+         */
+        locale: string;
+        /**
+         * A market's own adaptation (`markets.list`); omit for the translation every market shows.
+         */
+        marketId?: string;
+        /**
+         * The translation's `revision` you read.
+         */
+        expectedRevision: string;
+    };
+    url: '/api/v1/admin/resources/translations/{resourceType}/{resourceId}';
+};
+
+export type DeleteApiV1AdminResourcesTranslationsByResourceTypeByResourceIdErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Conflict
+     */
+    409: ErrorResponse;
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type DeleteApiV1AdminResourcesTranslationsByResourceTypeByResourceIdError = DeleteApiV1AdminResourcesTranslationsByResourceTypeByResourceIdErrors[keyof DeleteApiV1AdminResourcesTranslationsByResourceTypeByResourceIdErrors];
+
+export type DeleteApiV1AdminResourcesTranslationsByResourceTypeByResourceIdResponses = {
+    /**
+     * Deleted
+     */
+    200: {
+        success: true;
+        data: {
+            /**
+             * `product`, `product_option`, `product_option_value` and `product_variant` (a SKU), `collection`, `category`, `brand`, `page` (pages and articles), `menu`, `shipping_method` (a delivery rate or pickup point) or `payment_method`. The list may grow.
+             */
+            resourceType: 'product' | 'product_variant' | 'product_option' | 'product_option_value' | 'collection' | 'category' | 'brand' | 'page' | 'menu' | 'shipping_method' | 'payment_method';
+            resourceId: string;
+            locale: string;
+            marketId: string | null;
+            deleted: true;
+        };
+    };
+};
+
+export type DeleteApiV1AdminResourcesTranslationsByResourceTypeByResourceIdResponse = DeleteApiV1AdminResourcesTranslationsByResourceTypeByResourceIdResponses[keyof DeleteApiV1AdminResourcesTranslationsByResourceTypeByResourceIdResponses];
+
+export type GetApiV1AdminResourcesTranslationsByResourceTypeByResourceIdData = {
+    body?: never;
+    path: {
+        /**
+         * `product`, `product_option`, `product_option_value` and `product_variant` (a SKU), `collection`, `category`, `brand`, `page` (pages and articles), `menu`, `shipping_method` (a delivery rate or pickup point) or `payment_method`. The list may grow.
+         */
+        resourceType: 'product' | 'product_variant' | 'product_option' | 'product_option_value' | 'collection' | 'category' | 'brand' | 'page' | 'menu' | 'shipping_method' | 'payment_method';
+        resourceId: string;
+    };
+    query: {
+        /**
+         * One of the store's languages (`languages.list`), ISO 639-1.
+         */
+        locale: string;
+        /**
+         * A market's own adaptation (`markets.list`); omit for the translation every market shows.
+         */
+        marketId?: string;
+    };
+    url: '/api/v1/admin/resources/translations/{resourceType}/{resourceId}';
+};
+
+export type GetApiV1AdminResourcesTranslationsByResourceTypeByResourceIdErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type GetApiV1AdminResourcesTranslationsByResourceTypeByResourceIdError = GetApiV1AdminResourcesTranslationsByResourceTypeByResourceIdErrors[keyof GetApiV1AdminResourcesTranslationsByResourceTypeByResourceIdErrors];
+
+export type GetApiV1AdminResourcesTranslationsByResourceTypeByResourceIdResponses = {
+    /**
+     * The translation
+     */
+    200: {
+        success: true;
+        data: {
+            translation: TranslationResource;
+        };
+    };
+};
+
+export type GetApiV1AdminResourcesTranslationsByResourceTypeByResourceIdResponse = GetApiV1AdminResourcesTranslationsByResourceTypeByResourceIdResponses[keyof GetApiV1AdminResourcesTranslationsByResourceTypeByResourceIdResponses];
+
+export type PutApiV1AdminResourcesTranslationsByResourceTypeByResourceIdData = {
+    body: {
+        /**
+         * One of the store's languages (`languages.list`), ISO 639-1.
+         */
+        locale: string;
+        /**
+         * A market's own adaptation (`markets.list`); omit for the translation every market shows.
+         */
+        marketId?: string | null;
+        /**
+         * The translation's `revision` you read; null asserts it has none yet. A translation or handle changed since is refused with 409 and nothing is saved.
+         */
+        expectedRevision: string | null;
+        /**
+         * The whole translation by field (the keys of `source`): a field left out or empty shows the source. Rich text fields are HTML, sanitized as the editor's. An unknown field or one over its limit is refused with 400.
+         */
+        fields: {
+            [key: string]: string;
+        };
+        /**
+         * The `sourceDigest` you read: a translated field whose source changed since is refused with 409 (translate it again from the new source).
+         */
+        sourceDigest?: {
+            [key: string]: string;
+        };
+        /**
+         * The web address handle in this language (lowercase letters, digits and single dashes); null or empty keeps the source's. Products, categories, brands and pages, every-market translations only. A handle another resource of the kind uses is refused with 409.
+         */
+        slug?: string | null;
+    };
+    headers?: {
+        /**
+         * Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        /**
+         * `product`, `product_option`, `product_option_value` and `product_variant` (a SKU), `collection`, `category`, `brand`, `page` (pages and articles), `menu`, `shipping_method` (a delivery rate or pickup point) or `payment_method`. The list may grow.
+         */
+        resourceType: 'product' | 'product_variant' | 'product_option' | 'product_option_value' | 'collection' | 'category' | 'brand' | 'page' | 'menu' | 'shipping_method' | 'payment_method';
+        resourceId: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/resources/translations/{resourceType}/{resourceId}';
+};
+
+export type PutApiV1AdminResourcesTranslationsByResourceTypeByResourceIdErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Conflict
+     */
+    409: ErrorResponse;
+    /**
+     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
+     */
+    413: {
+        success: false;
+        error: {
+            code: string;
+            message: string;
+            details?: unknown;
+        };
+    };
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type PutApiV1AdminResourcesTranslationsByResourceTypeByResourceIdError = PutApiV1AdminResourcesTranslationsByResourceTypeByResourceIdErrors[keyof PutApiV1AdminResourcesTranslationsByResourceTypeByResourceIdErrors];
+
+export type PutApiV1AdminResourcesTranslationsByResourceTypeByResourceIdResponses = {
+    /**
+     * The translation
+     */
+    200: {
+        success: true;
+        data: {
+            translation: TranslationResource;
+        };
+    };
+};
+
+export type PutApiV1AdminResourcesTranslationsByResourceTypeByResourceIdResponse = PutApiV1AdminResourcesTranslationsByResourceTypeByResourceIdResponses[keyof PutApiV1AdminResourcesTranslationsByResourceTypeByResourceIdResponses];
+
+export type GetApiV1AdminResourcesSeoSettingsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/admin/resources/seo-settings';
+};
+
+export type GetApiV1AdminResourcesSeoSettingsErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type GetApiV1AdminResourcesSeoSettingsError = GetApiV1AdminResourcesSeoSettingsErrors[keyof GetApiV1AdminResourcesSeoSettingsErrors];
+
+export type GetApiV1AdminResourcesSeoSettingsResponses = {
+    /**
+     * The SEO settings
+     */
+    200: {
+        success: true;
+        data: {
+            seoSettings: SeoSettingsResource;
+        };
+    };
+};
+
+export type GetApiV1AdminResourcesSeoSettingsResponse = GetApiV1AdminResourcesSeoSettingsResponses[keyof GetApiV1AdminResourcesSeoSettingsResponses];
+
+export type PatchApiV1AdminResourcesSeoSettingsData = {
+    body: {
+        expectedRevision: number;
+        homepageTitle?: string;
+        homepageMetaDescription?: string;
+        socialImage?: string;
+        discovery?: {
+            feeds?: {
+                productCatalogEnabled?: boolean;
+                includeUnavailableProducts?: boolean;
+                variantStrategy?: 'products' | 'variants';
+                title?: string;
+                description?: string;
+            };
+        };
+        returnPolicy?: {
+            enabled?: boolean;
+            country?: string;
+            category?: 'finite' | 'unlimited' | 'no_returns';
+            returnWindowDays?: number | null;
+            returnFees?: 'free' | 'customer_responsibility';
+            returnMethod?: 'mail' | 'in_store' | 'both';
+            policyUrl?: string;
+        };
+    };
+    headers?: {
+        /**
+         * Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.
+         */
+        'idempotency-key'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/admin/resources/seo-settings';
+};
+
+export type PatchApiV1AdminResourcesSeoSettingsErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Conflict
+     */
+    409: ErrorResponse;
+    /**
+     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
+     */
+    413: {
+        success: false;
+        error: {
+            code: string;
+            message: string;
+            details?: unknown;
+        };
+    };
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type PatchApiV1AdminResourcesSeoSettingsError = PatchApiV1AdminResourcesSeoSettingsErrors[keyof PatchApiV1AdminResourcesSeoSettingsErrors];
+
+export type PatchApiV1AdminResourcesSeoSettingsResponses = {
+    /**
+     * The SEO settings
+     */
+    200: {
+        success: true;
+        data: {
+            seoSettings: SeoSettingsResource;
+        };
+    };
+};
+
+export type PatchApiV1AdminResourcesSeoSettingsResponse = PatchApiV1AdminResourcesSeoSettingsResponses[keyof PatchApiV1AdminResourcesSeoSettingsResponses];
+
+export type GetApiV1AdminResourcesUrlRedirectsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * The `nextCursor` of the page before; leave it out for the first page.
+         */
+        cursor?: string;
+        /**
+         * At most this many records; a page may hold fewer to stay within the response budget.
+         */
+        limit?: number;
+        /**
+         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync.
+         */
+        updatedSince?: string;
+        search?: string;
+    };
+    url: '/api/v1/admin/resources/url-redirects';
+};
+
+export type GetApiV1AdminResourcesUrlRedirectsErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type GetApiV1AdminResourcesUrlRedirectsError = GetApiV1AdminResourcesUrlRedirectsErrors[keyof GetApiV1AdminResourcesUrlRedirectsErrors];
+
+export type GetApiV1AdminResourcesUrlRedirectsResponses = {
+    /**
+     * A page of redirects
+     */
+    200: {
+        success: true;
+        data: {
+            urlRedirects: Array<UrlRedirectResource>;
+            /**
+             * Pass it as `cursor` for the next page; null on the last page.
+             */
+            nextCursor: string | null;
+        };
+    };
+};
+
+export type GetApiV1AdminResourcesUrlRedirectsResponse = GetApiV1AdminResourcesUrlRedirectsResponses[keyof GetApiV1AdminResourcesUrlRedirectsResponses];
+
+export type PostApiV1AdminResourcesUrlRedirectsData = {
+    body: {
+        fromPath: string;
+        toPath: string;
+    };
+    headers?: {
+        /**
+         * Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.
+         */
+        'idempotency-key'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/admin/resources/url-redirects';
+};
+
+export type PostApiV1AdminResourcesUrlRedirectsErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Conflict
+     */
+    409: ErrorResponse;
+    /**
+     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
+     */
+    413: {
+        success: false;
+        error: {
+            code: string;
+            message: string;
+            details?: unknown;
+        };
+    };
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type PostApiV1AdminResourcesUrlRedirectsError = PostApiV1AdminResourcesUrlRedirectsErrors[keyof PostApiV1AdminResourcesUrlRedirectsErrors];
+
+export type PostApiV1AdminResourcesUrlRedirectsResponses = {
+    /**
+     * The redirect
+     */
+    201: {
+        success: true;
+        data: {
+            urlRedirect: UrlRedirectResource;
+        };
+    };
+};
+
+export type PostApiV1AdminResourcesUrlRedirectsResponse = PostApiV1AdminResourcesUrlRedirectsResponses[keyof PostApiV1AdminResourcesUrlRedirectsResponses];
+
+export type DeleteApiV1AdminResourcesUrlRedirectsByIdData = {
+    body?: never;
+    headers?: {
+        /**
+         * Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        id: string;
+    };
+    query: {
+        /**
+         * The redirect's `revision` you read.
+         */
+        expectedRevision: number;
+    };
+    url: '/api/v1/admin/resources/url-redirects/{id}';
+};
+
+export type DeleteApiV1AdminResourcesUrlRedirectsByIdErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Conflict
+     */
+    409: ErrorResponse;
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type DeleteApiV1AdminResourcesUrlRedirectsByIdError = DeleteApiV1AdminResourcesUrlRedirectsByIdErrors[keyof DeleteApiV1AdminResourcesUrlRedirectsByIdErrors];
+
+export type DeleteApiV1AdminResourcesUrlRedirectsByIdResponses = {
+    /**
+     * Deleted
+     */
+    200: {
+        success: true;
+        data: {
+            id: string;
+            deleted: true;
+        };
+    };
+};
+
+export type DeleteApiV1AdminResourcesUrlRedirectsByIdResponse = DeleteApiV1AdminResourcesUrlRedirectsByIdResponses[keyof DeleteApiV1AdminResourcesUrlRedirectsByIdResponses];
+
+export type GetApiV1AdminResourcesUrlRedirectsByIdData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/resources/url-redirects/{id}';
+};
+
+export type GetApiV1AdminResourcesUrlRedirectsByIdErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type GetApiV1AdminResourcesUrlRedirectsByIdError = GetApiV1AdminResourcesUrlRedirectsByIdErrors[keyof GetApiV1AdminResourcesUrlRedirectsByIdErrors];
+
+export type GetApiV1AdminResourcesUrlRedirectsByIdResponses = {
+    /**
+     * The redirect
+     */
+    200: {
+        success: true;
+        data: {
+            urlRedirect: UrlRedirectResource;
+        };
+    };
+};
+
+export type GetApiV1AdminResourcesUrlRedirectsByIdResponse = GetApiV1AdminResourcesUrlRedirectsByIdResponses[keyof GetApiV1AdminResourcesUrlRedirectsByIdResponses];
+
+export type PatchApiV1AdminResourcesUrlRedirectsByIdData = {
+    body: {
+        /**
+         * The redirect's `revision` you read; a redirect changed since is refused with 409 and nothing is saved.
+         */
+        expectedRevision: number;
+        fromPath?: string;
+        toPath?: string;
+    };
+    headers?: {
+        /**
+         * Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/resources/url-redirects/{id}';
+};
+
+export type PatchApiV1AdminResourcesUrlRedirectsByIdErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Conflict
+     */
+    409: ErrorResponse;
+    /**
+     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
+     */
+    413: {
+        success: false;
+        error: {
+            code: string;
+            message: string;
+            details?: unknown;
+        };
+    };
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type PatchApiV1AdminResourcesUrlRedirectsByIdError = PatchApiV1AdminResourcesUrlRedirectsByIdErrors[keyof PatchApiV1AdminResourcesUrlRedirectsByIdErrors];
+
+export type PatchApiV1AdminResourcesUrlRedirectsByIdResponses = {
+    /**
+     * The redirect
+     */
+    200: {
+        success: true;
+        data: {
+            urlRedirect: UrlRedirectResource;
+        };
+    };
+};
+
+export type PatchApiV1AdminResourcesUrlRedirectsByIdResponse = PatchApiV1AdminResourcesUrlRedirectsByIdResponses[keyof PatchApiV1AdminResourcesUrlRedirectsByIdResponses];
+
+export type PostApiV1AdminResourcesUrlRedirectsBatchData = {
+    body: {
+        redirects: Array<{
+            fromPath: string;
+            toPath: string;
+        }>;
+        /**
+         * Re-point an old address that already redirects elsewhere; otherwise it refuses the call (409).
+         */
+        replaceExisting?: boolean;
+    };
+    headers?: {
+        /**
+         * Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.
+         */
+        'idempotency-key'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/admin/resources/url-redirects/batch';
+};
+
+export type PostApiV1AdminResourcesUrlRedirectsBatchErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Conflict
+     */
+    409: ErrorResponse;
+    /**
+     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
+     */
+    413: {
+        success: false;
+        error: {
+            code: string;
+            message: string;
+            details?: unknown;
+        };
+    };
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type PostApiV1AdminResourcesUrlRedirectsBatchError = PostApiV1AdminResourcesUrlRedirectsBatchErrors[keyof PostApiV1AdminResourcesUrlRedirectsBatchErrors];
+
+export type PostApiV1AdminResourcesUrlRedirectsBatchResponses = {
+    /**
+     * One result per redirect, in request order
+     */
+    200: {
+        success: true;
+        data: {
+            items: Array<{
+                outcome: 'created' | 'updated' | 'unchanged';
+                id: string;
+                revision: number;
+            }>;
+        };
+    };
+};
+
+export type PostApiV1AdminResourcesUrlRedirectsBatchResponse = PostApiV1AdminResourcesUrlRedirectsBatchResponses[keyof PostApiV1AdminResourcesUrlRedirectsBatchResponses];
+
+export type GetApiV1AdminResourcesSeoFieldsData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * `product`, `category`, `collection`, `brand` or `page` (pages and articles). The list may grow.
+         */
+        resourceType: 'product' | 'category' | 'collection' | 'brand' | 'page';
+        /**
+         * Comma-separated resource ids, at most 50.
+         */
+        ids?: string;
+        /**
+         * The `nextCursor` of the page before; leave it out for the first page.
+         */
+        cursor?: string;
+        /**
+         * At most this many records; a page may hold fewer to stay within the response budget.
+         */
+        limit?: number;
+        /**
+         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync.
+         */
+        updatedSince?: string;
+    };
+    url: '/api/v1/admin/resources/seo-fields';
+};
+
+export type GetApiV1AdminResourcesSeoFieldsErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type GetApiV1AdminResourcesSeoFieldsError = GetApiV1AdminResourcesSeoFieldsErrors[keyof GetApiV1AdminResourcesSeoFieldsErrors];
+
+export type GetApiV1AdminResourcesSeoFieldsResponses = {
+    /**
+     * A page of search engine fields
+     */
+    200: {
+        success: true;
+        data: {
+            seoFields: Array<SeoFieldsResource>;
+            /**
+             * Pass it as `cursor` for the next page; null on the last page.
+             */
+            nextCursor: string | null;
+        };
+    };
+};
+
+export type GetApiV1AdminResourcesSeoFieldsResponse = GetApiV1AdminResourcesSeoFieldsResponses[keyof GetApiV1AdminResourcesSeoFieldsResponses];
+
+export type PatchApiV1AdminResourcesSeoFieldsByResourceTypeByResourceIdData = {
+    body: {
+        /**
+         * The resource's `revision` you read (`seo_fields.list`, or its own resource's); a resource changed since is refused with 409 and nothing is saved.
+         */
+        expectedRevision: number;
+        /**
+         * Null or empty clears it. Products allow 200 characters, categories, collections and brands 70.
+         */
+        metaTitle?: string | null;
+        /**
+         * Null or empty clears it. Products allow 500 characters, categories, collections and brands 200.
+         */
+        metaDescription?: string | null;
+        /**
+         * Null or empty is the resource's own address. A product, category or brand takes only its own route; a collection its own id route; a page or article another page or article route.
+         */
+        canonicalPath?: string | null;
+        noIndex?: boolean;
+        excludeFromSitemap?: boolean;
+    };
+    headers?: {
+        /**
+         * Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        /**
+         * `product`, `category`, `collection`, `brand` or `page` (pages and articles). The list may grow.
+         */
+        resourceType: 'product' | 'category' | 'collection' | 'brand' | 'page';
+        resourceId: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/resources/seo-fields/{resourceType}/{resourceId}';
+};
+
+export type PatchApiV1AdminResourcesSeoFieldsByResourceTypeByResourceIdErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Conflict
+     */
+    409: ErrorResponse;
+    /**
+     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
+     */
+    413: {
+        success: false;
+        error: {
+            code: string;
+            message: string;
+            details?: unknown;
+        };
+    };
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type PatchApiV1AdminResourcesSeoFieldsByResourceTypeByResourceIdError = PatchApiV1AdminResourcesSeoFieldsByResourceTypeByResourceIdErrors[keyof PatchApiV1AdminResourcesSeoFieldsByResourceTypeByResourceIdErrors];
+
+export type PatchApiV1AdminResourcesSeoFieldsByResourceTypeByResourceIdResponses = {
+    /**
+     * The search engine fields
+     */
+    200: {
+        success: true;
+        data: {
+            seoFields: SeoFieldsResource;
+        };
+    };
+};
+
+export type PatchApiV1AdminResourcesSeoFieldsByResourceTypeByResourceIdResponse = PatchApiV1AdminResourcesSeoFieldsByResourceTypeByResourceIdResponses[keyof PatchApiV1AdminResourcesSeoFieldsByResourceTypeByResourceIdResponses];
+
+export type GetApiV1AdminResourcesNotificationTemplatesData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * One of the store's languages (`languages.list`); omit for the store's default language.
+         */
+        locale?: string;
+        /**
+         * The `nextCursor` of the page before; leave it out for the first page.
+         */
+        cursor?: string;
+        /**
+         * At most this many items (default and maximum 50).
+         */
+        limit?: number;
+    };
+    url: '/api/v1/admin/resources/notification-templates';
+};
+
+export type GetApiV1AdminResourcesNotificationTemplatesErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type GetApiV1AdminResourcesNotificationTemplatesError = GetApiV1AdminResourcesNotificationTemplatesErrors[keyof GetApiV1AdminResourcesNotificationTemplatesErrors];
+
+export type GetApiV1AdminResourcesNotificationTemplatesResponses = {
+    /**
+     * A page of templates
+     */
+    200: {
+        success: true;
+        data: {
+            notificationTemplates: Array<NotificationTemplateResource>;
+            /**
+             * Pass it as `cursor` for the next page; null on the last page.
+             */
+            nextCursor: string | null;
+        };
+    };
+};
+
+export type GetApiV1AdminResourcesNotificationTemplatesResponse = GetApiV1AdminResourcesNotificationTemplatesResponses[keyof GetApiV1AdminResourcesNotificationTemplatesResponses];
+
+export type GetApiV1AdminResourcesNotificationTemplatesByEventData = {
+    body?: never;
+    path: {
+        /**
+         * The message: an order event (`order_shipped`, `order_delivered`...), digital delivery, a gift card, a review request or a reply in the inbox. The list may grow.
+         */
+        event: 'order_created' | 'order_confirmed' | 'order_processing' | 'order_shipped' | 'order_ready_for_pickup' | 'order_delivered' | 'order_completed' | 'order_cancelled' | 'order_returned' | 'order_updated' | 'return_approved' | 'return_received' | 'refund_processing' | 'refund_failed' | 'order_refunded' | 'order_partially_refunded' | 'payment_balance_paid' | 'support_request_submitted' | 'support_request_status_updated' | 'order_digital_delivered' | 'gift_card_issued' | 'gift_card_sent' | 'review_request' | 'conversation_reply';
+    };
+    query?: {
+        /**
+         * One of the store's languages (`languages.list`); omit for the store's default language.
+         */
+        locale?: string;
+    };
+    url: '/api/v1/admin/resources/notification-templates/{event}';
+};
+
+export type GetApiV1AdminResourcesNotificationTemplatesByEventErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type GetApiV1AdminResourcesNotificationTemplatesByEventError = GetApiV1AdminResourcesNotificationTemplatesByEventErrors[keyof GetApiV1AdminResourcesNotificationTemplatesByEventErrors];
+
+export type GetApiV1AdminResourcesNotificationTemplatesByEventResponses = {
+    /**
+     * The template
+     */
+    200: {
+        success: true;
+        data: {
+            notificationTemplate: NotificationTemplateResource;
+        };
+    };
+};
+
+export type GetApiV1AdminResourcesNotificationTemplatesByEventResponse = GetApiV1AdminResourcesNotificationTemplatesByEventResponses[keyof GetApiV1AdminResourcesNotificationTemplatesByEventResponses];
+
+export type PatchApiV1AdminResourcesNotificationTemplatesByEventData = {
+    body: {
+        /**
+         * The `revision` you read; a template change since is refused with 409 and nothing is saved.
+         */
+        expectedRevision: number;
+        /**
+         * One of the store's languages (`languages.list`); omit for the store's default language.
+         */
+        locale?: string;
+        email?: {
+            subject?: string;
+            body?: string;
+        };
+        sms?: {
+            body?: string;
+        };
+    };
+    headers?: {
+        /**
+         * Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        /**
+         * The message: an order event (`order_shipped`, `order_delivered`...), digital delivery, a gift card, a review request or a reply in the inbox. The list may grow.
+         */
+        event: 'order_created' | 'order_confirmed' | 'order_processing' | 'order_shipped' | 'order_ready_for_pickup' | 'order_delivered' | 'order_completed' | 'order_cancelled' | 'order_returned' | 'order_updated' | 'return_approved' | 'return_received' | 'refund_processing' | 'refund_failed' | 'order_refunded' | 'order_partially_refunded' | 'payment_balance_paid' | 'support_request_submitted' | 'support_request_status_updated' | 'order_digital_delivered' | 'gift_card_issued' | 'gift_card_sent' | 'review_request' | 'conversation_reply';
+    };
+    query?: never;
+    url: '/api/v1/admin/resources/notification-templates/{event}';
+};
+
+export type PatchApiV1AdminResourcesNotificationTemplatesByEventErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Conflict
+     */
+    409: ErrorResponse;
+    /**
+     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
+     */
+    413: {
+        success: false;
+        error: {
+            code: string;
+            message: string;
+            details?: unknown;
+        };
+    };
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type PatchApiV1AdminResourcesNotificationTemplatesByEventError = PatchApiV1AdminResourcesNotificationTemplatesByEventErrors[keyof PatchApiV1AdminResourcesNotificationTemplatesByEventErrors];
+
+export type PatchApiV1AdminResourcesNotificationTemplatesByEventResponses = {
+    /**
+     * The template
+     */
+    200: {
+        success: true;
+        data: {
+            notificationTemplate: NotificationTemplateResource;
+        };
+    };
+};
+
+export type PatchApiV1AdminResourcesNotificationTemplatesByEventResponse = PatchApiV1AdminResourcesNotificationTemplatesByEventResponses[keyof PatchApiV1AdminResourcesNotificationTemplatesByEventResponses];
 
 export type GetApiV1AdminSearchGlobalData = {
     body?: never;

@@ -239,7 +239,9 @@ export function NotificationTemplateEditor({ event, locale }: { event: Templated
   const channels = useMessages(notificationsMessages);
   const events = useMessages(notificationEventMessages);
   const common = useMessages(settingsMessages);
-  const canEdit = useHasPermission(ADMIN_PERMISSIONS.SETTINGS_NOTIFICATIONS_EDIT);
+  // The whole notification setup, or the wording of customer messages alone.
+  const canEditSetup = useHasPermission(ADMIN_PERMISSIONS.SETTINGS_NOTIFICATIONS_EDIT);
+  const canEdit = useHasPermission(ADMIN_PERMISSIONS.SETTINGS_NOTIFICATION_TEMPLATES_EDIT) || canEditSetup;
   const [emailField, setEmailField] = useState<"subject" | "body">("body");
   const [smsTestOpen, setSmsTestOpen] = useState(false);
   const [sendingEmail, setSendingEmail] = useState(false);

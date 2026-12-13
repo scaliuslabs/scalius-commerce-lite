@@ -200,6 +200,11 @@ export const ROUTE_TABLE = [
   { mount: "/admin/resources", router: "adminResourceMenuRoutes", group: "admin-content", prefixes: ["/admin/resources/menus"] },
   { mount: "/admin/resources", router: "adminResourceCatalogContentRoutes", group: "admin-content", prefixes: ["/admin/resources/categories", "/admin/resources/collections", "/admin/resources/brands", "/admin/resources/pages"] },
   { mount: "/admin/translations", router: "adminTranslationRoutes", group: "admin-content" },
+  // The stable app API's translations, SEO (settings, redirects, each
+  // resource's search engine fields) and customer message wording.
+  { mount: "/admin/resources", router: "adminResourceTranslationRoutes", group: "admin-content", prefixes: ["/admin/resources/translations"] },
+  { mount: "/admin/resources", router: "adminResourceSeoRoutes", group: "admin-content", prefixes: ["/admin/resources/seo-settings", "/admin/resources/url-redirects", "/admin/resources/seo-fields"] },
+  { mount: "/admin/resources", router: "adminResourceNotificationTemplateRoutes", group: "admin-content", prefixes: ["/admin/resources/notification-templates"] },
   { mount: "/admin/search", router: "adminSearchRoutes", group: "admin-dashboard" },
   { mount: "/admin/analytics", router: "adminAnalyticsRoutes", group: "admin-dashboard" },
   { mount: "/admin/dashboard", router: "adminDashboardRoutes", group: "admin-dashboard" },

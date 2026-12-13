@@ -1,7 +1,7 @@
 // Types shared by the per-domain route permission maps.
 
 import { PERMISSIONS } from "../permissions";
-import { TRANSLATION_TYPE_PERMISSIONS } from "../translation-permissions";
+import { TRANSLATION_ACTION_PERMISSIONS, TRANSLATION_TYPE_PERMISSIONS } from "../translation-permissions";
 import type { PermissionName } from "../types";
 
 export type HttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
@@ -33,11 +33,12 @@ export type RoutePermissionMap = Record<string, RouteConfig>;
 
 /**
  * Viewing any translatable resource (Translate & adapt opens for each): the
- * handler checks the resource type's own permission. The store's languages and
- * markets are read with them, since translating names a language and adapting
- * a market.
+ * handler checks the resource type's own permission or `translations.view`.
+ * The store's languages and markets are read with them, since translating
+ * names a language and adapting a market.
  */
 export const TRANSLATION_VIEW: PermissionName[] = [
+  TRANSLATION_ACTION_PERMISSIONS.view,
   ...new Set(Object.values(TRANSLATION_TYPE_PERMISSIONS).map((permissions) => permissions.view)),
 ];
 
@@ -53,3 +54,9 @@ export const MARKETS_EDIT: RoutePermission = {
 export const MARKETS_VIEW: RoutePermission = {
   anyOf: [PERMISSIONS.SETTINGS_GENERAL_VIEW, PERMISSIONS.SETTINGS_MARKETS_EDIT],
 };
+
+/** Translating any translatable resource: the handler checks the type's own edit permission or `translations.edit`. */
+export const TRANSLATION_EDIT: PermissionName[] = [
+  TRANSLATION_ACTION_PERMISSIONS.edit,
+  ...new Set(Object.values(TRANSLATION_TYPE_PERMISSIONS).map((permissions) => permissions.edit)),
+];

@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "342c880b-ab6e-4f65-a805-297832f2400e",
-  "prevId": "f0354d06-2b81-40a4-87af-7a64e50a7068",
+  "id": "69ada8ad-0db0-4c3c-ab5f-94154fb738c7",
+  "prevId": "342c880b-ab6e-4f65-a805-297832f2400e",
   "tables": {
     "account": {
       "name": "account",
@@ -23490,6 +23490,14 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false
+        },
+        "revision": {
+          "name": "revision",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 1
         },
         "created_at": {
           "name": "created_at",

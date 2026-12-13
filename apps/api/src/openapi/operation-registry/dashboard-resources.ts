@@ -361,6 +361,36 @@ export const DASHBOARD_RESOURCE_OPERATIONS = {
   // A product's attribute values (routes/admin/resources-products.ts), under the product's revision.
   "dashboard.resources.product_specs.list": { uncurated: true },
   "dashboard.resources.product_specs.set": { revision: "required", batch: "forbidden", uncurated: true },
+
+  // ── Translations, SEO and customer message wording (st-content-settings) ──
+  // Translations (routes/admin/resources-translations.ts, read_translations /
+  // write_translations): a resource's text in a language; a list page stops
+  // at its byte budget.
+  "dashboard.resources.translations.list": { uncurated: true },
+  "dashboard.resources.translations.get": { uncurated: true },
+  "dashboard.resources.translations.set": { revision: "required", batch: "forbidden", uncurated: true },
+  "dashboard.resources.translations.delete": { risk: "destructive", revision: "required", batch: "forbidden", uncurated: true },
+  // SEO (routes/admin/resources-seo.ts, write_seo): the settings document,
+  // URL redirects and each resource's search engine fields.
+  "dashboard.resources.seo_settings.get": { uncurated: true },
+  // returnFees labels the return policy in feeds; it charges nothing (money-impact.test.ts).
+  "dashboard.resources.seo_settings.update": { revision: "required", batch: "forbidden", uncurated: true },
+  "dashboard.resources.url_redirects.list": { uncurated: true },
+  "dashboard.resources.url_redirects.get": { uncurated: true },
+  // A natural key (the old address): a repeat is refused (409), never a second redirect.
+  "dashboard.resources.url_redirects.create": { batch: "forbidden", uncurated: true },
+  "dashboard.resources.url_redirects.update": { revision: "required", batch: "forbidden", uncurated: true },
+  "dashboard.resources.url_redirects.delete": { risk: "destructive", revision: "required", batch: "forbidden", uncurated: true },
+  // Up to 500 redirects per call, atomic; a repeat leaves them `unchanged`.
+  "dashboard.resources.url_redirects.batch_create": { batch: "forbidden", uncurated: true },
+  "dashboard.resources.seo_fields.list": { uncurated: true },
+  "dashboard.resources.seo_fields.update": { revision: "required", batch: "forbidden", uncurated: true },
+  // Customer message wording (routes/admin/resources-notification-templates.ts,
+  // write_notification_templates): what the store sends buyers from its own
+  // address, so approval treats a change as security (as the dashboard's).
+  "dashboard.resources.notification_templates.list": { uncurated: true },
+  "dashboard.resources.notification_templates.get": { uncurated: true },
+  "dashboard.resources.notification_templates.update": { impact: "security", revision: "required", batch: "forbidden", uncurated: true },
 } satisfies Record<string, OperationRegistryEntry>;
 
 function bulkRun(overrides: Partial<OperationRegistryEntry> = {}): OperationRegistryEntry {

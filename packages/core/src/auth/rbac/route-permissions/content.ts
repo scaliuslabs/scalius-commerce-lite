@@ -1,22 +1,14 @@
 // Route permissions for the page, media and navigation API.
 import { PERMISSIONS } from "../permissions";
-import { TRANSLATION_VIEW, type RoutePermissionMap } from "./shared";
+import { TRANSLATION_EDIT, TRANSLATION_VIEW, type RoutePermissionMap } from "./shared";
 
-/** Editing any translatable resource; the handler checks the resource type's own permission. */
-const TRANSLATION_EDIT = [
-  PERMISSIONS.PRODUCTS_EDIT,
-  PERMISSIONS.COLLECTIONS_EDIT,
-  PERMISSIONS.CATEGORIES_EDIT,
-  PERMISSIONS.PAGES_EDIT,
-  PERMISSIONS.SETTINGS_HEADER_EDIT,
-  PERMISSIONS.SETTINGS_SHIPPING_METHODS_EDIT,
-  PERMISSIONS.SETTINGS_GENERAL_EDIT,
-];
+/** Who manages URL redirects: the menus' editors and the SEO settings' editors. */
+const URL_REDIRECTS = [PERMISSIONS.SETTINGS_HEADER_EDIT, PERMISSIONS.SETTINGS_SEO_EDIT];
 
 export const CONTENT_ROUTE_PERMISSIONS: RoutePermissionMap = {
   // =============================================
-  // Translations (MARKETS-DESIGN D9): each resource type's own permission,
-  // checked again by the handler for the type it names.
+  // Translations (MARKETS-DESIGN D9): the translation permission or each
+  // resource type's own, checked again by the handler for the type it names.
   // =============================================
   "/api/v1/admin/translations/resources": {
     GET: { anyOf: TRANSLATION_VIEW },
@@ -31,6 +23,17 @@ export const CONTENT_ROUTE_PERMISSIONS: RoutePermissionMap = {
     GET: { anyOf: TRANSLATION_VIEW },
     PUT: { anyOf: TRANSLATION_EDIT },
     DELETE: { anyOf: TRANSLATION_EDIT },
+  },
+  // The stable app API's translations (resources-translations.ts): the
+  // translation permissions only (read_translations, write_translations), so
+  // no other scope reaches them; staff translate in the dashboard above.
+  "/api/v1/admin/resources/translations": {
+    GET: { permission: PERMISSIONS.TRANSLATIONS_VIEW },
+  },
+  "/api/v1/admin/resources/translations/*/*": {
+    GET: { permission: PERMISSIONS.TRANSLATIONS_VIEW },
+    PUT: { permission: PERMISSIONS.TRANSLATIONS_EDIT },
+    DELETE: { permission: PERMISSIONS.TRANSLATIONS_EDIT },
   },
   // =============================================
   // Pages API
@@ -140,13 +143,28 @@ export const CONTENT_ROUTE_PERMISSIONS: RoutePermissionMap = {
   // =============================================
   // Navigation API
   // =============================================
-  // URL redirects sit with the menus (Online store -> Navigation).
+  // URL redirects sit with the menus (Online store -> Navigation) and with
+  // the SEO settings: either permission manages them.
   "/api/v1/admin/url-redirects": {
-    GET: { permission: PERMISSIONS.SETTINGS_HEADER_EDIT },
-    POST: { permission: PERMISSIONS.SETTINGS_HEADER_EDIT },
+    GET: { anyOf: URL_REDIRECTS },
+    POST: { anyOf: URL_REDIRECTS },
   },
   "/api/v1/admin/url-redirects/*": {
-    DELETE: { permission: PERMISSIONS.SETTINGS_HEADER_EDIT },
+    DELETE: { anyOf: URL_REDIRECTS },
+  },
+  // The stable app API's URL redirects (resources-seo.ts): the SEO settings
+  // permission only (write_seo), so write_navigation never gains them.
+  "/api/v1/admin/resources/url-redirects": {
+    GET: { permission: PERMISSIONS.SETTINGS_SEO_EDIT },
+    POST: { permission: PERMISSIONS.SETTINGS_SEO_EDIT },
+  },
+  "/api/v1/admin/resources/url-redirects/batch": {
+    POST: { permission: PERMISSIONS.SETTINGS_SEO_EDIT },
+  },
+  "/api/v1/admin/resources/url-redirects/*": {
+    GET: { permission: PERMISSIONS.SETTINGS_SEO_EDIT },
+    PATCH: { permission: PERMISSIONS.SETTINGS_SEO_EDIT },
+    DELETE: { permission: PERMISSIONS.SETTINGS_SEO_EDIT },
   },
   "/api/v1/admin/navigation": {
     GET: { permission: PERMISSIONS.SETTINGS_HEADER_EDIT },

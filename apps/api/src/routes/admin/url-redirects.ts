@@ -1,5 +1,6 @@
 // URL redirects (Online store -> Navigation -> URL redirects): list, add and
-// delete. A product's URL handle change writes its own (products routes).
+// delete. A product's URL handle change writes its own (products routes); an
+// app manages them through `url_redirects.*` (resources-seo.ts).
 import { createRoute, z } from "@hono/zod-openapi";
 import { adminRouter } from "./admin-router";
 import {
@@ -19,7 +20,9 @@ const UrlRedirectResource = z.object({
   id: z.string(),
   fromPath: z.string().openapi({ description: "The old address, a path on the store (/products/old-name)." }),
   toPath: z.string().openapi({ description: "Where it leads, a path on the store." }),
+  revision: z.number().int(),
   createdAt: z.string(),
+  updatedAt: z.string(),
 }).openapi("UrlRedirect");
 
 app.openapi(createRoute({
