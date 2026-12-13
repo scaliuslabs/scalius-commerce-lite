@@ -1,6 +1,8 @@
 import { AGENT_COMPONENT_SCHEMAS } from "../generated/agent-operations.gen";
 import { labelUntrustedResponse } from "./mcp/untrusted";
 import type { AgentOperationManifestEntry } from "../openapi/agent-operation-manifest";
+// The registry rows that declare `oneTimeSecret` are the one reviewed list.
+import { ONE_TIME_SECRET_OPERATION_IDS } from "../openapi/operation-registry";
 import { resolveComponentSchemaRef } from "@scalius/shared/openapi-schema-refs";
 import { loadAgentAccessBackend } from "./backend";
 import {
@@ -394,10 +396,6 @@ function parseBoundedResponseBody(text: string, contentType: string | null): unk
 
 export type AgentOperationOutputPolicy = "normal" | "redacted" | "one-time-secret";
 
-const ONE_TIME_SECRET_OPERATION_IDS = new Set([
-  "dashboard.agent_access.tokens.create",
-  "dashboard.agent_access.tokens.rotate",
-]);
 const ONE_TIME_SECRET_MAX_RESPONSE_BYTES = 16 * 1024;
 
 export function getAgentOperationOutputPolicy(
