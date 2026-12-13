@@ -1046,9 +1046,18 @@ function collectWholeModuleMockViolations() {
 export function typedGlobViolations(files) {
   const violations = [];
   for (const { name, text } of files) {
-    for (const match of text.matchAll(/import\.meta\.glob(?!\()/g)) {
-      violations.push(`${name}:${text.slice(0, match.index).split("\n").length}: ${text.slice(match.index, match.index + 30).split("\n")[0]}`);
-    }
+    if (!/import\.meta\.glob(?!\()/.test(text)) continue;
+    const source = ts.createSourceFile(name, text, ts.ScriptTarget.Latest, true, /\.[jt]sx$/.test(name) ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+    const visit = (node) => {
+      if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) && node.expression.name.text === "glob"
+        && ts.isMetaProperty(node.expression.expression) && node.expression.expression.keywordToken === ts.SyntaxKind.ImportKeyword
+        && text[node.expression.getEnd()] !== "(") {
+        const start = node.getStart(source);
+        violations.push(`${name}:${source.getLineAndCharacterOfPosition(start).line + 1}: ${text.slice(start, start + 30).split("\n")[0]}`);
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(source);
   }
   return violations;
 }
