@@ -484,8 +484,8 @@ export const MERCHANT_TASKS: readonly MerchantTask[] = [
     budget: { calls: 7, describes: 1, resultBytes: 8000 },
     prompt: (fx) => `Cancel order #${fx.orders.o1043.number} and put the stock back`,
     ops: ["dashboard.orders.update_status"],
-    // The cancellation notice records the push provider's health (settings key push:fcm, category notification_provider_health).
-    writes: ["orders", "order_*", "product_variants", "inventory_*", "notification*", "customer*", "search_*", "product_*", "settings"],
+    // The eval store has no Firebase account: the cancellation's staff push stops at the settings read and writes no push:fcm marker.
+    writes: ["orders", "order_*", "product_variants", "inventory_*", "notification*", "customer*", "search_*", "product_*"],
     async run(ctx) {
       ctx.facts.reservedBefore = one<{ r: number }>(ctx.sqlite, "SELECT reserved_stock AS r FROM product_variants WHERE sku = 'SANDAL'")!.r;
       await ctx.agent.search(this.prompt(ctx.fx), this.ops);
