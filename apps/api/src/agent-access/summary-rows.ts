@@ -5,9 +5,7 @@
 // so the approvals runtime never loads the agent manifest.
 
 import { APPROVAL_RECORD_KINDS, approvalFieldKey, approvalFieldParentKey, type ApprovalRecordKind } from "@scalius/shared/agent-approval";
-import { APPROVAL_ACTIONS } from "@scalius/shared/agent-approval-actions";
-import { APPROVAL_FIELDS } from "@scalius/shared/agent-approval-fields";
-import { APPROVAL_VALUES } from "@scalius/shared/agent-approval-values";
+import { APPROVAL_VOCABULARY_EN } from "../text-data/approval-vocabulary";
 
 export const SUMMARY_ROW_KINDS = ["change", "money", "target", "setting", "words", "note"] as const;
 export type SummaryRowKind = (typeof SUMMARY_ROW_KINDS)[number];
@@ -84,7 +82,7 @@ export function cleanSummaryText(value: string, max = SUMMARY_TEXT_MAX): string 
 /** The English label of a field, from the approval page's own vocabulary (its parent and key first). */
 function fieldWords(field: string | null): string {
   if (!field) return "Note";
-  const labels = APPROVAL_FIELDS.en;
+  const labels = APPROVAL_VOCABULARY_EN.fields;
   const parent = approvalFieldParentKey(field);
   if (parent && Object.hasOwn(labels, parent)) return labels[parent]!;
   const key = approvalFieldKey(field);
@@ -97,7 +95,7 @@ function valueWords(field: string | null, value: unknown): string {
   if (typeof value === "boolean") return value ? "Yes" : "No";
   const text = String(value);
   if (field) {
-    const values = APPROVAL_VALUES.en;
+    const values = APPROVAL_VOCABULARY_EN.values;
     const parent = approvalFieldParentKey(field);
     if (parent && Object.hasOwn(values, `${parent}=${text}`)) return values[`${parent}=${text}`]!;
     const key = approvalFieldKey(field);
@@ -120,7 +118,7 @@ export function summaryText(rows: readonly SummaryRow[], targets: ReadonlyArray<
   return rows.map((row) => {
     switch (row.kind) {
       case "change":
-        return `Wants to: ${APPROVAL_ACTIONS.en[row.operationId] ?? row.text} (${row.operationId})`;
+        return `Wants to: ${APPROVAL_VOCABULARY_EN.actions[row.operationId] ?? row.text} (${row.operationId})`;
       case "money": {
         const amount = `${row.amount ?? ""} ${row.currency ?? "(currency unknown)"}`.trim();
         return `${fieldWords(row.field)}: ${row.count ? `${amount} in all, across ${row.count} amounts` : amount}${row.text && !row.count ? ` (${row.text})` : ""}`;

@@ -7,11 +7,14 @@
 //   apps/api/src/generated/libphonenumber-max.gen.txt         libphonenumber-js's full `max` metadata
 //   apps/api/src/generated/notification-default-copy.gen.txt  the default notification copy (packages/core/src/modules/notifications/notification-default-copy.ts)
 //   apps/api/src/generated/permission-metadata-table.gen.txt  the permission table (packages/core/src/auth/rbac/permission-metadata-table.ts)
+//   apps/api/src/generated/approval-vocabulary.gen.txt        the approval page's English words (packages/shared/src/agent-approval-{actions,fields,values}.ts)
 //
 // The sources stay the one source of truth: browsers, the storefront's server,
 // the dashboard and tests import them as they are. Only the API build swaps them, through
 // the `alias` entries of apps/api/wrangler.jsonc, for the readers in
-// apps/api/src/text-data/, which parse these files on first use.
+// apps/api/src/text-data/, which parse these files on first use. The
+// approval vocabulary needs no alias: only the API's approval summary reads
+// it, and only its English, so that module imports the reader itself.
 // apps/api/src/text-data/text-data.test.ts proves the parsed copies equal the
 // sources; `pnpm regen` runs this script and `pnpm regen:check` fails on a stale copy.
 
@@ -30,6 +33,7 @@ export const WORKER_TEXT_DATA = Object.freeze({
   libphonenumberMax: join(generated, "libphonenumber-max.gen.txt"),
   notificationDefaultCopy: join(generated, "notification-default-copy.gen.txt"),
   permissionMetadataTable: join(generated, "permission-metadata-table.gen.txt"),
+  approvalVocabulary: join(generated, "approval-vocabulary.gen.txt"),
 });
 
 /** A TypeScript module of the repository, bundled with its imports and evaluated. */
@@ -53,6 +57,9 @@ export async function renderWorkerTextData() {
   const address = await importSource("packages/shared/src/address-metadata.data.ts");
   const notifications = await importSource("packages/core/src/modules/notifications/notification-default-copy.ts");
   const permissions = await importSource("packages/core/src/auth/rbac/permission-metadata-table.ts");
+  const actions = await importSource("packages/shared/src/agent-approval-actions.ts");
+  const fields = await importSource("packages/shared/src/agent-approval-fields.ts");
+  const values = await importSource("packages/shared/src/agent-approval-values.ts");
   const metadata = createRequire(join(shared, "package.json"))("libphonenumber-js/metadata.max.json");
   return new Map([
     [WORKER_TEXT_DATA.checkoutLanguagePresets, `${JSON.stringify({ en: presets.ENGLISH_CHECKOUT_LANGUAGE_DATA, bn: presets.BANGLA_CHECKOUT_LANGUAGE_DATA })}\n`],
@@ -60,6 +67,7 @@ export async function renderWorkerTextData() {
     [WORKER_TEXT_DATA.libphonenumberMax, `${JSON.stringify(metadata)}\n`],
     [WORKER_TEXT_DATA.notificationDefaultCopy, `${JSON.stringify(notifications.NOTIFICATION_DEFAULT_COPY)}\n`],
     [WORKER_TEXT_DATA.permissionMetadataTable, `${JSON.stringify(permissions.PERMISSION_METADATA)}\n`],
+    [WORKER_TEXT_DATA.approvalVocabulary, `${JSON.stringify({ actions: actions.APPROVAL_ACTIONS.en, fields: fields.APPROVAL_FIELDS.en, values: values.APPROVAL_VALUES.en })}\n`],
   ]);
 }
 
