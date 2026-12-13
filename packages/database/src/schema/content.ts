@@ -133,6 +133,9 @@ export type Page = InferSelectModel<typeof pages>;
  * previous URL handle, or one a merchant added. Looked up only when a path
  * answers 404, so a page that exists never pays for it. Paths are
  * store-relative ("/products/old-handle"); `from_path` is unique.
+ * `revision` (0232) advances with every change of the row, a re-point by
+ * another redirect's write included: the `expectedRevision` an app's
+ * update or delete takes.
  */
 export const urlRedirects = sqliteTable(
   "url_redirects",
@@ -140,6 +143,7 @@ export const urlRedirects = sqliteTable(
     id: text("id").primaryKey(),
     fromPath: text("from_path").notNull(),
     toPath: text("to_path").notNull(),
+    revision: integer("revision").notNull().default(1),
     createdAt: integer("created_at", { mode: "timestamp" }).notNull().default(UNIX_NOW),
     updatedAt: integer("updated_at", { mode: "timestamp" }).notNull().default(UNIX_NOW),
   },

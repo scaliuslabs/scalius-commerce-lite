@@ -291,6 +291,8 @@ export const permissionMessages = defineMessages<PermissionName>({
     "media.upload": "Upload files",
     "media.delete": "Delete files",
     "media.manage_folders": "Manage file folders",
+    "translations.view": "View translations of everything",
+    "translations.edit": "Translate everything (without editing it)",
 
     "analytics.view": "View tracking scripts",
     "analytics.create": "Add tracking scripts",
@@ -305,6 +307,7 @@ export const permissionMessages = defineMessages<PermissionName>({
     "settings.footer.edit": "Edit the store footer",
     "settings.seo.edit": "Edit search engine settings",
     "settings.notifications.edit": "Edit notifications",
+    "settings.notification_templates.edit": "Edit the wording of customer messages",
     "settings.delivery_locations.view": "View delivery areas",
     "settings.delivery_locations.edit": "Edit delivery areas",
     "settings.delivery_locations.import": "Import delivery areas (add and update only)",
@@ -410,6 +413,8 @@ export const permissionMessages = defineMessages<PermissionName>({
     "media.upload": "ফাইল আপলোড করা",
     "media.delete": "ফাইল ডিলিট করা",
     "media.manage_folders": "ফাইলের ফোল্ডার সামলানো",
+    "translations.view": "সবকিছুর অনুবাদ দেখা",
+    "translations.edit": "সবকিছু অনুবাদ করা (মূল লেখা না বদলে)",
 
     "analytics.view": "ট্র্যাকিং স্ক্রিপ্ট দেখা",
     "analytics.create": "ট্র্যাকিং স্ক্রিপ্ট যোগ করা",
@@ -424,6 +429,7 @@ export const permissionMessages = defineMessages<PermissionName>({
     "settings.footer.edit": "স্টোরের ফুটার এডিট করা",
     "settings.seo.edit": "সার্চ ইঞ্জিন সেটিংস এডিট করা",
     "settings.notifications.edit": "নোটিফিকেশন এডিট করা",
+    "settings.notification_templates.edit": "কাস্টমার মেসেজের লেখা এডিট করা",
     "settings.delivery_locations.view": "ডেলিভারি এলাকা দেখা",
     "settings.delivery_locations.edit": "ডেলিভারি এলাকা এডিট করা",
     "settings.delivery_locations.import": "ডেলিভারি এলাকা ইমপোর্ট করা (শুধু যোগ ও হালনাগাদ)",

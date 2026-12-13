@@ -139,6 +139,10 @@ const RERUN_SAFE_POSTS: ReadonlySet<string> = new Set([
   "dashboard.resources.variants.bulk_set_prices",
   "dashboard.resources.variants.bulk_set_stock",
   "objects.types.create",
+  // Natural keys (the old address): a repeat create is refused (409) and a
+  // repeat import leaves its redirects `unchanged`; neither makes a second.
+  "dashboard.resources.url_redirects.batch_create",
+  "dashboard.resources.url_redirects.create",
 ]);
 
 /**

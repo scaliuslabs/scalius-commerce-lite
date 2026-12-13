@@ -37,6 +37,7 @@ const GROUP_BY_RESOURCE: Record<string, PermissionGroup> = {
   pages: "content",
   objects: "content",
   media: "content",
+  translations: "content",
   analytics: "tracking",
   settings: "settings",
   taxes: "settings",

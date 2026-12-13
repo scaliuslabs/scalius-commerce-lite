@@ -18,6 +18,7 @@ import { toHandle } from "@scalius/shared/handle";
 import { HANDLE_MAX_LENGTH, nextFreeHandle } from "@scalius/shared/handle-rules";
 import { BRAND_ID_PREFIX } from "@scalius/shared/catalog-brand";
 import { AppError, ConflictError, NotFoundError, ValidationError } from "@scalius/core/errors";
+import { ownHandleCanonicalPath, type ResourceSeoPatch } from "@scalius/shared/seo-canonical";
 import {
     BRAND_BATCH_LIMIT,
     type BrandRevisionClaim,
@@ -440,6 +441,47 @@ export async function updateBrand(
         }
         throw error;
     }
+}
+
+/**
+ * Changes only a brand's search engine fields (the app API's
+ * `seo_fields.update`, write_seo) under the revision read: a field left out
+ * keeps its value; the revision advances once. The canonical override is the
+ * brand's own route or blank, as the editor checks it.
+ */
+export async function updateBrandSeo(
+    db: Database,
+    id: string,
+    patch: ResourceSeoPatch,
+    expectedRevision: number,
+): Promise<{ revision: number }> {
+    const existing = await db.select({ slug: brands.slug }).from(brands).where(eq(brands.id, id)).get();
+    if (!existing) throw new NotFoundError("Brand not found");
+    let canonicalPath: string | null | undefined;
+    try {
+        canonicalPath = patch.canonicalPath === undefined ? undefined : ownHandleCanonicalPath("brand", existing.slug, patch.canonicalPath);
+    } catch (error) {
+        throw new ValidationError((error as Error).message, { field: "canonicalPath" });
+    }
+    const updated = await db
+        .update(brands)
+        .set(truthfulUpdatedAt(brands, {
+            ...(patch.metaTitle !== undefined ? { metaTitle: patch.metaTitle?.trim() || null } : {}),
+            ...(patch.metaDescription !== undefined ? { metaDescription: patch.metaDescription?.trim() || null } : {}),
+            ...(canonicalPath !== undefined ? { canonicalPath } : {}),
+            ...(patch.noIndex !== undefined ? { noIndex: patch.noIndex } : {}),
+            ...(patch.excludeFromSitemap !== undefined ? { excludeFromSitemap: patch.excludeFromSitemap } : {}),
+            revision: sql`${brands.revision} + 1`,
+            updatedAt: sql`unixepoch()`,
+        }))
+        .where(and(eq(brands.id, id), eq(brands.revision, expectedRevision), isNull(brands.deletedAt)))
+        .returning({ revision: brands.revision })
+        .get();
+    if (!updated) {
+        await assertClaimsCurrent(db, [{ id, expectedRevision }], "active");
+        throw new ConflictError("Brand could not be updated. Reload and try again.");
+    }
+    return { revision: updated.revision };
 }
 
 export async function updateBrandStatus(

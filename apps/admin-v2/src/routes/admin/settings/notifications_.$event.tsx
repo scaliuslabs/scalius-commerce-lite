@@ -38,7 +38,9 @@ function NotificationMessagePage() {
   const nav = useMessages(settingsNavMessages);
   const events = useMessages(notificationEventMessages);
   const t = useMessages(notificationTemplateMessages);
-  const canEdit = useHasPermission(ADMIN_PERMISSIONS.SETTINGS_NOTIFICATIONS_EDIT);
+  // The whole notification setup, or the wording of customer messages alone.
+  const canEditSetup = useHasPermission(ADMIN_PERMISSIONS.SETTINGS_NOTIFICATIONS_EDIT);
+  const canEdit = useHasPermission(ADMIN_PERMISSIONS.SETTINGS_NOTIFICATION_TEMPLATES_EDIT) || canEditSetup;
   const known = isTemplatedNotificationType(event);
   return (
     <SettingsPage

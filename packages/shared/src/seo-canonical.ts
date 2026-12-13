@@ -104,3 +104,28 @@ export function normalizeResourceCanonicalPath(
   if (!normalized) return null;
   return isValidResourceCanonicalPath(kind, normalized) ? normalized : null;
 }
+
+/** The search engine fields every catalogue and content resource has (an SEO app's patch: a field left out keeps its value). */
+export interface ResourceSeoPatch {
+  metaTitle?: string | null;
+  metaDescription?: string | null;
+  canonicalPath?: string | null;
+  noIndex?: boolean;
+  excludeFromSitemap?: boolean;
+}
+
+/**
+ * A canonical override of a resource whose only canonical route is its own
+ * handle's (`/categories/<handle>`, `/brands/<handle>`): null (the route
+ * itself), or exactly that route until URL aliases are supported. Returns the
+ * value to store, or throws `message`.
+ */
+export function ownHandleCanonicalPath(kind: "category" | "brand" | "product", handle: string, value: string | null): string | null {
+  const path = normalizeCanonicalPathInput(value);
+  if (path === null) return null;
+  const own = `/${kind === "category" ? "categories" : `${kind}s`}/${handle}`;
+  if (!isValidResourceCanonicalPath(kind, path) || path !== own) {
+    throw new RangeError(`Canonical path must be this ${kind}'s own route (${own}) until URL aliases are supported, or blank.`);
+  }
+  return path;
+}
