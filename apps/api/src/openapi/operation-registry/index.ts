@@ -256,7 +256,7 @@ export function operationMetadata(
     ...(entry.artifact ? { artifactOutput: entry.artifact } : {}),
     ...(entry.continuation ? { continuationOutput: entry.continuation } : {}),
     ...(exposure === "excluded" && entry.reason ? { exclusionReason: entry.reason } : {}),
-    ...(exposure !== "excluded" && OPERATION_WHEN[operationId] ? { when: OPERATION_WHEN[operationId] } : {}),
+    ...(exposure !== "excluded" && operationWhen(operationId) ? { when: operationWhen(operationId) } : {}),
     dryRun: entry.dryRun ?? "none",
     confirmation: entry.confirmation ?? (risk === "destructive" || risk === "financial" ? "required" : "none"),
     impact: entry.moneyFields ? "money_fields" : entry.impact ?? (risk === "financial" ? "money" : "none"),
@@ -265,16 +265,19 @@ export function operationMetadata(
   };
 }
 
-/** Every operation's "Use when ..." routing line, merged from the surface files. */
-const OPERATION_WHEN: Readonly<Record<string, string>> = {
-  ...DASHBOARD_WHEN_A,
-  ...DASHBOARD_WHEN_B,
-  ...STOREFRONT_WHEN,
-};
+/**
+ * Every operation's "Use when ..." routing line, in the surface files. Looked
+ * up table by table, never merged into a module-level object: a spread keeps
+ * the tables in the Worker bundle, where nothing reads them (the runtime reads
+ * the generated contract), and they are 100 KiB of literals compiled at every
+ * isolate start (scripts/check-api-bundle.mjs).
+ */
+const OPERATION_WHEN_TABLES: readonly Readonly<Record<string, string>>[] = [DASHBOARD_WHEN_A, DASHBOARD_WHEN_B, STOREFRONT_WHEN];
 
 /** The routing line of an operation, or undefined (contract tests require one for every executable operation). */
 export function operationWhen(operationId: string): string | undefined {
-  return Object.hasOwn(OPERATION_WHEN, operationId) ? OPERATION_WHEN[operationId] : undefined;
+  const table = OPERATION_WHEN_TABLES.find((each) => Object.hasOwn(each, operationId));
+  return table ? table[operationId] : undefined;
 }
 
 function operationIdsWhere(
