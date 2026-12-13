@@ -33,6 +33,7 @@ import { createProductOptionMatrixSchema, productOptionMatrixBodySchema } from "
 import { unitCostAmountSchema } from "../inventory";
 import { templateAssignmentSchema } from "@scalius/shared/catalog-tree";
 import { MAX_PRODUCT_OPTION_COMBINATIONS } from "@scalius/shared/product-options";
+import { checkOutboundUrl, describeOutboundUrlIssue, OUTBOUND_URL_MAX_LENGTH } from "@scalius/shared/outbound-url";
 
 const canonicalPathSchema = z
     .string()
@@ -71,22 +72,24 @@ const globalMediaIdSchema = z.string()
 const altTextSchema = z.string().trim().max(500).nullable()
     .transform((value) => value?.trim() ? value.trim() : null);
 
-type MediaListItem = { id?: string; mediaId: string; isPrimary?: boolean };
+type MediaListItem = { id?: string; mediaId?: string; sourceUrl?: string; isPrimary?: boolean };
 
 /** Unique attachments and files; at most one featured item, and exactly one once every item says. */
 function productMediaListIssues(items: readonly MediaListItem[], context: z.RefinementCtx): void {
     const ids = new Set<string>();
-    const mediaIds = new Set<string>();
+    const files = new Set<string>();
     let primaryCount = 0;
     items.forEach((item, index) => {
         if (item.id !== undefined && ids.has(item.id)) {
             context.addIssue({ code: "custom", path: [index, "id"], message: "Each product media association ID must be unique." });
         }
-        if (mediaIds.has(item.mediaId)) {
-            context.addIssue({ code: "custom", path: [index, "mediaId"], message: "The same media asset can be attached only once." });
+        // A file is named by its media id, or by the address it is imported from (one URL is one file).
+        const file = item.mediaId !== undefined ? `id:${item.mediaId}` : item.sourceUrl !== undefined ? `url:${item.sourceUrl}` : undefined;
+        if (file !== undefined && files.has(file)) {
+            context.addIssue({ code: "custom", path: [index, item.mediaId !== undefined ? "mediaId" : "sourceUrl"], message: "The same media asset can be attached only once." });
         }
         if (item.id !== undefined) ids.add(item.id);
-        mediaIds.add(item.mediaId);
+        if (file !== undefined) files.add(file);
         if (item.isPrimary === true) primaryCount += 1;
     });
     const unsaid = items.some((item) => item.isPrimary === undefined);
@@ -110,31 +113,78 @@ export const productMediaInputSchema = z.array(z.object({
     `Attach at most ${MAX_PRODUCT_MEDIA_ASSOCIATIONS} media items to a product.`,
 ).superRefine(productMediaListIssues);
 
+/** A new product's attachment ids and featured item: an omitted id is made; without a featured item the first is. */
+function withAttachmentDefaults<Item extends { id?: string; altText?: string | null; isPrimary?: boolean }>(items: readonly Item[]) {
+    const featured = items.some((item) => item.isPrimary === true)
+        ? -1
+        : items.findIndex((item) => item.isPrimary === undefined);
+    return items.map((item, index) => ({
+        ...item,
+        id: item.id ?? `pmed_${nanoid()}`,
+        altText: item.altText ?? null,
+        isPrimary: item.isPrimary ?? index === featured,
+    }));
+}
+
+const createMediaAttachmentFields = {
+    id: productMediaAssociationIdSchema.optional()
+        .describe("Optional pmed_ id of your choosing, for a SKU's imageId to name this attachment. Omit it and one is made."),
+    altText: altTextSchema.optional(),
+    isPrimary: z.boolean().optional().describe("The featured image. Omit on every item and the first is featured."),
+};
+
 /**
  * A new product's media: the files by `mediaId` (the id a media upload
  * returns). The attachment `id` (pmed_) is needed only when a SKU's imageId
  * names it; omitted, one is made. Without a featured item the first is.
  */
 export const createProductMediaInputSchema = z.array(z.object({
-    id: productMediaAssociationIdSchema.optional()
-        .describe("Optional pmed_ id of your choosing, for a SKU's imageId to name this attachment. Omit it and one is made."),
+    id: createMediaAttachmentFields.id,
     mediaId: globalMediaIdSchema,
-    altText: altTextSchema.optional(),
-    isPrimary: z.boolean().optional().describe("The featured image. Omit on every item and the first is featured."),
+    altText: createMediaAttachmentFields.altText,
+    isPrimary: createMediaAttachmentFields.isPrimary,
 })).max(
     MAX_PRODUCT_MEDIA_ASSOCIATIONS,
     `Attach at most ${MAX_PRODUCT_MEDIA_ASSOCIATIONS} media items to a product.`,
-).superRefine(productMediaListIssues).transform((items) => {
-    const featured = items.some((item) => item.isPrimary === true)
-        ? -1
-        : items.findIndex((item) => item.isPrimary === undefined);
-    return items.map((item, index) => ({
-        id: item.id ?? `pmed_${nanoid()}`,
-        mediaId: item.mediaId,
-        altText: item.altText ?? null,
-        isPrimary: item.isPrimary ?? index === featured,
-    }));
-});
+).superRefine(productMediaListIssues).transform((items) => withAttachmentDefaults(items).map((item) => ({
+    id: item.id,
+    mediaId: item.mediaId,
+    altText: item.altText,
+    isPrimary: item.isPrimary,
+})));
+
+/** A public HTTPS address the one outbound guard allows: the create imports the image from it. */
+export const productMediaSourceUrlSchema = z.string().trim().max(OUTBOUND_URL_MAX_LENGTH).superRefine((value, context) => {
+    const checked = checkOutboundUrl(value);
+    if (!checked.ok) context.addIssue({ code: "custom", message: describeOutboundUrlIssue(checked.issue) });
+}).describe("A public HTTPS image address, instead of mediaId: the create downloads it into the media library (once per store: a URL imported before is reused) and attaches it.");
+
+/**
+ * The create request's media: each item names its file by `mediaId` or by
+ * `sourceUrl` (exactly one); the route imports the `sourceUrl` ones before
+ * it creates the product (`createProductSchema` holds only media ids).
+ */
+export const createProductMediaRequestSchema = z.array(z.object({
+    id: createMediaAttachmentFields.id,
+    mediaId: globalMediaIdSchema.optional(),
+    sourceUrl: productMediaSourceUrlSchema.optional(),
+    altText: createMediaAttachmentFields.altText,
+    isPrimary: createMediaAttachmentFields.isPrimary,
+})).max(
+    MAX_PRODUCT_MEDIA_ASSOCIATIONS,
+    `Attach at most ${MAX_PRODUCT_MEDIA_ASSOCIATIONS} media items to a product.`,
+).superRefine((items, context) => {
+    items.forEach((item, index) => {
+        if ((item.mediaId === undefined) === (item.sourceUrl === undefined)) {
+            context.addIssue({
+                code: "custom",
+                path: [index, item.mediaId === undefined ? "mediaId" : "sourceUrl"],
+                message: "Name each image by exactly one of mediaId (a file in the media library) or sourceUrl (a public HTTPS address to import).",
+            });
+        }
+    });
+    productMediaListIssues(items, context);
+}).transform((items) => withAttachmentDefaults(items));
 
 /** Shared attribute schema used in create and update */
 const productAttributeSchema = z.array(
@@ -270,18 +320,28 @@ const defaultSkuInputSchema = z.object({
     path: ["stock"],
 });
 
-/** Schema for creating a new product (POST /api/products) */
-export const createProductSchema = productBaseSchema
+/** Manual collections a new product joins, at most this many per create. */
+export const PRODUCT_CREATE_COLLECTIONS_MAX = 20;
+
+export const productCollectionIdsSchema = z.array(z.string().trim().min(1).max(180))
+    .max(PRODUCT_CREATE_COLLECTIONS_MAX)
+    .refine((ids) => new Set(ids).size === ids.length, "Name each collection once.");
+
+/** A create body with the given media list: `createProductSchema` (media ids) or `createProductRequestSchema` (ids or URLs). */
+function createProductBody<Media extends z.ZodType>(media: Media) {
+    return productBaseSchema
     .extend({
         slug: productBaseSchema.shape.slug.optional()
             .describe("Omit to derive the web address from the name; a taken one gets a -2, -3… suffix."),
         productCondition: productConditionSchema,
-        media: createProductMediaInputSchema.default([]),
+        media,
         optionMatrix: createProductOptionMatrixSchema.optional(),
         defaultSku: defaultSkuInputSchema.optional()
             .describe("Inventory for a product without options. Omit for an untracked SKU. Not allowed with optionMatrix."),
         salesChannelIds: productSalesChannelIdsSchema.optional()
             .describe("The sales channels to publish the new product to. Omit to publish it to every channel."),
+        collectionIds: productCollectionIdsSchema.optional()
+            .describe("Manual collections (their ids) to add the new product to, in the same write: a missing, trashed or rule-based collection refuses the whole create. A collection a discount targets makes this a money change."),
     })
     .superRefine(requireCanonicalProductHandle)
     .superRefine(requireSellableInput)
@@ -306,6 +366,13 @@ export const createProductSchema = productBaseSchema
         message: "Send either optionMatrix or defaultSku, not both.",
         path: ["defaultSku"],
     });
+}
+
+/** Schema for creating a new product (POST /api/products): its media are files of the media library. */
+export const createProductSchema = createProductBody(createProductMediaInputSchema.default([]));
+
+/** The create route's body: media items may name a public image address (`sourceUrl`) instead of a media id. */
+export const createProductRequestSchema = createProductBody(createProductMediaRequestSchema.default([]));
 
 /** Edits to the hidden SKU of a product without options, saved with the product. */
 const defaultSkuUpdateSchema = z.object({
@@ -370,4 +437,5 @@ export const updateProductSchema = productBaseSchema
     });
 
 export type CreateProductInput = z.infer<typeof createProductSchema>;
+export type CreateProductRequest = z.infer<typeof createProductRequestSchema>;
 export type UpdateProductInput = z.infer<typeof updateProductSchema>;

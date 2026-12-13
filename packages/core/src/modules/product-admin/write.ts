@@ -2,6 +2,7 @@
 import { productRuleGuards, rethrowProductRuleViolation } from "./sellable-price";
 import {
     brands,
+    collections,
     products,
     productVariants,
     productMedia,
@@ -97,6 +98,7 @@ import { type PlannedProductAttributeValue, prepareProductAttributeValueRows } f
 import { insertWithDerivedHandle } from "../../utils/derived-handle";
 import { handleOrNumberedCopy } from "../../utils/text-match";
 import { getProductDetails } from "./read";
+import { COLLECTION_CONFIG_ID_LIMIT, normalizeCollectionConfig, stringifyCollectionConfig } from "../collections/browser";
 import { qualifiedColumn } from "../../utils/qualified-column";
 import { sanitizeRichText } from "../../utils/rich-text";
 
@@ -481,6 +483,48 @@ function isProductSlugConstraintError(error: unknown): boolean {
     return /products(?:_slug_idx|\.slug)/i.test(message);
 }
 
+const PRODUCT_CREATE_COLLECTION_CONFLICT = "product_create_collection_conflict";
+
+/**
+ * The manual collections a new product joins, as statements for the create's
+ * own batch: each collection is read now and written under the version read,
+ * so a collection that changed meanwhile fails the whole create. A missing,
+ * trashed, rule-based or full collection refuses it before anything is written.
+ */
+async function collectionJoinStatements(db: Database, productId: string, collectionIds: readonly string[]): Promise<SQLiteBatchItem[]> {
+    if (collectionIds.length === 0) return [];
+    const rows = await db.select({ id: collections.id, version: collections.version, config: collections.config })
+        .from(collections)
+        .where(and(
+            sql`${collections.id} IN (SELECT CAST(value AS TEXT) FROM json_each(${JSON.stringify(collectionIds)}))`,
+            isNull(collections.deletedAt),
+        ));
+    const byId = new Map(rows.map((row) => [row.id, row]));
+    const statements: SQLiteBatchItem[] = [];
+    collectionIds.forEach((collectionId, index) => {
+        const field = `collectionIds.${index}`;
+        const row = byId.get(collectionId);
+        if (!row) throw new ValidationError("This collection is not in the store (or is in the trash).", { field });
+        const config = normalizeCollectionConfig(row.config);
+        if (config.source !== "manual") {
+            throw new ValidationError("This collection picks products automatically. Change its rule instead.", { field });
+        }
+        if (config.productIds.length >= COLLECTION_CONFIG_ID_LIMIT) {
+            throw new ValidationError(`This collection can hold ${COLLECTION_CONFIG_ID_LIMIT} products. Remove some first.`, { field });
+        }
+        statements.push(buildBatchGuard(db, sql`EXISTS (
+            SELECT 1 FROM ${collections}
+            WHERE ${collections.id} = ${collectionId} AND ${collections.version} = ${row.version} AND ${collections.deletedAt} IS NULL
+        )`, PRODUCT_CREATE_COLLECTION_CONFLICT));
+        statements.push(db.update(collections).set({
+            config: stringifyCollectionConfig({ ...config, productIds: [...config.productIds, productId] }),
+            version: sql`${collections.version} + 1`,
+            updatedAt: sql`(unixepoch())`,
+        }).where(and(eq(collections.id, collectionId), eq(collections.version, row.version))));
+    });
+    return statements;
+}
+
 export async function createProduct(
     db: Database,
     data: CreateProductInput,
@@ -551,6 +595,8 @@ export async function createProduct(
     await assertReadySwatchImages(db, swatchMedia);
     const customizationSchema = toStoredCustomizationSchema(data.customizationSchema ?? null, currency);
     const shippingProfile = (await resolveProductShippingProfile(db, data))!;
+    // Collections join in the product's own batch: a refused or changed one leaves nothing behind.
+    const collectionJoins = await collectionJoinStatements(db, productId, data.collectionIds ?? []);
 
     const productInsert = (slug: string) => db.insert(products).values({
             id: productId,
@@ -746,6 +792,7 @@ export async function createProduct(
             ...(data.salesChannelIds ? [productChannelChoiceStatement(db, productId, data.salesChannelIds)] : []),
             ...(swatchMedia.size > 0 ? [swatchImagesGuard(db, [...swatchMedia.keys()])] : []),
             ...batchOps,
+            ...collectionJoins,
             ...productRuleGuards(db, productId),
             ...catalogProjectionRefreshStatements(db, [productId]),
         ] as never);
@@ -762,6 +809,9 @@ export async function createProduct(
         }
     } catch (error) {
         if (isProductSlugConstraintError(error)) throw new ConflictError("A product with this slug already exists");
+        if (isBatchGuardError(error, PRODUCT_CREATE_COLLECTION_CONFLICT)) {
+            throw new ConflictError("A collection changed while the product was being created. Nothing was saved; try again.");
+        }
         const swatchConflict = optionMatrixBatchConflict(error);
         if (swatchConflict) throw swatchConflict;
         rethrowProductRuleViolation(error);

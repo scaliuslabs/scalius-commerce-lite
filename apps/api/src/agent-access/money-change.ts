@@ -134,28 +134,35 @@ async function referencedChanges(
 ): Promise<string[]> {
   const tagInputs = (references.tags ?? []).filter((pointer) => inputValueAt(input, pointer) !== undefined);
   const segmentId = references.segment ? input.path?.[references.segment] : undefined;
-  const collectionId = references.collection &&
+  // A path parameter names the one collection a write changes; an input pointer (`/body/collectionIds`) the collections a create joins.
+  const collectionPointer = references.collection === undefined
+    ? undefined
+    : references.collection.startsWith("/") ? references.collection : `/path/${references.collection}`;
+  const collectionIds = collectionPointer &&
     ((references.collectionWhen ?? []).length === 0 || references.collectionWhen!.some((pointer) => inputValueAt(input, pointer) !== undefined))
-    ? input.path?.[references.collection]
-    : undefined;
+    ? inputValuesAt(input, collectionPointer).flat().filter((value) => value !== undefined && value !== null)
+    : [];
   const attributes = references.customerAttributes;
   const attributeInputs = attributes
     ? (attributes.when ?? []).length === 0 ? ["/body"] : attributes.when!.filter((pointer) => inputValueAt(input, pointer) !== undefined)
     : [];
-  if (tagInputs.length === 0 && segmentId === undefined && collectionId === undefined && attributeInputs.length === 0) return [];
+  if (tagInputs.length === 0 && segmentId === undefined && collectionIds.length === 0 && attributeInputs.length === 0) return [];
   const everything = [
     ...tagInputs,
     ...(segmentId !== undefined ? [`/path/${references.segment}`] : []),
-    ...(collectionId !== undefined ? [`/path/${references.collection}`] : []),
+    ...(collectionIds.length > 0 ? [collectionPointer!] : []),
     ...attributeInputs,
   ];
-  if (containsStepReference(input)) return everything;
+  // A value another step supplies is not known yet. A collection's money depends only on which
+  // collection it is, so a step elsewhere in the input (a media id) leaves the collections judged.
+  if (containsStepReference(collectionIds)) return everything;
+  if (containsStepReference(input) && (tagInputs.length > 0 || segmentId !== undefined || attributeInputs.length > 0)) return everything;
   try {
     const { readCustomerTags, readMoneyReferences } = await import("./money-references");
     const referenced = await readMoneyReferences(env);
     const touched: string[] = [];
     // A collection a discount targets: what it holds is what the discount prices.
-    if (collectionId !== undefined && referenced.collectionIds.has(String(collectionId))) touched.push(`/path/${references.collection}`);
+    if (collectionIds.some((collectionId) => referenced.collectionIds.has(String(collectionId)))) touched.push(collectionPointer!);
     // A customer attribute a money-relevant segment reads decides who that segment holds.
     if (attributes && attributes.fields.some((field) => referenced.customerAttributes.has(field))) touched.push(...attributeInputs);
     if (segmentId !== undefined && referenced.segmentIds.has(String(segmentId)) && inputValueAt(input, "/body/definition") !== undefined) {

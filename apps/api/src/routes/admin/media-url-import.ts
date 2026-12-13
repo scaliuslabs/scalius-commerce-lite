@@ -8,6 +8,7 @@ import { ServiceUnavailableError, ValidationError } from "@scalius/core/errors";
 import { MAX_IN_REQUEST_TIMEOUT_MS, providerFetch } from "@scalius/core/integrations/provider-fetch";
 import { checkOutboundUrl, describeOutboundUrlIssue } from "@scalius/shared/outbound-url";
 import type { Database } from "@scalius/database/client";
+import { tracePhase } from "../../agent-access/mcp/trace";
 import {
     MEDIA_MULTIPART_PART_SIZE_BYTES,
     MEDIA_SIGNATURE_READ_BYTES,
@@ -157,7 +158,8 @@ export async function importMediaFromUrl(input: {
     mediaId?: string;
 }) {
     const deadline = Date.now() + Math.min(input.timeoutMs ?? MEDIA_IMPORT_TIMEOUT_MS, MEDIA_IMPORT_TIMEOUT_MS);
-    const response = await fetchPublicMedia(input.sourceUrl, input.fetcher, deadline);
+    // A local trace (agent-access/mcp/trace.ts) times the download apart from the storage; elsewhere both run untouched.
+    const response = await tracePhase("media.fetch", () => fetchPublicMedia(input.sourceUrl, input.fetcher, deadline));
     const metadata = remoteMetadata(response, input.filename);
     const file = {
         filename: metadata.filename,
@@ -165,25 +167,27 @@ export async function importMediaFromUrl(input: {
         size: metadata.size,
         folderId: input.folderId,
     };
-    const session = input.mediaId
-        ? await initiateMediaUpload(input.db, file, input.bucket, { mediaId: input.mediaId })
-        : await initiateMediaUpload(input.db, file, input.bucket);
-    try {
-        await readRemoteParts(response.body!, metadata.size, async (partNumber, value) => {
-            await uploadMediaPart(input.db, {
-                sessionId: session.id,
-                partNumber,
-                size: value.byteLength,
-                value,
-                signatureBytes: partNumber === 1
-                    ? value.slice(0, Math.min(value.byteLength, MEDIA_SIGNATURE_READ_BYTES))
-                    : undefined,
-            }, input.bucket);
-        });
-        return await completeMediaUpload(input.db, session.id, input.bucket);
-    } catch (error) {
-        try { await abortMediaUpload(input.db, session.id, input.bucket); } catch { /* scheduled expiry is the fallback */ }
-        throw isDeadline(error) ? new ServiceUnavailableError(UNAVAILABLE) : error;
-    }
+    return tracePhase("media.store", async () => {
+        const session = input.mediaId
+            ? await initiateMediaUpload(input.db, file, input.bucket, { mediaId: input.mediaId })
+            : await initiateMediaUpload(input.db, file, input.bucket);
+        try {
+            await readRemoteParts(response.body!, metadata.size, async (partNumber, value) => {
+                await uploadMediaPart(input.db, {
+                    sessionId: session.id,
+                    partNumber,
+                    size: value.byteLength,
+                    value,
+                    signatureBytes: partNumber === 1
+                        ? value.slice(0, Math.min(value.byteLength, MEDIA_SIGNATURE_READ_BYTES))
+                        : undefined,
+                }, input.bucket);
+            });
+            return await completeMediaUpload(input.db, session.id, input.bucket);
+        } catch (error) {
+            try { await abortMediaUpload(input.db, session.id, input.bucket); } catch { /* scheduled expiry is the fallback */ }
+            throw isDeadline(error) ? new ServiceUnavailableError(UNAVAILABLE) : error;
+        }
+    });
 }
 

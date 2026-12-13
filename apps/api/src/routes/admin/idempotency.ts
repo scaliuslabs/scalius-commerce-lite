@@ -111,6 +111,8 @@ const RERUN_SAFE_POSTS: ReadonlySet<string> = new Set([
   "dashboard.orders.fulfillment_void",
   "dashboard.orders.mark_delivered",
   "dashboard.orders.pickup_ready",
+  // The product's id derives from the key (routes/admin/products.ts): a rerun answers the product it made.
+  "dashboard.products.create",
   "dashboard.resources.app_content.delete",
   "dashboard.resources.conversations.messages_create",
   "dashboard.resources.customers.bulk_tag",
@@ -215,8 +217,15 @@ const IN_PROGRESS = "A request with this Idempotency-Key is still running. Retry
  * under the key is refused. The bulk editor's save reports per-row outcomes
  * that a re-run could not reproduce (its saved rows' revisions moved on). A
  * chargeback recorded by hand moves money: its key answers the first response.
+ * The editor's product create (the agents' one create) names its product after
+ * the key, and another body under a used key is refused rather than answered
+ * with the first product.
  */
-const REPLAYED_BETA_OPERATIONS: ReadonlySet<string> = new Set(["dashboard.products.bulk_edit_save", "dashboard.orders.dispute_record"]);
+const REPLAYED_BETA_OPERATIONS: ReadonlySet<string> = new Set([
+  "dashboard.products.bulk_edit_save",
+  "dashboard.orders.dispute_record",
+  "dashboard.products.create",
+]);
 
 /**
  * Replays a stable mutating operation's first response for a repeated

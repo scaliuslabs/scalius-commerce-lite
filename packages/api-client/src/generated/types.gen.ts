@@ -78164,7 +78164,11 @@ export type PostApiV1AdminProductsData = {
             /**
              * The media file's id: the id a media upload or URL import returns.
              */
-            mediaId: string;
+            mediaId?: string;
+            /**
+             * A public HTTPS image address, instead of mediaId: the create downloads it into the media library (once per store: a URL imported before is reused) and attaches it.
+             */
+            sourceUrl?: string;
             altText?: string | null;
             /**
              * The featured image. Omit on every item and the first is featured.
@@ -78315,6 +78319,16 @@ export type PostApiV1AdminProductsData = {
          * The sales channels to publish the new product to. Omit to publish it to every channel.
          */
         salesChannelIds?: Array<string>;
+        /**
+         * Manual collections (their ids) to add the new product to, in the same write: a missing, trashed or rule-based collection refuses the whole create. A collection a discount targets makes this a money change.
+         */
+        collectionIds?: Array<string>;
+    };
+    headers?: {
+        /**
+         * Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.
+         */
+        'idempotency-key'?: string;
     };
     path?: never;
     query?: never;
