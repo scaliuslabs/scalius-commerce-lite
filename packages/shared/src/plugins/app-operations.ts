@@ -305,6 +305,27 @@ export const STABLE_APP_OPERATIONS = {
   "tax_regions.get": "dashboard.resources.tax_regions.get",
   "analytics.get_summary": "dashboard.resources.analytics.get_summary",
 
+  // ── Tax and markets writes (a tax app, a multi-currency app) ──
+  "tax_regions.create": "dashboard.resources.tax_regions.create",
+  "tax_regions.update": "dashboard.resources.tax_regions.update",
+  "tax_regions.delete": "dashboard.resources.tax_regions.delete",
+  "tax_rates.get": "dashboard.resources.tax_rates.get",
+  "tax_rates.create": "dashboard.resources.tax_rates.create",
+  "tax_rates.update": "dashboard.resources.tax_rates.update",
+  "tax_rates.delete": "dashboard.resources.tax_rates.delete",
+  "tax_classes.list": "dashboard.resources.tax_classes.list",
+  "tax_classes.get": "dashboard.resources.tax_classes.get",
+  "tax_classes.create": "dashboard.resources.tax_classes.create",
+  "tax_classes.update": "dashboard.resources.tax_classes.update",
+  "tax_classes.delete": "dashboard.resources.tax_classes.delete",
+  "tax_classifications.list": "dashboard.resources.tax_classifications.list",
+  "tax_classifications.set": "dashboard.resources.tax_classifications.set",
+  "tax_settings.get": "dashboard.resources.tax_settings.get",
+  "tax_settings.update": "dashboard.resources.tax_settings.update",
+  "markets.create": "dashboard.resources.markets.create",
+  "markets.update": "dashboard.resources.markets.update",
+  "markets.delete": "dashboard.resources.markets.delete",
+
   // ── Store settings and webhooks ──
   "languages.list": "dashboard.languages.list",
   "delivery_locations.import": "dashboard.delivery_locations.import",

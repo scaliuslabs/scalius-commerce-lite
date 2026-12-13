@@ -752,6 +752,18 @@ export const PERMISSION_METADATA: Record<
     category: "Settings",
     isSensitive: true,
   },
+  // The narrow grant of market writes (settings.general.edit includes them),
+  // so a markets manager, or an app with the Sensitive write_markets scope,
+  // does not also change business, payment and language settings.
+  [PERMISSIONS.SETTINGS_MARKETS_EDIT]: {
+    name: PERMISSIONS.SETTINGS_MARKETS_EDIT,
+    displayName: "Edit Markets",
+    description: "Create, edit and delete markets: countries, currency, exchange rate, price rounding and web presence",
+    resource: "settings",
+    action: "markets.edit",
+    category: "Settings",
+    isSensitive: true,
+  },
 
   // Settings - Header/Footer/SEO
   [PERMISSIONS.SETTINGS_HEADER_EDIT]: {

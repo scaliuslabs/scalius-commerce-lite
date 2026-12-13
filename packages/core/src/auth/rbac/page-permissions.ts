@@ -36,6 +36,8 @@ const SETTINGS_PAGE_PERMISSIONS = [
   PERMISSIONS.WEBHOOKS_VIEW,
   PERMISSIONS.SETTINGS_NOTIFICATIONS_EDIT,
   PERMISSIONS.TAXES_VIEW,
+  // Markets: who edits them reads them.
+  PERMISSIONS.SETTINGS_MARKETS_EDIT,
   // Locations (their addresses): inventory operations or store settings.
   PERMISSIONS.INVENTORY_VIEW,
   ...TEAM_PAGE_PERMISSIONS,
@@ -166,7 +168,7 @@ const PAGE_PERMISSION_MAP: Record<string, PagePermissionConfig> = {
     anyOf: [PERMISSIONS.INVENTORY_VIEW, PERMISSIONS.SETTINGS_GENERAL_VIEW],
   },
   // Markets: countries, web presences and the price increment (store settings).
-  "/admin/settings/markets": { permission: PERMISSIONS.SETTINGS_GENERAL_VIEW },
+  "/admin/settings/markets": { anyOf: [PERMISSIONS.SETTINGS_GENERAL_VIEW, PERMISSIONS.SETTINGS_MARKETS_EDIT] },
   // Languages: the store's languages and the default one (MARKETS-DESIGN D9).
   "/admin/settings/languages": { permission: PERMISSIONS.SETTINGS_GENERAL_VIEW },
   // Translate & adapt: any translatable resource a staff member may see (each type checks its own).
@@ -318,10 +320,10 @@ const DYNAMIC_PAGE_PERMISSIONS: Array<{
     config: { permission: PERMISSIONS.PAGES_VIEW },
   },
 
-  // One market (saving still needs settings.general.edit).
+  // One market (saving needs settings.markets.edit, which settings.general.edit includes).
   {
     pattern: /^\/admin\/settings\/markets\/[^/]+$/,
-    config: { permission: PERMISSIONS.SETTINGS_GENERAL_VIEW },
+    config: { anyOf: [PERMISSIONS.SETTINGS_GENERAL_VIEW, PERMISSIONS.SETTINGS_MARKETS_EDIT] },
   },
 
   // One customer message, opened from Settings → Notifications: as the page.

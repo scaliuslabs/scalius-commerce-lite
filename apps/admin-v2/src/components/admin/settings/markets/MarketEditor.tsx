@@ -30,7 +30,7 @@ import { Input } from "~/components/ui/input";
 import { NumberInput, PercentInput } from "~/components/ui/number-input";
 import { RadioGroup, RadioGroupItem } from "~/components/ui/radio-group";
 import { SearchableSelect } from "~/components/ui/searchable-select";
-import { useHasPermission } from "~/contexts/PermissionContext";
+import { usePermissions } from "~/contexts/PermissionContext";
 import { useSettingsForm } from "~/hooks/use-settings-form";
 import { formatDateTime, formatNumber, getLocale, useLocale, useMessages } from "~/i18n";
 import { settingsMessages, settingsNavMessages } from "~/i18n/settings";
@@ -78,7 +78,9 @@ export function MarketEditor({ marketId }: { marketId: string }) {
   const t = useMessages(settingsMarketsMessages);
   const nav = useMessages(settingsNavMessages);
   const common = useMessages(settingsMessages);
-  const canEdit = useHasPermission(ADMIN_PERMISSIONS.SETTINGS_GENERAL_EDIT);
+  const { hasPermission } = usePermissions();
+  // The markets permission, or store settings editing, which includes it.
+  const canEdit = hasPermission(ADMIN_PERMISSIONS.SETTINGS_MARKETS_EDIT) || hasPermission(ADMIN_PERMISSIONS.SETTINGS_GENERAL_EDIT);
   const editor = marketEditorQueryOptions(marketId);
   const saved = useQuery(editor);
   const markets = useQuery(marketsQueryOptions());

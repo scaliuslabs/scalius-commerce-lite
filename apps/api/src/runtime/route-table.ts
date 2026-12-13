@@ -156,6 +156,10 @@ export const ROUTE_TABLE = [
   { mount: "/admin/resources", router: "adminResourceAbandonedCheckoutRoutes", group: "admin-sales" },
   // Markets, shipping zones, tax regions and the sales summary an app reads (read_settings, read_analytics).
   { mount: "/admin/resources", router: "adminResourceSettingsRoutes", group: "admin-sales" },
+  // A tax app's regions, rates, classes, classifications and switches (write_taxes), and a
+  // multi-currency app's market writes (write_markets).
+  { mount: "/admin/resources", router: "adminResourceTaxRoutes", group: "admin-sales" },
+  { mount: "/admin/resources", router: "adminResourceMarketRoutes", group: "admin-sales" },
   // Digital files and key pools, and a buyer's access to them.
   { mount: "/admin/resources", router: "adminResourceDigitalRoutes", group: "admin-sales" },
   { mount: "/admin/resources", router: "adminResourceWarrantyRoutes", group: "admin-sales" },

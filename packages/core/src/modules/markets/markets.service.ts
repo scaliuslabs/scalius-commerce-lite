@@ -60,6 +60,11 @@ import { trimTrailingCharacter } from "@scalius/shared/text-scan";
 type SQLiteBatchItem = BatchItem<"sqlite">;
 
 export const MARKET_REVISION_CONFLICT = "market_revision_conflict";
+
+/** The revision a market write named is stale: 409 `market_revision_conflict`, and nothing changed. */
+function marketRevisionConflict(): ConflictError {
+    return new ConflictError("This market changed in another session. Reload it, then save again.", undefined, MARKET_REVISION_CONFLICT);
+}
 const MARKET_TOTAL_LIMIT = "market_total_limit";
 
 export interface MarketPresenceRecord {
@@ -348,7 +353,7 @@ function marketWriteError(error: unknown): unknown {
     error = storeLanguageWriteError(error);
     if (error instanceof AppError) return error;
     if (isBatchGuardError(error, MARKET_REVISION_CONFLICT)) {
-        return new ConflictError("This market changed in another session. Reload it, then save again.");
+        return marketRevisionConflict();
     }
     if (isBatchGuardError(error, MARKET_TOTAL_LIMIT)) return new ValidationError(`A store has at most ${MAX_MARKETS} markets.`);
     const text = collectErrorText(error);
@@ -441,7 +446,7 @@ export async function updateMarket(
 ): Promise<MarketUpdateResult> {
     const current = await getMarket(db, id);
     if (current.revision !== update.expectedRevision) {
-        throw new ConflictError("This market changed in another session. Reload it, then save again.");
+        throw marketRevisionConflict();
     }
     const name = update.name === undefined ? current.name : cleanName(update.name);
     const handle = update.handle === undefined ? current.handle : cleanHandle(update.handle);

@@ -19272,6 +19272,21 @@
    ],
    "staff": "settings.general.view"
   },
+  "write_taxes": {
+   "rbac": [
+    "taxes.view",
+    "taxes.manage"
+   ],
+   "staff": "taxes.manage",
+   "sensitive": true
+  },
+  "write_markets": {
+   "rbac": [
+    "settings.markets.edit"
+   ],
+   "staff": "settings.markets.edit",
+   "sensitive": true
+  },
   "write_themes": {
    "rbac": [
     "settings.theme.edit"
@@ -19633,6 +19648,26 @@
   "segment_revision_conflict": {
    "status": 409,
    "meaning": "The customer segment changed since its revision was read."
+  },
+  "tax_region_revision_conflict": {
+   "status": 409,
+   "meaning": "The tax region changed since its revision was read."
+  },
+  "tax_rate_revision_conflict": {
+   "status": 409,
+   "meaning": "The tax rate changed since its revision was read."
+  },
+  "tax_class_revision_conflict": {
+   "status": 409,
+   "meaning": "The tax class changed since its revision was read."
+  },
+  "tax_settings_revision_conflict": {
+   "status": 409,
+   "meaning": "The store's tax settings changed since their revision was read."
+  },
+  "market_revision_conflict": {
+   "status": 409,
+   "meaning": "The market changed since its revision was read."
   },
   "inventory_transfer_state_conflict": {
    "status": 409,

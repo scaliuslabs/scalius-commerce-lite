@@ -1,9 +1,10 @@
 // The stable app API's resources (/api/v1/admin/resources): each read needs
 // the permission its dashboard area reads with; the order writes need the
 // shipment permission the dashboard's hand-over and courier booking need.
-// Gift cards and webhook subscriptions keep their own sensitive permissions.
+// Gift cards and webhook subscriptions keep their own sensitive permissions;
+// markets and tax are written with the permissions their settings pages write with.
 import { PERMISSIONS } from "../permissions";
-import type { RoutePermissionMap } from "./shared";
+import { MARKETS_EDIT, MARKETS_VIEW, type RoutePermissionMap } from "./shared";
 
 const orders = { permission: PERMISSIONS.ORDERS_VIEW };
 const shipments = { permission: PERMISSIONS.ORDERS_MANAGE_SHIPMENTS };
@@ -18,9 +19,9 @@ const giftCards = { permission: PERMISSIONS.GIFT_CARDS_VIEW };
 const giftCardsManage = { permission: PERMISSIONS.GIFT_CARDS_MANAGE };
 const webhooks = { permission: PERMISSIONS.WEBHOOKS_VIEW };
 const webhooksManage = { permission: PERMISSIONS.WEBHOOKS_MANAGE };
-const general = { permission: PERMISSIONS.SETTINGS_GENERAL_VIEW };
 const shippingMethods = { permission: PERMISSIONS.SETTINGS_SHIPPING_METHODS_VIEW };
 const taxes = { permission: PERMISSIONS.TAXES_VIEW };
+const taxesManage = { permission: PERMISSIONS.TAXES_MANAGE };
 const analytics = { permission: PERMISSIONS.DASHBOARD_ANALYTICS };
 const reviews = { permission: PERMISSIONS.REVIEWS_VIEW };
 const reviewsModerate = { permission: PERMISSIONS.REVIEWS_MODERATE };
@@ -63,12 +64,21 @@ export const RESOURCE_ROUTE_PERMISSIONS: RoutePermissionMap = {
   "/api/v1/admin/resources/abandoned-checkouts": { GET: orders },
   "/api/v1/admin/resources/abandoned-checkouts/*": { GET: orders },
   // Store settings an app reads: each with the permission its settings page reads with (an app: read_settings).
-  "/api/v1/admin/resources/markets": { GET: general },
-  "/api/v1/admin/resources/markets/*": { GET: general },
+  // Markets and tax are written as the dashboard writes them: markets with
+  // their own permission (an app: write_markets, which also reads them), tax
+  // with taxes.manage (an app: write_taxes, which includes taxes.view).
+  "/api/v1/admin/resources/markets": { GET: MARKETS_VIEW, POST: MARKETS_EDIT },
+  "/api/v1/admin/resources/markets/*": { GET: MARKETS_VIEW, PATCH: MARKETS_EDIT, DELETE: MARKETS_EDIT },
   "/api/v1/admin/resources/shipping-zones": { GET: shippingMethods },
   "/api/v1/admin/resources/shipping-zones/*": { GET: shippingMethods },
-  "/api/v1/admin/resources/tax-regions": { GET: taxes },
-  "/api/v1/admin/resources/tax-regions/*": { GET: taxes },
+  "/api/v1/admin/resources/tax-regions": { GET: taxes, POST: taxesManage },
+  "/api/v1/admin/resources/tax-regions/*": { GET: taxes, PATCH: taxesManage, DELETE: taxesManage },
+  "/api/v1/admin/resources/tax-rates": { POST: taxesManage },
+  "/api/v1/admin/resources/tax-rates/*": { GET: taxes, PATCH: taxesManage, DELETE: taxesManage },
+  "/api/v1/admin/resources/tax-classes": { GET: taxes, POST: taxesManage },
+  "/api/v1/admin/resources/tax-classes/*": { GET: taxes, PATCH: taxesManage, DELETE: taxesManage },
+  "/api/v1/admin/resources/tax-classifications": { GET: taxes, PUT: taxesManage },
+  "/api/v1/admin/resources/tax-settings": { GET: taxes, PATCH: taxesManage },
   // The sales summary (an app: read_analytics).
   "/api/v1/admin/resources/analytics/summary": { GET: analytics },
   // Stock screens read locations by name; their addresses need inventory.view
