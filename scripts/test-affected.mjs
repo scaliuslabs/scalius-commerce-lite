@@ -2,138 +2,66 @@
 /**
  * `pnpm test:affected`: only the tests a change can break.
  *
- *   pnpm test:affected                      changes since the upstream (else HEAD), working tree included
- *   pnpm test:affected --base <ref>         changes since <ref> (an agent passes the lead's branch)
- *   pnpm test:affected --list               print the selection, run nothing
- *   pnpm test:affected --base <ref> --plan  print {all, selected, total, broad} as JSON, run nothing
- *   pnpm test:affected --base <ref> -- --reporter=dot   extra vitest arguments after --
+ *   pnpm test:affected                     run them
+ *   pnpm test:affected --list              print the selection, run nothing
+ *   pnpm test:affected --plan              print {all, selected, total, broad} as JSON, run nothing
+ *   pnpm test:affected --commit <ref>      the tests one commit's change reaches, as if
+ *                                          the records were taken at its parent (--list)
+ *   pnpm test:affected -- --reporter=dot   extra vitest arguments after --
  *
- * Two sources, unioned:
- * 1. Vitest's own selection (`vitest list --changed <base>`): with
- *    `experimental.recordDependencies` (vitest.config.ts) the modules each
- *    test file actually loaded on its last run, else the static module graph
- *    (a fresh checkout has no records yet, and Vitest would run every file
- *    without one).
- * 2. PATH_RULES below, for inputs the module graph cannot see: migration SQL
- *    (read with fs into the migrated images), the cache-dependency and trigger
- *    generators, the plugin manifest/ABI, the generated contracts, and the
- *    rulebook's scenario tables and drivers.
- * A change to the test setup itself runs everything. A lockfile or workspace
- * `package.json` change selects the tests of the changed packages and of the
- * packages that link them (`scripts/lockfile-impact.mjs`); only an unreadable
- * lockfile, a change to the root dependencies or a root `package.json` change
- * beyond its `scripts` runs everything (a scripts-only change selects the
- * scripts' tests and the manifest readers). The selection then runs
- * through `scripts/test-runner.mjs`, so the serial files keep their own pass.
- * Suites under their own Vitest config (`tests/invariants/`) are not collected
- * here: CI runs the ones a rule cites through `node rules/cli.mjs impact` and
- * `test`, and every cited one in the weekly `verify`.
+ * Every test run records, per test file, what the file depended on: the modules it
+ * loaded (Vitest's `experimental.recordDependencies`, vitest.config.ts), and what it
+ * read with fs, the npm packages it loaded and what the processes it spawned read
+ * (scripts/test-read-recorder.mjs, through scripts/vitest-setup.mjs). Each record
+ * carries the commit its run started from and the paths that differed from it then.
+ * A test runs when, between its record's tree and the working tree now:
+ *
+ * - a path it read, stat-ed or loaded changed, was added or was deleted (a
+ *   directory: came to exist or ceased to);
+ * - a file was added or deleted under a directory it listed;
+ * - a package it loaded was replaced in the lockfile;
+ * - anything changed under a tree it depends on whole (a git child but ls-files
+ *   reads its cwd's);
+ * - a gitignored path it read or loaded (a build output, a generated build id) was
+ *   modified after its record, or is gone: git cannot see that content change, and
+ *   while the file stands the test reads what it read (CI builds first, which
+ *   rewrites it);
+ * - a module of its project's global setup changed;
+ * - a `package.json` field that steers resolution (name, type, exports, imports,
+ *   main, module, browser) or a tsconfig changed in a directory above a path it
+ *   loaded: Vite resolves and transforms in the main process, which no record sees;
+ * - a file was added or deleted where an `import.meta.glob` it loaded looks: the
+ *   glob's matches are fixed when the module is transformed.
+ *
+ * Everything runs when the runner, its config or the test toolchain (Vitest, Vite
+ * and their dependencies, by the lockfile) changed, or the lockfile cannot be read.
+ * A test file without a record (new, or recorded before this format) runs. Without
+ * records at all (a fresh checkout, a different Vitest record version), everything
+ * runs: `pnpm test` once writes them. A worktree without its own records uses the
+ * main checkout's: a record names its commit, so it holds in any checkout.
+ *
+ * The selection runs through `scripts/test-runner.mjs`, so the serial files keep
+ * their own pass. Suites under their own Vitest config (`tests/invariants/`) are not
+ * collected here: CI runs the ones a rule cites through `node rules/cli.mjs impact`
+ * and `test`, and every cited one in `verify`.
  */
 import { spawnSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { join, relative, resolve } from "node:path";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { join, posix, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { importerNames, lockImpact, parseLock, testsOfImporters, withDependents } from "./lockfile-impact.mjs";
+import { environmentPackages, packageChanges, toolchainPackages } from "./lockfile-impact.mjs";
+import { RECORD_DIR } from "./test-read-recorder.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 
-/**
- * Changes that invalidate every selection: the runner, its config and setup, the
- * root manifest. The lockfile and workspace manifests are not here: they select
- * by package (`dependencySelection`), and `forceRerunTriggers` in
- * vitest.config.ts keeps Vitest from running everything for a `package.json`.
- */
-export const RUN_EVERYTHING = [
-  /^vitest\.config\.ts$/,
-  /^scripts\/test-(passes|runner|affected)\.mjs$/,
-  /^packages\/database\/src\/testing\/migrated-image-setup\.ts$/,
-  /^apps\/storefront\/scripts\/test-build-id-setup\.mjs$/,
-];
+/** Changes that invalidate every record: the runner and its config (with what the config imports). */
+export const RUN_EVERYTHING = [/^vitest\.config\.ts$/, /^scripts\/test-(passes|runner)\.mjs$/];
 
-/** Inputs outside the module graph, and the test files they select (path prefixes or exact files). */
-export const PATH_RULES = [
-  {
-    // The clock policy reads code under these roots, including non-test support harnesses.
-    name: "SQLite fixture clocks",
-    when: [/^(?:apps|packages|tests)\/.*\.[cm]?[jt]sx?$/],
-    run: ["packages/database/__tests__/sqlite-clock.test.ts"],
-  },
-  {
-    // The policy discovers native-store consumers with filesystem reads, outside the import graph.
-    name: "native PostgreSQL test-store lifetimes",
-    when: [/\.test\.(?:c|m)?[jt]sx?$/, /^packages\/database\/src\/testing\/postgres-native\.ts$/],
-    run: ["packages/database/__tests__/native-postgres-lifetime-policy.test.ts"],
-  },
-  {
-    name: "migrations",
-    when: [/^packages\/database\/migrations[^/]*\//, /^packages\/database\/src\/migration-artifacts\.ts$/],
-    run: ["packages/database/__tests__/", "packages/core/src/modules/", "apps/api/src/cache-dvc."],
-    only: /\.d1\.test\.ts$|^packages\/database\/__tests__\/|^apps\/api\/src\/cache-dvc\./,
-  },
-  {
-    name: "cache dependencies and triggers (DVC)",
-    when: [
-      /^packages\/shared\/src\/cache-deps\.ts$/,
-      /^packages\/database\/scripts\/[^/]*triggers?\.ts$/,
-      /^packages\/database\/scripts\/cache-dep/,
-      /^packages\/core\/src\/cache-deps\//,
-    ],
-    run: [
-      "apps/api/src/cache-dvc.property.test.ts",
-      "apps/api/src/cache-dvc.race.test.ts",
-      "apps/api/src/cache-deps-",
-      "apps/api/src/testing/cache-dvc/",
-      "packages/core/src/cache-deps/",
-      "packages/database/__tests__/cache-dep",
-      "packages/database/__tests__/event-outbox",
-      "packages/database/__tests__/trigger-budget.test.ts",
-      "packages/database/__tests__/wave-",
-    ],
-  },
-  {
-    name: "plugin manifest and ABI",
-    when: [
-      /^packages\/shared\/src\/plugins\//,
-      /^packages\/plugin-sdk\//,
-      /^plugins\/[^/]+\/scalius\.plugin\./,
-      /^scalius\.plugins\.json$/,
-      /^scripts\/plugin[^/]*\.mjs$/,
-    ],
-    run: ["packages/shared/src/plugins/", "packages/plugin-sdk/", "apps/api/src/plugins/", "plugins/", "scripts/plugin"],
-  },
-  {
-    // The runner reads each scenario table with fs and imports its driver by name.
-    name: "rulebook scenarios",
-    when: [/^rules\/[a-z]+\/[^/]+\.scenarios\.yaml$/, /^rules\/drivers\//],
-    run: ["rules/scenarios.test.ts"],
-  },
-  {
-    // The self-tests spawn the CLI; the domains file shapes coverage.
-    name: "rulebook tooling",
-    when: [/^rules\/(?:rulebook|cli)\.mjs$/, /^rules\/domains\.yaml$/],
-    run: ["rules/rulebook.test.ts", "rules/scenarios.test.ts"],
-  },
-  {
-    // The test reads the budgets file and the generated table in docs/SCALE.md with fs and a
-    // dynamic import, outside the module graph.
-    name: "Free plan budgets and their table",
-    when: [/^apps\/api\/src\/testing\/free-plan-budgets\.ts$/, /^docs\/SCALE\.md$/, /^scripts\/free-plan-budget\.mjs$/],
-    run: ["scripts/free-plan-budget.test.mjs"],
-  },
-  {
-    name: "generated contracts",
-    when: [
-      /^apps\/api\/src\/generated\//,
-      /^apps\/api\/src\/openapi\//,
-      /^packages\/api-client\//,
-      /^packages\/cli\/src\/generated\//,
-      /^packages\/cli\/skills\//,
-    ],
-    run: ["apps/api/src/openapi/", "packages/cli/test/", "packages/api-client/", "packages/plugin-sdk/src/testing-contract"],
-  },
-];
-
+/** The `package.json` fields that decide how Vite and Node resolve a package's modules. */
+const RESOLUTION_FIELDS = ["name", "type", "exports", "imports", "main", "module", "browser"];
+/** The Vitest dependency record version this reader understands (vitest/dist DependenciesCache). */
+const RECORDS_VERSION = 1;
 const TEST_FILE = /\.test\.(?:c|m)?[jt]sx?$/;
 
 /**
@@ -147,149 +75,299 @@ export function isBroad({ all, selected }, total) {
   return all || (total > 0 && selected > total * BROAD_SHARE);
 }
 
-function git(args) {
-  const result = spawnSync("git", args, { cwd: root, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+function git(args, cwd = root) {
+  const result = spawnSync("git", args, { cwd, encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
   return result.status === 0 ? result.stdout : undefined;
 }
 
-export function defaultBase() {
-  return process.env.SCALIUS_TEST_BASE || (git(["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}"]) ?? "").trim() || "HEAD";
+/** `a/b/c.ts` to ["", "a", "a/b", "a/b/c.ts"]: the path and every directory above it, the root as "". */
+function withAncestors(path) {
+  const out = [""];
+  let index = path.indexOf("/");
+  while (index >= 0) {
+    out.push(path.slice(0, index));
+    index = path.indexOf("/", index + 1);
+  }
+  if (path) out.push(path);
+  return out;
 }
 
-/** Files changed since `base`, the working tree and untracked files included. */
-export function changedFiles(base) {
-  const diff = git(["diff", "--name-only", base]);
-  if (diff === undefined) throw new Error(`git diff ${base} failed; pass --base <ref>.`);
-  const untracked = git(["ls-files", "--others", "--exclude-standard"]) ?? "";
-  return [...new Set([...diff.split("\n"), ...untracked.split("\n")].filter(Boolean))];
+/** The record files of a checkout, newest first. */
+function recordPaths(checkout) {
+  const directory = join(checkout, "node_modules/.vite/vitest");
+  if (!existsSync(directory)) return [];
+  return readdirSync(directory)
+    .map((name) => join(directory, name, "dependencies.json"))
+    .filter((path) => existsSync(path))
+    .sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs);
 }
 
 /**
- * The tests of the packages a lockfile or workspace `package.json` change
- * reaches. `lock` carries the lockfile text at the base (`base`) and now
- * (`head`); without the head the packages are unknown and everything runs.
- * Returns undefined when no dependency file changed.
+ * The per-file records of Vitest's dependency files: `files` maps a test file to its
+ * entries (paths and RECORD_DIR markers), `globalSetup` a project to its setup modules.
+ * The first source that records a file wins.
  */
-export function dependencySelection(changed, testFiles, lock = {}) {
-  const lockChanged = changed.includes("pnpm-lock.yaml");
-  const head = parseLock(lock.head);
-  const names = head ? importerNames(head) : [];
-  const manifests = names.filter((name) => name !== "." && changed.includes(`${name}/package.json`));
-  const stray = changed.some((file) => /^(?:apps|packages|plugins)\/[^/]+\/package\.json$/.test(file) && !names.includes(file.slice(0, -"/package.json".length)));
-  if (!lockChanged && manifests.length === 0 && !stray) return undefined;
-  const rule = lockChanged ? "pnpm lockfile" : "workspace package.json";
-  if (!head) return { all: true, files: [], rule, reason: "the lockfile could not be read" };
-  if (stray) return { all: true, files: [], rule, reason: "a workspace package.json is not in the lockfile" };
-  const importers = new Set(manifests);
-  if (lockChanged) {
-    const impact = lockImpact(lock.base, lock.head);
-    if (impact.all) return { all: true, files: [], rule, reason: impact.reason };
-    if (impact.rootDirect) return { all: true, files: [], rule, reason: "a root dependency changed" };
-    for (const name of impact.importers) importers.add(name);
+export function loadRecords(sources) {
+  const files = new Map();
+  const globalSetup = new Map();
+  const projectOf = new Map();
+  for (const source of sources) {
+    const { version, projects } = typeof source === "string" ? JSON.parse(readFileSync(source, "utf8")) : source;
+    if (version !== RECORDS_VERSION) {
+      throw new Error(`Vitest dependency records are version ${version}; scripts/test-affected.mjs reads version ${RECORDS_VERSION}. Update the reader for this Vitest.`);
+    }
+    for (const [name, project] of Object.entries(projects ?? {})) {
+      const modules = project.modules ?? [];
+      if (!globalSetup.has(name)) globalSetup.set(name, (project.globalSetup ?? []).map((index) => modules[index]));
+      for (const [file, indices] of Object.entries(project.files ?? {})) {
+        if (files.has(file)) continue;
+        files.set(file, indices.map((index) => modules[index]));
+        projectOf.set(file, name);
+      }
+    }
   }
-  return { all: false, files: testsOfImporters(withDependents(importers, head), names, testFiles), rule };
+  return { files, globalSetup, projectOf };
 }
 
-/** The tests that read the root manifest's `scripts`: the scripts' own tests and the manifest readers. */
-export const ROOT_SCRIPT_TESTS = [
-  "scripts/",
-  "apps/api/src/routes/meta.test.ts",
-  "packages/cli/test/program.test.ts",
-  "packages/shared/src/plugins/abi.snapshot.test.ts",
-];
+/** The base directories (repository-relative) of every `import.meta.glob` in a module source. */
+export function globBases(file, source) {
+  const bases = new Set();
+  for (const call of source.matchAll(/import\.meta\.glob\s*(?:<[^(]*>)?\s*\(\s*(\[[^\]]*\]|"[^"]*"|'[^']*'|`[^`]*`)/g)) {
+    for (const [, pattern] of call[1].matchAll(/["'`]([^"'`]*)["'`]/g)) {
+      if (pattern.startsWith("!")) continue;
+      const fixed = [];
+      for (const part of pattern.split("/")) {
+        if (/[*?[\]{}()]/.test(part)) break;
+        fixed.push(part);
+      }
+      const base = pattern.startsWith("/") ? posix.normalize(fixed.join("/")).replace(/^\/+/, "") : posix.normalize(posix.join(posix.dirname(file), fixed.join("/")));
+      bases.add(base === "." ? "" : base.replace(/\/$/, ""));
+    }
+  }
+  return [...bases];
+}
 
-const withoutScripts = (text) => {
+/**
+ * What differs between a record's tree and now: `files` maps each path to A (added),
+ * D (deleted), M (modified) or ? (it differed from the commit when the run started,
+ * so it may have changed either way); `existenceChanged(directory)` says whether a
+ * directory above an added or deleted file exists now but not in the record's tree,
+ * or the reverse; `packages` names the replaced npm packages;
+ * `resolution` lists the directories whose package.json resolution fields or
+ * tsconfig changed; `envs` the test environments whose packages changed;
+ * `everything` the reason the whole suite runs, if any.
+ */
+export function changeSet({ files, packages = new Set(), resolution = [], envs = new Set(), everything, existenceChanged = () => true }) {
+  const changed = new Set(files.keys());
+  const listed = new Set();
+  const touched = new Set();
+  for (const [path, status] of files) {
+    for (const directory of withAncestors(path)) {
+      touched.add(directory);
+      if (status !== "M") listed.add(directory);
+    }
+  }
+  return { changed, listed, touched, packages, resolution: new Set(resolution), envs, everything, existenceChanged };
+}
+
+/**
+ * Whether a record's entries reach a change. `context.ignoredChanged(path, time)` says
+ * whether a gitignored path was modified after `time` or is gone (false when tracked),
+ * and `context.globs.get(path)` the base directories of the globs a module holds.
+ */
+export function reaches(entries, change, context, time = 0) {
+  for (const entry of entries) {
+    if (entry.startsWith(`${RECORD_DIR}/`)) {
+      const [kind, ...rest] = entry.slice(RECORD_DIR.length + 1).split("/");
+      const value = rest.join("/");
+      if (kind === "pkg" && change.packages.has(value)) return `${value} changed`;
+      if (kind === "list" && change.listed.has(value)) return `a file was added or deleted under ${value || "the repository"}`;
+      if (kind === "tree" && change.touched.has(value)) return `a change under ${value || "the repository"}`;
+      if (kind === "env" && change.envs.has(value)) return `the ${value} environment changed`;
+      continue;
+    }
+    if (change.changed.has(entry)) return `${entry} changed`;
+    if (change.listed.has(entry) && change.existenceChanged(entry)) return `${entry || "the repository"} came to exist or ceased to`;
+    if (context.ignoredChanged(entry, time)) return `${entry} (gitignored) changed after the record`;
+    if (change.resolution.size > 0) {
+      for (const directory of withAncestors(entry)) {
+        if (change.resolution.has(directory)) return `resolution settings changed in ${directory || "the repository root"}`;
+      }
+    }
+    for (const base of context.globs.get(entry) ?? []) {
+      if (change.listed.has(base)) return `a file was added or deleted where ${entry} globs`;
+    }
+  }
+  return undefined;
+}
+
+/**
+ * The selection. `changesSince(commit, dirty)` gives the change set since a record's
+ * tree (undefined when the commit is unknown here). Returns { all, reason } or
+ * { all: false, files: Map<file, reason> }.
+ */
+export function selectTests({ records, testFiles, changesSince, context }) {
+  const selected = new Map();
+  const sets = new Map();
+  const setFor = (commit, dirty) => {
+    const key = `${commit}\n${dirty.join("\n")}`;
+    if (!sets.has(key)) sets.set(key, changesSince(commit, dirty));
+    return sets.get(key);
+  };
+  const usedSets = new Set();
+  const projectFiles = new Map();
+  for (const file of testFiles) {
+    const entries = records.files.get(file);
+    const commits = [];
+    const dirty = [];
+    let time = Infinity;
+    for (const entry of entries ?? []) {
+      if (entry.startsWith(`${RECORD_DIR}/commit/`)) commits.push(entry.slice(RECORD_DIR.length + "/commit/".length));
+      else if (entry.startsWith(`${RECORD_DIR}/dirty/`)) dirty.push(entry.slice(RECORD_DIR.length + "/dirty/".length));
+      else if (entry.startsWith(`${RECORD_DIR}/time/`)) time = Math.min(time, Number(entry.slice(RECORD_DIR.length + "/time/".length)));
+    }
+    // A record merged from two runs answers for the older one; one without a time, for none.
+    if (time === Infinity) time = 0;
+    if (commits.length === 0) {
+      selected.set(file, entries ? "its record predates read recording" : "it has no record");
+      continue;
+    }
+    const project = records.projectOf.get(file);
+    if (!projectFiles.has(project)) projectFiles.set(project, []);
+    projectFiles.get(project).push(file);
+    for (const commit of commits) {
+      const change = setFor(commit, dirty);
+      if (!change) {
+        selected.set(file, `its record's commit ${commit.slice(0, 10)} is unknown here`);
+        break;
+      }
+      if (change.everything) return { all: true, reason: change.everything };
+      usedSets.add(change);
+      const reason = reaches(entries, change, context, time);
+      if (reason) {
+        selected.set(file, reason);
+        break;
+      }
+    }
+  }
+  for (const [project, files] of projectFiles) {
+    const setup = records.globalSetup.get(project) ?? [];
+    for (const change of usedSets) {
+      const reason = reaches(setup, change, context);
+      if (!reason) continue;
+      for (const file of files) if (!selected.has(file)) selected.set(file, `global setup: ${reason}`);
+      break;
+    }
+  }
+  return { all: false, files: selected };
+}
+
+/** The resolution-relevant part of a package.json, or null when it cannot be read. */
+function resolutionOf(text) {
   try {
-    const { scripts: _scripts, ...rest } = JSON.parse(text);
-    return JSON.stringify(rest);
+    const manifest = JSON.parse(text);
+    return JSON.stringify(RESOLUTION_FIELDS.map((field) => manifest[field]));
   } catch {
     return null;
   }
-};
-
-/**
- * Whether a root `package.json` change can reach every test: anything but its
- * `scripts` (dependencies, engines, the package manager, the version), or a
- * manifest that cannot be read at both ends.
- */
-export function rootManifestReachesEverything(manifest = {}) {
-  const before = manifest.base === undefined ? null : withoutScripts(manifest.base);
-  const after = manifest.head === undefined ? null : withoutScripts(manifest.head);
-  return before === null || after === null || before !== after;
-}
-
-/** The rule-selected test files, or "all" when the test setup itself changed. */
-export function ruleSelection(changed, testFiles, options = {}) {
-  if (changed.some((file) => RUN_EVERYTHING.some((pattern) => pattern.test(file)))) return { all: true, files: [], rules: ["test setup"] };
-  const files = new Set();
-  const rules = [];
-  if (changed.includes("package.json")) {
-    if (rootManifestReachesEverything(options.manifest)) return { all: true, files: [], rules: ["test setup"] };
-    rules.push("root package.json scripts");
-    for (const file of testFiles) if (ROOT_SCRIPT_TESTS.some((prefix) => file.startsWith(prefix))) files.add(file);
-  }
-  const dependencies = dependencySelection(changed, testFiles, options.lock);
-  if (dependencies?.all) return { all: true, files: [], rules: [`dependencies: ${dependencies.reason}`] };
-  if (dependencies) {
-    rules.push(dependencies.rule);
-    for (const file of dependencies.files) files.add(file);
-  }
-  for (const rule of PATH_RULES) {
-    if (!changed.some((file) => rule.when.some((pattern) => pattern.test(file)))) continue;
-    rules.push(rule.name);
-    for (const file of testFiles) {
-      if (rule.run.some((prefix) => file.startsWith(prefix)) && (!rule.only || rule.only.test(file))) files.add(file);
-    }
-  }
-  // A changed test file always runs.
-  for (const file of changed) if (TEST_FILE.test(file) && testFiles.includes(file)) files.add(file);
-  return { all: false, files: [...files], rules };
-}
-
-/** The lockfile at the base and now, read only when a dependency file changed. */
-function lockTexts(base, changed) {
-  if (!changed.some((file) => file === "pnpm-lock.yaml" || /(^|\/)package\.json$/.test(file))) return {};
-  const path = join(root, "pnpm-lock.yaml");
-  return { head: existsSync(path) ? readFileSync(path, "utf8") : undefined, base: git(["show", `${base}:pnpm-lock.yaml`]) };
-}
-
-function vitestBin() {
-  return join(root, "node_modules/.bin/vitest");
-}
-
-/** How many test files have a dependency record (Vitest keeps them under node_modules/.vite/vitest/<hash>/). */
-export function recordedTestFiles() {
-  const directory = join(root, "node_modules/.vite/vitest");
-  let recorded = 0;
-  for (const name of existsSync(directory) ? readdirSync(directory) : []) {
-    const path = join(directory, name, "dependencies.json");
-    if (!existsSync(path)) continue;
-    try {
-      const { projects } = JSON.parse(readFileSync(path, "utf8"));
-      recorded = Math.max(recorded, Object.values(projects ?? {}).reduce((sum, project) => sum + Object.keys(project.files ?? {}).length, 0));
-    } catch {
-      // An unreadable record set counts as none.
-    }
-  }
-  return recorded;
 }
 
 /**
- * Vitest's module-graph selection. Vitest runs every file that has no record,
- * so until most files have one (a full `pnpm test` in this checkout), the
- * static graph selects far less.
+ * The change set since `commit` in this checkout: to the working tree (untracked files
+ * included), or to the commit `to` when given (`--commit`).
  */
-export function graphSelection(base, testFileCount) {
-  const records = recordedTestFiles() >= testFileCount * 0.9;
-  const args = ["list", "--changed", base, "--filesOnly", "--json", "--passWithNoTests"];
-  if (!records) args.push("--experimental.recordDependencies=false");
-  const env = { ...process.env };
-  delete env.SCALIUS_TEST_PASS;
-  const result = spawnSync(vitestBin(), args, { cwd: root, encoding: "utf8", env, maxBuffer: 64 * 1024 * 1024 });
-  if (result.status !== 0) throw new Error(`vitest list failed:\n${result.stderr || result.stdout}`);
-  const start = result.stdout.indexOf("[");
-  const listed = start < 0 ? [] : JSON.parse(result.stdout.slice(start));
-  return { files: listed.map((entry) => relative(root, entry.file)), recorded: records };
+function gitChangesSince(commit, dirty, to) {
+  if (git(["cat-file", "-e", `${commit}^{commit}`]) === undefined) return undefined;
+  const read = (path) => (to ? git(["show", `${to}:${path}`]) : existsSync(join(root, path)) ? readFileSync(join(root, path), "utf8") : undefined);
+  const exists = (path) => (to ? git(["cat-file", "-e", `${to}:${path}`]) !== undefined : existsSync(join(root, path)));
+  const files = new Map();
+  const diff = (git(["diff", "--name-status", "--no-renames", "-z", commit, ...(to ? [to] : [])]) ?? "").split("\0");
+  for (let index = 0; index + 1 < diff.length; index += 2) files.set(diff[index + 1], diff[index][0] === "A" ? "A" : diff[index][0] === "D" ? "D" : "M");
+  if (!to) for (const path of (git(["ls-files", "--others", "--exclude-standard", "-z"]) ?? "").split("\0")) if (path) files.set(path, "A");
+  for (const path of dirty) files.set(path, "?");
+
+  const paths = [...files.keys()];
+  const everything = paths.find((path) => RUN_EVERYTHING.some((pattern) => pattern.test(path)));
+  if (everything) return changeSet({ files, everything: `${everything} changed` });
+
+  const resolution = [];
+  for (const path of paths) {
+    const directory = path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "";
+    if (/(?:^|\/)tsconfig[^/]*\.json$/.test(path) || path.startsWith("packages/tsconfig/")) {
+      resolution.push(path.startsWith("packages/tsconfig/") ? "" : directory);
+    } else if (/(?:^|\/)package\.json$/.test(path)) {
+      const before = git(["show", `${commit}:${path}`]);
+      const now = read(path);
+      if (before === undefined || now === undefined || resolutionOf(before) !== resolutionOf(now)) resolution.push(directory);
+    }
+  }
+
+  let packages = new Set();
+  const envs = new Set();
+  if (files.has("pnpm-lock.yaml")) {
+    const lock = packageChanges(git(["show", `${commit}:pnpm-lock.yaml`]), read("pnpm-lock.yaml"));
+    if (lock.all) return changeSet({ files, everything: `dependencies: ${lock.reason}` });
+    packages = lock.packages;
+    const toolchain = [...toolchainPackages(lock.base), ...toolchainPackages(lock.head)].find((name) => packages.has(name));
+    if (toolchain) return changeSet({ files, everything: `the test toolchain changed (${toolchain})` });
+    for (const env of ["happy-dom", "jsdom"]) {
+      if ([...environmentPackages(lock.base, env), ...environmentPackages(lock.head, env)].some((name) => packages.has(name))) envs.add(env);
+    }
+  }
+  const existence = new Map();
+  const existenceChanged = (directory) => {
+    if (directory === "") return false;
+    if (!existence.has(directory)) {
+      const unknown = dirty.some((path) => path === directory || path.startsWith(`${directory}/`));
+      const then = git(["cat-file", "-e", `${commit}:${directory}`]) !== undefined;
+      existence.set(directory, unknown || then !== exists(directory));
+    }
+    return existence.get(directory);
+  };
+  return changeSet({ files, packages, resolution, envs, existenceChanged });
+}
+
+/**
+ * The context the selection needs from the checkout: when a recorded gitignored path
+ * last changed, and the globs. A replay (`--commit`) compares commits, which hold no
+ * ignored file.
+ */
+function checkoutContext(records, { replay = false } = {}) {
+  const paths = new Set();
+  for (const entries of records.files.values()) for (const entry of entries) if (entry && !entry.startsWith(`${RECORD_DIR}/`)) paths.add(entry);
+  const ignored = new Set();
+  if (paths.size > 0) {
+    const result = spawnSync("git", ["check-ignore", "--stdin", "-z"], { cwd: root, input: [...paths].join("\0"), encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
+    for (const path of (result.stdout ?? "").split("\0")) if (path) ignored.add(path);
+  }
+  const modified = new Map();
+  const globs = new Map();
+  for (const file of (git(["grep", "-l", "-z", "import\\.meta\\.glob"]) ?? "").split("\0")) {
+    if (!file || !paths.has(file)) continue;
+    const bases = globBases(file, readFileSync(join(root, file), "utf8"));
+    if (bases.length > 0) globs.set(file, bases);
+  }
+  return {
+    globs,
+    ignoredChanged(path, time) {
+      if (replay || !ignored.has(path)) return false;
+      if (!modified.has(path)) {
+        try {
+          modified.set(path, statSync(join(root, path)).mtimeMs);
+        } catch {
+          modified.set(path, Infinity);
+        }
+      }
+      return modified.get(path) > time;
+    },
+  };
+}
+
+/** The checkouts whose records count, this one first: a worktree falls back to the main checkout's. */
+function recordCheckouts() {
+  const list = git(["worktree", "list", "--porcelain"]) ?? "";
+  const main = list.split("\n").find((line) => line.startsWith("worktree "))?.slice("worktree ".length);
+  return [...new Set([root, ...(main ? [main] : [])])];
 }
 
 async function main() {
@@ -297,44 +375,43 @@ async function main() {
   const separator = argv.indexOf("--");
   const own = separator < 0 ? argv : argv.slice(0, separator);
   const passthrough = separator < 0 ? [] : argv.slice(separator + 1);
-  const baseIndex = own.indexOf("--base");
-  const base = baseIndex >= 0 ? own[baseIndex + 1] : defaultBase();
-  if (!base) throw new Error("--base needs a ref.");
+  if (own.includes("--base")) throw new Error("--base is gone: each test's record is diffed from the commit it was taken at, so the change needs no base; run without it (--commit <ref> replays one commit).");
   const listOnly = own.includes("--list");
   const planOnly = own.includes("--plan");
+  const commitIndex = own.indexOf("--commit");
+  const replay = commitIndex >= 0 ? own[commitIndex + 1] : undefined;
+  if (commitIndex >= 0 && !replay) throw new Error("--commit needs a ref.");
+  const changesSince = replay ? () => gitChangesSince(`${replay}^`, [], replay) : gitChangesSince;
 
-  const changed = changedFiles(base);
-  const testFiles = (git(["ls-files", "--cached", "--others", "--exclude-standard"]) ?? "").split("\n").filter((file) => TEST_FILE.test(file));
-  const manifest = changed.includes("package.json")
-    ? { base: git(["show", `${base}:package.json`]), head: existsSync(join(root, "package.json")) ? readFileSync(join(root, "package.json"), "utf8") : undefined }
-    : {};
-  const rules = ruleSelection(changed, testFiles, { lock: lockTexts(base, changed), manifest });
+  const testFiles = (git(["ls-files", "--cached", "--others", "--exclude-standard"]) ?? "").split("\n").filter((file) => TEST_FILE.test(file) && existsSync(join(root, file)));
+  const sources = recordCheckouts().flatMap(recordPaths);
   const runner = [join(root, "scripts/test-runner.mjs")];
-
-  if (rules.all && planOnly) {
-    console.log(JSON.stringify({ all: true, selected: testFiles.length, total: testFiles.length, broad: true }));
-    return;
+  let selection;
+  if (sources.length === 0) selection = { all: true, reason: "no test has run in this checkout yet (`pnpm test` records what each test reads)" };
+  else {
+    const records = loadRecords(sources);
+    selection = selectTests({ records, testFiles, changesSince, context: checkoutContext(records, { replay: Boolean(replay) }) });
   }
-  if (rules.all) {
-    console.log(`test:affected: ${changed.length} changed file(s) since ${base} include the test setup; running everything.`);
+
+  if (selection.all) {
+    if (planOnly) {
+      console.log(JSON.stringify({ all: true, selected: testFiles.length, total: testFiles.length, broad: true }));
+      return;
+    }
+    console.log(`test:affected: running everything: ${selection.reason}.`);
     if (listOnly) return;
     process.exitCode = spawnSync(process.execPath, [...runner, ...passthrough], { cwd: root, stdio: "inherit" }).status ?? 1;
     return;
   }
-  const graph = changed.length === 0 ? { files: [], recorded: false } : graphSelection(base, testFiles.length);
-  const selected = [...new Set([...graph.files, ...rules.files])].sort();
+  const selected = [...selection.files.keys()].sort();
   if (planOnly) {
     const plan = { all: false, selected: selected.length, total: testFiles.length };
     console.log(JSON.stringify({ ...plan, broad: isBroad(plan, plan.total) }));
     return;
   }
-  console.log(
-    `test:affected: ${changed.length} changed file(s) since ${base}; ${selected.length} test file(s)`
-    + ` (${graph.files.length} from the ${graph.recorded ? "recorded" : "static"} module graph`
-    + `${rules.rules.length ? `, rules: ${rules.rules.join(", ")}` : ""}).`,
-  );
+  console.log(`test:affected: ${selected.length} of ${testFiles.length} test file(s).`);
   if (listOnly) {
-    for (const file of selected) console.log(`  ${file}`);
+    for (const file of selected) console.log(`  ${file}: ${selection.files.get(file)}`);
     return;
   }
   if (selected.length === 0) return;

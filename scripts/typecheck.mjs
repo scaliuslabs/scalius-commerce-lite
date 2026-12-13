@@ -1,17 +1,20 @@
 #!/usr/bin/env node
 // Workspace typecheck: one TypeScript 7 build over every TypeScript project
 // (project references, so shared, database, core, plugin-sdk and api-client
-// are checked once and their dependants read declarations), then the
-// storefront's `astro check` (Volar, TypeScript 6) for the .astro files.
+// are checked once and their dependants read declarations), alongside the
+// storefront's `astro check` (Volar, TypeScript 6) for the .astro files. The
+// storefront check runs through Turborepo (`@scalius/storefront#typecheck`):
+// it reads only the storefront, shared and api-client, so it is replayed from
+// the cache when none of those changed. The two checks run at the same time.
 //
 //   node scripts/typecheck.mjs            # everything
 //   node scripts/typecheck.mjs --no-astro # TypeScript projects only
 //   node scripts/typecheck.mjs --force    # ignore the incremental build info
-import { spawnSync } from "node:child_process";
-import { existsSync, readdirSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { closeSync, existsSync, openSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { resolvePnpmExecutable } from "./dev-local-utils.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const args = process.argv.slice(2);
@@ -28,18 +31,28 @@ const projects = ["apps", "packages", "plugins"]
   .filter((project) => existsSync(join(root, project, "tsconfig.json")))
   .sort();
 
-function run(command, commandArgs, cwd = root) {
+/** Runs a command; `quiet` holds its output until it ends, so two checks do not interleave their lines. */
+function run(command, commandArgs, { quiet = false } = {}) {
   const started = Date.now();
-  const result = spawnSync(command, commandArgs, { cwd, stdio: "inherit" });
-  if (result.error) throw result.error;
-  console.log(`[typecheck] ${[command, ...commandArgs].join(" ").replace(root + "/", "")}: ${((Date.now() - started) / 1000).toFixed(1)}s`);
-  return result.status ?? 1;
+  const logPath = join(tmpdir(), `scalius-typecheck-${process.pid}-${started}.log`);
+  const log = quiet ? openSync(logPath, "w") : null;
+  return new Promise((resolve, reject) => {
+    const child = spawn(command, commandArgs, { cwd: root, stdio: quiet ? ["ignore", log, log] : "inherit" });
+    child.on("error", reject);
+    child.on("close", (code) => {
+      if (log !== null) {
+        closeSync(log);
+        process.stdout.write(readFileSync(logPath));
+        rmSync(logPath, { force: true });
+      }
+      console.log(`[typecheck] ${[command, ...commandArgs].join(" ").replace(root + "/", "")}: ${((Date.now() - started) / 1000).toFixed(1)}s`);
+      resolve(code ?? 1);
+    });
+  });
 }
 
-// Two builders × two checkers stays well inside a 16 GB machine.
+// Two builders × two checkers, beside one `astro check`, stays well inside a 16 GB machine.
 const tsc = join(root, "node_modules/typescript7/bin/tsc");
-let status = run(process.execPath, [tsc, "--build", "--builders", "2", "--checkers", "2", ...tscArgs, ...projects]);
-if (status === 0 && !skipAstro) {
-  status = run(resolvePnpmExecutable(), ["--filter", "@scalius/storefront", "typecheck"]);
-}
-process.exit(status);
+const astro = skipAstro ? Promise.resolve(0) : run(process.execPath, [join(root, "scripts/turbo-run.mjs"), "typecheck", "--filter=@scalius/storefront"], { quiet: true });
+const build = await run(process.execPath, [tsc, "--build", "--builders", "2", "--checkers", "2", ...tscArgs, ...projects]);
+process.exit(build !== 0 ? build : await astro);

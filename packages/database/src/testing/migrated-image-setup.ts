@@ -12,6 +12,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { runState, type RunState } from "../../../../scripts/test-read-recorder.mjs";
 import { prebuildMigratedImages, pruneMigratedImageCache, type MigratedImageTarget } from "./sqlite-d1";
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../../../..");
@@ -51,7 +52,10 @@ export function requestedImages(roots = ["apps", "packages", "scripts"].map((nam
   return targets;
 }
 
-export default function setup(): void {
+export default function setup(project: { provide(key: "scaliusRecordRun", value: RunState | undefined): void }): void {
+  // The commit and changed paths the run starts from, asked of git once instead of in
+  // every test process (scripts/vitest-setup.mjs, scripts/test-read-recorder.mjs).
+  project.provide("scaliusRecordRun", runState());
   pruneMigratedImageCache();
   const started = Date.now();
   const { built } = prebuildMigratedImages(requestedImages());

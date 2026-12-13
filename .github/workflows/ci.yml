@@ -72,7 +72,8 @@ jobs:
         run: |
           if [ "$PRIVATE" != "true" ]; then echo "broad=false" >> "$GITHUB_OUTPUT"; exit 0; fi
           if [ -z "$BASE" ]; then echo "broad=true" >> "$GITHUB_OUTPUT"; exit 0; fi
-          node scripts/test-affected.mjs --base "$BASE" --plan > "$RUNNER_TEMP/tests.json"
+          # A runner holds no test records (scripts/test-read-recorder.mjs), so this plans everything: the sharded suite.
+          node scripts/test-affected.mjs --plan > "$RUNNER_TEMP/tests.json"
           # Quality Gates enforces the rule impact; here it only sizes the proofs (none if it cannot run).
           node rules/cli.mjs impact --base "$BASE" --json > "$RUNNER_TEMP/impact.json" 2>/dev/null || echo '{"run":[]}' > "$RUNNER_TEMP/impact.json"
           node rules/cli.mjs list --json > "$RUNNER_TEMP/rules.json"
@@ -200,9 +201,9 @@ jobs:
 
       - name: Affected tests
         # The suite lives only in the private repository; the public export carries no tests.
-        # A push tests what changed since its change base; a broad one runs the sharded suite instead.
+        # A push tests what changed since each test's recorded run; a broad one runs the sharded suite instead.
         if: ${{ github.event.repository.private && env.CHANGE_BASE != '' && env.BROAD != 'true' }}
-        run: pnpm test:affected --base "$CHANGE_BASE"
+        run: pnpm test:affected
 
       - name: Cited rule proofs
         # The proofs of every rule the change can break, invariants and scenarios included,
