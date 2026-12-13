@@ -105,6 +105,7 @@ export const SETTINGS_CARDS = [
   { page: "integrations", card: "tracking", subPage: "tracking" },
   { page: "integrations", card: "fraudCheck", subPage: "orderTools" },
   { page: "integrations", card: "scanner", subPage: "orderTools" },
+  { page: "integrations", card: "aiApprovals", subPage: "aiApps" },
   { page: "integrations", card: "aiAccess", subPage: "aiApps" },
   { page: "integrations", card: "aiDrafting", subPage: "aiApps" },
   { page: "integrations", card: "appSearch", subPage: "aiApps" },

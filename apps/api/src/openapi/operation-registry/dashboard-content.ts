@@ -46,6 +46,9 @@ export const DASHBOARD_CONTENT_OPERATIONS = {
   },
   "dashboard.media_folders.list": {},
   "dashboard.media_folders.update": { revision: "required" },
+  // One download per call, as every other call that waits on a remote host: each may take the whole
+  // in-request deadline (30 s, media-url-import.ts), so steps[] of them would outlast a client's call.
+  // Many images at once: products.create media[].sourceUrl, under one shared deadline.
   "dashboard.media.import_url": {
     openWorld: true,
     batch: "forbidden",
@@ -148,6 +151,7 @@ export const DASHBOARD_CONTENT_OPERATIONS = {
   },
   "dashboard.theme.versions_list": { limits: { request: 16_384, response: 65_536 } },
   "dashboard.theme.draft_save": { revision: "required", limits: { response: 4096 } },
+  "dashboard.theme.page_draft_get": { limits: { response: 65_536 } },
   "dashboard.theme.page_draft_update": { revision: "required", limits: { response: 4096 } },
   "dashboard.theme.version_restore": { revision: "required", limits: { response: 4096 } },
   "dashboard.theme.draft_discard": { risk: "destructive", revision: "required", limits: { response: 4096 } },

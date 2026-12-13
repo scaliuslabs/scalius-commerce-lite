@@ -43,6 +43,8 @@ const SAFE_METADATA_KEYS = new Set([
   "retryCount",
   "rollup",
   "transport",
+  // The trace id of a W3C traceparent the MCP client sent (32 hex, mcp/trace.ts).
+  "w3cTraceId",
 ]);
 /** Names a person gave (the connection's label, its client's name): kept as text, cleaned and bounded. */
 const TEXT_METADATA_KEYS = new Set(["client", "connection"]);

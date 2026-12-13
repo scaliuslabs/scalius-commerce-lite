@@ -211,7 +211,7 @@ export const DASHBOARD_AGENT_WORKFLOW_ROUTES = [
     rules: [
       "Require the merchant's exact option axes, SKU matrix, prices, and stock facts.",
       "Resolve category, attribute, media, and product collisions; product creation owns SKU uniqueness.",
-      "Create the product once and publish the category only when readiness passes.",
+      "Create once (sourceUrl images, collectionIds; retry same key); publish the category only when ready.",
       "Confirm writes; verify bounded admin, feed, discovery, and storefront evidence.",
     ],
   },

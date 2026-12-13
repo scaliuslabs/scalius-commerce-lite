@@ -101,7 +101,12 @@ export type AgentMoneyFields = {
     tags?: string[];
     storedTagsOf?: string;
     segment?: string;
-    /** The path parameter of a collection whose members (or rules) the write changes; `collectionWhen` the inputs that change them. */
+    /**
+     * The collections whose members (or rules) the write changes: a path
+     * parameter's name (the one collection an edit changes), or an input
+     * pointer (`/body/collectionIds`) holding the ids a create joins.
+     * `collectionWhen` the inputs that change them.
+     */
     collection?: string;
     collectionWhen?: string[];
     /** Customer attributes the write can change, money only when a referenced segment reads one; `when` the inputs that must be sent. */
@@ -464,7 +469,8 @@ function parseMoneyFields(value: unknown, operationLabel: string): AgentMoneyFie
     (references.tags !== undefined && (!Array.isArray(references.tags) || references.tags.some((pointer) => typeof pointer !== "string" || !MONEY_FIELD_POINTER.test(pointer)))) ||
     (references.storedTagsOf !== undefined && typeof references.storedTagsOf !== "string") ||
     (references.segment !== undefined && typeof references.segment !== "string") ||
-    (references.collection !== undefined && typeof references.collection !== "string") ||
+    (references.collection !== undefined && (typeof references.collection !== "string" ||
+      (references.collection.startsWith("/") ? !MONEY_FIELD_POINTER.test(references.collection) : !/^[A-Za-z0-9_]+$/.test(references.collection)))) ||
     (references.customerAttributes !== undefined && (
       !isRecord(references.customerAttributes) || !Array.isArray(references.customerAttributes.fields) ||
       references.customerAttributes.fields.some((field) => typeof field !== "string") ||

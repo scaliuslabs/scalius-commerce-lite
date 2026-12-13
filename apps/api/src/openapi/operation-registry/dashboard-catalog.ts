@@ -123,7 +123,20 @@ export const DASHBOARD_CATALOG_OPERATIONS = {
   },
   "dashboard.products.bulk_restore": { revision: "required", moneyFields: { fields: {}, buyable: [{ input: "/body/products/*/id", any: true }] } },
   "dashboard.products.bulk_update": { revision: "required", moneyFields: { fields: {}, buyable: [{ input: "/body/isActive", equals: [true] }] } },
-  "dashboard.products.create": { moneyFields: { fields: {}, buyable: [{ input: "/body/isActive", equals: [true] }] }, limits: { response: 16_384 } },
+  // The agents' one product create: the product's id derives from the Idempotency-Key (a retry answers
+  // the first product), media may be imported by sourceUrl, and collectionIds join in the same write.
+  // Money when it goes on sale at once, or joins a collection a discount targets (what it holds is what
+  // the discount prices).
+  "dashboard.products.create": {
+    openWorld: true,
+    idempotency: "supported",
+    moneyFields: {
+      fields: {},
+      buyable: [{ input: "/body/isActive", equals: [true] }],
+      references: { collection: "/body/collectionIds" },
+    },
+    limits: { response: 16_384 },
+  },
   "dashboard.products.duplicate": {},
   "dashboard.products.delete_permanently": {
     risk: "destructive",

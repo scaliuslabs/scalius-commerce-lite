@@ -11,7 +11,7 @@ import type { ToolCallRecord } from "./session";
 export interface McpHttpBridge {
   url: string;
   /** Every tools/call the external client made, in order, with its bytes. */
-  calls: Array<Pick<ToolCallRecord, "tool" | "args" | "argBytes" | "resultBytes" | "isError">>;
+  calls: Array<Pick<ToolCallRecord, "tool" | "args" | "argBytes" | "resultBytes" | "isError"> & { errorCode?: string }>;
   close(): Promise<void>;
 }
 
@@ -45,13 +45,15 @@ export async function startMcpHttpBridge(options: { env: Env; ctx: ExecutionCont
       const reply = await rpc(message);
       if (message.method === "tools/call") {
         const params = (message.params ?? {}) as { name?: string; arguments?: Record<string, unknown> };
-        const result = (reply.result ?? {}) as { isError?: boolean; content?: Array<{ type: string; text?: string }> };
+        const result = (reply.result ?? {}) as { isError?: boolean; content?: Array<{ type: string; text?: string }>; structuredContent?: { error?: { code?: unknown } } };
+        const errorCode = result.structuredContent?.error?.code;
         calls.push({
           tool: String(params.name),
           args: params.arguments ?? {},
           argBytes: encoder.encode(JSON.stringify(params.arguments ?? {})).byteLength,
           resultBytes: (result.content ?? []).reduce((sum, item) => sum + encoder.encode(item.text ?? JSON.stringify(item)).byteLength, 0),
           isError: result.isError === true,
+          ...(typeof errorCode === "string" ? { errorCode } : {}),
         });
       }
       return reply;

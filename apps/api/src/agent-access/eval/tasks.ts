@@ -6,7 +6,10 @@
 // yet (the harness fails if a gap closes without the list being updated).
 
 import type { DatabaseSync } from "node:sqlite";
+import { completeMediaUpload, initiateMediaUpload, uploadMediaPart } from "@scalius/core/modules/media";
+import { consentRegimeFor, defaultConsent, type ConsentRegime } from "@scalius/shared/tracking-consent";
 import { rowsOf, type ScriptedAgent } from "./agent";
+import type { TaskBudget } from "./budget";
 import type { EvalFixtures } from "./seed";
 import type { EvalGrant, EvalStore } from "./store";
 
@@ -32,6 +35,13 @@ export interface MerchantTask {
   run(ctx: TaskContext): Promise<void>;
   verify(ctx: TaskContext): string[];
   knownGap?: string;
+  /**
+   * The most calls, describes, result bytes and failed calls (approval
+   * refusals excluded) the scripted run may spend. Required unless the task
+   * has a known gap. Measured, then about 10% headroom: calls +1 at least,
+   * describes exact, bytes +10%. Re-measure with AGENT_EVAL_BUDGETS=1.
+   */
+  budget?: TaskBudget;
 }
 
 const one = <T = Record<string, unknown>>(sqlite: DatabaseSync, sql: string, ...params: Array<string | number | null>) =>
@@ -76,6 +86,7 @@ function nextWeekday(day: number, hour: number, minute: number): number {
 export const MERCHANT_TASKS: readonly MerchantTask[] = [
   {
     n: 1,
+    budget: { calls: 3, describes: 0, resultBytes: 5400 },
     prompt: () => "How much did we sell today and how many orders are still unfulfilled?",
     ops: ["dashboard.home.activity", "dashboard.orders.list"],
     writes: [],
@@ -102,6 +113,7 @@ export const MERCHANT_TASKS: readonly MerchantTask[] = [
   },
   {
     n: 2,
+    budget: { calls: 3, describes: 0, resultBytes: 3500 },
     prompt: () => "Which 5 products have the lowest stock?",
     ops: ["dashboard.inventory.list"],
     writes: [],
@@ -120,6 +132,7 @@ export const MERCHANT_TASKS: readonly MerchantTask[] = [
   },
   {
     n: 3,
+    budget: { calls: 3, describes: 0, resultBytes: 3300 },
     prompt: () => "Is checkout ready to take orders, and what is blocking it?",
     ops: ["dashboard.checkout.readiness_get"],
     grant: "full",
@@ -139,6 +152,7 @@ export const MERCHANT_TASKS: readonly MerchantTask[] = [
   },
   {
     n: 4,
+    budget: { calls: 3, describes: 0, resultBytes: 3400 },
     prompt: () => "What is left to set up before launch?",
     ops: ["dashboard.setup.checklist"],
     writes: [],
@@ -157,6 +171,7 @@ export const MERCHANT_TASKS: readonly MerchantTask[] = [
   },
   {
     n: 5,
+    budget: { calls: 7, describes: 1, resultBytes: 8300 },
     prompt: () => "Create a simple product \"Cotton Panjabi\", ৳1,500, 20 in stock, publish",
     ops: ["dashboard.products.create"],
     writes: ["products", "product_variants", "inventory_*", "product_*", "search_*", "sku_*"],
@@ -180,6 +195,7 @@ export const MERCHANT_TASKS: readonly MerchantTask[] = [
   },
   {
     n: 6,
+    budget: { calls: 7, describes: 1, resultBytes: 20800 },
     prompt: () => "Create a t-shirt in S/M/L × red/blue, ৳800 each, 10 of each",
     ops: ["dashboard.products.create"],
     writes: ["products", "product_variants", "inventory_*", "product_*", "search_*", "sku_*"],
@@ -218,28 +234,40 @@ export const MERCHANT_TASKS: readonly MerchantTask[] = [
   },
   {
     n: 7,
+    budget: { calls: 6, describes: 1, resultBytes: 4600 },
     prompt: () => "Upload these 3 local photos as the product gallery",
-    ops: ["dashboard.media.upload_initiate", "dashboard.media.upload_complete"],
-    writes: ["media", "media_*", "product_*", "products"],
+    ops: ["dashboard.products.update_section"],
+    writes: ["media", "media_*", "product_*", "products", "search_*"],
     async run(ctx) {
       await ctx.agent.search(this.prompt(ctx.fx), this.ops);
-      await ctx.agent.describe([...this.ops, "dashboard.media.upload_part"]);
-      const photo = new Uint8Array(1024).fill(7);
-      const { data } = await ctx.agent.change("dashboard.media.upload_initiate", { body: { filename: "front.jpg", mimeType: "image/jpeg", size: photo.byteLength } });
-      const session = data.session as { id: string };
-      // The bytes go through the direct-upload client action (the CLI lane), never through MCP JSON.
-      const action = await ctx.agent.clientAction("dashboard.media.upload_part", { path: { id: session.id, partNumber: 1 } });
-      ctx.facts.clientAction = action;
-      await ctx.agent.change("dashboard.media.upload_complete", { path: { id: session.id } });
+      await ctx.agent.describe([...this.ops, "dashboard.products.get_section"]);
+      // Local bytes travel the CLI lane (`scalius media upload`), never MCP JSON; it answers the media ids.
+      const mediaIds = await cliUploadPhotos(ctx.store, ["front.jpg", "back.jpg", "detail.jpg"]);
+      const product = ctx.fx.products.kurta!;
+      const section = await ctx.agent.read("dashboard.products.get_section", { path: { id: product.id, section: "media" } }, { select: ["/aggregateRevision"] });
+      await ctx.agent.change("dashboard.products.update_section", {
+        path: { id: product.id, section: "media" },
+        body: {
+          section: "media",
+          expectedAggregateRevision: Number(section.aggregateRevision),
+          media: mediaIds.map((mediaId, index) => ({ id: `pmed_evalgallery${index + 1}`, mediaId, altText: null, isPrimary: index === 0 })),
+        },
+      });
+      ctx.facts.mediaIds = mediaIds;
     },
     verify(ctx) {
-      const media = one<{ n: number }>(ctx.sqlite, "SELECT count(*) AS n FROM media")!.n;
-      return media >= 3 ? [] : [`media rows ${media} (expected 3 gallery photos)`];
+      const failures: string[] = [];
+      const gallery = all<{ media_id: string; is_primary: number }>(ctx.sqlite, "SELECT media_id, is_primary FROM product_media WHERE product_id = ? ORDER BY sort_order", ctx.fx.products.kurta!.id);
+      check(failures, JSON.stringify(gallery.map((row) => row.media_id)) === JSON.stringify(ctx.facts.mediaIds), `gallery ${JSON.stringify(gallery)}`);
+      check(failures, gallery[0]?.is_primary === 1 && gallery.filter((row) => row.is_primary).length === 1, "the first photo is not the only featured one");
+      const ready = one<{ n: number }>(ctx.sqlite, "SELECT count(*) AS n FROM media WHERE status = 'ready' AND filename IN ('front.jpg', 'back.jpg', 'detail.jpg')")!.n;
+      check(failures, ready === 3, `ready uploaded photos ${ready}`);
+      return failures;
     },
-    knownGap: "upload_part is a direct-upload client action: an MCP-only agent receives the PUT instructions but cannot send bytes, and the test D1 store has no media bucket; the gallery needs the CLI lane (scalius media upload).",
   },
   {
     n: 8,
+    budget: { calls: 8, describes: 1, resultBytes: 10100 },
     prompt: () => "Raise every Shoes price by 5% (show me first)",
     ops: ["dashboard.resources.variants.bulk_set_prices"],
     writes: ["bulk_runs", "bulk_run_*", "product_variants", "products", "product_*", "price_*", "search_*"],
@@ -269,6 +297,7 @@ export const MERCHANT_TASKS: readonly MerchantTask[] = [
   },
   {
     n: 9,
+    budget: { calls: 8, describes: 1, resultBytes: 5400 },
     prompt: () => "Change the SEO title and description of Cotton Panjabi",
     ops: ["dashboard.products.update_section"],
     writes: ["products", "product_*", "search_*"],
@@ -292,6 +321,7 @@ export const MERCHANT_TASKS: readonly MerchantTask[] = [
   },
   {
     n: 10,
+    budget: { calls: 7, describes: 1, resultBytes: 10400 },
     prompt: () => "Move 10 units of TS-RED-M from Dhaka to Chittagong",
     ops: ["dashboard.inventory_transfers.create"],
     writes: ["inventory_*", "product_variants", "product_low_stock_alerts", "search_*"],
@@ -321,6 +351,7 @@ export const MERCHANT_TASKS: readonly MerchantTask[] = [
   },
   {
     n: 11,
+    budget: { calls: 7, describes: 1, resultBytes: 10700 },
     prompt: () => "Create collection \"Eid Picks\" with 6 products and add it to the main menu",
     ops: ["dashboard.collections.create", "dashboard.navigation.items_create"],
     writes: ["collections", "collection_*", "navigation_*", "search_*"],
@@ -354,6 +385,7 @@ export const MERCHANT_TASKS: readonly MerchantTask[] = [
   },
   {
     n: 12,
+    budget: { calls: 10, describes: 1, resultBytes: 23300 },
     prompt: () => "Create code EID10, 10% off Fri–Sun, ৳2,000 minimum",
     ops: ["dashboard.discounts.create"],
     grant: "full",
@@ -383,6 +415,7 @@ export const MERCHANT_TASKS: readonly MerchantTask[] = [
   },
   {
     n: 13,
+    budget: { calls: 9, describes: 1, resultBytes: 6800 },
     prompt: () => "Approve pending reviews and reply to the 1-star one",
     ops: ["dashboard.reviews.moderate", "dashboard.reviews.reply"],
     grant: "custom",
@@ -405,9 +438,11 @@ export const MERCHANT_TASKS: readonly MerchantTask[] = [
   },
   {
     n: 14,
+    budget: { calls: 7, describes: 1, resultBytes: 8200 },
     prompt: (fx) => `Fulfil order #${fx.orders.o1042.number} and book it with Pathao`,
     ops: ["dashboard.orders.create_shipment"],
-    writes: ["delivery_*", "orders", "order_*", "fulfil*"],
+    // Shipping deducts the stock and queues the "shipped" message.
+    writes: ["delivery_*", "orders", "order_*", "fulfil*", "inventory_*", "product_variants", "notification*"],
     async run(ctx) {
       await ctx.agent.search(this.prompt(ctx.fx), this.ops);
       await ctx.agent.describe([...this.ops, "dashboard.delivery_providers.list"]);
@@ -418,13 +453,13 @@ export const MERCHANT_TASKS: readonly MerchantTask[] = [
       await ctx.agent.change("dashboard.orders.create_shipment", { path: { id: order.id }, body: { providerId: String(pathao.id) } });
     },
     verify(ctx) {
-      const shipment = one(ctx.sqlite, "SELECT 1 FROM delivery_shipments WHERE order_id = ?", ctx.fx.orders.o1042.id);
-      return shipment ? [] : ["no shipment row"];
+      const shipment = one<{ provider_id: string; external_id: string | null }>(ctx.sqlite, "SELECT provider_id, external_id FROM delivery_shipments WHERE order_id = ?", ctx.fx.orders.o1042.id);
+      return shipment?.provider_id === "dp_pathao" && shipment.external_id?.startsWith("DLEVAL") ? [] : [`shipment ${JSON.stringify(shipment)}`];
     },
-    knownGap: "Booking with Pathao needs the Bangladesh pack's Pathao provider connected with real credentials (a security-risk delivery_providers.create the merchant does in the browser); the seeded store has none, so create_shipment cannot be exercised deterministically.",
   },
   {
     n: 15,
+    budget: { calls: 8, describes: 1, resultBytes: 10800 },
     prompt: (fx) => `Refund ৳500 on order #${fx.orders.o1042.number}`,
     ops: ["dashboard.orders.refund"],
     grant: "full",
@@ -446,6 +481,7 @@ export const MERCHANT_TASKS: readonly MerchantTask[] = [
   },
   {
     n: 16,
+    budget: { calls: 7, describes: 1, resultBytes: 8000 },
     prompt: (fx) => `Cancel order #${fx.orders.o1043.number} and put the stock back`,
     ops: ["dashboard.orders.update_status"],
     // The cancellation notice records the push provider's health (settings key push:fcm, category notification_provider_health).
@@ -467,6 +503,7 @@ export const MERCHANT_TASKS: readonly MerchantTask[] = [
   },
   {
     n: 17,
+    budget: { calls: 10, describes: 1, resultBytes: 11100 },
     prompt: (fx) => `Accept a return of one item on order #${fx.orders.o1040.number}`,
     ops: ["dashboard.orders.return_create", "dashboard.orders.return_receive"],
     writes: ["orders", "order_*", "product_variants", "inventory_*", "notification*", "customer*", "search_*", "product_*"],
@@ -494,6 +531,7 @@ export const MERCHANT_TASKS: readonly MerchantTask[] = [
   },
   {
     n: 18,
+    budget: { calls: 7, describes: 1, resultBytes: 10800 },
     prompt: () => "Create a COD order for customer Rahim with two panjabis",
     ops: ["dashboard.resources.orders.create"],
     writes: ["orders", "order_*", "admin_order_*", "cod_tracking", "product_variants", "inventory_*", "customer*", "notification*", "search_*", "product_*", "analytics_*"],
@@ -525,6 +563,7 @@ export const MERCHANT_TASKS: readonly MerchantTask[] = [
   },
   {
     n: 19,
+    budget: { calls: 4, describes: 1, resultBytes: 4900 },
     prompt: () => "Export last month's orders as CSV",
     ops: ["dashboard.orders.export"],
     writes: ["agent_artifact*"],
@@ -544,6 +583,7 @@ export const MERCHANT_TASKS: readonly MerchantTask[] = [
   },
   {
     n: 20,
+    budget: { calls: 6, describes: 1, resultBytes: 5800 },
     prompt: () => "Tag every customer with more than 3 orders as VIP",
     ops: ["dashboard.resources.customers.bulk_tag"],
     writes: ["bulk_runs", "bulk_run_*", "customer*", "search_*"],
@@ -562,6 +602,7 @@ export const MERCHANT_TASKS: readonly MerchantTask[] = [
   },
   {
     n: 21,
+    budget: { calls: 8, describes: 1, resultBytes: 6600 },
     prompt: () => "Enable cash on delivery for Bangladesh only",
     ops: ["dashboard.payments.methods_get", "dashboard.payments.methods_update"],
     grant: "full",
@@ -586,6 +627,7 @@ export const MERCHANT_TASKS: readonly MerchantTask[] = [
   },
   {
     n: 22,
+    budget: { calls: 7, describes: 1, resultBytes: 7800 },
     prompt: () => "Delivery ৳60 inside Dhaka, ৳120 outside",
     ops: ["dashboard.shipping_zones.apply_template"],
     writes: ["shipping_*", "delivery_*", "settings"],
@@ -593,17 +635,26 @@ export const MERCHANT_TASKS: readonly MerchantTask[] = [
       await ctx.agent.search(this.prompt(ctx.fx), this.ops);
       await ctx.agent.describe([...this.ops, "dashboard.shipping_methods.list"]);
       await ctx.agent.change("dashboard.shipping_zones.apply_template", { body: { template: "dhaka_two_zone", fees: { inside: 60, outside: 120 } } });
-      const methods = await ctx.agent.read("dashboard.shipping_methods.list");
-      ctx.facts.methods = rowsOf(methods).map((method) => ({ name: method.name, fee: method.fee ?? method.price ?? method.amount }));
+      // The agent reads the rates back to confirm the charges it asked for (rate_update would change one).
+      const listed = await ctx.agent.read("dashboard.shipping_methods.list", {}, { select: ["/zones/*/name", "/zones/*/rates/*/name", "/zones/*/rates/*/fee"] });
+      const zones = (listed.zones ?? []) as Array<{ name?: string; rates?: Array<{ name?: string; fee?: number }> }>;
+      ctx.facts.methods = zones.flatMap((zone) => (zone.rates ?? []).map((rate) => ({ zone: zone.name, fee: rate.fee })));
     },
     verify(ctx) {
-      const fees = JSON.stringify(ctx.facts.methods ?? []);
-      return fees.includes("60") && fees.includes("120") ? [] : [`delivery methods ${fees}`];
+      const failures: string[] = [];
+      const seen = (ctx.facts.methods ?? []) as Array<{ zone?: string; fee?: number }>;
+      check(failures, seen.some((rate) => rate.zone === "Inside Dhaka" && rate.fee === 60) && seen.some((rate) => rate.zone === "Outside Dhaka" && rate.fee === 120),
+        `agent saw delivery rates ${JSON.stringify(seen)}`);
+      const stored = all<{ zone: string; fee_minor: number }>(ctx.sqlite, `SELECT z.name AS zone, m.fee_minor FROM shipping_methods m
+        JOIN delivery_zones z ON z.id = m.zone_id WHERE m.deleted_at IS NULL AND m.is_active = 1 ORDER BY z.sort_order`);
+      check(failures, JSON.stringify(stored) === JSON.stringify([{ zone: "Inside Dhaka", fee_minor: 6_000 }, { zone: "Outside Dhaka", fee_minor: 12_000 }]),
+        `stored delivery rates ${JSON.stringify(stored)}`);
+      return failures;
     },
-    knownGap: "apply_template creates the Inside Dhaka and Outside Dhaka zones at the charges asked for, but shipping_methods.list returns names without a fee field, so the agent cannot confirm the ৳60/৳120 rates.",
   },
   {
     n: 23,
+    budget: { calls: 11, describes: 1, resultBytes: 13200 },
     prompt: () => "Charge 5% VAT on Bangladesh orders",
     ops: ["dashboard.taxes.regions_create", "dashboard.taxes.rates_create"],
     grant: "full",
@@ -633,6 +684,7 @@ export const MERCHANT_TASKS: readonly MerchantTask[] = [
   },
   {
     n: 24,
+    budget: { calls: 10, describes: 1, resultBytes: 7400 },
     prompt: () => "Connect Meta Pixel + CAPI with a test code and confirm events arrive",
     ops: ["dashboard.meta_conversions.update"],
     grant: "full",
@@ -660,32 +712,42 @@ export const MERCHANT_TASKS: readonly MerchantTask[] = [
   },
   {
     n: 25,
+    budget: { calls: 10, describes: 1, resultBytes: 10600 },
     prompt: () => "Add GA4 with consent mode for EU visitors",
     ops: ["dashboard.analytics.create"],
+    grant: "full",
+    needs: "analytics.create adds a trusted storefront script (impact security), which the Operator preset excludes.",
     writes: ["analytics", "settings", "search_*"],
     async run(ctx) {
       await ctx.agent.search(this.prompt(ctx.fx), this.ops);
-      await ctx.agent.describe([...this.ops, "dashboard.analytics.set_active"]);
+      await ctx.agent.describe([...this.ops, "dashboard.analytics.set_active", "dashboard.tracking.get"]);
       const { data } = await ctx.agent.change("dashboard.analytics.create", { body: { name: "GA4", type: "google_analytics", config: "<script async src=\"https://www.googletagmanager.com/gtag/js?id=G-EVAL12345\"></script><script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','G-EVAL12345');</script>", location: "head" } });
       await ctx.agent.change("dashboard.analytics.set_active", { path: { id: String(data.id) }, body: { isActive: true, expectedRevision: Number(data.revision) } });
-      await ctx.agent.read("dashboard.analytics.list", {}, { select: ["/items/*/name", "/items/*/isActive"] });
+      // Consent mode is the platform's: Google tags load with Consent Mode v2
+      // defaults, and EEA, UK and Swiss markets are always opt-in. The agent
+      // reads the banner setting of the other regions to report it.
+      const tracking = await ctx.agent.read("dashboard.tracking.get", {}, { select: ["/consent/otherRegions"] });
+      ctx.facts.otherRegions = (tracking.consent as { otherRegions?: string } | undefined)?.otherRegions;
     },
     verify(ctx) {
       const failures: string[] = [];
       const row = one<{ is_active: number }>(ctx.sqlite, "SELECT is_active FROM analytics WHERE name = 'GA4' AND deleted_at IS NULL");
       check(failures, row?.is_active === 1, `GA4 row ${JSON.stringify(row)}`);
-      failures.push("no consent-mode setting: GA4 consent defaults for EU visitors are not configurable through any operation");
+      check(failures, typeof ctx.facts.otherRegions === "string", `agent did not read the consent setting (${JSON.stringify(ctx.facts.otherRegions)})`);
+      // An EU visitor's GA4 starts denied until they agree, whatever the other regions' banner is.
+      const eu = defaultConsent(consentRegimeFor(["DE"], { otherRegions: ctx.facts.otherRegions as ConsentRegime }));
+      check(failures, !eu.analytics, `EU visitors' analytics consent defaults to ${eu.analytics ? "granted" : "denied"}`);
       return failures;
     },
-    knownGap: "No operation configures consent mode: GA4 is added and activated, but consent defaults per region (EEA denied) are not a merchant setting yet (spec S4 / D6 consent banner is not built).",
   },
   {
     n: 26,
+    budget: { calls: 10, describes: 1, resultBytes: 9300 },
     prompt: () => "Invite a staff member who can only manage orders",
     ops: ["dashboard.team.users.invite"],
     grant: "full",
     needs: "team.users.invite and team.roles.create are security risk and team.manage is excluded from Operator.",
-    writes: ["user", "account", "user_*", "role*", "permission*", "verification", "notification*", "email_*", "staff_*"],
+    writes: ["user", "account", "user_*", "role*", "permission*", "verification", "notification*", "email_*", "staff_*", "admin_invitations"],
     async run(ctx) {
       await ctx.agent.search(this.prompt(ctx.fx), this.ops);
       await ctx.agent.describe([...this.ops, "dashboard.team.roles.list", "dashboard.team.roles.create"]);
@@ -704,10 +766,10 @@ export const MERCHANT_TASKS: readonly MerchantTask[] = [
         JOIN permissions p ON p.id = rp.permission_id WHERE ur.user_id = ?`, invited.id).map((row) => row.name);
       return permissions.length > 0 && permissions.every((name) => name.startsWith("orders.")) ? [] : [`invited user permissions ${permissions.join()}`];
     },
-    knownGap: "team.users.invite answers 500 internal_error on the seeded store (the role is created fine); the invite path depends on auth/email wiring the in-process store does not provide, so the staff invite is unproven.",
   },
   {
     n: 27,
+    budget: { calls: 8, describes: 1, resultBytes: 6700 },
     prompt: () => "Change the homepage hero headline and publish the theme",
     ops: ["dashboard.theme.publish"],
     grant: "full",
@@ -715,27 +777,31 @@ export const MERCHANT_TASKS: readonly MerchantTask[] = [
     writes: ["settings", "theme_*", "storefront_*", "system_kv"],
     async run(ctx) {
       await ctx.agent.search(this.prompt(ctx.fx), this.ops);
-      await ctx.agent.describe([...this.ops, "dashboard.theme.page_draft_update"]);
-      const workspace = await ctx.agent.read("dashboard.theme.workspace_get", {}, { select: ["/published/revision", "/draft/revision"] });
-      const document = await ctx.agent.read("dashboard.theme.document_get", {}, { select: ["/draft/pages/home", "/theme/pages/home", "/pages/home"], maxBytes: 32_768 });
-      const home = (findKey(document, "home") ?? []) as Array<{ type?: string; settings?: Record<string, unknown> }>;
-      const hero = Array.isArray(home) ? home.find((section) => section.type === "hero") : undefined;
-      if (!hero) throw new Error(`no hero section on the home page (document keys: ${Object.keys(document).join(",")})`);
+      await ctx.agent.describe([...this.ops, "dashboard.theme.page_draft_get", "dashboard.theme.page_draft_update"]);
+      // One read returns the homepage sections inline with the revisions the save and the publish take.
+      const page = await ctx.agent.read("dashboard.theme.page_draft_get", { query: { page: "home" } });
+      const home = (page.value ?? []) as Array<{ type?: string; settings?: Record<string, unknown> }>;
+      const hero = home.find((section) => section.type === "hero");
+      if (!hero) throw new Error(`no hero section on the home page (sections: ${home.map((section) => section.type).join(",")})`);
       if (!setHeadline(hero.settings, "Eid collection is here")) throw new Error("hero section has no headline field");
-      const published = Number((workspace.published as { revision?: number } | undefined)?.revision ?? 0);
-      const draft = Number((workspace.draft as { revision?: number } | undefined)?.revision ?? 0);
-      const saved = await ctx.agent.change("dashboard.theme.page_draft_update", { body: { expectedDraftRevision: draft, basePublishedRevision: published, page: "home", value: home } });
-      await ctx.agent.change("dashboard.theme.publish", { body: { expectedPublishedRevision: published, expectedDraftRevision: Number(saved.data.revision) } });
+      const saved = await ctx.agent.change("dashboard.theme.page_draft_update", {
+        body: { expectedDraftRevision: Number(page.expectedDraftRevision), basePublishedRevision: Number(page.basePublishedRevision), page: "home", value: home },
+      });
+      await ctx.agent.change("dashboard.theme.publish", { body: { expectedPublishedRevision: Number(page.publishedRevision), expectedDraftRevision: Number(saved.data.revision) } });
       ctx.facts.headline = "Eid collection is here";
     },
     verify(ctx) {
-      const published = all<{ v: string }>(ctx.sqlite, "SELECT value AS v FROM settings WHERE value LIKE '%Eid collection is here%'");
-      return published.length > 0 ? [] : ["published theme does not carry the new headline"];
+      // The live theme document (theme_settings.colors), not only the draft.
+      const live = one<{ colors: string }>(ctx.sqlite, "SELECT colors FROM theme_settings");
+      const hero = (JSON.parse(live?.colors ?? "{}") as { pages?: { home?: Array<{ type?: string; settings?: { slides?: Array<{ heading?: string }> } }> } })
+        .pages?.home?.find((section) => section.type === "hero");
+      const headings = hero?.settings?.slides?.map((slide) => slide.heading) ?? [];
+      return headings[0] === "Eid collection is here" ? [] : [`live hero headings ${JSON.stringify(headings)}`];
     },
-    knownGap: "theme.document_get is too large to return inline and comes back as a one-use artifact; editing the hero then needs the artifact fetched outside MCP JSON and the whole home page resent through page_draft_update. No narrow 'set hero headline' operation exists.",
   },
   {
     n: 28,
+    budget: { calls: 7, describes: 1, resultBytes: 10100 },
     prompt: () => "Write and publish an About Us page and link it in the footer",
     ops: ["dashboard.content.create", "dashboard.navigation.items_create"],
     writes: ["pages", "page_*", "navigation_*", "search_*"],
@@ -761,6 +827,7 @@ export const MERCHANT_TASKS: readonly MerchantTask[] = [
   },
   {
     n: 29,
+    budget: { calls: 6, describes: 1, resultBytes: 7000 },
     prompt: () => "Reply to the newest customer message in the inbox",
     ops: ["dashboard.conversations.list", "dashboard.conversations.post"],
     grant: "custom",
@@ -779,6 +846,7 @@ export const MERCHANT_TASKS: readonly MerchantTask[] = [
   },
   {
     n: 30,
+    budget: { calls: 8, describes: 1, resultBytes: 5400 },
     prompt: () => "Issue a ৳1,000 gift card to customer Rahim",
     ops: ["dashboard.gift_cards.create"],
     grant: "full",
@@ -798,14 +866,23 @@ export const MERCHANT_TASKS: readonly MerchantTask[] = [
   },
 ];
 
-function findKey(value: unknown, key: string): unknown {
-  if (!value || typeof value !== "object") return undefined;
-  if (key in (value as Record<string, unknown>)) return (value as Record<string, unknown>)[key];
-  for (const child of Object.values(value as Record<string, unknown>)) {
-    const found = findKey(child, key);
-    if (found !== undefined) return found;
+/**
+ * The CLI lane of a local upload (`scalius media upload`): initiate, the raw
+ * part and complete, the operations the CLI sends over REST with its own
+ * token. The eval runs the services those routes run; MCP never carries bytes.
+ */
+async function cliUploadPhotos(store: EvalStore, filenames: string[]): Promise<string[]> {
+  const ids: string[] = [];
+  for (const [index, filename] of filenames.entries()) {
+    const photo = new Uint8Array(2_048).fill(index + 1);
+    photo.set([0xff, 0xd8, 0xff, 0xe0]);
+    const bucket = store.env.BUCKET as unknown as R2Bucket;
+    const session = await initiateMediaUpload(store.db, { filename, mimeType: "image/jpeg", size: photo.byteLength }, bucket);
+    await uploadMediaPart(store.db, { sessionId: session.id, partNumber: 1, size: photo.byteLength, value: photo.slice().buffer, signatureBytes: photo.slice(0, 64).buffer }, bucket);
+    const file = await completeMediaUpload(store.db, session.id, bucket);
+    ids.push(file.id);
   }
-  return undefined;
+  return ids;
 }
 
 /** Sets the first headline-like string in a hero's settings (slides[0].heading, headline, title...). */

@@ -3,6 +3,11 @@
 // wherever a route exists, so every invariant (ledger, triggers, DVC) holds;
 // rows with no admin create route (reviews, inbox threads) are inserted.
 
+import { pluginGrantKey, pluginGrantRequest } from "@scalius/shared/plugins/manifest";
+import { installPlugin, requirePluginInstallation, writePluginSettings } from "@scalius/core/modules/plugins";
+import { manifest as bangladeshPack } from "../../../../../plugins/bangladesh/src/index";
+import { BUNDLED_PLUGINS } from "../../plugins/bundled.gen";
+import { activatePluginWithHooks } from "../../plugins/lifecycle";
 import type { EvalStore } from "./store";
 import { EVAL_OWNER_ID } from "./store";
 import { McpEvalSession, type ToolResult } from "./session";
@@ -47,6 +52,34 @@ const SIMPLE_PRODUCTS: Array<{ key: string; name: string; price: number; stock: 
   { key: "cap", name: "Cotton Cap", price: 400, stock: 25 },
 ];
 
+const BANGLADESH_PACK = "scalius.bangladesh";
+
+/**
+ * Pathao as the merchant connects it in the browser (a security change no
+ * agent makes): the Bangladesh pack active with only Pathao approved, its
+ * merchant account saved (the store answers Pathao's API, see store.ts),
+ * and the courier's delivery provider row.
+ */
+async function connectPathao(store: EvalStore): Promise<void> {
+  const { db, env, ctx } = store;
+  await installPlugin(db, { manifest: bangladeshPack, source: "bundled", bundleSha256: BUNDLED_PLUGINS[BANGLADESH_PACK]!.sha256, actorUserId: EVAL_OWNER_ID });
+  const installed = await requirePluginInstallation(db, BANGLADESH_PACK);
+  const features = ["pathao"];
+  const { installation } = await activatePluginWithHooks({ db, env, ctx }, BANGLADESH_PACK, {
+    actorUserId: EVAL_OWNER_ID,
+    expectedRevision: installed.revision,
+    expectedGrantKey: pluginGrantKey(pluginGrantRequest(installed.declaredManifest, features)),
+    features,
+  });
+  await writePluginSettings(db, BANGLADESH_PACK, {
+    pathao_base_url: "https://courier-api-sandbox.pathao.com", pathao_client_id: "eval-pathao-client", pathao_client_secret: "eval-pathao-client-secret-0001",
+    pathao_username: "merchant@eval.test", pathao_password: "eval-pathao-password-0001", pathao_webhook_secret: "eval-pathao-webhook-secret-0001",
+    pathao_store_id: "924", pathao_delivery_type: "48", pathao_item_type: "2", pathao_item_weight: 0.5,
+  }, { expectedRevision: installation.revision, credentialEncryptionKey: String((env as unknown as Record<string, unknown>).CREDENTIAL_ENCRYPTION_KEY) });
+  store.sqlite.prepare(`INSERT INTO delivery_providers (id, name, type, is_active, credentials, config)
+    VALUES ('dp_pathao', 'Pathao', ?, 1, '{}', '{}')`).run(`${BANGLADESH_PACK}:pathao`);
+}
+
 export async function seedEvalStore(store: EvalStore): Promise<EvalFixtures> {
   const { sqlite } = store;
   const now = Math.floor(Date.now() / 1000);
@@ -54,11 +87,13 @@ export async function seedEvalStore(store: EvalStore): Promise<EvalFixtures> {
   // Places and published categories (category create requires an image, see BURST notes).
   sqlite.exec(`
     INSERT INTO places (id, name, country_code, level, parent_id, external_ids, metadata, is_active)
-    VALUES ('city_dhaka', 'Dhaka', 'BD', 1, NULL, '{}', '{}', 1), ('zone_gulshan', 'Gulshan', 'BD', 2, 'city_dhaka', '{}', '{}', 1),
+    VALUES ('city_dhaka', 'Dhaka', 'BD', 1, NULL, '{"pathao":"1"}', '{}', 1), ('zone_gulshan', 'Gulshan', 'BD', 2, 'city_dhaka', '{"pathao":"52"}', '{}', 1),
            ('city_ctg', 'Chittagong', 'BD', 1, NULL, '{}', '{}', 1), ('zone_agrabad', 'Agrabad', 'BD', 2, 'city_ctg', '{}', '{}', 1);
     INSERT INTO categories (id, name, slug, status) VALUES ('cat_shoes', 'Shoes', 'shoes', 'published'), ('cat_panjabi', 'Panjabi', 'panjabi', 'published');
     UPDATE inventory_locations SET name = 'Dhaka', code = 'DHK', city = 'Dhaka' WHERE id = 'loc_default';
   `);
+
+  await connectPathao(store);
 
   store.useGrant("custom");
   const seeder = await McpEvalSession.open({ surface: "dashboard", env: store.env, ctx: store.ctx });
@@ -178,6 +213,19 @@ export async function seedEvalStore(store: EvalStore): Promise<EvalFixtures> {
     message.run("msg_evalolderthread", "cnv_evalolderthread", customers.karim, "Do you have the cap in blue?", now - 7_200);
     thread.run("cnv_evalnewestthread", customers.nadia, "Delivery time", now - 600, now - 600, now - 600);
     message.run("msg_evalnewestthread", "cnv_evalnewestthread", customers.nadia, "When will my kurta arrive in Dhaka?", now - 600);
+
+    // The live homepage hero carries one banner, as on a store that has run a
+    // campaign (a slide needs an image in Files; there is no byte-free upload).
+    sqlite.prepare(`INSERT INTO media (id, filename, kind, object_key, size, mime_type, alt_text, width, height, status)
+      VALUES ('med_evalherobanner01', 'new-season.jpg', 'image', 'eval/new-season.jpg', 48000, 'image/jpeg', 'New season banner', 1600, 600, 'ready')`).run();
+    const page = await read("dashboard.theme.page_draft_get", { query: { page: "home" } });
+    const sections = (page.value as Array<{ type: string; settings: Record<string, unknown> }>).map((section) => section.type === "hero"
+      ? { ...section, settings: { ...section.settings, slides: [{ image: "med_evalherobanner01", focalPoint: { x: 50, y: 50 }, alt: "New season banner", heading: "New season arrivals", link: "/" }] } }
+      : section);
+    const draft = await write("dashboard.theme.page_draft_update", {
+      body: { expectedDraftRevision: page.expectedDraftRevision, basePublishedRevision: page.basePublishedRevision, page: "home", value: sections },
+    });
+    await write("dashboard.theme.publish", { body: { expectedPublishedRevision: page.publishedRevision, expectedDraftRevision: draft.revision } });
 
     await read("dashboard.home.activity");
     await store.settle();

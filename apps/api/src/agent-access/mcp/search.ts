@@ -8,6 +8,7 @@ import type { AgentOperationManifestEntry } from "../../openapi/agent-operation-
 import { loadAgentAccessBackend } from "../backend";
 import type { AgentPrincipal, AgentResource } from "../types";
 import { isConfirmGated } from "./confirm";
+import { describeOperationBrief } from "./describe";
 import { isMcpOperationExposure } from "./operations";
 import { jsonBytes } from "./shape";
 import { resolveAuthorizedWorkflow, type AuthorizedWorkflowPlan } from "./workflows";
@@ -135,6 +136,23 @@ function clip(text: string, length = SUMMARY_CHARS): string {
   return text.length > length ? `${text.slice(0, length - 3)}...` : text;
 }
 
+/**
+ * A confident plan carries each operation's inputs (the compact describe's
+ * `inputs`), so the agent can call it without scalius_describe. Only while
+ * the whole plan still fits `INLINE_PLAN_MAX_BYTES`; else it is left to
+ * describe. The plan's operations are already authorized for this grant.
+ */
+function withInputContracts(inline: Record<string, unknown>, operationIds: readonly string[]): Record<string, unknown> {
+  const inputs: Record<string, unknown> = {};
+  for (const operationId of operationIds) {
+    const operation = AGENT_OPERATIONS_BY_ID[operationId];
+    if (!operation) return inline;
+    inputs[operationId] = describeOperationBrief(operation, "compact").inputs;
+  }
+  const next = { ...inline, inputs };
+  return jsonBytes(next) <= INLINE_PLAN_MAX_BYTES ? next : inline;
+}
+
 function compactPlan(plan: AuthorizedWorkflowPlan): Record<string, unknown> {
   return {
     operationIds: plan.operationIds,
@@ -207,7 +225,7 @@ async function workflowHits(query: string, surface: AgentResource, principal: Ag
     if (hit) hits.push(hit);
   } else if (resolution.kind === "plan") {
     const plan = resolution.plan;
-    const inline = compactPlan(plan);
+    const inline = withInputContracts(compactPlan(plan), plan.operationIds);
     hits.push({
       id: plan.routeIds[0] ?? plan.workflowIds[0] ?? plan.operationIds[0] ?? "plan",
       kind: "workflow",

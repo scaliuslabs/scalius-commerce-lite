@@ -4,7 +4,8 @@
 // and a product that already shows an image is left alone. An image of this
 // store's own media library (a re-imported Scalius export) is reused without
 // downloading. Downloads go through the guarded media URL import (public
-// HTTPS only, bounded size, signature checked), which the API injects.
+// HTTPS only, bounded size, signature checked), which the API injects, a few
+// at a time (`REMOTE_IMAGE_CONCURRENCY`) inside the request's time budget.
 //
 // New images are appended after the product's current media in one
 // aggregate-revision write; the first becomes featured when the product has
@@ -22,6 +23,7 @@ import { executeProductAggregateMutationBatch, ProductRevisionConflictError } fr
 import { MAX_PRODUCT_MEDIA_ASSOCIATIONS } from "../products";
 import { ImportBudget, isWorkerLimitError } from "./budget";
 import { sha256Hex } from "@scalius/shared/hash";
+import { mapWithBoundedConcurrency } from "../../utils/bounded-concurrency";
 
 export type ImageImportStatus = "attached" | "already_attached" | "failed" | "pending";
 
@@ -82,7 +84,7 @@ function failureMessage(error: unknown): string {
   return error instanceof Error && error.message ? error.message : "The image could not be downloaded.";
 }
 
-type ReadyMedia = { id: string; kind: "image" | "video" };
+export type ReadyMedia = { id: string; kind: "image" | "video" };
 
 /** Ready media downloaded earlier from these URLs (by id prefix), and own media referenced by URL. */
 async function findReusableMedia(db: Database, urls: readonly string[], prefixes: Map<string, string>): Promise<Map<string, ReadyMedia>> {
@@ -117,67 +119,130 @@ async function findReusableMedia(db: Database, urls: readonly string[], prefixes
   return found;
 }
 
+/**
+ * How many remote images download at once. Each import holds its source
+ * fetch open while it writes a part to R2, so three imports hold at most six
+ * connections: the Workers limit of simultaneous open connections.
+ */
+export const REMOTE_IMAGE_CONCURRENCY = 3;
+
+export type RemoteImageOutcome =
+  | { status: "ready"; media: ReadyMedia }
+  /** `retryable`: the source or the store was down or slow (a 5xx), not refused: the same URL may work again. */
+  | { status: "failed"; message: string; retryable: boolean }
+  /**
+   * Not started: the time budget ran out (`time`), or the Worker refused a
+   * download for its per-invocation limits, D1 queries or subrequests
+   * (`worker_limit`); send it again.
+   */
+  | { status: "pending"; reason: "time" | "worker_limit" };
+
+/**
+ * Each URL's media: reused when a ready media was downloaded from it before
+ * (or it is this store's own media), else downloaded through `importMedia`,
+ * `REMOTE_IMAGE_CONCURRENCY` at a time. Each download keeps its own deadline
+ * (the importer's); none starts once `budget` is spent or the Worker refused
+ * one for its limits, and those stay `pending`. A URL named twice is
+ * downloaded once.
+ */
+export async function importRemoteImages(
+  db: Database,
+  urls: readonly string[],
+  options: { importMedia: RemoteMediaImporter; budget?: ImportBudget; concurrency?: number },
+): Promise<{ outcomes: Map<string, RemoteImageOutcome>; stoppedEarly: boolean }> {
+  const budget = options.budget ?? new ImportBudget();
+  const unique = [...new Set(urls)];
+  const outcomes = new Map<string, RemoteImageOutcome>();
+  if (unique.length === 0) return { outcomes, stoppedEarly: false };
+  const prefixes = new Map(await Promise.all(unique.map(async (url) => [url, await importedMediaIdPrefix(url)] as const)));
+  const reusable = await findReusableMedia(db, unique, prefixes);
+  for (const [url, found] of reusable) outcomes.set(url, { status: "ready", media: found });
+  let stopped: "time" | "worker_limit" | null = null;
+  const downloads = unique.filter((url) => !reusable.has(url));
+  await mapWithBoundedConcurrency(downloads, options.concurrency ?? REMOTE_IMAGE_CONCURRENCY, async (url) => {
+    if (!stopped && budget.exhausted()) stopped = "time";
+    if (stopped) {
+      outcomes.set(url, { status: "pending", reason: stopped });
+      return;
+    }
+    try {
+      const filename = filenameFromUrl(url);
+      const created = await options.importMedia({ sourceUrl: url, mediaId: `${prefixes.get(url)!}${nanoid(8).replace(/[^A-Za-z0-9]/g, "x")}`, ...(filename ? { filename } : {}) });
+      outcomes.set(url, { status: "ready", media: { id: created.id, kind: created.kind } });
+    } catch (error) {
+      if (isWorkerLimitError(error)) {
+        stopped = "worker_limit";
+        outcomes.set(url, { status: "pending", reason: stopped });
+        return;
+      }
+      outcomes.set(url, { status: "failed", message: failureMessage(error), retryable: !(error instanceof AppError) || error.status >= 500 });
+    }
+  });
+  return { outcomes, stoppedEarly: stopped !== null };
+}
+
 /** Downloads (or reuses) each image and attaches the new ones to their products. */
 export async function importProductImages(
   db: Database,
   batch: ProductImageBatch,
   options: { importMedia: RemoteMediaImporter; budget?: ImportBudget },
 ): Promise<ProductImageImportResponse> {
-  const budget = options.budget ?? new ImportBudget();
   const urls = [...new Set(batch.items.flatMap((item) => item.images.map((image) => image.url)))];
   const prefixes = new Map(await Promise.all(urls.map(async (url) => [url, await importedMediaIdPrefix(url)] as const)));
-  const reusable = await findReusableMedia(db, urls, prefixes);
-  const results: ProductImageImportResult[] = [];
-  let stoppedEarly = false;
 
+  // Which images each product still needs: an image it already shows is left alone, a missing product takes none.
+  const plans: Array<{ item: ProductImageBatch["items"][number]; product: { id: string; aggregateRevision: number } | null; attached: Map<string, string> }> = [];
   for (const item of batch.items) {
-    const result: ProductImageImportResult = { productId: item.productId, images: [], aggregateRevision: null, error: null };
-    results.push(result);
     const product = await db.select({ id: products.id, aggregateRevision: products.aggregateRevision })
       .from(products)
       .where(and(eq(products.id, item.productId), isNull(products.deletedAt)))
       .get();
     if (!product) {
+      plans.push({ item, product: null, attached: new Map<string, string>() });
+      continue;
+    }
+    const rows = await db.select({ mediaId: productMedia.mediaId }).from(productMedia).where(eq(productMedia.productId, product.id));
+    const attachedIds = rows.map((row) => row.mediaId);
+    const attached = new Map<string, string>();
+    for (const image of item.images) {
+      const prefix = prefixes.get(image.url)!;
+      const ownId = ownMediaIdFromUrl(image.url);
+      const already = attachedIds.find((id) => id.startsWith(prefix) || id === ownId);
+      if (already) attached.set(image.url, already);
+    }
+    plans.push({ item, product, attached });
+  }
+
+  // Every image still needed, across products, downloaded a few at a time inside the budget.
+  const needed = plans.flatMap((plan) => plan.product ? plan.item.images.filter((image) => !plan.attached.has(image.url)).map((image) => image.url) : []);
+  const { outcomes, stoppedEarly: downloadStopped } = await importRemoteImages(db, needed, options);
+  let stoppedEarly = downloadStopped;
+
+  const results: ProductImageImportResult[] = [];
+  for (const { item, product, attached } of plans) {
+    const result: ProductImageImportResult = { productId: item.productId, images: [], aggregateRevision: null, error: null };
+    results.push(result);
+    if (!product) {
       result.error = "This product is not in the store (or is in trash).";
       result.images = item.images.map((image) => ({ url: image.url, status: "failed", mediaId: null, message: result.error }));
       continue;
     }
-    const attached = await db.select({ mediaId: productMedia.mediaId }).from(productMedia).where(eq(productMedia.productId, product.id));
-    const attachedIds = new Set(attached.map((row) => row.mediaId));
-
     const ready: Array<{ url: string; media: ReadyMedia; alt: string | null; skus: string[] }> = [];
     for (const image of item.images) {
-      const prefix = prefixes.get(image.url)!;
-      const ownId = ownMediaIdFromUrl(image.url);
-      const already = [...attachedIds].find((id) => id.startsWith(prefix) || id === ownId);
+      const already = attached.get(image.url);
       if (already) {
         result.images.push({ url: image.url, status: "already_attached", mediaId: already, message: null });
         continue;
       }
-      let asset = reusable.get(image.url);
-      if (!asset) {
-        if (stoppedEarly || budget.exhausted()) {
-          stoppedEarly = true;
-          result.images.push({ url: image.url, status: "pending", mediaId: null, message: null });
-          continue;
-        }
-        try {
-          const filename = filenameFromUrl(image.url);
-          const created = await options.importMedia({ sourceUrl: image.url, mediaId: `${prefix}${nanoid(8).replace(/[^A-Za-z0-9]/g, "x")}`, ...(filename ? { filename } : {}) });
-          asset = { id: created.id, kind: created.kind };
-          reusable.set(image.url, asset);
-        } catch (error) {
-          if (isWorkerLimitError(error)) {
-            stoppedEarly = true;
-            result.images.push({ url: image.url, status: "pending", mediaId: null, message: null });
-            continue;
-          }
-          result.images.push({ url: image.url, status: "failed", mediaId: null, message: failureMessage(error) });
-          continue;
-        }
+      const outcome: RemoteImageOutcome = outcomes.get(image.url) ?? { status: "pending", reason: "time" };
+      if (outcome.status === "pending") {
+        result.images.push({ url: image.url, status: "pending", mediaId: null, message: null });
+      } else if (outcome.status === "failed") {
+        result.images.push({ url: image.url, status: "failed", mediaId: null, message: outcome.message });
+      } else {
+        ready.push({ url: image.url, media: outcome.media, alt: image.alt, skus: image.skus });
+        result.images.push({ url: image.url, status: "attached", mediaId: outcome.media.id, message: null });
       }
-      ready.push({ url: image.url, media: asset, alt: image.alt, skus: image.skus });
-      result.images.push({ url: image.url, status: "attached", mediaId: asset.id, message: null });
     }
     if (ready.length === 0) {
       result.aggregateRevision = product.aggregateRevision;

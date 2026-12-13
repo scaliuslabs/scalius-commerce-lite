@@ -158,6 +158,18 @@
       "name": "EMAIL"
     }
   ],
+  // Numbers-only MCP tool-call metrics (src/agent-access/mcp/trace.ts): per
+  // call the tool, operation id, risk, outcome, surface, grant kind and store
+  // host, plus total and phase-group milliseconds and result bytes. Never
+  // arguments, responses, record ids or tokens. Workers Analytics Engine is on
+  // Workers Free and Paid; the dataset is created on the first write. The code
+  // writes nothing when the binding is absent (local config, tests).
+  "analytics_engine_datasets": [
+    {
+      "binding": "AGENT_METRICS",
+      "dataset": "scalius_agent_metrics"
+    }
+  ],
   // Background work has no queue: it drains durable rows right after the
   // write that created them (`waitUntil`) and on this every-minute tick, which
   // also runs the maintenance sweeps every 15 minutes

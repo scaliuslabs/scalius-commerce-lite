@@ -40,6 +40,7 @@ import { aiAccessQuery } from "~/lib/api-query-options/settings-screens";
 
 import { AccessFields, defaultSelection, selectionProblem } from "./AccessFields";
 import { AgentSetup } from "./AgentSetup";
+import { PendingApprovals } from "./PendingApprovals";
 import {
   createAgentToken,
   dismissAgentSecurityRevocation,
@@ -523,6 +524,7 @@ export function AiAccessCard() {
   const quietActions = canManage && (connections.length > 0 || clearable > 0);
   return (
     <>
+      <PendingApprovals />
       <SettingsCard id="aiAccess"
         title={t("title")}
         description={t("description")}

@@ -180,6 +180,10 @@ interface Env {
   // unchanged: `pnpm run deploy --plugin-sandbox` (or `pnpm plugin sandbox on`)
   // adds it to a generated config. Absent, only bundled plugins run.
   LOADER?: WorkerLoader;
+  // Numbers-only MCP tool-call metrics (Workers Analytics Engine, Free and
+  // Paid; apps/api/src/agent-access/mcp/trace.ts). Declared in wrangler.jsonc,
+  // not in the local config; absent, nothing is written.
+  AGENT_METRICS?: AnalyticsEngineDataset;
 
   // The realtime hub: one Durable Object per store that fans out change
   // notices, presence and save notices to staff dashboards over hibernatable

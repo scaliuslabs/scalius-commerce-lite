@@ -6,6 +6,16 @@ import { isAgentOAuthPropsForResource } from "./auth";
 import { createAgentMcpServerForRequest, peekMcpMethod } from "./server";
 import { loadAgentAccessBackend } from "../backend";
 import { withAgentDispatchPrincipal } from "../dispatch-context";
+import {
+  currentMcpTrace,
+  finishMcpTrace,
+  mcpTraceMode,
+  requestW3cTraceId,
+  runWithMcpTrace,
+  startMcpTrace,
+  tracePhase,
+  withServerTiming,
+} from "./trace";
 
 const ARTIFACT_CHILD_PATTERN = /^\/api\/v1\/mcp\/(dashboard|storefront)\/artifacts\/(aah_[A-Za-z0-9_-]{20})$/;
 
@@ -78,12 +88,36 @@ export abstract class AgentMcpHandler extends WorkerEntrypoint<Env, AgentOAuthPr
         headers: { "Cache-Control": "private, no-store" },
       });
     }
+    // Every request is traced (mcp/trace.ts): local development records each
+    // phase with its arguments and response; a deployed store records numbers
+    // only (phase groups, one Analytics Engine data point per tool call).
+    const trace = startMcpTrace(this.surface, {
+      mode: mcpTraceMode(this.env),
+      metrics: this.env.AGENT_METRICS,
+      w3cTraceId: await requestW3cTraceId(request),
+      store: canonicalHostname,
+    });
+    return runWithMcpTrace(trace, async () => {
+      // Until the SDK returns its Response: the whole request for a JSON
+      // answer, only the headers for a stream (the tool then runs on).
+      const response = await tracePhase("http.respond", () => this.handleMcp(request, route, canonicalHostname));
+      // A tool call closes the trace with its result (traceTool); a streamed
+      // answer may still be running, so only a finished JSON answer is closed
+      // here, and only it carries Server-Timing.
+      if (!response.headers.get("Content-Type")?.includes("text/event-stream")) finishMcpTrace(undefined, response.status);
+      return withServerTiming(response, trace);
+    });
+  }
+
+  private async handleMcp(request: Request, route: string, canonicalHostname: string): Promise<Response> {
     // Constructing the wrapper per request keeps Env/ExecutionContext/principal
     // request-scoped. The SDK factory then creates a fresh McpServer instance;
     // only a handshake (initialize, server/discover) reads the store context.
     const method = await peekMcpMethod(request);
+    const trace = currentMcpTrace();
+    if (trace) trace.method = method;
     const handler = createMcpHandler(
-      () => createAgentMcpServerForRequest({ surface: this.surface, env: this.env, ctx: this.ctx }, method),
+      () => tracePhase("server.create", () => createAgentMcpServerForRequest({ surface: this.surface, env: this.env, ctx: this.ctx }, method)),
       {
         route,
         legacy: "stateless",

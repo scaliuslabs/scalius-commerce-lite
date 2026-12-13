@@ -398,8 +398,9 @@ export const OPTIONED_PRODUCT_WORKFLOW: AgentWorkflowCard = {
               },
             ],
           },
+          // The product's id derives from the Idempotency-Key: a retry answers the first product.
           policies: {
-            ...createPolicies,
+            ...replayCreatePolicies,
             nonInferenceRules: [
               "Use exact facts.",
               "Variant imageId must equal a mediaSet pmed key; never use position.",

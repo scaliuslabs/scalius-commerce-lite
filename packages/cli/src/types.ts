@@ -12,6 +12,17 @@ export interface CommandResult {
 /** Runs one local program (a harness CLI) with arguments, never through a shell. */
 export type CommandRunner = (command: string, args: string[], options?: { timeoutMs?: number }) => Promise<CommandResult>;
 
+/** A started program whose stdin and stdout carry newline-delimited messages (the stdio MCP bridge). */
+export interface StdioProcess {
+  stdin: Writable;
+  stdout: Readable;
+  /** Ends the program; resolves once it is gone. */
+  stop: () => Promise<void>;
+}
+
+/** Starts one local program with piped stdin and stdout, never through a shell. */
+export type ProcessSpawner = (command: string, args: string[], options?: { env?: Record<string, string> }) => StdioProcess;
+
 export interface Runtime {
   env: NodeJS.ProcessEnv;
   fetch: typeof globalThis.fetch;
@@ -28,6 +39,8 @@ export interface Runtime {
   run?: CommandRunner;
   /** Absolute path of the running CLI entry script, for the stdio MCP launch command. */
   entryScript?: string;
+  /** Starts the stdio bridge for `doctor --latency`; absent means it cannot be timed. */
+  spawn?: ProcessSpawner;
 }
 
 export interface Profile {

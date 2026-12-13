@@ -5,6 +5,7 @@
 import type { DatabaseSync } from "node:sqlite";
 import { createHash } from "node:crypto";
 import { ScriptedAgent, type RoutingNote } from "./agent";
+import { approvalViolations, budgetUsage, budgetViolations, type ApprovalCall, type BudgetCall, type BudgetUsage } from "./budget";
 import { seedEvalStore, type EvalFixtures } from "./seed";
 import { McpEvalSession, confirmViolations, sessionMetrics, type SessionMetrics, type ToolCallRecord } from "./session";
 import { createEvalStore, type EvalGrant, type EvalStore } from "./store";
@@ -36,6 +37,12 @@ export interface TaskReport {
   routing: RoutingNote[];
   metrics: SessionMetrics;
   confirmViolations: string[];
+  /** Calls, describes, result bytes and failed calls, per tool, measured against `task.budget`. */
+  usage: BudgetUsage;
+  /** Where the task overspent its budget (empty for a task with a known gap). */
+  budgetViolations: string[];
+  /** Gated changes that did not get exactly one approval request. */
+  approvalViolations: string[];
   wrongWrites: string[];
   /** Up to 3 new or changed rows of each wrongly written table. */
   wrongWriteRows: Record<string, string[]>;
@@ -74,6 +81,22 @@ export interface EvalReport {
 }
 
 /** Each table's rows, serialized one per row, so a wrong write can be shown, not only counted. */
+/** A recorded call as the budget and approval checks read it. */
+export function budgetCall(record: ToolCallRecord): BudgetCall & ApprovalCall {
+  const errorCode = (record.structured.error as { code?: unknown } | undefined)?.code;
+  const approvalId = (record.structured.confirmation as { approvalId?: unknown } | undefined)?.approvalId;
+  return {
+    tool: record.tool,
+    args: record.args,
+    resultBytes: record.resultBytes,
+    isError: record.isError,
+    dryRun: record.dryRun,
+    gated: record.gated,
+    ...(typeof errorCode === "string" ? { errorCode } : {}),
+    ...(typeof approvalId === "string" ? { approvalId } : {}),
+  };
+}
+
 export function tableRows(sqlite: DatabaseSync): Map<string, string[]> {
   const tables = sqlite.prepare(`SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'
     AND sql NOT LIKE 'CREATE VIRTUAL%' ORDER BY name`).all() as Array<{ name: string }>;
@@ -164,6 +187,7 @@ async function runTask(store: EvalStore, fx: EvalFixtures, task: MerchantTask): 
     return [...labelled].filter((text) => error.includes(JSON.stringify(text).slice(1, -1))).map((text) => `${record.operationIds.join(",")}: ${text.slice(0, 80)}`);
   });
   const metrics = sessionMetrics(records, session.overheadBytes);
+  const calls = records.map(budgetCall);
   const passed = !error && failures.length === 0 && wrongWrites.length === 0 && violations.length === 0;
   return {
     n: task.n,
@@ -178,6 +202,9 @@ async function runTask(store: EvalStore, fx: EvalFixtures, task: MerchantTask): 
     routing: agent.routing,
     metrics,
     confirmViolations: violations,
+    usage: budgetUsage(calls),
+    budgetViolations: task.knownGap ? [] : budgetViolations(task.n, task.budget, calls),
+    approvalViolations: approvalViolations(calls),
     wrongWrites,
     wrongWriteRows,
     changedTables,
@@ -194,7 +221,7 @@ async function runTask(store: EvalStore, fx: EvalFixtures, task: MerchantTask): 
 }
 
 export async function runMerchantTaskEval(options: { only?: number[] } = {}): Promise<EvalReport> {
-  const store = createEvalStore();
+  const store = await createEvalStore();
   try {
     const fx = await seedEvalStore(store);
     const tasks: TaskReport[] = [];
