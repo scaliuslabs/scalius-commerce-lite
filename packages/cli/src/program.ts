@@ -1,5 +1,5 @@
 import { Argument, Command, CommanderError, Option } from "commander";
-import { ask, batch, describe, read, search, write, type OutputOptions } from "./agent.js";
+import { DEFAULT_APPROVAL_WAIT_SECONDS, ask, batch, describe, read, search, write, type OutputOptions } from "./agent.js";
 import { login, importToken, authStatus, logout, revoke } from "./auth.js";
 import { serveMcpBridge } from "./bridge.js";
 import { BULK_KINDS, bulk, type BulkKind, type BulkOptions } from "./bulk.js";
@@ -104,6 +104,21 @@ function positiveInteger(name: string, value: string | undefined, maximum: numbe
   return number;
 }
 
+/** `--wait-approval` alone waits the default; `--wait-approval=<seconds>` (or `120s`) waits that long. */
+export function waitApprovalSeconds(value: string | boolean | undefined): number | undefined {
+  if (value === undefined || value === false) return undefined;
+  if (value === true) return DEFAULT_APPROVAL_WAIT_SECONDS;
+  const seconds = /^\d+s?$/.test(value.trim()) ? Number.parseInt(value, 10) : Number.NaN;
+  if (!Number.isSafeInteger(seconds) || seconds < 1 || seconds > MAX_APPROVAL_WAIT_SECONDS) {
+    throw new CliError(2, "invalid_wait_approval", `--wait-approval takes seconds from 1 to ${MAX_APPROVAL_WAIT_SECONDS} (default ${DEFAULT_APPROVAL_WAIT_SECONDS}): --wait-approval=600.`);
+  }
+  return seconds;
+}
+
+const MAX_APPROVAL_WAIT_SECONDS = 86_400;
+const waitApprovalOption = () => new Option("--wait-approval [seconds]", `wait for the store owner's dashboard approval, repeating the call until it runs, is declined or the wait ends (default ${DEFAULT_APPROVAL_WAIT_SECONDS} s); progress goes to stderr`);
+const openOption = () => new Option("--open", "open the approval link in the default browser");
+
 const surfaceOption = () => new Option("--surface <audience>", "dashboard (merchant) or storefront (buyer) tools").choices(["dashboard", "storefront"]).default("dashboard");
 
 export function createProgram(runtime: Runtime): Command {
@@ -164,11 +179,13 @@ export function createProgram(runtime: Runtime): Command {
     .description("check every link from this machine to the store, with the fix for each problem")
     .option("--harness <names>", "auto (the agents init connected), or comma-separated harness names", "auto")
     .addOption(surfaceOption())
-    .action(async (options: { harness: string; surface: Audience }, command) => {
+    .option("--latency", "also time the MCP server as an agent starts it: start, handshake, tools/list and one read, 3 runs each", false)
+    .action(async (options: { harness: string; surface: Audience; latency: boolean }, command) => {
       const harnesses = parseHarnesses(options.harness);
       const report = await runDoctor(runtime, {
         profile: globals(command).profile,
         audience: options.surface,
+        latency: options.latency,
         ...(harnesses === "auto" ? {} : { harnesses }),
       });
       writeResult(runtime, mode(command), report, renderDoctor(report));
@@ -242,13 +259,18 @@ export function createProgram(runtime: Runtime): Command {
     .option("--dry-run", "validate and preview; writes nothing (exit 11)", false)
     .option("--yes", "you reviewed this change (a change the store gates still needs a person: a terminal prompt or the --approval link)", false)
     .option("--approval <id>", "the approval id the merchant approved in the dashboard (from the 428 answer)")
+    .addOption(waitApprovalOption())
+    .addOption(openOption())
     .option("--idempotency-key <key>", "auto (default) or a key to reuse when retrying", "auto")
-    .action(async (operationId: string, options: { input?: string; dryRun: boolean; yes: boolean; approval?: string; idempotencyKey: string }, command) => {
+    .action(async (operationId: string, options: { input?: string; dryRun: boolean; yes: boolean; approval?: string; waitApproval?: string | boolean; open?: boolean; idempotencyKey: string }, command) => {
+      const waitApproval = waitApprovalSeconds(options.waitApproval);
       const outcome = await write(runtime, output(command), operationId, {
         input: await readInput(runtime, options.input),
         dryRun: options.dryRun,
         yes: options.yes,
         approval: options.approval,
+        waitApproval,
+        openApproval: options.open === true,
         idempotencyKey: options.idempotencyKey,
       });
       finish(outcome.code);
@@ -260,9 +282,18 @@ export function createProgram(runtime: Runtime): Command {
     .option("--dry-run", "preview the changes; writes nothing (exit 11)", false)
     .option("--yes", "you reviewed this change (a change the store gates still needs a person: a terminal prompt or the --approval link)", false)
     .option("--approval <id>", "the approval id the merchant approved in the dashboard (from the 428 answer)")
-    .action(async (options: { input: string; dryRun: boolean; yes: boolean; approval?: string }, command) => {
+    .addOption(waitApprovalOption())
+    .addOption(openOption())
+    .action(async (options: { input: string; dryRun: boolean; yes: boolean; approval?: string; waitApproval?: string | boolean; open?: boolean }, command) => {
+      const waitApproval = waitApprovalSeconds(options.waitApproval);
       const input = await readBatchInput(runtime, options.input);
-      finish(await batch(runtime, output(command), input.body, options));
+      finish(await batch(runtime, output(command), input.body, {
+        dryRun: options.dryRun,
+        yes: options.yes,
+        approval: options.approval,
+        waitApproval,
+        openApproval: options.open === true,
+      }));
     });
 
   program.command("bulk")
@@ -287,11 +318,16 @@ export function createProgram(runtime: Runtime): Command {
     .option("--dry-run", "preview before and after; writes nothing (exit 11)", false)
     .option("--yes", "you reviewed this change (a change the store gates still needs a person: a terminal prompt or the --approval link)", false)
     .option("--approval <id>", "the approval id the merchant approved in the dashboard (from the 428 answer)")
+    .addOption(waitApprovalOption())
+    .addOption(openOption())
     .option("--wait", "follow a large run until it is done", false)
-    .action(async (kind: string, options: Omit<BulkOptions, "input"> & { input?: string }, command) => {
+    .action(async (kind: string, options: Omit<BulkOptions, "input" | "waitApproval" | "openApproval"> & { input?: string; waitApproval?: string | boolean; open?: boolean }, command) => {
       if (!(kind in BULK_KINDS)) throw new CliError(2, "invalid_bulk_kind", `Bulk kind must be one of: ${Object.keys(BULK_KINDS).join(", ")}.`);
+      const { waitApproval, open, ...rest } = options;
       finish(await bulk(runtime, output(command), kind as BulkKind, {
-        ...options,
+        ...rest,
+        waitApproval: waitApprovalSeconds(waitApproval),
+        openApproval: open === true,
         input: options.input ? await readInput(runtime, options.input) : undefined,
       }));
     });

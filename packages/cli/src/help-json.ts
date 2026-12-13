@@ -34,7 +34,7 @@ export const EXIT_CODES = {
   6: "conflict: reread the revision in error.current and retry",
   7: "temporary: retry after error.retryAfterMs",
   8: "server or contract failure",
-  [EXIT_CONFIRMATION_REQUIRED]: "needs the merchant's approval: nothing was written; show the summary, then --yes",
+  [EXIT_CONFIRMATION_REQUIRED]: "needs the merchant's approval (or they declined, or --wait-approval ended): nothing was written; send them the approval link, then rerun with --approval <id> or --wait-approval (--yes never approves)",
   [EXIT_DRY_RUN_ONLY]: "dry run only: the preview printed, nothing was written",
   130: "interrupted",
 } as const;

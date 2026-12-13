@@ -73,6 +73,10 @@ export interface BulkOptions {
   dryRun: boolean;
   yes: boolean;
   approval?: string;
+  /** Seconds to wait for the dashboard approval, repeating the call (`--wait-approval`), on a terminal or off. */
+  waitApproval?: number;
+  /** Open the approval link in the default browser (`--open`). */
+  openApproval?: boolean;
   wait: boolean;
 }
 
@@ -362,6 +366,8 @@ export async function bulk(runtime: Runtime, output: OutputOptions, kind: BulkKi
     dryRun: options.dryRun,
     yes: options.yes,
     approval: options.approval,
+    waitApproval: options.waitApproval,
+    openApproval: options.openApproval,
     print: !options.wait || options.dryRun,
     ...(options.dryRun && kind === "prices" ? { preview: pricePreview(input, money) } : {}),
     check: (envelope, dryRun) => {

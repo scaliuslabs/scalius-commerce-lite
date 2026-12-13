@@ -97,11 +97,11 @@ export async function runInit(runtime: Runtime, options: InitOptions): Promise<{
     profiles[audience] = name;
   }
 
-  const servers: McpServerEntry[] = audiences.map((audience) => ({
+  const servers: McpServerEntry[] = await Promise.all(audiences.map(async (audience) => ({
     audience,
     name: MCP_SERVER_NAMES[audience],
-    launch: launchCommand(runtime, audience, profiles[audience]),
-  }));
+    launch: await launchCommand(runtime, audience, profiles[audience]),
+  })));
   const bundle = await materializePlugin(runtime, servers);
   const installs: HarnessInstall[] = [];
   for (const harness of harnesses) {
