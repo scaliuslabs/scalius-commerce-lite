@@ -403,7 +403,8 @@ The stable app API pages every list one way: `cursor` and `limit` in, `{ <plural
   embedded-language tooling supports TypeScript 7.
 - Generated files marked `merge=scalius-generated` in `.gitattributes` keep our side on merge; run
   `pnpm regen` after a merge or rebase and commit the result (`pnpm regen:check` fails on a stale one).
-- `pnpm test:affected [--base <ref>]` runs the tests a change reaches (`scripts/test-affected.mjs`).
+- `pnpm test:affected` runs the tests a change reaches, by what each test loaded, read and spawned on
+  its last run (`scripts/test-read-recorder.mjs`, `scripts/test-affected.mjs`).
 
 ## How to extend
 

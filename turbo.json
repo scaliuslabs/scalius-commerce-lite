@@ -1,16 +1,6 @@
 {
   "$schema": "https://turborepo.dev/schema.json",
-  "globalDependencies": [
-    ".env*",
-    "apps/api/.dev.vars",
-    "apps/api/.env*",
-    "apps/admin-v2/.env*",
-    "apps/storefront/.dev.vars",
-    "apps/storefront/.env*",
-    "pnpm-lock.yaml",
-    "eslint.config.js",
-    ".oxlintrc.json"
-  ],
+  "globalDependencies": ["pnpm-lock.yaml"],
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
@@ -77,12 +67,31 @@
       ],
       "outputs": []
     },
+    "@scalius/storefront#typecheck": {
+      "dependsOn": [],
+      "inputs": [
+        "src/**",
+        "public/**",
+        "scripts/**",
+        "package.json",
+        "tsconfig.json",
+        "*.config.*",
+        "$TURBO_ROOT$/packages/shared/**",
+        "$TURBO_ROOT$/packages/api-client/src/**",
+        "$TURBO_ROOT$/packages/api-client/package.json",
+        "$TURBO_ROOT$/packages/tsconfig/**",
+        "!**/.DS_Store",
+        "!src/config/build-id.ts"
+      ],
+      "outputs": []
+    },
     "lint": {
       "dependsOn": ["^build"],
       "inputs": [
         "src/**",
         "scripts/**",
-        "eslint.config.js",
+        "$TURBO_ROOT$/eslint.config.js",
+        "$TURBO_ROOT$/.oxlintrc.json",
         "package.json",
         "tsconfig.json",
         "*.config.*",

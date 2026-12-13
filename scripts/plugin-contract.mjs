@@ -10,7 +10,7 @@
 //
 //   node scripts/plugin-contract.mjs
 
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { appOperationNames } from "../packages/shared/src/plugins/app-operations.ts";
@@ -89,6 +89,8 @@ export async function renderSdkContract() {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   for (const [path, text] of await renderSdkContract()) {
+    // Unchanged files keep their mtime, so tsc --build and Vitest do not recheck them.
+    if (existsSync(path) && readFileSync(path, "utf8") === text) continue;
     writeFileSync(path, text);
     console.log(`Updated ${path.slice(root.length + 1)}`);
   }

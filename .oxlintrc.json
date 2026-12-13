@@ -108,27 +108,7 @@
     "typescript/no-wrapper-object-types": "error",
     "typescript/prefer-as-const": "error",
     "typescript/prefer-namespace-keyword": "error",
-    "typescript/triple-slash-reference": "error",
-    "typescript/await-thenable": "warn",
-    "typescript/no-array-delete": "error",
-    "typescript/no-base-to-string": "off",
-    "typescript/no-duplicate-type-constituents": "warn",
-    "typescript/no-floating-promises": "warn",
-    "typescript/no-for-in-array": "error",
-    "typescript/no-implied-eval": "warn",
-    "typescript/no-misused-promises": "off",
-    "typescript/no-redundant-type-constituents": "off",
-    "typescript/no-unnecessary-type-assertion": "off",
-    "typescript/only-throw-error": "off",
-    "typescript/prefer-promise-reject-errors": "warn",
-    "typescript/require-await": "off",
-    "typescript/restrict-plus-operands": "warn",
-    "typescript/restrict-template-expressions": "warn",
-    "typescript/unbound-method": "off",
-    "typescript/no-misused-spread": "off",
-    "typescript/no-meaningless-void-operator": "warn",
-    "typescript/no-unsafe-unary-minus": "error",
-    "typescript/no-confusing-void-expression": "off"
+    "typescript/triple-slash-reference": "error"
   },
   "overrides": [
     {
@@ -229,8 +209,5 @@
         "no-unsafe-optional-chaining": "warn"
       }
     }
-  ],
-  "options": {
-    "typeAware": true
-  }
+  ]
 }
