@@ -9,6 +9,7 @@ import { adminTaxRoutes } from "../routes/admin/taxes";
 import { adminGiftCardRoutes } from "../routes/admin/gift-cards";
 import { adminWarrantyClaimRoutes } from "../routes/admin/warranty-claims";
 import { adminResourceRoutes } from "../routes/admin/resources";
+import { adminResourceOrderDetailsRoutes } from "../routes/admin/resources-order-details";
 import { adminResourceBulkRoutes } from "../routes/admin/resources-bulk";
 import { adminResourceGiftCardRoutes } from "../routes/admin/resources-gift-cards";
 import { adminResourceProductRoutes } from "../routes/admin/resources-products";
@@ -22,6 +23,9 @@ import { adminResourceDiscountRoutes } from "../routes/admin/resources-discounts
 import { adminResourceCustomerSegmentRoutes } from "../routes/admin/resources-customer-segments";
 import { adminResourceAbandonedCheckoutRoutes } from "../routes/admin/resources-abandoned-checkouts";
 import { adminResourceSettingsRoutes } from "../routes/admin/resources-settings";
+import { adminResourceShippingRoutes } from "../routes/admin/resources-shipping";
+import { adminResourceTaxRoutes } from "../routes/admin/resources-tax";
+import { adminResourceMarketRoutes } from "../routes/admin/resources-markets";
 import { adminResourceDigitalRoutes } from "../routes/admin/resources-digital";
 import { adminResourceWarrantyRoutes } from "../routes/admin/resources-warranties";
 import { adminResourceReviewRoutes } from "../routes/admin/resources-reviews";
@@ -30,6 +34,7 @@ import { adminResourceStaffRoutes } from "../routes/admin/resources-staff";
 export const adminSalesParts: RouteGroupParts<"admin-sales"> = {
   routers: {
     adminResourceRoutes,
+    adminResourceOrderDetailsRoutes,
     adminResourceBulkRoutes,
     adminResourceGiftCardRoutes,
     adminResourceProductRoutes,
@@ -43,6 +48,9 @@ export const adminSalesParts: RouteGroupParts<"admin-sales"> = {
     adminResourceCustomerSegmentRoutes,
     adminResourceAbandonedCheckoutRoutes,
     adminResourceSettingsRoutes,
+    adminResourceShippingRoutes,
+    adminResourceTaxRoutes,
+    adminResourceMarketRoutes,
     adminResourceDigitalRoutes,
     adminResourceWarrantyRoutes,
     adminResourceReviewRoutes,

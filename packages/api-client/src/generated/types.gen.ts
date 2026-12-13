@@ -1646,7 +1646,7 @@ export type PluginUiNode = {
                 };
             } | {
                 kind: 'resource';
-                resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
+                resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
                 id: string;
             } | {
                 kind: 'external';
@@ -1690,6 +1690,13 @@ export type PluginUiNode = {
     type: 'section';
     title?: string;
     description?: string;
+    visibleWhen?: {
+        field: string;
+        equals?: string | number | boolean | null;
+        notEquals?: string | number | boolean | null;
+        in?: Array<string | number | boolean | null>;
+        truthy?: boolean;
+    };
     children: Array<PluginUiNode>;
 } | {
     type: 'card';
@@ -1717,7 +1724,7 @@ export type PluginUiNode = {
                 };
             } | {
                 kind: 'resource';
-                resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
+                resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
                 id: string;
             } | {
                 kind: 'external';
@@ -1782,7 +1789,7 @@ export type PluginUiNode = {
             };
         } | {
             kind: 'resource';
-            resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
+            resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
             id: string;
         } | {
             kind: 'external';
@@ -1826,7 +1833,7 @@ export type PluginUiNode = {
                 };
             } | {
                 kind: 'resource';
-                resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
+                resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
                 id: string;
             } | {
                 kind: 'external';
@@ -1884,6 +1891,9 @@ export type PluginUiNode = {
         key: string;
         label: string;
         align?: 'start' | 'end';
+        type?: 'text' | 'number' | 'money' | 'date' | 'badge' | 'boolean';
+        sortable?: boolean;
+        filterable?: boolean;
     }>;
     rows: Array<{
         id?: string;
@@ -1901,7 +1911,7 @@ export type PluginUiNode = {
                     };
                 } | {
                     kind: 'resource';
-                    resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
+                    resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
                     id: string;
                 } | {
                     kind: 'external';
@@ -1925,7 +1935,7 @@ export type PluginUiNode = {
             };
         } | {
             kind: 'resource';
-            resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
+            resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
             id: string;
         } | {
             kind: 'external';
@@ -1970,7 +1980,7 @@ export type PluginUiNode = {
                 };
             } | {
                 kind: 'resource';
-                resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
+                resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
                 id: string;
             } | {
                 kind: 'external';
@@ -2030,7 +2040,7 @@ export type PluginUiNode = {
         };
     } | {
         kind: 'resource';
-        resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
+        resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
         id: string;
     } | {
         kind: 'external';
@@ -2063,7 +2073,7 @@ export type PluginUiNode = {
             };
         } | {
             kind: 'resource';
-            resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
+            resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
             id: string;
         } | {
             kind: 'external';
@@ -2127,6 +2137,13 @@ export type PluginUiNode = {
     required?: boolean;
     error?: string;
     disabled?: boolean;
+    visibleWhen?: {
+        field: string;
+        equals?: string | number | boolean | null;
+        notEquals?: string | number | boolean | null;
+        in?: Array<string | number | boolean | null>;
+        truthy?: boolean;
+    };
     type: 'text-field';
     value?: string;
     placeholder?: string;
@@ -2140,6 +2157,13 @@ export type PluginUiNode = {
     required?: boolean;
     error?: string;
     disabled?: boolean;
+    visibleWhen?: {
+        field: string;
+        equals?: string | number | boolean | null;
+        notEquals?: string | number | boolean | null;
+        in?: Array<string | number | boolean | null>;
+        truthy?: boolean;
+    };
     type: 'textarea';
     value?: string;
     placeholder?: string;
@@ -2152,6 +2176,13 @@ export type PluginUiNode = {
     required?: boolean;
     error?: string;
     disabled?: boolean;
+    visibleWhen?: {
+        field: string;
+        equals?: string | number | boolean | null;
+        notEquals?: string | number | boolean | null;
+        in?: Array<string | number | boolean | null>;
+        truthy?: boolean;
+    };
     type: 'number-field';
     value?: number | null;
     min?: number;
@@ -2165,6 +2196,13 @@ export type PluginUiNode = {
     required?: boolean;
     error?: string;
     disabled?: boolean;
+    visibleWhen?: {
+        field: string;
+        equals?: string | number | boolean | null;
+        notEquals?: string | number | boolean | null;
+        in?: Array<string | number | boolean | null>;
+        truthy?: boolean;
+    };
     type: 'select';
     value?: string | null;
     options: Array<{
@@ -2179,6 +2217,13 @@ export type PluginUiNode = {
     required?: boolean;
     error?: string;
     disabled?: boolean;
+    visibleWhen?: {
+        field: string;
+        equals?: string | number | boolean | null;
+        notEquals?: string | number | boolean | null;
+        in?: Array<string | number | boolean | null>;
+        truthy?: boolean;
+    };
     type: 'checkbox';
     value?: boolean;
 } | {
@@ -2188,6 +2233,13 @@ export type PluginUiNode = {
     required?: boolean;
     error?: string;
     disabled?: boolean;
+    visibleWhen?: {
+        field: string;
+        equals?: string | number | boolean | null;
+        notEquals?: string | number | boolean | null;
+        in?: Array<string | number | boolean | null>;
+        truthy?: boolean;
+    };
     type: 'date-field';
     value?: string | null;
     min?: string;
@@ -2213,6 +2265,13 @@ export type PluginUiNode = {
     required?: boolean;
     error?: string;
     disabled?: boolean;
+    visibleWhen?: {
+        field: string;
+        equals?: string | number | boolean | null;
+        notEquals?: string | number | boolean | null;
+        in?: Array<string | number | boolean | null>;
+        truthy?: boolean;
+    };
     type: 'file-field';
     accept?: [
         'text/csv'
@@ -2226,6 +2285,199 @@ export type PluginUiNode = {
 } | {
     type: 'mark';
     tone: 'neutral' | 'info' | 'success' | 'warning' | 'critical';
+} | {
+    name: string;
+    label: string;
+    help?: string;
+    required?: boolean;
+    error?: string;
+    disabled?: boolean;
+    visibleWhen?: {
+        field: string;
+        equals?: string | number | boolean | null;
+        notEquals?: string | number | boolean | null;
+        in?: Array<string | number | boolean | null>;
+        truthy?: boolean;
+    };
+    type: 'multi-select';
+    value?: Array<string>;
+    options: Array<{
+        value: string;
+        label: string;
+    }>;
+    min?: number;
+    max?: number;
+} | {
+    name: string;
+    label: string;
+    help?: string;
+    required?: boolean;
+    error?: string;
+    disabled?: boolean;
+    visibleWhen?: {
+        field: string;
+        equals?: string | number | boolean | null;
+        notEquals?: string | number | boolean | null;
+        in?: Array<string | number | boolean | null>;
+        truthy?: boolean;
+    };
+    type: 'money-field';
+    value?: number | null;
+    currency?: string;
+    min?: number;
+    max?: number;
+} | {
+    name: string;
+    label: string;
+    help?: string;
+    required?: boolean;
+    error?: string;
+    disabled?: boolean;
+    visibleWhen?: {
+        field: string;
+        equals?: string | number | boolean | null;
+        notEquals?: string | number | boolean | null;
+        in?: Array<string | number | boolean | null>;
+        truthy?: boolean;
+    };
+    type: 'color-field';
+    value?: string | null;
+} | {
+    name: string;
+    label: string;
+    help?: string;
+    required?: boolean;
+    error?: string;
+    disabled?: boolean;
+    visibleWhen?: {
+        field: string;
+        equals?: string | number | boolean | null;
+        notEquals?: string | number | boolean | null;
+        in?: Array<string | number | boolean | null>;
+        truthy?: boolean;
+    };
+    type: 'resource-picker';
+    resource: 'product' | 'variant' | 'customer' | 'collection' | 'category' | 'order';
+    multiple?: boolean;
+    max?: number;
+    value?: string | Array<string> | null;
+    placeholder?: string;
+} | {
+    type: 'chart';
+    kind: 'line' | 'area' | 'bar' | 'donut';
+    title: string;
+    description?: string;
+    labels: Array<string>;
+    series: Array<{
+        name: string;
+        values: Array<number | null>;
+    }>;
+    format?: 'number' | 'percent' | 'money';
+    currency?: string;
+} | {
+    type: 'rich-text';
+    blocks: Array<{
+        type: 'paragraph';
+        content: Array<{
+            text: string;
+            bold?: boolean;
+            italic?: boolean;
+            code?: boolean;
+            to?: {
+                kind: 'app-page';
+                page: string;
+                query?: {
+                    [key: string]: string;
+                };
+            } | {
+                kind: 'resource';
+                resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
+                id: string;
+            } | {
+                kind: 'external';
+                href: string;
+            } | {
+                kind: 'store';
+                path: string;
+            };
+        }>;
+    } | {
+        type: 'heading';
+        content: Array<{
+            text: string;
+            bold?: boolean;
+            italic?: boolean;
+            code?: boolean;
+            to?: {
+                kind: 'app-page';
+                page: string;
+                query?: {
+                    [key: string]: string;
+                };
+            } | {
+                kind: 'resource';
+                resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
+                id: string;
+            } | {
+                kind: 'external';
+                href: string;
+            } | {
+                kind: 'store';
+                path: string;
+            };
+        }>;
+    } | {
+        type: 'quote';
+        content: Array<{
+            text: string;
+            bold?: boolean;
+            italic?: boolean;
+            code?: boolean;
+            to?: {
+                kind: 'app-page';
+                page: string;
+                query?: {
+                    [key: string]: string;
+                };
+            } | {
+                kind: 'resource';
+                resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
+                id: string;
+            } | {
+                kind: 'external';
+                href: string;
+            } | {
+                kind: 'store';
+                path: string;
+            };
+        }>;
+    } | {
+        type: 'list';
+        ordered?: boolean;
+        items: Array<Array<{
+            text: string;
+            bold?: boolean;
+            italic?: boolean;
+            code?: boolean;
+            to?: {
+                kind: 'app-page';
+                page: string;
+                query?: {
+                    [key: string]: string;
+                };
+            } | {
+                kind: 'resource';
+                resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
+                id: string;
+            } | {
+                kind: 'external';
+                href: string;
+            } | {
+                kind: 'store';
+                path: string;
+            };
+        }>>;
+    }>;
 };
 
 /**
@@ -2519,7 +2771,7 @@ export type CustomerAccountSummary = {
                         };
                     } | {
                         kind: 'resource';
-                        resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
+                        resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
                         id: string;
                     } | {
                         kind: 'external';
@@ -2563,6 +2815,13 @@ export type CustomerAccountSummary = {
             type: 'section';
             title?: string;
             description?: string;
+            visibleWhen?: {
+                field: string;
+                equals?: string | number | boolean | null;
+                notEquals?: string | number | boolean | null;
+                in?: Array<string | number | boolean | null>;
+                truthy?: boolean;
+            };
             children: Array<PluginUiNode>;
         } | {
             type: 'card';
@@ -2590,7 +2849,7 @@ export type CustomerAccountSummary = {
                         };
                     } | {
                         kind: 'resource';
-                        resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
+                        resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
                         id: string;
                     } | {
                         kind: 'external';
@@ -2655,7 +2914,7 @@ export type CustomerAccountSummary = {
                     };
                 } | {
                     kind: 'resource';
-                    resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
+                    resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
                     id: string;
                 } | {
                     kind: 'external';
@@ -2699,7 +2958,7 @@ export type CustomerAccountSummary = {
                         };
                     } | {
                         kind: 'resource';
-                        resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
+                        resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
                         id: string;
                     } | {
                         kind: 'external';
@@ -2757,6 +3016,9 @@ export type CustomerAccountSummary = {
                 key: string;
                 label: string;
                 align?: 'start' | 'end';
+                type?: 'text' | 'number' | 'money' | 'date' | 'badge' | 'boolean';
+                sortable?: boolean;
+                filterable?: boolean;
             }>;
             rows: Array<{
                 id?: string;
@@ -2774,7 +3036,7 @@ export type CustomerAccountSummary = {
                             };
                         } | {
                             kind: 'resource';
-                            resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
+                            resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
                             id: string;
                         } | {
                             kind: 'external';
@@ -2798,7 +3060,7 @@ export type CustomerAccountSummary = {
                     };
                 } | {
                     kind: 'resource';
-                    resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
+                    resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
                     id: string;
                 } | {
                     kind: 'external';
@@ -2843,7 +3105,7 @@ export type CustomerAccountSummary = {
                         };
                     } | {
                         kind: 'resource';
-                        resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
+                        resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
                         id: string;
                     } | {
                         kind: 'external';
@@ -2903,7 +3165,7 @@ export type CustomerAccountSummary = {
                 };
             } | {
                 kind: 'resource';
-                resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
+                resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
                 id: string;
             } | {
                 kind: 'external';
@@ -2936,7 +3198,7 @@ export type CustomerAccountSummary = {
                     };
                 } | {
                     kind: 'resource';
-                    resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
+                    resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
                     id: string;
                 } | {
                     kind: 'external';
@@ -3000,6 +3262,13 @@ export type CustomerAccountSummary = {
             required?: boolean;
             error?: string;
             disabled?: boolean;
+            visibleWhen?: {
+                field: string;
+                equals?: string | number | boolean | null;
+                notEquals?: string | number | boolean | null;
+                in?: Array<string | number | boolean | null>;
+                truthy?: boolean;
+            };
             type: 'text-field';
             value?: string;
             placeholder?: string;
@@ -3013,6 +3282,13 @@ export type CustomerAccountSummary = {
             required?: boolean;
             error?: string;
             disabled?: boolean;
+            visibleWhen?: {
+                field: string;
+                equals?: string | number | boolean | null;
+                notEquals?: string | number | boolean | null;
+                in?: Array<string | number | boolean | null>;
+                truthy?: boolean;
+            };
             type: 'textarea';
             value?: string;
             placeholder?: string;
@@ -3025,6 +3301,13 @@ export type CustomerAccountSummary = {
             required?: boolean;
             error?: string;
             disabled?: boolean;
+            visibleWhen?: {
+                field: string;
+                equals?: string | number | boolean | null;
+                notEquals?: string | number | boolean | null;
+                in?: Array<string | number | boolean | null>;
+                truthy?: boolean;
+            };
             type: 'number-field';
             value?: number | null;
             min?: number;
@@ -3038,6 +3321,13 @@ export type CustomerAccountSummary = {
             required?: boolean;
             error?: string;
             disabled?: boolean;
+            visibleWhen?: {
+                field: string;
+                equals?: string | number | boolean | null;
+                notEquals?: string | number | boolean | null;
+                in?: Array<string | number | boolean | null>;
+                truthy?: boolean;
+            };
             type: 'select';
             value?: string | null;
             options: Array<{
@@ -3052,6 +3342,13 @@ export type CustomerAccountSummary = {
             required?: boolean;
             error?: string;
             disabled?: boolean;
+            visibleWhen?: {
+                field: string;
+                equals?: string | number | boolean | null;
+                notEquals?: string | number | boolean | null;
+                in?: Array<string | number | boolean | null>;
+                truthy?: boolean;
+            };
             type: 'checkbox';
             value?: boolean;
         } | {
@@ -3061,6 +3358,13 @@ export type CustomerAccountSummary = {
             required?: boolean;
             error?: string;
             disabled?: boolean;
+            visibleWhen?: {
+                field: string;
+                equals?: string | number | boolean | null;
+                notEquals?: string | number | boolean | null;
+                in?: Array<string | number | boolean | null>;
+                truthy?: boolean;
+            };
             type: 'date-field';
             value?: string | null;
             min?: string;
@@ -3086,6 +3390,13 @@ export type CustomerAccountSummary = {
             required?: boolean;
             error?: string;
             disabled?: boolean;
+            visibleWhen?: {
+                field: string;
+                equals?: string | number | boolean | null;
+                notEquals?: string | number | boolean | null;
+                in?: Array<string | number | boolean | null>;
+                truthy?: boolean;
+            };
             type: 'file-field';
             accept?: [
                 'text/csv'
@@ -3099,6 +3410,199 @@ export type CustomerAccountSummary = {
         } | {
             type: 'mark';
             tone: 'neutral' | 'info' | 'success' | 'warning' | 'critical';
+        } | {
+            name: string;
+            label: string;
+            help?: string;
+            required?: boolean;
+            error?: string;
+            disabled?: boolean;
+            visibleWhen?: {
+                field: string;
+                equals?: string | number | boolean | null;
+                notEquals?: string | number | boolean | null;
+                in?: Array<string | number | boolean | null>;
+                truthy?: boolean;
+            };
+            type: 'multi-select';
+            value?: Array<string>;
+            options: Array<{
+                value: string;
+                label: string;
+            }>;
+            min?: number;
+            max?: number;
+        } | {
+            name: string;
+            label: string;
+            help?: string;
+            required?: boolean;
+            error?: string;
+            disabled?: boolean;
+            visibleWhen?: {
+                field: string;
+                equals?: string | number | boolean | null;
+                notEquals?: string | number | boolean | null;
+                in?: Array<string | number | boolean | null>;
+                truthy?: boolean;
+            };
+            type: 'money-field';
+            value?: number | null;
+            currency?: string;
+            min?: number;
+            max?: number;
+        } | {
+            name: string;
+            label: string;
+            help?: string;
+            required?: boolean;
+            error?: string;
+            disabled?: boolean;
+            visibleWhen?: {
+                field: string;
+                equals?: string | number | boolean | null;
+                notEquals?: string | number | boolean | null;
+                in?: Array<string | number | boolean | null>;
+                truthy?: boolean;
+            };
+            type: 'color-field';
+            value?: string | null;
+        } | {
+            name: string;
+            label: string;
+            help?: string;
+            required?: boolean;
+            error?: string;
+            disabled?: boolean;
+            visibleWhen?: {
+                field: string;
+                equals?: string | number | boolean | null;
+                notEquals?: string | number | boolean | null;
+                in?: Array<string | number | boolean | null>;
+                truthy?: boolean;
+            };
+            type: 'resource-picker';
+            resource: 'product' | 'variant' | 'customer' | 'collection' | 'category' | 'order';
+            multiple?: boolean;
+            max?: number;
+            value?: string | Array<string> | null;
+            placeholder?: string;
+        } | {
+            type: 'chart';
+            kind: 'line' | 'area' | 'bar' | 'donut';
+            title: string;
+            description?: string;
+            labels: Array<string>;
+            series: Array<{
+                name: string;
+                values: Array<number | null>;
+            }>;
+            format?: 'number' | 'percent' | 'money';
+            currency?: string;
+        } | {
+            type: 'rich-text';
+            blocks: Array<{
+                type: 'paragraph';
+                content: Array<{
+                    text: string;
+                    bold?: boolean;
+                    italic?: boolean;
+                    code?: boolean;
+                    to?: {
+                        kind: 'app-page';
+                        page: string;
+                        query?: {
+                            [key: string]: string;
+                        };
+                    } | {
+                        kind: 'resource';
+                        resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
+                        id: string;
+                    } | {
+                        kind: 'external';
+                        href: string;
+                    } | {
+                        kind: 'store';
+                        path: string;
+                    };
+                }>;
+            } | {
+                type: 'heading';
+                content: Array<{
+                    text: string;
+                    bold?: boolean;
+                    italic?: boolean;
+                    code?: boolean;
+                    to?: {
+                        kind: 'app-page';
+                        page: string;
+                        query?: {
+                            [key: string]: string;
+                        };
+                    } | {
+                        kind: 'resource';
+                        resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
+                        id: string;
+                    } | {
+                        kind: 'external';
+                        href: string;
+                    } | {
+                        kind: 'store';
+                        path: string;
+                    };
+                }>;
+            } | {
+                type: 'quote';
+                content: Array<{
+                    text: string;
+                    bold?: boolean;
+                    italic?: boolean;
+                    code?: boolean;
+                    to?: {
+                        kind: 'app-page';
+                        page: string;
+                        query?: {
+                            [key: string]: string;
+                        };
+                    } | {
+                        kind: 'resource';
+                        resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
+                        id: string;
+                    } | {
+                        kind: 'external';
+                        href: string;
+                    } | {
+                        kind: 'store';
+                        path: string;
+                    };
+                }>;
+            } | {
+                type: 'list';
+                ordered?: boolean;
+                items: Array<Array<{
+                    text: string;
+                    bold?: boolean;
+                    italic?: boolean;
+                    code?: boolean;
+                    to?: {
+                        kind: 'app-page';
+                        page: string;
+                        query?: {
+                            [key: string]: string;
+                        };
+                    } | {
+                        kind: 'resource';
+                        resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
+                        id: string;
+                    } | {
+                        kind: 'external';
+                        href: string;
+                    } | {
+                        kind: 'store';
+                        path: string;
+                    };
+                }>>;
+            }>;
         };
         attributes: Array<{
             key: string;
@@ -5034,6 +5538,230 @@ export type AnalyticsFigures = {
      * (Gross sales minus discounts) divided by orders, rounded to the minor unit; 0 without orders.
      */
     averageOrderValueMinor: number;
+};
+
+export type ShippingProfileResource = {
+    id: string;
+    /**
+     * 1 to 80 characters, unique in the store (any case).
+     */
+    name: string;
+    /**
+     * The default profile holds every product without another: its items pay each delivery option's own charge, so it has no rates of its own and is never deleted.
+     */
+    isDefault: boolean;
+    /**
+     * Its products ship free on every delivery option. Fixed when the profile is created; such a profile has no rates.
+     */
+    freeShipping: boolean;
+    /**
+     * What an item of this profile without its own weight weighs; null: the default profile's, else 0.
+     */
+    defaultWeightGrams: number | null;
+    /**
+     * Send it as `expectedRevision` to change or delete the profile.
+     */
+    revision: number;
+    /**
+     * Live products in it that ship (a physical SKU, never a gift card).
+     */
+    productCount: number;
+    /**
+     * Of those, products with a physical SKU without a weight.
+     */
+    unweighedProductCount: number;
+    /**
+     * The store currency: every `*Minor` amount of the profile is in it.
+     */
+    currency: string;
+    /**
+     * The profile's own rates behind delivery options. On an option where it has rates, its items pay the cheapest whose weight and subtotal bounds hold (none holding: the option is not offered for them); on an option where it has none, the option's own charge.
+     */
+    rates: Array<{
+        /**
+         * The delivery option it prices for this profile's items: a rate `id` of a shipping zone, or of local pickup.
+         */
+        shippingRateId: string;
+        feeMinor: number;
+        minWeightGrams: number | null;
+        maxWeightGrams: number | null;
+        /**
+         * The profile's items subtotal (before discounts) it starts at; null: no lower bound.
+         */
+        minSubtotalMinor: number | null;
+        maxSubtotalMinor: number | null;
+        /**
+         * Free once the profile's items reach this subtotal (before discounts); null: never.
+         */
+        freeOverMinor: number | null;
+    }>;
+};
+
+export type ProductShippingProfileResource = {
+    productId: string;
+    /**
+     * The profile its items ship under (`shipping_profiles.get`); the default profile's id when it has no other.
+     */
+    shippingProfileId: string;
+    /**
+     * The product's revision (as `products.get` reads it): send it as `expectedRevision` to move the product only if nothing changed it since.
+     */
+    revision: number;
+    /**
+     * When the product last changed: keep the last one you saw to resume a sync with `updatedSince`.
+     */
+    updatedAt: string;
+};
+
+export type DeliveryLocationResource = {
+    id: string;
+    name: string;
+    countryCode: string;
+    /**
+     * 1 is the top level, at most 4 (Bangladesh: 1 city, 2 thana, 3 area).
+     */
+    level: number;
+    /**
+     * The address field it fills (`city`, `zone` for a thana, `area`); null below the third level.
+     */
+    type: 'city' | 'zone' | 'area' | null;
+    parentId: string | null;
+    /**
+     * Buyers pick only active places.
+     */
+    isActive: boolean;
+    /**
+     * The stable key the place dataset gave it (`pathao:area:13193`); null for the merchant's own.
+     */
+    sourceKey: string | null;
+    /**
+     * Couriers' own ids for the place, by courier (`{ "pathao": "32" }`).
+     */
+    externalIds: {
+        [key: string]: string | number;
+    };
+};
+
+export type TaxRateResource = {
+    id: string;
+    /**
+     * The region the rate applies in (tax_regions.get).
+     */
+    taxRegionId: string;
+    /**
+     * What the buyer's receipt shows (`VAT`, `State tax`).
+     */
+    name: string;
+    /**
+     * The tax class the rate applies to.
+     */
+    taxClass: {
+        id: string;
+        name: string;
+        /**
+         * Products of an exempt class pay no tax.
+         */
+        isExempt: boolean;
+    };
+    /**
+     * The rate in basis points: 1500 is 15.00%.
+     */
+    rateBps: number;
+    /**
+     * Lower first; a compound rate applies on top of the tax before it.
+     */
+    priority: number;
+    isCompound: boolean;
+    /**
+     * Applies together with the broader regions' rates of its class instead of replacing them.
+     */
+    combinable: boolean;
+    /**
+     * Only an active rate is charged.
+     */
+    isActive: boolean;
+    /**
+     * Send it as `expectedRevision` to change or delete the rate; every change advances it.
+     */
+    revision: number;
+    createdAt: string;
+    updatedAt: string;
+};
+
+export type TaxClassResource = {
+    id: string;
+    /**
+     * Unique in the store (any case).
+     */
+    name: string;
+    description: string | null;
+    /**
+     * Products and SKUs of an exempt class pay no tax, wherever they ship.
+     */
+    isExempt: boolean;
+    /**
+     * Send it as `expectedRevision` to change or delete the class; every change advances it.
+     */
+    revision: number;
+    createdAt: string;
+    updatedAt: string;
+};
+
+export type TaxClassificationResource = {
+    /**
+     * A product, or one of its SKUs.
+     */
+    kind: 'product' | 'variant';
+    /**
+     * The product's id, or the SKU's.
+     */
+    id: string;
+    productId: string;
+    /**
+     * Its class; null: a product uses the store's default class (tax_settings), a SKU its product's class.
+     */
+    taxClassId: string | null;
+    /**
+     * The product's revision (a SKU's is its product's): send it as `expectedRevision`. Any product write advances it.
+     */
+    revision: number;
+    updatedAt: string;
+};
+
+export type TaxSettingsResource = {
+    /**
+     * Whether the store collects tax at all.
+     */
+    enabled: boolean;
+    /**
+     * Whether delivery charges are taxed (in the shipping class, else the default class).
+     */
+    taxShipping: boolean;
+    /**
+     * The class of a product or SKU without one; collecting tax needs it.
+     */
+    defaultTaxClassId: string | null;
+    /**
+     * The class delivery charges are taxed in; null: the default class.
+     */
+    shippingTaxClassId: string | null;
+    /**
+     * What checkout calls the tax (`Tax`, `VAT`, `GST`).
+     */
+    displayLabel: string;
+    /**
+     * The store-wide tax provider: `system` (the store's rates) or an app's (`<app id>:<provider id>`); a country may choose its own (tax_regions).
+     */
+    providerId: string;
+    /**
+     * Send it as `expectedRevision` to change the settings; 0 until they are first saved.
+     */
+    revision: number;
+    /**
+     * Null until first saved.
+     */
+    createdAt: string | null;
+    updatedAt: string | null;
 };
 
 export type DigitalAssetResource = {
@@ -7494,7 +8222,7 @@ export type AppDetail = AppSummary & {
      * The requested scopes, for the consent screen.
      */
     scopes: Array<{
-        name: 'read_products' | 'write_products' | 'read_inventory' | 'write_inventory' | 'read_orders' | 'write_orders' | 'write_payments' | 'write_payment_methods' | 'write_refunds' | 'write_fulfillments' | 'write_digital_access' | 'write_warranties' | 'read_customers' | 'write_customers' | 'write_marketing' | 'send_messages_any' | 'read_customer_names' | 'read_customer_emails' | 'read_customer_phones' | 'read_customer_addresses' | 'read_discounts' | 'write_discounts' | 'read_content' | 'write_content' | 'read_objects' | 'write_objects' | 'read_files' | 'write_files' | 'read_gift_cards' | 'write_gift_cards' | 'write_webhooks' | 'read_settings' | 'write_themes' | 'write_navigation' | 'write_places' | 'read_product_costs' | 'read_conversations' | 'write_conversations' | 'write_payouts' | 'read_staff' | 'read_reviews' | 'write_reviews' | 'read_analytics';
+        name: 'read_products' | 'write_products' | 'read_inventory' | 'write_inventory' | 'read_orders' | 'write_orders' | 'write_payments' | 'write_payment_methods' | 'write_refunds' | 'write_fulfillments' | 'write_digital_access' | 'write_warranties' | 'read_customers' | 'write_customers' | 'write_marketing' | 'send_messages_any' | 'read_customer_names' | 'read_customer_emails' | 'read_customer_phones' | 'read_customer_addresses' | 'read_discounts' | 'write_discounts' | 'read_content' | 'write_content' | 'read_objects' | 'write_objects' | 'read_files' | 'write_files' | 'read_gift_cards' | 'write_gift_cards' | 'write_webhooks' | 'read_settings' | 'write_taxes' | 'write_markets' | 'write_themes' | 'write_navigation' | 'write_places' | 'write_shipping' | 'read_product_costs' | 'read_conversations' | 'write_conversations' | 'write_payouts' | 'read_staff' | 'read_reviews' | 'write_reviews' | 'read_analytics';
         /**
          * The highest risk among the operations the scope lets this app call.
          */
@@ -7808,7 +8536,7 @@ export type AppGrant = {
     /**
      * Access scopes: store data and actions the app may read or change.
      */
-    scopes: Array<'read_products' | 'write_products' | 'read_inventory' | 'write_inventory' | 'read_orders' | 'write_orders' | 'write_payments' | 'write_payment_methods' | 'write_refunds' | 'write_fulfillments' | 'write_digital_access' | 'write_warranties' | 'read_customers' | 'write_customers' | 'write_marketing' | 'send_messages_any' | 'read_customer_names' | 'read_customer_emails' | 'read_customer_phones' | 'read_customer_addresses' | 'read_discounts' | 'write_discounts' | 'read_content' | 'write_content' | 'read_objects' | 'write_objects' | 'read_files' | 'write_files' | 'read_gift_cards' | 'write_gift_cards' | 'write_webhooks' | 'read_settings' | 'write_themes' | 'write_navigation' | 'write_places' | 'read_product_costs' | 'read_conversations' | 'write_conversations' | 'write_payouts' | 'read_staff' | 'read_reviews' | 'write_reviews' | 'read_analytics'>;
+    scopes: Array<'read_products' | 'write_products' | 'read_inventory' | 'write_inventory' | 'read_orders' | 'write_orders' | 'write_payments' | 'write_payment_methods' | 'write_refunds' | 'write_fulfillments' | 'write_digital_access' | 'write_warranties' | 'read_customers' | 'write_customers' | 'write_marketing' | 'send_messages_any' | 'read_customer_names' | 'read_customer_emails' | 'read_customer_phones' | 'read_customer_addresses' | 'read_discounts' | 'write_discounts' | 'read_content' | 'write_content' | 'read_objects' | 'write_objects' | 'read_files' | 'write_files' | 'read_gift_cards' | 'write_gift_cards' | 'write_webhooks' | 'read_settings' | 'write_taxes' | 'write_markets' | 'write_themes' | 'write_navigation' | 'write_places' | 'write_shipping' | 'read_product_costs' | 'read_conversations' | 'write_conversations' | 'write_payouts' | 'read_staff' | 'read_reviews' | 'write_reviews' | 'read_analytics'>;
     allowedHosts: Array<string>;
     events: Array<string>;
     functions: Array<string>;
@@ -7872,7 +8600,7 @@ export type AppFeature = {
          * Store access this feature adds, for its consent dialog.
          */
         scopes: Array<{
-            name: 'read_products' | 'write_products' | 'read_inventory' | 'write_inventory' | 'read_orders' | 'write_orders' | 'write_payments' | 'write_payment_methods' | 'write_refunds' | 'write_fulfillments' | 'write_digital_access' | 'write_warranties' | 'read_customers' | 'write_customers' | 'write_marketing' | 'send_messages_any' | 'read_customer_names' | 'read_customer_emails' | 'read_customer_phones' | 'read_customer_addresses' | 'read_discounts' | 'write_discounts' | 'read_content' | 'write_content' | 'read_objects' | 'write_objects' | 'read_files' | 'write_files' | 'read_gift_cards' | 'write_gift_cards' | 'write_webhooks' | 'read_settings' | 'write_themes' | 'write_navigation' | 'write_places' | 'read_product_costs' | 'read_conversations' | 'write_conversations' | 'write_payouts' | 'read_staff' | 'read_reviews' | 'write_reviews' | 'read_analytics';
+            name: 'read_products' | 'write_products' | 'read_inventory' | 'write_inventory' | 'read_orders' | 'write_orders' | 'write_payments' | 'write_payment_methods' | 'write_refunds' | 'write_fulfillments' | 'write_digital_access' | 'write_warranties' | 'read_customers' | 'write_customers' | 'write_marketing' | 'send_messages_any' | 'read_customer_names' | 'read_customer_emails' | 'read_customer_phones' | 'read_customer_addresses' | 'read_discounts' | 'write_discounts' | 'read_content' | 'write_content' | 'read_objects' | 'write_objects' | 'read_files' | 'write_files' | 'read_gift_cards' | 'write_gift_cards' | 'write_webhooks' | 'read_settings' | 'write_taxes' | 'write_markets' | 'write_themes' | 'write_navigation' | 'write_places' | 'write_shipping' | 'read_product_costs' | 'read_conversations' | 'write_conversations' | 'write_payouts' | 'read_staff' | 'read_reviews' | 'write_reviews' | 'read_analytics';
             /**
              * The highest risk among the operations the scope lets this app call.
              */
@@ -15529,7 +16257,7 @@ export type GetApiV1CustomerAuthOrdersByIdResponses = {
                                 };
                             } | {
                                 kind: 'resource';
-                                resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
+                                resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
                                 id: string;
                             } | {
                                 kind: 'external';
@@ -15573,6 +16301,13 @@ export type GetApiV1CustomerAuthOrdersByIdResponses = {
                     type: 'section';
                     title?: string;
                     description?: string;
+                    visibleWhen?: {
+                        field: string;
+                        equals?: string | number | boolean | null;
+                        notEquals?: string | number | boolean | null;
+                        in?: Array<string | number | boolean | null>;
+                        truthy?: boolean;
+                    };
                     children: Array<PluginUiNode>;
                 } | {
                     type: 'card';
@@ -15600,7 +16335,7 @@ export type GetApiV1CustomerAuthOrdersByIdResponses = {
                                 };
                             } | {
                                 kind: 'resource';
-                                resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
+                                resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
                                 id: string;
                             } | {
                                 kind: 'external';
@@ -15665,7 +16400,7 @@ export type GetApiV1CustomerAuthOrdersByIdResponses = {
                             };
                         } | {
                             kind: 'resource';
-                            resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
+                            resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
                             id: string;
                         } | {
                             kind: 'external';
@@ -15709,7 +16444,7 @@ export type GetApiV1CustomerAuthOrdersByIdResponses = {
                                 };
                             } | {
                                 kind: 'resource';
-                                resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
+                                resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
                                 id: string;
                             } | {
                                 kind: 'external';
@@ -15767,6 +16502,9 @@ export type GetApiV1CustomerAuthOrdersByIdResponses = {
                         key: string;
                         label: string;
                         align?: 'start' | 'end';
+                        type?: 'text' | 'number' | 'money' | 'date' | 'badge' | 'boolean';
+                        sortable?: boolean;
+                        filterable?: boolean;
                     }>;
                     rows: Array<{
                         id?: string;
@@ -15784,7 +16522,7 @@ export type GetApiV1CustomerAuthOrdersByIdResponses = {
                                     };
                                 } | {
                                     kind: 'resource';
-                                    resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
+                                    resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
                                     id: string;
                                 } | {
                                     kind: 'external';
@@ -15808,7 +16546,7 @@ export type GetApiV1CustomerAuthOrdersByIdResponses = {
                             };
                         } | {
                             kind: 'resource';
-                            resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
+                            resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
                             id: string;
                         } | {
                             kind: 'external';
@@ -15853,7 +16591,7 @@ export type GetApiV1CustomerAuthOrdersByIdResponses = {
                                 };
                             } | {
                                 kind: 'resource';
-                                resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
+                                resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
                                 id: string;
                             } | {
                                 kind: 'external';
@@ -15913,7 +16651,7 @@ export type GetApiV1CustomerAuthOrdersByIdResponses = {
                         };
                     } | {
                         kind: 'resource';
-                        resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
+                        resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
                         id: string;
                     } | {
                         kind: 'external';
@@ -15946,7 +16684,7 @@ export type GetApiV1CustomerAuthOrdersByIdResponses = {
                             };
                         } | {
                             kind: 'resource';
-                            resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
+                            resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
                             id: string;
                         } | {
                             kind: 'external';
@@ -16010,6 +16748,13 @@ export type GetApiV1CustomerAuthOrdersByIdResponses = {
                     required?: boolean;
                     error?: string;
                     disabled?: boolean;
+                    visibleWhen?: {
+                        field: string;
+                        equals?: string | number | boolean | null;
+                        notEquals?: string | number | boolean | null;
+                        in?: Array<string | number | boolean | null>;
+                        truthy?: boolean;
+                    };
                     type: 'text-field';
                     value?: string;
                     placeholder?: string;
@@ -16023,6 +16768,13 @@ export type GetApiV1CustomerAuthOrdersByIdResponses = {
                     required?: boolean;
                     error?: string;
                     disabled?: boolean;
+                    visibleWhen?: {
+                        field: string;
+                        equals?: string | number | boolean | null;
+                        notEquals?: string | number | boolean | null;
+                        in?: Array<string | number | boolean | null>;
+                        truthy?: boolean;
+                    };
                     type: 'textarea';
                     value?: string;
                     placeholder?: string;
@@ -16035,6 +16787,13 @@ export type GetApiV1CustomerAuthOrdersByIdResponses = {
                     required?: boolean;
                     error?: string;
                     disabled?: boolean;
+                    visibleWhen?: {
+                        field: string;
+                        equals?: string | number | boolean | null;
+                        notEquals?: string | number | boolean | null;
+                        in?: Array<string | number | boolean | null>;
+                        truthy?: boolean;
+                    };
                     type: 'number-field';
                     value?: number | null;
                     min?: number;
@@ -16048,6 +16807,13 @@ export type GetApiV1CustomerAuthOrdersByIdResponses = {
                     required?: boolean;
                     error?: string;
                     disabled?: boolean;
+                    visibleWhen?: {
+                        field: string;
+                        equals?: string | number | boolean | null;
+                        notEquals?: string | number | boolean | null;
+                        in?: Array<string | number | boolean | null>;
+                        truthy?: boolean;
+                    };
                     type: 'select';
                     value?: string | null;
                     options: Array<{
@@ -16062,6 +16828,13 @@ export type GetApiV1CustomerAuthOrdersByIdResponses = {
                     required?: boolean;
                     error?: string;
                     disabled?: boolean;
+                    visibleWhen?: {
+                        field: string;
+                        equals?: string | number | boolean | null;
+                        notEquals?: string | number | boolean | null;
+                        in?: Array<string | number | boolean | null>;
+                        truthy?: boolean;
+                    };
                     type: 'checkbox';
                     value?: boolean;
                 } | {
@@ -16071,6 +16844,13 @@ export type GetApiV1CustomerAuthOrdersByIdResponses = {
                     required?: boolean;
                     error?: string;
                     disabled?: boolean;
+                    visibleWhen?: {
+                        field: string;
+                        equals?: string | number | boolean | null;
+                        notEquals?: string | number | boolean | null;
+                        in?: Array<string | number | boolean | null>;
+                        truthy?: boolean;
+                    };
                     type: 'date-field';
                     value?: string | null;
                     min?: string;
@@ -16096,6 +16876,13 @@ export type GetApiV1CustomerAuthOrdersByIdResponses = {
                     required?: boolean;
                     error?: string;
                     disabled?: boolean;
+                    visibleWhen?: {
+                        field: string;
+                        equals?: string | number | boolean | null;
+                        notEquals?: string | number | boolean | null;
+                        in?: Array<string | number | boolean | null>;
+                        truthy?: boolean;
+                    };
                     type: 'file-field';
                     accept?: [
                         'text/csv'
@@ -16109,6 +16896,199 @@ export type GetApiV1CustomerAuthOrdersByIdResponses = {
                 } | {
                     type: 'mark';
                     tone: 'neutral' | 'info' | 'success' | 'warning' | 'critical';
+                } | {
+                    name: string;
+                    label: string;
+                    help?: string;
+                    required?: boolean;
+                    error?: string;
+                    disabled?: boolean;
+                    visibleWhen?: {
+                        field: string;
+                        equals?: string | number | boolean | null;
+                        notEquals?: string | number | boolean | null;
+                        in?: Array<string | number | boolean | null>;
+                        truthy?: boolean;
+                    };
+                    type: 'multi-select';
+                    value?: Array<string>;
+                    options: Array<{
+                        value: string;
+                        label: string;
+                    }>;
+                    min?: number;
+                    max?: number;
+                } | {
+                    name: string;
+                    label: string;
+                    help?: string;
+                    required?: boolean;
+                    error?: string;
+                    disabled?: boolean;
+                    visibleWhen?: {
+                        field: string;
+                        equals?: string | number | boolean | null;
+                        notEquals?: string | number | boolean | null;
+                        in?: Array<string | number | boolean | null>;
+                        truthy?: boolean;
+                    };
+                    type: 'money-field';
+                    value?: number | null;
+                    currency?: string;
+                    min?: number;
+                    max?: number;
+                } | {
+                    name: string;
+                    label: string;
+                    help?: string;
+                    required?: boolean;
+                    error?: string;
+                    disabled?: boolean;
+                    visibleWhen?: {
+                        field: string;
+                        equals?: string | number | boolean | null;
+                        notEquals?: string | number | boolean | null;
+                        in?: Array<string | number | boolean | null>;
+                        truthy?: boolean;
+                    };
+                    type: 'color-field';
+                    value?: string | null;
+                } | {
+                    name: string;
+                    label: string;
+                    help?: string;
+                    required?: boolean;
+                    error?: string;
+                    disabled?: boolean;
+                    visibleWhen?: {
+                        field: string;
+                        equals?: string | number | boolean | null;
+                        notEquals?: string | number | boolean | null;
+                        in?: Array<string | number | boolean | null>;
+                        truthy?: boolean;
+                    };
+                    type: 'resource-picker';
+                    resource: 'product' | 'variant' | 'customer' | 'collection' | 'category' | 'order';
+                    multiple?: boolean;
+                    max?: number;
+                    value?: string | Array<string> | null;
+                    placeholder?: string;
+                } | {
+                    type: 'chart';
+                    kind: 'line' | 'area' | 'bar' | 'donut';
+                    title: string;
+                    description?: string;
+                    labels: Array<string>;
+                    series: Array<{
+                        name: string;
+                        values: Array<number | null>;
+                    }>;
+                    format?: 'number' | 'percent' | 'money';
+                    currency?: string;
+                } | {
+                    type: 'rich-text';
+                    blocks: Array<{
+                        type: 'paragraph';
+                        content: Array<{
+                            text: string;
+                            bold?: boolean;
+                            italic?: boolean;
+                            code?: boolean;
+                            to?: {
+                                kind: 'app-page';
+                                page: string;
+                                query?: {
+                                    [key: string]: string;
+                                };
+                            } | {
+                                kind: 'resource';
+                                resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
+                                id: string;
+                            } | {
+                                kind: 'external';
+                                href: string;
+                            } | {
+                                kind: 'store';
+                                path: string;
+                            };
+                        }>;
+                    } | {
+                        type: 'heading';
+                        content: Array<{
+                            text: string;
+                            bold?: boolean;
+                            italic?: boolean;
+                            code?: boolean;
+                            to?: {
+                                kind: 'app-page';
+                                page: string;
+                                query?: {
+                                    [key: string]: string;
+                                };
+                            } | {
+                                kind: 'resource';
+                                resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
+                                id: string;
+                            } | {
+                                kind: 'external';
+                                href: string;
+                            } | {
+                                kind: 'store';
+                                path: string;
+                            };
+                        }>;
+                    } | {
+                        type: 'quote';
+                        content: Array<{
+                            text: string;
+                            bold?: boolean;
+                            italic?: boolean;
+                            code?: boolean;
+                            to?: {
+                                kind: 'app-page';
+                                page: string;
+                                query?: {
+                                    [key: string]: string;
+                                };
+                            } | {
+                                kind: 'resource';
+                                resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
+                                id: string;
+                            } | {
+                                kind: 'external';
+                                href: string;
+                            } | {
+                                kind: 'store';
+                                path: string;
+                            };
+                        }>;
+                    } | {
+                        type: 'list';
+                        ordered?: boolean;
+                        items: Array<Array<{
+                            text: string;
+                            bold?: boolean;
+                            italic?: boolean;
+                            code?: boolean;
+                            to?: {
+                                kind: 'app-page';
+                                page: string;
+                                query?: {
+                                    [key: string]: string;
+                                };
+                            } | {
+                                kind: 'resource';
+                                resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
+                                id: string;
+                            } | {
+                                kind: 'external';
+                                href: string;
+                            } | {
+                                kind: 'store';
+                                path: string;
+                            };
+                        }>>;
+                    }>;
                 };
                 attributes: Array<{
                     key: string;
@@ -24649,7 +25629,7 @@ export type GetApiV1OrdersReceiptByIdResponses = {
                                     };
                                 } | {
                                     kind: 'resource';
-                                    resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
+                                    resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
                                     id: string;
                                 } | {
                                     kind: 'external';
@@ -24693,6 +25673,13 @@ export type GetApiV1OrdersReceiptByIdResponses = {
                         type: 'section';
                         title?: string;
                         description?: string;
+                        visibleWhen?: {
+                            field: string;
+                            equals?: string | number | boolean | null;
+                            notEquals?: string | number | boolean | null;
+                            in?: Array<string | number | boolean | null>;
+                            truthy?: boolean;
+                        };
                         children: Array<PluginUiNode>;
                     } | {
                         type: 'card';
@@ -24720,7 +25707,7 @@ export type GetApiV1OrdersReceiptByIdResponses = {
                                     };
                                 } | {
                                     kind: 'resource';
-                                    resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
+                                    resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
                                     id: string;
                                 } | {
                                     kind: 'external';
@@ -24785,7 +25772,7 @@ export type GetApiV1OrdersReceiptByIdResponses = {
                                 };
                             } | {
                                 kind: 'resource';
-                                resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
+                                resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
                                 id: string;
                             } | {
                                 kind: 'external';
@@ -24829,7 +25816,7 @@ export type GetApiV1OrdersReceiptByIdResponses = {
                                     };
                                 } | {
                                     kind: 'resource';
-                                    resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
+                                    resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
                                     id: string;
                                 } | {
                                     kind: 'external';
@@ -24887,6 +25874,9 @@ export type GetApiV1OrdersReceiptByIdResponses = {
                             key: string;
                             label: string;
                             align?: 'start' | 'end';
+                            type?: 'text' | 'number' | 'money' | 'date' | 'badge' | 'boolean';
+                            sortable?: boolean;
+                            filterable?: boolean;
                         }>;
                         rows: Array<{
                             id?: string;
@@ -24904,7 +25894,7 @@ export type GetApiV1OrdersReceiptByIdResponses = {
                                         };
                                     } | {
                                         kind: 'resource';
-                                        resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
+                                        resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
                                         id: string;
                                     } | {
                                         kind: 'external';
@@ -24928,7 +25918,7 @@ export type GetApiV1OrdersReceiptByIdResponses = {
                                 };
                             } | {
                                 kind: 'resource';
-                                resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
+                                resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
                                 id: string;
                             } | {
                                 kind: 'external';
@@ -24973,7 +25963,7 @@ export type GetApiV1OrdersReceiptByIdResponses = {
                                     };
                                 } | {
                                     kind: 'resource';
-                                    resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
+                                    resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
                                     id: string;
                                 } | {
                                     kind: 'external';
@@ -25033,7 +26023,7 @@ export type GetApiV1OrdersReceiptByIdResponses = {
                             };
                         } | {
                             kind: 'resource';
-                            resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
+                            resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
                             id: string;
                         } | {
                             kind: 'external';
@@ -25066,7 +26056,7 @@ export type GetApiV1OrdersReceiptByIdResponses = {
                                 };
                             } | {
                                 kind: 'resource';
-                                resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
+                                resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
                                 id: string;
                             } | {
                                 kind: 'external';
@@ -25130,6 +26120,13 @@ export type GetApiV1OrdersReceiptByIdResponses = {
                         required?: boolean;
                         error?: string;
                         disabled?: boolean;
+                        visibleWhen?: {
+                            field: string;
+                            equals?: string | number | boolean | null;
+                            notEquals?: string | number | boolean | null;
+                            in?: Array<string | number | boolean | null>;
+                            truthy?: boolean;
+                        };
                         type: 'text-field';
                         value?: string;
                         placeholder?: string;
@@ -25143,6 +26140,13 @@ export type GetApiV1OrdersReceiptByIdResponses = {
                         required?: boolean;
                         error?: string;
                         disabled?: boolean;
+                        visibleWhen?: {
+                            field: string;
+                            equals?: string | number | boolean | null;
+                            notEquals?: string | number | boolean | null;
+                            in?: Array<string | number | boolean | null>;
+                            truthy?: boolean;
+                        };
                         type: 'textarea';
                         value?: string;
                         placeholder?: string;
@@ -25155,6 +26159,13 @@ export type GetApiV1OrdersReceiptByIdResponses = {
                         required?: boolean;
                         error?: string;
                         disabled?: boolean;
+                        visibleWhen?: {
+                            field: string;
+                            equals?: string | number | boolean | null;
+                            notEquals?: string | number | boolean | null;
+                            in?: Array<string | number | boolean | null>;
+                            truthy?: boolean;
+                        };
                         type: 'number-field';
                         value?: number | null;
                         min?: number;
@@ -25168,6 +26179,13 @@ export type GetApiV1OrdersReceiptByIdResponses = {
                         required?: boolean;
                         error?: string;
                         disabled?: boolean;
+                        visibleWhen?: {
+                            field: string;
+                            equals?: string | number | boolean | null;
+                            notEquals?: string | number | boolean | null;
+                            in?: Array<string | number | boolean | null>;
+                            truthy?: boolean;
+                        };
                         type: 'select';
                         value?: string | null;
                         options: Array<{
@@ -25182,6 +26200,13 @@ export type GetApiV1OrdersReceiptByIdResponses = {
                         required?: boolean;
                         error?: string;
                         disabled?: boolean;
+                        visibleWhen?: {
+                            field: string;
+                            equals?: string | number | boolean | null;
+                            notEquals?: string | number | boolean | null;
+                            in?: Array<string | number | boolean | null>;
+                            truthy?: boolean;
+                        };
                         type: 'checkbox';
                         value?: boolean;
                     } | {
@@ -25191,6 +26216,13 @@ export type GetApiV1OrdersReceiptByIdResponses = {
                         required?: boolean;
                         error?: string;
                         disabled?: boolean;
+                        visibleWhen?: {
+                            field: string;
+                            equals?: string | number | boolean | null;
+                            notEquals?: string | number | boolean | null;
+                            in?: Array<string | number | boolean | null>;
+                            truthy?: boolean;
+                        };
                         type: 'date-field';
                         value?: string | null;
                         min?: string;
@@ -25216,6 +26248,13 @@ export type GetApiV1OrdersReceiptByIdResponses = {
                         required?: boolean;
                         error?: string;
                         disabled?: boolean;
+                        visibleWhen?: {
+                            field: string;
+                            equals?: string | number | boolean | null;
+                            notEquals?: string | number | boolean | null;
+                            in?: Array<string | number | boolean | null>;
+                            truthy?: boolean;
+                        };
                         type: 'file-field';
                         accept?: [
                             'text/csv'
@@ -25229,6 +26268,199 @@ export type GetApiV1OrdersReceiptByIdResponses = {
                     } | {
                         type: 'mark';
                         tone: 'neutral' | 'info' | 'success' | 'warning' | 'critical';
+                    } | {
+                        name: string;
+                        label: string;
+                        help?: string;
+                        required?: boolean;
+                        error?: string;
+                        disabled?: boolean;
+                        visibleWhen?: {
+                            field: string;
+                            equals?: string | number | boolean | null;
+                            notEquals?: string | number | boolean | null;
+                            in?: Array<string | number | boolean | null>;
+                            truthy?: boolean;
+                        };
+                        type: 'multi-select';
+                        value?: Array<string>;
+                        options: Array<{
+                            value: string;
+                            label: string;
+                        }>;
+                        min?: number;
+                        max?: number;
+                    } | {
+                        name: string;
+                        label: string;
+                        help?: string;
+                        required?: boolean;
+                        error?: string;
+                        disabled?: boolean;
+                        visibleWhen?: {
+                            field: string;
+                            equals?: string | number | boolean | null;
+                            notEquals?: string | number | boolean | null;
+                            in?: Array<string | number | boolean | null>;
+                            truthy?: boolean;
+                        };
+                        type: 'money-field';
+                        value?: number | null;
+                        currency?: string;
+                        min?: number;
+                        max?: number;
+                    } | {
+                        name: string;
+                        label: string;
+                        help?: string;
+                        required?: boolean;
+                        error?: string;
+                        disabled?: boolean;
+                        visibleWhen?: {
+                            field: string;
+                            equals?: string | number | boolean | null;
+                            notEquals?: string | number | boolean | null;
+                            in?: Array<string | number | boolean | null>;
+                            truthy?: boolean;
+                        };
+                        type: 'color-field';
+                        value?: string | null;
+                    } | {
+                        name: string;
+                        label: string;
+                        help?: string;
+                        required?: boolean;
+                        error?: string;
+                        disabled?: boolean;
+                        visibleWhen?: {
+                            field: string;
+                            equals?: string | number | boolean | null;
+                            notEquals?: string | number | boolean | null;
+                            in?: Array<string | number | boolean | null>;
+                            truthy?: boolean;
+                        };
+                        type: 'resource-picker';
+                        resource: 'product' | 'variant' | 'customer' | 'collection' | 'category' | 'order';
+                        multiple?: boolean;
+                        max?: number;
+                        value?: string | Array<string> | null;
+                        placeholder?: string;
+                    } | {
+                        type: 'chart';
+                        kind: 'line' | 'area' | 'bar' | 'donut';
+                        title: string;
+                        description?: string;
+                        labels: Array<string>;
+                        series: Array<{
+                            name: string;
+                            values: Array<number | null>;
+                        }>;
+                        format?: 'number' | 'percent' | 'money';
+                        currency?: string;
+                    } | {
+                        type: 'rich-text';
+                        blocks: Array<{
+                            type: 'paragraph';
+                            content: Array<{
+                                text: string;
+                                bold?: boolean;
+                                italic?: boolean;
+                                code?: boolean;
+                                to?: {
+                                    kind: 'app-page';
+                                    page: string;
+                                    query?: {
+                                        [key: string]: string;
+                                    };
+                                } | {
+                                    kind: 'resource';
+                                    resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
+                                    id: string;
+                                } | {
+                                    kind: 'external';
+                                    href: string;
+                                } | {
+                                    kind: 'store';
+                                    path: string;
+                                };
+                            }>;
+                        } | {
+                            type: 'heading';
+                            content: Array<{
+                                text: string;
+                                bold?: boolean;
+                                italic?: boolean;
+                                code?: boolean;
+                                to?: {
+                                    kind: 'app-page';
+                                    page: string;
+                                    query?: {
+                                        [key: string]: string;
+                                    };
+                                } | {
+                                    kind: 'resource';
+                                    resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
+                                    id: string;
+                                } | {
+                                    kind: 'external';
+                                    href: string;
+                                } | {
+                                    kind: 'store';
+                                    path: string;
+                                };
+                            }>;
+                        } | {
+                            type: 'quote';
+                            content: Array<{
+                                text: string;
+                                bold?: boolean;
+                                italic?: boolean;
+                                code?: boolean;
+                                to?: {
+                                    kind: 'app-page';
+                                    page: string;
+                                    query?: {
+                                        [key: string]: string;
+                                    };
+                                } | {
+                                    kind: 'resource';
+                                    resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
+                                    id: string;
+                                } | {
+                                    kind: 'external';
+                                    href: string;
+                                } | {
+                                    kind: 'store';
+                                    path: string;
+                                };
+                            }>;
+                        } | {
+                            type: 'list';
+                            ordered?: boolean;
+                            items: Array<Array<{
+                                text: string;
+                                bold?: boolean;
+                                italic?: boolean;
+                                code?: boolean;
+                                to?: {
+                                    kind: 'app-page';
+                                    page: string;
+                                    query?: {
+                                        [key: string]: string;
+                                    };
+                                } | {
+                                    kind: 'resource';
+                                    resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
+                                    id: string;
+                                } | {
+                                    kind: 'external';
+                                    href: string;
+                                } | {
+                                    kind: 'store';
+                                    path: string;
+                                };
+                            }>>;
+                        }>;
                     };
                     attributes: Array<{
                         key: string;
@@ -25824,7 +27056,7 @@ export type PostApiV1OrdersCartValidationResponses = {
                                 };
                             } | {
                                 kind: 'resource';
-                                resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
+                                resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
                                 id: string;
                             } | {
                                 kind: 'external';
@@ -25868,6 +27100,13 @@ export type PostApiV1OrdersCartValidationResponses = {
                     type: 'section';
                     title?: string;
                     description?: string;
+                    visibleWhen?: {
+                        field: string;
+                        equals?: string | number | boolean | null;
+                        notEquals?: string | number | boolean | null;
+                        in?: Array<string | number | boolean | null>;
+                        truthy?: boolean;
+                    };
                     children: Array<PluginUiNode>;
                 } | {
                     type: 'card';
@@ -25895,7 +27134,7 @@ export type PostApiV1OrdersCartValidationResponses = {
                                 };
                             } | {
                                 kind: 'resource';
-                                resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
+                                resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
                                 id: string;
                             } | {
                                 kind: 'external';
@@ -25960,7 +27199,7 @@ export type PostApiV1OrdersCartValidationResponses = {
                             };
                         } | {
                             kind: 'resource';
-                            resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
+                            resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
                             id: string;
                         } | {
                             kind: 'external';
@@ -26004,7 +27243,7 @@ export type PostApiV1OrdersCartValidationResponses = {
                                 };
                             } | {
                                 kind: 'resource';
-                                resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
+                                resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
                                 id: string;
                             } | {
                                 kind: 'external';
@@ -26062,6 +27301,9 @@ export type PostApiV1OrdersCartValidationResponses = {
                         key: string;
                         label: string;
                         align?: 'start' | 'end';
+                        type?: 'text' | 'number' | 'money' | 'date' | 'badge' | 'boolean';
+                        sortable?: boolean;
+                        filterable?: boolean;
                     }>;
                     rows: Array<{
                         id?: string;
@@ -26079,7 +27321,7 @@ export type PostApiV1OrdersCartValidationResponses = {
                                     };
                                 } | {
                                     kind: 'resource';
-                                    resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
+                                    resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
                                     id: string;
                                 } | {
                                     kind: 'external';
@@ -26103,7 +27345,7 @@ export type PostApiV1OrdersCartValidationResponses = {
                             };
                         } | {
                             kind: 'resource';
-                            resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
+                            resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
                             id: string;
                         } | {
                             kind: 'external';
@@ -26148,7 +27390,7 @@ export type PostApiV1OrdersCartValidationResponses = {
                                 };
                             } | {
                                 kind: 'resource';
-                                resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
+                                resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
                                 id: string;
                             } | {
                                 kind: 'external';
@@ -26208,7 +27450,7 @@ export type PostApiV1OrdersCartValidationResponses = {
                         };
                     } | {
                         kind: 'resource';
-                        resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
+                        resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
                         id: string;
                     } | {
                         kind: 'external';
@@ -26241,7 +27483,7 @@ export type PostApiV1OrdersCartValidationResponses = {
                             };
                         } | {
                             kind: 'resource';
-                            resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
+                            resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
                             id: string;
                         } | {
                             kind: 'external';
@@ -26305,6 +27547,13 @@ export type PostApiV1OrdersCartValidationResponses = {
                     required?: boolean;
                     error?: string;
                     disabled?: boolean;
+                    visibleWhen?: {
+                        field: string;
+                        equals?: string | number | boolean | null;
+                        notEquals?: string | number | boolean | null;
+                        in?: Array<string | number | boolean | null>;
+                        truthy?: boolean;
+                    };
                     type: 'text-field';
                     value?: string;
                     placeholder?: string;
@@ -26318,6 +27567,13 @@ export type PostApiV1OrdersCartValidationResponses = {
                     required?: boolean;
                     error?: string;
                     disabled?: boolean;
+                    visibleWhen?: {
+                        field: string;
+                        equals?: string | number | boolean | null;
+                        notEquals?: string | number | boolean | null;
+                        in?: Array<string | number | boolean | null>;
+                        truthy?: boolean;
+                    };
                     type: 'textarea';
                     value?: string;
                     placeholder?: string;
@@ -26330,6 +27586,13 @@ export type PostApiV1OrdersCartValidationResponses = {
                     required?: boolean;
                     error?: string;
                     disabled?: boolean;
+                    visibleWhen?: {
+                        field: string;
+                        equals?: string | number | boolean | null;
+                        notEquals?: string | number | boolean | null;
+                        in?: Array<string | number | boolean | null>;
+                        truthy?: boolean;
+                    };
                     type: 'number-field';
                     value?: number | null;
                     min?: number;
@@ -26343,6 +27606,13 @@ export type PostApiV1OrdersCartValidationResponses = {
                     required?: boolean;
                     error?: string;
                     disabled?: boolean;
+                    visibleWhen?: {
+                        field: string;
+                        equals?: string | number | boolean | null;
+                        notEquals?: string | number | boolean | null;
+                        in?: Array<string | number | boolean | null>;
+                        truthy?: boolean;
+                    };
                     type: 'select';
                     value?: string | null;
                     options: Array<{
@@ -26357,6 +27627,13 @@ export type PostApiV1OrdersCartValidationResponses = {
                     required?: boolean;
                     error?: string;
                     disabled?: boolean;
+                    visibleWhen?: {
+                        field: string;
+                        equals?: string | number | boolean | null;
+                        notEquals?: string | number | boolean | null;
+                        in?: Array<string | number | boolean | null>;
+                        truthy?: boolean;
+                    };
                     type: 'checkbox';
                     value?: boolean;
                 } | {
@@ -26366,6 +27643,13 @@ export type PostApiV1OrdersCartValidationResponses = {
                     required?: boolean;
                     error?: string;
                     disabled?: boolean;
+                    visibleWhen?: {
+                        field: string;
+                        equals?: string | number | boolean | null;
+                        notEquals?: string | number | boolean | null;
+                        in?: Array<string | number | boolean | null>;
+                        truthy?: boolean;
+                    };
                     type: 'date-field';
                     value?: string | null;
                     min?: string;
@@ -26391,6 +27675,13 @@ export type PostApiV1OrdersCartValidationResponses = {
                     required?: boolean;
                     error?: string;
                     disabled?: boolean;
+                    visibleWhen?: {
+                        field: string;
+                        equals?: string | number | boolean | null;
+                        notEquals?: string | number | boolean | null;
+                        in?: Array<string | number | boolean | null>;
+                        truthy?: boolean;
+                    };
                     type: 'file-field';
                     accept?: [
                         'text/csv'
@@ -26404,6 +27695,199 @@ export type PostApiV1OrdersCartValidationResponses = {
                 } | {
                     type: 'mark';
                     tone: 'neutral' | 'info' | 'success' | 'warning' | 'critical';
+                } | {
+                    name: string;
+                    label: string;
+                    help?: string;
+                    required?: boolean;
+                    error?: string;
+                    disabled?: boolean;
+                    visibleWhen?: {
+                        field: string;
+                        equals?: string | number | boolean | null;
+                        notEquals?: string | number | boolean | null;
+                        in?: Array<string | number | boolean | null>;
+                        truthy?: boolean;
+                    };
+                    type: 'multi-select';
+                    value?: Array<string>;
+                    options: Array<{
+                        value: string;
+                        label: string;
+                    }>;
+                    min?: number;
+                    max?: number;
+                } | {
+                    name: string;
+                    label: string;
+                    help?: string;
+                    required?: boolean;
+                    error?: string;
+                    disabled?: boolean;
+                    visibleWhen?: {
+                        field: string;
+                        equals?: string | number | boolean | null;
+                        notEquals?: string | number | boolean | null;
+                        in?: Array<string | number | boolean | null>;
+                        truthy?: boolean;
+                    };
+                    type: 'money-field';
+                    value?: number | null;
+                    currency?: string;
+                    min?: number;
+                    max?: number;
+                } | {
+                    name: string;
+                    label: string;
+                    help?: string;
+                    required?: boolean;
+                    error?: string;
+                    disabled?: boolean;
+                    visibleWhen?: {
+                        field: string;
+                        equals?: string | number | boolean | null;
+                        notEquals?: string | number | boolean | null;
+                        in?: Array<string | number | boolean | null>;
+                        truthy?: boolean;
+                    };
+                    type: 'color-field';
+                    value?: string | null;
+                } | {
+                    name: string;
+                    label: string;
+                    help?: string;
+                    required?: boolean;
+                    error?: string;
+                    disabled?: boolean;
+                    visibleWhen?: {
+                        field: string;
+                        equals?: string | number | boolean | null;
+                        notEquals?: string | number | boolean | null;
+                        in?: Array<string | number | boolean | null>;
+                        truthy?: boolean;
+                    };
+                    type: 'resource-picker';
+                    resource: 'product' | 'variant' | 'customer' | 'collection' | 'category' | 'order';
+                    multiple?: boolean;
+                    max?: number;
+                    value?: string | Array<string> | null;
+                    placeholder?: string;
+                } | {
+                    type: 'chart';
+                    kind: 'line' | 'area' | 'bar' | 'donut';
+                    title: string;
+                    description?: string;
+                    labels: Array<string>;
+                    series: Array<{
+                        name: string;
+                        values: Array<number | null>;
+                    }>;
+                    format?: 'number' | 'percent' | 'money';
+                    currency?: string;
+                } | {
+                    type: 'rich-text';
+                    blocks: Array<{
+                        type: 'paragraph';
+                        content: Array<{
+                            text: string;
+                            bold?: boolean;
+                            italic?: boolean;
+                            code?: boolean;
+                            to?: {
+                                kind: 'app-page';
+                                page: string;
+                                query?: {
+                                    [key: string]: string;
+                                };
+                            } | {
+                                kind: 'resource';
+                                resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
+                                id: string;
+                            } | {
+                                kind: 'external';
+                                href: string;
+                            } | {
+                                kind: 'store';
+                                path: string;
+                            };
+                        }>;
+                    } | {
+                        type: 'heading';
+                        content: Array<{
+                            text: string;
+                            bold?: boolean;
+                            italic?: boolean;
+                            code?: boolean;
+                            to?: {
+                                kind: 'app-page';
+                                page: string;
+                                query?: {
+                                    [key: string]: string;
+                                };
+                            } | {
+                                kind: 'resource';
+                                resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
+                                id: string;
+                            } | {
+                                kind: 'external';
+                                href: string;
+                            } | {
+                                kind: 'store';
+                                path: string;
+                            };
+                        }>;
+                    } | {
+                        type: 'quote';
+                        content: Array<{
+                            text: string;
+                            bold?: boolean;
+                            italic?: boolean;
+                            code?: boolean;
+                            to?: {
+                                kind: 'app-page';
+                                page: string;
+                                query?: {
+                                    [key: string]: string;
+                                };
+                            } | {
+                                kind: 'resource';
+                                resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
+                                id: string;
+                            } | {
+                                kind: 'external';
+                                href: string;
+                            } | {
+                                kind: 'store';
+                                path: string;
+                            };
+                        }>;
+                    } | {
+                        type: 'list';
+                        ordered?: boolean;
+                        items: Array<Array<{
+                            text: string;
+                            bold?: boolean;
+                            italic?: boolean;
+                            code?: boolean;
+                            to?: {
+                                kind: 'app-page';
+                                page: string;
+                                query?: {
+                                    [key: string]: string;
+                                };
+                            } | {
+                                kind: 'resource';
+                                resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
+                                id: string;
+                            } | {
+                                kind: 'external';
+                                href: string;
+                            } | {
+                                kind: 'store';
+                                path: string;
+                            };
+                        }>>;
+                    }>;
                 };
                 attributes: Array<{
                     key: string;
@@ -26892,7 +28376,7 @@ export type PostApiV1OrdersTaxQuoteResponses = {
                                 };
                             } | {
                                 kind: 'resource';
-                                resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
+                                resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
                                 id: string;
                             } | {
                                 kind: 'external';
@@ -26936,6 +28420,13 @@ export type PostApiV1OrdersTaxQuoteResponses = {
                     type: 'section';
                     title?: string;
                     description?: string;
+                    visibleWhen?: {
+                        field: string;
+                        equals?: string | number | boolean | null;
+                        notEquals?: string | number | boolean | null;
+                        in?: Array<string | number | boolean | null>;
+                        truthy?: boolean;
+                    };
                     children: Array<PluginUiNode>;
                 } | {
                     type: 'card';
@@ -26963,7 +28454,7 @@ export type PostApiV1OrdersTaxQuoteResponses = {
                                 };
                             } | {
                                 kind: 'resource';
-                                resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
+                                resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
                                 id: string;
                             } | {
                                 kind: 'external';
@@ -27028,7 +28519,7 @@ export type PostApiV1OrdersTaxQuoteResponses = {
                             };
                         } | {
                             kind: 'resource';
-                            resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
+                            resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
                             id: string;
                         } | {
                             kind: 'external';
@@ -27072,7 +28563,7 @@ export type PostApiV1OrdersTaxQuoteResponses = {
                                 };
                             } | {
                                 kind: 'resource';
-                                resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
+                                resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
                                 id: string;
                             } | {
                                 kind: 'external';
@@ -27130,6 +28621,9 @@ export type PostApiV1OrdersTaxQuoteResponses = {
                         key: string;
                         label: string;
                         align?: 'start' | 'end';
+                        type?: 'text' | 'number' | 'money' | 'date' | 'badge' | 'boolean';
+                        sortable?: boolean;
+                        filterable?: boolean;
                     }>;
                     rows: Array<{
                         id?: string;
@@ -27147,7 +28641,7 @@ export type PostApiV1OrdersTaxQuoteResponses = {
                                     };
                                 } | {
                                     kind: 'resource';
-                                    resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
+                                    resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
                                     id: string;
                                 } | {
                                     kind: 'external';
@@ -27171,7 +28665,7 @@ export type PostApiV1OrdersTaxQuoteResponses = {
                             };
                         } | {
                             kind: 'resource';
-                            resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
+                            resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
                             id: string;
                         } | {
                             kind: 'external';
@@ -27216,7 +28710,7 @@ export type PostApiV1OrdersTaxQuoteResponses = {
                                 };
                             } | {
                                 kind: 'resource';
-                                resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
+                                resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
                                 id: string;
                             } | {
                                 kind: 'external';
@@ -27276,7 +28770,7 @@ export type PostApiV1OrdersTaxQuoteResponses = {
                         };
                     } | {
                         kind: 'resource';
-                        resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
+                        resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
                         id: string;
                     } | {
                         kind: 'external';
@@ -27309,7 +28803,7 @@ export type PostApiV1OrdersTaxQuoteResponses = {
                             };
                         } | {
                             kind: 'resource';
-                            resource: 'product' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page';
+                            resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
                             id: string;
                         } | {
                             kind: 'external';
@@ -27373,6 +28867,13 @@ export type PostApiV1OrdersTaxQuoteResponses = {
                     required?: boolean;
                     error?: string;
                     disabled?: boolean;
+                    visibleWhen?: {
+                        field: string;
+                        equals?: string | number | boolean | null;
+                        notEquals?: string | number | boolean | null;
+                        in?: Array<string | number | boolean | null>;
+                        truthy?: boolean;
+                    };
                     type: 'text-field';
                     value?: string;
                     placeholder?: string;
@@ -27386,6 +28887,13 @@ export type PostApiV1OrdersTaxQuoteResponses = {
                     required?: boolean;
                     error?: string;
                     disabled?: boolean;
+                    visibleWhen?: {
+                        field: string;
+                        equals?: string | number | boolean | null;
+                        notEquals?: string | number | boolean | null;
+                        in?: Array<string | number | boolean | null>;
+                        truthy?: boolean;
+                    };
                     type: 'textarea';
                     value?: string;
                     placeholder?: string;
@@ -27398,6 +28906,13 @@ export type PostApiV1OrdersTaxQuoteResponses = {
                     required?: boolean;
                     error?: string;
                     disabled?: boolean;
+                    visibleWhen?: {
+                        field: string;
+                        equals?: string | number | boolean | null;
+                        notEquals?: string | number | boolean | null;
+                        in?: Array<string | number | boolean | null>;
+                        truthy?: boolean;
+                    };
                     type: 'number-field';
                     value?: number | null;
                     min?: number;
@@ -27411,6 +28926,13 @@ export type PostApiV1OrdersTaxQuoteResponses = {
                     required?: boolean;
                     error?: string;
                     disabled?: boolean;
+                    visibleWhen?: {
+                        field: string;
+                        equals?: string | number | boolean | null;
+                        notEquals?: string | number | boolean | null;
+                        in?: Array<string | number | boolean | null>;
+                        truthy?: boolean;
+                    };
                     type: 'select';
                     value?: string | null;
                     options: Array<{
@@ -27425,6 +28947,13 @@ export type PostApiV1OrdersTaxQuoteResponses = {
                     required?: boolean;
                     error?: string;
                     disabled?: boolean;
+                    visibleWhen?: {
+                        field: string;
+                        equals?: string | number | boolean | null;
+                        notEquals?: string | number | boolean | null;
+                        in?: Array<string | number | boolean | null>;
+                        truthy?: boolean;
+                    };
                     type: 'checkbox';
                     value?: boolean;
                 } | {
@@ -27434,6 +28963,13 @@ export type PostApiV1OrdersTaxQuoteResponses = {
                     required?: boolean;
                     error?: string;
                     disabled?: boolean;
+                    visibleWhen?: {
+                        field: string;
+                        equals?: string | number | boolean | null;
+                        notEquals?: string | number | boolean | null;
+                        in?: Array<string | number | boolean | null>;
+                        truthy?: boolean;
+                    };
                     type: 'date-field';
                     value?: string | null;
                     min?: string;
@@ -27459,6 +28995,13 @@ export type PostApiV1OrdersTaxQuoteResponses = {
                     required?: boolean;
                     error?: string;
                     disabled?: boolean;
+                    visibleWhen?: {
+                        field: string;
+                        equals?: string | number | boolean | null;
+                        notEquals?: string | number | boolean | null;
+                        in?: Array<string | number | boolean | null>;
+                        truthy?: boolean;
+                    };
                     type: 'file-field';
                     accept?: [
                         'text/csv'
@@ -27472,6 +29015,199 @@ export type PostApiV1OrdersTaxQuoteResponses = {
                 } | {
                     type: 'mark';
                     tone: 'neutral' | 'info' | 'success' | 'warning' | 'critical';
+                } | {
+                    name: string;
+                    label: string;
+                    help?: string;
+                    required?: boolean;
+                    error?: string;
+                    disabled?: boolean;
+                    visibleWhen?: {
+                        field: string;
+                        equals?: string | number | boolean | null;
+                        notEquals?: string | number | boolean | null;
+                        in?: Array<string | number | boolean | null>;
+                        truthy?: boolean;
+                    };
+                    type: 'multi-select';
+                    value?: Array<string>;
+                    options: Array<{
+                        value: string;
+                        label: string;
+                    }>;
+                    min?: number;
+                    max?: number;
+                } | {
+                    name: string;
+                    label: string;
+                    help?: string;
+                    required?: boolean;
+                    error?: string;
+                    disabled?: boolean;
+                    visibleWhen?: {
+                        field: string;
+                        equals?: string | number | boolean | null;
+                        notEquals?: string | number | boolean | null;
+                        in?: Array<string | number | boolean | null>;
+                        truthy?: boolean;
+                    };
+                    type: 'money-field';
+                    value?: number | null;
+                    currency?: string;
+                    min?: number;
+                    max?: number;
+                } | {
+                    name: string;
+                    label: string;
+                    help?: string;
+                    required?: boolean;
+                    error?: string;
+                    disabled?: boolean;
+                    visibleWhen?: {
+                        field: string;
+                        equals?: string | number | boolean | null;
+                        notEquals?: string | number | boolean | null;
+                        in?: Array<string | number | boolean | null>;
+                        truthy?: boolean;
+                    };
+                    type: 'color-field';
+                    value?: string | null;
+                } | {
+                    name: string;
+                    label: string;
+                    help?: string;
+                    required?: boolean;
+                    error?: string;
+                    disabled?: boolean;
+                    visibleWhen?: {
+                        field: string;
+                        equals?: string | number | boolean | null;
+                        notEquals?: string | number | boolean | null;
+                        in?: Array<string | number | boolean | null>;
+                        truthy?: boolean;
+                    };
+                    type: 'resource-picker';
+                    resource: 'product' | 'variant' | 'customer' | 'collection' | 'category' | 'order';
+                    multiple?: boolean;
+                    max?: number;
+                    value?: string | Array<string> | null;
+                    placeholder?: string;
+                } | {
+                    type: 'chart';
+                    kind: 'line' | 'area' | 'bar' | 'donut';
+                    title: string;
+                    description?: string;
+                    labels: Array<string>;
+                    series: Array<{
+                        name: string;
+                        values: Array<number | null>;
+                    }>;
+                    format?: 'number' | 'percent' | 'money';
+                    currency?: string;
+                } | {
+                    type: 'rich-text';
+                    blocks: Array<{
+                        type: 'paragraph';
+                        content: Array<{
+                            text: string;
+                            bold?: boolean;
+                            italic?: boolean;
+                            code?: boolean;
+                            to?: {
+                                kind: 'app-page';
+                                page: string;
+                                query?: {
+                                    [key: string]: string;
+                                };
+                            } | {
+                                kind: 'resource';
+                                resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
+                                id: string;
+                            } | {
+                                kind: 'external';
+                                href: string;
+                            } | {
+                                kind: 'store';
+                                path: string;
+                            };
+                        }>;
+                    } | {
+                        type: 'heading';
+                        content: Array<{
+                            text: string;
+                            bold?: boolean;
+                            italic?: boolean;
+                            code?: boolean;
+                            to?: {
+                                kind: 'app-page';
+                                page: string;
+                                query?: {
+                                    [key: string]: string;
+                                };
+                            } | {
+                                kind: 'resource';
+                                resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
+                                id: string;
+                            } | {
+                                kind: 'external';
+                                href: string;
+                            } | {
+                                kind: 'store';
+                                path: string;
+                            };
+                        }>;
+                    } | {
+                        type: 'quote';
+                        content: Array<{
+                            text: string;
+                            bold?: boolean;
+                            italic?: boolean;
+                            code?: boolean;
+                            to?: {
+                                kind: 'app-page';
+                                page: string;
+                                query?: {
+                                    [key: string]: string;
+                                };
+                            } | {
+                                kind: 'resource';
+                                resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
+                                id: string;
+                            } | {
+                                kind: 'external';
+                                href: string;
+                            } | {
+                                kind: 'store';
+                                path: string;
+                            };
+                        }>;
+                    } | {
+                        type: 'list';
+                        ordered?: boolean;
+                        items: Array<Array<{
+                            text: string;
+                            bold?: boolean;
+                            italic?: boolean;
+                            code?: boolean;
+                            to?: {
+                                kind: 'app-page';
+                                page: string;
+                                query?: {
+                                    [key: string]: string;
+                                };
+                            } | {
+                                kind: 'resource';
+                                resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
+                                id: string;
+                            } | {
+                                kind: 'external';
+                                href: string;
+                            } | {
+                                kind: 'store';
+                                path: string;
+                            };
+                        }>>;
+                    }>;
                 };
                 attributes: Array<{
                     key: string;
@@ -30443,6 +32179,150 @@ export type GetApiV1AdminResourcesOrdersByIdResponses = {
 };
 
 export type GetApiV1AdminResourcesOrdersByIdResponse = GetApiV1AdminResourcesOrdersByIdResponses[keyof GetApiV1AdminResourcesOrdersByIdResponses];
+
+export type PatchApiV1AdminResourcesOrdersByIdData = {
+    body: {
+        /**
+         * The order `revision` you read (orders.get, or any order write's answer); a change since is refused with 409 `order_revision_conflict` and nothing changes.
+         */
+        expectedRevision: number;
+        /**
+         * The buyer's contact: only the fields sent change.
+         */
+        contact?: {
+            /**
+             * Needs read_customer_names.
+             */
+            name?: string;
+            /**
+             * Null removes it. Needs read_customer_emails.
+             */
+            email?: string | null;
+            /**
+             * Needs read_customer_phones. A new phone files the order under that phone's customer (unless a storefront account owns the order).
+             */
+            phone?: string;
+        };
+        /**
+         * Replaces where the order ships, checked by its country's rules (the store's delivery places under `placeIds`); the recipient stays as it was. Only for an order that ships (`requiresShipping`). Needs read_customer_addresses.
+         */
+        shippingAddress?: {
+            /**
+             * ISO 3166-1 alpha-2.
+             */
+            countryCode: string;
+            company?: string | null;
+            line1: string;
+            line2?: string | null;
+            dependentLocality?: string | null;
+            locality?: string | null;
+            adminArea?: string | null;
+            postalCode?: string | null;
+            /**
+             * The store's own delivery places: up to three optional levels (`city`, `zone`, `area`) whose meaning a regional pack defines. Leave it out, or a level null, where the store has none.
+             */
+            placeIds?: {
+                city?: string | null;
+                zone?: string | null;
+                area?: string | null;
+            };
+        };
+        /**
+         * Replaces the billing address; null makes the shipping address bill (an order that ships nothing then has none). `name` left out keeps the billing name it had. Needs read_customer_addresses, and read_customer_names to send `name`.
+         */
+        billingAddress?: {
+            /**
+             * ISO 3166-1 alpha-2.
+             */
+            countryCode: string;
+            company?: string | null;
+            line1?: string | null;
+            line2?: string | null;
+            dependentLocality?: string | null;
+            locality?: string | null;
+            adminArea?: string | null;
+            postalCode?: string | null;
+            /**
+             * The store's own delivery places: up to three optional levels (`city`, `zone`, `area`) whose meaning a regional pack defines. Leave it out, or a level null, where the store has none.
+             */
+            placeIds?: {
+                city?: string | null;
+                zone?: string | null;
+                area?: string | null;
+            };
+            name?: string | null;
+        } | null;
+    };
+    headers?: {
+        /**
+         * Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/resources/orders/{id}';
+};
+
+export type PatchApiV1AdminResourcesOrdersByIdErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Conflict
+     */
+    409: ErrorResponse;
+    /**
+     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
+     */
+    413: {
+        success: false;
+        error: {
+            code: string;
+            message: string;
+            details?: unknown;
+        };
+    };
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type PatchApiV1AdminResourcesOrdersByIdError = PatchApiV1AdminResourcesOrdersByIdErrors[keyof PatchApiV1AdminResourcesOrdersByIdErrors];
+
+export type PatchApiV1AdminResourcesOrdersByIdResponses = {
+    /**
+     * The order
+     */
+    200: {
+        success: true;
+        data: {
+            order: OrderResource;
+        };
+    };
+};
+
+export type PatchApiV1AdminResourcesOrdersByIdResponse = PatchApiV1AdminResourcesOrdersByIdResponses[keyof PatchApiV1AdminResourcesOrdersByIdResponses];
 
 export type PostApiV1AdminResourcesOrdersQuoteData = {
     body: {
@@ -36740,6 +38620,176 @@ export type GetApiV1AdminResourcesMarketsResponses = {
 
 export type GetApiV1AdminResourcesMarketsResponse = GetApiV1AdminResourcesMarketsResponses[keyof GetApiV1AdminResourcesMarketsResponses];
 
+export type PostApiV1AdminResourcesMarketsData = {
+    body: {
+        name: string;
+        /**
+         * Lowercase letters, digits and single dashes; derived from the name when omitted.
+         */
+        handle?: string;
+        /**
+         * Only an active market resolves for buyers (default draft).
+         */
+        status?: 'draft' | 'active';
+        /**
+         * ISO 3166-1 alpha-2 codes. A country belongs to one market: one another market sells to is refused with 409.
+         */
+        countries: Array<string>;
+        /**
+         * A subfolder web presence such as `{ value: "en-in", locale: "en" }`; an active market publishes its language. Null: none.
+         */
+        presence?: {
+            /**
+             * The subfolder: the language and the country (`en-in`).
+             */
+            value: string;
+            /**
+             * The language of its pages (ISO 639-1), the subfolder's first two letters.
+             */
+            locale: string;
+        } | null;
+        /**
+         * Whether its prices include tax; omitted: the backup market's.
+         */
+        pricesIncludeTax?: boolean;
+    };
+    headers?: {
+        /**
+         * Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.
+         */
+        'idempotency-key'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/admin/resources/markets';
+};
+
+export type PostApiV1AdminResourcesMarketsErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Conflict
+     */
+    409: ErrorResponse;
+    /**
+     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
+     */
+    413: {
+        success: false;
+        error: {
+            code: string;
+            message: string;
+            details?: unknown;
+        };
+    };
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type PostApiV1AdminResourcesMarketsError = PostApiV1AdminResourcesMarketsErrors[keyof PostApiV1AdminResourcesMarketsErrors];
+
+export type PostApiV1AdminResourcesMarketsResponses = {
+    /**
+     * The market
+     */
+    201: {
+        success: true;
+        data: {
+            market: MarketResource;
+        };
+    };
+};
+
+export type PostApiV1AdminResourcesMarketsResponse = PostApiV1AdminResourcesMarketsResponses[keyof PostApiV1AdminResourcesMarketsResponses];
+
+export type DeleteApiV1AdminResourcesMarketsByIdData = {
+    body?: never;
+    headers?: {
+        /**
+         * Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        id: string;
+    };
+    query: {
+        /**
+         * The market's `revision` you read.
+         */
+        expectedRevision: number;
+    };
+    url: '/api/v1/admin/resources/markets/{id}';
+};
+
+export type DeleteApiV1AdminResourcesMarketsByIdErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Conflict
+     */
+    409: ErrorResponse;
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type DeleteApiV1AdminResourcesMarketsByIdError = DeleteApiV1AdminResourcesMarketsByIdErrors[keyof DeleteApiV1AdminResourcesMarketsByIdErrors];
+
+export type DeleteApiV1AdminResourcesMarketsByIdResponses = {
+    /**
+     * Deleted
+     */
+    200: {
+        success: true;
+        data: {
+            id: string;
+            deleted: true;
+        };
+    };
+};
+
+export type DeleteApiV1AdminResourcesMarketsByIdResponse = DeleteApiV1AdminResourcesMarketsByIdResponses[keyof DeleteApiV1AdminResourcesMarketsByIdResponses];
+
 export type GetApiV1AdminResourcesMarketsByIdData = {
     body?: never;
     path: {
@@ -36791,6 +38841,144 @@ export type GetApiV1AdminResourcesMarketsByIdResponses = {
 };
 
 export type GetApiV1AdminResourcesMarketsByIdResponse = GetApiV1AdminResourcesMarketsByIdResponses[keyof GetApiV1AdminResourcesMarketsByIdResponses];
+
+export type PatchApiV1AdminResourcesMarketsByIdData = {
+    body: {
+        /**
+         * The market's `revision` you read; a market changed since is refused with 409 and nothing changes.
+         */
+        expectedRevision: number;
+        name?: string;
+        handle?: string;
+        /**
+         * The backup market is always active.
+         */
+        status?: 'draft' | 'active';
+        /**
+         * The whole list (replaces it); a market other than the backup keeps at least one.
+         */
+        countries?: Array<string>;
+        /**
+         * Another market: its subfolder, or null to remove it. The backup market keeps the root (`value: ""`); its language is the store's default language: changing it needs settings.general.edit, which no app scope confers (403).
+         */
+        presence?: {
+            /**
+             * The subfolder: the language and the country (`en-in`).
+             */
+            value: string;
+            /**
+             * The language of its pages (ISO 639-1), the subfolder's first two letters.
+             */
+            locale: string;
+        } | null;
+        pricesIncludeTax?: boolean;
+        /**
+         * The backup market only: the step its prices move in, 1 (the minor unit) or the currency's whole unit (100 for BDT). A change reprices the catalogue's cards. Integer minor units (100 = 1.00 in a two-decimal currency) of the named currency.
+         */
+        priceIncrementMinor?: number;
+        /**
+         * Another market: the currency it sells in (ISO 4217); null or the shop currency sells in the shop currency. Another currency needs an exchange rate and an active payment method that charges it. Open checkouts price again in the new currency; its rounding and ending are cleared unless sent.
+         */
+        currency?: string | null;
+        /**
+         * Minutes after placement an unpaid foreign-currency order may start a new payment session; placed amounts never change.
+         */
+        fxLockMinutes?: number;
+        /**
+         * Another market: `fixed` (product prices and its fixed price lists) or `fx` (converted, adjusted and rounded). A market in its own currency is `fx`.
+         */
+        priceMode?: 'fixed' | 'fx';
+        /**
+         * Units of `currency` per unit of the shop currency, an exact decimal string (`0.71`); a market in the shop currency converts at 1. Refused while an exchange rate app sets the rate (send `fxRateSource: "manual"` with it).
+         */
+        fxRate?: string | null;
+        /**
+         * Who sets the rate of a market in its own currency: `manual`, or an installed exchange rate app's provider (`<app id>:<provider id>`), which is asked for the rate now (the edit fails without a recent one) and refreshes it on the scheduled tick.
+         */
+        fxRateSource?: string;
+        /**
+         * Raises (positive) or lowers (negative) FX-derived prices, in basis points: 500 is +5%.
+         */
+        priceAdjustmentBps?: number;
+        /**
+         * FX-derived prices round up to this step; null: the price increment. In minor units of the market's currency (`currency` when sent, else its current one), a whole number of its price increments.
+         */
+        priceRoundingMinor?: number | null;
+        /**
+         * What a rounded price ends in within its step (needs a rounding step, below it); null for none. In minor units of the market's currency (`currency` when sent, else its current one), a whole number of its price increments.
+         */
+        priceEndingMinor?: number | null;
+    };
+    headers?: {
+        /**
+         * Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/resources/markets/{id}';
+};
+
+export type PatchApiV1AdminResourcesMarketsByIdErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Conflict
+     */
+    409: ErrorResponse;
+    /**
+     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
+     */
+    413: {
+        success: false;
+        error: {
+            code: string;
+            message: string;
+            details?: unknown;
+        };
+    };
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type PatchApiV1AdminResourcesMarketsByIdError = PatchApiV1AdminResourcesMarketsByIdErrors[keyof PatchApiV1AdminResourcesMarketsByIdErrors];
+
+export type PatchApiV1AdminResourcesMarketsByIdResponses = {
+    /**
+     * The market
+     */
+    200: {
+        success: true;
+        data: {
+            market: MarketResource;
+        };
+    };
+};
+
+export type PatchApiV1AdminResourcesMarketsByIdResponse = PatchApiV1AdminResourcesMarketsByIdResponses[keyof PatchApiV1AdminResourcesMarketsByIdResponses];
 
 export type GetApiV1AdminResourcesShippingZonesData = {
     body?: never;
@@ -36855,6 +39043,224 @@ export type GetApiV1AdminResourcesShippingZonesResponses = {
 
 export type GetApiV1AdminResourcesShippingZonesResponse = GetApiV1AdminResourcesShippingZonesResponses[keyof GetApiV1AdminResourcesShippingZonesResponses];
 
+export type PostApiV1AdminResourcesShippingZonesData = {
+    body: {
+        /**
+         * The zone's name in the dashboard and reports.
+         */
+        name: string;
+        /**
+         * Every country, admin area and postal prefix the zone serves; a region belongs to one zone. The regions `shipping_zones.get` reads can be sent back as they are.
+         */
+        regions?: Array<{
+            /**
+             * ISO 3166-1 alpha-2.
+             */
+            countryCode: string;
+            /**
+             * Optional, as the zone reads it back: `country` with neither `adminArea` nor `postalPrefix`, `admin_area` with `adminArea`, `postal_prefix` with `postalPrefix`.
+             */
+            scope?: 'country' | 'admin_area' | 'postal_prefix';
+            /**
+             * One admin area (state, province, division) of the country: its address rules' code or name. Bangladesh is served whole or through `placeIds`.
+             */
+            adminArea?: string | null;
+            /**
+             * Postal codes that start with these letters and digits (spaces and dashes ignored, at most 10).
+             */
+            postalPrefix?: string | null;
+        }>;
+        /**
+         * Every delivery place (`delivery_locations.list`: a Bangladesh city, thana or area) the zone serves; a place belongs to one zone.
+         */
+        placeIds?: Array<string>;
+        /**
+         * The zone's whole rate list, in the order checkout offers it: an entry with `id` keeps that rate (send `{ id }` alone to leave it as it is), one without is a new rate, and a rate left out is removed (orders keep what they were charged).
+         */
+        rates?: Array<{
+            /**
+             * A rate of this zone to keep (its `id` as read): the fields left out keep their value, and orders and profile rates that name it stay with it. Leave it out for a new rate.
+             */
+            id?: string;
+            /**
+             * What the buyer sees; unique in the zone (any case). Required for a new rate.
+             */
+            name?: string;
+            /**
+             * The charge, on the store's price increment. Required for a new rate. Integer minor units (100 = 1.00 in a two-decimal currency) of the store currency.
+             */
+            feeMinor?: number;
+            /**
+             * The items subtotal (before discounts) from which the charge is waived; null: never. Integer minor units (100 = 1.00 in a two-decimal currency) of the store currency.
+             */
+            freeOverMinor?: number | null;
+            /**
+             * `flat` (the default: `feeMinor`), or a courier app's rate provider (`<app id>:<provider id>`), which quotes at checkout and falls back to `fallbackFeeMinor` (delivery zones only).
+             */
+            rateSource?: string;
+            /**
+             * The courier service the provider quotes; a flat rate has none (setting `rateSource: flat` clears it).
+             */
+            rateService?: string | null;
+            /**
+             * What a provider-quoted rate charges when no quote comes; a flat rate has none (setting `rateSource: flat` clears it). Integer minor units (100 = 1.00 in a two-decimal currency) of the store currency.
+             */
+            fallbackFeeMinor?: number | null;
+            /**
+             * A line under the name, such as the delivery promise.
+             */
+            description?: string | null;
+            /**
+             * Local pickup only (zone `pickup`): where buyers collect the order. Required for a new pickup point.
+             */
+            pickupAddress?: string | null;
+            /**
+             * Local pickup only (zone `pickup`): when buyers can collect.
+             */
+            pickupHours?: string | null;
+            /**
+             * Offered at checkout; a new rate is active unless false.
+             */
+            isActive?: boolean;
+        }>;
+    };
+    headers?: {
+        /**
+         * Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.
+         */
+        'idempotency-key'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/admin/resources/shipping-zones';
+};
+
+export type PostApiV1AdminResourcesShippingZonesErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Conflict
+     */
+    409: ErrorResponse;
+    /**
+     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
+     */
+    413: {
+        success: false;
+        error: {
+            code: string;
+            message: string;
+            details?: unknown;
+        };
+    };
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type PostApiV1AdminResourcesShippingZonesError = PostApiV1AdminResourcesShippingZonesErrors[keyof PostApiV1AdminResourcesShippingZonesErrors];
+
+export type PostApiV1AdminResourcesShippingZonesResponses = {
+    /**
+     * The zone
+     */
+    201: {
+        success: true;
+        data: {
+            shippingZone: ShippingZoneResource;
+        };
+    };
+};
+
+export type PostApiV1AdminResourcesShippingZonesResponse = PostApiV1AdminResourcesShippingZonesResponses[keyof PostApiV1AdminResourcesShippingZonesResponses];
+
+export type DeleteApiV1AdminResourcesShippingZonesByIdData = {
+    body?: never;
+    headers?: {
+        /**
+         * Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        id: string;
+    };
+    query: {
+        /**
+         * The zone's `revision` you read.
+         */
+        expectedRevision: number;
+    };
+    url: '/api/v1/admin/resources/shipping-zones/{id}';
+};
+
+export type DeleteApiV1AdminResourcesShippingZonesByIdErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Conflict
+     */
+    409: ErrorResponse;
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type DeleteApiV1AdminResourcesShippingZonesByIdError = DeleteApiV1AdminResourcesShippingZonesByIdErrors[keyof DeleteApiV1AdminResourcesShippingZonesByIdErrors];
+
+export type DeleteApiV1AdminResourcesShippingZonesByIdResponses = {
+    /**
+     * Deleted
+     */
+    200: {
+        success: true;
+        data: {
+            id: string;
+            deleted: true;
+        };
+    };
+};
+
+export type DeleteApiV1AdminResourcesShippingZonesByIdResponse = DeleteApiV1AdminResourcesShippingZonesByIdResponses[keyof DeleteApiV1AdminResourcesShippingZonesByIdResponses];
+
 export type GetApiV1AdminResourcesShippingZonesByIdData = {
     body?: never;
     path: {
@@ -36906,6 +39312,159 @@ export type GetApiV1AdminResourcesShippingZonesByIdResponses = {
 };
 
 export type GetApiV1AdminResourcesShippingZonesByIdResponse = GetApiV1AdminResourcesShippingZonesByIdResponses[keyof GetApiV1AdminResourcesShippingZonesByIdResponses];
+
+export type PatchApiV1AdminResourcesShippingZonesByIdData = {
+    body: {
+        /**
+         * The zone's `revision` you read.
+         */
+        expectedRevision: number;
+        name?: string;
+        /**
+         * Every country, admin area and postal prefix the zone serves; a region belongs to one zone. The regions `shipping_zones.get` reads can be sent back as they are.
+         */
+        regions?: Array<{
+            /**
+             * ISO 3166-1 alpha-2.
+             */
+            countryCode: string;
+            /**
+             * Optional, as the zone reads it back: `country` with neither `adminArea` nor `postalPrefix`, `admin_area` with `adminArea`, `postal_prefix` with `postalPrefix`.
+             */
+            scope?: 'country' | 'admin_area' | 'postal_prefix';
+            /**
+             * One admin area (state, province, division) of the country: its address rules' code or name. Bangladesh is served whole or through `placeIds`.
+             */
+            adminArea?: string | null;
+            /**
+             * Postal codes that start with these letters and digits (spaces and dashes ignored, at most 10).
+             */
+            postalPrefix?: string | null;
+        }>;
+        /**
+         * Every delivery place (`delivery_locations.list`: a Bangladesh city, thana or area) the zone serves; a place belongs to one zone.
+         */
+        placeIds?: Array<string>;
+        /**
+         * The zone's whole rate list, in the order checkout offers it: an entry with `id` keeps that rate (send `{ id }` alone to leave it as it is), one without is a new rate, and a rate left out is removed (orders keep what they were charged).
+         */
+        rates?: Array<{
+            /**
+             * A rate of this zone to keep (its `id` as read): the fields left out keep their value, and orders and profile rates that name it stay with it. Leave it out for a new rate.
+             */
+            id?: string;
+            /**
+             * What the buyer sees; unique in the zone (any case). Required for a new rate.
+             */
+            name?: string;
+            /**
+             * The charge, on the store's price increment. Required for a new rate. Integer minor units (100 = 1.00 in a two-decimal currency) of the store currency.
+             */
+            feeMinor?: number;
+            /**
+             * The items subtotal (before discounts) from which the charge is waived; null: never. Integer minor units (100 = 1.00 in a two-decimal currency) of the store currency.
+             */
+            freeOverMinor?: number | null;
+            /**
+             * `flat` (the default: `feeMinor`), or a courier app's rate provider (`<app id>:<provider id>`), which quotes at checkout and falls back to `fallbackFeeMinor` (delivery zones only).
+             */
+            rateSource?: string;
+            /**
+             * The courier service the provider quotes; a flat rate has none (setting `rateSource: flat` clears it).
+             */
+            rateService?: string | null;
+            /**
+             * What a provider-quoted rate charges when no quote comes; a flat rate has none (setting `rateSource: flat` clears it). Integer minor units (100 = 1.00 in a two-decimal currency) of the store currency.
+             */
+            fallbackFeeMinor?: number | null;
+            /**
+             * A line under the name, such as the delivery promise.
+             */
+            description?: string | null;
+            /**
+             * Local pickup only (zone `pickup`): where buyers collect the order. Required for a new pickup point.
+             */
+            pickupAddress?: string | null;
+            /**
+             * Local pickup only (zone `pickup`): when buyers can collect.
+             */
+            pickupHours?: string | null;
+            /**
+             * Offered at checkout; a new rate is active unless false.
+             */
+            isActive?: boolean;
+        }>;
+    };
+    headers?: {
+        /**
+         * Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/resources/shipping-zones/{id}';
+};
+
+export type PatchApiV1AdminResourcesShippingZonesByIdErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Conflict
+     */
+    409: ErrorResponse;
+    /**
+     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
+     */
+    413: {
+        success: false;
+        error: {
+            code: string;
+            message: string;
+            details?: unknown;
+        };
+    };
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type PatchApiV1AdminResourcesShippingZonesByIdError = PatchApiV1AdminResourcesShippingZonesByIdErrors[keyof PatchApiV1AdminResourcesShippingZonesByIdErrors];
+
+export type PatchApiV1AdminResourcesShippingZonesByIdResponses = {
+    /**
+     * The zone
+     */
+    200: {
+        success: true;
+        data: {
+            shippingZone: ShippingZoneResource;
+        };
+    };
+};
+
+export type PatchApiV1AdminResourcesShippingZonesByIdResponse = PatchApiV1AdminResourcesShippingZonesByIdResponses[keyof PatchApiV1AdminResourcesShippingZonesByIdResponses];
 
 export type GetApiV1AdminResourcesTaxRegionsData = {
     body?: never;
@@ -36974,6 +39533,166 @@ export type GetApiV1AdminResourcesTaxRegionsResponses = {
 
 export type GetApiV1AdminResourcesTaxRegionsResponse = GetApiV1AdminResourcesTaxRegionsResponses[keyof GetApiV1AdminResourcesTaxRegionsResponses];
 
+export type PostApiV1AdminResourcesTaxRegionsData = {
+    body: {
+        /**
+         * ISO 3166-1 alpha-2.
+         */
+        countryCode: string;
+        /**
+         * An admin area of the country (its code or name), not Bangladesh.
+         */
+        adminArea?: string | null;
+        /**
+         * Postal codes starting with it, not Bangladesh.
+         */
+        postalPrefix?: string | null;
+        /**
+         * A Bangladesh delivery place (a City, Thana or Area id).
+         */
+        placeId?: string | null;
+        /**
+         * A country's tax provider; null or omitted uses the store-wide one (tax_settings).
+         */
+        providerId?: string | null;
+    };
+    headers?: {
+        /**
+         * Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.
+         */
+        'idempotency-key'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/admin/resources/tax-regions';
+};
+
+export type PostApiV1AdminResourcesTaxRegionsErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Conflict
+     */
+    409: ErrorResponse;
+    /**
+     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
+     */
+    413: {
+        success: false;
+        error: {
+            code: string;
+            message: string;
+            details?: unknown;
+        };
+    };
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type PostApiV1AdminResourcesTaxRegionsError = PostApiV1AdminResourcesTaxRegionsErrors[keyof PostApiV1AdminResourcesTaxRegionsErrors];
+
+export type PostApiV1AdminResourcesTaxRegionsResponses = {
+    /**
+     * The tax region
+     */
+    201: {
+        success: true;
+        data: {
+            taxRegion: TaxRegionResource;
+        };
+    };
+};
+
+export type PostApiV1AdminResourcesTaxRegionsResponse = PostApiV1AdminResourcesTaxRegionsResponses[keyof PostApiV1AdminResourcesTaxRegionsResponses];
+
+export type DeleteApiV1AdminResourcesTaxRegionsByIdData = {
+    body?: never;
+    headers?: {
+        /**
+         * Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        id: string;
+    };
+    query: {
+        /**
+         * The region's `revision` you read.
+         */
+        expectedRevision: number;
+    };
+    url: '/api/v1/admin/resources/tax-regions/{id}';
+};
+
+export type DeleteApiV1AdminResourcesTaxRegionsByIdErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Conflict
+     */
+    409: ErrorResponse;
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type DeleteApiV1AdminResourcesTaxRegionsByIdError = DeleteApiV1AdminResourcesTaxRegionsByIdErrors[keyof DeleteApiV1AdminResourcesTaxRegionsByIdErrors];
+
+export type DeleteApiV1AdminResourcesTaxRegionsByIdResponses = {
+    /**
+     * Deleted
+     */
+    200: {
+        success: true;
+        data: {
+            id: string;
+            deleted: true;
+        };
+    };
+};
+
+export type DeleteApiV1AdminResourcesTaxRegionsByIdResponse = DeleteApiV1AdminResourcesTaxRegionsByIdResponses[keyof DeleteApiV1AdminResourcesTaxRegionsByIdResponses];
+
 export type GetApiV1AdminResourcesTaxRegionsByIdData = {
     body?: never;
     path: {
@@ -37025,6 +39744,88 @@ export type GetApiV1AdminResourcesTaxRegionsByIdResponses = {
 };
 
 export type GetApiV1AdminResourcesTaxRegionsByIdResponse = GetApiV1AdminResourcesTaxRegionsByIdResponses[keyof GetApiV1AdminResourcesTaxRegionsByIdResponses];
+
+export type PatchApiV1AdminResourcesTaxRegionsByIdData = {
+    body: {
+        /**
+         * The region's `revision` you read; one changed since is refused with 409 and nothing changes.
+         */
+        expectedRevision: number;
+        /**
+         * Null uses the store-wide provider.
+         */
+        providerId: string | null;
+    };
+    headers?: {
+        /**
+         * Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/resources/tax-regions/{id}';
+};
+
+export type PatchApiV1AdminResourcesTaxRegionsByIdErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Conflict
+     */
+    409: ErrorResponse;
+    /**
+     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
+     */
+    413: {
+        success: false;
+        error: {
+            code: string;
+            message: string;
+            details?: unknown;
+        };
+    };
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type PatchApiV1AdminResourcesTaxRegionsByIdError = PatchApiV1AdminResourcesTaxRegionsByIdErrors[keyof PatchApiV1AdminResourcesTaxRegionsByIdErrors];
+
+export type PatchApiV1AdminResourcesTaxRegionsByIdResponses = {
+    /**
+     * The tax region
+     */
+    200: {
+        success: true;
+        data: {
+            taxRegion: TaxRegionResource;
+        };
+    };
+};
+
+export type PatchApiV1AdminResourcesTaxRegionsByIdResponse = PatchApiV1AdminResourcesTaxRegionsByIdResponses[keyof PatchApiV1AdminResourcesTaxRegionsByIdResponses];
 
 export type GetApiV1AdminResourcesAnalyticsSummaryData = {
     body?: never;
@@ -37088,6 +39889,1624 @@ export type GetApiV1AdminResourcesAnalyticsSummaryResponses = {
 };
 
 export type GetApiV1AdminResourcesAnalyticsSummaryResponse = GetApiV1AdminResourcesAnalyticsSummaryResponses[keyof GetApiV1AdminResourcesAnalyticsSummaryResponses];
+
+export type GetApiV1AdminResourcesShippingProfilesData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * The `nextCursor` of the page before; leave it out for the first page.
+         */
+        cursor?: string;
+        /**
+         * At most this many items (default and maximum 20).
+         */
+        limit?: number;
+    };
+    url: '/api/v1/admin/resources/shipping-profiles';
+};
+
+export type GetApiV1AdminResourcesShippingProfilesErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type GetApiV1AdminResourcesShippingProfilesError = GetApiV1AdminResourcesShippingProfilesErrors[keyof GetApiV1AdminResourcesShippingProfilesErrors];
+
+export type GetApiV1AdminResourcesShippingProfilesResponses = {
+    /**
+     * Shipping profiles
+     */
+    200: {
+        success: true;
+        data: {
+            shippingProfiles: Array<ShippingProfileResource>;
+            /**
+             * Pass it as `cursor` for the next page; null on the last page.
+             */
+            nextCursor: string | null;
+        };
+    };
+};
+
+export type GetApiV1AdminResourcesShippingProfilesResponse = GetApiV1AdminResourcesShippingProfilesResponses[keyof GetApiV1AdminResourcesShippingProfilesResponses];
+
+export type PostApiV1AdminResourcesShippingProfilesData = {
+    body: {
+        /**
+         * Unique in the store (any case).
+         */
+        name: string;
+        /**
+         * Its products ship free on every delivery option; fixed for the profile's life. Such a profile takes no rates.
+         */
+        freeShipping?: boolean;
+        defaultWeightGrams?: number | null;
+        /**
+         * The profile's whole rate list; several rates on one option make bands (by weight or subtotal).
+         */
+        rates?: Array<{
+            /**
+             * A live rate `id` of a shipping zone, or of local pickup.
+             */
+            shippingRateId: string;
+            /**
+             * What the profile's items pay on that option, on the store's price increment. Integer minor units (100 = 1.00 in a two-decimal currency) of the store currency.
+             */
+            feeMinor: number;
+            minWeightGrams?: number | null;
+            maxWeightGrams?: number | null;
+            /**
+             * Integer minor units (100 = 1.00 in a two-decimal currency) of the store currency.
+             */
+            minSubtotalMinor?: number | null;
+            /**
+             * Integer minor units (100 = 1.00 in a two-decimal currency) of the store currency.
+             */
+            maxSubtotalMinor?: number | null;
+            /**
+             * Integer minor units (100 = 1.00 in a two-decimal currency) of the store currency.
+             */
+            freeOverMinor?: number | null;
+        }>;
+    };
+    headers?: {
+        /**
+         * Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.
+         */
+        'idempotency-key'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/admin/resources/shipping-profiles';
+};
+
+export type PostApiV1AdminResourcesShippingProfilesErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Conflict
+     */
+    409: ErrorResponse;
+    /**
+     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
+     */
+    413: {
+        success: false;
+        error: {
+            code: string;
+            message: string;
+            details?: unknown;
+        };
+    };
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type PostApiV1AdminResourcesShippingProfilesError = PostApiV1AdminResourcesShippingProfilesErrors[keyof PostApiV1AdminResourcesShippingProfilesErrors];
+
+export type PostApiV1AdminResourcesShippingProfilesResponses = {
+    /**
+     * The profile
+     */
+    201: {
+        success: true;
+        data: {
+            shippingProfile: ShippingProfileResource;
+        };
+    };
+};
+
+export type PostApiV1AdminResourcesShippingProfilesResponse = PostApiV1AdminResourcesShippingProfilesResponses[keyof PostApiV1AdminResourcesShippingProfilesResponses];
+
+export type DeleteApiV1AdminResourcesShippingProfilesByIdData = {
+    body?: never;
+    headers?: {
+        /**
+         * Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        id: string;
+    };
+    query: {
+        /**
+         * The profile's `revision` you read.
+         */
+        expectedRevision: number;
+    };
+    url: '/api/v1/admin/resources/shipping-profiles/{id}';
+};
+
+export type DeleteApiV1AdminResourcesShippingProfilesByIdErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Conflict
+     */
+    409: ErrorResponse;
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type DeleteApiV1AdminResourcesShippingProfilesByIdError = DeleteApiV1AdminResourcesShippingProfilesByIdErrors[keyof DeleteApiV1AdminResourcesShippingProfilesByIdErrors];
+
+export type DeleteApiV1AdminResourcesShippingProfilesByIdResponses = {
+    /**
+     * Deleted
+     */
+    200: {
+        success: true;
+        data: {
+            id: string;
+            deleted: true;
+        };
+    };
+};
+
+export type DeleteApiV1AdminResourcesShippingProfilesByIdResponse = DeleteApiV1AdminResourcesShippingProfilesByIdResponses[keyof DeleteApiV1AdminResourcesShippingProfilesByIdResponses];
+
+export type GetApiV1AdminResourcesShippingProfilesByIdData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/resources/shipping-profiles/{id}';
+};
+
+export type GetApiV1AdminResourcesShippingProfilesByIdErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type GetApiV1AdminResourcesShippingProfilesByIdError = GetApiV1AdminResourcesShippingProfilesByIdErrors[keyof GetApiV1AdminResourcesShippingProfilesByIdErrors];
+
+export type GetApiV1AdminResourcesShippingProfilesByIdResponses = {
+    /**
+     * The profile
+     */
+    200: {
+        success: true;
+        data: {
+            shippingProfile: ShippingProfileResource;
+        };
+    };
+};
+
+export type GetApiV1AdminResourcesShippingProfilesByIdResponse = GetApiV1AdminResourcesShippingProfilesByIdResponses[keyof GetApiV1AdminResourcesShippingProfilesByIdResponses];
+
+export type PatchApiV1AdminResourcesShippingProfilesByIdData = {
+    body: {
+        /**
+         * The profile's `revision` you read.
+         */
+        expectedRevision: number;
+        name?: string;
+        defaultWeightGrams?: number | null;
+        /**
+         * The profile's whole rate list; several rates on one option make bands (by weight or subtotal).
+         */
+        rates?: Array<{
+            /**
+             * A live rate `id` of a shipping zone, or of local pickup.
+             */
+            shippingRateId: string;
+            /**
+             * What the profile's items pay on that option, on the store's price increment. Integer minor units (100 = 1.00 in a two-decimal currency) of the store currency.
+             */
+            feeMinor: number;
+            minWeightGrams?: number | null;
+            maxWeightGrams?: number | null;
+            /**
+             * Integer minor units (100 = 1.00 in a two-decimal currency) of the store currency.
+             */
+            minSubtotalMinor?: number | null;
+            /**
+             * Integer minor units (100 = 1.00 in a two-decimal currency) of the store currency.
+             */
+            maxSubtotalMinor?: number | null;
+            /**
+             * Integer minor units (100 = 1.00 in a two-decimal currency) of the store currency.
+             */
+            freeOverMinor?: number | null;
+        }>;
+    };
+    headers?: {
+        /**
+         * Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/resources/shipping-profiles/{id}';
+};
+
+export type PatchApiV1AdminResourcesShippingProfilesByIdErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Conflict
+     */
+    409: ErrorResponse;
+    /**
+     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
+     */
+    413: {
+        success: false;
+        error: {
+            code: string;
+            message: string;
+            details?: unknown;
+        };
+    };
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type PatchApiV1AdminResourcesShippingProfilesByIdError = PatchApiV1AdminResourcesShippingProfilesByIdErrors[keyof PatchApiV1AdminResourcesShippingProfilesByIdErrors];
+
+export type PatchApiV1AdminResourcesShippingProfilesByIdResponses = {
+    /**
+     * The profile
+     */
+    200: {
+        success: true;
+        data: {
+            shippingProfile: ShippingProfileResource;
+        };
+    };
+};
+
+export type PatchApiV1AdminResourcesShippingProfilesByIdResponse = PatchApiV1AdminResourcesShippingProfilesByIdResponses[keyof PatchApiV1AdminResourcesShippingProfilesByIdResponses];
+
+export type GetApiV1AdminResourcesProductShippingProfilesData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * The `nextCursor` of the page before; leave it out for the first page.
+         */
+        cursor?: string;
+        /**
+         * At most this many records; a page may hold fewer to stay within the response budget.
+         */
+        limit?: number;
+        /**
+         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync.
+         */
+        updatedSince?: string;
+        /**
+         * Only these products: 1 to 100 product ids, comma separated.
+         */
+        productIds?: string;
+        /**
+         * Only the products in this profile (the default profile's id: every product without another).
+         */
+        shippingProfileId?: string;
+    };
+    url: '/api/v1/admin/resources/product-shipping-profiles';
+};
+
+export type GetApiV1AdminResourcesProductShippingProfilesErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type GetApiV1AdminResourcesProductShippingProfilesError = GetApiV1AdminResourcesProductShippingProfilesErrors[keyof GetApiV1AdminResourcesProductShippingProfilesErrors];
+
+export type GetApiV1AdminResourcesProductShippingProfilesResponses = {
+    /**
+     * A page of products' shipping profiles
+     */
+    200: {
+        success: true;
+        data: {
+            productShippingProfiles: Array<ProductShippingProfileResource>;
+            /**
+             * Pass it as `cursor` for the next page; null on the last page.
+             */
+            nextCursor: string | null;
+        };
+    };
+};
+
+export type GetApiV1AdminResourcesProductShippingProfilesResponse = GetApiV1AdminResourcesProductShippingProfilesResponses[keyof GetApiV1AdminResourcesProductShippingProfilesResponses];
+
+export type PostApiV1AdminResourcesProductShippingProfilesData = {
+    body: {
+        items: Array<{
+            productId: string;
+            /**
+             * The profile to ship under (`shipping_profiles.list`); the default profile's id puts the product back in the default profile.
+             */
+            shippingProfileId: string;
+            /**
+             * The product's `revision` you read: a product changed since fails alone with `product_revision_conflict`. Leave it out to move the product whatever changed.
+             */
+            expectedRevision?: number;
+        }>;
+    };
+    headers?: {
+        /**
+         * Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.
+         */
+        'idempotency-key'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/admin/resources/product-shipping-profiles';
+};
+
+export type PostApiV1AdminResourcesProductShippingProfilesErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Conflict
+     */
+    409: ErrorResponse;
+    /**
+     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
+     */
+    413: {
+        success: false;
+        error: {
+            code: string;
+            message: string;
+            details?: unknown;
+        };
+    };
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type PostApiV1AdminResourcesProductShippingProfilesError = PostApiV1AdminResourcesProductShippingProfilesErrors[keyof PostApiV1AdminResourcesProductShippingProfilesErrors];
+
+export type PostApiV1AdminResourcesProductShippingProfilesResponses = {
+    /**
+     * One result per item, in request order
+     */
+    200: {
+        success: true;
+        data: {
+            items: Array<{
+                outcome: 'updated' | 'unchanged' | 'failed';
+                productShippingProfile: ProductShippingProfileResource & unknown;
+                error: {
+                    code: string;
+                    message: string;
+                } | null;
+            }>;
+        };
+    };
+};
+
+export type PostApiV1AdminResourcesProductShippingProfilesResponse = PostApiV1AdminResourcesProductShippingProfilesResponses[keyof PostApiV1AdminResourcesProductShippingProfilesResponses];
+
+export type GetApiV1AdminResourcesDeliveryLocationsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * The `nextCursor` of the page before; leave it out for the first page.
+         */
+        cursor?: string;
+        /**
+         * At most this many places (default 100); a page may hold fewer to stay within the response budget.
+         */
+        limit?: number;
+        /**
+         * Only this country's places (ISO 3166-1 alpha-2).
+         */
+        countryCode?: string;
+        level?: number;
+        /**
+         * Only the places directly under this one.
+         */
+        parentId?: string;
+        /**
+         * Only places whose name contains this text (any case).
+         */
+        search?: string;
+    };
+    url: '/api/v1/admin/resources/delivery-locations';
+};
+
+export type GetApiV1AdminResourcesDeliveryLocationsErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type GetApiV1AdminResourcesDeliveryLocationsError = GetApiV1AdminResourcesDeliveryLocationsErrors[keyof GetApiV1AdminResourcesDeliveryLocationsErrors];
+
+export type GetApiV1AdminResourcesDeliveryLocationsResponses = {
+    /**
+     * Places
+     */
+    200: {
+        success: true;
+        data: {
+            deliveryLocations: Array<DeliveryLocationResource>;
+            /**
+             * Pass it as `cursor` for the next page; null on the last page.
+             */
+            nextCursor: string | null;
+        };
+    };
+};
+
+export type GetApiV1AdminResourcesDeliveryLocationsResponse = GetApiV1AdminResourcesDeliveryLocationsResponses[keyof GetApiV1AdminResourcesDeliveryLocationsResponses];
+
+export type DeleteApiV1AdminResourcesTaxRatesByIdData = {
+    body?: never;
+    headers?: {
+        /**
+         * Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        id: string;
+    };
+    query: {
+        /**
+         * The rate's `revision` you read.
+         */
+        expectedRevision: number;
+    };
+    url: '/api/v1/admin/resources/tax-rates/{id}';
+};
+
+export type DeleteApiV1AdminResourcesTaxRatesByIdErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Conflict
+     */
+    409: ErrorResponse;
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type DeleteApiV1AdminResourcesTaxRatesByIdError = DeleteApiV1AdminResourcesTaxRatesByIdErrors[keyof DeleteApiV1AdminResourcesTaxRatesByIdErrors];
+
+export type DeleteApiV1AdminResourcesTaxRatesByIdResponses = {
+    /**
+     * Deleted
+     */
+    200: {
+        success: true;
+        data: {
+            id: string;
+            deleted: true;
+        };
+    };
+};
+
+export type DeleteApiV1AdminResourcesTaxRatesByIdResponse = DeleteApiV1AdminResourcesTaxRatesByIdResponses[keyof DeleteApiV1AdminResourcesTaxRatesByIdResponses];
+
+export type GetApiV1AdminResourcesTaxRatesByIdData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/resources/tax-rates/{id}';
+};
+
+export type GetApiV1AdminResourcesTaxRatesByIdErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type GetApiV1AdminResourcesTaxRatesByIdError = GetApiV1AdminResourcesTaxRatesByIdErrors[keyof GetApiV1AdminResourcesTaxRatesByIdErrors];
+
+export type GetApiV1AdminResourcesTaxRatesByIdResponses = {
+    /**
+     * The tax rate
+     */
+    200: {
+        success: true;
+        data: {
+            taxRate: TaxRateResource;
+        };
+    };
+};
+
+export type GetApiV1AdminResourcesTaxRatesByIdResponse = GetApiV1AdminResourcesTaxRatesByIdResponses[keyof GetApiV1AdminResourcesTaxRatesByIdResponses];
+
+export type PatchApiV1AdminResourcesTaxRatesByIdData = {
+    body: {
+        /**
+         * The rate's `revision` you read; one changed since is refused with 409 and nothing changes.
+         */
+        expectedRevision: number;
+        /**
+         * The region it applies in.
+         */
+        taxRegionId?: string;
+        /**
+         * An active tax class (tax_classes.list).
+         */
+        taxClassId?: string;
+        name?: string;
+        /**
+         * Basis points, 0 to 10000: 1500 is 15.00%.
+         */
+        rateBps?: number;
+        /**
+         * Lower first (default 0); a compound rate applies on top of the tax before it.
+         */
+        priority?: number;
+        isCompound?: boolean;
+        /**
+         * Applies with the broader regions' rates of its class instead of replacing them (default false).
+         */
+        combinable?: boolean;
+        isActive?: boolean;
+    };
+    headers?: {
+        /**
+         * Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/resources/tax-rates/{id}';
+};
+
+export type PatchApiV1AdminResourcesTaxRatesByIdErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Conflict
+     */
+    409: ErrorResponse;
+    /**
+     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
+     */
+    413: {
+        success: false;
+        error: {
+            code: string;
+            message: string;
+            details?: unknown;
+        };
+    };
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type PatchApiV1AdminResourcesTaxRatesByIdError = PatchApiV1AdminResourcesTaxRatesByIdErrors[keyof PatchApiV1AdminResourcesTaxRatesByIdErrors];
+
+export type PatchApiV1AdminResourcesTaxRatesByIdResponses = {
+    /**
+     * The tax rate
+     */
+    200: {
+        success: true;
+        data: {
+            taxRate: TaxRateResource;
+        };
+    };
+};
+
+export type PatchApiV1AdminResourcesTaxRatesByIdResponse = PatchApiV1AdminResourcesTaxRatesByIdResponses[keyof PatchApiV1AdminResourcesTaxRatesByIdResponses];
+
+export type PostApiV1AdminResourcesTaxRatesData = {
+    body: {
+        /**
+         * The region it applies in.
+         */
+        taxRegionId: string;
+        /**
+         * An active tax class (tax_classes.list).
+         */
+        taxClassId: string;
+        name: string;
+        /**
+         * Basis points, 0 to 10000: 1500 is 15.00%.
+         */
+        rateBps: number;
+        /**
+         * Lower first (default 0); a compound rate applies on top of the tax before it.
+         */
+        priority?: number;
+        isCompound?: boolean;
+        /**
+         * Applies with the broader regions' rates of its class instead of replacing them (default false).
+         */
+        combinable?: boolean;
+        isActive?: boolean;
+    };
+    headers?: {
+        /**
+         * Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.
+         */
+        'idempotency-key'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/admin/resources/tax-rates';
+};
+
+export type PostApiV1AdminResourcesTaxRatesErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Conflict
+     */
+    409: ErrorResponse;
+    /**
+     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
+     */
+    413: {
+        success: false;
+        error: {
+            code: string;
+            message: string;
+            details?: unknown;
+        };
+    };
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type PostApiV1AdminResourcesTaxRatesError = PostApiV1AdminResourcesTaxRatesErrors[keyof PostApiV1AdminResourcesTaxRatesErrors];
+
+export type PostApiV1AdminResourcesTaxRatesResponses = {
+    /**
+     * The tax rate
+     */
+    201: {
+        success: true;
+        data: {
+            taxRate: TaxRateResource;
+        };
+    };
+};
+
+export type PostApiV1AdminResourcesTaxRatesResponse = PostApiV1AdminResourcesTaxRatesResponses[keyof PostApiV1AdminResourcesTaxRatesResponses];
+
+export type GetApiV1AdminResourcesTaxClassesData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * The `nextCursor` of the page before; leave it out for the first page.
+         */
+        cursor?: string;
+        /**
+         * At most this many records; a page may hold fewer to stay within the response budget.
+         */
+        limit?: number;
+        /**
+         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync.
+         */
+        updatedSince?: string;
+    };
+    url: '/api/v1/admin/resources/tax-classes';
+};
+
+export type GetApiV1AdminResourcesTaxClassesErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type GetApiV1AdminResourcesTaxClassesError = GetApiV1AdminResourcesTaxClassesErrors[keyof GetApiV1AdminResourcesTaxClassesErrors];
+
+export type GetApiV1AdminResourcesTaxClassesResponses = {
+    /**
+     * A page of tax classes
+     */
+    200: {
+        success: true;
+        data: {
+            taxClasses: Array<TaxClassResource>;
+            /**
+             * Pass it as `cursor` for the next page; null on the last page.
+             */
+            nextCursor: string | null;
+        };
+    };
+};
+
+export type GetApiV1AdminResourcesTaxClassesResponse = GetApiV1AdminResourcesTaxClassesResponses[keyof GetApiV1AdminResourcesTaxClassesResponses];
+
+export type PostApiV1AdminResourcesTaxClassesData = {
+    body: {
+        /**
+         * Unique in the store (any case): a name another class has is refused with 409.
+         */
+        name: string;
+        /**
+         * Empty or null clears it.
+         */
+        description?: string | null;
+        isExempt?: boolean;
+    };
+    headers?: {
+        /**
+         * Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.
+         */
+        'idempotency-key'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/admin/resources/tax-classes';
+};
+
+export type PostApiV1AdminResourcesTaxClassesErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Conflict
+     */
+    409: ErrorResponse;
+    /**
+     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
+     */
+    413: {
+        success: false;
+        error: {
+            code: string;
+            message: string;
+            details?: unknown;
+        };
+    };
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type PostApiV1AdminResourcesTaxClassesError = PostApiV1AdminResourcesTaxClassesErrors[keyof PostApiV1AdminResourcesTaxClassesErrors];
+
+export type PostApiV1AdminResourcesTaxClassesResponses = {
+    /**
+     * The tax class
+     */
+    201: {
+        success: true;
+        data: {
+            taxClass: TaxClassResource;
+        };
+    };
+};
+
+export type PostApiV1AdminResourcesTaxClassesResponse = PostApiV1AdminResourcesTaxClassesResponses[keyof PostApiV1AdminResourcesTaxClassesResponses];
+
+export type DeleteApiV1AdminResourcesTaxClassesByIdData = {
+    body?: never;
+    headers?: {
+        /**
+         * Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        id: string;
+    };
+    query: {
+        /**
+         * The class's `revision` you read.
+         */
+        expectedRevision: number;
+    };
+    url: '/api/v1/admin/resources/tax-classes/{id}';
+};
+
+export type DeleteApiV1AdminResourcesTaxClassesByIdErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Conflict
+     */
+    409: ErrorResponse;
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type DeleteApiV1AdminResourcesTaxClassesByIdError = DeleteApiV1AdminResourcesTaxClassesByIdErrors[keyof DeleteApiV1AdminResourcesTaxClassesByIdErrors];
+
+export type DeleteApiV1AdminResourcesTaxClassesByIdResponses = {
+    /**
+     * Deleted
+     */
+    200: {
+        success: true;
+        data: {
+            id: string;
+            deleted: true;
+        };
+    };
+};
+
+export type DeleteApiV1AdminResourcesTaxClassesByIdResponse = DeleteApiV1AdminResourcesTaxClassesByIdResponses[keyof DeleteApiV1AdminResourcesTaxClassesByIdResponses];
+
+export type GetApiV1AdminResourcesTaxClassesByIdData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/resources/tax-classes/{id}';
+};
+
+export type GetApiV1AdminResourcesTaxClassesByIdErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type GetApiV1AdminResourcesTaxClassesByIdError = GetApiV1AdminResourcesTaxClassesByIdErrors[keyof GetApiV1AdminResourcesTaxClassesByIdErrors];
+
+export type GetApiV1AdminResourcesTaxClassesByIdResponses = {
+    /**
+     * The tax class
+     */
+    200: {
+        success: true;
+        data: {
+            taxClass: TaxClassResource;
+        };
+    };
+};
+
+export type GetApiV1AdminResourcesTaxClassesByIdResponse = GetApiV1AdminResourcesTaxClassesByIdResponses[keyof GetApiV1AdminResourcesTaxClassesByIdResponses];
+
+export type PatchApiV1AdminResourcesTaxClassesByIdData = {
+    body: {
+        /**
+         * The class's `revision` you read; one changed since is refused with 409 and nothing changes.
+         */
+        expectedRevision: number;
+        /**
+         * Unique in the store (any case): a name another class has is refused with 409.
+         */
+        name?: string;
+        /**
+         * Empty or null clears it.
+         */
+        description?: string | null;
+        isExempt?: boolean;
+    };
+    headers?: {
+        /**
+         * Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/resources/tax-classes/{id}';
+};
+
+export type PatchApiV1AdminResourcesTaxClassesByIdErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Conflict
+     */
+    409: ErrorResponse;
+    /**
+     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
+     */
+    413: {
+        success: false;
+        error: {
+            code: string;
+            message: string;
+            details?: unknown;
+        };
+    };
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type PatchApiV1AdminResourcesTaxClassesByIdError = PatchApiV1AdminResourcesTaxClassesByIdErrors[keyof PatchApiV1AdminResourcesTaxClassesByIdErrors];
+
+export type PatchApiV1AdminResourcesTaxClassesByIdResponses = {
+    /**
+     * The tax class
+     */
+    200: {
+        success: true;
+        data: {
+            taxClass: TaxClassResource;
+        };
+    };
+};
+
+export type PatchApiV1AdminResourcesTaxClassesByIdResponse = PatchApiV1AdminResourcesTaxClassesByIdResponses[keyof PatchApiV1AdminResourcesTaxClassesByIdResponses];
+
+export type GetApiV1AdminResourcesTaxClassificationsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * The `nextCursor` of the page before; leave it out for the first page.
+         */
+        cursor?: string;
+        /**
+         * At most this many records; a page may hold fewer to stay within the response budget.
+         */
+        limit?: number;
+        /**
+         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync.
+         */
+        updatedSince?: string;
+        kind?: 'product' | 'variant';
+        /**
+         * Only this product (kind product) or its SKUs (kind variant).
+         */
+        productId?: string;
+        /**
+         * Only products or SKUs put in this class.
+         */
+        taxClassId?: string;
+    };
+    url: '/api/v1/admin/resources/tax-classifications';
+};
+
+export type GetApiV1AdminResourcesTaxClassificationsErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type GetApiV1AdminResourcesTaxClassificationsError = GetApiV1AdminResourcesTaxClassificationsErrors[keyof GetApiV1AdminResourcesTaxClassificationsErrors];
+
+export type GetApiV1AdminResourcesTaxClassificationsResponses = {
+    /**
+     * A page of classifications
+     */
+    200: {
+        success: true;
+        data: {
+            taxClassifications: Array<TaxClassificationResource>;
+            /**
+             * Pass it as `cursor` for the next page; null on the last page.
+             */
+            nextCursor: string | null;
+        };
+    };
+};
+
+export type GetApiV1AdminResourcesTaxClassificationsResponse = GetApiV1AdminResourcesTaxClassificationsResponses[keyof GetApiV1AdminResourcesTaxClassificationsResponses];
+
+export type PutApiV1AdminResourcesTaxClassificationsData = {
+    body: {
+        items: Array<{
+            productId: string;
+            /**
+             * A SKU of the product; omitted or null: the product itself.
+             */
+            variantId?: string | null;
+            /**
+             * An active class; null: a product uses the store's default class, a SKU its product's.
+             */
+            taxClassId: string | null;
+            /**
+             * The product's `revision` you read; several items of one product all name the one read before this call.
+             */
+            expectedRevision?: number;
+        }>;
+    };
+    headers?: {
+        /**
+         * Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.
+         */
+        'idempotency-key'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/admin/resources/tax-classifications';
+};
+
+export type PutApiV1AdminResourcesTaxClassificationsErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Conflict
+     */
+    409: ErrorResponse;
+    /**
+     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
+     */
+    413: {
+        success: false;
+        error: {
+            code: string;
+            message: string;
+            details?: unknown;
+        };
+    };
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type PutApiV1AdminResourcesTaxClassificationsError = PutApiV1AdminResourcesTaxClassificationsErrors[keyof PutApiV1AdminResourcesTaxClassificationsErrors];
+
+export type PutApiV1AdminResourcesTaxClassificationsResponses = {
+    /**
+     * Each item's outcome, in order
+     */
+    200: {
+        success: true;
+        data: {
+            items: Array<{
+                /**
+                 * `updated` now; `unchanged` was already in that class; `failed` was refused, see `error` (the other items are unaffected).
+                 */
+                outcome: 'updated' | 'unchanged' | 'failed';
+                taxClassification: TaxClassificationResource & unknown;
+                error: {
+                    code: string;
+                    message: string;
+                } | null;
+            }>;
+        };
+    };
+};
+
+export type PutApiV1AdminResourcesTaxClassificationsResponse = PutApiV1AdminResourcesTaxClassificationsResponses[keyof PutApiV1AdminResourcesTaxClassificationsResponses];
+
+export type GetApiV1AdminResourcesTaxSettingsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/admin/resources/tax-settings';
+};
+
+export type GetApiV1AdminResourcesTaxSettingsErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type GetApiV1AdminResourcesTaxSettingsError = GetApiV1AdminResourcesTaxSettingsErrors[keyof GetApiV1AdminResourcesTaxSettingsErrors];
+
+export type GetApiV1AdminResourcesTaxSettingsResponses = {
+    /**
+     * The tax settings
+     */
+    200: {
+        success: true;
+        data: {
+            taxSettings: TaxSettingsResource;
+        };
+    };
+};
+
+export type GetApiV1AdminResourcesTaxSettingsResponse = GetApiV1AdminResourcesTaxSettingsResponses[keyof GetApiV1AdminResourcesTaxSettingsResponses];
+
+export type PatchApiV1AdminResourcesTaxSettingsData = {
+    body: {
+        /**
+         * The settings' `revision` you read (0 before the first save); changed since is refused with 409 and nothing changes.
+         */
+        expectedRevision: number;
+        enabled?: boolean;
+        taxShipping?: boolean;
+        defaultTaxClassId?: string | null;
+        shippingTaxClassId?: string | null;
+        displayLabel?: string;
+        /**
+         * `system` (the store's own rates) or an installed app's tax provider, `<app id>:<provider id>` (the calling app's own included).
+         */
+        providerId?: string;
+    };
+    headers?: {
+        /**
+         * Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.
+         */
+        'idempotency-key'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/admin/resources/tax-settings';
+};
+
+export type PatchApiV1AdminResourcesTaxSettingsErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Conflict
+     */
+    409: ErrorResponse;
+    /**
+     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
+     */
+    413: {
+        success: false;
+        error: {
+            code: string;
+            message: string;
+            details?: unknown;
+        };
+    };
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type PatchApiV1AdminResourcesTaxSettingsError = PatchApiV1AdminResourcesTaxSettingsErrors[keyof PatchApiV1AdminResourcesTaxSettingsErrors];
+
+export type PatchApiV1AdminResourcesTaxSettingsResponses = {
+    /**
+     * The tax settings
+     */
+    200: {
+        success: true;
+        data: {
+            taxSettings: TaxSettingsResource;
+        };
+    };
+};
+
+export type PatchApiV1AdminResourcesTaxSettingsResponse = PatchApiV1AdminResourcesTaxSettingsResponses[keyof PatchApiV1AdminResourcesTaxSettingsResponses];
 
 export type GetApiV1AdminResourcesDigitalAssetsData = {
     body?: never;
@@ -64469,7 +68888,12 @@ export type DeleteApiV1AdminSettingsShippingMethodsByIdData = {
     path: {
         id: string;
     };
-    query?: never;
+    query?: {
+        /**
+         * The zone's revision you read: a zone changed since is refused with 409.
+         */
+        expectedRevision?: number;
+    };
     url: '/api/v1/admin/settings/shipping-methods/{id}';
 };
 
@@ -64490,6 +68914,10 @@ export type DeleteApiV1AdminSettingsShippingMethodsByIdErrors = {
      * Not found
      */
     404: ErrorResponse;
+    /**
+     * Conflict
+     */
+    409: ErrorResponse;
     /**
      * Rate limit exceeded
      */
@@ -64897,7 +69325,12 @@ export type DeleteApiV1AdminSettingsShippingMethodsProfilesByIdData = {
     path: {
         id: string;
     };
-    query?: never;
+    query?: {
+        /**
+         * The profile's revision you read: a profile changed since is refused with 409.
+         */
+        expectedRevision?: number;
+    };
     url: '/api/v1/admin/settings/shipping-methods/profiles/{id}';
 };
 

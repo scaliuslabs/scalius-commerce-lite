@@ -18,6 +18,32 @@ export const DASHBOARD_RESOURCE_OPERATIONS = {
     batch: "forbidden",
     uncurated: true,
   },
+  // ── Order edits (routes/admin/resources-order-details.ts) ──
+  // The dashboard's details edit (core updateOrderDetails) under the order's
+  // required revision. Like dashboard.orders.update_details, a new phone or
+  // delivery address changes who receives the goods and pays on delivery: an
+  // agent's change of one waits for the owner.
+  "dashboard.resources.orders.update": {
+    revision: "required",
+    batch: "forbidden",
+    uncurated: true,
+    moneyFields: {
+      read: "dashboard.resources.orders.get",
+      preconditions: [{ input: "/body/expectedRevision", read: "/data/order/revision" }],
+      fields: {
+        "/body/contact/phone": "/data/order/contact/phone",
+        "/body/shippingAddress/countryCode": "/data/order/shippingAddress/countryCode",
+        "/body/shippingAddress/line1": "/data/order/shippingAddress/line1",
+        "/body/shippingAddress/line2": "/data/order/shippingAddress/line2",
+        "/body/shippingAddress/dependentLocality": "/data/order/shippingAddress/dependentLocality",
+        "/body/shippingAddress/locality": "/data/order/shippingAddress/locality",
+        "/body/shippingAddress/adminArea": "/data/order/shippingAddress/adminArea",
+        "/body/shippingAddress/postalCode": "/data/order/shippingAddress/postalCode",
+        "/body/shippingAddress/company": "/data/order/shippingAddress/company",
+        "/body/shippingAddress/placeIds": "/data/order/shippingAddress/placeIds",
+      },
+    },
+  },
   "dashboard.resources.payments.list": { uncurated: true },
   // A payment received against an invoice: the payment row's id is derived
   // from the required Idempotency-Key, so a repeat records nothing more.
@@ -92,6 +118,46 @@ export const DASHBOARD_RESOURCE_OPERATIONS = {
   "dashboard.resources.tax_regions.list": { uncurated: true },
   "dashboard.resources.tax_regions.get": { uncurated: true },
   "dashboard.resources.analytics.get_summary": { uncurated: true },
+  // Shipping setup an app writes (routes/admin/resources-shipping.ts, Sensitive write_shipping):
+  // zones with their regions, places and rates under the zone's revision, local
+  // pickup under its own, shipping profiles and the products in them; the
+  // delivery locations zones name.
+  "dashboard.resources.shipping_zones.create": { impact: "money", batch: "forbidden", uncurated: true },
+  "dashboard.resources.shipping_zones.update": { impact: "money", revision: "required", batch: "forbidden", uncurated: true },
+  "dashboard.resources.shipping_zones.delete": { risk: "destructive", revision: "required", uncurated: true },
+  "dashboard.resources.shipping_profiles.list": { uncurated: true },
+  "dashboard.resources.shipping_profiles.get": { uncurated: true },
+  "dashboard.resources.shipping_profiles.create": { impact: "money", batch: "forbidden", uncurated: true },
+  "dashboard.resources.shipping_profiles.update": { impact: "money", revision: "required", batch: "forbidden", uncurated: true },
+  "dashboard.resources.shipping_profiles.delete": { risk: "destructive", revision: "required", uncurated: true },
+  "dashboard.resources.product_shipping_profiles.list": { uncurated: true },
+  // A target-state move per product: each item may name the product's revision.
+  "dashboard.resources.product_shipping_profiles.set": { impact: "money", revision: "optional", batch: "forbidden", uncurated: true },
+  "dashboard.resources.delivery_locations.list": { uncurated: true },
+  // ── Tax and markets writes (routes/admin/resources-tax.ts, resources-markets.ts) ──
+  // A tax app (write_taxes) and a multi-currency app (write_markets) set the
+  // store up: each write changes what buyers pay at once, so it is money
+  // impact; deletes are destructive. A classification set is a batch of
+  // target classes, each under an optional product revision.
+  "dashboard.resources.tax_regions.create": { impact: "money", batch: "forbidden", uncurated: true },
+  "dashboard.resources.tax_regions.update": { impact: "money", revision: "required", batch: "forbidden", uncurated: true },
+  "dashboard.resources.tax_regions.delete": { risk: "destructive", revision: "required", batch: "forbidden", uncurated: true },
+  "dashboard.resources.tax_rates.get": { uncurated: true },
+  "dashboard.resources.tax_rates.create": { impact: "money", batch: "forbidden", uncurated: true },
+  "dashboard.resources.tax_rates.update": { impact: "money", revision: "required", batch: "forbidden", uncurated: true },
+  "dashboard.resources.tax_rates.delete": { risk: "destructive", revision: "required", batch: "forbidden", uncurated: true },
+  "dashboard.resources.tax_classes.list": { uncurated: true },
+  "dashboard.resources.tax_classes.get": { uncurated: true },
+  "dashboard.resources.tax_classes.create": { impact: "money", batch: "forbidden", uncurated: true },
+  "dashboard.resources.tax_classes.update": { impact: "money", revision: "required", batch: "forbidden", uncurated: true },
+  "dashboard.resources.tax_classes.delete": { risk: "destructive", revision: "required", batch: "forbidden", uncurated: true },
+  "dashboard.resources.tax_classifications.list": { uncurated: true },
+  "dashboard.resources.tax_classifications.set": { impact: "money", revision: "optional", batch: "forbidden", uncurated: true },
+  "dashboard.resources.tax_settings.get": { uncurated: true },
+  "dashboard.resources.tax_settings.update": { impact: "money", revision: "required", batch: "forbidden", uncurated: true },
+  "dashboard.resources.markets.create": { impact: "money", batch: "forbidden", uncurated: true },
+  "dashboard.resources.markets.update": { impact: "money", revision: "required", batch: "forbidden", uncurated: true },
+  "dashboard.resources.markets.delete": { risk: "destructive", revision: "required", batch: "forbidden", uncurated: true },
   // Saved customer segments (routes/admin/resources-customer-segments.ts):
   // spend in minor units; members as customers, contact gated.
   "dashboard.resources.customer_segments.list": { uncurated: true },
@@ -269,6 +335,32 @@ export const DASHBOARD_RESOURCE_OPERATIONS = {
   "dashboard.resources.products.bulk_publish": bulkRun({ moneyFields: { fields: {}, buyable: [{ input: "/body/action", equals: ["publish"] }] } }),
   "dashboard.resources.bulk_runs.get": {},
   "dashboard.resources.bulk_runs.list": { uncurated: true },
+  // ── Product attributes (routes/admin/resources-attributes.ts) ──
+  // A PIM's typed attributes, their values and groups, and category attribute
+  // sets (read_products, write_products). Every write that is not a create
+  // takes the record's required revision; deleting a value or a group, or
+  // trashing an attribute, is destructive.
+  "dashboard.resources.attributes.list": { uncurated: true },
+  "dashboard.resources.attributes.get": { uncurated: true },
+  "dashboard.resources.attributes.create": { batch: "forbidden", uncurated: true },
+  "dashboard.resources.attributes.update": { revision: "required", batch: "forbidden", uncurated: true },
+  "dashboard.resources.attributes.trash": { risk: "destructive", revision: "required", batch: "forbidden", uncurated: true },
+  "dashboard.resources.attributes.restore": { revision: "required", batch: "forbidden", uncurated: true },
+  "dashboard.resources.attribute_values.list": { uncurated: true },
+  "dashboard.resources.attribute_values.get": { uncurated: true },
+  "dashboard.resources.attribute_values.create": { batch: "forbidden", uncurated: true },
+  "dashboard.resources.attribute_values.update": { revision: "required", batch: "forbidden", uncurated: true },
+  "dashboard.resources.attribute_values.delete": { risk: "destructive", revision: "required", batch: "forbidden", uncurated: true },
+  "dashboard.resources.attribute_groups.list": { uncurated: true },
+  "dashboard.resources.attribute_groups.get": { uncurated: true },
+  "dashboard.resources.attribute_groups.create": { batch: "forbidden", uncurated: true },
+  "dashboard.resources.attribute_groups.update": { revision: "required", batch: "forbidden", uncurated: true },
+  "dashboard.resources.attribute_groups.delete": { risk: "destructive", revision: "required", batch: "forbidden", uncurated: true },
+  "dashboard.resources.attribute_sets.get": { uncurated: true },
+  "dashboard.resources.attribute_sets.set": { revision: "required", batch: "forbidden", uncurated: true },
+  // A product's attribute values (routes/admin/resources-products.ts), under the product's revision.
+  "dashboard.resources.product_specs.list": { uncurated: true },
+  "dashboard.resources.product_specs.set": { revision: "required", batch: "forbidden", uncurated: true },
 } satisfies Record<string, OperationRegistryEntry>;
 
 function bulkRun(overrides: Partial<OperationRegistryEntry> = {}): OperationRegistryEntry {

@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "f0354d06-2b81-40a4-87af-7a64e50a7068",
-  "prevId": "a5591b45-8631-4a3a-90eb-04edca590843",
+  "id": "342c880b-ab6e-4f65-a805-297832f2400e",
+  "prevId": "f0354d06-2b81-40a4-87af-7a64e50a7068",
   "tables": {
     "account": {
       "name": "account",
@@ -1757,6 +1757,14 @@
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
+        },
+        "revision": {
+          "name": "revision",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 1
         }
       },
       "indexes": {
@@ -1851,6 +1859,14 @@
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
+        },
+        "revision": {
+          "name": "revision",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 1
         }
       },
       "indexes": {
@@ -2224,6 +2240,14 @@
         },
         "revision": {
           "name": "revision",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 1
+        },
+        "attribute_set_revision": {
+          "name": "attribute_set_revision",
           "type": "integer",
           "primaryKey": false,
           "notNull": true,
@@ -2789,6 +2813,14 @@
           "notNull": true,
           "autoincrement": false,
           "default": "'checkbox'"
+        },
+        "revision": {
+          "name": "revision",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 1
         }
       },
       "indexes": {

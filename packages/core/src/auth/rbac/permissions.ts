@@ -153,11 +153,17 @@ export const PERMISSIONS = {
   ANALYTICS_TOGGLE: "analytics.toggle",
 
   // =============================================
-  // Settings - General and theme (3 permissions) - SENSITIVE
+  // Settings - General, theme and markets (4 permissions) - SENSITIVE
   // =============================================
   SETTINGS_GENERAL_VIEW: "settings.general.view",
   SETTINGS_GENERAL_EDIT: "settings.general.edit",
   SETTINGS_THEME_EDIT: "settings.theme.edit",
+  // Create, edit and delete markets: their countries, currency, exchange
+  // rate, price rounding and web presence. settings.general.edit includes it
+  // (the route map accepts either); alone it lets a markets app
+  // (write_markets) or a markets manager change markets without business,
+  // payment or language settings.
+  SETTINGS_MARKETS_EDIT: "settings.markets.edit",
 
   // =============================================
   // Settings - Header/Footer/SEO (3 permissions)

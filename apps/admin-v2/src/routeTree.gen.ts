@@ -65,6 +65,7 @@ import { Route as AdminPriceListsPriceListIdRouteImport } from './routes/admin/p
 import { Route as AdminProductsIndexRouteImport } from './routes/admin/products/index'
 import { Route as AdminProductsBulkEditRouteImport } from './routes/admin/products/bulk-edit'
 import { Route as AdminProductsNewRouteImport } from './routes/admin/products/new'
+import { Route as AdminReturnsReturnIdRouteImport } from './routes/admin/returns/$returnId'
 import { Route as AdminReviewsIndexRouteImport } from './routes/admin/reviews/index'
 import { Route as AdminSettingsIndexRouteImport } from './routes/admin/settings/index'
 import { Route as AdminSettingsAdvancedRouteImport } from './routes/admin/settings/advanced'
@@ -87,6 +88,7 @@ import { Route as AdminSettingsTaxesRouteImport } from './routes/admin/settings/
 import { Route as AdminSettingsUsersRouteImport } from './routes/admin/settings/users'
 import { Route as AdminSettingsWebhooksRouteImport } from './routes/admin/settings/webhooks'
 import { Route as AdminTranslationsIndexRouteImport } from './routes/admin/translations/index'
+import { Route as AdminVariantsVariantIdRouteImport } from './routes/admin/variants/$variantId'
 import { Route as AdminAnalyticsReportsIndexRouteImport } from './routes/admin/analytics/reports/index'
 import { Route as AdminAnalyticsReportsReportIdRouteImport } from './routes/admin/analytics/reports/$reportId'
 import { Route as AdminAppsPluginIdSectionRouteImport } from './routes/admin/apps/$pluginId_.$section'
@@ -418,6 +420,11 @@ const AdminProductsNewRoute = AdminProductsNewRouteImport.update({
   path: '/products/new',
   getParentRoute: () => AdminRoute,
 } as any)
+const AdminReturnsReturnIdRoute = AdminReturnsReturnIdRouteImport.update({
+  id: '/returns/$returnId',
+  path: '/returns/$returnId',
+  getParentRoute: () => AdminRoute,
+} as any)
 const AdminReviewsIndexRoute = AdminReviewsIndexRouteImport.update({
   id: '/reviews/',
   path: '/reviews/',
@@ -531,6 +538,11 @@ const AdminSettingsWebhooksRoute = AdminSettingsWebhooksRouteImport.update({
 const AdminTranslationsIndexRoute = AdminTranslationsIndexRouteImport.update({
   id: '/translations/',
   path: '/translations/',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminVariantsVariantIdRoute = AdminVariantsVariantIdRouteImport.update({
+  id: '/variants/$variantId',
+  path: '/variants/$variantId',
   getParentRoute: () => AdminRoute,
 } as any)
 const AdminAnalyticsReportsIndexRoute =
@@ -839,6 +851,7 @@ export interface FileRoutesByFullPath {
   '/admin/price-lists/$priceListId': typeof AdminPriceListsPriceListIdRoute
   '/admin/products/bulk-edit': typeof AdminProductsBulkEditRoute
   '/admin/products/new': typeof AdminProductsNewRoute
+  '/admin/returns/$returnId': typeof AdminReturnsReturnIdRoute
   '/admin/settings/advanced': typeof AdminSettingsAdvancedRoute
   '/admin/settings/checkout': typeof AdminSettingsCheckoutRoute
   '/admin/settings/custom-data': typeof AdminSettingsCustomDataRoute
@@ -858,6 +871,7 @@ export interface FileRoutesByFullPath {
   '/admin/settings/taxes': typeof AdminSettingsTaxesRoute
   '/admin/settings/users': typeof AdminSettingsUsersRoute
   '/admin/settings/webhooks': typeof AdminSettingsWebhooksRoute
+  '/admin/variants/$variantId': typeof AdminVariantsVariantIdRoute
   '/admin/analytics/': typeof AdminAnalyticsIndexRoute
   '/admin/apps/': typeof AdminAppsIndexRoute
   '/admin/articles/': typeof AdminArticlesIndexRoute
@@ -961,6 +975,7 @@ export interface FileRoutesByTo {
   '/admin/price-lists/$priceListId': typeof AdminPriceListsPriceListIdRoute
   '/admin/products/bulk-edit': typeof AdminProductsBulkEditRoute
   '/admin/products/new': typeof AdminProductsNewRoute
+  '/admin/returns/$returnId': typeof AdminReturnsReturnIdRoute
   '/admin/settings/advanced': typeof AdminSettingsAdvancedRoute
   '/admin/settings/checkout': typeof AdminSettingsCheckoutRoute
   '/admin/settings/custom-data': typeof AdminSettingsCustomDataRoute
@@ -980,6 +995,7 @@ export interface FileRoutesByTo {
   '/admin/settings/taxes': typeof AdminSettingsTaxesRoute
   '/admin/settings/users': typeof AdminSettingsUsersRoute
   '/admin/settings/webhooks': typeof AdminSettingsWebhooksRoute
+  '/admin/variants/$variantId': typeof AdminVariantsVariantIdRoute
   '/admin/analytics': typeof AdminAnalyticsIndexRoute
   '/admin/apps': typeof AdminAppsIndexRoute
   '/admin/articles': typeof AdminArticlesIndexRoute
@@ -1087,6 +1103,7 @@ export interface FileRoutesById {
   '/admin/price-lists/$priceListId': typeof AdminPriceListsPriceListIdRoute
   '/admin/products/bulk-edit': typeof AdminProductsBulkEditRoute
   '/admin/products/new': typeof AdminProductsNewRoute
+  '/admin/returns/$returnId': typeof AdminReturnsReturnIdRoute
   '/admin/settings/advanced': typeof AdminSettingsAdvancedRoute
   '/admin/settings/checkout': typeof AdminSettingsCheckoutRoute
   '/admin/settings/custom-data': typeof AdminSettingsCustomDataRoute
@@ -1106,6 +1123,7 @@ export interface FileRoutesById {
   '/admin/settings/taxes': typeof AdminSettingsTaxesRoute
   '/admin/settings/users': typeof AdminSettingsUsersRoute
   '/admin/settings/webhooks': typeof AdminSettingsWebhooksRoute
+  '/admin/variants/$variantId': typeof AdminVariantsVariantIdRoute
   '/admin/analytics/': typeof AdminAnalyticsIndexRoute
   '/admin/apps/': typeof AdminAppsIndexRoute
   '/admin/articles/': typeof AdminArticlesIndexRoute
@@ -1214,6 +1232,7 @@ export interface FileRouteTypes {
     | '/admin/price-lists/$priceListId'
     | '/admin/products/bulk-edit'
     | '/admin/products/new'
+    | '/admin/returns/$returnId'
     | '/admin/settings/advanced'
     | '/admin/settings/checkout'
     | '/admin/settings/custom-data'
@@ -1233,6 +1252,7 @@ export interface FileRouteTypes {
     | '/admin/settings/taxes'
     | '/admin/settings/users'
     | '/admin/settings/webhooks'
+    | '/admin/variants/$variantId'
     | '/admin/analytics/'
     | '/admin/apps/'
     | '/admin/articles/'
@@ -1336,6 +1356,7 @@ export interface FileRouteTypes {
     | '/admin/price-lists/$priceListId'
     | '/admin/products/bulk-edit'
     | '/admin/products/new'
+    | '/admin/returns/$returnId'
     | '/admin/settings/advanced'
     | '/admin/settings/checkout'
     | '/admin/settings/custom-data'
@@ -1355,6 +1376,7 @@ export interface FileRouteTypes {
     | '/admin/settings/taxes'
     | '/admin/settings/users'
     | '/admin/settings/webhooks'
+    | '/admin/variants/$variantId'
     | '/admin/analytics'
     | '/admin/apps'
     | '/admin/articles'
@@ -1461,6 +1483,7 @@ export interface FileRouteTypes {
     | '/admin/price-lists/$priceListId'
     | '/admin/products/bulk-edit'
     | '/admin/products/new'
+    | '/admin/returns/$returnId'
     | '/admin/settings/advanced'
     | '/admin/settings/checkout'
     | '/admin/settings/custom-data'
@@ -1480,6 +1503,7 @@ export interface FileRouteTypes {
     | '/admin/settings/taxes'
     | '/admin/settings/users'
     | '/admin/settings/webhooks'
+    | '/admin/variants/$variantId'
     | '/admin/analytics/'
     | '/admin/apps/'
     | '/admin/articles/'
@@ -1950,6 +1974,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminProductsNewRouteImport
       parentRoute: typeof AdminRoute
     }
+    '/admin/returns/$returnId': {
+      id: '/admin/returns/$returnId'
+      path: '/returns/$returnId'
+      fullPath: '/admin/returns/$returnId'
+      preLoaderRoute: typeof AdminReturnsReturnIdRouteImport
+      parentRoute: typeof AdminRoute
+    }
     '/admin/reviews/': {
       id: '/admin/reviews/'
       path: '/reviews'
@@ -2102,6 +2133,13 @@ declare module '@tanstack/react-router' {
       path: '/translations'
       fullPath: '/admin/translations/'
       preLoaderRoute: typeof AdminTranslationsIndexRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/variants/$variantId': {
+      id: '/admin/variants/$variantId'
+      path: '/variants/$variantId'
+      fullPath: '/admin/variants/$variantId'
+      preLoaderRoute: typeof AdminVariantsVariantIdRouteImport
       parentRoute: typeof AdminRoute
     }
     '/admin/analytics/reports/': {
@@ -2549,6 +2587,8 @@ interface AdminRouteChildren {
   AdminPriceListsPriceListIdRoute: typeof AdminPriceListsPriceListIdRoute
   AdminProductsBulkEditRoute: typeof AdminProductsBulkEditRoute
   AdminProductsNewRoute: typeof AdminProductsNewRoute
+  AdminReturnsReturnIdRoute: typeof AdminReturnsReturnIdRoute
+  AdminVariantsVariantIdRoute: typeof AdminVariantsVariantIdRoute
   AdminAnalyticsIndexRoute: typeof AdminAnalyticsIndexRoute
   AdminAppsIndexRoute: typeof AdminAppsIndexRoute
   AdminArticlesIndexRoute: typeof AdminArticlesIndexRoute
@@ -2630,6 +2670,8 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminPriceListsPriceListIdRoute: AdminPriceListsPriceListIdRoute,
   AdminProductsBulkEditRoute: AdminProductsBulkEditRoute,
   AdminProductsNewRoute: AdminProductsNewRoute,
+  AdminReturnsReturnIdRoute: AdminReturnsReturnIdRoute,
+  AdminVariantsVariantIdRoute: AdminVariantsVariantIdRoute,
   AdminAnalyticsIndexRoute: AdminAnalyticsIndexRoute,
   AdminAppsIndexRoute: AdminAppsIndexRoute,
   AdminArticlesIndexRoute: AdminArticlesIndexRoute,

@@ -11,9 +11,9 @@
 // - number: `value_number` plus canonical display (optional trailing unit);
 // - boolean: 0/1 plus "Yes"/"No".
 // Two statements, each with at most three bound parameters.
-import { attributeValues, productAttributes, productAttributeValues } from "@scalius/database/schema";
+import { attributeValues, productAttributes, productAttributeValues, products } from "@scalius/database/schema";
 import type { Database } from "@scalius/database/client";
-import { sql } from "drizzle-orm";
+import { asc, inArray, sql } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import { ValidationError } from "@scalius/core/errors";
 import { normalizeAttributeValue } from "@scalius/shared/catalog-attributes";
@@ -190,4 +190,72 @@ export async function prepareProductAttributeValueRows(
         WHERE 1 = 1
     `));
     return { statements, planned };
+}
+
+/** One of a product's specification values as stored. */
+export interface ProductSpecValue {
+    attributeId: string;
+    /** An enum attribute's value (`attribute_values`); null for text, number and yes/no. */
+    valueId: string | null;
+    /** The display text: `15.6 inch`, `Yes`, `Red`. */
+    value: string;
+    /** A number attribute's number, or 1 (yes) or 0 (no); null for text and enum. */
+    valueNumber: number | null;
+}
+
+/** A product's specification values with the product revision a write of them takes. */
+export interface ProductSpecRecord {
+    productId: string;
+    revision: number;
+    updatedAt: Date;
+    values: ProductSpecValue[];
+}
+
+/**
+ * The specification values of these products (at most 90 ids), in the order
+ * asked (an unknown id is left out), each product's values by the
+ * attribute's sort order, then its name: the spec table's order within a
+ * group. One batch of two reads.
+ */
+export async function readProductSpecs(db: Database, productIds: readonly string[]): Promise<ProductSpecRecord[]> {
+    const ids = [...new Set(productIds)];
+    if (ids.length === 0) return [];
+    const [rows, valueRows] = await db.batch([
+        db.select({ id: products.id, revision: products.aggregateRevision, updatedAt: products.updatedAt })
+            .from(products)
+            .where(inArray(products.id, ids)),
+        db.select({
+            productId: productAttributeValues.productId,
+            attributeId: productAttributeValues.attributeId,
+            valueId: productAttributeValues.valueId,
+            value: productAttributeValues.value,
+            valueNumber: productAttributeValues.valueNumber,
+        }).from(productAttributeValues)
+            .innerJoin(productAttributes, sql`${productAttributes.id} = ${productAttributeValues.attributeId}`)
+            .where(inArray(productAttributeValues.productId, ids))
+            .orderBy(
+                asc(productAttributeValues.productId),
+                asc(productAttributes.sortOrder),
+                sql`lower(${productAttributes.name})`,
+                asc(productAttributes.id),
+            ),
+    ]);
+    const values = new Map<string, ProductSpecValue[]>();
+    for (const row of valueRows) {
+        const list = values.get(row.productId) ?? [];
+        list.push({
+            attributeId: row.attributeId,
+            valueId: row.valueId ?? null,
+            value: row.value,
+            valueNumber: row.valueNumber === null || row.valueNumber === undefined ? null : Number(row.valueNumber),
+        });
+        values.set(row.productId, list);
+    }
+    const byId = new Map(rows.map((row) => [row.id, {
+        productId: row.id,
+        revision: Number(row.revision),
+        updatedAt: row.updatedAt,
+        values: values.get(row.id) ?? [],
+    }]));
+    return ids.flatMap((id) => byId.get(id) ?? []);
 }

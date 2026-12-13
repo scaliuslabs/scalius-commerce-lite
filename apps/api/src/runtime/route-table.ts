@@ -140,6 +140,8 @@ export const ROUTE_TABLE = [
   // The stable app API's resources (orders, products, customers and their
   // parts), bulk runs, gift cards, PIM product writes and an app's own webhooks.
   { mount: "/admin/resources", router: "adminResourceRoutes", group: "admin-sales" },
+  // An order-editing app corrects an order's contact and addresses (orders.update).
+  { mount: "/admin/resources", router: "adminResourceOrderDetailsRoutes", group: "admin-sales" },
   { mount: "/admin/resources", router: "adminResourceBulkRoutes", group: "admin-sales" },
   { mount: "/admin/resources", router: "adminResourceGiftCardRoutes", group: "admin-sales" },
   { mount: "/admin/resources", router: "adminResourceProductRoutes", group: "admin-sales" },
@@ -156,6 +158,12 @@ export const ROUTE_TABLE = [
   { mount: "/admin/resources", router: "adminResourceAbandonedCheckoutRoutes", group: "admin-sales" },
   // Markets, shipping zones, tax regions and the sales summary an app reads (read_settings, read_analytics).
   { mount: "/admin/resources", router: "adminResourceSettingsRoutes", group: "admin-sales" },
+  // Delivery zones, local pickup, shipping profiles and places a shipping app sets up (write_shipping).
+  { mount: "/admin/resources", router: "adminResourceShippingRoutes", group: "admin-sales" },
+  // A tax app's regions, rates, classes, classifications and switches (write_taxes), and a
+  // multi-currency app's market writes (write_markets).
+  { mount: "/admin/resources", router: "adminResourceTaxRoutes", group: "admin-sales" },
+  { mount: "/admin/resources", router: "adminResourceMarketRoutes", group: "admin-sales" },
   // Digital files and key pools, and a buyer's access to them.
   { mount: "/admin/resources", router: "adminResourceDigitalRoutes", group: "admin-sales" },
   { mount: "/admin/resources", router: "adminResourceWarrantyRoutes", group: "admin-sales" },
@@ -176,6 +184,9 @@ export const ROUTE_TABLE = [
   // The stable app API's stock documents (levels, suppliers, purchase orders,
   // transfers): longer prefixes than /admin/resources, served with inventory.
   { mount: "/admin/resources", router: "adminResourceInventoryRoutes", group: "admin-catalog", prefixes: ["/admin/resources/inventory-levels", "/admin/resources/suppliers", "/admin/resources/purchase-orders", "/admin/resources/inventory-transfers"] },
+  // The stable app API's product attributes (attributes, their values and
+  // groups, category attribute sets), served with the dashboard's attributes.
+  { mount: "/admin/resources", router: "adminResourceAttributeRoutes", group: "admin-catalog", prefixes: ["/admin/resources/attributes", "/admin/resources/attribute-groups", "/admin/resources/attribute-sets"] },
   { mount: "/admin/inventory/suppliers", router: "adminSupplierRoutes", group: "admin-catalog" },
   { mount: "/admin/inventory/purchase-orders", router: "adminPurchaseOrderRoutes", group: "admin-catalog" },
   { mount: "/admin/inventory/transfers", router: "adminTransferRoutes", group: "admin-catalog" },

@@ -81,7 +81,8 @@ export function attributeValueInsertStatement(
                NULL,
                unixepoch(),
                unixepoch(),
-               NULL
+               NULL,
+               1
         FROM json_each(${payload}) AS entry
         WHERE 1 = 1
     `).onConflictDoNothing();

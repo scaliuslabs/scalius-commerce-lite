@@ -6880,12 +6880,14 @@
                     "type": "string",
                     "enum": [
                      "product",
+                     "variant",
                      "order",
                      "customer",
                      "category",
                      "collection",
                      "brand",
-                     "page"
+                     "page",
+                     "return"
                     ]
                    },
                    "id": {
@@ -7149,6 +7151,78 @@
          "type": "string",
          "maxLength": 2000
         },
+        "visibleWhen": {
+         "type": "object",
+         "properties": {
+          "field": {
+           "type": "string",
+           "pattern": "^[A-Za-z][A-Za-z0-9_.-]{0,63}$"
+          },
+          "equals": {
+           "anyOf": [
+            {
+             "type": "string",
+             "maxLength": 128
+            },
+            {
+             "type": "number"
+            },
+            {
+             "type": "boolean"
+            },
+            {
+             "type": "null"
+            }
+           ]
+          },
+          "notEquals": {
+           "anyOf": [
+            {
+             "type": "string",
+             "maxLength": 128
+            },
+            {
+             "type": "number"
+            },
+            {
+             "type": "boolean"
+            },
+            {
+             "type": "null"
+            }
+           ]
+          },
+          "in": {
+           "minItems": 1,
+           "maxItems": 20,
+           "type": "array",
+           "items": {
+            "anyOf": [
+             {
+              "type": "string",
+              "maxLength": 128
+             },
+             {
+              "type": "number"
+             },
+             {
+              "type": "boolean"
+             },
+             {
+              "type": "null"
+             }
+            ]
+           }
+          },
+          "truthy": {
+           "type": "boolean"
+          }
+         },
+         "required": [
+          "field"
+         ],
+         "additionalProperties": false
+        },
         "children": {
          "maxItems": 100,
          "type": "array",
@@ -7296,12 +7370,14 @@
                     "type": "string",
                     "enum": [
                      "product",
+                     "variant",
                      "order",
                      "customer",
                      "category",
                      "collection",
                      "brand",
-                     "page"
+                     "page",
+                     "return"
                     ]
                    },
                    "id": {
@@ -7720,12 +7796,14 @@
                   "type": "string",
                   "enum": [
                    "product",
+                   "variant",
                    "order",
                    "customer",
                    "category",
                    "collection",
                    "brand",
-                   "page"
+                   "page",
+                   "return"
                   ]
                  },
                  "id": {
@@ -7993,12 +8071,14 @@
                     "type": "string",
                     "enum": [
                      "product",
+                     "variant",
                      "order",
                      "customer",
                      "category",
                      "collection",
                      "brand",
-                     "page"
+                     "page",
+                     "return"
                     ]
                    },
                    "id": {
@@ -8367,6 +8447,23 @@
              "start",
              "end"
             ]
+           },
+           "type": {
+            "type": "string",
+            "enum": [
+             "text",
+             "number",
+             "money",
+             "date",
+             "badge",
+             "boolean"
+            ]
+           },
+           "sortable": {
+            "type": "boolean"
+           },
+           "filterable": {
+            "type": "boolean"
            }
           },
           "required": [
@@ -8480,12 +8577,14 @@
                      "type": "string",
                      "enum": [
                       "product",
+                      "variant",
                       "order",
                       "customer",
                       "category",
                       "collection",
                       "brand",
-                      "page"
+                      "page",
+                      "return"
                      ]
                     },
                     "id": {
@@ -8625,12 +8724,14 @@
                 "type": "string",
                 "enum": [
                  "product",
+                 "variant",
                  "order",
                  "customer",
                  "category",
                  "collection",
                  "brand",
-                 "page"
+                 "page",
+                 "return"
                 ]
                },
                "id": {
@@ -8890,12 +8991,14 @@
                    "type": "string",
                    "enum": [
                     "product",
+                    "variant",
                     "order",
                     "customer",
                     "category",
                     "collection",
                     "brand",
-                    "page"
+                    "page",
+                    "return"
                    ]
                   },
                   "id": {
@@ -9256,12 +9359,14 @@
              "type": "string",
              "enum": [
               "product",
+              "variant",
               "order",
               "customer",
               "category",
               "collection",
               "brand",
-              "page"
+              "page",
+              "return"
              ]
             },
             "id": {
@@ -9453,12 +9558,14 @@
                  "type": "string",
                  "enum": [
                   "product",
+                  "variant",
                   "order",
                   "customer",
                   "category",
                   "collection",
                   "brand",
-                  "page"
+                  "page",
+                  "return"
                  ]
                 },
                 "id": {
@@ -9816,6 +9923,78 @@
         "disabled": {
          "type": "boolean"
         },
+        "visibleWhen": {
+         "type": "object",
+         "properties": {
+          "field": {
+           "type": "string",
+           "pattern": "^[A-Za-z][A-Za-z0-9_.-]{0,63}$"
+          },
+          "equals": {
+           "anyOf": [
+            {
+             "type": "string",
+             "maxLength": 128
+            },
+            {
+             "type": "number"
+            },
+            {
+             "type": "boolean"
+            },
+            {
+             "type": "null"
+            }
+           ]
+          },
+          "notEquals": {
+           "anyOf": [
+            {
+             "type": "string",
+             "maxLength": 128
+            },
+            {
+             "type": "number"
+            },
+            {
+             "type": "boolean"
+            },
+            {
+             "type": "null"
+            }
+           ]
+          },
+          "in": {
+           "minItems": 1,
+           "maxItems": 20,
+           "type": "array",
+           "items": {
+            "anyOf": [
+             {
+              "type": "string",
+              "maxLength": 128
+             },
+             {
+              "type": "number"
+             },
+             {
+              "type": "boolean"
+             },
+             {
+              "type": "null"
+             }
+            ]
+           }
+          },
+          "truthy": {
+           "type": "boolean"
+          }
+         },
+         "required": [
+          "field"
+         ],
+         "additionalProperties": false
+        },
         "type": {
          "type": "string",
          "const": "text-field"
@@ -9881,6 +10060,78 @@
         "disabled": {
          "type": "boolean"
         },
+        "visibleWhen": {
+         "type": "object",
+         "properties": {
+          "field": {
+           "type": "string",
+           "pattern": "^[A-Za-z][A-Za-z0-9_.-]{0,63}$"
+          },
+          "equals": {
+           "anyOf": [
+            {
+             "type": "string",
+             "maxLength": 128
+            },
+            {
+             "type": "number"
+            },
+            {
+             "type": "boolean"
+            },
+            {
+             "type": "null"
+            }
+           ]
+          },
+          "notEquals": {
+           "anyOf": [
+            {
+             "type": "string",
+             "maxLength": 128
+            },
+            {
+             "type": "number"
+            },
+            {
+             "type": "boolean"
+            },
+            {
+             "type": "null"
+            }
+           ]
+          },
+          "in": {
+           "minItems": 1,
+           "maxItems": 20,
+           "type": "array",
+           "items": {
+            "anyOf": [
+             {
+              "type": "string",
+              "maxLength": 128
+             },
+             {
+              "type": "number"
+             },
+             {
+              "type": "boolean"
+             },
+             {
+              "type": "null"
+             }
+            ]
+           }
+          },
+          "truthy": {
+           "type": "boolean"
+          }
+         },
+         "required": [
+          "field"
+         ],
+         "additionalProperties": false
+        },
         "type": {
          "type": "string",
          "const": "textarea"
@@ -9936,6 +10187,78 @@
         },
         "disabled": {
          "type": "boolean"
+        },
+        "visibleWhen": {
+         "type": "object",
+         "properties": {
+          "field": {
+           "type": "string",
+           "pattern": "^[A-Za-z][A-Za-z0-9_.-]{0,63}$"
+          },
+          "equals": {
+           "anyOf": [
+            {
+             "type": "string",
+             "maxLength": 128
+            },
+            {
+             "type": "number"
+            },
+            {
+             "type": "boolean"
+            },
+            {
+             "type": "null"
+            }
+           ]
+          },
+          "notEquals": {
+           "anyOf": [
+            {
+             "type": "string",
+             "maxLength": 128
+            },
+            {
+             "type": "number"
+            },
+            {
+             "type": "boolean"
+            },
+            {
+             "type": "null"
+            }
+           ]
+          },
+          "in": {
+           "minItems": 1,
+           "maxItems": 20,
+           "type": "array",
+           "items": {
+            "anyOf": [
+             {
+              "type": "string",
+              "maxLength": 128
+             },
+             {
+              "type": "number"
+             },
+             {
+              "type": "boolean"
+             },
+             {
+              "type": "null"
+             }
+            ]
+           }
+          },
+          "truthy": {
+           "type": "boolean"
+          }
+         },
+         "required": [
+          "field"
+         ],
+         "additionalProperties": false
         },
         "type": {
          "type": "string",
@@ -9993,6 +10316,78 @@
         },
         "disabled": {
          "type": "boolean"
+        },
+        "visibleWhen": {
+         "type": "object",
+         "properties": {
+          "field": {
+           "type": "string",
+           "pattern": "^[A-Za-z][A-Za-z0-9_.-]{0,63}$"
+          },
+          "equals": {
+           "anyOf": [
+            {
+             "type": "string",
+             "maxLength": 128
+            },
+            {
+             "type": "number"
+            },
+            {
+             "type": "boolean"
+            },
+            {
+             "type": "null"
+            }
+           ]
+          },
+          "notEquals": {
+           "anyOf": [
+            {
+             "type": "string",
+             "maxLength": 128
+            },
+            {
+             "type": "number"
+            },
+            {
+             "type": "boolean"
+            },
+            {
+             "type": "null"
+            }
+           ]
+          },
+          "in": {
+           "minItems": 1,
+           "maxItems": 20,
+           "type": "array",
+           "items": {
+            "anyOf": [
+             {
+              "type": "string",
+              "maxLength": 128
+             },
+             {
+              "type": "number"
+             },
+             {
+              "type": "boolean"
+             },
+             {
+              "type": "null"
+             }
+            ]
+           }
+          },
+          "truthy": {
+           "type": "boolean"
+          }
+         },
+         "required": [
+          "field"
+         ],
+         "additionalProperties": false
         },
         "type": {
          "type": "string",
@@ -10073,6 +10468,78 @@
         "disabled": {
          "type": "boolean"
         },
+        "visibleWhen": {
+         "type": "object",
+         "properties": {
+          "field": {
+           "type": "string",
+           "pattern": "^[A-Za-z][A-Za-z0-9_.-]{0,63}$"
+          },
+          "equals": {
+           "anyOf": [
+            {
+             "type": "string",
+             "maxLength": 128
+            },
+            {
+             "type": "number"
+            },
+            {
+             "type": "boolean"
+            },
+            {
+             "type": "null"
+            }
+           ]
+          },
+          "notEquals": {
+           "anyOf": [
+            {
+             "type": "string",
+             "maxLength": 128
+            },
+            {
+             "type": "number"
+            },
+            {
+             "type": "boolean"
+            },
+            {
+             "type": "null"
+            }
+           ]
+          },
+          "in": {
+           "minItems": 1,
+           "maxItems": 20,
+           "type": "array",
+           "items": {
+            "anyOf": [
+             {
+              "type": "string",
+              "maxLength": 128
+             },
+             {
+              "type": "number"
+             },
+             {
+              "type": "boolean"
+             },
+             {
+              "type": "null"
+             }
+            ]
+           }
+          },
+          "truthy": {
+           "type": "boolean"
+          }
+         },
+         "required": [
+          "field"
+         ],
+         "additionalProperties": false
+        },
         "type": {
          "type": "string",
          "const": "checkbox"
@@ -10113,6 +10580,78 @@
         },
         "disabled": {
          "type": "boolean"
+        },
+        "visibleWhen": {
+         "type": "object",
+         "properties": {
+          "field": {
+           "type": "string",
+           "pattern": "^[A-Za-z][A-Za-z0-9_.-]{0,63}$"
+          },
+          "equals": {
+           "anyOf": [
+            {
+             "type": "string",
+             "maxLength": 128
+            },
+            {
+             "type": "number"
+            },
+            {
+             "type": "boolean"
+            },
+            {
+             "type": "null"
+            }
+           ]
+          },
+          "notEquals": {
+           "anyOf": [
+            {
+             "type": "string",
+             "maxLength": 128
+            },
+            {
+             "type": "number"
+            },
+            {
+             "type": "boolean"
+            },
+            {
+             "type": "null"
+            }
+           ]
+          },
+          "in": {
+           "minItems": 1,
+           "maxItems": 20,
+           "type": "array",
+           "items": {
+            "anyOf": [
+             {
+              "type": "string",
+              "maxLength": 128
+             },
+             {
+              "type": "number"
+             },
+             {
+              "type": "boolean"
+             },
+             {
+              "type": "null"
+             }
+            ]
+           }
+          },
+          "truthy": {
+           "type": "boolean"
+          }
+         },
+         "required": [
+          "field"
+         ],
+         "additionalProperties": false
         },
         "type": {
          "type": "string",
@@ -10250,6 +10789,78 @@
         "disabled": {
          "type": "boolean"
         },
+        "visibleWhen": {
+         "type": "object",
+         "properties": {
+          "field": {
+           "type": "string",
+           "pattern": "^[A-Za-z][A-Za-z0-9_.-]{0,63}$"
+          },
+          "equals": {
+           "anyOf": [
+            {
+             "type": "string",
+             "maxLength": 128
+            },
+            {
+             "type": "number"
+            },
+            {
+             "type": "boolean"
+            },
+            {
+             "type": "null"
+            }
+           ]
+          },
+          "notEquals": {
+           "anyOf": [
+            {
+             "type": "string",
+             "maxLength": 128
+            },
+            {
+             "type": "number"
+            },
+            {
+             "type": "boolean"
+            },
+            {
+             "type": "null"
+            }
+           ]
+          },
+          "in": {
+           "minItems": 1,
+           "maxItems": 20,
+           "type": "array",
+           "items": {
+            "anyOf": [
+             {
+              "type": "string",
+              "maxLength": 128
+             },
+             {
+              "type": "number"
+             },
+             {
+              "type": "boolean"
+             },
+             {
+              "type": "null"
+             }
+            ]
+           }
+          },
+          "truthy": {
+           "type": "boolean"
+          }
+         },
+         "required": [
+          "field"
+         ],
+         "additionalProperties": false
+        },
         "type": {
          "type": "string",
          "const": "file-field"
@@ -10329,6 +10940,1284 @@
        "required": [
         "type",
         "tone"
+       ],
+       "additionalProperties": false
+      },
+      {
+       "type": "object",
+       "properties": {
+        "name": {
+         "type": "string",
+         "pattern": "^[A-Za-z][A-Za-z0-9_.-]{0,63}$"
+        },
+        "label": {
+         "type": "string",
+         "minLength": 1,
+         "maxLength": 120
+        },
+        "help": {
+         "type": "string",
+         "maxLength": 2000
+        },
+        "required": {
+         "type": "boolean"
+        },
+        "error": {
+         "type": "string",
+         "maxLength": 120
+        },
+        "disabled": {
+         "type": "boolean"
+        },
+        "visibleWhen": {
+         "type": "object",
+         "properties": {
+          "field": {
+           "type": "string",
+           "pattern": "^[A-Za-z][A-Za-z0-9_.-]{0,63}$"
+          },
+          "equals": {
+           "anyOf": [
+            {
+             "type": "string",
+             "maxLength": 128
+            },
+            {
+             "type": "number"
+            },
+            {
+             "type": "boolean"
+            },
+            {
+             "type": "null"
+            }
+           ]
+          },
+          "notEquals": {
+           "anyOf": [
+            {
+             "type": "string",
+             "maxLength": 128
+            },
+            {
+             "type": "number"
+            },
+            {
+             "type": "boolean"
+            },
+            {
+             "type": "null"
+            }
+           ]
+          },
+          "in": {
+           "minItems": 1,
+           "maxItems": 20,
+           "type": "array",
+           "items": {
+            "anyOf": [
+             {
+              "type": "string",
+              "maxLength": 128
+             },
+             {
+              "type": "number"
+             },
+             {
+              "type": "boolean"
+             },
+             {
+              "type": "null"
+             }
+            ]
+           }
+          },
+          "truthy": {
+           "type": "boolean"
+          }
+         },
+         "required": [
+          "field"
+         ],
+         "additionalProperties": false
+        },
+        "type": {
+         "type": "string",
+         "const": "multi-select"
+        },
+        "value": {
+         "maxItems": 100,
+         "type": "array",
+         "items": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+         }
+        },
+        "options": {
+         "minItems": 1,
+         "maxItems": 100,
+         "type": "array",
+         "items": {
+          "type": "object",
+          "properties": {
+           "value": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+           },
+           "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+           }
+          },
+          "required": [
+           "value",
+           "label"
+          ],
+          "additionalProperties": false
+         }
+        },
+        "min": {
+         "type": "integer",
+         "minimum": 0,
+         "maximum": 100
+        },
+        "max": {
+         "type": "integer",
+         "minimum": 1,
+         "maximum": 100
+        }
+       },
+       "required": [
+        "name",
+        "label",
+        "type",
+        "options"
+       ],
+       "additionalProperties": false
+      },
+      {
+       "type": "object",
+       "properties": {
+        "name": {
+         "type": "string",
+         "pattern": "^[A-Za-z][A-Za-z0-9_.-]{0,63}$"
+        },
+        "label": {
+         "type": "string",
+         "minLength": 1,
+         "maxLength": 120
+        },
+        "help": {
+         "type": "string",
+         "maxLength": 2000
+        },
+        "required": {
+         "type": "boolean"
+        },
+        "error": {
+         "type": "string",
+         "maxLength": 120
+        },
+        "disabled": {
+         "type": "boolean"
+        },
+        "visibleWhen": {
+         "type": "object",
+         "properties": {
+          "field": {
+           "type": "string",
+           "pattern": "^[A-Za-z][A-Za-z0-9_.-]{0,63}$"
+          },
+          "equals": {
+           "anyOf": [
+            {
+             "type": "string",
+             "maxLength": 128
+            },
+            {
+             "type": "number"
+            },
+            {
+             "type": "boolean"
+            },
+            {
+             "type": "null"
+            }
+           ]
+          },
+          "notEquals": {
+           "anyOf": [
+            {
+             "type": "string",
+             "maxLength": 128
+            },
+            {
+             "type": "number"
+            },
+            {
+             "type": "boolean"
+            },
+            {
+             "type": "null"
+            }
+           ]
+          },
+          "in": {
+           "minItems": 1,
+           "maxItems": 20,
+           "type": "array",
+           "items": {
+            "anyOf": [
+             {
+              "type": "string",
+              "maxLength": 128
+             },
+             {
+              "type": "number"
+             },
+             {
+              "type": "boolean"
+             },
+             {
+              "type": "null"
+             }
+            ]
+           }
+          },
+          "truthy": {
+           "type": "boolean"
+          }
+         },
+         "required": [
+          "field"
+         ],
+         "additionalProperties": false
+        },
+        "type": {
+         "type": "string",
+         "const": "money-field"
+        },
+        "value": {
+         "anyOf": [
+          {
+           "type": "integer",
+           "minimum": -9000000000000,
+           "maximum": 9000000000000
+          },
+          {
+           "type": "null"
+          }
+         ]
+        },
+        "currency": {
+         "type": "string",
+         "pattern": "^[A-Z]{3}$"
+        },
+        "min": {
+         "type": "integer",
+         "minimum": -9000000000000,
+         "maximum": 9000000000000
+        },
+        "max": {
+         "type": "integer",
+         "minimum": -9000000000000,
+         "maximum": 9000000000000
+        }
+       },
+       "required": [
+        "name",
+        "label",
+        "type"
+       ],
+       "additionalProperties": false
+      },
+      {
+       "type": "object",
+       "properties": {
+        "name": {
+         "type": "string",
+         "pattern": "^[A-Za-z][A-Za-z0-9_.-]{0,63}$"
+        },
+        "label": {
+         "type": "string",
+         "minLength": 1,
+         "maxLength": 120
+        },
+        "help": {
+         "type": "string",
+         "maxLength": 2000
+        },
+        "required": {
+         "type": "boolean"
+        },
+        "error": {
+         "type": "string",
+         "maxLength": 120
+        },
+        "disabled": {
+         "type": "boolean"
+        },
+        "visibleWhen": {
+         "type": "object",
+         "properties": {
+          "field": {
+           "type": "string",
+           "pattern": "^[A-Za-z][A-Za-z0-9_.-]{0,63}$"
+          },
+          "equals": {
+           "anyOf": [
+            {
+             "type": "string",
+             "maxLength": 128
+            },
+            {
+             "type": "number"
+            },
+            {
+             "type": "boolean"
+            },
+            {
+             "type": "null"
+            }
+           ]
+          },
+          "notEquals": {
+           "anyOf": [
+            {
+             "type": "string",
+             "maxLength": 128
+            },
+            {
+             "type": "number"
+            },
+            {
+             "type": "boolean"
+            },
+            {
+             "type": "null"
+            }
+           ]
+          },
+          "in": {
+           "minItems": 1,
+           "maxItems": 20,
+           "type": "array",
+           "items": {
+            "anyOf": [
+             {
+              "type": "string",
+              "maxLength": 128
+             },
+             {
+              "type": "number"
+             },
+             {
+              "type": "boolean"
+             },
+             {
+              "type": "null"
+             }
+            ]
+           }
+          },
+          "truthy": {
+           "type": "boolean"
+          }
+         },
+         "required": [
+          "field"
+         ],
+         "additionalProperties": false
+        },
+        "type": {
+         "type": "string",
+         "const": "color-field"
+        },
+        "value": {
+         "anyOf": [
+          {
+           "type": "string",
+           "pattern": "^#[0-9A-Fa-f]{6}$"
+          },
+          {
+           "type": "null"
+          }
+         ]
+        }
+       },
+       "required": [
+        "name",
+        "label",
+        "type"
+       ],
+       "additionalProperties": false
+      },
+      {
+       "type": "object",
+       "properties": {
+        "name": {
+         "type": "string",
+         "pattern": "^[A-Za-z][A-Za-z0-9_.-]{0,63}$"
+        },
+        "label": {
+         "type": "string",
+         "minLength": 1,
+         "maxLength": 120
+        },
+        "help": {
+         "type": "string",
+         "maxLength": 2000
+        },
+        "required": {
+         "type": "boolean"
+        },
+        "error": {
+         "type": "string",
+         "maxLength": 120
+        },
+        "disabled": {
+         "type": "boolean"
+        },
+        "visibleWhen": {
+         "type": "object",
+         "properties": {
+          "field": {
+           "type": "string",
+           "pattern": "^[A-Za-z][A-Za-z0-9_.-]{0,63}$"
+          },
+          "equals": {
+           "anyOf": [
+            {
+             "type": "string",
+             "maxLength": 128
+            },
+            {
+             "type": "number"
+            },
+            {
+             "type": "boolean"
+            },
+            {
+             "type": "null"
+            }
+           ]
+          },
+          "notEquals": {
+           "anyOf": [
+            {
+             "type": "string",
+             "maxLength": 128
+            },
+            {
+             "type": "number"
+            },
+            {
+             "type": "boolean"
+            },
+            {
+             "type": "null"
+            }
+           ]
+          },
+          "in": {
+           "minItems": 1,
+           "maxItems": 20,
+           "type": "array",
+           "items": {
+            "anyOf": [
+             {
+              "type": "string",
+              "maxLength": 128
+             },
+             {
+              "type": "number"
+             },
+             {
+              "type": "boolean"
+             },
+             {
+              "type": "null"
+             }
+            ]
+           }
+          },
+          "truthy": {
+           "type": "boolean"
+          }
+         },
+         "required": [
+          "field"
+         ],
+         "additionalProperties": false
+        },
+        "type": {
+         "type": "string",
+         "const": "resource-picker"
+        },
+        "resource": {
+         "type": "string",
+         "enum": [
+          "product",
+          "variant",
+          "customer",
+          "collection",
+          "category",
+          "order"
+         ]
+        },
+        "multiple": {
+         "type": "boolean"
+        },
+        "max": {
+         "type": "integer",
+         "minimum": 1,
+         "maximum": 50
+        },
+        "value": {
+         "anyOf": [
+          {
+           "anyOf": [
+            {
+             "type": "string",
+             "minLength": 1,
+             "maxLength": 128
+            },
+            {
+             "maxItems": 50,
+             "type": "array",
+             "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+             }
+            }
+           ]
+          },
+          {
+           "type": "null"
+          }
+         ]
+        },
+        "placeholder": {
+         "type": "string",
+         "maxLength": 120
+        }
+       },
+       "required": [
+        "name",
+        "label",
+        "type",
+        "resource"
+       ],
+       "additionalProperties": false
+      },
+      {
+       "type": "object",
+       "properties": {
+        "type": {
+         "type": "string",
+         "const": "chart"
+        },
+        "kind": {
+         "type": "string",
+         "enum": [
+          "line",
+          "area",
+          "bar",
+          "donut"
+         ]
+        },
+        "title": {
+         "type": "string",
+         "minLength": 1,
+         "maxLength": 120
+        },
+        "description": {
+         "type": "string",
+         "maxLength": 2000
+        },
+        "labels": {
+         "minItems": 1,
+         "maxItems": 100,
+         "type": "array",
+         "items": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+         }
+        },
+        "series": {
+         "minItems": 1,
+         "maxItems": 5,
+         "type": "array",
+         "items": {
+          "type": "object",
+          "properties": {
+           "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+           },
+           "values": {
+            "minItems": 1,
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+             "type": [
+              "number",
+              "null"
+             ]
+            }
+           }
+          },
+          "required": [
+           "name",
+           "values"
+          ],
+          "additionalProperties": false
+         }
+        },
+        "format": {
+         "type": "string",
+         "enum": [
+          "number",
+          "percent",
+          "money"
+         ]
+        },
+        "currency": {
+         "type": "string",
+         "pattern": "^[A-Z]{3}$"
+        }
+       },
+       "required": [
+        "type",
+        "kind",
+        "title",
+        "labels",
+        "series"
+       ],
+       "additionalProperties": false
+      },
+      {
+       "type": "object",
+       "properties": {
+        "type": {
+         "type": "string",
+         "const": "rich-text"
+        },
+        "blocks": {
+         "minItems": 1,
+         "maxItems": 100,
+         "type": "array",
+         "items": {
+          "oneOf": [
+           {
+            "type": "object",
+            "properties": {
+             "type": {
+              "type": "string",
+              "const": "paragraph"
+             },
+             "content": {
+              "minItems": 1,
+              "maxItems": 50,
+              "type": "array",
+              "items": {
+               "type": "object",
+               "properties": {
+                "text": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 2000
+                },
+                "bold": {
+                 "type": "boolean"
+                },
+                "italic": {
+                 "type": "boolean"
+                },
+                "code": {
+                 "type": "boolean"
+                },
+                "to": {
+                 "oneOf": [
+                  {
+                   "type": "object",
+                   "properties": {
+                    "kind": {
+                     "type": "string",
+                     "const": "app-page"
+                    },
+                    "page": {
+                     "type": "string",
+                     "pattern": "^[a-z][a-z0-9_-]{0,47}$"
+                    },
+                    "query": {
+                     "type": "object",
+                     "propertyNames": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z][A-Za-z0-9_.-]{0,63}$"
+                     },
+                     "additionalProperties": {
+                      "type": "string",
+                      "maxLength": 512
+                     }
+                    }
+                   },
+                   "required": [
+                    "kind",
+                    "page"
+                   ],
+                   "additionalProperties": false
+                  },
+                  {
+                   "type": "object",
+                   "properties": {
+                    "kind": {
+                     "type": "string",
+                     "const": "resource"
+                    },
+                    "resource": {
+                     "type": "string",
+                     "enum": [
+                      "product",
+                      "variant",
+                      "order",
+                      "customer",
+                      "category",
+                      "collection",
+                      "brand",
+                      "page",
+                      "return"
+                     ]
+                    },
+                    "id": {
+                     "type": "string",
+                     "minLength": 1,
+                     "maxLength": 128
+                    }
+                   },
+                   "required": [
+                    "kind",
+                    "resource",
+                    "id"
+                   ],
+                   "additionalProperties": false
+                  },
+                  {
+                   "type": "object",
+                   "properties": {
+                    "kind": {
+                     "type": "string",
+                     "const": "external"
+                    },
+                    "href": {
+                     "type": "string",
+                     "maxLength": 2048,
+                     "format": "uri"
+                    }
+                   },
+                   "required": [
+                    "kind",
+                    "href"
+                   ],
+                   "additionalProperties": false
+                  },
+                  {
+                   "type": "object",
+                   "properties": {
+                    "kind": {
+                     "type": "string",
+                     "const": "store"
+                    },
+                    "path": {
+                     "type": "string",
+                     "maxLength": 2048,
+                     "pattern": "^\\/(?!\\/)[^\\\\\\s?#]*$"
+                    }
+                   },
+                   "required": [
+                    "kind",
+                    "path"
+                   ],
+                   "additionalProperties": false
+                  }
+                 ]
+                }
+               },
+               "required": [
+                "text"
+               ],
+               "additionalProperties": false
+              }
+             }
+            },
+            "required": [
+             "type",
+             "content"
+            ],
+            "additionalProperties": false
+           },
+           {
+            "type": "object",
+            "properties": {
+             "type": {
+              "type": "string",
+              "const": "heading"
+             },
+             "content": {
+              "minItems": 1,
+              "maxItems": 50,
+              "type": "array",
+              "items": {
+               "type": "object",
+               "properties": {
+                "text": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 2000
+                },
+                "bold": {
+                 "type": "boolean"
+                },
+                "italic": {
+                 "type": "boolean"
+                },
+                "code": {
+                 "type": "boolean"
+                },
+                "to": {
+                 "oneOf": [
+                  {
+                   "type": "object",
+                   "properties": {
+                    "kind": {
+                     "type": "string",
+                     "const": "app-page"
+                    },
+                    "page": {
+                     "type": "string",
+                     "pattern": "^[a-z][a-z0-9_-]{0,47}$"
+                    },
+                    "query": {
+                     "type": "object",
+                     "propertyNames": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z][A-Za-z0-9_.-]{0,63}$"
+                     },
+                     "additionalProperties": {
+                      "type": "string",
+                      "maxLength": 512
+                     }
+                    }
+                   },
+                   "required": [
+                    "kind",
+                    "page"
+                   ],
+                   "additionalProperties": false
+                  },
+                  {
+                   "type": "object",
+                   "properties": {
+                    "kind": {
+                     "type": "string",
+                     "const": "resource"
+                    },
+                    "resource": {
+                     "type": "string",
+                     "enum": [
+                      "product",
+                      "variant",
+                      "order",
+                      "customer",
+                      "category",
+                      "collection",
+                      "brand",
+                      "page",
+                      "return"
+                     ]
+                    },
+                    "id": {
+                     "type": "string",
+                     "minLength": 1,
+                     "maxLength": 128
+                    }
+                   },
+                   "required": [
+                    "kind",
+                    "resource",
+                    "id"
+                   ],
+                   "additionalProperties": false
+                  },
+                  {
+                   "type": "object",
+                   "properties": {
+                    "kind": {
+                     "type": "string",
+                     "const": "external"
+                    },
+                    "href": {
+                     "type": "string",
+                     "maxLength": 2048,
+                     "format": "uri"
+                    }
+                   },
+                   "required": [
+                    "kind",
+                    "href"
+                   ],
+                   "additionalProperties": false
+                  },
+                  {
+                   "type": "object",
+                   "properties": {
+                    "kind": {
+                     "type": "string",
+                     "const": "store"
+                    },
+                    "path": {
+                     "type": "string",
+                     "maxLength": 2048,
+                     "pattern": "^\\/(?!\\/)[^\\\\\\s?#]*$"
+                    }
+                   },
+                   "required": [
+                    "kind",
+                    "path"
+                   ],
+                   "additionalProperties": false
+                  }
+                 ]
+                }
+               },
+               "required": [
+                "text"
+               ],
+               "additionalProperties": false
+              }
+             }
+            },
+            "required": [
+             "type",
+             "content"
+            ],
+            "additionalProperties": false
+           },
+           {
+            "type": "object",
+            "properties": {
+             "type": {
+              "type": "string",
+              "const": "quote"
+             },
+             "content": {
+              "minItems": 1,
+              "maxItems": 50,
+              "type": "array",
+              "items": {
+               "type": "object",
+               "properties": {
+                "text": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 2000
+                },
+                "bold": {
+                 "type": "boolean"
+                },
+                "italic": {
+                 "type": "boolean"
+                },
+                "code": {
+                 "type": "boolean"
+                },
+                "to": {
+                 "oneOf": [
+                  {
+                   "type": "object",
+                   "properties": {
+                    "kind": {
+                     "type": "string",
+                     "const": "app-page"
+                    },
+                    "page": {
+                     "type": "string",
+                     "pattern": "^[a-z][a-z0-9_-]{0,47}$"
+                    },
+                    "query": {
+                     "type": "object",
+                     "propertyNames": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z][A-Za-z0-9_.-]{0,63}$"
+                     },
+                     "additionalProperties": {
+                      "type": "string",
+                      "maxLength": 512
+                     }
+                    }
+                   },
+                   "required": [
+                    "kind",
+                    "page"
+                   ],
+                   "additionalProperties": false
+                  },
+                  {
+                   "type": "object",
+                   "properties": {
+                    "kind": {
+                     "type": "string",
+                     "const": "resource"
+                    },
+                    "resource": {
+                     "type": "string",
+                     "enum": [
+                      "product",
+                      "variant",
+                      "order",
+                      "customer",
+                      "category",
+                      "collection",
+                      "brand",
+                      "page",
+                      "return"
+                     ]
+                    },
+                    "id": {
+                     "type": "string",
+                     "minLength": 1,
+                     "maxLength": 128
+                    }
+                   },
+                   "required": [
+                    "kind",
+                    "resource",
+                    "id"
+                   ],
+                   "additionalProperties": false
+                  },
+                  {
+                   "type": "object",
+                   "properties": {
+                    "kind": {
+                     "type": "string",
+                     "const": "external"
+                    },
+                    "href": {
+                     "type": "string",
+                     "maxLength": 2048,
+                     "format": "uri"
+                    }
+                   },
+                   "required": [
+                    "kind",
+                    "href"
+                   ],
+                   "additionalProperties": false
+                  },
+                  {
+                   "type": "object",
+                   "properties": {
+                    "kind": {
+                     "type": "string",
+                     "const": "store"
+                    },
+                    "path": {
+                     "type": "string",
+                     "maxLength": 2048,
+                     "pattern": "^\\/(?!\\/)[^\\\\\\s?#]*$"
+                    }
+                   },
+                   "required": [
+                    "kind",
+                    "path"
+                   ],
+                   "additionalProperties": false
+                  }
+                 ]
+                }
+               },
+               "required": [
+                "text"
+               ],
+               "additionalProperties": false
+              }
+             }
+            },
+            "required": [
+             "type",
+             "content"
+            ],
+            "additionalProperties": false
+           },
+           {
+            "type": "object",
+            "properties": {
+             "type": {
+              "type": "string",
+              "const": "list"
+             },
+             "ordered": {
+              "type": "boolean"
+             },
+             "items": {
+              "minItems": 1,
+              "maxItems": 50,
+              "type": "array",
+              "items": {
+               "minItems": 1,
+               "maxItems": 50,
+               "type": "array",
+               "items": {
+                "type": "object",
+                "properties": {
+                 "text": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 2000
+                 },
+                 "bold": {
+                  "type": "boolean"
+                 },
+                 "italic": {
+                  "type": "boolean"
+                 },
+                 "code": {
+                  "type": "boolean"
+                 },
+                 "to": {
+                  "oneOf": [
+                   {
+                    "type": "object",
+                    "properties": {
+                     "kind": {
+                      "type": "string",
+                      "const": "app-page"
+                     },
+                     "page": {
+                      "type": "string",
+                      "pattern": "^[a-z][a-z0-9_-]{0,47}$"
+                     },
+                     "query": {
+                      "type": "object",
+                      "propertyNames": {
+                       "type": "string",
+                       "pattern": "^[A-Za-z][A-Za-z0-9_.-]{0,63}$"
+                      },
+                      "additionalProperties": {
+                       "type": "string",
+                       "maxLength": 512
+                      }
+                     }
+                    },
+                    "required": [
+                     "kind",
+                     "page"
+                    ],
+                    "additionalProperties": false
+                   },
+                   {
+                    "type": "object",
+                    "properties": {
+                     "kind": {
+                      "type": "string",
+                      "const": "resource"
+                     },
+                     "resource": {
+                      "type": "string",
+                      "enum": [
+                       "product",
+                       "variant",
+                       "order",
+                       "customer",
+                       "category",
+                       "collection",
+                       "brand",
+                       "page",
+                       "return"
+                      ]
+                     },
+                     "id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                     }
+                    },
+                    "required": [
+                     "kind",
+                     "resource",
+                     "id"
+                    ],
+                    "additionalProperties": false
+                   },
+                   {
+                    "type": "object",
+                    "properties": {
+                     "kind": {
+                      "type": "string",
+                      "const": "external"
+                     },
+                     "href": {
+                      "type": "string",
+                      "maxLength": 2048,
+                      "format": "uri"
+                     }
+                    },
+                    "required": [
+                     "kind",
+                     "href"
+                    ],
+                    "additionalProperties": false
+                   },
+                   {
+                    "type": "object",
+                    "properties": {
+                     "kind": {
+                      "type": "string",
+                      "const": "store"
+                     },
+                     "path": {
+                      "type": "string",
+                      "maxLength": 2048,
+                      "pattern": "^\\/(?!\\/)[^\\\\\\s?#]*$"
+                     }
+                    },
+                    "required": [
+                     "kind",
+                     "path"
+                    ],
+                    "additionalProperties": false
+                   }
+                  ]
+                 }
+                },
+                "required": [
+                 "text"
+                ],
+                "additionalProperties": false
+               }
+              }
+             }
+            },
+            "required": [
+             "type",
+             "items"
+            ],
+            "additionalProperties": false
+           }
+          ]
+         }
+        }
+       },
+       "required": [
+        "type",
+        "blocks"
        ],
        "additionalProperties": false
       }
@@ -15464,12 +17353,14 @@
                     "type": "string",
                     "enum": [
                      "product",
+                     "variant",
                      "order",
                      "customer",
                      "category",
                      "collection",
                      "brand",
-                     "page"
+                     "page",
+                     "return"
                     ]
                    },
                    "id": {
@@ -15733,6 +17624,78 @@
          "type": "string",
          "maxLength": 2000
         },
+        "visibleWhen": {
+         "type": "object",
+         "properties": {
+          "field": {
+           "type": "string",
+           "pattern": "^[A-Za-z][A-Za-z0-9_.-]{0,63}$"
+          },
+          "equals": {
+           "anyOf": [
+            {
+             "type": "string",
+             "maxLength": 128
+            },
+            {
+             "type": "number"
+            },
+            {
+             "type": "boolean"
+            },
+            {
+             "type": "null"
+            }
+           ]
+          },
+          "notEquals": {
+           "anyOf": [
+            {
+             "type": "string",
+             "maxLength": 128
+            },
+            {
+             "type": "number"
+            },
+            {
+             "type": "boolean"
+            },
+            {
+             "type": "null"
+            }
+           ]
+          },
+          "in": {
+           "minItems": 1,
+           "maxItems": 20,
+           "type": "array",
+           "items": {
+            "anyOf": [
+             {
+              "type": "string",
+              "maxLength": 128
+             },
+             {
+              "type": "number"
+             },
+             {
+              "type": "boolean"
+             },
+             {
+              "type": "null"
+             }
+            ]
+           }
+          },
+          "truthy": {
+           "type": "boolean"
+          }
+         },
+         "required": [
+          "field"
+         ],
+         "additionalProperties": false
+        },
         "children": {
          "maxItems": 100,
          "type": "array",
@@ -15879,12 +17842,14 @@
                     "type": "string",
                     "enum": [
                      "product",
+                     "variant",
                      "order",
                      "customer",
                      "category",
                      "collection",
                      "brand",
-                     "page"
+                     "page",
+                     "return"
                     ]
                    },
                    "id": {
@@ -16303,12 +18268,14 @@
                   "type": "string",
                   "enum": [
                    "product",
+                   "variant",
                    "order",
                    "customer",
                    "category",
                    "collection",
                    "brand",
-                   "page"
+                   "page",
+                   "return"
                   ]
                  },
                  "id": {
@@ -16575,12 +18542,14 @@
                     "type": "string",
                     "enum": [
                      "product",
+                     "variant",
                      "order",
                      "customer",
                      "category",
                      "collection",
                      "brand",
-                     "page"
+                     "page",
+                     "return"
                     ]
                    },
                    "id": {
@@ -16949,6 +18918,23 @@
              "start",
              "end"
             ]
+           },
+           "type": {
+            "type": "string",
+            "enum": [
+             "text",
+             "number",
+             "money",
+             "date",
+             "badge",
+             "boolean"
+            ]
+           },
+           "sortable": {
+            "type": "boolean"
+           },
+           "filterable": {
+            "type": "boolean"
            }
           },
           "required": [
@@ -17062,12 +19048,14 @@
                      "type": "string",
                      "enum": [
                       "product",
+                      "variant",
                       "order",
                       "customer",
                       "category",
                       "collection",
                       "brand",
-                      "page"
+                      "page",
+                      "return"
                      ]
                     },
                     "id": {
@@ -17207,12 +19195,14 @@
                 "type": "string",
                 "enum": [
                  "product",
+                 "variant",
                  "order",
                  "customer",
                  "category",
                  "collection",
                  "brand",
-                 "page"
+                 "page",
+                 "return"
                 ]
                },
                "id": {
@@ -17471,12 +19461,14 @@
                    "type": "string",
                    "enum": [
                     "product",
+                    "variant",
                     "order",
                     "customer",
                     "category",
                     "collection",
                     "brand",
-                    "page"
+                    "page",
+                    "return"
                    ]
                   },
                   "id": {
@@ -17837,12 +19829,14 @@
              "type": "string",
              "enum": [
               "product",
+              "variant",
               "order",
               "customer",
               "category",
               "collection",
               "brand",
-              "page"
+              "page",
+              "return"
              ]
             },
             "id": {
@@ -18033,12 +20027,14 @@
                  "type": "string",
                  "enum": [
                   "product",
+                  "variant",
                   "order",
                   "customer",
                   "category",
                   "collection",
                   "brand",
-                  "page"
+                  "page",
+                  "return"
                  ]
                 },
                 "id": {
@@ -18395,6 +20391,78 @@
         "disabled": {
          "type": "boolean"
         },
+        "visibleWhen": {
+         "type": "object",
+         "properties": {
+          "field": {
+           "type": "string",
+           "pattern": "^[A-Za-z][A-Za-z0-9_.-]{0,63}$"
+          },
+          "equals": {
+           "anyOf": [
+            {
+             "type": "string",
+             "maxLength": 128
+            },
+            {
+             "type": "number"
+            },
+            {
+             "type": "boolean"
+            },
+            {
+             "type": "null"
+            }
+           ]
+          },
+          "notEquals": {
+           "anyOf": [
+            {
+             "type": "string",
+             "maxLength": 128
+            },
+            {
+             "type": "number"
+            },
+            {
+             "type": "boolean"
+            },
+            {
+             "type": "null"
+            }
+           ]
+          },
+          "in": {
+           "minItems": 1,
+           "maxItems": 20,
+           "type": "array",
+           "items": {
+            "anyOf": [
+             {
+              "type": "string",
+              "maxLength": 128
+             },
+             {
+              "type": "number"
+             },
+             {
+              "type": "boolean"
+             },
+             {
+              "type": "null"
+             }
+            ]
+           }
+          },
+          "truthy": {
+           "type": "boolean"
+          }
+         },
+         "required": [
+          "field"
+         ],
+         "additionalProperties": false
+        },
         "type": {
          "type": "string",
          "const": "text-field"
@@ -18460,6 +20528,78 @@
         "disabled": {
          "type": "boolean"
         },
+        "visibleWhen": {
+         "type": "object",
+         "properties": {
+          "field": {
+           "type": "string",
+           "pattern": "^[A-Za-z][A-Za-z0-9_.-]{0,63}$"
+          },
+          "equals": {
+           "anyOf": [
+            {
+             "type": "string",
+             "maxLength": 128
+            },
+            {
+             "type": "number"
+            },
+            {
+             "type": "boolean"
+            },
+            {
+             "type": "null"
+            }
+           ]
+          },
+          "notEquals": {
+           "anyOf": [
+            {
+             "type": "string",
+             "maxLength": 128
+            },
+            {
+             "type": "number"
+            },
+            {
+             "type": "boolean"
+            },
+            {
+             "type": "null"
+            }
+           ]
+          },
+          "in": {
+           "minItems": 1,
+           "maxItems": 20,
+           "type": "array",
+           "items": {
+            "anyOf": [
+             {
+              "type": "string",
+              "maxLength": 128
+             },
+             {
+              "type": "number"
+             },
+             {
+              "type": "boolean"
+             },
+             {
+              "type": "null"
+             }
+            ]
+           }
+          },
+          "truthy": {
+           "type": "boolean"
+          }
+         },
+         "required": [
+          "field"
+         ],
+         "additionalProperties": false
+        },
         "type": {
          "type": "string",
          "const": "textarea"
@@ -18515,6 +20655,78 @@
         },
         "disabled": {
          "type": "boolean"
+        },
+        "visibleWhen": {
+         "type": "object",
+         "properties": {
+          "field": {
+           "type": "string",
+           "pattern": "^[A-Za-z][A-Za-z0-9_.-]{0,63}$"
+          },
+          "equals": {
+           "anyOf": [
+            {
+             "type": "string",
+             "maxLength": 128
+            },
+            {
+             "type": "number"
+            },
+            {
+             "type": "boolean"
+            },
+            {
+             "type": "null"
+            }
+           ]
+          },
+          "notEquals": {
+           "anyOf": [
+            {
+             "type": "string",
+             "maxLength": 128
+            },
+            {
+             "type": "number"
+            },
+            {
+             "type": "boolean"
+            },
+            {
+             "type": "null"
+            }
+           ]
+          },
+          "in": {
+           "minItems": 1,
+           "maxItems": 20,
+           "type": "array",
+           "items": {
+            "anyOf": [
+             {
+              "type": "string",
+              "maxLength": 128
+             },
+             {
+              "type": "number"
+             },
+             {
+              "type": "boolean"
+             },
+             {
+              "type": "null"
+             }
+            ]
+           }
+          },
+          "truthy": {
+           "type": "boolean"
+          }
+         },
+         "required": [
+          "field"
+         ],
+         "additionalProperties": false
         },
         "type": {
          "type": "string",
@@ -18572,6 +20784,78 @@
         },
         "disabled": {
          "type": "boolean"
+        },
+        "visibleWhen": {
+         "type": "object",
+         "properties": {
+          "field": {
+           "type": "string",
+           "pattern": "^[A-Za-z][A-Za-z0-9_.-]{0,63}$"
+          },
+          "equals": {
+           "anyOf": [
+            {
+             "type": "string",
+             "maxLength": 128
+            },
+            {
+             "type": "number"
+            },
+            {
+             "type": "boolean"
+            },
+            {
+             "type": "null"
+            }
+           ]
+          },
+          "notEquals": {
+           "anyOf": [
+            {
+             "type": "string",
+             "maxLength": 128
+            },
+            {
+             "type": "number"
+            },
+            {
+             "type": "boolean"
+            },
+            {
+             "type": "null"
+            }
+           ]
+          },
+          "in": {
+           "minItems": 1,
+           "maxItems": 20,
+           "type": "array",
+           "items": {
+            "anyOf": [
+             {
+              "type": "string",
+              "maxLength": 128
+             },
+             {
+              "type": "number"
+             },
+             {
+              "type": "boolean"
+             },
+             {
+              "type": "null"
+             }
+            ]
+           }
+          },
+          "truthy": {
+           "type": "boolean"
+          }
+         },
+         "required": [
+          "field"
+         ],
+         "additionalProperties": false
         },
         "type": {
          "type": "string",
@@ -18652,6 +20936,78 @@
         "disabled": {
          "type": "boolean"
         },
+        "visibleWhen": {
+         "type": "object",
+         "properties": {
+          "field": {
+           "type": "string",
+           "pattern": "^[A-Za-z][A-Za-z0-9_.-]{0,63}$"
+          },
+          "equals": {
+           "anyOf": [
+            {
+             "type": "string",
+             "maxLength": 128
+            },
+            {
+             "type": "number"
+            },
+            {
+             "type": "boolean"
+            },
+            {
+             "type": "null"
+            }
+           ]
+          },
+          "notEquals": {
+           "anyOf": [
+            {
+             "type": "string",
+             "maxLength": 128
+            },
+            {
+             "type": "number"
+            },
+            {
+             "type": "boolean"
+            },
+            {
+             "type": "null"
+            }
+           ]
+          },
+          "in": {
+           "minItems": 1,
+           "maxItems": 20,
+           "type": "array",
+           "items": {
+            "anyOf": [
+             {
+              "type": "string",
+              "maxLength": 128
+             },
+             {
+              "type": "number"
+             },
+             {
+              "type": "boolean"
+             },
+             {
+              "type": "null"
+             }
+            ]
+           }
+          },
+          "truthy": {
+           "type": "boolean"
+          }
+         },
+         "required": [
+          "field"
+         ],
+         "additionalProperties": false
+        },
         "type": {
          "type": "string",
          "const": "checkbox"
@@ -18692,6 +21048,78 @@
         },
         "disabled": {
          "type": "boolean"
+        },
+        "visibleWhen": {
+         "type": "object",
+         "properties": {
+          "field": {
+           "type": "string",
+           "pattern": "^[A-Za-z][A-Za-z0-9_.-]{0,63}$"
+          },
+          "equals": {
+           "anyOf": [
+            {
+             "type": "string",
+             "maxLength": 128
+            },
+            {
+             "type": "number"
+            },
+            {
+             "type": "boolean"
+            },
+            {
+             "type": "null"
+            }
+           ]
+          },
+          "notEquals": {
+           "anyOf": [
+            {
+             "type": "string",
+             "maxLength": 128
+            },
+            {
+             "type": "number"
+            },
+            {
+             "type": "boolean"
+            },
+            {
+             "type": "null"
+            }
+           ]
+          },
+          "in": {
+           "minItems": 1,
+           "maxItems": 20,
+           "type": "array",
+           "items": {
+            "anyOf": [
+             {
+              "type": "string",
+              "maxLength": 128
+             },
+             {
+              "type": "number"
+             },
+             {
+              "type": "boolean"
+             },
+             {
+              "type": "null"
+             }
+            ]
+           }
+          },
+          "truthy": {
+           "type": "boolean"
+          }
+         },
+         "required": [
+          "field"
+         ],
+         "additionalProperties": false
         },
         "type": {
          "type": "string",
@@ -18829,6 +21257,78 @@
         "disabled": {
          "type": "boolean"
         },
+        "visibleWhen": {
+         "type": "object",
+         "properties": {
+          "field": {
+           "type": "string",
+           "pattern": "^[A-Za-z][A-Za-z0-9_.-]{0,63}$"
+          },
+          "equals": {
+           "anyOf": [
+            {
+             "type": "string",
+             "maxLength": 128
+            },
+            {
+             "type": "number"
+            },
+            {
+             "type": "boolean"
+            },
+            {
+             "type": "null"
+            }
+           ]
+          },
+          "notEquals": {
+           "anyOf": [
+            {
+             "type": "string",
+             "maxLength": 128
+            },
+            {
+             "type": "number"
+            },
+            {
+             "type": "boolean"
+            },
+            {
+             "type": "null"
+            }
+           ]
+          },
+          "in": {
+           "minItems": 1,
+           "maxItems": 20,
+           "type": "array",
+           "items": {
+            "anyOf": [
+             {
+              "type": "string",
+              "maxLength": 128
+             },
+             {
+              "type": "number"
+             },
+             {
+              "type": "boolean"
+             },
+             {
+              "type": "null"
+             }
+            ]
+           }
+          },
+          "truthy": {
+           "type": "boolean"
+          }
+         },
+         "required": [
+          "field"
+         ],
+         "additionalProperties": false
+        },
         "type": {
          "type": "string",
          "const": "file-field"
@@ -18910,6 +21410,1284 @@
         "tone"
        ],
        "additionalProperties": false
+      },
+      {
+       "type": "object",
+       "properties": {
+        "name": {
+         "type": "string",
+         "pattern": "^[A-Za-z][A-Za-z0-9_.-]{0,63}$"
+        },
+        "label": {
+         "type": "string",
+         "minLength": 1,
+         "maxLength": 120
+        },
+        "help": {
+         "type": "string",
+         "maxLength": 2000
+        },
+        "required": {
+         "type": "boolean"
+        },
+        "error": {
+         "type": "string",
+         "maxLength": 120
+        },
+        "disabled": {
+         "type": "boolean"
+        },
+        "visibleWhen": {
+         "type": "object",
+         "properties": {
+          "field": {
+           "type": "string",
+           "pattern": "^[A-Za-z][A-Za-z0-9_.-]{0,63}$"
+          },
+          "equals": {
+           "anyOf": [
+            {
+             "type": "string",
+             "maxLength": 128
+            },
+            {
+             "type": "number"
+            },
+            {
+             "type": "boolean"
+            },
+            {
+             "type": "null"
+            }
+           ]
+          },
+          "notEquals": {
+           "anyOf": [
+            {
+             "type": "string",
+             "maxLength": 128
+            },
+            {
+             "type": "number"
+            },
+            {
+             "type": "boolean"
+            },
+            {
+             "type": "null"
+            }
+           ]
+          },
+          "in": {
+           "minItems": 1,
+           "maxItems": 20,
+           "type": "array",
+           "items": {
+            "anyOf": [
+             {
+              "type": "string",
+              "maxLength": 128
+             },
+             {
+              "type": "number"
+             },
+             {
+              "type": "boolean"
+             },
+             {
+              "type": "null"
+             }
+            ]
+           }
+          },
+          "truthy": {
+           "type": "boolean"
+          }
+         },
+         "required": [
+          "field"
+         ],
+         "additionalProperties": false
+        },
+        "type": {
+         "type": "string",
+         "const": "multi-select"
+        },
+        "value": {
+         "maxItems": 100,
+         "type": "array",
+         "items": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+         }
+        },
+        "options": {
+         "minItems": 1,
+         "maxItems": 100,
+         "type": "array",
+         "items": {
+          "type": "object",
+          "properties": {
+           "value": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+           },
+           "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+           }
+          },
+          "required": [
+           "value",
+           "label"
+          ],
+          "additionalProperties": false
+         }
+        },
+        "min": {
+         "type": "integer",
+         "minimum": 0,
+         "maximum": 100
+        },
+        "max": {
+         "type": "integer",
+         "minimum": 1,
+         "maximum": 100
+        }
+       },
+       "required": [
+        "name",
+        "label",
+        "type",
+        "options"
+       ],
+       "additionalProperties": false
+      },
+      {
+       "type": "object",
+       "properties": {
+        "name": {
+         "type": "string",
+         "pattern": "^[A-Za-z][A-Za-z0-9_.-]{0,63}$"
+        },
+        "label": {
+         "type": "string",
+         "minLength": 1,
+         "maxLength": 120
+        },
+        "help": {
+         "type": "string",
+         "maxLength": 2000
+        },
+        "required": {
+         "type": "boolean"
+        },
+        "error": {
+         "type": "string",
+         "maxLength": 120
+        },
+        "disabled": {
+         "type": "boolean"
+        },
+        "visibleWhen": {
+         "type": "object",
+         "properties": {
+          "field": {
+           "type": "string",
+           "pattern": "^[A-Za-z][A-Za-z0-9_.-]{0,63}$"
+          },
+          "equals": {
+           "anyOf": [
+            {
+             "type": "string",
+             "maxLength": 128
+            },
+            {
+             "type": "number"
+            },
+            {
+             "type": "boolean"
+            },
+            {
+             "type": "null"
+            }
+           ]
+          },
+          "notEquals": {
+           "anyOf": [
+            {
+             "type": "string",
+             "maxLength": 128
+            },
+            {
+             "type": "number"
+            },
+            {
+             "type": "boolean"
+            },
+            {
+             "type": "null"
+            }
+           ]
+          },
+          "in": {
+           "minItems": 1,
+           "maxItems": 20,
+           "type": "array",
+           "items": {
+            "anyOf": [
+             {
+              "type": "string",
+              "maxLength": 128
+             },
+             {
+              "type": "number"
+             },
+             {
+              "type": "boolean"
+             },
+             {
+              "type": "null"
+             }
+            ]
+           }
+          },
+          "truthy": {
+           "type": "boolean"
+          }
+         },
+         "required": [
+          "field"
+         ],
+         "additionalProperties": false
+        },
+        "type": {
+         "type": "string",
+         "const": "money-field"
+        },
+        "value": {
+         "anyOf": [
+          {
+           "type": "integer",
+           "minimum": -9000000000000,
+           "maximum": 9000000000000
+          },
+          {
+           "type": "null"
+          }
+         ]
+        },
+        "currency": {
+         "type": "string",
+         "pattern": "^[A-Z]{3}$"
+        },
+        "min": {
+         "type": "integer",
+         "minimum": -9000000000000,
+         "maximum": 9000000000000
+        },
+        "max": {
+         "type": "integer",
+         "minimum": -9000000000000,
+         "maximum": 9000000000000
+        }
+       },
+       "required": [
+        "name",
+        "label",
+        "type"
+       ],
+       "additionalProperties": false
+      },
+      {
+       "type": "object",
+       "properties": {
+        "name": {
+         "type": "string",
+         "pattern": "^[A-Za-z][A-Za-z0-9_.-]{0,63}$"
+        },
+        "label": {
+         "type": "string",
+         "minLength": 1,
+         "maxLength": 120
+        },
+        "help": {
+         "type": "string",
+         "maxLength": 2000
+        },
+        "required": {
+         "type": "boolean"
+        },
+        "error": {
+         "type": "string",
+         "maxLength": 120
+        },
+        "disabled": {
+         "type": "boolean"
+        },
+        "visibleWhen": {
+         "type": "object",
+         "properties": {
+          "field": {
+           "type": "string",
+           "pattern": "^[A-Za-z][A-Za-z0-9_.-]{0,63}$"
+          },
+          "equals": {
+           "anyOf": [
+            {
+             "type": "string",
+             "maxLength": 128
+            },
+            {
+             "type": "number"
+            },
+            {
+             "type": "boolean"
+            },
+            {
+             "type": "null"
+            }
+           ]
+          },
+          "notEquals": {
+           "anyOf": [
+            {
+             "type": "string",
+             "maxLength": 128
+            },
+            {
+             "type": "number"
+            },
+            {
+             "type": "boolean"
+            },
+            {
+             "type": "null"
+            }
+           ]
+          },
+          "in": {
+           "minItems": 1,
+           "maxItems": 20,
+           "type": "array",
+           "items": {
+            "anyOf": [
+             {
+              "type": "string",
+              "maxLength": 128
+             },
+             {
+              "type": "number"
+             },
+             {
+              "type": "boolean"
+             },
+             {
+              "type": "null"
+             }
+            ]
+           }
+          },
+          "truthy": {
+           "type": "boolean"
+          }
+         },
+         "required": [
+          "field"
+         ],
+         "additionalProperties": false
+        },
+        "type": {
+         "type": "string",
+         "const": "color-field"
+        },
+        "value": {
+         "anyOf": [
+          {
+           "type": "string",
+           "pattern": "^#[0-9A-Fa-f]{6}$"
+          },
+          {
+           "type": "null"
+          }
+         ]
+        }
+       },
+       "required": [
+        "name",
+        "label",
+        "type"
+       ],
+       "additionalProperties": false
+      },
+      {
+       "type": "object",
+       "properties": {
+        "name": {
+         "type": "string",
+         "pattern": "^[A-Za-z][A-Za-z0-9_.-]{0,63}$"
+        },
+        "label": {
+         "type": "string",
+         "minLength": 1,
+         "maxLength": 120
+        },
+        "help": {
+         "type": "string",
+         "maxLength": 2000
+        },
+        "required": {
+         "type": "boolean"
+        },
+        "error": {
+         "type": "string",
+         "maxLength": 120
+        },
+        "disabled": {
+         "type": "boolean"
+        },
+        "visibleWhen": {
+         "type": "object",
+         "properties": {
+          "field": {
+           "type": "string",
+           "pattern": "^[A-Za-z][A-Za-z0-9_.-]{0,63}$"
+          },
+          "equals": {
+           "anyOf": [
+            {
+             "type": "string",
+             "maxLength": 128
+            },
+            {
+             "type": "number"
+            },
+            {
+             "type": "boolean"
+            },
+            {
+             "type": "null"
+            }
+           ]
+          },
+          "notEquals": {
+           "anyOf": [
+            {
+             "type": "string",
+             "maxLength": 128
+            },
+            {
+             "type": "number"
+            },
+            {
+             "type": "boolean"
+            },
+            {
+             "type": "null"
+            }
+           ]
+          },
+          "in": {
+           "minItems": 1,
+           "maxItems": 20,
+           "type": "array",
+           "items": {
+            "anyOf": [
+             {
+              "type": "string",
+              "maxLength": 128
+             },
+             {
+              "type": "number"
+             },
+             {
+              "type": "boolean"
+             },
+             {
+              "type": "null"
+             }
+            ]
+           }
+          },
+          "truthy": {
+           "type": "boolean"
+          }
+         },
+         "required": [
+          "field"
+         ],
+         "additionalProperties": false
+        },
+        "type": {
+         "type": "string",
+         "const": "resource-picker"
+        },
+        "resource": {
+         "type": "string",
+         "enum": [
+          "product",
+          "variant",
+          "customer",
+          "collection",
+          "category",
+          "order"
+         ]
+        },
+        "multiple": {
+         "type": "boolean"
+        },
+        "max": {
+         "type": "integer",
+         "minimum": 1,
+         "maximum": 50
+        },
+        "value": {
+         "anyOf": [
+          {
+           "anyOf": [
+            {
+             "type": "string",
+             "minLength": 1,
+             "maxLength": 128
+            },
+            {
+             "maxItems": 50,
+             "type": "array",
+             "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+             }
+            }
+           ]
+          },
+          {
+           "type": "null"
+          }
+         ]
+        },
+        "placeholder": {
+         "type": "string",
+         "maxLength": 120
+        }
+       },
+       "required": [
+        "name",
+        "label",
+        "type",
+        "resource"
+       ],
+       "additionalProperties": false
+      },
+      {
+       "type": "object",
+       "properties": {
+        "type": {
+         "type": "string",
+         "const": "chart"
+        },
+        "kind": {
+         "type": "string",
+         "enum": [
+          "line",
+          "area",
+          "bar",
+          "donut"
+         ]
+        },
+        "title": {
+         "type": "string",
+         "minLength": 1,
+         "maxLength": 120
+        },
+        "description": {
+         "type": "string",
+         "maxLength": 2000
+        },
+        "labels": {
+         "minItems": 1,
+         "maxItems": 100,
+         "type": "array",
+         "items": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+         }
+        },
+        "series": {
+         "minItems": 1,
+         "maxItems": 5,
+         "type": "array",
+         "items": {
+          "type": "object",
+          "properties": {
+           "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+           },
+           "values": {
+            "minItems": 1,
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+             "type": [
+              "number",
+              "null"
+             ]
+            }
+           }
+          },
+          "required": [
+           "name",
+           "values"
+          ],
+          "additionalProperties": false
+         }
+        },
+        "format": {
+         "type": "string",
+         "enum": [
+          "number",
+          "percent",
+          "money"
+         ]
+        },
+        "currency": {
+         "type": "string",
+         "pattern": "^[A-Z]{3}$"
+        }
+       },
+       "required": [
+        "type",
+        "kind",
+        "title",
+        "labels",
+        "series"
+       ],
+       "additionalProperties": false
+      },
+      {
+       "type": "object",
+       "properties": {
+        "type": {
+         "type": "string",
+         "const": "rich-text"
+        },
+        "blocks": {
+         "minItems": 1,
+         "maxItems": 100,
+         "type": "array",
+         "items": {
+          "oneOf": [
+           {
+            "type": "object",
+            "properties": {
+             "type": {
+              "type": "string",
+              "const": "paragraph"
+             },
+             "content": {
+              "minItems": 1,
+              "maxItems": 50,
+              "type": "array",
+              "items": {
+               "type": "object",
+               "properties": {
+                "text": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 2000
+                },
+                "bold": {
+                 "type": "boolean"
+                },
+                "italic": {
+                 "type": "boolean"
+                },
+                "code": {
+                 "type": "boolean"
+                },
+                "to": {
+                 "oneOf": [
+                  {
+                   "type": "object",
+                   "properties": {
+                    "kind": {
+                     "type": "string",
+                     "const": "app-page"
+                    },
+                    "page": {
+                     "type": "string",
+                     "pattern": "^[a-z][a-z0-9_-]{0,47}$"
+                    },
+                    "query": {
+                     "type": "object",
+                     "propertyNames": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z][A-Za-z0-9_.-]{0,63}$"
+                     },
+                     "additionalProperties": {
+                      "type": "string",
+                      "maxLength": 512
+                     }
+                    }
+                   },
+                   "required": [
+                    "kind",
+                    "page"
+                   ],
+                   "additionalProperties": false
+                  },
+                  {
+                   "type": "object",
+                   "properties": {
+                    "kind": {
+                     "type": "string",
+                     "const": "resource"
+                    },
+                    "resource": {
+                     "type": "string",
+                     "enum": [
+                      "product",
+                      "variant",
+                      "order",
+                      "customer",
+                      "category",
+                      "collection",
+                      "brand",
+                      "page",
+                      "return"
+                     ]
+                    },
+                    "id": {
+                     "type": "string",
+                     "minLength": 1,
+                     "maxLength": 128
+                    }
+                   },
+                   "required": [
+                    "kind",
+                    "resource",
+                    "id"
+                   ],
+                   "additionalProperties": false
+                  },
+                  {
+                   "type": "object",
+                   "properties": {
+                    "kind": {
+                     "type": "string",
+                     "const": "external"
+                    },
+                    "href": {
+                     "type": "string",
+                     "maxLength": 2048,
+                     "format": "uri"
+                    }
+                   },
+                   "required": [
+                    "kind",
+                    "href"
+                   ],
+                   "additionalProperties": false
+                  },
+                  {
+                   "type": "object",
+                   "properties": {
+                    "kind": {
+                     "type": "string",
+                     "const": "store"
+                    },
+                    "path": {
+                     "type": "string",
+                     "maxLength": 2048,
+                     "pattern": "^\\/(?!\\/)[^\\\\\\s?#]*$"
+                    }
+                   },
+                   "required": [
+                    "kind",
+                    "path"
+                   ],
+                   "additionalProperties": false
+                  }
+                 ]
+                }
+               },
+               "required": [
+                "text"
+               ],
+               "additionalProperties": false
+              }
+             }
+            },
+            "required": [
+             "type",
+             "content"
+            ],
+            "additionalProperties": false
+           },
+           {
+            "type": "object",
+            "properties": {
+             "type": {
+              "type": "string",
+              "const": "heading"
+             },
+             "content": {
+              "minItems": 1,
+              "maxItems": 50,
+              "type": "array",
+              "items": {
+               "type": "object",
+               "properties": {
+                "text": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 2000
+                },
+                "bold": {
+                 "type": "boolean"
+                },
+                "italic": {
+                 "type": "boolean"
+                },
+                "code": {
+                 "type": "boolean"
+                },
+                "to": {
+                 "oneOf": [
+                  {
+                   "type": "object",
+                   "properties": {
+                    "kind": {
+                     "type": "string",
+                     "const": "app-page"
+                    },
+                    "page": {
+                     "type": "string",
+                     "pattern": "^[a-z][a-z0-9_-]{0,47}$"
+                    },
+                    "query": {
+                     "type": "object",
+                     "propertyNames": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z][A-Za-z0-9_.-]{0,63}$"
+                     },
+                     "additionalProperties": {
+                      "type": "string",
+                      "maxLength": 512
+                     }
+                    }
+                   },
+                   "required": [
+                    "kind",
+                    "page"
+                   ],
+                   "additionalProperties": false
+                  },
+                  {
+                   "type": "object",
+                   "properties": {
+                    "kind": {
+                     "type": "string",
+                     "const": "resource"
+                    },
+                    "resource": {
+                     "type": "string",
+                     "enum": [
+                      "product",
+                      "variant",
+                      "order",
+                      "customer",
+                      "category",
+                      "collection",
+                      "brand",
+                      "page",
+                      "return"
+                     ]
+                    },
+                    "id": {
+                     "type": "string",
+                     "minLength": 1,
+                     "maxLength": 128
+                    }
+                   },
+                   "required": [
+                    "kind",
+                    "resource",
+                    "id"
+                   ],
+                   "additionalProperties": false
+                  },
+                  {
+                   "type": "object",
+                   "properties": {
+                    "kind": {
+                     "type": "string",
+                     "const": "external"
+                    },
+                    "href": {
+                     "type": "string",
+                     "maxLength": 2048,
+                     "format": "uri"
+                    }
+                   },
+                   "required": [
+                    "kind",
+                    "href"
+                   ],
+                   "additionalProperties": false
+                  },
+                  {
+                   "type": "object",
+                   "properties": {
+                    "kind": {
+                     "type": "string",
+                     "const": "store"
+                    },
+                    "path": {
+                     "type": "string",
+                     "maxLength": 2048,
+                     "pattern": "^\\/(?!\\/)[^\\\\\\s?#]*$"
+                    }
+                   },
+                   "required": [
+                    "kind",
+                    "path"
+                   ],
+                   "additionalProperties": false
+                  }
+                 ]
+                }
+               },
+               "required": [
+                "text"
+               ],
+               "additionalProperties": false
+              }
+             }
+            },
+            "required": [
+             "type",
+             "content"
+            ],
+            "additionalProperties": false
+           },
+           {
+            "type": "object",
+            "properties": {
+             "type": {
+              "type": "string",
+              "const": "quote"
+             },
+             "content": {
+              "minItems": 1,
+              "maxItems": 50,
+              "type": "array",
+              "items": {
+               "type": "object",
+               "properties": {
+                "text": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 2000
+                },
+                "bold": {
+                 "type": "boolean"
+                },
+                "italic": {
+                 "type": "boolean"
+                },
+                "code": {
+                 "type": "boolean"
+                },
+                "to": {
+                 "oneOf": [
+                  {
+                   "type": "object",
+                   "properties": {
+                    "kind": {
+                     "type": "string",
+                     "const": "app-page"
+                    },
+                    "page": {
+                     "type": "string",
+                     "pattern": "^[a-z][a-z0-9_-]{0,47}$"
+                    },
+                    "query": {
+                     "type": "object",
+                     "propertyNames": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z][A-Za-z0-9_.-]{0,63}$"
+                     },
+                     "additionalProperties": {
+                      "type": "string",
+                      "maxLength": 512
+                     }
+                    }
+                   },
+                   "required": [
+                    "kind",
+                    "page"
+                   ],
+                   "additionalProperties": false
+                  },
+                  {
+                   "type": "object",
+                   "properties": {
+                    "kind": {
+                     "type": "string",
+                     "const": "resource"
+                    },
+                    "resource": {
+                     "type": "string",
+                     "enum": [
+                      "product",
+                      "variant",
+                      "order",
+                      "customer",
+                      "category",
+                      "collection",
+                      "brand",
+                      "page",
+                      "return"
+                     ]
+                    },
+                    "id": {
+                     "type": "string",
+                     "minLength": 1,
+                     "maxLength": 128
+                    }
+                   },
+                   "required": [
+                    "kind",
+                    "resource",
+                    "id"
+                   ],
+                   "additionalProperties": false
+                  },
+                  {
+                   "type": "object",
+                   "properties": {
+                    "kind": {
+                     "type": "string",
+                     "const": "external"
+                    },
+                    "href": {
+                     "type": "string",
+                     "maxLength": 2048,
+                     "format": "uri"
+                    }
+                   },
+                   "required": [
+                    "kind",
+                    "href"
+                   ],
+                   "additionalProperties": false
+                  },
+                  {
+                   "type": "object",
+                   "properties": {
+                    "kind": {
+                     "type": "string",
+                     "const": "store"
+                    },
+                    "path": {
+                     "type": "string",
+                     "maxLength": 2048,
+                     "pattern": "^\\/(?!\\/)[^\\\\\\s?#]*$"
+                    }
+                   },
+                   "required": [
+                    "kind",
+                    "path"
+                   ],
+                   "additionalProperties": false
+                  }
+                 ]
+                }
+               },
+               "required": [
+                "text"
+               ],
+               "additionalProperties": false
+              }
+             }
+            },
+            "required": [
+             "type",
+             "content"
+            ],
+            "additionalProperties": false
+           },
+           {
+            "type": "object",
+            "properties": {
+             "type": {
+              "type": "string",
+              "const": "list"
+             },
+             "ordered": {
+              "type": "boolean"
+             },
+             "items": {
+              "minItems": 1,
+              "maxItems": 50,
+              "type": "array",
+              "items": {
+               "minItems": 1,
+               "maxItems": 50,
+               "type": "array",
+               "items": {
+                "type": "object",
+                "properties": {
+                 "text": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 2000
+                 },
+                 "bold": {
+                  "type": "boolean"
+                 },
+                 "italic": {
+                  "type": "boolean"
+                 },
+                 "code": {
+                  "type": "boolean"
+                 },
+                 "to": {
+                  "oneOf": [
+                   {
+                    "type": "object",
+                    "properties": {
+                     "kind": {
+                      "type": "string",
+                      "const": "app-page"
+                     },
+                     "page": {
+                      "type": "string",
+                      "pattern": "^[a-z][a-z0-9_-]{0,47}$"
+                     },
+                     "query": {
+                      "type": "object",
+                      "propertyNames": {
+                       "type": "string",
+                       "pattern": "^[A-Za-z][A-Za-z0-9_.-]{0,63}$"
+                      },
+                      "additionalProperties": {
+                       "type": "string",
+                       "maxLength": 512
+                      }
+                     }
+                    },
+                    "required": [
+                     "kind",
+                     "page"
+                    ],
+                    "additionalProperties": false
+                   },
+                   {
+                    "type": "object",
+                    "properties": {
+                     "kind": {
+                      "type": "string",
+                      "const": "resource"
+                     },
+                     "resource": {
+                      "type": "string",
+                      "enum": [
+                       "product",
+                       "variant",
+                       "order",
+                       "customer",
+                       "category",
+                       "collection",
+                       "brand",
+                       "page",
+                       "return"
+                      ]
+                     },
+                     "id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                     }
+                    },
+                    "required": [
+                     "kind",
+                     "resource",
+                     "id"
+                    ],
+                    "additionalProperties": false
+                   },
+                   {
+                    "type": "object",
+                    "properties": {
+                     "kind": {
+                      "type": "string",
+                      "const": "external"
+                     },
+                     "href": {
+                      "type": "string",
+                      "maxLength": 2048,
+                      "format": "uri"
+                     }
+                    },
+                    "required": [
+                     "kind",
+                     "href"
+                    ],
+                    "additionalProperties": false
+                   },
+                   {
+                    "type": "object",
+                    "properties": {
+                     "kind": {
+                      "type": "string",
+                      "const": "store"
+                     },
+                     "path": {
+                      "type": "string",
+                      "maxLength": 2048,
+                      "pattern": "^\\/(?!\\/)[^\\\\\\s?#]*$"
+                     }
+                    },
+                    "required": [
+                     "kind",
+                     "path"
+                    ],
+                    "additionalProperties": false
+                   }
+                  ]
+                 }
+                },
+                "required": [
+                 "text"
+                ],
+                "additionalProperties": false
+               }
+              }
+             }
+            },
+            "required": [
+             "type",
+             "items"
+            ],
+            "additionalProperties": false
+           }
+          ]
+         }
+        }
+       },
+       "required": [
+        "type",
+        "blocks"
+       ],
+       "additionalProperties": false
       }
      ]
     },
@@ -18980,7 +22758,13 @@
      "checkbox",
      "date-field",
      "file-field",
-     "progress"
+     "multi-select",
+     "money-field",
+     "color-field",
+     "resource-picker",
+     "progress",
+     "chart",
+     "rich-text"
     ],
     "actions": [
      "route",
@@ -19272,6 +23056,21 @@
    ],
    "staff": "settings.general.view"
   },
+  "write_taxes": {
+   "rbac": [
+    "taxes.view",
+    "taxes.manage"
+   ],
+   "staff": "taxes.manage",
+   "sensitive": true
+  },
+  "write_markets": {
+   "rbac": [
+    "settings.markets.edit"
+   ],
+   "staff": "settings.markets.edit",
+   "sensitive": true
+  },
   "write_themes": {
    "rbac": [
     "settings.theme.edit"
@@ -19292,6 +23091,14 @@
     "settings.delivery_locations.import"
    ],
    "staff": "settings.delivery_locations.import"
+  },
+  "write_shipping": {
+   "rbac": [
+    "settings.shipping_methods.view",
+    "settings.shipping_methods.edit"
+   ],
+   "staff": "settings.shipping_methods.edit",
+   "sensitive": true
   },
   "read_product_costs": {
    "rbac": [
@@ -19634,6 +23441,26 @@
    "status": 409,
    "meaning": "The customer segment changed since its revision was read."
   },
+  "tax_region_revision_conflict": {
+   "status": 409,
+   "meaning": "The tax region changed since its revision was read."
+  },
+  "tax_rate_revision_conflict": {
+   "status": 409,
+   "meaning": "The tax rate changed since its revision was read."
+  },
+  "tax_class_revision_conflict": {
+   "status": 409,
+   "meaning": "The tax class changed since its revision was read."
+  },
+  "tax_settings_revision_conflict": {
+   "status": 409,
+   "meaning": "The store's tax settings changed since their revision was read."
+  },
+  "market_revision_conflict": {
+   "status": 409,
+   "meaning": "The market changed since its revision was read."
+  },
   "inventory_transfer_state_conflict": {
    "status": 409,
    "meaning": "The stock transfer's status refuses the write (a shipped one's lines, nothing left in transit)."
@@ -19645,6 +23472,14 @@
   "review_state_conflict": {
    "status": 409,
    "meaning": "The review's status cannot move to the one asked (a withdrawn review, a rejected one back to pending)."
+  },
+  "shipping_zone_revision_conflict": {
+   "status": 409,
+   "meaning": "The shipping zone (or local pickup) changed since its revision was read."
+  },
+  "shipping_profile_revision_conflict": {
+   "status": 409,
+   "meaning": "The shipping profile changed since its revision was read."
   },
   "price_changed": {
    "status": 409,

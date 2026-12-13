@@ -10,6 +10,7 @@ import { adminInventoryRoutes } from "../routes/admin/inventory";
 import { adminPurchaseOrderRoutes, adminSupplierRoutes, adminTransferRoutes } from "../routes/admin/inventory-purchasing";
 import { adminMediaRoutes } from "../routes/admin/media";
 import { adminResourceInventoryRoutes } from "../routes/admin/resources-inventory";
+import { adminResourceAttributeRoutes } from "../routes/admin/resources-attributes";
 import { adminProductsRoutes } from "../routes/admin/products";
 import { adminReviewRoutes } from "../routes/admin/reviews";
 import { adminExportRoutes, adminImportRoutes } from "../routes/admin/store-transfer";
@@ -28,6 +29,7 @@ export const adminCatalogParts: RouteGroupParts<"admin-catalog"> = {
     adminCollectionRoutes,
     adminMediaRoutes,
     adminResourceInventoryRoutes,
+    adminResourceAttributeRoutes,
     adminSupplierRoutes,
     adminPurchaseOrderRoutes,
     adminTransferRoutes,

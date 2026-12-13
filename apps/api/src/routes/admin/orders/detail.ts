@@ -111,6 +111,7 @@ import {
 import { notificationSender } from "../../../background/notification-sender";
 import { autoFulfilAfterResponse } from "../../../background/auto-fulfil";
 import { requestActorId, requestStaffId } from "../request-actor";
+import { assertContactWriteAllowed, orderDetailsContactWrites } from "../contact-access";
 import { buyerText } from "@scalius/shared/buyer-text";
 
 const app = adminRouter();
@@ -584,18 +585,11 @@ const updateOrderDetailsRoute = createRoute({
 });
 
 app.openapi(updateOrderDetailsRoute, async (c) => {
-    const db = c.get("db");
-    const orderId = c.req.valid("param").id;
-    const actingStaffId = requestStaffId(c);
-    const result = await updateOrderDetails(db, orderId, c.req.valid("json"));
-    if (result.changedFields.length > 0) {
-        await recordOrderEvent(db, {
-            orderId,
-            kind: "details_edited",
-            actorId: actingStaffId,
-            data: { fields: result.changedFields },
-        });
-    }
+    const body = c.req.valid("json");
+    // An app sets no contact field it may not read (as orders.update).
+    assertContactWriteAllowed(c, orderDetailsContactWrites(body));
+    // The timeline line is written in the same batch as the change, by staff or the calling app.
+    const result = await updateOrderDetails(c.get("db"), c.req.valid("param").id, body, requestActorId(c));
     return ok(c, { id: result.id, version: result.version });
 });
 

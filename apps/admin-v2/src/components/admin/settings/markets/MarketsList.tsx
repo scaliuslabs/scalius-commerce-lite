@@ -13,7 +13,7 @@ import { StatusBadge } from "~/components/admin/resource/StatusBadge";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "~/components/ui/table";
-import { useHasPermission } from "~/contexts/PermissionContext";
+import { usePermissions } from "~/contexts/PermissionContext";
 import { getLocale, useMessages } from "~/i18n";
 import { settingsMarketsMessages } from "~/i18n/settings-markets";
 import { ADMIN_PERMISSIONS } from "~/lib/admin-permissions";
@@ -64,7 +64,9 @@ function SoleMarket({ market }: { market: Market }) {
 
 export function MarketsList() {
   const t = useMessages(settingsMarketsMessages);
-  const canEdit = useHasPermission(ADMIN_PERMISSIONS.SETTINGS_GENERAL_EDIT);
+  const { hasPermission } = usePermissions();
+  // The markets permission, or store settings editing, which includes it.
+  const canEdit = hasPermission(ADMIN_PERMISSIONS.SETTINGS_MARKETS_EDIT) || hasPermission(ADMIN_PERMISSIONS.SETTINGS_GENERAL_EDIT);
   const { data, isError, refetch } = useQuery(marketsQueryOptions());
   const [creating, setCreating] = useState(false);
 

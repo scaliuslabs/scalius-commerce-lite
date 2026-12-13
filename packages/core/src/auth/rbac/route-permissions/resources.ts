@@ -1,9 +1,10 @@
 // The stable app API's resources (/api/v1/admin/resources): each read needs
 // the permission its dashboard area reads with; the order writes need the
 // shipment permission the dashboard's hand-over and courier booking need.
-// Gift cards and webhook subscriptions keep their own sensitive permissions.
+// Gift cards and webhook subscriptions keep their own sensitive permissions;
+// markets and tax are written with the permissions their settings pages write with.
 import { PERMISSIONS } from "../permissions";
-import type { RoutePermissionMap } from "./shared";
+import { MARKETS_EDIT, MARKETS_VIEW, type RoutePermissionMap } from "./shared";
 
 const orders = { permission: PERMISSIONS.ORDERS_VIEW };
 const shipments = { permission: PERMISSIONS.ORDERS_MANAGE_SHIPMENTS };
@@ -18,9 +19,10 @@ const giftCards = { permission: PERMISSIONS.GIFT_CARDS_VIEW };
 const giftCardsManage = { permission: PERMISSIONS.GIFT_CARDS_MANAGE };
 const webhooks = { permission: PERMISSIONS.WEBHOOKS_VIEW };
 const webhooksManage = { permission: PERMISSIONS.WEBHOOKS_MANAGE };
-const general = { permission: PERMISSIONS.SETTINGS_GENERAL_VIEW };
 const shippingMethods = { permission: PERMISSIONS.SETTINGS_SHIPPING_METHODS_VIEW };
+const shippingMethodsEdit = { permission: PERMISSIONS.SETTINGS_SHIPPING_METHODS_EDIT };
 const taxes = { permission: PERMISSIONS.TAXES_VIEW };
+const taxesManage = { permission: PERMISSIONS.TAXES_MANAGE };
 const analytics = { permission: PERMISSIONS.DASHBOARD_ANALYTICS };
 const reviews = { permission: PERMISSIONS.REVIEWS_VIEW };
 const reviewsModerate = { permission: PERMISSIONS.REVIEWS_MODERATE };
@@ -28,7 +30,8 @@ const staff = { permission: PERMISSIONS.STAFF_VIEW };
 
 export const RESOURCE_ROUTE_PERMISSIONS: RoutePermissionMap = {
   "/api/v1/admin/resources/orders": { GET: orders, POST: { permission: PERMISSIONS.ORDERS_CREATE } },
-  "/api/v1/admin/resources/orders/*": { GET: orders },
+  // An app corrects an order's contact and addresses: what the order page's Edit needs.
+  "/api/v1/admin/resources/orders/*": { GET: orders, PATCH: { permission: PERMISSIONS.ORDERS_EDIT } },
   // A quote previews the create: the same permission, nothing written.
   "/api/v1/admin/resources/orders/quote": { POST: { permission: PERMISSIONS.ORDERS_CREATE } },
   // An app releases the hold it placed: what releasing any hold needs on the order page.
@@ -63,12 +66,33 @@ export const RESOURCE_ROUTE_PERMISSIONS: RoutePermissionMap = {
   "/api/v1/admin/resources/abandoned-checkouts": { GET: orders },
   "/api/v1/admin/resources/abandoned-checkouts/*": { GET: orders },
   // Store settings an app reads: each with the permission its settings page reads with (an app: read_settings).
-  "/api/v1/admin/resources/markets": { GET: general },
-  "/api/v1/admin/resources/markets/*": { GET: general },
-  "/api/v1/admin/resources/shipping-zones": { GET: shippingMethods },
-  "/api/v1/admin/resources/shipping-zones/*": { GET: shippingMethods },
-  "/api/v1/admin/resources/tax-regions": { GET: taxes },
-  "/api/v1/admin/resources/tax-regions/*": { GET: taxes },
+  // Markets and tax are written as the dashboard writes them: markets with
+  // their own permission (an app: write_markets, which also reads them), tax
+  // with taxes.manage (an app: write_taxes, which includes taxes.view).
+  "/api/v1/admin/resources/markets": { GET: MARKETS_VIEW, POST: MARKETS_EDIT },
+  "/api/v1/admin/resources/markets/*": { GET: MARKETS_VIEW, PATCH: MARKETS_EDIT, DELETE: MARKETS_EDIT },
+  // Shipping setup an app writes as the dashboard's shipping page does (an app: Sensitive write_shipping).
+  "/api/v1/admin/resources/shipping-zones": { GET: shippingMethods, POST: shippingMethodsEdit },
+  "/api/v1/admin/resources/shipping-zones/*": { GET: shippingMethods, PATCH: shippingMethodsEdit, DELETE: shippingMethodsEdit },
+  "/api/v1/admin/resources/shipping-profiles": { GET: shippingMethods, POST: shippingMethodsEdit },
+  "/api/v1/admin/resources/shipping-profiles/*": { GET: shippingMethods, PATCH: shippingMethodsEdit, DELETE: shippingMethodsEdit },
+  // Which shipping profile each product ships under: what the shipping page
+  // sets for products, as the product editor does (an app: write_shipping,
+  // or a products scope).
+  "/api/v1/admin/resources/product-shipping-profiles": {
+    GET: { anyOf: [PERMISSIONS.SETTINGS_SHIPPING_METHODS_VIEW, PERMISSIONS.PRODUCTS_VIEW] },
+    POST: { anyOf: [PERMISSIONS.SETTINGS_SHIPPING_METHODS_EDIT, PERMISSIONS.PRODUCTS_EDIT] },
+  },
+  // The delivery places a zone or tax region names: whoever edits zones picks them, as whoever manages places reads them.
+  "/api/v1/admin/resources/delivery-locations": { GET: { anyOf: [PERMISSIONS.SETTINGS_SHIPPING_METHODS_VIEW, PERMISSIONS.SETTINGS_DELIVERY_LOCATIONS_VIEW] } },
+  "/api/v1/admin/resources/tax-regions": { GET: taxes, POST: taxesManage },
+  "/api/v1/admin/resources/tax-regions/*": { GET: taxes, PATCH: taxesManage, DELETE: taxesManage },
+  "/api/v1/admin/resources/tax-rates": { POST: taxesManage },
+  "/api/v1/admin/resources/tax-rates/*": { GET: taxes, PATCH: taxesManage, DELETE: taxesManage },
+  "/api/v1/admin/resources/tax-classes": { GET: taxes, POST: taxesManage },
+  "/api/v1/admin/resources/tax-classes/*": { GET: taxes, PATCH: taxesManage, DELETE: taxesManage },
+  "/api/v1/admin/resources/tax-classifications": { GET: taxes, PUT: taxesManage },
+  "/api/v1/admin/resources/tax-settings": { GET: taxes, PATCH: taxesManage },
   // The sales summary (an app: read_analytics).
   "/api/v1/admin/resources/analytics/summary": { GET: analytics },
   // Stock screens read locations by name; their addresses need inventory.view
@@ -86,6 +110,9 @@ export const RESOURCE_ROUTE_PERMISSIONS: RoutePermissionMap = {
   "/api/v1/admin/resources/products/*/variants": { POST: productsEdit },
   "/api/v1/admin/resources/products/*/variants/*": { PATCH: productsEdit },
   "/api/v1/admin/resources/products/*/variants/*/restore": { POST: productsEdit },
+  // A product's attribute values, read and set as the editor's specifications section.
+  "/api/v1/admin/resources/product-specs": { GET: products },
+  "/api/v1/admin/resources/product-specs/*": { PUT: productsEdit },
   // An app's own trashed content; each item re-checks its type's delete permission.
   "/api/v1/admin/resources/app-content/delete": {
     POST: { anyOf: [PERMISSIONS.PRODUCTS_DELETE, PERMISSIONS.CATEGORIES_DELETE, PERMISSIONS.COLLECTIONS_DELETE, PERMISSIONS.MEDIA_DELETE] },

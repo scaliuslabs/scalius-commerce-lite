@@ -16,6 +16,13 @@ import { ConflictError, NotFoundError, ValidationError } from "@scalius/core/err
 
 import { jsonIdSet } from "./projection-refresh";
 import { MAX_ATTRIBUTE_REQUEST_IDS } from "./attributes.validation";
+import {
+    assertRevisionCurrent,
+    isRevisionGuardError,
+    nextRevision,
+    rethrowRevisionConflict,
+    revisionGuards,
+} from "./revisions";
 
 export interface CategoryAttributeSetEntry {
     attributeId: string;
@@ -34,9 +41,10 @@ export interface CategoryAttributeSetEntry {
     inheritedFromCategoryId: string | null;
 }
 
-async function assertCategoryExists(db: Database, categoryId: string, live: boolean): Promise<void> {
+/** The category's attribute set revision; not_found without the category, conflict for a trashed one when `live`. */
+async function assertCategoryExists(db: Database, categoryId: string, live: boolean): Promise<number> {
     const category = await db
-        .select({ id: categories.id, deletedAt: categories.deletedAt })
+        .select({ id: categories.id, deletedAt: categories.deletedAt, revision: categories.attributeSetRevision })
         .from(categories)
         .where(eq(categories.id, categoryId))
         .get();
@@ -44,11 +52,17 @@ async function assertCategoryExists(db: Database, categoryId: string, live: bool
     if (live && category.deletedAt !== null) {
         throw new ConflictError("Restore the category before changing its attributes.");
     }
+    return Number(category.revision);
 }
 
 /** The category's effective attribute set (own rows plus every ancestor's), live attributes only. */
+/**
+ * The category's effective attribute set (own rows plus every ancestor's),
+ * live attributes only, and the revision of its own set (`revision`, the
+ * `expectedRevision` of a replace).
+ */
 export async function getCategoryAttributeSet(db: Database, categoryId: string) {
-    await assertCategoryExists(db, categoryId, false);
+    const revision = await assertCategoryExists(db, categoryId, false);
     const orderKey = sql<number>`(3 - ${categoryClosure.depth}) * 100000 + ${categoryAttributeSets.sortOrder}`;
     const ranked = db
         .select({
@@ -95,18 +109,21 @@ export async function getCategoryAttributeSet(db: Database, categoryId: string) 
         orderKey: Number(row.orderKey),
         inheritedFromCategoryId: sourceCategoryId === categoryId ? null : sourceCategoryId,
     }));
-    return { categoryId, attributes };
+    return { categoryId, revision, attributes };
 }
 
 /**
  * Replaces the category's OWN set (inherited rows are edited on their
  * ancestor). At most 90 live attributes; one batch, guarded against the
- * category or an attribute being trashed meanwhile.
+ * category or an attribute being trashed meanwhile and, with
+ * `expectedRevision`, against another change of the set. Every replace
+ * advances the set's revision.
  */
 export async function replaceCategoryAttributeSet(
     db: Database,
     categoryId: string,
     items: ReadonlyArray<{ attributeId: string; sortOrder?: number }>,
+    options: { expectedRevision?: number } = {},
 ) {
     if (items.length > MAX_ATTRIBUTE_REQUEST_IDS) {
         throw new ValidationError(`A category can list at most ${MAX_ATTRIBUTE_REQUEST_IDS} attributes.`);
@@ -114,6 +131,7 @@ export async function replaceCategoryAttributeSet(
     const ids = [...new Set(items.map((item) => item.attributeId.trim()))];
     if (ids.length !== items.length) throw new ValidationError("Each attribute can be in a category's set only once.");
     await assertCategoryExists(db, categoryId, true);
+    await assertRevisionCurrent(db, "attribute_set", categoryId, options.expectedRevision);
     if (ids.length > 0) {
         const live = await db
             .select({ id: productAttributes.id })
@@ -127,6 +145,7 @@ export async function replaceCategoryAttributeSet(
     const payload = JSON.stringify(items.map((item, index) => ({ a: item.attributeId.trim(), s: item.sortOrder ?? index })));
     try {
         await safeBatch(db, [
+            ...revisionGuards(db, "attribute_set", categoryId, options.expectedRevision),
             buildBatchGuard(db, sql`
                 EXISTS (SELECT 1 FROM ${categories} WHERE ${categories.id} = ${categoryId} AND ${categories.deletedAt} IS NULL)
                 AND (SELECT count(*) FROM ${productAttributes}
@@ -142,8 +161,14 @@ export async function replaceCategoryAttributeSet(
                     WHERE 1 = 1
                 `)]
                 : []),
+            db.update(categories)
+                .set({ attributeSetRevision: nextRevision("attribute_set") })
+                .where(eq(categories.id, categoryId)),
         ] as never);
     } catch (error) {
+        if (isRevisionGuardError("attribute_set", error)) {
+            await rethrowRevisionConflict(db, "attribute_set", categoryId, options.expectedRevision, error);
+        }
         if (isBatchGuardError(error, "category_attribute_set_conflict")) {
             throw new ConflictError("The category or one of the attributes changed meanwhile. Refresh and try again.");
         }

@@ -357,8 +357,8 @@ export const confirmManualOrderAmendmentSchema = confirmManualOrderAmendmentObje
 export type PreviewManualOrderAmendmentInput = z.infer<typeof previewManualOrderAmendmentSchema>;
 export type ConfirmManualOrderAmendmentInput = z.infer<typeof confirmManualOrderAmendmentSchema>;
 
-/** Customer and delivery details of an order that has not shipped yet. */
-export const updateOrderDetailsSchema = orderBaseContentSchema.pick({
+/** Customer and delivery details of an order that has not shipped yet, without the Bangladesh line rule. */
+const orderDetailsObjectSchema = orderBaseContentSchema.pick({
     customerName: true,
     customerPhone: true,
     customerEmail: true,
@@ -386,9 +386,23 @@ export const updateOrderDetailsSchema = orderBaseContentSchema.pick({
     billingPostalCode: true,
 }).extend({
     expectedVersion: z.number().int().min(1),
-}).superRefine(refineDeliveryLine);
+});
+
+/** The dashboard's edit: the whole contact, and the address its form shows. */
+export const updateOrderDetailsSchema = orderDetailsObjectSchema.superRefine(refineDeliveryLine);
 
 export type UpdateOrderDetailsInput = z.infer<typeof updateOrderDetailsSchema>;
+
+/**
+ * A correction that names only what changes (the stable `orders.update`): an
+ * omitted contact field keeps the order's, and an edit that sends no shipping
+ * field (or no billing field) keeps that address as stored.
+ */
+export const orderDetailsEditSchema = orderDetailsObjectSchema
+    .partial({ customerName: true, customerPhone: true, customerEmail: true })
+    .superRefine(refineDeliveryLine);
+
+export type OrderDetailsEditInput = z.infer<typeof orderDetailsEditSchema>;
 
 const orderRevisionSchema = z.object({
     id: z.string().min(1, "Order is required"),

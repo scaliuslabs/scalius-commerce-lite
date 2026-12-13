@@ -26,6 +26,13 @@ import {
   pluginManifestWithFeatures,
   pluginScopePermissions,
   pluginSettingDefaults,
+  parsePluginUiActionResult as readActionResult,
+  parsePluginUiDocument as readUiDocument,
+  pluginUiNodes,
+  type PluginUiActionResult,
+  type PluginUiDocument,
+  type PluginUiJson,
+  type PluginUiNode,
   type PluginFunctionInputDraft,
   type PluginFunctionOutput,
   type PluginFunctionPoint,
@@ -69,6 +76,7 @@ import { pluginTextChain } from "@scalius/shared/plugins/manifest-text";
 import type { AppLineInputDeclaration } from "@scalius/shared/line-properties";
 import type { EventFacts, EventTopic } from "@scalius/shared/events";
 import type { AppErrorCode } from "@scalius/shared/plugins/app-errors";
+import { pluginUiFormInputs, pluginUiFormSubmission, type PluginUiFormSubmission, type PluginUiInputDraft } from "@scalius/shared/plugins/ui-form";
 import type { PluginApiCallInput, PluginApiResult, PluginEvent, PluginRouteRequest, PluginStoreInfo } from "./context";
 import {
   invokePluginDefinition,
@@ -88,9 +96,26 @@ export {
   parsePluginUiActionResult,
   parsePluginUiDocument,
   pluginUiActions,
+  pluginUiNodes,
   pluginUiRouteActions,
   sanitizePluginHead,
 } from "@scalius/shared/plugins";
+/**
+ * The dashboard's own form logic: an admin form's inputs with the
+ * `visibleWhen` conditions over them, whether a condition holds, and what the
+ * form sends from staff's answers (`submitForm` runs it for you).
+ */
+export {
+  checkInputDraft,
+  inputDraftToJson,
+  pluginUiConditionHolds,
+  pluginUiFormInputs,
+  pluginUiFormSubmission,
+  type PluginUiFormInput,
+  type PluginUiFormSubmission,
+  type PluginUiInputDraft,
+  type PluginUiInputProblem,
+} from "@scalius/shared/plugins/ui-form";
 export { fixtures } from "./fixtures";
 export { createPixelTestHarness, type PixelTestHarnessOptions, type PixelTestRequest } from "./pixel-testing";
 export {
@@ -182,6 +207,23 @@ export interface PluginJobTestStep {
 /** A route request as a test writes it: `customer.roles` defaults to the roles the app granted in the harness. */
 export type PluginRouteTestRequest = Partial<Omit<PluginRouteRequest, "customer">> & {
   customer?: { id: string; roles?: PluginCustomerRole[] } | null;
+};
+
+/** `adminUi`'s result: the route's run and the admin UI document it answered, checked as the dashboard checks it. */
+export type PluginAdminUiTestResult = PluginInvocationResult & {
+  document: PluginUiDocument;
+  /** The document's nodes of one type, depth first (`nodes("chart")`). */
+  nodes: <T extends PluginUiNode["type"]>(type: T) => Array<Extract<PluginUiNode, { type: T }>>;
+};
+
+/** `submitForm`'s result: what the dashboard would send, and the app's answer when it sent it. */
+export type PluginFormTestResult = PluginUiFormSubmission & {
+  /** The request body the dashboard sent, or null when a shown input has a problem and nothing was sent. */
+  sent: Record<string, unknown> | null;
+  /** The route's run, or null when nothing was sent. */
+  run: PluginInvocationResult | null;
+  /** The answer as the dashboard reads it (`parsePluginUiActionResult`); empty when nothing was sent. */
+  result: PluginUiActionResult;
 };
 
 /** `harness.fn`'s result: the checked answer, or the host's refusal (`function_invalid_output`). */
@@ -915,7 +957,7 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
     return { result, job: jobView(job) };
   };
 
-  return {
+  const harness = {
     manifest,
     records,
     kv,
@@ -1178,4 +1220,75 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
     /** Runs the `enable` or `disable` hook for one feature, as the platform does when a person turns it on or off. */
     feature: (hook: "enable" | "disable", feature: string) => run({ kind: "lifecycle", hook, feature }),
   };
+  HARNESS_CURRENCY.set(harness, codec.currencyCode);
+  return harness;
+}
+
+/** A test harness (`createPluginTestHarness`). */
+export type PluginTestHarness = ReturnType<typeof createPluginTestHarness>;
+/** Each harness's store currency (`options.store.currency`): what a money field without its own currency sends. */
+const HARNESS_CURRENCY = new WeakMap<object, string>();
+
+/**
+ * Opens one of the app's admin pages, cards or widgets as the dashboard
+ * does: runs the admin route (GET by default) and checks its body as an
+ * admin UI document (`parsePluginUiDocument`), throwing with the issues the
+ * dashboard would show staff. `nodes(type)` finds blocks to assert on:
+ * `(await adminUi(harness, "overview")).nodes("chart")`.
+ */
+export async function adminUi(harness: PluginTestHarness, name: string, request: PluginRouteTestRequest = {}): Promise<PluginAdminUiTestResult> {
+  const run = await harness.route("admin", name, request);
+  if (!run.ok) throw new Error(`Admin route ${name} failed: ${run.error?.code ?? ""} ${run.error?.message ?? ""}`.trim());
+  const parsed = readUiDocument((run.value as { body?: unknown } | null)?.body, "admin");
+  if (!parsed.ok) throw new Error(`Admin route ${name} answered no admin UI the dashboard can draw (${parsed.reason}): ${parsed.issues.map((issue) => `${issue.path}: ${issue.message}`).join("; ")}`);
+  const document = parsed.document;
+  const nodes = <T extends PluginUiNode["type"]>(type: T) => pluginUiNodes(document.root).filter((node): node is Extract<PluginUiNode, { type: T }> => node.type === type);
+  return { ...run, document, nodes };
+}
+
+/**
+ * Fills in and sends one of a document's forms as the dashboard does.
+ * `answers` are staff's answers by input name, in the shape the form sends
+ * them (money as `{ amountMinor, currency }`); unanswered inputs keep the
+ * app's `value`. Inputs a `visibleWhen` hides are neither checked nor sent
+ * (`hidden`); a shown input with a problem (`problems`: required, out of
+ * range, …) sends nothing. Otherwise the form's route is called with the
+ * dashboard's body (`{ ...action.body, values }`, plus `resource` and `ids`
+ * on a resource card: `options.resource`) and its answer read as the
+ * dashboard reads it. `options.form` picks a form by its route when the
+ * document has several.
+ */
+export async function submitForm(
+  harness: PluginTestHarness,
+  document: PluginUiDocument,
+  answers: Record<string, PluginUiJson> = {},
+  options: { form?: string; resource?: { target: string; id: string } } = {},
+): Promise<PluginFormTestResult> {
+  const forms = pluginUiNodes(document.root).filter((node): node is Extract<PluginUiNode, { type: "form" }> => node.type === "form"
+    && (options.form === undefined || node.action.route === options.form));
+  if (forms.length !== 1) throw new Error(forms.length === 0 ? "The document has no such form." : "The document has several forms: name one with { form: <route> }.");
+  const form = forms[0]!;
+  const inputs = pluginUiFormInputs(form.children);
+  const drafts: Record<string, PluginUiInputDraft> = {};
+  for (const [name, answer] of Object.entries(answers)) {
+    if (!inputs.some((entry) => entry.input.name === name)) throw new Error(`The form has no input named ${name}.`);
+    drafts[name] = answer !== null && typeof answer === "object" && !Array.isArray(answer) && typeof answer.amountMinor === "number"
+      ? answer.amountMinor
+      : answer as PluginUiInputDraft;
+  }
+  const submission = pluginUiFormSubmission(inputs, drafts, HARNESS_CURRENCY.get(harness) ?? "BDT");
+  if (Object.keys(submission.problems).length > 0) return { ...submission, sent: null, run: null, result: {} };
+  const method = form.action.method ?? "POST";
+  const declared = harness.manifest.routes.admin.find((entry) => entry.name === form.action.route);
+  if (!declared || !(declared.methods as readonly string[]).includes(method)) {
+    throw new Error(`The form sends ${method} to admin route ${form.action.route}, which the manifest does not declare: the dashboard sends nothing.`);
+  }
+  // The dashboard's own keys win over anything the app put in `body`.
+  const sent: Record<string, unknown> = {
+    ...(form.action.body ?? {}),
+    values: submission.values,
+    ...(options.resource ? { resource: options.resource.target, ids: [options.resource.id] } : {}),
+  };
+  const run = await harness.route("admin", form.action.route, { method, subpath: form.action.subpath ?? "", body: sent });
+  return { ...submission, sent, run, result: readActionResult((run.value as { body?: unknown } | null)?.body) };
 }

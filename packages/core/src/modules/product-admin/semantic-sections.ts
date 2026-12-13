@@ -1,14 +1,12 @@
 import type { BatchItem } from "drizzle-orm/batch";
 import { storeCurrencyCodeSql, storeDecimalPlacesFromCode } from "../settings";
 import { readStoreCurrency } from "../markets";
-import { nanoid } from "nanoid";
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { isBatchGuardError, type Database } from "@scalius/database/client";
 import {
     brands,
     categories,
     media,
-    productAttributes,
     productAttributeValues,
     productBundles,
     productContentBlocks,
@@ -27,6 +25,7 @@ import {
     normalizeCanonicalPathInput,
 } from "@scalius/shared/seo-canonical";
 import { PRODUCT_CONDITION_VALUES } from "@scalius/shared/product-condition";
+import { ATTRIBUTE_VALUE_MAX_LENGTH } from "@scalius/shared/catalog-attributes";
 import { MAX_MAJOR_AMOUNT } from "@scalius/shared/money";
 import { sanitizeRichText } from "../../utils/rich-text";
 import { templateAssignmentSchema } from "@scalius/shared/catalog-tree";
@@ -55,6 +54,7 @@ import {
 } from "../products";
 import { isSalesChannelId } from "@scalius/shared/sales-channels";
 import { executeProductAggregateMutationBatch } from "./aggregate-revision";
+import { prepareProductAttributeValueRows, type ProductAttributeAssignment } from "../attributes";
 import {
     buildProductKitReplaceStatements,
     buildProductPageOffersReplaceStatements,
@@ -79,7 +79,6 @@ export const PRODUCT_SEMANTIC_RESULT_MAX_BYTES = 60 * 1024;
 const PRODUCT_SEMANTIC_VARIANT_PAGE_MAX = 10;
 const PRODUCT_SEMANTIC_MEDIA_PAGE_MAX = 20;
 const PRODUCT_SEMANTIC_LIST_PAGE_MAX = 50;
-const PRODUCT_ATTRIBUTE_INSERT_CHUNK = 18;
 
 export const productSemanticSectionSchema = z.enum([
     "base",
@@ -149,7 +148,7 @@ const productBasePatchSchema = z.object({
 
 const productAttributeAssignmentsSchema = z.array(z.object({
     attributeId: z.string().trim().min(1).max(100),
-    value: z.string().trim().min(1).max(100),
+    value: z.string().trim().min(1).max(ATTRIBUTE_VALUE_MAX_LENGTH),
 })).max(90).superRefine((assignments, context) => {
     const ids = new Set<string>();
     assignments.forEach((assignment, index) => {
@@ -833,8 +832,8 @@ export async function planProductBaseSection(
 
 /**
  * The stable app API's product update (`products.update`): base fields, the
- * whole gallery (media file ids in order, the first featured) and the sales
- * channels it is published to, in one guarded batch that advances the
+ * whole gallery (media file ids in order, the first featured), the sales
+ * channels it is published to and its attribute values, in one guarded batch that advances the
  * revision once. SKUs that showed a removed gallery image fall back to the
  * featured image. Null when the product does not exist.
  */
@@ -846,6 +845,8 @@ export async function updateProductResourceSections(
         base?: ProductBasePatch;
         mediaIds?: readonly string[];
         salesChannelIds?: readonly string[];
+        /** The whole set of the product's attribute values; [] removes them all. */
+        attributes?: ReadonlyArray<ProductAttributeAssignment>;
     },
 ): Promise<{ aggregateRevision: number } | null> {
     const statements: SQLiteBatchItem[] = [];
@@ -872,6 +873,11 @@ export async function updateProductResourceSections(
         const product = await db.select({ id: products.id }).from(products).where(eq(products.id, productId)).get();
         if (!product) return null;
         statements.push(...setProductChannelsStatements(db, productId, channelIds));
+    }
+    if (sections.attributes) {
+        const attributes = await planProductAttributesSection(db, productId, sections.attributes);
+        if (!attributes) return null;
+        statements.push(...attributes);
     }
     if (statements.length === 0) throw new ValidationError("Send at least one field to change.");
     return commitSectionStatements(db, productId, expectedAggregateRevision, statements);
@@ -909,30 +915,8 @@ async function updateAttributesSection(
     productId: string,
     patch: Extract<ProductSemanticSectionPatch, { section: "attributes" }>,
 ) {
-    const product = await db.select({ id: products.id }).from(products).where(eq(products.id, productId)).get();
-    if (!product) return null;
-    const attributeIds = [...new Set(patch.attributes.map((item) => item.attributeId))];
-    const active = attributeIds.length === 0 ? [] : await db.select({ id: productAttributes.id })
-        .from(productAttributes).where(and(
-            isNull(productAttributes.deletedAt),
-            sql`${productAttributes.id} IN (SELECT CAST(value AS TEXT) FROM json_each(${JSON.stringify(attributeIds)}))`,
-        )).all();
-    if (active.length !== attributeIds.length) {
-        throw new ValidationError("One or more assigned attributes are unavailable or in trash. Remove them and try again.");
-    }
-    const statements: SQLiteBatchItem[] = [
-        db.delete(productAttributeValues).where(eq(productAttributeValues.productId, productId)),
-    ];
-    for (let index = 0; index < patch.attributes.length; index += PRODUCT_ATTRIBUTE_INSERT_CHUNK) {
-        statements.push(db.insert(productAttributeValues).values(
-            patch.attributes.slice(index, index + PRODUCT_ATTRIBUTE_INSERT_CHUNK).map((item) => ({
-                id: `val_${nanoid()}`,
-                productId,
-                attributeId: item.attributeId,
-                value: item.value,
-            })),
-        ));
-    }
+    const statements = await planProductAttributesSection(db, productId, patch.attributes);
+    if (!statements) return null;
     const result = await executeProductAggregateMutationBatch(
         db,
         productId,
@@ -940,6 +924,27 @@ async function updateAttributesSection(
         statements,
     );
     return { aggregateRevision: result.aggregateRevision };
+}
+
+/**
+ * The writes that make the product's attribute values exactly `assignments`
+ * (typed as the editor saves them: an enum value by its text, created when
+ * new; a number with its unit; yes/no), without the revision guard, so a
+ * caller puts them in one guarded batch with other sections. Null when the
+ * product does not exist.
+ */
+export async function planProductAttributesSection(
+    db: Database,
+    productId: string,
+    assignments: ReadonlyArray<ProductAttributeAssignment>,
+): Promise<SQLiteBatchItem[] | null> {
+    const product = await db.select({ id: products.id }).from(products).where(eq(products.id, productId)).get();
+    if (!product) return null;
+    const rows = await prepareProductAttributeValueRows(db, productId, assignments);
+    return [
+        db.delete(productAttributeValues).where(eq(productAttributeValues.productId, productId)),
+        ...rows.statements,
+    ] as SQLiteBatchItem[];
 }
 
 /** An additional-information item's content as stored: sanitized, and within the bound unless no longer than now. */

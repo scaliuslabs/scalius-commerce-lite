@@ -6,16 +6,19 @@
 // and reports already compute (core `markets`, `delivery`, `tax` and
 // `analytics`); none duplicates their rules.
 //
-//   - `markets.*` (read_settings, settings.general.view): `MarketResource`.
+//   - `markets.*` (read_settings or write_markets: settings.general.view or
+//     settings.markets.edit): `MarketResource`.
 //   - `shipping_zones.*` (read_settings, settings.shipping_methods.view):
 //     `ShippingZoneResource`, delivery zones and, as one more zone of kind
 //     `pickup`, the store's local pickup points.
-//   - `tax_regions.*` (read_settings, taxes.view): `TaxRegionResource`.
+//   - `tax_regions.*` (read_settings or write_taxes, taxes.view): `TaxRegionResource`.
 //   - `analytics.get_summary` (read_analytics, dashboard.analytics):
 //     `AnalyticsSummary`, one overview query for the period.
 //
 // Money is integer minor units of the `currency` beside it; instants are ISO
-// 8601; every resource exposes `revision` where its row has a version.
+// 8601; every resource exposes `revision` where its row has a version. The
+// market and tax writes that answer these resources are resources-markets.ts
+// and resources-tax.ts.
 import { createRoute, z } from "@hono/zod-openapi";
 import { asc } from "drizzle-orm";
 import { adminRouter } from "./admin-router";
@@ -104,7 +107,7 @@ const nullableIso = (value: unknown): string | null => (value instanceof Date ? 
 
 // ─── Markets ────────────────────────────────────────────────────────────────
 
-const MarketResource = z.object({
+export const MarketResource = z.object({
   id: z.string(),
   handle: z.string(),
   name: z.string(),
@@ -135,7 +138,7 @@ const MarketResource = z.object({
   updatedAt: isoTimestampSchema,
 }).openapi("MarketResource");
 
-function marketResource(market: MarketRecord): z.infer<typeof MarketResource> {
+export function marketResource(market: MarketRecord): z.infer<typeof MarketResource> {
   return {
     id: market.id,
     handle: market.handle,
@@ -241,7 +244,7 @@ const ShippingRate = z.object({
   })).openapi({ description: "The profile-specific rates behind this option: a profile's items pay the cheapest one whose weight and value bounds hold; items of a profile without one pay `feeMinor`." }),
 }).openapi("ShippingRate");
 
-const ShippingZoneResource = z.object({
+export const ShippingZoneResource = z.object({
   id: z.string().openapi({ description: "The zone's id; the store's local pickup points are the one zone with id `pickup`." }),
   name: z.string(),
   kind: z.enum(["delivery", "pickup"]),
@@ -262,11 +265,11 @@ const ShippingZoneResource = z.object({
   rates: z.array(ShippingRate),
 }).openapi("ShippingZoneResource");
 
-type ShippingZone = z.infer<typeof ShippingZoneResource>;
+export type ShippingZone = z.infer<typeof ShippingZoneResource>;
 type ShippingRateData = z.infer<typeof ShippingRate>;
 type ProfileRateRows = Map<string, ShippingRateData["profileRates"]>;
 
-const PICKUP_ZONE_ID = "pickup";
+export const PICKUP_ZONE_ID = "pickup";
 
 function rateResource(rate: DeliveryRateView, profileRates: ProfileRateRows): ShippingRateData {
   // `listDeliveryZones(db, 0)` converts nothing: with no decimals its "major" amounts are the stored minor units.
@@ -306,7 +309,7 @@ function zoneResource(zone: DeliveryZoneView, currency: string, profileRates: Pr
 }
 
 /** Delivery zones by name, then the store's local pickup points as the last zone. */
-async function readShippingZones(db: Database): Promise<ShippingZone[]> {
+export async function readShippingZones(db: Database): Promise<ShippingZone[]> {
   const [{ code: currency }, view, bands] = await Promise.all([
     readStoreCurrency(db),
     listDeliveryZones(db, 0),
@@ -395,7 +398,7 @@ app.openapi(createRoute({
 
 // ─── Tax regions ────────────────────────────────────────────────────────────
 
-const TaxRegionResource = z.object({
+export const TaxRegionResource = z.object({
   id: z.string(),
   countryCode: z.string().length(2),
   kind: z.enum(["country", "admin_area", "postal_prefix", "place"]).openapi({ description: "`country` is the registration: where the store collects tax. The others are regions of a registered country; the most specific region with rates of a line's class applies, and broader regions add only through `combinable` rates." }),
@@ -434,7 +437,7 @@ type TaxRegionData = z.infer<typeof TaxRegionResource>;
 const REGION_RANK = { country: 0, admin_area: 1, postal_prefix: 2, place: 3 } as const;
 
 /** The regions as apps read them: their rates, the classes the rates apply to and the store's tax switches. */
-async function taxRegionResources(db: Database, regions: readonly TaxRegionRecord[]): Promise<TaxRegionData[]> {
+export async function taxRegionResources(db: Database, regions: readonly TaxRegionRecord[]): Promise<TaxRegionData[]> {
   if (regions.length === 0) return [];
   const [settings, rates] = await Promise.all([
     getTaxSettingsDocument(db),

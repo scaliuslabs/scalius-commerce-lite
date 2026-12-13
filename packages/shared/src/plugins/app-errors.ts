@@ -114,9 +114,21 @@ export const APP_ERROR_CODES = {
   return_revision_conflict: { status: 409, meaning: "The return changed since its revision was read." },
   return_command_in_progress: { status: 409, meaning: "Another return command (a receipt, a racing request) is running on the order; retry shortly with the same key." },
   segment_revision_conflict: { status: 409, meaning: "The customer segment changed since its revision was read." },
+  tax_region_revision_conflict: { status: 409, meaning: "The tax region changed since its revision was read." },
+  tax_rate_revision_conflict: { status: 409, meaning: "The tax rate changed since its revision was read." },
+  tax_class_revision_conflict: { status: 409, meaning: "The tax class changed since its revision was read." },
+  tax_settings_revision_conflict: { status: 409, meaning: "The store's tax settings changed since their revision was read." },
+  market_revision_conflict: { status: 409, meaning: "The market changed since its revision was read." },
   inventory_transfer_state_conflict: { status: 409, meaning: "The stock transfer's status refuses the write (a shipped one's lines, nothing left in transit)." },
   review_revision_conflict: { status: 409, meaning: "The review changed since its revision was read." },
   review_state_conflict: { status: 409, meaning: "The review's status cannot move to the one asked (a withdrawn review, a rejected one back to pending)." },
+  shipping_zone_revision_conflict: { status: 409, meaning: "The shipping zone (or local pickup) changed since its revision was read." },
+  shipping_profile_revision_conflict: { status: 409, meaning: "The shipping profile changed since its revision was read." },
+  // Product attributes (attributes.*, attribute_values.*, attribute_groups.*, attribute_sets.*).
+  attribute_revision_conflict: { status: 409, meaning: "The attribute changed since its revision was read." },
+  attribute_value_revision_conflict: { status: 409, meaning: "The attribute value changed since its revision was read." },
+  attribute_group_revision_conflict: { status: 409, meaning: "The attribute group changed since its revision was read." },
+  attribute_set_revision_conflict: { status: 409, meaning: "The category's own attribute set changed since its revision was read." },
 
   // ── Domain refusals of stable operations ──
   price_changed: { status: 409, meaning: "A price moved since it was read; read it again." },

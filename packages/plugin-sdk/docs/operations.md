@@ -2,7 +2,7 @@
 
 # Stable app API reference
 
-Every operation an app may call with `ctx.api.call(name, { path, query, body, idempotencyKey })`: 209 operations in 51 areas, generated from the contract this SDK release is sealed with (`stableContract` in `@scalius/plugin-sdk/testing`, which `createContractApi` checks calls against). Each answers `{ ok, status, data, error }`; `data` is the response below. A scope listed is enough on its own: a `write_*` scope includes its `read_*`. Money is integer minor units beside a `currency`; every list takes `cursor` and `limit` and answers `nextCursor`.
+Every operation an app may call with `ctx.api.call(name, { path, query, body, idempotencyKey })`: 240 operations in 57 areas, generated from the contract this SDK release is sealed with (`stableContract` in `@scalius/plugin-sdk/testing`, which `createContractApi` checks calls against). Each answers `{ ok, status, data, error }`; `data` is the response below. A scope listed is enough on its own: a `write_*` scope includes its `read_*`. Money is integer minor units beside a `currency`; every list takes `cursor` and `limit` and answers `nextCursor`.
 
 ## Operations
 
@@ -20,7 +20,7 @@ Every operation an app may call with `ctx.api.call(name, { path, query, body, id
 | custom_fields | [`get_brand_values`](#custom-fields-get-brand-values), [`get_category_values`](#custom-fields-get-category-values), [`get_collection_values`](#custom-fields-get-collection-values), [`get_customer_values`](#custom-fields-get-customer-values), [`get_order_values`](#custom-fields-get-order-values), [`get_page_values`](#custom-fields-get-page-values), [`get_product_values`](#custom-fields-get-product-values), [`get_variant_values`](#custom-fields-get-variant-values), [`set_brand_values`](#custom-fields-set-brand-values), [`set_category_values`](#custom-fields-set-category-values), [`set_collection_values`](#custom-fields-set-collection-values), [`set_customer_values`](#custom-fields-set-customer-values), [`set_order_values`](#custom-fields-set-order-values), [`set_page_values`](#custom-fields-set-page-values), [`set_product_values`](#custom-fields-set-product-values), [`set_variant_values`](#custom-fields-set-variant-values) |
 | customer_segments | [`create`](#customer-segments-create), [`get`](#customer-segments-get), [`list`](#customer-segments-list), [`list_members`](#customer-segments-list-members), [`update`](#customer-segments-update) |
 | customers | [`bulk_tag`](#customers-bulk-tag), [`create`](#customers-create), [`get`](#customers-get), [`list`](#customers-list), [`set_tags`](#customers-set-tags), [`update`](#customers-update) |
-| delivery_locations | [`import`](#delivery-locations-import) |
+| delivery_locations | [`import`](#delivery-locations-import), [`list`](#delivery-locations-list) |
 | digital_access | [`grant`](#digital-access-grant), [`list`](#digital-access-list), [`revoke`](#digital-access-revoke) |
 | digital_assets | [`get`](#digital-assets-get), [`list`](#digital-assets-list) |
 | discounts | [`activate`](#discounts-activate), [`archive`](#discounts-archive), [`create`](#discounts-create), [`get`](#discounts-get), [`list`](#discounts-list), [`pause`](#discounts-pause), [`update`](#discounts-update) |
@@ -31,19 +31,20 @@ Every operation an app may call with `ctx.api.call(name, { path, query, body, id
 | inventory_locations | [`list`](#inventory-locations-list) |
 | inventory_transfers | [`cancel`](#inventory-transfers-cancel), [`create`](#inventory-transfers-create), [`get`](#inventory-transfers-get), [`list`](#inventory-transfers-list), [`receive`](#inventory-transfers-receive), [`ship`](#inventory-transfers-ship), [`update`](#inventory-transfers-update) |
 | languages | [`list`](#languages-list) |
-| markets | [`get`](#markets-get), [`list`](#markets-list) |
+| markets | [`create`](#markets-create), [`delete`](#markets-delete), [`get`](#markets-get), [`list`](#markets-list), [`update`](#markets-update) |
 | media | [`get`](#media-get), [`import_url`](#media-import-url), [`list`](#media-list), [`trash`](#media-trash), [`update`](#media-update) |
 | menus | [`create`](#menus-create), [`get`](#menus-get), [`update`](#menus-update) |
 | object_types | [`create`](#object-types-create), [`delete`](#object-types-delete), [`get`](#object-types-get), [`list`](#object-types-list), [`update`](#object-types-update) |
 | objects | [`delete`](#objects-delete), [`get`](#objects-get), [`list`](#objects-list), [`upsert`](#objects-upsert) |
 | order_timeline | [`list`](#order-timeline-list) |
 | order_uploads | [`list`](#order-uploads-list) |
-| orders | [`create`](#orders-create), [`get`](#orders-get), [`list`](#orders-list), [`mark_delivered`](#orders-mark-delivered), [`mark_pickup_ready`](#orders-mark-pickup-ready), [`quote`](#orders-quote), [`release_hold`](#orders-release-hold), [`set_status`](#orders-set-status) |
+| orders | [`create`](#orders-create), [`get`](#orders-get), [`list`](#orders-list), [`mark_delivered`](#orders-mark-delivered), [`mark_pickup_ready`](#orders-mark-pickup-ready), [`quote`](#orders-quote), [`release_hold`](#orders-release-hold), [`set_status`](#orders-set-status), [`update`](#orders-update) |
 | pages | [`create`](#pages-create), [`get`](#pages-get), [`list`](#pages-list), [`update`](#pages-update) |
 | payment_methods | [`delete`](#payment-methods-delete), [`list`](#payment-methods-list) |
 | payments | [`capture`](#payments-capture), [`charge`](#payments-charge), [`create`](#payments-create), [`list`](#payments-list), [`void`](#payments-void) |
 | payouts | [`create`](#payouts-create), [`get`](#payouts-get), [`list`](#payouts-list), [`reverse`](#payouts-reverse) |
 | price_lists | [`create`](#price-lists-create), [`delete`](#price-lists-delete), [`get`](#price-lists-get), [`list`](#price-lists-list), [`list_prices`](#price-lists-list-prices), [`set_prices`](#price-lists-set-prices), [`update`](#price-lists-update) |
+| product_shipping_profiles | [`list`](#product-shipping-profiles-list), [`set`](#product-shipping-profiles-set) |
 | products | [`batch_create`](#products-batch-create), [`bulk_publish`](#products-bulk-publish), [`bulk_set_status`](#products-bulk-set-status), [`create`](#products-create), [`get`](#products-get), [`list`](#products-list), [`restore`](#products-restore), [`set_publications`](#products-set-publications), [`trash`](#products-trash), [`update`](#products-update) |
 | purchase_orders | [`cancel`](#purchase-orders-cancel), [`create`](#purchase-orders-create), [`get`](#purchase-orders-get), [`list`](#purchase-orders-list), [`mark_ordered`](#purchase-orders-mark-ordered), [`receive`](#purchase-orders-receive), [`update`](#purchase-orders-update) |
 | refunds | [`create`](#refunds-create), [`list`](#refunds-list) |
@@ -51,10 +52,15 @@ Every operation an app may call with `ctx.api.call(name, { path, query, body, id
 | reviews | [`create`](#reviews-create), [`get`](#reviews-get), [`list`](#reviews-list), [`reply`](#reviews-reply), [`set_status`](#reviews-set-status) |
 | sales_channels | [`list_products`](#sales-channels-list-products) |
 | shipments | [`create`](#shipments-create), [`get`](#shipments-get), [`list`](#shipments-list) |
-| shipping_zones | [`get`](#shipping-zones-get), [`list`](#shipping-zones-list) |
+| shipping_profiles | [`create`](#shipping-profiles-create), [`delete`](#shipping-profiles-delete), [`get`](#shipping-profiles-get), [`list`](#shipping-profiles-list), [`update`](#shipping-profiles-update) |
+| shipping_zones | [`create`](#shipping-zones-create), [`delete`](#shipping-zones-delete), [`get`](#shipping-zones-get), [`list`](#shipping-zones-list), [`update`](#shipping-zones-update) |
 | staff | [`get`](#staff-get), [`list`](#staff-list) |
 | suppliers | [`create`](#suppliers-create), [`get`](#suppliers-get), [`list`](#suppliers-list), [`update`](#suppliers-update) |
-| tax_regions | [`get`](#tax-regions-get), [`list`](#tax-regions-list) |
+| tax_classes | [`create`](#tax-classes-create), [`delete`](#tax-classes-delete), [`get`](#tax-classes-get), [`list`](#tax-classes-list), [`update`](#tax-classes-update) |
+| tax_classifications | [`list`](#tax-classifications-list), [`set`](#tax-classifications-set) |
+| tax_rates | [`create`](#tax-rates-create), [`delete`](#tax-rates-delete), [`get`](#tax-rates-get), [`update`](#tax-rates-update) |
+| tax_regions | [`create`](#tax-regions-create), [`delete`](#tax-regions-delete), [`get`](#tax-regions-get), [`list`](#tax-regions-list), [`update`](#tax-regions-update) |
+| tax_settings | [`get`](#tax-settings-get), [`update`](#tax-settings-update) |
 | theme | [`apply_template`](#theme-apply-template), [`get`](#theme-get), [`set_section_settings`](#theme-set-section-settings) |
 | variants | [`bulk_set_prices`](#variants-bulk-set-prices), [`bulk_set_stock`](#variants-bulk-set-stock), [`create`](#variants-create), [`get`](#variants-get), [`lookup`](#variants-lookup), [`restore`](#variants-restore), [`retire`](#variants-retire), [`update`](#variants-update) |
 | warranties | [`get`](#warranties-get), [`issue`](#warranties-issue), [`list`](#warranties-list), [`void`](#warranties-void) |
@@ -1543,6 +1549,30 @@ Response `data`:
 | `conflicts` | { key: string, reason: "parent_missing" \| "parent_mismatch" \| "level_changed" \| "name_taken" }[] | yes | at most 50 items |
 | `conflictCount` | integer | yes |  |
 
+### delivery_locations.list
+
+`GET /api/v1/admin/resources/delivery-locations`. Scopes: any one of `read_settings`, `write_places`, `write_shipping`. Risk: read.
+
+- Idempotency: none (a read).
+
+Parameters:
+
+| Name | In | Type | Required | Notes |
+| --- | --- | --- | --- | --- |
+| `cursor` | query | string |  | The `nextCursor` of the page before; leave it out for the first page; at most 1024 characters |
+| `limit` | query | integer |  | At most this many places (default 100); a page may hold fewer to stay within the response budget; 1 to 200; default `100` |
+| `countryCode` | query | string |  | Only this country's places (ISO 3166-1 alpha-2); at least 2 characters |
+| `level` | query | integer |  | 1 to 4 |
+| `parentId` | query | string |  | Only the places directly under this one; 1 to 128 characters |
+| `search` | query | string |  | Only places whose name contains this text (any case); 1 to 120 characters |
+
+Response `data`:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `deliveryLocations` | [DeliveryLocationResource](#deliverylocationresource)[] | yes |  |
+| `nextCursor` | string \| null | yes | Pass it as `cursor` for the next page; null on the last page |
+
 ## digital_access
 
 ### digital_access.grant
@@ -2338,7 +2368,7 @@ Response `data`:
 
 ### languages.list
 
-`GET /api/v1/admin/settings/languages`. Scopes: any one of `read_products`, `write_products`, `read_content`, `write_content`, `read_settings`, `write_navigation`. Risk: read.
+`GET /api/v1/admin/settings/languages`. Scopes: any one of `read_products`, `write_products`, `read_content`, `write_content`, `read_settings`, `write_navigation`, `write_shipping`. Risk: read.
 
 - Idempotency: none (a read).
 
@@ -2358,9 +2388,53 @@ Response `data`:
 
 ## markets
 
+### markets.create
+
+`POST /api/v1/admin/resources/markets`. Scopes: any one of `write_markets`. Risk: write.
+
+- Idempotency: supported: pass `idempotencyKey` to make a retry safe.
+
+Body:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `name` | string | yes | 1 to 60 characters |
+| `handle` | string |  | Lowercase letters, digits and single dashes; derived from the name when omitted; 1 to 60 characters |
+| `status` | "draft" \| "active" |  | Only an active market resolves for buyers (default draft); default `"draft"` |
+| `countries` | string[] | yes | ISO 3166-1 alpha-2 codes. A country belongs to one market: one another market sells to is refused with 409; 1 to 250 items |
+| `presence` | { value: string, locale: string } \| null |  | A subfolder web presence such as `{ value: "en-in", locale: "en" }`; an active market publishes its language. Null: none; default `null` |
+| `pricesIncludeTax` | boolean |  | Whether its prices include tax; omitted: the backup market's |
+
+Response `data`:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `market` | [MarketResource](#marketresource) | yes |  |
+
+### markets.delete
+
+`DELETE /api/v1/admin/resources/markets/{id}`. Scopes: any one of `write_markets`. Risk: destructive.
+
+- Idempotency: supported: pass `idempotencyKey` to make a retry safe.
+- Revision: required: pass the `revision` you read as `expectedRevision`; a changed resource answers 409.
+
+Parameters:
+
+| Name | In | Type | Required | Notes |
+| --- | --- | --- | --- | --- |
+| `id` | path | string | yes | 1 to 64 characters |
+| `expectedRevision` | query | integer | yes | The market's `revision` you read; at least 1 |
+
+Response `data`:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `id` | string | yes |  |
+| `deleted` | true | yes |  |
+
 ### markets.get
 
-`GET /api/v1/admin/resources/markets/{id}`. Scopes: any one of `read_settings`. Risk: read.
+`GET /api/v1/admin/resources/markets/{id}`. Scopes: any one of `read_settings`, `write_markets`. Risk: read.
 
 - Idempotency: none (a read).
 
@@ -2378,7 +2452,7 @@ Response `data`:
 
 ### markets.list
 
-`GET /api/v1/admin/resources/markets`. Scopes: any one of `read_settings`. Risk: read.
+`GET /api/v1/admin/resources/markets`. Scopes: any one of `read_settings`, `write_markets`. Risk: read.
 
 - Idempotency: none (a read).
 
@@ -2395,6 +2469,46 @@ Response `data`:
 | --- | --- | --- | --- |
 | `markets` | [MarketResource](#marketresource)[] | yes |  |
 | `nextCursor` | string \| null | yes | Pass it as `cursor` for the next page; null on the last page |
+
+### markets.update
+
+`PATCH /api/v1/admin/resources/markets/{id}`. Scopes: any one of `write_markets`. Risk: write.
+
+- Idempotency: supported: pass `idempotencyKey` to make a retry safe.
+- Revision: required: pass the `revision` you read as `expectedRevision`; a changed resource answers 409.
+
+Parameters:
+
+| Name | In | Type | Required | Notes |
+| --- | --- | --- | --- | --- |
+| `id` | path | string | yes | 1 to 64 characters |
+
+Body:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `expectedRevision` | integer | yes | The market's `revision` you read; a market changed since is refused with 409 and nothing changes; at least 1 |
+| `name` | string |  | 1 to 60 characters |
+| `handle` | string |  | 1 to 60 characters |
+| `status` | "draft" \| "active" |  | The backup market is always active |
+| `countries` | string[] |  | The whole list (replaces it); a market other than the backup keeps at least one; at most 250 items |
+| `presence` | { value: string, locale: string } \| null |  | Another market: its subfolder, or null to remove it. The backup market keeps the root (`value: ""`); its language is the store's default language: changing it needs settings.general.edit, which no app scope confers (403) |
+| `pricesIncludeTax` | boolean |  |  |
+| `priceIncrementMinor` | integer |  | The backup market only: the step its prices move in, 1 (the minor unit) or the currency's whole unit (100 for BDT). A change reprices the catalogue's cards. Integer minor units (100 = 1.00 in a two-decimal currency) of the named currency; 1 to 9000000000000 |
+| `currency` | string \| null |  | Another market: the currency it sells in (ISO 4217); null or the shop currency sells in the shop currency. Another currency needs an exchange rate and an active payment method that charges it. Open checkouts price again in the new currency; its rounding and ending are cleared unless sent; 3 to 3 characters |
+| `fxLockMinutes` | integer |  | Minutes after placement an unpaid foreign-currency order may start a new payment session; placed amounts never change; 5 to 1440 |
+| `priceMode` | "fixed" \| "fx" |  | Another market: `fixed` (product prices and its fixed price lists) or `fx` (converted, adjusted and rounded). A market in its own currency is `fx` |
+| `fxRate` | string \| null |  | Units of `currency` per unit of the shop currency, an exact decimal string (`0.71`); a market in the shop currency converts at 1. Refused while an exchange rate app sets the rate (send `fxRateSource: "manual"` with it); 1 to 25 characters |
+| `fxRateSource` | string |  | Who sets the rate of a market in its own currency: `manual`, or an installed exchange rate app's provider (`<app id>:<provider id>`), which is asked for the rate now (the edit fails without a recent one) and refreshes it on the scheduled tick; 1 to 160 characters |
+| `priceAdjustmentBps` | integer |  | Raises (positive) or lowers (negative) FX-derived prices, in basis points: 500 is +5%; -9900 to 100000 |
+| `priceRoundingMinor` | integer \| null |  | FX-derived prices round up to this step; null: the price increment. In minor units of the market's currency (`currency` when sent, else its current one), a whole number of its price increments; 1 to 9000000000000 |
+| `priceEndingMinor` | integer \| null |  | What a rounded price ends in within its step (needs a rounding step, below it); null for none. In minor units of the market's currency (`currency` when sent, else its current one), a whole number of its price increments; 1 to 9000000000000 |
+
+Response `data`:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `market` | [MarketResource](#marketresource) | yes |  |
 
 ## media
 
@@ -3088,6 +3202,34 @@ Response `data`:
 | --- | --- | --- | --- |
 | `order` | [OrderResource](#orderresource) | yes |  |
 
+### orders.update
+
+`PATCH /api/v1/admin/resources/orders/{id}`. Scopes: any one of `write_orders`. Risk: write.
+
+- Idempotency: supported: pass `idempotencyKey` to make a retry safe.
+- Revision: required: pass the `revision` you read as `expectedRevision`; a changed resource answers 409.
+
+Parameters:
+
+| Name | In | Type | Required | Notes |
+| --- | --- | --- | --- | --- |
+| `id` | path | string | yes | 1 to 128 characters |
+
+Body:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `expectedRevision` | integer | yes | The order `revision` you read (orders.get, or any order write's answer); a change since is refused with 409 `order_revision_conflict` and nothing changes; at least 1 |
+| `contact` | { name?: string, email?: string \| null, phone?: string } |  | The buyer's contact: only the fields sent change |
+| `shippingAddress` | { countryCode: string, company?: string \| null, line1: string, line2?: string \| null, dependentLocality?: string \| null, locality?: string \| null, adminArea?: string \| null, postalCode?: string \| null, placeIds?: { city?, zone?, area? } } |  | Replaces where the order ships, checked by its country's rules (the store's delivery places under `placeIds`); the recipient stays as it was. Only for an order that ships (`requiresShipping`). Needs read_customer_addresses |
+| `billingAddress` | { countryCode: string, company?: string \| null, line1?: string \| null, line2?: string \| null, dependentLocality?: string \| null, locality?: string \| null, adminArea?: string \| null, postalCode?: string \| null, placeIds?: { city?, zone?, area? }, name?: string \| null } \| null |  | Replaces the billing address; null makes the shipping address bill (an order that ships nothing then has none). `name` left out keeps the billing name it had. Needs read_customer_addresses, and read_customer_names to send `name` |
+
+Response `data`:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `order` | [OrderResource](#orderresource) | yes |  |
+
 ## pages
 
 ### pages.create
@@ -3646,6 +3788,50 @@ Response `data`:
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
 | `priceList` | [PriceListResource](#pricelistresource) | yes |  |
+
+## product_shipping_profiles
+
+### product_shipping_profiles.list
+
+`GET /api/v1/admin/resources/product-shipping-profiles`. Scopes: any one of `read_products`, `write_products`, `read_settings`, `write_shipping`. Risk: read.
+
+- Idempotency: none (a read).
+
+Parameters:
+
+| Name | In | Type | Required | Notes |
+| --- | --- | --- | --- | --- |
+| `cursor` | query | string |  | The `nextCursor` of the page before; leave it out for the first page; at most 1024 characters |
+| `limit` | query | integer |  | At most this many records; a page may hold fewer to stay within the response budget; 1 to 250; default `100` |
+| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync; ISO 8601 date-time |
+| `productIds` | query | string |  | Only these products: 1 to 100 product ids, comma separated |
+| `shippingProfileId` | query | string |  | Only the products in this profile (the default profile's id: every product without another); 1 to 128 characters |
+
+Response `data`:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `productShippingProfiles` | [ProductShippingProfileResource](#productshippingprofileresource)[] | yes |  |
+| `nextCursor` | string \| null | yes | Pass it as `cursor` for the next page; null on the last page |
+
+### product_shipping_profiles.set
+
+`POST /api/v1/admin/resources/product-shipping-profiles`. Scopes: any one of `write_products`, `write_shipping`. Risk: write.
+
+- Idempotency: supported: pass `idempotencyKey` to make a retry safe.
+- Revision: optional: pass `expectedRevision` to refuse a change made since you read.
+
+Body:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `items` | { productId: string, shippingProfileId: string, expectedRevision?: integer }[] | yes | 1 to 25 items |
+
+Response `data`:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `items` | { outcome: "updated" \| "unchanged" \| "failed", productShippingProfile: [ProductShippingProfileResource](#productshippingprofileresource) & unknown \| null, error: { code, message } \| null }[] | yes | at most 25 items |
 
 ## products
 
@@ -4486,11 +4672,163 @@ Response `data`:
 | `shipments` | [ShipmentResource](#shipmentresource)[] | yes |  |
 | `nextCursor` | string \| null | yes | Pass it as `cursor` for the next page; null on the last page |
 
+## shipping_profiles
+
+### shipping_profiles.create
+
+`POST /api/v1/admin/resources/shipping-profiles`. Scopes: any one of `write_shipping`. Risk: write.
+
+- Idempotency: supported: pass `idempotencyKey` to make a retry safe.
+
+Body:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `name` | string | yes | Unique in the store (any case); 1 to 80 characters |
+| `freeShipping` | boolean |  | Its products ship free on every delivery option; fixed for the profile's life. Such a profile takes no rates |
+| `defaultWeightGrams` | integer \| null |  | 0 to 1000000 |
+| `rates` | { shippingRateId: string, feeMinor: integer, minWeightGrams?: integer \| null, maxWeightGrams?: integer \| null, minSubtotalMinor?: integer \| null, maxSubtotalMinor?: integer \| null, freeOverMinor?: integer \| null }[] |  | The profile's whole rate list; several rates on one option make bands (by weight or subtotal); at most 200 items |
+
+Response `data`:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `shippingProfile` | [ShippingProfileResource](#shippingprofileresource) | yes |  |
+
+### shipping_profiles.delete
+
+`DELETE /api/v1/admin/resources/shipping-profiles/{id}`. Scopes: any one of `write_shipping`. Risk: destructive.
+
+- Idempotency: supported: pass `idempotencyKey` to make a retry safe.
+- Revision: required: pass the `revision` you read as `expectedRevision`; a changed resource answers 409.
+
+Parameters:
+
+| Name | In | Type | Required | Notes |
+| --- | --- | --- | --- | --- |
+| `id` | path | string | yes | 1 to 128 characters |
+| `expectedRevision` | query | integer | yes | The profile's `revision` you read; at least 0 |
+
+Response `data`:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `id` | string | yes |  |
+| `deleted` | true | yes |  |
+
+### shipping_profiles.get
+
+`GET /api/v1/admin/resources/shipping-profiles/{id}`. Scopes: any one of `read_settings`, `write_shipping`. Risk: read.
+
+- Idempotency: none (a read).
+
+Parameters:
+
+| Name | In | Type | Required | Notes |
+| --- | --- | --- | --- | --- |
+| `id` | path | string | yes | 1 to 128 characters |
+
+Response `data`:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `shippingProfile` | [ShippingProfileResource](#shippingprofileresource) | yes |  |
+
+### shipping_profiles.list
+
+`GET /api/v1/admin/resources/shipping-profiles`. Scopes: any one of `read_settings`, `write_shipping`. Risk: read.
+
+- Idempotency: none (a read).
+
+Parameters:
+
+| Name | In | Type | Required | Notes |
+| --- | --- | --- | --- | --- |
+| `cursor` | query | string |  | The `nextCursor` of the page before; leave it out for the first page; at most 1024 characters |
+| `limit` | query | integer |  | At most this many items (default and maximum 20); 1 to 20; default `20` |
+
+Response `data`:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `shippingProfiles` | [ShippingProfileResource](#shippingprofileresource)[] | yes |  |
+| `nextCursor` | string \| null | yes | Pass it as `cursor` for the next page; null on the last page |
+
+### shipping_profiles.update
+
+`PATCH /api/v1/admin/resources/shipping-profiles/{id}`. Scopes: any one of `write_shipping`. Risk: write.
+
+- Idempotency: supported: pass `idempotencyKey` to make a retry safe.
+- Revision: required: pass the `revision` you read as `expectedRevision`; a changed resource answers 409.
+
+Parameters:
+
+| Name | In | Type | Required | Notes |
+| --- | --- | --- | --- | --- |
+| `id` | path | string | yes | 1 to 128 characters |
+
+Body:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `expectedRevision` | integer | yes | The profile's `revision` you read; at least 0 |
+| `name` | string |  | 1 to 80 characters |
+| `defaultWeightGrams` | integer \| null |  | 0 to 1000000 |
+| `rates` | { shippingRateId: string, feeMinor: integer, minWeightGrams?: integer \| null, maxWeightGrams?: integer \| null, minSubtotalMinor?: integer \| null, maxSubtotalMinor?: integer \| null, freeOverMinor?: integer \| null }[] |  | The profile's whole rate list; several rates on one option make bands (by weight or subtotal); at most 200 items |
+
+Response `data`:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `shippingProfile` | [ShippingProfileResource](#shippingprofileresource) | yes |  |
+
 ## shipping_zones
+
+### shipping_zones.create
+
+`POST /api/v1/admin/resources/shipping-zones`. Scopes: any one of `write_shipping`. Risk: write.
+
+- Idempotency: supported: pass `idempotencyKey` to make a retry safe.
+
+Body:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `name` | string | yes | The zone's name in the dashboard and reports; 1 to 100 characters |
+| `regions` | { countryCode: string, scope?: "country" \| "admin_area" \| "postal_prefix", adminArea?: string \| null, postalPrefix?: string \| null }[] |  | Every country, admin area and postal prefix the zone serves; a region belongs to one zone. The regions `shipping_zones.get` reads can be sent back as they are; at most 500 items |
+| `placeIds` | string[] |  | Every delivery place (`delivery_locations.list`: a Bangladesh city, thana or area) the zone serves; a place belongs to one zone; at most 2000 items |
+| `rates` | { id?: string, name?: string, feeMinor?: integer, freeOverMinor?: integer \| null, rateSource?: string, rateService?: string \| null, fallbackFeeMinor?: integer \| null, description?: string \| null, pickupAddress?: string \| null, pickupHours?: string \| null, isActive?: boolean }[] |  | The zone's whole rate list, in the order checkout offers it: an entry with `id` keeps that rate (send `{ id }` alone to leave it as it is), one without is a new rate, and a rate left out is removed (orders keep what they were charged); at most 20 items |
+
+Response `data`:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `shippingZone` | [ShippingZoneResource](#shippingzoneresource) | yes |  |
+
+### shipping_zones.delete
+
+`DELETE /api/v1/admin/resources/shipping-zones/{id}`. Scopes: any one of `write_shipping`. Risk: destructive.
+
+- Idempotency: supported: pass `idempotencyKey` to make a retry safe.
+- Revision: required: pass the `revision` you read as `expectedRevision`; a changed resource answers 409.
+
+Parameters:
+
+| Name | In | Type | Required | Notes |
+| --- | --- | --- | --- | --- |
+| `id` | path | string | yes | 1 to 128 characters |
+| `expectedRevision` | query | integer | yes | The zone's `revision` you read; at least 0 |
+
+Response `data`:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `id` | string | yes |  |
+| `deleted` | true | yes |  |
 
 ### shipping_zones.get
 
-`GET /api/v1/admin/resources/shipping-zones/{id}`. Scopes: any one of `read_settings`. Risk: read.
+`GET /api/v1/admin/resources/shipping-zones/{id}`. Scopes: any one of `read_settings`, `write_shipping`. Risk: read.
 
 - Idempotency: none (a read).
 
@@ -4508,7 +4846,7 @@ Response `data`:
 
 ### shipping_zones.list
 
-`GET /api/v1/admin/resources/shipping-zones`. Scopes: any one of `read_settings`. Risk: read.
+`GET /api/v1/admin/resources/shipping-zones`. Scopes: any one of `read_settings`, `write_shipping`. Risk: read.
 
 - Idempotency: none (a read).
 
@@ -4525,6 +4863,35 @@ Response `data`:
 | --- | --- | --- | --- |
 | `shippingZones` | [ShippingZoneResource](#shippingzoneresource)[] | yes |  |
 | `nextCursor` | string \| null | yes | Pass it as `cursor` for the next page; null on the last page |
+
+### shipping_zones.update
+
+`PATCH /api/v1/admin/resources/shipping-zones/{id}`. Scopes: any one of `write_shipping`. Risk: write.
+
+- Idempotency: supported: pass `idempotencyKey` to make a retry safe.
+- Revision: required: pass the `revision` you read as `expectedRevision`; a changed resource answers 409.
+
+Parameters:
+
+| Name | In | Type | Required | Notes |
+| --- | --- | --- | --- | --- |
+| `id` | path | string | yes | 1 to 128 characters |
+
+Body:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `expectedRevision` | integer | yes | The zone's `revision` you read; at least 0 |
+| `name` | string |  | 1 to 100 characters |
+| `regions` | { countryCode: string, scope?: "country" \| "admin_area" \| "postal_prefix", adminArea?: string \| null, postalPrefix?: string \| null }[] |  | Every country, admin area and postal prefix the zone serves; a region belongs to one zone. The regions `shipping_zones.get` reads can be sent back as they are; at most 500 items |
+| `placeIds` | string[] |  | Every delivery place (`delivery_locations.list`: a Bangladesh city, thana or area) the zone serves; a place belongs to one zone; at most 2000 items |
+| `rates` | { id?: string, name?: string, feeMinor?: integer, freeOverMinor?: integer \| null, rateSource?: string, rateService?: string \| null, fallbackFeeMinor?: integer \| null, description?: string \| null, pickupAddress?: string \| null, pickupHours?: string \| null, isActive?: boolean }[] |  | The zone's whole rate list, in the order checkout offers it: an entry with `id` keeps that rate (send `{ id }` alone to leave it as it is), one without is a new rate, and a rate left out is removed (orders keep what they were charged); at most 20 items |
+
+Response `data`:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `shippingZone` | [ShippingZoneResource](#shippingzoneresource) | yes |  |
 
 ## staff
 
@@ -4662,11 +5029,308 @@ Response `data`:
 | --- | --- | --- | --- |
 | `supplier` | [SupplierResource](#supplierresource) | yes |  |
 
+## tax_classes
+
+### tax_classes.create
+
+`POST /api/v1/admin/resources/tax-classes`. Scopes: any one of `write_taxes`. Risk: write.
+
+- Idempotency: supported: pass `idempotencyKey` to make a retry safe.
+
+Body:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `name` | string | yes | Unique in the store (any case): a name another class has is refused with 409; 1 to 120 characters |
+| `description` | string \| null |  | Empty or null clears it; at most 500 characters |
+| `isExempt` | boolean |  | default `false` |
+
+Response `data`:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `taxClass` | [TaxClassResource](#taxclassresource) | yes |  |
+
+### tax_classes.delete
+
+`DELETE /api/v1/admin/resources/tax-classes/{id}`. Scopes: any one of `write_taxes`. Risk: destructive.
+
+- Idempotency: supported: pass `idempotencyKey` to make a retry safe.
+- Revision: required: pass the `revision` you read as `expectedRevision`; a changed resource answers 409.
+
+Parameters:
+
+| Name | In | Type | Required | Notes |
+| --- | --- | --- | --- | --- |
+| `id` | path | string | yes | 1 to 180 characters |
+| `expectedRevision` | query | integer | yes | The class's `revision` you read; at least 1 |
+
+Response `data`:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `id` | string | yes |  |
+| `deleted` | true | yes |  |
+
+### tax_classes.get
+
+`GET /api/v1/admin/resources/tax-classes/{id}`. Scopes: any one of `read_settings`, `write_taxes`. Risk: read.
+
+- Idempotency: none (a read).
+
+Parameters:
+
+| Name | In | Type | Required | Notes |
+| --- | --- | --- | --- | --- |
+| `id` | path | string | yes | 1 to 180 characters |
+
+Response `data`:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `taxClass` | [TaxClassResource](#taxclassresource) | yes |  |
+
+### tax_classes.list
+
+`GET /api/v1/admin/resources/tax-classes`. Scopes: any one of `read_settings`, `write_taxes`. Risk: read.
+
+- Idempotency: none (a read).
+
+Parameters:
+
+| Name | In | Type | Required | Notes |
+| --- | --- | --- | --- | --- |
+| `cursor` | query | string |  | The `nextCursor` of the page before; leave it out for the first page; at most 1024 characters |
+| `limit` | query | integer |  | At most this many records; a page may hold fewer to stay within the response budget; 1 to 50; default `20` |
+| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync; ISO 8601 date-time |
+
+Response `data`:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `taxClasses` | [TaxClassResource](#taxclassresource)[] | yes |  |
+| `nextCursor` | string \| null | yes | Pass it as `cursor` for the next page; null on the last page |
+
+### tax_classes.update
+
+`PATCH /api/v1/admin/resources/tax-classes/{id}`. Scopes: any one of `write_taxes`. Risk: write.
+
+- Idempotency: supported: pass `idempotencyKey` to make a retry safe.
+- Revision: required: pass the `revision` you read as `expectedRevision`; a changed resource answers 409.
+
+Parameters:
+
+| Name | In | Type | Required | Notes |
+| --- | --- | --- | --- | --- |
+| `id` | path | string | yes | 1 to 180 characters |
+
+Body:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `expectedRevision` | integer | yes | The class's `revision` you read; one changed since is refused with 409 and nothing changes; at least 1 |
+| `name` | string |  | Unique in the store (any case): a name another class has is refused with 409; 1 to 120 characters |
+| `description` | string \| null |  | Empty or null clears it; at most 500 characters |
+| `isExempt` | boolean |  |  |
+
+Response `data`:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `taxClass` | [TaxClassResource](#taxclassresource) | yes |  |
+
+## tax_classifications
+
+### tax_classifications.list
+
+`GET /api/v1/admin/resources/tax-classifications`. Scopes: any one of `read_settings`, `write_taxes`. Risk: read.
+
+- Idempotency: none (a read).
+
+Parameters:
+
+| Name | In | Type | Required | Notes |
+| --- | --- | --- | --- | --- |
+| `cursor` | query | string |  | The `nextCursor` of the page before; leave it out for the first page; at most 1024 characters |
+| `limit` | query | integer |  | At most this many records; a page may hold fewer to stay within the response budget; 1 to 50; default `20` |
+| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync; ISO 8601 date-time |
+| `kind` | query | "product" \| "variant" |  | default `"product"` |
+| `productId` | query | string |  | Only this product (kind product) or its SKUs (kind variant); 1 to 180 characters |
+| `taxClassId` | query | string |  | Only products or SKUs put in this class; 1 to 180 characters |
+
+Response `data`:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `taxClassifications` | [TaxClassificationResource](#taxclassificationresource)[] | yes |  |
+| `nextCursor` | string \| null | yes | Pass it as `cursor` for the next page; null on the last page |
+
+### tax_classifications.set
+
+`PUT /api/v1/admin/resources/tax-classifications`. Scopes: any one of `write_taxes`. Risk: write.
+
+- Idempotency: supported: pass `idempotencyKey` to make a retry safe.
+- Revision: optional: pass `expectedRevision` to refuse a change made since you read.
+
+Body:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `items` | { productId: string, variantId?: string \| null, taxClassId: string \| null, expectedRevision?: integer }[] | yes | 1 to 25 items |
+
+Response `data`:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `items` | { outcome: "updated" \| "unchanged" \| "failed", taxClassification: [TaxClassificationResource](#taxclassificationresource) & unknown \| null, error: { code, message } \| null }[] | yes | at most 25 items |
+
+## tax_rates
+
+### tax_rates.create
+
+`POST /api/v1/admin/resources/tax-rates`. Scopes: any one of `write_taxes`. Risk: write.
+
+- Idempotency: supported: pass `idempotencyKey` to make a retry safe.
+
+Body:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `taxRegionId` | string | yes | The region it applies in; 1 to 180 characters |
+| `taxClassId` | string | yes | An active tax class (tax_classes.list); 1 to 180 characters |
+| `name` | string | yes | 1 to 120 characters |
+| `rateBps` | integer | yes | Basis points, 0 to 10000: 1500 is 15.00%; 0 to 10000 |
+| `priority` | integer |  | Lower first (default 0); a compound rate applies on top of the tax before it; 0 to 1000; default `0` |
+| `isCompound` | boolean |  | default `false` |
+| `combinable` | boolean |  | Applies with the broader regions' rates of its class instead of replacing them (default false); default `false` |
+| `isActive` | boolean |  | default `true` |
+
+Response `data`:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `taxRate` | [TaxRateResource](#taxrateresource) | yes |  |
+
+### tax_rates.delete
+
+`DELETE /api/v1/admin/resources/tax-rates/{id}`. Scopes: any one of `write_taxes`. Risk: destructive.
+
+- Idempotency: supported: pass `idempotencyKey` to make a retry safe.
+- Revision: required: pass the `revision` you read as `expectedRevision`; a changed resource answers 409.
+
+Parameters:
+
+| Name | In | Type | Required | Notes |
+| --- | --- | --- | --- | --- |
+| `id` | path | string | yes | 1 to 180 characters |
+| `expectedRevision` | query | integer | yes | The rate's `revision` you read; at least 1 |
+
+Response `data`:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `id` | string | yes |  |
+| `deleted` | true | yes |  |
+
+### tax_rates.get
+
+`GET /api/v1/admin/resources/tax-rates/{id}`. Scopes: any one of `read_settings`, `write_taxes`. Risk: read.
+
+- Idempotency: none (a read).
+
+Parameters:
+
+| Name | In | Type | Required | Notes |
+| --- | --- | --- | --- | --- |
+| `id` | path | string | yes | 1 to 180 characters |
+
+Response `data`:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `taxRate` | [TaxRateResource](#taxrateresource) | yes |  |
+
+### tax_rates.update
+
+`PATCH /api/v1/admin/resources/tax-rates/{id}`. Scopes: any one of `write_taxes`. Risk: write.
+
+- Idempotency: supported: pass `idempotencyKey` to make a retry safe.
+- Revision: required: pass the `revision` you read as `expectedRevision`; a changed resource answers 409.
+
+Parameters:
+
+| Name | In | Type | Required | Notes |
+| --- | --- | --- | --- | --- |
+| `id` | path | string | yes | 1 to 180 characters |
+
+Body:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `expectedRevision` | integer | yes | The rate's `revision` you read; one changed since is refused with 409 and nothing changes; at least 1 |
+| `taxRegionId` | string |  | The region it applies in; 1 to 180 characters |
+| `taxClassId` | string |  | An active tax class (tax_classes.list); 1 to 180 characters |
+| `name` | string |  | 1 to 120 characters |
+| `rateBps` | integer |  | Basis points, 0 to 10000: 1500 is 15.00%; 0 to 10000 |
+| `priority` | integer |  | Lower first (default 0); a compound rate applies on top of the tax before it; 0 to 1000 |
+| `isCompound` | boolean |  |  |
+| `combinable` | boolean |  | Applies with the broader regions' rates of its class instead of replacing them (default false) |
+| `isActive` | boolean |  |  |
+
+Response `data`:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `taxRate` | [TaxRateResource](#taxrateresource) | yes |  |
+
 ## tax_regions
+
+### tax_regions.create
+
+`POST /api/v1/admin/resources/tax-regions`. Scopes: any one of `write_taxes`. Risk: write.
+
+- Idempotency: supported: pass `idempotencyKey` to make a retry safe.
+
+Body:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `countryCode` | string | yes | ISO 3166-1 alpha-2; at least 2 characters |
+| `adminArea` | string \| null |  | An admin area of the country (its code or name), not Bangladesh; 1 to 120 characters |
+| `postalPrefix` | string \| null |  | Postal codes starting with it, not Bangladesh; 1 to 20 characters |
+| `placeId` | string \| null |  | A Bangladesh delivery place (a City, Thana or Area id); 1 to 180 characters |
+| `providerId` | string \| null |  | A country's tax provider; null or omitted uses the store-wide one (tax_settings); 1 to 120 characters |
+
+Response `data`:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `taxRegion` | [TaxRegionResource](#taxregionresource) | yes |  |
+
+### tax_regions.delete
+
+`DELETE /api/v1/admin/resources/tax-regions/{id}`. Scopes: any one of `write_taxes`. Risk: destructive.
+
+- Idempotency: supported: pass `idempotencyKey` to make a retry safe.
+- Revision: required: pass the `revision` you read as `expectedRevision`; a changed resource answers 409.
+
+Parameters:
+
+| Name | In | Type | Required | Notes |
+| --- | --- | --- | --- | --- |
+| `id` | path | string | yes | 1 to 180 characters |
+| `expectedRevision` | query | integer | yes | The region's `revision` you read; at least 1 |
+
+Response `data`:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `id` | string | yes |  |
+| `deleted` | true | yes |  |
 
 ### tax_regions.get
 
-`GET /api/v1/admin/resources/tax-regions/{id}`. Scopes: any one of `read_settings`. Risk: read.
+`GET /api/v1/admin/resources/tax-regions/{id}`. Scopes: any one of `read_settings`, `write_taxes`. Risk: read.
 
 - Idempotency: none (a read).
 
@@ -4684,7 +5348,7 @@ Response `data`:
 
 ### tax_regions.list
 
-`GET /api/v1/admin/resources/tax-regions`. Scopes: any one of `read_settings`. Risk: read.
+`GET /api/v1/admin/resources/tax-regions`. Scopes: any one of `read_settings`, `write_taxes`. Risk: read.
 
 - Idempotency: none (a read).
 
@@ -4702,6 +5366,71 @@ Response `data`:
 | --- | --- | --- | --- |
 | `taxRegions` | [TaxRegionResource](#taxregionresource)[] | yes |  |
 | `nextCursor` | string \| null | yes | Pass it as `cursor` for the next page; null on the last page |
+
+### tax_regions.update
+
+`PATCH /api/v1/admin/resources/tax-regions/{id}`. Scopes: any one of `write_taxes`. Risk: write.
+
+- Idempotency: supported: pass `idempotencyKey` to make a retry safe.
+- Revision: required: pass the `revision` you read as `expectedRevision`; a changed resource answers 409.
+
+Parameters:
+
+| Name | In | Type | Required | Notes |
+| --- | --- | --- | --- | --- |
+| `id` | path | string | yes | 1 to 180 characters |
+
+Body:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `expectedRevision` | integer | yes | The region's `revision` you read; one changed since is refused with 409 and nothing changes; at least 1 |
+| `providerId` | string \| null | yes | Null uses the store-wide provider; 1 to 120 characters |
+
+Response `data`:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `taxRegion` | [TaxRegionResource](#taxregionresource) | yes |  |
+
+## tax_settings
+
+### tax_settings.get
+
+`GET /api/v1/admin/resources/tax-settings`. Scopes: any one of `read_settings`, `write_taxes`. Risk: read.
+
+- Idempotency: none (a read).
+
+Response `data`:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `taxSettings` | [TaxSettingsResource](#taxsettingsresource) | yes |  |
+
+### tax_settings.update
+
+`PATCH /api/v1/admin/resources/tax-settings`. Scopes: any one of `write_taxes`. Risk: write.
+
+- Idempotency: supported: pass `idempotencyKey` to make a retry safe.
+- Revision: required: pass the `revision` you read as `expectedRevision`; a changed resource answers 409.
+
+Body:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `expectedRevision` | integer | yes | The settings' `revision` you read (0 before the first save); changed since is refused with 409 and nothing changes; at least 0 |
+| `enabled` | boolean |  |  |
+| `taxShipping` | boolean |  |  |
+| `defaultTaxClassId` | string \| null |  | 1 to 180 characters |
+| `shippingTaxClassId` | string \| null |  | 1 to 180 characters |
+| `displayLabel` | string |  | 1 to 80 characters |
+| `providerId` | string |  | `system` (the store's own rates) or an installed app's tax provider, `<app id>:<provider id>` (the calling app's own included); 1 to 120 characters |
+
+Response `data`:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `taxSettings` | [TaxSettingsResource](#taxsettingsresource) | yes |  |
 
 ## theme
 
@@ -5416,6 +6145,20 @@ The resources and shapes the operations name.
 | `match` | "all" \| "any" |  | default `"all"` |
 | `conditions` | { field: "amount_spent", minMinor?: integer, maxMinor?: integer } \| { field: "orders_count", min?: integer, max?: integer } \| { field: "last_order_date", filter: { op, days } \| { op, days } \| { op, date } \| { op, date } } \| { field: "first_order_date", filter: { op, days } \| { op, days } \| { op, date } \| { op, date } } \| { field: "customer_since", filter: { op, days } \| { op, days } \| { op, date } \| { op, date } } \| { field: "city", op: "in" \| "not_in", ids: string[] } \| { field: "zone", op: "in" \| "not_in", ids: string[] } \| { field: "tags", op: "has_any" \| "has_all" \| "has_none", tags: string[] } \| { field: "marketing_consent", channel: "email" \| "sms" \| "whatsapp" \| "push", status: "subscribed" \| "pending" \| "unsubscribed" \| "not_subscribed" } \| { field: "customer_type", types: ("account" \| "guest" \| "merchant")[] } \| { field: "custom_field", definitionId: string, op: "equals" \| "is_set" \| "is_not_set", value?: string }[] | yes | 1 to 12 items |
 
+### DeliveryLocationResource
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `id` | string | yes |  |
+| `name` | string | yes |  |
+| `countryCode` | string | yes | 2 to 2 characters |
+| `level` | integer | yes | 1 is the top level, at most 4 (Bangladesh: 1 city, 2 thana, 3 area) |
+| `type` | "city" \| "zone" \| "area" \| null \| null | yes | The address field it fills (`city`, `zone` for a thana, `area`); null below the third level |
+| `parentId` | string \| null | yes |  |
+| `isActive` | boolean | yes | Buyers pick only active places |
+| `sourceKey` | string \| null | yes | The stable key the place dataset gave it (`pathao:area:13193`); null for the merchant's own |
+| `externalIds` | Record<string, string \| number> | yes | Couriers' own ids for the place, by courier (`{ "pathao": "32" }`) |
+
 ### DigitalAccessResource
 
 | Field | Type | Required | Notes |
@@ -5963,6 +6706,15 @@ Type: { type: "resource", resourceType: "page" | "category" | "collection" | "pr
 | `media` | { id: string, mediaId: string, kind: string, url: string, altText: string \| null, featured: boolean }[] | yes |  |
 | `options` | { id: string, name: string, standardMapping: string, values: string[] }[] | yes |  |
 
+### ProductShippingProfileResource
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `productId` | string | yes |  |
+| `shippingProfileId` | string | yes | The profile its items ship under (`shipping_profiles.get`); the default profile's id when it has no other |
+| `revision` | integer | yes | The product's revision (as `products.get` reads it): send it as `expectedRevision` to move the product only if nothing changed it since; at least 0 |
+| `updatedAt` | string | yes | When the product last changed: keep the last one you saw to resume a sync with `updatedSince`; ISO 8601 date-time |
+
 ### PurchaseOrderResource
 
 | Field | Type | Required | Notes |
@@ -6067,6 +6819,21 @@ Type: { type: "resource", resourceType: "page" | "category" | "collection" | "pr
 | `createdAt` | string | yes | 1 to 40 characters; ISO 8601 date-time |
 | `updatedAt` | string | yes | 1 to 40 characters; ISO 8601 date-time |
 
+### ShippingProfileResource
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `id` | string | yes |  |
+| `name` | string | yes | 1 to 80 characters, unique in the store (any case) |
+| `isDefault` | boolean | yes | The default profile holds every product without another: its items pay each delivery option's own charge, so it has no rates of its own and is never deleted |
+| `freeShipping` | boolean | yes | Its products ship free on every delivery option. Fixed when the profile is created; such a profile has no rates |
+| `defaultWeightGrams` | integer \| null | yes | What an item of this profile without its own weight weighs; null: the default profile's, else 0 |
+| `revision` | integer | yes | Send it as `expectedRevision` to change or delete the profile; at least 0 |
+| `productCount` | integer | yes | Live products in it that ship (a physical SKU, never a gift card) |
+| `unweighedProductCount` | integer | yes | Of those, products with a physical SKU without a weight |
+| `currency` | string | yes | The store currency: every `*Minor` amount of the profile is in it; 3 to 3 characters |
+| `rates` | { shippingRateId: string, feeMinor: integer, minWeightGrams: integer \| null, maxWeightGrams: integer \| null, minSubtotalMinor: integer \| null, maxSubtotalMinor: integer \| null, freeOverMinor: integer \| null }[] | yes | The profile's own rates behind delivery options. On an option where it has rates, its items pay the cheapest whose weight and subtotal bounds hold (none holding: the option is not offered for them); on an option where it has none, the option's own charge |
+
 ### ShippingRate
 
 | Field | Type | Required | Notes |
@@ -6135,6 +6902,46 @@ Type: { type: "resource", resourceType: "page" | "category" | "collection" | "pr
 | `createdAt` | string | yes | ISO 8601 date-time |
 | `updatedAt` | string | yes | ISO 8601 date-time |
 
+### TaxClassResource
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `id` | string | yes |  |
+| `name` | string | yes | Unique in the store (any case) |
+| `description` | string \| null | yes |  |
+| `isExempt` | boolean | yes | Products and SKUs of an exempt class pay no tax, wherever they ship |
+| `revision` | integer | yes | Send it as `expectedRevision` to change or delete the class; every change advances it; at least 0 |
+| `createdAt` | string | yes | ISO 8601 date-time |
+| `updatedAt` | string | yes | ISO 8601 date-time |
+
+### TaxClassificationResource
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `kind` | "product" \| "variant" | yes | A product, or one of its SKUs |
+| `id` | string | yes | The product's id, or the SKU's |
+| `productId` | string | yes |  |
+| `taxClassId` | string \| null | yes | Its class; null: a product uses the store's default class (tax_settings), a SKU its product's class |
+| `revision` | integer | yes | The product's revision (a SKU's is its product's): send it as `expectedRevision`. Any product write advances it; at least 0 |
+| `updatedAt` | string | yes | ISO 8601 date-time |
+
+### TaxRateResource
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `id` | string | yes |  |
+| `taxRegionId` | string | yes | The region the rate applies in (tax_regions.get) |
+| `name` | string | yes | What the buyer's receipt shows (`VAT`, `State tax`) |
+| `taxClass` | { id: string, name: string, isExempt: boolean } | yes | The tax class the rate applies to |
+| `rateBps` | integer | yes | The rate in basis points: 1500 is 15.00% |
+| `priority` | integer | yes | Lower first; a compound rate applies on top of the tax before it |
+| `isCompound` | boolean | yes |  |
+| `combinable` | boolean | yes | Applies together with the broader regions' rates of its class instead of replacing them |
+| `isActive` | boolean | yes | Only an active rate is charged |
+| `revision` | integer | yes | Send it as `expectedRevision` to change or delete the rate; every change advances it; at least 0 |
+| `createdAt` | string | yes | ISO 8601 date-time |
+| `updatedAt` | string | yes | ISO 8601 date-time |
+
 ### TaxRegionResource
 
 | Field | Type | Required | Notes |
@@ -6152,6 +6959,20 @@ Type: { type: "resource", resourceType: "page" | "category" | "collection" | "pr
 | `rates` | { id: string, name: string, taxClass: { id, name, isExempt }, rateBps: integer, priority: integer, isCompound: boolean, combinable: boolean, isActive: boolean, revision: integer }[] | yes | Whether prices include the tax is each market's `pricesIncludeTax`, not the region's |
 | `createdAt` | string | yes | ISO 8601 date-time |
 | `updatedAt` | string | yes | ISO 8601 date-time |
+
+### TaxSettingsResource
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `enabled` | boolean | yes | Whether the store collects tax at all |
+| `taxShipping` | boolean | yes | Whether delivery charges are taxed (in the shipping class, else the default class) |
+| `defaultTaxClassId` | string \| null | yes | The class of a product or SKU without one; collecting tax needs it |
+| `shippingTaxClassId` | string \| null | yes | The class delivery charges are taxed in; null: the default class |
+| `displayLabel` | string | yes | What checkout calls the tax (`Tax`, `VAT`, `GST`) |
+| `providerId` | string | yes | The store-wide tax provider: `system` (the store's rates) or an app's (`<app id>:<provider id>`); a country may choose its own (tax_regions) |
+| `revision` | integer | yes | Send it as `expectedRevision` to change the settings; 0 until they are first saved; at least 0 |
+| `createdAt` | string \| null | yes | Null until first saved; ISO 8601 date-time |
+| `updatedAt` | string \| null | yes | ISO 8601 date-time |
 
 ### ThemeDraftReceipt
 

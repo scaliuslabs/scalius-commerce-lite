@@ -40,3 +40,16 @@ export type RoutePermissionMap = Record<string, RouteConfig>;
 export const TRANSLATION_VIEW: PermissionName[] = [
   ...new Set(Object.values(TRANSLATION_TYPE_PERMISSIONS).map((permissions) => permissions.view)),
 ];
+
+/**
+ * Market writes: the narrow markets permission (an app: write_markets), or
+ * settings.general.edit, which includes it.
+ */
+export const MARKETS_EDIT: RoutePermission = {
+  anyOf: [PERMISSIONS.SETTINGS_GENERAL_EDIT, PERMISSIONS.SETTINGS_MARKETS_EDIT],
+};
+
+/** Market reads: store settings, or the markets permission (who edits markets reads them). */
+export const MARKETS_VIEW: RoutePermission = {
+  anyOf: [PERMISSIONS.SETTINGS_GENERAL_VIEW, PERMISSIONS.SETTINGS_MARKETS_EDIT],
+};

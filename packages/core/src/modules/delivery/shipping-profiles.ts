@@ -305,14 +305,32 @@ export async function updateShippingProfile(
     return { id, revision: expectedRevision + 1 };
 }
 
-/** Deletes a profile: its products move to the default profile, its rates go with it. */
-export async function deleteShippingProfile(db: Database, id: string): Promise<void> {
-    if (id === DEFAULT_SHIPPING_PROFILE_ID) throw new ConflictError("The default shipping profile can't be deleted.");
-    const existing = await db.select({ id: shippingProfiles.id }).from(shippingProfiles).where(eq(shippingProfiles.id, id)).get();
+/**
+ * Deletes a profile: its products move to the default profile, its rates go
+ * with it. With `expectedRevision`, only the revision the caller read is
+ * deleted (a profile edited since is refused).
+ */
+export async function deleteShippingProfile(db: Database, id: string, expectedRevision?: number): Promise<void> {
+    const existing = await db.select({ revision: shippingProfiles.revision }).from(shippingProfiles).where(eq(shippingProfiles.id, id)).get();
     if (!existing) throw new NotFoundError("Shipping profile not found");
-    await safeBatch(db, [
-        // The default profile ships nothing free, so its products' mirror is 0.
-        db.update(products).set({ shippingProfileId: null, freeDelivery: false }).where(eq(products.shippingProfileId, id)),
-        db.delete(shippingProfiles).where(eq(shippingProfiles.id, id)),
-    ] as never);
+    if (id === DEFAULT_SHIPPING_PROFILE_ID) throw new ConflictError("The default shipping profile can't be deleted.");
+    if (expectedRevision !== undefined && existing.revision !== expectedRevision) {
+        throw new SettingsRevisionConflictError("shipping_profile", expectedRevision, existing.revision);
+    }
+    try {
+        await safeBatch(db, [
+            ...(expectedRevision !== undefined
+                ? [buildBatchGuard(db, sql`EXISTS (SELECT 1 FROM shipping_profiles WHERE id = ${id} AND revision = ${expectedRevision})`, PROFILE_REVISION_GUARD)]
+                : []),
+            // The default profile ships nothing free, so its products' mirror is 0.
+            db.update(products).set({ shippingProfileId: null, freeDelivery: false }).where(eq(products.shippingProfileId, id)),
+            db.delete(shippingProfiles).where(eq(shippingProfiles.id, id)),
+        ] as never);
+    } catch (error) {
+        if (expectedRevision !== undefined && isBatchGuardError(error, PROFILE_REVISION_GUARD)) {
+            const latest = await db.select({ revision: shippingProfiles.revision }).from(shippingProfiles).where(eq(shippingProfiles.id, id)).get();
+            throw new SettingsRevisionConflictError("shipping_profile", expectedRevision, latest?.revision ?? 0);
+        }
+        throw error;
+    }
 }

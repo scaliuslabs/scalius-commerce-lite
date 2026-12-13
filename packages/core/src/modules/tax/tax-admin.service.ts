@@ -20,7 +20,7 @@ import { addressRulesFor } from "@scalius/shared/address-metadata";
 import { DELIVERY_HIERARCHY_COUNTRY, normalizeMarketCountry } from "@scalius/shared/markets";
 import { deliveryHierarchyLevel } from "@scalius/shared/places";
 import { isQualifiedProviderId } from "@scalius/shared/plugins/providers/kinds";
-import { and, asc, eq, isNull, ne, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, ne, or, sql, type SQL } from "drizzle-orm";
 import { containsText } from "../../utils/text-match";
 import type { BatchItem } from "drizzle-orm/batch";
 import { nanoid } from "nanoid";
@@ -99,6 +99,13 @@ export interface UpdateTaxRegionInput {
 
 export interface UpdateTaxRateInput extends Partial<CreateTaxRateInput> {
     expectedVersion: number;
+}
+
+const REVISION_CONFLICT_LABEL = { settings: "Tax settings", class: "Tax class", rate: "Tax rate", region: "Tax region" } as const;
+
+/** The revision a write named is stale: 409 `tax_<record>_revision_conflict`, and nothing changed. */
+function revisionConflict(record: keyof typeof REVISION_CONFLICT_LABEL): ConflictError {
+    return new ConflictError(`${REVISION_CONFLICT_LABEL[record]} changed. Reload and try again.`, undefined, `tax_${record}_revision_conflict`);
 }
 
 function normalizeName(value: string, label: string, maxLength = 120): string {
@@ -298,6 +305,32 @@ export async function getTaxSettingsDocument(db: Database) {
     return row ?? DEFAULT_SETTINGS;
 }
 
+export type TaxClassRecord = typeof taxClasses.$inferSelect;
+export type TaxRateRecord = typeof taxRates.$inferSelect;
+
+/** Active tax classes by id, in the order asked (unknown and deleted ones left out). */
+export async function getTaxClassesByIds(db: Database, ids: readonly string[]): Promise<TaxClassRecord[]> {
+    if (ids.length === 0) return [];
+    const rows = await db.select().from(taxClasses)
+        .where(and(inArray(taxClasses.id, [...ids]), isNull(taxClasses.deletedAt)));
+    const byId = new Map(rows.map((row) => [row.id, row]));
+    return ids.flatMap((id) => byId.get(id) ?? []);
+}
+
+/** One active tax class; 404 when it is unknown or deleted. */
+export async function getTaxClass(db: Database, id: string): Promise<TaxClassRecord> {
+    const [row] = await getTaxClassesByIds(db, [id]);
+    if (!row) throw new NotFoundError("Tax class not found.");
+    return row;
+}
+
+/** One tax rate; 404 when it is unknown. */
+export async function getTaxRate(db: Database, id: string): Promise<TaxRateRecord> {
+    const row = await db.select().from(taxRates).where(eq(taxRates.id, id)).get();
+    if (!row) throw new NotFoundError("Tax rate not found.");
+    return row;
+}
+
 export async function listTaxClasses(db: Database, input: {
     page: number;
     limit: number;
@@ -422,7 +455,7 @@ export async function updateTaxSettings(db: Database, input: UpdateTaxSettingsIn
             ? await executeTaxConfigurationGuardedMutation(db, insert)
             : await insert;
         if (inserted[0]) return inserted[0];
-        throw new ConflictError("Tax settings were created by another request. Reload and try again.");
+        throw revisionConflict("settings");
     }
 
     const update = db.update(taxSettings).set({
@@ -441,7 +474,7 @@ export async function updateTaxSettings(db: Database, input: UpdateTaxSettingsIn
     const updated = input.enabled
         ? await executeTaxConfigurationGuardedMutation(db, update)
         : await update;
-    if (!updated[0]) throw new ConflictError("Tax settings changed. Reload and try again.");
+    if (!updated[0]) throw revisionConflict("settings");
     return updated[0];
 }
 
@@ -478,7 +511,7 @@ export async function updateTaxClass(db: Database, id: string, input: UpdateTaxC
     )).get();
     if (!current) throw new NotFoundError("Tax class not found.");
     if (current.version !== input.expectedVersion) {
-        throw new ConflictError("Tax class changed. Reload and try again.");
+        throw revisionConflict("class");
     }
     const name = normalizeName(input.name, "Tax class name");
     const conflict = await db.select({ id: taxClasses.id }).from(taxClasses)
@@ -514,7 +547,7 @@ export async function updateTaxClass(db: Database, id: string, input: UpdateTaxC
         throw error;
     }
     if (rows[0]) return rows[0];
-    throw new ConflictError("Tax class changed. Reload and try again.");
+    throw revisionConflict("class");
 }
 
 export async function deleteTaxClass(db: Database, id: string, expectedVersion: number) {
@@ -535,7 +568,7 @@ export async function deleteTaxClass(db: Database, id: string, expectedVersion: 
     const existing = await db.select().from(taxClasses).where(eq(taxClasses.id, id)).get();
     if (!existing) throw new NotFoundError("Tax class not found.");
     if (existing.deletedAt) return existing;
-    if (existing.version !== expectedVersion) throw new ConflictError("Tax class changed. Reload and try again.");
+    if (existing.version !== expectedVersion) throw revisionConflict("class");
     throw new ConflictError("Remove this class from settings, products, SKUs, and active rates before deleting it.");
 }
 
@@ -567,7 +600,7 @@ export async function createTaxRate(db: Database, input: CreateTaxRateInput) {
 export async function updateTaxRate(db: Database, id: string, input: UpdateTaxRateInput) {
     const current = await db.select().from(taxRates).where(eq(taxRates.id, id)).get();
     if (!current) throw new NotFoundError("Tax rate not found.");
-    if (current.version !== input.expectedVersion) throw new ConflictError("Tax rate changed. Reload and try again.");
+    if (current.version !== input.expectedVersion) throw revisionConflict("rate");
     const taxClassId = input.taxClassId ?? current.taxClassId;
     await assertActiveTaxClass(db, taxClassId, "Tax class");
     const taxRegionId = input.taxRegionId ?? current.taxRegionId;
@@ -591,7 +624,7 @@ export async function updateTaxRate(db: Database, id: string, input: UpdateTaxRa
     const rows = removesActiveCoverage
         ? await executeTaxConfigurationGuardedMutation(db, update)
         : await update;
-    if (!rows[0]) throw new ConflictError("Tax rate changed. Reload and try again.");
+    if (!rows[0]) throw revisionConflict("rate");
     return rows[0];
 }
 
@@ -600,7 +633,7 @@ export async function deleteTaxRate(db: Database, id: string, expectedVersion: n
     const current = await db.select().from(taxRates).where(eq(taxRates.id, id)).get();
     if (!current) throw new NotFoundError("Tax rate not found.");
     if (current.version !== expectedVersion) {
-        throw new ConflictError("Tax rate changed. Reload and try again.");
+        throw revisionConflict("rate");
     }
     const remove = db.delete(taxRates)
         .where(and(eq(taxRates.id, id), eq(taxRates.version, expectedVersion)))
@@ -609,7 +642,7 @@ export async function deleteTaxRate(db: Database, id: string, expectedVersion: n
         ? await executeTaxConfigurationGuardedMutation(db, remove)
         : await remove;
     if (rows[0]) return rows[0];
-    throw new ConflictError("Tax rate changed. Reload and try again.");
+    throw revisionConflict("rate");
 }
 
 // ── Regions ─────────────────────────────────────────────────────────────
@@ -816,7 +849,7 @@ export async function updateTaxRegion(db: Database, id: string, input: UpdateTax
         updatedAt: sql`unixepoch()`,
     }).where(and(eq(taxRegions.id, id), eq(taxRegions.version, input.expectedVersion))).returning({ id: taxRegions.id });
     const rows = await executeTaxConfigurationGuardedMutation(db, update);
-    if (!rows[0]) throw new ConflictError("Tax region changed. Reload and try again.");
+    if (!rows[0]) throw revisionConflict("region");
     return readTaxRegion(db, id);
 }
 
@@ -828,7 +861,7 @@ export async function updateTaxRegion(db: Database, id: string, input: UpdateTax
 export async function deleteTaxRegion(db: Database, id: string, expectedVersion: number) {
     const current = await db.select().from(taxRegions).where(eq(taxRegions.id, id)).get();
     if (!current) throw new NotFoundError("Tax region not found.");
-    if (current.version !== expectedVersion) throw new ConflictError("Tax region changed. Reload and try again.");
+    if (current.version !== expectedVersion) throw revisionConflict("region");
     const isCountry = isCountryTaxRegion({ adminArea: current.adminArea, postalPrefix: current.postalPrefix, placeId: current.placeId });
     const removeRegion = db.delete(taxRegions)
         .where(and(eq(taxRegions.id, id), eq(taxRegions.version, expectedVersion)))
@@ -851,7 +884,7 @@ export async function deleteTaxRegion(db: Database, id: string, expectedVersion:
         results = [...await safeBatch(db, statements as unknown as readonly [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]])];
     } catch (error) {
         if (isBatchGuardError(error, "tax_region_version_conflict")) {
-            throw new ConflictError("Tax region changed. Reload and try again.");
+            throw revisionConflict("region");
         }
         if (isTaxConfigurationReadinessConflict(error)) {
             throw new ConflictError(TAX_CONFIGURATION_READINESS_MESSAGE);
@@ -859,6 +892,6 @@ export async function deleteTaxRegion(db: Database, id: string, expectedVersion:
         throw error;
     }
     const removed = results[isCountry ? 2 : 1] as Array<{ id: string }> | undefined;
-    if (!removed?.[0]) throw new ConflictError("Tax region changed. Reload and try again.");
+    if (!removed?.[0]) throw revisionConflict("region");
     return { id, countryCode: current.countryCode };
 }

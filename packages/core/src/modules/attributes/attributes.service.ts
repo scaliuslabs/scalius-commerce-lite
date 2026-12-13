@@ -55,6 +55,7 @@ import {
     productRevisionBumpStatement,
     type CatalogProjectionRefresh,
 } from "./projection-refresh";
+import { assertRevisionCurrent, isRevisionGuardError, nextRevision, rethrowRevisionConflict, revisionGuards } from "./revisions";
 
 type SQLiteBatchItem = BatchItem<"sqlite">;
 const MAX_ATTRIBUTE_BULK_IDS = 90;
@@ -467,8 +468,11 @@ export async function updateAttribute(
     id: string,
     data: UpdateAttributeInput,
     refresh: CatalogProjectionRefresh,
+    precondition: { expectedRevision?: number } = {},
 ) {
+    const { expectedRevision } = precondition;
     const current = await readLiveAttributeDefinition(db, id);
+    await assertRevisionCurrent(db, "attribute", id, expectedRevision);
 
     if (data.slug && data.slug !== current.slug && isReservedAttributeSlug(data.slug)) {
         throw new ValidationError("That slug is a storefront listing query key. Choose another.", { field: "slug" });
@@ -508,10 +512,12 @@ export async function updateAttribute(
     let results: unknown[];
     try {
         results = await safeBatch(db, [
+            ...revisionGuards(db, "attribute", id, expectedRevision),
             db
                 .update(productAttributes)
                 .set({
                     ...definition,
+                    revision: nextRevision("attribute"),
                     updatedAt: sql`(cast(strftime('%s','now') as int))`
                 })
                 .where(and(eq(productAttributes.id, id), isNull(productAttributes.deletedAt)))
@@ -522,9 +528,9 @@ export async function updateAttribute(
         if (isBatchGuardError(error, "attribute_value_in_use")) {
             throw new ConflictError("Products started using a removed value meanwhile. Refresh and try again.");
         }
-        throw error;
+        return rethrowRevisionConflict(db, "attribute", id, expectedRevision, error);
     }
-    const [updatedAttribute] = results[0] as AttributeMutationResult[];
+    const [updatedAttribute] = results[expectedRevision === undefined ? 0 : 1] as AttributeMutationResult[];
     if (!updatedAttribute) throw new NotFoundError("Attribute not found");
 
     if (plan && plan.changedEnumValueIds.length > 0) {
@@ -623,9 +629,13 @@ async function deleteAttributes(
     db: Database,
     rawIds: string[],
     permanent: boolean,
+    expectedRevision?: number,
 ): Promise<void> {
     const ids = normalizeAttributeIds(rawIds);
     if (ids.length === 0) return;
+    // A revision names one attribute.
+    const claimed = expectedRevision !== undefined && ids.length === 1 ? ids[0]! : null;
+    if (claimed) await assertRevisionCurrent(db, "attribute", claimed, expectedRevision);
 
     await assertAttributesDeletable(db, ids, permanent);
 
@@ -645,13 +655,20 @@ async function deleteAttributes(
         : [
             db
                 .update(productAttributes)
-                .set({ deletedAt: sql`unixepoch()` })
+                .set({ deletedAt: sql`unixepoch()`, updatedAt: sql`unixepoch()`, revision: nextRevision("attribute") })
                 .where(inArray(productAttributes.id, ids)),
         ];
 
     try {
-        await safeBatch(db, [attributeDeleteGuard(db, ids, permanent), ...writes] as never);
+        await safeBatch(db, [
+            ...(claimed ? revisionGuards(db, "attribute", claimed, expectedRevision) : []),
+            attributeDeleteGuard(db, ids, permanent),
+            ...writes,
+        ] as never);
     } catch (error) {
+        if (claimed && isRevisionGuardError("attribute", error)) {
+            await rethrowRevisionConflict(db, "attribute", claimed, expectedRevision, error);
+        }
         if (isBatchGuardError(error, "attribute_delete_conflict")) {
             throw new ConflictError(
                 "Attributes changed while the delete was being processed. Refresh and try again.",
@@ -661,8 +678,9 @@ async function deleteAttributes(
     }
 }
 
-export async function deleteAttribute(db: Database, id: string) {
-    await deleteAttributes(db, [id], false);
+/** Moves the attribute to the trash (refused while product values use it); `expectedRevision` guards it. */
+export async function deleteAttribute(db: Database, id: string, options: { expectedRevision?: number } = {}) {
+    await deleteAttributes(db, [id], false, options.expectedRevision);
 }
 
 export async function permanentlyDeleteAttribute(db: Database, id: string) {
@@ -673,8 +691,9 @@ async function permanentlyDeleteAttributes(db: Database, ids: string[]): Promise
     await deleteAttributes(db, ids, true);
 }
 
-export async function restoreAttribute(db: Database, id: string) {
-    await restoreAttributes(db, [id]);
+/** Brings the attribute back from the trash; `expectedRevision` guards it. */
+export async function restoreAttribute(db: Database, id: string, options: { expectedRevision?: number } = {}) {
+    await restoreAttributes(db, [id], options.expectedRevision);
 }
 
 export async function bulkDeleteAttributes(db: Database, ids: string[], permanent = false) {
@@ -708,9 +727,11 @@ function attributeRestoreGuard(db: Database, ids: string[]): SQLiteBatchItem {
     `, "attribute_restore_conflict");
 }
 
-async function restoreAttributes(db: Database, rawIds: string[]): Promise<void> {
+async function restoreAttributes(db: Database, rawIds: string[], expectedRevision?: number): Promise<void> {
     const ids = normalizeAttributeIds(rawIds);
     if (ids.length === 0) return;
+    const claimed = expectedRevision !== undefined && ids.length === 1 ? ids[0]! : null;
+    if (claimed) await assertRevisionCurrent(db, "attribute", claimed, expectedRevision);
 
     const attributes = await db
         .select({
@@ -769,15 +790,22 @@ async function restoreAttributes(db: Database, rawIds: string[]): Promise<void> 
 
     const write = db
         .update(productAttributes)
-        .set({ deletedAt: null, updatedAt: sql`unixepoch()` })
+        .set({ deletedAt: null, updatedAt: sql`unixepoch()`, revision: nextRevision("attribute") })
         .where(and(
             inArray(productAttributes.id, ids),
             sql`${productAttributes.deletedAt} IS NOT NULL`,
         ));
 
     try {
-        await safeBatch(db, [attributeRestoreGuard(db, ids), write] as never);
+        await safeBatch(db, [
+            ...(claimed ? revisionGuards(db, "attribute", claimed, expectedRevision) : []),
+            attributeRestoreGuard(db, ids),
+            write,
+        ] as never);
     } catch (error) {
+        if (claimed && isRevisionGuardError("attribute", error)) {
+            await rethrowRevisionConflict(db, "attribute", claimed, expectedRevision, error);
+        }
         if (isBatchGuardError(error, "attribute_restore_conflict")) {
             throw new ConflictError(
                 "Attributes changed while the restore was being processed. Refresh and try again.",
@@ -1143,7 +1171,7 @@ export async function renameAttributeValue(
 
     if (attribute.valueType === "enum" && preset) {
         await db.update(attributeValues)
-            .set({ value: target, normalizedValue: sql`lower(trim(${target}))`, updatedAt: sql`unixepoch()` })
+            .set({ value: target, normalizedValue: sql`lower(trim(${target}))`, updatedAt: sql`unixepoch()`, revision: nextRevision("attribute_value") })
             .where(and(eq(attributeValues.id, preset.id), isNull(attributeValues.deletedAt)))
             .run();
         await refreshProductsReferencingValues(db, [preset.id], refresh, { rewriteDisplay: true });
@@ -1161,7 +1189,7 @@ export async function renameAttributeValue(
     }
     if (preset) {
         await db.update(attributeValues)
-            .set({ value: target, normalizedValue: sql`lower(trim(${target}))`, updatedAt: sql`unixepoch()` })
+            .set({ value: target, normalizedValue: sql`lower(trim(${target}))`, updatedAt: sql`unixepoch()`, revision: nextRevision("attribute_value") })
             .where(and(eq(attributeValues.id, preset.id), isNull(attributeValues.deletedAt)))
             .run();
     }
@@ -1210,7 +1238,7 @@ export async function deleteAttributeValue(
                     SELECT 1 FROM ${productAttributeValues} WHERE ${productAttributeValues.valueId} = ${preset.id}
                 )`, "attribute_value_in_use"),
                 db.update(attributeValues)
-                    .set({ deletedAt: sql`unixepoch()`, updatedAt: sql`unixepoch()` })
+                    .set({ deletedAt: sql`unixepoch()`, updatedAt: sql`unixepoch()`, revision: nextRevision("attribute_value") })
                     .where(and(eq(attributeValues.id, preset.id), isNull(attributeValues.deletedAt))),
             ] as never);
         } catch (error) {

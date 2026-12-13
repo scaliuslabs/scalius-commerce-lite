@@ -7241,7 +7241,8 @@
     "read_content",
     "write_content",
     "read_settings",
-    "write_navigation"
+    "write_navigation",
+    "write_shipping"
    ],
    "input": {
     "parameters": [
@@ -11489,6 +11490,130 @@
     ]
    }
   },
+  "delivery_locations.list": {
+   "method": "GET",
+   "path": "/api/v1/admin/resources/delivery-locations",
+   "statuses": [
+    200
+   ],
+   "risk": "read",
+   "idempotency": "none",
+   "revision": "none",
+   "scopes": [
+    "read_settings",
+    "write_places",
+    "write_shipping"
+   ],
+   "input": {
+    "parameters": [
+     {
+      "schema": {
+       "type": "string",
+       "maxLength": 1024,
+       "description": "The `nextCursor` of the page before; leave it out for the first page."
+      },
+      "required": false,
+      "description": "The `nextCursor` of the page before; leave it out for the first page.",
+      "name": "cursor",
+      "in": "query"
+     },
+     {
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 200,
+       "default": 100,
+       "description": "At most this many places (default 100); a page may hold fewer to stay within the response budget."
+      },
+      "required": false,
+      "description": "At most this many places (default 100); a page may hold fewer to stay within the response budget.",
+      "name": "limit",
+      "in": "query"
+     },
+     {
+      "schema": {
+       "type": "string",
+       "minLength": 2,
+       "maxLength": 2,
+       "description": "Only this country's places (ISO 3166-1 alpha-2)."
+      },
+      "required": false,
+      "description": "Only this country's places (ISO 3166-1 alpha-2).",
+      "name": "countryCode",
+      "in": "query"
+     },
+     {
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 4
+      },
+      "required": false,
+      "name": "level",
+      "in": "query"
+     },
+     {
+      "schema": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 128,
+       "description": "Only the places directly under this one."
+      },
+      "required": false,
+      "description": "Only the places directly under this one.",
+      "name": "parentId",
+      "in": "query"
+     },
+     {
+      "schema": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 120,
+       "description": "Only places whose name contains this text (any case)."
+      },
+      "required": false,
+      "description": "Only places whose name contains this text (any case).",
+      "name": "search",
+      "in": "query"
+     }
+    ]
+   },
+   "output": {
+    "type": "object",
+    "properties": {
+     "success": {
+      "type": "boolean",
+      "enum": [
+       true
+      ]
+     },
+     "data": {
+      "type": "object",
+      "properties": {
+       "deliveryLocations": {
+        "type": "array",
+        "items": {
+         "$ref": "#/components/schemas/DeliveryLocationResource"
+        }
+       },
+       "nextCursor": {
+        "type": "string",
+        "nullable": true,
+        "description": "Pass it as `cursor` for the next page; null on the last page."
+       }
+      },
+      "required": [
+       "deliveryLocations",
+       "nextCursor"
+      ]
+     }
+    },
+    "required": [
+     "success",
+     "data"
+    ]
+   }
+  },
   "digital_access.grant": {
    "method": "POST",
    "path": "/api/v1/admin/resources/digital-access",
@@ -13758,6 +13883,220 @@
     ]
    }
   },
+  "markets.create": {
+   "method": "POST",
+   "path": "/api/v1/admin/resources/markets",
+   "statuses": [
+    201
+   ],
+   "risk": "write",
+   "idempotency": "supported",
+   "revision": "none",
+   "scopes": [
+    "write_markets"
+   ],
+   "input": {
+    "parameters": [
+     {
+      "schema": {
+       "type": "string",
+       "pattern": "^[\\x20-\\x7E]{8,200}$",
+       "minLength": 8,
+       "maxLength": 200
+      },
+      "required": false,
+      "description": "Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.",
+      "name": "idempotency-key",
+      "in": "header"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+         },
+         "handle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Lowercase letters, digits and single dashes; derived from the name when omitted."
+         },
+         "status": {
+          "type": "string",
+          "enum": [
+           "draft",
+           "active"
+          ],
+          "default": "draft",
+          "description": "Only an active market resolves for buyers (default draft)."
+         },
+         "countries": {
+          "type": "array",
+          "items": {
+           "type": "string",
+           "minLength": 2,
+           "maxLength": 2
+          },
+          "minItems": 1,
+          "maxItems": 250,
+          "description": "ISO 3166-1 alpha-2 codes. A country belongs to one market: one another market sells to is refused with 409."
+         },
+         "presence": {
+          "type": "object",
+          "nullable": true,
+          "properties": {
+           "value": {
+            "type": "string",
+            "maxLength": 5,
+            "description": "The subfolder: the language and the country (`en-in`)."
+           },
+           "locale": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 2,
+            "description": "The language of its pages (ISO 639-1), the subfolder's first two letters."
+           }
+          },
+          "default": null,
+          "required": [
+           "value",
+           "locale"
+          ],
+          "additionalProperties": false,
+          "description": "A subfolder web presence such as `{ value: \"en-in\", locale: \"en\" }`; an active market publishes its language. Null: none."
+         },
+         "pricesIncludeTax": {
+          "type": "boolean",
+          "description": "Whether its prices include tax; omitted: the backup market's."
+         }
+        },
+        "required": [
+         "name",
+         "countries"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    }
+   },
+   "output": {
+    "type": "object",
+    "properties": {
+     "success": {
+      "type": "boolean",
+      "enum": [
+       true
+      ]
+     },
+     "data": {
+      "type": "object",
+      "properties": {
+       "market": {
+        "$ref": "#/components/schemas/MarketResource"
+       }
+      },
+      "required": [
+       "market"
+      ]
+     }
+    },
+    "required": [
+     "success",
+     "data"
+    ]
+   }
+  },
+  "markets.delete": {
+   "method": "DELETE",
+   "path": "/api/v1/admin/resources/markets/{id}",
+   "statuses": [
+    200
+   ],
+   "risk": "destructive",
+   "idempotency": "supported",
+   "revision": "required",
+   "scopes": [
+    "write_markets"
+   ],
+   "input": {
+    "parameters": [
+     {
+      "schema": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 64
+      },
+      "required": true,
+      "name": "id",
+      "in": "path"
+     },
+     {
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "description": "The market's `revision` you read."
+      },
+      "required": true,
+      "description": "The market's `revision` you read.",
+      "name": "expectedRevision",
+      "in": "query"
+     },
+     {
+      "schema": {
+       "type": "string",
+       "pattern": "^[\\x20-\\x7E]{8,200}$",
+       "minLength": 8,
+       "maxLength": 200
+      },
+      "required": false,
+      "description": "Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.",
+      "name": "idempotency-key",
+      "in": "header"
+     }
+    ]
+   },
+   "output": {
+    "type": "object",
+    "properties": {
+     "success": {
+      "type": "boolean",
+      "enum": [
+       true
+      ]
+     },
+     "data": {
+      "type": "object",
+      "properties": {
+       "id": {
+        "type": "string"
+       },
+       "deleted": {
+        "type": "boolean",
+        "enum": [
+         true
+        ]
+       }
+      },
+      "required": [
+       "id",
+       "deleted"
+      ]
+     }
+    },
+    "required": [
+     "success",
+     "data"
+    ]
+   }
+  },
   "markets.get": {
    "method": "GET",
    "path": "/api/v1/admin/resources/markets/{id}",
@@ -13768,7 +14107,8 @@
    "idempotency": "none",
    "revision": "none",
    "scopes": [
-    "read_settings"
+    "read_settings",
+    "write_markets"
    ],
    "input": {
     "parameters": [
@@ -13821,7 +14161,8 @@
    "idempotency": "none",
    "revision": "none",
    "scopes": [
-    "read_settings"
+    "read_settings",
+    "write_markets"
    ],
    "input": {
     "parameters": [
@@ -13878,6 +14219,218 @@
       "required": [
        "markets",
        "nextCursor"
+      ]
+     }
+    },
+    "required": [
+     "success",
+     "data"
+    ]
+   }
+  },
+  "markets.update": {
+   "method": "PATCH",
+   "path": "/api/v1/admin/resources/markets/{id}",
+   "statuses": [
+    200
+   ],
+   "risk": "write",
+   "idempotency": "supported",
+   "revision": "required",
+   "scopes": [
+    "write_markets"
+   ],
+   "input": {
+    "parameters": [
+     {
+      "schema": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 64
+      },
+      "required": true,
+      "name": "id",
+      "in": "path"
+     },
+     {
+      "schema": {
+       "type": "string",
+       "pattern": "^[\\x20-\\x7E]{8,200}$",
+       "minLength": 8,
+       "maxLength": 200
+      },
+      "required": false,
+      "description": "Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.",
+      "name": "idempotency-key",
+      "in": "header"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "expectedRevision": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The market's `revision` you read; a market changed since is refused with 409 and nothing changes."
+         },
+         "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+         },
+         "handle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+         },
+         "status": {
+          "type": "string",
+          "enum": [
+           "draft",
+           "active"
+          ],
+          "description": "The backup market is always active."
+         },
+         "countries": {
+          "type": "array",
+          "items": {
+           "type": "string",
+           "minLength": 2,
+           "maxLength": 2
+          },
+          "maxItems": 250,
+          "description": "The whole list (replaces it); a market other than the backup keeps at least one."
+         },
+         "presence": {
+          "type": "object",
+          "nullable": true,
+          "properties": {
+           "value": {
+            "type": "string",
+            "maxLength": 5,
+            "description": "The subfolder: the language and the country (`en-in`)."
+           },
+           "locale": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 2,
+            "description": "The language of its pages (ISO 639-1), the subfolder's first two letters."
+           }
+          },
+          "required": [
+           "value",
+           "locale"
+          ],
+          "additionalProperties": false,
+          "description": "Another market: its subfolder, or null to remove it. The backup market keeps the root (`value: \"\"`); its language is the store's default language: changing it needs settings.general.edit, which no app scope confers (403)."
+         },
+         "pricesIncludeTax": {
+          "type": "boolean"
+         },
+         "priceIncrementMinor": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9000000000000,
+          "x-scalius-money": {
+           "unit": "minor",
+           "currency": "named"
+          },
+          "description": "The backup market only: the step its prices move in, 1 (the minor unit) or the currency's whole unit (100 for BDT). A change reprices the catalogue's cards. Integer minor units (100 = 1.00 in a two-decimal currency) of the named currency."
+         },
+         "currency": {
+          "type": "string",
+          "nullable": true,
+          "minLength": 3,
+          "maxLength": 3,
+          "description": "Another market: the currency it sells in (ISO 4217); null or the shop currency sells in the shop currency. Another currency needs an exchange rate and an active payment method that charges it. Open checkouts price again in the new currency; its rounding and ending are cleared unless sent."
+         },
+         "fxLockMinutes": {
+          "type": "integer",
+          "minimum": 5,
+          "maximum": 1440,
+          "description": "Minutes after placement an unpaid foreign-currency order may start a new payment session; placed amounts never change."
+         },
+         "priceMode": {
+          "type": "string",
+          "enum": [
+           "fixed",
+           "fx"
+          ],
+          "description": "Another market: `fixed` (product prices and its fixed price lists) or `fx` (converted, adjusted and rounded). A market in its own currency is `fx`."
+         },
+         "fxRate": {
+          "type": "string",
+          "nullable": true,
+          "minLength": 1,
+          "maxLength": 25,
+          "description": "Units of `currency` per unit of the shop currency, an exact decimal string (`0.71`); a market in the shop currency converts at 1. Refused while an exchange rate app sets the rate (send `fxRateSource: \"manual\"` with it)."
+         },
+         "fxRateSource": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160,
+          "description": "Who sets the rate of a market in its own currency: `manual`, or an installed exchange rate app's provider (`<app id>:<provider id>`), which is asked for the rate now (the edit fails without a recent one) and refreshes it on the scheduled tick."
+         },
+         "priceAdjustmentBps": {
+          "type": "integer",
+          "minimum": -9900,
+          "maximum": 100000,
+          "description": "Raises (positive) or lowers (negative) FX-derived prices, in basis points: 500 is +5%."
+         },
+         "priceRoundingMinor": {
+          "type": "integer",
+          "nullable": true,
+          "minimum": 1,
+          "maximum": 9000000000000,
+          "x-scalius-money": {
+           "unit": "minor",
+           "currency": "named"
+          },
+          "description": "FX-derived prices round up to this step; null: the price increment. In minor units of the market's currency (`currency` when sent, else its current one), a whole number of its price increments."
+         },
+         "priceEndingMinor": {
+          "type": "integer",
+          "nullable": true,
+          "minimum": 1,
+          "maximum": 9000000000000,
+          "x-scalius-money": {
+           "unit": "minor",
+           "currency": "named"
+          },
+          "description": "What a rounded price ends in within its step (needs a rounding step, below it); null for none. In minor units of the market's currency (`currency` when sent, else its current one), a whole number of its price increments."
+         }
+        },
+        "required": [
+         "expectedRevision"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    }
+   },
+   "output": {
+    "type": "object",
+    "properties": {
+     "success": {
+      "type": "boolean",
+      "enum": [
+       true
+      ]
+     },
+     "data": {
+      "type": "object",
+      "properties": {
+       "market": {
+        "$ref": "#/components/schemas/MarketResource"
+       }
+      },
+      "required": [
+       "market"
       ]
      }
     },
@@ -15501,6 +16054,277 @@
       "required": [
        "order",
        "replayed"
+      ]
+     }
+    },
+    "required": [
+     "success",
+     "data"
+    ]
+   }
+  },
+  "orders.update": {
+   "method": "PATCH",
+   "path": "/api/v1/admin/resources/orders/{id}",
+   "statuses": [
+    200
+   ],
+   "risk": "write",
+   "idempotency": "supported",
+   "revision": "required",
+   "scopes": [
+    "write_orders"
+   ],
+   "input": {
+    "parameters": [
+     {
+      "schema": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 128
+      },
+      "required": true,
+      "name": "id",
+      "in": "path"
+     },
+     {
+      "schema": {
+       "type": "string",
+       "pattern": "^[\\x20-\\x7E]{8,200}$",
+       "minLength": 8,
+       "maxLength": 200
+      },
+      "required": false,
+      "description": "Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.",
+      "name": "idempotency-key",
+      "in": "header"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "expectedRevision": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The order `revision` you read (orders.get, or any order write's answer); a change since is refused with 409 `order_revision_conflict` and nothing changes."
+         },
+         "contact": {
+          "type": "object",
+          "properties": {
+           "name": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 100,
+            "description": "Needs read_customer_names."
+           },
+           "email": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 254,
+            "format": "email",
+            "description": "Null removes it. Needs read_customer_emails."
+           },
+           "phone": {
+            "type": "string",
+            "minLength": 7,
+            "maxLength": 16,
+            "description": "Needs read_customer_phones. A new phone files the order under that phone's customer (unless a storefront account owns the order)."
+           }
+          },
+          "additionalProperties": false,
+          "description": "The buyer's contact: only the fields sent change."
+         },
+         "shippingAddress": {
+          "type": "object",
+          "properties": {
+           "countryCode": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 2,
+            "description": "ISO 3166-1 alpha-2."
+           },
+           "company": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 100
+           },
+           "line1": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+           },
+           "line2": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 200
+           },
+           "dependentLocality": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 120
+           },
+           "locality": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 120
+           },
+           "adminArea": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 120
+           },
+           "postalCode": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 20
+           },
+           "placeIds": {
+            "type": "object",
+            "properties": {
+             "city": {
+              "type": "string",
+              "nullable": true,
+              "minLength": 1,
+              "maxLength": 180
+             },
+             "zone": {
+              "type": "string",
+              "nullable": true,
+              "minLength": 1,
+              "maxLength": 180
+             },
+             "area": {
+              "type": "string",
+              "nullable": true,
+              "minLength": 1,
+              "maxLength": 180
+             }
+            },
+            "additionalProperties": false,
+            "description": "The store's own delivery places: up to three optional levels (`city`, `zone`, `area`) whose meaning a regional pack defines. Leave it out, or a level null, where the store has none."
+           }
+          },
+          "required": [
+           "countryCode",
+           "line1"
+          ],
+          "additionalProperties": false,
+          "description": "Replaces where the order ships, checked by its country's rules (the store's delivery places under `placeIds`); the recipient stays as it was. Only for an order that ships (`requiresShipping`). Needs read_customer_addresses."
+         },
+         "billingAddress": {
+          "type": "object",
+          "nullable": true,
+          "properties": {
+           "countryCode": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 2,
+            "description": "ISO 3166-1 alpha-2."
+           },
+           "company": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 100
+           },
+           "line1": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 500
+           },
+           "line2": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 200
+           },
+           "dependentLocality": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 120
+           },
+           "locality": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 120
+           },
+           "adminArea": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 120
+           },
+           "postalCode": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 20
+           },
+           "placeIds": {
+            "type": "object",
+            "properties": {
+             "city": {
+              "type": "string",
+              "nullable": true,
+              "minLength": 1,
+              "maxLength": 180
+             },
+             "zone": {
+              "type": "string",
+              "nullable": true,
+              "minLength": 1,
+              "maxLength": 180
+             },
+             "area": {
+              "type": "string",
+              "nullable": true,
+              "minLength": 1,
+              "maxLength": 180
+             }
+            },
+            "additionalProperties": false,
+            "description": "The store's own delivery places: up to three optional levels (`city`, `zone`, `area`) whose meaning a regional pack defines. Leave it out, or a level null, where the store has none."
+           },
+           "name": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 100
+           }
+          },
+          "required": [
+           "countryCode"
+          ],
+          "additionalProperties": false,
+          "description": "Replaces the billing address; null makes the shipping address bill (an order that ships nothing then has none). `name` left out keeps the billing name it had. Needs read_customer_addresses, and read_customer_names to send `name`."
+         }
+        },
+        "required": [
+         "expectedRevision"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    }
+   },
+   "output": {
+    "type": "object",
+    "properties": {
+     "success": {
+      "type": "boolean",
+      "enum": [
+       true
+      ]
+     },
+     "data": {
+      "type": "object",
+      "properties": {
+       "order": {
+        "$ref": "#/components/schemas/OrderResource"
+       }
+      },
+      "required": [
+       "order"
       ]
      }
     },
@@ -17502,6 +18326,270 @@
       },
       "required": [
        "priceList"
+      ]
+     }
+    },
+    "required": [
+     "success",
+     "data"
+    ]
+   }
+  },
+  "product_shipping_profiles.list": {
+   "method": "GET",
+   "path": "/api/v1/admin/resources/product-shipping-profiles",
+   "statuses": [
+    200
+   ],
+   "risk": "read",
+   "idempotency": "none",
+   "revision": "none",
+   "scopes": [
+    "read_products",
+    "write_products",
+    "read_settings",
+    "write_shipping"
+   ],
+   "input": {
+    "parameters": [
+     {
+      "schema": {
+       "type": "string",
+       "maxLength": 1024,
+       "description": "The `nextCursor` of the page before; leave it out for the first page."
+      },
+      "required": false,
+      "description": "The `nextCursor` of the page before; leave it out for the first page.",
+      "name": "cursor",
+      "in": "query"
+     },
+     {
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 250,
+       "default": 100,
+       "description": "At most this many records; a page may hold fewer to stay within the response budget."
+      },
+      "required": false,
+      "description": "At most this many records; a page may hold fewer to stay within the response budget.",
+      "name": "limit",
+      "in": "query"
+     },
+     {
+      "schema": {
+       "type": "string",
+       "format": "date-time",
+       "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync."
+      },
+      "required": false,
+      "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync.",
+      "name": "updatedSince",
+      "in": "query"
+     },
+     {
+      "schema": {
+       "type": "string",
+       "description": "Only these products: 1 to 100 product ids, comma separated."
+      },
+      "required": false,
+      "description": "Only these products: 1 to 100 product ids, comma separated.",
+      "name": "productIds",
+      "in": "query"
+     },
+     {
+      "schema": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 128,
+       "description": "Only the products in this profile (the default profile's id: every product without another)."
+      },
+      "required": false,
+      "description": "Only the products in this profile (the default profile's id: every product without another).",
+      "name": "shippingProfileId",
+      "in": "query"
+     }
+    ]
+   },
+   "output": {
+    "type": "object",
+    "properties": {
+     "success": {
+      "type": "boolean",
+      "enum": [
+       true
+      ]
+     },
+     "data": {
+      "type": "object",
+      "properties": {
+       "productShippingProfiles": {
+        "type": "array",
+        "items": {
+         "$ref": "#/components/schemas/ProductShippingProfileResource"
+        }
+       },
+       "nextCursor": {
+        "type": "string",
+        "nullable": true,
+        "description": "Pass it as `cursor` for the next page; null on the last page."
+       }
+      },
+      "required": [
+       "productShippingProfiles",
+       "nextCursor"
+      ]
+     }
+    },
+    "required": [
+     "success",
+     "data"
+    ]
+   }
+  },
+  "product_shipping_profiles.set": {
+   "method": "POST",
+   "path": "/api/v1/admin/resources/product-shipping-profiles",
+   "statuses": [
+    200
+   ],
+   "risk": "write",
+   "idempotency": "supported",
+   "revision": "optional",
+   "scopes": [
+    "write_products",
+    "write_shipping"
+   ],
+   "input": {
+    "parameters": [
+     {
+      "schema": {
+       "type": "string",
+       "pattern": "^[\\x20-\\x7E]{8,200}$",
+       "minLength": 8,
+       "maxLength": 200
+      },
+      "required": false,
+      "description": "Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.",
+      "name": "idempotency-key",
+      "in": "header"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "items": {
+          "type": "array",
+          "items": {
+           "type": "object",
+           "properties": {
+            "productId": {
+             "type": "string",
+             "minLength": 1,
+             "maxLength": 128
+            },
+            "shippingProfileId": {
+             "type": "string",
+             "minLength": 1,
+             "maxLength": 128,
+             "description": "The profile to ship under (`shipping_profiles.list`); the default profile's id puts the product back in the default profile."
+            },
+            "expectedRevision": {
+             "type": "integer",
+             "minimum": 0,
+             "exclusiveMinimum": true,
+             "description": "The product's `revision` you read: a product changed since fails alone with `product_revision_conflict`. Leave it out to move the product whatever changed."
+            }
+           },
+           "required": [
+            "productId",
+            "shippingProfileId"
+           ],
+           "additionalProperties": false
+          },
+          "minItems": 1,
+          "maxItems": 25
+         }
+        },
+        "required": [
+         "items"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    }
+   },
+   "output": {
+    "type": "object",
+    "properties": {
+     "success": {
+      "type": "boolean",
+      "enum": [
+       true
+      ]
+     },
+     "data": {
+      "type": "object",
+      "properties": {
+       "items": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "outcome": {
+           "type": "string",
+           "enum": [
+            "updated",
+            "unchanged",
+            "failed"
+           ]
+          },
+          "productShippingProfile": {
+           "allOf": [
+            {
+             "$ref": "#/components/schemas/ProductShippingProfileResource"
+            },
+            {
+             "nullable": true,
+             "description": "The product as it is now; null when the item failed."
+            }
+           ]
+          },
+          "error": {
+           "type": "object",
+           "nullable": true,
+           "properties": {
+            "code": {
+             "type": "string",
+             "maxLength": 64
+            },
+            "message": {
+             "type": "string",
+             "maxLength": 500
+            }
+           },
+           "required": [
+            "code",
+            "message"
+           ]
+          }
+         },
+         "required": [
+          "outcome",
+          "productShippingProfile",
+          "error"
+         ]
+        },
+        "maxItems": 25
+       }
+      },
+      "required": [
+       "items"
       ]
      }
     },
@@ -21345,6 +22433,858 @@
     ]
    }
   },
+  "shipping_profiles.create": {
+   "method": "POST",
+   "path": "/api/v1/admin/resources/shipping-profiles",
+   "statuses": [
+    201
+   ],
+   "risk": "write",
+   "idempotency": "supported",
+   "revision": "none",
+   "scopes": [
+    "write_shipping"
+   ],
+   "input": {
+    "parameters": [
+     {
+      "schema": {
+       "type": "string",
+       "pattern": "^[\\x20-\\x7E]{8,200}$",
+       "minLength": 8,
+       "maxLength": 200
+      },
+      "required": false,
+      "description": "Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.",
+      "name": "idempotency-key",
+      "in": "header"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Unique in the store (any case)."
+         },
+         "freeShipping": {
+          "type": "boolean",
+          "description": "Its products ship free on every delivery option; fixed for the profile's life. Such a profile takes no rates."
+         },
+         "defaultWeightGrams": {
+          "type": "integer",
+          "nullable": true,
+          "minimum": 0,
+          "maximum": 1000000
+         },
+         "rates": {
+          "type": "array",
+          "items": {
+           "type": "object",
+           "properties": {
+            "shippingRateId": {
+             "type": "string",
+             "minLength": 1,
+             "maxLength": 128,
+             "description": "A live rate `id` of a shipping zone, or of local pickup."
+            },
+            "feeMinor": {
+             "type": "integer",
+             "minimum": 0,
+             "maximum": 9000000000000,
+             "x-scalius-money": {
+              "unit": "minor",
+              "currency": "store"
+             },
+             "description": "What the profile's items pay on that option, on the store's price increment. Integer minor units (100 = 1.00 in a two-decimal currency) of the store currency."
+            },
+            "minWeightGrams": {
+             "type": "integer",
+             "nullable": true,
+             "minimum": 0,
+             "maximum": 1000000
+            },
+            "maxWeightGrams": {
+             "type": "integer",
+             "nullable": true,
+             "minimum": 0,
+             "maximum": 1000000
+            },
+            "minSubtotalMinor": {
+             "type": "integer",
+             "nullable": true,
+             "minimum": 0,
+             "maximum": 9000000000000,
+             "x-scalius-money": {
+              "unit": "minor",
+              "currency": "store"
+             },
+             "description": "Integer minor units (100 = 1.00 in a two-decimal currency) of the store currency."
+            },
+            "maxSubtotalMinor": {
+             "type": "integer",
+             "nullable": true,
+             "minimum": 0,
+             "maximum": 9000000000000,
+             "x-scalius-money": {
+              "unit": "minor",
+              "currency": "store"
+             },
+             "description": "Integer minor units (100 = 1.00 in a two-decimal currency) of the store currency."
+            },
+            "freeOverMinor": {
+             "type": "integer",
+             "nullable": true,
+             "minimum": 0,
+             "maximum": 9000000000000,
+             "x-scalius-money": {
+              "unit": "minor",
+              "currency": "store"
+             },
+             "description": "Integer minor units (100 = 1.00 in a two-decimal currency) of the store currency."
+            }
+           },
+           "required": [
+            "shippingRateId",
+            "feeMinor"
+           ],
+           "additionalProperties": false
+          },
+          "maxItems": 200,
+          "description": "The profile's whole rate list; several rates on one option make bands (by weight or subtotal)."
+         }
+        },
+        "required": [
+         "name"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    }
+   },
+   "output": {
+    "type": "object",
+    "properties": {
+     "success": {
+      "type": "boolean",
+      "enum": [
+       true
+      ]
+     },
+     "data": {
+      "type": "object",
+      "properties": {
+       "shippingProfile": {
+        "$ref": "#/components/schemas/ShippingProfileResource"
+       }
+      },
+      "required": [
+       "shippingProfile"
+      ]
+     }
+    },
+    "required": [
+     "success",
+     "data"
+    ]
+   }
+  },
+  "shipping_profiles.delete": {
+   "method": "DELETE",
+   "path": "/api/v1/admin/resources/shipping-profiles/{id}",
+   "statuses": [
+    200
+   ],
+   "risk": "destructive",
+   "idempotency": "supported",
+   "revision": "required",
+   "scopes": [
+    "write_shipping"
+   ],
+   "input": {
+    "parameters": [
+     {
+      "schema": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 128
+      },
+      "required": true,
+      "name": "id",
+      "in": "path"
+     },
+     {
+      "schema": {
+       "type": "integer",
+       "minimum": 0,
+       "exclusiveMinimum": true,
+       "description": "The profile's `revision` you read."
+      },
+      "required": true,
+      "description": "The profile's `revision` you read.",
+      "name": "expectedRevision",
+      "in": "query"
+     },
+     {
+      "schema": {
+       "type": "string",
+       "pattern": "^[\\x20-\\x7E]{8,200}$",
+       "minLength": 8,
+       "maxLength": 200
+      },
+      "required": false,
+      "description": "Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.",
+      "name": "idempotency-key",
+      "in": "header"
+     }
+    ]
+   },
+   "output": {
+    "type": "object",
+    "properties": {
+     "success": {
+      "type": "boolean",
+      "enum": [
+       true
+      ]
+     },
+     "data": {
+      "type": "object",
+      "properties": {
+       "id": {
+        "type": "string"
+       },
+       "deleted": {
+        "type": "boolean",
+        "enum": [
+         true
+        ]
+       }
+      },
+      "required": [
+       "id",
+       "deleted"
+      ]
+     }
+    },
+    "required": [
+     "success",
+     "data"
+    ]
+   }
+  },
+  "shipping_profiles.get": {
+   "method": "GET",
+   "path": "/api/v1/admin/resources/shipping-profiles/{id}",
+   "statuses": [
+    200
+   ],
+   "risk": "read",
+   "idempotency": "none",
+   "revision": "none",
+   "scopes": [
+    "read_settings",
+    "write_shipping"
+   ],
+   "input": {
+    "parameters": [
+     {
+      "schema": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 128
+      },
+      "required": true,
+      "name": "id",
+      "in": "path"
+     }
+    ]
+   },
+   "output": {
+    "type": "object",
+    "properties": {
+     "success": {
+      "type": "boolean",
+      "enum": [
+       true
+      ]
+     },
+     "data": {
+      "type": "object",
+      "properties": {
+       "shippingProfile": {
+        "$ref": "#/components/schemas/ShippingProfileResource"
+       }
+      },
+      "required": [
+       "shippingProfile"
+      ]
+     }
+    },
+    "required": [
+     "success",
+     "data"
+    ]
+   }
+  },
+  "shipping_profiles.list": {
+   "method": "GET",
+   "path": "/api/v1/admin/resources/shipping-profiles",
+   "statuses": [
+    200
+   ],
+   "risk": "read",
+   "idempotency": "none",
+   "revision": "none",
+   "scopes": [
+    "read_settings",
+    "write_shipping"
+   ],
+   "input": {
+    "parameters": [
+     {
+      "schema": {
+       "type": "string",
+       "maxLength": 1024,
+       "description": "The `nextCursor` of the page before; leave it out for the first page."
+      },
+      "required": false,
+      "description": "The `nextCursor` of the page before; leave it out for the first page.",
+      "name": "cursor",
+      "in": "query"
+     },
+     {
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 20,
+       "default": 20,
+       "description": "At most this many items (default and maximum 20)."
+      },
+      "required": false,
+      "description": "At most this many items (default and maximum 20).",
+      "name": "limit",
+      "in": "query"
+     }
+    ]
+   },
+   "output": {
+    "type": "object",
+    "properties": {
+     "success": {
+      "type": "boolean",
+      "enum": [
+       true
+      ]
+     },
+     "data": {
+      "type": "object",
+      "properties": {
+       "shippingProfiles": {
+        "type": "array",
+        "items": {
+         "$ref": "#/components/schemas/ShippingProfileResource"
+        }
+       },
+       "nextCursor": {
+        "type": "string",
+        "nullable": true,
+        "description": "Pass it as `cursor` for the next page; null on the last page."
+       }
+      },
+      "required": [
+       "shippingProfiles",
+       "nextCursor"
+      ]
+     }
+    },
+    "required": [
+     "success",
+     "data"
+    ]
+   }
+  },
+  "shipping_profiles.update": {
+   "method": "PATCH",
+   "path": "/api/v1/admin/resources/shipping-profiles/{id}",
+   "statuses": [
+    200
+   ],
+   "risk": "write",
+   "idempotency": "supported",
+   "revision": "required",
+   "scopes": [
+    "write_shipping"
+   ],
+   "input": {
+    "parameters": [
+     {
+      "schema": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 128
+      },
+      "required": true,
+      "name": "id",
+      "in": "path"
+     },
+     {
+      "schema": {
+       "type": "string",
+       "pattern": "^[\\x20-\\x7E]{8,200}$",
+       "minLength": 8,
+       "maxLength": 200
+      },
+      "required": false,
+      "description": "Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.",
+      "name": "idempotency-key",
+      "in": "header"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "expectedRevision": {
+          "type": "integer",
+          "minimum": 0,
+          "exclusiveMinimum": true,
+          "description": "The profile's `revision` you read."
+         },
+         "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+         },
+         "defaultWeightGrams": {
+          "type": "integer",
+          "nullable": true,
+          "minimum": 0,
+          "maximum": 1000000
+         },
+         "rates": {
+          "type": "array",
+          "items": {
+           "type": "object",
+           "properties": {
+            "shippingRateId": {
+             "type": "string",
+             "minLength": 1,
+             "maxLength": 128,
+             "description": "A live rate `id` of a shipping zone, or of local pickup."
+            },
+            "feeMinor": {
+             "type": "integer",
+             "minimum": 0,
+             "maximum": 9000000000000,
+             "x-scalius-money": {
+              "unit": "minor",
+              "currency": "store"
+             },
+             "description": "What the profile's items pay on that option, on the store's price increment. Integer minor units (100 = 1.00 in a two-decimal currency) of the store currency."
+            },
+            "minWeightGrams": {
+             "type": "integer",
+             "nullable": true,
+             "minimum": 0,
+             "maximum": 1000000
+            },
+            "maxWeightGrams": {
+             "type": "integer",
+             "nullable": true,
+             "minimum": 0,
+             "maximum": 1000000
+            },
+            "minSubtotalMinor": {
+             "type": "integer",
+             "nullable": true,
+             "minimum": 0,
+             "maximum": 9000000000000,
+             "x-scalius-money": {
+              "unit": "minor",
+              "currency": "store"
+             },
+             "description": "Integer minor units (100 = 1.00 in a two-decimal currency) of the store currency."
+            },
+            "maxSubtotalMinor": {
+             "type": "integer",
+             "nullable": true,
+             "minimum": 0,
+             "maximum": 9000000000000,
+             "x-scalius-money": {
+              "unit": "minor",
+              "currency": "store"
+             },
+             "description": "Integer minor units (100 = 1.00 in a two-decimal currency) of the store currency."
+            },
+            "freeOverMinor": {
+             "type": "integer",
+             "nullable": true,
+             "minimum": 0,
+             "maximum": 9000000000000,
+             "x-scalius-money": {
+              "unit": "minor",
+              "currency": "store"
+             },
+             "description": "Integer minor units (100 = 1.00 in a two-decimal currency) of the store currency."
+            }
+           },
+           "required": [
+            "shippingRateId",
+            "feeMinor"
+           ],
+           "additionalProperties": false
+          },
+          "maxItems": 200,
+          "description": "The profile's whole rate list; several rates on one option make bands (by weight or subtotal)."
+         }
+        },
+        "required": [
+         "expectedRevision"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    }
+   },
+   "output": {
+    "type": "object",
+    "properties": {
+     "success": {
+      "type": "boolean",
+      "enum": [
+       true
+      ]
+     },
+     "data": {
+      "type": "object",
+      "properties": {
+       "shippingProfile": {
+        "$ref": "#/components/schemas/ShippingProfileResource"
+       }
+      },
+      "required": [
+       "shippingProfile"
+      ]
+     }
+    },
+    "required": [
+     "success",
+     "data"
+    ]
+   }
+  },
+  "shipping_zones.create": {
+   "method": "POST",
+   "path": "/api/v1/admin/resources/shipping-zones",
+   "statuses": [
+    201
+   ],
+   "risk": "write",
+   "idempotency": "supported",
+   "revision": "none",
+   "scopes": [
+    "write_shipping"
+   ],
+   "input": {
+    "parameters": [
+     {
+      "schema": {
+       "type": "string",
+       "pattern": "^[\\x20-\\x7E]{8,200}$",
+       "minLength": 8,
+       "maxLength": 200
+      },
+      "required": false,
+      "description": "Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.",
+      "name": "idempotency-key",
+      "in": "header"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "The zone's name in the dashboard and reports."
+         },
+         "regions": {
+          "type": "array",
+          "items": {
+           "type": "object",
+           "properties": {
+            "countryCode": {
+             "type": "string",
+             "minLength": 2,
+             "maxLength": 2,
+             "description": "ISO 3166-1 alpha-2."
+            },
+            "scope": {
+             "type": "string",
+             "enum": [
+              "country",
+              "admin_area",
+              "postal_prefix"
+             ],
+             "description": "Optional, as the zone reads it back: `country` with neither `adminArea` nor `postalPrefix`, `admin_area` with `adminArea`, `postal_prefix` with `postalPrefix`."
+            },
+            "adminArea": {
+             "type": "string",
+             "nullable": true,
+             "maxLength": 120,
+             "description": "One admin area (state, province, division) of the country: its address rules' code or name. Bangladesh is served whole or through `placeIds`."
+            },
+            "postalPrefix": {
+             "type": "string",
+             "nullable": true,
+             "maxLength": 20,
+             "description": "Postal codes that start with these letters and digits (spaces and dashes ignored, at most 10)."
+            }
+           },
+           "required": [
+            "countryCode"
+           ],
+           "additionalProperties": false
+          },
+          "maxItems": 500,
+          "description": "Every country, admin area and postal prefix the zone serves; a region belongs to one zone. The regions `shipping_zones.get` reads can be sent back as they are."
+         },
+         "placeIds": {
+          "type": "array",
+          "items": {
+           "type": "string",
+           "minLength": 1,
+           "maxLength": 128
+          },
+          "maxItems": 2000,
+          "description": "Every delivery place (`delivery_locations.list`: a Bangladesh city, thana or area) the zone serves; a place belongs to one zone."
+         },
+         "rates": {
+          "type": "array",
+          "items": {
+           "type": "object",
+           "properties": {
+            "id": {
+             "type": "string",
+             "minLength": 1,
+             "maxLength": 128,
+             "description": "A rate of this zone to keep (its `id` as read): the fields left out keep their value, and orders and profile rates that name it stay with it. Leave it out for a new rate."
+            },
+            "name": {
+             "type": "string",
+             "minLength": 1,
+             "maxLength": 100,
+             "description": "What the buyer sees; unique in the zone (any case). Required for a new rate."
+            },
+            "feeMinor": {
+             "type": "integer",
+             "minimum": 0,
+             "maximum": 9000000000000,
+             "x-scalius-money": {
+              "unit": "minor",
+              "currency": "store"
+             },
+             "description": "The charge, on the store's price increment. Required for a new rate. Integer minor units (100 = 1.00 in a two-decimal currency) of the store currency."
+            },
+            "freeOverMinor": {
+             "type": "integer",
+             "nullable": true,
+             "minimum": 0,
+             "maximum": 9000000000000,
+             "x-scalius-money": {
+              "unit": "minor",
+              "currency": "store"
+             },
+             "description": "The items subtotal (before discounts) from which the charge is waived; null: never. Integer minor units (100 = 1.00 in a two-decimal currency) of the store currency."
+            },
+            "rateSource": {
+             "type": "string",
+             "maxLength": 160,
+             "description": "`flat` (the default: `feeMinor`), or a courier app's rate provider (`<app id>:<provider id>`), which quotes at checkout and falls back to `fallbackFeeMinor` (delivery zones only)."
+            },
+            "rateService": {
+             "type": "string",
+             "nullable": true,
+             "maxLength": 128,
+             "description": "The courier service the provider quotes; a flat rate has none (setting `rateSource: flat` clears it)."
+            },
+            "fallbackFeeMinor": {
+             "type": "integer",
+             "nullable": true,
+             "minimum": 0,
+             "maximum": 9000000000000,
+             "x-scalius-money": {
+              "unit": "minor",
+              "currency": "store"
+             },
+             "description": "What a provider-quoted rate charges when no quote comes; a flat rate has none (setting `rateSource: flat` clears it). Integer minor units (100 = 1.00 in a two-decimal currency) of the store currency."
+            },
+            "description": {
+             "type": "string",
+             "nullable": true,
+             "maxLength": 255,
+             "description": "A line under the name, such as the delivery promise."
+            },
+            "pickupAddress": {
+             "type": "string",
+             "nullable": true,
+             "maxLength": 500,
+             "description": "Local pickup only (zone `pickup`): where buyers collect the order. Required for a new pickup point."
+            },
+            "pickupHours": {
+             "type": "string",
+             "nullable": true,
+             "maxLength": 120,
+             "description": "Local pickup only (zone `pickup`): when buyers can collect."
+            },
+            "isActive": {
+             "type": "boolean",
+             "description": "Offered at checkout; a new rate is active unless false."
+            }
+           },
+           "additionalProperties": false
+          },
+          "maxItems": 20,
+          "description": "The zone's whole rate list, in the order checkout offers it: an entry with `id` keeps that rate (send `{ id }` alone to leave it as it is), one without is a new rate, and a rate left out is removed (orders keep what they were charged)."
+         }
+        },
+        "required": [
+         "name"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    }
+   },
+   "output": {
+    "type": "object",
+    "properties": {
+     "success": {
+      "type": "boolean",
+      "enum": [
+       true
+      ]
+     },
+     "data": {
+      "type": "object",
+      "properties": {
+       "shippingZone": {
+        "$ref": "#/components/schemas/ShippingZoneResource"
+       }
+      },
+      "required": [
+       "shippingZone"
+      ]
+     }
+    },
+    "required": [
+     "success",
+     "data"
+    ]
+   }
+  },
+  "shipping_zones.delete": {
+   "method": "DELETE",
+   "path": "/api/v1/admin/resources/shipping-zones/{id}",
+   "statuses": [
+    200
+   ],
+   "risk": "destructive",
+   "idempotency": "supported",
+   "revision": "required",
+   "scopes": [
+    "write_shipping"
+   ],
+   "input": {
+    "parameters": [
+     {
+      "schema": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 128
+      },
+      "required": true,
+      "name": "id",
+      "in": "path"
+     },
+     {
+      "schema": {
+       "type": "integer",
+       "minimum": 0,
+       "exclusiveMinimum": true,
+       "description": "The zone's `revision` you read."
+      },
+      "required": true,
+      "description": "The zone's `revision` you read.",
+      "name": "expectedRevision",
+      "in": "query"
+     },
+     {
+      "schema": {
+       "type": "string",
+       "pattern": "^[\\x20-\\x7E]{8,200}$",
+       "minLength": 8,
+       "maxLength": 200
+      },
+      "required": false,
+      "description": "Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.",
+      "name": "idempotency-key",
+      "in": "header"
+     }
+    ]
+   },
+   "output": {
+    "type": "object",
+    "properties": {
+     "success": {
+      "type": "boolean",
+      "enum": [
+       true
+      ]
+     },
+     "data": {
+      "type": "object",
+      "properties": {
+       "id": {
+        "type": "string"
+       },
+       "deleted": {
+        "type": "boolean",
+        "enum": [
+         true
+        ]
+       }
+      },
+      "required": [
+       "id",
+       "deleted"
+      ]
+     }
+    },
+    "required": [
+     "success",
+     "data"
+    ]
+   }
+  },
   "shipping_zones.get": {
    "method": "GET",
    "path": "/api/v1/admin/resources/shipping-zones/{id}",
@@ -21355,7 +23295,8 @@
    "idempotency": "none",
    "revision": "none",
    "scopes": [
-    "read_settings"
+    "read_settings",
+    "write_shipping"
    ],
    "input": {
     "parameters": [
@@ -21408,7 +23349,8 @@
    "idempotency": "none",
    "revision": "none",
    "scopes": [
-    "read_settings"
+    "read_settings",
+    "write_shipping"
    ],
    "input": {
     "parameters": [
@@ -21465,6 +23407,236 @@
       "required": [
        "shippingZones",
        "nextCursor"
+      ]
+     }
+    },
+    "required": [
+     "success",
+     "data"
+    ]
+   }
+  },
+  "shipping_zones.update": {
+   "method": "PATCH",
+   "path": "/api/v1/admin/resources/shipping-zones/{id}",
+   "statuses": [
+    200
+   ],
+   "risk": "write",
+   "idempotency": "supported",
+   "revision": "required",
+   "scopes": [
+    "write_shipping"
+   ],
+   "input": {
+    "parameters": [
+     {
+      "schema": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 128
+      },
+      "required": true,
+      "name": "id",
+      "in": "path"
+     },
+     {
+      "schema": {
+       "type": "string",
+       "pattern": "^[\\x20-\\x7E]{8,200}$",
+       "minLength": 8,
+       "maxLength": 200
+      },
+      "required": false,
+      "description": "Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.",
+      "name": "idempotency-key",
+      "in": "header"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "expectedRevision": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The zone's `revision` you read."
+         },
+         "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+         },
+         "regions": {
+          "type": "array",
+          "items": {
+           "type": "object",
+           "properties": {
+            "countryCode": {
+             "type": "string",
+             "minLength": 2,
+             "maxLength": 2,
+             "description": "ISO 3166-1 alpha-2."
+            },
+            "scope": {
+             "type": "string",
+             "enum": [
+              "country",
+              "admin_area",
+              "postal_prefix"
+             ],
+             "description": "Optional, as the zone reads it back: `country` with neither `adminArea` nor `postalPrefix`, `admin_area` with `adminArea`, `postal_prefix` with `postalPrefix`."
+            },
+            "adminArea": {
+             "type": "string",
+             "nullable": true,
+             "maxLength": 120,
+             "description": "One admin area (state, province, division) of the country: its address rules' code or name. Bangladesh is served whole or through `placeIds`."
+            },
+            "postalPrefix": {
+             "type": "string",
+             "nullable": true,
+             "maxLength": 20,
+             "description": "Postal codes that start with these letters and digits (spaces and dashes ignored, at most 10)."
+            }
+           },
+           "required": [
+            "countryCode"
+           ],
+           "additionalProperties": false
+          },
+          "maxItems": 500,
+          "description": "Every country, admin area and postal prefix the zone serves; a region belongs to one zone. The regions `shipping_zones.get` reads can be sent back as they are."
+         },
+         "placeIds": {
+          "type": "array",
+          "items": {
+           "type": "string",
+           "minLength": 1,
+           "maxLength": 128
+          },
+          "maxItems": 2000,
+          "description": "Every delivery place (`delivery_locations.list`: a Bangladesh city, thana or area) the zone serves; a place belongs to one zone."
+         },
+         "rates": {
+          "type": "array",
+          "items": {
+           "type": "object",
+           "properties": {
+            "id": {
+             "type": "string",
+             "minLength": 1,
+             "maxLength": 128,
+             "description": "A rate of this zone to keep (its `id` as read): the fields left out keep their value, and orders and profile rates that name it stay with it. Leave it out for a new rate."
+            },
+            "name": {
+             "type": "string",
+             "minLength": 1,
+             "maxLength": 100,
+             "description": "What the buyer sees; unique in the zone (any case). Required for a new rate."
+            },
+            "feeMinor": {
+             "type": "integer",
+             "minimum": 0,
+             "maximum": 9000000000000,
+             "x-scalius-money": {
+              "unit": "minor",
+              "currency": "store"
+             },
+             "description": "The charge, on the store's price increment. Required for a new rate. Integer minor units (100 = 1.00 in a two-decimal currency) of the store currency."
+            },
+            "freeOverMinor": {
+             "type": "integer",
+             "nullable": true,
+             "minimum": 0,
+             "maximum": 9000000000000,
+             "x-scalius-money": {
+              "unit": "minor",
+              "currency": "store"
+             },
+             "description": "The items subtotal (before discounts) from which the charge is waived; null: never. Integer minor units (100 = 1.00 in a two-decimal currency) of the store currency."
+            },
+            "rateSource": {
+             "type": "string",
+             "maxLength": 160,
+             "description": "`flat` (the default: `feeMinor`), or a courier app's rate provider (`<app id>:<provider id>`), which quotes at checkout and falls back to `fallbackFeeMinor` (delivery zones only)."
+            },
+            "rateService": {
+             "type": "string",
+             "nullable": true,
+             "maxLength": 128,
+             "description": "The courier service the provider quotes; a flat rate has none (setting `rateSource: flat` clears it)."
+            },
+            "fallbackFeeMinor": {
+             "type": "integer",
+             "nullable": true,
+             "minimum": 0,
+             "maximum": 9000000000000,
+             "x-scalius-money": {
+              "unit": "minor",
+              "currency": "store"
+             },
+             "description": "What a provider-quoted rate charges when no quote comes; a flat rate has none (setting `rateSource: flat` clears it). Integer minor units (100 = 1.00 in a two-decimal currency) of the store currency."
+            },
+            "description": {
+             "type": "string",
+             "nullable": true,
+             "maxLength": 255,
+             "description": "A line under the name, such as the delivery promise."
+            },
+            "pickupAddress": {
+             "type": "string",
+             "nullable": true,
+             "maxLength": 500,
+             "description": "Local pickup only (zone `pickup`): where buyers collect the order. Required for a new pickup point."
+            },
+            "pickupHours": {
+             "type": "string",
+             "nullable": true,
+             "maxLength": 120,
+             "description": "Local pickup only (zone `pickup`): when buyers can collect."
+            },
+            "isActive": {
+             "type": "boolean",
+             "description": "Offered at checkout; a new rate is active unless false."
+            }
+           },
+           "additionalProperties": false
+          },
+          "maxItems": 20,
+          "description": "The zone's whole rate list, in the order checkout offers it: an entry with `id` keeps that rate (send `{ id }` alone to leave it as it is), one without is a new rate, and a rate left out is removed (orders keep what they were charged)."
+         }
+        },
+        "required": [
+         "expectedRevision"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    }
+   },
+   "output": {
+    "type": "object",
+    "properties": {
+     "success": {
+      "type": "boolean",
+      "enum": [
+       true
+      ]
+     },
+     "data": {
+      "type": "object",
+      "properties": {
+       "shippingZone": {
+        "$ref": "#/components/schemas/ShippingZoneResource"
+       }
+      },
+      "required": [
+       "shippingZone"
       ]
      }
     },
@@ -21993,6 +24165,1270 @@
     ]
    }
   },
+  "tax_classes.create": {
+   "method": "POST",
+   "path": "/api/v1/admin/resources/tax-classes",
+   "statuses": [
+    201
+   ],
+   "risk": "write",
+   "idempotency": "supported",
+   "revision": "none",
+   "scopes": [
+    "write_taxes"
+   ],
+   "input": {
+    "parameters": [
+     {
+      "schema": {
+       "type": "string",
+       "pattern": "^[\\x20-\\x7E]{8,200}$",
+       "minLength": 8,
+       "maxLength": 200
+      },
+      "required": false,
+      "description": "Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.",
+      "name": "idempotency-key",
+      "in": "header"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Unique in the store (any case): a name another class has is refused with 409."
+         },
+         "description": {
+          "type": "string",
+          "nullable": true,
+          "maxLength": 500,
+          "description": "Empty or null clears it."
+         },
+         "isExempt": {
+          "type": "boolean",
+          "default": false
+         }
+        },
+        "required": [
+         "name"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    }
+   },
+   "output": {
+    "type": "object",
+    "properties": {
+     "success": {
+      "type": "boolean",
+      "enum": [
+       true
+      ]
+     },
+     "data": {
+      "type": "object",
+      "properties": {
+       "taxClass": {
+        "$ref": "#/components/schemas/TaxClassResource"
+       }
+      },
+      "required": [
+       "taxClass"
+      ]
+     }
+    },
+    "required": [
+     "success",
+     "data"
+    ]
+   }
+  },
+  "tax_classes.delete": {
+   "method": "DELETE",
+   "path": "/api/v1/admin/resources/tax-classes/{id}",
+   "statuses": [
+    200
+   ],
+   "risk": "destructive",
+   "idempotency": "supported",
+   "revision": "required",
+   "scopes": [
+    "write_taxes"
+   ],
+   "input": {
+    "parameters": [
+     {
+      "schema": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 180
+      },
+      "required": true,
+      "name": "id",
+      "in": "path"
+     },
+     {
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "description": "The class's `revision` you read."
+      },
+      "required": true,
+      "description": "The class's `revision` you read.",
+      "name": "expectedRevision",
+      "in": "query"
+     },
+     {
+      "schema": {
+       "type": "string",
+       "pattern": "^[\\x20-\\x7E]{8,200}$",
+       "minLength": 8,
+       "maxLength": 200
+      },
+      "required": false,
+      "description": "Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.",
+      "name": "idempotency-key",
+      "in": "header"
+     }
+    ]
+   },
+   "output": {
+    "type": "object",
+    "properties": {
+     "success": {
+      "type": "boolean",
+      "enum": [
+       true
+      ]
+     },
+     "data": {
+      "type": "object",
+      "properties": {
+       "id": {
+        "type": "string"
+       },
+       "deleted": {
+        "type": "boolean",
+        "enum": [
+         true
+        ]
+       }
+      },
+      "required": [
+       "id",
+       "deleted"
+      ]
+     }
+    },
+    "required": [
+     "success",
+     "data"
+    ]
+   }
+  },
+  "tax_classes.get": {
+   "method": "GET",
+   "path": "/api/v1/admin/resources/tax-classes/{id}",
+   "statuses": [
+    200
+   ],
+   "risk": "read",
+   "idempotency": "none",
+   "revision": "none",
+   "scopes": [
+    "read_settings",
+    "write_taxes"
+   ],
+   "input": {
+    "parameters": [
+     {
+      "schema": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 180
+      },
+      "required": true,
+      "name": "id",
+      "in": "path"
+     }
+    ]
+   },
+   "output": {
+    "type": "object",
+    "properties": {
+     "success": {
+      "type": "boolean",
+      "enum": [
+       true
+      ]
+     },
+     "data": {
+      "type": "object",
+      "properties": {
+       "taxClass": {
+        "$ref": "#/components/schemas/TaxClassResource"
+       }
+      },
+      "required": [
+       "taxClass"
+      ]
+     }
+    },
+    "required": [
+     "success",
+     "data"
+    ]
+   }
+  },
+  "tax_classes.list": {
+   "method": "GET",
+   "path": "/api/v1/admin/resources/tax-classes",
+   "statuses": [
+    200
+   ],
+   "risk": "read",
+   "idempotency": "none",
+   "revision": "none",
+   "scopes": [
+    "read_settings",
+    "write_taxes"
+   ],
+   "input": {
+    "parameters": [
+     {
+      "schema": {
+       "type": "string",
+       "maxLength": 1024,
+       "description": "The `nextCursor` of the page before; leave it out for the first page."
+      },
+      "required": false,
+      "description": "The `nextCursor` of the page before; leave it out for the first page.",
+      "name": "cursor",
+      "in": "query"
+     },
+     {
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 50,
+       "default": 20,
+       "description": "At most this many records; a page may hold fewer to stay within the response budget."
+      },
+      "required": false,
+      "description": "At most this many records; a page may hold fewer to stay within the response budget.",
+      "name": "limit",
+      "in": "query"
+     },
+     {
+      "schema": {
+       "type": "string",
+       "format": "date-time",
+       "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync."
+      },
+      "required": false,
+      "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync.",
+      "name": "updatedSince",
+      "in": "query"
+     }
+    ]
+   },
+   "output": {
+    "type": "object",
+    "properties": {
+     "success": {
+      "type": "boolean",
+      "enum": [
+       true
+      ]
+     },
+     "data": {
+      "type": "object",
+      "properties": {
+       "taxClasses": {
+        "type": "array",
+        "items": {
+         "$ref": "#/components/schemas/TaxClassResource"
+        }
+       },
+       "nextCursor": {
+        "type": "string",
+        "nullable": true,
+        "description": "Pass it as `cursor` for the next page; null on the last page."
+       }
+      },
+      "required": [
+       "taxClasses",
+       "nextCursor"
+      ]
+     }
+    },
+    "required": [
+     "success",
+     "data"
+    ]
+   }
+  },
+  "tax_classes.update": {
+   "method": "PATCH",
+   "path": "/api/v1/admin/resources/tax-classes/{id}",
+   "statuses": [
+    200
+   ],
+   "risk": "write",
+   "idempotency": "supported",
+   "revision": "required",
+   "scopes": [
+    "write_taxes"
+   ],
+   "input": {
+    "parameters": [
+     {
+      "schema": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 180
+      },
+      "required": true,
+      "name": "id",
+      "in": "path"
+     },
+     {
+      "schema": {
+       "type": "string",
+       "pattern": "^[\\x20-\\x7E]{8,200}$",
+       "minLength": 8,
+       "maxLength": 200
+      },
+      "required": false,
+      "description": "Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.",
+      "name": "idempotency-key",
+      "in": "header"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "expectedRevision": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The class's `revision` you read; one changed since is refused with 409 and nothing changes."
+         },
+         "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Unique in the store (any case): a name another class has is refused with 409."
+         },
+         "description": {
+          "type": "string",
+          "nullable": true,
+          "maxLength": 500,
+          "description": "Empty or null clears it."
+         },
+         "isExempt": {
+          "type": "boolean"
+         }
+        },
+        "required": [
+         "expectedRevision"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    }
+   },
+   "output": {
+    "type": "object",
+    "properties": {
+     "success": {
+      "type": "boolean",
+      "enum": [
+       true
+      ]
+     },
+     "data": {
+      "type": "object",
+      "properties": {
+       "taxClass": {
+        "$ref": "#/components/schemas/TaxClassResource"
+       }
+      },
+      "required": [
+       "taxClass"
+      ]
+     }
+    },
+    "required": [
+     "success",
+     "data"
+    ]
+   }
+  },
+  "tax_classifications.list": {
+   "method": "GET",
+   "path": "/api/v1/admin/resources/tax-classifications",
+   "statuses": [
+    200
+   ],
+   "risk": "read",
+   "idempotency": "none",
+   "revision": "none",
+   "scopes": [
+    "read_settings",
+    "write_taxes"
+   ],
+   "input": {
+    "parameters": [
+     {
+      "schema": {
+       "type": "string",
+       "maxLength": 1024,
+       "description": "The `nextCursor` of the page before; leave it out for the first page."
+      },
+      "required": false,
+      "description": "The `nextCursor` of the page before; leave it out for the first page.",
+      "name": "cursor",
+      "in": "query"
+     },
+     {
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 50,
+       "default": 20,
+       "description": "At most this many records; a page may hold fewer to stay within the response budget."
+      },
+      "required": false,
+      "description": "At most this many records; a page may hold fewer to stay within the response budget.",
+      "name": "limit",
+      "in": "query"
+     },
+     {
+      "schema": {
+       "type": "string",
+       "format": "date-time",
+       "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync."
+      },
+      "required": false,
+      "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync.",
+      "name": "updatedSince",
+      "in": "query"
+     },
+     {
+      "schema": {
+       "type": "string",
+       "enum": [
+        "product",
+        "variant"
+       ],
+       "default": "product"
+      },
+      "required": false,
+      "name": "kind",
+      "in": "query"
+     },
+     {
+      "schema": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 180,
+       "description": "Only this product (kind product) or its SKUs (kind variant)."
+      },
+      "required": false,
+      "description": "Only this product (kind product) or its SKUs (kind variant).",
+      "name": "productId",
+      "in": "query"
+     },
+     {
+      "schema": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 180,
+       "description": "Only products or SKUs put in this class."
+      },
+      "required": false,
+      "description": "Only products or SKUs put in this class.",
+      "name": "taxClassId",
+      "in": "query"
+     }
+    ]
+   },
+   "output": {
+    "type": "object",
+    "properties": {
+     "success": {
+      "type": "boolean",
+      "enum": [
+       true
+      ]
+     },
+     "data": {
+      "type": "object",
+      "properties": {
+       "taxClassifications": {
+        "type": "array",
+        "items": {
+         "$ref": "#/components/schemas/TaxClassificationResource"
+        }
+       },
+       "nextCursor": {
+        "type": "string",
+        "nullable": true,
+        "description": "Pass it as `cursor` for the next page; null on the last page."
+       }
+      },
+      "required": [
+       "taxClassifications",
+       "nextCursor"
+      ]
+     }
+    },
+    "required": [
+     "success",
+     "data"
+    ]
+   }
+  },
+  "tax_classifications.set": {
+   "method": "PUT",
+   "path": "/api/v1/admin/resources/tax-classifications",
+   "statuses": [
+    200
+   ],
+   "risk": "write",
+   "idempotency": "supported",
+   "revision": "optional",
+   "scopes": [
+    "write_taxes"
+   ],
+   "input": {
+    "parameters": [
+     {
+      "schema": {
+       "type": "string",
+       "pattern": "^[\\x20-\\x7E]{8,200}$",
+       "minLength": 8,
+       "maxLength": 200
+      },
+      "required": false,
+      "description": "Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.",
+      "name": "idempotency-key",
+      "in": "header"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "items": {
+          "type": "array",
+          "items": {
+           "type": "object",
+           "properties": {
+            "productId": {
+             "type": "string",
+             "minLength": 1,
+             "maxLength": 180
+            },
+            "variantId": {
+             "type": "string",
+             "nullable": true,
+             "minLength": 1,
+             "maxLength": 180,
+             "description": "A SKU of the product; omitted or null: the product itself."
+            },
+            "taxClassId": {
+             "type": "string",
+             "nullable": true,
+             "minLength": 1,
+             "maxLength": 180,
+             "description": "An active class; null: a product uses the store's default class, a SKU its product's."
+            },
+            "expectedRevision": {
+             "type": "integer",
+             "minimum": 1,
+             "description": "The product's `revision` you read; several items of one product all name the one read before this call."
+            }
+           },
+           "required": [
+            "productId",
+            "taxClassId"
+           ],
+           "additionalProperties": false
+          },
+          "minItems": 1,
+          "maxItems": 25
+         }
+        },
+        "required": [
+         "items"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    }
+   },
+   "output": {
+    "type": "object",
+    "properties": {
+     "success": {
+      "type": "boolean",
+      "enum": [
+       true
+      ]
+     },
+     "data": {
+      "type": "object",
+      "properties": {
+       "items": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "outcome": {
+           "type": "string",
+           "enum": [
+            "updated",
+            "unchanged",
+            "failed"
+           ],
+           "description": "`updated` now; `unchanged` was already in that class; `failed` was refused, see `error` (the other items are unaffected)."
+          },
+          "taxClassification": {
+           "allOf": [
+            {
+             "$ref": "#/components/schemas/TaxClassificationResource"
+            },
+            {
+             "nullable": true,
+             "description": "The product or SKU after the set; null when it failed."
+            }
+           ]
+          },
+          "error": {
+           "type": "object",
+           "nullable": true,
+           "properties": {
+            "code": {
+             "type": "string",
+             "maxLength": 64
+            },
+            "message": {
+             "type": "string",
+             "maxLength": 300
+            }
+           },
+           "required": [
+            "code",
+            "message"
+           ]
+          }
+         },
+         "required": [
+          "outcome",
+          "taxClassification",
+          "error"
+         ]
+        },
+        "maxItems": 25
+       }
+      },
+      "required": [
+       "items"
+      ]
+     }
+    },
+    "required": [
+     "success",
+     "data"
+    ]
+   }
+  },
+  "tax_rates.create": {
+   "method": "POST",
+   "path": "/api/v1/admin/resources/tax-rates",
+   "statuses": [
+    201
+   ],
+   "risk": "write",
+   "idempotency": "supported",
+   "revision": "none",
+   "scopes": [
+    "write_taxes"
+   ],
+   "input": {
+    "parameters": [
+     {
+      "schema": {
+       "type": "string",
+       "pattern": "^[\\x20-\\x7E]{8,200}$",
+       "minLength": 8,
+       "maxLength": 200
+      },
+      "required": false,
+      "description": "Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.",
+      "name": "idempotency-key",
+      "in": "header"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "taxRegionId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 180,
+          "description": "The region it applies in."
+         },
+         "taxClassId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 180,
+          "description": "An active tax class (tax_classes.list)."
+         },
+         "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+         },
+         "rateBps": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10000,
+          "description": "Basis points, 0 to 10000: 1500 is 15.00%."
+         },
+         "priority": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000,
+          "default": 0,
+          "description": "Lower first (default 0); a compound rate applies on top of the tax before it."
+         },
+         "isCompound": {
+          "type": "boolean",
+          "default": false
+         },
+         "combinable": {
+          "type": "boolean",
+          "default": false,
+          "description": "Applies with the broader regions' rates of its class instead of replacing them (default false)."
+         },
+         "isActive": {
+          "type": "boolean",
+          "default": true
+         }
+        },
+        "required": [
+         "taxRegionId",
+         "taxClassId",
+         "name",
+         "rateBps"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    }
+   },
+   "output": {
+    "type": "object",
+    "properties": {
+     "success": {
+      "type": "boolean",
+      "enum": [
+       true
+      ]
+     },
+     "data": {
+      "type": "object",
+      "properties": {
+       "taxRate": {
+        "$ref": "#/components/schemas/TaxRateResource"
+       }
+      },
+      "required": [
+       "taxRate"
+      ]
+     }
+    },
+    "required": [
+     "success",
+     "data"
+    ]
+   }
+  },
+  "tax_rates.delete": {
+   "method": "DELETE",
+   "path": "/api/v1/admin/resources/tax-rates/{id}",
+   "statuses": [
+    200
+   ],
+   "risk": "destructive",
+   "idempotency": "supported",
+   "revision": "required",
+   "scopes": [
+    "write_taxes"
+   ],
+   "input": {
+    "parameters": [
+     {
+      "schema": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 180
+      },
+      "required": true,
+      "name": "id",
+      "in": "path"
+     },
+     {
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "description": "The rate's `revision` you read."
+      },
+      "required": true,
+      "description": "The rate's `revision` you read.",
+      "name": "expectedRevision",
+      "in": "query"
+     },
+     {
+      "schema": {
+       "type": "string",
+       "pattern": "^[\\x20-\\x7E]{8,200}$",
+       "minLength": 8,
+       "maxLength": 200
+      },
+      "required": false,
+      "description": "Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.",
+      "name": "idempotency-key",
+      "in": "header"
+     }
+    ]
+   },
+   "output": {
+    "type": "object",
+    "properties": {
+     "success": {
+      "type": "boolean",
+      "enum": [
+       true
+      ]
+     },
+     "data": {
+      "type": "object",
+      "properties": {
+       "id": {
+        "type": "string"
+       },
+       "deleted": {
+        "type": "boolean",
+        "enum": [
+         true
+        ]
+       }
+      },
+      "required": [
+       "id",
+       "deleted"
+      ]
+     }
+    },
+    "required": [
+     "success",
+     "data"
+    ]
+   }
+  },
+  "tax_rates.get": {
+   "method": "GET",
+   "path": "/api/v1/admin/resources/tax-rates/{id}",
+   "statuses": [
+    200
+   ],
+   "risk": "read",
+   "idempotency": "none",
+   "revision": "none",
+   "scopes": [
+    "read_settings",
+    "write_taxes"
+   ],
+   "input": {
+    "parameters": [
+     {
+      "schema": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 180
+      },
+      "required": true,
+      "name": "id",
+      "in": "path"
+     }
+    ]
+   },
+   "output": {
+    "type": "object",
+    "properties": {
+     "success": {
+      "type": "boolean",
+      "enum": [
+       true
+      ]
+     },
+     "data": {
+      "type": "object",
+      "properties": {
+       "taxRate": {
+        "$ref": "#/components/schemas/TaxRateResource"
+       }
+      },
+      "required": [
+       "taxRate"
+      ]
+     }
+    },
+    "required": [
+     "success",
+     "data"
+    ]
+   }
+  },
+  "tax_rates.update": {
+   "method": "PATCH",
+   "path": "/api/v1/admin/resources/tax-rates/{id}",
+   "statuses": [
+    200
+   ],
+   "risk": "write",
+   "idempotency": "supported",
+   "revision": "required",
+   "scopes": [
+    "write_taxes"
+   ],
+   "input": {
+    "parameters": [
+     {
+      "schema": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 180
+      },
+      "required": true,
+      "name": "id",
+      "in": "path"
+     },
+     {
+      "schema": {
+       "type": "string",
+       "pattern": "^[\\x20-\\x7E]{8,200}$",
+       "minLength": 8,
+       "maxLength": 200
+      },
+      "required": false,
+      "description": "Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.",
+      "name": "idempotency-key",
+      "in": "header"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "expectedRevision": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The rate's `revision` you read; one changed since is refused with 409 and nothing changes."
+         },
+         "taxRegionId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 180,
+          "description": "The region it applies in."
+         },
+         "taxClassId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 180,
+          "description": "An active tax class (tax_classes.list)."
+         },
+         "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+         },
+         "rateBps": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10000,
+          "description": "Basis points, 0 to 10000: 1500 is 15.00%."
+         },
+         "priority": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000,
+          "description": "Lower first (default 0); a compound rate applies on top of the tax before it."
+         },
+         "isCompound": {
+          "type": "boolean"
+         },
+         "combinable": {
+          "type": "boolean",
+          "description": "Applies with the broader regions' rates of its class instead of replacing them (default false)."
+         },
+         "isActive": {
+          "type": "boolean"
+         }
+        },
+        "required": [
+         "expectedRevision"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    }
+   },
+   "output": {
+    "type": "object",
+    "properties": {
+     "success": {
+      "type": "boolean",
+      "enum": [
+       true
+      ]
+     },
+     "data": {
+      "type": "object",
+      "properties": {
+       "taxRate": {
+        "$ref": "#/components/schemas/TaxRateResource"
+       }
+      },
+      "required": [
+       "taxRate"
+      ]
+     }
+    },
+    "required": [
+     "success",
+     "data"
+    ]
+   }
+  },
+  "tax_regions.create": {
+   "method": "POST",
+   "path": "/api/v1/admin/resources/tax-regions",
+   "statuses": [
+    201
+   ],
+   "risk": "write",
+   "idempotency": "supported",
+   "revision": "none",
+   "scopes": [
+    "write_taxes"
+   ],
+   "input": {
+    "parameters": [
+     {
+      "schema": {
+       "type": "string",
+       "pattern": "^[\\x20-\\x7E]{8,200}$",
+       "minLength": 8,
+       "maxLength": 200
+      },
+      "required": false,
+      "description": "Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.",
+      "name": "idempotency-key",
+      "in": "header"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "countryCode": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 2,
+          "description": "ISO 3166-1 alpha-2."
+         },
+         "adminArea": {
+          "type": "string",
+          "nullable": true,
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "An admin area of the country (its code or name), not Bangladesh."
+         },
+         "postalPrefix": {
+          "type": "string",
+          "nullable": true,
+          "minLength": 1,
+          "maxLength": 20,
+          "description": "Postal codes starting with it, not Bangladesh."
+         },
+         "placeId": {
+          "type": "string",
+          "nullable": true,
+          "minLength": 1,
+          "maxLength": 180,
+          "description": "A Bangladesh delivery place (a City, Thana or Area id)."
+         },
+         "providerId": {
+          "type": "string",
+          "nullable": true,
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "A country's tax provider; null or omitted uses the store-wide one (tax_settings)."
+         }
+        },
+        "required": [
+         "countryCode"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    }
+   },
+   "output": {
+    "type": "object",
+    "properties": {
+     "success": {
+      "type": "boolean",
+      "enum": [
+       true
+      ]
+     },
+     "data": {
+      "type": "object",
+      "properties": {
+       "taxRegion": {
+        "$ref": "#/components/schemas/TaxRegionResource"
+       }
+      },
+      "required": [
+       "taxRegion"
+      ]
+     }
+    },
+    "required": [
+     "success",
+     "data"
+    ]
+   }
+  },
+  "tax_regions.delete": {
+   "method": "DELETE",
+   "path": "/api/v1/admin/resources/tax-regions/{id}",
+   "statuses": [
+    200
+   ],
+   "risk": "destructive",
+   "idempotency": "supported",
+   "revision": "required",
+   "scopes": [
+    "write_taxes"
+   ],
+   "input": {
+    "parameters": [
+     {
+      "schema": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 180
+      },
+      "required": true,
+      "name": "id",
+      "in": "path"
+     },
+     {
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "description": "The region's `revision` you read."
+      },
+      "required": true,
+      "description": "The region's `revision` you read.",
+      "name": "expectedRevision",
+      "in": "query"
+     },
+     {
+      "schema": {
+       "type": "string",
+       "pattern": "^[\\x20-\\x7E]{8,200}$",
+       "minLength": 8,
+       "maxLength": 200
+      },
+      "required": false,
+      "description": "Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.",
+      "name": "idempotency-key",
+      "in": "header"
+     }
+    ]
+   },
+   "output": {
+    "type": "object",
+    "properties": {
+     "success": {
+      "type": "boolean",
+      "enum": [
+       true
+      ]
+     },
+     "data": {
+      "type": "object",
+      "properties": {
+       "id": {
+        "type": "string"
+       },
+       "deleted": {
+        "type": "boolean",
+        "enum": [
+         true
+        ]
+       }
+      },
+      "required": [
+       "id",
+       "deleted"
+      ]
+     }
+    },
+    "required": [
+     "success",
+     "data"
+    ]
+   }
+  },
   "tax_regions.get": {
    "method": "GET",
    "path": "/api/v1/admin/resources/tax-regions/{id}",
@@ -22003,7 +25439,8 @@
    "idempotency": "none",
    "revision": "none",
    "scopes": [
-    "read_settings"
+    "read_settings",
+    "write_taxes"
    ],
    "input": {
     "parameters": [
@@ -22056,7 +25493,8 @@
    "idempotency": "none",
    "revision": "none",
    "scopes": [
-    "read_settings"
+    "read_settings",
+    "write_taxes"
    ],
    "input": {
     "parameters": [
@@ -22125,6 +25563,246 @@
       "required": [
        "taxRegions",
        "nextCursor"
+      ]
+     }
+    },
+    "required": [
+     "success",
+     "data"
+    ]
+   }
+  },
+  "tax_regions.update": {
+   "method": "PATCH",
+   "path": "/api/v1/admin/resources/tax-regions/{id}",
+   "statuses": [
+    200
+   ],
+   "risk": "write",
+   "idempotency": "supported",
+   "revision": "required",
+   "scopes": [
+    "write_taxes"
+   ],
+   "input": {
+    "parameters": [
+     {
+      "schema": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 180
+      },
+      "required": true,
+      "name": "id",
+      "in": "path"
+     },
+     {
+      "schema": {
+       "type": "string",
+       "pattern": "^[\\x20-\\x7E]{8,200}$",
+       "minLength": 8,
+       "maxLength": 200
+      },
+      "required": false,
+      "description": "Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.",
+      "name": "idempotency-key",
+      "in": "header"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "expectedRevision": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The region's `revision` you read; one changed since is refused with 409 and nothing changes."
+         },
+         "providerId": {
+          "type": "string",
+          "nullable": true,
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Null uses the store-wide provider."
+         }
+        },
+        "required": [
+         "expectedRevision",
+         "providerId"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    }
+   },
+   "output": {
+    "type": "object",
+    "properties": {
+     "success": {
+      "type": "boolean",
+      "enum": [
+       true
+      ]
+     },
+     "data": {
+      "type": "object",
+      "properties": {
+       "taxRegion": {
+        "$ref": "#/components/schemas/TaxRegionResource"
+       }
+      },
+      "required": [
+       "taxRegion"
+      ]
+     }
+    },
+    "required": [
+     "success",
+     "data"
+    ]
+   }
+  },
+  "tax_settings.get": {
+   "method": "GET",
+   "path": "/api/v1/admin/resources/tax-settings",
+   "statuses": [
+    200
+   ],
+   "risk": "read",
+   "idempotency": "none",
+   "revision": "none",
+   "scopes": [
+    "read_settings",
+    "write_taxes"
+   ],
+   "input": {},
+   "output": {
+    "type": "object",
+    "properties": {
+     "success": {
+      "type": "boolean",
+      "enum": [
+       true
+      ]
+     },
+     "data": {
+      "type": "object",
+      "properties": {
+       "taxSettings": {
+        "$ref": "#/components/schemas/TaxSettingsResource"
+       }
+      },
+      "required": [
+       "taxSettings"
+      ]
+     }
+    },
+    "required": [
+     "success",
+     "data"
+    ]
+   }
+  },
+  "tax_settings.update": {
+   "method": "PATCH",
+   "path": "/api/v1/admin/resources/tax-settings",
+   "statuses": [
+    200
+   ],
+   "risk": "write",
+   "idempotency": "supported",
+   "revision": "required",
+   "scopes": [
+    "write_taxes"
+   ],
+   "input": {
+    "parameters": [
+     {
+      "schema": {
+       "type": "string",
+       "pattern": "^[\\x20-\\x7E]{8,200}$",
+       "minLength": 8,
+       "maxLength": 200
+      },
+      "required": false,
+      "description": "Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.",
+      "name": "idempotency-key",
+      "in": "header"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "expectedRevision": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The settings' `revision` you read (0 before the first save); changed since is refused with 409 and nothing changes."
+         },
+         "enabled": {
+          "type": "boolean"
+         },
+         "taxShipping": {
+          "type": "boolean"
+         },
+         "defaultTaxClassId": {
+          "type": "string",
+          "nullable": true,
+          "minLength": 1,
+          "maxLength": 180
+         },
+         "shippingTaxClassId": {
+          "type": "string",
+          "nullable": true,
+          "minLength": 1,
+          "maxLength": 180
+         },
+         "displayLabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+         },
+         "providerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "`system` (the store's own rates) or an installed app's tax provider, `<app id>:<provider id>` (the calling app's own included)."
+         }
+        },
+        "required": [
+         "expectedRevision"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    }
+   },
+   "output": {
+    "type": "object",
+    "properties": {
+     "success": {
+      "type": "boolean",
+      "enum": [
+       true
+      ]
+     },
+     "data": {
+      "type": "object",
+      "properties": {
+       "taxSettings": {
+        "$ref": "#/components/schemas/TaxSettingsResource"
+       }
+      },
+      "required": [
+       "taxSettings"
       ]
      }
     },
@@ -27608,6 +31286,75 @@
    ],
    "additionalProperties": false
   },
+  "DeliveryLocationResource": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string"
+    },
+    "name": {
+     "type": "string"
+    },
+    "countryCode": {
+     "type": "string",
+     "minLength": 2,
+     "maxLength": 2
+    },
+    "level": {
+     "type": "integer",
+     "description": "1 is the top level, at most 4 (Bangladesh: 1 city, 2 thana, 3 area)."
+    },
+    "type": {
+     "type": "string",
+     "nullable": true,
+     "enum": [
+      "city",
+      "zone",
+      "area",
+      null
+     ],
+     "description": "The address field it fills (`city`, `zone` for a thana, `area`); null below the third level."
+    },
+    "parentId": {
+     "type": "string",
+     "nullable": true
+    },
+    "isActive": {
+     "type": "boolean",
+     "description": "Buyers pick only active places."
+    },
+    "sourceKey": {
+     "type": "string",
+     "nullable": true,
+     "description": "The stable key the place dataset gave it (`pathao:area:13193`); null for the merchant's own."
+    },
+    "externalIds": {
+     "type": "object",
+     "additionalProperties": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "number"
+       }
+      ]
+     },
+     "description": "Couriers' own ids for the place, by courier (`{ \"pathao\": \"32\" }`)."
+    }
+   },
+   "required": [
+    "id",
+    "name",
+    "countryCode",
+    "level",
+    "type",
+    "parentId",
+    "isActive",
+    "sourceKey",
+    "externalIds"
+   ]
+  },
   "DigitalAccessResource": {
    "type": "object",
    "properties": {
@@ -31779,6 +35526,35 @@
     "options"
    ]
   },
+  "ProductShippingProfileResource": {
+   "type": "object",
+   "properties": {
+    "productId": {
+     "type": "string"
+    },
+    "shippingProfileId": {
+     "type": "string",
+     "description": "The profile its items ship under (`shipping_profiles.get`); the default profile's id when it has no other."
+    },
+    "revision": {
+     "type": "integer",
+     "minimum": 0,
+     "exclusiveMinimum": true,
+     "description": "The product's revision (as `products.get` reads it): send it as `expectedRevision` to move the product only if nothing changed it since."
+    },
+    "updatedAt": {
+     "type": "string",
+     "format": "date-time",
+     "description": "When the product last changed: keep the last one you saw to resume a sync with `updatedSince`."
+    }
+   },
+   "required": [
+    "productId",
+    "shippingProfileId",
+    "revision",
+    "updatedAt"
+   ]
+  },
   "PurchaseOrderResource": {
    "type": "object",
    "properties": {
@@ -32458,6 +36234,110 @@
     "updatedAt"
    ]
   },
+  "ShippingProfileResource": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string"
+    },
+    "name": {
+     "type": "string",
+     "description": "1 to 80 characters, unique in the store (any case)."
+    },
+    "isDefault": {
+     "type": "boolean",
+     "description": "The default profile holds every product without another: its items pay each delivery option's own charge, so it has no rates of its own and is never deleted."
+    },
+    "freeShipping": {
+     "type": "boolean",
+     "description": "Its products ship free on every delivery option. Fixed when the profile is created; such a profile has no rates."
+    },
+    "defaultWeightGrams": {
+     "type": "integer",
+     "nullable": true,
+     "description": "What an item of this profile without its own weight weighs; null: the default profile's, else 0."
+    },
+    "revision": {
+     "type": "integer",
+     "minimum": 0,
+     "exclusiveMinimum": true,
+     "description": "Send it as `expectedRevision` to change or delete the profile."
+    },
+    "productCount": {
+     "type": "integer",
+     "description": "Live products in it that ship (a physical SKU, never a gift card)."
+    },
+    "unweighedProductCount": {
+     "type": "integer",
+     "description": "Of those, products with a physical SKU without a weight."
+    },
+    "currency": {
+     "type": "string",
+     "minLength": 3,
+     "maxLength": 3,
+     "description": "The store currency: every `*Minor` amount of the profile is in it."
+    },
+    "rates": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "shippingRateId": {
+        "type": "string",
+        "description": "The delivery option it prices for this profile's items: a rate `id` of a shipping zone, or of local pickup."
+       },
+       "feeMinor": {
+        "type": "integer"
+       },
+       "minWeightGrams": {
+        "type": "integer",
+        "nullable": true
+       },
+       "maxWeightGrams": {
+        "type": "integer",
+        "nullable": true
+       },
+       "minSubtotalMinor": {
+        "type": "integer",
+        "nullable": true,
+        "description": "The profile's items subtotal (before discounts) it starts at; null: no lower bound."
+       },
+       "maxSubtotalMinor": {
+        "type": "integer",
+        "nullable": true
+       },
+       "freeOverMinor": {
+        "type": "integer",
+        "nullable": true,
+        "description": "Free once the profile's items reach this subtotal (before discounts); null: never."
+       }
+      },
+      "required": [
+       "shippingRateId",
+       "feeMinor",
+       "minWeightGrams",
+       "maxWeightGrams",
+       "minSubtotalMinor",
+       "maxSubtotalMinor",
+       "freeOverMinor"
+      ]
+     },
+     "description": "The profile's own rates behind delivery options. On an option where it has rates, its items pay the cheapest whose weight and subtotal bounds hold (none holding: the option is not offered for them); on an option where it has none, the option's own charge."
+    }
+   },
+   "required": [
+    "id",
+    "name",
+    "isDefault",
+    "freeShipping",
+    "defaultWeightGrams",
+    "revision",
+    "productCount",
+    "unweighedProductCount",
+    "currency",
+    "rates"
+   ]
+  },
   "ShippingRate": {
    "type": "object",
    "properties": {
@@ -32851,6 +36731,176 @@
     "updatedAt"
    ]
   },
+  "TaxClassResource": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string"
+    },
+    "name": {
+     "type": "string",
+     "description": "Unique in the store (any case)."
+    },
+    "description": {
+     "type": "string",
+     "nullable": true
+    },
+    "isExempt": {
+     "type": "boolean",
+     "description": "Products and SKUs of an exempt class pay no tax, wherever they ship."
+    },
+    "revision": {
+     "type": "integer",
+     "minimum": 0,
+     "exclusiveMinimum": true,
+     "description": "Send it as `expectedRevision` to change or delete the class; every change advances it."
+    },
+    "createdAt": {
+     "type": "string",
+     "format": "date-time"
+    },
+    "updatedAt": {
+     "type": "string",
+     "format": "date-time"
+    }
+   },
+   "required": [
+    "id",
+    "name",
+    "description",
+    "isExempt",
+    "revision",
+    "createdAt",
+    "updatedAt"
+   ]
+  },
+  "TaxClassificationResource": {
+   "type": "object",
+   "properties": {
+    "kind": {
+     "type": "string",
+     "enum": [
+      "product",
+      "variant"
+     ],
+     "description": "A product, or one of its SKUs."
+    },
+    "id": {
+     "type": "string",
+     "description": "The product's id, or the SKU's."
+    },
+    "productId": {
+     "type": "string"
+    },
+    "taxClassId": {
+     "type": "string",
+     "nullable": true,
+     "description": "Its class; null: a product uses the store's default class (tax_settings), a SKU its product's class."
+    },
+    "revision": {
+     "type": "integer",
+     "minimum": 0,
+     "exclusiveMinimum": true,
+     "description": "The product's revision (a SKU's is its product's): send it as `expectedRevision`. Any product write advances it."
+    },
+    "updatedAt": {
+     "type": "string",
+     "format": "date-time"
+    }
+   },
+   "required": [
+    "kind",
+    "id",
+    "productId",
+    "taxClassId",
+    "revision",
+    "updatedAt"
+   ]
+  },
+  "TaxRateResource": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string"
+    },
+    "taxRegionId": {
+     "type": "string",
+     "description": "The region the rate applies in (tax_regions.get)."
+    },
+    "name": {
+     "type": "string",
+     "description": "What the buyer's receipt shows (`VAT`, `State tax`)."
+    },
+    "taxClass": {
+     "type": "object",
+     "properties": {
+      "id": {
+       "type": "string"
+      },
+      "name": {
+       "type": "string"
+      },
+      "isExempt": {
+       "type": "boolean",
+       "description": "Products of an exempt class pay no tax."
+      }
+     },
+     "required": [
+      "id",
+      "name",
+      "isExempt"
+     ],
+     "description": "The tax class the rate applies to."
+    },
+    "rateBps": {
+     "type": "integer",
+     "description": "The rate in basis points: 1500 is 15.00%."
+    },
+    "priority": {
+     "type": "integer",
+     "description": "Lower first; a compound rate applies on top of the tax before it."
+    },
+    "isCompound": {
+     "type": "boolean"
+    },
+    "combinable": {
+     "type": "boolean",
+     "description": "Applies together with the broader regions' rates of its class instead of replacing them."
+    },
+    "isActive": {
+     "type": "boolean",
+     "description": "Only an active rate is charged."
+    },
+    "revision": {
+     "type": "integer",
+     "minimum": 0,
+     "exclusiveMinimum": true,
+     "description": "Send it as `expectedRevision` to change or delete the rate; every change advances it."
+    },
+    "createdAt": {
+     "type": "string",
+     "format": "date-time"
+    },
+    "updatedAt": {
+     "type": "string",
+     "format": "date-time"
+    }
+   },
+   "required": [
+    "id",
+    "taxRegionId",
+    "name",
+    "taxClass",
+    "rateBps",
+    "priority",
+    "isCompound",
+    "combinable",
+    "isActive",
+    "revision",
+    "createdAt",
+    "updatedAt"
+   ]
+  },
   "TaxRegionResource": {
    "type": "object",
    "properties": {
@@ -33016,6 +37066,64 @@
     "taxEnabled",
     "taxShipping",
     "rates",
+    "createdAt",
+    "updatedAt"
+   ]
+  },
+  "TaxSettingsResource": {
+   "type": "object",
+   "properties": {
+    "enabled": {
+     "type": "boolean",
+     "description": "Whether the store collects tax at all."
+    },
+    "taxShipping": {
+     "type": "boolean",
+     "description": "Whether delivery charges are taxed (in the shipping class, else the default class)."
+    },
+    "defaultTaxClassId": {
+     "type": "string",
+     "nullable": true,
+     "description": "The class of a product or SKU without one; collecting tax needs it."
+    },
+    "shippingTaxClassId": {
+     "type": "string",
+     "nullable": true,
+     "description": "The class delivery charges are taxed in; null: the default class."
+    },
+    "displayLabel": {
+     "type": "string",
+     "description": "What checkout calls the tax (`Tax`, `VAT`, `GST`)."
+    },
+    "providerId": {
+     "type": "string",
+     "description": "The store-wide tax provider: `system` (the store's rates) or an app's (`<app id>:<provider id>`); a country may choose its own (tax_regions)."
+    },
+    "revision": {
+     "type": "integer",
+     "minimum": 0,
+     "description": "Send it as `expectedRevision` to change the settings; 0 until they are first saved."
+    },
+    "createdAt": {
+     "type": "string",
+     "nullable": true,
+     "format": "date-time",
+     "description": "Null until first saved."
+    },
+    "updatedAt": {
+     "type": "string",
+     "nullable": true,
+     "format": "date-time"
+    }
+   },
+   "required": [
+    "enabled",
+    "taxShipping",
+    "defaultTaxClassId",
+    "shippingTaxClassId",
+    "displayLabel",
+    "providerId",
+    "revision",
     "createdAt",
     "updatedAt"
    ]

@@ -729,7 +729,8 @@ const CACHE_DEP_TABLE_RULES = {
   categories: {
     kinds: ["c", "srch", "lm"],
     // `description_search_text` and its revision: the description's search text (search reads it, `srch`; buyers never see it).
-    noise: ["revision", "updated_at", "description_search_text", "description_search_rev"],
+    // `attribute_set_revision`: the own attribute set's revision (category_attribute_sets carries the set's buyer-visible change).
+    noise: ["revision", "updated_at", "description_search_text", "description_search_rev", "attribute_set_revision"],
     rules: [
       ...everyChange(own("c")),
       { name: "srch", event: "update", image: "new", changed: ["name", "description", "description_search_text"], keys: [{ dep: "srch" }], table: false },
@@ -754,13 +755,13 @@ const CACHE_DEP_TABLE_RULES = {
   },
   brands: { kinds: ["b", "lm"], noise: ["revision", "updated_at"], rules: [...everyChange(own("b")), lastmod(own("b"))] },
   collections: { kinds: ["col", "lm"], noise: ["version", "updated_at"], rules: [...everyChange(own("col")), lastmod(own("col"))] },
-  product_attributes: { kinds: ["attr"], noise: [...TIMESTAMPS], rules: everyChange(own("attr")) },
+  product_attributes: { kinds: ["attr"], noise: [...TIMESTAMPS, "revision"], rules: everyChange(own("attr")) },
   attribute_values: {
     kinds: ["attr"],
-    noise: [...TIMESTAMPS],
+    noise: [...TIMESTAMPS, "revision"],
     rules: everyChange([{ prefix: "attr:", columns: ["attribute_id"] }, { dep: "attr:*" }]),
   },
-  attribute_groups: { kinds: ["attr"], noise: [...TIMESTAMPS], rules: everyChange([{ dep: "attr:*" }]) },
+  attribute_groups: { kinds: ["attr"], noise: [...TIMESTAMPS, "revision"], rules: everyChange([{ dep: "attr:*" }]) },
   media: {
     kinds: ["m"],
     noise: ["version", "updated_at", "folder_id"],
