@@ -1,23 +1,28 @@
 {
  "lock": 1,
- "platform": "2.0.0-rc.1",
+ "platform": "2.0.0-rc.2",
  "contractVersion": "2026-10",
+ "previous": {
+  "tag": "v2.0.0-rc.1",
+  "commit": "38662264dd54d71970899022ba20d8be3aaa6115",
+  "lockSha256": "a69adbf37bc3db6c68e9bfcac26cbdd7d27047b2248460be606e096e9268f6b4"
+ },
  "seals": {
   "packages/shared/src/plugins/abi.manifest.snapshot.json": {
-   "sha256": "e4555bafd12d3cc44373d32e657e5f476111d8bb3ad20b650e4cdf2609d3239e",
-   "blob": "2d00c0e0e40538873709a321ab28b5696fb8918f"
+   "sha256": "cd18b46d3c4e6047545cdedf07ee844063da757842665ad2f1950ae846739843",
+   "blob": "2d7d17e03ebc7b47a6cf7df30c2ed3e8b1d3f024"
   },
   "packages/shared/src/plugins/abi.protocol.snapshot.json": {
-   "sha256": "2adbd6553ba3454509cd6fe3b69190e585eb007af1dee05fe97a56b8f8d099da",
-   "blob": "3ec67530d3d4d4bd62f05afa5358c8b3cac2f38c"
+   "sha256": "c58a0c130a2704145522322695190afe445dd01b274b4c637bc403a0dbccafe8",
+   "blob": "173c8ad031a0d9735669a508a0900aa2c6c5bcd3"
   },
   "packages/shared/src/plugins/abi.sdk.snapshot.txt": {
-   "sha256": "930d37a77033967d5ff9e069485080a215e65a8f5ae805c7c3225d42c6b44919",
-   "blob": "b31d004b4172dbece8b206d89b9f97634d971e39"
+   "sha256": "ca859910ac13dd0d33716e8da77e29ea2699425591d46653ca7cd0863d002628",
+   "blob": "c185e5e84815cc57c151b0b9b7b01740417fedbd"
   },
   "apps/api/src/openapi/stable-operations.snapshot.json": {
-   "sha256": "700b1f1669815c916427ff6b57577399ba45f0ede0e61ca8cb4adb445a692a76",
-   "blob": "73409ae2f6c1941351f026f253627515bd05df5e"
+   "sha256": "3b7a2f6349b88cde55a863cebc1271bcf94a86ee4759755c3bf141a90d2e82d6",
+   "blob": "7f177e2411e31e1d94710874a0fac80c17392349"
   },
   "packages/shared/src/events.representations.snapshot.json": {
    "sha256": "5849d8c43b08bc6829eccdb8a5edeaa9c3425a500582427a9bc063fe7667a132",
@@ -316,6 +321,22 @@
   "apps/api/src/plugins/testing/replay/expected/acme.starter-theme-0.1.0@2.0.0-rc.1.json": {
    "sha256": "408a8ca2d9d104e3d84e0e6e3ff7fdee71047298f8fb9dccffc57a51351308dc",
    "blob": "ff7ab1bf26eb4f8440276cbfbe60f86f17ecb476"
+  },
+  "apps/api/src/plugins/testing/replay/2.0.0-rc.2/acme.delivery-slots-0.2.0.zip": {
+   "sha256": "dc2e1bbb726e5fb1ecd8432e97d8d8c457333d7f348ae48767b92fd2b8c6a7fd",
+   "blob": "7847d9ee4fff0a21033ca34bc278fa299d419e85"
+  },
+  "apps/api/src/plugins/testing/replay/expected/acme.delivery-slots-0.2.0@2.0.0-rc.2.json": {
+   "sha256": "14b1b37610d8220981f411a209d9ba79a3d55eb66848bdc4405124279bb8f0c2",
+   "blob": "61e1be2ce6be058a935d60ae9bfda42591ca1f07"
+  },
+  "apps/api/src/plugins/testing/replay/2.0.0-rc.2/acme.starter-theme-0.1.0.zip": {
+   "sha256": "e6acc2bfb977004165d4ff1b4bb2160583a41a16f15597e9fb7ac95e8dc9fad7",
+   "blob": "2ae4c5728e6f4693deb3f6ea706470ab990dc712"
+  },
+  "apps/api/src/plugins/testing/replay/expected/acme.starter-theme-0.1.0@2.0.0-rc.2.json": {
+   "sha256": "55aa7cd03bff30072eece71148ae1bb3657e8cac51ecaafed3acccd19daa2ac1",
+   "blob": "bcb2586647cb440a8ad09cf5fc1c6e38c7f08d1a"
   }
  },
  "ledgers": {
