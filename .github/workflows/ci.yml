@@ -7,9 +7,12 @@ on:
     branches: [cloudflare-only, mono-repo, main]
   workflow_dispatch:
   # The whole private suite, sharded, and every rule's proof, PostgreSQL
-  # included, once a week (and on demand above): a push runs only the tests
-  # and rule proofs its change can reach, unless it reaches most of them
-  # (the Test plan job), when it runs these too.
+  # included, once a week and on demand: about 150 runner minutes, so never
+  # per push. The private repository's Actions minutes are the free 2,000 a
+  # month, and `pnpm ci:local` already ran the suite before anything is pushed
+  # or merged; a push or pull request here is the clean-machine check (Quality
+  # Gates, about 7 minutes), and the weekly run catches a test that passes only
+  # on the machine that wrote it.
   schedule:
     - cron: "17 3 * * 1"
 
@@ -23,11 +26,11 @@ permissions:
 jobs:
   plan:
     name: Test plan
-    # Decides where a change's tests run. A push or pull request that selects more than a quarter
-    # of the test files, or the proofs of more than a quarter of the enforced rules, is broad: one
-    # runner cannot finish it in time, so it runs the sharded full suite and every rule's proof
-    # (the weekly jobs below) instead of the affected tests and cited proofs in Quality Gates.
-    # The schedule and a manual run are always broad.
+    # Decides whether a change's tests run here. A push or pull request that selects more than a
+    # quarter of the test files, or the proofs of more than a quarter of the enforced rules, is
+    # broad: one runner cannot finish it in time, and the sharded suite costs too many minutes to
+    # run per push, so its tests are left to `pnpm ci:local` and the weekly run. A narrow one runs
+    # its affected tests and cited proofs in Quality Gates.
     runs-on: ubuntu-latest
     timeout-minutes: 15
     outputs:
@@ -92,7 +95,7 @@ jobs:
     name: Quality Gates
     needs: plan
     runs-on: ubuntu-latest
-    # About 10 minutes for a normal push; a broad one leaves its tests and proofs to the sharded jobs.
+    # About 7 minutes for a normal push; a broad one leaves its tests and proofs to `pnpm ci:local`.
     timeout-minutes: 60
     env:
       CHANGE_BASE: ${{ needs.plan.outputs.base }}
@@ -182,6 +185,12 @@ jobs:
           echo "rules=$(node -p 'require(process.env.RUNNER_TEMP + "/impact.json").run.join(" ")')" >> "$GITHUB_OUTPUT"
           echo "postgres=$(node -p 'require(process.env.RUNNER_TEMP + "/impact.json").postgres')" >> "$GITHUB_OUTPUT"
 
+      - name: Release signing key
+        # From v2.0.0-rc.2 every contract judge verifies the owner's signed release tag. The anchor
+        # pins the key's fingerprint, so this file can only let a real signature verify, never vouch
+        # for another key.
+        run: git config --global gpg.ssh.allowedSignersFile "$GITHUB_WORKSPACE/.github/release-signers"
+
       - name: Contract seals and lock
         # The anchor release tag's own script and rules judge this tree (fetch tags and full history first).
         if: ${{ github.event.repository.private }}
@@ -201,14 +210,14 @@ jobs:
 
       - name: Affected tests
         # The suite lives only in the private repository; the public export carries no tests.
-        # A push tests what changed since each test's recorded run; a broad one runs the sharded suite instead.
+        # A push tests what changed since each test's recorded run; a broad one leaves them to `pnpm ci:local`.
         if: ${{ github.event.repository.private && env.CHANGE_BASE != '' && env.BROAD != 'true' }}
         run: pnpm test:affected
 
       - name: Cited rule proofs
         # The proofs of every rule the change can break, invariants and scenarios included,
         # under their own configs: a skip, a flake or a missing PostgreSQL run fails.
-        # A broad change proves every rule in the Rulebook proof job instead.
+        # A broad change leaves them to `pnpm ci:local` and the weekly Rulebook proof.
         if: ${{ steps.impact.outputs.rules != '' && env.BROAD != 'true' }}
         # The cache proofs run the five-seed collecting DVC gate AGENTS.md requires; the
         # variables are inert for every other proof.
@@ -296,10 +305,10 @@ jobs:
 
   full-suite:
     name: Full test suite (${{ matrix.shard }}/4)
-    # The private suite outgrows one runner; four shards finish it in parallel. Weekly, on demand,
-    # and for a broad change (see Test plan).
+    # The private suite outgrows one runner; four shards finish it in parallel. Weekly and on
+    # demand (see `on:`): a broad push or pull request leaves its tests to `pnpm ci:local`.
     needs: plan
-    if: ${{ github.event.repository.private && needs.plan.outputs.broad == 'true' }}
+    if: ${{ github.event.repository.private && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
@@ -322,7 +331,16 @@ jobs:
     env:
       SCALIUS_TEST_POSTGRES_URL: postgres://postgres:postgres@127.0.0.1:5432/postgres
     steps:
+      # Full history and tags: tests replay past commits and the contract judge reads its anchor tag.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Release signing key
+        # From v2.0.0-rc.2 every contract judge verifies the owner's signed release tag. The anchor
+        # pins the key's fingerprint, so this file can only let a real signature verify, never vouch
+        # for another key.
+        run: git config --global gpg.ssh.allowedSignersFile "$GITHUB_WORKSPACE/.github/release-signers"
 
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
@@ -341,10 +359,10 @@ jobs:
     name: Rulebook proof
     # Every rule's cited tests, the real-runtime invariants and the scenarios included, each
     # under its own config and on PostgreSQL too: the one place every rule is proven. A skip,
-    # a test that passes only alone, or a PostgreSQL test that did not run fails it. Weekly, on
-    # demand, and for a broad change (see Test plan).
+    # a test that passes only alone, or a PostgreSQL test that did not run fails it. Weekly and on
+    # demand (see `on:`).
     needs: plan
-    if: ${{ github.event.repository.private && needs.plan.outputs.broad == 'true' }}
+    if: ${{ github.event.repository.private && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     services:
@@ -362,7 +380,16 @@ jobs:
     env:
       SCALIUS_TEST_POSTGRES_URL: postgres://postgres:postgres@127.0.0.1:5432/postgres
     steps:
+      # Full history and tags: tests replay past commits and the contract judge reads its anchor tag.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Release signing key
+        # From v2.0.0-rc.2 every contract judge verifies the owner's signed release tag. The anchor
+        # pins the key's fingerprint, so this file can only let a real signature verify, never vouch
+        # for another key.
+        run: git config --global gpg.ssh.allowedSignersFile "$GITHUB_WORKSPACE/.github/release-signers"
 
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 

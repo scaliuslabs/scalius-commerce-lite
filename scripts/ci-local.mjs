@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /**
  * `pnpm ci:local`: every job of `.github/workflows/ci.yml` on this machine.
- * GitHub Actions does not run for this repository's account, so this is the CI.
+ * This is the merge and release gate; GitHub Actions runs only the clean-machine
+ * gates per push and the full suite weekly (the private repo's minutes are limited).
  *
  *   pnpm ci:local                 the pre-merge lane: gates, suite, every rule's proof judged from
  *                                 the suite's report, builds; the rendered private pages and the
