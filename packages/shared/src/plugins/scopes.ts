@@ -201,6 +201,26 @@ export const PLUGIN_SCOPES = {
    */
   read_settings: { rbac: ["settings.general.view", "settings.shipping_methods.view", "taxes.view"], staff: "settings.general.view" },
   /**
+   * Set up and change how the store taxes: tax regions (where it collects
+   * tax, and the tax provider of each country, the app's own included), their
+   * rates in basis points, tax classes and which products and SKUs belong to
+   * which class, and the store's tax switches (collect tax, tax shipping, the
+   * default classes, the label and the store-wide provider). Reads all of it.
+   * Sensitive: it changes what buyers pay at once, and deleting a region
+   * stops collecting tax there.
+   */
+  write_taxes: { rbac: ["taxes.view", "taxes.manage"], staff: "taxes.manage", sensitive: true },
+  /**
+   * Create, edit and delete markets and read them: their countries, status,
+   * web presence (a subfolder and its language, which an active market
+   * publishes), whether prices include tax, the currency they sell in, the
+   * exchange rate and its source, the price adjustment and rounding, and the
+   * backup market's price increment. Never the store's default language or
+   * any other store setting. Sensitive: it changes what buyers pay and where
+   * they are sold to at once.
+   */
+  write_markets: { rbac: ["settings.markets.edit"], staff: "settings.markets.edit", sensitive: true },
+  /**
    * Read the theme and change its shared draft: apply the app's own
    * template (its look and homepage) and set section settings, each under
    * the draft revision it read, with a restore point. Never publishes: what

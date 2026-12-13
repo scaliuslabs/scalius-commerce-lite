@@ -22,6 +22,7 @@ import type {
 } from "@scalius/core/integrations/provider-port";
 import { getPluginInstallation, type PluginInstallation } from "@scalius/core/modules/plugins";
 import { parseQualifiedProviderId, type PluginProviderDeclaration } from "@scalius/shared/plugins/providers";
+import { isQualifiedProviderId } from "@scalius/shared/plugins/providers/kinds";
 import { ValidationError } from "../../utils/api-error";
 import { getCredentialEncryptionKey } from "../../utils/encryption-key";
 import { appCourierHistoryProvider } from "./courier-history";
@@ -112,6 +113,14 @@ export async function assertAppProviderInstalled(db: Database, kind: AppProvider
   const installation = parsed ? await getPluginInstallation(db, parsed.pluginId) : null;
   const declared = installation?.manifest.providers.some((provider) => provider.kind === kind && provider.id === parsed?.providerId);
   if (!declared) throw new ValidationError(`No installed app provides this ${PORT_NAMES[kind]} provider.`);
+}
+
+/**
+ * A provider choice of a port with a built-in provider (tax: `system`): the
+ * built-in always exists; an app's (`<app id>:<provider id>`) must be installed.
+ */
+export async function assertProviderChoiceInstalled(db: Database, kind: AppProviderKind, providerId: string | null | undefined): Promise<void> {
+  if (providerId && isQualifiedProviderId(providerId)) await assertAppProviderInstalled(db, kind, providerId);
 }
 
 /** The app providers of one runtime; each id is resolved once. */

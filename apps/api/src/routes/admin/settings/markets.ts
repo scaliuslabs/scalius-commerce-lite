@@ -2,25 +2,15 @@
 // /admin/settings/markets. A market is its row, countries and presences under
 // one revision; the database keeps one backup market, one market per country
 // and the root URL for the backup alone. Triggers advance the market cache
-// keys and the checkout authority fence in the write transaction. A change of
-// the backup market's price increment queues a catalogue projection rebuild,
-// because card prices round to it.
+// keys and the checkout authority fence in the write transaction. An edit runs
+// through market-writes.ts, which the stable app API's markets.update shares.
 import { createRoute, z } from "@hono/zod-openapi";
 import { adminRouter } from "../admin-router";
 import type { Context } from "hono";
-import { createMarket, deleteMarket, getMarket, listMarkets, listOwnMarketCurrencies, readStoreCurrency, updateMarket } from "@scalius/core/modules/markets";
-import { getActivePaymentMethods } from "@scalius/core/modules/payments";
+import { createMarket, deleteMarket, getMarket, listMarkets, listOwnMarketCurrencies, readStoreCurrency } from "@scalius/core/modules/markets";
 import { normalizeSupportedCurrencyCode } from "@scalius/shared/currency";
-import { isMarketFxRateFresh } from "@scalius/shared/presentment";
-import { isFxRate } from "@scalius/shared/money-chain";
-import { MANUAL_FX_RATE_SOURCE_ID } from "@scalius/shared/market-pricing";
-import { ValidationError } from "../../../utils/api-error";
-import { appFxRateSource } from "../../../plugins/providers/fx";
-import { assertAppProviderInstalled, requestAppProviders } from "../../../plugins/providers/app-providers";
-import { getCredentialEncryptionKey } from "../../../utils/encryption-key";
-import { requestPaymentProviders } from "../../../plugins/providers/payment";
 import { created, ok } from "../../../utils/api-response";
-import { rebuildCatalogProjectionsAfterWrite } from "../../../background/catalog";
+import { chargeableCurrencies, saveMarketEdit } from "./market-writes";
 import { conflictResponse, errorResponses, successEnvelope } from "../../../schemas/responses";
 import { createMarketSchema, marketPricingInput, marketRecordSchema, presentMarket, updateMarketSchema } from "../../../schemas/markets";
 
@@ -74,7 +64,7 @@ app.openapi(createRoute({
   const db = c.get("db");
   const [currency, chargeable, marketCurrencies] = await Promise.all([
     readStoreCurrency(db),
-    chargeableCurrencies(c, db),
+    chargeableCurrencies(c),
     listOwnMarketCurrencies(db),
   ]);
   return ok(c, { shopCurrencyCode: currency.code, chargeable: chargeable === "any" ? "any" as const : [...chargeable], marketCurrencies });
@@ -131,48 +121,21 @@ app.openapi(createRoute({
   },
 }), async (c) => {
   noStore(c);
-  const { priceMode, fxRate: manualRate, priceAdjustmentPercent, priceRounding, priceEnding, ...body } = c.req.valid("json");
-  const db = c.get("db");
+  const { priceMode, fxRate, priceAdjustmentPercent, priceRounding, priceEnding, ...body } = c.req.valid("json");
   const id = c.req.valid("param").id;
   // Pricing amounts arrive in major units of the currency the market will sell in.
   const amounts = priceRounding !== undefined || priceEnding !== undefined;
-  const appSource = body.fxRateSource !== undefined && body.fxRateSource !== MANUAL_FX_RATE_SOURCE_ID;
-  const current = amounts || body.currencyCode || appSource || manualRate !== undefined ? await getMarket(db, id) : null;
-  const currencyCode = body.currencyCode !== undefined
-    ? normalizeSupportedCurrencyCode(body.currencyCode) ?? current?.shopCurrencyCode ?? "BDT"
-    : current?.currencyCode ?? "BDT";
-  // An app sets the rate: it is asked now (the save fails without an answer), and a typed rate is ignored.
-  const nextSource = body.fxRateSource ?? current?.fxRateSource ?? MANUAL_FX_RATE_SOURCE_ID;
-  const quote = appSource && current
-    ? await appFxRateNow(c, body.fxRateSource!, current.shopCurrencyCode, currencyCode)
-    : null;
-  const fxRate = quote?.rate ?? (nextSource === MANUAL_FX_RATE_SOURCE_ID ? manualRate : undefined);
+  const currencyCode = amounts ? await currencyAfterEdit(c.get("db"), id, body.currencyCode) : "BDT";
   const pricing = marketPricingInput({ priceMode, fxRate, priceAdjustmentPercent, priceRounding, priceEnding }, currencyCode);
-  // A market's own currency must be one an active payment method charges.
-  const chargeable = body.currencyCode
-    ? await chargeableCurrencies(c, db)
-    : "any" as const;
-  const { market, priceIncrementChanged } = await updateMarket(db, id, { ...body, ...pricing, ...(quote ? { fxRateAsOf: quote.asOf } : {}) }, { chargeable });
-  if (priceIncrementChanged) {
-    // Card prices in the catalogue projections round to the increment.
-    await rebuildCatalogProjectionsAfterWrite(c, c.get("db"), "markets");
-  }
+  const market = await saveMarketEdit(c, id, { ...body, ...pricing });
   return ok(c, { market: presentMarket(market) });
 });
 
-/** The exchange rate app's rate for the market currency now, or the merchant-facing reason it has none. */
-async function appFxRateNow(c: Context<{ Bindings: Env }>, sourceId: string, shopCurrencyCode: string, currencyCode: string): Promise<{ rate: string; asOf: number }> {
-  await assertAppProviderInstalled(c.get("db"), "fx", sourceId);
-  const source = await appFxRateSource(requestAppProviders(c), sourceId);
-  if ("issue" in source) throw new ValidationError(source.issue);
-  if (currencyCode === shopCurrencyCode) throw new ValidationError(`This market sells in ${shopCurrencyCode}, the shop currency, so it needs no exchange rate.`);
-  const answer = await source.rate(shopCurrencyCode, currencyCode).catch(() => null);
-  if (!answer) throw new ValidationError(`${source.label} gave no ${currencyCode} rate. Check the app's settings, or keep manual rates.`);
-  const asOf = Math.floor((answer.asOf?.getTime() ?? Date.now()) / 1_000);
-  if (!isFxRate(answer.rate) || !isMarketFxRateFresh({ fxSource: sourceId, fxAsOf: asOf })) {
-    throw new ValidationError(`${source.label} gave no recent valid ${currencyCode} rate. Check the app's settings, or keep manual rates.`);
-  }
-  return { rate: answer.rate, asOf };
+/** The currency a market sells in after an edit that names `currencyCode` (or not). */
+async function currencyAfterEdit(db: Parameters<typeof getMarket>[0], id: string, currencyCode: string | null | undefined): Promise<string> {
+  const current = await getMarket(db, id);
+  if (currencyCode === undefined) return current.currencyCode;
+  return normalizeSupportedCurrencyCode(currencyCode) ?? current.shopCurrencyCode;
 }
 
 app.openapi(createRoute({
@@ -196,24 +159,5 @@ app.openapi(createRoute({
   await deleteMarket(c.get("db"), id, c.req.valid("query").expectedRevision);
   return ok(c, { id });
 });
-
-/**
- * The currencies the store's active payment methods can charge: "any" when
- * one charges every currency (Stripe), else their declared currencies. Cash
- * on delivery collects any currency in its cash increment, but only for its
- * countries, so it counts only for the shop currency.
- */
-async function chargeableCurrencies(c: Context<{ Bindings: Env }>, db: Parameters<typeof getActivePaymentMethods>[0]): Promise<readonly string[] | "any"> {
-  const providers = await requestPaymentProviders(c as never);
-  const active = await getActivePaymentMethods(db, getCredentialEncryptionKey(c.env as unknown as Record<string, unknown>), providers);
-  const codes = new Set<string>();
-  for (const methodId of active.enabledMethods) {
-    const gateway = providers.get(methodId);
-    if (!gateway) continue;
-    if (gateway.chargeCurrencies === "any") return "any";
-    for (const code of gateway.chargeCurrencies) codes.add(code);
-  }
-  return [...codes];
-}
 
 export { app as marketsSettingsRoutes };

@@ -134,6 +134,30 @@ export const DASHBOARD_RESOURCE_OPERATIONS = {
   // A target-state move per product: each item may name the product's revision.
   "dashboard.resources.product_shipping_profiles.set": { impact: "money", revision: "optional", batch: "forbidden", uncurated: true },
   "dashboard.resources.delivery_locations.list": { uncurated: true },
+  // ── Tax and markets writes (routes/admin/resources-tax.ts, resources-markets.ts) ──
+  // A tax app (write_taxes) and a multi-currency app (write_markets) set the
+  // store up: each write changes what buyers pay at once, so it is money
+  // impact; deletes are destructive. A classification set is a batch of
+  // target classes, each under an optional product revision.
+  "dashboard.resources.tax_regions.create": { impact: "money", batch: "forbidden", uncurated: true },
+  "dashboard.resources.tax_regions.update": { impact: "money", revision: "required", batch: "forbidden", uncurated: true },
+  "dashboard.resources.tax_regions.delete": { risk: "destructive", revision: "required", batch: "forbidden", uncurated: true },
+  "dashboard.resources.tax_rates.get": { uncurated: true },
+  "dashboard.resources.tax_rates.create": { impact: "money", batch: "forbidden", uncurated: true },
+  "dashboard.resources.tax_rates.update": { impact: "money", revision: "required", batch: "forbidden", uncurated: true },
+  "dashboard.resources.tax_rates.delete": { risk: "destructive", revision: "required", batch: "forbidden", uncurated: true },
+  "dashboard.resources.tax_classes.list": { uncurated: true },
+  "dashboard.resources.tax_classes.get": { uncurated: true },
+  "dashboard.resources.tax_classes.create": { impact: "money", batch: "forbidden", uncurated: true },
+  "dashboard.resources.tax_classes.update": { impact: "money", revision: "required", batch: "forbidden", uncurated: true },
+  "dashboard.resources.tax_classes.delete": { risk: "destructive", revision: "required", batch: "forbidden", uncurated: true },
+  "dashboard.resources.tax_classifications.list": { uncurated: true },
+  "dashboard.resources.tax_classifications.set": { impact: "money", revision: "optional", batch: "forbidden", uncurated: true },
+  "dashboard.resources.tax_settings.get": { uncurated: true },
+  "dashboard.resources.tax_settings.update": { impact: "money", revision: "required", batch: "forbidden", uncurated: true },
+  "dashboard.resources.markets.create": { impact: "money", batch: "forbidden", uncurated: true },
+  "dashboard.resources.markets.update": { impact: "money", revision: "required", batch: "forbidden", uncurated: true },
+  "dashboard.resources.markets.delete": { risk: "destructive", revision: "required", batch: "forbidden", uncurated: true },
   // Saved customer segments (routes/admin/resources-customer-segments.ts):
   // spend in minor units; members as customers, contact gated.
   "dashboard.resources.customer_segments.list": { uncurated: true },

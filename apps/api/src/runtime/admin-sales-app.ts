@@ -24,6 +24,8 @@ import { adminResourceCustomerSegmentRoutes } from "../routes/admin/resources-cu
 import { adminResourceAbandonedCheckoutRoutes } from "../routes/admin/resources-abandoned-checkouts";
 import { adminResourceSettingsRoutes } from "../routes/admin/resources-settings";
 import { adminResourceShippingRoutes } from "../routes/admin/resources-shipping";
+import { adminResourceTaxRoutes } from "../routes/admin/resources-tax";
+import { adminResourceMarketRoutes } from "../routes/admin/resources-markets";
 import { adminResourceDigitalRoutes } from "../routes/admin/resources-digital";
 import { adminResourceWarrantyRoutes } from "../routes/admin/resources-warranties";
 import { adminResourceReviewRoutes } from "../routes/admin/resources-reviews";
@@ -47,6 +49,8 @@ export const adminSalesParts: RouteGroupParts<"admin-sales"> = {
     adminResourceAbandonedCheckoutRoutes,
     adminResourceSettingsRoutes,
     adminResourceShippingRoutes,
+    adminResourceTaxRoutes,
+    adminResourceMarketRoutes,
     adminResourceDigitalRoutes,
     adminResourceWarrantyRoutes,
     adminResourceReviewRoutes,

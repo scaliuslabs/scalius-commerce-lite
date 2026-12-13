@@ -207,7 +207,7 @@ const RECORD_SEGMENTS: Readonly<Record<string, ApprovalRecordKind>> = {
   "shipping-methods": "delivery_zone", rates: "shipping_method", profiles: "shipping_profile",
   "delivery-locations": "place", markets: "market", locations: "location", "sales-channels": "sales_channel",
   "price-lists": "price_list", "customer-segments": "segment", segments: "segment", classes: "tax_class",
-  regions: "tax_region", webhooks: "webhook", "webhook-subscriptions": "webhook", "gift-cards": "gift_card",
+  regions: "tax_region", "tax-classes": "tax_class", "tax-regions": "tax_region", "tax-rates": "tax_rate", webhooks: "webhook", "webhook-subscriptions": "webhook", "gift-cards": "gift_card",
   "warranty-policies": "warranty_policy", apps: "app", grants: "agent_connection", suppliers: "supplier",
   "purchase-orders": "purchase_order", transfers: "transfer", "inventory-transfers": "transfer", media: "media",
   analytics: "analytics_tag", "checkout-languages": "checkout_language", "custom-field-definitions": "custom_field",

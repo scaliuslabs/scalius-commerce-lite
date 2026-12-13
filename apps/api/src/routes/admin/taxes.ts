@@ -24,11 +24,9 @@ import {
   type TaxRegionRecord,
 } from "@scalius/core/modules/tax";
 import { listTaxClassifications, updateTaxClassification } from "@scalius/core/modules/product-admin";
-import { isQualifiedProviderId } from "@scalius/shared/plugins/providers/kinds";
 import { resolveActiveDeliveryLocationNames } from "@scalius/core/modules/delivery";
 import { readStoreCurrency } from "@scalius/core/modules/markets";
-import type { Database } from "@scalius/database/client";
-import { assertAppProviderInstalled, requestAppProviders } from "../../plugins/providers/app-providers";
+import { assertProviderChoiceInstalled, requestAppProviders } from "../../plugins/providers/app-providers";
 import { created, ok } from "../../utils/api-response";
 import {
   conflictResponse,
@@ -67,11 +65,6 @@ function serializeTaxRegion(region: TaxRegionRecord) {
     createdAt: serializeTimestamp(region.createdAt),
     updatedAt: serializeTimestamp(region.updatedAt),
   };
-}
-
-/** A tax provider choice must name an installed app's tax provider (`system` always exists). */
-async function assertTaxProvider(db: Database, providerId: string | null | undefined): Promise<void> {
-  if (providerId && isQualifiedProviderId(providerId)) await assertAppProviderInstalled(db, "tax", providerId);
 }
 
 function serializeTaxSettings(row: {
@@ -248,7 +241,7 @@ const updateSettingsRoute = createRoute({
 
 app.openapi(updateSettingsRoute, async (c) => {
   const body = c.req.valid("json");
-  await assertTaxProvider(c.get("db"), body.providerId);
+  await assertProviderChoiceInstalled(c.get("db"), "tax", body.providerId);
   const settings = await updateTaxSettings(c.get("db"), body);
 
   return ok(c, { settings: serializeTaxSettings(settings) });
@@ -557,7 +550,7 @@ const createRegionRoute = createRoute({
 });
 app.openapi(createRegionRoute, async (c) => {
   const body = c.req.valid("json");
-  await assertTaxProvider(c.get("db"), body.providerId);
+  await assertProviderChoiceInstalled(c.get("db"), "tax", body.providerId);
   return created(c, { region: serializeTaxRegion(await createTaxRegion(c.get("db"), body)) });
 });
 
@@ -585,7 +578,7 @@ const updateRegionRoute = createRoute({
 });
 app.openapi(updateRegionRoute, async (c) => {
   const body = c.req.valid("json");
-  await assertTaxProvider(c.get("db"), body.providerId);
+  await assertProviderChoiceInstalled(c.get("db"), "tax", body.providerId);
   return ok(c, { region: serializeTaxRegion(await updateTaxRegion(c.get("db"), c.req.valid("param").id, body)) });
 });
 

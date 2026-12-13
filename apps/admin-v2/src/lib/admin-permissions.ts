@@ -40,6 +40,7 @@ export const ADMIN_PERMISSIONS = {
   SETTINGS_GENERAL_VIEW: "settings.general.view",
   SETTINGS_GENERAL_EDIT: "settings.general.edit",
   SETTINGS_THEME_EDIT: "settings.theme.edit",
+  SETTINGS_MARKETS_EDIT: "settings.markets.edit",
   SETTINGS_NOTIFICATIONS_EDIT: "settings.notifications.edit",
   SETTINGS_HEADER_EDIT: "settings.header.edit",
   SETTINGS_DELIVERY_PROVIDERS_VIEW: "settings.delivery_providers.view",

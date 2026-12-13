@@ -1,7 +1,7 @@
 // Route permissions for the settings, tax, fraud-checker and cache API.
 import { PERMISSIONS } from "../permissions";
 import { providerPortRouteUnion } from "../provider-permissions";
-import { ANY_STAFF, TRANSLATION_VIEW, type RoutePermissionMap } from "./shared";
+import { ANY_STAFF, MARKETS_EDIT, MARKETS_VIEW, TRANSLATION_VIEW, type RoutePermissionMap } from "./shared";
 
 export const SETTINGS_ROUTE_PERMISSIONS: RoutePermissionMap = {
   // =============================================
@@ -28,15 +28,18 @@ export const SETTINGS_ROUTE_PERMISSIONS: RoutePermissionMap = {
   },
   // Settings → Markets: countries, web presences and the backup market's price increment.
   // Translate & adapt reads the market list too (adapting copy per market).
+  // Writes take the narrow markets permission or settings.general.edit, which
+  // includes it (changing the backup market's root language, the store's
+  // default language, needs settings.general.edit itself).
   "/api/v1/admin/settings/markets": {
-    GET: { anyOf: TRANSLATION_VIEW },
-    POST: { permission: PERMISSIONS.SETTINGS_GENERAL_EDIT },
+    GET: { anyOf: [...TRANSLATION_VIEW, PERMISSIONS.SETTINGS_MARKETS_EDIT] },
+    POST: MARKETS_EDIT,
   },
   // The currencies a market can sell in (MARKETS-DESIGN step 6) and every market by id.
   "/api/v1/admin/settings/markets/*": {
-    GET: { permission: PERMISSIONS.SETTINGS_GENERAL_VIEW },
-    PATCH: { permission: PERMISSIONS.SETTINGS_GENERAL_EDIT },
-    DELETE: { permission: PERMISSIONS.SETTINGS_GENERAL_EDIT },
+    GET: MARKETS_VIEW,
+    PATCH: MARKETS_EDIT,
+    DELETE: MARKETS_EDIT,
   },
   // Settings → Sales channels (MARKETS-DESIGN D6). Product staff read the list
   // (the product page's Publishing card) and an app's channel products.
