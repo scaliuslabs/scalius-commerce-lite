@@ -58366,6 +58366,146 @@ export type GetApiV1AdminSettingsThemeDocumentResponses = {
 
 export type GetApiV1AdminSettingsThemeDocumentResponse = GetApiV1AdminSettingsThemeDocumentResponses[keyof GetApiV1AdminSettingsThemeDocumentResponses];
 
+export type GetApiV1AdminSettingsThemePageDraftData = {
+    body?: never;
+    path?: never;
+    query: {
+        page: 'home' | 'landing';
+        slug?: string;
+    };
+    url: '/api/v1/admin/settings/theme/page-draft';
+};
+
+export type GetApiV1AdminSettingsThemePageDraftErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type GetApiV1AdminSettingsThemePageDraftError = GetApiV1AdminSettingsThemePageDraftErrors[keyof GetApiV1AdminSettingsThemePageDraftErrors];
+
+export type GetApiV1AdminSettingsThemePageDraftResponses = {
+    /**
+     * The draft page
+     */
+    200: {
+        success: true;
+        data: ({
+            page: 'home';
+            value: StorefrontSectionList;
+        } | {
+            page: 'landing';
+            slug: string;
+            value: StorefrontLandingPage | null;
+        }) & {
+            expectedDraftRevision: number;
+            basePublishedRevision: number;
+            publishedRevision: number;
+        };
+    };
+};
+
+export type GetApiV1AdminSettingsThemePageDraftResponse = GetApiV1AdminSettingsThemePageDraftResponses[keyof GetApiV1AdminSettingsThemePageDraftResponses];
+
+export type PostApiV1AdminSettingsThemePageDraftData = {
+    body: {
+        expectedDraftRevision: number;
+        basePublishedRevision: number;
+        page: 'home';
+        value: StorefrontSectionList;
+    } | {
+        expectedDraftRevision: number;
+        basePublishedRevision: number;
+        page: 'landing';
+        slug: string;
+        value: StorefrontLandingPage | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/admin/settings/theme/page-draft';
+};
+
+export type PostApiV1AdminSettingsThemePageDraftErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Conflict
+     */
+    409: ErrorResponse;
+    /**
+     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
+     */
+    413: {
+        success: false;
+        error: {
+            code: string;
+            message: string;
+            details?: unknown;
+        };
+    };
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type PostApiV1AdminSettingsThemePageDraftError = PostApiV1AdminSettingsThemePageDraftErrors[keyof PostApiV1AdminSettingsThemePageDraftErrors];
+
+export type PostApiV1AdminSettingsThemePageDraftResponses = {
+    /**
+     * Page saved to the draft
+     */
+    200: {
+        success: true;
+        data: {
+            revision: number;
+            basePublishedRevision: number;
+            updatedAt: string | null;
+        };
+    };
+};
+
+export type PostApiV1AdminSettingsThemePageDraftResponse = PostApiV1AdminSettingsThemePageDraftResponses[keyof PostApiV1AdminSettingsThemePageDraftResponses];
+
 export type GetApiV1AdminSettingsThemeVersionsData = {
     body?: never;
     path?: never;
@@ -58491,84 +58631,6 @@ export type PostApiV1AdminSettingsThemeDraftResponses = {
 };
 
 export type PostApiV1AdminSettingsThemeDraftResponse = PostApiV1AdminSettingsThemeDraftResponses[keyof PostApiV1AdminSettingsThemeDraftResponses];
-
-export type PostApiV1AdminSettingsThemePageDraftData = {
-    body: {
-        expectedDraftRevision: number;
-        basePublishedRevision: number;
-        page: 'home';
-        value: StorefrontSectionList;
-    } | {
-        expectedDraftRevision: number;
-        basePublishedRevision: number;
-        page: 'landing';
-        slug: string;
-        value: StorefrontLandingPage | null;
-    };
-    path?: never;
-    query?: never;
-    url: '/api/v1/admin/settings/theme/page-draft';
-};
-
-export type PostApiV1AdminSettingsThemePageDraftErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-    /**
-     * Conflict
-     */
-    409: ErrorResponse;
-    /**
-     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
-     */
-    413: {
-        success: false;
-        error: {
-            code: string;
-            message: string;
-            details?: unknown;
-        };
-    };
-    /**
-     * Rate limit exceeded
-     */
-    429: ErrorResponse;
-    /**
-     * Server error
-     */
-    500: ErrorResponse;
-};
-
-export type PostApiV1AdminSettingsThemePageDraftError = PostApiV1AdminSettingsThemePageDraftErrors[keyof PostApiV1AdminSettingsThemePageDraftErrors];
-
-export type PostApiV1AdminSettingsThemePageDraftResponses = {
-    /**
-     * Page saved to the draft
-     */
-    200: {
-        success: true;
-        data: {
-            revision: number;
-            basePublishedRevision: number;
-            updatedAt: string | null;
-        };
-    };
-};
-
-export type PostApiV1AdminSettingsThemePageDraftResponse = PostApiV1AdminSettingsThemePageDraftResponses[keyof PostApiV1AdminSettingsThemePageDraftResponses];
 
 export type PostApiV1AdminSettingsThemePublishData = {
     body: {
@@ -76662,7 +76724,11 @@ export type PostApiV1AdminProductsData = {
             /**
              * The media file's id: the id a media upload or URL import returns.
              */
-            mediaId: string;
+            mediaId?: string;
+            /**
+             * A public HTTPS image address, instead of mediaId: the create downloads it into the media library (once per store: a URL imported before is reused) and attaches it. One create imports at most 2 addresses of files up to 5 MB on Workers Free (20 up to 20 MB on Paid); import more or larger files with dashboard.media.import_url and name them by mediaId.
+             */
+            sourceUrl?: string;
             altText?: string | null;
             /**
              * The featured image. Omit on every item and the first is featured.
@@ -76813,6 +76879,16 @@ export type PostApiV1AdminProductsData = {
          * The sales channels to publish the new product to. Omit to publish it to every channel.
          */
         salesChannelIds?: Array<string>;
+        /**
+         * Manual collections (their ids) to add the new product to, in the same write: a missing, trashed or rule-based collection refuses the whole create. A collection a discount targets makes this a money change.
+         */
+        collectionIds?: Array<string>;
+    };
+    headers?: {
+        /**
+         * Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.
+         */
+        'idempotency-key'?: string;
     };
     path?: never;
     query?: never;
@@ -85878,6 +85954,79 @@ export type PostApiV1AdminAgentAccessBrowserHandoffsByHandoffIdResponses = {
 };
 
 export type PostApiV1AdminAgentAccessBrowserHandoffsByHandoffIdResponse = PostApiV1AdminAgentAccessBrowserHandoffsByHandoffIdResponses[keyof PostApiV1AdminAgentAccessBrowserHandoffsByHandoffIdResponses];
+
+export type GetApiV1AdminAgentAccessApprovalsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/admin/agent-access/approvals';
+};
+
+export type GetApiV1AdminAgentAccessApprovalsErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type GetApiV1AdminAgentAccessApprovalsError = GetApiV1AdminAgentAccessApprovalsErrors[keyof GetApiV1AdminAgentAccessApprovalsErrors];
+
+export type GetApiV1AdminAgentAccessApprovalsResponses = {
+    /**
+     * The pending changes
+     */
+    200: {
+        success: true;
+        data: {
+            approvals: Array<{
+                approvalId: string;
+                rows: Array<{
+                    kind: 'change' | 'money' | 'target' | 'setting' | 'words' | 'note';
+                    operationId: string;
+                    field: string | null;
+                    text: string;
+                    amount?: string;
+                    currency?: string | null;
+                    values?: Array<string | number | boolean | null>;
+                    type?: 'enum' | 'text' | 'number' | 'boolean' | 'id' | 'empty' | 'masked';
+                    code?: 'money_field' | 'step_reference' | 'body_not_shown';
+                    count?: number;
+                    record?: 'product' | 'variant' | 'order' | 'order_item' | 'customer' | 'saved_payment_method' | 'discount' | 'category' | 'collection' | 'brand' | 'page' | 'menu' | 'staff' | 'role' | 'payment' | 'dispute' | 'delivery_zone' | 'shipping_method' | 'shipping_profile' | 'place' | 'market' | 'location' | 'sales_channel' | 'price_list' | 'segment' | 'tax_class' | 'tax_region' | 'tax_rate' | 'webhook' | 'gift_card' | 'warranty_policy' | 'app' | 'agent_connection' | 'supplier' | 'purchase_order' | 'transfer' | 'media' | 'analytics_tag' | 'checkout_language' | 'custom_field' | 'digital_asset' | 'delivery_provider' | 'attribute' | 'attribute_group' | 'media_folder' | 'url_redirect' | 'order_return' | 'part';
+                    entries?: Array<number>;
+                }>;
+                operationIds: Array<string>;
+                expiresAt: string;
+                requester: {
+                    name: string;
+                    client: string | null;
+                    kind: 'oauth' | 'pat' | 'cli';
+                } | null;
+            }>;
+        };
+    };
+};
+
+export type GetApiV1AdminAgentAccessApprovalsResponse = GetApiV1AdminAgentAccessApprovalsResponses[keyof GetApiV1AdminAgentAccessApprovalsResponses];
 
 export type GetApiV1AdminAgentAccessApprovalsByApprovalIdData = {
     body?: never;

@@ -201588,7 +201588,7 @@
             "maxArtifactBytes": 1048576,
             "delivery": "authenticated-handle"
           },
-          "when": "Use when reading the whole theme draft or live theme (homepage sections, hero, colours).",
+          "when": "Use when reading the whole theme draft or live theme as a file (colours, fonts, every page and template).",
           "dryRun": "none",
           "confirmation": "none",
           "impact": "none"
@@ -201596,6 +201596,511 @@
         "x-scalius-rbac": {
           "type": "permission",
           "permission": "settings.general.view"
+        }
+      }
+    },
+    "/api/v1/admin/settings/theme/page-draft": {
+      "get": {
+        "tags": [
+          "Admin - Settings"
+        ],
+        "summary": "Read the homepage sections or one landing page of the shared draft, with the revisions a save and a publish need",
+        "description": "The read half of `page_draft_update`: change a section's settings in `value` and send it back with `expectedDraftRevision` and `basePublishedRevision` as returned; `publish` then takes `publishedRevision` as `expectedPublishedRevision`. A landing page that does not exist reads null.",
+        "operationId": "dashboard.theme.page_draft_get",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "home",
+                "landing"
+              ]
+            },
+            "required": true,
+            "name": "page",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            },
+            "required": false,
+            "name": "slug",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The draft page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "data": {
+                      "allOf": [
+                        {
+                          "oneOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "page": {
+                                  "type": "string",
+                                  "enum": [
+                                    "home"
+                                  ]
+                                },
+                                "value": {
+                                  "$ref": "#/components/schemas/StorefrontSectionList"
+                                }
+                              },
+                              "required": [
+                                "page",
+                                "value"
+                              ]
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "page": {
+                                  "type": "string",
+                                  "enum": [
+                                    "landing"
+                                  ]
+                                },
+                                "slug": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 100
+                                },
+                                "value": {
+                                  "nullable": true,
+                                  "allOf": [
+                                    {
+                                      "$ref": "#/components/schemas/StorefrontLandingPage"
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "page",
+                                "slug",
+                                "value"
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "expectedDraftRevision": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "basePublishedRevision": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "publishedRevision": {
+                              "type": "integer",
+                              "minimum": 0
+                            }
+                          },
+                          "required": [
+                            "expectedDraftRevision",
+                            "basePublishedRevision",
+                            "publishedRevision"
+                          ]
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "adminSession": []
+          },
+          {
+            "agentBearer": []
+          }
+        ],
+        "x-scalius-agent": {
+          "surface": "dashboard",
+          "exposure": "execute",
+          "stability": "beta",
+          "principals": [
+            "admin"
+          ],
+          "risk": "read",
+          "openWorld": false,
+          "idempotency": "none",
+          "revision": "none",
+          "batch": "parallel",
+          "transport": "json",
+          "maximumResponseBytes": 65536,
+          "maxRequestBytes": 1048576,
+          "sensitiveOutput": false,
+          "oneTimeSecretOutput": false,
+          "when": "Use when reading the homepage sections or a landing page to change a section (the hero headline, a banner, a collection row) before saving it.",
+          "dryRun": "none",
+          "confirmation": "none",
+          "impact": "none"
+        },
+        "x-scalius-rbac": {
+          "type": "permission",
+          "permission": "settings.general.view"
+        }
+      },
+      "post": {
+        "tags": [
+          "Admin - Settings"
+        ],
+        "summary": "Replace the homepage sections or one landing page in the shared draft (null removes the landing page)",
+        "operationId": "dashboard.theme.page_draft_update",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "expectedDraftRevision": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "basePublishedRevision": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "page": {
+                        "type": "string",
+                        "enum": [
+                          "home"
+                        ]
+                      },
+                      "value": {
+                        "$ref": "#/components/schemas/StorefrontSectionList"
+                      }
+                    },
+                    "required": [
+                      "expectedDraftRevision",
+                      "basePublishedRevision",
+                      "page",
+                      "value"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "expectedDraftRevision": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "basePublishedRevision": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "page": {
+                        "type": "string",
+                        "enum": [
+                          "landing"
+                        ]
+                      },
+                      "slug": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 100
+                      },
+                      "value": {
+                        "nullable": true,
+                        "allOf": [
+                          {
+                            "$ref": "#/components/schemas/StorefrontLandingPage"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "expectedDraftRevision",
+                      "basePublishedRevision",
+                      "page",
+                      "slug",
+                      "value"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Page saved to the draft",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "revision": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "basePublishedRevision": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "updatedAt": {
+                          "type": "string",
+                          "nullable": true,
+                          "format": "date-time"
+                        }
+                      },
+                      "required": [
+                        "revision",
+                        "basePublishedRevision",
+                        "updatedAt"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "error"
+                  ],
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "adminSession": []
+          },
+          {
+            "agentBearer": []
+          }
+        ],
+        "x-scalius-agent": {
+          "surface": "dashboard",
+          "exposure": "execute",
+          "stability": "beta",
+          "principals": [
+            "admin"
+          ],
+          "risk": "write",
+          "openWorld": false,
+          "idempotency": "none",
+          "revision": "required",
+          "batch": "sequential",
+          "transport": "json",
+          "maximumResponseBytes": 4096,
+          "maxRequestBytes": 1048576,
+          "sensitiveOutput": false,
+          "oneTimeSecretOutput": false,
+          "when": "Use when changing the homepage sections (hero headline, banners, rows) or one landing page in the theme draft.",
+          "dryRun": "none",
+          "confirmation": "none",
+          "impact": "none"
+        },
+        "x-scalius-rbac": {
+          "type": "permission",
+          "permission": "settings.theme.edit"
         }
       }
     },
@@ -201992,285 +202497,7 @@
           "maxRequestBytes": 1048576,
           "sensitiveOutput": false,
           "oneTimeSecretOutput": false,
-          "when": "Use when changing the theme: homepage hero headline, sections, colours, fonts; saves the shared draft.",
-          "dryRun": "none",
-          "confirmation": "none",
-          "impact": "none"
-        },
-        "x-scalius-rbac": {
-          "type": "permission",
-          "permission": "settings.theme.edit"
-        }
-      }
-    },
-    "/api/v1/admin/settings/theme/page-draft": {
-      "post": {
-        "tags": [
-          "Admin - Settings"
-        ],
-        "summary": "Replace the homepage sections or one landing page in the shared draft (null removes the landing page)",
-        "operationId": "dashboard.theme.page_draft_update",
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "oneOf": [
-                  {
-                    "type": "object",
-                    "properties": {
-                      "expectedDraftRevision": {
-                        "type": "integer",
-                        "minimum": 0
-                      },
-                      "basePublishedRevision": {
-                        "type": "integer",
-                        "minimum": 0
-                      },
-                      "page": {
-                        "type": "string",
-                        "enum": [
-                          "home"
-                        ]
-                      },
-                      "value": {
-                        "$ref": "#/components/schemas/StorefrontSectionList"
-                      }
-                    },
-                    "required": [
-                      "expectedDraftRevision",
-                      "basePublishedRevision",
-                      "page",
-                      "value"
-                    ],
-                    "additionalProperties": false
-                  },
-                  {
-                    "type": "object",
-                    "properties": {
-                      "expectedDraftRevision": {
-                        "type": "integer",
-                        "minimum": 0
-                      },
-                      "basePublishedRevision": {
-                        "type": "integer",
-                        "minimum": 0
-                      },
-                      "page": {
-                        "type": "string",
-                        "enum": [
-                          "landing"
-                        ]
-                      },
-                      "slug": {
-                        "type": "string",
-                        "minLength": 1,
-                        "maxLength": 100
-                      },
-                      "value": {
-                        "nullable": true,
-                        "allOf": [
-                          {
-                            "$ref": "#/components/schemas/StorefrontLandingPage"
-                          }
-                        ]
-                      }
-                    },
-                    "required": [
-                      "expectedDraftRevision",
-                      "basePublishedRevision",
-                      "page",
-                      "slug",
-                      "value"
-                    ],
-                    "additionalProperties": false
-                  }
-                ]
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Page saved to the draft",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "success": {
-                      "type": "boolean",
-                      "enum": [
-                        true
-                      ]
-                    },
-                    "data": {
-                      "type": "object",
-                      "properties": {
-                        "revision": {
-                          "type": "integer",
-                          "minimum": 0
-                        },
-                        "basePublishedRevision": {
-                          "type": "integer",
-                          "minimum": 0
-                        },
-                        "updatedAt": {
-                          "type": "string",
-                          "nullable": true,
-                          "format": "date-time"
-                        }
-                      },
-                      "required": [
-                        "revision",
-                        "basePublishedRevision",
-                        "updatedAt"
-                      ]
-                    }
-                  },
-                  "required": [
-                    "success",
-                    "data"
-                  ]
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Validation error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Unauthorized",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Conflict",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "413": {
-            "description": "The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "required": [
-                    "success",
-                    "error"
-                  ],
-                  "properties": {
-                    "success": {
-                      "type": "boolean",
-                      "enum": [
-                        false
-                      ]
-                    },
-                    "error": {
-                      "type": "object",
-                      "required": [
-                        "code",
-                        "message"
-                      ],
-                      "properties": {
-                        "code": {
-                          "type": "string"
-                        },
-                        "message": {
-                          "type": "string"
-                        },
-                        "details": {}
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Rate limit exceeded",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Server error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "adminSession": []
-          },
-          {
-            "agentBearer": []
-          }
-        ],
-        "x-scalius-agent": {
-          "surface": "dashboard",
-          "exposure": "execute",
-          "stability": "beta",
-          "principals": [
-            "admin"
-          ],
-          "risk": "write",
-          "openWorld": false,
-          "idempotency": "none",
-          "revision": "required",
-          "batch": "sequential",
-          "transport": "json",
-          "maximumResponseBytes": 4096,
-          "maxRequestBytes": 1048576,
-          "sensitiveOutput": false,
-          "oneTimeSecretOutput": false,
-          "when": "Use when replacing the homepage sections or one landing page in the theme draft.",
+          "when": "Use when replacing the whole theme document (colours, fonts, every page) in the shared draft.",
           "dryRun": "none",
           "confirmation": "none",
           "impact": "none"
@@ -264758,7 +264985,20 @@
           "Admin - Products"
         ],
         "summary": "Create a product",
-        "description": "Create the complete product atomically. Discover categoryId with dashboard.categories.form_options and attributeId with dashboard.attributes.list_summaries. Media must first be committed through dashboard.media.upload_initiate, upload_part, and upload_complete (or `scalius media upload`). Each media[] item names its file by mediaId, the id the upload returns; its attachment id (pmed_*) is optional and only needed when a variant's imageId names that image (variant imageId is the pmed_* id, never the media file's id); without isPrimary the first item is featured. Option/value/variant draft IDs only correlate this request. Each variant selectedOptionValueIds must follow option order.",
+        "description": "Create the complete product atomically. Discover categoryId with dashboard.categories.form_options and attributeId with dashboard.attributes.list_summaries. Each media[] item names its file by exactly one of mediaId (a media library file: the id an upload or dashboard.media.import_url returns) or sourceUrl (a public HTTPS image address: after the request's other checks pass, the create downloads it a few at a time within one deadline and reuses a URL imported before; a source's refusal answers 400 and a source that cannot serve now 503, with no product created; sourceUrl states the per-create limit). Its attachment id (pmed_*) is optional and only needed when a variant's imageId names that image (variant imageId is the pmed_* id, never the media file's id); without isPrimary the first item is featured. collectionIds adds the product to manual collections in the same write. Option/value/variant draft IDs only correlate this request. Each variant selectedOptionValueIds must follow option order. Send an Idempotency-Key: a retry of the same request answers the product the first one created (Idempotent-Replayed: true), even after a lost answer; another body under the key is refused for 24 hours and never answered with another body's product.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[\\x20-\\x7E]{8,200}$",
+              "description": "Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice."
+            },
+            "required": false,
+            "description": "Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.",
+            "name": "idempotency-key",
+            "in": "header"
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -264885,6 +265125,11 @@
                           "pattern": "^[A-Za-z0-9_-]+$",
                           "description": "The media file's id: the id a media upload or URL import returns."
                         },
+                        "sourceUrl": {
+                          "type": "string",
+                          "maxLength": 2048,
+                          "description": "A public HTTPS image address, instead of mediaId: the create downloads it into the media library (once per store: a URL imported before is reused) and attaches it. One create imports at most 2 addresses of files up to 5 MB on Workers Free (20 up to 20 MB on Paid); import more or larger files with dashboard.media.import_url and name them by mediaId."
+                        },
                         "altText": {
                           "type": "string",
                           "nullable": true,
@@ -264894,10 +265139,7 @@
                           "type": "boolean",
                           "description": "The featured image. Omit on every item and the first is featured."
                         }
-                      },
-                      "required": [
-                        "mediaId"
-                      ]
+                      }
                     },
                     "maxItems": 250,
                     "default": []
@@ -265397,6 +265639,16 @@
                     },
                     "maxItems": 50,
                     "description": "The sales channels to publish the new product to. Omit to publish it to every channel."
+                  },
+                  "collectionIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 180
+                    },
+                    "maxItems": 20,
+                    "description": "Manual collections (their ids) to add the new product to, in the same write: a missing, trashed or rule-based collection refuses the whole create. A collection a discount targets makes this a money change."
                   }
                 },
                 "required": [
@@ -265568,8 +265820,8 @@
             "admin"
           ],
           "risk": "write",
-          "openWorld": false,
-          "idempotency": "none",
+          "openWorld": true,
+          "idempotency": "supported",
           "revision": "none",
           "batch": "sequential",
           "transport": "json",
@@ -265590,7 +265842,10 @@
                   true
                 ]
               }
-            ]
+            ],
+            "references": {
+              "collection": "/body/collectionIds"
+            }
           }
         },
         "x-scalius-rbac": {
@@ -296160,6 +296415,344 @@
           "sensitiveOutput": true,
           "oneTimeSecretOutput": false,
           "exclusionReason": "Browser-only one-use claim returns sensitive continuation fields solely inside the authenticated browser session.",
+          "dryRun": "none",
+          "confirmation": "none",
+          "impact": "none"
+        },
+        "x-scalius-rbac": {
+          "type": "permission",
+          "permission": "agent_access.manage"
+        }
+      }
+    },
+    "/api/v1/admin/agent-access/approvals": {
+      "get": {
+        "operationId": "dashboard.agent_access.approval.list",
+        "tags": [
+          "Admin - Agent Access"
+        ],
+        "summary": "List the changes agents wait for you to approve",
+        "description": "Browser-only: the signed-in owner's pending agent changes, newest first, each with what it does and who asks; open one to approve or decline it.",
+        "responses": {
+          "200": {
+            "description": "The pending changes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "approvals": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "approvalId": {
+                                "type": "string"
+                              },
+                              "rows": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "kind": {
+                                      "type": "string",
+                                      "enum": [
+                                        "change",
+                                        "money",
+                                        "target",
+                                        "setting",
+                                        "words",
+                                        "note"
+                                      ]
+                                    },
+                                    "operationId": {
+                                      "type": "string"
+                                    },
+                                    "field": {
+                                      "type": "string",
+                                      "nullable": true
+                                    },
+                                    "text": {
+                                      "type": "string"
+                                    },
+                                    "amount": {
+                                      "type": "string"
+                                    },
+                                    "currency": {
+                                      "type": "string",
+                                      "nullable": true
+                                    },
+                                    "values": {
+                                      "type": "array",
+                                      "items": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string"
+                                          },
+                                          {
+                                            "type": "number"
+                                          },
+                                          {
+                                            "type": "boolean"
+                                          }
+                                        ],
+                                        "nullable": true
+                                      }
+                                    },
+                                    "type": {
+                                      "type": "string",
+                                      "enum": [
+                                        "enum",
+                                        "text",
+                                        "number",
+                                        "boolean",
+                                        "id",
+                                        "empty",
+                                        "masked"
+                                      ]
+                                    },
+                                    "code": {
+                                      "type": "string",
+                                      "enum": [
+                                        "money_field",
+                                        "step_reference",
+                                        "body_not_shown"
+                                      ]
+                                    },
+                                    "count": {
+                                      "type": "integer",
+                                      "minimum": 0
+                                    },
+                                    "record": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "product",
+                                            "variant",
+                                            "order",
+                                            "order_item",
+                                            "customer",
+                                            "saved_payment_method",
+                                            "discount",
+                                            "category",
+                                            "collection",
+                                            "brand",
+                                            "page",
+                                            "menu",
+                                            "staff",
+                                            "role",
+                                            "payment",
+                                            "dispute",
+                                            "delivery_zone",
+                                            "shipping_method",
+                                            "shipping_profile",
+                                            "place",
+                                            "market",
+                                            "location",
+                                            "sales_channel",
+                                            "price_list",
+                                            "segment",
+                                            "tax_class",
+                                            "tax_region",
+                                            "tax_rate",
+                                            "webhook",
+                                            "gift_card",
+                                            "warranty_policy",
+                                            "app",
+                                            "agent_connection",
+                                            "supplier",
+                                            "purchase_order",
+                                            "transfer",
+                                            "media",
+                                            "analytics_tag",
+                                            "checkout_language",
+                                            "custom_field",
+                                            "digital_asset",
+                                            "delivery_provider",
+                                            "attribute",
+                                            "attribute_group",
+                                            "media_folder",
+                                            "url_redirect",
+                                            "order_return"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "part"
+                                          ]
+                                        }
+                                      ]
+                                    },
+                                    "entries": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "integer",
+                                        "minimum": 0
+                                      }
+                                    }
+                                  },
+                                  "required": [
+                                    "kind",
+                                    "operationId",
+                                    "field",
+                                    "text"
+                                  ]
+                                }
+                              },
+                              "operationIds": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "expiresAt": {
+                                "type": "string"
+                              },
+                              "requester": {
+                                "type": "object",
+                                "nullable": true,
+                                "properties": {
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "client": {
+                                    "type": "string",
+                                    "nullable": true
+                                  },
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": [
+                                      "oauth",
+                                      "pat",
+                                      "cli"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "name",
+                                  "client",
+                                  "kind"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "approvalId",
+                              "rows",
+                              "operationIds",
+                              "expiresAt",
+                              "requester"
+                            ]
+                          }
+                        }
+                      },
+                      "required": [
+                        "approvals"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "adminSession": []
+          }
+        ],
+        "x-scalius-agent": {
+          "surface": "dashboard",
+          "exposure": "excluded",
+          "stability": "internal",
+          "principals": [
+            "admin"
+          ],
+          "risk": "security",
+          "openWorld": false,
+          "idempotency": "none",
+          "revision": "none",
+          "batch": "forbidden",
+          "transport": "json",
+          "maximumResponseBytes": 65536,
+          "maxRequestBytes": 4096,
+          "sensitiveOutput": false,
+          "oneTimeSecretOutput": false,
+          "exclusionReason": "Browser-only list of the signed-in owner's pending agent changes, so they can be approved without the agent's link; agents never read it.",
           "dryRun": "none",
           "confirmation": "none",
           "impact": "none"
@@ -327427,7 +328020,7 @@
                 },
                 "policies": {
                   "revision": "none",
-                  "idempotency": "none",
+                  "idempotency": "supported",
                   "confirmation": "required",
                   "stopConditions": [
                     "Conflict: stop; uncertainty: reread first."
@@ -329707,7 +330300,7 @@
         "rules": [
           "Require the merchant's exact option axes, SKU matrix, prices, and stock facts.",
           "Resolve category, attribute, media, and product collisions; product creation owns SKU uniqueness.",
-          "Create the product once and publish the category only when readiness passes.",
+          "Create once (sourceUrl images, collectionIds; retry same key); publish the category only when ready.",
           "Confirm writes; verify bounded admin, feed, discovery, and storefront evidence."
         ]
       },
@@ -339876,6 +340469,14 @@
           "mode": "operation-fallback",
           "workflowIds": [
             "operation.dashboard.theme.draft_snapshots_list"
+          ]
+        },
+        {
+          "operationId": "dashboard.theme.page_draft_get",
+          "surface": "dashboard",
+          "mode": "operation-fallback",
+          "workflowIds": [
+            "operation.dashboard.theme.page_draft_get"
           ]
         },
         {
