@@ -197,6 +197,7 @@ const RECORD_KEYS: Readonly<Record<string, ApprovalRecordKind>> = {
   supplierId: "supplier", purchaseOrderId: "purchase_order", transferId: "transfer",
   mediaId: "media", mediaIds: "media", imageId: "media",
   definitionId: "custom_field", assetId: "digital_asset", attributeId: "attribute",
+  shippingRateId: "shipping_method", placeIds: "place",
 };
 
 /** A path's resource segment (`products` in `/products/{id}`), or the list an `id` sits in (`variants.*.id`). */
@@ -214,6 +215,7 @@ const RECORD_SEGMENTS: Readonly<Record<string, ApprovalRecordKind>> = {
   "digital-assets": "digital_asset", "delivery-providers": "delivery_provider", attributes: "attribute",
   "payment-methods": "saved_payment_method", groups: "attribute_group", "attribute-groups": "attribute_group", "product-specs": "product", folders: "media_folder",
   "url-redirects": "url_redirect", returns: "order_return",
+  "shipping-zones": "delivery_zone", "shipping-profiles": "shipping_profile",
 };
 
 /**
@@ -237,8 +239,16 @@ export const APPROVAL_PART_IDS: ReadonlySet<string> = new Set([
  */
 export const APPROVAL_VALUE_IDS: ReadonlySet<string> = new Set([
   "tracking.trackingId", "ga4.measurementId", "pixelId", "whatsappPhoneNumberId", "registryId", "path.section",
-  "path.kind", "path.type", "path.locale", "path.point", "path.commandId", "path.contextId", "providerId", "apps.registry_install:id",
+  "path.kind", "path.type", "path.resourceType", "path.event", "path.locale", "path.point", "path.commandId", "path.contextId", "providerId", "apps.registry_install:id",
 ]);
+
+/**
+ * Keys one operation uses for another kind than `RECORD_KEYS` says: a
+ * delivery zone's `locationIds` are delivery places, not stock locations.
+ */
+const RECORD_KEYS_BY_OPERATION: Readonly<Record<string, ApprovalRecordKind>> = {
+  "shipping_zones.create:locationIds": "place", "shipping_zones.update:locationIds": "place",
+};
 
 /** What an id-like input is to the approval page: a record of a kind, a part of one, a typed value, or unknown. */
 export type ApprovalIdRole = { role: "record"; kind: ApprovalRecordKind } | { role: "part" } | { role: "value" } | { role: "unknown" };
@@ -260,6 +270,8 @@ export function approvalIdRole(operation: { operationId: string; pathTemplate: s
   const field = input.replace(/(?:\.\*)+$/, "");
   if (reviewed(APPROVAL_VALUE_IDS, operation.operationId, field)) return { role: "value" };
   if (reviewed(APPROVAL_PART_IDS, operation.operationId, field)) return { role: "part" };
+  const scoped = RECORD_KEYS_BY_OPERATION[`${operation.operationId.split(".").slice(-2).join(".")}:${field}`];
+  if (scoped) return { role: "record", kind: scoped };
   const segments = field.replace(/^path\./, "").split(".").filter((segment) => segment !== "*");
   const key = segments.at(-1) ?? field;
   const byKey = RECORD_KEYS[key];

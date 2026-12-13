@@ -118,6 +118,10 @@ export const APPROVAL_FIELDS: Readonly<Record<ApprovalLocale, Readonly<Record<st
     setupTokenRequired: "First sign-up needs the setup token",
     paymentId: "Payment", disputeId: "Chargeback", evidenceDueAt: "Answer by", fundsWithdrawn: "The bank already took the money",
     lost: "Already decided against the store", outcome: "Outcome", "orders.id": "Order",
+    feeMinor: "Delivery charge", freeOverMinor: "Free over", fallbackFeeMinor: "Fallback charge",
+    minSubtotalMinor: "From order value", maxSubtotalMinor: "Up to order value", shippingRateId: "Delivery option",
+    freeShipping: "Free delivery", placeIds: "Delivery places", "regions.scope": "Covers",
+    resourceType: "Type", resourceId: "Record",
   },
   bn: {
     ids: "রেকর্ড", name: "নাম", image: "ছবি", grantId: "সংযোগ", reason: "কারণ", label: "নাম",
@@ -226,5 +230,9 @@ export const APPROVAL_FIELDS: Readonly<Record<ApprovalLocale, Readonly<Record<st
     setupTokenRequired: "প্রথম সাইন-আপে সেটআপ টোকেন লাগে",
     paymentId: "পেমেন্ট", disputeId: "চার্জব্যাক", evidenceDueAt: "উত্তরের শেষ সময়", fundsWithdrawn: "ব্যাংক টাকা নিয়ে গেছে",
     lost: "স্টোরের বিপক্ষে আগেই সিদ্ধান্ত হয়েছে", outcome: "ফলাফল", "orders.id": "অর্ডার",
+    feeMinor: "ডেলিভারি চার্জ", freeOverMinor: "এর বেশি হলে ফ্রি", fallbackFeeMinor: "বিকল্প চার্জ",
+    minSubtotalMinor: "যে অর্ডার মূল্য থেকে", maxSubtotalMinor: "যে অর্ডার মূল্য পর্যন্ত", shippingRateId: "ডেলিভারি অপশন",
+    freeShipping: "ফ্রি ডেলিভারি", placeIds: "ডেলিভারির জায়গা", "regions.scope": "যতটুকু জুড়ে",
+    resourceType: "ধরন", resourceId: "রেকর্ড",
   },
 };
