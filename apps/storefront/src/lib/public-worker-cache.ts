@@ -11,10 +11,6 @@ import {
   type CacheFrontierEntry,
 } from "@scalius/shared/cache-frontier";
 import {
-  CACHE_GENERATION_HEADER,
-  PUBLIC_CACHE_MAX_AGE_SECONDS,
-} from "@scalius/shared/cache-generation";
-import {
   isBuyerShellPathname,
   requestBypassesPublicStorefrontCache,
   toPublicCacheRequest,
@@ -23,6 +19,7 @@ import { STOREFRONT_ROUTE_SEGMENTS } from "@scalius/shared/storefront-route-segm
 import { applyBrowserCachePolicyForPublicResponse } from "@/lib/public-discovery-cache";
 import {
   CACHE_FRONTIER_DELTA_MS,
+  CACHE_FRONTIER_STALE_MS,
   cacheFrontierKey,
   isCacheFrontierFresh,
   readStoredCacheFrontier,
@@ -41,11 +38,9 @@ import { presenceOfPath } from "@scalius/shared/markets";
 import { logicalUrl, withPresencePrefix } from "@/lib/market-presence";
 
 // Anonymous public pages carry dependency proofs and are validated against a
-// frontier at most one second old. Worker versions separate deployed code;
-// unchanged content has no routine age expiry. Cloudflare may evict storage.
-// Generation mode exists only for explicit differential/load comparisons.
-export type StorefrontPageCacheMode = "generation" | "frontier";
-export const STOREFRONT_PAGE_CACHE_MODE: StorefrontPageCacheMode = "frontier";
+// frontier at most 15 seconds old (one second for a request carrying `_sv` and
+// for the buyer shells). Worker versions separate deployed code; unchanged
+// content has no routine age expiry. Cloudflare may evict storage.
 
 /** Internal headers of a stored dependency-validated entry; never sent to a browser. */
 export const PAGE_DEPENDENCY_HEADERS = {
@@ -261,18 +256,7 @@ export function getPublicStorefrontCachePolicy(
   return { canonicalUrl: new URL(withPresencePrefix(presence, canonicalCachePath), url.origin).toString() };
 }
 
-/** Cache API key: build, Worker version and generation first, then the canonical URL. */
-export function publicStorefrontCacheKey(
-  canonicalUrl: string,
-  buildId: string,
-  workerVersion: string,
-  generation: string,
-): string {
-  const url = new URL(canonicalUrl);
-  return `${url.origin}/__cache/${encodeURIComponent(buildId)}/${encodeURIComponent(workerVersion)}/${generation}${url.pathname}${url.search}`;
-}
-
-/** Cache API key of a dependency-validated entry: no generation, the entry carries its proof. */
+/** Cache API key of a page entry: build and Worker version, then the canonical URL; the entry carries its proof. */
 export function publicStorefrontDvcCacheKey(
   canonicalUrl: string,
   buildId: string,
@@ -280,15 +264,6 @@ export function publicStorefrontDvcCacheKey(
 ): string {
   const url = new URL(canonicalUrl);
   return `${url.origin}/__cache/${encodeURIComponent(buildId)}/${encodeURIComponent(workerVersion)}/dvc${url.pathname}${url.search}`;
-}
-
-/** Only the gateway sets the generation a render pins its API reads to. */
-function withGenerationHeader(request: Request, generation: string | null): Request {
-  if (!generation && !request.headers.has(CACHE_GENERATION_HEADER)) return request;
-  const next = new Request(request);
-  if (generation) next.headers.set(CACHE_GENERATION_HEADER, generation);
-  else next.headers.delete(CACHE_GENERATION_HEADER);
-  return next;
 }
 
 /**
@@ -306,9 +281,9 @@ export function isPublicNotFoundPage(response: Response): boolean {
 /** The longest a stored "not found" page is served, whatever its proof says. */
 export const NOT_FOUND_PAGE_MAX_AGE_SECONDS = 30;
 
-function isStorableResponse(response: Response, notFound: "store" | "skip" = "skip"): boolean {
+function isStorableResponse(response: Response): boolean {
   return (
-    (response.status === 200 || (notFound === "store" && isPublicNotFoundPage(response))) &&
+    (response.status === 200 || isPublicNotFoundPage(response)) &&
     response.headers.get("X-Cache-Status") === "MISS" &&
     !response.headers.has("Set-Cookie")
   );
@@ -336,7 +311,7 @@ function toStoredResponse(
   for (const link of earlyHints) {
     if (!headers.get("Link")?.includes(link)) headers.append("Link", link);
   }
-  const retention = response.status === 404 ? NOT_FOUND_PAGE_MAX_AGE_SECONDS * 2 : entry ? DEPENDENCY_CACHE_RETENTION_SECONDS : PUBLIC_CACHE_MAX_AGE_SECONDS;
+  const retention = response.status === 404 ? NOT_FOUND_PAGE_MAX_AGE_SECONDS * 2 : DEPENDENCY_CACHE_RETENTION_SECONDS;
   headers.set("Cache-Control", `public, max-age=${retention}`);
   headers.delete("Pragma");
   headers.delete("Expires");
@@ -448,7 +423,7 @@ export function rendersInFlightCount(): number {
 const isClockHeader = (value: string | null): value is string => value !== null && /^\d{1,15}$/.test(value);
 const isSecondsHeader = (value: string | null): value is string => value !== null && /^\d{1,12}(?:\.\d+)?$/.test(value);
 
-/** The proof a stored entry carries, or null when it carries none (never served in frontier mode). */
+/** The proof a stored entry carries, or null when it carries none (never served). */
 export function readStoredPageEntry(headers: Headers): CacheFrontierEntry | null {
   const apiVersion = headers.get(PAGE_DEPENDENCY_HEADERS.apiVersion);
   const s0 = headers.get(PAGE_DEPENDENCY_HEADERS.s0);
@@ -474,8 +449,6 @@ export function readStoredPageEntry(headers: Headers): CacheFrontierEntry | null
 export interface PublicStorefrontCacheContext {
   /** `caches.default` in production. */
   cache: Pick<Cache, "match" | "put">;
-  /** Explicit generation comparator only; production never reads this hint. */
-  readGeneration?(): Promise<string | null>;
   buildId: string;
   /**
    * This Worker's version (`readWorkerVersion`), or `null` to serve uncached:
@@ -484,9 +457,7 @@ export interface PublicStorefrontCacheContext {
   workerVersion: string | null;
   render(request: Request): Promise<Response>;
   waitUntil(promise: Promise<unknown>): void;
-  /** Default `STOREFRONT_PAGE_CACHE_MODE`. */
-  mode?: StorefrontPageCacheMode;
-  /** The frontier API (frontier mode); without it pages render uncached. */
+  /** The frontier API; without it pages render uncached. */
   frontier?: CacheFrontierClient | null;
   /** Default `RENDER_JOIN_WAIT_MS`. */
   renderJoinWaitMs?: number;
@@ -547,29 +518,9 @@ export async function servePublicStorefrontRequest(
 ): Promise<Response> {
   const policy = await publicPolicyForRequest(request, context);
   const workerVersion = policy ? context.workerVersion : null;
-  if ((context.mode ?? STOREFRONT_PAGE_CACHE_MODE) === "frontier") {
-    return policy && workerVersion && context.frontier
-      ? serveFrontierValidated(request, policy, workerVersion, context, context.frontier)
-      : context.render(withGenerationHeader(request, null));
-  }
-  const generation = workerVersion ? await context.readGeneration?.() ?? null : null;
-  if (!policy || !workerVersion || !generation) {
-    return context.render(withGenerationHeader(request, null));
-  }
-
-  const key = publicStorefrontCacheKey(policy.canonicalUrl, context.buildId, workerVersion, generation);
-  const pathname = logicalUrl(new URL(policy.canonicalUrl)).pathname;
-  const stored = await readCachedPage(context.cache, key);
-  if (stored) return fromStoredResponse(stored, request, pathname);
-
-  const response = await context.render(withGenerationHeader(
-    toPublicCacheRequest(request, policy.canonicalUrl),
-    generation,
-  ));
-  if (request.method === "GET" && isStorableResponse(response)) {
-    context.waitUntil(storeCachedPage(context.cache, key, toStoredResponse(response.clone())));
-  }
-  return response;
+  return policy && workerVersion && context.frontier
+    ? serveFrontierValidated(request, policy, workerVersion, context, context.frontier)
+    : context.render(request);
 }
 
 /**
@@ -595,24 +546,36 @@ function refreshFrontierOnce(
 }
 
 /**
- * The data center's frontier, fresh enough to validate a hit now: refreshed
- * (blocking) when missing, older than Δ, or behind the request's `_sv`;
- * refreshed ahead in the background once it is older than Δ/2. Null when it
- * cannot be refreshed: the page then renders. At most one refresh runs per
- * isolate; a request whose `_sv` is newer than the refresh it joined (the
- * write it saw may postdate that refresh's start) asks for one more.
+ * How old a frontier may be to validate a hit on this request: Δ for a
+ * request carrying `_sv` (its visitor's own write must show at once) and for
+ * the buyer shells (cart and checkout stay strict); `CACHE_FRONTIER_STALE_MS`
+ * for every other public page and file.
+ */
+export function frontierMaxAgeMs(pathname: string, seenSeq: number | null): number {
+  return seenSeq !== null || isBuyerShellPathname(pathname) ? CACHE_FRONTIER_DELTA_MS : CACHE_FRONTIER_STALE_MS;
+}
+
+/**
+ * The data center's frontier, fresh enough to validate a hit now
+ * (stale-while-revalidate): refreshed (blocking) when missing, older than
+ * `maxAgeMs`, or behind the request's `_sv`; refreshed ahead in the
+ * background (`waitUntil`) once it is older than Δ/2. Null when it cannot be
+ * refreshed: the page then renders. At most one refresh runs per isolate; a
+ * request whose `_sv` is newer than the refresh it joined (the write it saw
+ * may postdate that refresh's start) asks for one more.
  */
 async function freshFrontier(
   context: PublicStorefrontCacheContext,
   client: CacheFrontierClient,
   key: string,
   seenSeq: number | null,
+  maxAgeMs: number,
   storedFrontier: Promise<CacheFrontier | null>,
 ): Promise<{ frontier: CacheFrontier | null; waitedMs: number | null }> {
   const now = context.now ?? Date.now;
   const stored = await storedFrontier;
   const started = now();
-  if (isCacheFrontierFresh(stored, started, seenSeq)) {
+  if (isCacheFrontierFresh(stored, started, seenSeq, maxAgeMs)) {
     if (started - stored.sentAt > CACHE_FRONTIER_DELTA_MS / 2) {
       refreshFrontierOnce(context, client, key, stored).promise.catch(() => undefined);
     }
@@ -627,14 +590,14 @@ async function freshFrontier(
     }
     const finished = now();
     // An `_sv` still ahead of a fresh frontier names no commit yet: ignore it.
-    return { frontier: next && isCacheFrontierFresh(next, finished, null) ? next : null, waitedMs: finished - started };
+    return { frontier: next && isCacheFrontierFresh(next, finished, null, maxAgeMs) ? next : null, waitedMs: finished - started };
   } catch {
     return { frontier: null, waitedMs: now() - started };
   }
 }
 
 /**
- * Frontier mode (CACHE-DESIGN §6.7): a stored page is served only after the
+ * The page cache (CACHE-DESIGN §6.7): a stored page is served only after the
  * hit rule proves none of its dependencies changed after its s0; the slow
  * path asks the API for an entry older than the frontier's horizon. A miss
  * renders inside a dependency collector and is stored, once its body has
@@ -659,10 +622,12 @@ async function serveFrontierValidated(
   const stored = await readCachedPage(context.cache, key);
   const entry = stored ? readStoredPageEntry(stored.headers) : null;
   if (stored && entry) {
-    const { frontier, waitedMs } = await freshFrontier(context, client, frontierKey, readStorefrontSeenSeq(new URL(request.url)), storedFrontier);
+    const seenSeq = readStorefrontSeenSeq(new URL(request.url));
+    const maxAgeMs = frontierMaxAgeMs(pathname, seenSeq);
+    const { frontier, waitedMs } = await freshFrontier(context, client, frontierKey, seenSeq, maxAgeMs, storedFrontier);
     waits.frontierMs = waitedMs;
     const now = (context.now ?? Date.now)();
-    const decision = frontier && isCacheFrontierFresh(frontier, now, null)
+    const decision = frontier && isCacheFrontierFresh(frontier, now, null, maxAgeMs)
       ? decideCacheFrontierHit(entry, frontier, now) : "render";
     if (decision === "serve") {
       // Unrelated writes must not copy the HTML body. Rebase only when the
@@ -711,7 +676,7 @@ async function serveFrontierValidated(
   const startedAt = now();
   const dependencies = createPageDependencies();
   const rendering = collectPageDependencies(dependencies, () => context.render(
-    withGenerationHeader(toPublicCacheRequest(request, policy.canonicalUrl), null),
+    toPublicCacheRequest(request, policy.canonicalUrl),
   ));
   let share: (page: SharedRender | null) => void = () => undefined;
   if (coalesce && !running) leadRender(key, startedAt, new Promise((resolve) => { share = resolve; }));
@@ -722,7 +687,7 @@ async function serveFrontierValidated(
     share(null);
     throw error;
   }
-  const storable = request.method === "GET" && isStorableResponse(response, "store");
+  const storable = request.method === "GET" && isStorableResponse(response);
   // A rejected entry's wait still delayed this answer.
   const status = response.headers.get("X-Cache-Status");
   const withWaits = status ? cacheStatusWithWaits(status, waits) : status;

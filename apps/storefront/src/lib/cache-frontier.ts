@@ -13,13 +13,27 @@ import {
 
 /**
  * The storefront's per-data-center change frontier (CACHE-DESIGN §6.7): the
- * dependency hashes changed recently, never older than Δ when a page hit is
- * validated against it. One Cache API object per data center, build and
- * Worker version; refreshed from the API over the service binding.
+ * dependency hashes changed recently. A page hit is validated against it
+ * while it is at most `CACHE_FRONTIER_STALE_MS` old (Δ for a strict request);
+ * one older than Δ/2 is refreshed in the background. One Cache API object per
+ * data center, build and Worker version; refreshed from the API over the
+ * service binding.
  */
 
-/** Δ: a page served at t reflects every write acknowledged before t - Δ. */
+/**
+ * Δ, the strict bound: a request carrying `_sv` (its visitor's own write), a
+ * buyer shell, a joined render and a slow-path check are fresh only within it.
+ * A frontier older than Δ/2 is refreshed in the background.
+ */
 export const CACHE_FRONTIER_DELTA_MS = 1_000;
+/**
+ * The stale-while-revalidate bound (owner decision, 2026-12-14): any other
+ * public page hit may be validated against a frontier up to this old while a
+ * background refresh brings it current, so a quiet store's first view after a
+ * pause does not wait on the API. A page served at t reflects every write
+ * acknowledged before t - 15 s; older or missing, the refresh blocks.
+ */
+export const CACHE_FRONTIER_STALE_MS = 15_000;
 /** A frontier call that takes longer fails the hit (the page renders live). */
 export const CACHE_FRONTIER_TIMEOUT_MS = 1_500;
 /** Delta pages one refresh reads before it gives up on catching up. */
@@ -126,8 +140,8 @@ export async function refreshCacheFrontier(
  * promise leaves the map the moment it settles, so nothing outlives the work.
  *
  * Without it every request that finds the frontier older than Δ/2 starts its
- * own background refresh, and every request that finds it older than Δ waits
- * on its own: N concurrent requests are N API calls and N D1 reads for one
+ * own background refresh, and every request that finds it too old waits on
+ * its own: N concurrent requests are N API calls and N D1 reads for one
  * answer. Callers that start the work (`created`) keep it alive with
  * `waitUntil`; a request that joins only awaits it.
  */
@@ -158,15 +172,19 @@ export function singleFlight<T>(key: string, start: () => Promise<T>, now: () =>
   return { promise, created: true, startedAt };
 }
 
-/** Whether a stored frontier may validate a hit at `now` for a request that saw `seenSeq`. */
+/**
+ * Whether a stored frontier may validate a hit at `now` for a request that
+ * saw `seenSeq` and accepts a frontier up to `maxAgeMs` old.
+ */
 export function isCacheFrontierFresh(
   frontier: CacheFrontier | null,
   now: number,
   seenSeq: number | null,
+  maxAgeMs: number = CACHE_FRONTIER_DELTA_MS,
 ): frontier is CacheFrontier {
   return frontier !== null
     && now >= frontier.sentAt
-    && now - frontier.sentAt <= CACHE_FRONTIER_DELTA_MS
+    && now - frontier.sentAt <= maxAgeMs
     && (seenSeq === null || frontier.S >= seenSeq);
 }
 

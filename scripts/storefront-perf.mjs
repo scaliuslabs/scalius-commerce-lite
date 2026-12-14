@@ -10,8 +10,10 @@
  * the edge's own /cdn-cgi/trace on the same connection is subtracted.
  * GET-only unless `--d1-explorer` points at a local Wrangler API explorer.
  * That option atomically advances the local store dependency and clock;
- * without it the first request of each page is reported
- * as "first" (miss or hit, whatever the edge had) and the rest as hits.
+ * without it the first request of each page is reported as "first" (miss or
+ * hit, whatever the edge had) and the rest as hits. A first request that is a
+ * hit is the quiet-store case (this data center's frontier may be past its
+ * stale bound, so the hit waits on a refresh) and is held to the hit budget.
  * Pages default to home, the first category and product linked from home,
  * a search, the cart and the checkout. Exit code 1 when any budget is exceeded.
  * Against a local base it first checks that the storefront renders its own
@@ -62,14 +64,18 @@ export const PROFILES = Object.freeze({
 });
 
 /**
- * The storefront frontier is fresh for this long (`CACHE_FRONTIER_DELTA_MS`,
- * apps/storefront/src/lib/cache-frontier.ts). Consecutive hits share one fresh
- * frontier; a quiet store's hit (under one request a second per data center)
- * refreshes it first, a service-binding call to the API and one D1 statement.
- * `--sparse` waits SPARSE_HIT_GAP_MS before each of a second set of hits, so
- * the hit budget is also measured on that path (audit R2 B7).
+ * The storefront frontier's bounds (apps/storefront/src/lib/cache-frontier.ts):
+ * a public page hit is validated against a frontier up to
+ * `CACHE_FRONTIER_STALE_MS` old and refreshes it in the background once it is
+ * older than Δ/2 (`CACHE_FRONTIER_DELTA_MS`, also the bound for `_sv` and the
+ * cart and checkout shells). Only a frontier past its bound makes a hit wait
+ * on a service-binding call to the API and one D1 statement: the first
+ * request after a long pause, judged as the first hit. `--sparse` waits
+ * SPARSE_HIT_GAP_MS before each of a second set of hits, so the hit budget is
+ * also measured on the background-refresh path (audit R2 B7).
  */
 export const CACHE_FRONTIER_DELTA_MS = 1_000;
+export const CACHE_FRONTIER_STALE_MS = 15_000;
 export const SPARSE_HIT_GAP_MS = 1_500;
 
 export function median(values) {
@@ -92,6 +98,8 @@ export function evaluateBudgets(row, budgets = DEFAULT_BUDGETS) {
   if (row.status >= 500) failures.push(`${row.path}: first response status ${row.status}`);
   if (row.cacheable) {
     over("ttfb hit ms", row.ttfbHit, budgets.ttfbHitMs);
+    // The first request after a pause: a hit that may have waited on a frontier refresh.
+    over("ttfb first hit ms", row.ttfbFirstHit, budgets.ttfbHitMs);
     // A sparse hit is still a hit: the frontier refresh it pays is held to the hit budget.
     over("ttfb sparse hit ms", row.ttfbSparseHit, budgets.ttfbHitMs);
     over("ttfb miss ms", row.ttfbMiss, budgets.ttfbMissMs);
@@ -189,8 +197,13 @@ export function withSeenSeq(url, seq) {
   return hinted.href;
 }
 
-/** Never mix a render into hit latency or infer a miss from the requested action. */
-export function classifyTimings(path, first, samples, forced, rtt = 0) {
+/**
+ * Never mix a render into hit latency or infer a miss from the requested
+ * action. A first response that is a hit is judged on its own (`ttfbFirstHit`,
+ * less `firstRtt`, the round trip measured just before it): it is the one
+ * sample that can include a blocking frontier refresh.
+ */
+export function classifyTimings(path, first, samples, forced, rtt = 0, firstRtt = rtt) {
   const isMiss = (sample) => sample.cache === "MISS" || sample.cache === "REFRESH";
   const hits = samples.filter((sample) => sample.cache === "HIT" && sample.status === 200);
   const cacheable = hits.length > 0 || isMiss(first) || first.cache === "HIT";
@@ -205,6 +218,7 @@ export function classifyTimings(path, first, samples, forced, rtt = 0) {
   return {
     cacheable, measurementFailures: failures,
     ttfbMiss: isMiss(first) && first.status === 200 ? first.ttfb : null,
+    ttfbFirstHit: first.cache === "HIT" && first.status === 200 ? Math.max(0, first.ttfb - firstRtt) : null,
     ttfbHitClient: client,
     ttfbHit: client === null ? null : Math.max(0, client - rtt),
   };
@@ -369,6 +383,10 @@ export async function runStorefrontPerf(options) {
     for (const path of paths) {
       const url = `${base}${path}`;
       const seq = d1Explorer ? await forceMiss(base, d1Explorer) : null;
+      // Against a remote base the edge's own answer warms the connection the
+      // first request uses and gives its round trip, so a first hit is judged
+      // on its wait at the edge, not on a TLS handshake.
+      const firstRtt = isLocalBase(base) ? 0 : (await timeFetch(`${base}/cdn-cgi/trace`)).ttfb;
       const first = await timeFetch(seq === null ? url : withSeenSeq(url, seq));
       const hits = [];
       const edgeRtts = [];
@@ -383,7 +401,7 @@ export async function runStorefrontPerf(options) {
         path,
         status: first.status,
         firstCache: first.cache,
-        ...classifyTimings(path, first, hits, Boolean(d1Explorer), rtt),
+        ...classifyTimings(path, first, hits, Boolean(d1Explorer), rtt, firstRtt),
         ttfbFirst: first.ttfb,
         edgeRtt: rtt,
       };
@@ -419,10 +437,10 @@ export async function runStorefrontPerf(options) {
 
 function printTable({ rows, failures }) {
   const fmt = (v) => (v === null || v === undefined ? "-" : String(v));
-  console.log("path | status | first(cache) | miss ttfb | hit ttfb at edge (client, rtt) | sparse hit ttfb | phone LCP / CLS / KB | desktop LCP / CLS / KB");
+  console.log("path | status | first(cache) | miss ttfb | first hit ttfb at edge | hit ttfb at edge (client, rtt) | sparse hit ttfb | phone LCP / CLS / KB | desktop LCP / CLS / KB");
   for (const r of rows) {
     console.log([
-      r.path, r.status, `${r.ttfbFirst} (${r.firstCache || "-"})`, fmt(r.ttfbMiss), `${fmt(r.ttfbHit)} (${fmt(r.ttfbHitClient)}, ${fmt(r.edgeRtt)})`, fmt(r.ttfbSparseHit),
+      r.path, r.status, `${r.ttfbFirst} (${r.firstCache || "-"})`, fmt(r.ttfbMiss), fmt(r.ttfbFirstHit), `${fmt(r.ttfbHit)} (${fmt(r.ttfbHitClient)}, ${fmt(r.edgeRtt)})`, fmt(r.ttfbSparseHit),
       r.phone ? `${fmt(r.phone.lcp)} / ${r.phone.cls} / ${r.phone.transferKb} [${r.phone.lcpElement ?? "-"}]` : "-",
       r.desktop ? `${fmt(r.desktop.lcp)} / ${r.desktop.cls} / ${r.desktop.transferKb} [${r.desktop.lcpElement ?? "-"}]` : "-",
     ].join(" | "));
