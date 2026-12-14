@@ -68,7 +68,9 @@ export const BUNDLE_BUDGETS = {
     // dialogs load after the page; measured 284.1.
     // -0.8: the timeline, returns, notifications and payment and hand-over dialogs'
     // own copy loads with them, not in the page's catalog; measured 283.3.
-    "admin/orders/$orderId/index.tsx": 283.7,
+    // -6.7: the More actions and hand-over menus (Radix menu, roving focus) load after
+    // the page behind a stand-in button (LazyMenu); measured 272.4.
+    "admin/orders/$orderId/index.tsx": 277,
     "admin/products/index.tsx": 290,
     // +1 (catalogue dashboard): the brand field and the lazy merchandising cards' loaders.
     // +1 (catalogue dashboard): categories named by their tree path, and saving the
@@ -150,6 +152,8 @@ export const LAZY_ONLY_MODULES = [
   { name: "handle spelling tables", pattern: /\/packages\/shared\/src\/handle\.ts$/, allow: ["admin/orders/new.tsx", "admin/orders/$orderId/edit.tsx", "admin/settings/custom-data.tsx", "admin/settings/import-export.tsx"] },
   { name: "search fold data", pattern: /\/packages\/shared\/src\/search-fold-data\.ts$/ },
   { name: "pasted HTML conversion", pattern: /\/packages\/shared\/src\/pasted-html\.ts$/ },
+  // Menus load after the order page behind a stand-in button (components/ui/lazy-menu.tsx).
+  { name: "Radix menu", pattern: /node_modules\/@radix-ui\/react-menu\//, only: ["admin/orders/$orderId/index.tsx"] },
   // An order's disputes and failed or waiting payment updates load only for an order that has one.
   { name: "order payment notices", pattern: /\/orderview\/(?:DisputesSection|RecordDisputeDialog|PaymentIssues)\.tsx$|\/i18n\/order-(?:disputes|payment-issues)\.ts$/ },
 ];

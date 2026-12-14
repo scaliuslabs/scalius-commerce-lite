@@ -37,7 +37,7 @@ import { subjectOf, useCommand } from "~/lib/use-command";
 // The first-run card loads only for a list with nothing in it.
 const EmptyState = lazy(() => import("~/components/admin/states/EmptyState").then((module) => ({ default: module.EmptyState })));
 const ConfirmDialog = lazy(() => import("~/components/admin/shared/ConfirmDialog").then((module) => ({ default: module.ConfirmDialog })));
-const loadAppActions = () => import("~/components/admin/apps/ui/AppActions");
+const loadAppActions = () => import("~/components/admin/apps/ui/AppActionsMenu");
 const AppBulkActionsMenu = lazy(() => loadAppActions().then((module) => ({ default: module.AppBulkActionsMenu })));
 
 export type ResourceAction = "trash" | "restore" | "delete";

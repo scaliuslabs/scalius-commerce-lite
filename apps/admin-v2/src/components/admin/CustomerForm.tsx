@@ -37,7 +37,7 @@ import { customerTitle, type CustomerTitleInput } from "~/lib/customer-title";
 import { isCustomerSignInChanged, readCustomerPhoneConflict, readCustomerSignInRefusal, type CustomerPhoneConflict } from "~/lib/admin-api-conflicts";
 import { CustomerTrashNotice, type TrashedCustomer } from "./CustomerTrashNotice";
 import { LazyCustomFieldsCard } from "./custom-fields/LazyCustomFieldsCard";
-import { AppActionsMenu } from "./apps/ui/AppActions";
+import { AppActionsMenu } from "./apps/ui/AppActionsMenu";
 import { AppResourceCards } from "./apps/ui/AppResourceCards";
 import { RelatedObjectsCard } from "./objects/RelatedObjectsCard";
 import type { RelatedObjectRecord } from "@scalius/shared/plugins/objects";

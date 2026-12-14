@@ -1,16 +1,10 @@
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { Archive, ChevronDown, ChevronLeft, ChevronRight, MessageCircle, Phone } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, MessageCircle, Phone } from "lucide-react";
 import { formatOrderNumber } from "~/lib/order-number";
 import { Alert } from "~/components/ui/alert";
 import { Button } from "~/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "~/components/ui/dropdown-menu";
+import { LazyMenu } from "~/components/ui/lazy-menu";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "~/components/ui/tooltip";
 import { PageHeader } from "~/components/admin/resource/PageHeader";
 import { useOrderActionPermissions } from "~/hooks/use-order-action-permissions";
@@ -21,7 +15,6 @@ import { orderChannelText, orderMessages } from "~/i18n/orders";
 import { formatOrderTimestamp } from "./orderview/formatters";
 import { useMarkOrderDelivered, useRestoreOrder, useUpdateOrderStatus } from "~/lib/api-mutations/orders";
 import { orderSkipReason } from "./order-list/order-bulk-actions";
-import { useArchiveOrdersWithUndo } from "./order-list/use-order-list-mutations";
 import { clearOrderNotice, useOrderNotice } from "~/lib/order-notice";
 import { useOrderListReturnHref } from "~/lib/order-list-return";
 import { useToastsAboveBar } from "~/lib/toast";
@@ -30,7 +23,7 @@ import { OrderCustomerCard } from "./orderview/OrderCustomerCard";
 import { OrderFulfilmentCards, usePickupReadyAction } from "./orderview/OrderFulfilmentCards";
 import { LazyOrderHoldCard } from "./orderview/LazyOrderHoldCard";
 import { OrderNotesCard } from "./orderview/OrderNotesCard";
-import { OrderStatusCard, orderCancelChoice, statusBlockText } from "./orderview/OrderStatusCard";
+import { OrderStatusCard, orderCancelChoice } from "./orderview/OrderStatusCard";
 import { LazyOrderConversationCard } from "./orderview/LazyOrderConversationCard";
 import { LazyOrderAttributesCard, LazyOrderNotificationsCard, LazyOrderReturnsCard, LazyOrderTimelineCard } from "./orderview/LazyOrderCards";
 import { PaymentCard } from "./orderview/PaymentCard";
@@ -38,14 +31,14 @@ import { ShipmentCard } from "./orderview/ShipmentCard";
 import { hasDeliveryCard, hasHoldCard } from "./orderview/card-rules";
 import { OrderHeaderBadges } from "./orderview/OrderHeaderBadges";
 import { useCancelRequestGuard } from "./orderview/CancelRequestGuard";
-import { offersPackingSlip, resolveOrderPrimaryAction, unitsLeftToSend, type OrderActionRequest } from "./orderview/primary-action";
+import { resolveOrderPrimaryAction, unitsLeftToSend, type OrderActionRequest } from "./orderview/primary-action";
 import { customerContactLinks } from "./orderview/contact-links";
 import { useOrderNeighbours } from "./orderview/order-neighbours";
 import { ariaKeys } from "./layout/shortcuts";
 import { usePagerShortcuts } from "./shared/use-pager-shortcuts";
 import type { Order } from "./orderview/types";
 import { LazyCustomFieldsCard } from "./custom-fields/LazyCustomFieldsCard";
-import { appActionKey, useAppActionRunner } from "./apps/ui/AppActions";
+import { useAppActionRunner } from "./apps/ui/AppActions";
 import { AppResourceCards } from "./apps/ui/AppResourceCards";
 import { RelatedObjectsCard } from "./objects/RelatedObjectsCard";
 import { OrderBuyerFilesProvider } from "./orderview/BuyerFiles";
@@ -54,6 +47,7 @@ import { usePermissions } from "~/contexts/PermissionContext";
 
 /** Who else has this order open: loaded after the first render, into a reserved box. */
 const OrderPresence = lazy(() => import("./realtime/OrderPresence"));
+const OrderMoreActionsMenu = lazy(() => import("./orderview/OrderMoreActionsMenu").then((module) => ({ default: module.OrderMoreActionsMenu })));
 import { Page } from "~/components/admin/resource/Page";
 
 /** Item locks that the order's state already explains; the others get a reason. */
@@ -73,7 +67,6 @@ export function OrderView({ order }: { order: Order }) {
   const restoreMutation = useRestoreOrder();
   const deliveredMutation = useMarkOrderDelivered();
   const pickupReady = usePickupReadyAction(order.id);
-  const archiveMutation = useArchiveOrdersWithUndo({ canUndo: actions.canRestoreOrders });
   const notice = useOrderNotice(order.id);
   const [request, setRequest] = useState<OrderActionRequest | null>(null);
   const cancelRequest = useCancelRequestGuard(order);
@@ -187,66 +180,25 @@ export function OrderView({ order }: { order: Order }) {
                 ) : null}
                 {actions.canPrintInvoices || canArchive || cancelChoice || appActions.entries.length > 0 ? (
                   // Polaris: secondary actions past the first fold into a named "More actions" menu (C4).
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
+                  <LazyMenu
+                    menu={OrderMoreActionsMenu}
+                    trigger={(
                       <Button variant="outline" loading={appActions.pending !== null}>
                         {t("moreActions")}
                         <ChevronDown className="size-4" aria-hidden />
                       </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end">
-                      {actions.canPrintInvoices ? (
-                        <DropdownMenuItem asChild>
-                          <Link to="/invoice/$orderId" params={{ orderId: order.id }} target="_blank" rel="noopener noreferrer">
-                            {t("printInvoice")}
-                          </Link>
-                        </DropdownMenuItem>
-                      ) : null}
-                      {/* Goods handed over, delivered or at a pickup point, are picked and packed: the slip goes with them. */}
-                      {actions.canPrintInvoices && offersPackingSlip(order) ? (
-                        <DropdownMenuItem asChild>
-                          <Link to="/invoice/$orderId" params={{ orderId: order.id }} search={{ slip: "1" }} target="_blank" rel="noopener noreferrer">
-                            {t("printPackingSlip")}
-                          </Link>
-                        </DropdownMenuItem>
-                      ) : null}
-                      {canArchive ? (
-                        <DropdownMenuItem
-                          disabled={archiveMutation.isPending}
-                          onSelect={() => archiveMutation.mutate({ orders: [{ id: order.id, version: order.version }], skipped: 0 })}
-                        >
-                          <span className="flex h-lh items-center"><Archive className="size-4" /></span>
-                          {t("archive")}
-                        </DropdownMenuItem>
-                      ) : null}
-                      {/* Apps' actions for this order (apps.use). */}
-                      {appActions.entries.map((entry) => (
-                        <DropdownMenuItem
-                          key={appActionKey(entry)}
-                          variant={entry.action.destructive ? "destructive" : undefined}
-                          onSelect={() => appActions.start(entry, [order.id])}
-                        >
-                          {entry.action.label}
-                        </DropdownMenuItem>
-                      ))}
-                      {cancelChoice ? (
-                        <>
-                          <DropdownMenuSeparator />
-                          {/* Blocked (a parcel is with the courier, money to refund first): the reason stays readable under it. */}
-                          <DropdownMenuItem
-                            variant="destructive"
-                            disabled={cancelChoice.block !== null}
-                            onSelect={() => setRequest({ action: "cancel", id: Date.now() })}
-                          >
-                            {t("cancelOrder")}
-                          </DropdownMenuItem>
-                          {cancelChoice.block ? (
-                            <p className="max-w-64 px-2 pb-1.5 text-body text-muted-foreground">{statusBlockText(cancelChoice.block, order, t)}</p>
-                          ) : null}
-                        </>
-                      ) : null}
-                    </DropdownMenuContent>
-                  </DropdownMenu>
+                    )}
+                    props={{
+                      order,
+                      canPrintInvoices: actions.canPrintInvoices,
+                      canArchive,
+                      canRestoreOrders: actions.canRestoreOrders,
+                      appEntries: appActions.entries,
+                      onAppAction: (entry) => appActions.start(entry, [order.id]),
+                      cancelChoice,
+                      onCancel: () => setRequest({ action: "cancel", id: Date.now() }),
+                    }}
+                  />
                 ) : null}
                 {appActions.dialogs}
                 {primaryButton ?<span className="hidden lg:inline-flex">{primaryButton}</span> : null}

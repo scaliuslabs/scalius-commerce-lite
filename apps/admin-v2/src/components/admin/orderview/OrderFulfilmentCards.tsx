@@ -20,13 +20,7 @@ import {
 import { Badge, type BadgeVariant } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "~/components/ui/card";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "~/components/ui/dropdown-menu";
-import { Tooltip, TooltipContent, TooltipTrigger } from "~/components/ui/tooltip";
+import { LazyMenu } from "~/components/ui/lazy-menu";
 import { useCurrency } from "~/hooks/use-currency";
 import { useHydrated } from "~/hooks/use-hydrated";
 import { useOrderActionPermissions } from "~/hooks/use-order-action-permissions";
@@ -34,7 +28,7 @@ import { useOpenedOnce } from "~/hooks/use-opened-once";
 import { formatNumber, useMessages } from "~/i18n";
 import { orderDetailMessages } from "~/i18n/order-detail";
 import { resourceMessages } from "~/i18n/resource";
-import { orderErrorMessage, useMarkOrderDelivered, useMarkPickupReady, useVoidFulfillment } from "~/lib/api-mutations/orders";
+import { orderErrorMessage, useMarkPickupReady, useVoidFulfillment } from "~/lib/api-mutations/orders";
 import { resolveOrderPrimaryAction } from "./primary-action";
 import { listedActions } from "./order-actions";
 import { orderReturnsQueryOptions } from "~/lib/api-query-options/orders";
@@ -70,6 +64,9 @@ import { CommandKeyNotice } from "~/components/admin/shared/CommandKeyNotice";
 
 // The hand-over dialog loads the first time a card opens it.
 const ManualFulfillmentDialog = lazy(() => import("./ManualFulfillmentDialog").then((module) => ({ default: module.ManualFulfillmentDialog })));
+
+// A hand-over's actions menu: its code loads after the page.
+const FulfilledActionsMenu = lazy(() => import("./FulfilledActionsMenu").then((module) => ({ default: module.FulfilledActionsMenu })));
 
 // Loaded only for orders with warranty records to show.
 const WarrantyLinesCard = lazy(() => import("./WarrantyLinesCard").then((module) => ({ default: module.WarrantyLinesCard })));
@@ -377,7 +374,6 @@ function FulfilledCard({ order, group, number, money, returned }: {
   const canManage = permissions.canManageOrderShipments;
   const canVoid = canManage && fulfillment?.canVoid === true && !order.archivedAt;
   // Your own rider handed every parcel over: mark the order delivered from the parcel itself.
-  const delivered = useMarkOrderDelivered();
   const canDeliver = group.type === "ship" && fulfillment?.status !== "voided"
     && permissions.canChangeOrderStatus && listedActions(order).deliver.available;
   const badge = handOverBadge(group.type, fulfillment, order);
@@ -392,34 +388,21 @@ function FulfilledCard({ order, group, number, money, returned }: {
   ].filter(Boolean).join(" · ");
   const voidLabel = t(group.type === "ship" ? "shipments.cameBack" : "void.menu");
   const actions = canVoid || blockedReason || canDeliver ? (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
+    <LazyMenu
+      menu={FulfilledActionsMenu}
+      trigger={(
         <Button variant="ghost" size="icon-sm" aria-label={t("fulfilled.actions")} title={t("fulfilled.actions")}>
           <MoreHorizontal className="size-4" />
         </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
-        {canDeliver ? (
-          <DropdownMenuItem onSelect={() => delivered.mutate({ orderId: order.id })}>{t("primary.markDelivered")}</DropdownMenuItem>
-        ) : null}
-        {!canVoid && !blockedReason ? null : blockedReason ? (
-          // A disabled item takes no pointer events: the tooltip hangs on its wrapper.
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <span className="block" data-testid="void-blocked">
-                <DropdownMenuItem disabled>
-                  {voidLabel}
-                  <span className="sr-only">{blockedReason}</span>
-                </DropdownMenuItem>
-              </span>
-            </TooltipTrigger>
-            <TooltipContent>{blockedReason}</TooltipContent>
-          </Tooltip>
-        ) : (
-          <DropdownMenuItem onSelect={() => setVoiding(true)}>{voidLabel}</DropdownMenuItem>
-        )}
-      </DropdownMenuContent>
-    </DropdownMenu>
+      )}
+      props={{
+        orderId: order.id,
+        canDeliver,
+        voidLabel: canVoid || blockedReason ? voidLabel : null,
+        blockedReason,
+        onVoid: () => setVoiding(true),
+      }}
+    />
   ) : null;
 
   return (

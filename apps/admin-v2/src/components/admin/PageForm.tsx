@@ -41,7 +41,7 @@ import { defaultPageScheduleDate, toDateTimeLocalValue, type PagePublicationMode
 import { pageIsShadowedByStoreRoute } from "./pages/page-list-state";
 import { toCreatePageInput, toUpdatePageInput } from "@/lib/page-form-input";
 import { LazyCustomFieldsCard } from "./custom-fields/LazyCustomFieldsCard";
-import { AppActionsMenu } from "./apps/ui/AppActions";
+import { AppActionsMenu } from "./apps/ui/AppActionsMenu";
 import { AppResourceCards } from "./apps/ui/AppResourceCards";
 import { Field, ChoiceField, ReadOnlyValue } from "~/components/ui/field";
 import { richTextOrEmpty } from "~/lib/rich-text-value";

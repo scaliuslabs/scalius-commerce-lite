@@ -32,7 +32,7 @@ import { readAdminApiErrorCode } from "@/lib/admin-api-error";
 import { formatNumber, useMessages } from "~/i18n";
 import { brandMessages } from "~/i18n/brands";
 import { LazyCustomFieldsCard } from "./custom-fields/LazyCustomFieldsCard";
-import { AppActionsMenu } from "./apps/ui/AppActions";
+import { AppActionsMenu } from "./apps/ui/AppActionsMenu";
 import { AppResourceCards } from "./apps/ui/AppResourceCards";
 import { richTextOrNull } from "~/lib/rich-text-value";
 import { Field, ReadOnlyValue } from "~/components/ui/field";

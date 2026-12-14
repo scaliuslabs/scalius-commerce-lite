@@ -1,8 +1,9 @@
-@import "tailwindcss";
-/* Class names live in components and routes: docs (DESIGN.md lists forbidden classes), tests, message catalogs and generated files are not scanned; their words would add unused utilities. */
-@source not "../../*.md";
-@source not "../../eslint.config.js";
-@source not "../../test-support";
+/* Class names live in components and routes under src/, the only folder scanned:
+   the package's docs, configs, tests and public files would add unused utilities,
+   and the public export strips some of them, so the same commit would build a
+   different stylesheet (and every chunk hash) there. Tests, message catalogs and
+   generated files inside src/ are not scanned either. */
+@import "tailwindcss" source("..");
 @source not "../**/*.test.{ts,tsx}";
 @source not "../i18n";
 @source not "../**/*.gen.ts";

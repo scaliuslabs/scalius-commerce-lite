@@ -43,7 +43,7 @@ import { readCategoryRevisionConflict } from "@/lib/admin-api-conflicts";
 import { useMessages } from "~/i18n";
 import { categoryFormMessages } from "~/i18n/category-form";
 import { LazyCustomFieldsCard } from "./custom-fields/LazyCustomFieldsCard";
-import { AppActionsMenu } from "./apps/ui/AppActions";
+import { AppActionsMenu } from "./apps/ui/AppActionsMenu";
 import { AppResourceCards } from "./apps/ui/AppResourceCards";
 import { richTextOrNull } from "~/lib/rich-text-value";
 import { Field, ReadOnlyValue } from "~/components/ui/field";
