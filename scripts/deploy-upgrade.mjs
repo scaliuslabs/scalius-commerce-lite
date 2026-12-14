@@ -34,6 +34,14 @@
 // latest version without the secret and deploys nothing (PATCH
 // .../versions/latest). Until the latest version is the one serving again,
 // `secret put` answers 10215: the pre-flight compares the two.
+// A secret change makes an untagged version, so the release after a deploy
+// is `versions secret delete --tag <commit>` (a new version of the deployed
+// code without the freeze, carrying its tag; it deploys nothing) and then
+// `versions deploy <that version>@100%`: the version left serving names the
+// commit, as `pnpm release:check` requires.
+//
+// Every printed recipe names the deploy's account (CLOUDFLARE_ACCOUNT_ID):
+// with more than one account Wrangler cannot choose one non-interactively.
 //
 // Every side effect is an injected function: deploy.mjs passes Wrangler and
 // fetch, the tests pass fakes.
@@ -289,7 +297,7 @@ export function decideUpgrade({ tree, remote = null, meta = null, frozen = null,
     const cause = previous?.outcome === "failed-frozen" && frozen === true && receiptHolds && previous.recoveryPoint?.bookmark ? previous : null;
     const advice = cause
       ? `The deploy of ${cause.startedAt} stopped there and the store has stayed frozen since, so restoring its recovery point loses no write: `
-        + `pnpm --dir apps/api exec wrangler d1 time-travel restore ${cause.database} --bookmark=${cause.recoveryPoint.bookmark}, then deploy again.`
+        + `${wranglerCommand()} d1 time-travel restore ${cause.database} --bookmark=${cause.recoveryPoint.bookmark}, then deploy again.`
       : "Investigate first: compare d1_migrations, scalius_schema_migrations and the file's statements. Do not restore a bookmark blindly: a restore loses every write since it was taken.";
     return refuse("half_applied", `The database's two migration ledgers disagree about ${listNames(names)}: a migration may have applied in part. Do not migrate on top of it. ${advice}`);
   }
@@ -381,11 +389,56 @@ export function createReceipt({ database, worker, decision, startedAt, apiVersio
   };
 }
 
-const WRANGLER = "pnpm --dir apps/api exec wrangler";
+/**
+ * The Wrangler an operator runs a printed recipe with, pinned to the deploy's
+ * account: deploy.mjs sets CLOUDFLARE_ACCOUNT_ID once it has resolved it.
+ */
+export function wranglerCommand(env = process.env) {
+  const account = env.CLOUDFLARE_ACCOUNT_ID;
+  return `${account ? `CLOUDFLARE_ACCOUNT_ID=${account} ` : ""}pnpm --dir apps/api exec wrangler`;
+}
 
 /** The one command that releases a freeze while the version holding it serves. */
-export function releaseCommand({ wranglerPrefix = WRANGLER, workerConfigFlag = "" } = {}) {
+export function releaseCommand({ wranglerPrefix = wranglerCommand(), workerConfigFlag = "" } = {}) {
   return `${wranglerPrefix} secret delete ${FREEZE_SECRET}${workerConfigFlag}`;
+}
+
+/** The id in Wrangler's `Created version <id>` line (`versions secret put|delete`), or null. */
+export function createdVersionId(output) {
+  return /Created version (\S+) with/.exec(String(output ?? ""))?.[1] ?? null;
+}
+
+/**
+ * Release a freeze after the new code is deployed so that the version left
+ * serving carries the deploy's tag: `createVersion()` runs
+ * `versions secret delete <freeze> --tag --message` (a new version of the
+ * deployed code without the freeze; nothing is deployed) and returns its
+ * output, `deployVersion(id)` serves that version at 100%. When no version was
+ * created, nothing changed, and `releaseUntagged()` (`secret delete`) releases
+ * as before: a release matters more than its tag. A created version that did
+ * not deploy throws with the one command that finishes the release
+ * (`secret delete` would answer 10215 then: the latest version is not serving).
+ */
+export async function releaseFreezeTagged({ createVersion, deployVersion, releaseUntagged, deployCommand, log = console.log }) {
+  let id = null;
+  try {
+    id = createdVersionId(await createVersion());
+  } catch (error) {
+    log(`⚠ The tagged release version was not created (${errorText(error)}).`);
+  }
+  if (!id) {
+    log("⚠ Releasing with secret delete instead: the API version left serving is untagged (pnpm release:check will say so).");
+    await releaseUntagged();
+    return { tagged: false, versionId: null };
+  }
+  try {
+    await deployVersion(id);
+  } catch (error) {
+    throw Object.assign(new Error(`version ${id} (the deployed code without the freeze, tagged) was created but not deployed: ${errorText(error)}`), {
+      releaseCommand: deployCommand(id),
+    });
+  }
+  return { tagged: true, versionId: id };
 }
 
 /**
@@ -401,7 +454,7 @@ export function releaseCommand({ wranglerPrefix = WRANGLER, workerConfigFlag = "
  * before this deploy is the freeze (`secret put`: the old code with the
  * freeze), and the one before that is the version to roll back to.
  */
-export function rollbackCommands(receipt, { wranglerPrefix = WRANGLER, d1ConfigFlag = "", workerConfigFlag = "", apiUrl = null } = {}) {
+export function rollbackCommands(receipt, { wranglerPrefix = wranglerCommand(), d1ConfigFlag = "", workerConfigFlag = "", apiUrl = null } = {}) {
   const commands = [];
   if (receipt.recoveryPoint?.bookmark) {
     commands.push(`${wranglerPrefix} d1 time-travel restore ${receipt.database} --bookmark=${receipt.recoveryPoint.bookmark}${d1ConfigFlag}`);
@@ -423,7 +476,7 @@ export function rollbackCommands(receipt, { wranglerPrefix = WRANGLER, d1ConfigF
  * deploy can go on, its upload becoming the latest, but a freeze on the latest
  * version is cleared first so the release never ships frozen.
  */
-export function decideWorkerVersions({ serving, latest, latestHoldsFreeze, setsFreeze, wranglerPrefix = WRANGLER, workerConfigFlag = "" }) {
+export function decideWorkerVersions({ serving, latest, latestHoldsFreeze, setsFreeze, wranglerPrefix = wranglerCommand(), workerConfigFlag = "" }) {
   if (!serving && setsFreeze) {
     return refuse("no_version_at_full_traffic", "Wrangler did not name one API Worker version serving 100% of traffic, so a rollback after the migration would have no version to return to. "
       + `Run ${wranglerPrefix} deployments list${workerConfigFlag}, finish any gradual deployment so one version serves 100%, then deploy again. Nothing was changed.`);
@@ -602,7 +655,8 @@ const errorText = (error) => (error instanceof Error ? error.message : String(er
  *   freezeState() -> true | false | null (what the API answers now),
  *   bookmark() -> { bookmark, takenAt }, migrate(), appliedCount() -> number,
  *   clearLatestFreeze() (when the decision says the latest version carries a freeze),
- *   deployApi(), verifyApi(), releaseFreeze() (throws unless the release is observed),
+ *   deployApi(), verifyApi(), releaseFreeze({ deployed }) (throws unless the release is observed;
+ *     `deployed`: the new code serves, so the version left serving carries its tag),
  *   saveReceipt(receipt), now() -> ISO string,
  * }
  * `migrateOnly` (`--migrate-only`): no freeze, no deploy, no verification.
@@ -651,7 +705,7 @@ export async function runGuardedUpgrade({ decision, receipt, steps, log = consol
     const cause = `${step} failed: ${errorText(error)}`;
     if (frozen && !schemaChanged) {
       try {
-        await steps.releaseFreeze();
+        await steps.releaseFreeze({ deployed: false });
         frozen = false;
         receipt.freeze.released = true;
         await record("release-freeze", true);
@@ -681,7 +735,7 @@ export async function runGuardedUpgrade({ decision, receipt, steps, log = consol
       return stop(step, "failed-unverified", `${cause}\nThe new code is serving but did not verify. Investigate (pnpm ops:check), or roll it back:\n${rollbackText()}`);
     }
     if (step === "deploy-api") {
-      return stop(step, "failed-deploy", `${cause}\nThe API upload failed; Wrangler normally leaves the previous version serving. Confirm with pnpm --dir apps/api exec wrangler deployments list, then deploy again.`);
+      return stop(step, "failed-deploy", `${cause}\nThe API upload failed; Wrangler normally leaves the previous version serving. Confirm with ${wranglerCommand()} deployments list, then deploy again.`);
     }
     return stop(step, "failed-unchanged", `${cause}\nNothing was changed. Fix the cause and deploy again.`);
   };
@@ -767,7 +821,7 @@ export async function runGuardedUpgrade({ decision, receipt, steps, log = consol
     } catch (error) {
       await record("clear-latest-freeze", false, errorText(error));
       return stop("clear-latest-freeze", schemaChanged ? "failed-frozen" : "failed-unchanged", `clear-latest-freeze failed: ${errorText(error)}\n`
-        + `Nothing that serves changed. Clear it by hand, then deploy again:\n  pnpm --dir apps/api exec wrangler versions secret delete ${FREEZE_SECRET}`);
+        + `Nothing that serves changed. Clear it by hand, then deploy again:\n  ${wranglerCommand()} versions secret delete ${FREEZE_SECRET}`);
     }
   }
 
@@ -787,13 +841,13 @@ export async function runGuardedUpgrade({ decision, receipt, steps, log = consol
 
   if (frozen) {
     try {
-      await steps.releaseFreeze();
+      await steps.releaseFreeze({ deployed: true });
       frozen = false;
       receipt.freeze.released = true;
       await record("release-freeze", true);
     } catch (error) {
       await record("release-freeze", false, errorText(error));
-      return stop("release-freeze", "deployed-frozen", `The new API is deployed and verified, but the release did not take (${errorText(error)}): the store refuses writes. Release it:\n  ${release()}\nthen check pnpm ops:check.`);
+      return stop("release-freeze", "deployed-frozen", `The new API is deployed and verified, but the release did not take (${errorText(error)}): the store refuses writes. Release it:\n  ${error?.releaseCommand ?? release()}\nthen check pnpm ops:check.`);
     }
   } else {
     // A rollback leaves the freeze on the Worker's latest version; a later deploy inherits that version's secrets.
