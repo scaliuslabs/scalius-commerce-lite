@@ -63,9 +63,17 @@ const PURE_TESTS = [...PURE_DIRECTORIES].map((directory) => `${directory}/**/${T
 // in ISOLATED_TESTS with the reason. Sharing is rolled out by directory: SHARED_DIRECTORIES lists the
 // ones whose shared files passed in two file orders (`--sequence.shuffle.files`, seeds 1101 and 2202);
 // add a directory after the same proof.
-const SHARED_DIRECTORIES = ["apps/api/src/routes/", "apps/admin-v2/src/components/"];
+const SHARED_DIRECTORIES = ["apps/api/src/routes/", "apps/admin-v2/src/components/", "packages/database/", "packages/core/"];
+// packages/core/src/modules from `delivery` on has not been through the proof yet: delete this line once it has.
+const NOT_YET_SHARED = /^packages\/core\/src\/modules\/[d-z]/;
 const MODULE_REPLACEMENT = /\bvi\.(?:mock|doMock|unmock|doUnmock|hoisted|resetModules)\(/;
-const ISOLATED_TESTS = new Set<string>([]);
+const ISOLATED_TESTS = new Set<string>([
+  // Each points SCALIUS_TEST_IMAGE_CACHE at a private directory before the image harness loads and
+  // asserts what lands on disk; in a shared graph the harness has already fixed its directory and
+  // holds the images in memory.
+  "packages/database/__tests__/migrated-image-prebuild.test.ts",
+  "packages/database/__tests__/provider-schema-replay.test.ts",
+]);
 const TEST_FILE = /\.test\.(?:c|m)?[jt]sx?$/;
 const SKIPPED_DIRECTORIES = new Set(["node_modules", "dist", ".astro", ".turbo", ".wrangler", ".git", ".claude", "audit"]);
 function appTests(): { shared: string[]; isolated: string[] } {
@@ -79,7 +87,7 @@ function appTests(): { shared: string[]; isolated: string[] } {
       if (entry.isDirectory()) {
         if (!SKIPPED_DIRECTORIES.has(entry.name) && !PURE_DIRECTORIES.has(file)) walk(path);
       } else if (TEST_FILE.test(entry.name)) {
-        const own = !SHARED_DIRECTORIES.some((directory) => file.startsWith(directory))
+        const own = !SHARED_DIRECTORIES.some((directory) => file.startsWith(directory)) || NOT_YET_SHARED.test(file)
           || ISOLATED_TESTS.has(file) || SERIAL_TESTS.includes(file) || MODULE_REPLACEMENT.test(readFileSync(path, "utf8"));
         (own ? isolated : shared).push(file);
       }
