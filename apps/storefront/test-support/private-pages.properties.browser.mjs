@@ -14,7 +14,10 @@
 //   pnpm test:private-pages --mutate <name>       run under one known-bad change (private-pages.mutations.mjs)
 //   pnpm test:private-pages --mutations           the unmutated cases draw clean, and every known-bad change fails the check it names
 //   --all-problems prints every problem of a failing draw; --jobs <n> cases at once (4); --profile where the time goes; PT_SHOTS=<dir> keeps the screen a
-//   failing text was measured on. Exit 0: every draw holds; 1: a draw fails; 2: the gate could not run.
+//   failing text was measured on; PT_BROWSER_WS=<ws url> draws in a browser served elsewhere, such as the Linux one CI
+//   draws in (`docker run --network host mcr.microsoft.com/playwright:v<version>-noble npx playwright@<version>
+//   run-server --port 39123`, then PT_BROWSER_WS=ws://localhost:39123/; its fonts are Linux's).
+//   Exit 0: every draw holds; 1: a draw fails; 2: the gate could not run.
 //
 // A theme here arranges the store's parts and gives them typed tokens: it
 // writes no markup and no CSS. Each document is a LEGAL theme (or a named
@@ -1049,12 +1052,15 @@ function wholeTexts() {
     while (end < text.length && word.test(text[end])) end += 1;
     let box = element;
     while (box.parentElement && getComputedStyle(box).display.startsWith("inline")) box = box.parentElement;
-    const room = box.clientWidth - Number.parseFloat(getComputedStyle(box).paddingLeft) - Number.parseFloat(getComputedStyle(box).paddingRight);
+    // The box's content width as laid out, never rounded (clientWidth is whole pixels): where a platform draws its
+    // glyphs at whole-pixel widths (Linux), a word can be a fraction of a pixel wider than its box, and must break.
+    const style = getComputedStyle(box);
+    const room = box.getBoundingClientRect().width - ["borderLeftWidth", "paddingLeft", "paddingRight", "borderRightWidth"].reduce((sum, side) => sum + Number.parseFloat(style[side]), 0);
     // The word's own width: the widths of the pieces it is drawn in, end to end.
     const range = document.createRange();
     range.setStart(node, start);
     range.setEnd(node, end);
-    return [...range.getClientRects()].reduce((sum, rect) => sum + rect.width, 0) > room + 1;
+    return [...range.getClientRects()].reduce((sum, rect) => sum + rect.width, 0) > room;
   };
   const seen = new Set();
   for (const element of document.querySelectorAll("[data-pt-text]")) {
@@ -1156,6 +1162,28 @@ function appsFit() {
       if (rect.left < money.right - 1 && rect.right > money.left + 1 && rect.top < money.bottom - 1 && rect.bottom > money.top + 1) { problems.push(`the add-on row's title "${text}" lies over its amount`); break; }
     }
     if (!inside(money, box)) problems.push("the add-on row's amount runs out of its bar");
+  }
+  return problems;
+}
+
+/**
+ * Every field inside the part that holds it: its box (an input, a select, a textarea, or the box drawn around its
+ * input) crosses neither side of that part's content box. A control left to its own width is as wide as twenty of
+ * its font's characters, which differs from font to font: on a phone it widens the form's column past the form, and
+ * the fields and their hints are drawn off the form's surface.
+ */
+function fieldsFit() {
+  const problems = [];
+  const fields = 'input:not([type="checkbox"],[type="radio"],[type="hidden"],[type="file"]):not([data-field] *),select:not([data-field] *),textarea:not([data-field] *),[data-field]';
+  for (const field of document.querySelectorAll(`[data-private="cart"] :is(${fields})`)) {
+    if (!field.checkVisibility() || field.closest(".sr-only")) continue;
+    const part = field.parentElement?.closest("[data-part]");
+    if (!part) continue;
+    const style = getComputedStyle(part);
+    const box = part.getBoundingClientRect();
+    const [left, right] = [box.left + Number.parseFloat(style.borderLeftWidth) + Number.parseFloat(style.paddingLeft), box.right - Number.parseFloat(style.borderRightWidth) - Number.parseFloat(style.paddingRight)];
+    const rect = field.getBoundingClientRect();
+    if (rect.left < left - 1 || rect.right > right + 1) problems.push(`${field.id ? `#${field.id}` : field.querySelector("input[id]") ? `#${field.querySelector("input[id]").id}'s box` : field.tagName.toLowerCase()} runs out of [data-part=${part.dataset.part}] (${Math.round(rect.left)}..${Math.round(rect.right)} in ${Math.round(left)}..${Math.round(right)})`);
   }
   return problems;
 }
@@ -2155,7 +2183,7 @@ const STYLE_TARGETS = Object.entries(styles).map(([name, style]) => ({ name, sel
  * only the skip link.
  */
 const ANATOMY = STYLE_TARGETS.filter(({ name }) => name !== "page").concat([{ name: "the skip link", selector: 'a[href="#main-content"]' }]);
-const browser = await chromium.launch();
+const browser = process.env.PT_BROWSER_WS ? await chromium.connect(process.env.PT_BROWSER_WS) : await chromium.launch();
 const failures = [];
 let drawn = 0;
 let draws = 0;
@@ -2368,6 +2396,7 @@ async function draw({ context, id, state, width, height, focus, hover, interact,
   at(state, await page.evaluate(controlsPlaced, controls));
   at(`${state} prominence`, await page.evaluate(prominence, '[data-private="cart"] [data-part="summary"]'));
   at(`${state} apps fit`, await page.evaluate(appsFit));
+  at(`${state} fields fit`, await page.evaluate(fieldsFit));
   at(`${state} reading order`, await page.evaluate(lineReadingOrder, '[data-private="cart"]'));
   at(`${state} floors`, await page.evaluate(partsAtFloor));
   if (request?.reference && (state === "customer" || state === "customer-protected")) at(`${state} customer`, await page.evaluate(customerChecks, { state, rows, details: CUSTOMER_DETAILS }));

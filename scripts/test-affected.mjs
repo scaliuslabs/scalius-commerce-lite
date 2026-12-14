@@ -370,6 +370,39 @@ function recordCheckouts() {
   return [...new Set([root, ...(main ? [main] : [])])];
 }
 
+/**
+ * This checkout's test-read records (the main checkout's as a fallback): `files` maps a test
+ * file to its entries, and `staleness(testFiles)` says, for each of those files whose record
+ * no longer describes the working tree (a file `test:affected` would select, unrecorded ones
+ * included), why. Each file is judged on its own: a change that reruns everything stales only
+ * the records it reaches. Null when there is no record.
+ */
+export function testReadRecords() {
+  const sources = recordCheckouts().flatMap(recordPaths);
+  if (sources.length === 0) return null;
+  const all = loadRecords(sources);
+  const changes = new Map();
+  const changesSince = (commit, dirty) => {
+    const key = `${commit}\n${dirty.join("\n")}`;
+    if (!changes.has(key)) changes.set(key, gitChangesSince(commit, dirty));
+    return changes.get(key);
+  };
+  return {
+    files: all.files,
+    staleness(testFiles) {
+      const records = { ...all, files: new Map(testFiles.filter((file) => all.files.has(file)).map((file) => [file, all.files.get(file)])) };
+      const context = checkoutContext(records);
+      const stale = new Map();
+      for (const file of testFiles) {
+        const selection = selectTests({ records, testFiles: [file], changesSince, context });
+        if (selection.all) stale.set(file, selection.reason);
+        else if (selection.files.has(file)) stale.set(file, selection.files.get(file));
+      }
+      return stale;
+    },
+  };
+}
+
 async function main() {
   const argv = process.argv.slice(2);
   const separator = argv.indexOf("--");

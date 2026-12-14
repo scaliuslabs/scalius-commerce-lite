@@ -145,6 +145,12 @@ export const MUTATIONS = {
     cases: ["120-letter words in an app's blocks and an add-on's title, English and Bangla"],
     expect: /apps fit: .*runs out of/,
   },
+  "G11 the phone field as wide as its font": {
+    why: "the phone input left to its own width (twenty characters of its font): at 320px the form's column grows past the form",
+    rewrites: [rewrite("apps/storefront/src/components/CheckoutPhoneField.astro", 'class="h-full w-0 min-w-0 flex-1', 'class="h-full min-w-0 flex-1')],
+    cases: [B4],
+    expect: /fields fit: .* runs out of \[data-part=/,
+  },
   // The reviews' fixes, each reverted: its named case must fail again.
   "B1 token mode draws the host's own page": {
     why: "the default arrangement's tokens drawn on the host's page, whose summary sits in the lines panel",
