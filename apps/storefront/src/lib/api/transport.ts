@@ -15,6 +15,8 @@
  * - `auth: true` attaches the system JWT, acquired from /auth/token with the
  *   request's derived API_TOKEN and cached for that request only.
  * - Identical in-flight reads are coalesced per request (`coalesceRead`).
+ * - A read stops when the buyer it serves disconnects (`buyerDeparture`); a
+ *   write always runs to its answer.
  *
  * `resolveBackendTarget()` is the same transport for same-origin proxy routes,
  * which forward a browser request verbatim to a fixed internal API path, and
@@ -115,10 +117,38 @@ export function withBuyerAddress(headers: Headers): Headers {
   return headers;
 }
 
-/** `init` for a proxy route's call, with the buyer's address added when there is one to add. */
+/**
+ * `init` for a proxy route's call: the buyer's address added when there is one
+ * to add, and a read stopped when the buyer leaves.
+ */
 function forBuyer(input: string | Request, init?: RequestInit): RequestInit | undefined {
-  if (!getRuntime()?.CLIENT_ADDRESS) return init;
-  return { ...init, headers: withBuyerAddress(new Headers(init?.headers ?? (typeof input === "string" ? undefined : input.headers))) };
+  const request = typeof input === "string" ? undefined : input;
+  const address = getRuntime()?.CLIENT_ADDRESS;
+  const departure = buyerDeparture(init?.method ?? request?.method);
+  if (!address && !departure) return init;
+  return {
+    ...init,
+    ...(address ? { headers: withBuyerAddress(new Headers(init?.headers ?? request?.headers)) } : {}),
+    ...(departure ? { signal: untilDeparture(init?.signal ?? request?.signal, departure) } : {}),
+  };
+}
+
+/**
+ * Fires when the buyer this request serves disconnects, for a read (GET,
+ * HEAD) only: an abandoned render spends no more API work on its reads. A
+ * write never stops with it, because an order, a payment or a sign-in the
+ * buyer sent must complete whether or not they wait for the answer.
+ * Undefined outside a buyer's own render: `toPublicCacheRequest` drops it
+ * from the renders the page cache shares and stores.
+ */
+function buyerDeparture(method: string | undefined): AbortSignal | undefined {
+  return isSafeReadMethod(method) ? getRuntime()?.REQUEST_SIGNAL : undefined;
+}
+
+/** `signal`, also aborted when `departure` fires. */
+function untilDeparture(signal: AbortSignal | null | undefined, departure: AbortSignal | undefined): AbortSignal | undefined {
+  if (!departure) return signal ?? undefined;
+  return signal ? AbortSignal.any([signal, departure]) : departure;
 }
 
 // ---------------------------------------------------------------------------
@@ -285,7 +315,7 @@ async function getJwtToken(): Promise<string | null> {
 
       const response = await fetch(createApiUrl("/auth/token"), {
         headers: { "X-API-Token": apiToken },
-        signal: AbortSignal.timeout(5000),
+        signal: untilDeparture(AbortSignal.timeout(5000), buyerDeparture("GET")),
       });
 
       if (!response.ok) {
@@ -376,7 +406,10 @@ export async function apiFetch(
   if (import.meta.env.SSR && !isReadBatchUrl(url)) markPageUnproven(getRuntime()?.pageDependencies);
 
   let usedServiceBinding = false;
+  const departure = buyerDeparture(options.method);
   try {
+    // A buyer who already left gets no new read.
+    departure?.throwIfAborted();
     const headers = new Headers(options.headers || {});
     const method = (options.method ?? "GET").toUpperCase();
     const canFallbackToHttp =
@@ -429,7 +462,7 @@ export async function apiFetch(
             const request = new Request(url, {
               ...options,
               headers,
-              signal,
+              signal: untilDeparture(signal, departure),
             });
             return backendApi.fetch(request);
           },
@@ -437,7 +470,7 @@ export async function apiFetch(
           "Storefront API service binding",
         );
       } catch (error: unknown) {
-        if (!canRetryOverHttps) {
+        if (!canRetryOverHttps || departure?.aborted) {
           throw error;
         }
         console.warn(
@@ -449,7 +482,7 @@ export async function apiFetch(
             fetch(url, {
               ...options,
               headers,
-              signal,
+              signal: untilDeparture(signal, departure),
             }),
           timeout,
           "Storefront API HTTPS fallback",
@@ -461,7 +494,7 @@ export async function apiFetch(
           fetch(url, {
             ...options,
             headers,
-            signal,
+            signal: untilDeparture(signal, departure),
           }),
         timeout,
         "Storefront API fetch",
@@ -486,13 +519,15 @@ export async function apiFetch(
     if (
       retries > 0 &&
       !usedServiceBinding &&
-      !(error instanceof StorefrontFetchTimeoutError)
+      !(error instanceof StorefrontFetchTimeoutError) &&
+      !departure?.aborted
     ) {
       console.warn(`Fetch to ${url} failed. Retrying... (${retries} left)`);
       await new Promise((resolve) => setTimeout(resolve, 300 * (3 - retries)));
       return apiFetch(url, options, { ...policy, retries: retries - 1 });
     }
-    if (logTerminalFailure) {
+    // A read the buyer abandoned is no failure worth a log line.
+    if (logTerminalFailure && !departure?.aborted) {
       console.error(`Fetch failed for ${url} after multiple retries.`, error);
     }
     if (import.meta.env.SSR) markRenderDegraded(getRuntime()?.pageDependencies);
@@ -665,7 +700,7 @@ export async function coalesceRead<T>(
 
   const request = fetcher()
     .catch((error: unknown) => {
-      console.error(`[StorefrontData] Fetch failed for ${key}:`, error);
+      if (!getRuntime()?.REQUEST_SIGNAL?.aborted) console.error(`[StorefrontData] Fetch failed for ${key}:`, error);
       return null;
     })
     .finally(() => {
