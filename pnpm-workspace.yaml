@@ -30,17 +30,12 @@ overrides:
   esbuild: "0.28.2"
   # @hey-api/json-schema-ref-parser pins js-yaml 4.2.0, below the 4.3.2 fix.
   js-yaml: "4.3.2"
-  # Stable Wrangler pins an exact Miniflare beta, which pins the workerd build.
-  # Move these two, the root miniflare and every @cloudflare/workers-types floor
-  # together. The Vite plugin pins its own (older) Miniflare: this keeps Astro's
+  # Wrangler pins an exact Miniflare, which pins the workerd build and its own
+  # @cloudflare/workers-types. Move wrangler, the root miniflare and every
+  # workers-types pin together (a caret there would add a second copy). The Vite plugin pins its own (older) Miniflare: this keeps Astro's
   # dev runtime on Wrangler's workerd, so both support the same compatibility date.
-  wrangler: "4.161.0"
-  "@cloudflare/vite-plugin>miniflare": "5.20261110.2-beta"
-  # workerd 1.20261106-1.20261110 (SQLite 3.54.1) refuses the analytics overview
-  # query ("VIEWs and/or subqueries nested too deep"); 1.20261111 backs that out
-  # (cloudflare/workerd#8347). Drop this when Wrangler's Miniflare pins a workerd
-  # at or past 1.20261111; until then every local runtime takes this build.
-  workerd: "1.20261112.1"
+  wrangler: "4.173.1"
+  "@cloudflare/vite-plugin>miniflare": "5.20261208.1"
   # TanStack Router's serializer: 1.6.11+ escapes RegExp sources and typed-array
   # constructors. Its plugins ship in lockstep and take it as a peer.
   seroval: "1.6.12"
@@ -53,10 +48,6 @@ overrides:
   # One Slot implementation for direct and transitive Radix primitives. 1.4
   # preserves each wrapper's aria-describedby instead of dropping help text.
   "@radix-ui/react-slot": "1.4.0"
-  # Miniflare pins ws exactly (8.21.0, below the 8.23.0 fix, GHSA-37g9-w4hg-h9qr), and
-  # the Wrangler that takes ws 8.23 also moves workerd, the Miniflare dev-registry patch
-  # and the D1 statement tests. Same major, same API: move ws alone until that bump.
-  "ws@8": "8.23.2"
   # svgo (astro) and css-select 6 take css-what ^7, below the 8.1.0 fix (GHSA-4x64-245j-54h4,
   # GHSA-2xp8-p559-r942, GHSA-9j36-46c5-8qff). 8.1 keeps parse/stringify/isTraversal and the
   # selector types, so svgo's selector handling is unchanged. Drop it when svgo ships css-what 8.
@@ -95,13 +86,6 @@ patchedDependencies:
   # same-named Worker that prunes the entry as stale after a sleep makes it throw ENOENT inside a
   # timer, which exits `pnpm dev` and `wrangler dev`. The patch registers the Worker again instead
   # (rules/platform/dev-registry-heartbeat-survives-vanished-entry.md). The key names one version:
-  # drop it, with the patch file, once Wrangler's Miniflare guards the touch (checked unfixed in
+  # drop it, with the patch file, once Wrangler's Miniflare guards the touch (checked unfixed in 5.20261208.1,
   # 5.20261119.0-beta and 4.20260730.0); on a Miniflare move, re-make it with `pnpm patch`.
-  miniflare@5.20261110.2-beta: patches/miniflare@5.20261110.2-beta.patch
-
-# pnpm adds a release younger than the one-day minimumReleaseAge here when it
-# resolves one. Wrangler 4.161.0 and its Miniflare were published on
-# 2026-11-12 at 13:40 UTC; delete these entries once they are older than a day.
-minimumReleaseAgeExclude:
-  - miniflare@5.20261110.2-beta
-  - wrangler@4.161.0
+  miniflare@5.20261208.1: patches/miniflare@5.20261208.1.patch
