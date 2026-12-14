@@ -6,6 +6,7 @@ import react from "@astrojs/react";
 import tailwindcss from "@tailwindcss/vite";
 import deferredPartytown from "./integrations/deferred-partytown.mjs";
 import buildEnvIsolation from "./integrations/build-env-isolation.mjs";
+import surfaceSheets from "./integrations/surface-sheets.mjs";
 import { partytownConfig } from "./src/lib/partytown-config.ts";
 import { pathDecodes } from "./src/lib/canonical-redirect.ts";
 import { isAbsolute } from "node:path";
@@ -94,6 +95,9 @@ export default defineConfig({
     // Keeps .dev.vars, .env* and process.env values out of dist/: only the
     // built-in import.meta.env keys (DEV, SSR, ...) are inlined.
     buildEnvIsolation(),
+    // The store's header, footer, section and card styles are sheets linked
+    // only where the store draws them, not on every page a theme draws.
+    surfaceSheets(),
     react(),
     deferredPartytown({
       config: partytownConfig,

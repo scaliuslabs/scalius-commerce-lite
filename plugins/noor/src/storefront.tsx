@@ -23,7 +23,7 @@ import {
   StorySkin,
   TextSkin,
 } from "./components/skins";
-import { ProductCard } from "./components/ui";
+import { EAGER_HIGH_PRIORITY_CARDS, ProductCard } from "./components/ui";
 import { FeaturedProduct } from "./components/sections/commerce";
 import { Gallery, Marquee, Testimonials, VideoFeature } from "./components/sections/content";
 import { Slideshow } from "./components/sections/hero";
@@ -46,6 +46,8 @@ function Card({ data, settings, context }: ProductCardProps<CardSettings>) {
       showRating: settings.show_rating,
       showHover: settings.show_hover,
       eager: data.aboveFold,
+      // A phone's first row (two cards, either may be the LCP photo) loads at high priority, the rest of an eager row at normal.
+      normalPriority: data.position >= EAGER_HIGH_PRIORITY_CARDS,
       slots: true,
     }} />
   );

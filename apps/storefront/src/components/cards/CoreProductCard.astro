@@ -13,6 +13,7 @@
 // row's height, so prices and actions line up.
 import { namedActionLabel } from "@/lib/action-label";
 import "./product-card.css";
+import SurfaceSheet from "@/components/SurfaceSheet.astro";
 import { DEFAULT_CURRENCY } from "@scalius/shared/currency";
 import { buildStorefrontThemeTokens } from "@scalius/shared/storefront-theme";
 import { currentRequestTheme } from "@/lib/storefront-theme-context";
@@ -142,6 +143,8 @@ const appBadges = Astro.props.appBadges === true;
   data-fit={fit}
   data-action={card.action}
 >
+  {/* The card's styles, unless the head linked them (lib/surface-sheets.ts); inside the card, so a grid counts no extra child. */}
+  <SurfaceSheet surface="card" />
   <CardMedia model={model} dimensions={CARD_IMAGE_DIMENSIONS[card.imageRatio]} sizes={sizes} loading={loading}>
     {(model.soldOut || model.percentOff || appBadges) && (
       <div class="product-card-badges">

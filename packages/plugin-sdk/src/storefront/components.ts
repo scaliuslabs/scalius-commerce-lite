@@ -19,6 +19,7 @@ import type {
   StorefrontProductPage,
   StorefrontRenderContext,
 } from "@scalius/shared/plugins/storefront-protocol";
+import { capPhoneSizesDensity } from "@scalius/shared/responsive-sizes";
 import { EMPTY_HTML, escapeHtml, raw, renderChild, type Html, type Renderable } from "./html";
 import { t } from "./locale";
 
@@ -58,7 +59,17 @@ export interface ImageProps {
   alt?: string;
 }
 
-/** An `<img>` with the image's renditions and intrinsic size (no layout shift); nothing without an image. */
+/**
+ * `sizes` with the store's phone density cap, as the store's own photos have:
+ * a DPR 3 phone picks the rendition a DPR 2 one would (about 2x pixels, not
+ * 3x), which is barely visible and a third of the bytes. Sizes that already
+ * name a resolution are the theme's own choice and stay.
+ */
+function phoneCappedSizes(sizes: string): string {
+  return sizes.includes("resolution") ? sizes : capPhoneSizesDensity(sizes);
+}
+
+/** An `<img>` with the image's renditions and intrinsic size (no layout shift); nothing without an image. DPR 3 phones fetch about 2x pixels (`phoneCappedSizes`). */
 export function Image(props: ImageProps): Html {
   const image = props.image;
   if (!image?.url) return EMPTY_HTML;
@@ -66,7 +77,7 @@ export function Image(props: ImageProps): Html {
   return raw(`<img${attributes({
     src: image.url,
     srcset: image.srcset ?? undefined,
-    sizes: image.srcset ? props.sizes ?? "100vw" : undefined,
+    sizes: image.srcset ? phoneCappedSizes(props.sizes ?? "100vw") : undefined,
     width: image.width ?? undefined,
     height: image.height ?? undefined,
     alt: props.alt ?? image.alt,

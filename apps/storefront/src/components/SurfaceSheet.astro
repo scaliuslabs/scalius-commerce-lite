@@ -1,0 +1,16 @@
+---
+// The sheet of a store surface (lib/surface-sheets.ts), where it draws:
+// nothing when the head already linked it or outside a production build.
+import { claimSurfaceSheet, type SurfaceSheet } from "@/lib/surface-sheets";
+
+interface Props {
+  surface: SurfaceSheet;
+  /** False renders nothing (a surface that will not draw here). */
+  when?: boolean;
+}
+
+const { surface, when = true } = Astro.props;
+const href = when ? claimSurfaceSheet(Astro.locals, surface) : null;
+---
+
+{href && <link rel="stylesheet" href={href} />}
