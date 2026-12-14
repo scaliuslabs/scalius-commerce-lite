@@ -729,7 +729,6 @@ export const policies = [
       "apps/storefront/package.json",
       "apps/admin-v2/vite.config.ts",
       "apps/storefront/astro.config.mjs",
-      "packages/api-client/scripts",
     ],
     extensions: [".mjs", ".js", ".ts", ".sh", ".json"],
     allow: {
