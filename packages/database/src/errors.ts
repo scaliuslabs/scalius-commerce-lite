@@ -125,7 +125,7 @@ function messageOf(error: unknown): string {
 
 /**
  * One SQLite message as the engine wrote it, without its transport's
- * wrapping: D1's `D1_ERROR: ...: SQLITE_CONSTRAINT`, the Turso engine's
+ * wrapping: D1's `D1_ERROR: ...: SQLITE_CONSTRAINT (extended: ...)`, the Turso engine's
  * `step failed: Runtime error: ... (19)`, the Turso server's
  * `SQLite error: ...`, the Turso client's `batch statement 2 failed: ...`.
  */
@@ -135,9 +135,10 @@ function sqliteCore(message: string): { text: string; suffixCode?: string; runti
   let suffixCode: string | undefined;
   text = text.replace(/^batch statement \d+ failed:\s*/i, "");
   text = text.replace(/^D1_[A-Z_]*ERROR:\s*/, "");
-  const suffix = /:\s*(SQLITE_[A-Z_]+)$/.exec(text);
+  // workerd's D1: `...: SQLITE_CONSTRAINT (extended: SQLITE_CONSTRAINT_TRIGGER)`.
+  const suffix = /:\s*(SQLITE_[A-Z_]+)(?:\s*\(extended:\s*(SQLITE_[A-Z_]+)\))?$/.exec(text);
   if (suffix) {
-    suffixCode = suffix[1];
+    suffixCode = suffix[2] ?? suffix[1];
     text = text.slice(0, suffix.index);
   }
   // A libSQL-style `SQLITE_CONSTRAINT_TRIGGER: message`.
