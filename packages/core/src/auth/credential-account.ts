@@ -4,6 +4,7 @@ import {
   buildBatchGuard,
   isBatchGuardError,
   safeBatch,
+  isDatabaseError,
   type Database,
 } from "@scalius/database/client";
 import {
@@ -159,7 +160,7 @@ export async function createInvitedAdminCredentialAccount(
       ] as const);
     }
   } catch (error) {
-    if (isUniqueConstraintError(error)) {
+    if (isDatabaseError(error, "unique")) {
       throw new CredentialIdentityConflictError();
     }
     throw error;
@@ -234,7 +235,7 @@ export async function completeAdminSetupClaimWithCredentialIdentity(
       commitGuard,
     ] as const);
   } catch (error) {
-    if (isUniqueConstraintError(error)) {
+    if (isDatabaseError(error, "unique")) {
       throw new CredentialIdentityConflictError();
     }
     if (isBatchGuardError(error, SETUP_COMMIT_GUARD_CODE)) {
@@ -250,44 +251,6 @@ export function isCredentialIdentityConflictError(
   error: unknown,
 ): error is CredentialIdentityConflictError {
   return error instanceof CredentialIdentityConflictError;
-}
-
-function isUniqueConstraintError(error: unknown): boolean {
-  const code = errorCode(error);
-  if (
-    code === "23505"
-    || code === "SQLITE_CONSTRAINT_UNIQUE"
-    || code === "SQLITE_CONSTRAINT_PRIMARYKEY"
-  ) {
-    return true;
-  }
-
-  return /(?:unique constraint|duplicate key value violates unique constraint|SQLITE_CONSTRAINT_(?:UNIQUE|PRIMARYKEY))/i
-    .test(errorDescription(error));
-}
-
-function errorCode(error: unknown): string | null {
-  if (!error || typeof error !== "object") return null;
-  const candidate = error as { code?: unknown; cause?: unknown };
-  if (typeof candidate.code === "string") return candidate.code;
-  return candidate.cause === undefined ? null : errorCode(candidate.cause);
-}
-
-function errorDescription(error: unknown): string {
-  if (error instanceof Error) {
-    const cause = (error as Error & { cause?: unknown }).cause;
-    return cause === undefined
-      ? error.message
-      : `${error.message} ${errorDescription(cause)}`;
-  }
-  if (error && typeof error === "object") {
-    const candidate = error as { message?: unknown; cause?: unknown };
-    const message = typeof candidate.message === "string" ? candidate.message : "";
-    return candidate.cause === undefined
-      ? message
-      : `${message} ${errorDescription(candidate.cause)}`;
-  }
-  return String(error ?? "");
 }
 
 /**

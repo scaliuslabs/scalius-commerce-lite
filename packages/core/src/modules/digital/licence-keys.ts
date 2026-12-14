@@ -4,7 +4,7 @@
 // is the same with `-n`. Checkout then reserves stock as usual, so demand can
 // never exceed the keys still unassigned. Staff see `last4` only.
 import type { Database } from "@scalius/database/client";
-import { buildBatchGuard, chunkForD1, chunkRowsForD1, isBatchGuardError, D1_ID_CHUNK_SIZE } from "@scalius/database/client";
+import { buildBatchGuard, chunkForD1, chunkRowsForD1, isBatchGuardError, isDatabaseError, D1_ID_CHUNK_SIZE } from "@scalius/database/client";
 import {
     digitalAssets,
     digitalLicenceKeys,
@@ -195,8 +195,7 @@ export async function importLicenceKeys(
         if (isBatchGuardError(error, "licence_import_raced")) {
             throw new ConflictError("Another import under this request is still finishing. Try again.");
         }
-        const message = error instanceof Error ? error.message : "";
-        if (message.includes("digital_licence_keys")) {
+        if (isDatabaseError(error, "unique", ["digital_licence_keys_asset_hash_unique", "digital_licence_keys.asset_id, digital_licence_keys.key_hash"])) {
             throw new ConflictError("Some of these keys were imported at the same moment. Try again.");
         }
         throw error;

@@ -3,7 +3,7 @@
 // agents and staff/app orders all commit through `commitOrder()`; each keeps
 // only its policy (who may order, how the order was priced, its idempotency
 // record) and hands the kernel the statements that policy adds.
-import { buildBatchGuard, isBatchGuardError, safeBatch, type Database } from "@scalius/database/client";
+import { buildBatchGuard, isBatchGuardError, safeBatch, isDatabaseError, type Database } from "@scalius/database/client";
 import {
     abandonedCheckouts,
     codTracking,
@@ -226,8 +226,6 @@ export async function commitOrder(
             }
             // An upload another order took, or the sweep removed, since the check.
             await refuseRacedBuyerUploads(db, error, uploadClaims);
-            // The channel's guards first: their markers are specific, the
-            // inventory classifier treats any "conflict" text as retryable.
             const mapped = await channel.mapError?.(error);
             if (mapped) throw mapped;
             if (isBatchGuardError(error, ORDER_CUSTOMER_ACCOUNT_INACTIVE)) {
@@ -336,25 +334,8 @@ async function loadCommittedOrder(db: Database, orderId: string) {
 
 /** Two orders raced to create the same phone's (or phoneless email's) guest record. */
 function isCustomerContactConstraintError(error: unknown): boolean {
-    let current = error;
-    for (let depth = 0; depth < 5 && current; depth += 1) {
-        const message = current instanceof Error
-            ? current.message
-            : typeof current === "string"
-                ? current
-                : "";
-        if (
-            message.includes("UNIQUE constraint failed: customers.phone")
-            || message.includes("customers_guest_phone_unique")
-            || message.includes("customers_guest_email_unique")
-        ) {
-            return true;
-        }
-        current = current instanceof Error
-            ? (current as Error & { cause?: unknown }).cause
-            : null;
-    }
-    return false;
+    // SQLite engines name the phone index by its column, which both phone indexes share.
+    return isDatabaseError(error, "unique", ["customers_guest_phone_unique", "customers_guest_email_unique", "customers.phone"]);
 }
 
 /**

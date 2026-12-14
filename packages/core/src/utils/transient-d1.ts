@@ -1,13 +1,10 @@
+import { isDatabaseError } from "@scalius/database/errors";
+
 export const DEFAULT_D1_RETRY_DELAYS_MS = [150, 350, 750] as const;
 
+/** The database was overloaded or unreachable (the adapter's `unavailable`): worth a short retry. */
 export function isTransientD1Error(error: unknown): boolean {
-  const message = error instanceof Error ? error.message : String(error);
-  return (
-    message.includes("D1 DB is overloaded") ||
-    message.includes("Requests queued for too long") ||
-    message.includes("code: 7429") ||
-    /D1_ERROR:\s*internal error;\s*reference\s*=/i.test(message)
-  );
+  return isDatabaseError(error, "unavailable");
 }
 
 export async function wait(ms: number): Promise<void> {

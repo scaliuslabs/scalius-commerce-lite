@@ -38,6 +38,7 @@ export {
   type PostMessageResult,
   type StaffInboxFilters,
   type ThreadRow,
+  CLIENT_MESSAGE_KEY_UNIQUE,
 } from "./threads";
 export {
   discardStagedConversationAttachment,

@@ -5,6 +5,7 @@ import {
   buildBatchGuard,
   isBatchGuardError,
   safeBatch,
+  isDatabaseError,
   type Database,
 } from "@scalius/database/client";
 import { checkoutLanguages } from "@scalius/database/schema";
@@ -27,7 +28,6 @@ import { NotFoundError, ConflictError } from "../utils/api-error";
 import { ok, created, noContent } from "../utils/api-response";
 import { successEnvelope, noContentResponse, errorResponses, conflictResponse } from "../schemas/responses";
 import { optionalNullableTimestampSchema, optionalTimestampSchema } from "../schemas/timestamps";
-import { mentionsInOrder } from "@scalius/shared/text-scan";
 
 /** The batch guard for an update: the language still exists at the revision the editor loaded. */
 const CHECKOUT_LANGUAGE_REVISION_GUARD = "CHECKOUT_LANGUAGE_REVISION_GUARD";
@@ -185,36 +185,17 @@ const updateCheckoutLanguageSchema = createCheckoutLanguageSchema
     }),
   });
 
-function checkoutLanguageConstraintText(error: unknown, depth = 0): string {
-  if (depth > 5 || error === null || error === undefined) return "";
-  if (typeof error !== "object") return String(error);
-
-  const candidate = error as {
-    message?: unknown;
-    detail?: unknown;
-    cause?: unknown;
-  };
-  return [
-    candidate.message,
-    candidate.detail,
-    checkoutLanguageConstraintText(candidate.cause, depth + 1),
-  ].filter((value): value is string => typeof value === "string")
-    .join(" ");
-}
-
 function rethrowCheckoutLanguageConstraint(error: unknown): never {
   error = storeLanguageWriteError(error);
-  const message = checkoutLanguageConstraintText(error);
-  if (
-    /checkout_languages_code_unique|unique constraint failed:\s*checkout_languages\.code/i.test(message)
-    || mentionsInOrder(message, "unique constraint", "checkout_languages", "code")
-  ) {
+  if (isDatabaseError(error, "unique", ["checkout_languages_code_unique", "checkout_languages.code"])) {
     throw new ConflictError("A checkout language with this code already exists.");
   }
-  if (
-    /checkout_languages_one_(?:active|default)_idx|unique constraint failed:\s*checkout_languages\.is_(?:active|default)/i
-      .test(message)
-  ) {
+  if (isDatabaseError(error, "unique", [
+    "checkout_languages_one_active_idx",
+    "checkout_languages_one_default_idx",
+    "checkout_languages.is_active",
+    "checkout_languages.is_default",
+  ])) {
     throw new ConflictError(
       "Another checkout language selection was saved at the same time. Reload and try again.",
     );

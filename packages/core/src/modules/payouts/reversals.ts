@@ -10,7 +10,7 @@
 // a compare-and-set on `version`.
 import { and, eq, ne, sql } from "drizzle-orm";
 import { nanoid } from "nanoid";
-import type { Database } from "@scalius/database/client";
+import { isBatchGuardError, type Database } from "@scalius/database/client";
 import {
     payoutReversals,
     payouts,
@@ -78,10 +78,6 @@ export async function reversibleMinor(db: Database, payout: { id: string; amount
     return payout.amountMinor - Number(held?.total ?? 0);
 }
 
-function errorText(error: unknown): string {
-    return error instanceof Error ? `${error.message} ${String((error as { cause?: unknown }).cause ?? "")}` : String(error);
-}
-
 function exceeds(payoutId: string, reversible: number): AppError {
     return new AppError(409, PAYOUT_REVERSAL_EXCEEDS_PAYOUT_CODE,
         "The reversal takes back more than the payout has left to give back (details.reversibleMinor).",
@@ -136,9 +132,8 @@ export async function recordPayoutReversal(db: Database, request: PayoutReversal
         // A concurrent request: the same key may have won (its row answers), else the triggers' refusal stands.
         const raced = await findPayoutReversalByKey(db, request);
         if (raced) return { reversal: raced, created: false };
-        const text = errorText(error);
-        if (text.includes("PAYOUT_REVERSAL_EXCEEDS_PAYOUT")) throw exceeds(payout.id, await reversibleMinor(db, payout));
-        if (text.includes("PAYOUT_REVERSAL_NOT_PAID")) throw notReversible(payout.id, payout.status);
+        if (isBatchGuardError(error, "PAYOUT_REVERSAL_EXCEEDS_PAYOUT")) throw exceeds(payout.id, await reversibleMinor(db, payout));
+        if (isBatchGuardError(error, "PAYOUT_REVERSAL_NOT_PAID")) throw notReversible(payout.id, payout.status);
         throw error;
     }
     const winner = await findPayoutReversalByKey(db, request);

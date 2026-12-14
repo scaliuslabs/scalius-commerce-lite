@@ -11,7 +11,7 @@ import type { BatchItem } from "drizzle-orm/batch";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import { paymentMove } from "../order-kernel";
-import { chunkForD1, type Database } from "@scalius/database/client";
+import { chunkForD1, isDatabaseError, type Database } from "@scalius/database/client";
 import { giftCards, giftCardTransactions, orderPayments } from "@scalius/database/schema";
 import { paymentSettlement, presentedSettlement } from "@scalius/shared/money-chain";
 import type { GiftCardTransactionKind } from "./browser";
@@ -311,26 +311,18 @@ export async function giftCardIdsForTenderPayments(
 // Errors
 // ─────────────────────────────────────────
 
-function errorText(error: unknown, depth = 0): string {
-    if (depth > 5 || error === null || error === undefined) return "";
-    if (typeof error !== "object") return String(error);
-    const candidate = error as { message?: unknown; cause?: unknown };
-    return `${typeof candidate.message === "string" ? candidate.message : ""} ${errorText(candidate.cause, depth + 1)}`;
-}
-
 /** A batch failed on a ledger guard: the card's balance, status or expiry changed underneath it. */
 export function isGiftCardLedgerError(error: unknown): boolean {
-    const text = errorText(error);
-    return text.includes("gift card balance")
-        || text.includes("gift card unavailable")
-        || text.includes("gift card running balance mismatch")
-        || text.includes("gift_card_transactions_balance_nonnegative")
-        || text.includes("gift_cards_balance_nonnegative");
+    return isDatabaseError(error, "check", [
+        "gift card balance",
+        "gift card unavailable",
+        "gift card running balance mismatch",
+        "gift_card_transactions_balance_nonnegative",
+        "gift_cards_balance_nonnegative",
+    ]);
 }
 
 /** A batch failed because this exact ledger idempotency key already exists. */
 export function isGiftCardIdempotencyConflict(error: unknown): boolean {
-    const text = errorText(error);
-    return text.includes("gift_card_transactions_idempotency_unique")
-        || text.includes("gift_card_transactions.idempotency_key");
+    return isDatabaseError(error, "unique", ["gift_card_transactions_idempotency_unique", "gift_card_transactions.idempotency_key"]);
 }

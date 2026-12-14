@@ -43,7 +43,7 @@ import { conflictResponse, errorResponses, namedSharedSchema, successEnvelope } 
 import { readProductRepresentations } from "../../events/representations";
 import { refreshRecommendationsAfterWrite } from "../../background/catalog";
 import { products } from "@scalius/database/schema";
-import type { Database } from "@scalius/database/client";
+import { isDatabaseError, type Database } from "@scalius/database/client";
 import { and, gte, inArray, isNotNull, isNull, sql, type SQL } from "drizzle-orm";
 import { planLimits } from "@scalius/shared/plan-limits";
 import { idempotencyKeyHeaderSchema } from "./idempotency";
@@ -209,13 +209,6 @@ function issuesError(error: z.ZodError): ValidationError {
   });
 }
 
-/** Whether the database refused the write because a row it names does not exist (any wrapper level). */
-function isForeignKeyRefusal(error: unknown, depth = 0): boolean {
-  if (typeof error !== "object" || error === null || depth > 4) return false;
-  const { message, cause } = error as { message?: unknown; cause?: unknown };
-  return (typeof message === "string" && /FOREIGN KEY constraint failed/i.test(message)) || isForeignKeyRefusal(cause, depth + 1);
-}
-
 /**
  * The editor's create for a resource-shaped body: the one path of the single
  * and the batch create. A category, brand, media file or sales channel that
@@ -228,7 +221,8 @@ async function createProductFromBody(db: Database, body: CreateBody, places: num
   try {
     return (await createProduct(db, parsed.data, id ? { id } : {})).id;
   } catch (error) {
-    if (isForeignKeyRefusal(error)) {
+    // The database refused the write because a row it names does not exist.
+    if (isDatabaseError(error, "foreign_key")) {
       throw new ValidationError("A category, brand, media file or sales channel named in the product does not exist.", {
         fields: ["categoryId", "brandId", "mediaIds", "salesChannelIds"],
       });

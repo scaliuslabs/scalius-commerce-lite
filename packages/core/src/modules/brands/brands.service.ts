@@ -4,10 +4,11 @@
 
 import { brands, media, productBuyerState, products } from "@scalius/database/schema";
 import {
-    buildBatchGuard,
-    isBatchGuardError,
-    safeBatch,
-    type Database,
+  buildBatchGuard,
+  isBatchGuardError,
+  safeBatch,
+  isDatabaseError,
+  type Database,
 } from "@scalius/database/client";
 import { and, asc, desc, eq, inArray, isNotNull, isNull, sql, type SQL } from "drizzle-orm";
 import { containsText, handleOrNumberedCopy } from "../../utils/text-match";
@@ -67,12 +68,7 @@ export class BrandStateConflictError extends AppError {
 const LOGO_UNAVAILABLE_MESSAGE = "Choose a logo image from Files that is ready (not uploading, in trash or being deleted).";
 
 function isBrandSlugConstraintError(error: unknown): boolean {
-    for (let current: unknown = error, hops = 0; current && hops < 5; hops += 1) {
-        const message = current instanceof Error ? current.message : String(current);
-        if (/brands_slug_unique|UNIQUE constraint failed: brands\.slug/i.test(message)) return true;
-        current = current instanceof Error ? (current as Error & { cause?: unknown }).cause : undefined;
-    }
-    return false;
+    return isDatabaseError(error, "unique", ["brands_slug_unique", "brands.slug"]);
 }
 
 /** A ready image in Files: the only logo a write may newly point at. */

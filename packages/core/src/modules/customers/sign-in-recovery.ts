@@ -7,7 +7,7 @@
 // (the route refuses).
 import { and, eq, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
 import { nanoid } from "nanoid";
-import { safeBatch, type Database } from "@scalius/database/client";
+import { safeBatch, isDatabaseError, type Database } from "@scalius/database/client";
 import { customerHistory, customers, customerSessions } from "@scalius/database/schema";
 import { isEmailAddress } from "@scalius/shared/text-scan";
 import { parseContactPhone } from "@scalius/shared/customer-utils";
@@ -125,7 +125,7 @@ export async function resetCustomerSignIn(
         ] as unknown as Parameters<typeof safeBatch>[1]);
     } catch (error) {
         if (isSignInChangedError(error)) throw signInChangedConflict();
-        if (error instanceof Error && /UNIQUE/i.test(error.message)) {
+        if (isDatabaseError(error, "unique")) {
             throw new AppError(409, "recovery_contact_taken", `This ${method} belongs to another customer record.`, {
                 field: method,
                 reason: "recovery_contact_taken",

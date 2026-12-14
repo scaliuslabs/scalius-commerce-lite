@@ -18,7 +18,7 @@ import { and, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import { urlRedirects } from "@scalius/database/schema";
 import type { BatchItem } from "drizzle-orm/batch";
-import { buildBatchGuard, chunkForD1, chunkInsertRowsForD1, isBatchGuardError, safeBatch, type Database } from "@scalius/database/client";
+import { buildBatchGuard, chunkForD1, chunkInsertRowsForD1, isBatchGuardError, safeBatch, isDatabaseError, type Database } from "@scalius/database/client";
 import { ConflictError, NotFoundError, ValidationError } from "@scalius/core/errors";
 import { inJsonArray } from "../../utils/in-json-array";
 import { containsText } from "../../utils/text-match";
@@ -247,7 +247,7 @@ export async function updateUrlRedirect(
     ] as never);
   } catch (error) {
     if (isBatchGuardError(error, "URL_REDIRECT_REVISION_CONFLICT")) throw revisionConflict();
-    if (/UNIQUE|unique/.test(`${(error as Error)?.message} ${String((error as { cause?: unknown })?.cause ?? "")}`)) {
+    if (isDatabaseError(error, "unique")) {
       throw new ConflictError("Another redirect already leads from this address.", { field: "fromPath" });
     }
     throw error;

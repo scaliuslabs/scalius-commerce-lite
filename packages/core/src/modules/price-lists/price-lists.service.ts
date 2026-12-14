@@ -17,7 +17,7 @@ import {
     productVariants,
     products,
 } from "@scalius/database/schema";
-import { buildBatchGuard, isBatchGuardError, safeBatch, type Database } from "@scalius/database/client";
+import { buildBatchGuard, isBatchGuardError, safeBatch, isDatabaseError, type Database } from "@scalius/database/client";
 import {
     MAX_PRICE_LIST_PRICES,
     MAX_PRICE_LIST_QUANTITY_BREAKS,
@@ -382,15 +382,6 @@ async function assertMarketAndSegment(db: Database, kind: PriceListKind, marketI
     }
 }
 
-function collectErrorText(error: unknown, depth = 0): string {
-    if (depth > 5 || error === null || error === undefined) return "";
-    if (typeof error !== "object") return String(error);
-    const candidate = error as { message?: unknown; detail?: unknown; cause?: unknown };
-    return [candidate.message, candidate.detail, collectErrorText(candidate.cause, depth + 1)]
-        .filter((value): value is string => typeof value === "string" && value.length > 0)
-        .join(" ");
-}
-
 /** Database refusals a concurrent writer can still cause, as merchant-facing errors. */
 function priceListWriteError(error: unknown): unknown {
     if (error instanceof AppError) return error;
@@ -398,10 +389,12 @@ function priceListWriteError(error: unknown): unknown {
         return new ConflictError("This price list changed in another session. Reload it, then save again.");
     }
     if (isBatchGuardError(error, PRICE_LIST_TOTAL_LIMIT)) return new ValidationError(`A store has at most ${MAX_PRICE_LISTS} price lists.`);
-    const text = collectErrorText(error);
-    if (/PRICE_LIST_BACKUP_MARKET/.test(text)) return new ValidationError("Market, sale and override price lists are for markets other than the backup market.");
-    if (/FOREIGN KEY|foreign key/i.test(text)) return new ConflictError("A market, segment or product of this price list was removed. Reload and try again.");
-    if (/price_list_prices/i.test(text) && /UNIQUE|PRIMARY|duplicate/i.test(text)) return new ConflictError("A product has two prices for the same quantity.");
+    if (isBatchGuardError(error, "PRICE_LIST_BACKUP_MARKET")) return new ValidationError("Market, sale and override price lists are for markets other than the backup market.");
+    if (isDatabaseError(error, "foreign_key")) return new ConflictError("A market, segment or product of this price list was removed. Reload and try again.");
+    if (isDatabaseError(error, "unique", [
+        "price_list_prices_pkey",
+        "price_list_prices.price_list_id, price_list_prices.variant_id, price_list_prices.currency_code, price_list_prices.min_quantity",
+    ])) return new ConflictError("A product has two prices for the same quantity.");
     return error;
 }
 

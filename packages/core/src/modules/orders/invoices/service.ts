@@ -2,7 +2,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import { fromMinor, toMinor } from "@scalius/shared/money";
 
-import { safeBatch, type Database } from "@scalius/database/client";
+import { safeBatch, isDatabaseError, CONSTRAINT_KINDS, type Database } from "@scalius/database/client";
 import {
   invoiceIssueCommands,
   invoiceSequences,
@@ -100,11 +100,6 @@ async function resolveCommandReplay(
   return parseStoredInvoice(issued);
 }
 
-function isConstraintError(error: unknown): boolean {
-  const message = error instanceof Error ? error.message : String(error);
-  return message.includes("constraint failed") || message.includes("UNIQUE constraint failed");
-}
-
 async function consumeOperationForIssuedInvoice(params: {
   db: Database;
   orderId: string;
@@ -132,7 +127,7 @@ async function consumeOperationForIssuedInvoice(params: {
       actorId: params.actorId,
     });
   } catch (error) {
-    if (!isConstraintError(error)) throw error;
+    if (!isDatabaseError(error, CONSTRAINT_KINDS)) throw error;
     const replay = await resolveCommandReplay(
       params.db,
       params.operationKey,
@@ -302,7 +297,7 @@ async function attemptIssueInvoice(params: {
       return invoiceSnapshotToDocument(invoiceSnapshot, contentHash);
     }
   } catch (error) {
-    if (!isConstraintError(error)) throw error;
+    if (!isDatabaseError(error, CONSTRAINT_KINDS)) throw error;
   }
 
   const replay = await resolveCommandReplay(

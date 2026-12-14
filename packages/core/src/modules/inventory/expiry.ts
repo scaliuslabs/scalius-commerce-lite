@@ -9,7 +9,8 @@ import {
   orders,
   productVariants,
 } from "@scalius/database/schema";
-import { safeBatch, type Database } from "@scalius/database/client";
+import { safeBatch, isDatabaseError, type Database } from "@scalius/database/client";
+import { INVENTORY_MOVEMENT_ID_UNIQUE } from "./stock-movement-claims";
 import { buildInventoryLedgerV2Edge, ledgerVersionKeyRead, type InventoryLedgerPool } from "./ledger-v2";
 import { resolveTrackedBuyerAvailabilityBand } from "@scalius/shared/buyer-availability";
 
@@ -155,12 +156,7 @@ async function loadReservationOutstandingQuantity(
 }
 
 function isDuplicateExpiryReleaseClaimError(err: unknown): boolean {
-  const message = err instanceof Error ? err.message : String(err);
-  return (
-    message.includes("expiry_release:") ||
-    (message.includes("UNIQUE constraint failed") &&
-      message.includes("inventory_movements"))
-  );
+  return isDatabaseError(err, "unique", INVENTORY_MOVEMENT_ID_UNIQUE);
 }
 
 /**

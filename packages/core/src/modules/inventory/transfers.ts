@@ -17,7 +17,7 @@ import { nanoid } from "nanoid";
 import { z } from "zod";
 import type { BatchItem } from "drizzle-orm/batch";
 import { alias } from "drizzle-orm/sqlite-core";
-import { buildBatchGuard, chunkRowsForD1, isBatchGuardError, safeBatch, type Database } from "@scalius/database/client";
+import { buildBatchGuard, chunkRowsForD1, isBatchGuardError, safeBatch, isDatabaseError, type Database } from "@scalius/database/client";
 import {
   inventoryCommands,
   inventoryLevels,
@@ -536,7 +536,7 @@ async function runGuarded(db: Database, statements: BatchItem<"sqlite">[]): Prom
     await safeBatch(db, statements as never);
   } catch (error) {
     if (isBatchGuardError(error, STALE)) throw staleTransfer();
-    if (/INVENTORY_TRANSFER_LINES_LOCKED/.test(String((error as Error)?.message ?? "") + String((error as { cause?: Error })?.cause?.message ?? ""))) {
+    if (isBatchGuardError(error, "INVENTORY_TRANSFER_LINES_LOCKED")) {
       throw transferState("A shipped transfer's lines can't change.");
     }
     throw error;
@@ -544,8 +544,7 @@ async function runGuarded(db: Database, statements: BatchItem<"sqlite">[]): Prom
 }
 
 function isNumberConflict(error: unknown): boolean {
-  const text = String((error as Error)?.message ?? "") + String((error as { cause?: Error })?.cause?.message ?? "");
-  return /inventory_transfers_number_unique|inventory_transfers\.number/i.test(text);
+  return isDatabaseError(error, "unique", ["inventory_transfers_number_unique", "inventory_transfers.number"]);
 }
 
 export async function createTransfer(db: Database, input: CreateTransferInput, actorId?: string | null): Promise<TransferDetail> {

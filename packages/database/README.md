@@ -59,6 +59,7 @@ For a cutover, an operator sets the `DATABASE_MIGRATION_FREEZE` secret to `1`, `
 
 - `safeBatch(db, statements)` runs the statements as one atomic batch on every provider.
 - `buildBatchGuard(db, condition, MARKER)` adds a guard statement. The batch fails with `MARKER` when the condition is false. `isBatchGuardError(error, MARKER)` recognizes the failure on every provider. A marker is an uppercase identifier.
+- Every database failure leaves its adapter as a `DatabaseError` (`src/errors.ts`): ask `isDatabaseError(error, kind, constraints?)` (`unique`, `foreign_key`, `check`, `write_conflict`, `unavailable`) or `isBatchGuardError`, never the message text. SQLite engines name a unique failure by its columns (`brands.slug`), PostgreSQL by its index (`brands_slug_unique`): list both.
 - D1 allows 100 bound parameters per statement. `D1_ID_CHUNK_SIZE` is 90. Use `chunkForD1()` for id lists and `chunkRowsForD1()` for multi-row inserts.
 
 ## Conventions

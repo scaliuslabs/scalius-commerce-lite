@@ -11,7 +11,7 @@ import {
 } from "@scalius/database/schema";
 import { createOrderNotificationOutboxInsertValues } from "../notifications";
 import { ConflictError } from "@scalius/core/errors";
-import { buildBatchGuard, isBatchGuardError, type Database } from "@scalius/database/client";
+import { buildBatchGuard, isBatchGuardError, isDatabaseError, CONSTRAINT_KINDS, type Database } from "@scalius/database/client";
 import { getDecimalPlaces } from "@scalius/shared/currency";
 import { sha256Hex } from "@scalius/shared/hash";
 import { fromMinor } from "@scalius/shared/money";
@@ -158,11 +158,6 @@ function serializeError(error: unknown): string {
 
 function responsePayload(value: Record<string, unknown> | undefined): string | null {
   return value ? JSON.stringify(value) : null;
-}
-
-function isConstraintError(error: unknown): boolean {
-  const message = error instanceof Error ? error.message : String(error);
-  return /constraint|unique|primary key/i.test(message);
 }
 
 /**
@@ -727,7 +722,7 @@ async function insertExternalRefundAttempt(
     ] as any);
   } catch (error: unknown) {
     if (isBatchGuardError(error, EXTERNAL_REFUND_LOCAL_ACTIVE)) return null;
-    if (!isConstraintError(error)) throw error;
+    if (!isDatabaseError(error, CONSTRAINT_KINDS)) throw error;
     const existing = await getExistingRefundAttemptByProviderRefundId(db, provider, params.refund.id);
     if (existing) return existing.id;
     throw error;

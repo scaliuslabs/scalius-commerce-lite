@@ -7,7 +7,7 @@
 
 import { and, asc, desc, eq, inArray, isNull, ne, sql, type SQL } from "drizzle-orm";
 import { nanoid } from "nanoid";
-import { safeBatch, type Database, D1_ID_CHUNK_SIZE } from "@scalius/database/client";
+import { safeBatch, D1_ID_CHUNK_SIZE, isBatchGuardError, isDatabaseError, type Database } from "@scalius/database/client";
 import {
     INVENTORY_LOCATION_KINDS,
     inventoryLevels,
@@ -35,7 +35,8 @@ export const INVENTORY_LOCATION_REQUIRED = "INVENTORY_LOCATION_REQUIRED";
 /** CHECK on `inventory_levels.on_hand`: a location would go below zero. */
 const LEVEL_NONNEGATIVE_CHECK = "inventory_levels_on_hand_nonnegative";
 const LEVEL_SHORTFALL_TRIGGER = "INVENTORY_LEVEL_SHORTFALL";
-const CODE_UNIQUE_INDEX = /inventory_locations_code_unique/i;
+/** An expression index: every engine names it. */
+const CODE_UNIQUE_INDEX = "inventory_locations_code_unique";
 /** Order statuses after which nothing more ships from the order's location. */
 const CLOSED_ORDER_STATUSES = ["cancelled", "refunded", "returned", "delivered", "completed"] as const;
 
@@ -56,28 +57,18 @@ export interface InventoryLocationRef {
 // Error recognition
 // ─────────────────────────────────────────
 
-function collectErrorText(error: unknown, depth = 0): string {
-    if (depth > 5 || error === null || error === undefined) return "";
-    if (typeof error !== "object") return String(error);
-    const candidate = error as { message?: unknown; detail?: unknown; constraint?: unknown; cause?: unknown };
-    return [candidate.message, candidate.detail, candidate.constraint, collectErrorText(candidate.cause, depth + 1)]
-        .filter((value): value is string => typeof value === "string" && value.length > 0)
-        .join(" ");
-}
-
 /**
  * A batch aborted because a location level would have gone negative: the
  * on_hand CHECK, or the movement trigger that refuses a removal first
  * (`inventory_movements_level_shortfall`, migration 0102).
  */
 export function isInventoryLevelShortfallError(error: unknown): boolean {
-    const text = collectErrorText(error);
-    return text.includes(LEVEL_NONNEGATIVE_CHECK) || text.includes(LEVEL_SHORTFALL_TRIGGER);
+    return isDatabaseError(error, "check", [LEVEL_NONNEGATIVE_CHECK]) || isBatchGuardError(error, LEVEL_SHORTFALL_TRIGGER);
 }
 
 /** A batch aborted because a stock movement named no active location. */
 export function isInventoryLocationRequiredError(error: unknown): boolean {
-    return collectErrorText(error).includes(INVENTORY_LOCATION_REQUIRED);
+    return isBatchGuardError(error, INVENTORY_LOCATION_REQUIRED);
 }
 
 /**
@@ -394,8 +385,7 @@ async function assertCodeAvailable(db: Database, code: string, exceptId?: string
 }
 
 function rethrowCodeConflict(error: unknown): never {
-    const text = collectErrorText(error);
-    if (/unique|duplicate key/i.test(text) && CODE_UNIQUE_INDEX.test(text)) {
+    if (isDatabaseError(error, "unique", [CODE_UNIQUE_INDEX])) {
         throw new ConflictError("Another location already uses this code.");
     }
     throw error;
@@ -476,7 +466,7 @@ function openOrdersAtLocation(locationId: string | SQL): SQL {
 export async function archiveInventoryLocation(db: Database, id: string): Promise<InventoryLocationRecord> {
     const archived = await guardedArchive(db, id).catch((error: unknown) => {
         // A channel's location change made this its only active location after the guard read (0183's trigger): say which.
-        if (collectErrorText(error).includes(SALES_CHANNEL_LOCATION_REQUIRED)) return [];
+        if (isBatchGuardError(error, SALES_CHANNEL_LOCATION_REQUIRED)) return [];
         throw error;
     });
     if (archived.length > 0) return getInventoryLocationRecord(db, id);

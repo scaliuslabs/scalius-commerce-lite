@@ -18,7 +18,7 @@
 // refund through the refund dialog, both started by staff from the order.
 
 import type { Database } from "@scalius/database/client";
-import { buildBatchGuard, isBatchGuardError, safeBatch } from "@scalius/database/client";
+import { buildBatchGuard, isBatchGuardError, safeBatch, isDatabaseError, CONSTRAINT_KINDS } from "@scalius/database/client";
 import {
   conversationAttachments,
   conversations,
@@ -53,6 +53,7 @@ import {
   type ConversationActor,
   type ConversationLine,
   type StagedAttachment,
+  CLIENT_MESSAGE_KEY_UNIQUE,
 } from "../conversations";
 import {
   CLAIM_CLIENT_KEY_PATTERN,
@@ -61,7 +62,6 @@ import {
   claimOpenedLine,
   claimStatusLine,
   claimSubject,
-  errorText,
   nowSeconds,
   staleClaim,
   warrantyExpired,
@@ -73,6 +73,8 @@ import { formatNumber } from "@scalius/shared/locale-format";
 const WARRANTY_INACTIVE_GUARD = "warranty_not_active";
 const CLAIM_VERSION_GUARD = "warranty_claim_changed";
 const APPEND_ATTEMPTS = 3;
+/** One open claim per warranty, as PostgreSQL and the SQLite engines name the index. */
+const OPEN_CLAIM_UNIQUE = ["warranty_claims_open_unique", "warranty_claims.warranty_id"];
 const CLAIM_LIST_PAGE = 25;
 
 /** The sender the conversation outbox rows are handed to. */
@@ -421,14 +423,13 @@ export async function openWarrantyClaim(
         if (fresh && fresh.voidedAt === null && fresh.expiresAt !== null && !staff) throw warrantyExpired(fresh.expiresAt);
         throw warrantyNotActive();
       }
-      const text = errorText(error);
       const again = await replayClaim(db, claimId, warranty);
       if (again) return again;
-      if (/warranty_claims_open_unique|warranty_claims\.warranty_id/i.test(text)) {
+      if (isDatabaseError(error, "unique", OPEN_CLAIM_UNIQUE)) {
         throw claimAlreadyOpen((await openClaimOn(db, warranty.id))?.conversationId ?? null);
       }
       // A concurrent image upload reserved the thread, or a post raced the sequence: re-read and retry.
-      if (attempt < APPEND_ATTEMPTS && /constraint|unique|conversation sequence|message seq|duplicate key/i.test(text)) continue;
+      if (attempt < APPEND_ATTEMPTS && isDatabaseError(error, CONSTRAINT_KINDS)) continue;
       throw error;
     }
   }
@@ -541,12 +542,11 @@ export async function updateWarrantyClaim(
       return getWarrantyClaim(db, claimId);
     } catch (error) {
       if (isBatchGuardError(error, CLAIM_VERSION_GUARD)) throw staleClaim();
-      const text = errorText(error);
-      if (/warranty_claims_open_unique|warranty_claims\.warranty_id/i.test(text)) {
+      if (isDatabaseError(error, "unique", OPEN_CLAIM_UNIQUE)) {
         throw new ConflictError("Another claim for this item is open. Close it before reopening this one.");
       }
-      if (/client_message_key|conversation_messages_client_key_unique/i.test(text)) return getWarrantyClaim(db, claimId);
-      if (attempt < APPEND_ATTEMPTS && /constraint|unique|conversation sequence|message seq|duplicate key/i.test(text)) continue;
+      if (isDatabaseError(error, "unique", CLIENT_MESSAGE_KEY_UNIQUE)) return getWarrantyClaim(db, claimId);
+      if (attempt < APPEND_ATTEMPTS && isDatabaseError(error, CONSTRAINT_KINDS)) continue;
       throw error;
     }
   }

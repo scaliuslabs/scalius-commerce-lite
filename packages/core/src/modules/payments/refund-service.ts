@@ -87,7 +87,7 @@ import {
     type GiftCardClawbackSettlement,
     type GiftCardPurchaseState,
 } from "./refund-gift-card-clawback";
-import { buildBatchGuard, isBatchGuardError } from "@scalius/database/client";
+import { buildBatchGuard, isBatchGuardError, isDatabaseError, CONSTRAINT_KINDS } from "@scalius/database/client";
 import { sha256Hex } from "@scalius/shared/hash";
 import { allocateRefundAcrossSources, type RefundSourceSettlement } from "@scalius/shared/refund-sources";
 
@@ -766,11 +766,6 @@ function buildRefundAllocations(params: {
 function getResultGateway(allocations: RefundAllocation[]): string {
     const gateways = [...new Set(allocations.map((allocation) => allocation.sourcePayment.paymentMethod))];
     return gateways.length === 1 ? gateways[0]! : "mixed";
-}
-
-function isConstraintError(error: unknown): boolean {
-    const message = error instanceof Error ? error.message : String(error);
-    return /constraint|unique|primary key/i.test(message);
 }
 
 function isProviderRefundOutcomeUnknownError(error: unknown): error is ProviderRefundOutcomeUnknownError {
@@ -2390,7 +2385,7 @@ export async function processRefund(
             if (replay) return replay;
             throw new ConflictError("Refund failed due to a concurrent modification. Please retry.");
         }
-        if (isConstraintError(error)) {
+        if (isDatabaseError(error, CONSTRAINT_KINDS)) {
             // The same request key raced in from a second click.
             const replay = requestKey
                 ? await findRefundRequestReplay(db, { ...params, requestKey }, order, currency)

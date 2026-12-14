@@ -137,8 +137,3 @@ export interface PolicyTerms {
   replacementDays: number | null;
 }
 
-export function errorText(error: unknown): string {
-  if (!(error instanceof Error)) return String(error);
-  const cause = (error as { cause?: unknown }).cause;
-  return `${error.message} ${cause instanceof Error ? cause.message : String(cause ?? "")}`;
-}

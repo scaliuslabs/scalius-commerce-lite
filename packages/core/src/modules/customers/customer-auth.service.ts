@@ -13,7 +13,7 @@ import { isEmailAddress, trimTrailingCharacter } from "@scalius/shared/text-scan
 import { nanoid } from "nanoid";
 import { customerAddresses, customerIdentities, customers, customerSessions, firstCustomerAddressId, orders } from "@scalius/database/schema";
 import { and, desc, eq, gt, isNotNull, isNull, lte, sql } from "drizzle-orm";
-import { buildBatchGuard, isBatchGuardError, safeBatch, type Database } from "@scalius/database/client";
+import { buildBatchGuard, isBatchGuardError, safeBatch, isDatabaseError, type Database } from "@scalius/database/client";
 import type { BatchItem } from "drizzle-orm/batch";
 import {
     ValidationError,
@@ -1311,9 +1311,8 @@ async function createSessionForCustomer(
     } catch (error: unknown) {
         if (isBatchGuardError(error, CALLER_SESSION_ENDED)) throw new UnauthorizedError("Your session ended. Sign in again.");
         if (isSignInChangedError(error)) throw signInChangedConflict();
-        const message = error instanceof Error ? error.message : String(error);
         // Only a proven identifier is unique: a concurrent sign-up proved it first.
-        if (message.includes("customers_verified_") || message.includes("UNIQUE constraint failed: customers.")) {
+        if (isDatabaseError(error, "unique", ["customers_verified_phone_unique", "customers_verified_email_unique", "customers.phone"])) {
             throw new ValidationError("This contact was just used to create an account. Sign in instead.");
         }
         console.warn("[CustomerAuth] Account/session persistence failed:", error instanceof Error ? error.name : typeof error);

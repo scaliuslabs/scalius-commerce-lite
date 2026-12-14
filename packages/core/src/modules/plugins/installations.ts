@@ -17,7 +17,7 @@
 // (`pluginNeedsApproval`) and stays off until approved.
 
 import type { Database } from "@scalius/database/client";
-import { buildBatchGuard, chunkInsertRowsForD1, isBatchGuardError, safeBatch } from "@scalius/database/client";
+import { buildBatchGuard, chunkInsertRowsForD1, isBatchGuardError, isDatabaseError, safeBatch } from "@scalius/database/client";
 import {
   pluginEventDeliveries,
   pluginInstallations,
@@ -701,12 +701,7 @@ function requireSha256(value: string): string {
 }
 
 function isPrimaryKeyConflict(error: unknown): boolean {
-  for (let current: unknown = error, hops = 0; current && hops < 5; hops += 1) {
-    const message = current instanceof Error ? current.message : String(current);
-    if (/plugin_installations\.plugin_id|plugin_installations_pkey/i.test(message)) return true;
-    current = current instanceof Error ? (current as Error & { cause?: unknown }).cause : undefined;
-  }
-  return false;
+  return isDatabaseError(error, "unique", ["plugin_installations_pkey", "plugin_installations.plugin_id"]);
 }
 
 const REVISION_GUARD = "plugin_revision_conflict";

@@ -1,4 +1,4 @@
-import { chunkForD1, type Database, safeBatch } from "@scalius/database/client";
+import { chunkForD1, safeBatch, isDatabaseError, type Database } from "@scalius/database/client";
 import {
     orderDiscountAllocations,
     promotionCodes,
@@ -209,8 +209,7 @@ function buildPromotionAggregate(
 }
 
 function isCodeIdentityConflict(error: unknown): boolean {
-    const message = error instanceof Error ? error.message : String(error);
-    return /promotion_codes_identity_unique|promotion_codes\.normalized_code/iu.test(message);
+    return isDatabaseError(error, "unique", ["promotion_codes_identity_unique", "promotion_codes.normalized_code"]);
 }
 
 async function assertCodeIdentitiesAvailable(

@@ -9,7 +9,7 @@
 // referencing product rows 90 products per batch, each batch carrying the
 // products' revision bump and the catalogue projection refresh.
 import { attributeValues, productAttributeValues, products } from "@scalius/database/schema";
-import { buildBatchGuard, isBatchGuardError, safeBatch, type Database } from "@scalius/database/client";
+import { buildBatchGuard, isBatchGuardError, safeBatch, isDatabaseError, type Database } from "@scalius/database/client";
 import { and, asc, count, eq, isNull, sql } from "drizzle-orm";
 import { containsText } from "../../utils/text-match";
 import { nanoid } from "nanoid";
@@ -17,9 +17,8 @@ import { ConflictError, NotFoundError, ValidationError } from "@scalius/core/err
 import { normalizeAttributeValue } from "@scalius/shared/catalog-attributes";
 
 import {
-    ATTRIBUTE_VALUE_UNIQUE_PATTERN,
+    ATTRIBUTE_VALUE_UNIQUE,
     attributeValueInsertStatement,
-    isUniqueViolation,
     readLiveAttributeDefinition,
     type LiveAttributeDefinition,
     type NewAttributeValueRow,
@@ -241,7 +240,7 @@ export async function createAttributeValueRow(
             });
         return { value: row! };
     } catch (error) {
-        if (isUniqueViolation(error, ATTRIBUTE_VALUE_UNIQUE_PATTERN)) {
+        if (isDatabaseError(error, "unique", ATTRIBUTE_VALUE_UNIQUE)) {
             throw new ConflictError(`Value "${value}" already exists for this attribute`);
         }
         throw error;
@@ -293,7 +292,7 @@ export async function updateAttributeValueRow(
                 )),
         ] as never);
     } catch (error) {
-        if (isUniqueViolation(error, ATTRIBUTE_VALUE_UNIQUE_PATTERN)) {
+        if (isDatabaseError(error, "unique", ATTRIBUTE_VALUE_UNIQUE)) {
             throw new ConflictError(`Value "${value}" already exists for this attribute`);
         }
         return rethrowRevisionConflict(db, "attribute_value", valueId, options.expectedRevision, error);

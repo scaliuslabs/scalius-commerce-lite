@@ -11,6 +11,7 @@ import {
 } from "node:sqlite";
 import { drizzle } from "drizzle-orm/d1";
 
+import { sqliteDatabaseError } from "../errors";
 import { observeD1Prepare } from "../read-observer";
 import * as schema from "../schema";
 import { createTursoDatabase } from "../turso-adapter";
@@ -205,6 +206,15 @@ function execute(
   return { results, success: true, meta: { changes: 0, last_row_id: 0, rows_written: totalChanges(sqlite) - written } };
 }
 
+/** This binding fails as the D1 adapter does: with a `DatabaseError` mapped from node:sqlite's own error. */
+async function d1Errors<T>(work: () => T): Promise<T> {
+  try {
+    return work();
+  } catch (error) {
+    throw sqliteDatabaseError(error, "d1");
+  }
+}
+
 function statement(
   sqlite: DatabaseSync,
   query: string,
@@ -215,19 +225,19 @@ function statement(
     query,
     values,
     bind: (...next) => statement(sqlite, query, sqliteValues(next), hooks),
-    all: async () => execute(sqlite, query, values, hooks),
-    run: async () => execute(sqlite, query, values, hooks),
-    raw: async () => {
+    all: () => d1Errors(() => execute(sqlite, query, values, hooks)),
+    run: () => d1Errors(() => execute(sqlite, query, values, hooks)),
+    raw: () => d1Errors(() => {
       assertD1ParameterLimit(values);
       hooks.onQuery?.(query, values);
       const prepared = sqlite.prepare(query);
       prepared.setReturnArrays(true);
       return prepared.all(...values) as unknown as SQLOutputValue[][];
-    },
-    first: async (column) => {
+    }),
+    first: (column) => d1Errors(() => {
       const row = execute(sqlite, query, values, hooks).results[0];
       return column ? row?.[column] ?? null : row ?? null;
-    },
+    }),
     execute: () => execute(sqlite, query, values, hooks),
   };
 }
@@ -276,7 +286,7 @@ export function createSqliteD1Binding(sqlite: DatabaseSync, hooks: SqliteD1Hooks
     prepare: (query: string) => statement(sqlite, query, [], hooks),
     async batch(statements: SqliteD1Statement[]) {
       await hooks.beforeBatch?.(sqlite, statements);
-      return sqliteTransaction(sqlite, () => statements.map((entry) => entry.execute()));
+      return d1Errors(() => sqliteTransaction(sqlite, () => statements.map((entry) => entry.execute())));
     },
     async exec(query: string) {
       sqlite.exec(query);

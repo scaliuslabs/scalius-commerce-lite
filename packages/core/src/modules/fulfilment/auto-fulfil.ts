@@ -1,7 +1,7 @@
 // Automatic fulfilment: hand over eligible digital and gift-card units
 // with their ledger, entitlements, cards and notifications in one batch.
 // Preparation does no handover; the batch rechecks the authority it read.
-import { buildBatchGuard, isBatchGuardError, safeBatch, type Database } from "@scalius/database/client";
+import { buildBatchGuard, isBatchGuardError, safeBatch, isDatabaseError, type Database } from "@scalius/database/client";
 import { orderItems, orderPayments, orderRefundLines, orderRefunds, orderWithheldUnits, orders, settings, OrderStatus, PaymentStatus } from "@scalius/database/schema";
 import type { BatchItem } from "drizzle-orm/batch";
 import { and, asc, eq, gt, inArray, isNull, notInArray, sql } from "drizzle-orm";
@@ -20,7 +20,7 @@ import {
     type AutoFulfilRuntime,
     type FulfillerRegistry,
 } from "./registry";
-import { buildFulfilmentInsertStatements, orderFulfilmentStatusSql } from "./ledger";
+import { buildFulfilmentInsertStatements, FULFILMENT_REQUEST_KEY_UNIQUE, orderFulfilmentStatusSql } from "./ledger";
 import { applyOrderStatusChange, listOrderHolds, noOpenOrderHoldCondition } from "../orders";
 import { awaitingAppHoldDecision } from "./hold-window";
 import { type AutoFulfilMode, checkoutDocument } from "../settings";
@@ -298,12 +298,8 @@ export async function autoFulfilOrder(
                 );
                 continue;
             }
-            const message = error instanceof Error ? error.message : "";
             // Another run already handed these units over.
-            if (
-                message.includes("order_fulfillments_order_request_key_unique")
-                || message.includes("order_fulfillments.order_id, order_fulfillments.request_key")
-            ) {
+            if (isDatabaseError(error, "unique", FULFILMENT_REQUEST_KEY_UNIQUE)) {
                 for (const [id, quantity] of afterThis) fulfilledAfter.set(id, quantity);
                 continue;
             }

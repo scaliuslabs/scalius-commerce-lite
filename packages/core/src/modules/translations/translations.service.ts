@@ -14,7 +14,7 @@ import { sanitizeRichText } from "../../utils/rich-text";
 import type { BatchItem } from "drizzle-orm/batch";
 import { nanoid } from "nanoid";
 import { localizedSlugs, markets, storeLanguages, translations } from "@scalius/database/schema";
-import { buildBatchGuard, isBatchGuardError, safeBatch, type Database } from "@scalius/database/client";
+import { buildBatchGuard, isBatchGuardError, safeBatch, isDatabaseError, type Database } from "@scalius/database/client";
 import {
   MAX_TRANSLATION_FIELDS,
   TRANSLATABLE_RESOURCES,
@@ -377,16 +377,23 @@ export interface TranslationEntryInput {
   slug?: string | null;
 }
 
+/** The localized handles' keys, as PostgreSQL and the SQLite engines name them. */
+const LOCALIZED_SLUG_UNIQUE = [
+  "localized_slugs_pkey",
+  "localized_slugs.resource_type, localized_slugs.locale, localized_slugs.slug",
+  "localized_slugs_resource_unique",
+  "localized_slugs.resource_type, localized_slugs.resource_id, localized_slugs.locale",
+];
+
 function translationWriteError(error: unknown): unknown {
   if (error instanceof AppError) return error;
   if (isBatchGuardError(error, "TRANSLATION_SOURCE_CONFLICT")) return new ConflictError("The source text changed while you were translating. Reload it and review your translation.");
   if (isBatchGuardError(error, "TRANSLATION_REVISION_CONFLICT")) return new ConflictError("This translation changed while you were editing. Reload it and try again.");
-  const text = error instanceof Error ? `${error.message} ${String((error as { cause?: unknown }).cause ?? "")}` : String(error);
-  if (/LOCALIZED_SLUG_TAKEN/.test(text)) return new ConflictError("Another page of this kind uses this web address. Choose another.");
-  if (/localized_slugs/i.test(text) && /UNIQUE|PRIMARY|duplicate/i.test(text)) {
+  if (isBatchGuardError(error, "LOCALIZED_SLUG_TAKEN")) return new ConflictError("Another page of this kind uses this web address. Choose another.");
+  if (isDatabaseError(error, "unique", LOCALIZED_SLUG_UNIQUE)) {
     return new ConflictError("Another page of this kind uses this web address in this language. Choose another.");
   }
-  if (/FOREIGN KEY|foreign key/i.test(text)) return new NotFoundError("The language or market no longer exists. Reload and try again.");
+  if (isDatabaseError(error, "foreign_key")) return new NotFoundError("The language or market no longer exists. Reload and try again.");
   return error;
 }
 

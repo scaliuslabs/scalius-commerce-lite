@@ -7,7 +7,7 @@ import { containsText } from "../../utils/text-match";
 import { sanitizeRichText } from "../../utils/rich-text";
 import { nanoid } from "nanoid";
 import type { CreateCollectionInput, UpdateCollectionInput, UpdateCollectionProductsInput } from "./collections.validation";
-import { safeBatch, type Database } from "@scalius/database/client";
+import { safeBatch, isDatabaseError, type Database } from "@scalius/database/client";
 import { AppError, ConflictError, NotFoundError, ValidationError } from "@scalius/core/errors";
 
 /** A save made at a version that is no longer current: the editor reloads the latest and keeps its edits. */
@@ -399,13 +399,7 @@ export async function createCollection(
 
 /** The insert or update lost on the collections' handle index. */
 function isCollectionSlugConstraintError(error: unknown): boolean {
-    let current: unknown = error;
-    for (let depth = 0; depth < 4 && current; depth += 1) {
-        const message = current instanceof Error ? current.message : String(current);
-        if (/collections_slug_idx|UNIQUE constraint failed: collections\.slug|collections\.slug/i.test(message)) return true;
-        current = current instanceof Error ? (current as { cause?: unknown }).cause : undefined;
-    }
-    return false;
+    return isDatabaseError(error, "unique", ["collections_slug_idx", "collections.slug"]);
 }
 
 export async function updateCollection(

@@ -15,7 +15,7 @@
 // with its code. Anything else (`retryable`, uncertain or not, a timeout, an
 // answer outside the port) leaves it `pending`: the outcome is unknown, and
 // the same request resubmits it.
-import type { Database } from "@scalius/database/client";
+import { isDatabaseError, type Database } from "@scalius/database/client";
 import type { BoundProvider } from "@scalius/core/integrations/provider-port";
 import {
   applyPayoutAnswer,
@@ -132,7 +132,7 @@ async function apply(db: Database, payout: Payout, answer: PayoutAnswer): Promis
     if (!applied || applied.skipped === "provider_ref_mismatch") return null;
     return applied.payout;
   } catch (error) {
-    if (error instanceof Error && /UNIQUE|unique/.test(error.message)) {
+    if (isDatabaseError(error, "unique")) {
       console.warn(JSON.stringify({ event: "payout_provider_ref_taken", payoutId: payout.id }));
       return null;
     }
@@ -237,7 +237,7 @@ async function applyReversal(db: Database, reversal: PayoutReversal, answer: Pay
     if (!applied || applied.skipped === "provider_ref_mismatch") return null;
     return applied.reversal;
   } catch (error) {
-    if (error instanceof Error && /UNIQUE|unique/.test(error.message)) {
+    if (isDatabaseError(error, "unique")) {
       console.warn(JSON.stringify({ event: "payout_reversal_provider_ref_taken", reversalId: reversal.id }));
       return null;
     }

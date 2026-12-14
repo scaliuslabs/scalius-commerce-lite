@@ -16,10 +16,11 @@ import { sql, eq, and, or, asc, desc, count, inArray, isNull, lte, type SQL } fr
 import { containsText } from "../../utils/text-match";
 import { nanoid } from "nanoid";
 import {
-    buildBatchGuard,
-    isBatchGuardError,
-    safeBatch,
-    type Database,
+  buildBatchGuard,
+  isBatchGuardError,
+  safeBatch,
+  isDatabaseError,
+  type Database,
 } from "@scalius/database/client";
 import { NotFoundError, ConflictError, ValidationError } from "@scalius/core/errors";
 import {
@@ -429,9 +430,7 @@ export async function createAttribute(
                 table: productAttributes,
                 column: productAttributes.slug,
                 isReserved: isReservedAttributeSlug,
-                isHandleConflict: (error) => /product_attributes(?:_slug_unique|\.slug)/i.test(
-                    error instanceof Error ? error.message : String(error),
-                ),
+                isHandleConflict: (error) => isDatabaseError(error, "unique", ["product_attributes_slug_unique", "product_attributes.slug"]),
             },
             name,
             "attribute",

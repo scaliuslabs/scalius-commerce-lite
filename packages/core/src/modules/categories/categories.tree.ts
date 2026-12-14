@@ -8,7 +8,7 @@
 
 import { NAME_FIELDS, translateRows, translationColumns, type TranslationScope } from "../translations";
 import { categories, categoryClosure } from "@scalius/database/schema";
-import type { Database } from "@scalius/database/client";
+import { isDatabaseError, type Database } from "@scalius/database/client";
 import { and, asc, desc, eq, isNull, sql, type SQL, type SQLWrapper } from "drizzle-orm";
 import {
     CATEGORY_TREE_MAX_DEPTH,
@@ -44,13 +44,9 @@ export class CategoryPlacementError extends AppError {
 
 /** The trigger refusal an error carries (its message or any cause's), if any. */
 export function categoryTreeRefusal(error: unknown): CategoryPlacementRefusal | null {
-    for (let current: unknown = error, hops = 0; current && hops < 5; hops += 1) {
-        const message = current instanceof Error ? current.message : String(current);
-        if (message.includes("category cannot move under itself or its descendants")) return "cycle";
-        if (message.includes("category tree is limited to four levels")) return "too_deep";
-        if (message.includes("category parent must be another live category")) return "parent_unavailable";
-        current = current instanceof Error ? (current as Error & { cause?: unknown }).cause : undefined;
-    }
+    if (isDatabaseError(error, "check", ["category cannot move under itself or its descendants"])) return "cycle";
+    if (isDatabaseError(error, "check", ["category tree is limited to four levels"])) return "too_deep";
+    if (isDatabaseError(error, "check", ["category parent must be another live category"])) return "parent_unavailable";
     return null;
 }
 

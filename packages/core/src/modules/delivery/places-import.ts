@@ -30,7 +30,7 @@
 //   name and status and is reported (`name_taken`); its applied status is
 //   forgotten, so the next import retries it.
 
-import { safeBatch, type Database } from "@scalius/database/client";
+import { safeBatch, isDatabaseError, type Database } from "@scalius/database/client";
 import { places } from "@scalius/database/schema";
 import { normalizeMarketCountry } from "@scalius/shared/markets";
 import {
@@ -269,7 +269,7 @@ export async function importPlaces(db: Database, input: PlaceImportInput): Promi
         result.deactivated = Number(counted?.[0]?.count ?? 0);
       }
     } catch (error) {
-      if (error instanceof Error && /places_active_(?:root|child)_name_uidx|places_country_source_key_uidx|UNIQUE constraint failed:\s*places|duplicate key/i.test(error.message)) {
+      if (isDatabaseError(error, "unique")) {
         throw new ConflictError("The places changed while the import ran. Run the import again.");
       }
       throw error;

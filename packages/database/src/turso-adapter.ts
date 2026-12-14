@@ -9,6 +9,7 @@ import { registerDatabaseProvider } from "./provider";
 import { observeStatement } from "./read-observer";
 import { withNamedRawRows } from "./remote-raw-rows";
 import type { Database } from "./types";
+import { databaseError, type DatabaseError, expressionIndexKey, indexNamed, sqliteDatabaseError, withConstraint } from "./errors";
 
 const DEFAULT_CONFLICT_ATTEMPTS = 8;
 const CONFLICT_RETRY_BASE_DELAY_MS = 2;
@@ -93,32 +94,32 @@ async function findRejectedBatchStatement(
   return null;
 }
 
-function defaultSleep(delayMs: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, delayMs));
+/**
+ * The engine's failure as a DatabaseError; an expression index named by its
+ * key is looked up by name (one schema read, on this failure path only).
+ */
+async function tursoDatabaseError(connection: TursoConnection, error: unknown): Promise<DatabaseError> {
+  const mapped = sqliteDatabaseError(error, "turso");
+  const expression = expressionIndexKey(mapped);
+  if (!expression) return mapped;
+  try {
+    const [result] = await connection.batch(
+      [{ sql: "SELECT name, sql FROM sqlite_schema WHERE type = 'index' AND tbl_name = ?", args: [expression.table] }],
+      { raw: true },
+    );
+    const indexes = (result?.rows ?? []).map((row) => {
+      const [name, sql] = row as [unknown, unknown];
+      return { name: String(name), sql: typeof sql === "string" ? sql : null };
+    });
+    const name = indexNamed(expression.key, indexes);
+    return name ? withConstraint(mapped, name) : mapped;
+  } catch {
+    return mapped;
+  }
 }
 
-export function isTursoConflictError(error: unknown): boolean {
-  if (!error || typeof error !== "object") return false;
-
-  const candidate = error as {
-    message?: unknown;
-    code?: unknown;
-    extendedCode?: unknown;
-    cause?: unknown;
-  };
-  const description = [candidate.message, candidate.code, candidate.extendedCode]
-    .filter((value): value is string => typeof value === "string")
-    .join(" ")
-    .toLowerCase();
-
-  // MVCC answers a commit that lost a race with a conflict; a writer that
-  // could not take the write lock (a second BEGIN IMMEDIATE) with busy or,
-  // on the Turso engine, "database is locked". None ran any work: retry.
-  if (description.includes("conflict") || description.includes("busy") || description.includes("locked")) {
-    return true;
-  }
-
-  return candidate.cause !== undefined && isTursoConflictError(candidate.cause);
+function defaultSleep(delayMs: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, delayMs));
 }
 
 export async function retryTursoConflicts<T>(
@@ -139,7 +140,7 @@ export async function retryTursoConflicts<T>(
       return await operation();
     } catch (error) {
       lastError = error;
-      if (!isTursoConflictError(error) || attempt + 1 >= maxConflictAttempts) {
+      if (databaseError(error)?.kind !== "write_conflict" || attempt + 1 >= maxConflictAttempts) {
         throw error;
       }
 
@@ -176,7 +177,8 @@ function isReadOnlyBatchStatement(sqlText: string): boolean {
  * use one consistent read transaction; write-capable batches use one atomic
  * request. Hosted targets default to BEGIN IMMEDIATE because it is the stable
  * low-overhead mode; BEGIN CONCURRENT is available only after target-specific
- * load proof. Both modes retry only explicit busy, locked and conflict failures.
+ * load proof. Both modes retry only write conflicts: the engine's busy,
+ * locked or MVCC conflict refusals, mapped to a `DatabaseError` here (errors.ts).
  */
 export function createTursoDatabase(
   config: TursoConnectionConfig,
@@ -203,7 +205,11 @@ export function createTursoDatabase(
     kind: "statement" | "batch",
   ): Promise<TursoBatchResult[]> => {
     if (!options.onOperation) {
-      return connection.batch(statements, batchOptions);
+      try {
+        return await connection.batch(statements, batchOptions);
+      } catch (error) {
+        throw await tursoDatabaseError(connection, error);
+      }
     }
 
     const startedAt = performance.now();
@@ -212,6 +218,8 @@ export function createTursoDatabase(
       const result = await connection.batch(statements, batchOptions);
       success = true;
       return result;
+    } catch (error) {
+      throw await tursoDatabaseError(connection, error);
     } finally {
       try {
         options.onOperation({
@@ -283,7 +291,7 @@ export function createTursoDatabase(
         retryOptions,
       );
     } catch (error) {
-      if (isTursoSqlInputError(error)) {
+      if (databaseError(error)?.kind === "unknown" && isTursoSqlInputError(error)) {
         const rejected = await findRejectedBatchStatement(connection, batchStatements);
         if (rejected) {
           throw new Error(

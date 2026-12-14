@@ -1,6 +1,6 @@
 // src/modules/products/products.variants.ts
 // Variant-specific queries and mutations + barcode lookup.
-import { buildBatchGuard, isBatchGuardError } from "@scalius/database/client";
+import { buildBatchGuard, isBatchGuardError, isDatabaseError, CONSTRAINT_KINDS } from "@scalius/database/client";
 import type { Database } from "@scalius/database/types";
 import {
     orders,
@@ -53,17 +53,19 @@ import {
 import { assertLiveSkuWarrantyPolicies, assertSingleSkuWarrantyAllowed } from "./warranty";
 
 export function rethrowProductVariantIdentityConstraint(error: unknown): never {
-    const message = error instanceof Error ? error.message : String(error);
-    if (message.includes("product_variants_sku_identity_uidx")) {
+    if (isDatabaseError(error, "unique", ["product_variants_sku_identity_uidx"])) {
         throw new ConflictError("A SKU with this identifier already exists.");
     }
-    if (message.includes("product_variants_barcode_identity_uidx")) {
+    if (isDatabaseError(error, "unique", ["product_variants_barcode_identity_uidx"])) {
         throw new ConflictError("A SKU with this barcode already exists.");
     }
-    if (message.includes("product_variants_active_option_identity_uidx")) {
+    if (isDatabaseError(error, "unique", [
+        "product_variants_active_option_identity_uidx",
+        "product_variants.product_id, product_variants.option_combination_key",
+    ])) {
         throw new ConflictError("A SKU with this option combination already exists.");
     }
-    if (message.includes("INVALID_PRODUCT_VARIANT_IDENTITY")) {
+    if (isBatchGuardError(error, "INVALID_PRODUCT_VARIANT_IDENTITY")) {
         throw new ValidationError("SKU, option, or barcode identity is not canonical.");
     }
     throw error;
@@ -237,10 +239,9 @@ async function assertSelectableVariantImage(
 }
 
 function isAtomicVariantConflict(error: unknown): boolean {
-    const message = error instanceof Error ? error.message : String(error);
     return isBatchGuardError(error, "variant_edit_conflict")
         || isBatchGuardError(error, "variant_delete_conflict")
-        || /constraint|unique/i.test(message);
+        || isDatabaseError(error, CONSTRAINT_KINDS);
 }
 
 export function normalizeVariantBarcode(

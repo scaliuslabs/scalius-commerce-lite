@@ -38,6 +38,7 @@ import type { AppliedPromotion, PromotionCheckoutSnapshot, StorefrontDiscountCar
 import { deps } from "../../cache-deps";
 import { isForeignPresentment, type PresentmentMoney } from "@scalius/shared/presentment";
 import { storeAmountMinor } from "@scalius/shared/market-pricing";
+import { isBatchGuardError, isDatabaseError } from "@scalius/database/client";
 
 /**
  * A cached read that shows automatic promotions is valid only until the next
@@ -1057,29 +1058,27 @@ export async function verifyPromotionCheckoutSnapshot(
     return quote.applied;
 }
 
-function errorText(error: unknown, depth = 0): string {
-    if (depth > 3 || error === null || error === undefined) return "";
-    if (error instanceof Error) {
-        return `${error.message} ${errorText((error as Error & { cause?: unknown }).cause, depth + 1)}`;
-    }
-    return typeof error === "string" ? error : "";
-}
-
 export function getPromotionRedemptionConstraintError(error: unknown): ValidationError | null {
-    const message = errorText(error);
-    if (/PROMOTION_REDEMPTION_TOTAL_LIMIT/u.test(message)) {
+    if (isBatchGuardError(error, "PROMOTION_REDEMPTION_TOTAL_LIMIT")) {
         return new ValidationError("This discount has reached its usage limit.");
     }
-    if (/PROMOTION_REDEMPTION_CUSTOMER_LIMIT/u.test(message)) {
+    if (isBatchGuardError(error, "PROMOTION_REDEMPTION_CUSTOMER_LIMIT")) {
         return new ValidationError("This discount has already reached your usage limit.");
     }
-    if (/PROMOTION_REDEMPTION_SPEND_LIMIT/u.test(message)) {
+    if (isBatchGuardError(error, "PROMOTION_REDEMPTION_SPEND_LIMIT")) {
         return new ValidationError("This discount's campaign budget is no longer available.");
     }
-    if (/PROMOTION_REDEMPTION_NOT_ELIGIBLE|PROMOTION_REDEMPTION_ALLOCATION_MISMATCH|ORDER_DISCOUNT_ALLOCATION_REFERENCE_MISMATCH/u.test(message)) {
+    if (
+        isBatchGuardError(error, "PROMOTION_REDEMPTION_NOT_ELIGIBLE")
+        || isBatchGuardError(error, "PROMOTION_REDEMPTION_ALLOCATION_MISMATCH")
+        || isBatchGuardError(error, "ORDER_DISCOUNT_ALLOCATION_REFERENCE_MISMATCH")
+    ) {
         return new ValidationError("This discount changed or expired during checkout. Please review your cart and try again.");
     }
-    if (/promotion_redemptions_order_promotion_unique|promotion_redemptions\.order_id/u.test(message)) {
+    if (isDatabaseError(error, "unique", [
+        "promotion_redemptions_order_promotion_unique",
+        "promotion_redemptions.order_id, promotion_redemptions.promotion_id",
+    ])) {
         return new ValidationError("This order has already claimed this discount.");
     }
     return null;

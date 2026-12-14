@@ -9,7 +9,7 @@ import {
 } from "drizzle-orm";
 import { nanoid } from "nanoid";
 
-import { safeBatch, type Database } from "@scalius/database/client";
+import { safeBatch, isDatabaseError, CONSTRAINT_KINDS, type Database } from "@scalius/database/client";
 import {
   OrderStatus,
   orderItems,
@@ -271,11 +271,6 @@ function resolveReplay(
     throw keyReused();
   }
   return parseCommandResult(replay.responsePayload);
-}
-
-function isConstraintError(error: unknown): boolean {
-  const message = error instanceof Error ? error.message : String(error);
-  return message.includes("UNIQUE constraint failed") || message.includes("constraint failed");
 }
 
 function uniqueIds(ids: readonly string[], label: string): void {
@@ -724,7 +719,7 @@ export async function createOrderReturn(
       throw orderChanged("Order changed while the return was being created. Reload and try again.");
     }
   } catch (error) {
-    if (isConstraintError(error)) {
+    if (isDatabaseError(error, CONSTRAINT_KINDS)) {
       const racedReplay = resolveReplay(
         await readCommandReplay(db, orderId, input.commandKey),
         identity.requestHash,
@@ -896,7 +891,7 @@ export async function approveOrderReturn(
       throw returnChanged("Return changed while approval was being committed. Reload and try again.");
     }
   } catch (error) {
-    if (isConstraintError(error)) {
+    if (isDatabaseError(error, CONSTRAINT_KINDS)) {
       const racedReplay = resolveReplay(await readCommandReplay(db, orderId, input.commandKey), identity.requestHash);
       if (racedReplay) return resultWithOrderStatus(db, racedReplay);
     }
@@ -1062,7 +1057,7 @@ export async function receiveOrderReturn(
         throw commandRunning("Another return or order command won the receipt claim. Reload and try again.");
       }
     } catch (error) {
-      if (isConstraintError(error)) {
+      if (isDatabaseError(error, CONSTRAINT_KINDS)) {
         const raced = await readCommandReplay(db, orderId, input.commandKey);
         if (!raced || raced.requestHash !== identity.requestHash) {
           throw commandRunning("Another return receipt is already in progress for this order.");

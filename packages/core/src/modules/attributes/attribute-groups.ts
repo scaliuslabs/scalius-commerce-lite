@@ -4,12 +4,11 @@
 // database has a partial unique index on lower(name)); trashing a group
 // ungroups its attributes in the same batch.
 import { attributeGroups, productAttributes } from "@scalius/database/schema";
-import { safeBatch, type Database } from "@scalius/database/client";
+import { safeBatch, isDatabaseError, type Database } from "@scalius/database/client";
 import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import { ConflictError, NotFoundError, ValidationError } from "@scalius/core/errors";
 
-import { isUniqueViolation } from "./attribute-definition";
 import { jsonIdSet } from "./projection-refresh";
 import type { CreateAttributeGroupInput, UpdateAttributeGroupInput } from "./attributes.validation";
 import {
@@ -22,7 +21,8 @@ import {
 
 /** Live groups a store may have; the list reads them all at once. */
 export const MAX_ATTRIBUTE_GROUPS = 500;
-const GROUP_UNIQUE_PATTERN = /attribute_groups(?:_live_name_unique|\.name)/i;
+/** An expression index: every engine names it. */
+const GROUP_UNIQUE = ["attribute_groups_live_name_unique"];
 
 const groupColumns = {
     id: attributeGroups.id,
@@ -57,7 +57,7 @@ async function assertGroupNameFree(db: Database, name: string, excludeId?: strin
 }
 
 function rethrowGroupConflict(error: unknown, name: string | undefined): never {
-    if (name !== undefined && isUniqueViolation(error, GROUP_UNIQUE_PATTERN)) {
+    if (name !== undefined && isDatabaseError(error, "unique", GROUP_UNIQUE)) {
         throw new ConflictError(`A group named "${name}" already exists.`);
     }
     throw error;

@@ -20,7 +20,7 @@ import {
     orders,
     type MarketStatus,
 } from "@scalius/database/schema";
-import { buildBatchGuard, isBatchGuardError, safeBatch, type Database } from "@scalius/database/client";
+import { buildBatchGuard, isBatchGuardError, safeBatch, isDatabaseError, type Database } from "@scalius/database/client";
 import { isPriceIncrementMinor, priceIncrementChoices, resolvePriceIncrementMinor } from "@scalius/shared/currency-policy";
 import { getCountries } from "@scalius/shared/customer-utils";
 import { toHandle } from "@scalius/shared/handle";
@@ -339,15 +339,6 @@ async function assertPresenceFree(db: Database, presence: MarketPresenceRecord |
     if (owner) throw new ConflictError(`/${presence.value} is ${owner.name}'s subfolder. Choose another.`);
 }
 
-function collectErrorText(error: unknown, depth = 0): string {
-    if (depth > 5 || error === null || error === undefined) return "";
-    if (typeof error !== "object") return String(error);
-    const candidate = error as { message?: unknown; detail?: unknown; cause?: unknown };
-    return [candidate.message, candidate.detail, collectErrorText(candidate.cause, depth + 1)]
-        .filter((value): value is string => typeof value === "string" && value.length > 0)
-        .join(" ");
-}
-
 /** Database refusals a concurrent writer can still cause, as merchant-facing errors. */
 function marketWriteError(error: unknown): unknown {
     error = storeLanguageWriteError(error);
@@ -356,14 +347,13 @@ function marketWriteError(error: unknown): unknown {
         return marketRevisionConflict();
     }
     if (isBatchGuardError(error, MARKET_TOTAL_LIMIT)) return new ValidationError(`A store has at most ${MAX_MARKETS} markets.`);
-    const text = collectErrorText(error);
-    if (/markets_handle_unique|markets\.handle|lower\(trim\("?handle/i.test(text)) return new ConflictError("Another market uses this handle.");
-    if (/market_countries/i.test(text) && /UNIQUE|PRIMARY|duplicate/i.test(text)) return new ConflictError("Each country belongs to one market. Another market took one of these countries.");
-    if (/market_presences/i.test(text) && /UNIQUE|duplicate/i.test(text)) return new ConflictError("Another market uses this subfolder.");
-    if (/FOREIGN KEY|foreign key/i.test(text)) return new ConflictError("This market has orders, so it can't be deleted. Set it to draft instead.");
-    if (/MARKET_BACKUP_REQUIRED/.test(text)) return new ValidationError("The backup market can't be deleted or replaced.");
-    if (/MARKET_ROOT_PRESENCE_BACKUP_ONLY/.test(text)) return new ValidationError("Only the backup market is sold at the root URL.");
-    if (/STORE_LANGUAGE_REQUIRED/.test(text)) return new ValidationError("Publish the language in Settings → Languages first.");
+    if (isDatabaseError(error, "unique", ["markets_handle_unique"])) return new ConflictError("Another market uses this handle.");
+    if (isDatabaseError(error, "unique", ["market_countries_pkey", "market_countries.country_code"])) return new ConflictError("Each country belongs to one market. Another market took one of these countries.");
+    if (isDatabaseError(error, "unique", ["market_presences_value_unique", "market_presences.kind, market_presences.value"])) return new ConflictError("Another market uses this subfolder.");
+    if (isDatabaseError(error, "foreign_key")) return new ConflictError("This market has orders, so it can't be deleted. Set it to draft instead.");
+    if (isBatchGuardError(error, "MARKET_BACKUP_REQUIRED")) return new ValidationError("The backup market can't be deleted or replaced.");
+    if (isBatchGuardError(error, "MARKET_ROOT_PRESENCE_BACKUP_ONLY")) return new ValidationError("Only the backup market is sold at the root URL.");
+    if (isBatchGuardError(error, "STORE_LANGUAGE_REQUIRED")) return new ValidationError("Publish the language in Settings → Languages first.");
     return error;
 }
 
