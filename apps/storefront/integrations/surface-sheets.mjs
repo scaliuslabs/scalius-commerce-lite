@@ -121,12 +121,6 @@ export default function surfaceSheets() {
                   if (chunk.type !== "chunk") continue;
                   for (const id of Object.keys(chunk.modules)) if (collected.has(id) && !order.includes(id)) order.push(id);
                 }
-                // A chunk whose CSS was only surface styles is left blank: no page links or inlines it.
-                for (const [fileName, asset] of Object.entries(bundle)) {
-                  if (asset.type !== "asset" || !fileName.endsWith(".css") || String(asset.source).trim() !== "") continue;
-                  delete bundle[fileName];
-                  for (const chunk of Object.values(bundle)) if (chunk.type === "chunk") chunk.viteMetadata?.importedCss?.delete(fileName);
-                }
               },
             }],
           },
