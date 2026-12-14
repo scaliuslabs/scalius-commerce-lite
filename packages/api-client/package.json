@@ -12,9 +12,8 @@
     "./factory": "./src/client-factory.ts"
   },
   "scripts": {
-    "generate": "node --import tsx --import ../../scripts/text-module-hooks.mjs scripts/generate-spec.ts && openapi-ts",
-    "generate:spec": "node --import tsx --import ../../scripts/text-module-hooks.mjs scripts/generate-spec.ts",
-    "lint": "oxlint -c ../../.oxlintrc.json src/ scripts/",
+    "generate": "openapi-ts",
+    "lint": "oxlint -c ../../.oxlintrc.json src/",
     "typecheck": "../../node_modules/typescript7/bin/tsc --build"
   },
   "devDependencies": {

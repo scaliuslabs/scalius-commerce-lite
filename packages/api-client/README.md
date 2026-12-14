@@ -14,16 +14,14 @@ pnpm generate:sdk
 
 The script runs two steps:
 
-1. `pnpm generate:agent-contract` loads the API app and finalizes the OpenAPI contract. It writes `apps/api/src/generated/agent-operations.gen.ts`, `apps/api/src/generated/openapi-contract.gen.ts` (served at `GET /api/v1/openapi.json`) and `packages/cli/src/generated/workflow-resolver-core.gen.ts`.
-2. The `generate` task of this package (`pnpm --filter @scalius/api-client generate`) runs `scripts/generate-spec.ts`, then `openapi-ts`.
-   - `generate-spec.ts` imports the API app and writes `openapi.json` (if the import fails, it fetches `http://localhost:8787/api/v1/openapi.json` from a running API). It drops the local-only `/api/v1/media/{key}` route, normalizes nullable unions, and fails when a path uses `:param` instead of `{param}`.
-   - `openapi-ts` reads `openapi.json` and writes `src/generated/**`.
+1. `pnpm generate:agent-contract` loads the API app and finalizes the OpenAPI contract. It writes `apps/api/src/generated/agent-operations.gen.ts`, `apps/api/src/generated/openapi-contract.gen.txt` and `.gen.ts` (served at `GET /api/v1/openapi.json`) and `packages/cli/src/generated/workflow-resolver-core.gen.ts`. It fails when a path uses `:param` instead of `{param}`.
+2. The `generate` task of this package (`pnpm --filter @scalius/api-client generate`) runs `openapi-ts` on that same contract and writes `src/generated/**`.
 
-Never edit `src/generated/**` or `openapi.json` by hand. Only routes defined with `createRoute()` from `@hono/zod-openapi` appear in the contract. Routes registered with plain Hono methods do not.
+Never edit `src/generated/**` or the contract by hand. Only routes defined with `createRoute()` from `@hono/zod-openapi` appear in the contract. Routes registered with plain Hono methods do not.
 
 ## Files
 
-- `openapi.json` is the checked-in OpenAPI 3.0 contract and the generator input. `openapi-ts.config.ts` configures `@hey-api/typescript`, `@hey-api/sdk` (`auth: false`) and a bundled `@hey-api/client-fetch`.
+- The OpenAPI 3.0 contract is `apps/api/src/generated/openapi-contract.gen.txt` (the only committed copy; the Worker serves it as a Text module). `openapi-ts.config.ts` reads it and configures `@hey-api/typescript`, `@hey-api/sdk` (`auth: false`) and a bundled `@hey-api/client-fetch`.
 - `src/generated/` holds the request and response types (`types.gen.ts`), one SDK function per operation (`sdk.gen.ts`) and the default client (`client.gen.ts`, `client/`, `core/`).
 - `src/client-factory.ts` (service binding or HTTP client) and `src/index.ts` (root barrel) are hand-written.
 

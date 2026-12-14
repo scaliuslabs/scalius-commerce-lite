@@ -1,7 +1,14 @@
+import { readFileSync } from "node:fs";
 import { defineConfig } from "@hey-api/openapi-ts";
 
+// The one committed copy of the contract is the Worker's Text module
+// (`pnpm generate:agent-contract` writes it); the SDK is generated from it.
+const contract = JSON.parse(
+  readFileSync(new URL("../../apps/api/src/generated/openapi-contract.gen.txt", import.meta.url), "utf8"),
+);
+
 export default defineConfig({
-  input: "./openapi.json",
+  input: contract,
   output: "./src/generated",
   plugins: [
     {

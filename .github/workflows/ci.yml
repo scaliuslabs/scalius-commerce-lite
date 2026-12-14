@@ -344,7 +344,7 @@ jobs:
       - name: Test
         # `--report-dir` keeps each pass's JSON report and its meta (exit, tree, env), which the
         # Rulebook proof job merges. Outside the checkout: the tree digest must not see it.
-        run: pnpm test:ci --shard=${{ matrix.shard }}/4 --report-dir "$RUNNER_TEMP/suite/report"
+        run: pnpm test --shard=${{ matrix.shard }}/4 --report-dir "$RUNNER_TEMP/suite/report"
 
       - name: Keep the Vitest records
         # Each shard recorded what its own test files read; the next job gathers the four into the

@@ -6,6 +6,7 @@ import react from "@astrojs/react";
 import tailwindcss from "@tailwindcss/vite";
 import deferredPartytown from "./integrations/deferred-partytown.mjs";
 import buildEnvIsolation from "./integrations/build-env-isolation.mjs";
+import buildPaths from "./integrations/build-paths.mjs";
 import { partytownConfig } from "./src/lib/partytown-config.ts";
 import { pathDecodes } from "./src/lib/canonical-redirect.ts";
 import { isAbsolute } from "node:path";
@@ -98,6 +99,8 @@ export default defineConfig({
     deferredPartytown({
       config: partytownConfig,
     }),
+    // Last: it rewrites the finished server bundle (the builder's path out of component ids).
+    buildPaths(),
   ],
 
   vite: {

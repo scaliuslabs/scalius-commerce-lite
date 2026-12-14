@@ -94,7 +94,7 @@ export function ciSteps({ base, scripts, reportDir = "<run>/suite-report", bundl
     {
       id: "suite",
       name: "Full test suite",
-      cmd: `pnpm test:ci --report-dir ${reportDir}`,
+      cmd: `pnpm test --report-dir ${reportDir}`,
       env: { SCALIUS_TEST_WORKERS: SUITE_WORKERS, ...(release ? { SCALIUS_TEST_TIER: "release" } : {}) },
       broad: true,
       postgres: true,
