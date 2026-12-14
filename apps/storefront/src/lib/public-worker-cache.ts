@@ -35,6 +35,7 @@ import {
   pageEntryFromDependencies,
 } from "@/lib/page-dependencies";
 import { presenceOfPath } from "@scalius/shared/markets";
+import { parseStorefrontExtensionPath } from "@scalius/shared/plugins/storefront-protocol";
 import { logicalUrl, withPresencePrefix } from "@/lib/market-presence";
 
 // Anonymous public pages carry dependency proofs and are validated against a
@@ -104,6 +105,16 @@ export function applyPublicStorefrontPreconnectHint(
 
 /** Build files a stored page may name in Early Hints: its stylesheets and preloaded fonts. */
 const EARLY_HINT_ASSET = /^\/_astro\/[A-Za-z0-9._~/-]+\.(?:css|woff2)$/;
+
+/**
+ * A file a stored page may name in Early Hints: a build file, or a theme or
+ * app release file (`/_x/<id>/<sha-256 release>/…`, content-addressed, so it
+ * never changes under its URL either).
+ */
+function isEarlyHintAsset(href: string): boolean {
+  if (EARLY_HINT_ASSET.test(href)) return true;
+  return /\.(?:css|woff2)$/.test(href) && parseStorefrontExtensionPath(href) !== null;
+}
 const EARLY_HINT_MEDIA = /^\((?:min|max)-width: ?\d{1,4}px\)$/;
 const MAX_EARLY_HINTS = 6;
 /** The head is at the start of the page: only this much of a stored body is read for it. */
@@ -123,7 +134,8 @@ function linkAttributes(tag: string): Map<string, string> {
  * Cloudflare answers the next request for the URL with them as 103 Early
  * Hints before the Worker runs, so the browser fetches the render-blocking
  * CSS and the heading font while a hit waits for its frontier. Only
- * build-scoped `/_astro/` files qualify: immutable, never merchant content,
+ * build-scoped `/_astro/` files and content-addressed theme and app release
+ * files (`/_x/<id>/<release hash>/…`) qualify: immutable under their URL,
  * so a hint remembered from an older response costs at most a wasted fetch.
  */
 export function pageEarlyHintLinks(html: string): string[] {
@@ -134,7 +146,7 @@ export function pageEarlyHintLinks(html: string): string[] {
     if (links.size >= MAX_EARLY_HINTS) break;
     const attributes = linkAttributes(tag);
     const href = attributes.get("href") ?? "";
-    if (!EARLY_HINT_ASSET.test(href)) continue;
+    if (!isEarlyHintAsset(href)) continue;
     const rel = attributes.get("rel")?.toLowerCase();
     if (rel === "stylesheet" && href.endsWith(".css")) {
       links.add(`<${href}>; rel=preload; as=style`);
