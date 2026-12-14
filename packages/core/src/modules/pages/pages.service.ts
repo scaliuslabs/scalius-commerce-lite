@@ -796,14 +796,8 @@ export async function updatePage(
     throw new ConflictError("Restore this page before editing it.");
   }
 
-  const claims = [{ id, expectedRevision: data.expectedRevision }];
   if (existing.revision !== data.expectedRevision) {
-    await rethrowPageRevisionConflict(
-      db,
-      claims,
-      new Error("page_revision_conflict"),
-      "active",
-    );
+    throw new PageRevisionConflictError(id, data.expectedRevision, existing.revision);
   }
 
   if (data.isPublished !== undefined) {
@@ -936,12 +930,7 @@ export async function updatePage(
     )) {
       throw new ConflictError(MEDIA_REFERENCE_DELETING_MESSAGE);
     }
-    await rethrowPageRevisionConflict(
-      db,
-      claims,
-      new Error("page_revision_conflict"),
-      "active",
-    );
+    throw new ConflictError("This page changed while it was being saved. Reload it and try again.");
   }
   return { revision: updated.revision };
 }
