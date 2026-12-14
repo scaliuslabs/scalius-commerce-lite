@@ -36,8 +36,10 @@ export const CONTRACT_SEALS: readonly ContractSeal[] = [
 ];
 
 /**
- * What the `contract` step of `pnpm ci:local` runs (it is in `--quick`): every seal test, the
- * tests of the lock and its rules, then the judge (`node scripts/contract-lock.mjs verify`).
+ * What the `contract` step of `pnpm ci:local` runs (it is in `--quick`): every seal test and the
+ * tests of the contract's rules, then the judge (`node scripts/contract-lock.mjs judge --run`), which
+ * needs only the seal tests' run records. The lock script's own tests (scripts/contract-lock*.test.mjs)
+ * are not here: they build signed tag chains for minutes, and the suite runs them.
  */
 export const CONTRACT_TESTS: readonly string[] = [
   ...new Set(CONTRACT_SEALS.map((seal) => seal.test)),
@@ -49,7 +51,6 @@ export const CONTRACT_TESTS: readonly string[] = [
   "packages/shared/src/plugins/contract-tables.test.ts",
   "packages/shared/src/plugins/abi-compat.test.ts",
   "packages/shared/src/plugins/abi-sdk-compat.test.ts",
-  "scripts/contract-lock.test.mjs",
 ];
 
 /** The break ledgers, once each. */
