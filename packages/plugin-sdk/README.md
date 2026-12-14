@@ -99,7 +99,7 @@ Complete examples ship with this package in [`examples/`](examples/README.md) (`
 
 ## A minimal app
 
-```ts
+```ts compiled
 import { defineManifest, definePlugin, PLUGIN_API_VERSION } from "@scalius/plugin-sdk";
 
 export const manifest = defineManifest({
@@ -135,7 +135,7 @@ export default definePlugin({
 
 Test it with the harness. It runs the platform's runtime over an in-memory bridge and enforces the manifest (declared object types, indexed queries, unique indexes, revisions, allowed hosts).
 
-```ts
+```ts fragment
 import { createPluginTestHarness } from "@scalius/plugin-sdk/testing";
 import tally from "./index";
 
@@ -148,7 +148,7 @@ harness.records.get("tally")?.get("paid"); // { count: 1 }
 
 Build each answer with `sample(name, overrides)`, never by typing out a whole resource: it takes every field from the same sealed contract, so your test states only the fields it is about and keeps passing when the platform adds a field (a new nullable field is null, a new list empty). `name` is a representation type (`order`, `refund`, `product`, …, typed as its `EventRepresentation`) or any schema in `stableContract.components` (`BrandResource`). Overrides merge into nested objects (`contact`, addresses); a list replaces the sample's and each object in it is completed (`lines: [{ quantity: 2 }]` is one whole line). An override the platform would never return throws with the schema's message.
 
-```ts
+```ts fragment
 import { createContractApi, createPluginTestHarness, sample } from "@scalius/plugin-sdk/testing";
 
 const api = createContractApi({
@@ -255,7 +255,7 @@ The packer adds the digests of the images to the end of the bundle as a comment.
 
 An app with several services (a regional pack: payment gateways, couriers, SMS gateways) declares each one as a feature. A feature claims items the manifest declares elsewhere, by name, and adds its own access:
 
-```ts
+```ts fragment
 features: [{
   id: "bkash", name: "bKash", description: "Take bKash payments at checkout.",
   providers: ["bkash"],                       // its fields (group: "bkash") go with it
@@ -335,7 +335,7 @@ A refusal throws an error with a stable `code` (`object_conflict`, `http_not_all
 
 Every write advances the record's **revision** (`object_records.revision`). Conditional write:
 
-```ts
+```ts fragment
 const current = await ctx.objects.balances.getVersion(customerId); // { data, revision } | null
 await ctx.objects.balances.put(customerId, next, { expectedRevision: current?.revision ?? null });
 // A write landed since (or the record exists when null was expected): `object_conflict`, nothing changed.
@@ -351,7 +351,7 @@ await ctx.objects.balances.put(customerId, next, { expectedRevision: current?.re
 
 Money crosses every app boundary in one format: integer minor units plus an ISO 4217 code. Resource reads, webhooks, functions and ports carry `*Minor` fields beside a `currency` field. A `money` field of an object or a custom field holds `PluginMoney`, `{ amountMinor, currency }`, in the store currency (`ctx.store.currency`). A `list.money` field holds an array of them. `ctx.objects`, `ctx.customFields`, declared function reads and the HTTP API (`objects.*`, `dashboard.custom_fields.*`) all read and write this one shape:
 
-```ts
+```ts fragment
 // 1,250 taka in a BDT store (2 decimal places)
 await ctx.objects.wallets!.put(customerId, { balance: { amountMinor: 125000, currency: ctx.store.currency } });
 const wallet = await ctx.objects.wallets!.get(customerId); // { balance: { amountMinor: 125000, currency: "BDT" } }

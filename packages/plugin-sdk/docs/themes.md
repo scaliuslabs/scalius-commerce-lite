@@ -57,13 +57,13 @@ Every header and footer skin gets `data.store`: `name`, `logo` (`StorefrontImage
 
 Wrong: every store that installs the theme shows your wordmark.
 
-```tsx
+```tsx fragment
 const Header = () => <header><a href="/" class="logo">GAMING THEME</a></header>;
 ```
 
 Right:
 
-```tsx
+```tsx fragment
 const Header = ({ data }: HeaderProps) => (
   <header>
     <a href={data.routes.home}>
@@ -75,7 +75,7 @@ const Header = ({ data }: HeaderProps) => (
 
 Social profiles work the same way. A footer's `data.store.social` is the store's own list from Settings -> Store details, in the order the merchant saved it, and only `https` profiles. Each has a `url`, its `id` (stable across edits and reorders), the merchant's `label` exactly as typed (name the link with it), `icon` (the merchant's image from Files, the one the store's own footer draws, or `null`) and `network` (`facebook`, `youtube`, ... from the host, else a whole word of the label; otherwise the label as a slug, or `link`). `network` is an identifier, not words: when the label is blank (or absent on stores older than these fields, which send only `network` and `url`), name the link with the network's own name for a network you know (`Facebook`) and with your own translated word otherwise, never `link`. Draw the icon when there is one and your own glyph for `network` when there is not; draw no social band for `[]`. Do not ship profile URLs, icon uploads or artwork settings of your own: the merchant edits a profile once and every footer follows on its next render.
 
-```tsx
+```tsx fragment
 const NAMES: Record<string, string> = { facebook: "Facebook", instagram: "Instagram", youtube: "YouTube" };
 <ul>
   {data.store.social.map((link) => (
@@ -184,13 +184,13 @@ Validate warns about every bundled image over 200 KiB and every file name that s
 
 Wrong:
 
-```tsx
+```tsx fragment
 <Island name="buy"><a href="#" class="add">Add to cart</a></Island>
 ```
 
 Right:
 
-```tsx
+```tsx fragment
 <BuyForm title={false} />                      // on the product page
 <button {...buyVariant(variant, "add")}>Add</button>  // a SKU's own button, run by the form
 <a {...quickAdd(product)}>Add to cart</a>       // on a card
@@ -238,7 +238,7 @@ A template that leaves dark off (`light`, no switch) keeps the merchant's own sc
 
 These colour checks (`contrast`, `semantic_color`, `dark_colors_missing`) run when a theme is written (saved, published, installed, applied, validated), never when a stored one is read: a store whose theme a later, stricter check refuses keeps drawing it as saved, and is told only when it saves again. A template that sets blocks but no tokens is checked against the default colours it keeps (`theme (the default theme's tokens.colors…, which this template keeps)`). A merchant's own blocks can still add a pair your palette fails; set the blocks your palette is made for.
 
-```ts
+```ts fragment
 templates: [{
   id: "studio",
   name: "Studio",
@@ -283,7 +283,7 @@ You declare nothing extra. What makes an update land well:
 
 Render on all three in your own tests too. `fixtureStore(name)` gives each store's context, product cards, images and projections:
 
-```ts
+```ts fragment
 import { FIXTURE_STORES, fixtureStore, renderHeader } from "@scalius/plugin-sdk/storefront/testing";
 import type { StorefrontHeaderData } from "@scalius/plugin-sdk/storefront";
 

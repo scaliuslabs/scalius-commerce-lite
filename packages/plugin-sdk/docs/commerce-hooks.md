@@ -86,7 +86,7 @@ Core cart facts (lines, customer, market, destination, codes, channel) are the s
 
 Every point's input carries `language`, the buyer's language as a BCP 47 tag (`bn`): the language of the storefront presence the order is placed on (`/bn/`), or the page language the quote or cart comes from, else the store's default, as the buyer's emails speak it. A staff, agent or direct API order runs in the store's default. Answer everything the buyer reads in it (an add-on's `title`, an error's `message`, a rate's or method's name) with `textFor` from `@scalius/plugin-sdk`:
 
-```ts
+```ts fragment
 import { textFor } from "@scalius/plugin-sdk";
 
 const COPY = { en: { unavailable: "This item can't be gift-wrapped." }, bn: { unavailable: "এই পণ্যটি গিফট র‍্যাপ করা যায় না।" } };
@@ -106,7 +106,7 @@ An app declares up to 10 typed buyer inputs in `checkout.attributes` (`text`, `m
 
 A function reads your app's own data through the manifest, never through I/O. Up to four `reads` per function, and four across all of an app's storefront extensions.
 
-```ts
+```ts fragment
 { point: "cart.validate", onError: "block", reads: [
   { as: "member",  object: "members",   key: "customer" },
   { as: "company", object: "companies", key: { from: "member.company_id" } },
@@ -133,7 +133,7 @@ A `checkout.discounts` or `cart.validate` answer may carry `commit: [{ as, recor
 - A commit the platform cannot take (an undeclared, per-line or empty read, an invalid record) is a failed answer: your `onError` applies. A hold that must never be skipped registers `onError: "block"`.
 - Committing one record from both your hold and your discount is refused (`checkout_app_unavailable`).
 
-```ts
+```ts fragment
 "cart.validate": ({ cart, reads }) => {
   const slot = readOne<{ capacity: number; taken: number }>(reads, "slot");
   if (!slot) return { errors: [{ code: "slot_unknown", message: "Choose a delivery slot." }] };
@@ -425,7 +425,7 @@ An app declares `checkout.lineInputs` (up to 10): inputs the buyer fills per lin
 - **Add-ons in the totals.** The cart page, the drawer, the payment step, the receipt, the account's order page, the order emails and the invoice show each app's add-ons as their own rows after Subtotal (which then counts the items alone on every one of them), one row per app and add-on title summed over the lines' units, a bundle's once per bundle unit: Subtotal and the rows add up to the subtotal checkout charges. The cart check and the quote answer them (`addOns: { itemsSubtotal, rows }`, at most 50 rows: past that, an app's rows fold into one under its name, or "Add-ons" in the reader's language where no name is known, as on a receipt); the drawer, the cart page and quick checkout draw those rows as answered and fold nothing themselves, and an order's pages read them from what its lines froze, so they stay after the app is uninstalled. A line carries at most 5 add-ons (checkout refuses more; a bundle line shows its anchor's once per bundle unit). The rows are display: rows that cannot fit their subtotal show none and are logged, never an error. Title your add-on as the buyer should read the row ("Protection").
 - **Add-ons in the cart.** Once checkout has priced a line, every function cart (and a storefront extension's cart) carries `line.addOns` (`LineAddOn`s), the add-ons in its `unitPriceMinor`, so a cart surface can show "Protection ৳350".
 
-```ts
+```ts fragment
 checkout: {
   lineInputs: [{
     key: "plan", label: "Protection plan", type: "select",
@@ -453,7 +453,7 @@ settings: [
 
 A `file` line input or checkout attribute lets the buyer upload files: a photo to print, a logo to engrave, a prescription.
 
-```ts
+```ts fragment
 checkout: {
   lineInputs: [{ key: "photo", label: "Your photo", type: "file", accept: ["image/jpeg", "image/png"], maxBytes: 2 * 1024 * 1024, maxFiles: 2 }],
 }
