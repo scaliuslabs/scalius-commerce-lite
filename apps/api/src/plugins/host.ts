@@ -107,14 +107,18 @@ export interface PluginHostOptions {
   store?: () => Promise<PluginStoreInfo>;
 }
 
-/** The authority the bridge enforces for one installation: its approved grant, within the manifest. */
-export function pluginBridgeAuthority(installation: PluginInstallation): PluginBridgeAuthority {
+/**
+ * The authority the bridge enforces for one installation: its approved grant,
+ * within the manifest, and within the staff member's permissions when one
+ * runs it (an admin route).
+ */
+export function pluginBridgeAuthority(installation: PluginInstallation, staffPermissions?: ReadonlySet<string>): PluginBridgeAuthority {
   const grant = installation.grant;
   const manifest = installation.manifest;
   const grantedHosts = new Set(grant?.allowedHosts ?? []);
   const grantedOwners = new Set(grant?.customFieldOwners ?? []);
   return {
-    permissions: [...effectivePluginPermissions(grant)].sort(),
+    permissions: [...effectivePluginPermissions(grant)].filter((permission) => !staffPermissions || staffPermissions.has(permission)).sort(),
     allowedHosts: manifest.allowedHosts.filter((host) => grantedHosts.has(host)),
     objects: manifest.objects,
     customFields: manifest.customFields
@@ -301,12 +305,15 @@ export class PluginHost {
     } = {},
   ): Promise<PluginInvocationOutcome<{ status: number; headers: Record<string, string>; body: unknown }>> {
     const source = `route:${surface}/${name}`;
+    // Staff running an admin route lend the app no more than they may do themselves.
+    const operator = surface === "admin" ? options.operator : undefined;
+    const { operatorPermissions } = await import("./authority");
     const outcome = await this.run(
       installation,
       { kind: "route", surface, name, request },
       source,
       installation.manifest.limits.wallMs,
-      { ...(surface === "admin" && options.operator ? { operator: options.operator } : {}) },
+      operator ? { operator, staffPermissions: await operatorPermissions(this.db, operator.userId) } : {},
     );
     if (!outcome.ok) return failed(outcome);
     const response = validatePluginRouteResponse(outcome.value);
@@ -408,7 +415,7 @@ export class PluginHost {
     return {
       pluginId: installation.pluginId,
       version: installation.version,
-      authority: pluginBridgeAuthority(installation),
+      authority: pluginBridgeAuthority(installation, mode.staffPermissions),
       limits: {
         subrequests: caps.subrequests,
         storageFull: installation.storageBytes >= caps.storageBytes,
@@ -746,8 +753,8 @@ export function writePluginNotices(input: {
   })().catch(() => console.warn(`[plugins] ${input.pluginId} notice write failed`)));
 }
 
-/** Additional authority for provider operations and staff-invoked routes. */
-type BridgeMode = Pick<PluginBridgeProps, "provider" | "operator">;
+/** Additional authority for provider operations and staff-invoked routes, and the operator's permissions that bound them. */
+type BridgeMode = Pick<PluginBridgeProps, "provider" | "operator"> & { staffPermissions?: ReadonlySet<string> };
 
 /** A `ProviderError` an operation raised, as it crossed the loader (message already masked). */
 interface RunProviderError {

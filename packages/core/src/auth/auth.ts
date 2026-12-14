@@ -87,7 +87,6 @@ export function createAuth(env: Env, options: CreateAuthOptions = {}) {
   const dashboardUrl = readString(env, "BETTER_AUTH_URL");
   const baseURL = originOf(dashboardUrl);
   const dashboardBasePath = dashboardBasePathFromUrl(dashboardUrl);
-  const storefrontURL = originOf(readString(env, "STOREFRONT_URL"));
   const appName = "Scalius Commerce";
   const emailRuntimeContext = getEmailRuntimeContext(env, options.appProviders);
   const platform = readPlatformConfig(env);
@@ -368,7 +367,8 @@ export function createAuth(env: Env, options: CreateAuthOptions = {}) {
         dashboardUrl,
       }),
     ],
-    trustedOrigins: [baseURL, storefrontURL].filter(Boolean) as string[],
+    // Staff sign in on the dashboard only; the storefront's buyers have their own sessions (customer-auth).
+    trustedOrigins: baseURL ? [baseURL] : [],
   });
 }
 

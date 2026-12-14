@@ -167,6 +167,8 @@ const adminRouteSchema = routeSchema.extend({
    * A scope of the app that also gates the staff opening this route: beyond
    * apps.view/apps.use they need the scope's dashboard permission
    * (`PLUGIN_SCOPES[scope].staff`). Must be among the app's `scopes`.
+   * With or without it, the route's calls never exceed the staff member
+   * running it (their permissions ∩ the app's grant).
    */
   scope: scopeName.optional(),
 });
