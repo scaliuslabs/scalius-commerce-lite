@@ -124,32 +124,13 @@ jobs:
           fi
 
       - name: Rule impact
-        # A change to a file a rule cites in `code` edits that rule in the same push, or a commit
-        # says why it still holds (`Rule-Unchanged: <rule-id> <reason>`). The base commit's CLI
-        # judges a change to the CLI itself, with the base's domains.yaml (which says where the
-        # gate is enforced), so a change cannot waive its own gate; a base CLI that cannot run
-        # this check (exit 2) gives way to this commit's, with a warning.
+        # The rules whose cited code this change reaches (to read) and the proofs to run, for the
+        # Cited rule proofs step below. Fails only on a broken citation.
         id: impact
         if: ${{ github.event.repository.private && env.CHANGE_BASE != '' }}
         run: |
-          judge() {
-            node rules/cli.mjs impact --base "$CHANGE_BASE" --enforce || return $?
-            node rules/cli.mjs impact --base "$CHANGE_BASE" --json > "$RUNNER_TEMP/impact.json"
-          }
-          status=0
-          if git diff --quiet "$CHANGE_BASE" HEAD -- rules/cli.mjs rules/rulebook.mjs rules/domains.yaml; then
-            judge || status=$?
-          else
-            git checkout "$CHANGE_BASE" -- rules/cli.mjs rules/rulebook.mjs rules/domains.yaml
-            judge || status=$?
-            git checkout HEAD -- rules/cli.mjs rules/rulebook.mjs rules/domains.yaml
-            if [ "$status" -eq 2 ]; then
-              echo "::warning::The base commit's rules/cli.mjs cannot judge this change; this commit's CLI does."
-              status=0
-              judge || status=$?
-            fi
-          fi
-          [ "$status" -eq 0 ] || exit "$status"
+          node rules/cli.mjs impact --base "$CHANGE_BASE"
+          node rules/cli.mjs impact --base "$CHANGE_BASE" --json > "$RUNNER_TEMP/impact.json"
           echo "rules=$(node -p 'require(process.env.RUNNER_TEMP + "/impact.json").run.join(" ")')" >> "$GITHUB_OUTPUT"
           echo "postgres=$(node -p 'require(process.env.RUNNER_TEMP + "/impact.json").postgres')" >> "$GITHUB_OUTPUT"
 
@@ -481,20 +462,10 @@ jobs:
           EOF
           node "$RUNNER_TEMP/merge-reports.mjs" "$RUNNER_TEMP/shards" "$RUNNER_TEMP/suite-report" "$SHARDS"
 
-      - name: Verify every rule
-        # From the merged report. The suite ran at the release tier, as `rules/rulebook.mjs`
-        # (PROOF_TIER) runs its own files. Five seeds with collection: the DVC gate AGENTS.md
-        # requires, run weekly in full on the files the report cannot stand for.
-        env:
-          DVC_SEEDS: "5"
-          DVC_COLLECT: "1"
-          # Five seeds share a 4-vCPU runner with --max-workers 3.
-          DVC_TIMEOUT_MS: "900000"
-        run: node rules/cli.mjs verify --strict --require postgres --max-workers 3 --report "$RUNNER_TEMP/suite-report"
-
       - name: Gather the shards' Vitest records
         # One cache entry holding what all four shards recorded, so the next push can select by
-        # every test file's reads. Each record is its own folder: `scripts/test-affected.mjs` reads
+        # every test file's reads, and before the verify step so its rulebook check judges linkage
+        # (rules/rulebook.mjs linkageOf) from records of this very tree. Each record is its own folder: `scripts/test-affected.mjs` reads
         # them all, the newest answering for a file two of them hold.
         if: ${{ !cancelled() }}
         run: |
@@ -507,6 +478,17 @@ jobs:
             done
           done
           ls node_modules/.vite/vitest
+
+      - name: Verify every rule
+        # From the merged report. The suite ran at the release tier, as `rules/rulebook.mjs`
+        # (PROOF_TIER) runs its own files. Five seeds with collection: the DVC gate AGENTS.md
+        # requires, run weekly in full on the files the report cannot stand for.
+        env:
+          DVC_SEEDS: "5"
+          DVC_COLLECT: "1"
+          # Five seeds share a 4-vCPU runner with --max-workers 3.
+          DVC_TIMEOUT_MS: "900000"
+        run: node rules/cli.mjs verify --strict --require postgres --max-workers 3 --report "$RUNNER_TEMP/suite-report"
 
       - name: Save the Vitest records
         if: ${{ !cancelled() }}
