@@ -126,7 +126,7 @@ function messageOf(error: unknown): string {
 /**
  * One SQLite message as the engine wrote it, without its transport's
  * wrapping: D1's `D1_ERROR: ...: SQLITE_CONSTRAINT (extended: ...)`, the Turso engine's
- * `step failed: Runtime error: ... (19)`, the Turso server's
+ * `step failed: ...` (before 0.8: `step failed: Runtime error: ... (19)`), the Turso server's
  * `SQLite error: ...`, the Turso client's `batch statement 2 failed: ...`.
  */
 function sqliteCore(message: string): { text: string; suffixCode?: string; runtime: boolean } {
@@ -147,11 +147,16 @@ function sqliteCore(message: string): { text: string; suffixCode?: string; runti
     suffixCode ??= prefix[1];
     text = text.slice(prefix[0].length);
   }
+  // The Turso engine (0.8) reports a statement's own failure, a trigger's RAISE
+  // among them, as `step failed: message`; one it could not plan says `Parse error:`.
+  const stepFailed = /^step failed:\s*/i.test(text);
   text = text.replace(/^(?:step|prepare) failed:\s*/i, "");
   text = text.replace(/^SQLite error:\s*/i, "");
   if (/^Runtime error:\s*/i.test(text)) {
     runtime = true;
     text = text.replace(/^Runtime error:\s*/i, "");
+  } else if (stepFailed && !/^Parse error:/i.test(text)) {
+    runtime = true;
   }
   text = text.replace(/^Parse error:\s*/i, "");
   text = text.replace(/\s*\(\d+\)$/, "");
@@ -202,7 +207,7 @@ function classifySqliteOne(error: unknown, provider: DatabaseErrorProvider): Omi
   if (check) return { ...base, kind: "check", constraint: check[1]! };
 
   // A trigger's RAISE(ABORT, message): node:sqlite says so by its code, D1 by
-  // its SQLITE_CONSTRAINT suffix, the Turso engine by a bare runtime error.
+  // its SQLITE_CONSTRAINT suffix, the Turso engine by a bare step failure.
   const raised = errcode === SQLITE_CONSTRAINT_TRIGGER
     || code === "SQLITE_CONSTRAINT_TRIGGER"
     || rawCode === "SQLITE_CONSTRAINT_TRIGGER"

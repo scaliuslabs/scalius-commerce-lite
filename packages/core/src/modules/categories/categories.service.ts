@@ -32,7 +32,7 @@ import {
 } from "./categories.publication";
 import {
     buildCategoryRevisionGuard,
-    CATEGORY_REVISION_CONFLICT,
+    CategoryRevisionConflictError,
     categoryClaimIdsCondition,
     categoryRevisionClaimsMatchCondition,
     normalizeCategoryRevisionClaims,
@@ -769,12 +769,7 @@ export async function updateCategory(
         throw new ConflictError("Restore this category before editing it.");
     }
     if (existing.revision !== data.expectedRevision) {
-        await rethrowCategoryRevisionConflict(
-            db,
-            [{ id, expectedRevision: data.expectedRevision }],
-            new Error(CATEGORY_REVISION_CONFLICT),
-            "active",
-        );
+        throw new CategoryRevisionConflictError(id, data.expectedRevision, existing.revision);
     }
 
     const slugConflict = await db
@@ -1103,17 +1098,7 @@ export async function bulkDeleteCategories(
             .returning({ id: categories.id })
             .all();
         if (updated.length !== claims.length) {
-            const revisionSentinel = new Error(CATEGORY_REVISION_CONFLICT);
-            try {
-                await rethrowCategoryRevisionConflict(
-                    db,
-                    claims,
-                    revisionSentinel,
-                    "active",
-                );
-            } catch (translated) {
-                if (translated !== revisionSentinel) throw translated;
-            }
+            await assertCategoryClaimsCurrent(db, claims, "active");
             await assertCategoriesNotUsedByActiveDynamicCollections(db, claims);
             throwCategoryDeleteProductUsage(await loadCategoryDeleteProductUsage(db, claims));
             throwCategoryChildBlockers(await loadCategoryChildBlockers(db, claimsJson, { liveOnly: true }), false);
