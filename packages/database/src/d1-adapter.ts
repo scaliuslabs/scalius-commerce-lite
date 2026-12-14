@@ -48,7 +48,7 @@ function mappedStatement(statement: D1PreparedStatement): D1PreparedStatement {
  */
 export function withD1Errors(binding: D1Database): D1Database {
   return new Proxy(binding, {
-    get(target, property, receiver) {
+    get(target, property) {
       if (property === "prepare") return (query: string) => mappedStatement(target.prepare(query));
       if (property === "batch") {
         return (statements: D1PreparedStatement[]) => mapped(() =>
@@ -60,7 +60,9 @@ export function withD1Errors(binding: D1Database): D1Database {
         return (constraintOrBookmark?: string) =>
           withD1Errors((withSession as D1SessionFactory).call(target, constraintOrBookmark) as D1Database);
       }
-      return Reflect.get(target, property, receiver);
+      // The binding's own methods run on the binding itself (workerd's classes check their receiver).
+      const value = Reflect.get(target, property, target) as unknown;
+      return typeof value === "function" ? (value as (...args: unknown[]) => unknown).bind(target) : value;
     },
   });
 }
