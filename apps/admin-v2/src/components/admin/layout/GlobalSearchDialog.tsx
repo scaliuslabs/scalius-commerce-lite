@@ -1,6 +1,6 @@
 import { normalizeDiscountCode } from "@scalius/shared/discount-code";
 import { isCameraDocumentPath } from "@scalius/shared/scanner-auth";
-import { useMemo, useState, type ComponentType } from "react";
+import { useEffect, useMemo, useState, type ComponentType } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import {
@@ -35,7 +35,7 @@ import { appSurfacesQueryOptions } from "~/lib/api-query-options/apps";
 import { writeListSearch } from "~/lib/list-search";
 import { orderMessages, orderStatusLabel } from "~/i18n/orders";
 import { recordNounMessages } from "~/i18n/record-nouns";
-import { LOCALES, setLocale, useLocale, useMessages } from "~/i18n";
+import { LOCALES, loadAllLanguages, messageHalves, useLocale, useMessages, type MessageCatalog } from "~/i18n";
 import { navKeywordMessages } from "~/i18n/nav-keywords";
 import { shellDialogMessages as shellMessages } from "~/i18n/shell-dialogs";
 import { resourceMessages } from "~/i18n/resource";
@@ -49,7 +49,7 @@ import type { AppProviderKind } from "../apps/app-capabilities";
 import { searchAppSurfaces } from "../apps/app-search";
 import { localizedSurfaces } from "../apps/app-text";
 import { SETTINGS_NAV } from "../settings/settings-nav";
-import { matches, searchSettings, words } from "../settings/settings-search";
+import { loadSettingsSearchWords, matches, searchSettings, words } from "../settings/settings-search";
 import type { VisibleNavItem } from "./AdminNav";
 import { goCaps } from "./shortcuts";
 import { useTheme } from "./ThemeProvider";
@@ -96,7 +96,7 @@ const TASKS: ReadonlyArray<{ key: ShellKey & KeywordKey; to: string; search?: Re
 /** A page or task matches by its name or the words merchants use for it, in either language. */
 function pageWords(key: string): string[] {
   const own = (catalog: Record<string, string>) => catalog[key] ?? "";
-  return [shellMessages.en, shellMessages.bn, navKeywordMessages.en, navKeywordMessages.bn].flatMap((catalog) => words(own(catalog)));
+  return [...messageHalves(shellMessages), ...messageHalves(navKeywordMessages)].flatMap((catalog) => words(own(catalog)));
 }
 
 type Recent = Pick<Entry, "id" | "label" | "detail" | "to" | "hash" | "search">;
@@ -170,6 +170,21 @@ export function GlobalSearchDialog({ nav, canOpen, goKeys, open, setOpen }: Glob
   // Active apps' pages and providers: the shell's cached surfaces read (apps.view).
   const surfacesT = useMessages(appSurfacesMessages);
   const apps = useQuery({ ...appSurfacesQueryOptions(), enabled: open && canOpen("/admin/apps") }).data;
+  // Pages and settings match their words in either language: the other
+  // language's load after the dialog (this build carries one language).
+  const [otherWords, setOtherWords] = useState(false);
+  useEffect(() => {
+    let live = true;
+    void Promise.all([
+      loadAllLanguages([shellMessages, navKeywordMessages, appSurfacesMessages] as Array<MessageCatalog<string>>),
+      loadSettingsSearchWords(),
+    ]).then((arrived) => {
+      if (live && arrived.some(Boolean)) setOtherWords(true);
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
 
   const places = useMemo<Entry[]>(() => {
     const hint = (to: string) => {
@@ -212,9 +227,8 @@ export function GlobalSearchDialog({ nav, canOpen, goKeys, open, setOpen }: Glob
       ...settings.shortcuts.flatMap((entry): Entry[] => {
         if (entry.card === "dashboardLanguage") {
           return [{ id: "run:language", label: t("switchLanguage", { language: other.label }), icon: Languages, run: () => {
-            setLocale(other.value);
-            // Saved to the account, so every browser this person signs in to follows.
-            void import("~/lib/account-language").then(({ saveAccountLocale }) => saveAccountLocale(other.value));
+            // Saved to the account, so every browser this person signs in to follows; then shown (a reload).
+            void import("~/lib/account-language").then(({ chooseAccountLocale }) => chooseAccountLocale(other.value));
           } }];
         }
         if (entry.card === "dashboardAppearance") {
@@ -229,7 +243,7 @@ export function GlobalSearchDialog({ nav, canOpen, goKeys, open, setOpen }: Glob
     // (Pathao, SMS.net.bd) open their setup where their capability lives.
     const navMatches = sections.filter((entry) => found(entry.id.slice(4)) || (entry.id.startsWith("nav:/admin/apps/") && matches(terms, words(entry.label))));
     const installed = (apps ?? []).map((app) => localizedSurfaces(app, locale));
-    const kindWords = (kind: AppProviderKind) => [appSurfacesMessages.en[`kind_${kind}`], appSurfacesMessages.bn[`kind_${kind}`]];
+    const kindWords = (kind: AppProviderKind) => messageHalves(appSurfacesMessages).map((half) => half[`kind_${kind}`]);
     const appEntries: Entry[] = searchAppSurfaces(installed, needle, canOpen, kindWords).map((hit) => ({
       id: hit.id,
       label: hit.label,
@@ -238,7 +252,9 @@ export function GlobalSearchDialog({ nav, canOpen, goKeys, open, setOpen }: Glob
       icon: hit.kind === "app" ? Blocks : Plug,
     }));
     return uniqueEntries([...navMatches, ...tasks, ...settingEntries, ...appEntries]);
-  }, [apps, canOpen, goKeys, locale, nav, needle, settingsCard, settingsPage, surfacesT, t, theme, toggleTheme]);
+    // otherWords: the other language's words arrived, so the same query matches more.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [apps, canOpen, goKeys, locale, nav, needle, otherWords, settingsCard, settingsPage, surfacesT, t, theme, toggleTheme]);
 
   // Records in groups (Shopify): five of each kind, then a row that opens the
   // kind's list already searched for the term.

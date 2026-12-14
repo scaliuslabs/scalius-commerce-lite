@@ -31,7 +31,7 @@ import {
 } from "~/components/ui/dialog";
 import { Input } from "~/components/ui/input";
 import { usePermissions } from "~/contexts/PermissionContext";
-import { formatDateTime, useMessages } from "~/i18n";
+import { formatDateTime, hasMessage, useMessages } from "~/i18n";
 import { settingsMessages } from "~/i18n/settings";
 import { aiAccessMessages } from "~/i18n/settings-ai-access";
 import { permissionMessages } from "~/i18n/settings-users";
@@ -71,7 +71,7 @@ function formatDate(value: string | null, withTime = false): string | null {
 }
 
 const isKnownPermission = (permission: string): permission is PermissionName =>
-  Object.hasOwn(permissionMessages.en, permission);
+  hasMessage(permissionMessages, permission);
 
 /** What the connection may do: the preset's plain summary, or each custom permission. */
 function ConnectionAbilities({ connection }: { connection: AgentConnection }) {

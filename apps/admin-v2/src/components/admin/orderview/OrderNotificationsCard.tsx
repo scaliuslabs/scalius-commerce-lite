@@ -5,7 +5,7 @@ import { Button } from "~/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
 import { useHydrated } from "~/hooks/use-hydrated";
 import { useOrderActionPermissions } from "~/hooks/use-order-action-permissions";
-import { catalogLabel, useMessages } from "~/i18n";
+import { catalogLabel, hasMessage, useMessages } from "~/i18n";
 import { orderNotificationMessages } from "~/i18n/order-notifications";
 import { resourceMessages } from "~/i18n/resource";
 import { ORDER_DETAIL_PREFETCH_STALE_MS } from "~/lib/order-detail-prefetch";
@@ -41,7 +41,7 @@ function MessageRow({ orderId, message, canRetry }: {
   const events = useMessages(notificationEventMessages);
   // The order page's own wording where it has one ("Refund sent"), else the event's name every
   // other screen uses: never the raw type made readable, which stays English in Bangla.
-  const typeLabel = (type: string) => `messages.type.${type}` in orderNotificationMessages.en || !Object.hasOwn(notificationEventMessages.en, type)
+  const typeLabel = (type: string) => hasMessage(orderNotificationMessages, `messages.type.${type}`) || !hasMessage(notificationEventMessages, type)
     ? label("messages.type.", type)
     : events(type as keyof typeof notificationEventMessages.en);
   const retryMutation = useRetryOrderNotification();

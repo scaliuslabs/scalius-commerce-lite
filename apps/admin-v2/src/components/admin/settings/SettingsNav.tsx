@@ -1,4 +1,4 @@
-import { useState, type ChangeEvent, type KeyboardEvent } from "react";
+import { useEffect, useState, type ChangeEvent, type KeyboardEvent } from "react";
 import { Link, useLocation, useNavigate, useRouteContext } from "@tanstack/react-router";
 import { ChevronRight, Search } from "lucide-react";
 import { cn } from "@scalius/shared/utils";
@@ -17,7 +17,7 @@ import { StoreBadge, useStoreIdentity } from "../layout/store-identity";
 import { NAV_ROW } from "../layout/nav-button";
 import { matchesPath } from "../layout/AdminNav";
 import { SETTINGS_GROUPS, SETTINGS_NAV } from "./settings-nav";
-import { searchSettings, settingsCardLink } from "./settings-search";
+import { loadSettingsSearchWords, searchSettings, settingsCardLink } from "./settings-search";
 
 /**
  * The store's name and address, Shopify's store block: an unnamed store is
@@ -81,6 +81,18 @@ export function SettingsNav({ variant, onNavigate }: { variant: "sidebar" | "row
   const [query, setQuery] = useState("");
   const sidebar = variant === "sidebar";
   const searching = query.trim() !== "";
+  // A search matches the other language's words too, once they load (this build carries one language).
+  const [, setOtherWords] = useState(false);
+  useEffect(() => {
+    if (!searching) return;
+    let live = true;
+    void loadSettingsSearchWords().then((arrived) => {
+      if (live && arrived) setOtherWords(true);
+    });
+    return () => {
+      live = false;
+    };
+  }, [searching]);
   const found = searchSettings(query);
   const allowed = SETTINGS_NAV.filter((item) => canAccessAdminPath(item.to, context));
   const pages = allowed.filter((item) => found.pages.includes(item.key));

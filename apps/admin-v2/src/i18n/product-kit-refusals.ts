@@ -1,4 +1,4 @@
-import { defineMessages, translate } from "./index";
+import { defineMessages, hasMessage, translate } from "./index";
 import { kitLineRefusalMessages } from "./kit-line-refusals";
 
 /**
@@ -55,7 +55,7 @@ export type ProductKitRefusalReason = keyof typeof productKitRefusalMessages.en;
 
 /** True for a reason this catalog words. */
 export function isProductKitRefusalReason(reason: unknown): reason is ProductKitRefusalReason {
-  return typeof reason === "string" && Object.hasOwn(productKitRefusalMessages.en, reason);
+  return typeof reason === "string" && hasMessage(productKitRefusalMessages, reason);
 }
 
 /**

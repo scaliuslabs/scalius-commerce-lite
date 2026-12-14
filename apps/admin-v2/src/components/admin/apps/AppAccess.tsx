@@ -4,7 +4,7 @@
 import type { ReactNode } from "react";
 import { PROVIDER_PORT_TIERS, type ProviderKind } from "@scalius/shared/plugins/providers/kinds";
 import { Badge } from "~/components/ui/badge";
-import { getLocale, useMessages } from "~/i18n";
+import { getLocale, hasMessage, useMessages } from "~/i18n";
 import { formatList } from "@scalius/shared/locale-words";
 import { appScopeMessages } from "~/i18n/app-scopes";
 import { installedAppsMessages } from "~/i18n/apps";
@@ -197,7 +197,7 @@ export function AppAccess({ app, consent }: { app: AppDetail; consent?: ReactNod
       <Section key="fields" title={t("access_fields")}>
         {request.customFieldOwners.map((owner) => {
           const key = `owner.${owner}`;
-          return row(owner, key in customFieldMessages.en ? fieldOwner(key as CustomFieldMessageKey) : owner, isNew("customFieldOwners", owner));
+          return row(owner, hasMessage(customFieldMessages, key) ? fieldOwner(key as CustomFieldMessageKey) : owner, isNew("customFieldOwners", owner));
         })}
       </Section>,
     );

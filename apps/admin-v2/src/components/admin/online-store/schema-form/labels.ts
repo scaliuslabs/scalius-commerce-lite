@@ -10,6 +10,7 @@
  */
 import { themeSettingMessages } from "~/i18n/theme-settings";
 import type { SettingSpec } from "./introspect";
+import { messageKeys } from "~/i18n";
 
 export type SettingMessageKey = keyof (typeof themeSettingMessages)["en"];
 
@@ -19,7 +20,7 @@ export type LabelScope = readonly string[];
 export const sectionLabelScope = (type: string): LabelScope => [`s.${type}`];
 export const blockLabelScope = (slot: string, variant: string): LabelScope => [`b.${slot}.${variant}`, `b.${slot}`];
 
-const KEYS = new Set<string>(Object.keys(themeSettingMessages.en));
+const KEYS = new Set<string>(messageKeys(themeSettingMessages));
 
 /** The most specific message key for a setting path (`slides.alt`), plus an optional suffix (`help`, a choice value). */
 export function settingLabelKey(scope: LabelScope, path: string, suffix?: string): SettingMessageKey | null {

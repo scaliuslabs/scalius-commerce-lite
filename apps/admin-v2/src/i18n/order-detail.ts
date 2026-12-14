@@ -1,4 +1,4 @@
-import { catalogLabel, defineMessages } from "./index";
+import { catalogLabel, defineMessages, hasMessage } from "./index";
 
 /** Order page, its cards and dialogs, order toasts, and the printable invoice. */
 export const orderDetailMessages = defineMessages({
@@ -735,14 +735,14 @@ export function refundStateCopy(
   const helpKey = `refundState.${state}.help`;
   return {
     label: t(`refundState.${state}` as OrderDetailMessageKey),
-    help: helpKey in orderDetailMessages.en ? t(helpKey as OrderDetailMessageKey, { gateway: gatewayLabel }) : null,
+    help: hasMessage(orderDetailMessages, helpKey) ? t(helpKey as OrderDetailMessageKey, { gateway: gatewayLabel }) : null,
   };
 }
 
 /** A courier booking problem's title and explanation, from its stable reason code. */
 export function shipmentRecoveryCopy(t: Translate, reason: string): { label: string; help: string } | null {
   const key = `shipmentRecovery.${reason}`;
-  if (!(key in orderDetailMessages.en)) return null;
+  if (!(hasMessage(orderDetailMessages, key))) return null;
   return {
     label: t(key as OrderDetailMessageKey),
     help: t(`${key}.help` as OrderDetailMessageKey),

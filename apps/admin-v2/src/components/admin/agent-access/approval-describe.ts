@@ -12,7 +12,7 @@ import { getDecimalPlaces } from "@scalius/shared/currency";
 import { dateLocale, formatDateTime as formatDateTimeIn, formatNumber as formatNumberIn, numberLocale } from "@scalius/shared/locale-format";
 import type { PermissionName } from "@scalius/core/auth/rbac/types";
 import { formatList } from "@scalius/shared/locale-words";
-import { translate, type Locale } from "~/i18n";
+import { hasMessage, type Locale, translate } from "~/i18n";
 import { APPROVAL_ACTIONS } from "~/i18n/agent-approval-actions";
 import { APPROVAL_FIELDS } from "~/i18n/agent-approval-fields";
 import { APPROVAL_VALUES } from "~/i18n/agent-approval-values";
@@ -95,14 +95,14 @@ export function approvalValueLabel(field: string, value: string, locale: Locale)
   const key = approvalFieldKey(field);
   switch (key) {
     case "event":
-      return hasOwn(notificationEventMessages.en, value) ? translate(notificationEventMessages, value as keyof typeof notificationEventMessages.en, undefined, locale) : null;
+      return hasMessage(notificationEventMessages, value) ? translate(notificationEventMessages, value as keyof typeof notificationEventMessages.en, undefined, locale) : null;
     case "topics":
-      return hasOwn(webhookTopicMessages.en, value) ? translate(webhookTopicMessages, value as keyof typeof webhookTopicMessages.en, undefined, locale) : null;
+      return hasMessage(webhookTopicMessages, value) ? translate(webhookTopicMessages, value as keyof typeof webhookTopicMessages.en, undefined, locale) : null;
     case "permission":
     case "permissions":
-      return hasOwn(permissionMessages.en, value) ? translate(permissionMessages, value as PermissionName, undefined, locale) : null;
+      return hasMessage(permissionMessages, value) ? translate(permissionMessages, value as PermissionName, undefined, locale) : null;
     case "preset":
-      return hasOwn(aiAccessMessages.en, `preset_${value}`) ? translate(aiAccessMessages, `preset_${value}` as keyof typeof aiAccessMessages.en, undefined, locale) : null;
+      return hasMessage(aiAccessMessages, `preset_${value}`) ? translate(aiAccessMessages, `preset_${value}` as keyof typeof aiAccessMessages.en, undefined, locale) : null;
   }
   // A code the language has no name for (XDR) is shown as the code staff know it by.
   if (CURRENCY_FIELDS.has(key) && /^[A-Z]{3}$/.test(value)) return displayName(locale, "currency", value) ?? value;
@@ -118,7 +118,7 @@ export function approvalValueLabel(field: string, value: string, locale: Locale)
 export function rolePermissionsText(permissions: readonly string[], locale: Locale): string {
   const t = (key: keyof typeof aiAccessMessages.en, vars?: Record<string, string | number>) => translate(aiAccessMessages, key, vars, locale);
   if (permissions.length === 0) return t("changeRoleNothing");
-  const words = permissions.map((permission) => hasOwn(permissionMessages.en, permission)
+  const words = permissions.map((permission) => hasMessage(permissionMessages, permission)
     ? translate(permissionMessages, permission as PermissionName, undefined, locale)
     : permission);
   return t("changeRoleCan", { permissions: formatList(words, locale) });

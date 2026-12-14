@@ -31,7 +31,7 @@ import { Field } from "~/components/ui/field";
 import { RadioGroup, RadioGroupItem } from "~/components/ui/radio-group";
 import { usePermissions } from "~/contexts/PermissionContext";
 import { useCurrency } from "~/hooks/use-currency";
-import { useMessages } from "~/i18n";
+import { hasMessage, useMessages } from "~/i18n";
 import { customFieldMessages, type CustomFieldMessageKey } from "~/i18n/custom-fields";
 import { objectMessages } from "~/i18n/objects";
 import { getServerFnError } from "~/lib/api-helpers";
@@ -100,7 +100,7 @@ function EntryFormPage({ definition, initial }: { definition: ObjectType; initia
 
   const problemText = (type: CustomFieldType, problem: DraftProblem): string => {
     const code = `issue.${problem.issue.code}` as CustomFieldMessageKey;
-    const message = cf(code in customFieldMessages.en ? code : "issue.invalid", {
+    const message = cf(hasMessage(customFieldMessages, code) ? code : "issue.invalid", {
       type: cf(`type.${customFieldItemType(type)}` as CustomFieldMessageKey),
       limit: problem.issue.limit ?? "",
     });

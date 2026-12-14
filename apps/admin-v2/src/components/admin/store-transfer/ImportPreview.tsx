@@ -8,7 +8,7 @@ import { Progress } from "~/components/ui/progress";
 import { RadioGroup, RadioGroupItem } from "~/components/ui/radio-group";
 import { Checkbox } from "~/components/ui/checkbox";
 import { Alert } from "~/components/ui/alert";
-import { formatNumber, useLocale, useMessages } from "~/i18n";
+import { formatNumber, hasMessage, useLocale, useMessages } from "~/i18n";
 import { importIssueMessages, storeTransferMessages } from "~/i18n/store-transfer";
 import { ChoiceField } from "~/components/ui/field";
 
@@ -40,14 +40,12 @@ export interface ImportPreviewProps {
   onDownloadFailedRows: () => void;
 }
 
-const hasKey = (catalog: { en: object }, key: string) => Object.prototype.hasOwnProperty.call(catalog.en, key);
-
 /** One issue in the dashboard language: the file's own wording in English, the explained code in Bangla. */
 export function useIssueText() {
   const locale = useLocale();
   const explain = useMessages(importIssueMessages);
   return (issue: Pick<ImportIssue, "code" | "message">) => {
-    if (locale === "en" || !hasKey(importIssueMessages, issue.code)) return issue.message;
+    if (locale === "en" || !hasMessage(importIssueMessages, issue.code)) return issue.message;
     return explain(issue.code as Parameters<typeof explain>[0]);
   };
 }
@@ -57,7 +55,7 @@ export function useUnsupportedLabel() {
   const t = useMessages(storeTransferMessages);
   return (entry: Pick<UnsupportedSummary, "code" | "message">) => {
     const key = `unsupported_${entry.code}`;
-    return hasKey(storeTransferMessages, key) ? t(key as Parameters<typeof t>[0]) : entry.message;
+    return hasMessage(storeTransferMessages, key) ? t(key as Parameters<typeof t>[0]) : entry.message;
   };
 }
 

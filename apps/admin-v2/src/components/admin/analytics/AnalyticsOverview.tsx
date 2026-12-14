@@ -12,7 +12,7 @@ import { Skeleton } from "~/components/ui/skeleton";
 import { EmptyState } from "~/components/admin/resource/EmptyState";
 import { PageHeader } from "~/components/admin/resource/PageHeader";
 import { useCurrency } from "~/hooks/use-currency";
-import { formatNumber, useMessages } from "~/i18n";
+import { formatNumber, hasMessage, useMessages } from "~/i18n";
 import { analyticsMessages, type AnalyticsMessageKey } from "~/i18n/analytics";
 import { analyticsOverviewQueryOptions, type AnalyticsOverview as OverviewData } from "~/lib/api-query-options/analytics";
 import { hasAppPaymentMethod, useAppPaymentMethodNames } from "~/hooks/use-app-payment-method-names";
@@ -247,7 +247,7 @@ type Translate = (key: AnalyticsMessageKey, vars?: Record<string, string | numbe
 type OverviewBreakdown = OverviewData["breakdowns"]["channel"][number];
 
 function hasKey(key: string): key is AnalyticsMessageKey {
-  return Object.hasOwn(analyticsMessages.en, key);
+  return hasMessage(analyticsMessages, key);
 }
 
 /** A breakdown row's words: enum words for channels and methods, placeholders for unnamed rows. */

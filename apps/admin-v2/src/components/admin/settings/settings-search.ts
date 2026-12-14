@@ -1,3 +1,4 @@
+import { loadAllLanguages, messageHalves, type MessageCatalog } from "~/i18n";
 import { settingsNavMessages, settingsSummaryMessages } from "~/i18n/settings";
 import { settingsSearchMessages } from "~/i18n/settings-search";
 import { SETTINGS_NAV, type SettingsNavKey } from "./settings-nav";
@@ -63,29 +64,22 @@ function byExactness<T>(items: readonly T[], query: string[], wordsOf: (item: T)
     .map(({ item }) => item);
 }
 
-const PAGE_WORDS = new Map(
-  SETTINGS_NAV.map(({ key }) => [
-    key,
-    haystack(
-      settingsNavMessages.en[key],
-      settingsNavMessages.bn[key],
-      settingsSummaryMessages.en[key],
-      settingsSummaryMessages.bn[key],
-    ),
-  ]),
-);
+/**
+ * A page or card matches its words in either language: the build's, plus the
+ * other language's once `loadSettingsSearchWords` has brought them.
+ */
+function pageWords(key: SettingsNavKey): string[] {
+  return haystack(...messageHalves(settingsNavMessages).map((half) => half[key]), ...messageHalves(settingsSummaryMessages).map((half) => half[key]));
+}
 
-const CARD_WORDS = new Map(
-  [...SETTINGS_CARDS, ...SEARCH_SHORTCUTS].map(({ card }) => [
-    card,
-    haystack(
-      settingsSearchMessages.en[card],
-      settingsSearchMessages.bn[card],
-      settingsSearchMessages.en[`${card}Terms`],
-      settingsSearchMessages.bn[`${card}Terms`],
-    ),
-  ]),
-);
+function cardWords(card: (typeof SETTINGS_CARDS)[number]["card"] | SearchShortcut["card"]): string[] {
+  return haystack(...messageHalves(settingsSearchMessages).flatMap((half) => [half[card], half[`${card}Terms`]]));
+}
+
+/** The other language's settings words, so a search in it finds them too. True when any arrived. */
+export function loadSettingsSearchWords(): Promise<boolean> {
+  return loadAllLanguages([settingsNavMessages, settingsSummaryMessages, settingsSearchMessages] as Array<MessageCatalog<string>>);
+}
 
 /** Pages, cards and shortcuts matching a settings search, in list order. */
 export function searchSettings(query: string): {
@@ -97,15 +91,15 @@ export function searchSettings(query: string): {
   if (terms.length === 0) return { pages: SETTINGS_NAV.map((item) => item.key), cards: [], shortcuts: [] };
   return {
     pages: byExactness(
-      SETTINGS_NAV.filter(({ key }) => matches(terms, PAGE_WORDS.get(key)!)),
+      SETTINGS_NAV.filter(({ key }) => matches(terms, pageWords(key))),
       terms,
-      ({ key }) => PAGE_WORDS.get(key)!,
+      ({ key }) => pageWords(key),
     ).map((item) => item.key),
-    cards: byExactness(SETTINGS_CARDS.filter(({ card }) => matches(terms, CARD_WORDS.get(card)!)), terms, ({ card }) => CARD_WORDS.get(card)!),
+    cards: byExactness(SETTINGS_CARDS.filter(({ card }) => matches(terms, cardWords(card))), terms, ({ card }) => cardWords(card)),
     shortcuts: byExactness(
-      SEARCH_SHORTCUTS.filter(({ card }) => matches(terms, CARD_WORDS.get(card)!)),
+      SEARCH_SHORTCUTS.filter(({ card }) => matches(terms, cardWords(card))),
       terms,
-      ({ card }) => CARD_WORDS.get(card)!,
+      ({ card }) => cardWords(card),
     ),
   };
 }
