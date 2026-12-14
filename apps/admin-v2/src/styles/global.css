@@ -428,15 +428,6 @@
   padding-bottom: max(1.25rem, env(safe-area-inset-bottom));
 }
 
-/* Horizontal toolbars scroll without a visible scrollbar. */
-@utility scrollbar-hide {
-  scrollbar-width: none;
-
-  &::-webkit-scrollbar {
-    display: none;
-  }
-}
-
 /*
  * Bangla is a tall script: content text 15px on 24px lines (1.6), metadata
  * 13px, headings on taller lines, and Noto Sans Bengali (downloaded only in

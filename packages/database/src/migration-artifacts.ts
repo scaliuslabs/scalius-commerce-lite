@@ -103,20 +103,6 @@ export function isFts5MigrationStatement(statement: string): boolean {
 }
 
 /**
- * These two one-time statements lifted nested legacy navigation JSON into the
- * relational navigation model. A D1 source being copied to Turso has already
- * executed them, and the final navigation tables are copied as normal data.
- */
-export function isLegacyNavigationRecursiveBackfill(
-  statement: string,
-): boolean {
-  const sql = stripLeadingSqlComments(statement);
-  return /^WITH\s+RECURSIVE\s+(?:header_items|footer_items)\b[\s\S]*?INSERT\s+INTO\s+[`"]?navigation_menu_items[`"]?/i.test(
-    sql,
-  );
-}
-
-/**
  * The statement of migration 0152 that a provider without FTS5 expands into
  * its search index (`search-index.ts`); D1 runs it as a no-op.
  */
@@ -165,13 +151,7 @@ export function compileSqliteMigrationForProvider(
   provider: DatabaseProvider,
 ): string {
   const capabilities = getDatabaseProviderCapabilities(provider);
-  if (
-    capabilities.fts5 &&
-    capabilities.recursiveCte &&
-    capabilities.withoutRowid
-  ) {
-    return migrationSql;
-  }
+  if (capabilities.fts5 && capabilities.withoutRowid) return migrationSql;
 
   const statements = migrationSql.split(DRIZZLE_STATEMENT_BREAKPOINT);
   return statements
@@ -185,9 +165,7 @@ export function compileSqliteMigrationForProvider(
     .filter(
       (statement) =>
         statement.trim() &&
-        (capabilities.fts5 || !isFts5MigrationStatement(statement)) &&
-        (capabilities.recursiveCte ||
-          !isLegacyNavigationRecursiveBackfill(statement)),
+        (capabilities.fts5 || !isFts5MigrationStatement(statement)),
     )
     .map((statement) => {
       const compiled = capabilities.withoutRowid

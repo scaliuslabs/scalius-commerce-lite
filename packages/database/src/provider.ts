@@ -3,7 +3,6 @@ export type DatabaseProvider = "d1" | "turso" | "postgres";
 export interface DatabaseProviderCapabilities {
   concurrentWrites: boolean;
   fts5: boolean;
-  recursiveCte: boolean;
   sqliteDialect: boolean;
   withoutRowid: boolean;
 }
@@ -15,21 +14,18 @@ const DATABASE_PROVIDER_CAPABILITIES: Record<
   d1: {
     concurrentWrites: false,
     fts5: true,
-    recursiveCte: true,
     sqliteDialect: true,
     withoutRowid: true,
   },
   turso: {
     concurrentWrites: true,
     fts5: false,
-    recursiveCte: false,
     sqliteDialect: true,
     withoutRowid: false,
   },
   postgres: {
     concurrentWrites: true,
     fts5: false,
-    recursiveCte: true,
     sqliteDialect: false,
     withoutRowid: false,
   },

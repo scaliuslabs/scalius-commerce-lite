@@ -227,14 +227,15 @@ export function loadClientGraph(storefrontDir) {
   const manifest = readFileSync(join(serverDir, manifests[0]), "utf8");
 
   const scripts = new Map();
-  for (const match of manifest.matchAll(/"[^"]*\/apps\/storefront\/(src\/[^"?]*\?astro&type=script&index=(\d+)&lang\.ts)":"(_astro\/[^"]+\.js)"/g)) {
+  // Astro keys a script by its path from the storefront root (`/src/…`; before 7.5, its absolute path).
+  for (const match of manifest.matchAll(/"(?:[^"]*\/apps\/storefront)?\/(src\/[^"?]*\?astro&type=script&index=(\d+)&lang\.ts)":"(_astro\/[^"]+\.js)"/g)) {
     scripts.set(match[1], match[3]);
   }
   const inlined = new Map();
   const inlinedAt = manifest.indexOf('"inlinedScripts":');
   if (inlinedAt >= 0) {
     for (const [source, code] of readJsonAt(manifest, inlinedAt + '"inlinedScripts":'.length)) {
-      const match = /\/apps\/storefront\/(src\/.*)$/.exec(source);
+      const match = /^(?:.*\/apps\/storefront)?\/(src\/.*)$/.exec(source);
       if (match) inlined.set(match[1], code);
     }
   }

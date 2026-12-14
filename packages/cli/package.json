@@ -58,8 +58,8 @@
   },
   "devDependencies": {
     "@scalius/tsconfig": "workspace:*",
-    "@types/node": "^24.13.3",
-    "vitest": "^5.0.4",
-    "@modelcontextprotocol/server": "2.5.0"
+    "@types/node": "catalog:",
+    "vitest": "catalog:",
+    "@modelcontextprotocol/server": "catalog:"
   }
 }

@@ -16,28 +16,28 @@
     "lint": "oxlint -c ../../.oxlintrc.json src/"
   },
   "dependencies": {
-    "@cloudflare/workers-oauth-provider": "1.2.3",
+    "@cloudflare/workers-oauth-provider": "1.4.2",
     "@hono/zod-openapi": "^1.6.3",
-    "@modelcontextprotocol/server": "2.5.0",
-    "@paralleldrive/cuid2": "^3.3.0",
+    "@modelcontextprotocol/server": "catalog:",
+    "@paralleldrive/cuid2": "catalog:",
     "@scalius/core": "workspace:*",
     "@scalius/database": "workspace:*",
     "@scalius/plugin-sdk": "workspace:*",
     "@scalius/shared": "workspace:*",
-    "better-auth": "^1.7.22",
-    "drizzle-orm": "^0.45.4",
-    "hono": "4.13.18",
-    "jose": "^6.2.12",
-    "nanoid": "^6.0.2",
-    "stripe": "^23.0.0",
-    "zod": "^4.6.7"
+    "better-auth": "catalog:",
+    "drizzle-orm": "catalog:",
+    "hono": "4.13.26",
+    "jose": "catalog:",
+    "nanoid": "catalog:",
+    "stripe": "catalog:",
+    "zod": "catalog:"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "5.20261208.1",
+    "@cloudflare/workers-types": "catalog:",
     "@scalius/tsconfig": "workspace:*",
-    "tsx": "^4.23.15",
-    "typescript": "^6.0.3",
-    "vitest": "^5.0.4",
-    "wrangler": "4.173.1"
+    "tsx": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:",
+    "wrangler": "catalog:"
   }
 }

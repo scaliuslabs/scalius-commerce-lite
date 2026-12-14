@@ -41,11 +41,13 @@ Selection (`resolveDatabaseConfiguration()` in `src/provider.ts`) fails closed:
 
 Capabilities (`getDatabaseProviderCapabilities()`):
 
-| Provider | Concurrent writes | FTS5 | Recursive CTE | `WITHOUT ROWID` |
-|----------|-------------------|------|---------------|-----------------|
-| D1 | No | Yes | Yes | Yes |
-| TursoDB | Yes | No | No | No |
-| PostgreSQL | Yes | No | Yes | No |
+| Provider | Concurrent writes | FTS5 | `WITHOUT ROWID` |
+|----------|-------------------|------|-----------------|
+| D1 | No | Yes | Yes |
+| TursoDB | Yes | No | No |
+| PostgreSQL | Yes | No | No |
+
+Every provider runs recursive CTEs.
 
 Provider-aware helpers supply the alternative where a feature is missing (for example `@scalius/core/search`, the search index without FTS5). Do not add provider checks to domain code. Migration and cutover work never runs on a request path.
 

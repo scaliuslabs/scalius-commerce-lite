@@ -54,14 +54,13 @@
   display: none;
 }
 
-.scrollbar-hide,
-.hide-scrollbar {
-  -ms-overflow-style: none;
+/* Tailwind's scrollbar-none (scrollbar-width) hides nothing before Safari 18.2, inside the build's
+   Safari 16.4 target: this keeps the WebKit pseudo-element too. */
+.scrollbar-hide {
   scrollbar-width: none;
 }
 
-.scrollbar-hide::-webkit-scrollbar,
-.hide-scrollbar::-webkit-scrollbar {
+.scrollbar-hide::-webkit-scrollbar {
   display: none;
 }
 

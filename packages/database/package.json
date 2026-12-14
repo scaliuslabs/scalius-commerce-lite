@@ -52,17 +52,17 @@
   "dependencies": {
     "@scalius/shared": "workspace:*",
     "@neondatabase/serverless": "1.2.0",
-    "@tursodatabase/database": "^0.7.2",
+    "@tursodatabase/database": "^0.8.4",
     "@tursodatabase/serverless": "^1.4.1",
-    "@tursodatabase/sync": "0.7.2",
-    "drizzle-orm": "^0.45.4",
-    "pg": "8.23.1"
+    "@tursodatabase/sync": "0.8.4",
+    "drizzle-orm": "catalog:",
+    "pg": "catalog:"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "5.20261208.1",
+    "@cloudflare/workers-types": "catalog:",
     "@scalius/tsconfig": "workspace:*",
-    "@types/pg": "8.23.1",
-    "drizzle-kit": "^0.31.11",
+    "@types/pg": "catalog:",
+    "drizzle-kit": "catalog:",
     "undici": "^8.12.3"
   },
   "license": "AGPL-3.0-only"

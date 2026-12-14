@@ -29,18 +29,18 @@
     "typecheck": "../../node_modules/typescript7/bin/tsc --build"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "5.20261208.1",
+    "@cloudflare/workers-types": "catalog:",
     "@scalius/tsconfig": "workspace:*",
-    "vitest": "^5.0.4"
+    "vitest": "catalog:"
   },
   "dependencies": {
-    "clsx": "^2.1.1",
+    "clsx": "catalog:",
     "currency.js": "^2.0.4",
-    "domhandler": "6.0.1",
-    "htmlparser2": "12.0.0",
+    "domhandler": "catalog:",
+    "htmlparser2": "catalog:",
     "libphonenumber-js": "^1.13.15",
-    "tailwind-merge": "^3.7.0",
-    "zod": "^4.6.7"
+    "tailwind-merge": "catalog:",
+    "zod": "catalog:"
   },
   "license": "AGPL-3.0-only"
 }

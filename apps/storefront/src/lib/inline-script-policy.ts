@@ -16,9 +16,11 @@
  */
 import { cspHashSource } from "@scalius/shared/http-security";
 import { CONSENT_REGIMES } from "@scalius/shared/tracking-consent";
-import islandScript from "astro/runtime/server/astro-island.prebuilt.js";
-import islandScriptDev from "astro/runtime/server/astro-island.prebuilt-dev.js";
-import loadDirective from "astro/runtime/client/load.prebuilt.js";
+// Astro renders these from its own @astrojs/runtime; inline-script-policy.test.ts
+// proves the storefront's copy is the same file.
+import islandScript from "@astrojs/runtime/_internal/server/astro-island.prebuilt.js";
+import islandScriptDev from "@astrojs/runtime/_internal/server/astro-island.prebuilt-dev.js";
+import loadDirective from "@astrojs/runtime/client/load.prebuilt.js";
 import { CART_COLUMN_PLACE_SCRIPT, CART_EARLY_CONTROLS_SCRIPT, CART_FIRST_PAINT_SCRIPT, CART_LOADING_LINES_SCRIPT, CART_PICKUP_CHOICE_SCRIPT, CART_QUICK_BUY_NOTICE_SCRIPT, CART_SUMMARY_FOLD_SCRIPT } from "./cart/cart-page-scripts";
 import { CATALOG_SHELF_VIEW_RESTORE_SCRIPT, CATALOG_VIEW_RESTORE_SCRIPT } from "./catalog-paging";
 import { colorSchemeBootScript } from "./color-scheme";

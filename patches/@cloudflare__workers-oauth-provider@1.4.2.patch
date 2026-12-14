@@ -1,8 +1,8 @@
 diff --git a/dist/oauth-provider.d.ts b/dist/oauth-provider.d.ts
-index 26fea07..0b2f352 100644
+index 7ac9ac638bed2b2ec301ed609c645e7156afb1ad..52b38eee201cb5db4dd646446836c8595995ca00 100644
 --- a/dist/oauth-provider.d.ts
 +++ b/dist/oauth-provider.d.ts
-@@ -1066,6 +1066,14 @@ interface OAuthProviderOptions<Env = Cloudflare.Env> {
+@@ -1082,6 +1082,14 @@ interface OAuthProviderOptions<Env = Cloudflare.Env> {
     * If the callback returns nothing or undefined for a props field, the original props will be used.
     */
    tokenExchangeCallback?: (options: TokenExchangeCallbackOptions<Env>) => Promise<TokenExchangeCallbackResult | void> | TokenExchangeCallbackResult | void;
@@ -18,10 +18,10 @@ index 26fea07..0b2f352 100644
     * Optional callback called when a provided bearer credential was not found
     * in the internal KV. It can validate an external OAuth access token, opaque
 diff --git a/dist/oauth-provider.js b/dist/oauth-provider.js
-index c12a1c7..ef3827a 100644
+index 5803187f53153289149a02636fb6dc03bab57ebd..feae5898cfa044f3c02e0a949c104b2b1fc9d671 100644
 --- a/dist/oauth-provider.js
 +++ b/dist/oauth-provider.js
-@@ -2601,6 +2601,13 @@ function getOAuthApi(options, env) {
+@@ -2794,6 +2794,13 @@ function getOAuthApi(options, env) {
  * annotation, and does not actually prevent the method from being called from outside the class,
  * including over RPC.
  */
@@ -35,7 +35,7 @@ index c12a1c7..ef3827a 100644
  var OAuthProviderImpl = class {
  	/**
  	* Creates a new OAuth provider instance
-@@ -3685,8 +3692,36 @@ var OAuthProviderImpl = class {
+@@ -3882,8 +3889,36 @@ var OAuthProviderImpl = class {
  			reason: "grant_not_found"
  		});
  		const isCurrentToken = grantData.refreshTokenId === providedTokenHash;
@@ -74,7 +74,7 @@ index c12a1c7..ef3827a 100644
  			category: "refresh-token-grant",
  			reason: "refresh_token_mismatch"
  		});
-@@ -3707,9 +3742,7 @@ var OAuthProviderImpl = class {
+@@ -3904,9 +3939,7 @@ var OAuthProviderImpl = class {
  		const accessTokenId = await generateTokenId(newAccessToken);
  		let accessTokenTTL = this.options.accessTokenTTL;
  		let refreshTokenIdleTTL = this.options.refreshTokenIdleTTL;
@@ -85,7 +85,7 @@ index c12a1c7..ef3827a 100644
  		const encryptionKey = await unwrapKeyWithToken(refreshToken, wrappedKeyToUse);
  		let grantEncryptionKey = encryptionKey;
  		let accessTokenEncryptionKey = encryptionKey;
-@@ -3791,6 +3824,7 @@ var OAuthProviderImpl = class {
+@@ -3988,6 +4021,7 @@ var OAuthProviderImpl = class {
  		const newRefreshTokenWrappedKey = await wrapKeyWithToken(newRefreshToken, grantEncryptionKey);
  		grantData.previousRefreshTokenId = providedTokenHash;
  		grantData.previousRefreshTokenWrappedKey = wrappedKeyToUse;
@@ -93,7 +93,7 @@ index c12a1c7..ef3827a 100644
  		grantData.refreshTokenId = newRefreshTokenId;
  		grantData.refreshTokenWrappedKey = newRefreshTokenWrappedKey;
  		if (resourceResolution.grantResourceBackfill) grantData.resource = resourceResolution.grantResourceBackfill;
-@@ -4280,7 +4314,7 @@ var OAuthProviderImpl = class {
+@@ -4477,7 +4511,7 @@ var OAuthProviderImpl = class {
  	async revokeRefreshIfOwned(tokenId, userId, grantId, clientInfo, env) {
  		const grantData = await env.OAUTH_KV.get(`grant:${userId}:${grantId}`, { type: "json" });
  		if (!grantData) return false;
