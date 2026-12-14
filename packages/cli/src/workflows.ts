@@ -1652,15 +1652,28 @@ function workflowResolverSources(document: OpenApiDocument): {
   return { catalog: parseCatalog(document, operations), operations };
 }
 
+/**
+ * A resolver over one document: the catalog is read and validated once, so
+ * many prompts over one contract (an eval run) do not re-validate it per prompt.
+ */
+export function workflowResolverFor(
+  document: OpenApiDocument,
+): (input: WorkflowResolverInput) => WorkflowResolution {
+  const resolver = createWorkflowResolver(workflowResolverSources(document));
+  return (input) => {
+    const resolution = resolver(input);
+    if (serializedBytes(resolution, "Workflow resolution") > MAX_RESOLUTION_BYTES) {
+      invalidOpenApi("Workflow resolution exceeds the 16 KiB compact-output limit.");
+    }
+    return resolution;
+  };
+}
+
 export function resolveWorkflow(
   document: OpenApiDocument,
   input: WorkflowResolverInput,
 ): WorkflowResolution {
-  const resolution = createWorkflowResolver(workflowResolverSources(document))(input);
-  if (serializedBytes(resolution, "Workflow resolution") > MAX_RESOLUTION_BYTES) {
-    invalidOpenApi("Workflow resolution exceeds the 16 KiB compact-output limit.");
-  }
-  return resolution;
+  return workflowResolverFor(document)(input);
 }
 
 export function prepareWorkflowRead(
