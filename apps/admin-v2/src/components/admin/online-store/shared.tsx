@@ -7,6 +7,7 @@ import { translate } from "~/i18n";
 import { onlineStoreCommonMessages } from "~/i18n/online-store-common";
 import { Page } from "~/components/admin/resource/Page";
 import { sameFormValue } from "~/lib/form-values";
+import { MerchantError } from "~/lib/merchant-error";
 
 export { SettingsCard as SectionCard, SettingsField as Field } from "~/components/admin/settings/SettingsPage";
 
@@ -194,7 +195,7 @@ export function useDocumentDraft<T>({
 export function failSave(error: unknown, reload: () => void): never {
   if (isAdminApiConflictError(error)) {
     reload();
-    throw new Error(translate(onlineStoreCommonMessages, "conflict"));
+    throw new MerchantError(translate(onlineStoreCommonMessages, "conflict"));
   }
   throw error;
 }

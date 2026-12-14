@@ -332,7 +332,7 @@ export function NotificationTemplateEditor({ event, locale }: { event: Templated
       await sendTest({ channel: "email", event, subject: email.subject, body: email.body, ...(locale ? { locale } : {}) });
       toast.success(t("testSent"));
     } catch (cause) {
-      setEmailTestError(getServerFnError(cause));
+      setEmailTestError(getServerFnError(cause, t("testEmailFailed")));
     } finally {
       setSendingEmail(false);
     }

@@ -31,6 +31,7 @@ import type {
 import { withDashboardBasePath } from "~/lib/dashboard-base-path";
 import { mediaText } from "~/i18n/media";
 import type { EncodedMediaVariants } from "../utils/media-variants";
+import { MerchantError } from "~/lib/merchant-error";
 
 /** Same-origin proxy path, below the runtime dashboard base path. */
 const MEDIA_API = withDashboardBasePath("/api/v1/admin/media");
@@ -144,7 +145,7 @@ export class MediaApiClient {
       folders.push(...data.folders.map(toFolder));
       if (!data.pagination.hasMore || !data.pagination.nextCursor) break;
       if (page === 19) {
-        throw new Error(mediaText("tooManyFolders"));
+        throw new MerchantError(mediaText("tooManyFolders"));
       }
       cursor = data.pagination.nextCursor;
     }

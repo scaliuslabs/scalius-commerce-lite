@@ -20,6 +20,7 @@ import { CollapsibleCard } from "../CollapsibleCard";
 import { productPageOffersQueryOptions, type ProductPageOffer } from "../merchandising/section-api";
 import { SkuPickerDialog, skuName, type SkuOption } from "./SkuPickerDialog";
 import type { ProductRevisionHandle } from "./kit-types";
+import { MerchantError } from "~/lib/merchant-error";
 
 const PAGE_OFFERS_MAX = 20;
 const quiet = () => undefined;
@@ -113,7 +114,7 @@ function PageOffersBody({ productId, readOnly, pageSaving, revision, onCount }: 
     onSettled: () => revision.writing(false),
     mutationFn: ({ variantIds }) => {
       const expectedAggregateRevision = revision.current();
-      if (!expectedAggregateRevision) throw new Error(t("saveFailed"));
+      if (!expectedAggregateRevision) throw new MerchantError(t("saveFailed"));
       return apiData(patchApiV1AdminProductsByIdSectionsBySection({
         path: { id: productId, section: "page_offers" },
         body: { section: "page_offers", expectedAggregateRevision, variantIds },

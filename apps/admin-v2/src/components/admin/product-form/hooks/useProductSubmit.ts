@@ -27,6 +27,7 @@ import { translate } from "~/i18n";
 import { productMessages, type ProductMessageKey } from "~/i18n/products";
 import { useCommand } from "~/lib/use-command";
 import { readKitRefusal } from "~/lib/kit-refusal";
+import { MerchantError } from "~/lib/merchant-error";
 
 const t = (key: ProductMessageKey, vars?: Record<string, string | number>) => translate(productMessages, key, vars);
 
@@ -126,7 +127,7 @@ export function useProductSubmit({
       if (isEdit) {
         const entityId = productId || values.id;
         const expected = expectedAggregateRevision ?? aggregateRevision;
-        if (!entityId || !expected) throw new Error(t("saveFailed"));
+        if (!entityId || !expected) throw new MerchantError(t("saveFailed"));
         // The Publishing card saves first: it is not under the product's revision,
         // so a refused product write can be retried without a conflict.
         if (dirty.salesChannelIds && values.salesChannelIds) await saveProductChannels(entityId, values.salesChannelIds);

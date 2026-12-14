@@ -35,6 +35,7 @@ import { productKitsQueryOptions, type ProductKit, type ProductKitComponent } fr
 import { useProductSection } from "../merchandising/product-sections";
 import { SkuPickerDialog, skuName, type SkuOption } from "./SkuPickerDialog";
 import type { ProductRevisionHandle, ProductSkuSummary } from "./kit-types";
+import { MerchantError } from "~/lib/merchant-error";
 
 const KIT_ITEMS_MAX = 20;
 const QUANTITY_MAX = 100;
@@ -348,7 +349,7 @@ function BundleEditor({ productId, sku, kit, pageSaving, onClose, revision }: {
     onSettled: () => revision.writing(false),
     mutationFn: ({ variantId, components }) => {
       const expectedAggregateRevision = revision.current();
-      if (!expectedAggregateRevision) throw new Error(t("saveFailed"));
+      if (!expectedAggregateRevision) throw new MerchantError(t("saveFailed"));
       return apiData(patchApiV1AdminProductsByIdSectionsBySection({
         path: { id: productId, section: "kits" },
         body: { section: "kits", expectedAggregateRevision, variantId, components },

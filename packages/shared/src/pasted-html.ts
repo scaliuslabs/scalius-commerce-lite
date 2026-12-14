@@ -13,9 +13,9 @@
 // pasted Google Docs image is a link to Google's server). It only rewrites
 // what it reads into plain HTML; `sanitizeHtml` still decides what stays, so
 // nothing here needs to be safe on its own.
-import { parseDocument } from "htmlparser2";
-import { isTag, isText, type ChildNode, type Element } from "domhandler";
-import { RAW_TEXT_ELEMENTS, UNTRUSTED_HTML_PARSING, VOID_ELEMENTS, escapeHtmlText, untrustedHtml, writeStartTag } from "./html-writer";
+import { parseHtml } from "#html-parse";
+import { isTag, isText, type ParsedElement as Element, type ParsedNode as ChildNode } from "./html-node";
+import { RAW_TEXT_ELEMENTS, VOID_ELEMENTS, escapeHtmlText, writeStartTag } from "./html-writer";
 
 interface Marks {
   bold: boolean | null;
@@ -117,7 +117,6 @@ export interface PastedHtml {
  * caller keeps.
  */
 export function pastedHtml(html: string, options: PastedHtmlOptions = {}): PastedHtml {
-  const document = parseDocument(untrustedHtml(html), UNTRUSTED_HTML_PARSING);
   let out = "";
   let droppedImages = 0;
   const skip = new Set<Element>();
@@ -192,6 +191,6 @@ export function pastedHtml(html: string, options: PastedHtmlOptions = {}): Paste
       if (!unwrap) out += `</${name}>`;
     }
   };
-  write(document.children, 0);
+  write(parseHtml(html), 0);
   return { html: out, droppedImages };
 }

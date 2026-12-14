@@ -69,6 +69,7 @@ import { Field, FieldRow } from "~/components/ui/field";
 import { cn } from "@scalius/shared/utils";
 import { TRY_IT_FIELDS, tryItKey, tryItProblems, type TryItField, type TryItInputs } from "./tax-try-it";
 import { useCommand } from "~/lib/use-command";
+import { MerchantError } from "~/lib/merchant-error";
 
 const configurationQuery = taxConfigurationQueryOptions();
 const taxSettingsQuery = taxSettingsQueryOptions();
@@ -152,7 +153,7 @@ export function TaxCollectionCard() {
         }));
         return saved.settings;
       } catch (error) {
-        if (!isAdminApiConflictError(error)) throw new Error(common("saveFailed"));
+        if (!isAdminApiConflictError(error)) throw new MerchantError(common("saveFailed"));
         // A 409 is either the version check (someone else saved first) or a rule the
         // draft breaks (a taxed group without a rate), whose own words say what to fix.
         // Only a moved version is the settings conflict whose banner offers

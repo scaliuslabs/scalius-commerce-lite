@@ -9,6 +9,13 @@
   "imports": {
     "#checkout-language-presets": "./src/checkout-language-presets.ts",
     "#address-metadata-data": "./src/address-metadata.data.ts",
+    "#html-parse": {
+      "workerd": "./src/html-parse.ts",
+      "worker": "./src/html-parse.ts",
+      "node": "./src/html-parse.ts",
+      "browser": "./src/html-parse.browser.ts",
+      "default": "./src/html-parse.ts"
+    },
     "#libphonenumber": {
       "workerd": "libphonenumber-js/max",
       "worker": "libphonenumber-js/max",

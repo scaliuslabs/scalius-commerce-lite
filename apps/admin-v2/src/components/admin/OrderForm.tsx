@@ -78,6 +78,7 @@ import { isAdminApiRetryableReadError, readCheckoutRuleErrors, readKitAmendedInP
 import { kitLineRefusalOf } from "~/lib/kit-line-refusal-reason";
 import { useKitLineSentence } from "~/lib/use-kit-line-sentence";
 import { useCurrency } from "@/hooks/use-currency";
+import { MerchantError } from "~/lib/merchant-error";
 import { getDecimalPlaces } from "@scalius/shared/currency";
 import { fromMinor } from "@scalius/shared/money";
 import { typedMinor } from "~/lib/typed-money";
@@ -257,7 +258,7 @@ function answeredAttributes(attributes: Record<string, string> | undefined): { a
 }
 
 function toManualOrderAmendmentInput(values: OrderFormValues, id: string, currencyCode: string): ManualOrderAmendmentInput {
-  if (!values.version) throw new Error(translate(orderFormMessages, "reloadToSave"));
+  if (!values.version) throw new MerchantError(translate(orderFormMessages, "reloadToSave"));
   return {
     id,
     expectedVersion: values.version,

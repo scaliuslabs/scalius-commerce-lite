@@ -1,16 +1,12 @@
-import { AdminApiResponseError } from "~/lib/admin-api-error";
 import { translate } from "~/i18n";
 import { onlineStoreCommonMessages } from "~/i18n/online-store-common";
-import { saveBarMessages } from "~/i18n/save-bar";
+import { getServerFnError } from "~/lib/api-helpers";
 
 /**
  * What a failed immediate action (add, move, delete) tells the merchant: the
- * API's own sentence for a 4xx, never raw server or network text.
+ * dashboard's words for the refusal (`getServerFnError`), never the API's
+ * English or raw server or network text.
  */
 export function actionErrorText(error: unknown): string {
-  if (error instanceof AdminApiResponseError && error.status === 401) return translate(saveBarMessages, "sessionLost");
-  if (error instanceof AdminApiResponseError && error.status < 500 && error.message && !error.message.startsWith("API error")) {
-    return error.message;
-  }
-  return translate(onlineStoreCommonMessages, "actionFailed");
+  return getServerFnError(error, translate(onlineStoreCommonMessages, "actionFailed"));
 }

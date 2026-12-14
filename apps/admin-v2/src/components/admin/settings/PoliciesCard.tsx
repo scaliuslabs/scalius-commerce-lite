@@ -29,6 +29,7 @@ import { policyTemplate, type PolicyKind } from "./policy-templates";
 import { SettingsLoadFailure } from "./SettingsLoadFailure";
 import { SettingsCard, SettingsCardLoading, SettingsDialog, SettingsField, SettingsRow } from "./SettingsPage";
 import { useCommand } from "~/lib/use-command";
+import { MerchantError } from "~/lib/merchant-error";
 
 const POLICY_KINDS: PolicyKind[] = ["refund", "privacy", "terms", "shipping", "contact"];
 type Policies = Record<PolicyKind, string | null>;
@@ -167,7 +168,7 @@ function PolicyFields({ kind, canEdit }: { kind: PolicyKind; canEdit: boolean })
         const { revision } = await queryClient.fetchQuery({ ...policiesQuery, staleTime: 0 });
         await savePolicies({ [kind]: pageId, expectedRevision: revision });
       } catch {
-        throw new Error(t("templateLinkFailed"));
+        throw new MerchantError(t("templateLinkFailed"));
       }
       queryClient.removeQueries({ queryKey: unlinkedKey, exact: true });
       return pageId;
