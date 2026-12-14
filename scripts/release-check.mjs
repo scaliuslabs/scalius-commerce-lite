@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-import { execFile as execFileCallback } from "child_process";
+import { execFile as execFileCallback, execFileSync } from "child_process";
 import { createHash } from "crypto";
 import { existsSync, readFileSync } from "fs";
 import { dirname, resolve } from "path";
@@ -91,6 +91,7 @@ const stringOptions = new Set([
   "storefront-url",
   "dashboard-url",
   "notes",
+  "expect-commit",
 ]);
 const knownOptions = new Set([...booleanOptions, ...stringOptions]);
 
@@ -194,6 +195,7 @@ export function parseReleaseCheckArgs(rawArgs, {
     storefrontUrl: normalizeHttpBaseUrl(rawOptions["storefront-url"] ?? defaultStorefrontUrl, "Storefront URL"),
     dashboardUrl: normalizeHttpBaseUrl(rawOptions["dashboard-url"] ?? defaultDashboardUrl, "Dashboard URL"),
     notes: rawOptions.notes ?? null,
+    expectCommit: rawOptions["expect-commit"] ?? null,
   };
 }
 
@@ -1655,6 +1657,69 @@ export async function checkContract({ rootDir, notes = null, logger = null, read
   return { lock: verdict.lock ? verdict.lock.platform : null, securityChanges: security.length };
 }
 
+const COMMIT = /^[0-9a-f]{7,40}$/;
+
+/**
+ * The full commit `ref` names in the checkout at `rootDir` (a commit, a tag,
+ * HEAD), or `ref` itself when git cannot resolve it but it is a commit hash;
+ * null otherwise.
+ */
+export function resolveExpectedCommit(ref, { rootDir, git = (args) => execFileSync("git", args, { cwd: rootDir, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim() } = {}) {
+  try {
+    const resolved = git(["rev-parse", "--verify", "--end-of-options", `${ref}^{commit}`]);
+    if (COMMIT.test(resolved)) return resolved;
+  } catch {
+    // Not resolvable here: a hash is still comparable.
+  }
+  const literal = String(ref).toLowerCase();
+  return COMMIT.test(literal) ? literal : null;
+}
+
+/**
+ * The commit tags the live Workers carry (CF_VERSION_METADATA.tag, set by
+ * scripts/deploy.mjs) against the expected commit. A tag and a commit match
+ * when one is a prefix of the other; a `-dirty` tag matches nothing.
+ */
+export function evaluateLiveCommits({ api, storefront, expected }) {
+  const errors = [];
+  for (const [label, live] of [["API", api], ["storefront", storefront]]) {
+    if (!live) {
+      errors.push(`the live ${label} Worker version carries no commit tag (deploy with scripts/deploy.mjs)`);
+    } else if (live.endsWith("-dirty")) {
+      errors.push(`the live ${label} Worker version was deployed from a dirty tree (${live})`);
+    } else if (expected && !(expected.startsWith(live) || live.startsWith(expected))) {
+      errors.push(`the live ${label} Worker version is ${live}, not ${expected.slice(0, 12)}`);
+    }
+  }
+  return errors;
+}
+
+/** Which commit each live Worker runs: the API's /meta and the storefront's /health. */
+async function checkLiveCommit(options, { fetchImpl, rootDir, logger }) {
+  const ref = options.expectCommit ?? "HEAD";
+  const expected = resolveExpectedCommit(ref, { rootDir });
+  if (options.expectCommit && !expected) throw new Error(`--expect-commit ${options.expectCommit} names no commit.`);
+  const readCommit = async (url, label, pick) => {
+    const response = await fetchJson(url, { fetchImpl, timeoutMs: options.timeoutMs });
+    requireStatus(response, label, (status) => status >= 200 && status < 300);
+    let payload;
+    try {
+      payload = JSON.parse(response.body);
+    } catch {
+      throw new Error(`${label} did not answer JSON.`);
+    }
+    const commit = pick(payload);
+    return typeof commit === "string" && commit ? commit : null;
+  };
+  const api = await readCommit(buildApiV1Url(options.apiBaseUrl, "/meta"), "API /api/v1/meta", (payload) => payload?.data?.platform?.commit);
+  const storefront = await readCommit(buildUrl(options.storefrontUrl, "/health"), "Storefront /health", (payload) => payload?.commit);
+  const summary = `API ${api ?? "untagged"}, storefront ${storefront ?? "untagged"}; expected ${expected ? `${expected.slice(0, 12)} (${ref})` : `nothing (${ref} is not a commit here)`}`;
+  const errors = evaluateLiveCommits({ api, storefront, expected });
+  if (errors.length > 0) throw new Error(`Live commit: ${summary}: ${errors.join("; ")}.`);
+  logger?.log(`PASS live commit: ${summary}.`);
+  return { api, storefront, expected, ref };
+}
+
 async function checkRequiredDocs({ rootDir, fileExistsImpl, logger }) {
   const evaluation = evaluateRequiredDocs({ rootDir, fileExistsImpl });
   if (!evaluation.ok) {
@@ -2628,6 +2693,8 @@ export async function runReleaseCheck(options, {
   for (const action of apiOps.requiredActions ?? []) {
     logger?.warn(`ACTION API ops: ${action}`);
   }
+  await runStep(result, "liveCommit", () =>
+    checkLiveCommit(options, { fetchImpl, rootDir, logger }));
   await runStep(result, "adminInvalidCookieAuth", () =>
     checkInvalidAdminCookieAuth(options, { fetchImpl, logger }));
   await runStep(result, "dashboard", () =>
@@ -2672,6 +2739,7 @@ Options:
   --dashboard-url <url>    Dashboard URL (default ${DEFAULT_DASHBOARD_URL})
   --timeout-ms <ms>        Per-request/per-command timeout (default ${DEFAULT_TIMEOUT_MS})
   --notes <file>           The release notes: they must name every security advisory since the last tag
+  --expect-commit <ref>    The commit both live Workers must run (their version tag; default HEAD)
   --skip-live              Run only the local doc and contract gates
   --skip-wrangler          Skip read-only Wrangler deployment proof
   --allow-strict-seo-policy-fallback
