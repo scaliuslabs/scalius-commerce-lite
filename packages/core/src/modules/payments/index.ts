@@ -112,6 +112,7 @@ export {
 } from "./saved-payment-methods";
 export {
   captureAuthorizedPayment,
+  prepareAuthorizationCommand,
   chargeSavedPaymentMethod,
   duePaymentCommandProbes,
   listDuePaymentCommands,

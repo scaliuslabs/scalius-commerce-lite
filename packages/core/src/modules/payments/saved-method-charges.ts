@@ -651,21 +651,39 @@ async function settledAuthorization(
 }
 
 /**
+ * Every read and refusal of a capture or void, writing nothing: the answer an
+ * earlier call already decided, or the authorization to act on. An agent's
+ * capture or void is prepared before the merchant is asked to approve it.
+ */
+export async function prepareAuthorizationCommand(db: Database, command: "capture" | "void", paymentId: string) {
+  const row = await readAuthorization(db, paymentId);
+  const attemptKey = `${command}:${row.id}`;
+  const settled = await settledAuthorization(db, attemptKey);
+  if (settled) return { kind: "settled" as const, outcome: settled };
+  const base = { orderId: row.orderId, providerId: row.provider, amountMinor: row.amountMinor, currency: row.currency, declineReason: null, declineCode: null };
+  const done = command === "capture" ? PaymentRecordStatus.SUCCEEDED : PaymentRecordStatus.CANCELLED;
+  if (row.status === done) {
+    const outcome: SavedMethodPaymentOutcome = { ...base, outcome: command === "capture" ? "succeeded" : "voided", paymentId: row.id, replayed: true };
+    return { kind: "settled" as const, outcome };
+  }
+  if (row.status !== PaymentRecordStatus.AUTHORIZED || !row.providerRef) {
+    throw new ValidationError(command === "capture"
+      ? "Only an authorized payment can be captured."
+      : "Only an authorized payment can be voided; refund a captured one.");
+  }
+  return { kind: "run" as const, row: { ...row, providerRef: row.providerRef }, attemptKey, base };
+}
+
+/**
  * Capture an authorization in full: the provider's confirmed event goes
  * through the kernel (`processPaymentConfirmed`), which promotes the
  * authorized row to `succeeded` and credits the order (version CAS,
  * `payment.updated`, `order.paid` when nothing is left due).
  */
 export async function captureAuthorizedPayment(db: Database, input: AuthorizationCommandInput): Promise<SavedMethodPaymentOutcome> {
-  const row = await readAuthorization(db, input.paymentId);
-  const attemptKey = `capture:${row.id}`;
-  const settled = await settledAuthorization(db, attemptKey);
-  if (settled) return settled;
-  const base = { orderId: row.orderId, providerId: row.provider, amountMinor: row.amountMinor, currency: row.currency, declineReason: null, declineCode: null };
-  if (row.status === PaymentRecordStatus.SUCCEEDED) return { ...base, outcome: "succeeded", paymentId: row.id, replayed: true };
-  if (row.status !== PaymentRecordStatus.AUTHORIZED || !row.providerRef) {
-    throw new ValidationError("Only an authorized payment can be captured.");
-  }
+  const plan = await prepareAuthorizationCommand(db, "capture", input.paymentId);
+  if (plan.kind === "settled") return plan.outcome;
+  const { row, attemptKey, base } = plan;
   const { gateway, providers, settings } = await commandGateway(db, input, row.provider, "manualCapture", "existingPayment");
   const attempt = await claimAttempt(db, {
     attemptKey,
@@ -731,15 +749,9 @@ export async function captureAuthorizedPayment(db: Database, input: Authorizatio
  * staff may cancel it or charge again.
  */
 export async function voidAuthorizedPayment(db: Database, input: AuthorizationCommandInput): Promise<SavedMethodPaymentOutcome> {
-  const row = await readAuthorization(db, input.paymentId);
-  const attemptKey = `void:${row.id}`;
-  const settled = await settledAuthorization(db, attemptKey);
-  if (settled) return settled;
-  const base = { orderId: row.orderId, providerId: row.provider, amountMinor: row.amountMinor, currency: row.currency, declineReason: null, declineCode: null };
-  if (row.status === PaymentRecordStatus.CANCELLED) return { ...base, outcome: "voided", paymentId: row.id, replayed: true };
-  if (row.status !== PaymentRecordStatus.AUTHORIZED || !row.providerRef) {
-    throw new ValidationError("Only an authorized payment can be voided; refund a captured one.");
-  }
+  const plan = await prepareAuthorizationCommand(db, "void", input.paymentId);
+  if (plan.kind === "settled") return plan.outcome;
+  const { row, attemptKey, base } = plan;
   const { gateway, settings } = await commandGateway(db, input, row.provider, "manualCapture", "existingPayment");
   const attempt = await claimAttempt(db, {
     attemptKey,

@@ -324,26 +324,31 @@ export async function getStaffGiftCardSummary(db: Database, giftCardId: string):
  */
 const GIFT_CARD_VERSION_CONFLICT = "gift_card_version_conflict";
 
-export async function adjustGiftCardBalance(
-    db: Database,
-    input: {
-        giftCardId: string;
-        amountMinor: number;
-        reason: string;
-        requestKey: string;
-        /** The staff member who acts; null when an app does (`appId`). */
-        actorUserId: string | null;
-        /** The app that acts: recorded as itself (`app:<id>`), never as the admin who approved it. */
-        appId?: string | null;
-        /** The card's `version` the caller read: a card changed since is refused (409) in the same batch, writing nothing. */
-        expectedVersion?: number;
-        /**
-         * Statements committed with a new adjustment only, never on a replay
-         * (an app's daily value guard, `buildAppGiftCardValueStatements`).
-         */
-        extraStatements?: readonly BatchItem<"sqlite">[];
-    },
-): Promise<StaffGiftCardSummary> {
+export type GiftCardAdjustmentInput = {
+    giftCardId: string;
+    amountMinor: number;
+    reason: string;
+    requestKey: string;
+    /** The staff member who acts; null when an app does (`appId`). */
+    actorUserId: string | null;
+    /** The app that acts: recorded as itself (`app:<id>`), never as the admin who approved it. */
+    appId?: string | null;
+    /** The card's `version` the caller read: a card changed since is refused (409) in the same batch, writing nothing. */
+    expectedVersion?: number;
+    /**
+     * Statements committed with a new adjustment only, never on a replay
+     * (an app's daily value guard, `buildAppGiftCardValueStatements`).
+     */
+    extraStatements?: readonly BatchItem<"sqlite">[];
+};
+
+/**
+ * Every read and refusal of a balance adjustment, writing nothing: a retry of
+ * one that already landed replays it; otherwise the reason, amount, key and
+ * the balance it would leave are checked. An agent's adjustment is prepared
+ * before the merchant is asked to approve it.
+ */
+export async function prepareGiftCardAdjustment(db: Database, input: GiftCardAdjustmentInput) {
     const reason = input.reason.normalize("NFC").trim();
     if (!reason || [...reason].length > 500) throw new ValidationError("Give a reason for the adjustment (up to 500 characters).");
     if (!Number.isSafeInteger(input.amountMinor) || input.amountMinor === 0 || Math.abs(input.amountMinor) > GIFT_CARD_MAX_AMOUNT_MINOR) {
@@ -369,7 +374,7 @@ export async function adjustGiftCardBalance(
             || landed.amountMinor !== input.amountMinor || landed.reason !== reason) {
             throw giftCardKeyReused("adjustment");
         }
-        return getStaffGiftCardSummary(db, landed.giftCardId);
+        return landed.giftCardId;
     };
     const [card, landedBefore] = await Promise.all([
         db.select({ id: giftCards.id, balanceMinor: giftCards.balanceMinor })
@@ -377,10 +382,22 @@ export async function adjustGiftCardBalance(
         readLanded(),
     ]);
     if (!card) throw new NotFoundError("Gift card not found.");
-    if (landedBefore) return replayLanded(landedBefore);
+    // A retry of an adjustment that already landed replays it, before any balance check.
+    if (landedBefore) return { kind: "replay" as const, giftCardId: replayLanded(landedBefore) };
     if (card.balanceMinor + input.amountMinor < 0) {
         throw new ValidationError("A gift card balance can't go below zero.");
     }
+    return { kind: "adjust" as const, card, reason, idempotencyKey, actor, readLanded, replayLanded };
+}
+
+export async function adjustGiftCardBalance(
+    db: Database,
+    input: GiftCardAdjustmentInput,
+): Promise<StaffGiftCardSummary> {
+    const plan = await prepareGiftCardAdjustment(db, input);
+    if (plan.kind === "replay") return getStaffGiftCardSummary(db, plan.giftCardId);
+    const { card, reason, idempotencyKey, actor, readLanded } = plan;
+    const replayLanded = async (landed: Parameters<typeof plan.replayLanded>[0]) => getStaffGiftCardSummary(db, plan.replayLanded(landed));
     const versionGuard = input.expectedVersion === undefined ? [] : [buildBatchGuard(db, sql`EXISTS (
         SELECT 1 FROM ${giftCards} WHERE ${giftCards.id} = ${card.id} AND ${giftCards.version} = ${input.expectedVersion}
     )`, GIFT_CARD_VERSION_CONFLICT)];

@@ -72,6 +72,32 @@ export const OPERATION_PREPARES: Readonly<Record<string, Prepare>> = {
     ]);
     await prepareOrderFulfilment(db, param.id, fulfilmentInputOf(await resourceHandOver(c, json, header["idempotency-key"])));
   },
+  "dashboard.discounts.activate": async (_c, db, { param }) => {
+    const { prepareActivatePromotion } = await import("@scalius/core/modules/promotions");
+    await prepareActivatePromotion(db, param.id);
+  },
+  "dashboard.gift_cards.adjust": async (c, db, { param, json, header }) => {
+    const [{ prepareGiftCardAdjustment }, { staffGiftCardAdjustment }] = await Promise.all([
+      import("@scalius/core/modules/gift-cards"),
+      import("../routes/admin/gift-cards"),
+    ]);
+    await prepareGiftCardAdjustment(db, await staffGiftCardAdjustment(c, db, param.giftCardId, json, header["idempotency-key"]));
+  },
+  "dashboard.resources.gift_cards.adjust": async (c, db, { param, json, header }) => {
+    const [{ prepareGiftCardAdjustment }, { appGiftCardAdjustment }] = await Promise.all([
+      import("@scalius/core/modules/gift-cards"),
+      import("../routes/admin/resources-gift-cards"),
+    ]);
+    await prepareGiftCardAdjustment(db, (await appGiftCardAdjustment(c, db, param.id, json, header["idempotency-key"])).input);
+  },
+  "dashboard.resources.payments.capture": async (_c, db, { param }) => {
+    const { prepareAuthorizationCommand } = await import("@scalius/core/modules/payments");
+    await prepareAuthorizationCommand(db, "capture", param.id);
+  },
+  "dashboard.resources.payments.void": async (_c, db, { param }) => {
+    const { prepareAuthorizationCommand } = await import("@scalius/core/modules/payments");
+    await prepareAuthorizationCommand(db, "void", param.id);
+  },
   "dashboard.products.update_section": async (_c, db, { param, json }) => {
     if (param.section !== "base" || json?.section !== "base") return;
     const { assertBaseDiscountAllowed } = await import("@scalius/core/modules/product-admin");

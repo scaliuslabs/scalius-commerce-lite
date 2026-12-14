@@ -15,12 +15,16 @@ async function loadWithUsage(db: Database, promotionId: string) {
     return aggregate ? { ...aggregate, ...await getPromotionUsageStats(db, promotionId, null) } : null;
 }
 
-export async function activatePromotion(
+/**
+ * Every read and refusal of turning a discount on, writing nothing (its
+ * revision is checked by the write). An agent's activation is prepared before
+ * the merchant is asked to approve it, and `activatePromotion` runs it first.
+ */
+export async function prepareActivatePromotion(
     db: Database,
     promotionId: string,
-    expectedRevision: number,
     evaluatedAtEpochSeconds = Math.floor(Date.now() / 1_000),
-): Promise<{ id: string; revision: number; status: "active" }> {
+): Promise<void> {
     const parent = await db.select({
         id: promotions.id,
         method: promotions.method,
@@ -63,7 +67,15 @@ export async function activatePromotion(
     ) {
         throw new ValidationError("It has used up its spending limit. Raise the limit to turn it on.");
     }
+}
 
+export async function activatePromotion(
+    db: Database,
+    promotionId: string,
+    expectedRevision: number,
+    evaluatedAtEpochSeconds = Math.floor(Date.now() / 1_000),
+): Promise<{ id: string; revision: number; status: "active" }> {
+    await prepareActivatePromotion(db, promotionId, evaluatedAtEpochSeconds);
     const result = await executePromotionRuleMutationBatch(db, promotionId, expectedRevision, [
         db.update(promotions).set({
             status: "active",

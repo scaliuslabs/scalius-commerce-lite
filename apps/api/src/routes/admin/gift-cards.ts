@@ -17,8 +17,11 @@ import {
   normalizeGiftCardMessage,
   parseGiftCardRecipientStrict,
   updateGiftCardForStaff,
+  type GiftCardAdjustmentInput,
   type StaffGiftCardSummary,
 } from "@scalius/core/modules/gift-cards";
+import type { Context } from "hono";
+import type { Database } from "@scalius/database/client";
 import {
   buildNotificationOutboxInsert,
   recordAndSendNotification,
@@ -490,9 +493,20 @@ app.openapi(createRoute({
   },
 }), async (c) => {
   const db = c.get("db");
-  const { giftCardId } = c.req.valid("param");
-  const body = c.req.valid("json");
-  const requestKey = await requiredRequestKey(c, "dashboard.gift_cards.adjust", c.req.valid("header")["idempotency-key"], body.requestKey, "requestKey");
+  const input = await staffGiftCardAdjustment(c, db, c.req.valid("param").giftCardId, c.req.valid("json"), c.req.valid("header")["idempotency-key"]);
+  const summary = await adjustGiftCardBalance(db, input);
+  return ok(c, { giftCard: presentSummary(summary) });
+});
+
+/** A staff balance adjustment's input, from its validated request (the route and its prepare). */
+export async function staffGiftCardAdjustment(
+  c: Parameters<typeof requestStaffId>[0] & Context,
+  db: Database,
+  giftCardId: string,
+  body: { amount: number; reason: string; requestKey?: string },
+  headerKey: string | undefined,
+): Promise<GiftCardAdjustmentInput> {
+  const requestKey = await requiredRequestKey(c, "dashboard.gift_cards.adjust", headerKey, body.requestKey, "requestKey");
   const [card, store] = await Promise.all([getStaffGiftCardSummary(db, giftCardId), readStoreCurrency(db)]);
   const amountMinor = amountToMinor(
     body.amount,
@@ -500,16 +514,8 @@ app.openapi(createRoute({
     priceIncrementForCurrency(store, card.currencyCode),
     "The adjustment",
   );
-  const summary = await adjustGiftCardBalance(db, {
-    giftCardId,
-    amountMinor,
-    reason: body.reason,
-    requestKey,
-    actorUserId: staffId(c),
-    appId: requestAppId(c),
-  });
-  return ok(c, { giftCard: presentSummary(summary) });
-});
+  return { giftCardId, amountMinor, reason: body.reason, requestKey, actorUserId: staffId(c), appId: requestAppId(c) };
+}
 
 // ── Update (status, expiry, owner, note) ──
 
