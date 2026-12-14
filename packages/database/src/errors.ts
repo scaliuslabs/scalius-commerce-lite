@@ -229,7 +229,7 @@ export function sqliteDatabaseError(error: unknown, provider: DatabaseErrorProvi
 
 /** An index's key as one comparable string: no whitespace, quotes or outer parentheses, lower case. */
 function indexKey(text: string): string {
-  let key = text.replace(/[\s"`'\[\]]/g, "").toLowerCase();
+  let key = text.replace(/[\s"`'[\]]/g, "").toLowerCase();
   while (key.startsWith("(") && closingParen(key, 0) === key.length - 1) key = key.slice(1, -1);
   return key;
 }

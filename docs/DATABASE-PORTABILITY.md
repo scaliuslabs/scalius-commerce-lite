@@ -208,7 +208,8 @@ Rules for a capacity claim:
 ## Rules for provider code
 
 - Keep provider differences in the shared helpers of `@scalius/database`. Do not add provider branches to routes or domains.
-- Write a guarded compare-and-swap batch with `buildBatchGuard` and `isBatchGuardError` (`packages/database/src/batch-helper.ts`): a boolean predicate and an uppercase failure marker. Never write a dialect-specific `CASE` result type.
+- Write a guarded compare-and-swap batch with `buildBatchGuard` (`packages/database/src/batch-helper.ts`) and `isBatchGuardError` (`packages/database/src/errors.ts`): a boolean predicate and an uppercase failure marker. Never write a dialect-specific `CASE` result type.
+- Read a database failure by its `DatabaseError` kind, marker or constraint (`isDatabaseError`), never its message: each adapter maps its engine's errors once, and `database-errors.test.ts` and `database-errors.postgres-native.test.ts` prove the mapping on each engine.
 - The portable SQLite fingerprint (`packages/database/src/portability.ts`) reads tables one at a time and runs at most three metadata PRAGMAs for one table at once. Do not restore an all-table `Promise.all`: it can exceed D1's six simultaneous connections.
 - Create an administrator only through the guarded batch in `packages/core/src/auth/credential-account.ts`, never the Better Auth sign-up route (the user, its credential and the consumed setup claim or invitation commit together, so a lost claim leaves no orphan account).
 - Use `json_valid()` and `EXISTS` as predicates. SQLite answers 0 or 1; PostgreSQL answers boolean, and it has no `boolean = integer` operator and cannot type a `CASE` that returns `EXISTS (...)` beside a number. Write `WHEN json_valid(x) THEN`, `WHEN NOT json_valid(x)` and `THEN CASE WHEN EXISTS (...) THEN 1 ELSE 0 END`. `packages/core/src/sql-portability.test.ts` fails on a compared `json_valid()` and on an `EXISTS` CASE result in the core, API, database and shared sources.
