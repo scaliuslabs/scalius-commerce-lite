@@ -1,8 +1,8 @@
 diff --git a/dist/src/index.js b/dist/src/index.js
-index 0129be9340197be738dfd08b6f4077f6a42c91a0..8c6a0e432b0f77394357e9a2adf21753b2d9d5f2 100644
+index a339216dbb7fc3b29cdf81af15b176bc207f7d1a..7d33d3274ec04a1c6cbc6a8b839162e7146b596d 100644
 --- a/dist/src/index.js
 +++ b/dist/src/index.js
-@@ -87093,7 +87093,19 @@ var DevRegistry = class {
+@@ -98144,7 +98144,19 @@ var DevRegistry = class {
            }
            const currentDefinition = readDefinition(definitionPath);
            if (currentDefinition?.instanceId === this.instanceId) {

@@ -34,11 +34,11 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "^5.20261110.1",
+    "@cloudflare/workers-types": "5.20261208.1",
     "@scalius/tsconfig": "workspace:*",
     "tsx": "^4.23.15",
     "typescript": "^6.0.3",
     "vitest": "^5.0.4",
-    "wrangler": "4.161.0"
+    "wrangler": "4.173.1"
   }
 }

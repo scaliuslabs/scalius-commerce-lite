@@ -48,7 +48,7 @@
   },
   "devDependencies": {
     "@astrojs/cloudflare": "^14.4.7",
-    "@cloudflare/workers-types": "^5.20261110.1",
+    "@cloudflare/workers-types": "5.20261208.1",
     "@tailwindcss/typography": "^0.5.20",
     "@tailwindcss/vite": "^4.3.3",
     "ajv": "8.20.0",
@@ -56,6 +56,6 @@
     "happy-dom": "^21.0.4",
     "typescript": "^6.0.3",
     "vite": "^8.3.8",
-    "wrangler": "4.161.0"
+    "wrangler": "4.173.1"
   }
 }
