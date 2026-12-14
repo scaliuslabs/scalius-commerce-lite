@@ -909,18 +909,40 @@ const NOT_AN_ALIAS = new Set([
 export function compilePostgresJsonEachRowCounts(sql: string, params: readonly unknown[]): string {
   if (!/json_each/i.test(sql)) return sql;
   let output = "";
+  let copied = 0;
+  for (const call of jsonEachCalls(sql)) {
+    const count = jsonElementCount(params[call.parameter - 1]);
+    if (count === null) continue;
+    output += `${sql.slice(copied, call.start)}(SELECT * FROM ${call.call} LIMIT ${count})${call.alias}`;
+    copied = call.end;
+  }
+  return copied === 0 ? sql : output + sql.slice(copied);
+}
+
+/** A `json_each($n)` call outside literals and comments, and the alias its capped subquery needs. */
+interface JsonEachCall {
+  start: number;
+  end: number;
+  parameter: number;
+  call: string;
+  alias: string;
+}
+
+const JSON_EACH_CALL = /((?:public\.|scalius_compat\.)?(json_each(?:_jsonb)?))\(\s*\$(\d+)\s*\)/iy;
+
+/** Where a statement calls `json_each($n)`: a function of its text alone, so found once a text. */
+const jsonEachCalls = textMemo(1_000_000, (calls: readonly JsonEachCall[]) => calls.length * 64, (sql: string) => {
+  const calls: JsonEachCall[] = [];
   let cursor = 0;
   let state: ScannerState = "normal";
   while (cursor < sql.length) {
     const character = sql[cursor]!;
     if (state !== "normal") {
-      output += character;
       cursor += 1;
       if (state === "single-quote" && character === "'") state = "normal";
       else if (state === "double-quote" && character === '"') state = "normal";
       else if (state === "line-comment" && character === "\n") state = "normal";
       else if (state === "block-comment" && character === "*" && sql[cursor] === "/") {
-        output += "/";
         cursor += 1;
         state = "normal";
       }
@@ -928,25 +950,54 @@ export function compilePostgresJsonEachRowCounts(sql: string, params: readonly u
     }
     if (character === "'" || character === '"' || (character === "-" && sql[cursor + 1] === "-") || (character === "/" && sql[cursor + 1] === "*")) {
       state = character === "'" ? "single-quote" : character === '"' ? "double-quote" : character === "-" ? "line-comment" : "block-comment";
-      output += character === "'" || character === '"' ? character : sql.slice(cursor, cursor + 2);
       cursor += character === "'" || character === '"' ? 1 : 2;
       continue;
     }
+    JSON_EACH_CALL.lastIndex = cursor;
     const call = cursor > 0 && (isIdentifierPart(sql[cursor - 1]!) || sql[cursor - 1] === ".")
       ? null
-      : /^((?:public\.|scalius_compat\.)?(json_each(?:_jsonb)?))\(\s*\$(\d+)\s*\)/i.exec(sql.slice(cursor, cursor + 64));
-    const count = call ? jsonElementCount(params[Number(call[3]) - 1]) : null;
-    if (call === null || count === null) {
-      output += character;
+      : JSON_EACH_CALL.exec(sql);
+    if (call === null) {
       cursor += 1;
       continue;
     }
-    cursor += call[0].length;
-    const next = readFollowingWord(sql, cursor);
-    const aliased = next !== null ? !NOT_AN_ALIAS.has(next.normalized) : /^\s*"/.test(sql.slice(cursor, cursor + 64));
-    output += `(SELECT * FROM ${call[0]} LIMIT ${count})${aliased ? "" : ` AS ${call[2]!.toLowerCase()}`}`;
+    const end = cursor + call[0].length;
+    const next = readFollowingWord(sql, end);
+    const aliased = next !== null ? !NOT_AN_ALIAS.has(next.normalized) : /^\s*"/.test(sql.slice(end, end + 64));
+    calls.push({ start: cursor, end, parameter: Number(call[3]), call: call[0], alias: aliased ? "" : ` AS ${call[2]!.toLowerCase()}` });
+    cursor = end;
   }
-  return output;
+  return Object.freeze(calls);
+});
+
+/**
+ * A bounded memo of a pure function of SQL text. The application sends the
+ * same few hundred statement texts over and over, so each is compiled once
+ * an isolate; the least recently used go first once the texts and results
+ * held pass `maxChars`, and a text over an eighth of it is never held.
+ */
+function textMemo<V>(maxChars: number, size: (value: V) => number, compute: (text: string) => V): (text: string) => V {
+  const entries = new Map<string, { value: V; chars: number }>();
+  let held = 0;
+  return (text) => {
+    const hit = entries.get(text);
+    if (hit !== undefined) {
+      entries.delete(text);
+      entries.set(text, hit);
+      return hit.value;
+    }
+    const value = compute(text);
+    const chars = text.length + size(value);
+    if (chars > maxChars / 8) return value;
+    entries.set(text, { value, chars });
+    held += chars;
+    for (const [key, entry] of entries) {
+      if (held <= maxChars) break;
+      entries.delete(key);
+      held -= entry.chars;
+    }
+    return value;
+  };
 }
 
 /**
@@ -1135,7 +1186,28 @@ export function compileSqliteStatementForPostgres(
   parameters?: number | readonly unknown[],
 ): CompiledPostgresStatement {
   if (!sqliteSql.trim()) throw new Error("SQLite SQL statement must not be empty.");
+  const compiled = compiledSqliteText(sqliteSql);
+  const expectedParameterCount = typeof parameters === "number" ? parameters : parameters?.length;
+  if (
+    expectedParameterCount !== undefined
+    && compiled.parameterCount !== expectedParameterCount
+  ) {
+    throw new Error(
+      `SQLite SQL parameter count ${compiled.parameterCount} does not match ${expectedParameterCount}.`,
+    );
+  }
+  return {
+    ...compiled,
+    sql: typeJsonEditValues(compiled.sql, typeof parameters === "number" ? undefined : parameters),
+  };
+}
 
+/**
+ * A statement's PostgreSQL text before its JSON editors' values are typed: a
+ * function of the SQLite text alone (only `typeJsonEditValues` and the
+ * parameter count read the bound values), so compiled once a text.
+ */
+const compiledSqliteText = textMemo(2_000_000, (compiled: CompiledPostgresStatement) => compiled.sql.length, (sqliteSql: string): CompiledPostgresStatement => {
   const source = compileSqliteConflictTargets(compileSqliteJsonExtractPaths(compileSqliteJsonObjects(
     compileSqliteJsonbEachHints(compileSqliteErrorSentinels(
       compileSqliteNullSafeComparisons(compileSqliteUnaryPlusColumns(sqliteSql)),
@@ -1326,22 +1398,8 @@ export function compileSqliteStatementForPostgres(
   if (state !== "normal" && state !== "line-comment") {
     throw new Error("SQLite SQL contains an unterminated literal or comment.");
   }
-  const expectedParameterCount = typeof parameters === "number" ? parameters : parameters?.length;
-  if (
-    expectedParameterCount !== undefined
-    && parameterCount !== expectedParameterCount
-  ) {
-    throw new Error(
-      `SQLite SQL parameter count ${parameterCount} does not match ${expectedParameterCount}.`,
-    );
-  }
-
-  return {
-    sql: typeJsonEditValues(output, typeof parameters === "number" ? undefined : parameters),
-    parameterCount,
-    readOnly: classifyReadOnly(sqliteSql),
-  };
-}
+  return Object.freeze({ sql: output, parameterCount, readOnly: classifyReadOnly(sqliteSql) });
+});
 
 /**
  * Normalize values already encoded by Drizzle's SQLite mappers for Postgres.

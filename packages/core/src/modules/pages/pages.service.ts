@@ -29,7 +29,6 @@ import {
   ForbiddenError,
   ValidationError,
 } from "@scalius/core/errors";
-import { sanitizeHtml } from "@scalius/shared/html-sanitize";
 import { unixToDate } from "@scalius/shared/timestamps";
 import {
   presentStorefrontCustomFields,
@@ -418,7 +417,7 @@ async function readPublicPage(db: Database, where: SQL, translation: Translation
 }
 
 function toPublicPageWithFields(read: NonNullable<Awaited<ReturnType<typeof readPublicPage>>>) {
-  return { ...toPublicPage(sanitizePageRecord(read.page)), customFields: read.customFields };
+  return { ...toPublicPage(read.page), customFields: read.customFields };
 }
 
 export async function getPublicPageById(db: Database, id: string, translation: TranslationScope | null = null) {
@@ -463,36 +462,48 @@ export async function getPublicPages(
   const translation = options.translation ?? null;
 
   const whereClause = publicPageVisibilityCondition("page");
-
-  const total =
-    (
-      await db
-        .select({ count: sql<number>`count(*)` })
-        .from(pages)
-        .where(whereClause)
-        .get()
-    )?.count || 0;
-
   const sortField = sort.startsWith("-") ? sort.substring(1) : sort;
   const sortDirection = sort.startsWith("-") ? "desc" : "asc";
   const orderCol = sortField === "title" ? pages.title : pages.createdAt;
   const orderBy = sortDirection === "asc" ? asc(orderCol) : desc(orderCol);
 
-  const offset = (page - 1) * limit;
-  const results = await db
-    .select({ ...PAGE_READ_COLUMNS, ...translationColumns(translation, "page", pages.id) })
-    .from(pages)
-    .where(whereClause)
-    .orderBy(orderBy)
-    .limit(limit)
-    .offset(offset);
-
-  deps.anyPage();
-  await declareNextPagePublication(db, eq(pages.contentType, "page"));
+  const { total, results } = await readPublicPageList(
+    db,
+    whereClause,
+    db
+      .select({ ...PAGE_READ_COLUMNS, ...translationColumns(translation, "page", pages.id) })
+      .from(pages)
+      .where(whereClause)
+      .orderBy(orderBy)
+      .limit(limit)
+      .offset((page - 1) * limit),
+    eq(pages.contentType, "page"),
+  );
   return {
-    pages: translateRows(translation, "page", results, PAGE_FIELDS).map((row) => toPublicPage(sanitizePageRecord(row))),
+    pages: translateRows(translation, "page", results, PAGE_FIELDS).map(toPublicPage),
     pagination: { total, page, limit, totalPages: Math.ceil(total / limit) },
   };
+}
+
+/**
+ * A public list in one round trip: its total, its rows and, inside a
+ * dependency scope, the next scheduled publication among `publication`.
+ */
+async function readPublicPageList<R>(
+  db: Database,
+  where: SQL | undefined,
+  rows: PromiseLike<R[]>,
+  publication: SQL | undefined,
+): Promise<{ total: number; results: R[] }> {
+  deps.anyPage();
+  const next = deps.active() ? selectNextPagePublication(db, publication) : null;
+  const [countRows, results, nextRows] = (await db.batch([
+    db.select({ count: sql<number>`count(*)` }).from(pages).where(where),
+    rows,
+    ...(next ? [next] : []),
+  ] as never)) as unknown as [Array<{ count: number }>, R[], Array<{ next: number | null }>?];
+  if (nextRows) declareNextPublicationRow(nextRows[0]);
+  return { total: Number(countRows[0]?.count ?? 0), results };
 }
 
 /**
@@ -574,7 +585,7 @@ export async function getPublicArticleBySlug(db: Database, slug: string, transla
     deps.localizedSlugSpace("page");
     await declareNextPagePublication(db, and(eq(pages.slug, slug), eq(pages.contentType, "article")));
   }
-  return article ? toPublicPage(sanitizePageRecord(article)) : null;
+  return article ? toPublicPage(article) : null;
 }
 
 export async function getPublicArticles(
@@ -600,26 +611,20 @@ export async function getPublicArticles(
     publicPageVisibilityCondition("article"),
     tagCondition,
   );
-  const total =
-    (
-      await db
-        .select({ count: sql<number>`count(*)` })
-        .from(pages)
-        .where(whereClause)
-        .get()
-    )?.count || 0;
-  const results = await db
-    .select({ ...PAGE_READ_COLUMNS, ...translationColumns(translation, "page", pages.id) })
-    .from(pages)
-    .where(whereClause)
-    .orderBy(desc(pages.publishedAt), desc(pages.createdAt), desc(pages.id))
-    .limit(limit)
-    .offset((page - 1) * limit);
-
-  deps.anyPage();
-  await declareNextPagePublication(db, and(eq(pages.contentType, "article"), tagCondition));
+  const { total, results } = await readPublicPageList(
+    db,
+    whereClause,
+    db
+      .select({ ...PAGE_READ_COLUMNS, ...translationColumns(translation, "page", pages.id) })
+      .from(pages)
+      .where(whereClause)
+      .orderBy(desc(pages.publishedAt), desc(pages.createdAt), desc(pages.id))
+      .limit(limit)
+      .offset((page - 1) * limit),
+    and(eq(pages.contentType, "article"), tagCondition),
+  );
   return {
-    articles: translateRows(translation, "page", results, PAGE_FIELDS).map((row) => toPublicPage(sanitizePageRecord(row))),
+    articles: translateRows(translation, "page", results, PAGE_FIELDS).map(toPublicPage),
     pagination: { total, page, limit, totalPages: Math.ceil(total / limit) },
   };
 }
@@ -645,7 +650,9 @@ export async function getPublicContentSitemapEntries(
     eq(pages.noIndex, false),
     eq(pages.excludeFromSitemap, false),
   );
-  const [rows, count] = await Promise.all([
+  const { total, results: rows } = await readPublicPageList(
+    db,
+    conditions,
     db
       .select({
         slug: pages.slug,
@@ -658,16 +665,13 @@ export async function getPublicContentSitemapEntries(
       .where(conditions)
       .orderBy(asc(pages.createdAt), asc(pages.id))
       .limit(limit)
-      .offset(offset)
-      .all(),
-    db.select({ count: sql<number>`count(*)` }).from(pages).where(conditions).get(),
-  ]);
-  deps.anyPage();
+      .offset(offset),
+    eq(pages.contentType, contentType),
+  );
   if (translation) deps.localizedSlugs("page", translation.locale);
-  await declareNextPagePublication(db, eq(pages.contentType, contentType));
   const iso = (seconds: number | null) => (seconds === null ? null : unixToDate(Number(seconds))?.toISOString() ?? null);
   return {
-    pagination: sitemapPagination(page, limit, Number(count?.count ?? 0)),
+    pagination: sitemapPagination(page, limit, total),
     entries: rows.map((row) => ({
       slug: (row as { trSlug?: string | null }).trSlug || row.slug,
       canonicalPath: row.canonicalPath,
@@ -1066,9 +1070,3 @@ export async function restorePages(
   );
 }
 
-function sanitizePageRecord<T extends { content: string }>(page: T): T {
-  return {
-    ...page,
-    content: sanitizeHtml(page.content),
-  };
-}
