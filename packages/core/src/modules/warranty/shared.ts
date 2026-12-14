@@ -136,4 +136,3 @@ export interface PolicyTerms {
   durationUnit: WarrantyDurationKind;
   replacementDays: number | null;
 }
-
