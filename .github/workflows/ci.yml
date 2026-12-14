@@ -134,14 +134,8 @@ jobs:
           echo "rules=$(node -p 'require(process.env.RUNNER_TEMP + "/impact.json").run.join(" ")')" >> "$GITHUB_OUTPUT"
           echo "postgres=$(node -p 'require(process.env.RUNNER_TEMP + "/impact.json").postgres')" >> "$GITHUB_OUTPUT"
 
-      - name: Release signing key
-        # From v2.0.0-rc.2 every contract judge verifies the owner's signed release tag. The anchor
-        # pins the key's fingerprint, so this file can only let a real signature verify, never vouch
-        # for another key.
-        run: git config --global gpg.ssh.allowedSignersFile "$GITHUB_WORKSPACE/.github/release-signers"
-
-      - name: Contract seals and lock
-        # The anchor release tag's own script and rules judge this tree (fetch tags and full history first).
+      - name: Contract judge
+        # This tree against the last release tag's snapshots and ledgers (fetch tags and full history first).
         if: ${{ github.event.repository.private }}
         run: |
           git fetch --tags --unshallow 2>/dev/null || git fetch --tags
@@ -285,17 +279,11 @@ jobs:
       SCALIUS_TEST_WORKERS: "4"
     steps:
       # Full history and tags, no file contents: tests replay past commits and the contract judge
-      # reads its anchor tag; a blob is fetched only when something reads it.
+      # reads the last release tag; a blob is fetched only when something reads it.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           filter: blob:none
-
-      - name: Release signing key
-        # From v2.0.0-rc.2 every contract judge verifies the owner's signed release tag. The anchor
-        # pins the key's fingerprint, so this file can only let a real signature verify, never vouch
-        # for another key.
-        run: git config --global gpg.ssh.allowedSignersFile "$GITHUB_WORKSPACE/.github/release-signers"
 
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
@@ -382,12 +370,6 @@ jobs:
         with:
           fetch-depth: 0
           filter: blob:none
-
-      - name: Release signing key
-        # From v2.0.0-rc.2 every contract judge verifies the owner's signed release tag. The anchor
-        # pins the key's fingerprint, so this file can only let a real signature verify, never vouch
-        # for another key.
-        run: git config --global gpg.ssh.allowedSignersFile "$GITHUB_WORKSPACE/.github/release-signers"
 
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 

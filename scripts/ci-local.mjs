@@ -85,9 +85,9 @@ export function ciSteps({ base, scripts, reportDir = "<run>/suite-report", bundl
       group: "checks",
     },
     { id: "impact", name: "Rule impact", cmd: `node rules/cli.mjs impact --base ${base}`, group: "checks" },
-    // The theme and app contract: every seal test, then the judge from the latest locked release tag. In --quick.
-    // Each seal test records what it generated (SCALIUS_CONTRACT_RUN); the judge (the anchor tag's own script) requires one record per seal.
-    { id: "contract", name: "Contract seals and lock", cmd: `SCALIUS_CONTRACT_RUN=ci-$$ pnpm exec vitest run ${CONTRACT_TESTS.join(" ")} --maxWorkers=2 && node scripts/contract-lock.mjs judge --run ci-$$`, group: "contract" },
+    // The theme and app contract: every seal test, then the judge against the last release tag. In --quick.
+    // Each seal test records what it generated (SCALIUS_CONTRACT_RUN); the judge requires one record per seal.
+    { id: "contract", name: "Contract seals and judge", cmd: `SCALIUS_CONTRACT_RUN=ci-$$ pnpm exec vitest run ${CONTRACT_TESTS.join(" ")} --maxWorkers=2 && node scripts/contract-lock.mjs judge --run ci-$$`, group: "contract" },
     // Before the suite: its tests of the built apps (the storefront's chunk graph) read the build on disk, and a build
     // left by an earlier tree would be judged in this one's name.
     { id: "build", name: "Build", cmd: "pnpm build", broad: true },

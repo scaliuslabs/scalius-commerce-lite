@@ -1,7 +1,7 @@
 // The rule of the numbers a stored theme is read against (storefront-theme/read-bounds.test.ts seals
 // `read-bounds.snapshot.json` with it): a maximum never falls, a minimum never rises, and a field that
 // had bounds never gains a new one (a tightening). A bound may rise or go, and a field the read did not
-// have before brings its bounds freely. Imports nothing: the contract lock's judge loads it with Node.
+// have before brings its bounds freely. Imports nothing: the contract judge loads it with Node.
 
 interface Bound {
   kind: "max" | "min";

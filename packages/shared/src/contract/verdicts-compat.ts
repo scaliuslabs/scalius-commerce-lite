@@ -4,7 +4,7 @@
 // what a theme feels is the verdicts. A sample it accepted that it now refuses is a new refusal (after
 // the lock a security entry); a sample it refused that it now accepts is growth and names nothing. The
 // corpus only grows. What the corpus does not hold, the seal cannot judge: a new refusal of a sheet no
-// sample resembles passes it (promise.md says so). Imports nothing (the contract lock's judge loads it).
+// sample resembles passes it (promise.md says so). Imports nothing (the contract judge loads it).
 
 interface Verdicts {
   version?: number;

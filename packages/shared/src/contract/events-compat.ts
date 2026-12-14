@@ -1,8 +1,8 @@
 // The webhook representations' breaking-change rule (apps/api/src/events/representations.contract.test.ts
 // seals `events.representations.snapshot.json` with it): within an events version no representation
 // goes, no field is removed, retyped or made nullable, and a protected field stays protected; a new
-// events version is itself a change line. Imports only its siblings (the contract lock's judge loads it
-// from a release tag with plain Node).
+// events version is itself a change line. Imports only its siblings (the contract judge loads it with
+// plain Node).
 import { schemaBreakingChanges } from "../schema-compat";
 
 export interface RepresentationSnapshot {
@@ -15,7 +15,7 @@ export interface RepresentationSnapshot {
 
 export function representationsBreakingChanges(before: RepresentationSnapshot, after: RepresentationSnapshot): string[] {
   const problems: string[] = [];
-  // A new events version carries its own shapes, and the version change itself is acknowledged as `new-version`.
+  // A new events version carries its own shapes; the version change itself is a line no entry accepts until the host adapter exists (contract/lock.ts).
   if (before.apiVersion !== after.apiVersion) return [`apiVersion: ${before.apiVersion} became ${after.apiVersion}: a new contract version.`];
   const none = { before: {}, after: {} };
   for (const [type, was] of Object.entries(before.representations)) {

@@ -1,5 +1,5 @@
 // The refusal census's rule (refusal-census.test.ts seals `refusal-census.snapshot.json` with it).
-// Imports only its siblings: the contract lock's judge loads it from a release tag with plain Node.
+// Imports only its siblings: the contract judge loads it with plain Node.
 import { growOnlyBreaks, refusalListBreaks } from "./rules";
 
 /** A site never leaves the census, gives no new reason, and stays governed by every table it named (each table seals its constants' direction). */

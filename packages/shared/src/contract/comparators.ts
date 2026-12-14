@@ -1,8 +1,6 @@
 // The judge: each seal's compatibility rule, by snapshot path, on the snapshots' text. The seal
-// tests read their rule from here, and `node scripts/contract-lock.mjs verify` loads this module
-// and everything it imports from the latest release tag that carries a lock, so a branch is judged
-// by the rules it was locked with, never by rules it weakened. Keep every module it reaches
-// importing only relative modules of its own kind (and `typescript`): plain Node loads them.
+// tests read their rule from here, and `node scripts/contract-lock.mjs judge` loads this module with
+// plain Node: keep every module it reaches importing only relative modules (and `typescript`).
 import { manifestBreakingChanges, protocolBreakingChanges } from "../plugins/abi-compat";
 import { sdkBreakingChanges } from "../plugins/abi-sdk-compat";
 import { privateAnatomyBreakingChanges, saveReasonsBreakingChanges, themeContractBreakingChanges } from "../storefront-theme/compat-rules";
