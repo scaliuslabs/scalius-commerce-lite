@@ -16,7 +16,7 @@ import { ChoiceField } from "~/components/ui/field";
 import { standaloneLinkTarget } from "~/components/ui/link";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "~/components/ui/dialog";
 import { useHasPermission } from "~/contexts/PermissionContext";
-import { formatNumber, translate, useMessages } from "~/i18n";
+import { formatNumber, hasMessage, translate, useMessages } from "~/i18n";
 import { salesChannelsMessages, type SalesChannelsMessageKey } from "~/i18n/sales-channels";
 import { ADMIN_PERMISSIONS } from "~/lib/admin-permissions";
 import { readAdminApiError } from "~/lib/admin-api-error";
@@ -36,7 +36,7 @@ const ONLINE_STORE = "sc_online_store";
 /** One line about a channel: what it is, or the app that added it. */
 function salesChannelAbout(channel: Pick<SalesChannel, "id" | "pluginId">): string {
   const key = `about.${channel.id}` as SalesChannelsMessageKey;
-  if (key in salesChannelsMessages.en) return translate(salesChannelsMessages, key);
+  if (hasMessage(salesChannelsMessages, key)) return translate(salesChannelsMessages, key);
   return translate(salesChannelsMessages, "about.app", { app: channel.pluginId ?? "" });
 }
 

@@ -11,7 +11,7 @@ import {
 } from "@scalius/api-client/sdk";
 import { apiData, type ApiBody, type ApiResult } from "../api";
 import { queryKeys } from "../query-keys";
-import { translate } from "~/i18n";
+import { hasMessage, translate } from "~/i18n";
 import { salesChannelNamesMessages, type SalesChannelNamesMessageKey } from "~/i18n/sales-channel-names";
 import { useCommand } from "~/lib/use-command";
 
@@ -47,7 +47,7 @@ export function channelsInUse(channels: readonly Pick<SalesChannel, "kind" | "st
 /** A channel's name in the dashboard language: built-in channels are translated, an app's keeps its own. */
 export function salesChannelName(channel: Pick<SalesChannel, "id" | "name">): string {
   const key = `channel.${channel.id}` as SalesChannelNamesMessageKey;
-  return key in salesChannelNamesMessages.en ? translate(salesChannelNamesMessages, key) : channel.name;
+  return hasMessage(salesChannelNamesMessages, key) ? translate(salesChannelNamesMessages, key) : channel.name;
 }
 
 export function useUpdateSalesChannel() {

@@ -1,5 +1,5 @@
 import type { ShipmentStatus } from "@scalius/shared/shipment-state";
-import { defineMessages } from "./index";
+import { defineMessages, hasMessage } from "./index";
 
 type ShipmentWords = Record<`shipment.${ShipmentStatus}`, string>;
 
@@ -76,5 +76,5 @@ type Translate = (key: ShipmentStatusMessageKey, vars?: Record<string, string | 
 /** Courier delivery status label, falling back to the raw status for new courier states. */
 export function shipmentStatusLabel(t: Translate, status: string): string {
   const key = `shipment.${status.toLowerCase()}`;
-  return key in shipmentStatusMessages.en ? t(key as ShipmentStatusMessageKey) : status.replace(/_/g, " ");
+  return hasMessage(shipmentStatusMessages, key) ? t(key as ShipmentStatusMessageKey) : status.replace(/_/g, " ");
 }

@@ -6,7 +6,7 @@ import { commerceCalendarDateKey } from "@scalius/shared/commerce-time";
 import { groupConversationMessages } from "@scalius/shared/conversation-grouping";
 import { cn } from "@scalius/shared/utils";
 import { getStoreTimeZone } from "~/lib/store-time-zone";
-import { formatDateTime, useMessages } from "~/i18n";
+import { formatDateTime, hasMessage, useMessages } from "~/i18n";
 import { inboxMessages } from "~/i18n/inbox";
 import { orderDetailLabel, orderDetailMessages } from "~/i18n/order-detail";
 import { orderMessages } from "~/i18n/orders";
@@ -246,7 +246,7 @@ function ThreadMessages({ thread, currentUserId, className, restoreFocus, active
   }, []);
 
   const labels = useMemo(() => ({
-    request: (type: string) => (`request.${type}` in orderMessages.en ? o(`request.${type}` as "request.return") : od("requests.title")),
+    request: (type: string) => (hasMessage(orderMessages, `request.${type}`) ? o(`request.${type}` as "request.return") : od("requests.title")),
     status: (status: string) => orderDetailLabel(od, "requests.status.", status || "submitted"),
   }), [o, od]);
 

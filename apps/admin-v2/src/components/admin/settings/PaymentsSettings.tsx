@@ -44,7 +44,7 @@ import { queryKeys } from "~/lib/query-keys";
 import { marketCurrenciesQueryOptions } from "~/lib/api-query-options/markets";
 import { formatList } from "@scalius/shared/locale-words";
 import { STRIPE_API_VERSION, STRIPE_WEBHOOK_EVENTS, STRIPE_WEBHOOK_PAYLOAD_STYLE } from "@scalius/shared/stripe-webhook";
-import { formatNumber, getLocale, useMessages } from "~/i18n";
+import { formatNumber, getLocale, hasMessage, useMessages } from "~/i18n";
 import { settingsMessages } from "~/i18n/settings";
 import { paymentsMessages } from "~/i18n/settings-payments";
 import { saveBarMessages } from "~/i18n/save-bar";
@@ -472,7 +472,7 @@ export function PaymentMethodsCard() {
   const methodRows = rowsFor(values);
   // Built-in methods read in the dashboard language; an app's provider by its own name.
   const nameOf = (row: PaymentMethodRow) =>
-    row.kind !== "app" && Object.hasOwn(paymentsMessages.en, row.id) ? t(row.id as keyof typeof paymentsMessages.en) : providerLabel(row.name);
+    row.kind !== "app" && hasMessage(paymentsMessages, row.id) ? t(row.id as keyof typeof paymentsMessages.en) : providerLabel(row.name);
   const names = new Map(methodRows.map((row) => [row.id, nameOf(row)]));
   const wideMarks = methodRows.some(hasWordmark);
   const currencyText = (currencies: readonly string[]) =>

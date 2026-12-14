@@ -13,7 +13,7 @@ import { Link } from "@tanstack/react-router";
 import { getDecimalPlaces } from "@scalius/shared/currency";
 import { cn } from "@scalius/shared/utils";
 import { Badge } from "~/components/ui/badge";
-import { useMessages } from "~/i18n";
+import { hasMessage, useMessages } from "~/i18n";
 import { inboxMessages } from "~/i18n/inbox";
 import { orderDetailLabel, orderDetailMessages } from "~/i18n/order-detail";
 import { orderMessages, orderStatusLabel } from "~/i18n/orders";
@@ -93,7 +93,7 @@ export function ContextRail({ thread, className }: { thread: StaffThread; classN
             <ul className="flex flex-col gap-2">
               {thread.cases.map((request) => (
                 <li key={request.id} className="flex flex-wrap items-center gap-2">
-                  <span>{`request.${request.type}` in orderMessages.en ? o(`request.${request.type}` as "request.return") : request.label}</span>
+                  <span>{hasMessage(orderMessages, `request.${request.type}`) ? o(`request.${request.type}` as "request.return") : request.label}</span>
                   <Badge variant={statusBadgeVariant(request.status)}>{orderDetailLabel(od, "requests.status.", request.status)}</Badge>
                 </li>
               ))}

@@ -38,7 +38,7 @@ import { Field } from "~/components/ui/field";
 import { Skeleton } from "~/components/ui/skeleton";
 import { usePermissions } from "~/contexts/PermissionContext";
 import { useCurrency } from "~/hooks/use-currency";
-import { useMessages } from "~/i18n";
+import { hasMessage, useMessages } from "~/i18n";
 import { customFieldMessages, type CustomFieldMessageKey } from "~/i18n/custom-fields";
 import { saveBarMessages } from "~/i18n/save-bar";
 import { AdminApiResponseError, isAdminApiConflictError } from "~/lib/admin-api-error";
@@ -67,7 +67,7 @@ export function useCustomFieldProblemText() {
   return (field: CustomFieldEntry, problem: DraftProblem): string => {
     const typeLabel = t(`type.${customFieldItemType(field.definition.type)}` as CustomFieldMessageKey);
     const code = `issue.${problem.issue.code}` as CustomFieldMessageKey;
-    const message = t(code in customFieldMessages.en ? code : "issue.invalid", {
+    const message = t(hasMessage(customFieldMessages, code) ? code : "issue.invalid", {
       type: typeLabel,
       limit: problem.issue.limit ?? "",
     });

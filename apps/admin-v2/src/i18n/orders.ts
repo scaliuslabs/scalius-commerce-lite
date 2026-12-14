@@ -1,7 +1,7 @@
 import { isOrderChannelSourcePreset, type OrderChannel } from "@scalius/shared/order-channel";
 import { appPaymentMethodName } from "~/lib/app-payment-method";
 import { cashCollectionPoint, isBuiltInOrderPaymentMethod, type BuiltInOrderPaymentMethod, type CashCollectionPoint } from "@scalius/shared/order-payment-methods";
-import { defineMessages } from "./index";
+import { defineMessages, hasMessage } from "./index";
 
 /**
  * Words shared by every order screen: statuses, payment and delivery states.
@@ -144,7 +144,7 @@ export type OrderMessageKey = keyof typeof orderMessages.en;
 type Translate = (key: OrderMessageKey, vars?: Record<string, string | number>) => string;
 
 function labelOrRaw(t: Translate, key: string, raw: string): string {
-  return key in orderMessages.en ? t(key as OrderMessageKey) : raw.replace(/_/g, " ");
+  return hasMessage(orderMessages, key) ? t(key as OrderMessageKey) : raw.replace(/_/g, " ");
 }
 
 /** Label for an order, payment or fulfillment status, or a payment method. */

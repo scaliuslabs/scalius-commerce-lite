@@ -1,15 +1,16 @@
 // The dashboard build's chunk graph, written by the build itself so
 // scripts/admin-perf-check.mjs does not have to build the dashboard again.
 //
-// `adminChunkGraphPlugin()` (apps/admin-v2/vite.config.ts) records, after each
-// write, every chunk's imports and modules, the SHA-256 of every emitted chunk,
-// stylesheet and `index.html`, in the Vite cache directory (never in `dist/`,
-// which is served: the graph holds local source paths). `readBuiltChunkGraph`
-// returns it only when `dist/` is exactly that build: the JavaScript and CSS under
-// `dist/assets` are the recorded set (a restore that overlays an older build, or
-// leaves files of another one, adds names) and every recorded file and `index.html`
-// still has its recorded bytes. Anything else reads as "no graph" and the caller
-// builds as before.
+// The build (scripts/admin-locale-build.mjs: one build per language into one
+// output directory) records, after the last language, every language's chunks
+// with their imports, modules and each module's rendered size, the SHA-256 of
+// every emitted chunk and stylesheet, and of the shared `index.html`, in the Vite
+// cache directory (never in `dist/`, which is served: the graph holds local
+// source paths). `readBuiltChunkGraph` returns it only when `dist/` is exactly
+// that build: the JavaScript and CSS under `dist/assets` are the recorded set (a
+// restore that overlays an older build, or leaves files of another one, adds
+// names) and every recorded file and `index.html` still has its recorded bytes.
+// Anything else reads as "no graph" and the caller builds as before.
 import { createHash } from "node:crypto";
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join, relative, resolve, sep } from "node:path";
@@ -28,23 +29,24 @@ export function chunkGraphPath(adminDir, outDir) {
 
 const bytesOf = (item) => Buffer.from(item.type === "chunk" ? item.code : item.source);
 
-/** The graph of one finished bundle (Rollup/Rolldown `bundle` object). */
-export function chunkGraphOf(bundle, outDir) {
+/** The graph of one finished bundle (Rolldown `bundle` object): its chunks and stylesheets. */
+export function chunkGraphOf(bundle) {
   const items = Object.values(bundle);
-  const index = items.find((item) => item.type === "asset" && item.fileName === "index.html");
   return {
-    version: 2,
-    outDir: resolve(outDir),
-    indexHtml: index ? sha256(bytesOf(index)) : null,
     chunks: items
       .filter((item) => item.type === "chunk")
-      .map((chunk) => ({
-        fileName: chunk.fileName,
-        isEntry: chunk.isEntry,
-        imports: chunk.imports,
-        moduleIds: chunk.moduleIds ?? Object.keys(chunk.modules),
-        sha256: sha256(bytesOf(chunk)),
-      })),
+      .map((chunk) => {
+        const moduleIds = chunk.moduleIds ?? Object.keys(chunk.modules);
+        return {
+          fileName: chunk.fileName,
+          isEntry: chunk.isEntry,
+          imports: chunk.imports,
+          moduleIds,
+          // Each module's bytes in the chunk: a budget failure names the module that grew.
+          moduleSizes: moduleIds.map((id) => chunk.modules?.[id]?.renderedLength ?? 0),
+          sha256: sha256(bytesOf(chunk)),
+        };
+      }),
     cssFiles: items
       .filter((item) => item.type === "asset" && item.fileName.endsWith(".css"))
       .map((item) => ({ fileName: item.fileName, sha256: sha256(bytesOf(item)) })),
@@ -82,23 +84,15 @@ export function pruneChunkGraphs(adminDir, keep) {
   }
 }
 
-/** A Vite plugin: writes the finished build's graph to the build cache. */
-export function adminChunkGraphPlugin() {
-  let root = process.cwd();
-  return {
-    name: "scalius-admin-chunk-graph",
-    apply: "build",
-    configResolved(config) {
-      root = config.root;
-    },
-    writeBundle(options, bundle) {
-      const outDir = options.dir ?? resolve(root, "dist");
-      const file = chunkGraphPath(root, outDir);
-      mkdirSync(join(root, ADMIN_BUILD_CACHE_DIR), { recursive: true });
-      writeFileSync(file, `${JSON.stringify(chunkGraphOf(bundle, outDir))}\n`);
-      pruneChunkGraphs(root, file);
-    },
-  };
+/**
+ * Writes the graph of the build in `outDir`: `locales` maps each language to its
+ * `chunkGraphOf`, `indexHtml` is the document every language shares.
+ */
+export function writeChunkGraph(adminDir, outDir, { indexHtml, locales }) {
+  const file = chunkGraphPath(adminDir, outDir);
+  mkdirSync(join(adminDir, ADMIN_BUILD_CACHE_DIR), { recursive: true });
+  writeFileSync(file, `${JSON.stringify({ version: 3, outDir: resolve(outDir), indexHtml: indexHtml === null ? null : sha256(indexHtml), locales })}\n`);
+  pruneChunkGraphs(adminDir, file);
 }
 
 /** The JavaScript and CSS files under `outDir/assets`, as paths relative to `outDir`. */
@@ -118,15 +112,17 @@ function builtAssetFiles(outDir) {
 /**
  * The graph of the dashboard build in `outDir`, or undefined when there is none or
  * `outDir` is not exactly the build it describes.
- * @returns {{ chunks: object[], cssFiles: string[], outDir: string } | undefined}
+ * @returns {{ outDir: string, locales: Record<string, { chunks: object[], cssFiles: string[] }> } | undefined}
  */
 export function readBuiltChunkGraph(adminDir, outDir) {
   const file = chunkGraphPath(adminDir, outDir);
   if (!existsSync(file)) return undefined;
   try {
     const graph = JSON.parse(readFileSync(file, "utf8"));
-    if (graph.version !== 2 || graph.outDir !== resolve(outDir) || !Array.isArray(graph.chunks) || graph.chunks.length === 0) return undefined;
-    const recorded = [...graph.chunks, ...graph.cssFiles];
+    const builds = Object.values(graph.locales ?? {});
+    if (graph.version !== 3 || graph.outDir !== resolve(outDir) || builds.length === 0 || builds.some((build) => !Array.isArray(build.chunks) || build.chunks.length === 0)) return undefined;
+    // Files every language shares are recorded once per language, with the same bytes.
+    const recorded = [...new Map(builds.flatMap((build) => [...build.chunks, ...build.cssFiles]).map((entry) => [entry.fileName, entry])).values()];
     const present = builtAssetFiles(outDir);
     const expected = recorded.map((entry) => entry.fileName).filter((name) => name.startsWith("assets/")).sort();
     if (present.length !== expected.length || present.some((name, position) => name !== expected[position])) return undefined;
@@ -140,8 +136,10 @@ export function readBuiltChunkGraph(adminDir, outDir) {
     }
     return {
       outDir: graph.outDir,
-      chunks: graph.chunks.map(({ sha256: _hash, ...chunk }) => chunk),
-      cssFiles: graph.cssFiles.map((entry) => entry.fileName),
+      locales: Object.fromEntries(Object.entries(graph.locales).map(([locale, build]) => [locale, {
+        chunks: build.chunks.map(({ sha256: _hash, ...chunk }) => chunk),
+        cssFiles: build.cssFiles.map((entry) => entry.fileName),
+      }])),
     };
   } catch {
     return undefined;

@@ -16,7 +16,7 @@ import { useShell } from "@/components/admin/layout/shell";
 import { broadcastAdminSignOut } from "@/components/auth/AdminSessionSync";
 import { clearAdminRouteContextCache } from "@/lib/admin-route-context";
 import { withDashboardBasePath } from "@/lib/dashboard-base-path";
-import { LOCALES, setLocale, useLocale, useMessages, type Locale } from "~/i18n";
+import { LOCALES, useLocale, useMessages, type Locale } from "~/i18n";
 import { shellDialogMessages as shellMessages } from "~/i18n/shell-dialogs";
 import type { UserMenuUser } from "./UserMenu";
 
@@ -81,9 +81,8 @@ export default function UserMenuContent({ user, side, children, defaultOpen }: {
         <DropdownMenuRadioGroup
           value={locale}
           onValueChange={(value) => {
-            setLocale(value as Locale);
-            // Saved to the account, so every browser this person signs in to follows.
-            void import("~/lib/account-language").then(({ saveAccountLocale }) => saveAccountLocale(value as Locale));
+            // Saved to the account, so every browser this person signs in to follows; then shown (a reload).
+            void import("~/lib/account-language").then(({ chooseAccountLocale }) => chooseAccountLocale(value as Locale));
           }}
         >
           {LOCALES.map((option) => (

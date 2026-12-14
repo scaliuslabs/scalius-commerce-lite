@@ -12,7 +12,7 @@ measure again before you compare, and do not present lab figures as field data.
 | Cache-hit TTFB, cache-miss TTFB, phone LCP, desktop LCP, CLS | 50 ms, 300 ms, 1200 ms, 300 ms, 0.01 | `pnpm perf:storefront` (`DEFAULT_BUDGETS` in `scripts/storefront-perf.mjs`) |
 | Template fidelity and page weights | `tolerances` and `budgets` in `scripts/storefront-fidelity/reference-metrics.json` (CLS 0.01 there) | `pnpm fidelity:check` |
 | API calls, D1 round trips and waves per page render | 1 call; per-page limits in [STOREFRONT-PERFORMANCE.md](./STOREFRONT-PERFORMANCE.md#budgets-and-guardrails) | `render-batch.test.ts`, `storefront-render-budget.test.ts` |
-| Dashboard first-render JavaScript (Brotli) | `BUNDLE_BUDGETS` in `scripts/admin-perf-check.mjs` | `pnpm check:admin-perf` |
+| Dashboard first-render JavaScript (Brotli), per language build | ceilings in `scripts/admin-perf-baseline.json` (generated: `--update` only lowers, `--raise <route>` raises) | `pnpm check:admin-perf` |
 | Storefront buyer-page JavaScript (gzip): product page first paint and first add to cart; no zod or generated SDK on the product, home or listing pages | `BUDGET_GZIP_KIB` and `buyerPageProblems` in `apps/storefront/scripts/client-chunk-graph.mjs` | every storefront deploy (`pnpm check:storefront-budgets` on the build it ships) |
 | API Worker size | 90% of 64 MiB uncompressed | `pnpm check:api-bundle` |
 | Public pages report their cache lane | `X-Cache-Status` is `HIT` or `MISS`, also for the checkout shell, whose browser copy stays `private, no-store` | `pnpm release:check` |
@@ -56,7 +56,7 @@ The dashboard is a static single-page app (Vite, React, TanStack Router and Quer
 - **Compiler.** A global React Compiler trial grew gzip size by 13.76% and Brotli by 12.74%. It is not adopted.
 - **Router.** `@tanstack/react-router` follows its caret range (`apps/admin-v2/package.json`). Versions 1.170.19 to 1.170.23 caused a hydration mismatch under server rendering; the dashboard has no server rendering, and 1.170.44 passes the admin tests and `pnpm check:admin-perf`. Run the dashboard browser gates (`pnpm quality:admin`) on a router change.
 
-`pnpm check:admin-perf` builds the dashboard into a temporary directory and holds the entry chunk, the CSS and every route's first-render JavaScript to Brotli budgets (`BUNDLE_BUDGETS`). It fails when a library that must load on demand joins a route's first download. `--explain <route file>` lists what a route downloads. With a local stack running, it times first load, cold and warm route transitions and product-editor typing in headless Chrome:
+`pnpm check:admin-perf` measures the dashboard build in `apps/admin-v2/dist` (or builds one into a temporary directory). The dashboard is one build per language; for each it holds the shell (the entry and its static imports), the CSS and every route's first-render JavaScript beyond the shell to the Brotli ceilings in `scripts/admin-perf-baseline.json`, and names the modules that grew past one. `--update` rewrites the baseline and only lowers ceilings; `--raise <route|shell|css>` lets one rise, with the reason in the commit. It fails when a library that must load on demand joins a route's first download. `--explain <route file>` lists what a route downloads beyond the shell. With a local stack running, it times first load, cold and warm route transitions and product-editor typing in headless Chrome:
 
 ```sh
 pnpm check:admin-perf --runtime --admin http://localhost:4323 --cpu 4 --rtt 40 --mbps 25

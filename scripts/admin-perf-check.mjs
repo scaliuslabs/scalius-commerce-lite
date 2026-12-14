@@ -4,17 +4,20 @@
 // Default: takes the chunk graph of the dashboard build that is already in
 // apps/admin-v2/dist (the build writes it beside its cache: scripts/admin-chunk-graph.mjs,
 // valid only while dist holds the bytes it describes), or else builds the
-// dashboard into a temporary directory. It maps every route
-// to the JavaScript its first render needs (the entry chunk, plus the lazy
-// component chunks of the route and its layouts, plus everything those import
-// statically) and checks each against a Brotli budget. It fails when a heavy
-// library (rich-text editor, QR scanner, PDF; phone metadata or drag and drop
-// on the everyday screens) becomes part of a route's first download, or when
-// anything grows past its budget.
+// dashboard into a temporary directory. The dashboard is one build per language
+// (scripts/admin-locale-build.mjs); each is measured on its own. The shell (the
+// entry and everything it imports statically) is budgeted once; each route by
+// the JavaScript its first render needs beyond the shell (the lazy component and
+// loader chunks of the route and its layouts, plus everything those import
+// statically). Ceilings live in scripts/admin-perf-baseline.json, written by
+// `--update` (which only lowers them) and `--raise <route>`. A failure names the
+// modules that grew since the baseline. It also fails when a heavy library
+// (rich-text editor, QR scanner, PDF; phone metadata or drag and drop on the
+// everyday screens) becomes part of a route's first download.
 //
 // --runtime: times first load and route transitions against a running local
 // stack in headless Chrome (see scripts/admin-perf-runtime.mjs).
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
@@ -27,86 +30,28 @@ const scriptDirectory = dirname(fileURLToPath(import.meta.url));
 const defaultRootDir = resolve(scriptDirectory, "..");
 const ADMIN_DIR = "apps/admin-v2";
 
-/**
- * Brotli KiB budgets. `entry` is what index.html loads before any route; each
- * route is its full first-render JavaScript (entry included). These are
- * release ceilings: reduce the output to fit rather than raising a budget.
- * Every route keeps ROUTE_MIN_HEADROOM_KIB below its ceiling for shared-chunk
- * churn. A feature consumes that space only after another dependency is
- * trimmed. The entry chunk stays exact.
- */
-export const ROUTE_MIN_HEADROOM_KIB = 1.5;
+/** The generated ceilings (`--update`, `--raise`): per language, the shell, the stylesheet, every route. */
+export const BASELINE_FILE = "scripts/admin-perf-baseline.json";
 
 /**
- * The stylesheet keeps its existing tolerance. One Tailwind file compresses as a
- * whole, so its Brotli size swings by tens of bytes when any one rule changes:
- * swapping `left-(--tip-x)` for `inset-s-(--tip-x)` alone added 67 bytes, and
- * a build whose raw CSS shrank by 80 bytes grew by 57 compressed. An exact
- * ceiling made every class change a lottery. Real growth past the slack (a
+ * A ceiling is the measured size plus this much, rounded up to 0.1 KiB, set
+ * when `--update` or `--raise` writes it. Routes keep room for the chunks they
+ * share with other routes (icon and API operation groups regroup when another
+ * screen changes); the shell is exact but for compression noise.
+ */
+export const ROUTE_HEADROOM_KIB = 1;
+export const SHELL_HEADROOM_KIB = 0.3;
+
+/**
+ * One Tailwind file compresses as a whole, so its Brotli size swings by tens of
+ * bytes when any one rule changes: swapping `left-(--tip-x)` for
+ * `inset-s-(--tip-x)` alone added 67 bytes. Real growth past the slack (a
  * library's styles, a stray utility family) still fails.
  */
 export const STYLESHEET_HEADROOM_KIB = 1;
 
-export const BUNDLE_BUDGETS = {
-  entry: 138,
-  // +0.1: rendered section-library layouts and shared hybrid touch controls.
-  // Measured 17,486 bytes after deduplicating unchanged dark-theme tokens.
-  // +0.2: the Apps redesign (feature cards, consent and setup checklist).
-  css: 17.3,
-  // Editors (rich text preview, forms, validation) sit near 290-350.
-  routeDefault: 360,
-  routes: {
-    "auth/login.tsx": 168,
-    // +1 (global G1a): the store time zone every date in the shell is formatted
-    // in. The setup guide loads after Home's first render, so it costs nothing here.
-    "admin/index.tsx": 207,
-    "admin/orders/_list/index.tsx": 290,
-    // Wave B: gift-card tenders, digital and gift-card line cards, refund to a gift card.
-    // +1 (catalogue dashboard): the Brands link and its search words in the shell.
-    // The status card's cancel confirmation loads when first asked for (list UX).
-    // -3.5: the Messages card (thread, reply box, copy) and the cash-on-delivery
-    // dialogs load after the page; measured 284.1.
-    // -0.8: the timeline, returns, notifications and payment and hand-over dialogs'
-    // own copy loads with them, not in the page's catalog; measured 283.3.
-    // -6.7: the More actions and hand-over menus (Radix menu, roving focus) load after
-    // the page behind a stand-in button (LazyMenu); measured 272.4.
-    "admin/orders/$orderId/index.tsx": 277,
-    "admin/products/index.tsx": 290,
-    // +1 (catalogue dashboard): the brand field and the lazy merchandising cards' loaders.
-    // +1 (catalogue dashboard): categories named by their tree path, and saving the
-    // content-block, bundle and template sections in turn under the product revision.
-    // +1: the shared icon and SDK chunks the new catalogue screens regrouped.
-    // +0.1: truthful app consent copy (storefront components, en + bn).
-    // -8.3: the cards under the variants (digital delivery, gift card, attributes, search
-    // listing) and the category picker's list load after the page; measured 360.6.
-    // -1.3: the variant editor's copy loads with the editor; measured 359.3.
-    "admin/products/$productId/edit.tsx": 359.7,
-    // The editor plus the navigation shell and the save system's real
-    // variant diff and in-flight-save rebase (edits typed while saving stay dirty).
-    // +2 (catalogue dashboard): the same category paths and section-save code as the edit
-    // page, and the shared icon and SDK chunks the new catalogue screens regrouped.
-    // +0.3: the local "Bengali System" fallback face that keeps the Taka sign off the platform font search.
-    // -8.5: the same lazy cards and category list as the edit page; measured 357.3.
-    // -1: the variant editor's copy loads with the editor; measured 356.1.
-    "admin/products/new.tsx": 356.5,
-    // +0.3 over the default: the type preview's "Bengali System" fallback face.
-    // -4.7: theme sections check custom field keys without the value codec; measured 355.2.
-    // 2026-10-24: shipping profiles add 0.3 KiB of shared-chunk churn (entry, dialog) that every route pays.
-    // -10.3: the first screen reads section names, fit reasons and the resource picker's words from
-    // the common online store copy; the rest of the online store's words load with its panels.
-    // Measured 347.1; the budget keeps that headroom for the shell's shared churn.
-    "admin/online-store/theme_.editor.tsx": 356.0,
-    "admin/inventory/index.tsx": 255,
-    // The customer page's own copy is apart from the list's (list UX).
-    "admin/customers/index.tsx": 245,
-    // -53.3: the dialogs' fields (email check, phone input, image pickers, the
-    // web-address check) load after the page, so zod and their widgets do too;
-    // the contact row formats a landline without them. Measured 237.3.
-    // -25.7: the contact row's phone formatting (libphonenumber and its metadata)
-    // loads beside the page's data, not before it; measured 236.2 -> 210.5.
-    "admin/settings/store.tsx": 213,
-  },
-};
+/** Modules at least this large (rendered bytes) are recorded in the baseline, so a failure can name the one that grew. */
+export const RECORDED_MODULE_BYTES = 4096;
 
 /** The screens merchants live in: they must never pay for another screen's tools. */
 const HOT_ROUTES = [
@@ -219,12 +164,36 @@ export function staticClosure(fileNames, chunkByName) {
   return seen;
 }
 
-/** Per-route first-render JavaScript: file names, Brotli bytes and the lazy-only modules it pulls in. */
-export function measureRoutes({ chunks, parentByFile, routesDir, brotliBytes }) {
+/** A module id as the baseline records it: relative to the repository, the same on every machine. */
+export function moduleKey(id, rootDir) {
+  const normalized = id.split("\\").join("/");
+  const root = `${rootDir.split("\\").join("/").replace(/\/$/, "")}/`;
+  return normalized.startsWith(root) ? normalized.slice(root.length) : normalized;
+}
+
+/**
+ * One language build's first-render JavaScript: the shell (the entry and its
+ * static imports) and, per route, the files beyond the shell (`brotliBytes`)
+ * and with it (`totalBrotliBytes`), the lazy-only modules either pulls in, and
+ * the rendered bytes of each module (`modules`, keyed by `moduleKey`).
+ */
+export function measureRoutes({ chunks, parentByFile, routesDir, brotliBytes, rootDir = "/" }) {
   const chunkByName = new Map(chunks.map((chunk) => [chunk.fileName, chunk]));
-  const entry = staticClosure(chunks.filter((chunk) => chunk.isEntry).map((chunk) => chunk.fileName), chunkByName);
+  const shell = staticClosure(chunks.filter((chunk) => chunk.isEntry).map((chunk) => chunk.fileName), chunkByName);
   const renderChunks = renderChunksByRoute(chunks, routesDir);
   const sizeOf = (files) => [...files].reduce((sum, file) => sum + brotliBytes(file), 0);
+  const bySize = (files) => [...files].sort((a, b) => brotliBytes(b) - brotliBytes(a));
+  const modulesOf = (files) => {
+    const sizes = {};
+    for (const file of files) {
+      const chunk = chunkByName.get(file);
+      chunk?.moduleIds.forEach((id, index) => {
+        const key = moduleKey(id, rootDir);
+        sizes[key] = (sizes[key] ?? 0) + (chunk.moduleSizes?.[index] ?? 0);
+      });
+    }
+    return sizes;
+  };
   const lazyOnlyIn = (files, routeFile) => {
     const found = new Set();
     for (const file of files) {
@@ -239,52 +208,105 @@ export function measureRoutes({ chunks, parentByFile, routesDir, brotliBytes }) 
     return [...found];
   };
 
+  const shellBytes = sizeOf(shell);
   const routes = [];
   for (const routeFile of [...parentByFile.keys()].sort()) {
     const own = routeAncestry(routeFile, parentByFile).flatMap((file) => renderChunks.get(file) ?? []);
-    const files = new Set([...entry, ...staticClosure(own, chunkByName)]);
+    const beyond = new Set([...staticClosure(own, chunkByName)].filter((file) => !shell.has(file)));
+    const brotli = sizeOf(beyond);
     routes.push({
       route: routeFile,
-      fileNames: [...files].sort((a, b) => brotliBytes(b) - brotliBytes(a)),
-      files: files.size,
-      brotliBytes: sizeOf(files),
-      lazyOnly: lazyOnlyIn(files, routeFile),
+      fileNames: bySize(beyond),
+      files: beyond.size,
+      brotliBytes: brotli,
+      totalBrotliBytes: shellBytes + brotli,
+      lazyOnly: lazyOnlyIn(new Set([...shell, ...beyond]), routeFile),
+      modules: modulesOf(beyond),
     });
   }
   return {
-    entry: { files: entry.size, brotliBytes: sizeOf(entry), lazyOnly: lazyOnlyIn(entry, "") },
+    shell: { fileNames: bySize(shell), files: shell.size, brotliBytes: shellBytes, lazyOnly: lazyOnlyIn(shell, ""), modules: modulesOf(shell) },
     routes,
   };
 }
 
-export function validateBundleReport(report, budgets = BUNDLE_BUDGETS) {
+const kib = (bytes) => bytes / 1024;
+/** The ceiling a measured size gets: the size plus headroom, rounded up to 0.1 KiB. */
+export const ceilingFor = (bytes, headroomKib) => Math.ceil((kib(bytes) + headroomKib) * 10 - 1e-9) / 10;
+
+/** The recorded modules that grew most (or are new) in `current` against `recorded`: "src/x.ts +1.2 KiB". */
+export function grownModules(current, recorded = {}, limit = 5) {
+  return Object.entries(current)
+    .map(([id, bytes]) => ({ id, bytes, growth: bytes - (recorded[id] ?? 0), isNew: recorded[id] === undefined }))
+    .filter((entry) => entry.growth > 0 && (entry.bytes >= RECORDED_MODULE_BYTES || !entry.isNew))
+    .sort((a, b) => b.growth - a.growth)
+    .slice(0, limit)
+    .map((entry) => `${entry.id} +${kib(entry.growth).toFixed(1)} KiB${entry.isNew ? " (not in the baseline)" : ""}`);
+}
+
+/**
+ * Failures of one language build's report against its baseline: the shell, the
+ * stylesheet and each route over its ceiling (naming the modules that grew), a
+ * lazy-only library on a first render, and a route the baseline does not match.
+ */
+export function validateBundleReport(report, baseline, locale = "en") {
   const failures = [];
-  const kib = (bytes) => bytes / 1024;
-  if (kib(report.entry.brotliBytes) > budgets.entry) {
-    failures.push(`entry chunk is ${kib(report.entry.brotliBytes).toFixed(1)} KiB Brotli (budget ${budgets.entry} KiB)`);
+  const label = `${locale}: `;
+  if (!baseline) return [`${label}no baseline; run node scripts/admin-perf-check.mjs --update`];
+  const grew = (modules) => {
+    const names = grownModules(modules, baseline.modules);
+    return names.length > 0 ? `; grew: ${names.join(", ")}` : "";
+  };
+  if (kib(report.shell.brotliBytes) > baseline.shell) {
+    failures.push(`${label}the shell is ${kib(report.shell.brotliBytes).toFixed(1)} KiB Brotli (ceiling ${baseline.shell})${grew(report.shell.modules)}`);
   }
-  if (report.entry.lazyOnly.length > 0) failures.push(`entry chunk loads ${report.entry.lazyOnly.join(", ")}`);
-  if (report.css && kib(report.css.brotliBytes) > budgets.css + STYLESHEET_HEADROOM_KIB) {
-    failures.push(`stylesheet is ${kib(report.css.brotliBytes).toFixed(1)} KiB Brotli (budget ${budgets.css} KiB)`);
+  if (report.shell.lazyOnly.length > 0) failures.push(`${label}the shell loads ${report.shell.lazyOnly.join(", ")}`);
+  if (report.css && baseline.css !== undefined && kib(report.css.brotliBytes) > baseline.css) {
+    failures.push(`${label}the stylesheet is ${kib(report.css.brotliBytes).toFixed(1)} KiB Brotli (ceiling ${baseline.css})`);
   }
   for (const route of report.routes) {
-    const budget = budgets.routes[route.route] ?? budgets.routeDefault;
-    if (kib(route.brotliBytes) > budget - ROUTE_MIN_HEADROOM_KIB) {
-      failures.push(`${route.route} needs ${kib(route.brotliBytes).toFixed(1)} KiB Brotli to render (budget ${budget} KiB; keep ${ROUTE_MIN_HEADROOM_KIB} KiB free)`);
+    const ceiling = baseline.routes[route.route];
+    if (ceiling === undefined) failures.push(`${label}${route.route} has no ceiling; run --update`);
+    else if (kib(route.brotliBytes) > ceiling) {
+      failures.push(`${label}${route.route} needs ${kib(route.brotliBytes).toFixed(1)} KiB Brotli beyond the shell to render (ceiling ${ceiling})${grew(route.modules)}`);
     }
-    if (route.lazyOnly.length > 0) failures.push(`${route.route} loads ${route.lazyOnly.join(", ")} before it renders`);
+    if (route.lazyOnly.length > 0) failures.push(`${label}${route.route} loads ${route.lazyOnly.join(", ")} before it renders`);
   }
-  for (const route of Object.keys(budgets.routes)) {
-    if (!report.routes.some((entry) => entry.route === route)) failures.push(`budgeted route ${route} no longer exists`);
+  for (const route of Object.keys(baseline.routes)) {
+    if (!report.routes.some((entry) => entry.route === route)) failures.push(`${label}the ceiling of ${route} names no route; run --update`);
   }
   return failures;
+}
+
+/**
+ * The next baseline of one language build. Every ceiling only falls (to the
+ * measured size plus headroom) unless its key is in `raise` ("shell", "css" or a
+ * route file); a route without one gets one; a gone route loses its own. The
+ * recorded modules are the ones measured now.
+ */
+export function updateBaseline(previous, report, { raise = [] } = {}) {
+  const next = (key, old, bytes, headroom) => {
+    const fitted = ceilingFor(bytes, headroom);
+    return old === undefined || raise.includes(key) ? fitted : Math.min(old, fitted);
+  };
+  const modules = {};
+  for (const scope of [report.shell, ...report.routes]) {
+    for (const [id, bytes] of Object.entries(scope.modules)) if (bytes >= RECORDED_MODULE_BYTES) modules[id] = bytes;
+  }
+  return {
+    shell: next("shell", previous?.shell, report.shell.brotliBytes, SHELL_HEADROOM_KIB),
+    ...(report.css ? { css: next("css", previous?.css, report.css.brotliBytes, STYLESHEET_HEADROOM_KIB) } : {}),
+    routes: Object.fromEntries(report.routes.map((route) => [route.route, next(route.route, previous?.routes?.[route.route], route.brotliBytes, ROUTE_HEADROOM_KIB)])),
+    modules: Object.fromEntries(Object.entries(modules).sort(([a], [b]) => (a < b ? -1 : 1))),
+  };
 }
 
 // ── Build ──────────────────────────────────────────────────────────────────
 
 /**
- * Builds the dashboard into `outDir` and returns its chunk graph. The build's own
- * config writes the graph (adminChunkGraphPlugin); this reads it back and drops it.
+ * Builds the dashboard (every language) into `outDir` and returns its chunk graph.
+ * The build's own config writes the graph (scripts/admin-locale-build.mjs); this
+ * reads it back and drops it.
  */
 export async function buildAdminBundle(rootDir, outDir) {
   const adminDir = join(rootDir, ADMIN_DIR);
@@ -298,8 +320,8 @@ export async function buildAdminBundle(rootDir, outDir) {
   });
   const graph = readBuiltChunkGraph(adminDir, outDir);
   rmSync(chunkGraphPath(adminDir, outDir), { force: true });
-  if (!graph) throw new Error("The dashboard build wrote no chunk graph (adminChunkGraphPlugin in apps/admin-v2/vite.config.ts).");
-  return { chunks: graph.chunks, cssFiles: graph.cssFiles, routesDir: join(adminDir, "src/routes") };
+  if (!graph) throw new Error("The dashboard build wrote no chunk graph (scripts/admin-locale-build.mjs in apps/admin-v2/vite.config.ts).");
+  return graph;
 }
 
 const BROTLI_QUALITY = 11;
@@ -359,9 +381,8 @@ export async function runBundleCheck({ rootDir = defaultRootDir, brotliCacheFile
   const existing = readBuiltChunkGraph(adminDir, builtDir);
   const outDir = existing ? builtDir : mkdtempSync(join(tmpdir(), "scalius-admin-perf-build-"));
   try {
-    const { chunks, cssFiles, routesDir } = existing
-      ? { chunks: existing.chunks, cssFiles: existing.cssFiles, routesDir: join(adminDir, "src/routes") }
-      : await buildAdminBundle(rootDir, outDir);
+    const graph = existing ?? await buildAdminBundle(rootDir, outDir);
+    const routesDir = join(adminDir, "src/routes");
     const parentByFile = parseRouteTree(readFileSync(join(rootDir, ADMIN_DIR, "src/routeTree.gen.ts"), "utf8"));
     const brotli = createBrotliCache({ file: brotliCacheFile });
     const cache = new Map();
@@ -369,54 +390,88 @@ export async function runBundleCheck({ rootDir = defaultRootDir, brotliCacheFile
       if (!cache.has(fileName)) cache.set(fileName, brotli.size(join(outDir, fileName)));
       return cache.get(fileName);
     };
-    const report = measureRoutes({ chunks, parentByFile, routesDir, brotliBytes });
-    report.css = {
-      files: cssFiles.length,
-      brotliBytes: cssFiles.reduce((sum, file) => sum + brotliBytes(file), 0),
-      rawBytes: cssFiles.reduce((sum, file) => sum + statSync(join(outDir, file)).size, 0),
-    };
-    report.largestChunks = chunks
-      .map((chunk) => ({ file: chunk.fileName, brotliBytes: brotliBytes(chunk.fileName) }))
-      .sort((a, b) => b.brotliBytes - a.brotliBytes)
-      .slice(0, 8);
-    report.brotliByFile = Object.fromEntries(cache);
-    report.source = {
-      graph: existing ? "the existing dashboard build" : "a fresh dashboard build",
-      brotliCached: brotli.stats.hits,
-      brotliCompressed: brotli.stats.compressed,
-    };
+    const locales = {};
+    for (const [locale, { chunks, cssFiles }] of Object.entries(graph.locales)) {
+      const report = measureRoutes({ chunks, parentByFile, routesDir, brotliBytes, rootDir });
+      report.css = {
+        files: cssFiles.length,
+        brotliBytes: cssFiles.reduce((sum, file) => sum + brotliBytes(file), 0),
+        rawBytes: cssFiles.reduce((sum, file) => sum + statSync(join(outDir, file)).size, 0),
+      };
+      report.largestChunks = chunks
+        .map((chunk) => ({ file: chunk.fileName, brotliBytes: brotliBytes(chunk.fileName) }))
+        .sort((a, b) => b.brotliBytes - a.brotliBytes)
+        .slice(0, 8);
+      locales[locale] = report;
+    }
     brotli.save();
-    return report;
+    return {
+      locales,
+      brotliByFile: Object.fromEntries(cache),
+      source: {
+        graph: existing ? "the existing dashboard build" : "a fresh dashboard build",
+        brotliCached: brotli.stats.hits,
+        brotliCompressed: brotli.stats.compressed,
+      },
+    };
   } finally {
     if (!existing) rmSync(outDir, { recursive: true, force: true });
   }
 }
 
-export function formatBundleReport(report, budgets = BUNDLE_BUDGETS) {
-  const kib = (bytes) => (bytes / 1024).toFixed(1);
-  const lines = [
-    `entry: ${kib(report.entry.brotliBytes)} KiB Brotli in ${report.entry.files} file(s) (budget ${budgets.entry})`,
-  ];
-  if (report.source) {
-    lines.unshift(`chunk graph from ${report.source.graph}; Brotli 11 sizes: ${report.source.brotliCached} cached by content hash, ${report.source.brotliCompressed} compressed`);
+/**
+ * One language's baseline as the check reads it: a later language records only
+ * the modules whose size differs from the first language's.
+ */
+export function localeBaseline(baseline, locale) {
+  const entry = baseline.locales?.[locale];
+  if (!entry) return undefined;
+  const first = Object.values(baseline.locales)[0];
+  return { ...entry, modules: { ...first.modules, ...entry.modules } };
+}
+
+/** The baseline to write: each language's, later languages' modules kept only where they differ from the first's. */
+export function compactBaseline(locales) {
+  const [first, ...rest] = Object.keys(locales);
+  const base = locales[first]?.modules ?? {};
+  return Object.fromEntries([
+    [first, locales[first]],
+    ...rest.map((locale) => [locale, { ...locales[locale], modules: Object.fromEntries(Object.entries(locales[locale].modules).filter(([id, bytes]) => base[id] !== bytes)) }]),
+  ]);
+}
+
+export function readBaseline(rootDir) {
+  const file = join(rootDir, BASELINE_FILE);
+  return existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : { version: 1, locales: {} };
+}
+
+export function writeBaseline(rootDir, baseline) {
+  writeFileSync(join(rootDir, BASELINE_FILE), `${JSON.stringify(baseline, null, 2)}\n`);
+}
+
+/** The screens merchants live in, then the heaviest others: the report's rows. */
+export function formatBundleReport(result, baseline = { locales: {} }, explain) {
+  const k = (bytes) => kib(bytes).toFixed(1);
+  const lines = [];
+  if (result.source) {
+    lines.push(`chunk graph from ${result.source.graph}; Brotli 11 sizes: ${result.source.brotliCached} cached by content hash, ${result.source.brotliCompressed} compressed`);
   }
-  if (report.css) lines.push(`stylesheet: ${kib(report.css.brotliBytes)} KiB Brotli (budget ${budgets.css})`);
-  const budgeted = report.routes.filter((route) => budgets.routes[route.route] !== undefined);
-  const heaviest = report.routes
-    .filter((route) => budgets.routes[route.route] === undefined)
-    .sort((a, b) => b.brotliBytes - a.brotliBytes)
-    .slice(0, 6);
-  for (const route of [...budgeted, ...heaviest]) {
-    const budget = budgets.routes[route.route] ?? budgets.routeDefault;
-    const headroom = (budget - route.brotliBytes / 1024).toFixed(3);
-    lines.push(`${route.route.padEnd(44)} ${kib(route.brotliBytes).padStart(6)} KiB in ${String(route.files).padStart(2)} file(s) (budget ${budget}; ${headroom} KiB free)`);
-  }
-  if (report.largestChunks) {
-    lines.push(`largest chunks: ${report.largestChunks.map((chunk) => `${chunk.file.split("/").at(-1)} ${kib(chunk.brotliBytes)}`).join(", ")}`);
-  }
-  for (const route of report.routes.filter((entry) => entry.route === report.explain)) {
-    lines.push(`${route.route} first-render files (Brotli KiB):`);
-    for (const file of route.fileNames) lines.push(`  ${kib(report.brotliByFile[file]).padStart(6)}  ${file.split("/").at(-1)}`);
+  for (const [locale, report] of Object.entries(result.locales)) {
+    const ceilings = baseline.locales?.[locale] ?? { routes: {} };
+    lines.push(`${locale}: shell ${k(report.shell.brotliBytes)} KiB Brotli in ${report.shell.files} file(s) (ceiling ${ceilings.shell ?? "none"})`);
+    if (report.css) lines.push(`${locale}: stylesheet ${k(report.css.brotliBytes)} KiB Brotli (ceiling ${ceilings.css ?? "none"})`);
+    const hot = report.routes.filter((route) => [...HOT_ROUTES, "auth/login.tsx"].includes(route.route));
+    const heaviest = report.routes.filter((route) => !hot.includes(route)).sort((a, b) => b.brotliBytes - a.brotliBytes).slice(0, 6);
+    for (const route of [...hot, ...heaviest]) {
+      lines.push(`${locale}: ${route.route.padEnd(44)} ${k(route.brotliBytes).padStart(6)} KiB beyond the shell in ${String(route.files).padStart(3)} file(s), ${k(route.totalBrotliBytes).padStart(6)} KiB in all (ceiling ${ceilings.routes[route.route] ?? "none"})`);
+    }
+    if (report.largestChunks) {
+      lines.push(`${locale}: largest chunks: ${report.largestChunks.map((chunk) => `${chunk.file.split("/").at(-1)} ${k(chunk.brotliBytes)}`).join(", ")}`);
+    }
+    for (const route of report.routes.filter((entry) => entry.route === explain)) {
+      lines.push(`${locale}: ${route.route} first-render files beyond the shell (Brotli KiB):`);
+      for (const file of route.fileNames) lines.push(`  ${k(result.brotliByFile[file]).padStart(6)}  ${file.split("/").at(-1)}`);
+    }
   }
   return lines;
 }
@@ -424,7 +479,7 @@ export function formatBundleReport(report, budgets = BUNDLE_BUDGETS) {
 // ── CLI ────────────────────────────────────────────────────────────────────
 
 export function parseAdminPerfCheckArgs(rawArgs) {
-  const options = { runtime: false, check: true };
+  const options = { runtime: false, check: true, update: false, raise: [] };
   const valueOptions = new Map([
     ["--root", "rootDir"], ["--admin", "admin"], ["--cpu", "cpu"], ["--rtt", "latencyMs"],
     ["--mbps", "downloadMbps"], ["--cdp-port", "cdpPort"], ["--explorer", "explorer"],
@@ -436,7 +491,14 @@ export function parseAdminPerfCheckArgs(rawArgs) {
     if (arg === "-h" || arg === "--help") options.help = true;
     else if (arg === "--runtime") options.runtime = true;
     else if (arg === "--report-only") options.check = false;
-    else if (valueOptions.has(arg)) {
+    else if (arg === "--update") options.update = true;
+    else if (arg === "--raise") {
+      const value = rawArgs[index + 1];
+      if (!value || value.startsWith("--")) throw new Error("Option --raise requires a route file, shell or css.");
+      options.raise.push(value);
+      options.update = true;
+      index += 1;
+    } else if (valueOptions.has(arg)) {
       const value = rawArgs[index + 1];
       if (!value || value.startsWith("--")) throw new Error(`Option ${arg} requires a value.`);
       const key = valueOptions.get(arg);
@@ -455,7 +517,11 @@ export function parseAdminPerfCheckArgs(rawArgs) {
 
 const HELP = `Usage:
   node scripts/admin-perf-check.mjs [--report-only]
-      Build the dashboard to a temp dir and check per-route Brotli budgets.
+      Measure the dashboard build in apps/admin-v2/dist (or build one in a temp
+      dir) and check each language's shell and routes against ${BASELINE_FILE}.
+  node scripts/admin-perf-check.mjs --update [--raise <route file|shell|css>]...
+      Rewrite the baseline: ceilings only fall to what was measured (plus
+      headroom); --raise lets the named ones rise.
   node scripts/admin-perf-check.mjs --runtime --admin http://localhost:<admin port>
       [--cpu 4] [--rtt 40] [--mbps 25] [--cdp-port 9396] [--runs 3]
       [--explorer http://localhost:<api port>] [--typing-product <productId>]
@@ -495,13 +561,32 @@ async function main() {
   }
 
   const rootDir = resolve(options.rootDir ?? defaultRootDir);
-  const report = await runBundleCheck({ rootDir });
-  report.explain = options.explain;
-  for (const line of formatBundleReport(report)) console.log(line);
-  if (options.json) writeFileSync(options.json, `${JSON.stringify(report, null, 2)}\n`);
-  const failures = options.check ? validateBundleReport(report) : [];
+  const result = await runBundleCheck({ rootDir });
+  let baseline = readBaseline(rootDir);
+  if (options.update) {
+    const unknown = options.raise.filter((key) => !["shell", "css"].includes(key) && !Object.values(result.locales).some((report) => report.routes.some((route) => route.route === key)));
+    if (unknown.length > 0) {
+      console.error(`--raise names no route: ${unknown.join(", ")}`);
+      process.exit(1);
+    }
+    baseline = {
+      version: 1,
+      note: "Generated by node scripts/admin-perf-check.mjs --update (ceilings only fall); --raise <route> lets one rise.",
+      locales: compactBaseline(Object.fromEntries(Object.entries(result.locales).map(([locale, report]) => [locale, updateBaseline(localeBaseline(baseline, locale), report, { raise: options.raise })]))),
+    };
+    writeBaseline(rootDir, baseline);
+    console.log(`Wrote ${BASELINE_FILE}.`);
+  }
+  for (const line of formatBundleReport(result, baseline, options.explain)) console.log(line);
+  if (options.json) writeFileSync(options.json, `${JSON.stringify(result, null, 2)}\n`);
+  const failures = options.check
+    ? Object.entries(result.locales).flatMap(([locale, report]) => validateBundleReport(report, localeBaseline(baseline, locale), locale))
+    : [];
   for (const failure of failures) console.error(`FAIL ${failure}`);
-  if (failures.length > 0) process.exit(1);
+  if (failures.length > 0) {
+    console.error("A ceiling that must rise: node scripts/admin-perf-check.mjs --raise <route file|shell|css>, with the reason in the commit.");
+    process.exit(1);
+  }
   console.log(`Admin bundle budgets: OK (${relative(process.cwd(), join(rootDir, ADMIN_DIR)) || "."})`);
 }
 

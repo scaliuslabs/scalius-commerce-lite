@@ -6,7 +6,7 @@ import { Bell } from "lucide-react";
 import { cn } from "@scalius/shared/utils";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { formatNumber, useMessages } from "~/i18n";
+import { formatNumber, hasMessage, useMessages } from "~/i18n";
 import { notificationBellMessages } from "~/i18n/notification-bell";
 import { notificationEventMessages } from "~/i18n/notification-events";
 import { webPushMessages } from "~/i18n/settings-web-push";
@@ -212,7 +212,7 @@ function AccountNotifications({ userId = "" }: { userId?: string }) {
             {head !== undefined && ((summary.data?.head ?? 0) > head || feed.data?.pageParams[0] !== undefined) ? <Button size="sm" variant="ghost" className="w-full" onClick={newest}>{t((summary.data?.head ?? 0) > head ? "newAlerts" : "newest")}</Button> : null}
             {items.length === 0 ? <p className="py-8 text-center text-body text-muted-foreground">{t("noNotifications")}</p> : items.map((item) => {
               const path = dashboardPath(item.href);
-              const title = Object.hasOwn(notificationEventMessages.en, item.kind) ? eventText(item.kind) : t(item.scope === "orders" ? "orderUpdate" : "conversationUpdate");
+              const title = hasMessage(notificationEventMessages, item.kind) ? eventText(item.kind) : t(item.scope === "orders" ? "orderUpdate" : "conversationUpdate");
               return <button key={item.seq} data-notification-seq={item.seq} type="button" disabled={!path}
                 onClick={() => {
                   if (!path) return;

@@ -3,7 +3,7 @@
 // the store currency formatter, enums and unnamed rows through the catalog).
 import type { AnalyticsGranularity, AnalyticsRange } from "@scalius/shared/analytics-period";
 import type { AnalyticsColumn } from "@scalius/shared/analytics-reports";
-import { formatDateTime, formatNumber, translate } from "~/i18n";
+import { formatDateTime, formatNumber, hasMessage, translate } from "~/i18n";
 import { orderMessages, paymentMethodLabel } from "~/i18n/orders";
 import { isBuiltInOrderPaymentMethod } from "@scalius/shared/order-payment-methods";
 import { analyticsMessages, type AnalyticsMessageKey } from "~/i18n/analytics";
@@ -53,7 +53,7 @@ export function formatCount(value: number | null | undefined): string {
 function tokenFor(column: string, value: string, t: Translate, row: Record<string, unknown>): string | null {
   if (value.startsWith("__")) {
     const key = `token.${value}`;
-    return hasMessage(key) ? t(key) : t("token.other");
+    return isAnalyticsKey(key) ? t(key) : t("token.other");
   }
   if (value !== "") return null;
   if (column === "discount" && row.method === "manual") return t("token.__manual");
@@ -63,8 +63,8 @@ function tokenFor(column: string, value: string, t: Translate, row: Record<strin
   return t("token.none");
 }
 
-function hasMessage(key: string): key is AnalyticsMessageKey {
-  return Object.hasOwn(analyticsMessages.en, key);
+function isAnalyticsKey(key: string): key is AnalyticsMessageKey {
+  return hasMessage(analyticsMessages, key);
 }
 
 /**
@@ -115,7 +115,7 @@ export function formatReportCell(
       if (column.enum === "paymentMethod") return analyticsPaymentMethodLabel(String(value), context.t, context.paymentMethodNames);
       // A status an app added has no words here: show its code.
       const key = `enum.${column.enum}.${value}`;
-      return hasMessage(key) ? context.t(key) : String(value);
+      return isAnalyticsKey(key) ? context.t(key) : String(value);
     }
     default:
       return tokenFor(column.key, String(value), context.t, row) ?? String(value);
