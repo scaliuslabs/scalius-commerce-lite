@@ -4,8 +4,7 @@
 // checker's versions), each under its own direction rule. A snapshot of shapes
 // cannot see a check that starts refusing more with the same shape: a new
 // reason moves `refusal-census.snapshot.json`, and a tightened constant moves
-// the table that holds it; from the contract lock on either needs a typed
-// entry (security for a tightening).
+// the table that holds it; either needs a typed ledger entry (contract/lock.ts).
 //
 // What it cannot see: logic that tightens without touching a listed
 // constant (a new branch in a check), and checks whose reasons are free text.

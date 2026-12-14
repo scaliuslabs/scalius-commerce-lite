@@ -1,7 +1,6 @@
-// The compatibility rules of the theme seals that `vitest -u` used to accept
-// after review alone (compat.test.ts, private-layout.test.ts,
-// save-reasons.test.ts). Until the contract lock they still do; from the lock
-// on, every line these rules give needs a typed entry in
+// The compatibility rules of the theme seals (compat.test.ts,
+// private-layout.test.ts, save-reasons.test.ts): every line these rules give
+// since the last release needs a typed entry in
 // packages/shared/src/contract/contract.breaks.json (contract/lock.ts).
 import { jsonSchemaBreakingChanges } from "../schema-compat";
 import { growOnlyBreaks, refusalListBreaks } from "../contract/rules";
