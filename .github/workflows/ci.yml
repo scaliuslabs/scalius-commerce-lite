@@ -159,8 +159,9 @@ jobs:
       - name: Rule impact
         # A change to a file a rule cites in `code` edits that rule in the same push, or a commit
         # says why it still holds (`Rule-Unchanged: <rule-id> <reason>`). The base commit's CLI
-        # judges a change to the CLI itself, so a change cannot waive its own gate; a base CLI
-        # that cannot run this check (exit 2) gives way to this commit's, with a warning.
+        # judges a change to the CLI itself, with the base's domains.yaml (which says where the
+        # gate is enforced), so a change cannot waive its own gate; a base CLI that cannot run
+        # this check (exit 2) gives way to this commit's, with a warning.
         id: impact
         if: ${{ github.event.repository.private && env.CHANGE_BASE != '' }}
         run: |
@@ -169,12 +170,12 @@ jobs:
             node rules/cli.mjs impact --base "$CHANGE_BASE" --json > "$RUNNER_TEMP/impact.json"
           }
           status=0
-          if git diff --quiet "$CHANGE_BASE" HEAD -- rules/cli.mjs rules/rulebook.mjs; then
+          if git diff --quiet "$CHANGE_BASE" HEAD -- rules/cli.mjs rules/rulebook.mjs rules/domains.yaml; then
             judge || status=$?
           else
-            git checkout "$CHANGE_BASE" -- rules/cli.mjs rules/rulebook.mjs
+            git checkout "$CHANGE_BASE" -- rules/cli.mjs rules/rulebook.mjs rules/domains.yaml
             judge || status=$?
-            git checkout HEAD -- rules/cli.mjs rules/rulebook.mjs
+            git checkout HEAD -- rules/cli.mjs rules/rulebook.mjs rules/domains.yaml
             if [ "$status" -eq 2 ]; then
               echo "::warning::The base commit's rules/cli.mjs cannot judge this change; this commit's CLI does."
               status=0
