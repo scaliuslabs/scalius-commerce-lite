@@ -60,7 +60,10 @@ const PURE_TESTS = [...PURE_DIRECTORIES].map((directory) => `${directory}/**/${T
 // worker (`isolate: false`): one function's test no longer re-imports ~700 modules. What a shared
 // file leaves behind in globals, env, timers and spies is undone after it by
 // scripts/vitest-shared-graph-setup.mjs; a file that still leaks state into the next one is named
-// in ISOLATED_TESTS with the reason. A file the scan cannot read stays isolated.
+// in ISOLATED_TESTS with the reason. Sharing is rolled out by directory: SHARED_DIRECTORIES lists the
+// ones whose shared files passed in two file orders (`--sequence.shuffle.files`, seeds 1101 and 2202);
+// add a directory after the same proof.
+const SHARED_DIRECTORIES = ["apps/api/src/routes/", "apps/admin-v2/src/components/"];
 const MODULE_REPLACEMENT = /\bvi\.(?:mock|doMock|unmock|doUnmock|hoisted|resetModules)\(/;
 const ISOLATED_TESTS = new Set<string>([]);
 const TEST_FILE = /\.test\.(?:c|m)?[jt]sx?$/;
@@ -76,7 +79,8 @@ function appTests(): { shared: string[]; isolated: string[] } {
       if (entry.isDirectory()) {
         if (!SKIPPED_DIRECTORIES.has(entry.name) && !PURE_DIRECTORIES.has(file)) walk(path);
       } else if (TEST_FILE.test(entry.name)) {
-        const own = ISOLATED_TESTS.has(file) || SERIAL_TESTS.includes(file) || MODULE_REPLACEMENT.test(readFileSync(path, "utf8"));
+        const own = !SHARED_DIRECTORIES.some((directory) => file.startsWith(directory))
+          || ISOLATED_TESTS.has(file) || SERIAL_TESTS.includes(file) || MODULE_REPLACEMENT.test(readFileSync(path, "utf8"));
         (own ? isolated : shared).push(file);
       }
     }
