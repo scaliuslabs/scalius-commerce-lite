@@ -140,6 +140,12 @@ function sqliteCore(message: string): { text: string; suffixCode?: string; runti
     suffixCode = suffix[1];
     text = text.slice(0, suffix.index);
   }
+  // A libSQL-style `SQLITE_CONSTRAINT_TRIGGER: message`.
+  const prefix = /^(SQLITE_[A-Z_]+):\s*/.exec(text);
+  if (prefix) {
+    suffixCode ??= prefix[1];
+    text = text.slice(prefix[0].length);
+  }
   text = text.replace(/^(?:step|prepare) failed:\s*/i, "");
   text = text.replace(/^SQLite error:\s*/i, "");
   if (/^Runtime error:\s*/i.test(text)) {
@@ -201,7 +207,8 @@ function classifySqliteOne(error: unknown, provider: DatabaseErrorProvider): Omi
     || rawCode === "SQLITE_CONSTRAINT_TRIGGER"
     || suffixCode?.startsWith("SQLITE_CONSTRAINT")
     || runtime;
-  if (MARKER.test(text) && !text.startsWith("SQLITE_")) return { ...base, kind: "guard", marker: text };
+  // An engine code or transport name alone (`SQLITE_BUSY`, `D1_ERROR`) is no marker.
+  if (MARKER.test(text) && !/^(?:SQLITE|D1)_/.test(text)) return { ...base, kind: "guard", marker: text };
   if (raised && text.length > 0) return { ...base, kind: "check", constraint: text };
   return null;
 }
@@ -218,6 +225,58 @@ export function sqliteDatabaseError(error: unknown, provider: DatabaseErrorProvi
     current = own(current, "cause");
   }
   return new DatabaseError({ kind: "unknown", provider, message: messageOf(error), code: ownString(error, "code"), cause: error });
+}
+
+/** An index's key as one comparable string: no whitespace, quotes or outer parentheses, lower case. */
+function indexKey(text: string): string {
+  let key = text.replace(/[\s"`'\[\]]/g, "").toLowerCase();
+  while (key.startsWith("(") && closingParen(key, 0) === key.length - 1) key = key.slice(1, -1);
+  return key;
+}
+
+function closingParen(text: string, open: number): number {
+  let depth = 0;
+  for (let index = open; index < text.length; index += 1) {
+    if (text[index] === "(") depth += 1;
+    else if (text[index] === ")" && --depth === 0) return index;
+  }
+  return -1;
+}
+
+/**
+ * The Turso engine names an expression index's failure by its table and key
+ * (`places.(country_code, lower (trim ("name")))`), not by the index. The
+ * table and key of such a unique failure, for the adapter to find the index
+ * by (`indexNamed`); null when the constraint already names columns or an index.
+ */
+export function expressionIndexKey(error: DatabaseError): { table: string; key: string } | null {
+  if (error.kind !== "unique" || !error.constraint) return null;
+  const match = /^([A-Za-z_][A-Za-z0-9_]*)\.(.*\(.*)$/.exec(error.constraint);
+  return match ? { table: match[1]!, key: indexKey(match[2]!) } : null;
+}
+
+/** The unique index of `indexes` (sqlite_schema rows of one table) whose key is `key`. */
+export function indexNamed(key: string, indexes: ReadonlyArray<{ name: string; sql: string | null }>): string | undefined {
+  const named = indexes.filter((index) => {
+    if (!index.sql || !/^\s*CREATE\s+UNIQUE\s+INDEX/i.test(index.sql)) return false;
+    const open = index.sql.search(/\(/);
+    const close = closingParen(index.sql, open);
+    return open >= 0 && close > open && indexKey(index.sql.slice(open, close + 1)) === key;
+  });
+  return named.length === 1 ? named[0]!.name : undefined;
+}
+
+/** The same failure, naming the constraint the adapter resolved. */
+export function withConstraint(error: DatabaseError, constraint: string): DatabaseError {
+  return new DatabaseError({
+    kind: error.kind,
+    provider: error.provider,
+    message: error.message,
+    constraint,
+    ...(error.marker !== undefined ? { marker: error.marker } : {}),
+    ...(error.code !== undefined ? { code: error.code } : {}),
+    cause: error.cause,
+  });
 }
 
 const POSTGRES_UNAVAILABLE_CODES = new Set(["57P01", "57P02", "57P03", "53300", "53400"]);
