@@ -1,0 +1,74 @@
+name: Private pages
+
+# The buyer's private pages drawn in headless Chromium on the fixture gallery (pnpm test:private-pages,
+# apps/storefront/test-support/private-pages.properties.browser.mjs): the named cases and the fast seed
+# set. It takes about 30 minutes on a runner, so it starts only when a push or pull request reaches the
+# storefront, the theme model, the apps' buyer UI or Noor (`paths:`: no runner starts otherwise), and
+# once a week it also runs a longer seed set and the gate's own mutations (each known-bad change must
+# fail it). `pnpm ci:local` runs the same gate on this machine before a change is pushed.
+on:
+  pull_request:
+    branches: [cloudflare-only, mono-repo, main]
+    paths:
+      - apps/storefront/**
+      - packages/shared/src/storefront-theme**
+      - packages/shared/src/plugins**
+      - packages/shared/src/line-properties**
+      - plugins/noor/**
+      - package.json
+      - pnpm-lock.yaml
+      - .github/workflows/private-pages.yml
+  push:
+    branches: [mono-repo]
+    paths:
+      - apps/storefront/**
+      - packages/shared/src/storefront-theme**
+      - packages/shared/src/plugins**
+      - packages/shared/src/line-properties**
+      - plugins/noor/**
+      - package.json
+      - pnpm-lock.yaml
+      - .github/workflows/private-pages.yml
+  workflow_dispatch:
+  schedule:
+    - cron: "47 4 * * 2"
+
+concurrency:
+  group: private-pages-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  private-pages:
+    name: Private pages, rendered
+    if: ${{ github.event.repository.private }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24.21
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Chromium for Playwright
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Private pages, rendered (named cases and the fast seed set)
+        run: pnpm test:private-pages
+
+      - name: Private pages, a longer seed set
+        if: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
+        run: pnpm test:private-pages --seeds 30 --from 100 --no-named
+
+      - name: Private pages, the gate's mutations
+        if: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
+        run: pnpm test:private-pages --mutations
