@@ -220,6 +220,8 @@ app.openapi(downloadRoute, async (c) => {
       "Pragma": "no-cache",
       "X-Content-Type-Options": "nosniff",
       "Referrer-Policy": "no-referrer",
+      // An artifact may be HTML: opened inline it runs with no origin, scripts or forms.
+      "Content-Security-Policy": "sandbox",
     },
   });
   let executionCtx: { waitUntil(promise: Promise<unknown>): void } | null = null;

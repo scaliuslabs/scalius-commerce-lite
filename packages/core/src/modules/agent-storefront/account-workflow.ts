@@ -322,6 +322,8 @@ export async function bindAgentStorefrontCustomerSession(
       contextGuard,
       db.update(agentStorefrontContexts).set({
         customerSessionTokenHash,
+        // A phone kept for an earlier identity's discount is not carried to this one.
+        customerPhone: null,
         revision: sql`${agentStorefrontContexts.revision} + 1`,
         lastUsedAt: now,
         updatedAt: now,
@@ -506,6 +508,8 @@ export async function logoutAgentStorefrontCustomer(
       ] : []),
       db.update(agentStorefrontContexts).set({
         customerSessionTokenHash: null,
+        // A phone kept for the signed-out identity's discount goes with it.
+        customerPhone: null,
         revision: sql`${agentStorefrontContexts.revision} + 1`,
         lastUsedAt: now,
         updatedAt: now,

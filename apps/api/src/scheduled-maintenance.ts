@@ -37,7 +37,7 @@ import {
 import { dueIdleSessionProbes, dueSessionCancelProbes, reconcileDueRefundAttempts, reconcileExternalRefundWebhooks } from "@scalius/core/modules/payments";
 import { planLimits } from "@scalius/shared/plan-limits";
 import { sweepExpiredStaffAttempts } from "@scalius/core/auth/staff-attempts";
-import { sweepExpiredBrowserStorefrontContexts } from "@scalius/core/modules/agent-storefront";
+import { sweepExpiredStorefrontContexts } from "@scalius/core/modules/agent-storefront";
 import { getCredentialEncryptionKey } from "./utils/encryption-key";
 import { appPaymentProvidersLoader } from "./plugins/providers/payment";
 import { sendOrderNotificationsForStatus, sendOrderRefundNotification } from "./utils/order-notifications";
@@ -661,14 +661,14 @@ export const MAINTENANCE_SWEEPS: readonly MaintenanceSweep[] = [
             `hasMore=${customerSessionCleanup.hasMore}`,
         );
       }
-      // A browser's storefront context (its cart and checkout) past its 7 days: the other buyer-session rows, in the same job.
-      const browserContextCleanup = await timed("browser_context_cleanup", () =>
-        sweepExpiredBrowserStorefrontContexts(db, new Date(), { limit: scaled(CUSTOMER_SESSION_SWEEP_LIMIT) }),
+      // A storefront context past its days: a browser's is deleted, a buyer agent's ended with its buyer's phone cleared; the other buyer-session rows, in the same job.
+      const storefrontContextCleanup = await timed("storefront_context_cleanup", () =>
+        sweepExpiredStorefrontContexts(db, new Date(), { limit: scaled(CUSTOMER_SESSION_SWEEP_LIMIT) }),
       );
-      if (browserContextCleanup.scanned > 0 || browserContextCleanup.hasMore) {
+      if (storefrontContextCleanup.scanned > 0 || storefrontContextCleanup.hasMore) {
         console.log(
-          `[scheduled] Browser context cleanup: scanned=${browserContextCleanup.scanned}, ` +
-            `deleted=${browserContextCleanup.deleted}, limit=${browserContextCleanup.limit}, hasMore=${browserContextCleanup.hasMore}`,
+          `[scheduled] Storefront context cleanup: scanned=${storefrontContextCleanup.scanned}, ` +
+            `deleted=${storefrontContextCleanup.deleted}, ended=${storefrontContextCleanup.ended}, limit=${storefrontContextCleanup.limit}, hasMore=${storefrontContextCleanup.hasMore}`,
         );
       }
     },
