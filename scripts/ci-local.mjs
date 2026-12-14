@@ -18,7 +18,7 @@
  *   pnpm ci:local --list
  *
  * The cheap gates run as three concurrent groups after install and regen. Each step's
- * output goes to `node_modules/.cache/ci-local/<run>/<step>.log`; the summary prints every
+ * output goes to `node_modules/.cache/ci-local/<run>/<step>.log` (the last KEPT_RUNS runs are kept); the summary prints every
  * step's real exit code (and `summary.json` keeps it with each step's time and every lane
  * skip's reason), and the run exits 1 if any failed. PostgreSQL 15 for the suites that need
  * it is a throwaway local cluster, started here and removed afterwards, unless
@@ -26,7 +26,7 @@
  * runner (16 GB host).
  */
 import { spawn, spawnSync } from "node:child_process";
-import { createWriteStream, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createWriteStream, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -65,7 +65,7 @@ export const BUILD_PLUMBING = [
  * `group`: one of the cheap gates' concurrent groups. `release`: the release lane only.
  * `onlyIf`: the pre-merge lane runs it only when `test(context)` holds (`laneContext`).
  */
-export function ciSteps({ base, scripts, reportDir = "<run>/suite-report", release = false }) {
+export function ciSteps({ base, scripts, reportDir = "<run>/suite-report", bundlesDir = "<run>/bundles", release = false }) {
   const steps = [
     { id: "install", name: "Install dependencies", cmd: "pnpm install --frozen-lockfile" },
     // Before the gates: they read what it regenerates.
@@ -124,7 +124,10 @@ export function ciSteps({ base, scripts, reportDir = "<run>/suite-report", relea
   }
   steps.push(
     // Also measures the dashboard's bundle budgets (scripts/admin-perf-check.mjs) on the API build it makes.
-    { id: "dry-run", name: "API deploy dry-run", cmd: "pnpm run deploy:api -- --dry-run --skip-verified", broad: true },
+    // The bundle it makes is kept in the run's directory for the next step.
+    { id: "dry-run", name: "API deploy dry-run", cmd: "pnpm run deploy:api -- --dry-run --skip-verified", env: { SCALIUS_DEPLOY_BUNDLES_DIR: bundlesDir }, broad: true },
+    // Starts the dry run's API bundle and the built Storefront in workerd (a Worker that fails to boot passes every unit test).
+    { id: "worker-boot", name: "Workers start in workerd", cmd: `pnpm check:worker-boot --bundles ${bundlesDir}`, broad: true },
     { id: "dist-secrets", name: "Dist secret guard", cmd: "pnpm check:dist-secrets", broad: true },
     {
       id: "canaries",
@@ -252,6 +255,25 @@ export function laneContext(base) {
   }
 }
 
+/** Run directories kept under node_modules/.cache/ci-local: the latest few, for reading a failure back. */
+export const KEPT_RUNS = 10;
+
+/**
+ * Deletes all but the newest `keep` run directories of `parent` (their names are ISO
+ * timestamps, so name order is time order) and returns the names deleted. Only
+ * directories named like a run are touched.
+ */
+export function pruneRuns(parent, keep = KEPT_RUNS) {
+  if (!existsSync(parent)) return [];
+  const runs = readdirSync(parent, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory() && /^\d{4}-\d{2}-\d{2}T/u.test(entry.name))
+    .map((entry) => entry.name)
+    .sort();
+  const stale = runs.slice(0, Math.max(0, runs.length - keep));
+  for (const name of stale) rmSync(join(parent, name), { recursive: true, force: true });
+  return stale;
+}
+
 function freePort() {
   return new Promise((done, fail) => {
     const server = createServer();
@@ -312,7 +334,7 @@ async function main() {
   const scripts = JSON.parse(readFileSync(join(root, "package.json"), "utf8")).scripts ?? {};
   const stamp = new Date().toISOString().replace(/[:.]/g, "-");
   const logDir = join(root, "node_modules", ".cache", "ci-local", stamp);
-  const all = ciSteps({ base: options.base, scripts, reportDir: join(logDir, "suite-report"), release: options.release });
+  const all = ciSteps({ base: options.base, scripts, reportDir: join(logDir, "suite-report"), bundlesDir: join(logDir, "bundles"), release: options.release });
   const chosen = selectSteps(all, options);
   const explicit = Boolean(options.only);
   const context = options.release || explicit || !chosen.some((step) => step.onlyIf) ? null : laneContext(options.base);
@@ -325,6 +347,7 @@ async function main() {
   }
 
   mkdirSync(logDir, { recursive: true });
+  pruneRuns(dirname(logDir));
   const head = spawnSync("git", ["rev-parse", "--short", "HEAD"], { cwd: root, encoding: "utf8" }).stdout.trim();
   console.log(`ci:local (${lane}) on ${head}, ${steps.length} steps, logs in ${logDir}`);
   for (const skip of skipped) console.log(`  skip ${skip.id}: ${skip.reason}`);
@@ -387,6 +410,8 @@ async function main() {
     }
   } finally {
     cleanup();
+    // The dry run's Worker bundle (about 110 MB) is only for the boot step.
+    rmSync(join(logDir, "bundles"), { recursive: true, force: true });
   }
 
   const order = new Map(steps.map((step, index) => [step.id, index]));

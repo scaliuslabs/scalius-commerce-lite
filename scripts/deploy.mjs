@@ -14,6 +14,8 @@
  *   node scripts/deploy.mjs --only api --dry-run # typecheck + build + dist checks only
  *   node scripts/deploy.mjs --only api --dry-run --skip-verified # CI: the same job already ran the
  *     typecheck, the dist scan and the canary builds; only a dry run may skip them
+ *   SCALIUS_DEPLOY_BUNDLES_DIR=<dir> node scripts/deploy.mjs --only api --dry-run # keeps the bundle in
+ *     <dir>/api for `pnpm check:worker-boot --bundles <dir>`
  *   node scripts/deploy.mjs --plan paid          # Workers Paid: the plan profile's CPU limit
  *     and limits (packages/shared/src/plan-limits.ts); also SCALIUS_PLAN=paid. The default is
  *     Free: the committed Wrangler configs deploy on Workers Free unchanged.
@@ -514,7 +516,9 @@ export function getDeployDryRunCommandForTarget(target, apiWranglerConfigPath, o
 /** A dry run proves what a deploy would send: the Worker env and bindings check, then each plan config bundled. */
 function validateDeployBundles(targets, apiWranglerConfigPath, plan, pluginSandbox) {
   run("node scripts/check-worker-env.mjs", "Verify Worker bindings and env declarations");
-  const outdir = mkdtempSync(join(tmpdir(), "scalius-deploy-dry-run-"));
+  // SCALIUS_DEPLOY_BUNDLES_DIR keeps each bundle (<dir>/api, <dir>/storefront) for scripts/check-worker-boot.mjs, the gate that starts it in workerd.
+  const kept = process.env.SCALIUS_DEPLOY_BUNDLES_DIR ? resolve(process.env.SCALIUS_DEPLOY_BUNDLES_DIR) : null;
+  const outdir = kept ?? mkdtempSync(join(tmpdir(), "scalius-deploy-dry-run-"));
   try {
     for (const target of targets) {
       if (target === "storefront") applyStorefrontPlan(plan, pluginSandbox);
@@ -522,7 +526,7 @@ function validateDeployBundles(targets, apiWranglerConfigPath, plan, pluginSandb
       run(cmd, label, cwd);
     }
   } finally {
-    rmSync(outdir, { recursive: true, force: true });
+    if (!kept) rmSync(outdir, { recursive: true, force: true });
   }
 }
 
