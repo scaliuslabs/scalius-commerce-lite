@@ -87,6 +87,11 @@ interface ToggleEvent extends Event {
   readonly source?: HTMLElement;
 }
 
+// Speculation rules prerender (Chromium); absent elsewhere.
+interface Document {
+  readonly prerendering?: boolean;
+}
+
 interface HTMLElement {
   popover?: "auto" | "manual" | "hint" | null;
   showPopover(options?: { source?: HTMLElement }): void;
