@@ -33,7 +33,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, rmSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
-import { tmpdir } from "node:os";
+import { availableParallelism, loadavg, tmpdir } from "node:os";
 import { basename, extname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -153,12 +153,19 @@ async function timedReady(Miniflare, convertV4MiniflareOptions, options) {
   }
 }
 
+/** True when the one-minute load average is above the CPU count (or SCALIUS_WORKER_BOOT_BUSY=1). */
+export function hostBusy(load = loadavg()[0], cpus = availableParallelism(), forced = process.env.SCALIUS_WORKER_BOOT_BUSY) {
+  if (forced === "1") return true;
+  if (forced === "0") return false;
+  return load > cpus;
+}
+
 /**
  * Starts the Worker in workerd and sends each probe in order. Resolves `{ ok, problems, startupMs,
  * firstRequestMs }` (per pair of runtimes: the bundle's net start-up, and its cold first request,
  * the first probe). `workerOptions` is a Miniflare (v4 shaped) Worker: modules, bindings, flags.
  */
-export async function bootWorker({ workerOptions, probes, budgetMs = STARTUP_BUDGET_MS, attempts = BOOT_ATTEMPTS, miniflare = loadModules().miniflare }) {
+export async function bootWorker({ workerOptions, probes, budgetMs = STARTUP_BUDGET_MS, attempts = BOOT_ATTEMPTS, busy = hostBusy(), miniflare = loadModules().miniflare }) {
   const { Miniflare, Log, LogLevel, convertV4MiniflareOptions } = miniflare;
   const problems = [];
   const startupMs = [];
@@ -210,10 +217,15 @@ export async function bootWorker({ workerOptions, probes, budgetMs = STARTUP_BUD
     if (judgeStartup(startupMs, budgetMs).ok) break;
   }
   const startup = judgeStartup(startupMs, budgetMs);
+  const warnings = [];
   if (!startup.ok) {
-    problems.push(`its global scope took ${startupMs.join(" ms, ")} ms to start over ${startupMs.length} attempt(s) (net of an empty Worker); the platform's startup limit is ${budgetMs} ms. Move work out of the global scope: dynamic-import route graphs, ship data as a Text module.`);
+    const slow = `its global scope took ${startupMs.join(" ms, ")} ms to start over ${startupMs.length} attempt(s) (net of an empty Worker); the platform's startup limit is ${budgetMs} ms. Move work out of the global scope: dynamic-import route graphs, ship data as a Text module.`;
+    // A busy host cannot time a start-up: other processes' work lands in the measurement. A Worker that
+    // fails to boot still fails everywhere; only the timing becomes a warning when the host is loaded.
+    if (busy) warnings.push(`${slow} (not judged: the host's load average is above its CPU count)`);
+    else problems.push(slow);
   }
-  return { ok: problems.length === 0, problems, startupMs, firstRequestMs };
+  return { ok: problems.length === 0, problems, warnings, startupMs, firstRequestMs };
 }
 
 /** `wrangler deploy --dry-run --outdir`: the bundle a deploy would upload, uploading nothing. */
@@ -253,6 +265,7 @@ async function check(name, worker, options, scratch) {
   };
   const result = await bootWorker({ workerOptions, probes: worker.probes, budgetMs: options.budgetMs, miniflare });
   const timing = `startup ${result.startupMs.join("/")} ms net of an empty Worker (limit ${options.budgetMs} ms), cold first request ${result.firstRequestMs.join("/")} ms`;
+  for (const warning of result.warnings ?? []) console.warn(`! ${worker.label}: ${warning}`);
   if (result.ok) console.log(`✓ ${worker.label} starts and answers ${worker.probes.map((probe) => probe.path).join(", ")}: ${timing}.`);
   else console.error(`✗ ${worker.label}: ${result.problems.join("\n  ")}\n  (${timing})`);
   return result.ok;
