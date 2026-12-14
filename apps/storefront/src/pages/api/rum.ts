@@ -11,6 +11,7 @@ import { env } from "cloudflare:workers";
 import { isCrossOriginSubmission } from "@scalius/shared/request-origin-guard";
 import { RUM_MAX_BODY_BYTES, parseRumReport, recordRumReport } from "@scalius/shared/rum-report";
 import { BUILD_ID } from "../../config/build-id";
+import { readBoundedText } from "../../lib/bounded-body";
 
 export const prerender = false;
 
@@ -19,9 +20,9 @@ const answer = (status: number) => new Response(null, { status, headers: HEADERS
 
 export const POST: APIRoute = async ({ request }) => {
   if (isCrossOriginSubmission(request) || request.headers.get("Sec-Fetch-Site") === "cross-site") return answer(403);
-  const length = Number(request.headers.get("Content-Length") ?? 0);
-  if (length > RUM_MAX_BODY_BYTES) return answer(413);
-  const report = parseRumReport(await request.text());
+  const body = await readBoundedText(request, RUM_MAX_BODY_BYTES);
+  if (!body.ok) return answer(body.reason === "too_large" ? 413 : 400);
+  const report = parseRumReport(body.value);
   if (!report) return answer(400);
   recordRumReport(env.RUM, report, new URL(request.url).hostname, BUILD_ID);
   return answer(204);
