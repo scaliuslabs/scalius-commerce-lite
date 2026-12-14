@@ -3,8 +3,8 @@
 // pairs operations by, so two operations that run one command (an app's
 // `suppliers.create` and the dashboard's `inventory_suppliers.create` both
 // call `createSupplier`) are found whatever they are named. Test-only.
-import { readFileSync, readdirSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import ts from "typescript";
 
 /** A callee is a command when it changes state: these verbs, from a domain module or a route module. */
@@ -47,6 +47,31 @@ function createRouteOperationId(node: ts.Node | undefined): string | null {
   if (!ts.isIdentifier(callee) || callee.text !== "createRoute") return null;
   const [argument] = node.arguments;
   return argument && ts.isObjectLiteralExpression(argument) ? stringProperty(argument, "operationId") : null;
+}
+
+/**
+ * The operation id of `exportName` in a declaration module
+ * (operation-registry/operations/*.ts): `export const ORDER_REFUND =
+ * defineOperation({ route: { operationId: "dashboard.orders.refund" } })`.
+ */
+function declaredOperationId(modulePath: string, exportName: string): string | null {
+  const path = [modulePath, `${modulePath}.ts`].find((candidate) => existsSync(candidate) && statSync(candidate).isFile());
+  if (!path) return null;
+  const source = ts.createSourceFile(path, readFileSync(path, "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+  for (const statement of source.statements) {
+    if (!ts.isVariableStatement(statement)) continue;
+    for (const declaration of statement.declarationList.declarations) {
+      const call = declaration.initializer;
+      if (!ts.isIdentifier(declaration.name) || declaration.name.text !== exportName || !call || !ts.isCallExpression(call)) continue;
+      if (!ts.isIdentifier(call.expression) || call.expression.text !== "defineOperation") continue;
+      const [argument] = call.arguments;
+      const route = argument && ts.isObjectLiteralExpression(argument)
+        ? argument.properties.find((entry) => ts.isPropertyAssignment(entry) && ts.isIdentifier(entry.name) && entry.name.text === "route")
+        : undefined;
+      if (route && ts.isPropertyAssignment(route) && ts.isObjectLiteralExpression(route.initializer)) return stringProperty(route.initializer, "operationId");
+    }
+  }
+  return null;
 }
 
 const isCommand = (name: string) => COMMAND_NAME.test(name) && !NOT_A_COMMAND.test(name);
@@ -149,11 +174,21 @@ export function handlersInSource(file: string, text: string): HandlerCommands[] 
     walk(root, 0);
     return [...found].sort();
   };
+  /** A declared operation's route, `ORDER_REFUND.route`, imported from its declaration module. */
+  const declaredRouteOperationId = (route: ts.Node): string | null => {
+    if (!ts.isPropertyAccessExpression(route) || route.name.text !== "route" || !ts.isIdentifier(route.expression)) return null;
+    const from = imported.get(route.expression.text);
+    const operationId = from?.from.startsWith(".") ? declaredOperationId(resolve(dirname(file), from.from), from.name) : null;
+    // A route served from a declaration this reader cannot follow would drop its handler from every pairing.
+    if (!operationId) throw new Error(`${file}: cannot read the operation id of ${route.getText(source)}; teach command-identity.ts its declaration.`);
+    return operationId;
+  };
   const handlers: HandlerCommands[] = [];
   const visit = (node: ts.Node) => {
     if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) && node.expression.name.text === "openapi" && node.arguments.length >= 2) {
       const [route, handler] = node.arguments as unknown as [ts.Node, ts.Node];
-      const operationId = createRouteOperationId(route) ?? (ts.isIdentifier(route) ? routes.get(route.text) ?? null : null);
+      const local = ts.isIdentifier(route) ? routes.get(route.text) : undefined;
+      const operationId = createRouteOperationId(route) ?? local ?? declaredRouteOperationId(route);
       if (operationId) handlers.push({ operationId, file, commands: commandsOf(handler) });
     }
     ts.forEachChild(node, visit);
