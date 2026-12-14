@@ -4,7 +4,7 @@
 // Stock is permanently deducted only on payment confirmation.
 
 import { catalogBuyerStateRefreshStatementsForSkus, channelUnlinkedOnHandSql, effectiveLowStockThresholdSql } from "../products";
-import { eq, and, sql, inArray, isNull, SQL, type SQLWrapper } from "drizzle-orm";
+import { eq, and, sql, isNull, SQL, type SQLWrapper } from "drizzle-orm";
 import { inventoryMovements, products, productVariants } from "@scalius/database/schema";
 import {
   buildBatchGuard,
@@ -242,76 +242,28 @@ export async function prepareStockReservationBatch(
     ? resolveCommittedReservationBatch(db, identities, entries, variants, pool)
     : Promise.resolve(null);
 
-  if (useCurrentTransactionState) {
-    const movementQueries = movementClaims.map((claim) =>
-      buildFreshReservationMovementInsert(db, claim, pool, options.salesChannelId)
-    );
-    const updateQueries = movementClaims.map((claim) =>
-      buildFreshReservationCounterUpdate(db, claim)
-    );
-    const finalGuards = movementClaims.map((claim) =>
-      buildFreshReservationFinalGuard(db, claim)
-    );
-
-    return {
-      success: true,
-      results,
-      statements: [
-        ...movementQueries,
-        ...updateQueries,
-        ...finalGuards,
-        // Buyer state reads the counters this batch just wrote.
-        ...catalogBuyerStateRefreshStatementsForSkus(db, trackedEntries.map((entry) => entry.variantId)),
-      ] as SQLiteBatchItem[],
-      resolveIdempotentReplay,
-      availabilityTransitions: (statementResults) =>
-        reservationAvailabilityTransitions(statementResults, entries, variants),
-    };
-  }
-
-  const guardQueries = trackedEntries.map((entry) =>
-    buildReservationBatchGuard(db, entry, variants.get(entry.variantId)!, pool, options.salesChannelId)
-  );
-  const movementQueries = movementClaims.map((claim) =>
-    buildReservationMovementInsert(db, claim, variants.get(claim.variantId)!)
-  );
-  const updateQueries = trackedEntries.map((entry) => {
-    const variant = variants.get(entry.variantId)!;
-    const updateSet = pool === "preorder"
-      ? {
-          preorderStock: sql`${productVariants.preorderStock} - ${entry.quantity}`,
-          reservedStock: sql`${productVariants.reservedStock} + ${entry.quantity}`,
-          stockVersion: sql`${productVariants.stockVersion} + 1`,
-          updatedAt: sql`unixepoch()`,
-        }
-      : {
-          reservedStock: sql`${productVariants.reservedStock} + ${entry.quantity}`,
-          stockVersion: sql`${productVariants.stockVersion} + 1`,
-          updatedAt: sql`unixepoch()`,
-        };
-
-    return db
-      .update(productVariants)
-      .set(updateSet)
-      .where(and(
-        eq(productVariants.id, entry.variantId),
-        isNull(productVariants.deletedAt),
-        eq(productVariants.stockVersion, variant.stockVersion),
-      ))
-      .returning({
-        id: productVariants.id,
-        stock: productVariants.stock,
-        reservedStock: productVariants.reservedStock,
-      });
-  });
+  // Three statements whatever the line count, each over one bound JSON row
+  // set (one parameter on D1, whose limit is 100 a statement): a variant
+  // carries one claim (multi-order variants were refused above), so the
+  // counter update joins each SKU row to exactly one claim row.
+  const claimRows = reservationClaimRows(movementClaims, variants);
+  const writes = useCurrentTransactionState
+    ? [
+        buildFreshReservationMovementInsert(db, claimRows, pool, options.salesChannelId),
+        buildReservationCounterUpdate(db, claimRows, pool, false),
+        buildFreshReservationFinalGuard(db, claimRows, pool),
+      ]
+    : [
+        buildReservationBatchGuard(db, claimRows, pool, options.salesChannelId),
+        buildReservationMovementInsert(db, claimRows, pool),
+        buildReservationCounterUpdate(db, claimRows, pool, true),
+      ];
 
   return {
     success: true,
     results,
     statements: [
-      ...guardQueries,
-      ...movementQueries,
-      ...updateQueries,
+      ...writes,
       // Buyer state reads the counters this batch just wrote.
       ...catalogBuyerStateRefreshStatementsForSkus(db, trackedEntries.map((entry) => entry.variantId)),
     ] as SQLiteBatchItem[],
@@ -439,7 +391,7 @@ export function licenceKeyStockSql(variantId: SQLWrapper): SQL {
  * than its keys stand behind ({@link licenceKeyStockSql}); every other SKU
  * passes. Part of the reservation's own availability check: no extra statement.
  */
-function licenceKeysCoverSql(variantId: SQL, fulfillmentKind: SQL, reservedStock: SQL, quantity: number): SQL {
+function licenceKeysCoverSql(variantId: SQL, fulfillmentKind: SQL, reservedStock: SQL, quantity: SQL): SQL {
   return sql`(${fulfillmentKind} <> 'digital'
     OR ${reservedStock} + ${quantity} <= COALESCE(${licenceKeyStockSql(variantId)}, ${reservedStock} + ${quantity}))`;
 }
@@ -449,37 +401,98 @@ function channelGapSql(variantId: SQL, salesChannelId: string): SQL {
   return sql` - ${channelUnlinkedOnHandSql(variantId, salesChannelId)}`;
 }
 
+/** The reserving SKU's row and its product's, as the reservation statements join them. */
+const reservingVariant = {
+  id: sql.raw('"product_variants"."id"'),
+  productId: sql.raw('"product_variants"."product_id"'),
+  stock: sql.raw('"product_variants"."stock"'),
+  reservedStock: sql.raw('"product_variants"."reserved_stock"'),
+  preorderStock: sql.raw('"product_variants"."preorder_stock"'),
+  stockVersion: sql.raw('"product_variants"."stock_version"'),
+  fulfillmentKind: sql.raw('"product_variants"."fulfillment_kind"'),
+};
+
+/**
+ * A reservation claim's field in its JSON row set (`json_each(...) AS
+ * reservation_claim`), cast so SQLite and PostgreSQL (whose `json_extract`
+ * is text) read it alike.
+ */
+const claimInteger = (key: string): SQL => sql.raw(`CAST(json_extract(reservation_claim.value, '$.${key}') AS INTEGER)`);
+const claimText = (key: string): SQL => sql.raw(`CAST(json_extract(reservation_claim.value, '$.${key}') AS TEXT)`);
+
+/**
+ * The claims of one reservation as one bound JSON value: every statement of
+ * the reservation reads the same rows, so its statement count and its bound
+ * parameters stay the same whatever the number of SKUs. `ver` and the edge
+ * fields are the counter state the plan read (the compare-and-set path).
+ */
+function reservationClaimRows(
+  claims: readonly ReservationMovementClaim[],
+  variants: ReadonlyMap<string, ReservationVariantState>,
+): string {
+  return JSON.stringify(claims.map((claim) => ({
+    m: claim.id,
+    v: claim.variantId,
+    o: claim.orderId ?? null,
+    q: claim.quantity,
+    g: claim.reservationGeneration,
+    n: claim.notes,
+    ver: variants.get(claim.variantId)!.stockVersion,
+    ps: claim.previousStock,
+    ns: claim.newStock,
+    svb: claim.stockVersionBefore,
+    sva: claim.stockVersionAfter,
+    sd: claim.stockDelta,
+    prs: claim.previousReservedStock,
+    nrs: claim.newReservedStock,
+    rsd: claim.reservedStockDelta,
+    pps: claim.previousPreorderStock,
+    nps: claim.newPreorderStock,
+    psd: claim.preorderStockDelta,
+  })));
+}
+
+/** The SKU may hold a reservation at all: tracked, live, its product active and live. */
+const reservableVariantSql = sql`${sql.raw('"product_variants"."track_inventory"')} = 1
+  AND ${sql.raw('"product_variants"."deleted_at"')} IS NULL
+  AND ${sql.raw('"products"."is_active"')} = 1
+  AND ${sql.raw('"products"."deleted_at"')} IS NULL`;
+
+/** The pool can take `quantity` more units of the joined SKU row now. */
+function reservationAvailabilitySql(pool: ReservationPool, quantity: SQL, salesChannelId: string): SQL {
+  const variant = reservingVariant;
+  return pool === "preorder"
+    ? sql`${sql.raw('"product_variants"."allow_preorder"')} = 1
+        AND ${variant.preorderStock} >= ${quantity}`
+    : pool === "backorder"
+      ? sql`${sql.raw('"product_variants"."allow_backorder"')} = 1
+          AND (
+            ${sql.raw('"product_variants"."backorder_limit"')} = 0
+            OR ${variant.reservedStock} + ${quantity} <= ${sql.raw('"product_variants"."backorder_limit"')}
+          )`
+      : sql`${variant.stock} - ${variant.reservedStock}${channelGapSql(variant.id, salesChannelId)} >= ${quantity}
+          AND ${licenceKeysCoverSql(variant.id, variant.fulfillmentKind, variant.reservedStock, quantity)}`;
+}
+
+/** Every claim's SKU is still at the version the plan read and can take its units. */
 function buildReservationBatchGuard(
   db: Database,
-  entry: ReservationBatchItem,
-  variant: ReservationVariantState,
+  claimRows: string,
   pool: ReservationPool,
   salesChannelId: string,
 ): SQLiteBatchItem {
-  const availability = pool === "preorder"
-    ? sql`${productVariants.allowPreorder} = 1
-        AND ${productVariants.preorderStock} >= ${entry.quantity}`
-    : pool === "backorder"
-      ? sql`${productVariants.allowBackorder} = 1
-          AND (
-            ${productVariants.backorderLimit} = 0
-            OR ${productVariants.reservedStock} + ${entry.quantity} <= ${productVariants.backorderLimit}
-          )`
-      : sql`${productVariants.stock} - ${productVariants.reservedStock}${channelGapSql(sql.raw('"product_variants"."id"'), salesChannelId)} >= ${entry.quantity}
-          AND ${licenceKeysCoverSql(sql.raw('"product_variants"."id"'), sql.raw('"product_variants"."fulfillment_kind"'), sql.raw('"product_variants"."reserved_stock"'), entry.quantity)}`;
-
-  return buildBatchGuard(db, sql`EXISTS (
-    SELECT 1
-    FROM ${productVariants}
-    INNER JOIN ${products}
-      ON ${sql.raw('"products"."id"')} = ${sql.raw('"product_variants"."product_id"')}
-    WHERE ${sql.raw('"product_variants"."id"')} = ${entry.variantId}
-      AND ${sql.raw('"product_variants"."stock_version"')} = ${variant.stockVersion}
-      AND ${sql.raw('"product_variants"."track_inventory"')} = 1
-      AND ${sql.raw('"product_variants"."deleted_at"')} IS NULL
-      AND ${sql.raw('"products"."is_active"')} = 1
-      AND ${sql.raw('"products"."deleted_at"')} IS NULL
-      AND ${availability}
+  return buildBatchGuard(db, sql`NOT EXISTS (
+    SELECT 1 FROM json_each(${claimRows}) AS reservation_claim
+    WHERE NOT EXISTS (
+      SELECT 1
+      FROM ${productVariants}
+      INNER JOIN ${products}
+        ON ${sql.raw('"products"."id"')} = ${reservingVariant.productId}
+      WHERE ${reservingVariant.id} = ${claimText("v")}
+        AND ${reservingVariant.stockVersion} = ${claimInteger("ver")}
+        AND ${reservableVariantSql}
+        AND ${reservationAvailabilitySql(pool, claimInteger("q"), salesChannelId)}
+    )
   )`, INVENTORY_RESERVATION_CONFLICT);
 }
 
@@ -635,42 +648,44 @@ function buildReservationMovementClaims(
   });
 }
 
+/** The plan's ledger edges, each inserted while its SKU is at the version the plan read. */
 function buildReservationMovementInsert(
   db: Database,
-  claim: ReservationMovementClaim,
-  variant: ReservationVariantState,
+  claimRows: string,
+  pool: ReservationPool,
 ) {
   return db
     .insert(inventoryMovements)
     .select(sql`
       SELECT
-        ${claim.id},
-        ${claim.variantId},
-        ${claim.orderId ?? null},
-        ${claim.type},
-        ${claim.quantity},
-        ${claim.previousStock},
-        ${claim.newStock},
-        ${claim.notes},
+        ${claimText("m")},
+        ${reservingVariant.id},
+        ${claimText("o")},
+        ${reservationMovementType(pool)},
+        ${claimInteger("q")},
+        ${claimInteger("ps")},
+        ${claimInteger("ns")},
+        ${claimText("n")},
         NULL,
-        ${claim.ledgerVersion},
-        ${claim.pool},
-        ${claim.reservationGeneration},
-        ${claim.stockVersionBefore},
-        ${claim.stockVersionAfter},
-        ${claim.stockDelta},
-        ${claim.previousReservedStock},
-        ${claim.newReservedStock},
-        ${claim.reservedStockDelta},
-        ${claim.previousPreorderStock},
-        ${claim.newPreorderStock},
-        ${claim.preorderStockDelta},
+        2,
+        ${pool},
+        ${claimInteger("g")},
+        ${claimInteger("svb")},
+        ${claimInteger("sva")},
+        ${claimInteger("sd")},
+        ${claimInteger("prs")},
+        ${claimInteger("nrs")},
+        ${claimInteger("rsd")},
+        ${claimInteger("pps")},
+        ${claimInteger("nps")},
+        ${claimInteger("psd")},
         unixepoch(),
         NULL
-      FROM ${productVariants}
-      WHERE ${productVariants.id} = ${claim.variantId}
-        AND ${productVariants.stockVersion} = ${variant.stockVersion}
-        ${ledgerVersionKeyRead(claim.stockVersionAfter)}
+      FROM json_each(${claimRows}) AS reservation_claim
+      INNER JOIN ${productVariants}
+        ON ${reservingVariant.id} = ${claimText("v")}
+      WHERE ${reservingVariant.stockVersion} = ${claimInteger("ver")}
+        ${ledgerVersionKeyRead(claimInteger("sva"))}
     `)
     .returning({ id: inventoryMovements.id });
 }
@@ -679,127 +694,103 @@ function buildReservationMovementInsert(
  * Brand-new checkout orders do not need a stale application-side CAS value.
  * Derive the complete ledger edge from the row visible inside the transaction
  * so a provider-level BEGIN CONCURRENT retry can safely re-evaluate it after a
- * competing checkout commits.
+ * competing checkout commits. A claim whose SKU cannot take its units inserts
+ * nothing, and the final guard refuses the batch.
  */
 function buildFreshReservationMovementInsert(
   db: Database,
-  claim: ReservationMovementClaim,
+  claimRows: string,
   pool: ReservationPool,
   salesChannelId: string,
 ) {
-  const variant = {
-    id: sql.raw('"product_variants"."id"'),
-    productId: sql.raw('"product_variants"."product_id"'),
-    stock: sql.raw('"product_variants"."stock"'),
-    reservedStock: sql.raw('"product_variants"."reserved_stock"'),
-    preorderStock: sql.raw('"product_variants"."preorder_stock"'),
-    trackInventory: sql.raw('"product_variants"."track_inventory"'),
-    stockVersion: sql.raw('"product_variants"."stock_version"'),
-    allowPreorder: sql.raw('"product_variants"."allow_preorder"'),
-    allowBackorder: sql.raw('"product_variants"."allow_backorder"'),
-    backorderLimit: sql.raw('"product_variants"."backorder_limit"'),
-    deletedAt: sql.raw('"product_variants"."deleted_at"'),
-  };
-  const product = {
-    id: sql.raw('"products"."id"'),
-    isActive: sql.raw('"products"."is_active"'),
-    deletedAt: sql.raw('"products"."deleted_at"'),
-  };
-  const availability = pool === "preorder"
-    ? sql`${variant.allowPreorder} = 1
-        AND ${variant.preorderStock} >= ${claim.quantity}`
-    : pool === "backorder"
-      ? sql`${variant.allowBackorder} = 1
-          AND (
-            ${variant.backorderLimit} = 0
-            OR ${variant.reservedStock} + ${claim.quantity} <= ${variant.backorderLimit}
-          )`
-      : sql`${variant.stock} - ${variant.reservedStock}${channelGapSql(variant.id, salesChannelId)} >= ${claim.quantity}
-          AND ${licenceKeysCoverSql(variant.id, sql.raw('"product_variants"."fulfillment_kind"'), variant.reservedStock, claim.quantity)}`;
+  const variant = reservingVariant;
+  const quantity = claimInteger("q");
   const nextPreorderStock = pool === "preorder"
-    ? sql`${variant.preorderStock} - ${claim.quantity}`
+    ? sql`${variant.preorderStock} - ${quantity}`
     : sql`${variant.preorderStock}`;
-  const preorderDelta = pool === "preorder" ? -claim.quantity : 0;
+  const preorderDelta = pool === "preorder" ? sql`0 - ${quantity}` : sql`0`;
 
   return db
     .insert(inventoryMovements)
     .select(sql`
       SELECT
-        ${claim.id},
+        ${claimText("m")},
         ${variant.id},
-        ${claim.orderId ?? null},
-        ${claim.type},
-        ${claim.quantity},
+        ${claimText("o")},
+        ${reservationMovementType(pool)},
+        ${quantity},
         ${variant.stock},
         ${variant.stock},
-        ${claim.notes},
+        ${claimText("n")},
         NULL,
         2,
         ${pool},
-        ${claim.reservationGeneration},
+        ${claimInteger("g")},
         ${variant.stockVersion},
         ${variant.stockVersion} + 1,
         0,
         ${variant.reservedStock},
-        ${variant.reservedStock} + ${claim.quantity},
-        ${claim.quantity},
+        ${variant.reservedStock} + ${quantity},
+        ${quantity},
         ${variant.preorderStock},
         ${nextPreorderStock},
         ${preorderDelta},
         unixepoch(),
         NULL
-      FROM ${productVariants}
+      FROM json_each(${claimRows}) AS reservation_claim
+      INNER JOIN ${productVariants}
+        ON ${variant.id} = ${claimText("v")}
       INNER JOIN ${products}
-        ON ${product.id} = ${variant.productId}
-      WHERE ${variant.id} = ${claim.variantId}
-        AND ${variant.trackInventory} = 1
-        AND ${variant.deletedAt} IS NULL
-        AND ${product.isActive} = 1
-        AND ${product.deletedAt} IS NULL
-        AND ${availability}
+        ON ${sql.raw('"products"."id"')} = ${variant.productId}
+      WHERE ${reservableVariantSql}
+        AND ${reservationAvailabilitySql(pool, quantity, salesChannelId)}
         ${ledgerVersionKeyRead(sql`${variant.stockVersion} + 1`)}
     `)
     .returning({ id: inventoryMovements.id });
 }
 
-function buildFreshReservationCounterUpdate(
+/**
+ * Every claimed SKU's counters, in one `UPDATE … FROM` over the claim rows
+ * (each SKU joins exactly one claim). The compare-and-set path updates a SKU
+ * still at the version the plan read; a fresh checkout updates the SKU whose
+ * movement this batch just inserted from its current version.
+ */
+function buildReservationCounterUpdate(
   db: Database,
-  claim: ReservationMovementClaim,
+  claimRows: string,
+  pool: ReservationPool,
+  compareAndSet: boolean,
 ) {
-  const movement = {
-    id: sql.raw('"inventory_movements"."id"'),
-    variantId: sql.raw('"inventory_movements"."variant_id"'),
-    stockVersionBefore: sql.raw('"inventory_movements"."stock_version_before"'),
-  };
-  const variant = {
-    id: sql.raw('"product_variants"."id"'),
-    stockVersion: sql.raw('"product_variants"."stock_version"'),
-  };
-  const movementMatchesCurrentVersion = sql`EXISTS (
-    SELECT 1
-    FROM ${inventoryMovements}
-    WHERE ${movement.id} = ${claim.id}
-      AND ${movement.variantId} = ${variant.id}
-      AND ${movement.stockVersionBefore} = ${variant.stockVersion}
-  )`;
-
+  const claimed = sql`${productVariants.id} = reservation_counter.claim_variant_id
+    AND ${productVariants.deletedAt} IS NULL`;
+  const current = compareAndSet
+    ? sql`${productVariants.stockVersion} = reservation_counter.claim_stock_version`
+    : sql`EXISTS (
+        SELECT 1
+        FROM ${inventoryMovements}
+        WHERE ${sql.raw('"inventory_movements"."id"')} = reservation_counter.claim_movement_id
+          AND ${sql.raw('"inventory_movements"."variant_id"')} = ${reservingVariant.id}
+          AND ${sql.raw('"inventory_movements"."stock_version_before"')} = ${reservingVariant.stockVersion}
+      )`;
   return db
     .update(productVariants)
     .set({
-      reservedStock: sql`${productVariants.reservedStock} + ${claim.quantity}`,
-      ...(claim.pool === "preorder"
-        ? {
-            preorderStock: sql`${productVariants.preorderStock} - ${claim.quantity}`,
-          }
+      reservedStock: sql`${productVariants.reservedStock} + reservation_counter.claim_quantity`,
+      ...(pool === "preorder"
+        ? { preorderStock: sql`${productVariants.preorderStock} - reservation_counter.claim_quantity` }
         : {}),
       stockVersion: sql`${productVariants.stockVersion} + 1`,
       updatedAt: sql`unixepoch()`,
     })
-    .where(and(
-      eq(productVariants.id, claim.variantId),
-      isNull(productVariants.deletedAt),
-      movementMatchesCurrentVersion,
-    ))
+    .from(sql`(
+      SELECT
+        ${claimText("v")} AS claim_variant_id,
+        ${claimInteger("q")} AS claim_quantity,
+        ${claimInteger("ver")} AS claim_stock_version,
+        ${claimText("m")} AS claim_movement_id
+      FROM json_each(${claimRows}) AS reservation_claim
+    ) AS reservation_counter`)
+    .where(sql`${claimed} AND ${current}`)
     .returning({
       id: productVariants.id,
       stock: productVariants.stock,
@@ -807,17 +798,13 @@ function buildFreshReservationCounterUpdate(
     });
 }
 
+/** Every claim's movement landed and its SKU's counters are that movement's after-state. */
 function buildFreshReservationFinalGuard(
   db: Database,
-  claim: ReservationMovementClaim,
+  claimRows: string,
+  pool: ReservationPool,
 ): SQLiteBatchItem {
-  const variant = {
-    id: sql.raw('"product_variants"."id"'),
-    stock: sql.raw('"product_variants"."stock"'),
-    reservedStock: sql.raw('"product_variants"."reserved_stock"'),
-    preorderStock: sql.raw('"product_variants"."preorder_stock"'),
-    stockVersion: sql.raw('"product_variants"."stock_version"'),
-  };
+  const variant = reservingVariant;
   const movement = {
     id: sql.raw('"inventory_movements"."id"'),
     variantId: sql.raw('"inventory_movements"."variant_id"'),
@@ -831,22 +818,25 @@ function buildFreshReservationFinalGuard(
     newReservedStock: sql.raw('"inventory_movements"."new_reserved_stock"'),
     newPreorderStock: sql.raw('"inventory_movements"."new_preorder_stock"'),
   };
-  return buildBatchGuard(db, sql`EXISTS (
-    SELECT 1
-    FROM ${productVariants}
-    INNER JOIN ${inventoryMovements}
-      ON ${movement.variantId} = ${variant.id}
-    WHERE ${variant.id} = ${claim.variantId}
-      AND ${movement.id} = ${claim.id}
-      AND ${movement.orderId} = ${claim.orderId ?? null}
-      AND ${movement.type} = ${claim.type}
-      AND ${movement.quantity} = ${claim.quantity}
-      AND ${movement.pool} = ${claim.pool}
-      AND ${movement.reservationGeneration} = ${claim.reservationGeneration}
-      AND ${variant.stockVersion} = ${movement.stockVersionAfter}
-      AND ${variant.stock} = ${movement.newStock}
-      AND ${variant.reservedStock} = ${movement.newReservedStock}
-      AND ${variant.preorderStock} = ${movement.newPreorderStock}
+  return buildBatchGuard(db, sql`NOT EXISTS (
+    SELECT 1 FROM json_each(${claimRows}) AS reservation_claim
+    WHERE NOT EXISTS (
+      SELECT 1
+      FROM ${productVariants}
+      INNER JOIN ${inventoryMovements}
+        ON ${movement.variantId} = ${variant.id}
+      WHERE ${variant.id} = ${claimText("v")}
+        AND ${movement.id} = ${claimText("m")}
+        AND ${movement.orderId} = ${claimText("o")}
+        AND ${movement.type} = ${reservationMovementType(pool)}
+        AND ${movement.quantity} = ${claimInteger("q")}
+        AND ${movement.pool} = ${pool}
+        AND ${movement.reservationGeneration} = ${claimInteger("g")}
+        AND ${variant.stockVersion} = ${movement.stockVersionAfter}
+        AND ${variant.stock} = ${movement.newStock}
+        AND ${variant.reservedStock} = ${movement.newReservedStock}
+        AND ${variant.preorderStock} = ${movement.newPreorderStock}
+    )
   )`, INVENTORY_RESERVATION_CONFLICT);
 }
 
