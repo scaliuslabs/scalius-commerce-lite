@@ -166,7 +166,7 @@ export async function archiveStaleIncompleteOrders(
         // Provider sessions the buyer could still pay: closed before the order is let go.
         hasOpenSession: sql<number>`CASE WHEN ${openProviderSessionCondition(sweptOrderId)} THEN 1 ELSE 0 END`.mapWith(Number),
         // Placed longer ago than the longest hold an unpaid checkout may have (the database's clock).
-        pastHoldCap: sql<number>`CASE WHEN ${qualifiedColumn(orders.createdAt)} <= ${now} - ${PAYMENT_HOLD_MAX_SECONDS} THEN 1 ELSE 0 END`.mapWith(Number),
+        pastHoldCap: sql<number>`CASE WHEN ${qualifiedColumn(orders.createdAt)} <= ${now} - ${sql.raw(String(PAYMENT_HOLD_MAX_SECONDS))} THEN 1 ELSE 0 END`.mapWith(Number),
     }).from(orders).where(
         and(
             eq(orders.status, OrderStatus.INCOMPLETE),
@@ -276,7 +276,7 @@ export async function archiveStaleIncompleteOrders(
 
             // Every session it handed out is closed (or never existed).
             const claimable = pastHoldCap
-                ? and(stillOrdered, sql`${orders.createdAt} <= ${now} - ${PAYMENT_HOLD_MAX_SECONDS}`)!
+                ? and(stillOrdered, sql`${orders.createdAt} <= ${now} - ${sql.raw(String(PAYMENT_HOLD_MAX_SECONDS))}`)!
                 : and(stillOrdered, sql`NOT ${openProviderSessionCondition(sweptOrderId)}`)!;
             try {
                 await safeBatch(db, [

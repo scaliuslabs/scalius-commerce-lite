@@ -76,6 +76,7 @@
     "lint:eslint": "node scripts/turbo-run.mjs lint --filter=@scalius/admin-v2 --filter=@scalius/storefront",
     "test": "node scripts/test-runner.mjs",
     "test:affected": "node scripts/test-affected.mjs",
+    "test:shadow": "node scripts/test-shadow.mjs",
     "ci:local": "node scripts/ci-local.mjs",
     "worktree": "node scripts/worktree.mjs",
     "test:watch": "vitest"

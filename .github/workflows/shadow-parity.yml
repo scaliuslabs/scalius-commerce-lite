@@ -1,0 +1,83 @@
+name: Shadow parity
+
+# Every node:sqlite test database replays its statements on a second engine and fails a test whose
+# rows, changed-row counts or refusals differ there (packages/database/src/testing/shadow.ts,
+# scripts/test-shadow.mjs). Nightly, one engine a night (PostgreSQL on even days of the year, the
+# Turso engine on odd ones), or on demand; never on a push.
+on:
+  schedule:
+    - cron: "41 2 * * *"
+  workflow_dispatch:
+    inputs:
+      provider:
+        description: "Shadow engine"
+        required: true
+        default: postgres
+        type: choice
+        options: [postgres, turso]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: shadow-parity
+  cancel-in-progress: false
+
+jobs:
+  shadow:
+    name: Shadow parity
+    if: ${{ github.event.repository.private }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    services:
+      postgres:
+        image: postgres:15
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -h 127.0.0.1"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      SCALIUS_TEST_POSTGRES_URL: postgres://postgres:postgres@127.0.0.1:5432/postgres
+      SCALIUS_TEST_WORKERS: "4"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24.21
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Pick tonight's engine
+        id: engine
+        run: |
+          if [ -n "${{ inputs.provider }}" ]; then
+            echo "provider=${{ inputs.provider }}" >> "$GITHUB_OUTPUT"
+          elif [ $(( 10#$(date -u +%j) % 2 )) -eq 0 ]; then
+            echo "provider=postgres" >> "$GITHUB_OUTPUT"
+          else
+            echo "provider=turso" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Shadow the suite on ${{ steps.engine.outputs.provider }}
+        env:
+          SCALIUS_TEST_SHADOW_REPORT: ${{ runner.temp }}/shadow-report.jsonl
+        run: pnpm test:shadow --provider ${{ steps.engine.outputs.provider }}
+
+      - name: Keep the report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: shadow-report-${{ steps.engine.outputs.provider }}
+          path: ${{ runner.temp }}/shadow-report.jsonl
+          if-no-files-found: ignore
+          retention-days: 14

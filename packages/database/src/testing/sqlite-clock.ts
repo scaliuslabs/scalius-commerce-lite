@@ -1,5 +1,7 @@
 import { DatabaseSync, type SQLInputValue, type StatementSync } from "node:sqlite";
 
+import { shadowClock } from "./shadow";
+
 /**
  * One connection-local clock for SQL predicates, timestamp defaults and event
  * ids. A separate SQLite connection evaluates native formats and modifiers;
@@ -42,6 +44,7 @@ export function createSqliteClock(sqlite: DatabaseSync, milliseconds: number | (
       return statement.get(...args)!.value as SQLInputValue;
     });
   }
+  shadowClock(sqlite, () => valid(read()));
   return {
     get milliseconds() { return valid(read()); },
     get seconds() { return Math.floor(valid(read()) / 1_000); },

@@ -315,7 +315,7 @@ function wrapMutationToCaptureChanges(sql: string): string {
 }
 
 /** One SQLite-profile statement in PostgreSQL syntax, its JSON lookup sets sized by their bound values. */
-function compileStatement(sql: string, params: readonly unknown[]) {
+export function compilePostgresStatement(sql: string, params: readonly unknown[]) {
   const statement = compileSqliteStatementForPostgres(sql, params);
   return { ...statement, sql: compilePostgresJsonEachRowCounts(statement.sql, params) };
 }
@@ -324,7 +324,7 @@ function compileBatchStatements(
   statements: Parameters<AsyncBatchRemoteCallback>[0],
 ): CompiledBatchStatement[] {
   const compiled: CompiledBatchStatement[] = statements.map(({ sql, params, method }) => {
-    const statement = compileStatement(sql, params);
+    const statement = compilePostgresStatement(sql, params);
     return {
       sql: statement.sql,
       params: normalizePostgresParameters(params),
@@ -428,7 +428,7 @@ export function createPostgresDatabase(
 
   const executeOne = async (...[sql, params, method]: Parameters<AsyncRemoteCallback>) => {
     observeStatement(sql, params);
-    const statement = compileStatement(sql, params);
+    const statement = compilePostgresStatement(sql, params);
     const normalizedParams = normalizePostgresParameters(params);
     const mode = statement.readOnly ? "read" : "serializable";
     const execute = async (): Promise<PostgresFullResult> => {

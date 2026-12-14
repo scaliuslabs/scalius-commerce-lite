@@ -17,6 +17,7 @@ import * as schema from "../schema";
 import { createTursoDatabase } from "../turso-adapter";
 import type { Database } from "../types";
 import { compiledMigrationSql, migratedImage, restoreMigratedImage } from "./migrated-image";
+import { applicationStatements, shadowFromEnvironment } from "./shadow";
 
 export { createSqliteClock, type SqliteClock } from "./sqlite-clock";
 
@@ -39,6 +40,11 @@ export interface MigratedSqliteOptions {
   foreignKeys?: boolean;
   /** Apply only migrations whose file name sorts before this one (e.g. "0065_"). */
   beforeMigration?: string;
+  /**
+   * Replay every statement on the engine `SCALIUS_TEST_SHADOW` names (shadow.ts). Default: when set,
+   * for a current schema with foreign keys on; `false` for a harness's own source copies.
+   */
+  shadow?: boolean;
 }
 
 /**
@@ -55,7 +61,8 @@ export function createMigratedSqlite(options: MigratedSqliteOptions = {}): Datab
   // Table-rebuild migrations toggle the pragma themselves; set it last.
   sqlite.exec(`PRAGMA foreign_keys = ${options.foreignKeys === false ? "OFF" : "ON"}`);
   applyD1Limits(sqlite);
-  return sqlite;
+  const shadowable = options.shadow !== false && options.beforeMigration === undefined && options.foreignKeys !== false;
+  return shadowable ? shadowFromEnvironment(sqlite) : sqlite;
 }
 
 /**
@@ -209,7 +216,7 @@ function execute(
 /** This binding fails as the D1 adapter does: with a `DatabaseError` mapped from node:sqlite's own error. */
 async function d1Errors<T>(work: () => T): Promise<T> {
   try {
-    return work();
+    return applicationStatements(work);
   } catch (error) {
     throw sqliteDatabaseError(error, "d1");
   }
@@ -357,10 +364,10 @@ export function createSqliteTursoDatabase(sqlite: DatabaseSync, hooks: SqliteTur
             prepared.setReturnArrays(true);
             return { columns: prepared.columns().map((column) => column.name), rows: prepared.all(...values) as unknown[], rowsAffected: 0 };
           });
-          if (options?.mode === undefined) return run();
+          if (options?.mode === undefined) return applicationStatements(run);
           sqlite.exec(options.mode === "read" ? "BEGIN" : "BEGIN IMMEDIATE");
           try {
-            const results = run();
+            const results = applicationStatements(run);
             sqlite.exec("COMMIT");
             return results;
           } catch (error) {
