@@ -90,8 +90,9 @@ function filePatterns(files: string[]): string[] {
   const byPackage = new Map<string, string[]>();
   for (const file of files) {
     const parts = file.replace(/[[\]{}(),*?!+@$]/g, "\\$&").split("/");
-    const key = parts.slice(0, 2).join("/");
-    byPackage.set(key, [...(byPackage.get(key) ?? []), parts.slice(2).join("/")]);
+    const depth = Math.min(2, parts.length - 1);
+    const key = parts.slice(0, depth).join("/");
+    byPackage.set(key, [...(byPackage.get(key) ?? []), parts.slice(depth).join("/")]);
   }
   return [...byPackage].map(([key, rest]) => `${key}/${rest.length === 1 ? rest[0] : `{${rest.join(",")}}`}`);
 }
@@ -211,7 +212,8 @@ export default defineConfig({
                 name: "app-shared",
                 include: APP_TESTS.shared,
                 isolate: false,
-                setupFiles: [fromRoot("./scripts/vitest-setup.mjs"), fromRoot("./scripts/vitest-shared-graph-setup.mjs")],
+                // Added to the root's setup files.
+                setupFiles: [fromRoot("./scripts/vitest-shared-graph-setup.mjs")],
                 globalSetup: APP_GLOBAL_SETUP,
               },
             },
