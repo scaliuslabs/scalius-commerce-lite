@@ -25,7 +25,7 @@
 // rest come back as `remaining`. Low-stock alerts refresh once for the
 // whole request, in one batched pass.
 import { rethrowProductRuleViolation, SELLABLE_PRICE_MESSAGE, unsellablePriceIndex } from "./sellable-price";
-import { and, asc, eq, getTableColumns, inArray, is, isNull, SQL, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, SQL, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import {
     DEFAULT_SHIPPING_PROFILE_ID,
@@ -62,6 +62,7 @@ import {
 import { readStoreCurrency } from "../markets";
 import { qualifiedColumn } from "../../utils/qualified-column";
 import { inJsonArray } from "../../utils/in-json-array";
+import { insertSelectColumns } from "../../utils/json-row-set";
 import { ProductRevisionConflictError } from "./aggregate-revision";
 
 /** At most this many products open in the bulk editor at once. */
@@ -560,21 +561,6 @@ function planBase(
 /** A JSON row set's field, cast so SQLite and PostgreSQL (whose `json_extract` is text) compare it alike. */
 const num = (alias: string, key: string) => `CAST(json_extract(${alias}.value, '$.${key}') AS INTEGER)`;
 const txt = (alias: string, key: string) => `CAST(json_extract(${alias}.value, '$.${key}') AS TEXT)`;
-
-/**
- * Every column of `table`, in its order, for an `INSERT … SELECT`: the given
- * expressions, else the column's own default (as an insert of values would
- * write it), else NULL.
- */
-function insertSelectColumns(table: typeof productVariants | typeof inventoryMovements, given: Record<string, SQL>): SQL {
-    const columns = getTableColumns(table) as Record<string, { default?: unknown; hasDefault?: boolean }>;
-    return sql.join(Object.entries(columns).map(([key, column]) => {
-        if (given[key]) return given[key]!;
-        if (!column.hasDefault || column.default === undefined) return sql`NULL`;
-        if (is(column.default, SQL)) return column.default;
-        return sql`${typeof column.default === "boolean" ? (column.default ? 1 : 0) : column.default}`;
-    }), sql`, `);
-}
 
 /**
  * Commits every planned row in one batch, one statement per kind of change

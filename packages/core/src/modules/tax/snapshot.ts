@@ -3,6 +3,7 @@
 // snapshots keep the shape they had before regions; the jurisdiction (the
 // country and the region that applied) and the provider ride beside them.
 import { sql, type SQL } from "drizzle-orm";
+import { jsonRowText } from "../../utils/json-row-set";
 import { isQualifiedProviderId } from "@scalius/shared/plugins/providers/kinds";
 import { SYSTEM_TAX_PROVIDER_ID, type TaxQuote, type TaxQuoteLine } from "./types";
 
@@ -30,26 +31,54 @@ function addressSourceLiteral(value: string | undefined): SQL {
 }
 
 /**
- * One order line's tax snapshot columns: four bound values besides the line
- * and order ids. A quote priced by a Worker before tax regions (an in-flight
- * checkout across a deploy) has no jurisdiction: the system provider, none
- * recorded.
+ * The columns every line's snapshot of one quote shares, as SQL literals: a
+ * quote priced by a Worker before tax regions (an in-flight checkout across a
+ * deploy) has no jurisdiction: the system provider, none recorded.
  */
-export function orderItemTaxSnapshotColumns(quote: TaxQuote, line: TaxQuoteLine) {
+function quoteLineSnapshotColumns(quote: TaxQuote) {
     const jurisdiction = quote.jurisdiction as TaxQuote["jurisdiction"] | undefined;
     return {
-        taxClassId: line.taxClassId,
-        taxClassName: line.taxClassName,
         pricesIncludeTax: sql.raw(quote.pricesIncludeTax ? "1" : "0"),
-        rateSnapshot: JSON.stringify(line.components),
         countryCode: jurisdiction ? literal(jurisdiction.countryCode) : sql.raw("NULL"),
-        taxRegionId: line.taxRegionId ?? null,
         providerId: literal(jurisdiction?.providerId ?? SYSTEM_TAX_PROVIDER_ID),
     };
 }
 
-/** Bound parameters of one `orderItemTaxSnapshotColumns` row with its two ids. */
-export const ORDER_ITEM_TAX_SNAPSHOT_PARAMETERS_PER_ROW = 6;
+/** One order line's tax snapshot columns: four bound values besides the line and order ids. */
+export function orderItemTaxSnapshotColumns(quote: TaxQuote, line: TaxQuoteLine) {
+    return {
+        taxClassId: line.taxClassId,
+        taxClassName: line.taxClassName,
+        rateSnapshot: JSON.stringify(line.components),
+        taxRegionId: line.taxRegionId ?? null,
+        ...quoteLineSnapshotColumns(quote),
+    };
+}
+
+/** A line's own snapshot fields in an order's JSON line rows (`orderItemTaxSnapshotRowColumns` reads them). */
+export function orderItemTaxSnapshotRowFields(line: TaxQuoteLine) {
+    return {
+        tc: line.taxClassId,
+        tn: line.taxClassName,
+        tr: JSON.stringify(line.components),
+        tg: line.taxRegionId ?? null,
+    };
+}
+
+/**
+ * Every line's tax snapshot columns read from the order's JSON line rows
+ * (`json_each(...) AS <alias>`, fields from `orderItemTaxSnapshotRowFields`):
+ * one statement for all lines, binding nothing per line.
+ */
+export function orderItemTaxSnapshotRowColumns(quote: TaxQuote, alias: string) {
+    return {
+        taxClassId: jsonRowText(alias, "tc"),
+        taxClassName: jsonRowText(alias, "tn"),
+        rateSnapshot: jsonRowText(alias, "tr"),
+        taxRegionId: jsonRowText(alias, "tg"),
+        ...quoteLineSnapshotColumns(quote),
+    };
+}
 
 /** The order's tax snapshot columns (besides its id and creation time). */
 export function orderTaxSnapshotColumns(quote: TaxQuote) {

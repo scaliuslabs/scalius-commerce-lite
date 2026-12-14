@@ -3,7 +3,7 @@
 // agents and staff/app orders all commit through `commitOrder()`; each keeps
 // only its policy (who may order, how the order was priced, its idempotency
 // record) and hands the kernel the statements that policy adds.
-import { buildBatchGuard, chunkRowsForD1, isBatchGuardError, safeBatch, type Database } from "@scalius/database/client";
+import { buildBatchGuard, isBatchGuardError, safeBatch, type Database } from "@scalius/database/client";
 import {
     abandonedCheckouts,
     codTracking,
@@ -14,7 +14,7 @@ import {
     orders,
     orderTaxSnapshots,
 } from "@scalius/database/schema";
-import { eq, sql } from "drizzle-orm";
+import { eq, sql, type SQL } from "drizzle-orm";
 import { isMarketSubfolder } from "@scalius/shared/markets";
 import type { BatchItem } from "drizzle-orm/batch";
 import { nanoid } from "nanoid";
@@ -44,8 +44,8 @@ import { orderMarketIdSql } from "../markets";
 import { buildAppDiscountFactInserts } from "../order-kernel";
 import { createCODTrackingInsertValues } from "../payments";
 import {
-    ORDER_ITEM_TAX_SNAPSHOT_PARAMETERS_PER_ROW,
-    orderItemTaxSnapshotColumns,
+    orderItemTaxSnapshotRowColumns,
+    orderItemTaxSnapshotRowFields,
     orderTaxSnapshotColumns,
     type TaxQuote,
 } from "../tax";
@@ -55,14 +55,41 @@ import { deferredOrderColumns } from "./payment-terms-columns";
 import { orderShippingAddressInsertColumns, orderShippingCountry } from "./shipping-address";
 import type { OrderFacts, OrderLine } from "./types";
 import { ABANDONED_CHECKOUT_SESSION_ID_PATTERN } from "./validation";
+import { insertSelectColumns, jsonRowInteger, jsonRowText } from "../../utils/json-row-set";
 
 type SQLiteBatchItem = BatchItem<"sqlite">;
 type ReservationPool = "regular" | "preorder" | "backorder";
 
-// Bound values per order line (the constant columns are SQL literals, the
-// warranty lookup binds the SKU id once more); the D1 limit is 100 per
-// statement, so 5 rows a statement (95 values).
-export const ORDER_ITEM_INSERT_PARAMETERS_PER_ROW = 19;
+/** The alias of an order's JSON line rows in its line inserts. */
+const ORDER_LINE = "order_line";
+
+/**
+ * The most bytes of line rows one statement binds: well under D1's 2 MB
+ * value limit, so 99 lines of the largest buyer inputs take a few statements
+ * and an ordinary order one.
+ */
+const ORDER_LINE_ROWS_MAX_BYTES = 1_000_000;
+
+/** `rows` as JSON arrays of at most `maxBytes` UTF-8 bytes each (a larger row alone). */
+function jsonRowSetsWithin(rows: readonly unknown[], maxBytes: number): string[] {
+    const encoder = new TextEncoder();
+    const sets: string[] = [];
+    let current: string[] = [];
+    let bytes = 2;
+    for (const row of rows) {
+        const json = JSON.stringify(row);
+        const size = encoder.encode(json).length + 1;
+        if (current.length > 0 && bytes + size > maxBytes) {
+            sets.push(`[${current.join(",")}]`);
+            current = [];
+            bytes = 2;
+        }
+        current.push(json);
+        bytes += size;
+    }
+    if (current.length > 0) sets.push(`[${current.join(",")}]`);
+    return sets;
+}
 const INVENTORY_COMMIT_MAX_CONFLICTS = 3;
 const INVENTORY_COMMIT_BASE_BACKOFF_MS = 5;
 const ORDER_CUSTOMER_ACCOUNT_INACTIVE = "ORDER_CUSTOMER_ACCOUNT_INACTIVE";
@@ -346,7 +373,7 @@ function isCustomerContactConstraintError(error: unknown): boolean {
  * its columns unqualified). The warranty is not price-relevant, so it is
  * outside any authority fence.
  */
-export function currentWarrantyRevisionSql(variantId: string) {
+export function currentWarrantyRevisionSql(variantId: string | SQL) {
     return sql<string | null>`(
         SELECT warranty_policy.current_revision_id
         FROM product_variants AS warranty_sku
@@ -511,51 +538,69 @@ function orderRowStatements(db: Database, plan: OrderPlan, customer: OrderCustom
     }
 
     if (plan.lines.length > 0) {
-        const itemRows = plan.lines.map((line) => ({
-            id: line.id,
-            orderId: od.id,
-            productId: line.productId,
-            variantId: line.variantId,
-            productImageMediaId: line.productImageMediaId,
-            quantity: line.quantity,
-            productName: line.productName,
-            variantLabel: line.variantLabel,
-            inventoryTracked: line.variantId !== null && line.inventoryTracked !== false,
-            unitPriceMinor: line.unitPriceMinor,
-            lineSubtotalMinor: line.lineSubtotalMinor,
-            discountAmountMinor: line.discountAmountMinor,
-            taxableAmountMinor: line.taxableAmountMinor,
-            taxAmountMinor: line.taxAmountMinor,
-            // Constant columns are SQL literals, not bound values: a
-            // multi-row insert binds every defaulted column otherwise.
-            // The ledger alone moves fulfilled_quantity afterwards.
-            fulfilledQuantity: sql`0`,
-            fulfillmentType: line.fulfillmentType ?? "ship",
-            properties: line.properties ?? null,
-            propertiesPriceMinor: line.propertiesPriceMinor ?? 0,
-            baseUnitPriceMinor: line.baseUnitPriceMinor
-                ?? line.unitPriceMinor - (line.propertiesPriceMinor ?? 0),
-            warrantyRevisionId: currentWarrantyRevisionSql(line.variantId),
-            createdAt: sql`unixepoch()`,
-        }));
-        for (const chunk of chunkRowsForD1(itemRows, ORDER_ITEM_INSERT_PARAMETERS_PER_ROW)) {
-            writes.push(db.insert(orderItems).values(chunk));
-        }
-
-        const taxRows = plan.lines.map((line) => {
+        // Every line and its tax snapshot in one statement each, over the
+        // same JSON line rows (one bound value): the commit's statements do
+        // not grow with its lines. Constant columns are SQL literals; the
+        // ledger alone moves fulfilled_quantity afterwards.
+        const lineRows = plan.lines.map((line) => {
             const taxLine = plan.taxQuote.lines.find((candidate) => candidate.lineId === line.taxAllocationLineId);
             if (!taxLine) {
                 throw new ValidationError("Committed tax allocation is missing an order line.");
             }
             return {
-                orderItemId: line.id,
-                orderId: od.id,
-                ...orderItemTaxSnapshotColumns(plan.taxQuote, taxLine),
-                createdAt: sql`unixepoch()`,
+                id: line.id,
+                p: line.productId,
+                v: line.variantId,
+                m: line.productImageMediaId,
+                q: line.quantity,
+                pn: line.productName,
+                vl: line.variantLabel,
+                t: line.variantId !== null && line.inventoryTracked !== false ? 1 : 0,
+                u: line.unitPriceMinor,
+                s: line.lineSubtotalMinor,
+                d: line.discountAmountMinor,
+                ta: line.taxableAmountMinor,
+                tx: line.taxAmountMinor,
+                f: line.fulfillmentType ?? "ship",
+                pr: line.properties ?? null,
+                pp: line.propertiesPriceMinor ?? 0,
+                b: line.baseUnitPriceMinor ?? line.unitPriceMinor - (line.propertiesPriceMinor ?? 0),
+                ...orderItemTaxSnapshotRowFields(taxLine),
             };
         });
-        for (const chunk of chunkRowsForD1(taxRows, ORDER_ITEM_TAX_SNAPSHOT_PARAMETERS_PER_ROW)) {
-            writes.push(db.insert(orderItemTaxSnapshots).values(chunk));
+        const field = (key: string) => jsonRowText(ORDER_LINE, key);
+        const count = (key: string) => jsonRowInteger(ORDER_LINE, key);
+        for (const rows of jsonRowSetsWithin(lineRows, ORDER_LINE_ROWS_MAX_BYTES)) {
+            const source = sql`FROM json_each(${rows}) AS ${sql.raw(ORDER_LINE)} ORDER BY CAST(${sql.raw(ORDER_LINE)}.key AS INTEGER)`;
+            writes.push(db.insert(orderItems).select(sql`SELECT ${insertSelectColumns(orderItems, {
+                id: field("id"),
+                orderId: sql`${od.id}`,
+                productId: field("p"),
+                variantId: field("v"),
+                productImageMediaId: field("m"),
+                quantity: count("q"),
+                productName: field("pn"),
+                variantLabel: field("vl"),
+                inventoryTracked: count("t"),
+                unitPriceMinor: count("u"),
+                lineSubtotalMinor: count("s"),
+                discountAmountMinor: count("d"),
+                taxableAmountMinor: count("ta"),
+                taxAmountMinor: count("tx"),
+                fulfilledQuantity: sql`0`,
+                fulfillmentType: field("f"),
+                properties: field("pr"),
+                propertiesPriceMinor: count("pp"),
+                baseUnitPriceMinor: count("b"),
+                warrantyRevisionId: currentWarrantyRevisionSql(field("v")),
+                createdAt: sql`unixepoch()`,
+            })} ${source}`));
+            writes.push(db.insert(orderItemTaxSnapshots).select(sql`SELECT ${insertSelectColumns(orderItemTaxSnapshots, {
+                orderItemId: field("id"),
+                orderId: sql`${od.id}`,
+                ...orderItemTaxSnapshotRowColumns(plan.taxQuote, ORDER_LINE),
+                createdAt: sql`unixepoch()`,
+            })} ${source}`));
         }
     }
 
