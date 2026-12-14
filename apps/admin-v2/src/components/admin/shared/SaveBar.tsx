@@ -648,7 +648,7 @@ export function SaveErrorBanner() {
                   size="sm"
                   className="mt-2"
                   loading={reloading}
-                  onClick={async () => {
+                  onClick={() => void (async () => {
                     setReloading(true);
                     setReloadError(null);
                     try {
@@ -662,7 +662,7 @@ export function SaveErrorBanner() {
                     } finally {
                       setReloading(false);
                     }
-                  }}
+                  })()}
                 >
                   {t("reloadKeepEdits")}
                 </Button>

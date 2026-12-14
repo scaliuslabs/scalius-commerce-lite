@@ -88,12 +88,6 @@ export function sendServerEvent(
     ...(saleOfDataRefused() ? { limitedDataUse: true } : {}),
   };
 
-  try {
-    sendMetaCapiEvent(fullPayload);
-  } catch (error: unknown) {
-    console.error(
-      `[Meta CAPI] Failed to dispatch event '${event.eventName}':`,
-      error,
-    );
-  }
+  // Best effort: the sender swallows its own failures.
+  void sendMetaCapiEvent(fullPayload);
 }

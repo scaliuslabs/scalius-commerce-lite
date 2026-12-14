@@ -349,9 +349,9 @@ export function VariantCustomFieldsDialog({ variantId, sku, canEdit, open, onOpe
                   type="button"
                   loading={state.busy}
                   disabled={!state.dirty}
-                  onClick={async () => {
+                  onClick={() => void (async () => {
                     if (await state.saveAll()) onOpenChange(false);
-                  }}
+                  })()}
                 >
                   {t("save")}
                 </Button> : null}

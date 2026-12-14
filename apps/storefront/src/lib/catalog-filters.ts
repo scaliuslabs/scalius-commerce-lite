@@ -465,7 +465,7 @@ function setupFacetMore(form: HTMLFormElement): Map<HTMLElement, () => Promise<v
       link.setAttribute("aria-expanded", String(open));
       link.textContent = open ? link.dataset.lessLabel ?? "See less" : link.dataset.moreLabel ?? "See more";
     };
-    link.addEventListener("click", async (event) => {
+    link.addEventListener("click", (event) => void (async () => {
       event.preventDefault();
       if (added) {
         show(link.getAttribute("aria-expanded") !== "true");
@@ -480,7 +480,7 @@ function setupFacetMore(form: HTMLFormElement): Map<HTMLElement, () => Promise<v
         return;
       }
       show(true);
-    });
+    })());
     expanders.set(group, async () => {
       await load();
       if (added) show(true);
@@ -506,7 +506,7 @@ export function setupCatalogFacetSearch(root: ParentNode, expanders?: Map<HTMLEl
     input.addEventListener("keydown", (event) => {
       if (event.key === "Enter") event.preventDefault();
     });
-    onTextEdit(input, async () => {
+    onTextEdit(input, () => void (async () => {
       const needle = input.value.trim().toLocaleLowerCase();
       if (needle) await expanders?.get(list)?.();
       let shown = 0;
@@ -517,7 +517,7 @@ export function setupCatalogFacetSearch(root: ParentNode, expanders?: Map<HTMLEl
       });
       if (more) more.hidden = Boolean(needle);
       if (empty) empty.hidden = shown > 0;
-    }, undefined, { live: true });
+    })(), undefined, { live: true });
   });
 }
 
@@ -716,7 +716,7 @@ export function setupCatalogFilters(): void {
     countRequest?.abort();
     apply.textContent = apply.dataset.showPlain || "Show products";
     apply.disabled = false;
-    countTimer = setTimeout(async () => {
+    countTimer = setTimeout(() => void (async () => {
       const request = new AbortController();
       countRequest = request;
       try {
@@ -744,7 +744,7 @@ export function setupCatalogFilters(): void {
       } catch {
         // Keep the neutral label; applying still works.
       }
-    }, 250);
+    })(), 250);
   };
 
   form.addEventListener("submit", (event) => {

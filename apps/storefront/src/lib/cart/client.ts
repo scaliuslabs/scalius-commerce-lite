@@ -464,7 +464,7 @@ function handleAbandonedCheckout() {
       customerPhone: typeof phone === "string" ? phone : undefined,
       checkoutData: checkoutData,
     };
-    saveAbandonedCheckout(payload);
+    void saveAbandonedCheckout(payload);
   }, 1500); // Debounce for 1.5 seconds
 }
 

@@ -280,9 +280,9 @@ export function WebhookFormDialog({
                   type="button"
                   loading={state.busy}
                   disabled={!state.dirty}
-                  onClick={async () => {
+                  onClick={() => void (async () => {
                     if (await state.saveAll()) onOpenChange(false);
-                  }}
+                  })()}
                 >
                   {t(subscription ? "save" : "create")}
                 </Button>

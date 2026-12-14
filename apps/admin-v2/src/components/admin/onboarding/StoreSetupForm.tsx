@@ -169,7 +169,7 @@ export function StoreSetupForm({ status }: { status: StoreSetupStatus }) {
   if (step === "sample") return <SampleCatalogStep onDone={() => void finish()} />;
 
   return (
-    <form ref={formRef} method="post" onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">
+    <form ref={formRef} method="post" onSubmit={(event) => void handleSubmit(event)} noValidate className="flex flex-col gap-4">
       <header className="flex flex-col gap-1">
         <h1 className="text-heading-lg font-semibold">{t("title")}</h1>
         <p className="text-body text-muted-foreground">{t("description")}</p>
