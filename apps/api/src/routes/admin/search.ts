@@ -3,7 +3,7 @@
 
 import { createRoute, z } from "@hono/zod-openapi";
 import { adminRouter } from "./admin-router";
-import { getRoutePermission, routeRuleAllows } from "@scalius/core/auth/rbac/route-permissions";
+import { getRoutePermission, routeRuleAllows } from "../../openapi/operation-registry/route-permissions";
 import { ok } from "../../utils/api-response";
 import { GLOBAL_SEARCH_KINDS, GLOBAL_SEARCH_LIMIT, globalSearch, type GlobalSearchKind } from "./global-search";
 import { successEnvelope, errorResponses } from "../../schemas/responses";

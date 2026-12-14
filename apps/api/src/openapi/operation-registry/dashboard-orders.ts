@@ -131,13 +131,6 @@ export const DASHBOARD_ORDER_OPERATIONS = {
   "dashboard.orders.payments": {},
   "dashboard.orders.quote": { risk: "read" },
   "dashboard.orders.app_fields": { risk: "read" },
-  // Money that leaves through a gateway can't be taken back: one key per refund.
-  "dashboard.orders.refund": {
-    risk: "financial",
-    openWorld: true,
-    idempotency: "required",
-    batch: "forbidden",
-  },
   "dashboard.orders.refund_reconcile": {
     risk: "financial",
     openWorld: true,

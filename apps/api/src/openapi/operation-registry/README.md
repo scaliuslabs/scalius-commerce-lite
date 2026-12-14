@@ -1,7 +1,9 @@
 # Operation registry and the stable app API
 
 One registry row per `/api/v1` operation (`entry.ts` has the row shape and its
-defaults). `openapi-contract.ts` turns each row into `x-scalius-agent`
+defaults). A declared operation (`define.ts`, `operations/`) carries its row
+with its route, permission, "Use when" line and prepare; the rest still keep
+theirs in the domain tables (`declared.census.test.ts` counts them down). `openapi-contract.ts` turns each row into `x-scalius-agent`
 metadata; the plugin dispatch, the MCP server and the CLI read that metadata.
 
 ## Tiers
@@ -84,8 +86,7 @@ Routing and gating fields (`x-scalius-agent`, every manifest entry):
 - `confirmation`: `required` for destructive and financial risk, and for any
   row that adds the gate (gift-card writes). Both agent lanes pass one gate
   at the admin boundary (`agent-access/confirm-gate.ts`): MCP settles it with
-  the owner's dashboard approval or, where `APPROVAL_PROOF` takes one, a
-  client dialog (`agent-access/mcp/confirm.ts`), direct REST with the
+  the owner's dashboard approval (`agent-access/mcp/confirm.ts`), direct REST with the
   `Scalius-Approval` header naming the approval its owner gave at the
   `approvalUrl` of a 428 `confirmation_required` answer. A REST approval
   binds the exact request: its query string, Content-Type and body bytes,
