@@ -7,6 +7,7 @@
 import type { StorefrontSection } from "@scalius/shared/storefront-theme";
 import { storefrontSkinTargetSection } from "@scalius/shared/storefront-theme";
 import Skin from "@/components/apps/Skin.astro";
+import SurfaceSheet from "@/components/SurfaceSheet.astro";
 import { coreSectionSkinData } from "@/lib/extensions/data";
 import type { HomepageContent } from "@/lib/homepage-sections";
 import { currentRequestTheme } from "@/lib/storefront-theme-context";
@@ -24,12 +25,15 @@ const { section, content, currencySymbol, currencyCode, aboveFold = false } = As
 const skin = section.type === "app" ? null : section.skin ?? null;
 const target = `section:${section.type}` as const;
 const skinnable = skin !== null && storefrontSkinTargetSection(target) !== null;
+// An app section is the app's own markup: no store section styles.
+const core = section.type !== "app";
 const data = async () => {
   const { resolved } = await currentRequestTheme(Astro.locals);
   return coreSectionSkinData(section as never, content, { currencySymbol, currencyCode, ratings: resolved.facts.hasReviews }, aboveFold);
 };
 ---
 
+{/* The store's section styles where it draws one (lib/surface-sheets.ts): nothing once linked. */}
 {skinnable
-  ? <Skin target={target} skin={skin} data={data} instanceId={section.id}><slot /></Skin>
-  : <slot />}
+  ? <Skin target={target} skin={skin} data={data} instanceId={section.id}><SurfaceSheet surface="sections" when={core} /><slot /></Skin>
+  : <Fragment><SurfaceSheet surface="sections" when={core} /><slot /></Fragment>}

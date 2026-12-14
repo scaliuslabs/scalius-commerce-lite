@@ -71,12 +71,13 @@ import { readLayoutPixels } from "@/lib/buyer-events/pixel-frame";
 import { consentBootScript } from "../components/consent/consent-scripts";
 import { appComponentsRenderOn, appScriptsForPage, storefrontAppPage } from "@/lib/app-scripts";
 import { readStorefrontExtensions } from "@scalius/shared/plugins/storefront-components";
-import { buyerPageChrome, setExtensionPage } from "@/lib/extensions";
+import { appSkin, buyerPageChrome, setExtensionPage } from "@/lib/extensions";
 import { footerData, headerData, headerMarket } from "@/lib/extensions/data";
 import { buyerChromeRoot } from "@/lib/cache-policy";
 import { holdsBuyerPaymentStep } from "@/lib/private-pages/payment-step";
 import { currentRequestTheme } from "@/lib/storefront-theme-context";
 import { themeAppStylesheets } from "@/lib/extensions/stylesheets";
+import { claimSurfaceSheet, type SurfaceSheet } from "@/lib/surface-sheets";
 import {
   PARTYTOWN_BOOTSTRAP_SCRIPT,
   partytownBootstrapAttributes,
@@ -393,6 +394,21 @@ const { header: buyerHeader, footer: buyerFooter } = chromeTheme ? await buyerPa
     theme: chromeTheme, storeName: storeDisplayName, storePhone, menus: layoutData?.footerMenus ?? [], policies: layoutData?.policies ?? [], business: businessInfo, social: storeSocial,
   }),
 }) : { header: null, footer: null };
+// The store's own surfaces this page draws, linked in the head (lib/surface-sheets.ts): the header and
+// footer unless a theme's chrome or skin draws them, the product card on the pages that list products unless
+// a card skin draws it. A skin that fails falls back to the store's unit, which links its sheet where it draws.
+const appPage = storefrontAppPage(Astro.url.pathname);
+const [headerSkin, footerSkin, cardSkin] = await Promise.all([
+  hideHeader || buyerHeader ? null : appSkin(Astro.locals, Astro.url, "header"),
+  hideFooter || buyerFooter ? null : appSkin(Astro.locals, Astro.url, "footer"),
+  appPage === "home" || appPage === "product" || appPage === "listing" ? appSkin(Astro.locals, Astro.url, "product_card") : null,
+]);
+const headSurfaces: SurfaceSheet[] = [
+  ...(!hideHeader && !buyerHeader && !headerSkin ? ["header" as const] : []),
+  ...(!hideFooter && !buyerFooter && !footerSkin ? ["footer" as const] : []),
+  ...((appPage === "home" || appPage === "product" || appPage === "listing") && !cardSkin ? ["card" as const] : []),
+];
+const surfaceStylesheets = headSurfaces.flatMap((surface) => claimSurfaceSheet(Astro.locals, surface) ?? []);
 const currencyDecimalPlaces =
   layoutData?.currency?.decimalPlaces ?? DEFAULT_CURRENCY.decimalPlaces;
 // The store's price increment: client pricing rounds percentage prices to it as checkout does.
@@ -606,6 +622,7 @@ const pageStoreTimeZone = storeTimeZone();
 
     <ThemeHead paint={paint} preview={isThemePreview} />
     {appStylesheets.map((href) => <link rel="stylesheet" href={href} data-app-stylesheet />)}
+    {surfaceStylesheets.map((href) => <link rel="stylesheet" href={href} />)}
     {/* The theme's private-page look: host token rules compiled on save from typed values (private-tokens.ts), after the store's own. */}
     {pageStyle && <style is:inline data-private-style set:html={pageStyle} />}
 

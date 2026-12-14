@@ -859,8 +859,10 @@ const productCategoryAnalytics = productCategory
   ogCurrency={currencyCode}
   noindex={product.noIndex === true}
 >
+  {/* The details' rich text paints styled from the head; a skin that draws the
+      description itself needs no sheet (RichContent links it wherever else rich text draws). */}
   <Fragment slot="head">
-    <RichTextStyles />
+    <RichTextStyles when={detailsContent} />
   </Fragment>
 
   <Fragment slot="preload">

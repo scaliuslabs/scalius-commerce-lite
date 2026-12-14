@@ -108,7 +108,9 @@ export const SDK_SIZE_BUDGETS_KIB = {
     // scopes and codes (+5.2), the dashboard UI builders (+1.9) and the code names the runtime reads (+4.4).
     ".": 97, // 94.9 (82.2)
     "./runtime": 37, // 35.1 (52.3)
-    "./storefront": 45, // 42.9 (42.9)
+    // Image's phone density cap (@scalius/shared/responsive-sizes, +3.1 unminified, about 1 minified in a theme)
+    // keeps a DPR 3 phone from fetching 3x photo bytes from every theme.
+    "./storefront": 48, // 46.0 (42.9)
     "./storefront/jsx-runtime": 7, // 5.9
     "./storefront/jsx-dev-runtime": 7, // 5.9
     "./island": 12.5, // 11.1 (11.1)

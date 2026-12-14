@@ -63,6 +63,7 @@ import BrandWall from "./BrandWall.astro";
 import RecentlyViewed from "./RecentlyViewed.astro";
 import AppSection from "./AppSection.astro";
 import SectionSkin from "./SectionSkin.astro";
+import SurfaceSheet from "@/components/SurfaceSheet.astro";
 import NewsletterSection from "./NewsletterSection.astro";
 import { newsletterLanguage } from "@/lib/newsletter-copy";
 import { currentRequestTheme } from "@/lib/storefront-theme-context";
@@ -134,11 +135,15 @@ const entries: Entry[] = [
   (sectionIndex.get(left.kind === "unit" ? unitIds(left.unit)[0]! : left.section.id) ?? 0)
   - (sectionIndex.get(right.kind === "unit" ? unitIds(right.unit)[0]! : right.section.id) ?? 0));
 const marks = previewMarks || Boolean(only);
+// The store's section styles (lib/surface-sheets.ts), before the sections, when the store draws one: any unit but
+// an app section or a section an app skin draws. A skin that fails draws the store's section, which links them there.
+const storeDrawsSection = shown.some((unit) => unit.kind === "banners" || (unit.section.type !== "app" && !unit.section.skin));
 const root = only
   ? { "data-theme-preview-unit": "" }
   : { class: "flex flex-col", "data-home-phone-reorder": phoneHeroAfterCategories ? "" : undefined, "data-theme-region": previewMarks ? region : undefined };
 ---
 
+<SurfaceSheet surface="sections" when={storeDrawsSection} />
 <div {...root}>
   {entries.map((entry) => {
     if (entry.kind === "placeholder") {

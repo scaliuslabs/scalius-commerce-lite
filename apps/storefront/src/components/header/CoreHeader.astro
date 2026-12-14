@@ -10,6 +10,7 @@
 // into its tree instead of dumping it into the HTML. The logo and its width
 // are the theme's brand (the request theme's resolved logo image); the store
 // name, phone and social profiles are Business settings.
+import SurfaceSheet from "@/components/SurfaceSheet.astro";
 import type { CategoryNavigationTree, NavigationItem, SocialLink } from "@/lib/api";
 import HeaderLayout from "./HeaderLayout.astro";
 import TopBar from "./TopBar.astro";
@@ -185,6 +186,8 @@ const stickyMenuRow = desktopMenu && menuPlacement === "row";
 const geometryStyle = headerGeometryStyle(headerCondense(spec));
 ---
 
+{/* The header's styles, unless the head linked them (lib/surface-sheets.ts). */}
+<SurfaceSheet surface="header" />
 <header id="site-header" class="contents" style={geometryStyle} data-header-variant={header.variant} data-desktop-nav={desktopKind} data-mobile-nav-variant={mobileNav.variant} data-nav-source={navigation.source}>
   <ThemeEditorMark id={preview && topBarShown ? THEME_EDITOR_MARKS.announcement : null}>
     <TopBar

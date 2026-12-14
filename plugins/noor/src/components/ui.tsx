@@ -270,7 +270,7 @@ export function ProductCard({ product, context, options = {} }: { product: Store
 }
 
 /** Cards of an eager first row that load at high priority: a phone's first row. */
-const EAGER_HIGH_PRIORITY_CARDS = 2;
+export const EAGER_HIGH_PRIORITY_CARDS = 2;
 
 /** Product cards in a grid (wrapping) or a row (scrolling, snapping; arrows on computers). */
 export function Products({ products, context, layout = "grid", columns = 4, card, label }: {
