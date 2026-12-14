@@ -6,7 +6,10 @@
  *   node scripts/deploy.mjs                  # read-only plan: account, Workers, pending migrations,
  *     serving versions, the commit and whether the tree is dirty; changes nothing
  *   node scripts/deploy.mjs --yes            # full deploy (build + migrate + deploy both workers)
- *   node scripts/deploy.mjs --plan paid --api-url https://api.example.com --yes # the production deploy
+ *   node scripts/deploy.mjs --plan paid --api-url https://api.example.com --account <id> --yes # the production deploy
+ *   --account <id> (or CLOUDFLARE_ACCOUNT_ID): the Cloudflare account to deploy to. Without one the
+ *     deploy uses the only account the credentials reach and refuses when they reach more than one;
+ *     never Wrangler's cached choice. Every Wrangler command it runs gets CLOUDFLARE_ACCOUNT_ID.
  *   node scripts/deploy.mjs --only api --yes # typecheck + build dashboard SPA and API, migrate D1, deploy API
  *   node scripts/deploy.mjs --only storefront --yes # typecheck + build/deploy storefront
  *   node scripts/deploy.mjs --database-provider postgres --database-target-host db.example.com
@@ -34,7 +37,8 @@
  * Worker version carries --tag <commit> (`-dirty` appended for a dirty tree)
  * and --message <git describe --always --dirty> (scripts/deploy-source.mjs),
  * a D1 receipt records the same, and `pnpm release:check` compares the live
- * tag with the commit it expects.
+ * tag with the commit it expects. The release of a freeze makes the version
+ * left serving from the deployed one with the same tag.
  *
  * A remote D1 API deploy is a guarded upgrade (scripts/deploy-upgrade.mjs):
  * a read-only pre-flight first (the API's /meta, both migration ledgers, the
@@ -82,7 +86,9 @@ import {
   recordSeenServing,
   releaseCommand,
   readTreeMigrations,
+  releaseFreezeTagged,
   receiptPath,
+  wranglerCommand,
   receiptsDirectory,
   rollbackCommands,
   runGuardedUpgrade,
@@ -98,6 +104,7 @@ const DEPLOY_FLAGS = new Set([
 ]);
 const DEPLOY_VALUE_FLAGS = new Set([
   "--only", "--wrangler-config", "--database-target-host", "--database-provider", "--storefront-url", "--api-url", "--plan",
+  "--account",
 ]);
 
 /**
@@ -472,6 +479,21 @@ export function getDeployCommandForTarget(target, apiWranglerConfigPath = null, 
     default:
       throw new Error(`Unknown deploy target: ${target}`);
   }
+}
+
+/**
+ * The release of a freeze after a deploy, as Wrangler commands (run in
+ * apps/api): `createVersion` makes a version of the latest (the deployed code)
+ * without the freeze, tagged with the deploy's commit, and deploys nothing;
+ * `deployVersion(id)` serves it at 100%.
+ */
+export function getTaggedReleaseCommands(source, workerConfigFlag = "") {
+  const annotations = versionAnnotationArgs(source, shellQuote);
+  return {
+    createVersion: `${pnpm} exec wrangler versions secret delete ${FREEZE_SECRET}${annotations}${workerConfigFlag}`,
+    deployVersion: (id) => `${pnpm} exec wrangler versions deploy ${shellQuote(`${id}@100%`)} --yes`
+      + ` --message ${shellQuote(`Release the migration freeze: ${source.describe}`.slice(0, 100))}${workerConfigFlag}`,
+  };
 }
 
 function buildTarget(target) {
@@ -1446,6 +1468,60 @@ function checkDistSecrets(targets = deployTargets, options = {}) {
   for (const { cmd, label } of getDistSecretCommands(targets, options)) run(cmd, label);
 }
 
+/** Cloudflare account ids are 32 hex characters. */
+const ACCOUNT_ID = /^[0-9a-f]{32}$/;
+
+/**
+ * The Cloudflare account a deploy targets, decided before any Wrangler call:
+ * `--account <id>`, else CLOUDFLARE_ACCOUNT_ID, else the only account the
+ * credentials reach (`accounts`: `wrangler whoami --json` accounts, null when
+ * it cannot say). Never Wrangler's cached choice: a fresh checkout has none,
+ * and a stale one could name another account. More than one account, or none
+ * known, refuses; an explicit id the credentials do not reach refuses.
+ * Returns `{ ok: true, id, name, source }` or `{ ok: false, message }`.
+ */
+export function resolveDeployAccount({ flag = null, envId = null, accounts = null }) {
+  const env = envId || null;
+  if (flag && env && flag !== env) {
+    return { ok: false, message: `--account ${flag} and CLOUDFLARE_ACCOUNT_ID=${env} name different accounts; give one.` };
+  }
+  const explicit = flag ?? env;
+  const source = flag ? "--account" : "CLOUDFLARE_ACCOUNT_ID";
+  const list = (accounts ?? []).map((entry) => `${entry.name} (${entry.id})`).join(", ");
+  if (explicit) {
+    if (!ACCOUNT_ID.test(explicit)) return { ok: false, message: `${source} ${explicit} is not a Cloudflare account id (32 hex characters).` };
+    if (accounts === null) return { ok: true, id: explicit, name: null, source };
+    const match = accounts.find((entry) => entry.id === explicit);
+    if (!match) return { ok: false, message: `${source} ${explicit} is not an account these credentials reach (${list || "none"}).` };
+    return { ok: true, id: explicit, name: match.name ?? null, source };
+  }
+  if (accounts === null) {
+    return { ok: false, message: "the Cloudflare account is unknown: `wrangler whoami` could not list the accounts. Log in (`wrangler login` or CLOUDFLARE_API_TOKEN) and pass --account <id>." };
+  }
+  if (accounts.length === 1) return { ok: true, id: accounts[0].id, name: accounts[0].name ?? null, source: "the only account the credentials reach" };
+  if (accounts.length === 0) return { ok: false, message: "the credentials reach no Cloudflare account." };
+  return { ok: false, message: `the credentials reach ${accounts.length} Cloudflare accounts (${list}): pass --account <id> (or set CLOUDFLARE_ACCOUNT_ID) to name the one to deploy to.` };
+}
+
+/** One line for an operator: the account a deploy targets, or why none is chosen. */
+export function describeDeployAccount(account) {
+  if (!account.ok) return `ambiguous, a deploy refuses: ${account.message}`;
+  return `${account.name ?? "name unknown"} (${account.id}), from ${account.source}`;
+}
+
+/** The accounts `wrangler whoami --json` lists, or null when it cannot say (asked without an account pinned). */
+function readWranglerAccounts() {
+  const { CLOUDFLARE_ACCOUNT_ID: _pinned, CF_ACCOUNT_ID: _legacy, ...env } = process.env;
+  try {
+    const who = JSON.parse(execSync(`${pnpm} exec wrangler whoami --json`, {
+      cwd: apiDir, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], env,
+    }));
+    return who?.loggedIn && Array.isArray(who.accounts) ? who.accounts.map(({ id, name }) => ({ id, name })) : null;
+  } catch {
+    return null;
+  }
+}
+
 // ── Main
 /** A read-only command's stdout, or null when it fails (the plan never fails on a read). */
 function readQuietly(cmd, cwd) {
@@ -1491,17 +1567,10 @@ function readServingVersion(selector, cwd) {
  * migrations, and the commit with its dirty flag. It changes nothing.
  */
 function printDeployPlan({
-  plan, migrateOnly, apiUrl, source, workers, apiName, readsMigrations, d1Target, d1ConfigFlag, apiConfigFlag, allowDirty,
+  plan, migrateOnly, apiUrl, source, workers, apiName, readsMigrations, d1Target, d1ConfigFlag, apiConfigFlag, allowDirty, account,
 }) {
   console.log("\nDeploy plan (read-only: nothing is built, migrated or deployed)\n");
-  let account = "unknown: `pnpm --dir apps/api exec wrangler whoami` could not say (log in with `wrangler login` or set CLOUDFLARE_API_TOKEN)";
-  try {
-    const who = JSON.parse(readQuietly(`${pnpm} exec wrangler whoami --json`, apiDir));
-    if (who?.loggedIn) account = (who.accounts ?? []).map((entry) => `${entry.name} (${entry.id})`).join(", ") || "no accounts";
-  } catch {
-    // Keep "unknown".
-  }
-  console.log(`  Cloudflare account: ${account}`);
+  console.log(`  Cloudflare account: ${describeDeployAccount(account)}`);
   console.log(`  Workers plan:       ${plan}`);
   console.log(`  API URL:            ${apiUrl ?? "not given (the freeze and the live schema cannot be checked; pass --api-url)"}`);
   const storefrontName = readJsoncFile(storefrontWranglerConfigPath).name ?? "scalius-storefront";
@@ -1521,6 +1590,7 @@ function printDeployPlan({
   console.log(`  Commit:             ${describeDeploySource(source)}`);
   if (source?.dirty && !allowDirty) console.log("  A deploy refuses this dirty tree: commit first, or add --allow-dirty.");
   const rerun = process.argv.slice(2).filter((arg) => arg !== "--");
+  if (account.ok && account.source !== "--account") rerun.push("--account", account.id);
   console.log(`\nTo run it: node scripts/deploy.mjs ${[...rerun, "--yes"].map((arg) => (/^[\w@%+=:,./-]+$/.test(arg) ? arg : shellQuote(arg))).join(" ")}`);
 }
 
@@ -1846,11 +1916,29 @@ export async function main() {
           verifyApi: () => verifyPostDeployTarget("api", config, apiDeployConfigPath, {
             healthOnly, deploymentUrls, migrationsApplied, databaseProvider,
           }),
-          releaseFreeze: async () => {
-            console.log(`\n▶ Release the freeze: delete ${FREEZE_SECRET} on the API Worker`);
-            execSync(`${pnpm} exec wrangler secret delete ${FREEZE_SECRET}${apiConfigFlag}`, {
+          releaseFreeze: async ({ deployed = false } = {}) => {
+            const releaseUntagged = () => execSync(`${pnpm} exec wrangler secret delete ${FREEZE_SECRET}${apiConfigFlag}`, {
               cwd: apiDir, stdio: ["ignore", "inherit", "inherit"],
             });
+            if (deployed && source) {
+              // The version left serving carries the deploy's tag (a plain secret delete makes an untagged one).
+              const release = getTaggedReleaseCommands(source, apiConfigFlag);
+              console.log(`\n▶ Release the freeze: a version of the deployed code without ${FREEZE_SECRET}, tagged, then serve it`);
+              console.log(`  $ ${release.createVersion}\n`);
+              await releaseFreezeTagged({
+                createVersion: () => {
+                  const output = execSync(release.createVersion, { cwd: apiDir, encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] });
+                  process.stdout.write(output);
+                  return output;
+                },
+                deployVersion: (id) => run(release.deployVersion(id), `Serve version ${id} at 100%`, apiDir),
+                deployCommand: (id) => `${wranglerCommand()} versions deploy ${id}@100% --yes${apiConfigFlag}`,
+                releaseUntagged,
+              });
+            } else {
+              console.log(`\n▶ Release the freeze: delete ${FREEZE_SECRET} on the API Worker`);
+              releaseUntagged();
+            }
             await awaitObservedRelease({ probe: probeFreeze, ...clock });
             console.log("✓ The API serves ordinary requests again.");
           },
@@ -1868,8 +1956,38 @@ export async function main() {
   // ── Consent. Anything that changes Cloudflare needs --yes; without it the
   // read-only plan is the answer, so a bare `pnpm run deploy` never deploys.
   const changesCloudflare = !dryRun && !args.includes("--check-upgrade") && !(migrateOnly && local);
+
+  // ── The Cloudflare account: decided before any remote Wrangler call, then
+  // pinned in CLOUDFLARE_ACCOUNT_ID, which every Wrangler child inherits and
+  // which Wrangler prefers to its config and to its cached account choice.
+  // A dry run or a local run calls no remote Wrangler command; an explicit account is still pinned.
+  const accountFlagIndex = args.indexOf("--account");
+  const accountFlag = accountFlagIndex === -1 ? null : args[accountFlagIndex + 1];
+  const accountEnv = process.env.CLOUDFLARE_ACCOUNT_ID || null;
+  if (accountFlag) process.env.CLOUDFLARE_ACCOUNT_ID = accountFlag;
+  const resolveAccount = () => {
+    const account = resolveDeployAccount({
+      flag: accountFlag,
+      envId: accountEnv,
+      accounts: readWranglerAccounts(),
+    });
+    if (account.ok) process.env.CLOUDFLARE_ACCOUNT_ID = account.id;
+    return account;
+  };
+  /** The account, or exit before anything changes. */
+  const requireAccount = () => {
+    const account = resolveAccount();
+    if (!account.ok) {
+      console.error(`✗ Cloudflare account: ${account.message} Nothing was changed.`);
+      process.exit(1);
+    }
+    console.log(`Cloudflare account: ${describeDeployAccount(account)}`);
+    return account;
+  };
+
   if (changesCloudflare && !args.includes("--yes")) {
     printDeployPlan({
+      account: resolveAccount(),
       plan, migrateOnly, apiUrl, source,
       workers: migrateOnly ? [] : requestedTarget ? [requestedTarget] : deployTargets,
       apiName: config.name ?? null,
@@ -1888,6 +2006,7 @@ export async function main() {
     } else {
       console.log(`Source: ${describeDeploySource(source)}`);
     }
+    requireAccount();
   }
 
   if (args.includes("--check-upgrade")) {
@@ -1895,6 +2014,7 @@ export async function main() {
       console.error("✗ --check-upgrade reads a remote D1 store: it applies to a D1 deploy of the API, without --local or --dry-run.");
       process.exit(1);
     }
+    requireAccount();
     await preflightUpgrade({ readRemote: true });
     console.log("\n✓ Upgrade check complete: nothing was changed.");
     return;
