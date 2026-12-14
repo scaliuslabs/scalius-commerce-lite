@@ -85,6 +85,8 @@ export {
 export {
     GIFT_CARD_LIST_FILTERS,
     adjustGiftCardBalance,
+    prepareGiftCardAdjustment,
+    type GiftCardAdjustmentInput,
     getGiftCardForStaff,
     getStaffGiftCardSummary,
     giftCardLiabilitySummary,

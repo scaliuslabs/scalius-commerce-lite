@@ -1902,15 +1902,6 @@ async function assignAllocationSettlements(
 }
 
 /**
- * Process a refund for an order.
- *
- * 1. Finds the payment record (or uses specified gateway)
- * 2. Claims refund capacity locally before provider dispatch
- * 3. Dispatches each allocation through its gateway adapter
- * 4. Finalizes order payment status
- * 5. Releases inventory on full refund
- */
-/**
  * The most a refund naming no lines may give back (minor units) while the
  * gift cards the order bought bound it, by the same plan `processRefund`
  * refuses with; null when the order bought none or the bound leaves the whole
@@ -1947,13 +1938,18 @@ export async function previewGiftCardRefundLimitMinor(
     return plan.shortfallMinor > 0 ? Math.max(0, held - plan.shortfallMinor) : null;
 }
 
-export async function processRefund(
+/**
+ * Every read and refusal of a refund, writing nothing: the order, its ledger,
+ * the amount, the lines, the allocations and the store-credit card, or the
+ * refusal `processRefund` would give. An agent's refund is prepared before
+ * the merchant is asked to approve it (apps/api agent-access/prepare.ts), and
+ * `processRefund` runs the same plan, so the two never disagree.
+ */
+export async function prepareRefund(
     db: Database,
     params: RefundRequest,
     encryptionKey?: string,
-    /** The request's gateways (built-in and app providers); built-in ones alone by default. */
-    providers?: PaymentProvidersSource,
-): Promise<RefundResult> {
+) {
     // 1. Fetch order (include version for CAS to prevent concurrent refund races)
     const order = await db
         .select({
@@ -1996,7 +1992,7 @@ export async function processRefund(
     const requestKey = params.requestKey?.trim();
     if (requestKey) {
         const replay = await findRefundRequestReplay(db, { ...params, requestKey }, order, currency);
-        if (replay) return replay;
+        if (replay) return { kind: "replay" as const, result: replay };
     }
     if (order.discountAmountMinor > 0) {
         await readPromotionRefundSnapshot(db, {
@@ -2054,19 +2050,8 @@ export async function processRefund(
         order.status === OrderStatus.CANCELLED &&
         order.inventoryAction !== "deducted"
     ) {
-        const impact = await applyInventoryForStatusChangeWithImpact(
-            db,
-            params.orderId,
-            OrderStatus.CANCELLED,
-        );
-        return {
-            success: true,
-            gateway: params.gateway ?? order.paymentMethod,
-            amountMinor: 0,
-            isFullRefund: true,
-            availabilityTransitionVariantIds:
-                impact.availabilityTransitionVariantIds,
-        };
+        // A cancelled, fully refunded order whose stock never came back: the refund only restocks it.
+        return { kind: "restock" as const, gateway: params.gateway ?? order.paymentMethod };
     }
 
     if (order.paymentStatus === PaymentStatus.REFUNDED) {
@@ -2229,6 +2214,47 @@ export async function processRefund(
         allocations,
     });
     const resultGateway = getResultGateway(allocations);
+    return {
+        kind: "refund" as const,
+        order, settlement, currency, refundLines, requestKey, refundAmount, isFullRefund, giftCardClawback,
+        claimVersion, refundGroupId, allocations, actor, storeCredit, decisions, hasManualCodAllocation,
+        refundRequestHash, resultGateway,
+    };
+}
+
+/** What `prepareRefund` decided: a replay, a restock, or the refund to claim and dispatch. */
+export type RefundPlan = Awaited<ReturnType<typeof prepareRefund>>;
+
+/**
+ * Process a refund for an order: `prepareRefund`, then claim refund capacity
+ * locally before provider dispatch, dispatch each allocation through its
+ * gateway adapter, finalize the order's payment status and release inventory
+ * on a full refund.
+ */
+export async function processRefund(
+    db: Database,
+    params: RefundRequest,
+    encryptionKey?: string,
+    /** The request's gateways (built-in and app providers); built-in ones alone by default. */
+    providers?: PaymentProvidersSource,
+): Promise<RefundResult> {
+    const plan = await prepareRefund(db, params, encryptionKey);
+    if (plan.kind === "replay") return plan.result;
+    if (plan.kind === "restock") {
+        const impact = await applyInventoryForStatusChangeWithImpact(db, params.orderId, OrderStatus.CANCELLED);
+        return {
+            success: true,
+            gateway: plan.gateway,
+            amountMinor: 0,
+            isFullRefund: true,
+            availabilityTransitionVariantIds: impact.availabilityTransitionVariantIds,
+        };
+    }
+    const {
+        order, settlement, currency, refundLines, requestKey, refundAmount, isFullRefund, giftCardClawback,
+        claimVersion, refundGroupId, allocations, actor, storeCredit, decisions, hasManualCodAllocation,
+        refundRequestHash, resultGateway,
+    } = plan;
 
     // 3. Claim refund capacity locally before calling the gateway. The deterministic
     // refund allocation IDs and order-version CAS ensure that concurrent callers

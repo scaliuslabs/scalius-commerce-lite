@@ -6,6 +6,7 @@ import type { Database } from "@scalius/database/client";
 import {
     assertTypedRefundAmount,
     PartialRefundProcessedError,
+    prepareRefund,
     processRefund,
     type RefundCaller,
     type RefundNotificationFact,
@@ -257,6 +258,33 @@ export function publicRefundResult<T extends {
 
 // ─── POST /:id/refund ────────────────────────────────────────────────────────
 
+const refundOrderBodySchema = z.object({
+    amountMinor: minorMoney(z.number().int().min(1).max(MAX_MINOR_AMOUNT), "order").optional().openapi({
+        description: "What goes back, in minor units of the order's currency; at most what was paid less what was refunded. Omit to refund everything still refundable. An amount naming no lines is on the store's price increment (whole taka in a BDT store) unless it is everything still paid.",
+    }),
+    reason: z.string().optional(),
+    gateway: z.string().max(160)
+        .refine((method) => method === GIFT_CARD_PAYMENT_METHOD || isPaymentMethodId(method), "Unsupported payment method")
+        .optional().openapi({
+            description: "Refund only payments taken by this method (`cod`, a gateway id, an app provider's `<plugin id>:<provider id>`, or gift_card: only the gift-card tenders).",
+        }),
+    manualSettlementConfirmed: z.boolean().optional(),
+    returnLatePaymentByHand: z.boolean().optional().openapi({
+        description: "Pay back by hand a late payment whose automatic refund failed (a refund source with returnableByHand) instead of through its provider. Needs manualSettlementConfirmed; recorded on the order as the staff member's decision.",
+    }),
+    settlement: z.enum(REFUND_SETTLEMENTS).optional().openapi({
+        description: "original (default): back to the payments it came from. store_credit: one new gift card for the whole amount, sent to the order contact; no cash or provider refund.",
+    }),
+    requestKey: z.string().trim().min(8).max(128).regex(/^[A-Za-z0-9_-]+$/).optional().openapi({
+        description: "One key per refund (per dialog opening). Repeating it returns the first refund. Required unless the Idempotency-Key header carries it.",
+    }),
+    lines: refundLinesSchema.optional(),
+// A field it does not know is refused, never dropped: an amount sent under
+// another name must not become a refund of everything.
+}).strict();
+
+type DashboardRefundBody = z.infer<typeof refundOrderBodySchema>;
+
 const refundOrderRoute = createRoute({
     operationId: "dashboard.orders.refund",
     method: "post",
@@ -273,30 +301,7 @@ const refundOrderRoute = createRoute({
         body: {
             content: {
                 "application/json": {
-                    schema: z.object({
-                        amountMinor: minorMoney(z.number().int().min(1).max(MAX_MINOR_AMOUNT), "order").optional().openapi({
-                            description: "What goes back, in minor units of the order's currency; at most what was paid less what was refunded. Omit to refund everything still refundable. An amount naming no lines is on the store's price increment (whole taka in a BDT store) unless it is everything still paid.",
-                        }),
-                        reason: z.string().optional(),
-                        gateway: z.string().max(160)
-                            .refine((method) => method === GIFT_CARD_PAYMENT_METHOD || isPaymentMethodId(method), "Unsupported payment method")
-                            .optional().openapi({
-                                description: "Refund only payments taken by this method (`cod`, a gateway id, an app provider's `<plugin id>:<provider id>`, or gift_card: only the gift-card tenders).",
-                            }),
-                        manualSettlementConfirmed: z.boolean().optional(),
-                        returnLatePaymentByHand: z.boolean().optional().openapi({
-                            description: "Pay back by hand a late payment whose automatic refund failed (a refund source with returnableByHand) instead of through its provider. Needs manualSettlementConfirmed; recorded on the order as the staff member's decision.",
-                        }),
-                        settlement: z.enum(REFUND_SETTLEMENTS).optional().openapi({
-                            description: "original (default): back to the payments it came from. store_credit: one new gift card for the whole amount, sent to the order contact; no cash or provider refund.",
-                        }),
-                        requestKey: z.string().trim().min(8).max(128).regex(/^[A-Za-z0-9_-]+$/).optional().openapi({
-                            description: "One key per refund (per dialog opening). Repeating it returns the first refund. Required unless the Idempotency-Key header carries it.",
-                        }),
-                        lines: refundLinesSchema.optional(),
-                    // A field it does not know is refused, never dropped: an amount sent under
-                    // another name must not become a refund of everything.
-                    }).strict()
+                    schema: refundOrderBodySchema
                 }
             }
         }
@@ -310,6 +315,52 @@ const refundOrderRoute = createRoute({
     }
 });
 
+/** Who asks comes from the request's principal, never from the body: an app or agent may not turn a COD or recorded payment into store credit. */
+function refundCallerOf(c: Context): RefundCaller {
+    return c.get("pluginPrincipal") ? "app" : c.get("agentPrincipal") ? "agent" : "staff";
+}
+
+/** The durable key also seals a store-credit card's code (fails closed when missing). */
+function refundEncryptionKey(c: Context): string | undefined {
+    return getCredentialEncryptionKey(c.env as Record<string, unknown>);
+}
+
+/**
+ * Every read and refusal of the refund `executeOrderRefund` would make, writing
+ * nothing (`prepareRefund`): an agent's refund is prepared before anyone is
+ * asked to approve it (agent-access/prepare.ts).
+ */
+export async function prepareOrderRefund(c: Context, db: Database, request: RefundRequest & { requestKey: string }): Promise<void> {
+    await prepareRefund(db, { ...request, caller: refundCallerOf(c) }, refundEncryptionKey(c));
+}
+
+/** The dashboard refund's request, from its validated body and header (the route and its prepare). */
+export async function dashboardRefundRequest(
+    c: Context,
+    db: Database,
+    orderId: string,
+    data: DashboardRefundBody,
+    headerKey: string | undefined,
+): Promise<RefundRequest & { requestKey: string }> {
+    // A refund with no key is refused: its retry would refund again.
+    const requestKey = await requiredRequestKey(c, "dashboard.orders.refund", headerKey, data.requestKey, "requestKey");
+    // A free amount a person typed is on the store's price increment; one naming lines may be
+    // their exact total, and the app API's refund (an exact amount) is never held to it.
+    if (data.amountMinor !== undefined && !data.lines) await assertTypedRefundAmount(db, orderId, data.amountMinor);
+    return {
+        orderId,
+        ...(data.amountMinor !== undefined ? { amountMinor: data.amountMinor } : {}),
+        reason: data.reason ?? "Refund requested",
+        gateway: data.gateway,
+        manualSettlementConfirmed: data.manualSettlementConfirmed,
+        ...(data.returnLatePaymentByHand ? { returnLatePaymentByHand: true } : {}),
+        requestKey,
+        settlement: data.settlement,
+        actorUserId: requestStaffId(c),
+        ...(data.lines ? { lines: data.lines } : {}),
+    };
+}
+
 /**
  * One refund as staff, an agent or an app makes it: the refund, its timeline
  * line (once, with the request key) and its notifications. The dashboard
@@ -321,17 +372,12 @@ export async function executeOrderRefund(
     request: RefundRequest & { requestKey: string },
 ): Promise<{ result: RefundServiceResult; notificationCount: number; sideEffectErrors: number }> {
     const db = c.get("db");
-    // The durable key also seals a store-credit card's code (fails closed when missing).
-    const encryptionKey = getCredentialEncryptionKey(c.env as Record<string, unknown>);
     let result: RefundServiceResult;
-    // Who asks comes from the request's principal, never from the body: an
-    // app or agent may not turn a COD or recorded payment into store credit.
-    const caller: RefundCaller = c.get("pluginPrincipal") ? "app" : c.get("agentPrincipal") ? "agent" : "staff";
     try {
         result = await processRefund(
             db,
-            { ...request, caller },
-            encryptionKey,
+            { ...request, caller: refundCallerOf(c) },
+            refundEncryptionKey(c),
             // App gateways refund through the same port as built-in ones (read only when one is named).
             () => requestPaymentProviders(c),
         );
@@ -375,25 +421,8 @@ export async function executeOrderRefund(
 
 app.openapi(refundOrderRoute, async (c) => {
     const orderId = c.req.valid("param").id;
-    const data = c.req.valid("json");
-    // A refund with no key is refused: its retry would refund again.
-    const requestKey = await requiredRequestKey(c, "dashboard.orders.refund", c.req.valid("header")["idempotency-key"], data.requestKey, "requestKey");
-    const actorId = requestStaffId(c);
-    // A free amount a person typed is on the store's price increment; one naming lines may be
-    // their exact total, and the app API's refund (an exact amount) is never held to it.
-    if (data.amountMinor !== undefined && !data.lines) await assertTypedRefundAmount(c.get("db"), orderId, data.amountMinor);
-    const { result, notificationCount, sideEffectErrors } = await executeOrderRefund(c, {
-        orderId,
-        ...(data.amountMinor !== undefined ? { amountMinor: data.amountMinor } : {}),
-        reason: data.reason ?? "Refund requested",
-        gateway: data.gateway,
-        manualSettlementConfirmed: data.manualSettlementConfirmed,
-        ...(data.returnLatePaymentByHand ? { returnLatePaymentByHand: true } : {}),
-        requestKey,
-        settlement: data.settlement,
-        actorUserId: actorId,
-        ...(data.lines ? { lines: data.lines } : {}),
-    });
+    const request = await dashboardRefundRequest(c, c.get("db"), orderId, c.req.valid("json"), c.req.valid("header")["idempotency-key"]);
+    const { result, notificationCount, sideEffectErrors } = await executeOrderRefund(c, request);
     return ok(c, { ...publicRefundResult(result), notificationCount, sideEffectErrors });
 });
 

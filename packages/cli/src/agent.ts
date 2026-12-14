@@ -214,7 +214,7 @@ export async function readPage(
     const result = await callTool(runtime, profile, audience, "scalius_read", args, { retry: true });
     if (!result.isError) return result;
     const error = toolError(result.value);
-    const temporary = error.envelope.retryable === true && (error.envelope.status === 429 || error.envelope.status === 503);
+    const temporary = error.envelope.retry === "same" && (error.envelope.status === 429 || error.envelope.status === 503);
     if (!temporary || wait >= MAX_RATE_WAITS) throw error;
     await runtime.sleep(error.envelope.retryAfterMs ?? Math.min(2_000 * 2 ** wait, 30_000));
   }
@@ -412,6 +412,7 @@ function approvalNeeded(link: ApprovalLink, yes: boolean, waited?: number): CliE
   return new CliError(10, "confirmation_required", message, link.confirmation ? { confirmation: link.confirmation } : undefined, {
     status: 428,
     retryable: false,
+    retry: "no",
     hint: link.approvalUrl
       ? `Send the merchant ${link.approvalUrl}. Once they approve it, run the same command again with --approval ${link.approvalId} (or with --wait-approval to wait for it). Nothing was changed.`
       : "Ask the merchant to approve the change, then run it again. Nothing was changed.",
@@ -661,10 +662,9 @@ async function sendWriteWith(
       continue;
     }
     if (!idempotent || failures >= MAX_WRITE_ATTEMPTS) throw error;
-    if (error.envelope.retryable !== true) throw error;
-    // A conflict is retryable only after a fresh read (it carries `current`): the same input fails the same way.
-    // The one exception is the same request still running: the same call returns its answer once it finishes.
-    if (error.envelope.current !== undefined && error.errorCode !== "idempotency_in_progress") throw error;
+    // Only a failure the server says the same call can get past is sent again (`retry: same`): a
+    // conflict needs a fresh read (`after_read`) and the same input fails the same way.
+    if (error.envelope.retry !== "same") throw error;
     await runtime.sleep(error.envelope.retryAfterMs ?? 1_000 * failures);
     failures += 1;
   }

@@ -22,7 +22,7 @@ The store's live contract is the authority. Never invent ids, revisions, prices 
 6. Give the merchant `confirmation.approvalUrl`; once they approve there, write again with `approvalId` (CLI: `--wait-approval` waits for it in the same command; or `--approval <id>` later; while it is pending the write answers `confirmation_required` again, so wait and retry). Never approve for the merchant.
 7. Verify with a read and say what changed.
 
-Failures carry `code`, `hint`, `retryable` and, on a conflict, `current`: follow the hint, reread and retry once. Codes and exit codes: [references/troubleshooting.md](references/troubleshooting.md).
+Failures carry `code`, `hint`, `retry` and, on a conflict, `current`: follow the hint, retry as `retry` says. Codes and exit codes: [references/troubleshooting.md](references/troubleshooting.md).
 
 ## Tools
 

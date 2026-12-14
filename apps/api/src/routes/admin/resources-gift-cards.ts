@@ -32,7 +32,9 @@ import {
   parseGiftCardRecipientStrict,
   readAppGiftCardValueToday,
   updateGiftCardForStaff,
+  type GiftCardAdjustmentInput,
 } from "@scalius/core/modules/gift-cards";
+import type { Database } from "@scalius/database/client";
 import { buildNotificationOutboxInsert } from "@scalius/core/modules/notifications";
 import { priceIncrementForCurrency, readGiftCardSettings } from "@scalius/core/modules/settings";
 import { readStoreCurrency } from "@scalius/core/modules/markets";
@@ -289,7 +291,19 @@ app.openapi(createRoute({
 }), async (c) => {
   const db = c.get("db");
   const { id } = c.req.valid("param");
-  const body = c.req.valid("json");
+  const { input, limit, storeCode } = await appGiftCardAdjustment(c, db, id, c.req.valid("json"), c.req.valid("header")["idempotency-key"]);
+  await adjustGiftCardBalance(db, input).catch(appLimitRefusal(c, limit?.pluginId, limit?.limitMinor ?? 0, storeCode));
+  return ok(c, await readGiftCardResource(c, id));
+});
+
+/** The app API adjustment's input, from its validated request (the route and its prepare). */
+export async function appGiftCardAdjustment(
+  c: Parameters<typeof actorId>[0],
+  db: Database,
+  id: string,
+  body: { amountMinor: number; reason: string; expectedRevision?: number },
+  headerKey: string | undefined,
+): Promise<{ input: GiftCardAdjustmentInput; limit: { pluginId: string; limitMinor: number } | null; storeCode: string }> {
   const [card, store] = await Promise.all([getStaffGiftCardSummary(db, id), readStoreCurrency(db)]);
   assertIncrement(body.amountMinor, card.currencyCode, priceIncrementForCurrency(store, card.currencyCode), "amountMinor");
   // An app's top-up counts toward its daily limit, kept in the store currency.
@@ -303,18 +317,21 @@ app.openapi(createRoute({
     if (!settings.ok) throw new ServiceUnavailableError("Gift-card settings can't be read right now. Try again.");
     limit = { pluginId: appPrincipal.pluginId, limitMinor: settings.value.appDailyLimitMinor };
   }
-  await adjustGiftCardBalance(db, {
-    giftCardId: id,
-    amountMinor: body.amountMinor,
-    reason: body.reason,
-    requestKey: await scopedRequestKey(c, "dashboard.resources.gift_cards.adjust", c.req.valid("header")["idempotency-key"]),
-    actorUserId: actorId(c),
-    appId: requestAppId(c),
-    expectedVersion: body.expectedRevision,
-    ...(limit ? { extraStatements: appValueStatements(c, limit.pluginId, body.amountMinor, limit.limitMinor) } : {}),
-  }).catch(appLimitRefusal(c, limit?.pluginId, limit?.limitMinor ?? 0, store.code));
-  return ok(c, await readGiftCardResource(c, id));
-});
+  return {
+    input: {
+      giftCardId: id,
+      amountMinor: body.amountMinor,
+      reason: body.reason,
+      requestKey: await scopedRequestKey(c, "dashboard.resources.gift_cards.adjust", headerKey),
+      actorUserId: actorId(c),
+      appId: requestAppId(c),
+      expectedVersion: body.expectedRevision,
+      ...(limit ? { extraStatements: appValueStatements(c, limit.pluginId, body.amountMinor, limit.limitMinor) } : {}),
+    },
+    limit,
+    storeCode: store.code,
+  };
+}
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.gift_cards.update",

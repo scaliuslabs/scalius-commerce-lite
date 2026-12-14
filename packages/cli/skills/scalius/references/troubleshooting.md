@@ -1,6 +1,6 @@
 # Troubleshooting
 
-A failed call returns `{ok:false, error:{code, status, message, retryable, hint, current, field}}` (MCP `isError: true`; CLI JSON on stderr). Read `hint` first: it names the next call.
+A failed call returns `{ok:false, error:{code, status, message, retry, retryable, hint, current, field}}` (MCP `isError: true`; CLI JSON on stderr). Read `hint` first: it names the next call.
 
 | Code or status | What to do |
 |---|---|
@@ -16,7 +16,7 @@ A failed call returns `{ok:false, error:{code, status, message, retryable, hint,
 | 401, `credential_rejected` (exit 3) | Run `scalius doctor`, then `scalius init` to pair again. |
 | 403 (exit 4) | The grant lacks the permission. Tell the merchant which one; do not look for another route. |
 | 429, `rate_limited` (exit 7) | Wait `retryAfterMs`, then retry. |
-| 503, `retryable: true` | Retry once after a short wait. |
+| 503, `retry: "same"` | Retry once after a short wait. |
 | `dry_run_unsupported`, support `none` | The input is valid but nothing previews: read the resource first and show the merchant what will change. |
 | `page_too_large` | Add `select` pointers or a smaller `limit`. |
 

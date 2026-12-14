@@ -13,6 +13,8 @@ export const EXIT_DRY_RUN_ONLY = 11;
 export interface CliErrorEnvelope {
   status?: number;
   retryable?: boolean;
+  /** When the call may be sent again: the same call, after a read, after approval, or not. */
+  retry?: "same" | "after_read" | "after_approval" | "no";
   hint?: string;
   current?: unknown;
   field?: string | null;

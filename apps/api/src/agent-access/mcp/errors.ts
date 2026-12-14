@@ -16,7 +16,10 @@ export interface AgentToolError {
   code: string;
   status: number;
   message: string;
+  /** True unless `retry` is `no` (kept for clients that read only it). */
   retryable: boolean;
+  /** When the call may be sent again (`AgentRetry`). */
+  retry: AgentRetry;
   hint: string;
   /** Present on every 409: the current state to retry against, or null when the route did not say. */
   current?: Record<string, unknown> | null;
@@ -197,8 +200,23 @@ function permissionOf(operation: AgentOperationManifestEntry | undefined): strin
   return null;
 }
 
-/** The recovery fields for one failure: everything but code/status/message. */
-export function recoveryFor(input: {
+/**
+ * When a failed call may be sent again: `same`, the same call as it is (after
+ * `retryAfterMs`); `after_read`, only after reading the current state and
+ * reapplying the change to it; `after_approval`, the same call once the
+ * merchant approved it; `no`, not without a different input or a person.
+ */
+export type AgentRetry = "same" | "after_read" | "after_approval" | "no";
+
+type Recovery = Pick<AgentToolError, "retry" | "hint" | "current" | "field" | "retryAfterMs">;
+
+/** The recovery fields for one failure: everything but code/status/message (`retryable` is `retry` other than `no`). */
+export function recoveryFor(input: RecoveryInput): Recovery & Pick<AgentToolError, "retryable"> {
+  const recovery = recoveryOf(input);
+  return { ...recovery, retryable: recovery.retry !== "no" };
+}
+
+interface RecoveryInput {
   code: string;
   status: number;
   operationId?: string;
@@ -206,7 +224,9 @@ export function recoveryFor(input: {
   retryAfterMs?: number;
   /** The operations a refusal may name that the calling grant can run; absent: none. */
   runnable?: ReadonlySet<string>;
-}): Pick<AgentToolError, "retryable" | "hint" | "current" | "field" | "retryAfterMs"> {
+}
+
+function recoveryOf(input: RecoveryInput): Recovery {
   const { status, operationId } = input;
   // Codes are one lower_snake vocabulary; a revision conflict ends in `revision_conflict` or `version_conflict`.
   const code = input.code;
@@ -215,16 +235,16 @@ export function recoveryFor(input: {
 
   if (code === "confirmation_required") {
     return {
-      retryable: true,
+      retry: "after_approval",
       hint: "Ask the store owner to open confirmation.approvalUrl and approve confirmation.summary in the dashboard. Then call scalius_write again with the same input and approvalId; while it is pending the answer repeats, so wait and retry.",
     };
   }
   if (code === "confirmation_declined") {
-    return { retryable: false, hint: "The merchant did not approve. Do not retry unless they ask for the change again." };
+    return { retry: "no", hint: "The merchant did not approve. Do not retry unless they ask for the change again." };
   }
   if (code.startsWith("approval_")) {
     return {
-      retryable: false,
+      retry: "no",
       hint: code === "approval_used"
         ? "An approval works once. Repeat the change without approvalId for a new approval link."
         : "The approval does not match this connection, operation and input, or expired. Repeat the change without approvalId for a new approval link.",
@@ -232,33 +252,33 @@ export function recoveryFor(input: {
     };
   }
   if (status === 401 || code === AGENT_GRANT_INACTIVE) {
-    return { retryable: false, hint: "The connection is inactive or expired. Reconnect (scalius auth login, or the client's OAuth sign-in)." };
+    return { retry: "no", hint: "The connection is inactive or expired. Reconnect (scalius auth login, or the client's OAuth sign-in)." };
   }
   if (status === 403 || code === "operation_forbidden" || code === "wrong_resource") {
     const permission = permissionOf(operation);
     return {
-      retryable: false,
+      retry: "no",
       hint: permission
         ? `This grant lacks ${permission}. A Super Admin can widen it in Settings > Agent access.`
         : "This grant cannot run this operation. A Super Admin can widen it in Settings > Agent access.",
     };
   }
   if (code === "operation_not_found") {
-    return { retryable: false, hint: "Call scalius_search for an operation this connection can run; never guess ids." };
+    return { retry: "no", hint: "Call scalius_search for an operation this connection can run; never guess ids." };
   }
   if (code === "operation_risk_mismatch") {
-    return { retryable: false, hint: "Run risk read operations with scalius_read and every other operation with scalius_write." };
+    return { retry: "no", hint: "Run risk read operations with scalius_read and every other operation with scalius_write." };
   }
   if (code === "dry_run_unsupported") {
-    return { retryable: false, hint: read ? `Read ${read} to see the current state, then write.` : "Read the current state first, then write." };
+    return { retry: "no", hint: read ? `Read ${read} to see the current state, then write.` : "Read the current state first, then write." };
   }
   if (code === "rate_limited" || status === 429) {
     const wait = input.retryAfterMs ?? retryAfterFromDetails(input.details) ?? 60_000;
-    return { retryable: true, retryAfterMs: wait, hint: `Wait ${Math.ceil(wait / 1000)} s, then retry the same call.` };
+    return { retry: "same", retryAfterMs: wait, hint: `Wait ${Math.ceil(wait / 1000)} s, then retry the same call.` };
   }
   if (code === "idempotency_in_progress") {
     return {
-      retryable: true,
+      retry: "same",
       retryAfterMs: 2_000,
       current: null,
       hint: "The same request is still running. Wait 2 s and retry with the same idempotencyKey.",
@@ -267,18 +287,18 @@ export function recoveryFor(input: {
   if (code === "idempotency_outcome_unknown") {
     const list = siblingOperation(operationId, LIST_SIBLINGS);
     return {
-      retryable: false,
+      retry: "no",
       current: null,
       hint: `The first call with this idempotencyKey stopped before its answer was kept and may have taken effect. ${list ? `Read ${list}` : "Read the resource"} to check; call again with a new idempotencyKey only if it is missing.`,
     };
   }
   if (code === "idempotency_key_reused") {
-    return { retryable: false, field: "idempotencyKey", hint: "This key was used for a different request. Omit idempotencyKey (one is generated) or use a new one." };
+    return { retry: "no", field: "idempotencyKey", hint: "This key was used for a different request. Omit idempotencyKey (one is generated) or use a new one." };
   }
   const recorded = recordedElsewhere(input.details, input.runnable);
   if (recorded) {
     return {
-      retryable: false,
+      retry: "no",
       ...(isRecord(input.details) && typeof input.details.field === "string" ? { field: `body.${input.details.field}` } : {}),
       hint: recorded.operations.length > 0
         ? `${recorded.what} is recorded with ${recorded.operations.join(" or ")}: call it, then retry if still needed.`
@@ -288,7 +308,7 @@ export function recoveryFor(input: {
   const elsewhere = statusSetElsewhere(input.details, input.runnable);
   if (elsewhere) {
     return {
-      retryable: false,
+      retry: "no",
       field: "body.status",
       hint: elsewhere.operations.length > 0
         ? `This editor does not set ${elsewhere.status}: ${elsewhere.operations.join(" or ")} records it.`
@@ -299,7 +319,7 @@ export function recoveryFor(input: {
   if (refusal) {
     // A move the record's state does not allow: say where it is and what is open from there.
     return {
-      retryable: false,
+      retry: "no",
       current: { state: refusal.current },
       hint: refusal.allowed.length > 0
         ? `It is ${refusal.current}. From there it can only: ${refusal.allowed.join(", ")}.`
@@ -311,7 +331,7 @@ export function recoveryFor(input: {
     const revisionConflict = /(revision|version)_conflict$|_stale$/.test(code) || (current !== null && Object.keys(current).some((key) => /revision|version/i.test(key)));
     if (revisionConflict) {
       return {
-        retryable: true,
+        retry: "after_read",
         current,
         hint: read
           ? `Read ${read} for the current revision, reapply only the requested change, and retry with it.`
@@ -319,44 +339,44 @@ export function recoveryFor(input: {
       };
     }
     return {
-      retryable: false,
+      retry: "no",
       current,
       hint: read ? `The resource is in a conflicting state. Read ${read}, then decide with the merchant.` : "The resource is in a conflicting state. Reread it, then decide with the merchant.",
     };
   }
   if (code === "missing_path_parameter" || code === "unknown_path_parameter") {
-    return { retryable: false, hint: `Pass exactly the path parameters scalius_describe lists for ${operationId ?? "the operation"}.` };
+    return { retry: "no", hint: `Pass exactly the path parameters scalius_describe lists for ${operationId ?? "the operation"}.` };
   }
   if (code === "unknown_body_property") {
-    return { retryable: false, hint: "Remove the property; scalius_describe lists the accepted body fields." };
+    return { retry: "no", hint: "Remove the property; scalius_describe lists the accepted body fields." };
   }
   if (code === "body_too_large" || status === 413) {
-    return { retryable: false, hint: "Send at most 1 MiB per call; split the change into smaller steps." };
+    return { retry: "no", hint: "Send at most 1 MiB per call; split the change into smaller steps." };
   }
   if (code === "invalid_step_reference" || code === "duplicate_step_id") {
-    return { retryable: false, hint: "A $step reference must name an earlier step id and a JSON pointer into its data." };
+    return { retry: "no", hint: "A $step reference must name an earlier step id and a JSON pointer into its data." };
   }
   if (code === "response_too_large") {
-    return { retryable: false, hint: "The result is over its limit. Narrow it with select, limit or filters." };
+    return { retry: "no", hint: "The result is over its limit. Narrow it with select, limit or filters." };
   }
   if (status === 404) {
     const list = siblingOperation(operationId, LIST_SIBLINGS);
-    return { retryable: false, hint: list ? `Nothing has that id. Resolve the id with ${list}.` : "Nothing has that id. Resolve it with a list or search read first." };
+    return { retry: "no", hint: list ? `Nothing has that id. Resolve the id with ${list}.` : "Nothing has that id. Resolve it with a list or search read first." };
   }
   if (status === 400 || status === 422) {
-    return { retryable: false, hint: `Fix the input; scalius_describe ${operationId ?? "<operationId>"} shows the accepted shape and an example.` };
+    return { retry: "no", hint: `Fix the input; scalius_describe ${operationId ?? "<operationId>"} shows the accepted shape and an example.` };
   }
   if (status >= 500) {
     const write = operation ? operation.risk !== "read" : false;
     return {
-      retryable: true,
+      retry: "same",
       retryAfterMs: 2_000,
       hint: write
         ? "Temporary failure. Reread before retrying a write, or retry with the same idempotencyKey."
         : "Temporary failure. Retry in a few seconds.",
     };
   }
-  return { retryable: false, hint: "See message." };
+  return { retry: "no", hint: "See message." };
 }
 
 function retryAfterFromDetails(details: unknown): number | undefined {
@@ -414,6 +434,7 @@ export function buildAgentToolError(input: {
     status: input.status,
     message: input.message || "Agent tool execution failed",
     retryable: recovery.retryable,
+    retry: recovery.retry,
     hint: recovery.hint,
     ...(input.status === 409 ? { current: recovery.current ?? null } : {}),
     ...(input.field ?? recovery.field ? { field: input.field ?? recovery.field } : {}),

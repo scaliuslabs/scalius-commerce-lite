@@ -736,17 +736,7 @@ export async function planProductBaseSection(
         ...definedPatch,
         ...catalogPriceColumns({ price, discountPercentage, discountAmount }, currency),
     } as typeof current;
-    // A product with options keeps no product discount: each variant has its own compare-at price (buyer QA B1).
-    if ((discountPercentage ?? 0) > 0 || (discountAmount ?? 0) > 0) {
-        const option = await db.select({ id: productVariants.id }).from(productVariants).where(and(
-            eq(productVariants.productId, productId),
-            eq(productVariants.isDefault, false),
-            isNull(productVariants.deletedAt),
-        )).limit(1).get();
-        if (option) {
-            throw new ValidationError("A product with options has no product discount. Give each variant its own compare-at price instead.", { field: "discountAmount" });
-        }
-    }
+    await assertBaseDiscountAllowed(db, productId, { discountPercentage, discountAmount });
     if (next.canonicalPath !== null && next.canonicalPath !== `/products/${next.slug}`) {
         throw new ValidationError("Canonical path must use this product's current slug until URL aliases are supported.");
     }
@@ -1093,4 +1083,25 @@ async function commitSectionStatements(
 ) {
     const result = await executeProductAggregateMutationBatch(db, productId, expectedAggregateRevision, statements);
     return { aggregateRevision: result.aggregateRevision };
+}
+
+/**
+ * A product with options keeps no product discount: each variant has its own
+ * compare-at price (buyer QA B1). Read-only, so an agent's base-section save
+ * is checked against it before the merchant is asked to approve it.
+ */
+export async function assertBaseDiscountAllowed(
+    db: Database,
+    productId: string,
+    patch: { discountPercentage?: number | null; discountAmount?: number | null },
+): Promise<void> {
+    if (!((patch.discountPercentage ?? 0) > 0 || (patch.discountAmount ?? 0) > 0)) return;
+    const option = await db.select({ id: productVariants.id }).from(productVariants).where(and(
+        eq(productVariants.productId, productId),
+        eq(productVariants.isDefault, false),
+        isNull(productVariants.deletedAt),
+    )).limit(1).get();
+    if (option) {
+        throw new ValidationError("A product with options has no product discount. Give each variant its own compare-at price instead.", { field: "discountAmount" });
+    }
 }

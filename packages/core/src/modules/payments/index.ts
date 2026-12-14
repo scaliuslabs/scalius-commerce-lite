@@ -81,7 +81,7 @@ export type {
 
 export { assertCodMove, codMoveStatement, recordCODCollection, recordCODFailure } from "./cod";
 export { prepareCODCollection, isCODCollectionConflictError, type PreparedCODCollection } from "./cod";
-export { recordOrderPayment, type RecordedPaymentLine, type RecordOrderPaymentInput, type RecordOrderPaymentResult } from "./recorded-payment";
+export { prepareOrderPayment, recordOrderPayment, type RecordedPaymentLine, type RecordOrderPaymentInput, type RecordOrderPaymentResult } from "./recorded-payment";
 
 // --- Payment processing ---
 export { processPaymentConfirmed, processPaymentFailed, type PaymentFailureEvent } from "./process-payment";
@@ -112,6 +112,7 @@ export {
 } from "./saved-payment-methods";
 export {
   captureAuthorizedPayment,
+  prepareAuthorizationCommand,
   chargeSavedPaymentMethod,
   duePaymentCommandProbes,
   listDuePaymentCommands,
@@ -130,7 +131,7 @@ export { COMMAND_EXPIRY_SECONDS, convergePaymentCommands } from "./command-attem
 export { paymentReviewFromMetadata, paymentReviewHoldReason } from "./payment-review";
 
 // --- Refund service ---
-export { finalizeAcceptedRefundAttemptIds, listRefundSources, previewGiftCardRefundLimitMinor, processRefund, STORE_CREDIT_NEEDS_STAFF_REASON } from "./refund-service";
+export { finalizeAcceptedRefundAttemptIds, listRefundSources, prepareRefund, previewGiftCardRefundLimitMinor, processRefund, STORE_CREDIT_NEEDS_STAFF_REASON, type RefundPlan } from "./refund-service";
 export type {
   FinalizeAcceptedRefundAttemptsResult,
   RefundCaller,

@@ -126,10 +126,12 @@ function readMetadata(value: string | null): Partial<RecordedPaymentMetadata> {
 /** Orders a recorded payment can never land on. */
 const CLOSED_STATUSES = new Set<string>([OrderStatus.CANCELLED, OrderStatus.REFUNDED, OrderStatus.RETURNED]);
 
-export async function recordOrderPayment(
-  db: Database,
-  input: RecordOrderPaymentInput,
-): Promise<RecordOrderPaymentResult> {
+/**
+ * Every read and refusal of a recorded payment, writing nothing: a replay's
+ * result, or the payment to record. An agent's payment is prepared before the
+ * merchant is asked to approve it, and `recordOrderPayment` runs this plan.
+ */
+export async function prepareOrderPayment(db: Database, input: RecordOrderPaymentInput) {
   if (!(RECORDED_PAYMENT_VIAS as readonly string[]).includes(input.via)) {
     throw new ValidationError("Choose how the payment was received.");
   }
@@ -178,13 +180,14 @@ export async function recordOrderPayment(
     if (existing.amountMinor !== input.amountMinor || recorded.via !== input.via) {
       throw new AppError(422, "idempotency_key_reused", "This retry key already recorded a different payment. Use a new key.");
     }
-    return {
+    const result: RecordOrderPaymentResult = {
       paymentId,
       paymentStatus: order.paymentStatus,
       paidAmountMinor: order.paidAmountMinor,
       balanceDueMinor: order.balanceDueMinor,
       replayed: true,
     };
+    return { kind: "replay" as const, result };
   }
 
   if (input.expectedVersion !== undefined && input.expectedVersion !== order.version) {
@@ -216,7 +219,17 @@ export async function recordOrderPayment(
     ledger: withReceived(order, input.amountMinor),
   });
   const nextVersion = order.version + 1;
-  const paymentType = order.paidAmountMinor === 0 && next.balanceDueMinor === 0 ? "full" : "balance";
+  const paymentType = order.paidAmountMinor === 0 && next.balanceDueMinor === 0 ? "full" as const : "balance" as const;
+  return { kind: "record" as const, order, paymentId, metadata, currency, next, nextVersion, paymentType };
+}
+
+export async function recordOrderPayment(
+  db: Database,
+  input: RecordOrderPaymentInput,
+): Promise<RecordOrderPaymentResult> {
+  const plan = await prepareOrderPayment(db, input);
+  if (plan.kind === "replay") return plan.result;
+  const { order, paymentId, metadata, currency, next, nextVersion, paymentType } = plan;
   // Holds only if this batch claimed the order: its own payment row exists
   // and the order moved to exactly this payment's state.
   const landed = sql`EXISTS (
