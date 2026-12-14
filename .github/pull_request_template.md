@@ -20,7 +20,7 @@ State the verified problem and why it is not only a preference. Name the product
 - [ ] Lint and typecheck pass for the affected workspaces.
 - [ ] The build, environment, generated-contract, and secret gates pass (`pnpm build`, `pnpm check:env`, `pnpm generate:sdk`, `pnpm check:dist-secrets`).
 - [ ] For UI changes: checked at desktop and phone widths, with keyboard and accessibility behavior.
-- [ ] For production-facing changes: deployed with `pnpm run deploy` and verified against the live deployment (`pnpm release:check`).
+- [ ] For production-facing changes: deployed with `pnpm run deploy --yes` and verified against the live deployment (`pnpm release:check`).
 - [ ] Docs and operational guidance changed where behavior or a contract changed.
 
 List the exact commands, deployment versions, and live scenarios you checked:

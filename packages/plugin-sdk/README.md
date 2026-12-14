@@ -170,7 +170,7 @@ The harness keeps the plan's limits as the platform does, Free unless you pass `
 pnpm plugin create acme.tally   # scaffold plugins/tally
 pnpm install
 pnpm plugin add plugins/tally   # pack, check, record in scalius.plugins.json (any folder, ZIP or dist works)
-pnpm run deploy                 # compile the app into the API Worker
+pnpm run deploy --yes           # compile the app into the API Worker
 ```
 
 `pnpm plugin` keeps the checkout's `scalius.plugins.json` and the Workers' generated files in step (the bundled apps, the sandbox wrapper, the listing images and the catalog of first-party apps the lockfile does not list). Do not edit them by hand. Other subcommands:

@@ -13334,6 +13334,7 @@ export type GetApiV1MetaResponses = {
             platform: {
                 name: 'scalius-commerce';
                 version: string;
+                commit: string | null;
             };
             api: {
                 current: string;

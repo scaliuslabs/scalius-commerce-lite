@@ -53259,11 +53259,16 @@
                             },
                             "version": {
                               "type": "string"
+                            },
+                            "commit": {
+                              "type": "string",
+                              "nullable": true
                             }
                           },
                           "required": [
                             "name",
-                            "version"
+                            "version",
+                            "commit"
                           ]
                         },
                         "api": {
