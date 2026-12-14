@@ -4,7 +4,10 @@ packages:
   - "plugins/*"
 
 # One version for every dependency more than one manifest declares: a manifest
-# says `catalog:` and takes it from here, so a bump is one line.
+# says `catalog:` and takes it from here, so a bump is one line. Except the
+# runtime dependencies of a package published to npm (packages/cli's sharp,
+# packages/plugin-sdk's esbuild and zod): `npm publish` would ship `catalog:`
+# as written, so those keep the version, equal to the one here.
 catalog:
   "@cloudflare/workers-types": "5.20261208.1"
   "@fontsource-variable/cormorant-garamond": "^5.3.0"
