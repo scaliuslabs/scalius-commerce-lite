@@ -1,6 +1,7 @@
 // apps/api/src/routes/meta.ts
 // `GET /api/v1/meta`: the compatibility discovery document for automated and
-// managed deployments. It reports the platform release (SCALIUS_PLATFORM_VERSION), the API majors, the
+// managed deployments. It reports the platform release (SCALIUS_PLATFORM_VERSION)
+// and the commit the running Worker version was deployed from, the API majors, the
 // database provider, the schema revision this build expects, the revision the
 // database has actually applied, and which opt-in automation contracts are
 // active. It is a probe: it answers while the master secret is missing and
@@ -19,6 +20,7 @@ import {
 } from "@scalius/shared/platform-config";
 import { FRONT_PROXY_SIGNATURE_VERSION } from "@scalius/shared/trusted-front-proxy";
 import { SCALIUS_PLATFORM_VERSION } from "@scalius/shared/plugins/api-version";
+import { readWorkerCommit } from "@scalius/shared/cache-generation";
 import {
   API_CURRENT_MAJOR,
   API_RELEASE_NAME,
@@ -41,6 +43,8 @@ const metaSchema = z.object({
   platform: z.object({
     name: z.literal(API_RELEASE_NAME),
     version: z.string(),
+    /** The commit this Worker version was deployed from (its version tag), or null when untagged. */
+    commit: z.string().nullable(),
   }),
   api: z.object({
     current: z.string(),
@@ -166,7 +170,7 @@ app.openapi(metaRoute, async (c) => {
 
   c.header("Cache-Control", "no-store");
   return ok(c, {
-    platform: { name: API_RELEASE_NAME, version: SCALIUS_PLATFORM_VERSION },
+    platform: { name: API_RELEASE_NAME, version: SCALIUS_PLATFORM_VERSION, commit: readWorkerCommit(env) },
     api: {
       current: API_CURRENT_MAJOR,
       supportedMajors: [...API_SUPPORTED_MAJORS],

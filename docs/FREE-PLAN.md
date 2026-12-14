@@ -9,9 +9,9 @@ Free is the default: the committed Wrangler configs deploy there unchanged. A Pa
 Every limit that Scalius adapts to the plan is a value in one typed profile: `PLAN_LIMITS` in `packages/shared/src/plan-limits.ts`. The deploy decides the plan once.
 
 ```sh
-pnpm run deploy                    # Free (the default)
-pnpm run deploy --plan paid        # Workers Paid (or SCALIUS_PLAN=paid)
-pnpm run deploy --plugin-sandbox   # Worker Loader: needs Paid, implies --plan paid
+pnpm run deploy --yes                    # Free (the default)
+pnpm run deploy --plan paid --yes        # Workers Paid (or SCALIUS_PLAN=paid)
+pnpm run deploy --plugin-sandbox --yes   # Worker Loader: needs Paid, implies --plan paid
 ```
 
 `scripts/plan.mjs` picks the plan in this order: the `--plan` flag, the `SCALIUS_PLAN` variable of the deploy shell (no Worker reads it), Paid when the plugin sandbox is on, else Free. An explicit Free with the sandbox on fails. The sandbox is on with `--plugin-sandbox`, `SCALIUS_PLUGIN_SANDBOX=1` or `pnpm plugin sandbox on`.

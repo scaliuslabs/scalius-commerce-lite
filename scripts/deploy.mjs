@@ -3,9 +3,12 @@
  * deploy.mjs — Full deploy pipeline for Cloudflare Workers
  *
  * Usage:
- *   node scripts/deploy.mjs                  # full deploy (build + migrate + deploy both workers)
- *   node scripts/deploy.mjs --only api       # typecheck + build dashboard SPA and API, migrate D1, deploy API
- *   node scripts/deploy.mjs --only storefront # typecheck + build/deploy storefront
+ *   node scripts/deploy.mjs                  # read-only plan: account, Workers, pending migrations,
+ *     serving versions, the commit and whether the tree is dirty; changes nothing
+ *   node scripts/deploy.mjs --yes            # full deploy (build + migrate + deploy both workers)
+ *   node scripts/deploy.mjs --plan paid --api-url https://api.example.com --yes # the production deploy
+ *   node scripts/deploy.mjs --only api --yes # typecheck + build dashboard SPA and API, migrate D1, deploy API
+ *   node scripts/deploy.mjs --only storefront --yes # typecheck + build/deploy storefront
  *   node scripts/deploy.mjs --database-provider postgres --database-target-host db.example.com
  *     --api-url https://api.example.com # check the external schema, then deploy and verify its provider
  *   node scripts/deploy.mjs --only api --dry-run # typecheck + build + dist checks only
@@ -18,10 +21,18 @@
  *     (sandboxed plugins, Workers Paid, implies --plan paid); `pnpm plugin sandbox on` makes it the default
  *   node scripts/deploy.mjs --only api --wrangler-config path/to/wrangler.jsonc
  *     --health-only # isolated custom config: verify deployment + /health, not production bindings
- *   node scripts/deploy.mjs --migrate-only   # apply remote D1 migrations (pre-flight and recovery point, no freeze)
+ *   node scripts/deploy.mjs --migrate-only --yes # apply remote D1 migrations (pre-flight and recovery point, no freeze)
  *   node scripts/deploy.mjs --migrate-only --local  # apply local D1 migrations only
  *   node scripts/deploy.mjs --check-upgrade  # read-only: the D1 upgrade pre-flight against the live store, then stop
  *   node scripts/deploy.mjs --help           # this text; an unknown flag refuses instead of deploying
+ *
+ * Anything that changes Cloudflare (a deploy, a remote migration) needs
+ * --yes; without it the script prints the plan and exits 0. It refuses a tree
+ * with uncommitted or untracked changes unless --allow-dirty. Every uploaded
+ * Worker version carries --tag <commit> (`-dirty` appended for a dirty tree)
+ * and --message <git describe --always --dirty> (scripts/deploy-source.mjs),
+ * a D1 receipt records the same, and `pnpm release:check` compares the live
+ * tag with the commit it expects.
  *
  * A remote D1 API deploy is a guarded upgrade (scripts/deploy-upgrade.mjs):
  * a read-only pre-flight first (the API's /meta, both migration ledgers, the
@@ -50,6 +61,7 @@ import { apiWranglerConfig, pluginSandboxEnabled, withPluginSandbox } from "./pl
 import { resolvePlan, withStorefrontPlanProfile } from "./plan.mjs";
 import { readHiddenLine } from "./demo-store/credentials.mjs";
 import { readinessChecksOf, readinessHeaders, readinessOperatorToken, readinessSummary } from "./readiness-operator.mjs";
+import { describeDeploySource, readDeploySource, versionAnnotationArgs } from "./deploy-source.mjs";
 import {
   FREEZE_SECRET,
   GuardedUpgradeError,
@@ -80,7 +92,7 @@ const root = resolve(__dirname, "..");
 const apiDir = resolve(root, "apps", "api");
 const DEPLOY_FLAGS = new Set([
   "--migrate-only", "--local", "--dry-run", "--skip-verified", "--health-only", "--plugin-sandbox",
-  "--resume-frozen", "--check-upgrade", "--help", "-h",
+  "--resume-frozen", "--check-upgrade", "--yes", "--allow-dirty", "--help", "-h",
 ]);
 const DEPLOY_VALUE_FLAGS = new Set([
   "--only", "--wrangler-config", "--database-target-host", "--database-provider", "--storefront-url", "--api-url", "--plan",
@@ -439,17 +451,19 @@ export function getExternalSchemaPreflightCommand(provider, targetHost) {
     + " --dry-run --require-current";
 }
 
-export function getDeployCommandForTarget(target, apiWranglerConfigPath = null) {
+/** `source` (scripts/deploy-source.mjs) annotates the uploaded version with its commit. */
+export function getDeployCommandForTarget(target, apiWranglerConfigPath = null, source = null) {
+  const annotations = versionAnnotationArgs(source, shellQuote);
   switch (target) {
     case "api":
       return {
-        cmd: `${pnpm} exec wrangler deploy${apiWranglerConfigPath ? ` --config ${shellQuote(apiWranglerConfigPath)}` : ""}`,
+        cmd: `${pnpm} exec wrangler deploy${apiWranglerConfigPath ? ` --config ${shellQuote(apiWranglerConfigPath)}` : ""}${annotations}`,
         label: "Deploy API Worker",
         cwd: apiDir,
       };
     case "storefront":
       return {
-        cmd: `${pnpm} exec wrangler deploy --config dist/server/wrangler.json`,
+        cmd: `${pnpm} exec wrangler deploy --config dist/server/wrangler.json${annotations}`,
         label: "Deploy Storefront Worker",
         cwd: resolve(root, "apps", "storefront"),
       };
@@ -482,9 +496,9 @@ function applyStorefrontPlan(plan, pluginSandbox = false) {
   writeFileSync(path, `${JSON.stringify(config, null, 2)}\n`);
 }
 
-function deployTarget(target, apiWranglerConfigPath = null, plan = "free", pluginSandbox = false) {
+function deployTarget(target, apiWranglerConfigPath = null, plan = "free", pluginSandbox = false, source = null) {
   if (target === "storefront") applyStorefrontPlan(plan, pluginSandbox);
-  const { cmd, label, cwd } = getDeployCommandForTarget(target, apiWranglerConfigPath);
+  const { cmd, label, cwd } = getDeployCommandForTarget(target, apiWranglerConfigPath, source);
   runWithRetry(cmd, label, cwd);
 }
 
@@ -1429,6 +1443,83 @@ function checkDistSecrets(targets = deployTargets, options = {}) {
 }
 
 // ── Main
+/** A read-only command's stdout, or null when it fails (the plan never fails on a read). */
+function readQuietly(cmd, cwd) {
+  try {
+    return execSync(cmd, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+  } catch {
+    return null;
+  }
+}
+
+/** The pending migration files `wrangler d1 migrations list` names: [] when none, null when it cannot say. */
+export function pendingMigrationNames(listOutput) {
+  if (typeof listOutput !== "string") return null;
+  if (!d1MigrationsPending(listOutput)) return [];
+  const names = [...new Set(listOutput.match(/\b\d{4}_[\w.-]+?\.sql\b/g) ?? [])];
+  return names.length > 0 ? names : null;
+}
+
+/** The version serving 100% of a Worker's traffic, or null when Wrangler cannot say (one is never guessed). */
+function readServingVersionId(selector, cwd) {
+  try {
+    return getFullyServedVersion(getLatestDeployment(JSON.parse(readQuietly(`${pnpm} exec wrangler deployments list --json${selector}`, cwd))))?.version_id ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** That version and its tag, read-only. */
+function readServingVersion(selector, cwd) {
+  const id = readServingVersionId(selector, cwd);
+  if (!id) return { id: null, tag: null };
+  try {
+    const view = JSON.parse(readQuietly(`${pnpm} exec wrangler versions view ${shellQuote(id)} --json${selector}`, cwd));
+    return { id, tag: view?.annotations?.["workers/tag"] ?? null };
+  } catch {
+    return { id, tag: null };
+  }
+}
+
+/**
+ * What a deploy with these arguments would do, from read-only reads: the
+ * Cloudflare account, each Worker and the version serving it, the pending D1
+ * migrations, and the commit with its dirty flag. It changes nothing.
+ */
+function printDeployPlan({
+  plan, migrateOnly, apiUrl, source, workers, apiName, readsMigrations, d1Target, d1ConfigFlag, apiConfigFlag, allowDirty,
+}) {
+  console.log("\nDeploy plan (read-only: nothing is built, migrated or deployed)\n");
+  let account = "unknown: `pnpm --dir apps/api exec wrangler whoami` could not say (log in with `wrangler login` or set CLOUDFLARE_API_TOKEN)";
+  try {
+    const who = JSON.parse(readQuietly(`${pnpm} exec wrangler whoami --json`, apiDir));
+    if (who?.loggedIn) account = (who.accounts ?? []).map((entry) => `${entry.name} (${entry.id})`).join(", ") || "no accounts";
+  } catch {
+    // Keep "unknown".
+  }
+  console.log(`  Cloudflare account: ${account}`);
+  console.log(`  Workers plan:       ${plan}`);
+  console.log(`  API URL:            ${apiUrl ?? "not given (the freeze and the live schema cannot be checked; pass --api-url)"}`);
+  const storefrontName = readJsoncFile(storefrontWranglerConfigPath).name ?? "scalius-storefront";
+  for (const worker of workers) {
+    const name = worker === "api" ? apiName : storefrontName;
+    const serving = worker === "api"
+      ? readServingVersion(apiConfigFlag, apiDir)
+      : readServingVersion(` --name ${shellQuote(storefrontName)}`, apiDir);
+    const now = serving.id ? `${serving.id} serves, ${serving.tag ? `tagged ${serving.tag}` : "untagged"}` : "serving version unknown";
+    console.log(`  Worker ${worker}: ${name} (${now})`);
+  }
+  if (migrateOnly) console.log("  Workers: none (--migrate-only)");
+  if (readsMigrations) {
+    const pending = pendingMigrationNames(readQuietly(`${pnpm} exec wrangler d1 migrations list ${d1Target} --remote${d1ConfigFlag}`, apiDir));
+    console.log(`  D1 ${d1Target}: ${pending === null ? "pending migrations unknown" : pending.length === 0 ? "no pending migrations" : `${pending.length} pending: ${pending.join(", ")}`}`);
+  }
+  console.log(`  Commit:             ${describeDeploySource(source)}`);
+  if (source?.dirty && !allowDirty) console.log("  A deploy refuses this dirty tree: commit first, or add --allow-dirty.");
+  const rerun = process.argv.slice(2).filter((arg) => arg !== "--");
+  console.log(`\nTo run it: node scripts/deploy.mjs ${[...rerun, "--yes"].map((arg) => (/^[\w@%+=:,./-]+$/.test(arg) ? arg : shellQuote(arg))).join(" ")}`);
+}
+
 export async function main() {
   if (args.includes("--help") || args.includes("-h")) {
     console.log(deployUsage());
@@ -1490,6 +1581,8 @@ export async function main() {
   }
 
   const dbName = d1?.database_name ?? null;
+  // The commit this run ships, read once before anything is built.
+  const source = readDeploySource(root);
   const target = local ? "local" : "remote";
   const persistFlag = local ? ` --persist-to ${shellQuote(localPersistPath)}` : "";
   const requestedTarget = validateOnlyTarget();
@@ -1683,17 +1776,7 @@ export async function main() {
     return { serving, latest, latestHoldsFreeze };
   };
 
-  /** The version serving 100% of the API Worker's traffic, or null when Wrangler cannot say (one is never guessed). */
-  const readApiVersion = () => {
-    try {
-      const list = JSON.parse(execSync(`${pnpm} exec wrangler deployments list --json${apiConfigFlag}`, {
-        cwd: apiDir, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"],
-      }));
-      return getFullyServedVersion(getLatestDeployment(list))?.version_id ?? null;
-    } catch {
-      return null;
-    }
-  };
+  const readApiVersion = () => readServingVersionId(apiConfigFlag, apiDir);
 
   /**
    * Pre-flight again (the authoritative read, right before anything changes),
@@ -1713,6 +1796,7 @@ export async function main() {
       startedAt: new Date().toISOString(),
       apiVersionBefore,
       resumes: effective.resume ? decision.previous : null,
+      source,
     });
     const path = receiptPath(receipts, receipt);
     console.log(`  Receipt: ${path}`);
@@ -1754,7 +1838,7 @@ export async function main() {
             "Clear the freeze from the latest (not serving) API Worker version; nothing is deployed",
             apiDir,
           ),
-          deployApi: () => deployTarget("api", apiDeployConfigPath, plan, pluginSandbox),
+          deployApi: () => deployTarget("api", apiDeployConfigPath, plan, pluginSandbox, source),
           verifyApi: () => verifyPostDeployTarget("api", config, apiDeployConfigPath, {
             healthOnly, deploymentUrls, migrationsApplied, databaseProvider,
           }),
@@ -1776,6 +1860,31 @@ export async function main() {
     }
     return migrationsApplied;
   };
+
+  // ── Consent. Anything that changes Cloudflare needs --yes; without it the
+  // read-only plan is the answer, so a bare `pnpm run deploy` never deploys.
+  const changesCloudflare = !dryRun && !args.includes("--check-upgrade") && !(migrateOnly && local);
+  if (changesCloudflare && !args.includes("--yes")) {
+    printDeployPlan({
+      plan, migrateOnly, apiUrl, source,
+      workers: migrateOnly ? [] : requestedTarget ? [requestedTarget] : deployTargets,
+      apiName: config.name ?? null,
+      readsMigrations: guardsRemoteD1,
+      d1Target, d1ConfigFlag, apiConfigFlag,
+      allowDirty: args.includes("--allow-dirty"),
+    });
+    return;
+  }
+  if (changesCloudflare) {
+    if (!source) {
+      console.warn(`⚠ Source: ${describeDeploySource(source)}.`);
+    } else if (source.dirty && !args.includes("--allow-dirty")) {
+      console.error(`✗ The tree has uncommitted or untracked changes (${source.describe}): commit them, or pass --allow-dirty to ship them tagged ${source.commit}-dirty. Nothing was changed.`);
+      process.exit(1);
+    } else {
+      console.log(`Source: ${describeDeploySource(source)}`);
+    }
+  }
 
   if (args.includes("--check-upgrade")) {
     if (!guardsRemoteD1 || dryRun) {
@@ -1871,7 +1980,7 @@ export async function main() {
           : false;
 
         const targetConfigPath = requestedTarget === "api" ? apiDeployConfigPath : null;
-        deployTarget(requestedTarget, targetConfigPath, plan, pluginSandbox);
+        deployTarget(requestedTarget, targetConfigPath, plan, pluginSandbox, source);
         await verifyPostDeployTarget(requestedTarget, config, targetConfigPath, {
           healthOnly,
           deploymentUrls,
@@ -1904,12 +2013,12 @@ export async function main() {
       migrationsApplied = await guardedApiDeploy();
     } else {
       migrationsApplied = prepareSelectedProviderSchema();
-      deployTarget("api", apiDeployConfigPath, plan, pluginSandbox);
+      deployTarget("api", apiDeployConfigPath, plan, pluginSandbox, source);
       await verifyPostDeployTarget("api", config, apiDeployConfigPath, { deploymentUrls, migrationsApplied, databaseProvider });
     }
 
     // 4. The storefront, after the API is verified and released
-    deployTarget("storefront", null, plan, pluginSandbox);
+    deployTarget("storefront", null, plan, pluginSandbox, source);
     await verifyPostDeployTarget("storefront", config, null, { deploymentUrls, migrationsApplied, databaseProvider });
     await reportFirstAdminSetupKey(deploymentUrls?.apiUrl ?? null);
 

@@ -91,7 +91,7 @@ After the frozen upgrade and read-only check succeed, a normal full deployment c
 # PostgreSQL shown; use --database-provider turso for TursoDB.
 pnpm run deploy --database-provider postgres --database-target-host <host> \
   --api-url https://api.example.com --storefront-url https://shop.example.com \
-  --plan paid --plugin-sandbox
+  --plan paid --plugin-sandbox --yes
 ```
 
 Omit `--plan paid --plugin-sandbox` for a Free store. The normal generated profiles still supply the CPU limit, plan definition and Worker Loader. Use `--only api` when deploying only the API/dashboard; deploy the storefront separately when it also needs the new release.
