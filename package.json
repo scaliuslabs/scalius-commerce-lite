@@ -63,6 +63,7 @@
     "check:dist-secrets": "node scripts/check-dist-secrets.mjs",
     "check:build-canaries": "node scripts/check-build-canaries.mjs",
     "check:api-bundle": "node scripts/check-api-bundle.mjs",
+    "check:worker-boot": "node scripts/check-worker-boot.mjs",
     "free-plan:budget": "node scripts/free-plan-budget.mjs",
     "scale:proof": "node scripts/scale-proof.mjs",
     "generate:address-metadata": "node scripts/generate-address-metadata.mjs",
