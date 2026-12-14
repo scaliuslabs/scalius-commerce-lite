@@ -1080,6 +1080,125 @@ function collectTypedGlobViolations() {
 }
 
 // ---------------------------------------------------------------------------
+// Tests bound counted work or growth, never milliseconds
+// ---------------------------------------------------------------------------
+
+const CLOCK_READ = /^(?:performance\.now|Date\.now|process\.hrtime(?:\.bigint)?|process\.cpuUsage)$/;
+
+/**
+ * `expect(<elapsed>).toBeLessThan(n)` on a clock difference (performance.now(), Date.now(),
+ * process.hrtime, process.cpuUsage) measures the host, not the code: it fails on a loaded runner and
+ * passes a regression on a fast one. Count the work (statements, rows, iterations) or bound its
+ * growth (scripts/test-growth.mjs). A difference is followed through the names, arrays and local
+ * functions that carry it; dividing by another measurement (a ratio) passes, and so does a file on
+ * fake timers, where the clock is the test's own. A real-timer deadline (an abort, a timeout or a wait
+ * that must end long before the alternative would) says so on the line before:
+ * `// deadline: <what it would wait for otherwise>`.
+ */
+export function wallClockBoundViolations(files) {
+  const violations = [];
+  for (const { name, text } of files) {
+    if (!/\.test\.[cm]?[jt]sx?$/.test(name) || !/toBeLessThan/.test(text) || /useFakeTimers/.test(text)) continue;
+    if (!/performance\.now|Date\.now|process\.hrtime|process\.cpuUsage/.test(text)) continue;
+    const source = ts.createSourceFile(name, text, ts.ScriptTarget.Latest, true, /\.[jt]sx$/.test(name) ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+    const clocks = new Set();
+    const elapsed = new Set();
+    const strip = (node) => {
+      while (ts.isParenthesizedExpression(node) || ts.isAwaitExpression(node) || ts.isAsExpression(node) || ts.isNonNullExpression(node)) node = node.expression;
+      return node;
+    };
+    const clockRead = (node) => ts.isCallExpression(node) && CLOCK_READ.test(node.expression.getText(source));
+    // A value read from the clock: a clock call anywhere in it, or a name holding one.
+    const timeValued = (node) => {
+      let found = false;
+      const visit = (child) => {
+        if (found || ts.isFunctionLike(child)) return;
+        if (clockRead(child) || (ts.isIdentifier(child) && (clocks.has(child.text) || elapsed.has(child.text)))) found = true;
+        else ts.forEachChild(child, visit);
+      };
+      visit(node);
+      return found;
+    };
+    const isElapsed = (raw) => {
+      const node = strip(raw);
+      if (ts.isIdentifier(node)) return elapsed.has(node.text);
+      if (ts.isPropertyAccessExpression(node)) return elapsed.has(`.${node.name.text}`);
+      if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.MinusToken) return (timeValued(node.left) && timeValued(node.right)) || isElapsed(node.left);
+      if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.SlashToken) return isElapsed(node.left) && !timeValued(node.right);
+      if (ts.isBinaryExpression(node) && [ts.SyntaxKind.PlusToken, ts.SyntaxKind.AsteriskToken].includes(node.operatorToken.kind)) return isElapsed(node.left) || isElapsed(node.right);
+      // process.cpuUsage(previous) and process.hrtime(previous) return a difference.
+      if (clockRead(node) && node.arguments.length > 0 && /hrtime|cpuUsage/.test(node.expression.getText(source))) return true;
+      // A wrapper of a difference (Math.min, Number, a median) is a difference.
+      if (ts.isCallExpression(node) && node.arguments.some(isElapsed)) return true;
+      if (ts.isCallExpression(node) && ts.isIdentifier(node.expression)) return elapsed.has(`${node.expression.text}()`);
+      if (ts.isElementAccessExpression(node) && ts.isIdentifier(strip(node.expression))) return elapsed.has(`${strip(node.expression).text}[]`);
+      return false;
+    };
+    // Propagate until stable: names, arrays (`.push`, literals, `for of`) and local functions that return a difference.
+    for (let changed = true; changed;) {
+      changed = false;
+      const add = (set, key) => { if (!set.has(key)) { set.add(key); changed = true; } };
+      const visit = (node) => {
+        if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer) {
+          const init = strip(node.initializer);
+          if (ts.isArrowFunction(init) || ts.isFunctionExpression(init)) {
+            const returns = [];
+            if (ts.isArrowFunction(init) && !ts.isBlock(init.body)) returns.push(init.body);
+            const collect = (child) => { if (ts.isReturnStatement(child) && child.expression) returns.push(child.expression); else if (!ts.isFunctionLike(child)) ts.forEachChild(child, collect); };
+            if (ts.isBlock(init.body)) ts.forEachChild(init.body, collect);
+            if (returns.some(isElapsed)) add(elapsed, `${node.name.text}()`);
+          } else if (isElapsed(init)) add(elapsed, node.name.text);
+          else if (ts.isArrayLiteralExpression(init) && init.elements.some(isElapsed)) add(elapsed, `${node.name.text}[]`);
+          else if (clockRead(init) || (ts.isCallExpression(init) && init.arguments.length === 1 && clockRead(strip(init.arguments[0])))) add(clocks, node.name.text);
+        }
+        if (ts.isVariableDeclaration(node) && ts.isObjectBindingPattern(node.name) && node.initializer && isElapsed(node.initializer)) {
+          for (const element of node.name.elements) if (ts.isIdentifier(element.name)) add(elapsed, element.name.text);
+        }
+        if (ts.isPropertyAssignment(node) && (ts.isIdentifier(node.name) || ts.isStringLiteral(node.name)) && isElapsed(node.initializer)) add(elapsed, `.${node.name.text}`);
+        if (ts.isShorthandPropertyAssignment(node) && elapsed.has(node.name.text)) add(elapsed, `.${node.name.text}`);
+        if (ts.isFunctionDeclaration(node) && node.name && node.body) {
+          const returns = [];
+          const collect = (child) => { if (ts.isReturnStatement(child) && child.expression) returns.push(child.expression); else if (!ts.isFunctionLike(child)) ts.forEachChild(child, collect); };
+          ts.forEachChild(node.body, collect);
+          if (returns.some(isElapsed)) add(elapsed, `${node.name.text}()`);
+        }
+        if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) && node.expression.name.text === "push"
+          && ts.isIdentifier(node.expression.expression) && node.arguments.some(isElapsed)) add(elapsed, `${node.expression.expression.text}[]`);
+        if (ts.isForOfStatement(node) && ts.isVariableDeclarationList(node.initializer) && ts.isIdentifier(node.initializer.declarations[0]?.name)
+          && ts.isIdentifier(strip(node.expression)) && elapsed.has(`${strip(node.expression).text}[]`)) add(elapsed, node.initializer.declarations[0].name.text);
+        if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken && ts.isIdentifier(node.left)) {
+          if (isElapsed(node.right)) add(elapsed, node.left.text);
+          else if (clockRead(strip(node.right))) add(clocks, node.left.text);
+        }
+        ts.forEachChild(node, visit);
+      };
+      visit(source);
+    }
+    const visit = (node) => {
+      if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) && /^toBeLessThan(?:OrEqual)?$/.test(node.expression.name.text)) {
+        let subject = node.expression.expression;
+        while (ts.isPropertyAccessExpression(subject)) subject = subject.expression;
+        if (ts.isCallExpression(subject) && /^expect(?:\.soft)?$/.test(subject.expression.getText(source)) && subject.arguments[0]
+          && isElapsed(subject.arguments[0]) && !(node.arguments[0] && (isElapsed(node.arguments[0]) || timeValued(node.arguments[0])))) {
+          const start = node.getStart(source);
+          const line = source.getLineAndCharacterOfPosition(start).line;
+          const lines = text.split("\n");
+          if (/^\s*\/\/ deadline: \S/.test(lines[line - 1] ?? "") || /\/\/ deadline: \S/.test(lines[line])) return;
+          violations.push(`${name}:${source.getLineAndCharacterOfPosition(start).line + 1}: ${text.slice(start, start + 70).split("\n")[0]}`);
+        }
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(source);
+  }
+  return violations;
+}
+
+function collectWallClockBoundViolations() {
+  return wallClockBoundViolations(MOCK_TEST_ROOTS.flatMap(testSourceFiles).filter((file) => /\.test\.[cm]?[jt]sx?$/.test(file)).flatMap(readSource));
+}
+
+// ---------------------------------------------------------------------------
 // How a customer signs in has one writer
 // ---------------------------------------------------------------------------
 
@@ -1460,6 +1579,7 @@ export function collectSourcePolicyViolations() {
     ...collectPhysicalUtilityViolations().map((v) => `dashboard and storefront classes use logical sides (ms-, pe-, inset-s-, text-start), so right-to-left pages mirror\n    ${v}`),
     ...mutableModuleVariables().map((v) => `no mutable module state\n    ${v}`),
     ...collectTypedGlobViolations().map((v) => `a glob import is called untyped and cast (import.meta.glob(...) as Record<...>), so Vitest's module cache never keeps a stale file list\n    ${v}`),
+    ...collectWallClockBoundViolations().map((v) => `a test bounds counted work (statements, rows, iterations) or its growth (scripts/test-growth.mjs), never milliseconds on the clock\n    ${v}`),
     ...collectWholeModuleMockViolations().map((v) => `a test mock of an internal module spreads the real module (async (importOriginal) => ({ ...(await importOriginal()), ... })) or says why it replaces it (// whole-module mock: <reason>)\n    ${v}`),
     ...collectCoreBoundaryViolations().map((v) => `core domain boundaries (scripts/core-boundaries.mjs)\n    ${v}`),
     ...collectSignInWriteViolations().map((v) => `how a customer signs in is written only by ${SIGN_IN_WRITER}, which names the version each write read\n    ${v}`),
@@ -1473,6 +1593,6 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
     for (const violation of violations) console.error(`- ${violation}`);
     process.exitCode = 1;
   } else {
-    console.log(`Source policy check: OK (${policies.length + 7} policies)`);
+    console.log(`Source policy check: OK (${policies.length + 8} policies)`);
   }
 }

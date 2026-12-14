@@ -19,9 +19,10 @@
  * A rule-cited test must still be collected by a lane CI runs: the per-change tier keeps every
  * cited file, so only an uncited file belongs in `DEEP_TESTS`.
  */
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { enableCompileCache } from "node:module";
 import { availableParallelism } from "node:os";
+import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { configDefaults, defineConfig } from "vitest/config";
@@ -41,15 +42,59 @@ if (process.env.SCALIUS_TEST_TIER && !["change", "release"].includes(process.env
 const DEEP_TESTS = [...SERIAL_TESTS];
 const adminSrc = fromRoot("./apps/admin-v2/src/");
 const storefrontSrc = fromRoot("./apps/storefront/src/");
+// Workers inherit the main process's env: dates and collation read the same on every machine.
+process.env.TZ ??= "UTC";
+process.env.LANG ??= "en_US.UTF-8";
+process.env.LC_ALL ??= "en_US.UTF-8";
 // Node's on-disk compile cache for this process and the forked test workers.
 process.env.NODE_COMPILE_CACHE ??= fromRoot("./node_modules/.cache/node-compile");
 enableCompileCache(process.env.NODE_COMPILE_CACHE);
 
 // Side-effect-free packages: their test files share one module graph per worker.
-const PURE_TESTS = [
-  "packages/shared/**/*.test.?(c|m)[jt]s?(x)",
-  "packages/plugin-sdk/**/*.test.?(c|m)[jt]s?(x)",
-];
+const TEST_GLOB = "*.test.?(c|m)[jt]s?(x)";
+const PURE_DIRECTORIES = new Set(["packages/shared", "packages/plugin-sdk"]);
+const PURE_TESTS = [...PURE_DIRECTORIES].map((directory) => `${directory}/**/${TEST_GLOB}`);
+// An app test file that replaces or resets modules (`vi.mock`, `vi.doMock`, `vi.hoisted` code that
+// runs before the imports, `vi.resetModules`) needs its own module graph: in a reused worker the
+// replacement would leak into, or miss, the next file. Every other app test file shares one graph per
+// worker (`isolate: false`): one function's test no longer re-imports ~700 modules. What a shared
+// file leaves behind in globals, env, timers and spies is undone after it by
+// scripts/vitest-shared-graph-setup.mjs; a file that still leaks state into the next one is named
+// in ISOLATED_TESTS with the reason. A file the scan cannot read stays isolated.
+const MODULE_REPLACEMENT = /\bvi\.(?:mock|doMock|unmock|doUnmock|hoisted|resetModules)\(/;
+const ISOLATED_TESTS = new Set<string>([]);
+const TEST_FILE = /\.test\.(?:c|m)?[jt]sx?$/;
+const SKIPPED_DIRECTORIES = new Set(["node_modules", "dist", ".astro", ".turbo", ".wrangler", ".git", ".claude", "audit"]);
+function appTests(): { shared: string[]; isolated: string[] } {
+  const root = fromRoot("./");
+  const shared: string[] = [];
+  const isolated: string[] = [];
+  const walk = (directory: string): void => {
+    for (const entry of readdirSync(directory, { withFileTypes: true })) {
+      const path = join(directory, entry.name);
+      const file = relative(root, path);
+      if (entry.isDirectory()) {
+        if (!SKIPPED_DIRECTORIES.has(entry.name) && !PURE_DIRECTORIES.has(file)) walk(path);
+      } else if (TEST_FILE.test(entry.name)) {
+        const own = ISOLATED_TESTS.has(file) || SERIAL_TESTS.includes(file) || MODULE_REPLACEMENT.test(readFileSync(path, "utf8"));
+        (own ? isolated : shared).push(file);
+      }
+    }
+  };
+  for (const name of ["apps", "internal", "packages", "plugins", "rules", "scripts", "tests"]) walk(join(root, name));
+  return { shared: filePatterns(shared), isolated: filePatterns(isolated) };
+}
+// One brace pattern per package (`apps/api/{a.test.ts,src/b.test.ts}`): Vitest's glob takes seconds
+// over thousands of literal patterns and well under one over a few dozen.
+function filePatterns(files: string[]): string[] {
+  const byPackage = new Map<string, string[]>();
+  for (const file of files) {
+    const parts = file.replace(/[[\]{}(),*?!+@$]/g, "\\$&").split("/");
+    const key = parts.slice(0, 2).join("/");
+    byPackage.set(key, [...(byPackage.get(key) ?? []), parts.slice(2).join("/")]);
+  }
+  return [...byPackage].map(([key, rest]) => `${key}/${rest.length === 1 ? rest[0] : `{${rest.join(",")}}`}`);
+}
 // `pnpm test` runs two passes (`scripts/test-passes.mjs`): the parallel pass
 // leaves the serial files out, the serial pass collects only them.
 const pass = testPass();
@@ -57,6 +102,13 @@ const pass = testPass();
 // typechecks and other agents; each app fork holds migrated D1 images and a
 // DOM). `SCALIUS_TEST_WORKERS` overrides it; `--maxWorkers` wins over both.
 const testWorkers = Number(process.env.SCALIUS_TEST_WORKERS) || Math.min(6, Math.max(2, Math.floor(availableParallelism() / 2)));
+const APP_TESTS = appTests();
+// Every migrated D1/Turso image the suite asks for, built once for all test
+// processes; the storefront's generated build id.
+const APP_GLOBAL_SETUP = [
+  "./packages/database/src/testing/migrated-image-setup.ts",
+  "./apps/storefront/scripts/test-build-id-setup.mjs",
+];
 const cloudflareWorkersModuleId = "cloudflare:workers";
 const resolvedCloudflareWorkersModuleId = "\0cloudflare-workers-vitest";
 
@@ -150,25 +202,33 @@ export default defineConfig({
               },
             },
           ]),
+      ...(pass === "serial"
+        ? []
+        : [
+            {
+              extends: true,
+              test: {
+                name: "app-shared",
+                include: APP_TESTS.shared,
+                isolate: false,
+                setupFiles: [fromRoot("./scripts/vitest-setup.mjs"), fromRoot("./scripts/vitest-shared-graph-setup.mjs")],
+                globalSetup: APP_GLOBAL_SETUP,
+              },
+            },
+          ]),
       {
         extends: true,
         test: {
           name: "app",
-          ...(pass === "serial" ? { include: SERIAL_TESTS } : {}),
+          include: pass === "serial" ? SERIAL_TESTS : APP_TESTS.isolated,
           exclude: [
             ...configDefaults.exclude,
             ".claude/**",
             "audit/**",
-            ...PURE_TESTS,
             ...(pass === "parallel" ? SERIAL_TESTS : []),
             ...(releaseTier ? [] : DEEP_TESTS),
           ],
-          // Every migrated D1/Turso image the suite asks for, built once for
-          // all test processes; the storefront's generated build id.
-          globalSetup: [
-            "./packages/database/src/testing/migrated-image-setup.ts",
-            "./apps/storefront/scripts/test-build-id-setup.mjs",
-          ],
+          globalSetup: APP_GLOBAL_SETUP,
         },
       },
     ],
