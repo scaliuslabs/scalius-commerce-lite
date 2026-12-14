@@ -65,7 +65,7 @@ export const BUILD_PLUMBING = [
  * `group`: one of the cheap gates' concurrent groups. `release`: the release lane only.
  * `onlyIf`: the pre-merge lane runs it only when `test(context)` holds (`laneContext`).
  */
-export function ciSteps({ base, scripts, reportDir = "<run>/suite-report", bundlesDir = "<run>/bundles", release = false }) {
+export function ciSteps({ base, scripts, reportDir = "<run>/suite-report", bundlesDir = "<run>/bundles", censusDir = "<run>/statement-census", release = false }) {
   const steps = [
     { id: "install", name: "Install dependencies", cmd: "pnpm install --frozen-lockfile" },
     // Before the gates: they read what it regenerates.
@@ -95,7 +95,18 @@ export function ciSteps({ base, scripts, reportDir = "<run>/suite-report", bundl
       id: "suite",
       name: "Full test suite",
       cmd: `pnpm test --report-dir ${reportDir}`,
-      env: { SCALIUS_TEST_WORKERS: SUITE_WORKERS, ...(release ? { SCALIUS_TEST_TIER: "release" } : {}) },
+      // Records every statement the suite's test databases run, for the statement census below.
+      env: { SCALIUS_TEST_WORKERS: SUITE_WORKERS, SCALIUS_STATEMENT_CENSUS: censusDir, ...(release ? { SCALIUS_TEST_TIER: "release" } : {}) },
+      broad: true,
+      postgres: true,
+    },
+    // Every statement the suite ran prepares and plans on PostgreSQL and prepares on the Turso engine
+    // (packages/database/src/testing/statement-census.ts).
+    {
+      id: "statement-census",
+      name: "Statement census on PostgreSQL and Turso",
+      cmd: "pnpm exec vitest run packages/database/__tests__/statement-census.postgres-native.test.ts packages/database/__tests__/statement-census.turso.test.ts --maxWorkers=2",
+      env: { SCALIUS_STATEMENT_CENSUS_INPUT: censusDir },
       broad: true,
       postgres: true,
     },
@@ -334,7 +345,7 @@ async function main() {
   const scripts = JSON.parse(readFileSync(join(root, "package.json"), "utf8")).scripts ?? {};
   const stamp = new Date().toISOString().replace(/[:.]/g, "-");
   const logDir = join(root, "node_modules", ".cache", "ci-local", stamp);
-  const all = ciSteps({ base: options.base, scripts, reportDir: join(logDir, "suite-report"), bundlesDir: join(logDir, "bundles"), release: options.release });
+  const all = ciSteps({ base: options.base, scripts, reportDir: join(logDir, "suite-report"), bundlesDir: join(logDir, "bundles"), censusDir: join(logDir, "statement-census"), release: options.release });
   const chosen = selectSteps(all, options);
   const explicit = Boolean(options.only);
   const context = options.release || explicit || !chosen.some((step) => step.onlyIf) ? null : laneContext(options.base);

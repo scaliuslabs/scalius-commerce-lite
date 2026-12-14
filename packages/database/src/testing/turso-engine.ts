@@ -16,6 +16,7 @@ import { connect } from "@tursodatabase/database";
 
 import { searchIndexRebuildStatements } from "../search-index";
 import { migratedImageCacheDirectory } from "./sqlite-d1";
+import { recordCensusStatement } from "./statement-census";
 import { createTursoDatabase } from "../turso-adapter";
 import type { Database } from "../types";
 
@@ -168,6 +169,7 @@ export function createTursoEngineDatabase(engine: TursoEngineDatabase): Database
               const sql = typeof entry === "string" ? entry : entry.sql;
               const args = typeof entry === "string" || entry.args === undefined ? [] : entry.args;
               if (!Array.isArray(args)) throw new Error("The Turso engine harness accepts positional arguments only.");
+              recordCensusStatement(sql);
               const prepared = await engine.prepare(sql);
               if (!prepared.reader) {
                 const result = await prepared.run(...args as never[]);
