@@ -311,9 +311,10 @@ const COMMA_SOURCE_PATTERN = new RegExp(
   String.raw`\s*(?:as\s+)?(?:${IDENT})?\s*,\s*(${IDENT})(?:\s*\.\s*(${IDENT}))?(\s*\()?`,
   "iy",
 );
-const STRING_LITERAL = /'(?:[^']|'')*'/g;
+const STRING_LITERAL = /'[^']*(?:''[^']*)*'/g;
 /** Mask comments in one forward pass, preserving literal/parameter offsets. */
 function maskSqlComments(sql: string): string {
+  if (sql.indexOf("--") === -1 && sql.indexOf("/*") === -1) return sql;
   const parts: string[] = [];
   let copied = 0;
   for (let index = 0; index < sql.length;) {
@@ -351,9 +352,9 @@ function identifierName(raw: string): string {
 }
 
 /**
- * Memo of pure parse results for statements without string literals
- * (Drizzle binds every value, so its SQL text carries only identifiers).
- * Statements with literals are parsed every time so no literal value is
+ * Memo of pure parse results, keyed by the statement with its comments and
+ * string literals masked (what the parse reads), so a statement that spells a
+ * constant (`status = 'paid'`) is parsed once too and no literal value is
  * retained across requests. Bounded; cleared when full.
  */
 const TABLE_MEMO = new Map<string, readonly string[]>();
@@ -361,22 +362,23 @@ const TABLE_MEMO_LIMIT = 1024;
 
 /** The distinct lower-case tables a SQLite-dialect statement touches. */
 export function statementTables(sql: string): readonly string[] {
-  const memoizable = sql.indexOf("'") === -1;
-  if (memoizable) {
-    const cached = TABLE_MEMO.get(sql);
-    if (cached !== undefined) return cached;
-  }
-  const tables = parseStatementTables(sql);
-  if (memoizable) {
-    if (TABLE_MEMO.size >= TABLE_MEMO_LIMIT) TABLE_MEMO.clear();
-    TABLE_MEMO.set(sql, tables);
-  }
+  const key = maskedStatement(sql);
+  const cached = TABLE_MEMO.get(key);
+  if (cached !== undefined) return cached;
+  const tables = parseStatementTables(key);
+  if (TABLE_MEMO.size >= TABLE_MEMO_LIMIT) TABLE_MEMO.clear();
+  TABLE_MEMO.set(key, tables);
   return tables;
 }
 
-function parseStatementTables(input: string): readonly string[] {
-  let sql = maskSqlComments(input);
-  if (sql.indexOf("'") !== -1) sql = sql.replace(STRING_LITERAL, "''");
+/** The statement without comments and with every string literal empty (`''`). */
+function maskedStatement(input: string): string {
+  const sql = maskSqlComments(input);
+  return sql.indexOf("'") === -1 ? sql : sql.replace(STRING_LITERAL, "''");
+}
+
+/** Tables of a masked statement (`maskedStatement`). */
+function parseStatementTables(sql: string): readonly string[] {
 
   const tables: string[] = [];
   const add = (name: string) => {
