@@ -1043,9 +1043,15 @@ function testSourceFiles(path) {
   });
 }
 
+/** Every source file under the test roots, read once per check run. */
+let testSourcesRead;
+function testSources() {
+  testSourcesRead ??= MOCK_TEST_ROOTS.flatMap(testSourceFiles).flatMap(readSource);
+  return testSourcesRead;
+}
+
 function collectWholeModuleMockViolations() {
-  return wholeModuleMockViolations(MOCK_TEST_ROOTS.flatMap(testSourceFiles)
-    .flatMap(readSource));
+  return wholeModuleMockViolations(testSources());
 }
 
 /**
@@ -1075,8 +1081,7 @@ export function typedGlobViolations(files) {
 }
 
 function collectTypedGlobViolations() {
-  return typedGlobViolations(MOCK_TEST_ROOTS.flatMap(testSourceFiles)
-    .flatMap(readSource));
+  return typedGlobViolations(testSources());
 }
 
 // ---------------------------------------------------------------------------
@@ -1195,7 +1200,7 @@ export function wallClockBoundViolations(files) {
 }
 
 function collectWallClockBoundViolations() {
-  return wallClockBoundViolations(MOCK_TEST_ROOTS.flatMap(testSourceFiles).filter((file) => /\.test\.[cm]?[jt]sx?$/.test(file)).flatMap(readSource));
+  return wallClockBoundViolations(testSources());
 }
 
 // ---------------------------------------------------------------------------
@@ -1563,6 +1568,7 @@ function collectBuyerEnglishViolations() {
 }
 
 export function collectSourcePolicyViolations() {
+  testSourcesRead = undefined;
   const violations = policies.flatMap((policy) => policyViolations(
     policy,
     policy.paths
