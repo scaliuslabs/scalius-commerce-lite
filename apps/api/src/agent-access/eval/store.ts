@@ -10,7 +10,6 @@ import { getAllPermissionNames } from "@scalius/core/auth/rbac/permissions";
 import { resolveGrantSelection } from "@scalius/core/modules/agent-access";
 import { deriveRuntimeSecrets } from "@scalius/shared/runtime-secrets";
 import type { AgentOAuthProps } from "../types";
-import { evalAuth } from "./auth-state";
 
 export const EVAL_OWNER_ID = "00000000-0000-4000-8000-0000000e7a11";
 export const EVAL_API_ORIGIN = "https://api.eval.test";
@@ -175,19 +174,21 @@ export async function createEvalStore(): Promise<EvalStore> {
     RL_STANDARD: { limit: async () => ({ success: true }) },
     BUCKET: memoryBucket(),
   } as unknown as Env;
+  // As the MCP handler receives it: the OAuth props the resource server
+  // verified for the active grant (useGrant swaps them).
   const ctx = {
     waitUntil: (promise: Promise<unknown>) => { background.push(promise); },
     passThroughOnException: () => {},
-    props: {},
+    props: {} as AgentOAuthProps | Record<string, never>,
     exports: {},
-  } as unknown as ExecutionContext;
+  };
   const restoreFetch = fakePathaoApi();
 
   const store: EvalStore = {
     sqlite,
     db,
     env,
-    ctx,
+    ctx: ctx as unknown as ExecutionContext,
     grants,
     async settle() {
       while (background.length > 0) await Promise.allSettled(background.splice(0));
@@ -206,7 +207,7 @@ export async function createEvalStore(): Promise<EvalStore> {
         riskCeiling: grants[grant].riskCeiling as AgentOAuthProps["riskCeiling"],
         audience: [`${EVAL_API_ORIGIN}/api/v1/mcp/dashboard`],
       };
-      evalAuth.props = props;
+      ctx.props = props;
     },
     close() {
       restoreFetch();

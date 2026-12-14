@@ -4,7 +4,6 @@ import {
   acceptedContent,
   inputRequired,
 } from "@modelcontextprotocol/server";
-import { getMcpAuthContext } from "agents/mcp/server";
 import { z } from "zod";
 import { getDb } from "@scalius/database/client";
 import type { AgentOperationManifestEntry } from "../../openapi/agent-operation-manifest";
@@ -215,16 +214,16 @@ const APPROVAL_POLL_MS = 1_500;
 
 // ─── Principal ───────────────────────────────────────────────────────────────
 
-function readVerifiedProps(surface: AgentResource): AgentOAuthProps | null {
-  // The handler passes the props the OAuth resource server verified into
-  // createMcpHandler's authContext; getMcpAuthContext reads them back here.
-  const props = getMcpAuthContext()?.props;
-  if (!isAgentOAuthProps(props) || props.resource !== surface) return null;
+function readVerifiedProps(deps: McpServerDependencies): AgentOAuthProps | null {
+  // The OAuth resource server verified the token and handed its props to the
+  // handler's ExecutionContext, the one this server was built with.
+  const props = deps.ctx.props;
+  if (!isAgentOAuthProps(props) || props.resource !== deps.surface) return null;
   return props;
 }
 
 async function resolveToolPrincipal(deps: McpServerDependencies): Promise<AgentPrincipal | null> {
-  const props = readVerifiedProps(deps.surface);
+  const props = readVerifiedProps(deps);
   if (!props) return null;
   const configuredOrigin = deps.env.PUBLIC_API_BASE_URL?.trim();
   if (!configuredOrigin) return null;
