@@ -1069,4 +1069,3 @@ export async function restorePages(
       .where(and(pageClaimIdsCondition(claims), isNotNull(pages.deletedAt))),
   );
 }
-

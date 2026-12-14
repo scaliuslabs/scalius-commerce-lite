@@ -122,4 +122,3 @@ export const CONTAINERS: Array<(inner: string) => string> = [
   (inner) => `<a href="/x">${inner}</a>`,
   (inner) => `<div class="rich-video-embed"><iframe src="https://www.youtube.com/watch?v=dQw4w9WgXcQ">${inner}</iframe></div>`,
 ];
-
