@@ -52,3 +52,25 @@ afterAll(async () => {
     throw new Error(`background work handed to waitUntil was ${pending > 0 ? `still pending (${pending})` : ""}${pending > 0 && rejected.length > 0 ? " and " : ""}${rejected.length > 0 ? `rejected (${rejected.length}: ${String(rejected[0].error).slice(0, 200)})` : ""} at the file's end: settle it (settleTestBackground) before the test's database closes`);
   }
 });
+
+// `SCALIUS_TEST_SHADOW=postgres|turso` (pnpm test:shadow): every node:sqlite test database replays its statements
+// on that engine (packages/database/src/testing/shadow.ts); a test whose statements differ there fails after it.
+if (process.env.SCALIUS_TEST_SHADOW) {
+  const { afterEach } = await import("vitest");
+  const shadow = await import("../packages/database/src/testing/shadow.ts");
+  const report = async () => {
+    const { mismatches, notes, replayed } = await shadow.settleShadows();
+    if (process.env.SCALIUS_TEST_SHADOW_REPORT) {
+      const { appendFileSync } = await import("node:fs");
+      const lines = [...mismatches.map((entry) => ({ type: "mismatch", ...entry })), ...notes.map((entry) => ({ type: "note", ...entry }))];
+      lines.push({ type: "replayed", count: replayed, file: Reflect.get(globalThis, "__vitest_worker__")?.filepath });
+      appendFileSync(process.env.SCALIUS_TEST_SHADOW_REPORT, lines.map((line) => JSON.stringify(line, (_, value) => typeof value === "bigint" ? `${value}n` : value)).join("\n") + "\n");
+    }
+    if (mismatches.length > 0) throw new Error(mismatches.map(shadow.formatShadowMismatch).join("\n\n"));
+  };
+  afterEach(report);
+  afterAll(async () => {
+    await report();
+    await shadow.closeShadows();
+  });
+}

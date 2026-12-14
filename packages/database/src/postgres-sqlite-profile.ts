@@ -1202,6 +1202,11 @@ export function compileSqliteStatementForPostgres(
   };
 }
 
+/** Words after which a bare TRUE/FALSE is a condition, not a value. */
+const PREDICATE_WORDS = new Set(["where", "and", "or", "on", "having", "when"]);
+/** Words after which a bare 0 or 1 is a whole condition (not AND: `BETWEEN 0 AND 1`). */
+const NUMERIC_PREDICATE_WORDS = new Set(["where", "on", "having"]);
+
 /**
  * A statement's PostgreSQL text before its JSON editors' values are typed: a
  * function of the SQLite text alone (only `typeJsonEditValues` and the
@@ -1335,6 +1340,18 @@ const compiledSqliteText = textMemo(2_000_000, (compiled: CompiledPostgresStatem
       previousWordWasAlias = false;
       continue;
     }
+    // A bare 0 or 1 standing for a whole condition (`WHERE 0`): SQLite reads it as false or
+    // true, PostgreSQL wants a boolean.
+    if ((character === "0" || character === "1") && NUMERIC_PREDICATE_WORDS.has(previousWord)) {
+      const rest = source.slice(cursor + 1);
+      if (/^(?:\s*$|\s*[);]|\s+(?:and|or|order|group|limit|returning)\b)/i.test(rest)) {
+        output += character === "1" ? "(1 = 1)" : "(1 = 0)";
+        cursor += 1;
+        previousWord = "";
+        previousWordWasAlias = false;
+        continue;
+      }
+    }
     if (isIdentifierStart(character)) {
       let end = cursor + 1;
       while (end < source.length && isIdentifierPart(source[end]!)) end += 1;
@@ -1356,10 +1373,16 @@ const compiledSqliteText = textMemo(2_000_000, (compiled: CompiledPostgresStatem
       }
       const followedByCall = /^\s*\(/.test(source.slice(end));
       let replacement = original;
-      if (normalized === "true") replacement = "1";
+      // SQLite's booleans are integers, but a bare boolean where PostgreSQL wants a
+      // condition (Drizzle's `inArray(column, [])` is `false`) must stay a condition.
+      if ((normalized === "true" || normalized === "false") && PREDICATE_WORDS.has(previousWord)) replacement = normalized === "true" ? "(1 = 1)" : "(1 = 0)";
+      else if (normalized === "true") replacement = "1";
       else if (normalized === "false") replacement = "0";
       else if (normalized === "like") replacement = "ILIKE";
       else if (normalized === "group_concat") replacement = "string_agg";
+      // SQLite has no USER keyword: a bare `user` is the table (or a column) of that
+      // name, which PostgreSQL would read as CURRENT_USER.
+      else if (normalized === "user") replacement = '"user"';
       else if (normalized === "integer" && previousWord === "as") replacement = "bigint";
       // SQLite's byte order is PostgreSQL's "C": every PostgreSQL text column
       // is COLLATE "C", and text made in a statement (read from JSON, cast)
@@ -1412,6 +1435,7 @@ export function normalizePostgresParameters(
 
 /** PostgreSQL OIDs returned by the Neon HTTP full-results protocol. */
 const INTEGER_RESULT_OIDS = new Set([20, 21, 23, 26]);
+const BOOLEAN_RESULT_OID = 16;
 const FLOAT_RESULT_OIDS = new Set([700, 701, 1700]);
 
 export function normalizePostgresResultRows(
@@ -1421,6 +1445,8 @@ export function normalizePostgresResultRows(
   return rows.map((row) => row.map((value, index) => {
     if (value === null || value === undefined) return value;
     const oid = fields[index]?.dataTypeID;
+    // SQLite has no boolean: a comparison or EXISTS reads 1 or 0 on every provider.
+    if (typeof value === "boolean" && oid === BOOLEAN_RESULT_OID) return value ? 1 : 0;
     if (
       typeof value === "string"
       && (INTEGER_RESULT_OIDS.has(oid ?? -1) || FLOAT_RESULT_OIDS.has(oid ?? -1))

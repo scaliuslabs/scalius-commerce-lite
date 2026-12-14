@@ -230,9 +230,9 @@ export function paymentHoldLiveCondition(orderId: SQL, orderCreatedAt: SQL, cuto
               AND ${paymentSessionAttempts.claimExpiresAt} > ${now})
             OR (${paymentSessionAttempts.status} IN (${statuses("buyer_activity")})
               AND ${paymentSessionAttempts.updatedAt} > ${cutoffSeconds}
-              AND ${orderCreatedAt} > ${now} - ${PAYMENT_HOLD_MAX_SECONDS})
+              AND ${orderCreatedAt} > ${now} - ${sql.raw(String(PAYMENT_HOLD_MAX_SECONDS))})
             OR (${paymentSessionAttempts.status} IN (${statuses("provider_processing")})
-              AND ${paymentSessionAttempts.createdAt} > ${now} - ${PROVIDER_PROCESSING_HOLD_SECONDS})
+              AND ${paymentSessionAttempts.createdAt} > ${now} - ${sql.raw(String(PROVIDER_PROCESSING_HOLD_SECONDS))})
             OR ${paymentSessionAttempts.status} IN (${statuses("until_closed")})
           )
     )`;

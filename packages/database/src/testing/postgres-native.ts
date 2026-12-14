@@ -62,6 +62,8 @@ export interface NativePostgresOptions {
   seed?: boolean;
   /** An ICU locale for the database's default collation (default: "C", whatever the server's default). */
   icuLocale?: string;
+  /** Released only by its own `close()`, never by `closeNativePostgres` (a shadow store outlives a suite's stores). */
+  detached?: boolean;
 }
 
 /**
@@ -170,7 +172,7 @@ export async function loadMigrationSeed(
   client: Client,
   sqlite?: DatabaseSync,
 ): Promise<void> {
-  const seed = sqlite ?? createMigratedSqlite({ provider: "turso" });
+  const seed = sqlite ?? createMigratedSqlite({ provider: "turso", shadow: false });
   try {
     await insertTables(client, seededTables(seed));
   } finally {
@@ -180,7 +182,7 @@ export async function loadMigrationSeed(
 
 function currentMigrationSeed(): { tables: SeedTables; digest: string } {
   if (migrationSeed) return migrationSeed;
-  const sqlite = createMigratedSqlite({ provider: "turso" });
+  const sqlite = createMigratedSqlite({ provider: "turso", shadow: false });
   try {
     const tables = seededTables(sqlite);
     const digest = createHash("sha256").update(JSON.stringify(tables, (_, value: unknown) =>
@@ -331,7 +333,7 @@ export async function createNativePostgres(options: NativePostgresOptions): Prom
     }
   })();
   // Register before opening either session so partial setup also releases it.
-  open.add(close);
+  if (!options.detached) open.add(close);
   try {
     await admin.connect();
     const key = JSON.stringify([options.seed !== false, options.icuLocale ?? null]);
