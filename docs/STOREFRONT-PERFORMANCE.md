@@ -49,7 +49,7 @@ Code: `apps/api/src/routes/storefront.ts`, `apps/api/src/storefront-batch.ts`, `
 - A part comes from the Cache API under `dvcReadCacheKey` (canonical path, sorted query, `__cv=<API Worker version>`). Otherwise `renderPublicRead` renders it from the one snapshot that validated the hits.
 - Each part answers as its own GET would, with its status, body and proof. A part that fails fails alone (status 502 for that part).
 - Every part of a batch renders at once (`MAX_BATCH_PART_RENDERS` equals the 8-part cap). D1 queues their statements on the invocation's six connections. A lower limit made the fifth part of the product page and the cart wait for the first to finish, one extra D1 wave.
-- The batch response is `private, no-store`, and public API responses carry `no-store` CDN headers, so no CDN copy skips validation. Workers Cache entrypoints stay off for the same reason: a hit runs no code and cannot validate. `pnpm check:env` fails when an entrypoint enables it.
+- The batch response is `private, no-store`, and public API responses carry `no-store` CDN headers, so no CDN copy skips validation. Workers Cache stays unconfigured on both Workers for the same reason: a hit runs no code and cannot validate. `pnpm check:env` fails when a Wrangler config names `cache` at the top level or on an entrypoint.
 
 ### API placement
 

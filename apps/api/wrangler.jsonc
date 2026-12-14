@@ -2,7 +2,7 @@
   "name": "scalius-api",
   "main": "./src/worker.ts",
   "minify": true,
-  "compatibility_date": "2026-10-01",
+  "compatibility_date": "2026-12-01",
   "compatibility_flags": [
     "nodejs_compat",
     "global_fetch_strictly_public",
@@ -25,15 +25,6 @@
   // the visitor's edge.
   "placement": {
     "region": "aws:ap-east-1"
-  },
-  "cache": {
-    "enabled": true
-  },
-  "exports": {
-    // The RPC-only PluginBridge (src/plugins/bridge-entrypoint.ts) has no
-    // fetch handler, so the Workers Cache never applies to it; Cloudflare
-    // rejects cache options for it ("unknown entrypoint", code 10375).
-    "default": { "type": "worker", "cache": { "enabled": false } }
   },
   // The Worker version isolates dependency-validated entries across deploys.
   "version_metadata": {

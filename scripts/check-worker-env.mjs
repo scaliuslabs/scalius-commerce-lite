@@ -101,6 +101,24 @@ export function collectVersionMetadataViolations(configPath, config) {
   ];
 }
 
+/**
+ * Workers Cache stays off: a hit runs no code, so it could serve a response
+ * no dependency proof validated, and once on it bills even Worker-to-Worker
+ * calls. It is off unless a config names it, so a config names none: no
+ * top-level `cache` (every entrypoint inherits it) and no entrypoint `cache`.
+ */
+export function collectWorkersCacheViolations(configPath, config) {
+  const named = [
+    ...(config?.cache !== undefined ? ["the top-level \"cache\""] : []),
+    ...Object.entries(config?.exports ?? {})
+      .filter(([, entry]) => entry?.cache !== undefined)
+      .map(([name]) => `the ${name} entrypoint's "cache"`),
+  ];
+  return named.length === 0 ? [] : [
+    `${configPath} configures Workers Cache (${named.join(", ")}); remove it so every public hit validates dependencies.`,
+  ];
+}
+
 export const apps = [
   {
     name: "api",
@@ -406,26 +424,13 @@ export function runWorkerEnvCheck({ readTextImpl = readText } = {}) {
   let checkedEnvFileCount = 0;
   const readJsoncWith = (path) => JSON.parse(stripJsonc(readTextImpl(path)));
 
-  for (const configPath of apps[0].configs) {
-    const config = readJsoncWith(configPath);
-    if (config.exports?.default?.cache?.enabled !== false ||
-      config.exports?.PublicApi !== undefined) {
-      errors.push(`${configPath} must keep the default API entrypoint uncached and omit PublicApi so every public hit validates dependencies`);
-    }
-    // Named entrypoints (the RPC-only PluginBridge) never enable the Workers Cache either.
-    for (const [name, entry] of Object.entries(config.exports ?? {})) {
-      if (name !== "default" && entry?.cache?.enabled !== false) {
-        errors.push(`${configPath} must keep the ${name} entrypoint uncached ("cache": { "enabled": false })`);
-      }
-    }
-  }
-
   for (const app of apps) {
     const expected = new Set();
 
     for (const configPath of app.configs) {
       const config = readJsoncWith(configPath);
       errors.push(...collectVersionMetadataViolations(configPath, config));
+      errors.push(...collectWorkersCacheViolations(configPath, config));
       // The committed configs are the Free config; Paid is a deploy-time profile.
       errors.push(...collectCommittedPlanViolations(configPath, config));
       errors.push(...collectWranglerVarsViolations(configPath, config));

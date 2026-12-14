@@ -106,6 +106,14 @@ export interface StorefrontRuntime {
    * the API's limits charge the buyer, never the storefront as a whole.
    */
   CLIENT_ADDRESS?: string;
+  /**
+   * Fires when the buyer this render answers disconnects (`request.signal`,
+   * compatibility flag `enable_request_signal`): the render's API reads stop
+   * with it (transport `apiFetch`, `resolveBackendTarget`). A render the page
+   * cache shares or stores runs on a request without it (`toPublicCacheRequest`),
+   * so other buyers never lose a render to one buyer leaving.
+   */
+  REQUEST_SIGNAL?: AbortSignal;
   /** Request-local API credential derived from the current request bindings. */
   apiJwt?: {
     token: string | null;
@@ -383,6 +391,7 @@ export async function createRequestRuntime(
     STOREFRONT_URL: optional(publicRequestOrigin(request.url)),
     MARKET_PRESENCE: presenceOfRenderRequest(request) ?? undefined,
     CLIENT_ADDRESS: optional(request.headers.get("cf-connecting-ip")?.trim()),
+    REQUEST_SIGNAL: request.signal,
     ...(await deriveRuntimeTokens(env)),
     inflightReads: new Map<string, Promise<unknown>>(),
     pageDependencies: currentPageDependencies(),
