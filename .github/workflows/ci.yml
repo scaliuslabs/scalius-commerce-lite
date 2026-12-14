@@ -353,7 +353,7 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Test
-        run: pnpm test:ci --shard=${{ matrix.shard }}/4
+        run: pnpm test --shard=${{ matrix.shard }}/4
 
   rulebook-proof:
     name: Rulebook proof

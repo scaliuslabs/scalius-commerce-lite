@@ -68,6 +68,30 @@ while [ "$#" -gt 0 ]; do
 done
 set -- ${PASSTHROUGH_ARGS[@]+"${PASSTHROUGH_ARGS[@]}"}
 
+HAS_FILTERS=0
+HAS_API=0
+HAS_ADMIN=0
+HAS_STOREFRONT=0
+if [[ "$*" == *"--filter"* ]]; then
+  HAS_FILTERS=1
+  [[ "$*" == *"@scalius/api"* ]] && HAS_API=1
+  [[ "$*" == *"@scalius/admin-v2"* ]] && HAS_ADMIN=1
+  [[ "$*" == *"@scalius/storefront"* ]] && HAS_STOREFRONT=1
+  # Every app, named one by one, is the whole stack.
+  if [ "$HAS_API" = "1" ] && [ "$HAS_ADMIN" = "1" ] && [ "$HAS_STOREFRONT" = "1" ]; then
+    HAS_FILTERS=0
+  fi
+fi
+
+# Only the stacks below start with the secrets check, the migrations and the
+# port variables every app reads; anything else would run without them.
+if [ "$HAS_FILTERS" = "1" ] && [ "$HAS_API" = "0" ]; then
+  echo "pnpm dev takes the whole stack or --filter sets that include @scalius/api:" >&2
+  echo "  --filter=@scalius/api, plus --filter=@scalius/admin-v2 or --filter=@scalius/storefront." >&2
+  echo "The dashboard and the storefront need the API; got: $*" >&2
+  exit 1
+fi
+
 if [ -n "${SCALIUS_WRANGLER_STATE:-}" ]; then
   case "$SCALIUS_WRANGLER_STATE" in
     /*) ;;
@@ -103,7 +127,6 @@ APP_READY_TIMEOUT_SECONDS="${SCALIUS_DEV_APP_READY_TIMEOUT_SECONDS:-180}"
 API_PID=""
 ADMIN_PID=""
 STOREFRONT_PID=""
-TURBO_PID=""
 CRON_TICK_PID=""
 
 resolve_pnpm_bin() {
@@ -322,7 +345,6 @@ cleanup() {
   terminate_owned_process "$STOREFRONT_PID" "Storefront"
   terminate_owned_process "$ADMIN_PID" "Admin dashboard"
   terminate_owned_process "$API_PID" "API worker"
-  terminate_owned_process "$TURBO_PID" "Turbo dev"
   echo "Done."
   exit "$status"
 }
@@ -494,17 +516,6 @@ supervise_services() {
   done
 }
 
-HAS_FILTERS=0
-HAS_API=0
-HAS_ADMIN=0
-HAS_STOREFRONT=0
-if [[ "$*" == *"--filter"* ]]; then
-  HAS_FILTERS=1
-  [[ "$*" == *"@scalius/api"* ]] && HAS_API=1
-  [[ "$*" == *"@scalius/admin-v2"* ]] && HAS_ADMIN=1
-  [[ "$*" == *"@scalius/storefront"* ]] && HAS_STOREFRONT=1
-fi
-
 if [ "$HAS_FILTERS" = "0" ] || [ "$HAS_API" = "1" ]; then
   start_mailpit
 fi
@@ -552,24 +563,9 @@ if [ "$HAS_FILTERS" = "1" ]; then
     supervise_services
     exit 0
   fi
-
-  # Any other filter set (all three apps, or a subset of the stack): turbo starts them
-  # together. A filter that includes the API gets the tick too; its first call comes a
-  # minute after start, and a call before the API answers only logs.
-  if [ "$HAS_API" = "1" ]; then
-    start_cron_tick
-  fi
-  if [ "$DRY_RUN" = "1" ]; then
-    echo "[dry-run] $PNPM_BIN exec turbo run dev $*"
-    exit 0
-  fi
-  "$PNPM_BIN" exec turbo run dev "$@" &
-  TURBO_PID=$!
-  wait "$TURBO_PID"
-  exit 0
 fi
 
-# dev:all — API first, then the dashboard and storefront against it
+# The whole stack — API first, then the dashboard and storefront against it
 check_state_secrets
 apply_local_migrations
 sync_local_platform

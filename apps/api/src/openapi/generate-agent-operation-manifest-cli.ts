@@ -23,6 +23,11 @@ const spec = finalizeOpenApiContract(
   }),
 );
 
+const honoStylePaths = Object.keys(spec.paths ?? {}).filter((path) => /(?:^|\/):[A-Za-z_][A-Za-z0-9_]*(?=\/|$)/.test(path));
+if (honoStylePaths.length > 0) {
+  throw new Error(`OpenAPI paths must use {parameter} templates, not Hono :parameter syntax: ${honoStylePaths.join(", ")}`);
+}
+
 const source = writeAgentOperationManifest(spec);
 writeOpenApiContractModule(spec);
 writeCliWorkflowResolverCore();

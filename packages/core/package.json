@@ -107,7 +107,6 @@
     "@scalius/database": "workspace:*",
     "@scalius/shared": "workspace:*",
     "better-auth": "^1.7.22",
-    "currency.js": "^2.0.4",
     "drizzle-orm": "^0.45.4",
     "jose": "^6.2.12",
     "nanoid": "^6.0.2",
