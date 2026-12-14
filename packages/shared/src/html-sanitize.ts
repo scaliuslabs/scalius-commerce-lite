@@ -1,6 +1,6 @@
-import { parseDocument } from "htmlparser2";
-import { isTag, isText, type ChildNode } from "domhandler";
-import { RAW_TEXT_ELEMENTS, UNTRUSTED_HTML_PARSING, VOID_ELEMENTS, escapeHtmlText, untrustedHtml, writeStartTag } from "./html-writer";
+import { parseHtml } from "#html-parse";
+import { isTag, isText, type ParsedNode } from "./html-node";
+import { RAW_TEXT_ELEMENTS, VOID_ELEMENTS, escapeHtmlText, writeStartTag } from "./html-writer";
 import { isMediaObjectKey } from "./media-url";
 import { normalizeVideoEmbed } from "./video-embed";
 
@@ -162,7 +162,7 @@ export interface SanitizeHtmlOptions {
  */
 export function sanitizeHtml(html: string | null | undefined, options: SanitizeHtmlOptions = {}): SafeHtml {
   if (!html) return "" as SafeHtml;
-  return writeSanitized(parseDocument(untrustedHtml(html), UNTRUSTED_HTML_PARSING).children, options) as SafeHtml;
+  return writeSanitized(parseHtml(html), options) as SafeHtml;
 }
 
 /** `sanitizeHtml` for a stored field: null and undefined (not sent) pass through. */
@@ -210,13 +210,13 @@ export function hasRenderableHtmlContent(html: string | null | undefined): boole
   return nodesHaveRenderableContent(parseSanitized(html));
 }
 
-function parseSanitized(html: string): ChildNode[] {
-  return parseDocument(sanitizeHtml(html), { decodeEntities: true, lowerCaseTags: true }).children;
+function parseSanitized(html: string): ParsedNode[] {
+  return parseHtml(sanitizeHtml(html));
 }
 
 /** Text in document order, a space either side of each block (an explicit stack: any nesting). */
-function appendPlainText(nodes: ChildNode[], parts: string[]): void {
-  const stack: Array<ChildNode | " "> = [...nodes].reverse();
+function appendPlainText(nodes: ParsedNode[], parts: string[]): void {
+  const stack: Array<ParsedNode | " "> = [...nodes].reverse();
   for (let item = stack.pop(); item !== undefined; item = stack.pop()) {
     if (item === " ") {
       parts.push(" ");
@@ -233,7 +233,7 @@ function appendPlainText(nodes: ChildNode[], parts: string[]): void {
   }
 }
 
-function nodesHaveRenderableContent(nodes: ChildNode[]): boolean {
+function nodesHaveRenderableContent(nodes: ParsedNode[]): boolean {
   const stack = [...nodes];
   for (let node = stack.pop(); node; node = stack.pop()) {
     if (isText(node) && node.data.trim().length > 0) return true;
@@ -246,10 +246,10 @@ function nodesHaveRenderableContent(nodes: ChildNode[]): boolean {
 }
 
 /** The walk, with an explicit stack: nesting depth never costs call stack. */
-function writeSanitized(nodes: ChildNode[], options: SanitizeHtmlOptions): string {
+function writeSanitized(nodes: ParsedNode[], options: SanitizeHtmlOptions): string {
   const out: string[] = [];
   // `depth`: the elements written and still open around this frame's nodes.
-  const stack: Array<{ nodes: ChildNode[]; index: number; close: string; depth: number }> = [{ nodes, index: 0, close: "", depth: 0 }];
+  const stack: Array<{ nodes: ParsedNode[]; index: number; close: string; depth: number }> = [{ nodes, index: 0, close: "", depth: 0 }];
   while (stack.length > 0) {
     const frame = stack[stack.length - 1]!;
     const node = frame.nodes[frame.index++];
@@ -304,7 +304,7 @@ export const SHORT_TEXT_NODES = 16;
 export const SHORT_TEXT_LENGTH = 256;
 
 /** The text under nodes in document order, or null once it passes the short bounds. */
-function shortTextOf(nodes: ChildNode[]): string | null {
+function shortTextOf(nodes: ParsedNode[]): string | null {
   let text = "";
   let visited = 0;
   const stack = [...nodes].reverse();

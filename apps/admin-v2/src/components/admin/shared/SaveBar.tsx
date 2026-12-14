@@ -30,12 +30,13 @@ import { ariaKeys, matchesShortcut } from "../layout/shortcuts";
 import { ADMIN_SESSION_LOST_EVENT } from "~/lib/admin-session-lost";
 import { withDashboardBasePath } from "~/lib/dashboard-base-path";
 import { focusPageQuietly } from "~/lib/page-focus";
+import { MerchantError } from "~/lib/merchant-error";
 
 /**
  * A save that failed after the editor already showed the merchant why.
  * `lines` lists every problem for the save banner (one per field).
  */
-export class SaveNotCompleted extends Error {
+export class SaveNotCompleted extends MerchantError {
   /**
    * `focus` maps a line to the control it is about: the banner turns that line
    * into a link that moves focus there.

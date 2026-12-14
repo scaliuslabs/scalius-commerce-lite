@@ -37,6 +37,7 @@ import {
   togglePermissions,
 } from "./staff-access";
 import { FieldRow } from "~/components/ui/field";
+import { MerchantError } from "~/lib/merchant-error";
 
 export type UsersMessages = (key: keyof typeof usersMessages.en, vars?: Record<string, string | number>) => string;
 
@@ -101,7 +102,7 @@ export function failure(error: unknown, t: UsersMessages, fallback: string, conf
 
 /** A save-bar rejection: field problems pass through to be marked in place; the rest in plain words. */
 export function saveFailure(error: unknown, t: UsersMessages, fallback: string, conflict?: string): Error {
-  return readApiFieldIssues(error) ? (error as Error) : new Error(failure(error, t, fallback, conflict));
+  return readApiFieldIssues(error) ? (error as Error) : new MerchantError(failure(error, t, fallback, conflict));
 }
 
 /**

@@ -50,6 +50,7 @@ import { resourceMessages } from "~/i18n/resource";
 import { pageHead } from "~/i18n/page-titles";
 import { LazyImportDialog } from "~/components/admin/store-transfer/LazyImportDialog";
 import { LazyPart } from "~/components/admin/states/loading-sign";
+import { MerchantError } from "~/lib/merchant-error";
 
 const STATUSES = ["active", "draft"] as const;
 const CHANNEL_STATES = ["published", "unpublished"] as const;
@@ -306,7 +307,7 @@ function ProductsPage() {
             if (action === "restore") {
               const { outcomes } = await apiData(postApiV1AdminProductsBulkRestore({ body: { products: rows.map(claim) } }));
               const kept = outcomes.filter((outcome) => outcome.status !== "restored").length;
-              if (kept > 0) throw new Error(t("bulkRestorePartial", { restored: outcomes.length - kept, kept }));
+              if (kept > 0) throw new MerchantError(t("bulkRestorePartial", { restored: outcomes.length - kept, kept }));
               return;
             }
             if (action === "delete" && rows.length === 1) {
@@ -318,7 +319,7 @@ function ProductsPage() {
               body: { products: rows.map(claim), permanent: action === "delete" },
             }));
             const kept = result.outcomes.filter((outcome) => outcome.status === "blocked" || outcome.status === "failed").length;
-            if (kept > 0) throw new Error(t("bulkDeletePartial", { deleted: result.deletedIds.length, kept }));
+            if (kept > 0) throw new MerchantError(t("bulkDeletePartial", { deleted: result.deletedIds.length, kept }));
           },
           runMatching: async (action, cursor) => {
             const matching = { filter: matchingFilter, ...(cursor ? { cursor } : {}) };

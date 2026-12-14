@@ -3,7 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { SaveNotCompleted } from "~/components/admin/shared/use-form-save-bar";
 import { translate } from "~/i18n";
 import { resourceMessages } from "~/i18n/resource";
-import { getServerFnError } from "~/lib/api-helpers";
+import { MerchantError } from "~/lib/merchant-error";
 
 interface UseEntityFormSubmitOptions<TValues> {
   isEdit: boolean;
@@ -18,6 +18,8 @@ interface UseEntityFormSubmitOptions<TValues> {
   /**
    * Marks fields a failure belongs to and returns the words for the save
    * banner; returning nothing lets the save bar describe the error.
+   * `message` is the API's own English, for matching only (a taken web
+   * address): it is never shown, so return the dashboard's words.
    */
   onError?: (error: unknown, message: string) => string | undefined;
   /** Called with the saved record: reset the form, move to the new record's page. */
@@ -50,7 +52,7 @@ export function useEntityFormSubmit<TValues extends Record<string, unknown>>({
         let result: unknown;
         if (isEdit) {
           const id = entityId || ((finalValues as Record<string, unknown>).id as string | undefined);
-          if (!id) throw new Error(translate(resourceMessages, "saveFailedHelp"));
+          if (!id) throw new MerchantError(translate(resourceMessages, "saveFailedHelp"));
           result = await updateFn({ ...finalValues, id });
         } else {
           result = await createFn(finalValues);
@@ -62,7 +64,7 @@ export function useEntityFormSubmit<TValues extends Record<string, unknown>>({
         onSuccess(result);
         return result;
       } catch (error: unknown) {
-        const explained = onError?.(error, getServerFnError(error, translate(resourceMessages, "saveFailedHelp")));
+        const explained = onError?.(error, error instanceof Error ? error.message : "");
         // Unexplained failures go to the save bar as they are; it words network and server errors.
         throw explained ? new SaveNotCompleted(explained).because(error) : error;
       } finally {

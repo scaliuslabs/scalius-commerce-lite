@@ -45,6 +45,7 @@ import { CustomerTagsCard } from "./customers/CustomerTagsCard";
 import { shownText } from "~/lib/erased-text";
 import { Field, ReadOnlyValue } from "~/components/ui/field";
 import { Page } from "~/components/admin/resource/Page";
+import { MerchantError } from "~/lib/merchant-error";
 
 // A saved customer's side cards (marketing consent, saved payment methods, tax
 // exemption, custom data, erase) each load their own data, so they download just
@@ -202,7 +203,7 @@ export function CustomerForm({ defaultValues, isEdit = false, record }: Customer
       const body = toNewCustomerInput(data);
       if (!body) {
         setAddressProblems([{ field: "line1", code: "required" }]);
-        throw new Error(ta("addressInvalid"));
+        throw new MerchantError(ta("addressInvalid"));
       }
       return (await apiData(postApiV1AdminCustomers({ body }))).customer;
     },

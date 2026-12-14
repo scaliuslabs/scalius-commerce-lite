@@ -139,7 +139,7 @@ export function LocationDialog({ location, open, onOpenChange }: {
 
   // A 409 is either a code another location uses (shown at the field) or a stale version.
   const conflict = save.error !== null && isAdminApiConflictError(save.error);
-  const codeTaken = conflict && /code/i.test(getServerFnError(save.error, ""));
+  const codeTaken = conflict && save.error instanceof Error && /code/i.test(save.error.message);
   const serverError = save.error && !codeTaken
     ? conflict ? t("conflict") : getServerFnError(save.error, t("saveFailed"))
     : null;

@@ -290,6 +290,8 @@ export const policies = [
     paths: ["apps", "packages", "plugins"],
     allow: {
       "packages/shared/src/html-sanitize.ts": "the sanitizer: the only producer of SafeHtml",
+      "packages/shared/src/html-parse.browser.ts": "the dashboard's parser for the sanitizer: it reads untrusted markup into plain nodes through an inert createHTMLDocument (no browsing context: nothing runs or loads) and never inserts anything into a page",
+      "packages/shared/src/html-sanitize.corpus.ts": "a test corpus: it reads sanitized output into a detached DOM to prove the output inert; never shipped",
       "apps/admin-v2/src/lib/safe-html.ts": "the dashboard's one sink helper, innerHtml(html: SafeHtml)",
       "apps/admin-v2/src/routes/invoices.tsx": "a constant print stylesheet",
       "apps/admin-v2/src/routes/invoice.$orderId.tsx": "a constant print stylesheet",
