@@ -449,7 +449,7 @@ The controls are the light or dark switch (`data-host="scheme"`), when the theme
 
 Declare `buyerPages: true` on your header and footer skins and they draw on the buyer's pages where nothing is paid: the account (its sign-in view too), the receipt, order tracking, warranty claims, the gift-card balance and the newsletter pages. Never on the cart, checkout, buy now or payment recovery, nor on a page with a payment step (a receipt or an account order with a payment it waits on, a retry of any method, or a balance to pay now; the store decides it on the server): the store's own chrome draws there, and a paid or closed order's page draws yours. A page shows both of yours or neither: when one cannot draw, the store draws its own header and footer. A receipt with no order to show that offers a link to finish paying counts as a payment step too. A Super Admin approves it (the consent screen lists it); until then the store's header and footer draw.
 
-```ts
+```ts fragment
 skins: [
   { id: "header", target: "header", name: "Header", settings: [...], buyerPages: true },
   { id: "footer", target: "footer", name: "Footer", settings: [...], buyerPages: true },
