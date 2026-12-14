@@ -50,7 +50,7 @@ export function IndexTabs<T extends string>({ tabs, value, onChange, label }: In
 
   return (
     <div className="relative border-b">
-      <div ref={list} role="tablist" aria-label={label} onScroll={measure} className="scrollbar-hide flex gap-1 overflow-x-auto px-2 py-1.5">
+      <div ref={list} role="tablist" aria-label={label} onScroll={measure} className="scrollbar-none flex gap-1 overflow-x-auto px-2 py-1.5">
         {tabs.map((tab) => {
           const active = tab.value === value;
           return (

@@ -220,7 +220,7 @@ export function IndexBulkBar({
       className="sticky top-0 z-30 flex items-center gap-2 border-b bg-card px-2 py-2"
     >
       <div className="flex shrink-0 items-center gap-1 text-body font-medium">{status}</div>
-      <div className="scrollbar-hide flex min-w-0 flex-1 flex-nowrap items-center gap-2 overflow-x-auto whitespace-nowrap">
+      <div className="scrollbar-none flex min-w-0 flex-1 flex-nowrap items-center gap-2 overflow-x-auto whitespace-nowrap">
         {actions}
       </div>
       <Button type="button" variant="ghost" size="icon" className="shrink-0" aria-label={t("clearSelection")} title={t("clearSelection")} onClick={onClear}>
