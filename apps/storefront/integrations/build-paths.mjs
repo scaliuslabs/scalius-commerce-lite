@@ -1,22 +1,47 @@
-import { readFileSync, readdirSync, writeFileSync } from "node:fs";
-import { basename, join, resolve } from "node:path";
+import { existsSync, readFileSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
+import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 /**
- * Replaces the builder's checkout path in `text` with nothing, so
+ * Replaces the builder's checkout path(s) in `text` with nothing, so
  * `/Users/me/shop/apps/storefront/src/pages/index.astro` reads
  * `/apps/storefront/src/pages/index.astro` and `file:///Users/me/shop/` reads
- * `file:///`. Every occurrence maps the same way, so ids that are compared
- * with each other (a component's id and its entry in `componentMetadata`)
- * still match.
+ * `file:///`. A relative path that climbs to the filesystem root and back
+ * down into a checkout (`../../../../Users/me/shop/node_modules/x.js`, what
+ * source maps and Astro's route ids hold for a module outside the build
+ * root) reads `/node_modules/x.js` too. Every occurrence maps the same way, so
+ * ids that are compared with each other (a component's id and its entry in
+ * `componentMetadata`) still match.
  */
-export function relativizePaths(text, checkoutRoot) {
-  const plain = checkoutRoot.replace(/\/+$/u, "");
-  const encoded = pathToFileURL(plain).pathname;
-  // Not inside a longer name (`/shop` in `/shop-old/`).
-  let next = text.replace(new RegExp(`${escapeRegExp(plain)}(?![\\w.-])`, "gu"), "");
-  if (encoded !== plain) next = next.replace(new RegExp(`${escapeRegExp(encoded)}(?![\\w.-])`, "gu"), "");
+export function relativizePaths(text, checkoutRoots) {
+  const roots = (Array.isArray(checkoutRoots) ? checkoutRoots : [checkoutRoots])
+    .map((root) => root.replace(/\/+$/u, ""))
+    .flatMap((root) => [root, pathToFileURL(root).pathname])
+    .filter((root, index, all) => root && all.indexOf(root) === index)
+    // A root inside another one first, so the outer one cannot leave half of it.
+    .sort((a, b) => b.length - a.length);
+  let next = text;
+  for (const root of roots) {
+    // Optionally reached by `../` up to `/`; not inside a longer name (`/shop` in `/shop-old/`).
+    next = next.replace(new RegExp(`(?:(?:\\.\\./)*\\.\\.)?${escapeRegExp(root)}(?![\\w.-])`, "gu"), "");
+  }
   return next;
+}
+
+/**
+ * Every directory the bundled modules can name as their checkout: the
+ * project's checkout, its real path (Vite resolves symlinks, so a checkout
+ * reached through one, like macOS /tmp, appears as /private/tmp), and the
+ * checkout its dependencies are really installed in. The last differs when the
+ * checkout's node_modules is a symlink into another one, as in the build
+ * canary's overlay (scripts/check-build-canaries.mjs): Vite then bundles
+ * workspace packages and dependencies from that other checkout's real paths.
+ */
+export function checkoutRootsOf(checkoutRoot) {
+  const roots = [checkoutRoot, realpathSync(checkoutRoot)];
+  const modules = join(checkoutRoot, "node_modules");
+  if (existsSync(modules)) roots.push(dirname(realpathSync(modules)));
+  return [...new Set(roots)];
 }
 
 function escapeRegExp(value) {
@@ -46,21 +71,21 @@ function* outputFiles(dir) {
  * the checkout.
  */
 export default function buildPaths() {
-  let checkoutRoot;
+  let checkoutRoots;
   let outDir;
   return {
     name: "scalius:build-paths",
     hooks: {
       "astro:config:done": ({ config }) => {
         // apps/storefront is two levels below the checkout.
-        checkoutRoot = resolve(fileURLToPath(config.root), "../..");
+        checkoutRoots = checkoutRootsOf(resolve(fileURLToPath(config.root), "../.."));
         outDir = fileURLToPath(config.outDir);
       },
       "astro:build:done": () => {
         for (const file of outputFiles(outDir)) {
           if (!/\.(?:mjs|mjs\.map)$/u.test(basename(file))) continue;
           const text = readFileSync(file, "utf8");
-          const next = relativizePaths(text, checkoutRoot);
+          const next = relativizePaths(text, checkoutRoots);
           if (next !== text) writeFileSync(file, next);
         }
       },
