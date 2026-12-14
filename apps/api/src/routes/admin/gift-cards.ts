@@ -500,7 +500,7 @@ app.openapi(createRoute({
 
 /** A staff balance adjustment's input, from its validated request (the route and its prepare). */
 export async function staffGiftCardAdjustment(
-  c: Parameters<typeof requestStaffId>[0] & Context,
+  c: Context,
   db: Database,
   giftCardId: string,
   body: { amount: number; reason: string; requestKey?: string },
