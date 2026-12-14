@@ -16,7 +16,7 @@ Every write: dryRun first. [approval] = destructive or financial: the write answ
 ## Change the homepage hero headline and publish the theme
 1. read   dashboard.theme.workspace_get: draft and live revisions
 2. read   dashboard.theme.document_get: the whole draft document
-3. write  dashboard.theme.draft_save rev; needs body.theme, body.basePublishedRevision: the whole document with only the headline changed
+3. write  dashboard.theme.draft_patch rev; needs body.basePublishedRevision, body.set: set with one path, the hero headline's, from the document just read; no need to resend the whole theme
 4. write  dashboard.theme.publish rev: after the merchant sees the preview
 5. verify dashboard.theme.workspace_get
 

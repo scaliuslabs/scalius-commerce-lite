@@ -165,7 +165,7 @@ Run every command from the repository root.
 | `pnpm generate:sdk` | Regenerate the agent operation manifest and `@scalius/api-client`; commit the output |
 | `pnpm build` | Build every workspace |
 | `pnpm plugin <command>` | Create, add, remove, list, and build bundled plugins; `pnpm plugin sandbox on\|off` |
-| `pnpm run deploy` | Deploy the API Worker (with the dashboard) and the storefront Worker |
+| `pnpm run deploy` | Print the deploy plan; with `--yes`, deploy the API Worker (with the dashboard) and the storefront Worker |
 | `pnpm ops:check` | Read-only production API smoke check |
 | `pnpm release:check` | Read-only release smoke check: API, dashboard, storefront, discovery files, UCP |
 
@@ -253,8 +253,11 @@ pnpm --dir apps/storefront exec wrangler secret put SCALIUS_SECRET
 ### 3. Deploy
 
 ```bash
-pnpm run deploy --api-url https://api.example.com --storefront-url https://shop.example.com
+pnpm run deploy --api-url https://api.example.com --storefront-url https://shop.example.com        # the plan: changes nothing
+pnpm run deploy --api-url https://api.example.com --storefront-url https://shop.example.com --yes  # deploy
 ```
+
+Without `--yes` the script prints what it would do (account, Workers and their serving versions, pending migrations, the commit) and exits. It deploys only a committed tree (`--allow-dirty` overrides) and tags each Worker version with the commit, which `/api/v1/meta`, the storefront's `/health` and `pnpm release:check` report.
 
 The pipeline runs these steps in order:
 
@@ -268,6 +271,8 @@ The pipeline runs these steps in order:
 | `--only api` or `--only storefront` | Deploy one Worker (`pnpm run deploy:api`, `deploy:storefront`) |
 | `--plan paid` | Workers Paid profile: CPU limit and larger per-invocation batches. The default is Free ([docs/FREE-PLAN.md](docs/FREE-PLAN.md)) |
 | `--plugin-sandbox` | Bind the Worker Loader for sandboxed plugins (Workers Paid; implies `--plan paid`) |
+| `--yes` | Required for anything that changes Cloudflare (a deploy, `--migrate-only`) |
+| `--allow-dirty` | Deploy a tree with uncommitted or untracked changes (the version tag gets `-dirty`) |
 | `--dry-run` | Typecheck, build, run the dist checks and `check:env`, and bundle each Worker with the chosen plan's Wrangler config (`wrangler deploy --dry-run`); uploads nothing |
 
 The Wrangler configs carry no `vars`, so the script learns your origins from its arguments:

@@ -5,14 +5,18 @@ export const DASHBOARD_HOME_OPERATIONS = {
   "dashboard.reports.list": { limits: { request: 16_384 } },
   "dashboard.reports.overview": { limits: { request: 16_384 } },
   "dashboard.reports.get": { limits: { request: 16_384 } },
+  // CSV or printable HTML. An agent may ask for a small one inline (read arg
+  // `inline: true`); a report that names customers comes back labelled untrusted.
   "dashboard.reports.export": {
     batch: "forbidden",
     artifact: {
-      mediaTypes: ["text/csv"],
+      mediaTypes: ["text/csv", "text/html"],
       disposition: "attachment",
       filenamePolicy: "content-disposition",
       maxArtifactBytes: 16 * 1024 * 1024,
       delivery: "authenticated-handle",
+      inlineMaxBytes: 65_536,
+      inlineOnRequest: true,
     },
   },
   "dashboard.home.activity": { limits: { request: 16_384, response: 32_768 } },

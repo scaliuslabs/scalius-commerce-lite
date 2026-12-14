@@ -129,12 +129,19 @@ export type AgentArtifactOutput = {
   maxArtifactBytes: number;
   delivery: "direct-stream" | "authenticated-handle";
   /**
-   * Opt-in, for merchant-authored text with no buyer input in it: a staged
-   * artifact up to this many bytes also comes back in the tool result, since
-   * most agent clients cannot fetch the authenticated link. Exports that carry
-   * buyer text stay link-only, so that text never reaches the agent unwrapped.
+   * A staged artifact up to this many bytes also comes back in the tool
+   * result, since most agent clients cannot fetch the authenticated link.
+   * Without `inlineOnRequest` it always does: only for merchant-authored text
+   * with no buyer input in it.
    */
   inlineMaxBytes?: number;
+  /**
+   * Inline only when the read asks (`inline: true`). The text then comes back
+   * labelled `{"untrusted": ...}` unless the route answers
+   * `X-Artifact-Buyer-Text: false`, so an export that names buyers never
+   * reaches the agent unwrapped.
+   */
+  inlineOnRequest?: true;
 };
 
 /** The most an artifact may put inline in a tool result: a read's own largest budget. */
@@ -412,6 +419,11 @@ function parseArtifactOutput(
       `${operationLabel} has invalid x-scalius-agent.artifactOutput.inlineMaxBytes: a text or JSON handle of at most ${AGENT_ARTIFACT_INLINE_MAX_BYTES} bytes.`,
     );
   }
+  if (value.inlineOnRequest !== undefined && (value.inlineOnRequest !== true || value.inlineMaxBytes === undefined)) {
+    throw new Error(
+      `${operationLabel} has invalid x-scalius-agent.artifactOutput.inlineOnRequest: true, beside an inlineMaxBytes.`,
+    );
+  }
   return {
     mediaTypes,
     disposition: value.disposition as AgentArtifactOutput["disposition"],
@@ -419,6 +431,7 @@ function parseArtifactOutput(
     maxArtifactBytes: value.maxArtifactBytes,
     delivery: value.delivery as AgentArtifactOutput["delivery"],
     ...(value.inlineMaxBytes === undefined ? {} : { inlineMaxBytes: value.inlineMaxBytes as number }),
+    ...(value.inlineOnRequest === true ? { inlineOnRequest: true as const } : {}),
   };
 }
 

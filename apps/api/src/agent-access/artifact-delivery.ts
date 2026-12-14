@@ -13,6 +13,13 @@ import {
   sha256Hex,
 } from "./artifacts";
 import { AgentDispatchError } from "./dispatch-error";
+/**
+ * The buyer-text label (`mcp/untrusted.ts` UNTRUSTED_LABEL), kept here so the
+ * admin routes that import this module never load the operation manifest
+ * that module reads (generated-payload-boundaries.test.ts).
+ */
+export const ARTIFACT_UNTRUSTED_LABEL = "untrusted";
+const UNTRUSTED_LABEL = ARTIFACT_UNTRUSTED_LABEL;
 import type { AgentPrincipal } from "./types";
 
 const ARTIFACT_ID_PATTERN = /^aah_[A-Za-z0-9_-]{20}$/;
@@ -46,9 +53,23 @@ export interface AgentArtifactResult {
   sizeBytes: number;
   sha256: string;
   expiresInSeconds: 300;
-  /** The file's text, when its operation opts in (`inlineMaxBytes`) and it is that small. */
-  text?: string;
+  /**
+   * The file's text, when its operation opts in (`inlineMaxBytes`) and it is
+   * that small; `{"untrusted": ...}` when it was asked for (`inlineOnRequest`)
+   * and may name buyers.
+   */
+  text?: string | { [UNTRUSTED_LABEL]: string };
+  /** Why a text asked for inline is not in the result (too large, not text): download it instead. */
+  inlineNote?: string;
 }
+
+export interface StageAgentArtifactOptions {
+  /** The read asked for the file's text in the result (`inline: true`). */
+  inline?: boolean;
+}
+
+/** The route's word that an inline-on-request file holds no buyer text; anything else is labelled untrusted. */
+export const ARTIFACT_BUYER_TEXT_HEADER = "X-Artifact-Buyer-Text";
 
 function parseArtifactMediaType(value: string | null): string {
   return value?.split(";", 1)[0]?.trim().toLowerCase() ?? "";
@@ -94,14 +115,33 @@ export function parseArtifactFilename(
   return filename;
 }
 
-function inlineArtifactText(policy: AgentArtifactOutput, bytes: ArrayBuffer): { text?: string } {
-  if (policy.inlineMaxBytes === undefined || bytes.byteLength > policy.inlineMaxBytes) return {};
+function inlineArtifactText(
+  policy: AgentArtifactOutput,
+  bytes: ArrayBuffer,
+  response: Response,
+  requested: boolean,
+): Pick<AgentArtifactResult, "text" | "inlineNote"> {
+  if (policy.inlineMaxBytes === undefined) return {};
+  // An inline-on-request file stays link-only unless the read asked for it.
+  if (policy.inlineOnRequest && !requested) return {};
+  const asked = policy.inlineOnRequest === true;
+  if (bytes.byteLength > policy.inlineMaxBytes) {
+    return asked
+      ? { inlineNote: `too large to inline: ${bytes.byteLength} bytes (at most ${policy.inlineMaxBytes}); download it from the link` }
+      : {};
+  }
+  let text: string;
   try {
-    return { text: new TextDecoder("utf-8", { fatal: true }).decode(bytes) };
+    text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
   } catch {
     // Not valid UTF-8: the link alone carries it.
-    return {};
+    return asked ? { inlineNote: "not UTF-8 text, so not inlined; download it from the link" } : {};
   }
+  if (!asked) return { text };
+  // Buyer names and phones (a customer report) reach the agent labelled as data.
+  return response.headers.get(ARTIFACT_BUYER_TEXT_HEADER)?.trim().toLowerCase() === "false"
+    ? { text }
+    : { text: { [UNTRUSTED_LABEL]: text } };
 }
 
 async function stageAgentArtifactInternal(
@@ -109,6 +149,7 @@ async function stageAgentArtifactInternal(
   response: Response,
   principal: AgentPrincipal,
   env: Env,
+  options: StageAgentArtifactOptions,
 ): Promise<AgentArtifactResult> {
   const policy = operation.artifactOutput;
   if (
@@ -247,7 +288,7 @@ async function stageAgentArtifactInternal(
       sizeBytes: bytes.byteLength,
       sha256,
       expiresInSeconds: 300,
-      ...inlineArtifactText(policy, bytes),
+      ...inlineArtifactText(policy, bytes, response, options.inline === true),
     };
   } catch (error) {
     try {
@@ -271,9 +312,10 @@ export async function stageAgentArtifact(
   response: Response,
   principal: AgentPrincipal,
   env: Env,
+  options: StageAgentArtifactOptions = {},
 ): Promise<AgentArtifactResult> {
   try {
-    return await stageAgentArtifactInternal(operation, response, principal, env);
+    return await stageAgentArtifactInternal(operation, response, principal, env, options);
   } catch (error) {
     if (error instanceof AgentArtifactDeliveryError || error instanceof AgentDispatchError) throw error;
     throw new AgentArtifactDeliveryError(

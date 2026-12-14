@@ -91,6 +91,8 @@ export interface DispatchAgentOperationOptions {
   moneyFieldsChanged?: readonly string[];
   /** The dashboard approval this call redeemed, recorded on the write's audit row and order timeline. */
   approvalId?: string;
+  /** A read asked for its file's text in the result (`inline: true`); only operations with an inline cap take it. */
+  inlineArtifact?: true;
 }
 
 function manifestAuthorizationInput(operation: AgentOperationManifestEntry) {
@@ -617,6 +619,7 @@ export interface DispatchOperationOptions<P extends OperationPrincipal> {
   moneyFieldsChanged?: readonly string[];
   /** The dashboard approval this call redeemed, recorded on the write's audit row and order timeline. */
   approvalId?: string;
+  inlineArtifact?: true;
 }
 
 /** The input a native dry run sends: `dryRun: true` in the JSON body, or the query for GET/DELETE-style calls. */
@@ -712,6 +715,9 @@ export async function dispatchOperationAs<P extends OperationPrincipal>(
     if (operation.surface !== authority.surface(principal)) {
       throw new AgentDispatchError("wrong_resource", "Operation is not available on this resource", 403);
     }
+    if (options.inlineArtifact && operation.artifactOutput?.inlineMaxBytes === undefined) {
+      throw new AgentDispatchError("invalid_input", `inline is not available for ${operation.operationId}: it returns no file small enough to inline`, 400);
+    }
     // Generated-manifest validation is authoritative, but re-check the
     // one-time response shape here so a malformed runtime entry fails before
     // any credential mutation can execute.
@@ -793,7 +799,7 @@ export async function dispatchOperationAs<P extends OperationPrincipal>(
       if (principal.kind !== "agent") {
         throw new AgentDispatchError("artifact_unsupported", "Artifact output needs an agent connection", 409);
       }
-      const artifact = await stageAgentArtifact(operation, response, principal, env);
+      const artifact = await stageAgentArtifact(operation, response, principal, env, { inline: options.inlineArtifact === true });
       return {
         operationId: operation.operationId,
         status: response.status,

@@ -124,8 +124,9 @@ export function salesOrdersCte(scope: SalesScope, mode: "report" | "overview" = 
   const money = (column: string) => sql.raw(`case when o.currency_code = o.shop_currency then o.${column} else cast(round(o.${column} * `);
   const shop = (column: string) => sql`${money(column)}${fxm}, 0) as bigint) end as ${sql.raw(column)}`;
   // The overview reads a covering index without materializing report-only fields.
+  // city, zone, area: the address's place ids, which name its delivery zone when the order has no rate.
   const reportFields = mode === "report"
-    ? sql`o.zone_name, o.fulfillment_status, o.customer_name, ${shop("total_amount_minor")}, ${shop("paid_amount_minor")}, ${shop("balance_due_minor")},`
+    ? sql`o.zone_name, o.city, o.zone, o.area, o.fulfillment_status, o.customer_name, ${shop("total_amount_minor")}, ${shop("paid_amount_minor")}, ${shop("balance_due_minor")},`
     : sql.raw("");
   return sql`so as materialized (
     select o.id, o.created_at, o.status, o.payment_method, o.channel, o.channel_source,

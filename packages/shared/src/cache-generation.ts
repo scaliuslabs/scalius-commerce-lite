@@ -42,7 +42,7 @@ export function normalizeCacheGeneration(value: unknown): string | null {
  * so entries are still shared across isolates and requests.
  */
 export interface WorkerVersionMetadataEnv {
-  CF_VERSION_METADATA?: { id?: unknown } | null;
+  CF_VERSION_METADATA?: { id?: unknown; tag?: unknown } | null;
 }
 
 const WORKER_VERSION_PATTERN = /^[0-9A-Za-z-]{1,64}$/;
@@ -54,4 +54,18 @@ const WORKER_VERSION_PATTERN = /^[0-9A-Za-z-]{1,64}$/;
 export function readWorkerVersion(env: WorkerVersionMetadataEnv | null | undefined): string | null {
   const id = env?.CF_VERSION_METADATA?.id;
   return typeof id === "string" && WORKER_VERSION_PATTERN.test(id) ? id : null;
+}
+
+const WORKER_COMMIT_PATTERN = /^[0-9a-f]{7,40}(?:-dirty)?$/;
+
+/**
+ * The commit the running Worker version was deployed from: its version tag,
+ * which scripts/deploy.mjs sets to the short commit (`-dirty` appended when
+ * the tree had changes). Null for an untagged version (`wrangler dev`, a
+ * deploy that bypassed the script, or a version Cloudflare created without
+ * one) and for any tag that is not a commit.
+ */
+export function readWorkerCommit(env: WorkerVersionMetadataEnv | null | undefined): string | null {
+  const tag = env?.CF_VERSION_METADATA?.tag;
+  return typeof tag === "string" && WORKER_COMMIT_PATTERN.test(tag) ? tag : null;
 }

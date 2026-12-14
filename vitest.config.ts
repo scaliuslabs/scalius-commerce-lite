@@ -12,9 +12,9 @@
  *     serial pass belongs to the release tier.)
  *  2. Inside the file: a case or a seed list reads `process.env.SCALIUS_TEST_TIER === "release"`
  *     (the migration tests replay every later migration in each populated case, the oracle
- *     tests run their extra seeds, the settings migration also runs Turso). A test that
- *     already has its own switch (the DVC random walk, `DVC_SEEDS`) also runs in the release
- *     tier.
+ *     tests run their extra seeds, the settings migration also runs Turso). The DVC random
+ *     walk runs in neither tier: only its own switch (`DVC_SEEDS`) runs it, which the rulebook
+ *     proof sets (rules/rulebook.mjs CITATION_ENV).
  *
  * A rule-cited test must still be collected by a lane CI runs: the per-change tier keeps every
  * cited file, so only an uncited file belongs in `DEEP_TESTS`.

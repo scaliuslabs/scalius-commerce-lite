@@ -592,7 +592,7 @@ const applyDiscountRoute = cartMutationRoute(
   z.object({
     revision: revisionSchema,
     code: z.string().trim().min(1).max(100),
-    customerPhone: phoneNumberSchema.optional().nullable().describe("The buyer's phone, checked against a per-customer limit. It is not kept: send it again on checkout.quote, or the quote drops a code that needs it (`needs_phone`)."),
+    customerPhone: phoneNumberSchema.optional().nullable().describe("The buyer's phone, checked against a per-customer limit. The context keeps it with the code, so checkout.quote and checkout.validate need it no more; omitted, the phone an earlier apply kept is used. Removing the discount, a cart edit, closing the context and placing the order clear it."),
   }).strict(),
 );
 app.openapi(applyDiscountRoute, async (c) => {

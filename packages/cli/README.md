@@ -12,7 +12,7 @@ Requires Node.js 22.12 or newer. The CLI never accepts arbitrary routes, methods
 
 ## What init does
 
-1. **Pairs once.** It opens `/connect` on the store, the merchant approves the shown code, and the credential is saved in the Scalius config directory (`0700` directory, `0600` file; `SCALIUS_CONFIG_HOME` overrides the location). This is the only login. Only the store owner (Super Admin) can approve, with two-step verification turned on and used at sign-in (My account); otherwise the dashboard says what is missing.
+1. **Pairs once.** It opens `/connect` on the store, the merchant approves the shown code, and the credential is saved in the Scalius config directory (`0700` directory, `0600` file; `SCALIUS_CONFIG_HOME` overrides the location). This is the only login; with `--storefront` the same code and one approval also give a separate buyer (storefront) connection, saved as its own `-storefront` profile. Only the store owner (Super Admin) can approve, with two-step verification turned on and used at sign-in (My account); otherwise the dashboard says what is missing.
 2. **Connects each agent** (`--harness auto` by default):
 
    | Agent | Installed as |
@@ -28,7 +28,7 @@ Requires Node.js 22.12 or newer. The CLI never accepts arbitrary routes, methods
    The entry starts an installed CLI of this version by its absolute path (`<node> <prefix>/node_modules/scalius/dist/cli.js mcp`): the one `init` runs from, or a global install on an absolute `PATH` entry (npm or pnpm). A project's `node_modules/scalius` is never used: `init` writes user-level agent configs, which every project reads, so a repository must not pick the command. Only when no install of this version exists (the first `npx scalius@latest init`) does it register `npx -y scalius@<version> mcp`, which resolves the package on every agent start (0.2 to 2.5 s); `scalius doctor` then warns with the fix: `npm install -g scalius@<version>`, then `scalius init`.
 3. **Verifies** with `scalius doctor`.
 
-Running `init` again updates skills and registrations in place. Options: `--harness claude,codex`, `--storefront` (also connect the buyer tools; a second approval), `--no-open` (print the link instead of opening a browser), `--no-auth`, `--profile-name <name>`.
+Running `init` again updates skills and registrations in place. Options: `--harness claude,codex`, `--storefront` (also connect the buyer tools as a separate connection, approved with the same code in one step), `--no-open` (print the link instead of opening a browser), `--no-auth`, `--profile-name <name>`.
 
 ## Commands
 
@@ -55,6 +55,7 @@ scalius bulk publish (--ids prod,.. | --filter ...) --channels ch,.. --action pu
                      a run in which every item is refused (an unknown SKU is not_found) exits 5 with the reasons, never ok:true
                      any kind: [--input '{"body":{...}}'] sends the raw body instead of the flags
 scalius export <orders|customers|products|inventory|report> --out <file> [--since YYYY-MM-DD] [--until YYYY-MM-DD]
+                     report: --report <id> [--format csv|html]; html is a printable A4 page
 scalius media upload <files...> --yes
 
 scalius auth login|status|logout|revoke|token import
@@ -78,7 +79,7 @@ Global: --profile <name>  --output human|json  --select <pointers>  --jq <expres
 
 ## Changes and approval
 
-- `--dry-run` validates and previews a change and writes nothing (exit 11). A prices dry run names the store currency and shows the change in it (`Currency: BDT (2 decimal places); set every price to 1500.00 BDT.`); the server's before and after rows stay in minor units.
+- `--dry-run` validates and previews a change and writes nothing (exit 11; exit 0 with the global `--dry-run-exit-zero` or `SCALIUS_DRY_RUN_EXIT_ZERO=1`, for scripts that stop on any nonzero exit). A prices dry run names the store currency and shows the change in it (`Currency: BDT (2 decimal places); set every price to 1500.00 BDT.`); the server's before and after rows stay in minor units.
 - A destructive or financial change, a security change (a security read needs none), and any operation the registry marks `confirmation: required` needs a person's approval while the grant's approval policy is on; it applies to `write`, `batch` and `bulk` alike. The store answers 428 `confirmation_required` with the summary and an approval link for the grant's owner: a CLI credential is a file any local process can read, so the store never takes the CLI's own answer as a person's approval. `--yes` never approves a gated change.
 - `--wait-approval[=<seconds>]` (default 600) makes one command of it, on a terminal or off (an agent, a pipe): it prints the summary and the link to stderr (with JSON output, one line per state change: `{"event":"approval","state":"pending"|"renewed"|"approved"|"declined"|"timeout",...}`), then repeats the identical call (same input, same idempotency key) with the approval id every 3 s, or after the server's `retryAfterMs`, until it runs (exit 0), the owner declines it (exit 10, stop) or the wait ends (exit 10 with the link). A slow 428 (a server holding the retry while it waits) is normal. An approval that expires unanswered is asked for again. `--open` opens the link in the default browser (`open`, `xdg-open` or `start`); without a browser it only says so.
 - Without it, a terminal prints the link and waits for Enter, then repeats the call with the approval id; elsewhere the command sends nothing more and exits 10. Once the owner approves in the dashboard (within 5 minutes), run the same command again with `--approval <id>`: it runs once, for exactly that input.
@@ -90,7 +91,7 @@ Global: --profile <name>  --output human|json  --select <pointers>  --jq <expres
 
 ## Exit codes
 
-`0` ok, `2` usage, `3` authentication, `4` authorization, `5` validation, `6` conflict, `7` temporary (retry), `8` server or contract, `10` needs the merchant's approval, was declined, or `--wait-approval` ended (nothing written), `11` dry run only (nothing written), `130` interrupted.
+`0` ok, `2` usage, `3` authentication, `4` authorization, `5` validation, `6` conflict, `7` temporary (retry), `8` server or contract, `10` needs the merchant's approval, was declined, or `--wait-approval` ended (nothing written), `11` dry run only (nothing written; `0` with `--dry-run-exit-zero` or `SCALIUS_DRY_RUN_EXIT_ZERO=1`), `130` interrupted.
 
 ## Skills and plugins
 
@@ -100,7 +101,7 @@ The package is itself a Claude Code plugin and a Codex plugin: `.claude-plugin/p
 
 `media upload` takes 1 to 50 files, checks signature, extension and size, runs the resumable upload and returns the committed media ids. Images (JPEG, PNG, GIF, WebP, AVIF) are limited to 20 MiB and video (MP4, WebM) to 100 MiB. For JPEG, PNG, WebP and AVIF the CLI also encodes the WebP rendition ladder locally with the optional `sharp` dependency; without it the upload still succeeds and renditions stay `pending`.
 
-`export` saves a reviewed CSV export atomically (`--overwrite` replaces a file); product and inventory exports join their pages into one file with one header.
+`export` saves a reviewed CSV export atomically (`--overwrite` replaces a file); product and inventory exports join their pages into one file with one header. A report export takes `--format html` for a self-contained printable page (title, date range, store time zone, the CSV's rows; print it or save it as PDF); an `--out` without an extension takes the format's. Over MCP, `scalius_read` of `dashboard.reports.export` with `inline: true` returns a report of up to 64 KiB in `artifact.text` (`{"untrusted": ...}` for a report that names customers).
 
 `operations run` is the REST lane for what MCP cannot carry: `--file field=@path` for multipart fields, `--file <path>` for raw uploads (streamed with an exact `Content-Length`), and `--save <path>` for artifact responses (media type, disposition, filename and length are checked before the file is published). A hosted continuation opens a one-time page served from `127.0.0.1` that passes its fields to the target with `postMessage`; the fields never appear in a URL, argument, output, cache or credential file.
 

@@ -11,7 +11,7 @@ An app is an npm package that depends on `@scalius/plugin-sdk`. It has two parts
 - **The manifest.** It declares everything the app may do: its access, its data, its handlers and its surfaces. The store shows it to a Super Admin before anything runs.
 - **The handlers.** The functions the platform calls: event handlers, checkout functions, routes, cron jobs, background jobs, providers, data updates and lifecycle hooks.
 
-```ts
+```ts compiled
 import { defineManifest, definePlugin, PLUGIN_API_VERSION } from "@scalius/plugin-sdk";
 
 export const manifest = defineManifest({
@@ -143,7 +143,8 @@ Rules worth knowing:
 - `write_seo` changes the SEO settings (`seo_settings.*`), URL redirects (`url_redirects.*`, `batch_create` for an import) and each product's, category's, collection's, brand's and page's search engine fields (`seo_fields.*`), without `write_products` or `write_content`.
 - `write_notification_templates` changes the wording of customer emails and SMS per message and language (`notification_templates.update`), never how or whether they are sent; `read_settings` reads them.
 - No scope reaches team management (invitations, roles, sign-in), agent access, the store's own webhook endpoints or app management. `read_staff` reads only the staff directory: names, roles and whether each member is active, never an email, a phone or what they may do.
-- An admin route may name one of the app's scopes as its `scope`. Staff then also need that scope's dashboard permission to use the route.
+- An admin route runs as the staff member who opened it: every call it makes through `ctx.api`, `ctx.messaging` and the order helpers gets the app's grant narrowed to what that person may do, and the audit log names them beside your app. A manager without refunds cannot refund through your route. Cron jobs, events and jobs act within the grant, as the Super Admin who approved it.
+- An admin route may name one of the app's scopes as its `scope`. Staff then also need that scope's dashboard permission to open the route at all, which keeps them out of a page that would only fail.
 
 ### Contact data
 
@@ -393,7 +394,7 @@ Admin pages, cards, actions and widgets are drawn by the dashboard from a declar
 
 The manifest is English. `translations.<tag>` (a BCP 47 tag: `bn`, `pt-BR`) gives its words in another language; anything left out shows in English, and a translation of something the manifest does not declare fails to parse.
 
-```ts
+```ts fragment
 translations: {
   bn: {
     name: "গিফট নোট",
@@ -524,7 +525,7 @@ A refusal of a `ctx.*` call throws an error with a stable `code` from `APP_ERROR
 
 `@scalius/plugin-sdk/testing` runs your handlers in the platform's own runtime over an in-memory bridge (`createPluginTestHarness`), with typed inputs from `fixtures`. Answer `ctx.api.call` with `createContractApi({ handlers })`, which refuses what production refuses and checks each answer against the stable contract sealed with your SDK release. Build those answers with `sample`, which takes every field you do not set from the same contract:
 
-```ts
+```ts fragment
 const api = createContractApi({
   handlers: { "orders.get": () => ({ order: sample("order", { id: "ord_1", lines: [{ title: "Pen", quantity: 1 }] }) }) },
 });

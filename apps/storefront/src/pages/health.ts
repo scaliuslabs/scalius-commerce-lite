@@ -1,17 +1,20 @@
+import { env } from "cloudflare:workers";
+import { readWorkerCommit } from "@scalius/shared/cache-generation";
 import { BUILD_ID } from "../config/build-id";
 
 export const prerender = false;
 
 /**
- * Health check endpoint for the storefront.
- * Cloudflare Workers do not support Node.js process APIs,
- * so this returns a minimal response.
+ * Health check endpoint for the storefront: the build it serves and the
+ * commit its Worker version was deployed from (the version tag
+ * scripts/deploy.mjs sets; null when untagged), never cached.
  */
 export async function GET() {
   return new Response(
     JSON.stringify({
       status: "ok",
       buildId: BUILD_ID,
+      commit: readWorkerCommit(env),
       timestamp: Date.now(),
     }),
     {

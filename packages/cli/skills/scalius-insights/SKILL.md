@@ -12,7 +12,7 @@ Read-only. Use the dashboard tools; never a storefront read to measure the busin
 
 1. `scalius_answer` with the merchant's question. It returns a curated, bounded answer or the closest operations.
 2. Otherwise follow [references/recipes.md](references/recipes.md) or `scalius_search` the question, then `scalius_read` the chosen operation.
-3. Trim with `select` pointers; page with `meta.nextCursor`. In a shell, `scalius read <id> --all` streams every row as NDJSON and `scalius export <kind> --out file.csv` saves a CSV.
+3. Trim with `select` pointers; page with `meta.nextCursor`. In a shell, `scalius read <id> --all` streams every row as NDJSON and `scalius export <kind> --out file.csv` saves a CSV (a report takes `--format html` for a printable page). Over MCP, a report export read with `inline: true` returns the CSV in `artifact.text`.
 
 The reviewed reports and their steps: [references/workflows.md](references/workflows.md).
 

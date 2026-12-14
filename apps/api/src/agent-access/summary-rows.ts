@@ -35,6 +35,8 @@ export interface SummaryRow {
   amount?: string;
   /** Money rows: the ISO 4217 code, or null when it cannot be resolved. */
   currency?: string | null;
+  /** Money rows: the stored amount it replaces, formatted as `amount` is, when the store read it. */
+  before?: string;
   /** Setting, target and words rows: every value the field carries (a target row: its ids; a secret: its last characters). */
   values?: Array<string | number | boolean | null>;
   type?: SummaryValueType;
@@ -126,7 +128,8 @@ export function summaryText(rows: readonly SummaryRow[], targets: ReadonlyArray<
         return `Wants to: ${APPROVAL_VOCABULARY_EN.actions[row.operationId] ?? row.text} (${row.operationId})`;
       case "money": {
         const amount = `${row.amount ?? ""} ${row.currency ?? "(currency unknown)"}`.trim();
-        return `${fieldWords(row.field)}: ${row.count ? `${amount} in all, across ${row.count} amounts` : amount}${row.text && !row.count ? ` (${row.text})` : ""}`;
+        const from = row.before !== undefined && !row.count ? `${row.before} → ` : "";
+        return `${fieldWords(row.field)}: ${from}${row.count ? `${amount} in all, across ${row.count} amounts` : amount}${row.text && !row.count ? ` (${row.text})` : ""}`;
       }
       case "target": {
         const ids = (row.values ?? []).map(String);

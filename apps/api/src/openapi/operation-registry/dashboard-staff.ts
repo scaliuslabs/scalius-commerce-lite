@@ -149,6 +149,7 @@ export const DASHBOARD_STAFF_OPERATIONS = {
       "Browser-only handoff page bound to the same 2FA-verified administrator; agents receive only its non-secret resource link.",
   },
   "dashboard.agent_access.connections.events_list": { batch: "forbidden" },
+  "dashboard.agent_access.own_approvals.list": { batch: "forbidden", limits: { response: 65_536 } },
   "dashboard.agent_access.connections.get": { batch: "forbidden" },
   "dashboard.agent_access.connections.list": { batch: "forbidden" },
   "dashboard.agent_access.connections.dismiss_security_notice": {

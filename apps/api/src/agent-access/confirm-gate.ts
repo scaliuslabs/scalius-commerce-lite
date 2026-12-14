@@ -195,12 +195,13 @@ export async function enforceAgentConfirmation(
   const { input, raw, request } = await requestFacts(c, operation, pathname);
   // A write that sets money in only some fields waits only when this request changes one.
   let changedMoneyFields: string[] = [];
+  const storedMoney: Record<string, unknown> = {};
   if (operation.impact === "money_fields") {
     const moneyChange = await import("./money-change");
     // The in-process dispatcher read the stored values already; a direct request is checked here.
     changedMoneyFields = clearance
       ? [...(clearance.moneyFieldsChanged ?? moneyChange.presentMoneyFields(operation, input))]
-      : await moneyChange.changedMoneyFields(operation, input, principal, env, executionContextOf(c));
+      : await moneyChange.changedMoneyFields(operation, input, principal, env, executionContextOf(c), storedMoney);
     if (!confirm.isConfirmGated(operation, changedMoneyFields)) return null;
   }
   // Validate first: a request the route refuses is refused before anyone is asked.
@@ -219,7 +220,7 @@ export async function enforceAgentConfirmation(
   }
 
   const approvals = await import("./approvals");
-  const steps = [{ operation, input, changedMoneyFields }];
+  const steps = [{ operation, input, changedMoneyFields, ...(Object.keys(storedMoney).length > 0 ? { storedMoney } : {}) }];
   const reason = confirm.approvalReason(principal, steps);
   const binding = await sha256Hex(JSON.stringify([
     await confirm.confirmBinding(steps),

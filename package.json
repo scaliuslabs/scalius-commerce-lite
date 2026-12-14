@@ -9,7 +9,6 @@
   },
   "scripts": {
     "dev": "bash scripts/dev.sh",
-    "dev:all": "pnpm dev",
     "dev:api": "bash scripts/dev.sh --filter=@scalius/api",
     "dev:admin": "bash scripts/dev.sh --filter=@scalius/admin-v2 --filter=@scalius/api",
     "dev:storefront": "bash scripts/dev.sh --filter=@scalius/storefront --filter=@scalius/api",
@@ -63,6 +62,7 @@
     "check:dist-secrets": "node scripts/check-dist-secrets.mjs",
     "check:build-canaries": "node scripts/check-build-canaries.mjs",
     "check:api-bundle": "node scripts/check-api-bundle.mjs",
+    "check:worker-boot": "node scripts/check-worker-boot.mjs",
     "free-plan:budget": "node scripts/free-plan-budget.mjs",
     "scale:proof": "node scripts/scale-proof.mjs",
     "generate:address-metadata": "node scripts/generate-address-metadata.mjs",
@@ -75,7 +75,6 @@
     "lint:oxlint": "oxlint && oxlint -c .oxlintrc.typed.json",
     "lint:eslint": "node scripts/turbo-run.mjs lint --filter=@scalius/admin-v2 --filter=@scalius/storefront",
     "test": "node scripts/test-runner.mjs",
-    "test:ci": "node scripts/test-runner.mjs",
     "test:affected": "node scripts/test-affected.mjs",
     "ci:local": "node scripts/ci-local.mjs",
     "worktree": "node scripts/worktree.mjs",

@@ -8,7 +8,7 @@
  */
 import { createHash, type Hash } from "node:crypto";
 import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
@@ -23,10 +23,11 @@ const migrationDirectory = join(dirname(fileURLToPath(import.meta.url)), "../../
  * Migrated images shared by test processes, keyed by the digest of the script
  * that built them. The key is content-addressed, so one machine-wide directory
  * serves every checkout and agent worktree: a new worktree starts warm.
- * `SCALIUS_TEST_IMAGE_CACHE` overrides it; the checkout's node_modules/.cache
- * is the fallback when the user cache cannot be written.
+ * `SCALIUS_TEST_IMAGE_CACHE` overrides it; the system temp directory is the
+ * fallback when the user cache cannot be written (a sandbox). There is no
+ * per-checkout location, so `pruneMigratedImageCache` reaches every image a
+ * process wrote.
  */
-const localImageCacheDirectory = join(dirname(fileURLToPath(import.meta.url)), "../../node_modules/.cache/scalius-migrated-sqlite");
 let imageCacheDirectoryPath: string | undefined;
 
 export function migratedImageCacheDirectory(): string {
@@ -39,7 +40,8 @@ export function migratedImageCacheDirectory(): string {
     mkdirSync(userCache, { recursive: true });
     imageCacheDirectoryPath = userCache;
   } catch {
-    imageCacheDirectoryPath = localImageCacheDirectory;
+    imageCacheDirectoryPath = join(tmpdir(), "scalius-migrated-sqlite");
+    mkdirSync(imageCacheDirectoryPath, { recursive: true });
   }
   return imageCacheDirectoryPath;
 }

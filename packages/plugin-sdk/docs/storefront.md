@@ -85,7 +85,7 @@ A slot is a named place where apps add their piece.
 
 A component renders at each of its `targets`. Its props depend on the target, so narrow them with `switch (props.target)`:
 
-```tsx
+```tsx fragment
 import { defineStorefront, type ComponentProps } from "@scalius/plugin-sdk/storefront";
 
 function Points(props: ComponentProps<{ label: string }>) {
@@ -106,7 +106,7 @@ export default defineStorefront({ components: { points: Points } });
 
 Or let the SDK type the props by the targets you list. `componentFor(targets, render)` types `render`'s props by those targets and throws for any other target, so `pnpm plugin validate`'s smoke render catches a manifest that names a target your code does not handle:
 
-```tsx
+```tsx fragment
 import { componentFor, defineStorefront } from "@scalius/plugin-sdk/storefront";
 
 const Points = componentFor(["product.buy_box.after", "product_card.meta"], (props) =>
@@ -203,7 +203,7 @@ A section, or a component whose one target is a product slot, may declare `reads
 
 Records per product (reviews, questions, size charts) are a type whose index leads with the product field, read with the product shown:
 
-```ts
+```ts fragment
 objects: {
   questions: {
     name: "Questions", storefront: true, indexes: ["product"],
@@ -226,7 +226,7 @@ storefront: {
 
 ## A storefront module
 
-```tsx
+```tsx fragment
 // src/storefront.tsx
 import {
   BuyForm, defineStorefront, editable, Image, Island, Price, quickAdd, raw, Reviews, Slot,
@@ -311,7 +311,7 @@ JSX escapes every string. `raw(...)` passes HTML through; the output check still
 
 ### Islands
 
-```ts
+```ts fragment
 // src/islands/carousel.ts
 import { defineIsland } from "@scalius/plugin-sdk/island";
 
@@ -360,7 +360,7 @@ Each event is `{ id, name, timestamp, data }`. Money is `{ amountMinor, currency
 
 A pixel is your code that hears buyer events on every page, the cart, checkout and the receipt included, to send them to your service. Declare it and write `src/pixel.ts`:
 
-```ts
+```ts fragment
 // src/index.ts (manifest)
 storefront: {
   pixel: { consent: "marketing", events: ["product_added_to_cart", "checkout_completed"], settings: ["account_id"] },
@@ -402,7 +402,7 @@ export default definePixel((pixel) => {
 
 A/B tests run in the browser, so every buyer gets the same cached page: the page carries the control, and an island swaps in the visitor's variant.
 
-```ts
+```ts fragment
 import { defineIsland, experimentVariant } from "@scalius/plugin-sdk/island";
 
 export default defineIsland((element, _props, context) => {
@@ -439,7 +439,7 @@ The store adds kinds, module names and error codes over time: `StorefrontEmbedKi
 
 A product page skin can offer the SKUs its own way (denomination cards, a comparison table, a row per plan). The store's buy form still does the buying.
 
-```tsx
+```tsx fragment
 {data.product.variants.map((variant) => (
   <li>
     <div class="acme-plan">
@@ -478,7 +478,7 @@ A merchant can place other products' SKUs under a product's own offers (a kit, a
 
 A kit (`StorefrontKit`) has `components` (each `title`, `url` or null when its page is not public, `image`, `options`, `quantity`, `delivery` and one unit's `price`), `componentCount`, `unavailableItems`, `price`, `compareAt`, `saving`, `savingPercent` and `availability`. `components` never names an item whose product is a draft, archived or deleted (`unavailableItems` counts them; say "1 item is unavailable"). On a placed offer it lists the kit's first `STOREFRONT_PLACED_KIT_ITEMS_MAX` (6) items: when `componentCount` is more, link `offer.url` for the full list, which the kit's own page carries. `delivery` is a kind (`STOREFRONT_KIT_DELIVERY_KINDS`: `physical`, `service`, `digital_key`, `digital_file`): write the words yourself, and say nothing for a kind you do not know.
 
-```tsx
+```tsx fragment
 {data.product.placedOffers?.map((offer) => (
   <div class="acme-offer">
     <a href={offer.url}>{offer.title}</a>
@@ -519,7 +519,7 @@ A kit (`StorefrontKit`) has `components` (each `title`, `url` or null when its p
 
 The part stays the form's: the store draws it with its own markup, words and `data-buy-part`, ties its fields and buttons to the one form (`form=`), and keeps it current as the buyer chooses (price, option states, stock, the chosen SKU's warranty and photo), with and without JavaScript. Nothing moves in the browser, so there is never a second form or a copied button. The form leaves a placed part out. A part placed twice, or without `<BuyForm />`, renders nothing; `options` renders nothing while `options={false}` is honoured. A refused add says why in `status`; when you place `actions` but not `status`, the message shows right above the placed buttons instead (announced either way).
 
-```tsx
+```tsx fragment
 <header class="acme-pdp-head">
   <h1>{product.title}</h1>
   <BuyFormPart name="price" />

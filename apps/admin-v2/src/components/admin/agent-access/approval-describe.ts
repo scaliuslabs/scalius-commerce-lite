@@ -34,6 +34,8 @@ export interface ChangeRow {
   text: string;
   amount?: string;
   currency?: string | null;
+  /** A money row's stored amount it replaces (same units as `amount`), when the store read it. */
+  before?: string;
   /** Every value the field carries: strings, numbers, booleans or null (the API's contract types them loosely). */
   values?: unknown[];
   type?: "enum" | "text" | "number" | "boolean" | "id" | "empty" | "masked";
@@ -146,6 +148,8 @@ export function targetRecordName(kind: ChangeTarget["kind"], record: ChangeTarge
     return t("targetPaymentName", { amount, method });
   }
   if (kind === "dispute" && amount) return t("targetDisputeName", { amount });
+  // A buyer's cart: its lines, then the subtotal it is priced at.
+  if (kind === "shopping_session" && record.name !== null && amount) return t("targetShoppingSessionName", { lines: record.name, amount });
   // A built-in role by the name the role picker gives it, in the dashboard's language.
   if (kind === "role" && record.builtInRole) return BUILT_IN_ROLE_NAMES[locale][record.builtInRole];
   if (record.name === null) return null;
@@ -214,10 +218,14 @@ export function describeApproval(rows: readonly ChangeRow[], locale: Locale, tar
           break;
         }
         const money = formatSavedMajorAmount(amount, { currencyCode: code, decimalPlaces: safeDecimals(code) }, number);
+        const before = row.before !== undefined && !row.count && Number.isFinite(Number(row.before))
+          ? formatSavedMajorAmount(Number(row.before), { currencyCode: code, decimalPlaces: safeDecimals(code) }, number)
+          : null;
         lines.push({
           kind: "money",
           label: label(row.field),
-          value: row.count ? t("changeMoneyTotal", { amount: money, count: row.count }) : money,
+          // What it was, then what it becomes: "৳150.00 → ৳130.00".
+          value: row.count ? t("changeMoneyTotal", { amount: money, count: row.count }) : before !== null ? `${before} → ${money}` : money,
         });
         break;
       }

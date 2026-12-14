@@ -16,12 +16,17 @@
  *   bindings;
  * - in browser-served output, any mention of an installed secret name, and
  *   any source map (the Worker's own maps under dist/server are scanned too);
+ * - the builder's checkout path or home directory in any file (Astro writes each
+ *   component's absolute path into the bundle; apps/storefront/integrations/
+ *   build-paths.mjs makes them repo-relative), except the storefront's
+ *   dist/server/wrangler.json, which Wrangler reads on this machine and never uploads;
  * - with `--canary <value>` (repeatable), any occurrence of a synthetic canary.
  *
  * Usage: node scripts/check-dist-secrets.mjs [--canary VALUE]... [appDir...]
  * Default apps: apps/api apps/admin-v2 apps/storefront.
  */
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { homedir } from "node:os";
 import { basename, extname, join, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -86,8 +91,9 @@ function objectKeys(body) {
  * Violations in one file's text. `browser` marks output served to browsers.
  * Messages carry names only.
  */
-export function scanText(text, { names, browser = false, canaries = [] }) {
+export function scanText(text, { names, browser = false, canaries = [], paths = [] }) {
   const found = [];
+  if (paths.some((path) => path && text.includes(path))) found.push("names the machine that built it (checkout path or home directory)");
   // Astro/Vite `import.meta.env` objects: `{ BASE_URL: "/", ..., MODE: "production", ... }`.
   for (const match of text.matchAll(/\{([^{}]*\bMODE\\?["'`]?\s*:[^{}]*)\}/g)) {
     const keys = objectKeys(match[1]);
@@ -129,6 +135,12 @@ function* distFiles(dir) {
   }
 }
 
+/** The builder's checkout path (plain and as a file URL) and, when it is more than one segment, its home directory. */
+export function machinePaths() {
+  const home = homedir().replace(/\/+$/u, "");
+  return [root, pathToFileURL(root).pathname, ...(home.split("/").filter(Boolean).length >= 2 ? [home] : [])];
+}
+
 /** Violations for one app directory (e.g. apps/storefront), as "path: message". */
 export function checkAppDist(appDir, { canaries = [], extraNames = [] } = {}) {
   const distDir = join(appDir, "dist");
@@ -136,6 +148,7 @@ export function checkAppDist(appDir, { canaries = [], extraNames = [] } = {}) {
   const names = [...new Set([...KNOWN_SECRET_NAMES, ...localEnvNames(appDir), ...extraNames])]
     .filter((name) => IDENTIFIER.test(name));
   const violations = [];
+  const paths = machinePaths();
   for (const file of distFiles(distDir)) {
     const rel = relative(root, file);
     if (isLocalEnvFileName(basename(file))) {
@@ -152,7 +165,9 @@ export function checkAppDist(appDir, { canaries = [], extraNames = [] } = {}) {
     }
     if (BINARY_EXTENSIONS.has(extname(file).toLowerCase()) || statSync(file).size > 32 * 1024 * 1024) continue;
     const text = readFileSync(file, "utf8");
-    for (const message of scanText(text, { names, browser: !server, canaries })) {
+    // Wrangler's redirect config for this machine's deploy: it names the checkout and is never uploaded.
+    const wranglerConfig = relToDist === join("server", "wrangler.json");
+    for (const message of scanText(text, { names, browser: !server, canaries, paths: wranglerConfig ? [] : paths })) {
       violations.push(`${rel}: ${message}`);
     }
     // The section gallery and its fixture API are dev and test only (docs/STOREFRONT-QUALITY.md).

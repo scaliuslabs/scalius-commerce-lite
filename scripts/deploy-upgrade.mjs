@@ -355,14 +355,16 @@ export function describeUpgradeDecision(decision) {
 /**
  * A new receipt for one guarded upgrade. A run that finishes an earlier one's
  * freeze (`resumes`) carries that run's recovery point and API version: the
- * point before any of its files applied.
+ * point before any of its files applied. `source` is the commit the run
+ * ships and whether its tree was dirty (scripts/deploy-source.mjs).
  */
-export function createReceipt({ database, worker, decision, startedAt, apiVersionBefore = null, resumes = null }) {
+export function createReceipt({ database, worker, decision, startedAt, apiVersionBefore = null, resumes = null, source = null }) {
   return {
     contract: RECEIPT_CONTRACT,
     database,
     worker,
     startedAt,
+    source: source ? { commit: source.commit, dirty: source.dirty, describe: source.describe } : null,
     ...(resumes ? { resumes: resumes.startedAt } : {}),
     apiVersionBefore: resumes?.apiVersionBefore ?? apiVersionBefore,
     migrations: {

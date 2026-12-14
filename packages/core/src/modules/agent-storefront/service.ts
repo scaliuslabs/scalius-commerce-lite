@@ -279,7 +279,8 @@ async function loadActiveOwnedContext(
   }
   if (row.expiresAt.getTime() <= now.getTime()) {
     await db.update(agentStorefrontContexts)
-      .set({ status: "expired", closedAt: now, updatedAt: now })
+      // An ended context keeps no buyer contact.
+      .set({ status: "expired", closedAt: now, customerPhone: null, updatedAt: now })
       .where(and(
         eq(agentStorefrontContexts.id, row.id),
         storefrontContextOwnerIs(grantId),
@@ -424,7 +425,8 @@ export async function closeAgentStorefrontContext(
     contextId,
     expectedRevision,
     now,
-    buildUpdate: () => ({ status: "closed", closedAt: now }),
+    // A closed context keeps no buyer contact.
+    buildUpdate: () => ({ status: "closed", closedAt: now, customerPhone: null }),
   });
   return projectLiveContext(db, row);
 }
@@ -561,6 +563,8 @@ export interface StorefrontContextCheckoutState {
   shippingAdminArea: string | null;
   shippingPostalCode: string | null;
   shippingMethodId: string | null;
+  /** The buyer's phone a buyer agent gave discount.apply (E.164), for a once-per-customer code; null when none. */
+  customerPhone: string | null;
 }
 
 export async function readStorefrontContextCheckoutState(
@@ -602,6 +606,7 @@ export async function storefrontContextCheckoutState(db: Database, row: ContextR
     shippingAdminArea: row.adminArea,
     shippingPostalCode: row.postalCode,
     shippingMethodId: row.shippingMethodId,
+    customerPhone: row.customerPhone,
   };
 }
 
@@ -656,8 +661,10 @@ export async function mutateAgentStorefrontCart(
     current,
     buildUpdate: () => ({
       cartJson: serializeAgentStorefrontCart(nextLines),
-      // A cart edit always invalidates previously accepted discount state.
+      // A cart edit always invalidates previously accepted discount state,
+      // and the phone given with the code goes with it.
       discountCodesJson: "[]",
+      customerPhone: null,
     }),
   });
   return rehydrateAgentStorefrontCart(db, row);
@@ -678,12 +685,14 @@ export async function setAgentStorefrontDiscount(
   if (current.revision !== expectedRevision) {
     throw new AgentStorefrontContextRevisionConflictError(contextId, expectedRevision, current.revision);
   }
+  // The phone sent, else the one an earlier apply kept: the quote checks the code with it too.
+  const customerPhone = options.customerPhone?.trim() || current.customerPhone || null;
   if (normalizedCode) {
     await assertAgentStorefrontDiscountValid(
       db,
       current,
       normalizedCode,
-      options.customerPhone?.trim() || undefined,
+      customerPhone ?? undefined,
       undefined,
       options.apps,
     );
@@ -696,6 +705,8 @@ export async function setAgentStorefrontDiscount(
     current,
     buildUpdate: () => ({
       discountCodesJson: JSON.stringify(normalizedCode ? [normalizedCode] : []),
+      // The phone the code was checked with, kept for the quote; removing the code clears it.
+      customerPhone: normalizedCode ? customerPhone : null,
     }),
   });
   return rehydrateAgentStorefrontCart(db, row);
@@ -1043,6 +1054,26 @@ export async function getAgentStorefrontCartCurrency(
 ): Promise<string> {
   const row = await loadActiveOwnedContext(db, grantId, contextId, options.now ?? new Date());
   return (await loadAgentStorefrontCart(db, row)).currencyCode;
+}
+
+/**
+ * What a checkout approval shows of a shopping session: its lines (product,
+ * option, quantity) and the cart subtotal in the cart's currency, read when
+ * the page is shown. Null when the session is gone or no longer active.
+ */
+export async function readAgentStorefrontCartForApproval(
+  db: Database,
+  contextId: string,
+  options: { now?: Date } = {},
+): Promise<{ lines: Array<{ productName: string; variantLabel: string | null; quantity: number }>; subtotalMinor: number; currencyCode: string } | null> {
+  const row = await db.select().from(agentStorefrontContexts).where(eq(agentStorefrontContexts.id, contextId)).get();
+  if (!row || row.status !== "active" || row.expiresAt.getTime() <= (options.now ?? new Date()).getTime()) return null;
+  const cart = await loadAgentStorefrontCart(db, row);
+  return {
+    lines: cart.items.map((item) => ({ productName: item.productName, variantLabel: item.variantLabel, quantity: item.quantity })),
+    subtotalMinor: cart.subtotalMinor,
+    currencyCode: cart.currencyCode,
+  };
 }
 
 const SECRET_KEY_PATTERN = /(?:otp|token|proof|secret|client.?secret|session.?key|redirect.?url|receipt|cs_tok|chk_|cst_)/iu;

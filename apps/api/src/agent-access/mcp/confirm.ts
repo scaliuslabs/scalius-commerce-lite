@@ -180,6 +180,8 @@ export interface ConfirmStep {
   input: AgentOperationInput;
   /** For a `money_fields` write: the money fields this request changes (input pointers). */
   changedMoneyFields?: readonly string[];
+  /** The stored values those fields replace (input pointer → value in the input's unit), when read. */
+  storedMoney?: Readonly<Record<string, unknown>>;
 }
 
 function canonical(value: unknown): unknown {

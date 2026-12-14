@@ -155,7 +155,7 @@ The API `/readyz` route reads the whole ledger and fails closed on a missing, ex
 | Command | Effect |
 |---------|--------|
 | `pnpm db:migrate:local` | Applies the D1 chain to the local database (`scripts/deploy.mjs --migrate-only --local`, which runs `wrangler d1 migrations apply`). |
-| `pnpm db:migrate:remote` | Applies the D1 chain to the remote database, after the pre-flight and a recovery point (no freeze: prefer `pnpm run deploy`). |
+| `pnpm db:migrate:remote --yes` | Applies the D1 chain to the remote database, after the pre-flight and a recovery point (no freeze: prefer `pnpm run deploy`). |
 | `pnpm --filter @scalius/database upgrade:schema` | Applies or checks releases on an existing TursoDB or PostgreSQL target. |
 | `pnpm --filter @scalius/database migration-plan` | Prints the D1 plan as JSON for an applier that does not use Wrangler (`--out <file>` writes it). |
 | `pnpm --filter @scalius/database compile:migrations` | Compiles an immutable provider bundle (`--provider`, `--out`). |
@@ -178,7 +178,7 @@ After the upgrade, repeat the read-only check, then deploy with the same target 
 
 ```bash
 pnpm run deploy --database-provider postgres --database-target-host '<host>' \
-  --api-url https://api.example.com --storefront-url https://shop.example.com
+  --api-url https://api.example.com --storefront-url https://shop.example.com --yes
 ```
 
 Use `turso` for TursoDB. Add `--plan paid --plugin-sandbox` when the store uses uploaded apps on Workers Paid; the normal generated profiles are unchanged. This flag does not change the installed runtime provider pin or credentials. Readiness verifies the provider, not the hostname. A Hyperdrive-backed deployment still needs a local `POSTGRES_DATABASE_URL` for schema preflight; its existing custom binding config and limitations are covered in [the provider guide](../../docs/DATABASE-PORTABILITY.md#release-ledger-and-schema-upgrades).

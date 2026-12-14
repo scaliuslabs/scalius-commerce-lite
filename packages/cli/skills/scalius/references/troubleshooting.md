@@ -22,7 +22,7 @@ A failed call returns `{ok:false, error:{code, status, message, retry, retryable
 
 ## CLI exit codes
 
-0 ok, 2 usage, 3 sign in again, 4 not permitted, 5 invalid input, 6 conflict, 7 try again later, 8 server, 10 needs the merchant's approval (nothing written), 11 dry run only (nothing written), 130 interrupted. `scalius --help --json` prints every command, flag and code.
+0 ok, 2 usage, 3 sign in again, 4 not permitted, 5 invalid input, 6 conflict, 7 try again later, 8 server, 10 needs the merchant's approval (nothing written), 11 dry run only (nothing written; 0 with `--dry-run-exit-zero`), 130 interrupted. `scalius --help --json` prints every command, flag and code.
 
 ## Connection
 
