@@ -339,8 +339,22 @@ function validateOptionMatrix(
     });
 }
 
-/** A new product's SKUs may start with a cost per item (later edits use PUT /inventory/costs). */
+/**
+ * A new product's SKUs may start with a cost per item (later edits use PUT
+ * /inventory/costs). A new SKU has nothing to keep, so what it leaves out is
+ * none (no image, weight, barcode or discount) and its stock is tracked:
+ * an agent creating a product with options sends only what it sets. Edits
+ * keep the full shape, where an absent field could mean "keep".
+ */
 const createMatrixVariantInputSchema = matrixVariantInputSchema.extend({
+    imageId: matrixVariantInputSchema.shape.imageId.default(null),
+    trackInventory: matrixVariantInputSchema.shape.trackInventory.default(true),
+    weight: matrixVariantInputSchema.shape.weight.default(null),
+    barcode: matrixVariantInputSchema.shape.barcode.default(null),
+    barcodeType: matrixVariantInputSchema.shape.barcodeType.default(null),
+    discountType: matrixVariantInputSchema.shape.discountType.default("percentage"),
+    discountPercentage: matrixVariantInputSchema.shape.discountPercentage.default(null),
+    discountAmount: matrixVariantInputSchema.shape.discountAmount.default(null),
     cost: unitCostAmountSchema.nullable().optional()
         .describe("Cost per item in major units of the store currency. Omit or null for none."),
 });

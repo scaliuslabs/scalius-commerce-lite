@@ -1069,13 +1069,16 @@ function parsedDayCount(value: string): number | null {
 
 type FixedCalendarWindowState = "compatible" | "mismatch" | "absent";
 
+/** "How did my store do today?": the whole store's activity is the domain (the window still has to match). */
+const STORE_PERFORMANCE_QUESTION = /\bhow\s+(?:did|does|is|was|has)\s+(?:my|our|the)\s+(?:store|shop|business)\s+(?:do|doing|done|perform|performing|performed)\b/i;
+
 function hasAudienceCommerceCompound(prompt: string): boolean {
   const audience = String.raw`(?:merchant|owner|proprietor|shop|store)`;
   const subject = String.raw`(?:booked|commerce|operations?)`;
   return new RegExp(
     String.raw`\b(?:${audience})(?:['’]s)?(?:\s+|-)${subject}\b|\b${subject}(?:\s+|-)${audience}\b`,
     "i",
-  ).test(prompt);
+  ).test(prompt) || STORE_PERFORMANCE_QUESTION.test(prompt);
 }
 
 function hasForeignFixedReportHead(
@@ -2238,7 +2241,15 @@ export function createWorkflowResolver(
     const exactFallbacks = fallbacks.filter((match) =>
       match.exactPhrase && match.candidate.surface === surface
     );
-    if (exactFallbacks.length === 1) {
+    // A reviewed read route quoting the same question, that runs that operation,
+    // answers it whole (a launch checklist with checkout readiness): it goes first.
+    const exactReadRoute = exactFallbacks.length === 1
+      ? scoreCandidates(boundedPrompt, surface, index, "route").find((match) =>
+        match.exactPhrase &&
+        match.candidate.route?.kind === "read" &&
+        match.candidate.operationIds.some((operationId) => exactFallbacks[0]!.candidate.operationIds.includes(operationId)))
+      : undefined;
+    if (exactFallbacks.length === 1 && !exactReadRoute) {
       return {
         kind: "plan",
         disposition: "execute",

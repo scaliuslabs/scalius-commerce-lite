@@ -4,7 +4,7 @@
 // manifest is loaded); reading, cleaning and rendering stored rows needs none,
 // so the approvals runtime never loads the agent manifest.
 
-import { APPROVAL_RECORD_KINDS, approvalFieldKey, approvalFieldParentKey, type ApprovalRecordKind } from "@scalius/shared/agent-approval";
+import { APPROVAL_RECORD_KINDS, approvalFieldKey, approvalFieldParentKey, approvalPercentOf, type ApprovalRecordKind } from "@scalius/shared/agent-approval";
 import { APPROVAL_VOCABULARY_EN } from "../text-data/approval-vocabulary";
 
 export const SUMMARY_ROW_KINDS = ["change", "money", "target", "setting", "words", "note"] as const;
@@ -93,6 +93,11 @@ function fieldWords(field: string | null): string {
 function valueWords(field: string | null, value: unknown): string {
   if (value === null || value === undefined || value === "") return "none";
   if (typeof value === "boolean") return value ? "Yes" : "No";
+  // A percentage as the page shows it (basis points 1000 → "10%"), never the raw number.
+  if (typeof value === "number" && field) {
+    const percent = approvalPercentOf(field, value);
+    if (percent !== null) return `${Number(percent.toFixed(2))}%`;
+  }
   const text = String(value);
   if (field) {
     const values = APPROVAL_VOCABULARY_EN.values;
@@ -125,13 +130,13 @@ export function summaryText(rows: readonly SummaryRow[], targets: ReadonlyArray<
       }
       case "target": {
         const ids = (row.values ?? []).map(String);
-        return `${fieldWords(row.field)}: ${ids.length > 0 ? ids.map(named).join(", ") : row.text}`;
+        return `${fieldWords(row.field)}: ${ids.length > 0 ? ids.map(named).join(", ") : row.text || "none"}`;
       }
       case "words":
         return `${fieldWords(row.field)} (the agent's own words, not checked by Scalius): ${JSON.stringify(typeof row.values?.[0] === "string" ? row.values[0] : row.text)}`;
       case "setting": {
         const values = row.values ?? [];
-        return `${fieldWords(row.field)}: ${values.length > 0 ? (row.type === "masked" ? values.map((tail) => `a secret ending in ${String(tail)}`) : values.map((value) => valueWords(row.field, value))).join(", ") : row.text}`;
+        return `${fieldWords(row.field)}: ${values.length > 0 ? (row.type === "masked" ? values.map((tail) => `a secret ending in ${String(tail)}`) : values.map((value) => valueWords(row.field, value))).join(", ") : row.text || "none"}`;
       }
       case "note":
         return `Note: ${row.text}`;

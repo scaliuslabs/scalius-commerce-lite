@@ -14023,6 +14023,9 @@ export type PutApiV1StorefrontAgentContextsByContextIdDiscountData = {
     body: {
         revision: number;
         code: string;
+        /**
+         * The buyer's phone, checked against a per-customer limit. It is not kept: send it again on checkout.quote, or the quote drops a code that needs it (`needs_phone`).
+         */
         customerPhone?: string | null;
     };
     path: {
@@ -14397,6 +14400,9 @@ export type PostApiV1StorefrontAgentContextsByContextIdCheckoutQuoteData = {
          * A minimal billing address sends it when the country's rules require it.
          */
         billingPostalCode?: string | null;
+        /**
+         * The buyer's phone, for a discount limited per customer: without it such a code is not applied (`rejectedCodes[].reason` `needs_phone`). A buyer agent sends the same phone it gave discount.apply: the context does not keep it.
+         */
         customerPhone?: string | null;
         /**
          * Gift-card apply handles from `POST /checkout/gift-cards/apply`, in the order the buyer added them (at most 5). Omit for no gift cards.
@@ -59320,6 +59326,9 @@ export type GetApiV1AdminNavigationPlacementSettingsResponse = GetApiV1AdminNavi
 
 export type PutApiV1AdminNavigationPlacementsByPlacementIdData = {
     body: {
+        /**
+         * The placement's revision from placements_list; 0 to create a placement under a new id (`footer-column-3`).
+         */
         expectedRevision: number;
         /**
          * The theme slot's surface; with slot, one of: header.primary (one menu), footer.column (up to 4 menus at positions 0-3).
@@ -59329,6 +59338,9 @@ export type PutApiV1AdminNavigationPlacementsByPlacementIdData = {
          * The theme slot; with surface, one of: header.primary (one menu), footer.column (up to 4 menus at positions 0-3).
          */
         slot: 'primary' | 'column';
+        /**
+         * Where in the slot it goes, from 0 (first).
+         */
         position: number;
         menuId: string;
         labelOverride?: string | null;
@@ -63575,7 +63587,13 @@ export type GetApiV1AdminReportsOverviewResponses = {
                     totalSales: number;
                     netItemsSold: number;
                     averageOrderValue: number;
+                    /**
+                     * The row's id: a channel (`online_store`, `admin`, `pos`, `agent`, `app`), a payment method (`cod`, ...), a city, a delivery method or location id; `__other` sums the rows past the top ones, `__unknown` orders with none recorded.
+                     */
                     key: string;
+                    /**
+                     * The row's own name where it has one (a city, a delivery method, a location, an app's channel). Empty when the key itself names the row: word the key.
+                     */
                     label: string;
                 }>;
                 paymentMethod: Array<{
@@ -63589,7 +63607,13 @@ export type GetApiV1AdminReportsOverviewResponses = {
                     totalSales: number;
                     netItemsSold: number;
                     averageOrderValue: number;
+                    /**
+                     * The row's id: a channel (`online_store`, `admin`, `pos`, `agent`, `app`), a payment method (`cod`, ...), a city, a delivery method or location id; `__other` sums the rows past the top ones, `__unknown` orders with none recorded.
+                     */
                     key: string;
+                    /**
+                     * The row's own name where it has one (a city, a delivery method, a location, an app's channel). Empty when the key itself names the row: word the key.
+                     */
                     label: string;
                 }>;
                 city: Array<{
@@ -63603,7 +63627,13 @@ export type GetApiV1AdminReportsOverviewResponses = {
                     totalSales: number;
                     netItemsSold: number;
                     averageOrderValue: number;
+                    /**
+                     * The row's id: a channel (`online_store`, `admin`, `pos`, `agent`, `app`), a payment method (`cod`, ...), a city, a delivery method or location id; `__other` sums the rows past the top ones, `__unknown` orders with none recorded.
+                     */
                     key: string;
+                    /**
+                     * The row's own name where it has one (a city, a delivery method, a location, an app's channel). Empty when the key itself names the row: word the key.
+                     */
                     label: string;
                 }>;
                 deliveryZone: Array<{
@@ -63617,7 +63647,13 @@ export type GetApiV1AdminReportsOverviewResponses = {
                     totalSales: number;
                     netItemsSold: number;
                     averageOrderValue: number;
+                    /**
+                     * The row's id: a channel (`online_store`, `admin`, `pos`, `agent`, `app`), a payment method (`cod`, ...), a city, a delivery method or location id; `__other` sums the rows past the top ones, `__unknown` orders with none recorded.
+                     */
                     key: string;
+                    /**
+                     * The row's own name where it has one (a city, a delivery method, a location, an app's channel). Empty when the key itself names the row: word the key.
+                     */
                     label: string;
                 }>;
                 location: Array<{
@@ -63631,7 +63667,13 @@ export type GetApiV1AdminReportsOverviewResponses = {
                     totalSales: number;
                     netItemsSold: number;
                     averageOrderValue: number;
+                    /**
+                     * The row's id: a channel (`online_store`, `admin`, `pos`, `agent`, `app`), a payment method (`cod`, ...), a city, a delivery method or location id; `__other` sums the rows past the top ones, `__unknown` orders with none recorded.
+                     */
                     key: string;
+                    /**
+                     * The row's own name where it has one (a city, a delivery method, a location, an app's channel). Empty when the key itself names the row: word the key.
+                     */
                     label: string;
                 }>;
             };
@@ -81018,7 +81060,10 @@ export type PostApiV1AdminOrdersByIdFulfillmentsData = {
          * Which units to hand over; part of a line is fine. Omit for every unit of this kind not handed over yet.
          */
         lines?: Array<{
-            itemId: string;
+            /**
+             * The order line (`lines[].id` from dashboard.orders.get).
+             */
+            orderItemId: string;
             quantity: number;
         }>;
         /**
@@ -84240,7 +84285,7 @@ export type PostApiV1AdminProductsData = {
             variants: Array<{
                 id: string;
                 selectedOptionValueIds: Array<string>;
-                imageId: string | null;
+                imageId?: string | null;
                 sku: string;
                 /**
                  * Decimal major units (12.50 means 12.50, not minor units) of the store currency.
@@ -84254,19 +84299,19 @@ export type PostApiV1AdminProductsData = {
                  * The SKU stockVersion the new quantity was based on. Required with stock.
                  */
                 expectedStockVersion?: number;
-                trackInventory: boolean;
+                trackInventory?: boolean;
                 /**
                  * Weight in grams.
                  */
-                weight: number | null;
-                barcode: string | null;
-                barcodeType: 'ean13' | 'upc' | 'isbn' | 'gtin' | 'code128' | 'custom' | null;
-                discountType: 'percentage' | 'flat';
-                discountPercentage: number | null;
+                weight?: number | null;
+                barcode?: string | null;
+                barcodeType?: 'ean13' | 'upc' | 'isbn' | 'gtin' | 'code128' | 'custom' | null;
+                discountType?: 'percentage' | 'flat';
+                discountPercentage?: number | null;
                 /**
                  * Decimal major units (12.50 means 12.50, not minor units) of the store currency.
                  */
-                discountAmount: number | null;
+                discountAmount?: number | null;
                 /**
                  * physical: shipped or picked up. digital: delivered as files or licence keys after payment. service: performed, nothing delivered (no address needed).
                  */

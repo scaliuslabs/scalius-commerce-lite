@@ -140,7 +140,9 @@ export class NavigationPlacementRevisionConflictError extends AppError {
         super(
             409,
             "navigation_placement_revision_conflict",
-            "This menu placement changed while you were editing. Reload the latest placements and try again.",
+            currentRevision === null
+                ? "No menu placement has this id yet: send expectedRevision 0 to create it."
+                : "This menu placement changed while you were editing. Reload the latest placements and try again.",
             { placementId, expectedRevision, currentRevision },
         );
         this.name = "NavigationPlacementRevisionConflictError";

@@ -240,7 +240,8 @@ function stepRows(step: ConfirmStep, currencies: SummaryCurrencies): SummaryRow[
     }
     const entries = entriesOf(found);
     const role = isApprovalIdField(label) ? approvalIdRole(operation, label) : null;
-    if (role && role.role !== "value" && values.every((value) => typeof value === "string" || typeof value === "number")) {
+    // An empty list of ids (`segmentIds: []`) names no record: it is a setting worded "none", never an empty target.
+    if (role && role.role !== "value" && values.length > 0 && values.every((value) => typeof value === "string" || typeof value === "number")) {
       const ids = values.map((value) => cleanSummaryText(String(value), 64));
       rows.push(row("target", label, ids.length > LIST_SHOWN ? `${countedNoun(key, ids.length)}: ${ids.join(", ")}` : ids.join(", "), { values: ids, type: "id", ...recordOf(role), ...entries }));
       continue;

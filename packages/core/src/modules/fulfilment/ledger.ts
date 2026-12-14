@@ -464,7 +464,10 @@ export async function recordOrderFulfilment(
         throw new ValidationError("Parcel details are only for items you send.");
     }
     if (input.cashReceivedMinor !== undefined && input.kind === "ship") {
-        throw new ValidationError("Record the cash when the rider brings it back.");
+        throw new ValidationError(
+            "Record the cash when the rider brings it back: send the parcel without cash, then record the collected cash on the order.",
+            { field: "cashReceivedMinor", reason: "recorded_elsewhere", what: "Cash collected on delivery", operations: ["dashboard.orders.cod_update"] },
+        );
     }
     const currency = resolveOrderCurrencySnapshot(order);
     const shipmentAmountMinor = input.parcel?.shipmentAmountMinor == null

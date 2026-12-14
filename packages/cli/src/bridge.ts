@@ -151,7 +151,12 @@ export async function serveMcpBridge(runtime: Runtime, options: BridgeOptions): 
       try {
         messages = parseMcpBody(text, contentType);
       } catch {
-        if (expectsReply) send(rpcError(id, -32603, "The store sent an invalid MCP response."));
+        // A proxy or a restarting server answers with a page, not MCP: say its status, so the caller knows to retry.
+        if (expectsReply) {
+          send(response.ok
+            ? rpcError(id, -32603, "The store sent an invalid MCP response.")
+            : rpcError(id, -32000, `The store answered HTTP ${response.status}${response.status === 502 || response.status === 503 || response.status === 504 ? " (it is briefly unavailable; retry the same call)" : ""}.`, { status: response.status }));
+        }
         return;
       }
       if (!response.ok) {

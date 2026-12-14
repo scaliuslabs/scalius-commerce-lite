@@ -26,8 +26,23 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
-const node = (value: unknown) => resolveComponentSchemaRef(value, AGENT_COMPONENT_SCHEMAS);
+/**
+ * A schema with its component reference resolved. `allOf` (a reference plus
+ * the field's own description or example, as zod-openapi writes a named
+ * schema with extra metadata) is merged into one schema, later parts winning.
+ */
+function node(value: unknown): unknown {
+  const schema = resolveComponentSchemaRef(value, AGENT_COMPONENT_SCHEMAS);
+  if (!isRecord(schema) || !Array.isArray(schema.allOf)) return schema;
+  const { allOf, ...own } = schema;
+  return allOf.reduce<Record<string, unknown>>((merged, part) => {
+    const resolved = node(part);
+    return isRecord(resolved) ? { ...merged, ...resolved } : merged;
+  }, { ...own });
+}
 const bytes = (value: unknown) => utf8ByteLength(JSON.stringify(value));
+/** A one-of body listed shape by shape with types up to this size; past it, by field names. */
+const ONE_OF_FULL_BYTES = 400;
 
 /**
  * How a dry run works for an operation. The registry's `dryRun` field
@@ -68,15 +83,33 @@ function fieldType(value: unknown, depth: number): string {
   const money = moneyMarkerOf(schema);
   const alternatives = alternativesOf(schema);
   if (alternatives) {
-    const joined = alternatives.slice(0, 3).map((candidate) => fieldType(candidate, depth + 1)).join("|");
+    // Every shape up to six, so none an agent needs (a menu link's external_url, its fourth) is hidden.
+    const shown = alternatives.slice(0, 6).map((candidate) => fieldType(candidate, depth + 1)).join("|");
+    const joined = alternatives.length > 6 ? `${shown}|+${alternatives.length - 6} more: detail full` : shown;
     return money ? `${joined}(${money.unit} ${money.currency} currency)` : joined;
   }
   const type = schemaType(schema);
   if (type === "array") return `${fieldType(schema.items, depth + 1)}[]`;
+  if (type === "object" && isRecord(schema.properties) && depth >= 2) {
+    // Deep in a union (a homepage section), the value that names the shape is what tells shapes apart.
+    const tags = Object.entries(schema.properties).flatMap(([name, value]) => {
+      const field = node(value);
+      const only = isRecord(field) ? field.const ?? (Array.isArray(field.enum) && field.enum.length === 1 ? field.enum[0] : undefined) : undefined;
+      return only === undefined ? [] : [`${name}=${String(only)}`];
+    });
+    if (tags.length > 0) return `{${tags[0]},...}`;
+  }
   if (type === "object" && isRecord(schema.properties) && depth < 2) {
     const required = new Set(Array.isArray(schema.required) ? schema.required : []);
     const names = Object.keys(schema.properties);
-    return `{${names.slice(0, 12).map((name) => `${name}${required.has(name) ? "!" : ""}`).join(",")}${names.length > 12 ? ",..." : ""}}`;
+    // A field fixed to one value (a union's `type: "external_url"`) shows it: that value picks the shape.
+    const fixed = (name: string) => {
+      const field = node((schema.properties as Record<string, unknown>)[name]);
+      if (!isRecord(field)) return "";
+      const only = field.const ?? (Array.isArray(field.enum) && field.enum.length === 1 ? field.enum[0] : undefined);
+      return only === undefined ? "" : `=${String(only)}`;
+    };
+    return `{${names.slice(0, 12).map((name) => `${name}${required.has(name) ? "!" : ""}${fixed(name)}`).join(",")}${names.length > 12 ? ",..." : ""}}`;
   }
   const notes: string[] = [];
   if (money) notes.push(`${money.unit} ${money.currency} currency`);
@@ -87,10 +120,44 @@ function fieldType(value: unknown, depth: number): string {
   return notes.length > 0 ? `${type}(${notes.join(",")})` : type;
 }
 
-/** `name!:type` (`!` marks required), required fields first. */
-function fieldList(value: unknown): string[] {
+/** The value a field is fixed to (`section: "base"`), if one. */
+function fixedValue(value: unknown): unknown {
+  const field = node(value);
+  if (!isRecord(field)) return undefined;
+  return field.const ?? (Array.isArray(field.enum) && field.enum.length === 1 ? field.enum[0] : undefined);
+}
+
+/** `section!: base{patch!} | text{field!,...}` plus the fields every shape shares, typed once. */
+function oneOfCompact(alternatives: unknown[]): string[] {
+  const shapes = alternatives.map(node).filter((shape): shape is Record<string, unknown> & { properties: Record<string, unknown> } => isRecord(shape) && isRecord(shape.properties));
+  if (shapes.length === 0) return [];
+  const common = Object.keys(shapes[0]!.properties).filter((name) => shapes.every((shape) => name in shape.properties));
+  const picker = common.find((name) => shapes.every((shape) => fixedValue(shape.properties[name]) !== undefined));
+  const shared = fieldList({ ...shapes[0], properties: Object.fromEntries(common.filter((name) => name !== picker).map((name) => [name, shapes[0]!.properties[name]])) }, 1);
+  const own = shapes.map((shape, index) => {
+    const required = new Set(Array.isArray(shape.required) ? shape.required : []);
+    const names = Object.keys(shape.properties).filter((name) => !common.includes(name)).map((name) => `${name}${required.has(name) ? "!" : ""}`);
+    return `${picker ? String(fixedValue(shape.properties[picker])) : `shape ${index + 1}`}{${names.join(",")}}`;
+  });
+  return [`${picker ?? "body"}!: one of ${own.join(" | ")}`, ...shared];
+}
+
+/** `name!:type` (`!` marks required), required fields first; a body that is one of several shapes lists each. */
+function fieldList(value: unknown, depth = 0): string[] {
   const schema = node(value);
-  if (!isRecord(schema) || !isRecord(schema.properties)) return [];
+  if (!isRecord(schema)) return [];
+  const alternatives = alternativesOf(schema);
+  if (!isRecord(schema.properties) && alternatives && depth === 0) {
+    // `action: collected | failed | returned`: each shape with its own fields, so none is hidden behind the first.
+    const label = (index: number) => (index === 0 ? "one of: " : "or: ");
+    const more = alternatives.length > 6 ? [`+${alternatives.length - 6} more: detail full`] : [];
+    const full = alternatives.slice(0, 6).map((alternative, index) => `${label(index)}{${fieldList(alternative, depth + 1).join(", ")}}`);
+    if (bytes(full) <= ONE_OF_FULL_BYTES) return [...full, ...more];
+    // Long shapes (a product's sections): the fields all share once, then each shape by the value
+    // that picks it and its own field names.
+    return [...oneOfCompact(alternatives.slice(0, 6)), ...more];
+  }
+  if (!isRecord(schema.properties)) return [];
   const required = new Set(Array.isArray(schema.required) ? schema.required : []);
   return Object.entries(schema.properties)
     .sort(([left], [right]) => Number(required.has(right)) - Number(required.has(left)))
@@ -190,7 +257,7 @@ function responseFields(operation: AgentOperationManifestEntry): string[] {
   if (!isRecord(output) || !isRecord(output.properties)) return [];
   const data = node(output.properties.data);
   if (!isRecord(data)) return [];
-  const names = (value: unknown) => fieldList(value).map((field) => pointerToken(field.split(":")[0]!.replace(/!$/, ""))).slice(0, 12);
+  const names = (value: unknown) => fieldList(value, 1).map((field) => pointerToken(field.split(":")[0]!.replace(/!$/, ""))).slice(0, 12);
   const group = (items: string[]) => (items.length === 1 ? items[0]! : `{${items.join(",")}}`);
   if (schemaType(data) === "array") {
     const items = names(node(data.items));
@@ -218,8 +285,20 @@ function writeRules(operation: AgentOperationManifestEntry): string[] {
   if (operation.idempotency !== "none") rules.push("scalius_write adds an idempotency key; retry with meta.idempotencyKey.");
   if (isConfirmGated(operation)) rules.push("Needs the merchant's approval: they open confirmation.approvalUrl, then repeat the call with approvalId.");
   else if (operation.impact === "money_fields" && operation.moneyFields) {
-    const fields = Object.keys(operation.moneyFields.fields).map((pointer) => pointer.replace(/^\/(?:body|query|path)\//, "").replace(/\//g, "."));
-    rules.push(`Needs the merchant's approval only when it changes ${fields.join(", ")} from the stored value; leave them out, or send them unchanged, otherwise.`);
+    const field = (pointer: string) => pointer.replace(/^\/(?:body|query|path)\//, "").replace(/\//g, ".");
+    const fields = Object.keys(operation.moneyFields.fields).map(field);
+    // When it waits: a money field it changes, a value that makes something buyable, or a record a price or discount selects by.
+    const when = [
+      ...(fields.length > 0 ? [`it changes ${fields.join(", ")} from the stored value`] : []),
+      ...(operation.moneyFields.buyable ?? []).map((rule) =>
+        rule.input && rule.equals ? `it sets ${field(rule.input)} to ${rule.equals.map((value) => JSON.stringify(value)).join(" or ")}`
+          : rule.input ? `it sends ${field(rule.input)}`
+            : "what it changes is on sale"),
+      ...(operation.moneyFields.references && Object.keys(operation.moneyFields.references).length > 0
+        ? ["it changes a tag, segment, collection or place that a discount, price list or invoice terms select by"]
+        : []),
+    ];
+    if (when.length > 0) rules.push(`Needs the merchant's approval only when ${when.join("; or when ")}. Otherwise it runs at once.`);
   }
   if (operation.batch === "forbidden") rules.push("Not allowed in steps[].");
   if (operation.artifactOutput) {

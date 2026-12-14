@@ -112,6 +112,7 @@ const ENUM_LABELS_EN: Record<AnalyticsEnumVocabulary, Record<string, string>> = 
   },
   codState: {
     collected: "Collected",
+    delivered_unpaid: "Delivered, cash not recorded",
     with_courier: "With courier",
     not_shipped: "Not shipped yet",
     returned_to_sender: "Returned to sender",

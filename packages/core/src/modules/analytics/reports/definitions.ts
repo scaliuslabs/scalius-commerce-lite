@@ -630,13 +630,14 @@ const financeRefunds: ReportImplementation = {
   },
 };
 
-export const COD_STATES = ["collected", "with_courier", "not_shipped", "returned_to_sender", "refunded"] as const;
+export const COD_STATES = ["collected", "delivered_unpaid", "with_courier", "not_shipped", "returned_to_sender", "refunded"] as const;
 
 /**
  * Cash-on-delivery sales orders of the range by where their cash stands:
- * collected, still out with the courier, not shipped yet, returned to the
- * sender (nothing owed) or refunded. Outstanding is the balance still due on
- * orders that can yet be collected.
+ * collected, delivered with its cash not recorded yet (the rider or courier
+ * still owes it), still out with the courier, not shipped yet, returned to
+ * the sender (nothing owed) or refunded. Outstanding is the balance still
+ * due on orders that can yet be collected.
  */
 const financeCod: ReportImplementation = {
   kind: "rows",
@@ -651,7 +652,8 @@ const financeCod: ReportImplementation = {
             when coalesce(ct.cod_status, '') = 'collected' then 'collected'
             when so.status = 'returned' then 'returned_to_sender'
             when so.status = 'refunded' then 'refunded'
-            when so.status in ('shipped', 'delivered', 'completed') or so.fulfillment_status <> 'pending' then 'with_courier'
+            when so.status in ('delivered', 'completed') then 'delivered_unpaid'
+            when so.status = 'shipped' or so.fulfillment_status <> 'pending' then 'with_courier'
             else 'not_shipped'
           end as cod_state,
           so.total_amount_minor, so.balance_due_minor,
@@ -661,7 +663,7 @@ const financeCod: ReportImplementation = {
       )
       select cs.cod_state as cod_state, count(*) as orders, coalesce(sum(cs.total_amount_minor), 0) as order_value,
         coalesce(sum(cs.collected), 0) as collected,
-        coalesce(sum(case when cs.cod_state in ('with_courier', 'not_shipped') then cs.balance_due_minor else 0 end), 0) as outstanding
+        coalesce(sum(case when cs.cod_state in ('delivered_unpaid', 'with_courier', 'not_shipped') then cs.balance_due_minor else 0 end), 0) as outstanding
       from cs group by cs.cod_state`, fields);
     const found = new Map(rows.map((row) => [String(row.cod_state), row]));
     return {

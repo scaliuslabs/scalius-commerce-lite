@@ -1180,9 +1180,152 @@ export const DRAFT_LANDING_PAGE_WORKFLOW: AgentWorkflowCard = {
   }],
 };
 
+/** "What is low on stock?": the active SKU-level alerts, as the dashboard lists them. */
+export const LOW_STOCK_WORKFLOW: AgentWorkflowCard = {
+  id: "inventory.low-stock.v1",
+  surface: "dashboard",
+  title: "Low stock",
+  summary: "List the SKUs that are low or out of stock now, with their quantity and threshold.",
+  examples: ["Which products are low or out of stock?"],
+  tags: ["inventory", "low-stock", "alerts"],
+  requiredFacts: [],
+  phases: [
+    {
+      id: "alerts",
+      surface: "dashboard",
+      title: "Stock alerts",
+      summary: "Active inventory alerts.",
+      dependsOn: [],
+      stopConditions: ["Stop on read failure."],
+      steps: [
+        {
+          id: "alerts",
+          title: "Alerts",
+          operationId: "dashboard.inventory_alerts.list",
+          mutation: "read",
+          input: { template: { query: { status: "active" } }, dependencies: [], defaults: [] },
+          output: {
+            selectors: [{
+              pointer: "/data/alerts",
+              alias: "lowStock",
+              maxItems: 50,
+              fields: [
+                { pointer: "/productId", alias: "productId" },
+                { pointer: "/productName", alias: "productName" },
+                { pointer: "/variantId", alias: "variantId" },
+                { pointer: "/variantSku", alias: "sku" },
+                { pointer: "/variantLabel", alias: "variant" },
+                { pointer: "/currentQty", alias: "quantity" },
+                { pointer: "/threshold", alias: "threshold" },
+                { pointer: "/alertStatus", alias: "status" },
+              ],
+            }],
+          },
+          policies: dailyReadPolicies,
+        },
+      ],
+    },
+  ],
+  verification: [{
+    id: "alerts",
+    surface: "dashboard",
+    operationId: "dashboard.inventory_alerts.list",
+    responsePointers: ["/data/alerts"],
+    proves: ["The SKUs at or under their alert threshold now, with quantity and threshold."],
+    bounds: { maxCalls: 1, maxItems: 50, maxResponseBytes: 65_536 },
+  }],
+};
+
+/** "What is left to set up?": the launch checklist's steps, each with the operation that finishes it. */
+export const SETUP_CHECKLIST_WORKFLOW: AgentWorkflowCard = {
+  id: "operations.setup-checklist.v1",
+  surface: "dashboard",
+  title: "Launch checklist",
+  summary: "Read which launch steps are done and which remain, with the operation that finishes each.",
+  examples: ["What is left to set up before the store can launch?"],
+  tags: ["setup", "launch", "checklist"],
+  requiredFacts: [],
+  phases: [
+    {
+      id: "checklist",
+      surface: "dashboard",
+      title: "Checklist",
+      summary: "The store's setup steps.",
+      dependsOn: [],
+      stopConditions: ["Stop on read failure."],
+      steps: [
+        {
+          id: "checklist",
+          title: "Steps",
+          operationId: "dashboard.setup.checklist",
+          mutation: "read",
+          input: { template: {}, dependencies: [], defaults: [] },
+          output: {
+            selectors: [
+              { pointer: "/data/done", alias: "done" },
+              { pointer: "/data/total", alias: "total" },
+              {
+                pointer: "/data/steps",
+                alias: "steps",
+                maxItems: 10,
+                fields: [
+                  { pointer: "/id", alias: "id" },
+                  { pointer: "/title", alias: "title" },
+                  { pointer: "/done", alias: "done" },
+                  { pointer: "/operationId", alias: "operationId" },
+                ],
+              },
+            ],
+          },
+          policies: dailyReadPolicies,
+        },
+        {
+          id: "checkout",
+          title: "Checkout blockers",
+          operationId: "dashboard.checkout.readiness_get",
+          mutation: "read",
+          input: { template: {}, dependencies: [], defaults: [] },
+          output: {
+            selectors: [
+              { pointer: "/data/status", alias: "status" },
+              {
+                pointer: "/data/issues",
+                alias: "issues",
+                maxItems: 20,
+                fields: [
+                  { pointer: "/code", alias: "code" },
+                  { pointer: "/message", alias: "message" },
+                ],
+              },
+            ],
+          },
+          policies: dailyReadPolicies,
+        },
+      ],
+    },
+  ],
+  verification: [{
+    id: "checklist",
+    surface: "dashboard",
+    operationId: "dashboard.setup.checklist",
+    responsePointers: ["/data/done", "/data/total", "/data/steps"],
+    proves: ["Each launch step as the checklist records it, with the operation that finishes it."],
+    bounds: { maxCalls: 1, maxItems: 10, maxResponseBytes: 32_768 },
+  }, {
+    id: "checkout",
+    surface: "dashboard",
+    operationId: "dashboard.checkout.readiness_get",
+    responsePointers: ["/data"],
+    proves: ["What blocks checkout from taking orders now."],
+    bounds: { maxCalls: 1, maxItems: 20, maxResponseBytes: 65_536 },
+  }],
+};
+
 export const CURATED_AGENT_WORKFLOW_CARDS: readonly AgentWorkflowCard[] = [
   OPTIONED_PRODUCT_WORKFLOW,
   DAILY_OPERATING_SNAPSHOT_WORKFLOW,
   THIRTY_DAY_BOOKED_OPERATIONS_BRIEF_WORKFLOW,
   DRAFT_LANDING_PAGE_WORKFLOW,
+  LOW_STOCK_WORKFLOW,
+  SETUP_CHECKLIST_WORKFLOW,
 ];

@@ -2041,7 +2041,12 @@ export async function processRefund(
     }
 
     if (order.paymentStatus === PaymentStatus.UNPAID || order.paymentStatus === PaymentStatus.FAILED) {
-        throw new ValidationError("Order has no payments to refund");
+        throw new ValidationError(
+            order.paymentMethod === "cod"
+                ? "Order has no payments to refund: its cash on delivery is not recorded as collected yet."
+                : "Order has no payments to refund",
+            order.paymentMethod === "cod" ? { reason: "recorded_elsewhere", what: "Cash collected on delivery", operations: ["dashboard.orders.cod_update"] } : undefined,
+        );
     }
 
     if (

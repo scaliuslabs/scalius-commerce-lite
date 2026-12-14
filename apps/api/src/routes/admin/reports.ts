@@ -81,8 +81,12 @@ const measuresSchema = z.object({
 });
 
 const breakdownRowSchema = measuresSchema.extend({
-  key: z.string().max(TEXT_MAX),
-  label: z.string().max(TEXT_MAX),
+  key: z.string().max(TEXT_MAX).openapi({
+    description: "The row's id: a channel (`online_store`, `admin`, `pos`, `agent`, `app`), a payment method (`cod`, ...), a city, a delivery method or location id; `__other` sums the rows past the top ones, `__unknown` orders with none recorded.",
+  }),
+  label: z.string().max(TEXT_MAX).openapi({
+    description: "The row's own name where it has one (a city, a delivery method, a location, an app's channel). Empty when the key itself names the row: word the key.",
+  }),
 });
 
 const breakdownList = z.array(breakdownRowSchema).max(BREAKDOWN_TOP_ROWS + 1);

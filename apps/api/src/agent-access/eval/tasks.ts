@@ -297,7 +297,8 @@ export const MERCHANT_TASKS: readonly MerchantTask[] = [
   },
   {
     n: 9,
-    budget: { calls: 8, describes: 1, resultBytes: 5400 },
+    // describe now lists update_section's body by section (it listed none): about 300 bytes.
+    budget: { calls: 8, describes: 1, resultBytes: 5600 },
     prompt: () => "Change the SEO title and description of Cotton Panjabi",
     ops: ["dashboard.products.update_section"],
     writes: ["products", "product_*", "search_*"],

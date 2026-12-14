@@ -332,7 +332,10 @@ const segmentBody = z.object({
     name: z.string().max(200),
     description: z.string().max(600).nullable().optional(),
     definition: segmentDefinitionSchema,
-}).strict();
+}).strict().openapi({
+    // On the body, not the shared definition (that would wrap its reference): one condition per field.
+    example: { name: "Repeat buyers", definition: { match: "all", conditions: [{ field: "orders_count", min: 2 }] } },
+});
 
 const createSegmentRoute = createRoute({
     operationId: "dashboard.customers.segments_create",

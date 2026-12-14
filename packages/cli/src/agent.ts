@@ -662,6 +662,8 @@ async function sendWriteWith(
     }
     if (!idempotent || failures >= MAX_WRITE_ATTEMPTS) throw error;
     if (error.envelope.retryable !== true) throw error;
+    // A conflict is retryable only after a fresh read (it carries `current`): the same input fails the same way.
+    if (error.envelope.current !== undefined) throw error;
     await runtime.sleep(error.envelope.retryAfterMs ?? 1_000 * failures);
     failures += 1;
   }

@@ -1,10 +1,11 @@
 // The ISO currency of every amount an approval summary shows: the store's,
 // and for a change in an order's or a market's currency (a refund, a payment,
-// a price-list price) the code of that order or price list's market, read
-// when the summary is written so the owner never reads "order currency".
+// a price-list price) the code of that order or price list's market, and for
+// a buyer checkout the currency its cart is priced in, read when the summary
+// is written so the owner never reads "order currency".
 import { eq } from "drizzle-orm";
 import { getDb } from "@scalius/database/client";
-import { markets, orders, priceLists } from "@scalius/database/schema";
+import { agentStorefrontContexts, markets, orders, priceLists } from "@scalius/database/schema";
 import type { ConfirmStep } from "./mcp/confirm";
 import type { SummaryCurrencies } from "./mcp/confirm-summary";
 
@@ -37,6 +38,17 @@ export async function summaryCurrencies(env: Env, steps: readonly ConfirmStep[])
       if (orderId) {
         const order = await db.select({ code: orders.currencyCode }).from(orders).where(eq(orders.id, orderId)).get();
         if (order?.code) byOperation[step.operation.operationId] = order.code;
+        continue;
+      }
+      // A buyer checkout: the order it places takes its cart's currency (its market's).
+      const contextId = idFor(step, /^agent-contexts$/);
+      if (contextId) {
+        const context = await db.select({ grantId: agentStorefrontContexts.grantId }).from(agentStorefrontContexts)
+          .where(eq(agentStorefrontContexts.id, contextId)).get();
+        if (context?.grantId) {
+          const { getAgentStorefrontCartCurrency } = await import("@scalius/core/modules/agent-storefront");
+          byOperation[step.operation.operationId] = await getAgentStorefrontCartCurrency(db, context.grantId, contextId);
+        }
         continue;
       }
       const listId = idFor(step, /^price-lists$|^price_lists$/);

@@ -56,7 +56,7 @@ const orderRevisionBodySchema = z.object({
 }).strict();
 
 const fulfilmentLinesInputSchema = z.array(z.object({
-    itemId: z.string().min(1).max(180),
+    orderItemId: z.string().min(1).max(180).openapi({ description: "The order line (`lines[].id` from dashboard.orders.get)." }),
     quantity: z.number().int().min(1).max(MAX_LINE_QUANTITY),
 })).min(1).max(MAX_ORDER_LINES).optional().openapi({
     description: "Which units to hand over; part of a line is fine. Omit for every unit of this kind not handed over yet.",
@@ -146,7 +146,7 @@ app.openapi(createFulfilmentRoute, async (c) => {
 export interface HandOverInput {
     requestKey: string;
     kind: (typeof MANUAL_FULFILLMENT_TYPES)[number];
-    lines?: { itemId: string; quantity: number }[];
+    lines?: { orderItemId: string; quantity: number }[];
     tracking?: { courierName?: string; trackingId?: string; trackingUrl?: string; note?: string; shipmentAmountMinor?: number };
     cashReceivedMinor?: number;
 }
@@ -163,7 +163,7 @@ export async function handOverOrderLines(c: Context<{ Bindings: Env }>, orderId:
     const result = await recordOrderFulfilment(db, orderId, {
         requestKey: body.requestKey,
         kind: body.kind,
-        lines: body.lines,
+        lines: body.lines?.map((line) => ({ itemId: line.orderItemId, quantity: line.quantity })),
         parcel: body.tracking,
         cashReceivedMinor: body.cashReceivedMinor,
     }, { type: "admin", id: actorId });
