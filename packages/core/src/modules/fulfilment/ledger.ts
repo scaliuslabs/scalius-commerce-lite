@@ -432,19 +432,16 @@ function normalizeRequestKey(value: string): string {
  * in one batch. The last ship line moves a confirmed order to shipped (and
  * deducts stock); the last pickup or service line of an order that ships
  * nothing delivers it through the status kernel's money gate, after any cash
- * taken at the counter is recorded.
+ * taken at the counter is recorded. `prepareOrderFulfilment` does every read
+ * and refusal and writes nothing: an agent's hand-over is prepared before the
+ * merchant is asked to approve it, and `recordOrderFulfilment` runs its plan.
  */
-export async function recordOrderFulfilment(
-    db: Database,
-    orderId: string,
-    input: RecordOrderFulfilmentInput,
-    actor: { type: "admin" | "system"; id: string | null },
-): Promise<RecordOrderFulfilmentResult> {
+export async function prepareOrderFulfilment(db: Database, orderId: string, input: RecordOrderFulfilmentInput) {
     const requestKey = normalizeRequestKey(input.requestKey);
     const replay = await findFulfilmentByRequestKey(db, orderId, requestKey);
     if (replay) {
         await assertSameHandOver(db, orderId, replay, input);
-        return replayResult(db, orderId, replay);
+        return { kind: "replay" as const, result: await replayResult(db, orderId, replay) };
     }
 
     const order = await readOrderForFulfilment(db, orderId);
@@ -507,6 +504,25 @@ export async function recordOrderFulfilment(
             && !items.some((item) => lineType(item) === "ship")
             && allHandedOver(items, fulfilledAfter, ["pickup", "service"]));
     if (completesHandOver) await assertOrderStockCoverable(db, orderId);
+    return {
+        kind: "record" as const,
+        requestKey, order, shipmentAmountMinor, items, lines, cashCollection, fulfilledAfter, shipLinesDone, shouldShip,
+    };
+}
+
+/**
+ * Hands order lines over: `prepareOrderFulfilment`, then the batch and what
+ * follows it (see above).
+ */
+export async function recordOrderFulfilment(
+    db: Database,
+    orderId: string,
+    input: RecordOrderFulfilmentInput,
+    actor: { type: "admin" | "system"; id: string | null },
+): Promise<RecordOrderFulfilmentResult> {
+    const plan = await prepareOrderFulfilment(db, orderId, input);
+    if (plan.kind === "replay") return plan.result;
+    const { requestKey, order, shipmentAmountMinor, items, lines, cashCollection, fulfilledAfter, shipLinesDone, shouldShip } = plan;
 
     const fulfillmentId = createFulfilmentId();
     const shipmentId = input.kind === "ship"

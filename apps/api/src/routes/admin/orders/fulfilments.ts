@@ -11,6 +11,7 @@ import { MANUAL_FULFILLMENT_TYPES } from "@scalius/shared/fulfilment";
 import {
     markOrderReadyForPickup,
     recordOrderFulfilment,
+    type RecordOrderFulfilmentInput,
     voidOrderFulfilment,
 } from "@scalius/core/modules/fulfilment";
 import { recordOrderEvent } from "@scalius/core/modules/orders";
@@ -124,11 +125,7 @@ const createFulfilmentRoute = createRoute({
 });
 
 app.openapi(createFulfilmentRoute, async (c) => {
-    const body = c.req.valid("json");
-    const result = await handOverOrderLines(c, c.req.valid("param").id, {
-        ...body,
-        requestKey: await principalBodyKey(c, "dashboard.orders.fulfillment_create", body.requestKey),
-    });
+    const result = await handOverOrderLines(c, c.req.valid("param").id, await dashboardHandOver(c, c.req.valid("json")));
     return created(c, {
         orderId: result.orderId,
         fulfillmentId: result.fulfillmentId,
@@ -141,6 +138,22 @@ app.openapi(createFulfilmentRoute, async (c) => {
         awaitingPayment: result.awaitingPayment,
     });
 });
+
+/** The dashboard hand-over, from its validated body (the route and its prepare). */
+export async function dashboardHandOver(c: Context, body: z.infer<typeof createFulfilmentBodySchema>): Promise<HandOverInput> {
+    return { ...body, requestKey: await principalBodyKey(c, "dashboard.orders.fulfillment_create", body.requestKey) };
+}
+
+/** The ledger's input for a hand-over (`handOverOrderLines` and its prepare). */
+export function fulfilmentInputOf(body: HandOverInput): RecordOrderFulfilmentInput {
+    return {
+        requestKey: body.requestKey,
+        kind: body.kind,
+        lines: body.lines?.map((line) => ({ itemId: line.orderItemId, quantity: line.quantity })),
+        parcel: body.tracking,
+        cashReceivedMinor: body.cashReceivedMinor,
+    };
+}
 
 /** A hand-over as the dashboard and the app API take it (amounts in integer minor units). */
 export interface HandOverInput {
@@ -160,13 +173,7 @@ export interface HandOverInput {
 export async function handOverOrderLines(c: Context<{ Bindings: Env }>, orderId: string, body: HandOverInput) {
     const db = c.get("db");
     const actorId = actorIdOf(c);
-    const result = await recordOrderFulfilment(db, orderId, {
-        requestKey: body.requestKey,
-        kind: body.kind,
-        lines: body.lines?.map((line) => ({ itemId: line.orderItemId, quantity: line.quantity })),
-        parcel: body.tracking,
-        cashReceivedMinor: body.cashReceivedMinor,
-    }, { type: "admin", id: actorId });
+    const result = await recordOrderFulfilment(db, orderId, fulfilmentInputOf(body), { type: "admin", id: actorId });
 
     // Cash taken at the counter settled the order in the same batch.
     if (body.cashReceivedMinor !== undefined) await autoFulfilAfterResponse(c, c.get("db"), orderId, "orders-fulfilment-cash");

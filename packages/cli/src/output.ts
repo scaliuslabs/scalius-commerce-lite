@@ -40,7 +40,7 @@ export function writeDiagnostic(runtime: Runtime, message: string): void {
 }
 
 export function errorEnvelope(error: CliError): Record<string, unknown> {
-  const { status, retryable, hint, current, field, requestId, retryAfterMs } = error.envelope;
+  const { status, retryable, retry, hint, current, field, requestId, retryAfterMs } = error.envelope;
   return {
     ok: false,
     error: {
@@ -48,6 +48,7 @@ export function errorEnvelope(error: CliError): Record<string, unknown> {
       message: error.message,
       ...(status === undefined ? {} : { status }),
       ...(retryable === undefined ? {} : { retryable }),
+      ...(retry === undefined ? {} : { retry }),
       ...(hint === undefined ? {} : { hint }),
       ...(current === undefined ? {} : { current }),
       ...(field === undefined || field === null ? {} : { field }),

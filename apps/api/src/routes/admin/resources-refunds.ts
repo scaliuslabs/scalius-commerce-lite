@@ -8,6 +8,8 @@
 // `write_refunds`; the money goes back through the payments it came from
 // (or one store-credit gift card), never anywhere the app names.
 import { createRoute, z } from "@hono/zod-openapi";
+import type { Context } from "hono";
+import type { RefundRequest } from "@scalius/core/modules/payments";
 import { adminRouter } from "./admin-router";
 import { orders } from "@scalius/database/schema";
 import { EVENT_REPRESENTATION_SCHEMAS } from "@scalius/shared/events";
@@ -60,6 +62,26 @@ const refundCreateBody = z.object({
   }),
 }).strict();
 
+/** The app API refund's request, from its validated body and header (the route and its prepare). */
+export async function resourceRefundRequest(
+  c: Context,
+  orderId: string,
+  body: z.infer<typeof refundCreateBody>,
+  headerKey: string,
+): Promise<RefundRequest & { requestKey: string }> {
+  return {
+    orderId,
+    amountMinor: body.amountMinor,
+    reason: body.reason,
+    settlement: body.settlement,
+    ...(body.gateway ? { gateway: body.gateway } : {}),
+    ...(body.manualSettlementConfirmed !== undefined ? { manualSettlementConfirmed: body.manualSettlementConfirmed } : {}),
+    ...(body.lines ? { lines: body.lines } : {}),
+    requestKey: await scopedRequestKey(c, "dashboard.resources.refunds.create", headerKey),
+    actorUserId: requestStaffId(c),
+  };
+}
+
 app.openapi(createRoute({
   operationId: "dashboard.resources.refunds.create",
   method: "post",
@@ -80,19 +102,7 @@ app.openapi(createRoute({
   },
 }), async (c) => {
   const orderId = c.req.valid("param").id;
-  const body = c.req.valid("json");
-  const appPrincipal = c.get("pluginPrincipal");
-  const { result } = await executeOrderRefund(c, {
-    orderId,
-    amountMinor: body.amountMinor,
-    reason: body.reason,
-    settlement: body.settlement,
-    ...(body.gateway ? { gateway: body.gateway } : {}),
-    ...(body.manualSettlementConfirmed !== undefined ? { manualSettlementConfirmed: body.manualSettlementConfirmed } : {}),
-    ...(body.lines ? { lines: body.lines } : {}),
-    requestKey: await scopedRequestKey(c, "dashboard.resources.refunds.create", c.req.valid("header")["idempotency-key"]),
-    actorUserId: requestStaffId(c),
-  });
+  const { result } = await executeOrderRefund(c, await resourceRefundRequest(c, orderId, c.req.valid("json"), c.req.valid("header")["idempotency-key"]));
   const refund = result.orderRefundId ? await readRefundRepresentation(c.get("db"), result.orderRefundId) : null;
   if (!refund) throw new NotFoundError("Refund not found");
   return created(c, { refund });

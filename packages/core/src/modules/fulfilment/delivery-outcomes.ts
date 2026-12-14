@@ -45,16 +45,12 @@ import { buildOrderNotificationOutboxInsert } from "../notifications";
 import { shipmentMove } from "../delivery";
 
 /**
- * Records a cash on delivery outcome. Collected and returned write their
- * timeline line and customer message (`outboxIds`, for the caller's sender)
- * in the same batch as the change.
+ * Every read and refusal of a cash on delivery outcome, writing nothing: the
+ * order, and for each action what it records. An agent's COD outcome is
+ * prepared before the merchant is asked to approve it, and `processCodAction`
+ * runs this plan.
  */
-export async function processCodAction(
-    db: Database,
-    orderId: string,
-    body: Record<string, unknown>,
-    context: { actorId?: string | null } = {},
-): Promise<{ message: string; availabilityTransitionVariantIds: string[]; outboxIds: string[]; returnId?: string }> {
+export async function prepareCodAction(db: Database, orderId: string, body: Record<string, unknown>) {
     const order = await db.select({
         status: orders.status,
         fulfillmentStatus: orders.fulfillmentStatus,
@@ -118,18 +114,72 @@ export async function processCodAction(
                     );
                 }
             }
-
-            // Cash is handed over at the door, so a shipped order becomes
-            // delivered. Collection never skips the shipment (ORD-01). The
-            // cash record, the delivered status, its stock, the timeline line
-            // and the customer message are one batch: a death between them
-            // cannot leave a delivered order without its cash or its stock.
             const collected = {
                 orderId,
                 collectedBy: collection?.collectedBy ?? existingCodCollection!.collectedBy,
                 collectedAmountMinor: collection?.collectedAmountMinor ?? existingCodCollection!.amountMinor,
                 receiptUrl: body.receiptUrl as string | undefined,
             };
+            return { action: "collected" as const, order, currency, collected };
+        }
+        case "failed": {
+            // A part-sent order has a parcel out too: its failed attempt is recorded the same way.
+            const partSent = order.status === OrderStatus.CONFIRMED && order.fulfillmentStatus === FulfillmentStatus.PARTIAL;
+            if (!partSent) assertOrderCodActionAllowed(order.status, "failed");
+            await assertCodMove(db, orderId, "failed");
+            return { action: "failed" as const, order, currency };
+        }
+        case "returned": {
+            assertOrderCodActionAllowed(order.status, "returned");
+            // Before the return record is opened: collected cash never goes back this way.
+            await assertCodMove(db, orderId, "returned");
+            const sourceReferenceId = `cod-rts:${orderId}`;
+            const returnRecord = (await listOrderReturns(db, orderId)).find(
+                (candidate) => candidate.source === "cod_return_to_sender"
+                    && candidate.sourceReferenceId === sourceReferenceId,
+            );
+            let sentItems: Array<{ id: string; fulfilledQuantity: number }> = [];
+            if (!returnRecord) {
+                // What was handed over, by the ledger, is what can come back.
+                sentItems = await db.select({
+                    id: orderItems.id,
+                    fulfilledQuantity: orderItems.fulfilledQuantity,
+                }).from(orderItems).where(and(
+                    eq(orderItems.orderId, orderId),
+                    inArray(orderItems.fulfillmentType, ["ship", "pickup"]),
+                    sql`${orderItems.fulfilledQuantity} > 0`,
+                )).all();
+                if (sentItems.length === 0) {
+                    throw new ValidationError("Nothing from this order was sent, so nothing can come back.");
+                }
+            }
+            return { action: "returned" as const, order, currency, sourceReferenceId, returnRecord, sentItems };
+        }
+        default:
+            throw new ValidationError("Invalid action");
+    }
+}
+
+/**
+ * Records a cash on delivery outcome (`prepareCodAction`, then its write).
+ * Collected and returned write their timeline line and customer message
+ * (`outboxIds`, for the caller's sender) in the same batch as the change.
+ */
+export async function processCodAction(
+    db: Database,
+    orderId: string,
+    body: Record<string, unknown>,
+    context: { actorId?: string | null } = {},
+): Promise<{ message: string; availabilityTransitionVariantIds: string[]; outboxIds: string[]; returnId?: string }> {
+    const plan = await prepareCodAction(db, orderId, body);
+    switch (plan.action) {
+        case "collected": {
+            const { collected, currency } = plan;
+            // Cash is handed over at the door, so a shipped order becomes
+            // delivered. Collection never skips the shipment (ORD-01). The
+            // cash record, the delivered status, its stock, the timeline line
+            // and the customer message are one batch: a death between them
+            // cannot leave a delivered order without its cash or its stock.
             const result = await applyOrderStatusChange(db, orderId, OrderStatus.DELIVERED, undefined, {
                 generic: false,
                 before: async () => {
@@ -157,10 +207,6 @@ export async function processCodAction(
             };
         }
         case "failed": {
-            // A part-sent order has a parcel out too: its failed attempt is recorded the same way.
-            const partSent = order.status === OrderStatus.CONFIRMED && order.fulfillmentStatus === FulfillmentStatus.PARTIAL;
-            if (!partSent) assertOrderCodActionAllowed(order.status, "failed");
-            await assertCodMove(db, orderId, "failed");
             const failResult = await recordCODFailure(db, { orderId, reason: body.reason as "other" | "not_home" | "refused" | "no_cash" | "wrong_address", notes: body.notes as string | undefined });
             if (!failResult.success) throw new ValidationError(failResult.error || "COD failure recording failed");
             await setOpenOwnCourierParcels(db, orderId, ShipmentStatus.DELIVERY_FAILED);
@@ -171,28 +217,9 @@ export async function processCodAction(
             };
         }
         case "returned": {
-            assertOrderCodActionAllowed(order.status, "returned");
-            // Before the return record is opened: collected cash never goes back this way.
-            await assertCodMove(db, orderId, "returned");
-
-            const sourceReferenceId = `cod-rts:${orderId}`;
-            let returnRecord = (await listOrderReturns(db, orderId)).find(
-                (candidate) => candidate.source === "cod_return_to_sender"
-                    && candidate.sourceReferenceId === sourceReferenceId,
-            );
+            const { order, sourceReferenceId, sentItems } = plan;
+            let returnRecord = plan.returnRecord;
             if (!returnRecord) {
-                // What was handed over, by the ledger, is what can come back.
-                const sentItems = await db.select({
-                    id: orderItems.id,
-                    fulfilledQuantity: orderItems.fulfilledQuantity,
-                }).from(orderItems).where(and(
-                    eq(orderItems.orderId, orderId),
-                    inArray(orderItems.fulfillmentType, ["ship", "pickup"]),
-                    sql`${orderItems.fulfilledQuantity} > 0`,
-                )).all();
-                if (sentItems.length === 0) {
-                    throw new ValidationError("Nothing from this order was sent, so nothing can come back.");
-                }
                 const createdReturn = await createOrderReturn(db, orderId, {
                     commandKey: `cod-rts-create:${orderId}`,
                     expectedOrderVersion: order.version,
@@ -232,8 +259,6 @@ export async function processCodAction(
                 outboxIds,
             };
         }
-        default:
-            throw new ValidationError("Invalid action");
     }
 }
 

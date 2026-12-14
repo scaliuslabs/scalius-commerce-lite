@@ -156,6 +156,7 @@ export async function mcpRequest(
       const enriched = new CliError(failure.exitCode, failure.errorCode, failure.message, failure.details, {
         status: response.status,
         retryable: RETRYABLE_STATUS.has(response.status),
+        retry: RETRYABLE_STATUS.has(response.status) ? "same" : "no",
         ...(wait === undefined ? {} : { retryAfterMs: wait }),
         ...(response.status === 404 ? { hint: "This server has no agent MCP endpoint yet: update the store's API." } : {}),
       });
@@ -225,7 +226,7 @@ export async function callTool(
   return { isError: result.isError === true || value.ok === false, value, links };
 }
 
-/** The tool error envelope as a CLI error, keeping code, status, retryable, hint and current. */
+/** The tool error envelope as a CLI error, keeping code, status, retryable, retry, hint and current. */
 export function toolError(value: Record<string, unknown>, fallbackCode = "operation_failed"): CliError {
   const error = isRecord(value.error) ? value.error : {};
   const status = typeof error.status === "number" ? error.status : undefined;
@@ -234,6 +235,7 @@ export function toolError(value: Record<string, unknown>, fallbackCode = "operat
   const envelope: CliErrorEnvelope = {
     ...(status === undefined ? {} : { status }),
     ...(typeof error.retryable === "boolean" ? { retryable: error.retryable } : {}),
+    ...(error.retry === "same" || error.retry === "after_read" || error.retry === "after_approval" || error.retry === "no" ? { retry: error.retry } : {}),
     ...(typeof error.hint === "string" ? { hint: error.hint } : {}),
     ...(error.current !== undefined ? { current: error.current } : {}),
     ...(typeof error.field === "string" ? { field: error.field } : {}),

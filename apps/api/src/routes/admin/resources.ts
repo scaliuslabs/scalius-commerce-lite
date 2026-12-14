@@ -26,7 +26,8 @@ import { inJsonArray } from "@scalius/core/utils/in-json-array";
 import { NotFoundError, ValidationError } from "../../utils/api-error";
 import { buildAppPaymentReviewHoldInsert, buildOrderEventInsert, createOrderSchema, manualOrderPaymentMethodSchema, pointOfSaleInputSchema, pointOfSaleQuoteInputSchema, quoteManualOrderPlacementSchema, orderEventIdForRequest, overdueOrderCondition, redeemedCodeCondition, releaseAppOrderHold } from "@scalius/core/modules/orders";
 import { AppError } from "@scalius/core/errors";
-import { recordOrderPayment } from "@scalius/core/modules/payments";
+import { recordOrderPayment, type RecordOrderPaymentInput } from "@scalius/core/modules/payments";
+import type { Database } from "@scalius/database/client";
 import { paymentTermsSchema, RECORDED_PAYMENT_VIAS } from "@scalius/shared/payment-terms";
 import { placeManualOrder, quoteManualOrderPlacementOfRequest } from "./orders/create";
 import { created, ok } from "../../utils/api-response";
@@ -61,7 +62,7 @@ import { getDecimalPlaces } from "@scalius/shared/currency";
 import { MAX_PRICE_LIST_QUANTITY_BREAKS, MAX_PRICE_LISTS, PRICE_LIST_KINDS, PRICE_LIST_MIN_QUANTITY_MAX } from "@scalius/shared/market-pricing";
 import { createPriceListSchema, scheduleInstant, updatePriceListSchema } from "../../schemas/price-lists";
 import { assertContactFilterAllowed } from "./contact-access";
-import { handOverOrderLines } from "./orders/fulfilments";
+import { handOverOrderLines, type HandOverInput } from "./orders/fulfilments";
 import { bookOrderShipment, createShipmentBodySchema } from "./orders-status";
 import { idempotencyKeyHeaderSchema, scopedRequestKey } from "./idempotency";
 import { optionalOrderRevisionSchema } from "./order-resource";
@@ -589,38 +590,25 @@ const recordPaymentBody = z.object({
   }),
 }).strict();
 
-app.openapi(createRoute({
-  operationId: "dashboard.resources.payments.create",
-  method: "post",
-  path: "/orders/{id}/payments",
-  tags: ["App API - Orders"],
-  summary: "Record a payment against an invoice order",
-  description: "Records money received for a deferred (net terms) order: a bank transfer, cheque or cash against its invoice. No provider is called. The order's paid amount and payment status advance in the same write, `payment.updated` (and `order.paid` once nothing is due) follow, and a refund of it is a manual settlement. When an app records it on an order with gift cards or downloads still owed, the order is held for staff review in the same write: they are handed over once staff release the hold. Send an Idempotency-Key: a repeat returns the first payment.",
-  request: {
-    params: idParam,
-    headers: recordPaymentHeaders,
-    body: { required: true, content: { "application/json": { schema: recordPaymentBody } } },
-  },
-  responses: {
-    201: { description: "The recorded payment", content: { "application/json": { schema: successEnvelope(z.object({ payment: PaymentResource })) } } },
-    ...errorResponses,
-    409: conflictResponse,
-  },
-}), async (c) => {
-  const db = c.get("db");
-  const orderId = c.req.valid("param").id;
-  const body = c.req.valid("json");
+/** A recorded payment's request, from its validated body and header (the route and its prepare). */
+export async function recordPaymentRequest(
+  c: Context,
+  db: Database,
+  orderId: string,
+  body: z.infer<typeof recordPaymentBody>,
+  headerKey: string,
+): Promise<RecordOrderPaymentInput> {
   const appPrincipal = c.get("pluginPrincipal");
   const actingStaffId = requestStaffId(c);
   const recordedBy = appPrincipal ? `app:${appPrincipal.pluginId}` : `staff:${actingStaffId ?? "unknown"}`;
-  const result = await recordOrderPayment(db, {
+  return {
     orderId,
     amountMinor: body.amountMinor,
     via: body.via,
     reference: body.reference ?? null,
     note: body.note ?? null,
     recordedBy,
-    requestKey: await scopedRequestKey(c, "dashboard.resources.payments.create", c.req.valid("header")["idempotency-key"]),
+    requestKey: await scopedRequestKey(c, "dashboard.resources.payments.create", headerKey),
     ...(body.expectedRevision !== undefined ? { expectedVersion: body.expectedRevision } : {}),
     ...(body.allowOpenAttempt ? { allowOpenAttempt: true } : {}),
     // The timeline line commits with the payment, once per payment: in the
@@ -647,7 +635,30 @@ app.openapi(createRoute({
         landed,
       }),
     } : {}),
-  });
+  };
+}
+
+app.openapi(createRoute({
+  operationId: "dashboard.resources.payments.create",
+  method: "post",
+  path: "/orders/{id}/payments",
+  tags: ["App API - Orders"],
+  summary: "Record a payment against an invoice order",
+  description: "Records money received for a deferred (net terms) order: a bank transfer, cheque or cash against its invoice. No provider is called. The order's paid amount and payment status advance in the same write, `payment.updated` (and `order.paid` once nothing is due) follow, and a refund of it is a manual settlement. When an app records it on an order with gift cards or downloads still owed, the order is held for staff review in the same write: they are handed over once staff release the hold. Send an Idempotency-Key: a repeat returns the first payment.",
+  request: {
+    params: idParam,
+    headers: recordPaymentHeaders,
+    body: { required: true, content: { "application/json": { schema: recordPaymentBody } } },
+  },
+  responses: {
+    201: { description: "The recorded payment", content: { "application/json": { schema: successEnvelope(z.object({ payment: PaymentResource })) } } },
+    ...errorResponses,
+    409: conflictResponse,
+  },
+}), async (c) => {
+  const db = c.get("db");
+  const orderId = c.req.valid("param").id;
+  const result = await recordOrderPayment(db, await recordPaymentRequest(c, db, orderId, c.req.valid("json"), c.req.valid("header")["idempotency-key"]));
   const payment = await readPaymentRepresentation(db, result.paymentId);
   if (!payment) throw new NotFoundError("Payment not found");
   // Paid in full settles the order: hand over its automatic lines (downloads, gift cards).
@@ -721,6 +732,23 @@ const fulfillmentCreateBody = z.object({
   }),
 }).strict();
 
+/** The app API hand-over, from its validated body and header (the route and its prepare). */
+export async function resourceHandOver(c: Context, body: z.infer<typeof fulfillmentCreateBody>, headerKey: string | undefined): Promise<HandOverInput> {
+  return {
+    requestKey: await scopedRequestKey(c, "dashboard.resources.fulfillments.create", headerKey),
+    kind: body.kind,
+    lines: body.lines?.map((line) => ({ orderItemId: line.orderItemId, quantity: line.quantity })),
+    tracking: body.tracking && {
+      courierName: body.tracking.courierName,
+      trackingId: body.tracking.trackingId,
+      trackingUrl: body.tracking.trackingUrl,
+      note: body.tracking.note,
+      shipmentAmountMinor: body.tracking.amountMinor,
+    },
+    cashReceivedMinor: body.cashReceivedMinor,
+  };
+}
+
 app.openapi(createRoute({
   operationId: "dashboard.resources.fulfillments.create",
   method: "post",
@@ -743,19 +771,7 @@ app.openapi(createRoute({
   const orderId = c.req.valid("param").id;
   const body = c.req.valid("json");
   await requireOrderCurrency(c, orderId);
-  const result = await handOverOrderLines(c, orderId, {
-    requestKey: await scopedRequestKey(c, "dashboard.resources.fulfillments.create", c.req.valid("header")["idempotency-key"]),
-    kind: body.kind,
-    lines: body.lines?.map((line) => ({ orderItemId: line.orderItemId, quantity: line.quantity })),
-    tracking: body.tracking && {
-      courierName: body.tracking.courierName,
-      trackingId: body.tracking.trackingId,
-      trackingUrl: body.tracking.trackingUrl,
-      note: body.tracking.note,
-      shipmentAmountMinor: body.tracking.amountMinor,
-    },
-    cashReceivedMinor: body.cashReceivedMinor,
-  });
+  const result = await handOverOrderLines(c, orderId, await resourceHandOver(c, body, c.req.valid("header")["idempotency-key"]));
   const db = c.get("db");
   const [fulfillments, [order]] = await Promise.all([
     readOrderFulfillmentRepresentations(db, orderId),

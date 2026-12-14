@@ -21,8 +21,9 @@
 // A request the route itself would refuse (its path, query, headers, content
 // type or body schema, or a body property the operation does not declare) is
 // refused first, with the route's own answer, and nobody is asked (black-box
-// M7): an approval is only ever given for a request that would run, and the
-// replay, which must carry the same bytes, passes the same validation.
+// M7); so is one the operation's prepare refuses against the stored record
+// (prepare.ts). An approval is only ever given for a request that would run,
+// and the replay, which must carry the same bytes, passes the same checks.
 import { detachedExecutionContext } from "../utils/execution-context";
 import type { Context } from "hono";
 import { AppError } from "@scalius/core/errors";
@@ -128,16 +129,30 @@ export async function agentRequestValidationRefusal(
 ): Promise<Response | null> {
   const { input, request } = await requestFacts(c, operation, pathname);
   const { routeValidationRefusal } = await import("./route-validation");
-  const refusal = await routeValidationRefusal(c, operation, request);
-  if (refusal) return refusal;
-  // A business rule the stored record already breaks is refused here too, before anyone is asked (it throws the route's error).
-  await businessPreflight(c, operation, input);
-  return null;
+  return await routeValidationRefusal(c, operation, request) ?? await preparedRefusal(c, operation, input, request);
 }
 
-async function businessPreflight(c: Context, operation: AgentOperationPolicy, input: AgentOperationInput): Promise<void> {
-  const { agentBusinessPreflight } = await import("./preflight");
-  await agentBusinessPreflight(getDb(c.env as Env), operation.operationId, input);
+/**
+ * The operation's own business refusal of this request (prepare.ts), as the
+ * route would answer it, or null when it would go on: a rule the stored
+ * record already breaks is refused before anyone is asked.
+ */
+async function preparedRefusal(
+  c: Context,
+  operation: AgentOperationPolicy,
+  input: AgentOperationInput,
+  request: ValidatedRequest,
+): Promise<Response | null> {
+  const { prepareAgentOperation } = await import("./prepare");
+  try {
+    await prepareAgentOperation(c, getDb(c.env as Env), operation, input, request.headers);
+    return null;
+  } catch (error) {
+    if (!(error instanceof AppError)) throw error;
+    const { errorResponseFromError } = await import("../utils/api-response");
+    const { body, status } = errorResponseFromError(error);
+    return c.json(body, status);
+  }
 }
 
 /**
@@ -190,9 +205,8 @@ export async function enforceAgentConfirmation(
   }
   // Validate first: a request the route refuses is refused before anyone is asked.
   const { routeValidationRefusal } = await import("./route-validation");
-  const refusal = await routeValidationRefusal(c, operation, request);
+  const refusal = await routeValidationRefusal(c, operation, request) ?? await preparedRefusal(c, operation, input, request);
   if (refusal) return refusal;
-  await businessPreflight(c, operation, input);
   if (clearance) {
     // The dispatcher sent a gated write it did not settle: refuse, never guess.
     throw new AppError(428, "confirmation_required", "This change needs the merchant's approval before it runs.");
