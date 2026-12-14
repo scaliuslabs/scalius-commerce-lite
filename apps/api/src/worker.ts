@@ -244,7 +244,6 @@ export default class ApiWorker extends WorkerEntrypoint<Env> {
       const runtimeEnv = () => (composed ??= composeApiRuntimeEnv(this.env, { requestUrl }));
       const { getDb } = await import("@scalius/database/client");
       const reader = createPublicPartReader({
-        mode: "strict",
         env: this.env,
         cache: typeof caches === "undefined" ? null : caches.default,
         db: () => getDb(this.env),
@@ -258,7 +257,7 @@ export default class ApiWorker extends WorkerEntrypoint<Env> {
       readHeaders.delete("If-None-Match");
       readHeaders.delete("If-Modified-Since");
       const readRequest = new Request(request, { method: "GET", headers: readHeaders });
-      const [result] = await reader.readParts([readRequest], null);
+      const [result] = await reader.readParts([readRequest]);
       if (result!.status === "rejected") {
         const unavailable = Response.json(
           { success: false, error: { code: "public_read_unavailable", message: "This content is temporarily unavailable. Please try again." } },

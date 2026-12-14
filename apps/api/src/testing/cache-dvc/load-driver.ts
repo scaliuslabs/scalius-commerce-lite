@@ -183,7 +183,6 @@ export async function runDvcLoad(context: LoadContext, options: LoadOptions): Pr
     let summary: { hits: number; misses: number; refreshes: number; validationMs: number | null } | null = null;
     context.setPhase(`strict:${page.type}`);
     const reader = createPublicPartReader({
-      mode: "strict",
       env: loadEnv,
       cache: memoryCache,
       db: () => context.db,
@@ -197,7 +196,7 @@ export async function runDvcLoad(context: LoadContext, options: LoadOptions): Pr
         summary = { ...each };
       },
     });
-    const settled = await reader.readParts(page.parts.map((path) => new Request(`https://api.internal${path}`, { headers: { Accept: "application/json" } })), null);
+    const settled = await reader.readParts(page.parts.map((path) => new Request(`https://api.internal${path}`, { headers: { Accept: "application/json" } })));
     for (const result of settled) if (result.status === "fulfilled") await result.value.response.text();
     const elapsed = performance.now() - started;
     await Promise.all(waits);

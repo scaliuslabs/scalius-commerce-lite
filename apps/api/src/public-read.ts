@@ -1,9 +1,5 @@
 import { ANSWER_CSP, applyBaselineSecurityHeaders } from "@scalius/shared/http-security";
-import {
-  PUBLIC_CACHE_MAX_AGE_SECONDS,
-  readWorkerVersion,
-  type WorkerVersionMetadataEnv,
-} from "@scalius/shared/cache-generation";
+import { readWorkerVersion, type WorkerVersionMetadataEnv } from "@scalius/shared/cache-generation";
 import { DEPENDENCY_CACHE_RETENTION_SECONDS, hashCacheDep, type StorefrontBatchPartCache } from "@scalius/shared/cache-frontier";
 import { cacheDepKind } from "@scalius/shared/cache-deps";
 import { randomInteger } from "@scalius/shared/random";
@@ -11,13 +7,7 @@ import type { PlatformConfig } from "@scalius/shared/platform-config";
 import type { Database } from "@scalius/database/client";
 import { withDependencyScope, type CacheDependencies } from "@scalius/core/cache-deps";
 import { platformSettingsFromRow } from "@scalius/core/modules/platform";
-import {
-  decoratePublicApiResponse,
-  getPublicApiCachePolicy,
-  withCacheIdentity,
-  withDvcIdentity,
-  type ApiPartCacheMode,
-} from "./public-cache-policy";
+import { decoratePublicApiResponse, getPublicApiCachePolicy, withDvcIdentity } from "./public-cache-policy";
 import { readValidationSnapshot, type ValidationSnapshot } from "./cache-frontier";
 import { fetchRuntimeApiApp } from "./runtime/fetch-runtime-app";
 import { runWithPublicRenderContext } from "./runtime/public-render-context";
@@ -44,30 +34,12 @@ export async function renderPublicRead(
 }
 
 /**
- * The cache key of a public read: canonical path, sorted query,
- * `__cg=<generation>` and `__cv=<Worker version>`. The generation changes on
- * every buyer-visible write; the version (`CF_VERSION_METADATA`) changes on
- * every deploy and every `wrangler dev` start or reload, so an entry never
- * outlives the code that rendered it, whatever that code changed. Null for
- * reads that are not publicly cacheable, or without a generation or a version
- * (then nothing is cached).
- */
-export function publicReadCacheKey(
-  request: Request,
-  env: WorkerVersionMetadataEnv,
-  generation: string | null,
-): string | null {
-  const version = readWorkerVersion(env);
-  if (!generation || !version) return null;
-  const policy = getPublicApiCachePolicy(request);
-  return policy ? withCacheIdentity(policy.canonicalUrl, generation, version) : null;
-}
-
-/**
  * The dependency-validated key of a public read: canonical path, sorted
- * query and the Worker version, no generation (the entry carries its own
- * dependency proof). Null when the read is not publicly cacheable or the
- * version is unknown.
+ * query and `__cv=<Worker version>` (the entry carries its own dependency
+ * proof). The version (`CF_VERSION_METADATA`) changes on every deploy and
+ * every `wrangler dev` start or reload, so an entry never outlives the code
+ * that rendered it. Null when the read is not publicly cacheable or the
+ * version is unknown (then nothing is cached).
  */
 export function dvcReadCacheKey(request: Request, env: WorkerVersionMetadataEnv): string | null {
   const version = readWorkerVersion(env);
@@ -133,16 +105,6 @@ export function notFoundAdmission(env: WorkerVersionMetadataEnv): () => Promise<
   };
 }
 
-/**
- * The Cache API stores by `Cache-Control`, so the stored copy carries the
- * same lifetime the CDN copy gets (`Cloudflare-CDN-Cache-Control`).
- */
-function toStoredEntry(response: Response): Response {
-  const headers = new Headers(response.headers);
-  headers.set("Cache-Control", `public, max-age=${PUBLIC_CACHE_MAX_AGE_SECONDS}`);
-  return new Response(response.body, { status: response.status, headers });
-}
-
 /** A stored entry, answered with the headers the read was rendered with. */
 function fromStoredEntry(stored: Response): Response {
   const headers = new Headers(stored.headers);
@@ -174,44 +136,6 @@ function renderSlots(maxConcurrentRenders: number) {
       if (next) next();
       else rendering -= 1;
     }
-  };
-}
-
-export interface LocalPublicReadDeps {
-  /** The invocation's env; its Worker version is part of every key. */
-  env: WorkerVersionMetadataEnv;
-  /** `caches.default` in production; null where the Cache API is missing. */
-  cache: Pick<Cache, "match" | "put"> | null;
-  render(request: Request): Promise<Response>;
-  waitUntil(promise: Promise<unknown>): void;
-  /** Reads rendered at once; the rest wait (D1 allows six open connections). */
-  maxConcurrentRenders: number;
-}
-
-/**
- * Legacy generation comparator for differential tests and load measurements.
- * Production direct reads and batches use the strict reader below.
- */
-export function createLocalPublicReader(deps: LocalPublicReadDeps) {
-  return createGenerationReader(deps, renderSlots(deps.maxConcurrentRenders));
-}
-
-function createGenerationReader(deps: LocalPublicReadDeps, slot: ReturnType<typeof renderSlots>) {
-  return async (request: Request, generation: string | null, onStatus?: (hit: boolean) => void): Promise<Response> => {
-    const key = deps.cache ? publicReadCacheKey(request, deps.env, generation) : null;
-    if (key) {
-      const stored = await deps.cache!.match(key).catch(() => undefined);
-      if (stored) {
-        onStatus?.(true);
-        return fromStoredEntry(stored);
-      }
-    }
-    onStatus?.(false);
-    const response = await slot(() => deps.render(request));
-    if (key && isStorablePublicRead(response)) {
-      deps.waitUntil(deps.cache!.put(key, toStoredEntry(response.clone())).catch(() => undefined));
-    }
-    return response;
   };
 }
 
@@ -367,15 +291,11 @@ function isRealAnswer(status: number): boolean {
   return status === 200 || status === 404;
 }
 
-/** Sampled rates (code constants; see public-cache-policy.ts for the mode switch). */
+/** Sampled rates (code constants). */
 export const DVC_AUDIT_RATE = 1 / 1000;
-export const DVC_SHADOW_SAMPLE_RATE = 1;
 export const DVC_SUMMARY_LOG_RATE = 1 / 100;
-/** Fresh renders a shadow comparison may spend per batch on mismatches. */
-const SHADOW_MAX_CHECKS = 2;
 
 export interface PublicPartReaderDeps {
-  readonly mode: ApiPartCacheMode;
   /** The invocation's env; its Worker version is part of every key. */
   readonly env: WorkerVersionMetadataEnv;
   /** `caches.default` in production; null where the Cache API is missing. */
@@ -389,7 +309,7 @@ export interface PublicPartReaderDeps {
   now?(): number;
   random?(): number;
   log?(line: string): void;
-  /** Strict mode: each batch's hit, miss and refresh counts and validation time (metrics, load tests). */
+  /** Each batch's hit, miss and refresh counts and validation time (metrics, load tests). */
   onSummary?(summary: Readonly<BatchCacheSummary>): void;
   /** Whether one more "not found" may be stored; defaults to `notFoundAdmission(env)`. */
   admitNotFound?(): Promise<boolean>;
@@ -397,7 +317,7 @@ export interface PublicPartReaderDeps {
 
 export interface PublicPartRead {
   readonly response: Response;
-  /** Strict mode: the part's proof for the storefront page cache; null means none. */
+  /** The part's proof for the storefront page cache; null means none. */
   readonly cache: StorefrontBatchPartCache | null;
 }
 
@@ -407,8 +327,6 @@ interface StrictPart {
   readonly meta: DvcEntryMeta | null;
   readonly status: StorefrontBatchPartCache["status"] | "uncached";
   readonly key: string | null;
-  /** The clock the hit was validated at. */
-  readonly validatedAt?: number;
 }
 
 interface RenderBase {
@@ -421,27 +339,21 @@ export interface BatchCacheSummary {
   misses: number;
   refreshes: number;
   uncached: number;
-  stale: number;
   validationMs: number | null;
 }
 
 /**
- * Serves public reads inside the calling invocation, per `mode`:
- *
- * - `generation`: `createLocalPublicReader`.
- * - `shadow`: the same, then (in `waitUntil`) the strict reader over the
- *   same parts under its own keys, comparing what it would have served.
- * - `strict`: every part's entry is matched first (Cache API only). One
- *   statement then validates every hit and reads the authoritative clock and
- *   Platform row before rendering misses or rejected hits. A hit-only batch
- *   costs one statement; all renders in a batch share that same snapshot.
+ * Serves public reads inside the calling invocation, dependency-validated
+ * (CACHE-DESIGN §6.6): every part's entry is matched first (Cache API only).
+ * One statement then validates every hit and reads the authoritative clock
+ * and Platform row before rendering misses or rejected hits. A hit-only batch
+ * costs one statement; all renders in a batch share that same snapshot.
  */
 export function createPublicPartReader(deps: PublicPartReaderDeps) {
   const now = deps.now ?? (() => Date.now());
   const random = deps.random ?? Math.random;
   const log = deps.log ?? ((line: string) => console.warn(line));
   const slot = renderSlots(deps.maxConcurrentRenders);
-  const generationRead = createGenerationReader(deps, slot);
   const admitNotFound = deps.admitNotFound ?? notFoundAdmission(deps.env);
 
   async function renderRecorded(request: Request, base: RenderBase): Promise<{ response: Response; dependencies: CacheDependencies }> {
@@ -495,7 +407,7 @@ export function createPublicPartReader(deps: PublicPartReaderDeps) {
     return parsed.then((platform) => ({ S: snapshot.S, platform }));
   }
 
-  async function readStrictParts(parts: readonly Request[], summary: BatchCacheSummary, audit: boolean): Promise<Array<Promise<StrictPart>>> {
+  async function readStrictParts(parts: readonly Request[], summary: BatchCacheSummary): Promise<Array<Promise<StrictPart>>> {
     const keys = parts.map((part) => (deps.cache ? dvcReadCacheKey(part, deps.env) : null));
     const stored = await Promise.all(keys.map((key) =>
       key ? deps.cache!.match(key).catch(() => undefined) : Promise.resolve(undefined)));
@@ -546,10 +458,10 @@ export function createPublicPartReader(deps: PublicPartReaderDeps) {
           // Return the advanced proof for page composition without rewriting
           // the cached body. Exact dependency validation remains correct from
           // its original s0; a future pruning floor conservatively rejects it.
-          if (audit && random() < DVC_AUDIT_RATE) {
+          if (random() < DVC_AUDIT_RATE) {
             deps.waitUntil(auditHit(part, key, served, body.clone(), validated.snapshot.S).catch(() => undefined));
           }
-          return { response: fromStoredEntry(body), meta: served, status: "hit", key, validatedAt: validated.snapshot.S };
+          return { response: fromStoredEntry(body), meta: served, status: "hit", key };
         }
         discardBody(stored[index]!);
         summary.refreshes += 1;
@@ -593,61 +505,10 @@ export function createPublicPartReader(deps: PublicPartReaderDeps) {
     return { response, cache: proven ? batchPartCache(part.meta!, part.status as StorefrontBatchPartCache["status"], apiVersion!) : null };
   }
 
-  function logSummary(prefix: string, summary: BatchCacheSummary, extra = ""): void {
+  function logSummary(summary: BatchCacheSummary): void {
     if (random() >= DVC_SUMMARY_LOG_RATE) return;
-    log(`${prefix} hits=${summary.hits} misses=${summary.misses} refreshes=${summary.refreshes} uncached=${summary.uncached} stale=${summary.stale}`
-      + `${summary.validationMs === null ? "" : ` validateMs=${summary.validationMs}`}${extra}`);
-  }
-
-  /**
-   * P1: what the strict reader would have served for the same parts, against
-   * what the generation path served. A strict hit that differs from the
-   * served body is checked against a fresh render (bounded per batch):
-   * - fresh equals the strict entry: the generation path served stale;
-   * - the entry's keys moved since its validation, or it is soft: a race;
-   * - otherwise the entry missed a dependency: evicted and logged, masked.
-   */
-  async function shadow(parts: readonly Request[], served: ReadonlyArray<{ response: Response; hit: boolean }>): Promise<void> {
-    const summary: BatchCacheSummary = { hits: 0, misses: 0, refreshes: 0, uncached: 0, stale: 0, validationMs: null };
-    const servedBodies = await Promise.all(served.map(async ({ response }) => ({ status: response.status, text: await response.text() })));
-    const strict = await Promise.allSettled(await readStrictParts(parts, summary, false));
-    let agree = 0;
-    let generationStale = 0;
-    let raced = 0;
-    let missed = 0;
-    let checks = 0;
-    for (let index = 0; index < parts.length; index += 1) {
-      const outcome = strict[index]!;
-      if (outcome.status !== "fulfilled") continue;
-      const result = outcome.value;
-      const text = await result.response.text();
-      if (result.status !== "hit" || !result.meta) continue;
-      const servedBody = servedBodies[index]!;
-      if (servedBody.status === result.response.status && servedBody.text === text) {
-        agree += 1;
-        continue;
-      }
-      if (checks >= SHADOW_MAX_CHECKS) continue;
-      checks += 1;
-      const fresh = await renderRecorded(withoutClientAddress(parts[index]!), { S: 0, platform: null });
-      const freshText = await fresh.response.text();
-      // A refused or failed re-render proves nothing either way.
-      if (!isRealAnswer(fresh.response.status)) continue;
-      if (fresh.response.status === result.response.status && freshText === text) {
-        generationStale += 1;
-        continue;
-      }
-      const moved = await readValidationSnapshot(deps.db(), result.meta.deps, result.validatedAt ?? result.meta.s0);
-      if (moved.changed.size > 0 || result.meta.softMaxAgeSeconds !== null) {
-        raced += 1;
-        continue;
-      }
-      missed += 1;
-      if (result.key) await deps.cache?.delete(result.key).catch(() => false);
-      log(`[CacheShadow] missed-dep ${new URL(parts[index]!.url).pathname} ${maskedDepsSummary(result.meta.deps)}`);
-    }
-    const generationHits = served.filter((each) => each.hit).length;
-    logSummary("[CacheShadow]", summary, ` generationHits=${generationHits} agree=${agree} generationStale=${generationStale} raced=${raced} missedDep=${missed}`);
+    log(`[CacheDVC] hits=${summary.hits} misses=${summary.misses} refreshes=${summary.refreshes} uncached=${summary.uncached}`
+      + `${summary.validationMs === null ? "" : ` validateMs=${summary.validationMs}`}`);
   }
 
   return {
@@ -656,28 +517,12 @@ export function createPublicPartReader(deps: PublicPartReaderDeps) {
      * whose read throws is a rejected entry, so one failure never fails the
      * others.
      */
-    async readParts(parts: readonly Request[], generation: string | null): Promise<Array<PromiseSettledResult<PublicPartRead>>> {
-      if (deps.mode === "strict") {
-        const summary: BatchCacheSummary = { hits: 0, misses: 0, refreshes: 0, uncached: 0, stale: 0, validationMs: null };
-        const results = await Promise.allSettled(await readStrictParts(parts, summary, true));
-        logSummary("[CacheDVC]", summary);
-        deps.onSummary?.(summary);
-        return results.map((result) => (result.status === "fulfilled" ? { status: "fulfilled", value: toPublic(result.value) } : result));
-      }
-      const statuses: boolean[] = parts.map(() => false);
-      const results = await Promise.allSettled(parts.map((part, index) =>
-        generationRead(part, generation, (hit) => {
-          statuses[index] = hit;
-        })));
-      if (deps.mode === "shadow" && deps.cache && random() < DVC_SHADOW_SAMPLE_RATE) {
-        const copies = results.map((result, index) => (result.status === "fulfilled"
-          ? { response: result.value.clone(), hit: statuses[index]! }
-          : { response: new Response(null, { status: 599 }), hit: false }));
-        deps.waitUntil(shadow(parts, copies).catch((error) => {
-          log(`[CacheShadow] evaluation failed (${error instanceof Error ? error.name : "error"})`);
-        }));
-      }
-      return results.map((result) => (result.status === "fulfilled" ? { status: "fulfilled", value: { response: result.value, cache: null } } : result));
+    async readParts(parts: readonly Request[]): Promise<Array<PromiseSettledResult<PublicPartRead>>> {
+      const summary: BatchCacheSummary = { hits: 0, misses: 0, refreshes: 0, uncached: 0, validationMs: null };
+      const results = await Promise.allSettled(await readStrictParts(parts, summary));
+      logSummary(summary);
+      deps.onSummary?.(summary);
+      return results.map((result) => (result.status === "fulfilled" ? { status: "fulfilled", value: toPublic(result.value) } : result));
     },
   };
 }

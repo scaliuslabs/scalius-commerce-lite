@@ -2,10 +2,7 @@ import { handle } from "@astrojs/cloudflare/handler";
 import { WorkerEntrypoint } from "cloudflare:workers";
 
 import { readWorkerVersion } from "@scalius/shared/cache-generation";
-import {
-  STOREFRONT_PAGE_CACHE_MODE,
-  servePublicStorefrontRequest,
-} from "./lib/public-worker-cache";
+import { servePublicStorefrontRequest } from "./lib/public-worker-cache";
 import { createCacheFrontierClient, type CacheFrontierClient } from "./lib/cache-frontier";
 import { CACHE_FRONTIER_SECRET_PURPOSE } from "@scalius/shared/cache-frontier";
 import { INTERNAL_SERVICE_ORIGIN } from "@scalius/shared/platform-config";
@@ -55,14 +52,14 @@ async function resolveFrontProxy(request: Request, env: Env): Promise<Request> {
 }
 
 /**
- * The frontier API over the service binding (frontier mode only). The key is
+ * The frontier API over the service binding. The key is
  * derived once per request that needs it; without the binding or the master
  * secret there is no client and pages render uncached.
  */
 function frontierClient(env: Env): CacheFrontierClient | null {
   const backend = env.BACKEND_API;
   const master = readMasterSecret(env);
-  if (STOREFRONT_PAGE_CACHE_MODE !== "frontier" || !backend || !master) return null;
+  if (!backend || !master) return null;
   let key: Promise<string> | null = null;
   return createCacheFrontierClient(
     (request) => backend.fetch(request),

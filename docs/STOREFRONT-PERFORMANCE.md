@@ -44,7 +44,7 @@ Sources: `PAGE_PARTS` in `apps/api/src/storefront-render-budget.test.ts`. Instal
 
 ### The batch in the API
 
-Code: `apps/api/src/routes/storefront.ts`, `apps/api/src/storefront-batch.ts`, `apps/api/src/public-read.ts` (`createPublicPartReader`). The strict reader serves every part (`API_PART_CACHE_MODE = "strict"` in `apps/api/src/public-cache-policy.ts`). Its keys, validation statement and storing rules are in [packages/core/src/cache-deps/README.md](../packages/core/src/cache-deps/README.md). Batch-specific facts:
+Code: `apps/api/src/routes/storefront.ts`, `apps/api/src/storefront-batch.ts`, `apps/api/src/public-read.ts` (`createPublicPartReader`), the one dependency-validated reader, serves every part. Its keys, validation statement and storing rules are in [packages/core/src/cache-deps/README.md](../packages/core/src/cache-deps/README.md). Batch-specific facts:
 
 - A part comes from the Cache API under `dvcReadCacheKey` (canonical path, sorted query, `__cv=<API Worker version>`). Otherwise `renderPublicRead` renders it from the one snapshot that validated the hits.
 - Each part answers as its own GET would, with its status, body and proof. A part that fails fails alone (status 502 for that part).
@@ -99,8 +99,8 @@ The public and private path lists and the browser `Cache-Control` values are in 
 A page entry is valid by committed dependencies, not by age, so an unchanged entry can hit for months. The registry, triggers, `deps.*` declarations, frontier proofs, `_sv` links and `validUntil` are in [packages/core/src/cache-deps/README.md](../packages/core/src/cache-deps/README.md). Facts that shape performance:
 
 - A page entry carries the union of its parts' dependency hashes (at most 1,024). A page is stored only when every API read of its render came through a batch part with a proof.
-- The gateway validates a hit against a frontier of its data center that is at most 1 s old (`CACHE_FRONTIER_DELTA_MS`). It refreshes the frontier in the background after 0.5 s. If the frontier cannot refresh in 1.5 s, the page renders. One refresh and one slow check run per isolate. Slow-check limits are in [FREE-PLAN.md](./FREE-PLAN.md#frontier-cache-refresh).
-- A stored page carries `Link` preloads of its own build stylesheets and preloaded fonts (`pageEarlyHintLinks`, at most six `/_astro/` files read from its head). Cloudflare answers the next request for the URL with them as 103 Early Hints before the Worker runs, so the browser fetches the render-blocking CSS and the heading font while a hit waits for its frontier. Only build files qualify: a hint remembered from an older deploy costs at most a wasted fetch.
+- The gateway validates a hit against a frontier of its data center that is at most 15 s old (`CACHE_FRONTIER_STALE_MS`; 1 s, `CACHE_FRONTIER_DELTA_MS`, for a request carrying `_sv` and for the cart and checkout shells). It refreshes the frontier in the background after 0.5 s, so a store with a view every 15 s per data center never waits on it. Past the bound the refresh blocks; if it cannot finish in 1.5 s, the page renders. One refresh and one slow check run per isolate. Slow-check limits are in [FREE-PLAN.md](./FREE-PLAN.md#frontier-cache-refresh).
+- A stored page carries `Link` preloads of its own build stylesheets and preloaded fonts (`pageEarlyHintLinks`, at most six `/_astro/` files read from its head). Cloudflare answers the next request for the URL with them as 103 Early Hints before the Worker runs, so the browser fetches the render-blocking CSS and the heading font while a hit waits for its frontier. Only build files and content-addressed theme and app release files (`/_x/<id>/<SHA-256 release>/…`, stylesheets and fonts) qualify: a hint remembered from an older deploy costs at most a wasted fetch.
 - A scheduled change (a promotion start or end) sets `validUntil`, and the gateway never serves the entry at or after it. Buyer facts have no stale-if-error allowance.
 - Public product, search and feed projections carry `availabilityBand`. `stock` and `reservedStock` are stable compatibility values, never exact quantity. A write inside one band changes no bytes and no dependency. Cart and checkout stay the live authority.
 
@@ -159,6 +159,7 @@ The validation statement reads the clock and the current Platform settings toget
 `pnpm perf:storefront` (`scripts/storefront-perf.mjs`) measures TTFB, LCP and CLS of built Workers. It sends only GET requests, except for the local `--d1-explorer` option. It checks the home page, the first category and product linked from home, `/search?q=a`, `/cart` and `/checkout`. For each page it records:
 
 - Server TTFB of a cache miss and the median of the hits. A 5xx first response is a failure. Against a remote base, it subtracts the TTFB of the edge's own `/cdn-cgi/trace` (the network round trip) from the hit TTFB and prints both values.
+- A first response that is a hit, judged on its own against the hit threshold: the quiet-store case, the one sample that can wait on a blocking frontier refresh. Against a remote base a `/cdn-cgi/trace` just before it warms the connection and gives the round trip to subtract.
 - In headless Chrome, LCP, CLS, TTFB and transfer size, read 1.5 s after load with the browser cache off. The phone profile is 390x844 at DPR 3, 150 ms latency, 1.6 Mbps down, 750 kbps up, 4x CPU slowdown. The desktop profile is 1440x900. The browser window takes the profile's size too (`sizeWindow`; Chrome keeps it at least 500 px wide), because Chrome's preload scanner reads a preload's `media` and `imagesizes` against the window, not the emulated viewport.
 
 It exits 1 when a threshold is exceeded:
@@ -166,6 +167,7 @@ It exits 1 when a threshold is exceeded:
 | Metric | Threshold | Flag |
 | --- | --- | --- |
 | Cache-hit TTFB | 50 ms | `--budget-ttfb-hit-ms` |
+| First-request cache-hit TTFB | 50 ms, the hit threshold | `--budget-ttfb-hit-ms` |
 | Sparse cache-hit TTFB (with `--sparse`) | 50 ms, the hit threshold | `--budget-ttfb-hit-ms` |
 | Cache-miss TTFB (and pages that always render) | 300 ms | `--budget-ttfb-miss-ms` |
 | Phone LCP | 1200 ms | `--budget-lcp-phone-ms` |
@@ -176,14 +178,14 @@ Other flags: `--base <origin>` (default `http://localhost:4391`), `--paths "/,/p
 
 ### Sparse hits
 
-Consecutive hits share one storefront frontier, fresh for 1 s (`CACHE_FRONTIER_DELTA_MS`). A quiet store, under one request a second per data center, refreshes it on every hit: a service-binding call to the placed API and one D1 statement. `--sparse` (or `--sparse-ms <n>`, above 1000) times a second set of hits, each after a 1.5 s wait, and holds their median to the hit threshold. Pages that always render are skipped.
+Hits share one storefront frontier per data center. A hit refreshes it in the background once it is older than 0.5 s and waits on the refresh only past 15 s (`CACHE_FRONTIER_STALE_MS`): a service-binding call to the placed API and one D1 statement. Before 2026-12-14 the bound was 1 s, and a store under one request a second per data center paid that call on almost every view (199-577 ms from Dhaka, against 22-26 ms back to back). `--sparse` (or `--sparse-ms <n>`, above 1000) times a second set of hits, each after a 1.5 s wait, and holds their median to the hit threshold. Pages that always render are skipped.
 
-That refresh is kept to the round trip itself:
+A blocking refresh is kept to the round trip itself:
 
 - The API Worker answers the two frontier routes at its entry (`cacheFrontierEndpoint` in `apps/api/src/cache-frontier.ts`), after the migration freeze and master-secret checks and before the Platform settings, the route families and the middleware chain: one key check and one statement.
 - The gateway reads the stored page and the data center's frontier from the Cache API together, so a hit waits for one cache read, not two in a row.
 
-The proof is unchanged: the same statement, the same 1 s freshness rule, and a stale frontier still blocks the hit.
+The proof is unchanged: the same statement, and a frontier past its bound still blocks the hit.
 
 ### Forced misses on a local stack
 

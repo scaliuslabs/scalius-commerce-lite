@@ -12,17 +12,14 @@ import { clientAddressHeaders } from "./utils/client-ip";
  * as a separate GET of that path would, from the public part cache, so
  * layout, shipping and checkout settings computed for one page are reused by
  * the next. Parts are read together so the dependency-validated cache
- * (strict mode) validates every hit with one statement. Parts must be public
+ * validates every hit with one statement. Parts must be public
  * cached routes; the batch carries no cookies or credentials and is never
  * cached itself (its parts are).
  */
 export interface StorefrontBatchDeps {
-  /** The page's generation (header) or the store's current one; unused in strict mode. */
-  readGeneration(): Promise<string | null>;
   /** Reads every part; a rejected result fails only its part. */
   readParts(
     parts: readonly Request[],
-    generation: string | null,
   ): Promise<Array<PromiseSettledResult<{ response: Response; cache: StorefrontBatchPartCache | null }>>>;
 }
 
@@ -61,13 +58,12 @@ export async function serveStorefrontBatch(
   const urls = parseStorefrontBatchParts(new URL(request.url));
   if (!urls) return batchError(400, "Invalid storefront batch");
 
-  const generation = await deps.readGeneration();
   // A part that renders is charged to the batch's client like a direct read
   // (middleware/request-limit.ts), so a batch is no way around the read
   // budget. The storefront's own batches carry no client address.
   const partHeaders = { Accept: "application/json", ...clientAddressHeaders(request) };
   const parts = urls.map((url) => new Request(url, { method: "GET", headers: partHeaders }));
-  const settled = await deps.readParts(parts, generation);
+  const settled = await deps.readParts(parts);
   const results = await Promise.all(settled.map(async (result, index) => {
     try {
       if (result.status === "rejected") throw result.reason;

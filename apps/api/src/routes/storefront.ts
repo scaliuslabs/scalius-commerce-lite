@@ -57,7 +57,6 @@ import {
 } from "@scalius/shared/public-api-cache-routes";
 import { serveStorefrontBatch } from "../storefront-batch";
 import { createPublicPartReader, renderPublicRead } from "../public-read";
-import { API_PART_CACHE_MODE } from "../public-cache-policy";
 import { serveCacheFrontierCheck, serveCacheFrontierDelta } from "../cache-frontier";
 
 /**
@@ -860,7 +859,6 @@ app.openapi(batchRoute, async (c) => {
   // Parts are served inside this invocation: the data center's Cache API,
   // else rendered here by the same renderPublicRead path as direct reads.
   const reader = createPublicPartReader({
-    mode: API_PART_CACHE_MODE,
     env: c.env,
     cache: typeof caches === "undefined" ? null : caches.default,
     db: () => c.get("db"),
@@ -868,10 +866,7 @@ app.openapi(batchRoute, async (c) => {
     waitUntil: (promise) => ctx?.waitUntil(promise),
     maxConcurrentRenders: MAX_BATCH_PART_RENDERS,
   });
-  const response = await serveStorefrontBatch(request, {
-    readGeneration: async () => null,
-    readParts: (parts, generation) => reader.readParts(parts, generation),
-  });
+  const response = await serveStorefrontBatch(request, reader);
   return response as never;
 });
 

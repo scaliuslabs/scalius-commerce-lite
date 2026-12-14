@@ -1,12 +1,12 @@
 # Public cache validity (DVC)
 
-This document owns how public API reads and storefront pages are cached and proved fresh: the dependency registry, SQL triggers, `deps.*` declarations, frontier proofs and the one-second freshness bound. DVC means dependency validation cache. Read it before you add a buyer-visible table or column, a public reader or a cache key.
+This document owns how public API reads and storefront pages are cached and proved fresh: the dependency registry, SQL triggers, `deps.*` declarations, frontier proofs and the page freshness bound (15 seconds, one second for a merchant's own write). DVC means dependency validation cache. Read it before you add a buyer-visible table or column, a public reader or a cache key.
 
 ## Contract
 
 - The API Worker caches each public read, and the storefront Worker each public page, in the Cache API (`caches.default`). There is no purge, warm list or route generation.
 - An entry stores the dependency keys its render read and the change-clock value `s0` the render started at. It stays valid while no key it depends on has a clock value above `s0`.
-- The storefront validates a page against a change frontier of its data center that is at most 1 second old (`CACHE_FRONTIER_DELTA_MS`). A page served at time t shows every write acknowledged before t minus 1 second.
+- The storefront validates a page against a change frontier of its data center that is at most 15 seconds old (`CACHE_FRONTIER_STALE_MS`), refreshed in the background once it is older than half a second. A page served at time t shows every write acknowledged before t minus 15 seconds. A request carrying `_sv` and the cart and checkout shells keep the 1-second bound (`CACHE_FRONTIER_DELTA_MS`).
 - A scheduled change (a promotion start or end) sets `validUntil`: the entry is never served at or after it. Otherwise content has no expiry.
 - Objects carry a one-year storage hint (`DEPENDENCY_CACHE_RETENTION_SECONDS`). An eviction costs one render, never correctness. Without proof the Worker renders live and never serves stale content.
 - Public API responses carry `no-store` CDN headers. `pnpm check:env` fails when the API default or a named entrypoint enables the Workers Cache, or when `PublicApi` exists.
@@ -15,7 +15,7 @@ This document owns how public API reads and storefront pages are cached and prov
 ```text
 write (any path) -> trigger -> cache_dep (key -> seq), cache_clock.seq
 render -> withDependencyScope -> keys + s0 -> Cache API entry
-hit    -> API: one validation statement | storefront: frontier <= 1 s old
+hit    -> API: one validation statement | storefront: frontier <= 15 s old (1 s for _sv, cart, checkout)
 ```
 
 ## Write side: registry and triggers
@@ -124,11 +124,10 @@ Inside core, import `deps` from the `cache-deps` folder (`../../cache-deps` in a
   evicts a mismatch (`[CacheAudit] stale`).
 - Pages: `servePublicStorefrontRequest` (`apps/storefront/src/lib/public-worker-cache.ts`) stores a page
   only when every API read of its render came with a proof, and serves a hit against a frontier at most
-  1 second old; an older entry takes the slow check. The frontier routes answer only with the
+  15 seconds old (1 second for `_sv` and the buyer shells); an entry older than the frontier's horizon
+  takes the slow check. The frontier routes answer only with the
   `X-Scalius-Frontier-Key` derived from `SCALIUS_SECRET`.
 - Read your writes: admin writes answer `X-Scalius-Commit-Seq`; "view on store" links carry `_sv`.
-- Production runs `strict` (API) and `frontier` (storefront); `generation` and `shadow` modes exist for
-  tests only.
 
 ## Add or change a schema element
 

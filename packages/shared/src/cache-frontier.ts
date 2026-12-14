@@ -177,7 +177,8 @@ export function mergeCacheFrontier(
 
 /**
  * The page hit rule (§6.7) for a frontier already known to be fresh enough
- * (`now - sentAt <= Δ`, and `S >= _sv` when the request carries one).
+ * (`isCacheFrontierFresh` in the storefront: at most 15 s old, 1 s for a
+ * request carrying `_sv`, whose `S` must also reach it, and for the buyer shells).
  */
 export function decideCacheFrontierHit(
   entry: CacheFrontierEntry,
