@@ -17,33 +17,38 @@ import {
   normalizeGiftCardMessage,
   parseGiftCardRecipientStrict,
   updateGiftCardForStaff,
-  type GiftCardAdjustmentInput,
   type StaffGiftCardSummary,
 } from "@scalius/core/modules/gift-cards";
-import type { Context } from "hono";
-import type { Database } from "@scalius/database/client";
 import {
   buildNotificationOutboxInsert,
   recordAndSendNotification,
 } from "@scalius/core/modules/notifications";
-import { GIFT_CARD_APP_DAILY_LIMIT_MAX_MINOR, giftCardsDocument, priceIncrementForCurrency, readGiftCardSettings } from "@scalius/core/modules/settings";
+import { GIFT_CARD_APP_DAILY_LIMIT_MAX_MINOR, giftCardsDocument, readGiftCardSettings } from "@scalius/core/modules/settings";
 import { readStoreCurrency } from "@scalius/core/modules/markets";
 import { customers } from "@scalius/database/schema";
 import { and, eq, isNull } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import { formatGiftCardCode } from "@scalius/shared/gift-card-code";
 import { getDecimalPlaces } from "@scalius/shared/currency";
-import { isWholeUnitIncrement } from "@scalius/shared/currency-policy";
-import { fromMinor, isIncrementMultipleMinor, priceIncrementMessage, toMinor } from "@scalius/shared/money";
+import { fromMinor, toMinor } from "@scalius/shared/money";
 import { ok, created } from "../../utils/api-response";
-import { ServiceUnavailableError, UnauthorizedError, ValidationError } from "../../utils/api-error";
+import { ServiceUnavailableError, ValidationError } from "../../utils/api-error";
 import { getCredentialEncryptionKey } from "../../utils/encryption-key";
 import { conflictResponse, errorResponses, serviceUnavailableResponse, successEnvelope } from "../../schemas/responses";
 import { protectedField as pii } from "../../schemas/protected";
 import { notificationSender } from "../../background/notification-sender";
-import { idempotencyKeyHeaderSchema } from "./idempotency";
 import { requiredRequestKey } from "./idempotency-key";
-import { requestAppId, requestStaffId } from "./request-actor";
+import { requestAppId } from "./request-actor";
+import {
+  GIFT_CARD_ADJUST,
+  amountToMinor,
+  giftCardSummarySchema,
+  keyReusedResponse,
+  requestKeySchema,
+  staffId,
+  valueKeyHeaders,
+} from "../../openapi/operation-registry/operations/gift-cards";
+import { validatedRequest } from "../../openapi/operation-registry/define";
 import { majorMoney, minorMoney } from "@scalius/shared/money-field";
 import { buyerText } from "@scalius/shared/buyer-text";
 
@@ -52,36 +57,9 @@ const app = adminRouter();
 const isoTimestamp = z.string().openapi({ format: "date-time" });
 const iso = (seconds: number) => new Date(seconds * 1000).toISOString();
 
-/** The staff member who issues or adjusts (null for an app, which `requestAppId` names). */
-function staffId(c: Parameters<typeof requestStaffId>[0]): string | null {
-  if (requestAppId(c)) return null;
-  const id = requestStaffId(c);
-  if (!id) throw new UnauthorizedError("Sign in again to manage gift cards.");
-  return id;
-}
-
 function noStore(c: { header: (name: string, value: string) => void }) {
   c.header("Cache-Control", "private, no-store");
 }
-
-const giftCardSummarySchema = z.object({
-  id: z.string(),
-  last4: z.string(),
-  currencyCode: z.string(),
-  initialAmount: z.number(),
-  initialAmountMinor: z.number().int(),
-  balance: z.number(),
-  balanceMinor: z.number().int(),
-  status: z.enum(["active", "disabled"]),
-  expiresAt: isoTimestamp.nullable(),
-  expired: z.boolean(),
-  source: z.enum(["purchase", "manual", "refund"]),
-  customer: z.object({ id: z.string(), name: pii("name", z.string()) }).nullable(),
-  recipientName: pii("name", z.string().nullable()),
-  recipientContactMasked: z.string().nullable(),
-  createdAt: isoTimestamp,
-  version: z.number().int(),
-}).openapi("AdminGiftCardSummary");
 
 const giftCardDetailSchema = giftCardSummarySchema.extend({
   note: z.string().nullable(),
@@ -140,33 +118,6 @@ function parseExpiry(value: string | null | undefined): number | null | undefine
   if (seconds <= Math.floor(Date.now() / 1000)) throw new ValidationError("The expiry date must be in the future.");
   return seconds;
 }
-
-/** A staff-entered amount, on the store's price increment (a BDT store's default: whole taka). */
-function amountToMinor(amount: number, currencyCode: string, priceIncrementMinor: number, label: string): number {
-  const minor = toMinor(amount, getDecimalPlaces(currencyCode));
-  if (!Number.isSafeInteger(minor)) throw new ValidationError(`${label} is not a valid amount.`);
-  if (!isIncrementMultipleMinor(Math.abs(minor), priceIncrementMinor)) {
-    throw new ValidationError(isWholeUnitIncrement(currencyCode, priceIncrementMinor)
-      ? `${label} must be a whole amount in ${currencyCode}.`
-      : `${label}: ${priceIncrementMessage(currencyCode, priceIncrementMinor)}`);
-  }
-  return minor;
-}
-
-/** Issuing or moving value takes one key, in the body or as the Idempotency-Key header (`requiredRequestKey`). */
-const keyReusedResponse = {
-  description: "Another request under a used key (`idempotency_key_reused`): the key's request was recorded",
-  content: { "application/json": { schema: errorResponses[400].content["application/json"].schema } },
-};
-
-const requestKeySchema = z.string().trim().min(8).max(128).regex(/^[A-Za-z0-9:_-]+$/).optional().openapi({
-  description: "One key per change: a repeat returns the first. Required unless the Idempotency-Key header carries it; it wins when both are sent.",
-});
-const valueKeyHeaders = z.object({
-  "idempotency-key": idempotencyKeyHeaderSchema.shape["idempotency-key"].openapi({
-    description: "The retry key, instead of body.requestKey.",
-  }),
-});
 
 // ── List ──
 
@@ -463,59 +414,11 @@ app.openapi(createRoute({
 
 // ── Adjust ──
 
-app.openapi(createRoute({
-  operationId: "dashboard.gift_cards.adjust",
-  method: "post",
-  path: "/{giftCardId}/adjust",
-  tags: ["Admin - Gift cards"],
-  summary: "Adjust a gift card balance",
-  description: "Adds (positive) or removes (negative) balance with a required reason, as one ledger transaction. Idempotent by `requestKey` (or the Idempotency-Key header); one is required: the same adjustment again answers the card, and another adjustment under the key is refused (422 `idempotency_key_reused`): the key's adjustment was applied.",
-  request: {
-    params: z.object({ giftCardId: z.string().min(4).max(80) }),
-    headers: valueKeyHeaders,
-    body: {
-      required: true,
-      content: { "application/json": { schema: z.object({
-        requestKey: requestKeySchema,
-        amount: majorMoney(z.number()),
-        reason: z.string().trim().min(1).max(500),
-      }).strict() } },
-    },
-  },
-  responses: {
-    200: {
-      description: "Adjusted gift card",
-      content: { "application/json": { schema: successEnvelope(z.object({ giftCard: giftCardSummarySchema })) } },
-    },
-    ...errorResponses,
-    409: conflictResponse,
-    422: keyReusedResponse,
-  },
-}), async (c) => {
+app.openapi(GIFT_CARD_ADJUST.route, async (c) => {
   const db = c.get("db");
-  const input = await staffGiftCardAdjustment(c, db, c.req.valid("param").giftCardId, c.req.valid("json"), c.req.valid("header")["idempotency-key"]);
-  const summary = await adjustGiftCardBalance(db, input);
+  const summary = await adjustGiftCardBalance(db, await GIFT_CARD_ADJUST.input(c, db, validatedRequest(c)));
   return ok(c, { giftCard: presentSummary(summary) });
 });
-
-/** A staff balance adjustment's input, from its validated request (the route and its prepare). */
-export async function staffGiftCardAdjustment(
-  c: Context,
-  db: Database,
-  giftCardId: string,
-  body: { amount: number; reason: string; requestKey?: string },
-  headerKey: string | undefined,
-): Promise<GiftCardAdjustmentInput> {
-  const requestKey = await requiredRequestKey(c, "dashboard.gift_cards.adjust", headerKey, body.requestKey, "requestKey");
-  const [card, store] = await Promise.all([getStaffGiftCardSummary(db, giftCardId), readStoreCurrency(db)]);
-  const amountMinor = amountToMinor(
-    body.amount,
-    card.currencyCode,
-    priceIncrementForCurrency(store, card.currencyCode),
-    "The adjustment",
-  );
-  return { giftCardId, amountMinor, reason: body.reason, requestKey, actorUserId: staffId(c), appId: requestAppId(c) };
-}
 
 // ── Update (status, expiry, owner, note) ──
 

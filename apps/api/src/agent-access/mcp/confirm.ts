@@ -1,17 +1,13 @@
 // Confirmation for gated agent writes (decision D2).
 //
 // A grant's confirm policy defaults to `destructive_financial`: a gated call
-// runs only after a person approves it (audit R2 F3). What counts as proof
-// that a person approved is one table, `APPROVAL_PROOF` (grant kind x
-// approval class): an approval a signed-in staff member gave in the dashboard
-// (`../approvals.ts`: the refused call returns an approval link for the
-// grant's owner, never anything the agent could redeem itself) proves every
-// class for every grant. A native client dialog (MCP form elicitation on
-// 2026-07-28 clients) is only the client saying a person answered: the
-// client holds the whole handshake, so it is accepted only from an OAuth app
-// and only for a reviewed ordinary write. Money, deletes and security never
-// take it, and a CLI or access key never does (its credential is a file or
-// a string any local process can read).
+// runs only after a person approves it (audit R2 F3). A gated call is one of
+// three approval classes (money out, destructive, security:
+// `@scalius/shared/agent-approval`), and each is proved only by an approval a
+// signed-in staff member gave in the dashboard (`../approvals.ts`: the
+// refused call returns an approval link for the grant's owner, never anything
+// the agent could redeem itself). A native client dialog (MCP form
+// elicitation) is only the client saying a person answered, so it proves none.
 //
 // The dialog's request state is a confirm token: an HMAC over the grant, the
 // exact operations and inputs, and a 10-minute expiry, so issuing one writes
@@ -35,24 +31,21 @@ const USED_KEY_PREFIX = "agent-confirm-used:";
 const encoder = new TextEncoder();
 
 /**
- * What proves a person approved: `dashboard`, only an approval a signed-in
- * staff member gave in the dashboard; `dashboard_or_client_dialog`, that or an
- * accepted native client dialog.
+ * What proves a person approved: `dashboard`, an approval a signed-in staff
+ * member gave in the dashboard. Since the approval classes became money out,
+ * destructive and security (Dec 14), every class takes only that, for every
+ * grant kind: a native client dialog proved only the old `reviewed` class,
+ * which is now destructive. `dashboard_or_client_dialog` stays in the type
+ * until server.ts's dialog branch, which no class reaches, leaves with the
+ * MCP transport change.
  */
 export type ApprovalProof = "dashboard" | "dashboard_or_client_dialog";
-
-/** The approval rule: one row per grant kind, one cell per approval class. */
-export const APPROVAL_PROOF: Readonly<Record<AgentGrantKind, Readonly<Record<ApprovalClass, ApprovalProof>>>> = {
-  oauth: { financial: "dashboard", destructive: "dashboard", security: "dashboard", reviewed: "dashboard_or_client_dialog" },
-  cli: { financial: "dashboard", destructive: "dashboard", security: "dashboard", reviewed: "dashboard" },
-  pat: { financial: "dashboard", destructive: "dashboard", security: "dashboard", reviewed: "dashboard" },
-};
 
 type GatedOperation = Pick<AgentOperationPolicy, "risk" | "method"> & Partial<Pick<AgentOperationPolicy, "confirmation" | "impact">>;
 
 /**
  * The approval class of this request's operation (`@scalius/shared/agent-approval`),
- * or null when it runs without one: a `money_fields` write is financial only
+ * or null when it runs without one: a `money_fields` write is money out only
  * when this request changes one of its money fields.
  */
 export function approvalClassOf(operation: GatedOperation, changedMoneyFields: readonly string[] = []): ApprovalClass | null {
@@ -76,20 +69,9 @@ export function strictestApprovalClass(steps: readonly GatedStep[]): ApprovalCla
   return APPROVAL_CLASSES.find((approvalClass) => classes.includes(approvalClass)) ?? null;
 }
 
-/**
- * What proves a person approved these steps for this grant: the strictest
- * cell any gated one reaches, or null when none is gated.
- */
-export function approvalProofFor(grantKind: AgentGrantKind, steps: readonly GatedStep[]): ApprovalProof | null {
-  let proof: ApprovalProof | null = null;
-  for (const { operation, changedMoneyFields } of steps) {
-    const approvalClass = approvalClassOf(operation, changedMoneyFields);
-    if (approvalClass === null) continue;
-    const cell = APPROVAL_PROOF[grantKind][approvalClass];
-    if (cell === "dashboard") return "dashboard";
-    proof = cell;
-  }
-  return proof;
+/** What proves a person approved these steps: the dashboard, or null when none is gated. */
+export function approvalProofFor(_grantKind: AgentGrantKind, steps: readonly GatedStep[]): ApprovalProof | null {
+  return steps.some((step) => isConfirmGated(step.operation, step.changedMoneyFields)) ? "dashboard" : null;
 }
 
 /**

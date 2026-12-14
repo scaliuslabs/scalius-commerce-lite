@@ -21,9 +21,6 @@ export const GIFT_CARD_ROUTE_PERMISSIONS: RoutePermissionMap = {
     GET: { permission: PERMISSIONS.GIFT_CARDS_VIEW },
     PATCH: { permission: PERMISSIONS.GIFT_CARDS_MANAGE },
   },
-  "/api/v1/admin/gift-cards/*/adjust": {
-    POST: { permission: PERMISSIONS.GIFT_CARDS_MANAGE },
-  },
   "/api/v1/admin/gift-cards/*/resend": {
     POST: { permission: PERMISSIONS.GIFT_CARDS_MANAGE },
   },

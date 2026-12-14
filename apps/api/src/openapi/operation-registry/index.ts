@@ -50,6 +50,7 @@ import { STOREFRONT_GIFT_CARD_OPERATIONS } from "./storefront-gift-cards";
 import { STOREFRONT_DIGITAL_OPERATIONS } from "./storefront-digital";
 import { STOREFRONT_WARRANTY_OPERATIONS } from "./storefront-warranty";
 import { DASHBOARD_RESOURCE_OPERATIONS } from "./dashboard-resources";
+import { DECLARED_OPERATION_ROWS, DECLARED_WHEN } from "./declared-index";
 import type { OperationRegistryEntry } from "./entry";
 import { STABLE_OPERATION_IDS } from "@scalius/shared/plugins/app-operations";
 import { DASHBOARD_WHEN_A } from "./when-dashboard-a";
@@ -140,6 +141,8 @@ export const OPERATIONS = {
   ...STOREFRONT_DIGITAL_OPERATIONS,
   ...STOREFRONT_WARRANTY_OPERATIONS,
   ...DASHBOARD_RESOURCE_OPERATIONS,
+  // Declared operations (define.ts) carry their own row.
+  ...DECLARED_OPERATION_ROWS,
 } satisfies Record<string, OperationRegistryEntry>;
 
 /** The per-domain groups, for the one-group-per-operation check. */
@@ -181,6 +184,7 @@ export const OPERATION_GROUPS: readonly Readonly<Record<string, OperationRegistr
   STOREFRONT_DIGITAL_OPERATIONS,
   STOREFRONT_WARRANTY_OPERATIONS,
   DASHBOARD_RESOURCE_OPERATIONS,
+  DECLARED_OPERATION_ROWS,
 ];
 
 export type OperationId = keyof typeof OPERATIONS;
@@ -272,7 +276,7 @@ export function operationMetadata(
  * the generated contract), and they are 100 KiB of literals compiled at every
  * isolate start (scripts/check-api-bundle.mjs).
  */
-const OPERATION_WHEN_TABLES: readonly Readonly<Record<string, string>>[] = [DASHBOARD_WHEN_A, DASHBOARD_WHEN_B, STOREFRONT_WHEN];
+const OPERATION_WHEN_TABLES: readonly Readonly<Record<string, string>>[] = [DASHBOARD_WHEN_A, DASHBOARD_WHEN_B, STOREFRONT_WHEN, DECLARED_WHEN];
 
 /** The routing line of an operation, or undefined (contract tests require one for every executable operation). */
 export function operationWhen(operationId: string): string | undefined {

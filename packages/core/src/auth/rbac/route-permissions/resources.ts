@@ -36,9 +36,9 @@ export const RESOURCE_ROUTE_PERMISSIONS: RoutePermissionMap = {
   "/api/v1/admin/resources/orders/quote": { POST: { permission: PERMISSIONS.ORDERS_CREATE } },
   // An app releases the hold it placed: what releasing any hold needs on the order page.
   "/api/v1/admin/resources/orders/*/release-hold": { POST: { permission: PERMISSIONS.ORDERS_CHANGE_STATUS } },
-  // Recording money received against an invoice settles it (a paid order hands
-  // over its gift cards and downloads): its own sensitive permission.
-  "/api/v1/admin/resources/orders/*/payments": { GET: orders, POST: { permission: PERMISSIONS.ORDERS_RECORD_PAYMENT } },
+  // Recording a payment and a refund (POST) are declared with their operations
+  // (apps/api/src/openapi/operation-registry/operations/).
+  "/api/v1/admin/resources/orders/*/payments": { GET: orders },
   // Payments without the buyer (a saved method charged, an authorization
   // captured or voided) take a card's money without its owner: their own
   // sensitive permission, separate from recording a payment (an app:
@@ -50,8 +50,7 @@ export const RESOURCE_ROUTE_PERMISSIONS: RoutePermissionMap = {
   "/api/v1/admin/resources/payments/*/void": { POST: { permission: PERMISSIONS.ORDERS_CHARGE_SAVED_METHODS } },
   "/api/v1/admin/resources/payment-methods": { GET: { permission: PERMISSIONS.ORDERS_CHARGE_SAVED_METHODS } },
   "/api/v1/admin/resources/payment-methods/*": { DELETE: { permission: PERMISSIONS.ORDERS_CHARGE_SAVED_METHODS } },
-  // A refund gives money back: the dashboard refund permission (an app: Sensitive write_refunds).
-  "/api/v1/admin/resources/orders/*/refunds": { GET: orders, POST: { permission: PERMISSIONS.ORDERS_REFUND } },
+  "/api/v1/admin/resources/orders/*/refunds": { GET: orders },
   "/api/v1/admin/resources/orders/*/fulfillments": { GET: orders, POST: shipments },
   "/api/v1/admin/resources/orders/*/shipments": { GET: orders, POST: shipments },
   "/api/v1/admin/resources/shipments/*": { GET: orders },

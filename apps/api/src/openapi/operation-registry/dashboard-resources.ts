@@ -45,15 +45,6 @@ export const DASHBOARD_RESOURCE_OPERATIONS = {
     },
   },
   "dashboard.resources.payments.list": { uncurated: true },
-  // A payment received against an invoice: the payment row's id is derived
-  // from the required Idempotency-Key, so a repeat records nothing more.
-  "dashboard.resources.payments.create": {
-    risk: "financial",
-    idempotency: "required",
-    revision: "optional",
-    batch: "forbidden",
-    uncurated: true,
-  },
   // Payments without the buyer (routes/admin/resources-payment-methods.ts):
   // a saved method charged off-session, an authorization captured or voided.
   // Each claims locally before the provider call under a key derived from
@@ -74,13 +65,6 @@ export const DASHBOARD_RESOURCE_OPERATIONS = {
   // in minor units with the order lines it is for; claimed before any
   // provider call, one refund per required Idempotency-Key.
   "dashboard.resources.refunds.list": { uncurated: true },
-  "dashboard.resources.refunds.create": {
-    risk: "financial",
-    openWorld: true,
-    idempotency: "required",
-    batch: "forbidden",
-    uncurated: true,
-  },
   "dashboard.resources.fulfillments.list": { uncurated: true },
   // The fulfilment ledger's own request key carries the Idempotency-Key.
   "dashboard.resources.fulfillments.create": {

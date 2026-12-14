@@ -1,4 +1,4 @@
-import { getRoutePermission } from "@scalius/core/auth/rbac/route-permissions";
+import { getRoutePermission } from "./openapi/operation-registry/route-permissions";
 import { MONEY_UNIT_SENTENCE, moneyMarkerOf } from "@scalius/shared/money-field";
 import {
   buildAgentWorkflowCatalog,

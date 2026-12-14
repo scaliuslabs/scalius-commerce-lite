@@ -79,82 +79,82 @@ interface WildcardRoute {
   readonly regex: RegExp;
 }
 
+/** How a request path resolves to its permission rule, for one set of route maps. */
+export interface RoutePermissionResolver {
+  /** The permission configuration for a route and method. */
+  getRoutePermission(pathname: string, method: HttpMethod): RoutePermission | null;
+  /** The methods the dashboard API maps at this path, in a fixed order. */
+  getRouteMethods(pathname: string): HttpMethod[];
+  /**
+   * The permission rule for a request, or the refusal for a request no rule
+   * names: 405 with the methods the path takes (sent as Allow), or 404 for a
+   * path the dashboard API does not have. Every admin lane (staff sessions,
+   * agent connections, in-process apps) asks this before anything else, so a
+   * wrong method is never reported as a permission problem.
+   */
+  requireRoutePermission(pathname: string, method: string): RoutePermission;
+}
+
 /**
- * The wildcard patterns, most specific first (more path segments, then fewer
- * wildcards; ties keep merged key order), each compiled once at module load
- * from the static route maps. A pattern without a wildcard only matches its
- * own path, which the exact lookup already answered, so the table holds
- * wildcards only.
+ * A resolver over these maps, merged pattern by pattern and method by method
+ * (the API adds the permissions its declared operations carry,
+ * apps/api/src/openapi/operation-registry/define.ts). Wildcard patterns are
+ * tried most specific first (more path segments, then fewer wildcards; ties
+ * keep merged key order), each compiled once; a pattern without a wildcard
+ * only matches its own path, which the exact lookup already answered.
  */
-function buildWildcardRoutes(): readonly WildcardRoute[] {
-  return Object.keys(ROUTE_PERMISSIONS)
+export function createRoutePermissionResolver(maps: readonly RoutePermissionMap[]): RoutePermissionResolver {
+  const merged: RoutePermissionMap = {};
+  for (const map of maps) {
+    for (const [pattern, methods] of Object.entries(map)) merged[pattern] = { ...merged[pattern], ...methods };
+  }
+  const wildcards: readonly WildcardRoute[] = Object.keys(merged)
     .filter((pattern) => pattern.includes("*"))
     .sort((a, b) => {
-      // More specific patterns (with more path segments) should come first
       const aSegments = a.split("/").length;
       const bSegments = b.split("/").length;
       if (aSegments !== bSegments) return bSegments - aSegments;
-
-      // Patterns with fewer wildcards should come before patterns with more
-      const aWildcards = (a.match(/\*/g) || []).length;
-      const bWildcards = (b.match(/\*/g) || []).length;
-      return aWildcards - bWildcards;
+      return (a.match(/\*/g) || []).length - (b.match(/\*/g) || []).length;
     })
     .map((pattern) => ({ pattern, regex: compilePattern(pattern) }));
-}
 
-const WILDCARD_ROUTES = buildWildcardRoutes();
-
-/**
- * Get the permission configuration for a route and method
- */
-export function getRoutePermission(
-  pathname: string,
-  method: HttpMethod
-): RoutePermission | null {
-  const normalizedPathname = normalizePathname(pathname);
-
-  // Try exact match first
-  const exactMatch = ROUTE_PERMISSIONS[normalizedPathname];
-  if (exactMatch && exactMatch[method]) {
-    return exactMatch[method] || null;
-  }
-
-  // Then the wildcard patterns, most specific first
-  for (const { pattern, regex } of WILDCARD_ROUTES) {
-    if (regex.test(normalizedPathname)) {
-      const config = ROUTE_PERMISSIONS[pattern];
-      if (config && config[method]) {
-        return config[method] ?? null;
+  function getRoutePermission(pathname: string, method: HttpMethod): RoutePermission | null {
+    const normalizedPathname = normalizePathname(pathname);
+    const exactMatch = merged[normalizedPathname]?.[method];
+    if (exactMatch) return exactMatch;
+    for (const { pattern, regex } of wildcards) {
+      if (regex.test(normalizedPathname)) {
+        const rule = merged[pattern]?.[method];
+        if (rule) return rule;
       }
     }
+    return null;
   }
 
-  return null;
-}
+  function getRouteMethods(pathname: string): HttpMethod[] {
+    return HTTP_METHODS.filter((method) => getRoutePermission(pathname, method) !== null);
+  }
 
-/** The methods the dashboard API maps at this path, in a fixed order. */
-export function getRouteMethods(pathname: string): HttpMethod[] {
-  return HTTP_METHODS.filter((method) => getRoutePermission(pathname, method) !== null);
+  function requireRoutePermission(pathname: string, method: string): RoutePermission {
+    const upper = method.toUpperCase();
+    const permission = (HTTP_METHODS as readonly string[]).includes(upper)
+      ? getRoutePermission(pathname, upper as HttpMethod)
+      : null;
+    if (permission) return permission;
+    const allow = getRouteMethods(pathname);
+    if (allow.length > 0) throw new MethodNotAllowedError(allow);
+    throw new NotFoundError("No dashboard API endpoint has this path");
+  }
+
+  return { getRoutePermission, getRouteMethods, requireRoutePermission };
 }
 
 /**
- * The permission rule for a request, or the refusal for a request no rule
- * names: 405 with the methods the path takes (sent as Allow), or 404 for a
- * path the dashboard API does not have. Every admin lane (staff sessions,
- * agent connections, in-process apps) asks this before anything else, so a
- * wrong method is never reported as a permission problem.
+ * Core's own maps. The API resolves with these plus its declared operations
+ * (apps/api/src/openapi/operation-registry/route-permissions.ts): a request
+ * there never asks this one directly.
  */
-export function requireRoutePermission(pathname: string, method: string): RoutePermission {
-  const upper = method.toUpperCase();
-  const permission = (HTTP_METHODS as readonly string[]).includes(upper)
-    ? getRoutePermission(pathname, upper as HttpMethod)
-    : null;
-  if (permission) return permission;
-  const allow = getRouteMethods(pathname);
-  if (allow.length > 0) throw new MethodNotAllowedError(allow);
-  throw new NotFoundError("No dashboard API endpoint has this path");
-}
+export const { getRoutePermission, getRouteMethods, requireRoutePermission } = createRoutePermissionResolver(ROUTE_PERMISSION_MAPS);
 
 /**
  * Whether these permissions satisfy a route's rule: the one permission check
