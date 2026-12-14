@@ -867,7 +867,7 @@ async function resolveConfirmation(
       buildAgentToolError({
         code: "confirmation_required",
         status: 428,
-        message: "Nothing ran: this change needs a staff member's approval in the Scalius dashboard. Send the store owner confirmation.approvalUrl, then repeat the same call with approvalId: the call waits up to 20 s for their answer and says confirmation_required again while it is pending. Repeating the same change always gives the same link.",
+        message: "Nothing ran: a staff member must approve this in the Scalius dashboard. Send the owner confirmation.approvalUrl, then repeat the same call with approvalId; it waits up to 20 s and answers confirmation_required again while pending.",
       }),
       { confirmation: { ...link, ...reason } },
     ),

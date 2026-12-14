@@ -6,7 +6,7 @@
 // listed in `undescribed`, and the page does not offer Approve for it
 // (approval-census.test.ts holds every operation that can ask to the
 // vocabulary, in English and Bangla).
-import { approvalFieldKey, approvalFieldParentKey } from "@scalius/shared/agent-approval";
+import { approvalFieldKey, approvalFieldParentKey, approvalPercentOf } from "@scalius/shared/agent-approval";
 import { BUILT_IN_ROLE_NAMES } from "@scalius/shared/built-in-roles";
 import { getDecimalPlaces } from "@scalius/shared/currency";
 import { dateLocale, formatDateTime as formatDateTimeIn, formatNumber as formatNumberIn, numberLocale } from "@scalius/shared/locale-format";
@@ -62,9 +62,6 @@ export interface ApprovalDescription {
   reasons: string[];
 }
 
-/** Fields whose number is a percentage: hundredths of a percent, or the percent itself. */
-const BASIS_POINT_FIELDS = new Set(["basisPoints", "rateBps"]);
-const PERCENT_FIELDS = new Set(["percent", "feePercentage", "discountPercentage", "priceAdjustmentPercent"]);
 const CURRENCY_FIELDS = new Set(["currency", "currencyCode", "budgetCurrency"]);
 const COUNTRY_FIELDS = new Set(["countryCode", "countries", "shippingCountryCode", "billingCountryCode"]);
 const LANGUAGE_FIELDS = new Set(["language", "locale"]);
@@ -293,13 +290,12 @@ export function describeApproval(rows: readonly ChangeRow[], locale: Locale, tar
   }
 
   function oneValue(field: string, value: unknown, type: ChangeRow["type"]): string {
-    const key = approvalFieldKey(field);
     if (value === null || value === undefined || value === "") return t("changeValueNone");
     if (type === "masked") return typeof value === "string" && value ? t("changeSecretEnding", { tail: value }) : t("changeSecret");
     if (typeof value === "boolean") return t(value ? "changeYes" : "changeNo");
     if (typeof value === "number") {
-      if (BASIS_POINT_FIELDS.has(key)) return number(value / 10_000, { style: "percent", maximumFractionDigits: 2 });
-      if (PERCENT_FIELDS.has(key)) return number(value / 100, { style: "percent", maximumFractionDigits: 2 });
+      const percent = approvalPercentOf(field, value);
+      if (percent !== null) return number(percent / 100, { style: "percent", maximumFractionDigits: 2 });
       return number(value);
     }
     if (typeof value !== "string") {

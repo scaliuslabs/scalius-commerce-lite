@@ -203,7 +203,7 @@ export const taxQuoteBodySchema = z.object({
   billingCountryCode: billingAddressBodyShape.billingCountryCode,
   billingAdminArea: billingAddressBodyShape.billingAdminArea,
   billingPostalCode: billingAddressBodyShape.billingPostalCode,
-  customerPhone: phoneNumberSchema.optional().nullable(),
+  customerPhone: phoneNumberSchema.optional().nullable().describe("The buyer's phone, for a discount limited per customer: without it such a code is not applied (`rejectedCodes[].reason` `needs_phone`). A buyer agent sends the same phone it gave discount.apply: the context does not keep it."),
   giftCards: giftCardHandlesSchema,
   expectedRevision: z.number().int().min(1).optional().openapi({
     description: "Quote only at this context revision (a 409 `agent_storefront_context_revision_conflict` when the context moved since): the revision the caller just set.",

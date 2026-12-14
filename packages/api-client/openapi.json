@@ -55270,7 +55270,8 @@
                     "type": "string",
                     "nullable": true,
                     "minLength": 7,
-                    "maxLength": 16
+                    "maxLength": 16,
+                    "description": "The buyer's phone, checked against a per-customer limit. It is not kept: send it again on checkout.quote, or the quote drops a code that needs it (`needs_phone`)."
                   }
                 },
                 "required": [
@@ -55429,7 +55430,7 @@
           "maxRequestBytes": 1048576,
           "sensitiveOutput": false,
           "oneTimeSecretOutput": false,
-          "when": "Use when applying a discount or coupon code to the buyer's cart.",
+          "when": "Use when applying a discount or coupon code to the buyer's cart (a code limited per customer needs customerPhone here and again on checkout.quote).",
           "dryRun": "none",
           "confirmation": "none",
           "impact": "none"
@@ -56585,7 +56586,8 @@
                     "type": "string",
                     "nullable": true,
                     "minLength": 7,
-                    "maxLength": 16
+                    "maxLength": 16,
+                    "description": "The buyer's phone, for a discount limited per customer: without it such a code is not applied (`rejectedCodes[].reason` `needs_phone`). A buyer agent sends the same phone it gave discount.apply: the context does not keep it."
                   },
                   "giftCards": {
                     "type": "array",
@@ -115845,7 +115847,28 @@
                   "items",
                   "shippingMinor"
                 ],
-                "additionalProperties": false
+                "additionalProperties": false,
+                "example": {
+                  "customerId": "cust_example",
+                  "items": [
+                    {
+                      "productId": "prod_example",
+                      "variantId": "var_example",
+                      "quantity": 1
+                    }
+                  ],
+                  "shippingMethodId": "ship_example",
+                  "shippingAddress": {
+                    "countryCode": "BD",
+                    "line1": "House 12, Road 5",
+                    "placeIds": {
+                      "city": "place_city_example",
+                      "zone": "place_zone_example"
+                    }
+                  },
+                  "shippingMinor": 6000,
+                  "paymentMethod": "cod"
+                }
               }
             }
           }
@@ -163062,7 +163085,19 @@
                   "name",
                   "definition"
                 ],
-                "additionalProperties": false
+                "additionalProperties": false,
+                "example": {
+                  "name": "Repeat buyers",
+                  "definition": {
+                    "match": "all",
+                    "conditions": [
+                      {
+                        "field": "orders_count",
+                        "min": 2
+                      }
+                    ]
+                  }
+                }
               }
             }
           }
@@ -165773,7 +165808,7 @@
         "tags": [
           "Admin - Customers"
         ],
-        "summary": "Create a customer",
+        "summary": "Create a customer, with their first address",
         "requestBody": {
           "content": {
             "application/json": {
@@ -166071,7 +166106,7 @@
           "maxRequestBytes": 1048576,
           "sensitiveOutput": false,
           "oneTimeSecretOutput": false,
-          "when": "Use when adding a new customer record (name, phone, email) by hand.",
+          "when": "Use when adding a new customer by hand: name, phone, email and their first delivery address in one call.",
           "dryRun": "none",
           "confirmation": "none",
           "impact": "none"
@@ -168740,7 +168775,7 @@
           "maxRequestBytes": 1048576,
           "sensitiveOutput": false,
           "oneTimeSecretOutput": false,
-          "when": "Use when adding an address to a customer's address book.",
+          "when": "Use when adding another address to an existing customer's address book.",
           "dryRun": "none",
           "confirmation": "none",
           "impact": "money_fields",
@@ -205993,7 +206028,9 @@
                 "properties": {
                   "expectedRevision": {
                     "type": "integer",
-                    "minimum": 0
+                    "minimum": 0,
+                    "description": "The placement's revision from placements_list; 0 to create a placement under a new id (`footer-column-3`).",
+                    "example": 0
                   },
                   "surface": {
                     "type": "string",
@@ -206013,7 +206050,9 @@
                   },
                   "position": {
                     "type": "integer",
-                    "minimum": 0
+                    "minimum": 0,
+                    "description": "Where in the slot it goes, from 0 (first).",
+                    "example": 0
                   },
                   "menuId": {
                     "type": "string",
@@ -219150,11 +219189,13 @@
                                   },
                                   "key": {
                                     "type": "string",
-                                    "maxLength": 300
+                                    "maxLength": 300,
+                                    "description": "The row's id: a channel (`online_store`, `admin`, `pos`, `agent`, `app`), a payment method (`cod`, ...), a city, a delivery method or location id; `__other` sums the rows past the top ones, `__unknown` orders with none recorded."
                                   },
                                   "label": {
                                     "type": "string",
-                                    "maxLength": 300
+                                    "maxLength": 300,
+                                    "description": "The row's own name where it has one (a city, a delivery method, a location, an app's channel). Empty when the key itself names the row: word the key."
                                   }
                                 },
                                 "required": [
@@ -219211,11 +219252,13 @@
                                   },
                                   "key": {
                                     "type": "string",
-                                    "maxLength": 300
+                                    "maxLength": 300,
+                                    "description": "The row's id: a channel (`online_store`, `admin`, `pos`, `agent`, `app`), a payment method (`cod`, ...), a city, a delivery method or location id; `__other` sums the rows past the top ones, `__unknown` orders with none recorded."
                                   },
                                   "label": {
                                     "type": "string",
-                                    "maxLength": 300
+                                    "maxLength": 300,
+                                    "description": "The row's own name where it has one (a city, a delivery method, a location, an app's channel). Empty when the key itself names the row: word the key."
                                   }
                                 },
                                 "required": [
@@ -219272,11 +219315,13 @@
                                   },
                                   "key": {
                                     "type": "string",
-                                    "maxLength": 300
+                                    "maxLength": 300,
+                                    "description": "The row's id: a channel (`online_store`, `admin`, `pos`, `agent`, `app`), a payment method (`cod`, ...), a city, a delivery method or location id; `__other` sums the rows past the top ones, `__unknown` orders with none recorded."
                                   },
                                   "label": {
                                     "type": "string",
-                                    "maxLength": 300
+                                    "maxLength": 300,
+                                    "description": "The row's own name where it has one (a city, a delivery method, a location, an app's channel). Empty when the key itself names the row: word the key."
                                   }
                                 },
                                 "required": [
@@ -219333,11 +219378,13 @@
                                   },
                                   "key": {
                                     "type": "string",
-                                    "maxLength": 300
+                                    "maxLength": 300,
+                                    "description": "The row's id: a channel (`online_store`, `admin`, `pos`, `agent`, `app`), a payment method (`cod`, ...), a city, a delivery method or location id; `__other` sums the rows past the top ones, `__unknown` orders with none recorded."
                                   },
                                   "label": {
                                     "type": "string",
-                                    "maxLength": 300
+                                    "maxLength": 300,
+                                    "description": "The row's own name where it has one (a city, a delivery method, a location, an app's channel). Empty when the key itself names the row: word the key."
                                   }
                                 },
                                 "required": [
@@ -219394,11 +219441,13 @@
                                   },
                                   "key": {
                                     "type": "string",
-                                    "maxLength": 300
+                                    "maxLength": 300,
+                                    "description": "The row's id: a channel (`online_store`, `admin`, `pos`, `agent`, `app`), a payment method (`cod`, ...), a city, a delivery method or location id; `__other` sums the rows past the top ones, `__unknown` orders with none recorded."
                                   },
                                   "label": {
                                     "type": "string",
-                                    "maxLength": 300
+                                    "maxLength": 300,
+                                    "description": "The row's own name where it has one (a city, a delivery method, a location, an app's channel). Empty when the key itself names the row: word the key."
                                   }
                                 },
                                 "required": [
@@ -259942,7 +259991,7 @@
           "maxRequestBytes": 1048576,
           "sensitiveOutput": false,
           "oneTimeSecretOutput": false,
-          "when": "Use when an order your own rider delivered in full should be marked delivered (cash on delivery may be collected later).",
+          "when": "Use when an order your own rider delivered in full should be marked delivered (its cash on delivery is recorded later with dashboard.orders.cod_update).",
           "dryRun": "none",
           "confirmation": "none",
           "impact": "none"
@@ -260146,7 +260195,7 @@
         "tags": [
           "Admin - Orders"
         ],
-        "summary": "Process COD action",
+        "summary": "Collect cash on delivery, or record a failed or returned COD delivery",
         "parameters": [
           {
             "schema": {
@@ -260392,7 +260441,7 @@
           "maxRequestBytes": 1048576,
           "sensitiveOutput": false,
           "oneTimeSecretOutput": false,
-          "when": "Use when recording COD cash collected, failed or returned for an order.",
+          "when": "Use when the rider or courier brought back the cash for a cash on delivery order (collect cash, action collected), or the COD delivery failed or came back; refunds need the cash recorded first.",
           "dryRun": "none",
           "confirmation": "required",
           "impact": "money"
@@ -280432,10 +280481,11 @@
                     "items": {
                       "type": "object",
                       "properties": {
-                        "itemId": {
+                        "orderItemId": {
                           "type": "string",
                           "minLength": 1,
-                          "maxLength": 180
+                          "maxLength": 180,
+                          "description": "The order line (`lines[].id` from dashboard.orders.get)."
                         },
                         "quantity": {
                           "type": "integer",
@@ -280444,7 +280494,7 @@
                         }
                       },
                       "required": [
-                        "itemId",
+                        "orderItemId",
                         "quantity"
                       ]
                     },
@@ -291370,7 +291420,8 @@
                               "nullable": true,
                               "minLength": 10,
                               "maxLength": 80,
-                              "pattern": "^pmed_[A-Za-z0-9_-]+$"
+                              "pattern": "^pmed_[A-Za-z0-9_-]+$",
+                              "default": null
                             },
                             "sku": {
                               "type": "string",
@@ -291399,19 +291450,22 @@
                               "description": "The SKU stockVersion the new quantity was based on. Required with stock."
                             },
                             "trackInventory": {
-                              "type": "boolean"
+                              "type": "boolean",
+                              "default": true
                             },
                             "weight": {
                               "type": "number",
                               "nullable": true,
                               "minimum": 0,
                               "maximum": 1000000,
+                              "default": null,
                               "description": "Weight in grams."
                             },
                             "barcode": {
                               "type": "string",
                               "nullable": true,
-                              "maxLength": 50
+                              "maxLength": 50,
+                              "default": null
                             },
                             "barcodeType": {
                               "type": "string",
@@ -291424,26 +291478,30 @@
                                 "code128",
                                 "custom",
                                 null
-                              ]
+                              ],
+                              "default": null
                             },
                             "discountType": {
                               "type": "string",
                               "enum": [
                                 "percentage",
                                 "flat"
-                              ]
+                              ],
+                              "default": "percentage"
                             },
                             "discountPercentage": {
                               "type": "number",
                               "nullable": true,
                               "minimum": 0,
-                              "maximum": 100
+                              "maximum": 100,
+                              "default": null
                             },
                             "discountAmount": {
                               "type": "number",
                               "nullable": true,
                               "minimum": 0,
                               "maximum": 9000000000000,
+                              "default": null,
                               "x-scalius-money": {
                                 "unit": "major",
                                 "currency": "store"
@@ -291491,16 +291549,8 @@
                           "required": [
                             "id",
                             "selectedOptionValueIds",
-                            "imageId",
                             "sku",
-                            "price",
-                            "trackInventory",
-                            "weight",
-                            "barcode",
-                            "barcodeType",
-                            "discountType",
-                            "discountPercentage",
-                            "discountAmount"
+                            "price"
                           ]
                         },
                         "minItems": 1,
@@ -354371,6 +354421,122 @@
         ]
       },
       {
+        "id": "inventory.low-stock.v1",
+        "surface": "dashboard",
+        "title": "Low stock",
+        "summary": "List the SKUs that are low or out of stock now, with their quantity and threshold.",
+        "examples": [
+          "Which products are low or out of stock?"
+        ],
+        "tags": [
+          "inventory",
+          "low-stock",
+          "alerts"
+        ],
+        "requiredFacts": [],
+        "phases": [
+          {
+            "id": "alerts",
+            "surface": "dashboard",
+            "title": "Stock alerts",
+            "summary": "Active inventory alerts.",
+            "dependsOn": [],
+            "stopConditions": [
+              "Stop on read failure."
+            ],
+            "steps": [
+              {
+                "id": "alerts",
+                "title": "Alerts",
+                "operationId": "dashboard.inventory_alerts.list",
+                "mutation": "read",
+                "input": {
+                  "template": {
+                    "query": {
+                      "status": "active"
+                    }
+                  },
+                  "dependencies": [],
+                  "defaults": []
+                },
+                "output": {
+                  "selectors": [
+                    {
+                      "pointer": "/data/alerts",
+                      "alias": "lowStock",
+                      "maxItems": 50,
+                      "fields": [
+                        {
+                          "pointer": "/productId",
+                          "alias": "productId"
+                        },
+                        {
+                          "pointer": "/productName",
+                          "alias": "productName"
+                        },
+                        {
+                          "pointer": "/variantId",
+                          "alias": "variantId"
+                        },
+                        {
+                          "pointer": "/variantSku",
+                          "alias": "sku"
+                        },
+                        {
+                          "pointer": "/variantLabel",
+                          "alias": "variant"
+                        },
+                        {
+                          "pointer": "/currentQty",
+                          "alias": "quantity"
+                        },
+                        {
+                          "pointer": "/threshold",
+                          "alias": "threshold"
+                        },
+                        {
+                          "pointer": "/alertStatus",
+                          "alias": "status"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "policies": {
+                  "revision": "none",
+                  "idempotency": "none",
+                  "confirmation": "none",
+                  "stopConditions": [
+                    "Stop on read failure."
+                  ],
+                  "nonInferenceRules": [
+                    "Missing is unknown."
+                  ]
+                }
+              }
+            ]
+          }
+        ],
+        "verification": [
+          {
+            "id": "alerts",
+            "surface": "dashboard",
+            "operationId": "dashboard.inventory_alerts.list",
+            "responsePointers": [
+              "/data/alerts"
+            ],
+            "proves": [
+              "The SKUs at or under their alert threshold now, with quantity and threshold."
+            ],
+            "bounds": {
+              "maxCalls": 1,
+              "maxItems": 50,
+              "maxResponseBytes": 65536
+            }
+          }
+        ]
+      },
+      {
         "id": "operations.daily-snapshot.v1",
         "surface": "dashboard",
         "title": "Daily snapshot",
@@ -355085,6 +355251,173 @@
             "bounds": {
               "maxCalls": 1,
               "maxItems": 100,
+              "maxResponseBytes": 65536
+            }
+          }
+        ]
+      },
+      {
+        "id": "operations.setup-checklist.v1",
+        "surface": "dashboard",
+        "title": "Launch checklist",
+        "summary": "Read which launch steps are done and which remain, with the operation that finishes each.",
+        "examples": [
+          "What is left to set up before the store can launch?"
+        ],
+        "tags": [
+          "setup",
+          "launch",
+          "checklist"
+        ],
+        "requiredFacts": [],
+        "phases": [
+          {
+            "id": "checklist",
+            "surface": "dashboard",
+            "title": "Checklist",
+            "summary": "The store's setup steps.",
+            "dependsOn": [],
+            "stopConditions": [
+              "Stop on read failure."
+            ],
+            "steps": [
+              {
+                "id": "checklist",
+                "title": "Steps",
+                "operationId": "dashboard.setup.checklist",
+                "mutation": "read",
+                "input": {
+                  "template": {},
+                  "dependencies": [],
+                  "defaults": []
+                },
+                "output": {
+                  "selectors": [
+                    {
+                      "pointer": "/data/done",
+                      "alias": "done"
+                    },
+                    {
+                      "pointer": "/data/total",
+                      "alias": "total"
+                    },
+                    {
+                      "pointer": "/data/steps",
+                      "alias": "steps",
+                      "maxItems": 10,
+                      "fields": [
+                        {
+                          "pointer": "/id",
+                          "alias": "id"
+                        },
+                        {
+                          "pointer": "/title",
+                          "alias": "title"
+                        },
+                        {
+                          "pointer": "/done",
+                          "alias": "done"
+                        },
+                        {
+                          "pointer": "/operationId",
+                          "alias": "operationId"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "policies": {
+                  "revision": "none",
+                  "idempotency": "none",
+                  "confirmation": "none",
+                  "stopConditions": [
+                    "Stop on read failure."
+                  ],
+                  "nonInferenceRules": [
+                    "Missing is unknown."
+                  ]
+                }
+              },
+              {
+                "id": "checkout",
+                "title": "Checkout blockers",
+                "operationId": "dashboard.checkout.readiness_get",
+                "mutation": "read",
+                "input": {
+                  "template": {},
+                  "dependencies": [],
+                  "defaults": []
+                },
+                "output": {
+                  "selectors": [
+                    {
+                      "pointer": "/data/status",
+                      "alias": "status"
+                    },
+                    {
+                      "pointer": "/data/issues",
+                      "alias": "issues",
+                      "maxItems": 20,
+                      "fields": [
+                        {
+                          "pointer": "/code",
+                          "alias": "code"
+                        },
+                        {
+                          "pointer": "/message",
+                          "alias": "message"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "policies": {
+                  "revision": "none",
+                  "idempotency": "none",
+                  "confirmation": "none",
+                  "stopConditions": [
+                    "Stop on read failure."
+                  ],
+                  "nonInferenceRules": [
+                    "Missing is unknown."
+                  ]
+                }
+              }
+            ]
+          }
+        ],
+        "verification": [
+          {
+            "id": "checklist",
+            "surface": "dashboard",
+            "operationId": "dashboard.setup.checklist",
+            "responsePointers": [
+              "/data/done",
+              "/data/total",
+              "/data/steps"
+            ],
+            "proves": [
+              "Each launch step as the checklist records it, with the operation that finishes it."
+            ],
+            "bounds": {
+              "maxCalls": 1,
+              "maxItems": 10,
+              "maxResponseBytes": 32768
+            }
+          },
+          {
+            "id": "checkout",
+            "surface": "dashboard",
+            "operationId": "dashboard.checkout.readiness_get",
+            "responsePointers": [
+              "/data"
+            ],
+            "proves": [
+              "What blocks checkout from taking orders now."
+            ],
+            "bounds": {
+              "maxCalls": 1,
+              "maxItems": 20,
               "maxResponseBytes": 65536
             }
           }
@@ -356781,6 +357114,7 @@
           "low-stock",
           "alerts"
         ],
+        "workflowId": "inventory.low-stock.v1",
         "operationIds": [
           "dashboard.inventory_alerts.list"
         ],
@@ -357006,6 +357340,35 @@
         "rules": [
           "Find the order by number with dashboard.orders.list, then set status cancelled with a reason and the order's version.",
           "Cancelling restores its stock once; a paid order also needs dashboard.orders.refund, which is a separate confirmed step."
+        ]
+      },
+      {
+        "id": "dashboard.order-cod-collect",
+        "surface": "dashboard",
+        "kind": "write",
+        "title": "Collect cash on delivery",
+        "summary": "Record the cash a rider or courier brought back for a cash on delivery order, or a failed or returned COD delivery.",
+        "examples": [
+          "Record the cash the rider brought back for this order.",
+          "Mark the COD cash as collected."
+        ],
+        "tags": [
+          "orders",
+          "cod",
+          "cash",
+          "rider",
+          "collect"
+        ],
+        "operationIds": [
+          "dashboard.orders.get",
+          "dashboard.orders.cod_update"
+        ],
+        "requiresFacts": true,
+        "requiresConfirmation": true,
+        "requiresVerification": true,
+        "rules": [
+          "Collect the order's balance due (orders.get) unless the merchant names another amount, and name who collected it.",
+          "A COD order is refunded only after its cash is recorded as collected."
         ]
       },
       {
@@ -357486,7 +357849,9 @@
         "summary": "Read which launch steps are done and which remain (store details, product, payments, delivery, theme, web address, first order).",
         "examples": [
           "Are we ready to launch the store, and what still needs doing?",
-          "Which onboarding steps are unfinished?"
+          "Which onboarding steps are unfinished?",
+          "What is left to set up before launch?",
+          "What do I still need to set up before I can take orders?"
         ],
         "tags": [
           "setup",
@@ -357496,6 +357861,7 @@
           "remaining",
           "left"
         ],
+        "workflowId": "operations.setup-checklist.v1",
         "operationIds": [
           "dashboard.setup.checklist",
           "dashboard.checkout.readiness_get"
@@ -361390,7 +361756,8 @@
             "dashboard.daily-operations-snapshot",
             "dashboard.guest-checkout-conditional-enable",
             "dashboard.setup-checklist",
-            "operations.daily-snapshot.v1"
+            "operations.daily-snapshot.v1",
+            "operations.setup-checklist.v1"
           ]
         },
         {
@@ -362724,6 +363091,7 @@
           "workflowIds": [
             "dashboard.daily-operations-snapshot",
             "dashboard.low-stock",
+            "inventory.low-stock.v1",
             "operations.daily-snapshot.v1"
           ]
         },
@@ -363602,9 +363970,9 @@
         {
           "operationId": "dashboard.orders.cod_update",
           "surface": "dashboard",
-          "mode": "operation-fallback",
+          "mode": "curated",
           "workflowIds": [
-            "operation.dashboard.orders.cod_update"
+            "dashboard.order-cod-collect"
           ]
         },
         {
@@ -363725,6 +364093,7 @@
           "mode": "curated",
           "workflowIds": [
             "dashboard.order-cancel",
+            "dashboard.order-cod-collect",
             "dashboard.order-fulfill",
             "dashboard.order-provider-shipment"
           ]
@@ -366551,7 +366920,8 @@
           "surface": "dashboard",
           "mode": "curated",
           "workflowIds": [
-            "dashboard.setup-checklist"
+            "dashboard.setup-checklist",
+            "operations.setup-checklist.v1"
           ]
         },
         {

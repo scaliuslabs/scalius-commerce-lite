@@ -58,8 +58,10 @@ export const NO_EFFECT_FIELDS: ReadonlySet<string> = new Set([
   "requestKey", "idempotencyKey", "commandKey", "operationKey", "cursor", "offset", "dryRun",
   "revision", "aggregateRevision", "basePublishedRevision", "quoteFingerprint",
   "expected", "expectedRevision", "expectedVersion", "expectedAggregateRevision", "expectedStockVersion",
-  "expectedDraftRevision", "expectedPublishedRevision", "expectedTotalMinor", "expectedPriceMinor", "expectedCost",
-  "expectedTaxExempt", "expectedTaxExemptionId", "expectedQuoteFingerprint", "expectedAmountDueMinor",
+  "expectedDraftRevision", "expectedPublishedRevision", "expectedPriceMinor", "expectedCost",
+  "expectedTaxExempt", "expectedTaxExemptionId", "expectedQuoteFingerprint",
+  // `expectedTotalMinor` and `expectedAmountDueMinor` are not here: the order
+  // runs only at that total, so the page shows it as the order's total.
 ]);
 
 /**
@@ -92,6 +94,22 @@ export function secretTail(value: string): string {
 /** The key a field is labelled by: its last named segment (`body.effects.*.config.basisPoints` → `basisPoints`). */
 export function approvalFieldKey(path: string): string {
   return path.split(".").filter((segment) => segment !== "*").at(-1) ?? path;
+}
+
+/**
+ * Fields whose number is a percentage, as hundredths of a percent (1000 = 10%)
+ * or as the percent itself. The approval page and the agent's plain-text
+ * summary both read these, so neither shows a merchant a raw "1000".
+ */
+export const APPROVAL_BASIS_POINT_FIELDS: ReadonlySet<string> = new Set(["basisPoints", "rateBps"]);
+export const APPROVAL_PERCENT_FIELDS: ReadonlySet<string> = new Set(["percent", "feePercentage", "discountPercentage", "priceAdjustmentPercent"]);
+
+/** A field's number as the percent it means (`1000` basis points → 10), or null when the field is not a percentage. */
+export function approvalPercentOf(path: string, value: number): number | null {
+  const key = approvalFieldKey(path);
+  if (APPROVAL_BASIS_POINT_FIELDS.has(key)) return value / 100;
+  if (APPROVAL_PERCENT_FIELDS.has(key)) return value;
+  return null;
 }
 
 /** The key with its parent (`combinesWith.product`), for a label the key alone would leave unclear. */
@@ -248,6 +266,8 @@ export const APPROVAL_VALUE_IDS: ReadonlySet<string> = new Set([
  */
 const RECORD_KEYS_BY_OPERATION: Readonly<Record<string, ApprovalRecordKind>> = {
   "shipping_zones.create:locationIds": "place", "shipping_zones.update:locationIds": "place",
+  // An order line's delivery message names the order line (`path.itemId`), not a menu item.
+  "orders.line_message_set:path.itemId": "order_item", "orders.line_message_reveal:path.itemId": "order_item",
 };
 
 /** What an id-like input is to the approval page: a record of a kind, a part of one, a typed value, or unknown. */
@@ -269,9 +289,10 @@ export function approvalIdRole(operation: { operationId: string; pathTemplate: s
   // A list of ids (`selectedOptionValueIds.*`) is its key's.
   const field = input.replace(/(?:\.\*)+$/, "");
   if (reviewed(APPROVAL_VALUE_IDS, operation.operationId, field)) return { role: "value" };
-  if (reviewed(APPROVAL_PART_IDS, operation.operationId, field)) return { role: "part" };
+  // One operation's own reading of a key comes before the general ones.
   const scoped = RECORD_KEYS_BY_OPERATION[`${operation.operationId.split(".").slice(-2).join(".")}:${field}`];
   if (scoped) return { role: "record", kind: scoped };
+  if (reviewed(APPROVAL_PART_IDS, operation.operationId, field)) return { role: "part" };
   const segments = field.replace(/^path\./, "").split(".").filter((segment) => segment !== "*");
   const key = segments.at(-1) ?? field;
   const byKey = RECORD_KEYS[key];

@@ -40,7 +40,7 @@ export const STOREFRONT_WHEN: Readonly<Record<string, string>> = {
   "storefront.customer_profile.get": "Use when reading the signed-in buyer's profile.",
   "storefront.customer_profile.update": "Use when changing the signed-in buyer's name.",
   "storefront.delivery.set": "Use when choosing the buyer's delivery city, zone, area and method.",
-  "storefront.discount.apply": "Use when applying a discount or coupon code to the buyer's cart.",
+  "storefront.discount.apply": "Use when applying a discount or coupon code to the buyer's cart (a code limited per customer needs customerPhone here and again on checkout.quote).",
   "storefront.discount.remove": "Use when removing the discount code from the buyer's cart.",
   "storefront.homepage.get": "Use when reading what the storefront homepage shows (sections, SEO).",
   "storefront.landing.get": "Use when reading a published landing page and its sections.",

@@ -3994,7 +3994,7 @@ export const putApiV1AdminCustomersByIdMarketing = <ThrowOnError extends boolean
 export const getApiV1AdminCustomers = <ThrowOnError extends boolean = false>(options?: Options<GetApiV1AdminCustomersData, ThrowOnError>): RequestResult<GetApiV1AdminCustomersResponses, GetApiV1AdminCustomersErrors, ThrowOnError> => (options?.client ?? client).get<GetApiV1AdminCustomersResponses, GetApiV1AdminCustomersErrors, ThrowOnError>({ url: '/api/v1/admin/customers', ...options });
 
 /**
- * Create a customer
+ * Create a customer, with their first address
  */
 export const postApiV1AdminCustomers = <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminCustomersData, ThrowOnError>): RequestResult<PostApiV1AdminCustomersResponses, PostApiV1AdminCustomersErrors, ThrowOnError> => (options.client ?? client).post<PostApiV1AdminCustomersResponses, PostApiV1AdminCustomersErrors, ThrowOnError>({
     url: '/api/v1/admin/customers',
@@ -7432,7 +7432,7 @@ export const postApiV1AdminOrdersByIdMarkDelivered = <ThrowOnError extends boole
 export const getApiV1AdminOrdersByIdCod = <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminOrdersByIdCodData, ThrowOnError>): RequestResult<GetApiV1AdminOrdersByIdCodResponses, unknown, ThrowOnError> => (options.client ?? client).get<GetApiV1AdminOrdersByIdCodResponses, unknown, ThrowOnError>({ url: '/api/v1/admin/orders/{id}/cod', ...options });
 
 /**
- * Process COD action
+ * Collect cash on delivery, or record a failed or returned COD delivery
  */
 export const postApiV1AdminOrdersByIdCod = <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminOrdersByIdCodData, ThrowOnError>): RequestResult<PostApiV1AdminOrdersByIdCodResponses, PostApiV1AdminOrdersByIdCodErrors, ThrowOnError> => (options.client ?? client).post<PostApiV1AdminOrdersByIdCodResponses, PostApiV1AdminOrdersByIdCodErrors, ThrowOnError>({
     url: '/api/v1/admin/orders/{id}/cod',

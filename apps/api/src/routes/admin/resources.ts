@@ -333,7 +333,17 @@ const orderCreateObject = z.object({
   expectedTotalMinor: minorMoney(z.number().int().min(0).max(MAX_MINOR_AMOUNT)).optional().openapi({
     description: "The total a quote (orders.quote) showed, in minor units: an order that would total anything else now (a price, a discount or tax changed since) is refused with 409 `manual_order_total_changed` and nothing is written.",
   }),
-}).strict();
+}).strict().openapi({
+  // A cash on delivery order for a customer on file: customerId or contact, never both.
+  example: {
+    customerId: "cust_example",
+    items: [{ productId: "prod_example", variantId: "var_example", quantity: 1 }],
+    shippingMethodId: "ship_example",
+    shippingAddress: { countryCode: "BD", line1: "House 12, Road 5", placeIds: { city: "place_city_example", zone: "place_zone_example" } },
+    shippingMinor: 6000,
+    paymentMethod: "cod",
+  },
+});
 
 /** An in-person sale's own rule: a channel, nothing delivered, paid by its tenders. */
 const pointOfSaleBodyRule = (value: { pointOfSale?: unknown; salesChannelId?: string | null; paymentTerms?: unknown; paymentMethod?: string; shippingMinor: number; shippingMethodId?: string | null; shippingAddress?: unknown }) =>
@@ -736,7 +746,7 @@ app.openapi(createRoute({
   const result = await handOverOrderLines(c, orderId, {
     requestKey: await scopedRequestKey(c, "dashboard.resources.fulfillments.create", c.req.valid("header")["idempotency-key"]),
     kind: body.kind,
-    lines: body.lines?.map((line) => ({ itemId: line.orderItemId, quantity: line.quantity })),
+    lines: body.lines?.map((line) => ({ orderItemId: line.orderItemId, quantity: line.quantity })),
     tracking: body.tracking && {
       courierName: body.tracking.courierName,
       trackingId: body.tracking.trackingId,

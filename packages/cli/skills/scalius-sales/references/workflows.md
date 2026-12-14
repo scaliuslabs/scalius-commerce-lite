@@ -47,6 +47,10 @@ ops: dashboard.conversations.list -> dashboard.conversations.get -> dashboard.co
 ops: dashboard.orders.list -> dashboard.orders.get -> dashboard.orders.update_status
 - Find the order by number with dashboard.orders.list, then set status cancelled with a reason and the order's version.
 
+### Collect cash on delivery (`dashboard.order-cod-collect`)
+ops: dashboard.orders.get -> dashboard.orders.cod_update[approval]
+- Collect the order's balance due (orders.get) unless the merchant names another amount, and name who collected it.
+
 ### Place an order for a customer (`dashboard.order-for-customer`)
 ops: dashboard.customers.list -> dashboard.products.list_summaries -> dashboard.product_variants.list -> dashboard.resources.orders.create
 - Resolve exactly one customer and exact SKU ids before placing the order; ask when several match.

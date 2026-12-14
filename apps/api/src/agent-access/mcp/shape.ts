@@ -191,6 +191,9 @@ interface ArraySlot {
   length: number;
   /** The rows are a time series, oldest first: a cut keeps the newest rows. */
   oldestFirst: boolean;
+  /** Where the rows are in `data` (a JSON pointer; "" when `data` is the list). */
+  pointer: string;
+  rows: readonly unknown[];
   replace: (rows: number) => unknown;
 }
 
@@ -221,7 +224,7 @@ function arraySlots(data: unknown, paged: boolean): ArraySlot[] {
   const oldestFirst = (rows: readonly unknown[]) => !paged && isOldestFirstSeries(rows);
   if (Array.isArray(data)) {
     const tail = oldestFirst(data);
-    slots.push({ bytes: jsonBytes(data), length: data.length, oldestFirst: tail, replace: (rows) => keptRows(data, rows, tail) });
+    slots.push({ bytes: jsonBytes(data), length: data.length, oldestFirst: tail, pointer: "", rows: data, replace: (rows) => keptRows(data, rows, tail) });
     return slots;
   }
   if (!isRecord(data)) return slots;
@@ -232,6 +235,8 @@ function arraySlots(data: unknown, paged: boolean): ArraySlot[] {
         bytes: jsonBytes(value),
         length: value.length,
         oldestFirst: tail,
+        pointer: `/${key}`,
+        rows: value,
         replace: (rows) => ({ ...data, [key]: keptRows(value, rows, tail) }),
       });
     } else if (isRecord(value)) {
@@ -242,12 +247,31 @@ function arraySlots(data: unknown, paged: boolean): ArraySlot[] {
           bytes: jsonBytes(inner),
           length: inner.length,
           oldestFirst: tail,
+          pointer: `/${key}/${innerKey}`,
+          rows: inner,
           replace: (rows) => ({ ...data, [key]: { ...value, [innerKey]: keptRows(inner, rows, tail) } }),
         });
       }
     }
   }
   return slots.sort((left, right) => right.bytes - left.bytes);
+}
+
+/**
+ * A cut list's way to every row: `select` the row fields that matter (the
+ * first scalar fields of a row, named), so an unpaged catalogue such as the
+ * report list comes back whole.
+ */
+function rowSelectHint(slot: ArraySlot, paged: boolean): string | null {
+  const first = slot.rows.find(isRecord);
+  if (!first) return null;
+  const fields = Object.entries(first)
+    .filter(([, value]) => value === null || ["string", "number", "boolean"].includes(typeof value))
+    .map(([key]) => key)
+    .slice(0, 4);
+  if (fields.length === 0) return null;
+  const pointers = fields.map((field) => `"${slot.pointer}/*/${field}"`).join(",");
+  return `Over the result budget: ${slot.length} rows, first ones kept. For every row, read again with select [${pointers}]${paged ? ", or page with the cursor" : ""}.`;
 }
 
 /** The keys of an over-budget payload, each with its type and size, when no row cut fits. */
@@ -293,7 +317,7 @@ export function fitToBudget(
     }
     const cut = slot.replace(low);
     if (jsonBytes(cut) <= limit && (low > 0 || slot.length > 0)) {
-      return { data: cut, meta: { truncated: true, returned: low, pageRows: slot.length, hint: cutHint } };
+      return { data: cut, meta: { truncated: true, returned: low, pageRows: slot.length, hint: slot.oldestFirst ? cutHint : rowSelectHint(slot, options.paged === true) ?? cutHint } };
     }
   }
   return { data: outline(data), meta: { truncated: true, hint } };

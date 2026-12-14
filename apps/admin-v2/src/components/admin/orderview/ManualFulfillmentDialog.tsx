@@ -83,7 +83,7 @@ export function ManualFulfillmentDialog({ order, kind = "ship", open, onOpenChan
   }, [open]);
 
   const lines = items
-    .map((item) => ({ itemId: item.id, quantity: quantities[item.id] ?? 0 }))
+    .map((item) => ({ orderItemId: item.id, quantity: quantities[item.id] ?? 0 }))
     .filter((line) => line.quantity > 0);
   const remainingTotal = items.reduce((sum, item) => sum + unfulfilledUnits(item), 0);
   const sendingTotal = lines.reduce((sum, line) => sum + line.quantity, 0);

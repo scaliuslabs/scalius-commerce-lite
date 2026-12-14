@@ -193,7 +193,10 @@ export async function recordOrderPayment(
   const openAttempt = await readOpenPaymentAttempt(db, input.orderId);
   if (openAttempt && (openAttempt.running || !input.allowOpenAttempt)) throw openAttemptRefusal(openAttempt);
   if (order.paymentTermsDays === null && order.paymentMethod !== RECORDED_PAYMENT_METHOD) {
-    throw new ValidationError("Payments are recorded here only for invoice (net terms) orders and orders paid as they were placed. Record cash on delivery with Collect cash.");
+    throw new ValidationError(
+      "Payments are recorded here only for invoice (net terms) orders and orders paid as they were placed. Cash on delivery is recorded as collected cash on the order.",
+      order.paymentMethod === "cod" ? { reason: "recorded_elsewhere", what: "Cash collected on delivery", operations: ["dashboard.orders.cod_update"] } : undefined,
+    );
   }
   if (CLOSED_STATUSES.has(order.status)) {
     throw new ValidationError("This order is closed, so no payment can be recorded on it.");

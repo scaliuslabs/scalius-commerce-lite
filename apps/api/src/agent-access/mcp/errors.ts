@@ -22,6 +22,8 @@ export interface AgentToolError {
   current?: Record<string, unknown> | null;
   /** The input field at fault (`body.name`, `path.id`, `query.limit`). */
   field?: string | null;
+  /** A validation refusal's problems, field by field (at most five; the first is `field`). */
+  issues?: Array<{ field: string; message: string }>;
   retryAfterMs?: number;
   requestId?: string;
   operationId?: string;
@@ -72,7 +74,7 @@ function conflictCurrent(details: unknown): Record<string, unknown> | null {
  */
 export function refusalOperationCandidates(operationId: string | undefined, details: unknown): string[] {
   if (!isRecord(details)) return [];
-  if (details.reason === "status_set_elsewhere" && Array.isArray(details.operations)) {
+  if ((details.reason === "status_set_elsewhere" || details.reason === "recorded_elsewhere") && Array.isArray(details.operations)) {
     return details.operations.filter((id): id is string => typeof id === "string" && AGENT_OPERATIONS_BY_ID[id] !== undefined);
   }
   if (details.reason !== "state_conflict" || !Array.isArray(details.allowed)) return [];
@@ -113,6 +115,14 @@ function siblingCommands(operationId: string | undefined, move: unknown, allowed
   });
 }
 
+/** Something another operation records (cash collected on delivery): the operations that record it. */
+function recordedElsewhere(details: unknown, runnable?: ReadonlySet<string>): { what: string; operations: string[] } | null {
+  if (!isRecord(details) || details.reason !== "recorded_elsewhere" || typeof details.what !== "string" || !Array.isArray(details.operations)) return null;
+  const operations = details.operations.filter((id): id is string =>
+    typeof id === "string" && AGENT_OPERATIONS_BY_ID[id] !== undefined && runnable?.has(id) === true);
+  return { what: details.what, operations };
+}
+
 /** A status another operation records: the operations the grant can run that record it. */
 function statusSetElsewhere(details: unknown, runnable?: ReadonlySet<string>): { status: string; operations: string[] } | null {
   if (!isRecord(details) || details.reason !== "status_set_elsewhere" || typeof details.status !== "string" || !Array.isArray(details.operations)) return null;
@@ -126,6 +136,20 @@ interface ValidationIssue {
   message?: unknown;
   expected?: unknown;
   received?: unknown;
+}
+
+/** Every problem a validation refusal lists, field by field (at most `max`). */
+function validationIssues(error: Record<string, unknown>, max = 5): Array<{ field: string; message: string }> {
+  const details = isRecord(error.details) ? error.details : Array.isArray(error.details) ? { issues: error.details } : null;
+  for (const source of [error, details, isRecord(error.error) ? error.error : null]) {
+    const issues = source && Array.isArray(source.issues) ? (source.issues as unknown[]).filter(isRecord) as ValidationIssue[] : [];
+    if (issues.length === 0) continue;
+    return issues.slice(0, max).map((issue) => {
+      const path = Array.isArray(issue.path) ? issue.path.map(String).join(".") : typeof issue.path === "string" ? issue.path : "";
+      return { field: path ? `body.${path}` : "body", message: typeof issue.message === "string" ? issue.message : "Invalid value" };
+    });
+  }
+  return [];
 }
 
 function validationIssue(error: Record<string, unknown>): { field: string; message: string } | null {
@@ -251,6 +275,16 @@ export function recoveryFor(input: {
   if (code === "idempotency_key_reused") {
     return { retryable: false, field: "idempotencyKey", hint: "This key was used for a different request. Omit idempotencyKey (one is generated) or use a new one." };
   }
+  const recorded = recordedElsewhere(input.details, input.runnable);
+  if (recorded) {
+    return {
+      retryable: false,
+      ...(isRecord(input.details) && typeof input.details.field === "string" ? { field: `body.${input.details.field}` } : {}),
+      hint: recorded.operations.length > 0
+        ? `${recorded.what} is recorded with ${recorded.operations.join(" or ")}: call it, then retry if still needed.`
+        : `${recorded.what} is recorded by an operation this grant cannot run. Ask the merchant.`,
+    };
+  }
   const elsewhere = statusSetElsewhere(input.details, input.runnable);
   if (elsewhere) {
     return {
@@ -331,13 +365,28 @@ function retryAfterFromDetails(details: unknown): number | undefined {
   return typeof seconds === "number" && Number.isFinite(seconds) && seconds > 0 ? Math.ceil(seconds * 1000) : undefined;
 }
 
-/** Fits the envelope into its byte budget: message first, then hint, then current. */
+/** Text cut to at most `length` characters at a word, marked so a reader sees it was cut ("…"). */
+export function cutAtWord(text: string, length: number): string {
+  if (text.length <= length) return text;
+  const head = text.slice(0, length - 1);
+  const space = head.lastIndexOf(" ");
+  return `${(space > length / 2 ? head.slice(0, space) : head).replace(/[\s,;:]+$/u, "")}…`;
+}
+
+/** Fits the envelope into its byte budget: further problems first, then message, hint, current. */
 function bounded(error: AgentToolError): AgentToolError {
   const fits = (candidate: AgentToolError) => utf8ByteLength(JSON.stringify({ ok: false, error: candidate })) <= AGENT_ERROR_MAX_BYTES;
   let candidate = { ...error, code: error.code.slice(0, 64) };
   if (fits(candidate)) return candidate;
+  // The problems after the first give way before any words are cut.
+  while (candidate.issues && candidate.issues.length > 1 && !fits(candidate)) candidate = { ...candidate, issues: candidate.issues.slice(0, -1) };
+  if (candidate.issues && !fits(candidate)) {
+    const { issues: _issues, ...rest } = candidate;
+    candidate = rest;
+  }
+  if (fits(candidate)) return candidate;
   for (const length of [240, 160, 96, 48]) {
-    candidate = { ...candidate, message: candidate.message.slice(0, length) };
+    candidate = { ...candidate, message: cutAtWord(error.message, length) };
     if (fits(candidate)) return candidate;
   }
   candidate = { ...candidate, hint: candidate.hint.slice(0, 160) };
@@ -357,6 +406,7 @@ export function buildAgentToolError(input: {
   field?: string | null;
   retryAfterMs?: number;
   runnable?: ReadonlySet<string>;
+  issues?: Array<{ field: string; message: string }>;
 }): AgentToolError {
   const recovery = recoveryFor(input);
   const error: AgentToolError = {
@@ -370,6 +420,7 @@ export function buildAgentToolError(input: {
     ...(recovery.retryAfterMs !== undefined ? { retryAfterMs: recovery.retryAfterMs } : {}),
     ...(input.requestId ? { requestId: input.requestId } : {}),
     ...(input.operationId ? { operationId: input.operationId } : {}),
+    ...(input.issues && input.issues.length > 1 ? { issues: input.issues } : {}),
   };
   return bounded(error);
 }
@@ -412,10 +463,14 @@ export function errorFromOperationResult(result: AgentOperationResult, runnable?
       ? "The operation failed; its error body is withheld."
       : `The operation failed with HTTP ${result.status}.`;
   const issue = routeError ? validationIssue(routeError) : null;
+  const issues = routeError ? validationIssues(routeError) : [];
+  // The route's own message points at its `details.issues`; an agent reads them as `error.issues`.
+  const pointed = message.replace("; see details.issues)", issues.length > 1 ? "; see error.issues)" : ")");
   return buildAgentToolError({
     code,
     status: result.status,
-    message: issue && /^invalid|validation/i.test(message) ? `${message}: ${issue.message}` : message,
+    message: issue && /^invalid|validation/i.test(pointed) ? `${pointed}: ${issue.message}` : pointed,
+    issues,
     operationId: result.operationId,
     requestId: result.requestId,
     details: routeError?.details,

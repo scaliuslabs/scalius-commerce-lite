@@ -949,10 +949,13 @@ const savePlacementRoute = createRoute({
     request: {
         params: z.object({ placementId: z.string().trim().min(1).max(160) }),
         body: { content: { "application/json": { schema: z.object({
-            expectedRevision: z.number().int().nonnegative(),
+            expectedRevision: z.number().int().nonnegative().openapi({
+                description: "The placement's revision from placements_list; 0 to create a placement under a new id (`footer-column-3`).",
+                example: 0,
+            }),
             surface: z.enum(NAVIGATION_PLACEMENT_SURFACES).describe(`The theme slot's surface; with slot, one of: ${placementSlotChoices}.`),
             slot: z.enum(NAVIGATION_PLACEMENT_SLOT_NAMES).describe(`The theme slot; with surface, one of: ${placementSlotChoices}.`),
-            position: z.number().int().nonnegative(),
+            position: z.number().int().nonnegative().openapi({ description: "Where in the slot it goes, from 0 (first).", example: 0 }),
             menuId: z.string().trim().min(1).max(200),
             labelOverride: z.string().trim().max(100).nullable().optional(),
             isEnabled: z.boolean().optional(),

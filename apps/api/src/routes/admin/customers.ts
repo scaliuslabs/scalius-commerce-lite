@@ -226,7 +226,7 @@ const createCustomerRoute = createRoute({
     method: "post",
     path: "/",
     tags: ["Admin - Customers"],
-    summary: "Create a customer",
+    summary: "Create a customer, with their first address",
     request: {
         body: { content: { "application/json": { schema: createCustomerBody } } }
     },

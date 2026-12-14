@@ -58,6 +58,9 @@ const SYNONYMS: Record<string, string[]> = {
   sale: ["discount", "promotion"],
   price: ["price", "pricing"],
   cod: ["cod", "payment", "cash"],
+  // "The cash the rider brought back" is cash on delivery collected.
+  cash: ["cash", "cod"],
+  rider: ["rider", "cod", "delivery"],
   vat: ["tax"],
   tax: ["tax"],
   delivery: ["shipping", "delivery"],

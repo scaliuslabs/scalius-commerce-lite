@@ -383,7 +383,7 @@ const postCodRoute = createRoute({
     method: "post",
     path: "/{id}/cod",
     tags: ["Admin - Orders"],
-    summary: "Process COD action",
+    summary: "Collect cash on delivery, or record a failed or returned COD delivery",
     request: {
         params: z.object({ id: z.string() }),
         body: { content: { "application/json": { schema: codActionSchema } } }

@@ -1034,6 +1034,17 @@ export async function getAgentStorefrontCart(
   return rehydrateAgentStorefrontCart(db, row);
 }
 
+/** The currency a context's cart is priced in (its market's): the currency the order it places will carry. */
+export async function getAgentStorefrontCartCurrency(
+  db: Database,
+  grantId: StorefrontContextOwner,
+  contextId: string,
+  options: { now?: Date } = {},
+): Promise<string> {
+  const row = await loadActiveOwnedContext(db, grantId, contextId, options.now ?? new Date());
+  return (await loadAgentStorefrontCart(db, row)).currencyCode;
+}
+
 const SECRET_KEY_PATTERN = /(?:otp|token|proof|secret|client.?secret|session.?key|redirect.?url|receipt|cs_tok|chk_|cst_)/iu;
 const SECRET_VALUE_PATTERN = /(?:\bcs_tok\b|\bchk_[A-Za-z0-9_-]+|\bcst_[A-Za-z0-9_-]+|client.?secret|receipt.?proof|session.?key|one.?time.?code)/iu;
 

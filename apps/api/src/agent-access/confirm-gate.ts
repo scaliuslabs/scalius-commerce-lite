@@ -126,9 +126,18 @@ export async function agentRequestValidationRefusal(
   operation: AgentOperationPolicy,
   pathname: string,
 ): Promise<Response | null> {
-  const { request } = await requestFacts(c, operation, pathname);
+  const { input, request } = await requestFacts(c, operation, pathname);
   const { routeValidationRefusal } = await import("./route-validation");
-  return routeValidationRefusal(c, operation, request);
+  const refusal = await routeValidationRefusal(c, operation, request);
+  if (refusal) return refusal;
+  // A business rule the stored record already breaks is refused here too, before anyone is asked (it throws the route's error).
+  await businessPreflight(c, operation, input);
+  return null;
+}
+
+async function businessPreflight(c: Context, operation: AgentOperationPolicy, input: AgentOperationInput): Promise<void> {
+  const { agentBusinessPreflight } = await import("./preflight");
+  await agentBusinessPreflight(getDb(c.env as Env), operation.operationId, input);
 }
 
 /**
@@ -183,6 +192,7 @@ export async function enforceAgentConfirmation(
   const { routeValidationRefusal } = await import("./route-validation");
   const refusal = await routeValidationRefusal(c, operation, request);
   if (refusal) return refusal;
+  await businessPreflight(c, operation, input);
   if (clearance) {
     // The dispatcher sent a gated write it did not settle: refuse, never guess.
     throw new AppError(428, "confirmation_required", "This change needs the merchant's approval before it runs.");

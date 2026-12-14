@@ -17190,7 +17190,28 @@
          "items",
          "shippingMinor"
         ],
-        "additionalProperties": false
+        "additionalProperties": false,
+        "example": {
+         "customerId": "cust_example",
+         "items": [
+          {
+           "productId": "prod_example",
+           "variantId": "var_example",
+           "quantity": 1
+          }
+         ],
+         "shippingMethodId": "ship_example",
+         "shippingAddress": {
+          "countryCode": "BD",
+          "line1": "House 12, Road 5",
+          "placeIds": {
+           "city": "place_city_example",
+           "zone": "place_zone_example"
+          }
+         },
+         "shippingMinor": 6000,
+         "paymentMethod": "cod"
+        }
        }
       }
      }

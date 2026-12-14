@@ -405,7 +405,7 @@ export const ANALYTICS_ENUM_VALUES: Record<AnalyticsEnumVocabulary, readonly str
   paymentMethod: [...BUILT_IN_ORDER_PAYMENT_METHODS, "other"],
   paymentKind: ["payment", "refund"],
   paymentStatus: ["pending", "confirmed", "succeeded", "failed", "refunded", "cancelled", "other"],
-  codState: ["collected", "with_courier", "not_shipped", "returned_to_sender", "refunded"],
+  codState: ["collected", "delivered_unpaid", "with_courier", "not_shipped", "returned_to_sender", "refunded"],
   giftCardMeasure: [
     "outstanding_balance",
     "unusable_balance",
