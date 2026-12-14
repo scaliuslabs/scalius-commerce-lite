@@ -203,7 +203,7 @@ export const taxQuoteBodySchema = z.object({
   billingCountryCode: billingAddressBodyShape.billingCountryCode,
   billingAdminArea: billingAddressBodyShape.billingAdminArea,
   billingPostalCode: billingAddressBodyShape.billingPostalCode,
-  customerPhone: phoneNumberSchema.optional().nullable().describe("The buyer's phone, for a discount limited per customer: without it such a code is not applied (`rejectedCodes[].reason` `needs_phone`). A buyer agent sends the same phone it gave discount.apply: the context does not keep it."),
+  customerPhone: phoneNumberSchema.optional().nullable().describe("The buyer's phone, for a discount limited per customer: without it such a code is not applied (`rejectedCodes[].reason` `needs_phone`). Omitted, a buyer agent's context uses the phone it gave discount.apply."),
   giftCards: giftCardHandlesSchema,
   expectedRevision: z.number().int().min(1).optional().openapi({
     description: "Quote only at this context revision (a 409 `agent_storefront_context_revision_conflict` when the context moved since): the revision the caller just set.",
@@ -328,7 +328,8 @@ export async function quoteContextCheckout(
     segmentCustomerId: sessionCustomer?.customerId ?? null,
     // The account's tax exemption, read with its session: quoted as the order will be.
     taxExemption: sessionCustomer?.taxExemption ?? null,
-    customerPhone: data.customerPhone,
+    // The phone sent, else the one the context kept from discount.apply.
+    customerPhone: data.customerPhone ?? call.state.customerPhone,
     currency: {
       code: currency.code,
       decimalPlaces: currency.decimalPlaces,

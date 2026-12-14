@@ -16,6 +16,7 @@ export const DASHBOARD_WHEN_A: Readonly<Record<string, string>> = {
   "dashboard.account.two_factor.get": "Use when checking whether two-factor authentication is set up on the signed-in staff account.",
   "dashboard.agent_access.connections.events_list": "Use when auditing what one agent connection (OAuth, PAT or CLI) did: its redacted operation history.",
   "dashboard.agent_access.connections.get": "Use when inspecting one agent connection: its preset, permissions, risk ceiling, expiry and last use.",
+  "dashboard.agent_access.own_approvals.list": "Use when finding the approval you raised for an order or record (no link at hand), or checking whether the owner approved, declined or let it expire.",
   "dashboard.agent_access.connections.list": "Use when listing the agent, CLI and token connections to this store, current, revoked or expired.",
   "dashboard.agent_access.grants.revoke": "Use when the merchant wants an agent connection or token cut off now: revokes the grant and its credentials.",
   "dashboard.agent_access.grants.update": "Use when narrowing an agent connection: fewer permissions, a lower risk ceiling, a shorter expiry or a new label (widening needs a new approval).",

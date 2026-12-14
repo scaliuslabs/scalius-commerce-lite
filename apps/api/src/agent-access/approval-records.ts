@@ -85,6 +85,19 @@ const READERS: Readonly<Record<ApprovalRecordKind, Reader>> = {
     .from(orderPayments).where(inArray(orderPayments.id, ids)),
   dispute: (db, ids) => db.select({ id: paymentDisputes.id, name: paymentDisputes.gateway, amountMinor: paymentDisputes.amountMinor, currency: paymentDisputes.currency })
     .from(paymentDisputes).where(inArray(paymentDisputes.id, ids)),
+  // A buyer's shopping session by what it buys: its lines and its subtotal, read now
+  // (the digest binds them, so a cart that changes before the click is not approved).
+  shopping_session: async (db, ids) => {
+    const { readAgentStorefrontCartForApproval } = await import("@scalius/core/modules/agent-storefront");
+    const found: Found[] = [];
+    for (const id of ids) {
+      const cart = await readAgentStorefrontCartForApproval(db, id);
+      if (!cart) continue;
+      const lines = cart.lines.map((line) => `${line.quantity} × ${line.productName}${line.variantLabel ? ` (${line.variantLabel})` : ""}`);
+      found.push({ id, name: lines.length > 0 ? lines.join(", ") : "Empty cart", amountMinor: cart.subtotalMinor, currency: cart.currencyCode });
+    }
+    return found;
+  },
   delivery_zone: named(deliveryZones, deliveryZones.id, deliveryZones.name),
   shipping_method: named(shippingMethods, shippingMethods.id, shippingMethods.name),
   shipping_profile: named(shippingProfiles, shippingProfiles.id, shippingProfiles.name),

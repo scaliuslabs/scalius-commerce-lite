@@ -22,7 +22,8 @@ import type { AnalyticsContext } from "./context";
 import { iterateReportRows, runReportPage, type ReportPage, type ReportSort } from "./engine";
 import { REPORT_IMPLEMENTATIONS } from "./definitions";
 import { getAnalyticsOverview, type AnalyticsOverview } from "./overview";
-import { createReportCsvBuilder } from "./csv";
+import { createReportCsvBuilder, type ReportArtifactBuilder } from "./csv";
+import { createReportHtmlBuilder } from "./html";
 import type { OrderCsvArtifact } from "../../orders";
 
 /** What the caller may see beyond sales numbers. */
@@ -124,8 +125,12 @@ export async function getAnalyticsReportPage(
   });
 }
 
+/** What a report export writes: the spreadsheet CSV, or a printable HTML document. */
+export type ReportExportFormat = "csv" | "html";
+
 export interface ReportCsvExport {
   artifact: OrderCsvArtifact;
+  format: ReportExportFormat;
   report: AnalyticsReportDefinition;
   range: AnalyticsRange | null;
   /** Rows the report has (the export holds at most {@link ANALYTICS_REPORT_MAX_ROWS}). */
@@ -141,10 +146,27 @@ export async function exportAnalyticsReportCsv(
   query: ReportRequest,
   access: AnalyticsAccess,
 ): Promise<ReportCsvExport> {
+  return exportAnalyticsReport(ctx, reportId, query, access, "csv");
+}
+
+/**
+ * The whole report (up to 10,000 rows, 16 MB) with a totals row: as CSV, or as
+ * a printable HTML document with the same headings and cells.
+ */
+export async function exportAnalyticsReport(
+  ctx: AnalyticsContext,
+  reportId: AnalyticsReportId,
+  query: ReportRequest,
+  access: AnalyticsAccess,
+  format: ReportExportFormat,
+): Promise<ReportCsvExport> {
   const report = analyticsReport(reportId);
   await assertReportAvailable(ctx, report, access);
   const params = resolveReportParams(report, query, ctx);
-  const builder = createReportCsvBuilder(report, ctx.currency, undefined, ctx.paymentMethodName);
+  const today = analyticsToday(ctx.timeZone, ctx.now);
+  const builder: ReportArtifactBuilder = format === "html"
+    ? createReportHtmlBuilder(report, ctx.currency, { range: params.range, timeZone: ctx.timeZone, today }, undefined, ctx.paymentMethodName)
+    : createReportCsvBuilder(report, ctx.currency, undefined, ctx.paymentMethodName);
   let totalRows = 0;
   let exported = 0;
   let totals: ReportPage["totals"] | null = null;
@@ -168,14 +190,18 @@ export async function exportAnalyticsReportCsv(
   if (totals && truncatedBy !== "bytes" && report.columns.some((column) => column.summable)) {
     if (!builder.appendTotals(totals)) truncatedBy = "bytes";
   }
-  const suffix = params.range ? `${params.range.from}_${params.range.to}` : analyticsToday(ctx.timeZone, ctx.now);
+  const suffix = params.range ? `${params.range.from}_${params.range.to}` : today;
+  const note = truncatedBy === "none"
+    ? undefined
+    : `Shows the first ${exported} of ${totalRows} rows; narrow the range for the rest.`;
   return {
-    artifact: builder.finish(),
+    artifact: builder.finish(note),
+    format,
     report,
     range: params.range,
     totalRows,
     truncatedBy,
-    filename: `${report.id.replaceAll("_", "-")}-${suffix}.csv`,
+    filename: `${report.id.replaceAll("_", "-")}-${suffix}.${format}`,
   };
 }
 

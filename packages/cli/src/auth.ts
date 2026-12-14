@@ -126,62 +126,85 @@ export interface LoginOptions {
   resource: "dashboard" | "storefront";
 }
 
-export async function login(runtime: Runtime, options: LoginOptions): Promise<Record<string, unknown>> {
-  const store = new ConfigStore(runtime);
-  const name = validateProfileName(options.profileName);
-  const server = normalizeServer(options.server);
+type Resource = "dashboard" | "storefront";
+
+/** Acknowledges a credential saved before a crash interrupted its acknowledgement; undefined when there is none (or it cannot be). */
+async function recoverAcknowledgement(
+  runtime: Runtime,
+  store: ConfigStore,
+  name: string,
+  server: string,
+  resource: Resource,
+): Promise<Record<string, unknown> | undefined> {
   const existing = await store.resolveProfile(name, false).catch(() => undefined);
   if (
-    existing?.server === server &&
-    existing.credential?.pendingAcknowledgement &&
-    (existing.credential.resource ?? "dashboard") === options.resource
-  ) {
-    try {
-      await acknowledge(runtime, existing, existing.credential.pendingAcknowledgement.deviceCode);
-      const recovered = { ...existing.credential };
-      delete recovered.pendingAcknowledgement;
-      await store.putCredential(name, recovered);
-      return {
-        status: "authenticated",
-        profile: name,
-        server,
-        credentialId: recovered.credentialId,
-        expiresAt: recovered.expiresAt,
-        recoveredAcknowledgement: true,
-      };
-    } catch (error) {
-      const cliError = error instanceof CliError ? error : undefined;
-      if (cliError && cliError.exitCode !== 7) throw cliError;
-      writeDiagnostic(runtime, "A saved credential still awaits acknowledgement; starting a new pairing attempt.");
-    }
+    existing?.server !== server ||
+    !existing.credential?.pendingAcknowledgement ||
+    (existing.credential.resource ?? "dashboard") !== resource
+  ) return undefined;
+  try {
+    await acknowledge(runtime, existing, existing.credential.pendingAcknowledgement.deviceCode);
+    const recovered = { ...existing.credential };
+    delete recovered.pendingAcknowledgement;
+    await store.putCredential(name, recovered);
+    return {
+      status: "authenticated",
+      profile: name,
+      server,
+      credentialId: recovered.credentialId,
+      expiresAt: recovered.expiresAt,
+      recoveredAcknowledgement: true,
+    };
+  } catch (error) {
+    const cliError = error instanceof CliError ? error : undefined;
+    if (cliError && cliError.exitCode !== 7) throw cliError;
+    writeDiagnostic(runtime, "A saved credential still awaits acknowledgement; starting a new pairing attempt.");
+    return undefined;
   }
-  const response = await postJson(runtime, `${server}/api/v1/agent-auth/device/start`, {
-    clientName: "Scalius CLI",
-    profileName: name,
-    ...(options.resource === "storefront" ? { resource: options.resource } : {}),
-  });
-  if (!response.ok) throw await responseError(response, "Unable to start merchant pairing.");
-  const start = parseStart(await parseJson(response));
-  if (start.resource && start.resource !== options.resource) {
+}
+
+async function startPairing(runtime: Runtime, server: string, body: Record<string, unknown>): Promise<Response> {
+  return postJson(runtime, `${server}/api/v1/agent-auth/device/start`, { clientName: "Scalius CLI", ...body });
+}
+
+function parseStartFor(value: Record<string, unknown>, resource: Resource): DeviceStartResponse {
+  const start = parseStart(value);
+  if (start.resource && start.resource !== resource) {
     throw new CliError(8, "invalid_server_response", "Pairing response selected a different resource audience.");
   }
-  await store.putProfile(name, server);
+  return start;
+}
 
+async function showCode(runtime: Runtime, start: DeviceStartResponse, openBrowser: boolean): Promise<void> {
   writeDiagnostic(runtime, `Open ${start.verificationUri}`);
   writeDiagnostic(runtime, `Enter code: ${start.userCode}`);
-  if (options.openBrowser) {
+  if (openBrowser) {
     try {
       await runtime.openUrl(start.verificationUri);
     } catch {
       writeDiagnostic(runtime, "The browser could not be opened. Use the URL above from any browser.");
     }
   }
+}
 
-  const deadline = runtime.now() + start.expiresInSeconds * 1_000;
-  let interval = start.intervalSeconds;
-  while (runtime.now() < deadline) {
-    await runtime.sleep(interval * 1_000);
-    const tokenResponse = await postJson(runtime, `${server}/api/v1/agent-auth/device/token`, { deviceCode: start.deviceCode });
+/**
+ * Polls `deviceCode` until it is approved and returns its credential, or
+ * throws once it is denied, expired or past `deadline`. `waitFirst: false`
+ * asks at once (a pairing approved together with one already collected).
+ */
+async function collectApproved(
+  runtime: Runtime,
+  server: string,
+  deviceCode: string,
+  resource: Resource,
+  timing: { intervalSeconds: number; deadline: number; waitFirst?: boolean },
+): Promise<{ token: string; credentialId: string; expiresAt?: string; resource?: Resource }> {
+  let interval = timing.intervalSeconds;
+  let wait = timing.waitFirst ?? true;
+  while (runtime.now() < timing.deadline) {
+    if (wait) await runtime.sleep(interval * 1_000);
+    wait = true;
+    const tokenResponse = await postJson(runtime, `${server}/api/v1/agent-auth/device/token`, { deviceCode });
     if (tokenResponse.status === 202) {
       const pending = parseToken(await parseJson(tokenResponse));
       interval = Math.max(interval, pending.intervalSeconds ?? interval);
@@ -210,32 +233,136 @@ export async function login(runtime: Runtime, options: LoginOptions): Promise<Re
     if (approved.expiresAt && !Number.isFinite(Date.parse(approved.expiresAt))) {
       throw new CliError(8, "invalid_server_response", "Paired credential has an invalid expiry.");
     }
-    if (approved.resource && approved.resource !== options.resource) {
+    if (approved.resource && approved.resource !== resource) {
       throw new CliError(8, "invalid_server_response", "Paired credential has a different resource audience.");
     }
-    const credential: StoredCredential = {
-      token: approvedToken,
-      resource: approved.resource ?? start.resource ?? options.resource,
-      createdAt: new Date(runtime.now()).toISOString(),
-      credentialId: derivedCredentialId,
-      expiresAt: approved.expiresAt,
-      pendingAcknowledgement: { deviceCode: start.deviceCode },
-    };
-    await store.putCredential(name, credential);
-    const profile: ResolvedProfile = { name, server, token: credential.token, tokenSource: "disk", credential };
-    await acknowledge(runtime, profile, start.deviceCode);
-    delete credential.pendingAcknowledgement;
-    await store.putCredential(name, credential);
-    return {
-      status: "authenticated",
-      profile: name,
-      server,
-      credentialId: derivedCredentialId,
-      expiresAt: approved.expiresAt,
-      resource: credential.resource,
-    };
+    return { token: approvedToken, credentialId: derivedCredentialId, expiresAt: approved.expiresAt, resource: approved.resource };
   }
   throw new CliError(3, "pairing_expired", "Merchant pairing expired before approval.");
+}
+
+/** Saves a collected credential (marked unacknowledged first), acknowledges it, then clears the mark. */
+async function saveAndAcknowledge(
+  runtime: Runtime,
+  store: ConfigStore,
+  name: string,
+  server: string,
+  deviceCode: string,
+  approved: { token: string; credentialId: string; expiresAt?: string; resource?: Resource },
+  resource: Resource,
+): Promise<Record<string, unknown>> {
+  const credential: StoredCredential = {
+    token: approved.token,
+    resource: approved.resource ?? resource,
+    createdAt: new Date(runtime.now()).toISOString(),
+    credentialId: approved.credentialId,
+    expiresAt: approved.expiresAt,
+    pendingAcknowledgement: { deviceCode },
+  };
+  await store.putCredential(name, credential);
+  const profile: ResolvedProfile = { name, server, token: credential.token, tokenSource: "disk", credential };
+  await acknowledge(runtime, profile, deviceCode);
+  delete credential.pendingAcknowledgement;
+  await store.putCredential(name, credential);
+  return {
+    status: "authenticated",
+    profile: name,
+    server,
+    credentialId: approved.credentialId,
+    expiresAt: approved.expiresAt,
+    resource: credential.resource,
+  };
+}
+
+export async function login(runtime: Runtime, options: LoginOptions): Promise<Record<string, unknown>> {
+  const store = new ConfigStore(runtime);
+  const name = validateProfileName(options.profileName);
+  const server = normalizeServer(options.server);
+  const recovered = await recoverAcknowledgement(runtime, store, name, server, options.resource);
+  if (recovered) return recovered;
+  const response = await startPairing(runtime, server, {
+    profileName: name,
+    ...(options.resource === "storefront" ? { resource: options.resource } : {}),
+  });
+  if (!response.ok) throw await responseError(response, "Unable to start merchant pairing.");
+  const start = parseStartFor(await parseJson(response), options.resource);
+  await store.putProfile(name, server);
+  await showCode(runtime, start, options.openBrowser);
+  const approved = await collectApproved(runtime, server, start.deviceCode, options.resource, {
+    intervalSeconds: start.intervalSeconds,
+    deadline: runtime.now() + start.expiresInSeconds * 1_000,
+  });
+  return saveAndAcknowledge(runtime, store, name, server, start.deviceCode, { ...approved, resource: approved.resource ?? start.resource }, options.resource);
+}
+
+export interface DualLoginOptions {
+  server: string;
+  /** The dashboard profile. */
+  profileName: string;
+  /** The storefront profile, saved as its own connection. */
+  storefrontProfileName: string;
+  openBrowser: boolean;
+}
+
+/**
+ * Pairs the dashboard and the storefront with one code and one approval
+ * (`alsoStorefront`): the owner approves once and gets two separate
+ * connections, each saved to its own profile. A server that does not know
+ * `alsoStorefront` (400 naming it) gets the two pairings one after the other.
+ */
+export async function loginDashboardAndStorefront(
+  runtime: Runtime,
+  options: DualLoginOptions,
+): Promise<{ dashboard: Record<string, unknown>; storefront: Record<string, unknown> }> {
+  const store = new ConfigStore(runtime);
+  const server = normalizeServer(options.server);
+  const names = { dashboard: validateProfileName(options.profileName), storefront: validateProfileName(options.storefrontProfileName) };
+  const single = (resource: Resource) => login(runtime, { server, profileName: names[resource], openBrowser: options.openBrowser, resource });
+  const recovered = {
+    dashboard: await recoverAcknowledgement(runtime, store, names.dashboard, server, "dashboard"),
+    storefront: await recoverAcknowledgement(runtime, store, names.storefront, server, "storefront"),
+  };
+  if (recovered.dashboard || recovered.storefront) {
+    return {
+      dashboard: recovered.dashboard ?? await single("dashboard"),
+      storefront: recovered.storefront ?? await single("storefront"),
+    };
+  }
+  const response = await startPairing(runtime, server, { profileName: names.dashboard, alsoStorefront: true });
+  if (!response.ok) {
+    const failure = await responseError(response, "Unable to start merchant pairing.");
+    if (response.status === 400 && failure.message.includes("alsoStorefront")) {
+      // An older server: one approval for each.
+      writeDiagnostic(runtime, "This store pairs the dashboard and the storefront one at a time: approve each in the browser.");
+      return { dashboard: await single("dashboard"), storefront: await single("storefront") };
+    }
+    throw failure;
+  }
+  const value = await parseJson(response);
+  const start = parseStartFor(value, "dashboard");
+  const companionValue = object(value.companion);
+  const companionCode = stringField(companionValue, "deviceCode", "device_code");
+  if (value.companion !== undefined && (!companionCode || !/^[A-Za-z0-9_-]{43}$/.test(companionCode) || companionValue.resource !== "storefront")) {
+    throw new CliError(8, "invalid_server_response", "Pairing response contains an invalid storefront companion.");
+  }
+  await store.putProfile(names.dashboard, server);
+  await showCode(runtime, start, options.openBrowser);
+  const deadline = runtime.now() + start.expiresInSeconds * 1_000;
+  const dashboardApproved = await collectApproved(runtime, server, start.deviceCode, "dashboard", { intervalSeconds: start.intervalSeconds, deadline });
+  const dashboard = await saveAndAcknowledge(runtime, store, names.dashboard, server, start.deviceCode, dashboardApproved, "dashboard");
+  if (!companionCode) {
+    // Answered without its companion: pair the storefront on its own.
+    return { dashboard, storefront: await single("storefront") };
+  }
+  // Approved in the same step as the dashboard: collected with its own device code.
+  await store.putProfile(names.storefront, server);
+  const storefrontApproved = await collectApproved(runtime, server, companionCode, "storefront", {
+    intervalSeconds: start.intervalSeconds,
+    deadline,
+    waitFirst: false,
+  });
+  const storefront = await saveAndAcknowledge(runtime, store, names.storefront, server, companionCode, storefrontApproved, "storefront");
+  return { dashboard, storefront };
 }
 
 async function readNonTtySecret(runtime: Runtime): Promise<string> {

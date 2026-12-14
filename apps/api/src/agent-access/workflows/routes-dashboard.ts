@@ -610,6 +610,7 @@ export const DASHBOARD_AGENT_WORKFLOW_ROUTES = [
     requiresVerification: true,
     rules: [
       "Read compact workspace revisions and the draft document JSON artifact before editing; preserve unrelated content.",
+      "For one or a few values (a colour, a word) use dashboard.theme.draft_patch; send the whole document with dashboard.theme.draft_save only for larger changes.",
       "Preview the exact saved draft before publication.",
       "Confirm publication and verify the resulting storefront layout.",
     ],
@@ -1283,7 +1284,7 @@ export const DASHBOARD_AGENT_WORKFLOW_ROUTES = [
     requiresVerification: true,
     rules: [
       "Every look choice is the theme document: brand (logo, footer logo, tab icon as media ids), topBar and footer settings, homepage sections (hero slides, category tiles, collections) and pages.homeMode.",
-      "Read the workspace; change only the requested fields of the draft and preserve every other choice; save at the draft and base revisions.",
+      "Read the workspace; change only the requested fields of the draft and preserve every other choice; save at the draft and base revisions (dashboard.theme.draft_patch for a few values, such as the footer tagline or the logo, without resending the whole theme).",
       "Store identity (name, phone, email, address, social links) is Settings -> Store, not the theme.",
       "Confirm, publish that draft revision, then verify storefront layout and homepage projections.",
     ],

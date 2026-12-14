@@ -150,6 +150,9 @@ export const SETTINGS_ROUTE_PERMISSIONS: RoutePermissionMap = {
   "/api/v1/admin/settings/theme/draft": {
     POST: { permission: PERMISSIONS.SETTINGS_THEME_EDIT },
   },
+  "/api/v1/admin/settings/theme/draft-patch": {
+    POST: { permission: PERMISSIONS.SETTINGS_THEME_EDIT },
+  },
   "/api/v1/admin/settings/theme/restore": {
     POST: { permission: PERMISSIONS.SETTINGS_THEME_EDIT },
   },

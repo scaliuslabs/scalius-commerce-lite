@@ -114,6 +114,7 @@ function storedRows(value: unknown): SummaryRow[] {
       // Values shown as they are need no second copy in the 8 KiB row: their text is the values.
       text: values && text === values.map(String).join(", ") ? "" : text,
       ...(typeof row.amount === "string" && /^-?\d+(?:\.\d+)?$/.test(row.amount) ? { amount: row.amount } : {}),
+      ...(row.kind === "money" && typeof row.before === "string" && /^-?\d+(?:\.\d+)?$/.test(row.before) ? { before: row.before } : {}),
       ...(row.kind === "money" ? { currency: typeof row.currency === "string" && /^[A-Z]{3}$/.test(row.currency) ? row.currency : null } : {}),
       ...(values ? { values } : {}),
       ...(SUMMARY_VALUE_TYPES.includes(row.type as SummaryValueType) ? { type: row.type } : {}),
@@ -538,6 +539,78 @@ export async function listPendingAgentApprovals(db: Database, env: Env, ownerUse
     });
   }
   return pending;
+}
+
+/** One of an agent connection's own approval requests, as the agent may read it (never the binding). */
+export interface OwnAgentApproval {
+  approvalId: string;
+  /** `pending` (waiting for the owner), `approved` (retry the same write to run it), `declined`, or `expired`. */
+  state: "pending" | "approved" | "declined" | "expired";
+  operationIds: string[];
+  /** What the change does, as the owner reads it. */
+  changes: string[];
+  /** The records it names, by kind (an order's id, a product's id). */
+  records: Array<{ kind: ApprovalRecordKind; ids: string[] }>;
+  expiresAt: string;
+  /** Pending only: the page the owner approves it on. */
+  approvalUrl?: string;
+}
+
+const OWN_APPROVALS_LISTED = 50;
+
+/**
+ * This connection's own approval requests, newest first, optionally only
+ * those naming `recordId` (an order, product or any record the change acts
+ * on): how an agent finds the approval it raised for an order without the
+ * link. Read-only, renews no window. An approval used by its retry is gone:
+ * the change ran, and the connection's audit events record it.
+ */
+export async function listOwnAgentApprovals(
+  db: Database,
+  env: Env,
+  principal: AgentPrincipal,
+  filter: { recordId?: string; state?: OwnAgentApproval["state"] } = {},
+): Promise<OwnAgentApproval[]> {
+  const rows = await db.select({
+    id: agentBrowserHandoffs.id,
+    status: agentBrowserHandoffs.status,
+    expiresAt: agentBrowserHandoffs.expiresAt,
+    encryptedAction: agentBrowserHandoffs.encryptedAction,
+  }).from(agentBrowserHandoffs).where(and(
+    eq(agentBrowserHandoffs.grantId, principal.grantId),
+    isApproval,
+  )).orderBy(desc(agentBrowserHandoffs.createdAt)).limit(OWN_APPROVALS_LISTED * 4);
+  const now = Date.now();
+  const listed: OwnAgentApproval[] = [];
+  for (const row of rows) {
+    if (listed.length >= OWN_APPROVALS_LISTED) break;
+    const state: OwnAgentApproval["state"] = row.status === "expired"
+      ? "declined"
+      : row.expiresAt.getTime() <= now
+        ? "expired"
+        : row.status === "consumed" ? "approved" : "pending";
+    if (filter.state && filter.state !== state) continue;
+    const payload = await readPayload(row.id, row.encryptedAction, env);
+    if (!payload) continue;
+    const rowsOf = storedRows(payload.rows);
+    const records = [...namedIds(rowsOf)].map(([kind, ids]) => ({ kind, ids }));
+    if (filter.recordId) {
+      const wanted = filter.recordId;
+      const named = records.some((record) => record.ids.includes(wanted))
+        || rowsOf.some((summaryRow) => (summaryRow.values ?? []).some((value) => String(value) === wanted));
+      if (!named) continue;
+    }
+    listed.push({
+      approvalId: row.id,
+      state,
+      operationIds: payload.operationIds,
+      changes: rowsOf.filter((summaryRow) => summaryRow.kind === "change").map((summaryRow) => summaryRow.text),
+      records,
+      expiresAt: row.expiresAt.toISOString(),
+      ...(state === "pending" ? { approvalUrl: approvalUrlFor(env, row.id) } : {}),
+    });
+  }
+  return listed;
 }
 
 /** What the owner approves: the summary of a live pending or approved request, for its owner only. */

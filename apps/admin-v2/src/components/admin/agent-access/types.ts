@@ -143,6 +143,8 @@ export interface AgentDeviceAuthorization {
   clientName: string | null;
   profileName: string | null;
   resource: AgentResource;
+  /** Approving it also approves the storefront connection the tool asked for with it (a separate connection). */
+  alsoStorefront?: boolean;
   expiresAt: string;
   status: "pending" | "approved" | "denied" | "expired" | "acknowledged";
 }
@@ -152,7 +154,13 @@ export type AgentAuthorizationDecisionResult =
   | { status: "denied"; completionUrl: string };
 
 export type AgentDeviceDecisionResult =
-  | { status: "approved"; grantId: string; credentialId: string }
+  | {
+      status: "approved";
+      grantId: string;
+      credentialId: string;
+      /** The storefront connection approved with it, when the tool asked for one. */
+      companion?: { resource: "storefront"; grantId: string; credentialId: string };
+    }
   | { status: "denied" };
 
 /** An agent change waiting for its owner, as the dashboard lists it: worded from its change rows, opened to approve. */

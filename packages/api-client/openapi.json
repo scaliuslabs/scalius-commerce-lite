@@ -43012,7 +43012,7 @@
         ],
         "operationId": "system.agent_auth.device_start",
         "summary": "Start CLI device pairing",
-        "description": "Starts a short-lived merchant pairing ceremony for the selected dashboard or storefront audience and returns one-time device and user codes.",
+        "description": "Starts a short-lived merchant pairing ceremony for the selected dashboard or storefront audience and returns one-time device and user codes. With `alsoStorefront: true` (dashboard only) it also starts a companion storefront pairing: the owner approves both with the dashboard code, in one step, as two separate connections, and the tool collects the storefront one with `companion.deviceCode`.",
         "requestBody": {
           "required": true,
           "content": {
@@ -43035,6 +43035,10 @@
                       "storefront"
                     ],
                     "default": "dashboard"
+                  },
+                  "alsoStorefront": {
+                    "type": "boolean",
+                    "description": "Also pair a separate storefront connection, approved together with this dashboard pairing. Only with `resource: \"dashboard\"`."
                   }
                 },
                 "required": [
@@ -43074,6 +43078,24 @@
                       "enum": [
                         "dashboard",
                         "storefront"
+                      ]
+                    },
+                    "companion": {
+                      "type": "object",
+                      "properties": {
+                        "deviceCode": {
+                          "type": "string"
+                        },
+                        "resource": {
+                          "type": "string",
+                          "enum": [
+                            "storefront"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "deviceCode",
+                        "resource"
                       ]
                     }
                   },
@@ -55271,7 +55293,7 @@
                     "nullable": true,
                     "minLength": 7,
                     "maxLength": 16,
-                    "description": "The buyer's phone, checked against a per-customer limit. It is not kept: send it again on checkout.quote, or the quote drops a code that needs it (`needs_phone`)."
+                    "description": "The buyer's phone, checked against a per-customer limit. The context keeps it with the code, so checkout.quote and checkout.validate need it no more; omitted, the phone an earlier apply kept is used. Removing the discount, a cart edit, closing the context and placing the order clear it."
                   }
                 },
                 "required": [
@@ -55941,7 +55963,7 @@
                     "nullable": true,
                     "minLength": 7,
                     "maxLength": 16,
-                    "description": "The buyer's phone, for codes limited per customer."
+                    "description": "The buyer's phone, for codes limited per customer. Omitted, a buyer agent's context uses the phone it gave discount.apply."
                   }
                 },
                 "additionalProperties": false
@@ -56337,7 +56359,7 @@
                     "nullable": true,
                     "minLength": 7,
                     "maxLength": 16,
-                    "description": "The buyer's phone, for codes limited per customer."
+                    "description": "The buyer's phone, for codes limited per customer. Omitted, a buyer agent's context uses the phone it gave discount.apply."
                   }
                 }
               }
@@ -56587,7 +56609,7 @@
                     "nullable": true,
                     "minLength": 7,
                     "maxLength": 16,
-                    "description": "The buyer's phone, for a discount limited per customer: without it such a code is not applied (`rejectedCodes[].reason` `needs_phone`). A buyer agent sends the same phone it gave discount.apply: the context does not keep it."
+                    "description": "The buyer's phone, for a discount limited per customer: without it such a code is not applied (`rejectedCodes[].reason` `needs_phone`). Omitted, a buyer agent's context uses the phone it gave discount.apply."
                   },
                   "giftCards": {
                     "type": "array",
@@ -220515,8 +220537,8 @@
         "tags": [
           "Admin - Analytics"
         ],
-        "summary": "Export an analytics report as CSV",
-        "description": "The whole report in the requested order (at most 10000 rows and 16 MB) with a totals row, as a private spreadsheet-safe CSV. X-Export-Limited says when the file stopped early.",
+        "summary": "Export an analytics report as CSV or printable HTML",
+        "description": "The whole report in the requested order (at most 10000 rows and 16 MB) with a totals row, as a private spreadsheet-safe CSV, or with format html as a self-contained printable A4 document with the same headings and cells. X-Export-Limited says when the file stopped early.",
         "parameters": [
           {
             "schema": {
@@ -220613,13 +220635,32 @@
             "required": false,
             "name": "direction",
             "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "csv",
+                "html"
+              ],
+              "description": "csv (default) for a spreadsheet, html for a printable report"
+            },
+            "required": false,
+            "description": "csv (default) for a spreadsheet, html for a printable report",
+            "name": "format",
+            "in": "query"
           }
         ],
         "responses": {
           "200": {
-            "description": "Report CSV",
+            "description": "Report CSV or printable HTML",
             "content": {
               "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "text/html": {
                 "schema": {
                   "type": "string"
                 }
@@ -220714,14 +220755,17 @@
           "oneTimeSecretOutput": false,
           "artifactOutput": {
             "mediaTypes": [
-              "text/csv"
+              "text/csv",
+              "text/html"
             ],
             "disposition": "attachment",
             "filenamePolicy": "content-disposition",
             "maxArtifactBytes": 16777216,
-            "delivery": "authenticated-handle"
+            "delivery": "authenticated-handle",
+            "inlineMaxBytes": 65536,
+            "inlineOnRequest": true
           },
-          "when": "Use when exporting an analytics report (sales by product, customers, inventory...) as CSV.",
+          "when": "Use when exporting an analytics report (sales by product, customers, inventory...) as CSV, or format html for a printable report.",
           "dryRun": "none",
           "confirmation": "none",
           "impact": "none"
@@ -226875,7 +226919,276 @@
           "maxRequestBytes": 1048576,
           "sensitiveOutput": false,
           "oneTimeSecretOutput": false,
-          "when": "Use when replacing the whole theme document (colours, fonts, every page) in the shared draft.",
+          "when": "Use when replacing the whole theme document (colours, fonts, every page) in the shared draft; for one or a few values use dashboard.theme.draft_patch.",
+          "dryRun": "none",
+          "confirmation": "none",
+          "impact": "none"
+        },
+        "x-scalius-rbac": {
+          "type": "permission",
+          "permission": "settings.theme.edit"
+        }
+      }
+    },
+    "/api/v1/admin/settings/theme/draft-patch": {
+      "post": {
+        "tags": [
+          "Admin - Settings"
+        ],
+        "summary": "Set a few values in the theme draft by path (a colour, the top bar text) without sending the whole theme",
+        "description": "Each `set` item puts `value` at `path`, an RFC 6901 JSON Pointer into the theme document (/tokens/colors/primary, /blocks/topBar/settings/text). The path must exist up to its last segment; a list takes an existing index, or a dash (-) to add at the end. The changed draft is checked exactly as a whole-theme save is.",
+        "operationId": "dashboard.theme.draft_patch",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "expectedDraftRevision": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "basePublishedRevision": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "set": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "path": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 512,
+                          "description": "RFC 6901 JSON Pointer into the theme document, such as /tokens/colors/primary"
+                        },
+                        "value": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "boolean"
+                            },
+                            {
+                              "type": "array",
+                              "items": {}
+                            },
+                            {
+                              "type": "object",
+                              "additionalProperties": {}
+                            }
+                          ],
+                          "description": "The JSON value to put at the path",
+                          "nullable": true
+                        }
+                      },
+                      "required": [
+                        "path",
+                        "value"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "minItems": 1,
+                    "maxItems": 50
+                  }
+                },
+                "required": [
+                  "expectedDraftRevision",
+                  "basePublishedRevision",
+                  "set"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Values set in the draft",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "revision": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "basePublishedRevision": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "updatedAt": {
+                          "type": "string",
+                          "nullable": true,
+                          "format": "date-time"
+                        }
+                      },
+                      "required": [
+                        "revision",
+                        "basePublishedRevision",
+                        "updatedAt"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "error"
+                  ],
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "adminSession": []
+          },
+          {
+            "agentBearer": []
+          }
+        ],
+        "x-scalius-agent": {
+          "surface": "dashboard",
+          "exposure": "execute",
+          "stability": "beta",
+          "principals": [
+            "admin"
+          ],
+          "risk": "write",
+          "openWorld": false,
+          "idempotency": "none",
+          "revision": "required",
+          "batch": "sequential",
+          "transport": "json",
+          "maximumResponseBytes": 4096,
+          "maxRequestBytes": 1048576,
+          "sensitiveOutput": false,
+          "oneTimeSecretOutput": false,
+          "when": "Use when changing one or a few theme values (a colour, the top bar text, the footer tagline) without resending the whole theme.",
           "dryRun": "none",
           "confirmation": "none",
           "impact": "none"
@@ -319537,6 +319850,279 @@
         }
       }
     },
+    "/api/v1/admin/agent-access/my-approvals": {
+      "get": {
+        "tags": [
+          "Admin - Agent Access"
+        ],
+        "operationId": "dashboard.agent_access.own_approvals.list",
+        "summary": "Find the approvals this agent connection asked for, by order or record",
+        "description": "An agent connection's own approval requests, newest first: each with its state (pending, approved, declined, expired), what it does, the records it names and, while pending, its approval link. Filter by `recordId` (an order, product or any record the change acts on) to find the approval raised for it. An approval its retry used is gone: the change ran (see the connection's events).",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120,
+              "description": "Only approvals whose change names this record id (an order id, product id, ...)."
+            },
+            "required": false,
+            "description": "Only approvals whose change names this record id (an order id, product id, ...).",
+            "name": "recordId",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "pending",
+                "approved",
+                "declined",
+                "expired"
+              ]
+            },
+            "required": false,
+            "name": "state",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "This connection's approvals",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "data": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "adminSession": []
+          },
+          {
+            "agentBearer": []
+          }
+        ],
+        "x-scalius-agent": {
+          "surface": "dashboard",
+          "exposure": "execute",
+          "stability": "internal",
+          "principals": [
+            "admin"
+          ],
+          "risk": "read",
+          "openWorld": false,
+          "idempotency": "none",
+          "revision": "none",
+          "batch": "forbidden",
+          "transport": "json",
+          "maximumResponseBytes": 65536,
+          "maxRequestBytes": 1048576,
+          "sensitiveOutput": false,
+          "oneTimeSecretOutput": false,
+          "when": "Use when finding the approval you raised for an order or record (no link at hand), or checking whether the owner approved, declined or let it expire.",
+          "dryRun": "none",
+          "confirmation": "none",
+          "impact": "none"
+        },
+        "x-scalius-rbac": {
+          "type": "anyOf",
+          "permissions": [
+            "agent_access.manage",
+            "agent_access.view",
+            "analytics.create",
+            "analytics.edit",
+            "analytics.toggle",
+            "analytics.view",
+            "apps.manage",
+            "apps.use",
+            "apps.view",
+            "attributes.create",
+            "attributes.delete",
+            "attributes.edit",
+            "attributes.view",
+            "categories.create",
+            "categories.delete",
+            "categories.edit",
+            "categories.permanent_delete",
+            "categories.restore",
+            "categories.view",
+            "collections.create",
+            "collections.delete",
+            "collections.edit",
+            "collections.restore",
+            "collections.toggle_status",
+            "collections.view",
+            "conversations.reply",
+            "conversations.view",
+            "customers.create",
+            "customers.delete",
+            "customers.edit",
+            "customers.reset_sign_in",
+            "customers.sync",
+            "customers.view",
+            "customers.view_history",
+            "dashboard.analytics",
+            "dashboard.view",
+            "discounts.create",
+            "discounts.delete",
+            "discounts.edit",
+            "discounts.toggle_status",
+            "discounts.view",
+            "gift_cards.manage",
+            "gift_cards.view",
+            "inventory.manage",
+            "inventory.view",
+            "marketing.send",
+            "media.delete",
+            "media.manage_folders",
+            "media.upload",
+            "media.view",
+            "objects.edit",
+            "objects.view",
+            "orders.change_status",
+            "orders.charge_saved_methods",
+            "orders.create",
+            "orders.delete",
+            "orders.edit",
+            "orders.issue_invoice",
+            "orders.manage_digital_access",
+            "orders.manage_shipments",
+            "orders.manage_warranties",
+            "orders.record_payment",
+            "orders.refund",
+            "orders.restore",
+            "orders.view",
+            "pages.create",
+            "pages.delete",
+            "pages.edit",
+            "pages.publish",
+            "pages.view",
+            "payouts.manage",
+            "products.adjust_stock",
+            "products.bulk_operations",
+            "products.create",
+            "products.delete",
+            "products.edit",
+            "products.permanent_delete",
+            "products.restore",
+            "products.view",
+            "products.view_costs",
+            "reviews.moderate",
+            "reviews.view",
+            "settings.cache.manage",
+            "settings.cache.view",
+            "settings.delivery_locations.edit",
+            "settings.delivery_locations.import",
+            "settings.delivery_locations.view",
+            "settings.delivery_providers.edit",
+            "settings.delivery_providers.view",
+            "settings.footer.edit",
+            "settings.fraud_checker.edit",
+            "settings.fraud_checker.view",
+            "settings.general.edit",
+            "settings.general.view",
+            "settings.header.edit",
+            "settings.markets.edit",
+            "settings.notification_templates.edit",
+            "settings.notifications.edit",
+            "settings.seo.edit",
+            "settings.shipping_methods.edit",
+            "settings.shipping_methods.view",
+            "settings.theme.edit",
+            "staff.view",
+            "taxes.manage",
+            "taxes.view",
+            "team.manage",
+            "team.manage_roles",
+            "team.view",
+            "translations.edit",
+            "translations.view",
+            "webhooks.manage",
+            "webhooks.view"
+          ]
+        }
+      }
+    },
     "/api/v1/admin/agent-access/tokens": {
       "post": {
         "tags": [
@@ -321526,7 +322112,7 @@
           "Admin - Agent Access"
         ],
         "summary": "Look up a CLI device pairing",
-        "description": "Looks up a short-lived pairing request by the human-entered user code without exposing its device credential.",
+        "description": "Looks up a short-lived pairing request by the human-entered user code without exposing its device credential. `alsoStorefront` says that approving it also approves a separate storefront connection the tool asked for with it.",
         "requestBody": {
           "required": true,
           "content": {
@@ -321714,7 +322300,7 @@
           "Admin - Agent Access"
         ],
         "summary": "Approve a CLI device pairing",
-        "description": "Human-only ceremony that approves a scoped CLI grant and prepares one-time credential delivery.",
+        "description": "Human-only ceremony that approves a scoped CLI grant and prepares one-time credential delivery. A dashboard pairing started with `alsoStorefront` approves its storefront companion in the same step, with the same access choices, as a second, separate connection (`companion` in the result).",
         "parameters": [
           {
             "schema": {
@@ -322493,6 +323079,9 @@
                                       "type": "string",
                                       "nullable": true
                                     },
+                                    "before": {
+                                      "type": "string"
+                                    },
                                     "values": {
                                       "type": "array",
                                       "items": {
@@ -322585,7 +323174,8 @@
                                             "attribute_group",
                                             "media_folder",
                                             "url_redirect",
-                                            "order_return"
+                                            "order_return",
+                                            "shopping_session"
                                           ]
                                         },
                                         {
@@ -322847,6 +323437,9 @@
                                 "type": "string",
                                 "nullable": true
                               },
+                              "before": {
+                                "type": "string"
+                              },
                               "values": {
                                 "type": "array",
                                 "items": {
@@ -322939,7 +323532,8 @@
                                       "attribute_group",
                                       "media_folder",
                                       "url_redirect",
-                                      "order_return"
+                                      "order_return",
+                                      "shopping_session"
                                     ]
                                   },
                                   {
@@ -323055,7 +323649,8 @@
                                   "attribute_group",
                                   "media_folder",
                                   "url_redirect",
-                                  "order_return"
+                                  "order_return",
+                                  "shopping_session"
                                 ]
                               },
                               "total": {
@@ -358033,7 +358628,7 @@
         "requiresVerification": true,
         "rules": [
           "Every look choice is the theme document: brand (logo, footer logo, tab icon as media ids), topBar and footer settings, homepage sections (hero slides, category tiles, collections) and pages.homeMode.",
-          "Read the workspace; change only the requested fields of the draft and preserve every other choice; save at the draft and base revisions.",
+          "Read the workspace; change only the requested fields of the draft and preserve every other choice; save at the draft and base revisions (dashboard.theme.draft_patch for a few values, such as the footer tagline or the logo, without resending the whole theme).",
           "Store identity (name, phone, email, address, social links) is Settings -> Store, not the theme.",
           "Confirm, publish that draft revision, then verify storefront layout and homepage projections."
         ]
@@ -358227,6 +358822,7 @@
         "requiresVerification": true,
         "rules": [
           "Read compact workspace revisions and the draft document JSON artifact before editing; preserve unrelated content.",
+          "For one or a few values (a colour, a word) use dashboard.theme.draft_patch; send the whole document with dashboard.theme.draft_save only for larger changes.",
           "Preview the exact saved draft before publication.",
           "Confirm publication and verify the resulting storefront layout."
         ]
@@ -360920,6 +361516,14 @@
           "mode": "curated",
           "workflowIds": [
             "dashboard.agent-grant-narrow"
+          ]
+        },
+        {
+          "operationId": "dashboard.agent_access.own_approvals.list",
+          "surface": "dashboard",
+          "mode": "operation-fallback",
+          "workflowIds": [
+            "operation.dashboard.agent_access.own_approvals.list"
           ]
         },
         {
@@ -367337,6 +367941,14 @@
           "mode": "curated",
           "workflowIds": [
             "dashboard.theme-history"
+          ]
+        },
+        {
+          "operationId": "dashboard.theme.draft_patch",
+          "surface": "dashboard",
+          "mode": "operation-fallback",
+          "workflowIds": [
+            "operation.dashboard.theme.draft_patch"
           ]
         },
         {

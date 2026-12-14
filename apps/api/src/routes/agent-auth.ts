@@ -10,7 +10,7 @@ import {
 import { readStoredCredentialStrict } from "@scalius/core/utils/credential-encryption";
 import { AgentGrantInactiveError, StateConflictError } from "@scalius/core/errors";
 import { ConflictError, ForbiddenError, NotFoundError, RateLimitError, UnauthorizedError, ValidationError } from "../utils/api-error";
-import { getBearerToken, hmacAgentOpaqueValue, parseAgentCredential } from "../agent-access/pat";
+import { deviceCompanionHmac, getBearerToken, hmacAgentOpaqueValue, parseAgentCredential } from "../agent-access/pat";
 import { resolveAgentPrincipalFromBearer } from "../agent-access/principal";
 import { enforceAgentRateLimit } from "../middleware/agent-request-boundary";
 import { writeAgentAuditEvent } from "../agent-access/audit";
@@ -72,39 +72,71 @@ const startRoute = createRoute({
   method: "post", path: "/device/start", tags: ["Agent Authentication"],
   operationId: "system.agent_auth.device_start",
   summary: "Start CLI device pairing",
-  description: "Starts a short-lived merchant pairing ceremony for the selected dashboard or storefront audience and returns one-time device and user codes.",
+  description: "Starts a short-lived merchant pairing ceremony for the selected dashboard or storefront audience and returns one-time device and user codes. With `alsoStorefront: true` (dashboard only) it also starts a companion storefront pairing: the owner approves both with the dashboard code, in one step, as two separate connections, and the tool collects the storefront one with `companion.deviceCode`.",
   request: { body: { required: true, content: { "application/json": { schema: z.object({
     // Names the tool chose: cleaned as they enter (no direction or invisible characters), stored and shown only so.
     clientName: z.string().max(400).transform((value) => cleanAgentLabel(value, 80)).pipe(z.string().min(1)),
     profileName: z.string().max(400).transform((value) => cleanAgentLabel(value, 80)).pipe(z.string().min(1)).optional(),
     resource: z.enum(["dashboard", "storefront"]).default("dashboard"),
+    alsoStorefront: z.boolean().optional().openapi({
+      description: "Also pair a separate storefront connection, approved together with this dashboard pairing. Only with `resource: \"dashboard\"`.",
+    }),
   }).strict() } } } },
   responses: { 200: { description: "Pairing started", content: { "application/json": { schema: z.object({
     deviceCode: z.string(), userCode: z.string(), verificationUri: z.string().url(),
     intervalSeconds: z.number(), expiresInSeconds: z.number(), resource: z.enum(["dashboard", "storefront"]),
+    companion: z.object({ deviceCode: z.string(), resource: z.literal("storefront") }).optional(),
   }) } } } },
 });
 app.openapi(startRoute, async (c) => {
   const body = c.req.valid("json");
+  if (body.alsoStorefront && body.resource !== "dashboard") {
+    throw new ValidationError("alsoStorefront: only a dashboard pairing can also pair the storefront", {
+      issues: [{ path: ["alsoStorefront"], message: "Only a dashboard pairing can also pair the storefront" }],
+    });
+  }
   const deviceCode = randomBase64Url(32);
   const userCode = randomUserCode();
   const pepper = requirePepper(c.env);
   const now = new Date();
-  await c.get("db").insert(agentDeviceAuthorizations).values({
-    id: `ada_${nanoid(20)}`,
-    deviceCodeHash: await hmacAgentOpaqueValue("device-code", deviceCode, pepper),
-    userCodeHmac: await hmacAgentOpaqueValue("device-user-code", userCode, pepper),
+  const row = {
     clientName: body.clientName,
     profileName: body.profileName ?? null,
-    requestedResource: body.resource,
-    requestedPreset: "full",
+    requestedPreset: "full" as const,
     requestedPermissionsJson: "[]",
     status: PAIRING_MACHINE.initial[0],
     pollIntervalSeconds: POLL_INTERVAL_SECONDS,
     expiresAt: new Date(now.getTime() + DEVICE_TTL_SECONDS * 1000),
     createdAt: now,
     updatedAt: now,
+  };
+  const id = `ada_${nanoid(20)}`;
+  const primary = c.get("db").insert(agentDeviceAuthorizations).values({
+    ...row,
+    id,
+    deviceCodeHash: await hmacAgentOpaqueValue("device-code", deviceCode, pepper),
+    userCodeHmac: await hmacAgentOpaqueValue("device-user-code", userCode, pepper),
+    requestedResource: body.resource,
   });
+  let companion: { deviceCode: string; resource: "storefront" } | undefined;
+  if (body.alsoStorefront) {
+    // Its own device code, and no user code: its code slot holds an HMAC of the
+    // dashboard pairing's id under another label, which no typed code matches,
+    // so it is found and decided only through that pairing.
+    companion = { deviceCode: randomBase64Url(32), resource: "storefront" };
+    await c.get("db").batch([
+      primary,
+      c.get("db").insert(agentDeviceAuthorizations).values({
+        ...row,
+        id: `ada_${nanoid(20)}`,
+        deviceCodeHash: await hmacAgentOpaqueValue("device-code", companion.deviceCode, pepper),
+        userCodeHmac: await deviceCompanionHmac(id, pepper),
+        requestedResource: "storefront",
+      }),
+    ]);
+  } else {
+    await primary;
+  }
   noStore(c);
   return c.json({
     deviceCode,
@@ -113,6 +145,7 @@ app.openapi(startRoute, async (c) => {
     intervalSeconds: POLL_INTERVAL_SECONDS,
     expiresInSeconds: DEVICE_TTL_SECONDS,
     resource: body.resource,
+    ...(companion ? { companion } : {}),
   });
 });
 

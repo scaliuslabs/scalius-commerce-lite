@@ -10,6 +10,7 @@ export {
 } from "./overview";
 export { type ReportCell, type ReportPage, type ReportRow, type ReportSort } from "./engine";
 export {
+  exportAnalyticsReport,
   exportAnalyticsReportCsv,
   getAnalyticsOverviewForRequest,
   getAnalyticsReportPage,
@@ -18,6 +19,7 @@ export {
   type AnalyticsAccess,
   type ReportCatalogEntry,
   type ReportCsvExport,
+  type ReportExportFormat,
   type ReportUnavailableReason,
 } from "./service";
 export { REPORT_CSV_MAX_BYTES } from "./csv";

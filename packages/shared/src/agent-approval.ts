@@ -191,6 +191,7 @@ export const APPROVAL_RECORD_KINDS = [
   "tax_region", "tax_rate", "webhook", "gift_card", "warranty_policy", "app", "agent_connection", "supplier",
   "purchase_order", "transfer", "media", "analytics_tag", "checkout_language", "custom_field", "digital_asset",
   "delivery_provider", "attribute", "attribute_group", "media_folder", "url_redirect", "order_return",
+  "shopping_session",
 ] as const;
 export type ApprovalRecordKind = (typeof APPROVAL_RECORD_KINDS)[number];
 
@@ -266,6 +267,8 @@ export const APPROVAL_VALUE_IDS: ReadonlySet<string> = new Set([
  */
 const RECORD_KEYS_BY_OPERATION: Readonly<Record<string, ApprovalRecordKind>> = {
   "shipping_zones.create:locationIds": "place", "shipping_zones.update:locationIds": "place",
+  // A buyer checkout's shopping session: the page shows its lines and subtotal.
+  "checkout.submit:path.contextId": "shopping_session",
   // An order line's delivery message names the order line (`path.itemId`), not a menu item.
   "orders.line_message_set:path.itemId": "order_item", "orders.line_message_reveal:path.itemId": "order_item",
 };
@@ -288,10 +291,10 @@ function reviewed(set: ReadonlySet<string>, operationId: string, field: string):
 export function approvalIdRole(operation: { operationId: string; pathTemplate: string }, input: string): ApprovalIdRole {
   // A list of ids (`selectedOptionValueIds.*`) is its key's.
   const field = input.replace(/(?:\.\*)+$/, "");
-  if (reviewed(APPROVAL_VALUE_IDS, operation.operationId, field)) return { role: "value" };
   // One operation's own reading of a key comes before the general ones.
   const scoped = RECORD_KEYS_BY_OPERATION[`${operation.operationId.split(".").slice(-2).join(".")}:${field}`];
   if (scoped) return { role: "record", kind: scoped };
+  if (reviewed(APPROVAL_VALUE_IDS, operation.operationId, field)) return { role: "value" };
   if (reviewed(APPROVAL_PART_IDS, operation.operationId, field)) return { role: "part" };
   const segments = field.replace(/^path\./, "").split(".").filter((segment) => segment !== "*");
   const key = segments.at(-1) ?? field;

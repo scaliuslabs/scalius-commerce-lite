@@ -11,9 +11,11 @@
 
 import { and, eq, isNull } from "drizzle-orm";
 import type { Database } from "@scalius/database/client";
-import { PaymentMethod, PaymentStatus, orders, productVariants } from "@scalius/database/schema";
+import { PaymentMethod, PaymentRecordStatus, PaymentStatus, giftCards, orderPayments, orders, productVariants, promotions } from "@scalius/database/schema";
 import { ValidationError } from "@scalius/core/errors";
+import { canProcessOrderCodAction, type OrderCodAction } from "@scalius/shared/order-state";
 import { RECORDED_PAYMENT_METHOD } from "@scalius/shared/payment-terms";
+import { getDecimalPlaces } from "@scalius/shared/currency";
 import type { AgentOperationInput } from "./dispatch-error";
 
 /** Where cash on delivery is recorded: the order's COD action `collected`. */
@@ -41,6 +43,7 @@ async function readOrder(db: Database, id: string) {
     paymentStatus: orders.paymentStatus,
     paymentMethod: orders.paymentMethod,
     paymentTermsDays: orders.paymentTermsDays,
+    requiresShipping: orders.requiresShipping,
   }).from(orders).where(eq(orders.id, id)).get();
 }
 
@@ -83,6 +86,63 @@ const PREFLIGHTS: Readonly<Record<string, Preflight>> = {
       );
     }
   },
+  // lifecycle.ts assertOrderCodActionAllowed: cash is recorded once the parcel is with the courier.
+  "dashboard.orders.cod_update": async (db, input) => {
+    const action = bodyOf(input).action;
+    const id = pathId(input);
+    if (!id || (action !== "collected" && action !== "failed" && action !== "returned")) return;
+    const order = await readOrder(db, id);
+    if (!order || canProcessOrderCodAction(order.status, action as OrderCodAction, { requiresShipping: order.requiresShipping })) return;
+    throw new ValidationError(
+      action === "collected"
+        ? order.requiresShipping === false
+          ? "Confirm the order before recording the cash."
+          : "Cash can be recorded once the order is sent with a courier."
+        : action === "failed"
+          ? "A failed delivery can be recorded only while the order is with the courier."
+          : "Only an order that was sent can be marked returned.",
+      { field: "action", status: order.status },
+    );
+  },
+  // promotions.lifecycle.ts activatePromotion: what can be read without its usage.
+  "dashboard.discounts.activate": async (db, input) => {
+    const id = pathId(input);
+    if (!id) return;
+    const promotion = await db.select({ status: promotions.status, endsAt: promotions.endsAt }).from(promotions).where(eq(promotions.id, id)).get();
+    if (!promotion) return;
+    if (promotion.status === "archived") throw new ValidationError("Archived discounts can't be turned on.");
+    if (promotion.status === "active") throw new ValidationError("This discount is already active.");
+    const endsAt = promotion.endsAt instanceof Date ? promotion.endsAt.getTime() : typeof promotion.endsAt === "number" ? promotion.endsAt * 1000 : null;
+    if (endsAt !== null && endsAt <= Date.now()) {
+      throw new ValidationError("Its end date has passed. Set a later end date to turn it on.", { field: "endsAt" });
+    }
+  },
+  // gift-cards/admin.ts adjustGiftCardBalance: a balance never goes below zero.
+  "dashboard.gift_cards.adjust": async (db, input) => {
+    const id = input.path?.giftCardId;
+    const amount = Number(bodyOf(input).amount);
+    if (typeof id !== "string" || !Number.isFinite(amount) || amount >= 0) return;
+    await refuseBelowZero(db, id, (minor, decimals) => minor / 10 ** decimals + amount);
+  },
+  "dashboard.resources.gift_cards.adjust": async (db, input) => {
+    const id = pathId(input);
+    const amountMinor = Number(bodyOf(input).amountMinor);
+    if (!id || !Number.isSafeInteger(amountMinor) || amountMinor >= 0) return;
+    await refuseBelowZero(db, id, (minor, decimals) => (minor + amountMinor) / 10 ** decimals);
+  },
+  // saved-method-charges.ts: only an authorized payment is captured or voided.
+  "dashboard.resources.payments.capture": async (db, input) => {
+    const status = await paymentStatus(db, input);
+    if (status && status !== PaymentRecordStatus.AUTHORIZED && status !== PaymentRecordStatus.SUCCEEDED) {
+      throw new ValidationError("Only an authorized payment can be captured.", { status });
+    }
+  },
+  "dashboard.resources.payments.void": async (db, input) => {
+    const status = await paymentStatus(db, input);
+    if (status === PaymentRecordStatus.SUCCEEDED) {
+      throw new ValidationError("Only an authorized payment can be voided; refund a captured one.", { status });
+    }
+  },
   // semantic-sections.ts: a product with options keeps no product discount.
   "dashboard.products.update_section": async (db, input) => {
     const body = bodyOf(input);
@@ -104,6 +164,26 @@ const PREFLIGHTS: Readonly<Record<string, Preflight>> = {
     }
   },
 };
+
+async function refuseBelowZero(db: Database, id: string, after: (balanceMinor: number, decimals: number) => number): Promise<void> {
+  const card = await db.select({ balanceMinor: giftCards.balanceMinor, currency: giftCards.currencyCode }).from(giftCards).where(eq(giftCards.id, id)).get();
+  if (!card) return;
+  const decimals = getDecimalPlaces(card.currency);
+  if (after(card.balanceMinor, decimals) < -1e-9) {
+    throw new ValidationError("A gift card balance can't go below zero.", {
+      field: "amount",
+      balance: (card.balanceMinor / 10 ** decimals).toFixed(decimals),
+      currency: card.currency,
+    });
+  }
+}
+
+async function paymentStatus(db: Database, input: AgentOperationInput): Promise<string | null> {
+  const id = pathId(input);
+  if (!id) return null;
+  const row = await db.select({ status: orderPayments.status }).from(orderPayments).where(eq(orderPayments.id, id)).get();
+  return row?.status ?? null;
+}
 
 /** Throws the refusal the operation would give after approval, when the stored record already says so. */
 export async function agentBusinessPreflight(db: Database, operationId: string, input: AgentOperationInput): Promise<void> {
