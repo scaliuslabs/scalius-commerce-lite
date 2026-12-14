@@ -97,6 +97,7 @@ export function DevicePairingPage() {
         title={t("pairWants", { name: device.clientName ?? t("pairUnnamed") })}
         description={device.profileName ?? undefined}
       >
+        {device.alsoStorefront ? <p className="text-body text-muted-foreground">{t("pairAlsoStorefront")}</p> : null}
         <AccessFields kind="cli" value={selection} onChange={setSelection} disabled={decide.isPending} />
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <Button type="button" variant="ghost" disabled={decide.isPending} onClick={reset}>

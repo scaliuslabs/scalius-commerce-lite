@@ -1,5 +1,5 @@
 // Admin OpenAPI routes for Analytics: the overview, the report catalog, one
-// report page, and a report's CSV export.
+// report page, and a report's export (CSV, or a printable HTML document).
 //
 // The whole family needs `dashboard.analytics` (route-permissions/dashboard.ts).
 // Reports that name customers also need `customers.view`, checked here at the
@@ -10,7 +10,7 @@ import { adminRouter } from "./admin-router";
 import type { Context } from "hono";
 import {
   createAnalyticsContext,
-  exportAnalyticsReportCsv,
+  exportAnalyticsReport,
   getAnalyticsOverviewForRequest,
   getAnalyticsReportPage,
   listAnalyticsReports,
@@ -443,18 +443,22 @@ const exportRoute = createRoute({
   method: "get",
   path: "/{reportId}/export",
   tags: ["Admin - Analytics"],
-  summary: "Export an analytics report as CSV",
-  description: `The whole report in the requested order (at most ${ANALYTICS_REPORT_MAX_ROWS} rows and 16 MB) with a totals row, as a private spreadsheet-safe CSV. X-Export-Limited says when the file stopped early.`,
+  summary: "Export an analytics report as CSV or printable HTML",
+  description: `The whole report in the requested order (at most ${ANALYTICS_REPORT_MAX_ROWS} rows and 16 MB) with a totals row, as a private spreadsheet-safe CSV, or with format html as a self-contained printable A4 document with the same headings and cells. X-Export-Limited says when the file stopped early.`,
   request: {
     params: reportPathParams,
     query: z.object({
       ...rangeQuery,
       sort: z.string().max(64).optional(),
       direction: z.enum(["asc", "desc"]).optional(),
+      format: z.enum(["csv", "html"]).optional().openapi({ description: "csv (default) for a spreadsheet, html for a printable report" }),
     }),
   },
   responses: {
-    200: { description: "Report CSV", content: { "text/csv": { schema: z.string() } } },
+    200: {
+      description: "Report CSV or printable HTML",
+      content: { "text/csv": { schema: z.string() }, "text/html": { schema: z.string() } },
+    },
     ...errorResponses,
   },
 });
@@ -479,14 +483,16 @@ app.openapi(exportRoute, async (c) => {
   const { reportId } = c.req.valid("param");
   const query = c.req.valid("query");
   const ctx = await createAnalyticsContext(c.get("db"), storeTimeZoneOf(c.env));
+  const report = analyticsReport(reportId);
   // A report with payment methods names each by its provider (an app's).
-  if (analyticsReport(reportId).columns.some((column) => column.enum === "paymentMethod")) {
+  if (report.columns.some((column) => column.enum === "paymentMethod")) {
     const providers = await requestPaymentProviders(c);
     ctx.paymentMethodName = (id) => providers.label(id);
   }
-  const exported = await exportAnalyticsReportCsv(ctx, reportId, query, access(c));
+  const { format = "csv", ...request } = query;
+  const exported = await exportAnalyticsReport(ctx, reportId, request, access(c), format);
   return c.body(csvStream(exported.artifact.chunks), 200, {
-    "Content-Type": "text/csv; charset=utf-8",
+    "Content-Type": format === "html" ? "text/html; charset=utf-8" : "text/csv; charset=utf-8",
     "Content-Disposition": `attachment; filename="${exported.filename}"`,
     "Content-Length": String(exported.artifact.byteLength),
     "Cache-Control": "private, no-store",
@@ -497,6 +503,10 @@ app.openapi(exportRoute, async (c) => {
     "X-Export-Max-Bytes": String(REPORT_CSV_MAX_BYTES),
     "X-Export-Row-Count": String(exported.artifact.rowCount),
     "X-Export-Total-Count": String(exported.totalRows),
+    // Whether the file names customers (buyer names and phones): an agent that
+    // asks for it inline reads it labelled untrusted (agent-access/artifact-delivery.ts).
+    "X-Artifact-Buyer-Text": report.requiresCustomerAccess ? "true" : "false",
+    ...(format === "html" ? { "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; img-src data:" } : {}),
   });
 });
 

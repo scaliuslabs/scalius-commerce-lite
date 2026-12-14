@@ -202,11 +202,12 @@ export async function changedMoneyFields(
   principal: AgentPrincipal,
   env: Env,
   ctx: ExecutionContext,
+  stored?: Record<string, unknown>,
 ): Promise<string[]> {
   const declared = operation.moneyFields;
   if (operation.impact !== "money_fields" || !declared) return [];
   const referenced = declared.references ? await referencedChanges(declared.references, input, env) : [];
-  const fields = await fieldChanges(operation, declared, input, principal, env, ctx);
+  const fields = await fieldChanges(operation, declared, input, principal, env, ctx, stored);
   return [...new Set([...referenced, ...fields])];
 }
 
@@ -217,6 +218,7 @@ async function fieldChanges(
   principal: AgentPrincipal,
   env: Env,
   ctx: ExecutionContext,
+  stored?: Record<string, unknown>,
 ): Promise<string[]> {
   // A create that is buyable once it exists charges at the price it sets.
   const buyableNow = buyableInputs(operation, input);
@@ -283,9 +285,20 @@ async function fieldChanges(
     const readPointer = declared.fields[pointer];
     if (readPointer === null || readPointer === undefined) return true;
     // Each row its own comparison: one changed row makes the field changed.
-    return inputMatches(input, pointer).some((match) => {
-      const stored = readValueAt(data, readPointer, input.path ?? {}, match.rows);
-      return !stored.found || !same(match.value, stored.value);
+    const changed = inputMatches(input, pointer).some((match) => {
+      const value = readValueAt(data, readPointer, input.path ?? {}, match.rows);
+      return !value.found || !same(match.value, value.value);
     });
+    // The value it replaces, for the approval's "from → to": one value, read in the
+    // input's own unit (the same field name on both sides: `price` and `price`).
+    if (changed && stored && !pointer.includes("*") && lastSegment(pointer) === lastSegment(readPointer)) {
+      const value = readValueAt(data, readPointer, input.path ?? {});
+      if (value.found && (typeof value.value === "number" || value.value === null)) stored[pointer] = value.value;
+    }
+    return changed;
   });
+}
+
+function lastSegment(pointer: string): string {
+  return pointer.slice(pointer.lastIndexOf("/") + 1);
 }

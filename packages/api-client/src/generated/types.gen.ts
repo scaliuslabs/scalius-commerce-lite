@@ -10201,6 +10201,10 @@ export type PostApiV1AgentAuthDeviceStartData = {
         clientName: string;
         profileName?: string;
         resource?: 'dashboard' | 'storefront';
+        /**
+         * Also pair a separate storefront connection, approved together with this dashboard pairing. Only with `resource: "dashboard"`.
+         */
+        alsoStorefront?: boolean;
     };
     path?: never;
     query?: never;
@@ -10234,6 +10238,10 @@ export type PostApiV1AgentAuthDeviceStartResponses = {
         intervalSeconds: number;
         expiresInSeconds: number;
         resource: 'dashboard' | 'storefront';
+        companion?: {
+            deviceCode: string;
+            resource: 'storefront';
+        };
     };
 };
 
@@ -14024,7 +14032,7 @@ export type PutApiV1StorefrontAgentContextsByContextIdDiscountData = {
         revision: number;
         code: string;
         /**
-         * The buyer's phone, checked against a per-customer limit. It is not kept: send it again on checkout.quote, or the quote drops a code that needs it (`needs_phone`).
+         * The buyer's phone, checked against a per-customer limit. The context keeps it with the code, so checkout.quote and checkout.validate need it no more; omitted, the phone an earlier apply kept is used. Removing the discount, a cart edit, closing the context and placing the order clear it.
          */
         customerPhone?: string | null;
     };
@@ -14180,7 +14188,7 @@ export type PostApiV1StorefrontAgentContextsByContextIdCheckoutValidateData = {
             handle: string;
         }>;
         /**
-         * The buyer's phone, for codes limited per customer.
+         * The buyer's phone, for codes limited per customer. Omitted, a buyer agent's context uses the phone it gave discount.apply.
          */
         customerPhone?: string | null;
     };
@@ -14307,7 +14315,7 @@ export type PostApiV1StorefrontAgentContextsByContextIdCheckoutCheckData = {
             handle: string;
         }>;
         /**
-         * The buyer's phone, for codes limited per customer.
+         * The buyer's phone, for codes limited per customer. Omitted, a buyer agent's context uses the phone it gave discount.apply.
          */
         customerPhone?: string | null;
     };
@@ -14401,7 +14409,7 @@ export type PostApiV1StorefrontAgentContextsByContextIdCheckoutQuoteData = {
          */
         billingPostalCode?: string | null;
         /**
-         * The buyer's phone, for a discount limited per customer: without it such a code is not applied (`rejectedCodes[].reason` `needs_phone`). A buyer agent sends the same phone it gave discount.apply: the context does not keep it.
+         * The buyer's phone, for a discount limited per customer: without it such a code is not applied (`rejectedCodes[].reason` `needs_phone`). Omitted, a buyer agent's context uses the phone it gave discount.apply.
          */
         customerPhone?: string | null;
         /**
@@ -63917,6 +63925,10 @@ export type GetApiV1AdminReportsByReportIdExportData = {
         granularity?: 'day' | 'week' | 'month';
         sort?: string;
         direction?: 'asc' | 'desc';
+        /**
+         * csv (default) for a spreadsheet, html for a printable report
+         */
+        format?: 'csv' | 'html';
     };
     url: '/api/v1/admin/reports/{reportId}/export';
 };
@@ -63952,7 +63964,7 @@ export type GetApiV1AdminReportsByReportIdExportError = GetApiV1AdminReportsByRe
 
 export type GetApiV1AdminReportsByReportIdExportResponses = {
     /**
-     * Report CSV
+     * Report CSV or printable HTML
      */
     200: string;
 };
@@ -65708,6 +65720,88 @@ export type PostApiV1AdminSettingsThemeDraftResponses = {
 };
 
 export type PostApiV1AdminSettingsThemeDraftResponse = PostApiV1AdminSettingsThemeDraftResponses[keyof PostApiV1AdminSettingsThemeDraftResponses];
+
+export type PostApiV1AdminSettingsThemeDraftPatchData = {
+    body: {
+        expectedDraftRevision: number;
+        basePublishedRevision: number;
+        set: Array<{
+            /**
+             * RFC 6901 JSON Pointer into the theme document, such as /tokens/colors/primary
+             */
+            path: string;
+            /**
+             * The JSON value to put at the path
+             */
+            value: string | number | boolean | Array<unknown> | {
+                [key: string]: unknown;
+            } | null;
+        }>;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/admin/settings/theme/draft-patch';
+};
+
+export type PostApiV1AdminSettingsThemeDraftPatchErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Conflict
+     */
+    409: ErrorResponse;
+    /**
+     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
+     */
+    413: {
+        success: false;
+        error: {
+            code: string;
+            message: string;
+            details?: unknown;
+        };
+    };
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type PostApiV1AdminSettingsThemeDraftPatchError = PostApiV1AdminSettingsThemeDraftPatchErrors[keyof PostApiV1AdminSettingsThemeDraftPatchErrors];
+
+export type PostApiV1AdminSettingsThemeDraftPatchResponses = {
+    /**
+     * Values set in the draft
+     */
+    200: {
+        success: true;
+        data: {
+            revision: number;
+            basePublishedRevision: number;
+            updatedAt: string | null;
+        };
+    };
+};
+
+export type PostApiV1AdminSettingsThemeDraftPatchResponse = PostApiV1AdminSettingsThemeDraftPatchResponses[keyof PostApiV1AdminSettingsThemeDraftPatchResponses];
 
 export type PostApiV1AdminSettingsThemePublishData = {
     body: {
@@ -92494,6 +92588,62 @@ export type GetApiV1AdminAgentAccessConnectionsByGrantIdEventsResponses = {
 
 export type GetApiV1AdminAgentAccessConnectionsByGrantIdEventsResponse = GetApiV1AdminAgentAccessConnectionsByGrantIdEventsResponses[keyof GetApiV1AdminAgentAccessConnectionsByGrantIdEventsResponses];
 
+export type GetApiV1AdminAgentAccessMyApprovalsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Only approvals whose change names this record id (an order id, product id, ...).
+         */
+        recordId?: string;
+        state?: 'pending' | 'approved' | 'declined' | 'expired';
+    };
+    url: '/api/v1/admin/agent-access/my-approvals';
+};
+
+export type GetApiV1AdminAgentAccessMyApprovalsErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type GetApiV1AdminAgentAccessMyApprovalsError = GetApiV1AdminAgentAccessMyApprovalsErrors[keyof GetApiV1AdminAgentAccessMyApprovalsErrors];
+
+export type GetApiV1AdminAgentAccessMyApprovalsResponses = {
+    /**
+     * This connection's approvals
+     */
+    200: {
+        success: true;
+        data: {
+            [key: string]: unknown;
+        };
+    };
+};
+
+export type GetApiV1AdminAgentAccessMyApprovalsResponse = GetApiV1AdminAgentAccessMyApprovalsResponses[keyof GetApiV1AdminAgentAccessMyApprovalsResponses];
+
 export type PostApiV1AdminAgentAccessTokensData = {
     body: {
         label?: string;
@@ -93493,11 +93643,12 @@ export type GetApiV1AdminAgentAccessApprovalsResponses = {
                     text: string;
                     amount?: string;
                     currency?: string | null;
+                    before?: string;
                     values?: Array<string | number | boolean | null>;
                     type?: 'enum' | 'text' | 'number' | 'boolean' | 'id' | 'empty' | 'masked';
                     code?: 'money_field' | 'step_reference' | 'body_not_shown';
                     count?: number;
-                    record?: 'product' | 'variant' | 'order' | 'order_item' | 'customer' | 'saved_payment_method' | 'discount' | 'category' | 'collection' | 'brand' | 'page' | 'menu' | 'staff' | 'role' | 'payment' | 'dispute' | 'delivery_zone' | 'shipping_method' | 'shipping_profile' | 'place' | 'market' | 'location' | 'sales_channel' | 'price_list' | 'segment' | 'tax_class' | 'tax_region' | 'tax_rate' | 'webhook' | 'gift_card' | 'warranty_policy' | 'app' | 'agent_connection' | 'supplier' | 'purchase_order' | 'transfer' | 'media' | 'analytics_tag' | 'checkout_language' | 'custom_field' | 'digital_asset' | 'delivery_provider' | 'attribute' | 'attribute_group' | 'media_folder' | 'url_redirect' | 'order_return' | 'part';
+                    record?: 'product' | 'variant' | 'order' | 'order_item' | 'customer' | 'saved_payment_method' | 'discount' | 'category' | 'collection' | 'brand' | 'page' | 'menu' | 'staff' | 'role' | 'payment' | 'dispute' | 'delivery_zone' | 'shipping_method' | 'shipping_profile' | 'place' | 'market' | 'location' | 'sales_channel' | 'price_list' | 'segment' | 'tax_class' | 'tax_region' | 'tax_rate' | 'webhook' | 'gift_card' | 'warranty_policy' | 'app' | 'agent_connection' | 'supplier' | 'purchase_order' | 'transfer' | 'media' | 'analytics_tag' | 'checkout_language' | 'custom_field' | 'digital_asset' | 'delivery_provider' | 'attribute' | 'attribute_group' | 'media_folder' | 'url_redirect' | 'order_return' | 'shopping_session' | 'part';
                     entries?: Array<number>;
                 }>;
                 operationIds: Array<string>;
@@ -93569,11 +93720,12 @@ export type GetApiV1AdminAgentAccessApprovalsByApprovalIdResponses = {
                 text: string;
                 amount?: string;
                 currency?: string | null;
+                before?: string;
                 values?: Array<string | number | boolean | null>;
                 type?: 'enum' | 'text' | 'number' | 'boolean' | 'id' | 'empty' | 'masked';
                 code?: 'money_field' | 'step_reference' | 'body_not_shown';
                 count?: number;
-                record?: 'product' | 'variant' | 'order' | 'order_item' | 'customer' | 'saved_payment_method' | 'discount' | 'category' | 'collection' | 'brand' | 'page' | 'menu' | 'staff' | 'role' | 'payment' | 'dispute' | 'delivery_zone' | 'shipping_method' | 'shipping_profile' | 'place' | 'market' | 'location' | 'sales_channel' | 'price_list' | 'segment' | 'tax_class' | 'tax_region' | 'tax_rate' | 'webhook' | 'gift_card' | 'warranty_policy' | 'app' | 'agent_connection' | 'supplier' | 'purchase_order' | 'transfer' | 'media' | 'analytics_tag' | 'checkout_language' | 'custom_field' | 'digital_asset' | 'delivery_provider' | 'attribute' | 'attribute_group' | 'media_folder' | 'url_redirect' | 'order_return' | 'part';
+                record?: 'product' | 'variant' | 'order' | 'order_item' | 'customer' | 'saved_payment_method' | 'discount' | 'category' | 'collection' | 'brand' | 'page' | 'menu' | 'staff' | 'role' | 'payment' | 'dispute' | 'delivery_zone' | 'shipping_method' | 'shipping_profile' | 'place' | 'market' | 'location' | 'sales_channel' | 'price_list' | 'segment' | 'tax_class' | 'tax_region' | 'tax_rate' | 'webhook' | 'gift_card' | 'warranty_policy' | 'app' | 'agent_connection' | 'supplier' | 'purchase_order' | 'transfer' | 'media' | 'analytics_tag' | 'checkout_language' | 'custom_field' | 'digital_asset' | 'delivery_provider' | 'attribute' | 'attribute_group' | 'media_folder' | 'url_redirect' | 'order_return' | 'shopping_session' | 'part';
                 entries?: Array<number>;
             }>;
             operationIds: Array<string>;
@@ -93584,7 +93736,7 @@ export type GetApiV1AdminAgentAccessApprovalsByApprovalIdResponses = {
                 kind: 'oauth' | 'pat' | 'cli';
             } | null;
             targets: Array<{
-                kind: 'product' | 'variant' | 'order' | 'order_item' | 'customer' | 'saved_payment_method' | 'discount' | 'category' | 'collection' | 'brand' | 'page' | 'menu' | 'staff' | 'role' | 'payment' | 'dispute' | 'delivery_zone' | 'shipping_method' | 'shipping_profile' | 'place' | 'market' | 'location' | 'sales_channel' | 'price_list' | 'segment' | 'tax_class' | 'tax_region' | 'tax_rate' | 'webhook' | 'gift_card' | 'warranty_policy' | 'app' | 'agent_connection' | 'supplier' | 'purchase_order' | 'transfer' | 'media' | 'analytics_tag' | 'checkout_language' | 'custom_field' | 'digital_asset' | 'delivery_provider' | 'attribute' | 'attribute_group' | 'media_folder' | 'url_redirect' | 'order_return';
+                kind: 'product' | 'variant' | 'order' | 'order_item' | 'customer' | 'saved_payment_method' | 'discount' | 'category' | 'collection' | 'brand' | 'page' | 'menu' | 'staff' | 'role' | 'payment' | 'dispute' | 'delivery_zone' | 'shipping_method' | 'shipping_profile' | 'place' | 'market' | 'location' | 'sales_channel' | 'price_list' | 'segment' | 'tax_class' | 'tax_region' | 'tax_rate' | 'webhook' | 'gift_card' | 'warranty_policy' | 'app' | 'agent_connection' | 'supplier' | 'purchase_order' | 'transfer' | 'media' | 'analytics_tag' | 'checkout_language' | 'custom_field' | 'digital_asset' | 'delivery_provider' | 'attribute' | 'attribute_group' | 'media_folder' | 'url_redirect' | 'order_return' | 'shopping_session';
                 total: number;
                 records: Array<{
                     id: string;

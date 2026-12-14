@@ -56,6 +56,7 @@
 
 import {
   abandonedCheckouts,
+  agentStorefrontContexts,
   authOtpDeliveryReceipts,
   buyerUploads,
   conversationAttachments,
@@ -270,12 +271,7 @@ function resultOf(base: Omit<EraseCustomerResult, "pending" | "complete">, pendi
  */
 function abandonedCheckoutsOfBuyer(scope: ErasureScope): SQL {
   const { inIds, theirOrders, orderIdSet } = scope;
-  // Separate IN tests, not one UNION: D1 allows five terms in a compound SELECT.
-  const phoneOnRecord = (phone: SQL): SQL => sql`(${phone} <> ${NO_PHONE} AND (
-    ${phone} IN (SELECT ${customers.phone} FROM ${customers} WHERE ${inIds(customers.id)})
-    OR ${phone} IN (SELECT ${customerMarketingConsents.contact} FROM ${customerMarketingConsents} WHERE ${inIds(customerMarketingConsents.customerId)} AND ${customerMarketingConsents.channel} IN ('sms', 'whatsapp'))
-    OR EXISTS (SELECT 1 FROM ${orders} WHERE ${theirOrders} AND ${phone} IN (${orders.customerPhone}, ${orders.customerWhatsapp}))
-  ))`;
+  const phoneOnRecord = (phone: SQL): SQL => buyerPhoneOnRecord(scope, phone);
   const emailOnRecord = (email: SQL): SQL => sql`(${email} <> '' AND (
     ${email} IN (SELECT lower(trim(${customers.email})) FROM ${customers} WHERE ${inIds(customers.id)})
     OR ${email} IN (SELECT lower(trim(${customerMarketingConsents.contact})) FROM ${customerMarketingConsents} WHERE ${inIds(customerMarketingConsents.customerId)} AND ${customerMarketingConsents.channel} = 'email')
@@ -289,6 +285,22 @@ function abandonedCheckoutsOfBuyer(scope: ErasureScope): SQL {
     phoneOnRecord(typed("$.customerPhone")),
     emailOnRecord(sql`lower(trim(${typed("$.customerEmail")}))`),
   )!;
+}
+
+/**
+ * True when `phone` is one of the buyer's own phones: the records', their
+ * SMS or WhatsApp consents' and their orders' own contact phone and WhatsApp
+ * (a recipient's phone is someone else's). Read inside the statement, before
+ * the rest of the batch scrubs those contacts.
+ */
+function buyerPhoneOnRecord(scope: ErasureScope, phone: SQL): SQL {
+  const { inIds, theirOrders } = scope;
+  // Separate IN tests, not one UNION: D1 allows five terms in a compound SELECT.
+  return sql`(${phone} <> ${NO_PHONE} AND (
+    ${phone} IN (SELECT ${customers.phone} FROM ${customers} WHERE ${inIds(customers.id)})
+    OR ${phone} IN (SELECT ${customerMarketingConsents.contact} FROM ${customerMarketingConsents} WHERE ${inIds(customerMarketingConsents.customerId)} AND ${customerMarketingConsents.channel} IN ('sms', 'whatsapp'))
+    OR EXISTS (SELECT 1 FROM ${orders} WHERE ${theirOrders} AND ${phone} IN (${orders.customerPhone}, ${orders.customerWhatsapp}))
+  ))`;
 }
 
 /** An order of the buyer that still holds something erasure clears (none, after a complete erasure). */
@@ -336,6 +348,15 @@ function scrubStatements(db: Database, subjectId: string, scope: ErasureScope): 
     db.delete(buyerUploads).where(sql`${buyerUploads.orderId} IS NOT NULL AND ${orderIdSet(buyerUploads.orderId)}`),
     // First: it matches the contacts the statements below clear.
     db.delete(abandonedCheckouts).where(abandonedCheckoutsOfBuyer(scope)),
+    // A buyer agent's storefront context keeps the phone it gave discount.apply
+    // (0235) until its codes, the context or its order end: cleared here when it
+    // is one of theirs, matched like the snapshots above. The table holds the
+    // contexts of grants not yet purged and a week of browsers' (swept after).
+    db.update(agentStorefrontContexts).set({ customerPhone: null })
+      .where(and(
+        isNotNull(agentStorefrontContexts.customerPhone),
+        buyerPhoneOnRecord(scope, sql`${agentStorefrontContexts.customerPhone}`),
+      )),
     // Erased first: the address-book delete below then announces no update. How the
     // customer signs in (contacts, proofs, a reset's recovery mark, linked identities)
     // is cleared by its one writer, which advances the version: an in-flight sign-in fails.

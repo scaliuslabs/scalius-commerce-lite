@@ -280,7 +280,7 @@
           "steps": [
             ["read", "dashboard.theme.workspace_get", "draft and live revisions"],
             ["read", "dashboard.theme.document_get", "the whole draft document"],
-            ["write", "dashboard.theme.draft_save", "the whole document with only the headline changed"],
+            ["write", "dashboard.theme.draft_patch", "set with one path, the hero headline's, from the document just read; no need to resend the whole theme"],
             ["write", "dashboard.theme.publish", "after the merchant sees the preview"],
             ["verify", "dashboard.theme.workspace_get"]
           ]

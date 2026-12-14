@@ -43,6 +43,8 @@ import {
   discardThemeDraft,
   getThemeRestorePoint,
   saveThemePageDraft,
+  patchThemeDraft,
+  THEME_SET_OPS_MAX,
   createThemePreviewSession,
   THEME_PUBLISH_NOTE_MAX,
   THEME_TEMPLATE_DESIGN_LIMIT,
@@ -741,6 +743,49 @@ app.openapi(createRoute({
     : { page: "landing" as const, slug: body.slug, value: body.value };
   const { revision, basePublishedRevision, updatedAt } = await saveThemePageDraft(
     c.get("db"), edit, body.expectedDraftRevision, body.basePublishedRevision, actor,
+  );
+  return ok(c, draftReceipt({ revision, basePublishedRevision, updatedAt }));
+});
+
+/** Any JSON value, required (a theme value the set puts at its path). */
+const themeSetValueSchema = z.union([
+  z.string(), z.number(), z.boolean(), z.null(), z.array(z.unknown()), z.record(z.string(), z.unknown()),
+]);
+
+app.openapi(createRoute({
+  method: "post",
+  path: "/theme/draft-patch",
+  tags: ["Admin - Settings"],
+  summary: "Set a few values in the theme draft by path (a colour, the top bar text) without sending the whole theme",
+  description: "Each `set` item puts `value` at `path`, an RFC 6901 JSON Pointer into the theme document (/tokens/colors/primary, /blocks/topBar/settings/text). The path must exist up to its last segment; a list takes an existing index, or a dash (-) to add at the end. The changed draft is checked exactly as a whole-theme save is.",
+  operationId: "dashboard.theme.draft_patch",
+  request: {
+    body: {
+      required: true,
+      content: {
+        "application/json": {
+          schema: z.object({
+            expectedDraftRevision: z.number().int().min(1),
+            basePublishedRevision: revisionSchema,
+            set: z.array(z.object({
+              path: z.string().min(1).max(512).describe("RFC 6901 JSON Pointer into the theme document, such as /tokens/colors/primary"),
+              value: themeSetValueSchema.describe("The JSON value to put at the path"),
+            }).strict()).min(1).max(THEME_SET_OPS_MAX),
+          }).strict(),
+        },
+      },
+    },
+  },
+  responses: {
+    200: { description: "Values set in the draft", content: { "application/json": { schema: successEnvelope(themeDraftReceiptSchema) } } },
+    409: conflictResponse,
+    ...errorResponses,
+  },
+}), async (c) => {
+  const body = c.req.valid("json");
+  const actor = requestActorId(c);
+  const { revision, basePublishedRevision, updatedAt } = await patchThemeDraft(
+    c.get("db"), body.set, body.expectedDraftRevision, body.basePublishedRevision, actor,
   );
   return ok(c, draftReceipt({ revision, basePublishedRevision, updatedAt }));
 });

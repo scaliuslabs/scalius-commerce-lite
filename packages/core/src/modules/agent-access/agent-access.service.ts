@@ -900,98 +900,154 @@ export async function getActiveAgentCredentialForRotation(
   return row;
 }
 
-export async function approveDeviceAuthorization(
-  db: Database,
-  input: {
-    deviceId: string;
-    actorUserId: string;
-    selection: ReturnType<typeof resolveGrantSelection>;
-    credentialId: string;
-    tokenHash: string;
-    tokenHint: string;
-    encryptedDeliveryEnvelope: string;
-  },
-) {
-  const device = await db.select().from(agentDeviceAuthorizations).where(and(
-    eq(agentDeviceAuthorizations.id, input.deviceId),
+/** What a Super Admin's approval writes for one pairing: its connection and the token waiting for the tool. */
+interface DeviceApproval {
+  deviceId: string;
+  selection: ReturnType<typeof resolveGrantSelection>;
+  credentialId: string;
+  tokenHash: string;
+  tokenHint: string;
+  encryptedDeliveryEnvelope: string;
+}
+
+/**
+ * The pending storefront pairing a dashboard pairing started with it
+ * (`alsoStorefront`), found by its code slot (an HMAC of the dashboard
+ * pairing's id that no typed code matches); none when there is none.
+ */
+export async function findPendingDeviceCompanion(db: Database, companionUserCodeHmac: string) {
+  return await db.select({ id: agentDeviceAuthorizations.id }).from(agentDeviceAuthorizations).where(and(
+    eq(agentDeviceAuthorizations.userCodeHmac, companionUserCodeHmac),
+    eq(agentDeviceAuthorizations.requestedResource, "storefront"),
     pairingCan("approve"),
     gt(agentDeviceAuthorizations.expiresAt, new Date()),
-  )).get();
-  if (!device || device.requestedResource !== input.selection.resource) {
-    throw new NotFoundError("Pending device authorization not found");
+  )).get() ?? null;
+}
+
+/**
+ * Approves a pairing, and with it its storefront companion when one is given:
+ * two separate connections, each with its own credential and envelope, written
+ * in one batch guarded on both pairings, so both are approved or neither is.
+ */
+export async function approveDeviceAuthorization(
+  db: Database,
+  input: DeviceApproval & {
+    actorUserId: string;
+    companion?: DeviceApproval;
+  },
+) {
+  const approvals = [input, ...(input.companion ? [input.companion] : [])];
+  for (const approval of approvals) {
+    const device = await db.select().from(agentDeviceAuthorizations).where(and(
+      eq(agentDeviceAuthorizations.id, approval.deviceId),
+      pairingCan("approve"),
+      gt(agentDeviceAuthorizations.expiresAt, new Date()),
+    )).get();
+    if (!device || device.requestedResource !== approval.selection.resource) {
+      throw new NotFoundError("Pending device authorization not found");
+    }
   }
   const now = new Date();
-  const grantId = `agr_${nanoid(20)}`;
-  const guard = buildBatchGuard(
-    db,
-    sql`EXISTS (SELECT 1 FROM agent_device_authorizations WHERE id = ${input.deviceId} AND status = 'pending' AND expires_at > unixepoch())`,
-    DEVICE_NOT_PENDING,
-  );
-  // A device authorization decided or expired since the read above is refused as that read refuses it.
+  const written = approvals.map((approval) => ({ approval, grantId: `agr_${nanoid(20)}` }));
+  const statements = written.flatMap(({ approval, grantId }) => [
+    // A device authorization decided or expired since the read above is refused as that read refuses it.
+    buildBatchGuard(
+      db,
+      sql`EXISTS (SELECT 1 FROM agent_device_authorizations WHERE id = ${approval.deviceId} AND status = 'pending' AND expires_at > unixepoch())`,
+      DEVICE_NOT_PENDING,
+    ),
+    db.insert(agentGrants).values({
+      id: grantId,
+      kind: "cli",
+      ownerUserId: input.actorUserId,
+      resource: approval.selection.resource,
+      label: approval.selection.label,
+      preset: approval.selection.preset,
+      permissionsJson: JSON.stringify(approval.selection.permissions),
+      riskCeiling: approval.selection.riskCeiling,
+      status: GRANT_MACHINE.initial[0],
+      expiresAt: approval.selection.expiresAt,
+      createdAt: now,
+      updatedAt: now,
+    }),
+    db.insert(agentCredentials).values({
+      id: approval.credentialId,
+      grantId,
+      kind: "cli",
+      tokenHash: approval.tokenHash,
+      tokenHint: approval.tokenHint,
+      expiresAt: approval.selection.expiresAt,
+      createdAt: now,
+      updatedAt: now,
+    }),
+    db.update(agentDeviceAuthorizations).set({
+      requestedPreset: approval.selection.preset,
+      requestedPermissionsJson: JSON.stringify(approval.selection.permissions),
+      status: PAIRING_MACHINE.moves.approve.to,
+      approvedByUserId: input.actorUserId,
+      decidedAt: now,
+      grantId,
+      credentialId: approval.credentialId,
+      encryptedDeliveryEnvelope: approval.encryptedDeliveryEnvelope,
+      updatedAt: now,
+    }).where(and(
+      eq(agentDeviceAuthorizations.id, approval.deviceId),
+      pairingCan("approve"),
+    )),
+  ]);
   try {
-    await safeBatch(db, [
-      guard,
-      db.insert(agentGrants).values({
-        id: grantId,
-        kind: "cli",
-        ownerUserId: input.actorUserId,
-        resource: input.selection.resource,
-        label: input.selection.label,
-        preset: input.selection.preset,
-        permissionsJson: JSON.stringify(input.selection.permissions),
-        riskCeiling: input.selection.riskCeiling,
-        status: GRANT_MACHINE.initial[0],
-        expiresAt: input.selection.expiresAt,
-        createdAt: now,
-        updatedAt: now,
-      }),
-      db.insert(agentCredentials).values({
-        id: input.credentialId,
-        grantId,
-        kind: "cli",
-        tokenHash: input.tokenHash,
-        tokenHint: input.tokenHint,
-        expiresAt: input.selection.expiresAt,
-        createdAt: now,
-        updatedAt: now,
-      }),
-      db.update(agentDeviceAuthorizations).set({
-        requestedPreset: input.selection.preset,
-        requestedPermissionsJson: JSON.stringify(input.selection.permissions),
-        status: PAIRING_MACHINE.moves.approve.to,
-        approvedByUserId: input.actorUserId,
-        decidedAt: now,
-        grantId,
-        credentialId: input.credentialId,
-        encryptedDeliveryEnvelope: input.encryptedDeliveryEnvelope,
-        updatedAt: now,
-      }).where(and(
-        eq(agentDeviceAuthorizations.id, input.deviceId),
-        pairingCan("approve"),
-      )),
-    ]);
+    await safeBatch(db, statements);
   } catch (error) {
     if (isBatchGuardError(error, DEVICE_NOT_PENDING)) throw new NotFoundError("Pending device authorization not found");
     throw error;
   }
-  return { status: "approved" as const, grantId, credentialId: input.credentialId };
+  const [primary, companion] = written;
+  return {
+    status: "approved" as const,
+    grantId: primary!.grantId,
+    credentialId: input.credentialId,
+    ...(companion ? {
+      companion: {
+        resource: companion.approval.selection.resource,
+        grantId: companion.grantId,
+        credentialId: companion.approval.credentialId,
+      },
+    } : {}),
+  };
 }
 
+/**
+ * Denies a pending pairing, and in the same batch its storefront companion
+ * (found by `companionUserCodeHmac`) once the pairing itself is denied.
+ */
 export async function denyDeviceAuthorization(
   db: Database,
   deviceId: string,
   actorUserId: string,
+  options: { companionUserCodeHmac?: string } = {},
 ) {
-  const rows = await db.update(agentDeviceAuthorizations).set({
-    status: PAIRING_MACHINE.moves.deny.to,
-    approvedByUserId: actorUserId,
-    decidedAt: new Date(),
-    updatedAt: new Date(),
-  }).where(and(
+  const now = new Date();
+  const decision = { status: PAIRING_MACHINE.moves.deny.to, approvedByUserId: actorUserId, decidedAt: now, updatedAt: now };
+  const deny = db.update(agentDeviceAuthorizations).set(decision).where(and(
     eq(agentDeviceAuthorizations.id, deviceId),
     pairingCan("deny"),
-    gt(agentDeviceAuthorizations.expiresAt, new Date()),
+    gt(agentDeviceAuthorizations.expiresAt, now),
   )).returning({ id: agentDeviceAuthorizations.id });
+  let rows: { id: string }[];
+  if (options.companionUserCodeHmac) {
+    const results = await safeBatch(db, [
+      deny,
+      db.update(agentDeviceAuthorizations).set(decision).where(and(
+        eq(agentDeviceAuthorizations.userCodeHmac, options.companionUserCodeHmac),
+        eq(agentDeviceAuthorizations.requestedResource, "storefront"),
+        pairingCan("deny"),
+        sql`EXISTS (SELECT 1 FROM agent_device_authorizations decided WHERE decided.id = ${deviceId} AND decided.status = 'denied')`,
+      )),
+    ]);
+    rows = (results[0] as { id: string }[] | undefined) ?? [];
+  } else {
+    rows = await deny;
+  }
   if (!rows[0]) throw new NotFoundError("Pending device authorization not found");
   return { status: PAIRING_MACHINE.moves.deny.to };
 }

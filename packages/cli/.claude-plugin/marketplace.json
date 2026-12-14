@@ -10,7 +10,7 @@
       "name": "scalius",
       "source": "./",
       "description": "Run a Scalius Commerce store from your agent, with dry runs and the merchant's approval for risky changes.",
-      "version": "0.3.0"
+      "version": "0.4.0"
     }
   ]
 }

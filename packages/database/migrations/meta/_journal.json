@@ -1646,6 +1646,13 @@
       "when": 1797155601065,
       "tag": "0234_url_redirect_revisions",
       "breakpoints": true
+    },
+    {
+      "idx": 235,
+      "version": "6",
+      "when": 1797214234031,
+      "tag": "0235_storefront_context_customer_phone",
+      "breakpoints": true
     }
   ]
 }

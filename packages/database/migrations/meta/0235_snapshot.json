@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "2348e1db-1f5f-4c50-850b-4cadb62a5439",
-  "prevId": "3e7bdf71-ef57-4030-9a58-f44ad57073d6",
+  "id": "03750d8d-d951-48f4-9ddd-56f702f17b09",
+  "prevId": "2348e1db-1f5f-4c50-850b-4cadb62a5439",
   "tables": {
     "account": {
       "name": "account",
@@ -27665,6 +27665,13 @@
           "notNull": false,
           "autoincrement": false
         },
+        "customer_phone": {
+          "name": "customer_phone",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
         "expires_at": {
           "name": "expires_at",
           "type": "integer",
@@ -27812,6 +27819,10 @@
         "agent_storefront_contexts_country_shape": {
           "name": "agent_storefront_contexts_country_shape",
           "value": "\"agent_storefront_contexts\".\"country_code\" IS NULL OR (length(\"agent_storefront_contexts\".\"country_code\") = 2 AND \"agent_storefront_contexts\".\"country_code\" NOT GLOB '*[^A-Z]*')"
+        },
+        "agent_storefront_contexts_customer_phone_shape": {
+          "name": "agent_storefront_contexts_customer_phone_shape",
+          "value": "\"agent_storefront_contexts\".\"customer_phone\" IS NULL OR length(\"agent_storefront_contexts\".\"customer_phone\") BETWEEN 7 AND 16"
         },
         "agent_storefront_contexts_close_state": {
           "name": "agent_storefront_contexts_close_state",

@@ -38,6 +38,7 @@ import {
 } from "@scalius/core/errors";
 import { urlsNotReadyFilesImages } from "../media-references";
 import { themeRefusal, themeRefusalDetails } from "./theme-refusal";
+import { applyThemeSetOps, type ThemeSetOp } from "./theme-set-ops";
 import { normalizeSupportedCurrencyCode } from "@scalius/shared/currency";
 import {
   DEFAULT_STOREFRONT_THEME,
@@ -112,6 +113,8 @@ import {
 } from "./documents";
 import type { SettingsDocument, SettingsDocumentWriteResult } from "../../settings-store";
 import { assertThemeBindings } from "./theme-bindings";
+
+export { applyThemeSetOps, THEME_SET_OPS_MAX, type ThemeSetOp } from "./theme-set-ops";
 
 /** The revision the merchant's editor loaded; a stale one is a 409 conflict. */
 export interface SettingsSaveOptions {
@@ -907,6 +910,25 @@ export async function saveThemePageDraft(
   if (edit.page === "home") theme.pages.home = edit.value;
   else if (edit.value === null) delete theme.pages.landing[edit.slug];
   else theme.pages.landing[edit.slug] = edit.value;
+  return saveThemeDraft(db, theme, expectedDraftRevision, basePublishedRevision, actorId, workspace.draft.theme);
+}
+
+/**
+ * A few values of the shared draft set by JSON Pointer (a colour, the top bar's
+ * words), with the same revision authority and validation as a whole-document save.
+ */
+export async function patchThemeDraft(
+  db: Database,
+  ops: readonly ThemeSetOp[],
+  expectedDraftRevision: number,
+  basePublishedRevision: number,
+  actorId: string | null = null,
+): Promise<ThemeDraftDocument> {
+  const workspace = await getThemeWorkspace(db);
+  if (workspace.draft.revision !== expectedDraftRevision || workspace.draft.basePublishedRevision !== basePublishedRevision) {
+    throw themeConflict();
+  }
+  const theme = applyThemeSetOps(structuredClone(workspace.draft.theme), ops);
   return saveThemeDraft(db, theme, expectedDraftRevision, basePublishedRevision, actorId, workspace.draft.theme);
 }
 

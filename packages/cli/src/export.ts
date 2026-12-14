@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { link, mkdir, open, rename, stat, unlink } from "node:fs/promises";
-import { dirname, resolve } from "node:path";
+import { dirname, extname, resolve } from "node:path";
 import { emit, profileFor, type OutputOptions } from "./agent.js";
 import { CliError } from "./errors.js";
 import { bearerHeaders, fetchWithNetworkErrors, responseError } from "./http.js";
@@ -12,6 +12,7 @@ import type { IndexedOperation, ResolvedProfile, Runtime } from "./types.js";
 // `scalius export <kind> --out file`: the reviewed CSV exports, saved
 // atomically. Paged exports (products, inventory) follow
 // X-Export-Next-Cursor and join the pages into one file with one header.
+// A report also prints: `--format html` saves a self-contained printable page.
 
 export const EXPORT_KINDS = {
   orders: { operationId: "dashboard.orders.export", since: "startDate", until: "endDate", paged: false },
@@ -21,6 +22,9 @@ export const EXPORT_KINDS = {
   report: { operationId: "dashboard.reports.export", since: "from", until: "to", paged: false },
 } as const satisfies Record<string, { operationId: string; since?: string; until?: string; paged: boolean }>;
 export type ExportKind = keyof typeof EXPORT_KINDS;
+
+export const EXPORT_FORMATS = ["csv", "html"] as const;
+export type ExportFormat = (typeof EXPORT_FORMATS)[number];
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const MAX_PAGES = 2_000;
@@ -33,6 +37,8 @@ export interface ExportOptions {
   report?: string;
   query?: Record<string, unknown>;
   maxRows?: number;
+  /** Report exports only: csv (default) or html, a printable report. */
+  format?: ExportFormat;
   overwrite: boolean;
 }
 
@@ -46,6 +52,11 @@ function exportQuery(operation: IndexedOperation, kind: ExportKind, options: Exp
     query[name] = value;
   }
   if (options.maxRows !== undefined) query.maxRows = options.maxRows;
+  if (options.format !== undefined) {
+    if (kind !== "report") throw new CliError(2, "invalid_input", `--format does not apply to ${kind} exports (they are CSV).`);
+    if (!EXPORT_FORMATS.includes(options.format)) throw new CliError(2, "invalid_input", `--format must be one of: ${EXPORT_FORMATS.join(", ")}.`);
+    query.format = options.format;
+  }
   validateQuery(operation, query);
   return query;
 }
@@ -79,7 +90,8 @@ export async function exportArtifact(runtime: Runtime, output: OutputOptions, ki
     path.reportId = options.report;
   }
   const query = exportQuery(operation, kind, options);
-  const destination = resolve(options.out);
+  // A report file named without an extension takes its format's (report.html).
+  const destination = resolve(kind === "report" && extname(options.out) === "" ? `${options.out}.${options.format ?? "csv"}` : options.out);
   if (!options.overwrite && await stat(destination).then(() => true, () => false)) {
     throw new CliError(2, "output_exists", `Output file already exists: ${destination} (use --overwrite).`);
   }

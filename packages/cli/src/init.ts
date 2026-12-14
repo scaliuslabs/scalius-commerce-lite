@@ -1,4 +1,4 @@
-import { login } from "./auth.js";
+import { login, loginDashboardAndStorefront } from "./auth.js";
 import { promptLine } from "./agent.js";
 import { ConfigStore, normalizeServer } from "./config.js";
 import { renderDoctor, runDoctor, doctorExitCode, type DoctorReport } from "./doctor.js";
@@ -77,11 +77,28 @@ export async function runInit(runtime: Runtime, options: InitOptions): Promise<{
   const store = new ConfigStore(runtime);
   const profiles: Partial<Record<Audience, string>> = {};
   const next: string[] = [];
+  const reusable: Partial<Record<Audience, ResolvedProfile>> = {};
+  for (const audience of audiences) reusable[audience] = await existingProfile(runtime, server, audience);
+
+  // Both audiences to pair: one code and one approval in the browser, two
+  // separate connections (a dashboard one never calls storefront tools).
+  if (options.auth && options.storefront && !reusable.dashboard && !reusable.storefront) {
+    const existing = Object.keys((await store.loadConfig()).profiles);
+    const dashboard = options.profileName ?? profileNameFor(server, "dashboard", existing);
+    const storefront = options.profileName
+      ? `${options.profileName}-storefront`
+      : profileNameFor(server, "storefront", [...existing, dashboard]);
+    writeDiagnostic(runtime, "Connecting your store and the storefront audience: approve this device once in the browser.");
+    await loginDashboardAndStorefront(runtime, { server, profileName: dashboard, storefrontProfileName: storefront, openBrowser: options.open });
+    profiles.dashboard = dashboard;
+    profiles.storefront = storefront;
+  }
 
   for (const audience of audiences) {
-    const reusable = await existingProfile(runtime, server, audience);
-    if (reusable) {
-      profiles[audience] = reusable.name;
+    if (profiles[audience]) continue;
+    const found = reusable[audience];
+    if (found) {
+      profiles[audience] = found.name;
       continue;
     }
     if (!options.auth) {

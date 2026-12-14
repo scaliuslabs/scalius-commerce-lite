@@ -1,6 +1,6 @@
 // Route permissions for the agent access API.
 import { PERMISSIONS } from "../permissions";
-import type { RoutePermissionMap } from "./shared";
+import { ANY_STAFF, type RoutePermissionMap } from "./shared";
 
 export const AGENT_ACCESS_ROUTE_PERMISSIONS: RoutePermissionMap = {
   // =============================================
@@ -20,6 +20,10 @@ export const AGENT_ACCESS_ROUTE_PERMISSIONS: RoutePermissionMap = {
   },
   "/api/v1/admin/agent-access/connections/*/dismiss-security-notice": {
     POST: { permission: PERMISSIONS.AGENT_ACCESS_MANAGE },
+  },
+  // An agent connection's own approval requests: any connection reads its own.
+  "/api/v1/admin/agent-access/my-approvals": {
+    GET: { anyOf: ANY_STAFF },
   },
   "/api/v1/admin/agent-access/tokens": {
     POST: { permission: PERMISSIONS.AGENT_ACCESS_MANAGE },

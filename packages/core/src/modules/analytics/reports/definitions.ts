@@ -78,15 +78,24 @@ function salesCtes(ctx: AnalyticsContext, range: AnalyticsRange, options: SalesL
   return sql`${salesOrdersCte(scope)}, ${salesLinesCtes(options)}, ${orderMetricsCtes()}`;
 }
 
-/** `od`: sales orders with their delivery zone and stock location keys. */
+/** The zone of an order's address place (area, else zone, else city: checkout's order), one at most. */
+const ADDRESS_ZONE_SQL = ["area", "zone", "city"]
+  .map((place) => `(select min(zl.zone_id) from delivery_zone_locations zl where zl.location_id = om.${place})`)
+  .join(", ");
+
+/**
+ * `od`: sales orders with their delivery zone and stock location keys. An
+ * order with a rate is in its rate's zone; one with none (a manual order) is
+ * in the zone its address place belongs to now, `__unknown` when none.
+ */
 const ORDER_DIMENSIONS_CTE = sql`od as (
   select om.*,
     case
       when om.requires_shipping = 0 then '__no_delivery'
       when om.shipping_method_kind = 'pickup' then '__pickup'
+      when dz.id is not null then dz.id
       when om.shipping_method_id is null then '__unknown'
-      when dz.id is null then '__everywhere_else'
-      else dz.id
+      else '__everywhere_else'
     end as zone_key,
     coalesce(dz.name, '') as zone_label,
     coalesce(om.fulfillment_location_id, (
@@ -94,7 +103,11 @@ const ORDER_DIMENSIONS_CTE = sql`od as (
     ), '') as location_key
   from om
   left join shipping_methods sm on sm.id = om.shipping_method_id
-  left join delivery_zones dz on dz.id = sm.zone_id
+  left join delivery_zones dz on dz.id = (case
+    when om.shipping_method_id is null and om.requires_shipping = 1 and coalesce(om.shipping_method_kind, '') <> 'pickup'
+      then coalesce(${sql.raw(ADDRESS_ZONE_SQL)})
+    else sm.zone_id
+  end)
 )`;
 
 const AOV_SQL = sql.raw("case when count(*) > 0 then (sum(od.gross) - sum(od.disc)) * 1.0 / count(*) end as average_order_value");

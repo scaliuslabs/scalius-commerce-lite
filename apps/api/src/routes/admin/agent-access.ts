@@ -16,6 +16,7 @@ import {
   getAgentConnection,
   getAuthorizationRequest,
   getActiveAgentCredentialForRotation,
+  findPendingDeviceCompanion,
   getDeviceAuthorizationByUserCodeHmac,
   listAgentAuditEvents,
   listAgentConnections,
@@ -33,7 +34,7 @@ import { AppError } from "@scalius/core/errors";
 import { created, ok } from "../../utils/api-response";
 import { logOpsEvent } from "../../utils/ops-log";
 import { errorResponses, successEnvelope } from "../../schemas/responses";
-import { hmacAgentOpaqueValue, issueAgentCredential } from "../../agent-access/pat";
+import { deviceCompanionHmac, hmacAgentOpaqueValue, issueAgentCredential } from "../../agent-access/pat";
 import type { AgentPrincipal } from "../../agent-access/types";
 import { getOAuthCompletionUrl } from "../../agent-access/paths";
 import {
@@ -252,6 +253,30 @@ app.openapi(listEventsRoute, async (c) => {
   const connection = await getAgentConnection(c.get("db"), grantId);
   assertAgentConnectionScope(connection, c.get("agentPrincipal"));
   return ok(c, await listAgentAuditEvents(c.get("db"), grantId, query.page, query.limit));
+});
+
+const ownApprovalsRoute = createRoute({
+  method: "get", path: "/my-approvals", tags: ["Admin - Agent Access"],
+  operationId: "dashboard.agent_access.own_approvals.list",
+  summary: "Find the approvals this agent connection asked for, by order or record",
+  description: "An agent connection's own approval requests, newest first: each with its state (pending, approved, declined, expired), what it does, the records it names and, while pending, its approval link. Filter by `recordId` (an order, product or any record the change acts on) to find the approval raised for it. An approval its retry used is gone: the change ran (see the connection's events).",
+  request: {
+    query: z.object({
+      recordId: z.string().min(1).max(120).optional().describe("Only approvals whose change names this record id (an order id, product id, ...)."),
+      state: z.enum(["pending", "approved", "declined", "expired"]).optional(),
+    }).strict(),
+  },
+  responses: { 200: { description: "This connection's approvals", content: { "application/json": { schema: passthroughResponse } } }, ...errorResponses },
+});
+app.openapi(ownApprovalsRoute, async (c) => {
+  const principal = c.get("agentPrincipal") as AgentPrincipal | undefined;
+  if (!principal) {
+    throw new ForbiddenError("This list is an agent connection's own approvals. Staff see the changes waiting for them under Settings → AI access.");
+  }
+  const query = c.req.valid("query");
+  const { listOwnAgentApprovals } = await import("../../agent-access/approvals");
+  noStore(c);
+  return ok(c, { approvals: await listOwnAgentApprovals(c.get("db"), c.env, principal, query) });
 });
 
 const createTokenRoute = createRoute({
@@ -531,7 +556,7 @@ app.openapi(denyAuthorizationRoute, async (c) => {
 const lookupDeviceRoute = createRoute({
   method: "post", path: "/device-authorizations/lookup", tags: ["Admin - Agent Access"],
   summary: "Look up a CLI device pairing",
-  description: "Looks up a short-lived pairing request by the human-entered user code without exposing its device credential.",
+  description: "Looks up a short-lived pairing request by the human-entered user code without exposing its device credential. `alsoStorefront` says that approving it also approves a separate storefront connection the tool asked for with it.",
   request: { body: { required: true, content: { "application/json": { schema: z.object({ userCode: z.string().trim().min(8).max(12) }).strict() } } } },
   responses: { 200: { description: "Safe device authorization", content: { "application/json": { schema: passthroughResponse } } }, ...errorResponses },
 });
@@ -539,6 +564,9 @@ app.openapi(lookupDeviceRoute, async (c) => {
   assertSuperAdmin(c);
   const hmac = await hmacAgentOpaqueValue("device-user-code", c.req.valid("json").userCode.toUpperCase(), requirePepper(c.env));
   const row = await getDeviceAuthorizationByUserCodeHmac(c.get("db"), hmac);
+  const companion = row.requestedResource === "dashboard"
+    ? await findPendingDeviceCompanion(c.get("db"), await deviceCompanionHmac(row.id, requirePepper(c.env)))
+    : null;
   const status = row.expiresAt <= new Date()
     ? "expired"
     : row.status === "consumed"
@@ -550,6 +578,7 @@ app.openapi(lookupDeviceRoute, async (c) => {
     clientName: cleanAgentLabelOrNull(row.clientName, 80),
     profileName: cleanAgentLabelOrNull(row.profileName, 80),
     resource: row.requestedResource,
+    alsoStorefront: companion !== null,
     status,
     expiresAt: row.expiresAt,
   } });
@@ -558,26 +587,38 @@ app.openapi(lookupDeviceRoute, async (c) => {
 const approveDeviceRoute = createRoute({
   method: "post", path: "/device-authorizations/{deviceId}/approve", tags: ["Admin - Agent Access"],
   summary: "Approve a CLI device pairing",
-  description: "Human-only ceremony that approves a scoped CLI grant and prepares one-time credential delivery.",
+  description: "Human-only ceremony that approves a scoped CLI grant and prepares one-time credential delivery. A dashboard pairing started with `alsoStorefront` approves its storefront companion in the same step, with the same access choices, as a second, separate connection (`companion` in the result).",
   request: { params: z.object({ deviceId: z.string() }), body: { required: true, content: { "application/json": { schema: selectionBodySchema } } } },
   responses: { 200: { description: "Device approved", content: { "application/json": { schema: passthroughResponse } } }, ...errorResponses },
 });
 app.openapi(approveDeviceRoute, async (c) => {
   const user = assertSuperAdmin(c);
   const device = await c.get("db").query.agentDeviceAuthorizations.findFirst({ where: (table, { eq }) => eq(table.id, c.req.valid("param").deviceId) });
-  if (!device) throw new ConflictError("Device authorization is unavailable");
-  const selection = resolveGrantSelection({ ...c.req.valid("json"), resource: device.requestedResource }, c.get("adminPermissions"), "cli");
-  const credentialId = `agc_${nanoid(20)}`;
-  const issued = await issueAgentCredential("cli", credentialId, requirePepper(c.env));
-  const envelope = encodeEncryptedCredential(await encryptCredentials(issued.token, requireEncryptionKey(c.env)));
+  if (!device || await isDeviceCompanion(c.get("db"), device, requirePepper(c.env))) {
+    throw new ConflictError("Device authorization is unavailable");
+  }
+  const body = c.req.valid("json");
+  const prepare = async (deviceId: string, resource: "dashboard" | "storefront") => {
+    const credentialId = `agc_${nanoid(20)}`;
+    const issued = await issueAgentCredential("cli", credentialId, requirePepper(c.env));
+    return {
+      deviceId,
+      selection: resolveGrantSelection({ ...body, resource }, c.get("adminPermissions"), "cli"),
+      credentialId,
+      tokenHash: issued.tokenHash,
+      tokenHint: issued.tokenHint,
+      encryptedDeliveryEnvelope: encodeEncryptedCredential(await encryptCredentials(issued.token, requireEncryptionKey(c.env))),
+    };
+  };
+  // The storefront pairing the tool asked for with this one: approved with it,
+  // as its own connection with its own token, never by its own code.
+  const companion = device.requestedResource === "dashboard"
+    ? await findPendingDeviceCompanion(c.get("db"), await deviceCompanionHmac(device.id, requirePepper(c.env)))
+    : null;
   return ok(c, await approveDeviceAuthorization(c.get("db"), {
-    deviceId: device.id,
+    ...await prepare(device.id, device.requestedResource),
     actorUserId: user.id,
-    selection,
-    credentialId,
-    tokenHash: issued.tokenHash,
-    tokenHint: issued.tokenHint,
-    encryptedDeliveryEnvelope: envelope,
+    ...(companion ? { companion: await prepare(companion.id, "storefront") } : {}),
   }));
 });
 
@@ -590,8 +631,37 @@ const denyDeviceRoute = createRoute({
 });
 app.openapi(denyDeviceRoute, async (c) => {
   const user = assertSuperAdmin(c);
-  return ok(c, await denyDeviceAuthorization(c.get("db"), c.req.valid("param").deviceId, user.id));
+  const deviceId = c.req.valid("param").deviceId;
+  const device = await c.get("db").query.agentDeviceAuthorizations.findFirst({ where: (table, { eq }) => eq(table.id, deviceId) });
+  if (device && await isDeviceCompanion(c.get("db"), device, requirePepper(c.env))) {
+    throw new NotFoundError("Pending device authorization not found");
+  }
+  // Its storefront companion, if the tool asked for one, is denied with it.
+  return ok(c, await denyDeviceAuthorization(c.get("db"), deviceId, user.id, {
+    companionUserCodeHmac: await deviceCompanionHmac(deviceId, requirePepper(c.env)),
+  }));
 });
+
+/**
+ * Whether `device` is the storefront companion of a dashboard pairing: started
+ * in the same request (so the same `createdAt`), with the code slot that
+ * pairing's id gives. A companion is decided only with that pairing.
+ */
+async function isDeviceCompanion(
+  db: Parameters<typeof findPendingDeviceCompanion>[0],
+  device: { requestedResource: string; createdAt: Date; userCodeHmac: string },
+  pepper: string,
+): Promise<boolean> {
+  if (device.requestedResource !== "storefront") return false;
+  const siblings = await db.query.agentDeviceAuthorizations.findMany({
+    where: (table, { and, eq }) => and(eq(table.requestedResource, "dashboard"), eq(table.createdAt, device.createdAt)),
+    columns: { id: true },
+  });
+  for (const sibling of siblings) {
+    if (await deviceCompanionHmac(sibling.id, pepper) === device.userCodeHmac) return true;
+  }
+  return false;
+}
 
 const browserHandoffParams = z.object({
   handoffId: z.string().regex(/^abh_[A-Za-z0-9_-]{20}$/),
@@ -692,6 +762,8 @@ const approvalSchema = z.object({
     text: z.string(),
     amount: z.string().optional(),
     currency: z.string().nullable().optional(),
+    /** A money row's stored amount it replaces, in the same units as `amount`, when read. */
+    before: z.string().optional(),
     /** Every value the field carries; a target row's ids; a secret's last characters only. */
     values: z.array(z.union([z.string(), z.number(), z.boolean()]).nullable()).optional(),
     type: z.enum(SUMMARY_VALUE_TYPES).optional(),

@@ -1,6 +1,6 @@
 {
   "name": "scalius",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Run a Scalius Commerce store from your agent: sales, catalog, orders, discounts, content, settings and tracking, with dry runs and the merchant's approval for risky changes.",
   "author": {
     "name": "Scalius Labs",

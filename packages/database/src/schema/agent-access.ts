@@ -662,6 +662,13 @@ export const agentStorefrontContexts = sqliteTable("agent_storefront_contexts", 
     shippingMethodId: text("shipping_method_id"),
     customerSessionTokenHash: text("customer_session_token_hash")
         .references(() => customerSessions.tokenHash, { onDelete: "set null" }),
+    /**
+     * The buyer's phone (E.164) a buyer agent gave `discount.apply`, so the
+     * quote checks a once-per-customer code without it again. Kept only with
+     * the codes: a cart edit, a discount removal, close, expiry, the order and
+     * the buyer's erasure clear it (migration 0235).
+     */
+    customerPhone: text("customer_phone"),
     expiresAt: integer("expires_at", { mode: "timestamp" }).notNull(),
     lastUsedAt: integer("last_used_at", { mode: "timestamp" }),
     closedAt: integer("closed_at", { mode: "timestamp" }),
@@ -709,6 +716,11 @@ export const agentStorefrontContexts = sqliteTable("agent_storefront_contexts", 
     check(
         "agent_storefront_contexts_country_shape",
         sql`${table.countryCode} IS NULL OR (length(${table.countryCode}) = 2 AND ${table.countryCode} NOT GLOB '*[^A-Z]*')`,
+    ),
+    // Column check added by 0235 (ALTER TABLE ADD ... CHECK).
+    check(
+        "agent_storefront_contexts_customer_phone_shape",
+        sql`${table.customerPhone} IS NULL OR length(${table.customerPhone}) BETWEEN 7 AND 16`,
     ),
     check(
         "agent_storefront_contexts_close_state",

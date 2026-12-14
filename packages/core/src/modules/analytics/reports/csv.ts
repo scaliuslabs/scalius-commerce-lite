@@ -140,9 +140,10 @@ const TOKEN_LABELS_EN: Record<string, string> = {
 };
 
 /** A payment method the report has no words for (an app's): its provider's name. */
-type PaymentMethodName = ((id: string) => string) | undefined;
+export type PaymentMethodName = ((id: string) => string) | undefined;
 
-function cellText(column: AnalyticsColumn, value: ReportCell, decimalPlaces: number, paymentMethodName?: PaymentMethodName): string | number {
+/** One cell as the exports print it (CSV and the printable HTML share it). */
+export function cellText(column: AnalyticsColumn, value: ReportCell, decimalPlaces: number, paymentMethodName?: PaymentMethodName): string | number {
   if (value === null) return "";
   switch (column.type) {
     case "money":
@@ -170,11 +171,15 @@ export function reportCsvHeaders(report: AnalyticsReportDefinition, currencyCode
   });
 }
 
-export interface ReportCsvBuilder {
+/** A byte-capped report file the export streams rows into (CSV or printable HTML). */
+export interface ReportArtifactBuilder {
   append(row: ReportRow): boolean;
   appendTotals(totals: Record<string, ReportCell>): boolean;
-  finish(): OrderCsvArtifact;
+  /** `note` is printed under the table where the format has room for one (HTML). */
+  finish(note?: string): OrderCsvArtifact;
 }
+
+export type ReportCsvBuilder = ReportArtifactBuilder;
 
 /** Rows then one "Total" row (blank where a column doesn't add up). */
 export function createReportCsvBuilder(

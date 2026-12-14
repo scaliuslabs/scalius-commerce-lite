@@ -64,6 +64,15 @@ export async function hmacAgentOpaqueValue(
   return encodeHex(new Uint8Array(signature));
 }
 
+/**
+ * The user-code slot of the storefront pairing started with a dashboard
+ * pairing (`alsoStorefront`): an HMAC of the dashboard pairing's id under its
+ * own label, so no typed user code finds it; it is decided only with that pairing.
+ */
+export function deviceCompanionHmac(primaryDeviceId: string, pepper: string): Promise<string> {
+  return hmacAgentOpaqueValue("device-companion", primaryDeviceId, pepper);
+}
+
 export function parseAgentCredential(token: string): ParsedAgentCredential | null {
   const match = TOKEN_PATTERN.exec(token.trim());
   if (!match) return null;

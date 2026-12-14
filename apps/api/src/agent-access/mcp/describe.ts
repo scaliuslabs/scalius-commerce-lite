@@ -302,9 +302,12 @@ function writeRules(operation: AgentOperationManifestEntry): string[] {
   }
   if (operation.batch === "forbidden") rules.push("Not allowed in steps[].");
   if (operation.artifactOutput) {
-    rules.push(operation.artifactOutput.inlineMaxBytes
-      ? `Returns the file's text in artifact.text up to ${operation.artifactOutput.inlineMaxBytes} bytes; a larger one only as a one-use artifact resource link.`
-      : "Returns a one-use artifact resource link.");
+    const { inlineMaxBytes, inlineOnRequest } = operation.artifactOutput;
+    rules.push(!inlineMaxBytes
+      ? "Returns a one-use artifact resource link."
+      : inlineOnRequest
+        ? `Returns a one-use artifact resource link; scalius_read with inline:true also returns the file's text in artifact.text up to ${inlineMaxBytes} bytes ({untrusted: ...} when it names customers).`
+        : `Returns the file's text in artifact.text up to ${inlineMaxBytes} bytes; a larger one only as a one-use artifact resource link.`);
   }
   return rules;
 }

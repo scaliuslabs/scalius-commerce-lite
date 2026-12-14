@@ -35,7 +35,7 @@ export const EXIT_CODES = {
   7: "temporary: retry after error.retryAfterMs",
   8: "server or contract failure",
   [EXIT_CONFIRMATION_REQUIRED]: "needs the merchant's approval (or they declined, or --wait-approval ended): nothing was written; send them the approval link, then rerun with --approval <id> or --wait-approval (--yes never approves)",
-  [EXIT_DRY_RUN_ONLY]: "dry run only: the preview printed, nothing was written",
+  [EXIT_DRY_RUN_ONLY]: "dry run only: the preview printed, nothing was written (0 with --dry-run-exit-zero or SCALIUS_DRY_RUN_EXIT_ZERO=1)",
   130: "interrupted",
 } as const;
 

@@ -197,9 +197,14 @@ function stepRows(step: ConfirmStep, currencies: SummaryCurrencies): SummaryRow[
       continue;
     }
     if (found.length <= LIST_SHOWN) {
+      // The stored amount it replaces, read by the money-field comparison: shown "from → to".
+      const stored = step.storedMoney?.[`/${field.path.replace(/\./g, "/")}`];
       found.forEach((leaf, index) => rows.push(row("money", label, "", {
         amount: majorText(numbers[index]!, marker.unit, code),
         currency: code,
+        ...(found.length === 1 && leaf.entry === undefined && typeof stored === "number" && Number.isFinite(stored)
+          ? { before: majorText(stored, marker.unit, code) }
+          : {}),
         ...(leaf.entry !== undefined ? { entries: [leaf.entry] } : {}),
       })));
       continue;

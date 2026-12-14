@@ -616,6 +616,8 @@ function prepareStorefrontContextCheckoutCommit(
             revision: sql`${agentStorefrontContexts.revision} + 1`,
             cartJson: "[]",
             discountCodesJson: "[]",
+            // The phone kept with the codes leaves with them (the order keeps its own contact).
+            customerPhone: null,
             lastUsedAt: sql`unixepoch()`,
             updatedAt: sql`unixepoch()`,
         })

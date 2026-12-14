@@ -5,8 +5,8 @@ import { serveMcpBridge } from "./bridge.js";
 import { BULK_KINDS, bulk, type BulkKind, type BulkOptions } from "./bulk.js";
 import { ConfigStore } from "./config.js";
 import { doctorExitCode, renderDoctor, runDoctor } from "./doctor.js";
-import { asCliError, CliError } from "./errors.js";
-import { EXPORT_KINDS, exportArtifact, type ExportKind } from "./export.js";
+import { asCliError, CliError, EXIT_DRY_RUN_ONLY } from "./errors.js";
+import { EXPORT_KINDS, exportArtifact, type ExportFormat, type ExportKind } from "./export.js";
 import { parseHarnesses } from "./harness.js";
 import { commandTree } from "./help-json.js";
 import { renderInit, runInit } from "./init.js";
@@ -29,6 +29,14 @@ interface GlobalOptions {
   profile?: string;
   select?: string;
   jq?: string;
+  dryRunExitZero?: boolean;
+}
+
+/** `--dry-run-exit-zero` or `SCALIUS_DRY_RUN_EXIT_ZERO=1`: a dry run that printed its preview exits 0, for scripts that stop on any nonzero exit. */
+function dryRunExitsZero(runtime: Runtime, argv: readonly string[]): boolean {
+  if (argv.includes("--dry-run-exit-zero")) return true;
+  const value = runtime.env.SCALIUS_DRY_RUN_EXIT_ZERO?.trim().toLowerCase();
+  return value === "1" || value === "true" || value === "yes";
 }
 
 interface RunOptions {
@@ -154,6 +162,7 @@ export function createProgram(runtime: Runtime): Command {
     .addOption(new Option("--output <format>", "output format (default: human on a terminal, json when piped)").choices(["human", "json"]))
     .option("--select <pointers>", "keep only these JSON pointers of data, comma-separated (/items/*/id,/total)")
     .option("--jq <expression>", "filter data with a built-in jq expression; strings print raw")
+    .option("--dry-run-exit-zero", "a dry run exits 0 instead of 11 (also SCALIUS_DRY_RUN_EXIT_ZERO=1)")
     .showHelpAfterError()
     .showSuggestionAfterError()
     .exitOverride();
@@ -164,7 +173,7 @@ export function createProgram(runtime: Runtime): Command {
     .description("connect this machine's agents to a store in one step: pair once, install skills, register MCP, verify")
     .option("--server <origin>", "store API origin (https://api.yourstore.com)")
     .option("--harness <names>", "auto, or comma-separated: claude, codex, cursor, opencode, pi, agents", "auto")
-    .option("--storefront", "also connect the buyer (storefront) tools; needs a second approval", false)
+    .option("--storefront", "also connect the buyer (storefront) tools, as a separate connection approved in the same step", false)
     .option("--no-auth", "skip pairing (install skills and MCP only)")
     .option("--no-open", "print the approval link instead of opening the browser")
     .option("--profile-name <name>", "name for the new profile")
@@ -333,7 +342,7 @@ export function createProgram(runtime: Runtime): Command {
     });
 
   program.command("export")
-    .description(`save a CSV export: ${Object.keys(EXPORT_KINDS).join(", ")}`)
+    .description(`save a CSV export (a report also as printable HTML): ${Object.keys(EXPORT_KINDS).join(", ")}`)
     .argument("<kind>")
     .requiredOption("--out <file>", "destination file")
     .option("--since <date>", "first day, YYYY-MM-DD (store calendar)")
@@ -341,8 +350,9 @@ export function createProgram(runtime: Runtime): Command {
     .option("--report <id>", "report id (report exports)")
     .option("--query <json>", "more filters, as the export operation's query")
     .option("--max-rows <count>", "row cap")
+    .option("--format <csv|html>", "report exports: csv (default) or html, a printable report")
     .option("--overwrite", "replace an existing file", false)
-    .action(async (kind: string, options: { out: string; since?: string; until?: string; report?: string; query?: string; maxRows?: string; overwrite: boolean }, command) => {
+    .action(async (kind: string, options: { out: string; since?: string; until?: string; report?: string; query?: string; maxRows?: string; format?: string; overwrite: boolean }, command) => {
       if (!(kind in EXPORT_KINDS)) throw new CliError(2, "invalid_export_kind", `Export kind must be one of: ${Object.keys(EXPORT_KINDS).join(", ")}.`);
       let query: Record<string, unknown> | undefined;
       if (options.query) {
@@ -359,6 +369,7 @@ export function createProgram(runtime: Runtime): Command {
         report: options.report,
         query,
         maxRows: positiveInteger("max-rows", options.maxRows, 100_000),
+        ...(options.format !== undefined ? { format: options.format as ExportFormat } : {}),
         overwrite: options.overwrite,
       });
     });
@@ -604,7 +615,7 @@ export async function runProgram(runtime: Runtime, rawArgv: string[]): Promise<n
     await program.parseAsync(argv, { from: "user" });
     return 0;
   } catch (error) {
-    if (error instanceof ExitSignal) return error.code;
+    if (error instanceof ExitSignal) return error.code === EXIT_DRY_RUN_ONLY && dryRunExitsZero(runtime, argv) ? 0 : error.code;
     if (error instanceof CommanderError) {
       if (error.code === "commander.helpDisplayed" || error.code === "commander.version") return 0;
       const cliError = new CliError(2, "usage_error", error.message);

@@ -22,7 +22,7 @@ Write copy only from what the merchant gave or approved. Ask for anything missin
 
 1. `dashboard.theme.workspace_get` for the draft and live revisions.
 2. `dashboard.theme.document_get` for the whole draft.
-3. `dashboard.theme.draft_save` the whole document with only the requested change, at the current draft and published revisions.
+3. For one or a few values (a colour, the top bar text, the footer tagline), `dashboard.theme.draft_patch` with `set`: each a `path` into the document (such as /tokens/colors/primary) and its `value`. For larger changes, `dashboard.theme.draft_save` the whole document with only the requested change. Either at the current draft and published revisions.
 4. Show the merchant the change (a preview session when they want to look), then `dashboard.theme.publish` that exact draft revision.
 
 The header, footer, homepage sections and hero slides live in the theme document. Commit images first (see `scalius-catalog`). On a conflict, reread; never save a stale document.
