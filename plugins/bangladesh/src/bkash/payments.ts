@@ -5,8 +5,10 @@
 // so a payment completes only through this app's own server-to-server call
 // for a paymentID it created. A return's query parameters are never trusted:
 // they name the payment to ask bKash about, and bKash's answer is the fact.
-// A payment this app reported cancelled or failed is closed: no later return
-// executes it, so the attempt the platform released stays released.
+// A return's cancel or failure releases the platform's attempt, but closes the
+// payment (no later return executes it) only once bKash itself reports it
+// ended: an unsigned return cannot end a payment the buyer is still paying,
+// and a success that follows still lands.
 
 import {
   ProviderError,
@@ -47,7 +49,7 @@ export interface PaymentRecord extends Record<string, unknown> {
   amountMinor: number;
   currency: string;
   redirectUrl: string;
-  /** Set once the app reported the payment cancelled or failed; it is never executed after that. */
+  /** Set once bKash reported the payment ended (`BKASH_ENDED`); it is never executed after that. */
   closedAs: UnpaidKind | null;
 }
 
@@ -58,6 +60,9 @@ interface KnownPayment {
   paymentId: string;
   record: PaymentRecord;
 }
+
+/** bKash's statuses of a payment that can no longer complete (Initiated still can). */
+const BKASH_ENDED = new Set(["Cancelled", "Failed", "Expired"]);
 
 /** The `eventType` of every bKash fact. `eventId` is the capture's trxID, or `<paymentID>:<kind>`. */
 const EVENT_TYPE = "bkash.payment";
@@ -183,12 +188,18 @@ function confirmed(payment: KnownPayment, answer: BkashAnswer): PaymentVerificat
   return mismatch ? { status: "invalid", reason: mismatch } : { status: "event", event: confirmedEvent(payment, answer) };
 }
 
-/** Reports the payment cancelled or failed, and closes it so that no later return executes it. */
+/**
+ * Reports the payment cancelled or failed. It is closed (no later return
+ * executes it) only when bKash reports it ended: a return's query is
+ * unsigned, and bKash may still complete a payment it reports Initiated.
+ */
 async function close(payment: KnownPayment, kind: UnpaidKind, answer: BkashAnswer): Promise<PaymentVerification> {
   const mismatch = mismatchOf(payment, answer);
   if (mismatch) return { status: "invalid", reason: mismatch };
   const { ctx, client, paymentId, record } = payment;
-  if (record.closedAs === null) await payments(ctx).put(paymentId, { ...record, closedAs: kind });
+  if (record.closedAs === null && BKASH_ENDED.has(field(answer, "transactionStatus"))) {
+    await payments(ctx).put(paymentId, { ...record, closedAs: kind });
+  }
   return {
     status: "event",
     event: {
