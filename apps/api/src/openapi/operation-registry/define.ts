@@ -1,40 +1,25 @@
-// One declaration per operation. Before this, an operation was written down
-// in up to seven places: its route (path, method, schemas), its staff
-// permission (packages/core route-permissions), its registry row (risk,
-// retry key, batch), its "Use when" line, its prepare (agent-access/
-// prepare.ts), its approval wording and the request mapping the route and the
-// prepare share. A declared operation carries all of them; the route table,
-// the permission resolver (route-permissions.ts), the registry (index.ts) and
-// the prepare table (agent-access/prepare.ts) read it, and none is written by
-// hand again.
+// One declaration per operation: its route (path, method, schemas, and the
+// summary an approval shows), staff permission, agent registry row, "Use
+// when" line, request mapping and prepare. Nothing else names them: the route
+// file serves `route` with `input`, and the contract generator writes the
+// small index (generated/declared-operations.gen.ts) that the registry, the
+// permission resolver and agent-access/prepare.ts read, so the admin boundary
+// never loads a declaration's services on a cold start. A declaration imports
+// schemas, services and request helpers, never a router.
 //
-// A declaration module imports schemas, services and request helpers only,
-// never a router: the registry and the permission resolver import it, and
-// every router already reaches them. The route file implements it:
-//
-//   app.openapi(ORDER_REFUND.route, async (c) => {
-//     const input = await ORDER_REFUND.input(c, c.get("db"), validated(c));
-//     ...
-//   });
-//
-// Migrating the next operation (declared.census.test.ts lists the rest):
-// 1. move its `createRoute` config, body schemas and request mapping into a
-//    declaration under `operations/` with `defineOperation`;
-// 2. move its registry row (`agent`), its "Use when" line (`when`) and its
-//    permission (`permission`) in, deleting them from the domain tables and
-//    from packages/core route-permissions;
-// 3. move its prepare in (`prepare`, reading the mapped input), deleting it
-//    from agent-access/prepare.ts;
-// 4. add it to `DECLARED_OPERATIONS` (declared.ts), take it off the census
-//    and run `pnpm regen`: the generated contract must not change.
+// To migrate an operation (declared.census.test.ts counts the rest): move its
+// `createRoute` config, request mapping and prepare into `operations/` with
+// `defineOperation`, delete its registry row, "Use when" line, core
+// route-permission entry and prepare.ts entry, add it to `DECLARED_OPERATIONS`
+// and run `pnpm regen`: the generated contract must not change.
 import { createRoute, type RouteConfig } from "@hono/zod-openapi";
 import type { Context } from "hono";
 import type { Database } from "@scalius/database/client";
 import type { RoutePermission } from "@scalius/core/auth/rbac/route-permissions/shared";
 import type { OperationRegistryEntry } from "./entry";
 
-/** The request as the route's validators hand it to the handler (and the prepare: agent-access/prepare.ts). */
-/* eslint-disable @typescript-eslint/no-explicit-any -- each declaration types its own request; the shared shape is the validators' output. */
+/** The request as the route's validators hand it over. */
+/* eslint-disable @typescript-eslint/no-explicit-any -- each declaration types its own request. */
 export interface ValidatedRequest {
   param: any;
   json: any;
@@ -43,15 +28,9 @@ export interface ValidatedRequest {
 /* eslint-enable @typescript-eslint/no-explicit-any */
 
 export interface OperationDeclaration<R extends RouteConfig & { operationId: string }, Input> {
-  /**
-   * Where the operation's router is mounted below /api/v1 (runtime/route-table.ts);
-   * `route.path` is relative to it. The census checks the joined path against the contract.
-   */
+  /** Its router's mount below /api/v1 (runtime/route-table.ts); `route.path` is relative to it. */
   mount: string;
-  /**
-   * The route, as `createRoute` takes it. Its `summary` is the approval
-   * wording: the change row an approval shows (agent-access/mcp/confirm-summary.ts).
-   */
+  /** As `createRoute` takes it; `summary` is the approval's change row (mcp/confirm-summary.ts). */
   route: R;
   /** The staff permission; an app's scope and an agent's grant reach it through the same rule. */
   permission: RoutePermission;
@@ -61,10 +40,7 @@ export interface OperationDeclaration<R extends RouteConfig & { operationId: str
   when: string;
   /** The validated request as the service's input: the handler and the prepare both run it. */
   input: (c: Context, db: Database, request: ValidatedRequest) => Promise<Input>;
-  /**
-   * Every read and refusal of the write, writing nothing: an agent's change is
-   * prepared before anyone is asked to approve it (agent-access/prepare.ts).
-   */
+  /** Every read and refusal of the write, writing nothing, run before an approval is asked. */
   prepare?: (c: Context, db: Database, input: Input) => Promise<unknown>;
 }
 

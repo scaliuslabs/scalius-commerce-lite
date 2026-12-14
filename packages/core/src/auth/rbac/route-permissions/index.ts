@@ -79,22 +79,6 @@ interface WildcardRoute {
   readonly regex: RegExp;
 }
 
-/** How a request path resolves to its permission rule, for one set of route maps. */
-export interface RoutePermissionResolver {
-  /** The permission configuration for a route and method. */
-  getRoutePermission(pathname: string, method: HttpMethod): RoutePermission | null;
-  /** The methods the dashboard API maps at this path, in a fixed order. */
-  getRouteMethods(pathname: string): HttpMethod[];
-  /**
-   * The permission rule for a request, or the refusal for a request no rule
-   * names: 405 with the methods the path takes (sent as Allow), or 404 for a
-   * path the dashboard API does not have. Every admin lane (staff sessions,
-   * agent connections, in-process apps) asks this before anything else, so a
-   * wrong method is never reported as a permission problem.
-   */
-  requireRoutePermission(pathname: string, method: string): RoutePermission;
-}
-
 /**
  * A resolver over these maps, merged pattern by pattern and method by method
  * (the API adds the permissions its declared operations carry,
@@ -103,7 +87,7 @@ export interface RoutePermissionResolver {
  * keep merged key order), each compiled once; a pattern without a wildcard
  * only matches its own path, which the exact lookup already answered.
  */
-export function createRoutePermissionResolver(maps: readonly RoutePermissionMap[]): RoutePermissionResolver {
+export function createRoutePermissionResolver(maps: readonly RoutePermissionMap[]) {
   const merged: RoutePermissionMap = {};
   for (const map of maps) {
     for (const [pattern, methods] of Object.entries(map)) merged[pattern] = { ...merged[pattern], ...methods };
@@ -131,10 +115,16 @@ export function createRoutePermissionResolver(maps: readonly RoutePermissionMap[
     return null;
   }
 
+  /** The methods the dashboard API maps at this path, in a fixed order. */
   function getRouteMethods(pathname: string): HttpMethod[] {
     return HTTP_METHODS.filter((method) => getRoutePermission(pathname, method) !== null);
   }
 
+  /**
+   * The rule for a request, or the refusal for a request no rule names: 405
+   * with the methods the path takes (sent as Allow), or 404. Every admin lane
+   * asks this first, so a wrong method is never reported as a permission problem.
+   */
   function requireRoutePermission(pathname: string, method: string): RoutePermission {
     const upper = method.toUpperCase();
     const permission = (HTTP_METHODS as readonly string[]).includes(upper)
