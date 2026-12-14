@@ -27,11 +27,15 @@ export interface StoreLanguage {
   translatedResources: number;
 }
 
+function languageInUse(): ConflictError {
+  return new ConflictError("A market's web address uses this language. Change that market's language first.");
+}
+
 export function storeLanguageWriteError(error: unknown): unknown {
   if (error instanceof AppError) return error;
   if (isBatchGuardError(error, "STORE_LANGUAGE_TOTAL_LIMIT")) return new ValidationError(`A store has at most ${MAX_STORE_LANGUAGE_ROWS} languages. Remove one you don't use first.`);
   if (isBatchGuardError(error, "STORE_LANGUAGE_PUBLISHED_LIMIT")) return new ValidationError(`A store publishes at most ${MAX_STORE_LANGUAGES} languages. Unpublish one first.`);
-  if (isBatchGuardError(error, "STORE_LANGUAGE_IN_USE")) return new ConflictError("A market's web address uses this language. Change that market's language first.");
+  if (isBatchGuardError(error, "STORE_LANGUAGE_IN_USE")) return languageInUse();
   if (isBatchGuardError(error, "STORE_LANGUAGE_DEFAULT_REQUIRED")) return new ValidationError("The default language is always published. Choose another default language first.");
   if (isBatchGuardError(error, "STORE_LANGUAGE_REQUIRED")) return new ValidationError("Add the language to the store and publish it first.");
   if (isDatabaseError(error, "unique", ["store_languages_pkey", "store_languages.locale"])) return new ConflictError("The store already has this language.");
@@ -123,7 +127,7 @@ export async function setStoreLanguagePublished(db: Database, locale: string, pu
 /** Removes a language with its translations and localized handles. A market's web address must not use it. */
 export async function removeStoreLanguage(db: Database, locale: string): Promise<void> {
   const current = await getStoreLanguage(db, cleanLocale(locale));
-  if (current.presences.length > 0) throw storeLanguageWriteError(new Error("STORE_LANGUAGE_IN_USE"));
+  if (current.presences.length > 0) throw languageInUse();
   try {
     await db.delete(storeLanguages).where(eq(storeLanguages.locale, current.locale));
   } catch (error) {
