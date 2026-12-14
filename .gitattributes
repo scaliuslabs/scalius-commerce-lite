@@ -23,3 +23,8 @@ packages/shared/src/address-metadata.data.ts merge=scalius-generated linguist-ge
 *.gen.d.ts merge=scalius-generated linguist-generated=true
 *.gen.js merge=scalius-generated linguist-generated=true
 *.gen.txt merge=scalius-generated linguist-generated=true
+
+# Patch files reproduce upstream sources byte for byte: a context line is a space
+# followed by the upstream indentation (often tabs), which the whitespace check
+# would otherwise flag.
+patches/*.patch -whitespace

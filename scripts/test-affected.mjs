@@ -61,7 +61,8 @@ export const RUN_EVERYTHING = [/^vitest\.config\.ts$/, /^scripts\/test-(passes|r
 /** The `package.json` fields that decide how Vite and Node resolve a package's modules. */
 const RESOLUTION_FIELDS = ["name", "type", "exports", "imports", "main", "module", "browser"];
 /** The Vitest dependency record version this reader understands (vitest/dist DependenciesCache). */
-const RECORDS_VERSION = 1;
+/** Vitest's dependency-record formats this reader understands (5.0 wrote 1, 5.1 writes 2). */
+const RECORDS_VERSIONS = new Set([1, 2]);
 const TEST_FILE = /\.test\.(?:c|m)?[jt]sx?$/;
 
 /**
@@ -113,15 +114,19 @@ export function loadRecords(sources) {
   const projectOf = new Map();
   for (const source of sources) {
     const { version, projects } = typeof source === "string" ? JSON.parse(readFileSync(source, "utf8")) : source;
-    if (version !== RECORDS_VERSION) {
-      throw new Error(`Vitest dependency records are version ${version}; scripts/test-affected.mjs reads version ${RECORDS_VERSION}. Update the reader for this Vitest.`);
+    if (!RECORDS_VERSIONS.has(version)) {
+      throw new Error(`Vitest dependency records are version ${version}; scripts/test-affected.mjs reads versions ${[...RECORDS_VERSIONS].join(" and ")}. Update the reader for this Vitest.`);
     }
+    // Version 1: a file maps to its module indices, the project's setup to `globalSetup`.
+    // Version 2: a file maps to `{ at, deps }`, the project's config and setup to `config.deps`.
+    const indicesOf = (entry) => (Array.isArray(entry) ? entry : entry?.deps ?? []);
     for (const [name, project] of Object.entries(projects ?? {})) {
       const modules = project.modules ?? [];
-      if (!globalSetup.has(name)) globalSetup.set(name, (project.globalSetup ?? []).map((index) => modules[index]));
-      for (const [file, indices] of Object.entries(project.files ?? {})) {
+      const setup = version === 1 ? project.globalSetup ?? [] : indicesOf(project.config);
+      if (!globalSetup.has(name)) globalSetup.set(name, setup.map((index) => modules[index]));
+      for (const [file, entry] of Object.entries(project.files ?? {})) {
         if (files.has(file)) continue;
-        files.set(file, indices.map((index) => modules[index]));
+        files.set(file, indicesOf(entry).map((index) => modules[index]));
         projectOf.set(file, name);
       }
     }
