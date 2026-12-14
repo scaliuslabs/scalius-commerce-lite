@@ -216,6 +216,32 @@ pnpm perf:storefront --base https://storefront.scalius.com
 
 Miss TTFB from a laptop includes the network round trip to the edge. From Bangladesh, some ISPs reach Cloudflare in Europe (MXP, MAD, CDG, MRS) as often as in SIN or HKG, which adds 150-450 ms per TLS connection. Read the data center from `cf-ray` before you blame the server.
 
+## Real-user measurement
+
+Lab runs say what a page can do; this says what buyers get. One page view in ten (`RUM_SAMPLE_RATE`, `apps/storefront/src/scripts/rum-schedule.ts`) loads `rum-beacon.ts` after the page has loaded and the browser is idle, observes LCP, INP and CLS, and on `visibilitychange: hidden` sends one `navigator.sendBeacon` to `POST /api/rum` (`apps/storefront/src/pages/api/rum.ts`). The endpoint validates the body (`packages/shared/src/rum-report.ts`, zod) and writes one Workers Analytics Engine data point to the optional `RUM` binding (dataset `scalius_storefront_rum`, declared in `apps/storefront/wrangler.jsonc`; Analytics Engine is on Workers Free and Paid, and the dataset is created by the first write). Without the binding reports are dropped, so local runs and tests write nothing. The beacon is an external module (never inline, so the CSP hash list is unchanged), sends nothing while prerendering, and sends only when the buyer's analytics consent allows it (`consentAllows("analytics")`, the gate of every other analytics signal). A report holds a page type, a device class, a connection word and the numbers; no URL, id or buyer value.
+
+Columns: `index1` and `blob1` the page type (`home`, `category`, `product`, `search`, `cart`, `checkout`, `content`, `other`); `blob2` the device (`phone` under 768 px, `tablet` under 1024 px, `desktop`); `blob3` the connection effective type (`slow-2g`, `2g`, `3g`, `4g`, `unknown`); `blob4` the store host; `blob5` the build ID; `double1` LCP ms; `double2` INP ms; `double3` CLS. A metric the view did not produce is -1, so every query filters `>= 0`. Analytics Engine samples under load and records the factor in `_sample_interval`: weight every aggregate by it.
+
+p75 LCP per page type on phones over the last 7 days (the budget view). Analytics Engine has no `-If` form of the quantile, so each metric is its own query: change `double1` (LCP ms) to `double2` (INP ms) or `double3` (CLS) in both places. Change `'phone'` for `'desktop'`, or drop the device filter and add `blob2` to the `GROUP BY`.
+
+```sql
+SELECT
+  blob1 AS page,
+  SUM(_sample_interval) AS views,
+  quantileExactWeighted(0.75)(double1, _sample_interval) AS lcp_p75_ms
+FROM scalius_storefront_rum
+WHERE timestamp > NOW() - INTERVAL '7' DAY
+  AND blob2 = 'phone'
+  AND blob4 = 'storefront.scalius.com'
+  AND double1 >= 0
+GROUP BY page
+ORDER BY views DESC
+```
+
+Run it with `POST https://api.cloudflare.com/client/v4/accounts/<account id>/analytics_engine/sql` (body: the query as plain text, bearer token with the Account Analytics Read permission), or in the dashboard under Workers & Pages > Analytics Engine. Compare a release with the previous one by grouping on `blob5`. "Good" at p75 is LCP at most 2500 ms, INP at most 200 ms, CLS at most 0.1. Count `views` before trusting a page type: at 10% sampling a store with few visits has too few reports for a p75 on a rare page.
+
+What it does not measure: buyers who refused analytics (in an opt-in market the numbers lean toward those who accepted), a view that is hidden before the beacon starts (it keeps no LCP from the hidden period), a page that was prerendered, and a view with no interaction has no INP.
+
 ## Comparison with other platforms
 
 `pnpm perf:compare` (`scripts/storefront-compare.mjs`) runs the same profile against any public stores: `--site <label>=<url>` per store, `--runs` at most 3. From each home page it takes the first listing and product link (Scalius `/categories/` and `/products/`, Shopify `/collections/` and `/products/`, WooCommerce `/shop/`, `/product-category/` and `/product/`) and the cart (`/cart` or `/basket`). It records the page TTFB on a warm connection, the TTFB of the site's `/robots.txt` on the same connection (the network and edge floor; "server" is the page less the floor), and phone and desktop LCP, CLS and transfer size. It sends only GET requests, one at a time, and never accepts a cookie dialog or touches a form.

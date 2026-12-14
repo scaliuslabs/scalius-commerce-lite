@@ -49,6 +49,16 @@
 		"binding": "ASSETS",
 		"directory": "./dist"
 	},
+	// Real-user LCP, INP and CLS per page type (src/pages/api/rum.ts): one data
+	// point per sampled page view, numbers and three small words only, never a
+	// URL or id. Workers Analytics Engine is on Workers Free and Paid; the dataset
+	// is created on the first write. Without the binding reports are dropped.
+	"analytics_engine_datasets": [
+		{
+			"binding": "RUM",
+			"dataset": "scalius_storefront_rum"
+		}
+	],
 	// Service binding to the standalone API worker (was "testdash" monolith)
 	"services": [
 		{

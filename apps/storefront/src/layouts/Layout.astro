@@ -65,6 +65,7 @@ import { isPayingStorefrontPathname } from "@/lib/cache-policy";
 import { isPaymentPage, rendersStoreScripts } from "@/lib/analytics-csp";
 import { gateMarketingScript, optimizeAnalyticsScriptDelivery, scriptNeedsConsent, isGoogleTagScript } from "@/lib/analytics-script-delivery";
 import { consentRegimeFor } from "@scalius/shared/tracking-consent";
+import { rumPageType } from "@scalius/shared/rum";
 import ConsentBanner from "../components/consent/ConsentBanner.astro";
 import BuyerPixels from "../components/buyer-events/BuyerPixels.astro";
 import { readLayoutPixels } from "@/lib/buyer-events/pixel-frame";
@@ -532,6 +533,7 @@ const pageStoreTimeZone = storeTimeZone();
   data-store-time-zone={pageStoreTimeZone === DEFAULT_STORE_TIME_ZONE ? undefined : pageStoreTimeZone}
   data-theme-preview={isThemePreview ? "true" : undefined}
   data-mobile-nav={showMobileTabs ? "tabs" : undefined}
+  data-rum-page={libraryPreview || isThemePreview ? undefined : rumPageType(stripPresencePath(Astro.url.pathname, marketPresence))}
 >
   <head>
     <meta charset="UTF-8" />
@@ -737,10 +739,12 @@ const pageStoreTimeZone = storeTimeZone();
       import { installLazyGlobalUi } from "@/scripts/lazy-global-ui";
       import { installStorefrontActions } from "@/scripts/storefront-actions";
       import { installStorefrontChrome } from "@/scripts/storefront-chrome";
+      import { scheduleRum } from "@/scripts/rum-schedule";
       if (!document.documentElement.hasAttribute("data-library-preview")) {
         installLazyGlobalUi();
         installStorefrontActions();
         installStorefrontChrome();
+        scheduleRum();
       }
     </script>
   </body>
