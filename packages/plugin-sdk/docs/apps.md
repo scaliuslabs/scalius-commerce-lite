@@ -143,7 +143,8 @@ Rules worth knowing:
 - `write_seo` changes the SEO settings (`seo_settings.*`), URL redirects (`url_redirects.*`, `batch_create` for an import) and each product's, category's, collection's, brand's and page's search engine fields (`seo_fields.*`), without `write_products` or `write_content`.
 - `write_notification_templates` changes the wording of customer emails and SMS per message and language (`notification_templates.update`), never how or whether they are sent; `read_settings` reads them.
 - No scope reaches team management (invitations, roles, sign-in), agent access, the store's own webhook endpoints or app management. `read_staff` reads only the staff directory: names, roles and whether each member is active, never an email, a phone or what they may do.
-- An admin route may name one of the app's scopes as its `scope`. Staff then also need that scope's dashboard permission to use the route.
+- An admin route runs as the staff member who opened it: every call it makes through `ctx.api`, `ctx.messaging` and the order helpers gets the app's grant narrowed to what that person may do, and its writes are recorded as theirs. A manager without refunds cannot refund through your route. Cron jobs, events and jobs act within the grant, as the Super Admin who approved it.
+- An admin route may name one of the app's scopes as its `scope`. Staff then also need that scope's dashboard permission to open the route at all, which keeps them out of a page that would only fail.
 
 ### Contact data
 

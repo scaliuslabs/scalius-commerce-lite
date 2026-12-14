@@ -20,6 +20,7 @@ import { randomInteger } from "@scalius/shared/random";
 
 import type { Database } from "@scalius/database/client";
 import { user } from "@scalius/database/schema";
+import { getFreshUserPermissionsFromD1, liveStaffSql } from "@scalius/core/auth/rbac/helpers";
 import {
   effectivePluginPermissions,
   getActivePluginInstallation,
@@ -29,7 +30,7 @@ import {
 import { grantedProtectedData } from "@scalius/shared/plugins/protected-data";
 import { PLUGIN_MESSAGE_ANY_SCOPE } from "@scalius/shared/plugins/messaging";
 import { pluginMessageRecipientKey } from "@scalius/shared/plugins/manifest";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { AGENT_OPERATION_POLICIES } from "../generated/agent-operation-policies.gen";
 import type { AgentOperationPolicy, AgentOperationRbac, AgentOperationStability } from "../openapi/agent-operation-manifest";
 import { isAgentRiskAllowed, type AgentRisk, type PluginPrincipal } from "../agent-access/types";
@@ -112,19 +113,34 @@ export function authorizePluginOperation(principal: PluginPrincipal, operation: 
 }
 
 /**
+ * What a staff member may do right now: their fresh RBAC permissions, none
+ * when they no longer exist or are suspended.
+ */
+export async function operatorPermissions(db: Database, userId: string): Promise<Set<string>> {
+  const live = await db.select({ id: user.id }).from(user).where(and(eq(user.id, userId), liveStaffSql(user.id))).get();
+  return live ? getFreshUserPermissionsFromD1(db, live.id) : new Set();
+}
+
+/**
  * The live principal of an active installation, or null: not installed, not
  * active, no approved grant, or its approving Super Admin no longer exists or
- * is banned (route writes are recorded as that user, so a Super Admin must
- * approve the plugin again).
+ * is banned (background writes are recorded as that user, so a Super Admin
+ * must approve the plugin again).
+ *
+ * With an operator (the staff member whose admin-route request runs the app)
+ * the principal can never exceed that person: its permissions are the grant's
+ * ∩ the operator's current ones, and its writes are recorded as theirs.
  */
-export async function resolvePluginPrincipal(db: Database, pluginId: string): Promise<PluginPrincipal | null> {
+export async function resolvePluginPrincipal(db: Database, pluginId: string, operator?: { userId: string }): Promise<PluginPrincipal | null> {
   const installation = await getActivePluginInstallation(db, pluginId);
   if (!installation?.grant || !installation.activatedBy) return null;
   const actor = await db.select({ id: user.id, banned: user.banned, banExpires: user.banExpires })
     .from(user).where(eq(user.id, installation.activatedBy)).get();
   if (!actor) return null;
   if (actor.banned && !(actor.banExpires && actor.banExpires.getTime() <= Date.now())) return null;
-  const permissions = effectivePluginPermissions(installation.grant);
+  const granted = effectivePluginPermissions(installation.grant);
+  const staff = operator ? await operatorPermissions(db, operator.userId) : null;
+  const permissions = staff ? new Set([...granted].filter((permission) => staff.has(permission))) : granted;
   const firstParty = isFirstPartyBundledPlugin(installation);
   return {
     kind: "plugin",
@@ -141,6 +157,7 @@ export async function resolvePluginPrincipal(db: Database, pluginId: string): Pr
       recipients: installation.manifest.messaging.recipients
         .filter((recipient) => installation.grant!.messageRecipients.includes(pluginMessageRecipientKey(recipient))),
     },
+    ...(operator ? { operator: { userId: operator.userId } } : {}),
   };
 }
 

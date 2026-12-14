@@ -1,7 +1,7 @@
 // Who a dashboard request acts as. An app's call runs with a `user` that is
-// the Super Admin who approved the app (plugins/admin-request.ts), so route
-// code never reads the request's `user` to record who acted: an app is
-// recorded as itself, never as that admin (request-actor.test.ts holds every
+// the staff member running its admin route, else the Super Admin who approved
+// the app (plugins/admin-request.ts), so route code never reads the request's
+// `user` to record who acted: an app is recorded as itself, never as that person (request-actor.test.ts holds every
 // route module of an app-available write to these helpers).
 import { ForbiddenError, UnauthorizedError } from "../../utils/api-error";
 

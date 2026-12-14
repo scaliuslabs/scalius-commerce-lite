@@ -266,9 +266,10 @@ export async function handlePluginRoute(c: Context<{ Bindings: Env }>, deps: Plu
   }
   if (target.surface === "admin") {
     const scope = installation.manifest.routes.admin.find((route) => route.name === target.name)?.scope;
-    // The app's approved grant cannot elevate the operator opening its UI:
-    // a scope-gated route needs the scope granted and its staff permission.
-    // This runs before reading the body or invoking either plugin loader.
+    // The app's approved grant cannot elevate the operator opening its UI: the
+    // run acts within their permissions (host.ts, `invokeRoute`), and a
+    // scope-gated route needs the scope granted and its staff permission
+    // before reading the body or invoking either plugin loader.
     const staffPermissions = c.get("adminPermissions") as ReadonlySet<string> | undefined;
     if (scope && (!installation.grant.scopes.includes(scope) || !staffPermissions?.has(PLUGIN_SCOPES[scope].staff))) {
       return jsonError(403, "forbidden", "You do not have permission to perform this action.");

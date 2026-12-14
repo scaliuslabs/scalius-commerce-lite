@@ -2,11 +2,11 @@
 // admin-auth.ts). The plugin's authority is resolved again from the database,
 // the request must be an operation of the app's tier within the risk ceiling,
 // and the route's own RBAC mapping must be satisfied by the plugin's grant.
+// Run by a staff member's admin-route request, the app acts as that person
+// within its grant (authority.ts, `resolvePluginPrincipal`); with no operator
+// (cron, events, jobs) it acts as its approving Super Admin.
 
 import type { Context } from "hono";
-import { staffPermissionSql, getFreshUserPermissionsFromD1 } from "@scalius/core/auth/rbac/helpers";
-import { user } from "@scalius/database/schema";
-import { and, eq } from "drizzle-orm";
 import { requireRoutePermission, routeRuleAllows } from "@scalius/core/auth/rbac/route-permissions";
 import { resolveDirectAgentOperation } from "../agent-access/direct-operation";
 import { isAgentRiskAllowed, type PluginPrincipal } from "../agent-access/types";
@@ -15,7 +15,7 @@ import { routedApiPath } from "../utils/routed-path";
 import { isOperationAvailableToPlugin, resolvePluginPrincipal } from "./authority";
 
 export async function authorizePluginAdminRequest(c: Context, dispatched: PluginPrincipal): Promise<void> {
-  const principal = await resolvePluginPrincipal(c.get("db"), dispatched.pluginId);
+  const principal = await resolvePluginPrincipal(c.get("db"), dispatched.pluginId, dispatched.operator);
   if (!principal || principal.version !== dispatched.version || principal.actorUserId !== dispatched.actorUserId) {
     throw new UnauthorizedError("Plugin authority is no longer active");
   }
@@ -29,23 +29,14 @@ export async function authorizePluginAdminRequest(c: Context, dispatched: Plugin
   }
   // An app holds no person's own account, so `allowAnyAdmin` routes are not its.
   if (!routeRuleAllows(routePermission, principal.permissions, { anyAdmin: false })) throw new ForbiddenError("You do not have permission to perform this action");
-
-  // A grant permits the app to offer marketing, not to impersonate its approver.
+  // A grant permits the app to offer marketing, not to send it unattended.
   // Scheduled jobs have no operator; their immutable approved runs use a separate consumer.
-  if (routePermission.permission === "marketing.send") {
-    const operator = dispatched.operator;
-    const active = operator && await c.get("db").select({ id: user.id }).from(user)
-      .where(and(eq(user.id, operator.userId), staffPermissionSql(user.id, "marketing.send"))).get();
-    if (!active) throw new ForbiddenError("A staff member with marketing.send must approve this action.");
-    principal.operator = { userId: active.id };
-    principal.permissions = new Set([...principal.permissions].filter((permission) => permission !== "marketing.send"));
-    const permissions = await getFreshUserPermissionsFromD1(c.get("db"), active.id);
-    if (!permissions.has("marketing.send")) throw new ForbiddenError("Your marketing permission changed.");
-    principal.permissions.add("marketing.send");
-  } else if (dispatched.operator) principal.operator = dispatched.operator;
+  if (routePermission.permission === "marketing.send" && !principal.operator) {
+    throw new ForbiddenError("A staff member with marketing.send must approve this action.");
+  }
   c.set("pluginPrincipal", principal);
   c.set("user", {
-    id: routePermission.permission === "marketing.send" ? principal.operator!.userId : principal.actorUserId,
+    id: principal.operator?.userId ?? principal.actorUserId,
     email: "",
     name: principal.pluginName,
     role: "plugin",

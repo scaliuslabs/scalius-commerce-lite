@@ -106,8 +106,8 @@ export function normalizePluginApiInput(input: unknown): AgentOperationInput | s
 export function createPluginDispatchAuthority(db: Database): OperationDispatchAuthority<PluginPrincipal> {
   return {
     refresh: async (principal) => {
-      const fresh = await resolvePluginPrincipal(db, principal.pluginId);
-      return fresh && fresh.version === principal.version ? { ...fresh, operator: principal.operator } : null;
+      const fresh = await resolvePluginPrincipal(db, principal.pluginId, principal.operator);
+      return fresh && fresh.version === principal.version ? fresh : null;
     },
     authorize: async (principal, operation) => authorizePluginOperation(principal, operation),
     surface: () => "dashboard",
@@ -116,7 +116,8 @@ export function createPluginDispatchAuthority(db: Database): OperationDispatchAu
     auditActor: (principal) => ({
       grantId: null,
       credentialId: null,
-      ownerUserId: principal.actorUserId,
+      // Who the call acts for: the staff member running the app's admin route, else its approver.
+      ownerUserId: principal.operator?.userId ?? principal.actorUserId,
       resource: "dashboard",
       pluginId: principal.pluginId,
     }),
@@ -217,7 +218,7 @@ export async function callPluginOperation(options: {
   }
   const input = normalizePluginApiInput(options.input);
   if (typeof input === "string") return refusal(400, "api_invalid_input", input);
-  const principal = await resolvePluginPrincipal(options.db, options.pluginId);
+  const principal = await resolvePluginPrincipal(options.db, options.pluginId, options.operator);
   if (!principal || principal.version !== options.version) {
     return refusal(401, "installation_inactive", "The app is not active.");
   }
@@ -225,7 +226,7 @@ export async function callPluginOperation(options: {
     const result = await dispatchOperationAs(createPluginDispatchAuthority(options.db), {
       operation,
       input,
-      principal: { ...principal, operator: options.operator },
+      principal,
       env: options.env,
       ctx: options.ctx,
     });
