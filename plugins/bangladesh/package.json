@@ -18,6 +18,6 @@
   },
   "devDependencies": {
     "@scalius/tsconfig": "workspace:*",
-    "vitest": "^5.0.4"
+    "vitest": "catalog:"
   }
 }

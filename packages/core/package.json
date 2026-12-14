@@ -102,16 +102,16 @@
     "./utils/*": "./src/utils/*.ts"
   },
   "dependencies": {
-    "@better-auth/utils": "0.5.1",
-    "@paralleldrive/cuid2": "^3.3.0",
+    "@better-auth/utils": "0.5.2",
+    "@paralleldrive/cuid2": "catalog:",
     "@scalius/database": "workspace:*",
     "@scalius/shared": "workspace:*",
-    "better-auth": "^1.7.22",
-    "drizzle-orm": "^0.45.4",
-    "jose": "^6.2.12",
-    "nanoid": "^6.0.2",
-    "stripe": "^23.0.0",
-    "zod": "^4.6.7"
+    "better-auth": "catalog:",
+    "drizzle-orm": "catalog:",
+    "jose": "catalog:",
+    "nanoid": "catalog:",
+    "stripe": "catalog:",
+    "zod": "catalog:"
   },
   "scripts": {
     "lint": "oxlint -c ../../.oxlintrc.json src/",
@@ -119,10 +119,10 @@
     "test": "vitest run --passWithNoTests"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "5.20261208.1",
+    "@cloudflare/workers-types": "catalog:",
     "@scalius/tsconfig": "workspace:*",
-    "typescript": "^6.0.3",
-    "vitest": "^5.0.4"
+    "typescript": "catalog:",
+    "vitest": "catalog:"
   },
   "license": "AGPL-3.0-only"
 }

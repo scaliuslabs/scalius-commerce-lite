@@ -3,6 +3,53 @@ packages:
   - "packages/*"
   - "plugins/*"
 
+# One version for every dependency more than one manifest declares: a manifest
+# says `catalog:` and takes it from here, so a bump is one line.
+catalog:
+  "@cloudflare/workers-types": "5.20261208.1"
+  "@fontsource-variable/cormorant-garamond": "^5.3.0"
+  "@fontsource-variable/dm-sans": "^5.3.0"
+  "@fontsource-variable/inter": "5.3.0"
+  "@fontsource-variable/noto-sans-bengali": "5.3.0"
+  "@fontsource-variable/noto-serif-bengali": "^5.3.0"
+  "@fontsource-variable/nunito-sans": "^5.3.0"
+  "@fontsource/dm-serif-display": "^5.3.0"
+  "@fontsource/hind-siliguri": "^5.3.0"
+  "@fontsource/instrument-serif": "^5.3.0"
+  "@modelcontextprotocol/server": "2.3.1"
+  "@paralleldrive/cuid2": "^3.3.0"
+  "@radix-ui/react-dialog": "^1.1.23"
+  "@radix-ui/react-slot": "^1.4.0"
+  "@tailwindcss/vite": "^4.3.5"
+  "@types/node": "^24.13.3"
+  "@types/pg": "8.23.1"
+  "@types/react": "^19.2.18"
+  "@types/react-dom": "^19.2.5"
+  better-auth: "^1.7.30"
+  class-variance-authority: "^0.7.1"
+  clsx: "^2.1.1"
+  domhandler: "6.0.1"
+  drizzle-kit: "^0.31.11"
+  drizzle-orm: "^0.45.4"
+  esbuild: "0.28.2"
+  htmlparser2: "12.0.0"
+  jose: "^6.2.12"
+  lucide-react: "^1.30.0"
+  nanoid: "^6.0.2"
+  pg: "8.23.1"
+  react: "19.2.8"
+  react-dom: "19.2.8"
+  sharp: "0.35.5"
+  stripe: "^23.0.0"
+  tailwind-merge: "^3.7.0"
+  tailwindcss: "^4.3.5"
+  tsx: "^4.23.15"
+  typescript: "^6.0.3"
+  vite: "^8.4.2"
+  vitest: "^5.1.2"
+  wrangler: "4.173.1"
+  zod: "^4.6.7"
+
 peerDependencyRules:
   allowedVersions:
     react: "19"
@@ -11,37 +58,27 @@ peerDependencyRules:
     tailwindcss: "4"
     typescript: "5 || 6"
 
-# apps/storefront pins astro exactly at 7.4.8 (not a caret). The storefront's
-# Content-Security-Policy hashes Astro's island and `client:load` scripts from
-# the files apps/storefront/src/lib/inline-script-policy.ts imports under
-# astro/runtime/. Astro 7.4.9 moved them into its own exact dependency,
-# @astrojs/runtime. Moving past 7.4.8 means pointing those three imports at
-# @astrojs/runtime and adding a test that the copy the storefront imports is
-# the same resolved file Astro itself emits from; otherwise the policy can hash
-# different bytes than the page carries and block the scripts with every test
-# green.
-
 overrides:
   # React 19.3.0 adds 7 KiB Brotli to the dashboard entry chunk and breaks the
   # admin-perf budgets for no feature we use; hold 19.2.8 until a budgeted upgrade.
-  react: "19.2.8"
-  react-dom: "19.2.8"
+  react: "catalog:"
+  react-dom: "catalog:"
   # One esbuild: Wrangler pins 0.28.2; drizzle-kit (^0.25) and tsx (~0.28) take it too.
-  esbuild: "0.28.2"
+  esbuild: "catalog:"
   # @hey-api/json-schema-ref-parser pins js-yaml 4.2.0, below the 4.3.2 fix.
   js-yaml: "4.3.2"
   # Wrangler pins an exact Miniflare, which pins the workerd build and its own
-  # @cloudflare/workers-types. Move wrangler, the root miniflare and every
-  # workers-types pin together (a caret there would add a second copy). The Vite plugin pins its own (older) Miniflare: this keeps Astro's
+  # @cloudflare/workers-types. Move the catalog's wrangler and workers-types and the
+  # root miniflare together (a caret there would add a second copy). The Vite plugin pins its own (older) Miniflare: this keeps Astro's
   # dev runtime on Wrangler's workerd, so both support the same compatibility date.
-  wrangler: "4.173.1"
+  wrangler: "catalog:"
   "@cloudflare/vite-plugin>miniflare": "5.20261208.1"
   # TanStack Router's serializer: 1.6.11+ escapes RegExp sources and typed-array
   # constructors. Its plugins ship in lockstep and take it as a peer.
   seroval: "1.6.12"
   seroval-plugins: "1.6.12"
   # The API pins Hono exactly; its OpenAPI, validator and MCP dependents share that copy.
-  hono: "4.13.18"
+  hono: "4.13.26"
   # The dashboard's Radix primitives stay on one release line; a newer dialog
   # under cmdk alone duplicates the shared primitives in every route bundle.
   "cmdk>@radix-ui/react-dialog": "1.1.23"
@@ -71,11 +108,11 @@ allowBuilds:
   workerd: true
 
 patchedDependencies:
-  # Upstream 1.2.3 still accepts the previous refresh token (cloudflare/workers-oauth-provider#43).
+  # Upstream 1.4.2 still accepts the previous refresh token (cloudflare/workers-oauth-provider#43).
   # Fail closed with strict single-use rotation, and treat a rotated token presented again as theft
   # (by another client, or by its own client more than 30 s after the rotation): revoke the whole grant
   # and call refreshTokenReuseCallback, until the provider ships an equivalent fix.
-  '@cloudflare/workers-oauth-provider@1.2.3': patches/@cloudflare__workers-oauth-provider@1.2.3.patch
+  '@cloudflare/workers-oauth-provider@1.4.2': patches/@cloudflare__workers-oauth-provider@1.4.2.patch
   # htmlparser2 12.0.0 keeps its open-tag stack with unshift/shift and finds a closing tag's
   # element with indexOf, so deep nesting, stray close tags and nested forms parse in quadratic
   # time (merchant rich text: rules/catalog/rich-text-sanitized.md). The patch keeps the stack's

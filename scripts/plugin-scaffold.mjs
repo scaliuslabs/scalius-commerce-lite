@@ -100,7 +100,7 @@ export function scaffoldFiles(id, name, { standalone = false, sdkVersion: versio
           verify: `${SDK_CLI} verify`,
         },
         dependencies: { "@scalius/plugin-sdk": sdkDependency },
-        devDependencies: { typescript: "^6.0.3", vitest: "^5.0.4" },
+        devDependencies: { typescript: "^6.0.3", vitest: "^5.1.2" },
       }, null, 2)}\n`,
       "tsconfig.json": `${JSON.stringify({
         compilerOptions: {
@@ -132,7 +132,7 @@ export function scaffoldFiles(id, name, { standalone = false, sdkVersion: versio
         exports: { ".": "./src/index.ts" },
         scripts: { test: "vitest run", typecheck: "../../node_modules/typescript7/bin/tsc --build" },
         dependencies: { "@scalius/plugin-sdk": "workspace:*" },
-        devDependencies: { "@scalius/tsconfig": "workspace:*", vitest: "^5.0.3" },
+        devDependencies: { "@scalius/tsconfig": "workspace:*", vitest: "catalog:" },
       }, null, 2)}\n`,
       "tsconfig.json": `${JSON.stringify({
         extends: "@scalius/tsconfig/base.json",

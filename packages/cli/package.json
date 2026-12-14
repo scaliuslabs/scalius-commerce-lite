@@ -54,12 +54,12 @@
     "open": "11.0.4"
   },
   "optionalDependencies": {
-    "sharp": "0.35.5"
+    "sharp": "catalog:"
   },
   "devDependencies": {
     "@scalius/tsconfig": "workspace:*",
-    "@types/node": "^24.13.3",
-    "vitest": "^5.0.4",
-    "@modelcontextprotocol/server": "2.3.1"
+    "@types/node": "catalog:",
+    "vitest": "catalog:",
+    "@modelcontextprotocol/server": "catalog:"
   }
 }
