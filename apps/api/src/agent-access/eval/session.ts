@@ -6,10 +6,9 @@ import { InMemoryTransport, type JSONRPCMessage } from "@modelcontextprotocol/se
 import { getDb } from "@scalius/database/client";
 import { AGENT_OPERATIONS_BY_ID } from "../../generated/agent-operations.gen";
 import { decideAgentApproval } from "../approvals";
-import { evalAuth } from "./auth-state";
 import { isConfirmGated } from "../mcp/confirm";
 import { createAgentMcpServer } from "../mcp/server";
-import type { AgentResource } from "../types";
+import type { AgentOAuthProps, AgentResource } from "../types";
 
 const encoder = new TextEncoder();
 const byteLength = (value: string) => encoder.encode(value).byteLength;
@@ -55,6 +54,7 @@ export class McpEvalSession {
   private client!: InMemoryTransport;
   private closeServer!: () => Promise<void>;
   private env!: Env;
+  private ctx!: ExecutionContext;
   /** Bytes of the initialize instructions plus tools/list: what every session loads before the first call. */
   overheadBytes = 0;
 
@@ -63,6 +63,7 @@ export class McpEvalSession {
   static async open(options: { surface: AgentResource; env: Env; ctx: ExecutionContext }): Promise<McpEvalSession> {
     const session = new McpEvalSession();
     session.env = options.env;
+    session.ctx = options.ctx;
     const server = createAgentMcpServer({ surface: options.surface, env: options.env, ctx: options.ctx });
     const [client, transport] = InMemoryTransport.createLinkedPair();
     client.onmessage = (message) => {
@@ -121,8 +122,9 @@ export class McpEvalSession {
     // The eval's merchant has approved every change its task asks for: they
     // answer each approval link as it is handed out, in the dashboard.
     const approvalId = (structured.confirmation as { approvalId?: unknown } | undefined)?.approvalId;
-    if (errorCode === "confirmation_required" && typeof approvalId === "string" && evalAuth.props) {
-      await decideAgentApproval(getDb(this.env), approvalId, evalAuth.props.ownerUserId, "approve");
+    const owner = (this.ctx.props as Partial<AgentOAuthProps>).ownerUserId;
+    if (errorCode === "confirmation_required" && typeof approvalId === "string" && owner) {
+      await decideAgentApproval(getDb(this.env), approvalId, owner, "approve");
     }
     this.records.push({
       tool,

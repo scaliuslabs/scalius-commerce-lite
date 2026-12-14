@@ -1,5 +1,5 @@
 import { WorkerEntrypoint } from "cloudflare:workers";
-import { createMcpHandler } from "agents/mcp/server";
+import { createMcpHandler, hostHeaderValidationResponse } from "@modelcontextprotocol/server";
 import type { AgentOAuthProps, AgentResource } from "../types";
 import { getMcpPath } from "../paths";
 import { isAgentOAuthPropsForResource } from "./auth";
@@ -100,7 +100,7 @@ export abstract class AgentMcpHandler extends WorkerEntrypoint<Env, AgentOAuthPr
     return runWithMcpTrace(trace, async () => {
       // Until the SDK returns its Response: the whole request for a JSON
       // answer, only the headers for a stream (the tool then runs on).
-      const response = await tracePhase("http.respond", () => this.handleMcp(request, route, canonicalHostname));
+      const response = await tracePhase("http.respond", () => this.handleMcp(request, canonicalHostname));
       // A tool call closes the trace with its result (traceTool); a streamed
       // answer may still be running, so only a finished JSON answer is closed
       // here, and only it carries Server-Timing.
@@ -109,31 +109,23 @@ export abstract class AgentMcpHandler extends WorkerEntrypoint<Env, AgentOAuthPr
     });
   }
 
-  private async handleMcp(request: Request, route: string, canonicalHostname: string): Promise<Response> {
-    // Constructing the wrapper per request keeps Env/ExecutionContext/principal
-    // request-scoped. The SDK factory then creates a fresh McpServer instance;
-    // only a handshake (initialize, server/discover) reads the store context.
+  private async handleMcp(request: Request, canonicalHostname: string): Promise<Response> {
+    // runtime.ts already answered OPTIONS, refused every method but POST,
+    // checked the Origin and the URL's origin, and the OAuth provider adds the
+    // CORS headers; the Host header is checked here as the SDK leaves it to us.
+    const rejected = hostHeaderValidationResponse(request, [canonicalHostname]);
+    if (rejected) return rejected;
+    // The factory builds a fresh McpServer for this request, bound to its
+    // Env, ExecutionContext and verified props (ctx.props); only a handshake
+    // (initialize, server/discover) reads the store context. The SDK serves
+    // 2026-07-28 requests and answers 2025-era ones statelessly (no
+    // Mcp-Session-Id is issued; GET and DELETE never reach here).
     const method = await peekMcpMethod(request);
     const trace = currentMcpTrace();
     if (trace) trace.method = method;
-    const handler = createMcpHandler(
-      () => tracePhase("server.create", () => createAgentMcpServerForRequest({ surface: this.surface, env: this.env, ctx: this.ctx }, method)),
-      {
-        route,
-        legacy: "stateless",
-        responseMode: "auto",
-        allowedHostnames: [canonicalHostname],
-        // Exact Origin validation runs in runtime.ts before the OAuth resource server.
-        allowedOriginHostnames: "*",
-        authContext: { props: { ...this.ctx.props } },
-        corsOptions: {
-          origin: request.headers.get("Origin") ?? "*",
-          methods: "POST, OPTIONS",
-          headers: "Content-Type, Accept, Authorization, MCP-Protocol-Version, Mcp-Method, Mcp-Name",
-          maxAge: 3600,
-        },
-      },
+    const handler = createMcpHandler(() =>
+      tracePhase("server.create", () => createAgentMcpServerForRequest({ surface: this.surface, env: this.env, ctx: this.ctx }, method)),
     );
-    return handler(request, this.env, this.ctx);
+    return handler.fetch(request);
   }
 }
