@@ -14,7 +14,7 @@ import {
   runOpsCheck,
 } from "./ops-check.mjs";
 import { readinessOperatorToken } from "./readiness-operator.mjs";
-import { judgeWithAnchor, notesProblems, securityEntriesSince } from "./contract-lock.mjs";
+import { breakingRows, judge } from "./contract-lock.mjs";
 
 const execFileAsync = promisify(execFileCallback);
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -1639,22 +1639,22 @@ async function runStep(result, name, fn) {
 }
 
 /**
- * The theme and app contract (scripts/contract-lock.mjs): the tree judged by
- * the anchor release tag's own script and rules (a release after the freeze
- * needs that anchor), and release notes that name the advisory of every
- * security change since the last release tag.
+ * The theme and app contract (scripts/contract-lock.mjs): the tree judged
+ * against the last release tag, and release notes that carry every Breaking
+ * row the ledgers give since that tag (`node scripts/contract-lock.mjs breaking`).
  */
 export async function checkContract({ rootDir, notes = null, logger = null, readFile = (path) => readFileSync(path, "utf8") }) {
-  const verdict = await judgeWithAnchor(rootDir);
-  if (verdict.problems.length > 0) throw new Error(`The contract lock refuses this tree: ${verdict.problems.join(" ")}`);
-  const security = securityEntriesSince(rootDir);
-  if (security.length > 0) {
-    if (notes === null) throw new Error(`${security.length} security change(s) to the contract since the last release: pass the release notes with --notes <file>.`);
-    const problems = notesProblems(readFile(notes), security);
-    if (problems.length > 0) throw new Error(problems.join(" "));
+  const verdict = await judge(rootDir);
+  if (verdict.problems.length > 0) throw new Error(`The contract judge refuses this tree: ${verdict.problems.join(" ")}`);
+  const rows = breakingRows(rootDir);
+  if (rows.length > 0) {
+    if (notes === null) throw new Error(`${rows.length} contract break(s) since ${verdict.tag}: pass the release notes with --notes <file>.`);
+    const text = readFile(notes);
+    const missing = rows.filter((row) => !text.includes(row));
+    if (missing.length > 0) throw new Error(`The release notes' Breaking table lacks ${missing.length} row(s) the ledgers give since ${verdict.tag}: paste them from node scripts/contract-lock.mjs breaking.`);
   }
   logger?.log(`  contract: ${verdict.lines[0]}`);
-  return { lock: verdict.lock ? verdict.lock.platform : null, securityChanges: security.length };
+  return { tag: verdict.tag, breaks: rows.length };
 }
 
 const COMMIT = /^[0-9a-f]{7,40}$/;
@@ -2738,7 +2738,7 @@ Options:
   --storefront-url <url>   Storefront URL (default ${DEFAULT_STOREFRONT_URL})
   --dashboard-url <url>    Dashboard URL (default ${DEFAULT_DASHBOARD_URL})
   --timeout-ms <ms>        Per-request/per-command timeout (default ${DEFAULT_TIMEOUT_MS})
-  --notes <file>           The release notes: they must name every security advisory since the last tag
+  --notes <file>           The release notes: they must carry every contract Breaking row since the last tag
   --expect-commit <ref>    The commit both live Workers must run (their version tag; default HEAD)
   --skip-live              Run only the local doc and contract gates
   --skip-wrangler          Skip read-only Wrangler deployment proof

@@ -1,18 +1,15 @@
 // The one way a seal test checks a snapshot against its break ledger and the
-// contract lock (lock.ts). Test-only: it reads files and git, through runtime
+// last release (lock.ts). Test-only: it reads files and git, through runtime
 // specifiers that keep Node types out of this Workers package (as
 // plugins/abi.snapshot.test.ts does).
 import { expect } from "vitest";
-import { SCALIUS_PLATFORM_VERSION, SUPPORTED_PLUGIN_API_VERSIONS } from "../plugins/api-version";
-import { comparePluginVersions } from "../plugins/versions";
-import { CONTRACT_ADVISORIES_DIR, CONTRACT_FIRST_FREEZE, contractOpenBreaks, sha256Hex, type ContractLock, type LedgerEntry, type OpenBreak } from "./lock";
+import { CONTRACT_ADVISORIES_DIR, contractOpenBreaks, sha256Hex, type LedgerEntry, type OpenBreak, type ReleasedSeal } from "./lock";
 
 interface NodeIo {
   readFileSync(path: string, encoding: "utf8"): string;
   writeFileSync(path: string, text: string): void;
   mkdirSync(path: string, options: { recursive: true }): unknown;
   existsSync(path: string): boolean;
-  execFileSync(file: string, args: string[], options: { cwd: string; encoding: "utf8"; stdio: ["ignore", "pipe", "ignore"]; maxBuffer: number }): string;
   resolve(...paths: string[]): string;
   relative(from: string, to: string): string;
   fileURLToPath(url: string | URL): string;
@@ -21,8 +18,8 @@ interface NodeIo {
 let io: Promise<NodeIo> | null = null;
 
 function node(): Promise<NodeIo> {
-  io ??= Promise.all(["node:fs", "node:child_process", "node:path", "node:url"].map((specifier) => import(/* @vite-ignore */ specifier)))
-    .then(([fs, child, path, url]) => ({ ...url, ...child, ...fs, ...path }) as NodeIo);
+  io ??= Promise.all(["node:fs", "node:path", "node:url"].map((specifier) => import(/* @vite-ignore */ specifier)))
+    .then(([fs, path, url]) => ({ ...url, ...fs, ...path }) as NodeIo);
   return io;
 }
 
@@ -32,22 +29,21 @@ export async function repositoryRoot(): Promise<string> {
   return fileURLToPath(new URL("../../../../", import.meta.url));
 }
 
-/** The repository's contract lock, or null before the freeze. */
-export async function readContractLock(root?: string): Promise<ContractLock | null> {
-  const { readFileSync, existsSync, resolve } = await node();
-  const path = resolve(root ?? await repositoryRoot(), "contract.lock.json");
-  return existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) as ContractLock : null;
+interface Judge {
+  lastReleaseTag(root: string): string | null;
+  releasedSeal(root: string, tag: string, seal: { path: string; ledger: string }): ReleasedSeal;
 }
 
-/** A locked snapshot's text by its git blob id, or null when this clone does not hold it. */
-export async function lockedGitText(blob: string, root?: string): Promise<string | null> {
-  const { execFileSync } = await node();
-  if (!/^[0-9a-f]{40}$/.test(blob)) return null;
-  try {
-    return execFileSync("git", ["cat-file", "blob", blob], { cwd: root ?? await repositoryRoot(), encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], maxBuffer: 64 * 1024 * 1024 });
-  } catch {
-    return null;
-  }
+let releaseTag: Promise<{ judge: Judge; tag: string | null }> | null = null;
+
+/** A seal's snapshot and ledger at the last release tag (the judge's, scripts/contract-lock.mjs), or null in a clone without one. */
+export async function lastRelease(path: string, ledger: string): Promise<ReleasedSeal | null> {
+  releaseTag ??= (async () => {
+    const judge = await import(/* @vite-ignore */ new URL("../../../../scripts/contract-lock.mjs", import.meta.url).href) as Judge;
+    return { judge, tag: judge.lastReleaseTag(await repositoryRoot()) };
+  })();
+  const { judge, tag } = await releaseTag;
+  return tag === null ? null : judge.releasedSeal(await repositoryRoot(), tag, { path, ledger });
 }
 
 export interface SealedSnapshot {
@@ -68,7 +64,7 @@ export async function readText(file: string | URL): Promise<string> {
   return readFileSync(typeof file === "string" ? file : fileURLToPath(file), "utf8");
 }
 
-/** A file URL or path as an absolute path (a URL's `%20` decoded: the lock keys are plain paths). */
+/** A file URL or path as an absolute path (a URL's `%20` decoded). */
 export async function filePath(file: string | URL): Promise<string> {
   const { fileURLToPath } = await node();
   return typeof file === "string" ? (file.startsWith("file:") ? fileURLToPath(file) : file) : fileURLToPath(file);
@@ -79,25 +75,6 @@ export async function committedSnapshot(file: string | URL): Promise<string | nu
   const { readFileSync, existsSync } = await node();
   const path = await filePath(file);
   return existsSync(path) ? readFileSync(path, "utf8") : null;
-}
-
-/** Whether the tree pins the freeze tag (contract.anchor.json, committed right after tagging). */
-export async function anchorPinned(root?: string): Promise<boolean> {
-  const { existsSync, resolve } = await node();
-  return existsSync(resolve(root ?? await repositoryRoot(), "contract.anchor.json"));
-}
-
-/**
- * From the freeze on, a missing lock is itself a refusal: the seals never fall back to the rules
- * before it. The freeze is known by the version the tree states, or by the committed anchor pin,
- * whatever version the tree claims.
- */
-export function missingLockProblem(lock: ContractLock | null, platform: string = SCALIUS_PLATFORM_VERSION, pinned = false): string | null {
-  if (lock !== null) return null;
-  if (pinned) return "contract.anchor.json pins the contract's freeze tag and contract.lock.json is missing: restore it (git show <the tag it pins>:contract.lock.json).";
-  return comparePluginVersions(platform, CONTRACT_FIRST_FREEZE) >= 0
-    ? `This is ${platform}, at or past the ${CONTRACT_FIRST_FREEZE} freeze, and contract.lock.json is missing: restore it (git show <the newest freeze tag>:contract.lock.json).`
-    : null;
 }
 
 /**
@@ -116,26 +93,19 @@ async function recordGenerated(path: string, current: string): Promise<void> {
   writeFileSync(resolve(dir, `${(await sha256Hex(path)).slice(0, 16)}.json`), JSON.stringify({ path, sha256: await sha256Hex(current) }));
 }
 
-/** What the ledger and the lock refuse in moving from the committed snapshot to the current one (empty: it may be sealed). */
+/** What the ledger refuses in moving from the last release's snapshot (or, with no release tag here, the committed one) to the current one. Empty: it may be sealed. */
 export async function openContractBreaks(seal: SealedSnapshot, committed?: string | null): Promise<OpenBreak[]> {
   const { relative, readFileSync, existsSync, resolve } = await node();
   const root = await repositoryRoot();
-  await recordGenerated(relative(root, await filePath(seal.file)), seal.current);
-  const lock = await readContractLock(root);
   const path = relative(root, await filePath(seal.file));
-  const missing = missingLockProblem(lock, SCALIUS_PLATFORM_VERSION, await anchorPinned(root));
-  if (missing) return [{ snapshot: seal.snapshot, from: "", change: `${path}: no contract lock.`, reason: "", refused: missing }];
+  await recordGenerated(path, seal.current);
   return contractOpenBreaks({
     snapshot: seal.snapshot,
-    path,
-    ledgerPath: relative(root, await filePath(seal.ledgerFile)),
     committed: committed === undefined ? await committedSnapshot(seal.file) : committed,
     current: seal.current,
     breakingChanges: seal.breakingChanges,
     ledger: seal.ledger,
-    lock,
-    lockedText: (blob) => lockedGitText(blob, root),
-    supportedVersions: SUPPORTED_PLUGIN_API_VERSIONS,
+    released: await lastRelease(path, relative(root, await filePath(seal.ledgerFile))),
     advisory: (id) => {
       const file = resolve(root, CONTRACT_ADVISORIES_DIR, `${id}.md`);
       return /^[\w-]+$/.test(id) && existsSync(file) ? readFileSync(file, "utf8") : null;
@@ -144,22 +114,10 @@ export async function openContractBreaks(seal: SealedSnapshot, committed?: strin
   });
 }
 
-/**
- * Refuses what the ledger and the lock do not accept, then seals the current
- * snapshot, in one test so `vitest -u` cannot write past a refusal.
- * `beforeLock: "review"` keeps a snapshot that `-u` accepted after review
- * (the theme document, the private anatomy, the save reasons, the refusal
- * census) exactly that until the lock exists; from the lock on, it follows
- * its ledger like every other seal.
- */
-export async function sealCompatibly(seal: SealedSnapshot & { beforeLock?: "ledger" | "review"; message?: string }): Promise<void> {
-  const lock = await readContractLock();
-  const { relative: relativePath } = await node();
-  await recordGenerated(relativePath(await repositoryRoot(), await filePath(seal.file)), seal.current);
-  if (lock || missingLockProblem(lock, SCALIUS_PLATFORM_VERSION, await anchorPinned()) || seal.beforeLock !== "review") {
-    const { relative } = await node();
-    const name = relative(await repositoryRoot(), await filePath(seal.ledgerFile));
-    expect(await openContractBreaks(seal), seal.message ?? `Breaking changes in ${seal.snapshot}. Keep the old shape, or add these entries with a reason${lock ? " and a type (after the lock: security with its advisory, or wording for a reworded error meaning)" : ""} to ${name}.`).toEqual([]);
-  }
+/** Refuses what the ledger does not accept, then seals the current snapshot, in one test so `vitest -u` cannot write past a refusal. */
+export async function sealCompatibly(seal: SealedSnapshot & { message?: string }): Promise<void> {
+  const { relative } = await node();
+  const name = relative(await repositoryRoot(), await filePath(seal.ledgerFile));
+  expect(await openContractBreaks(seal), seal.message ?? `Breaking changes in ${seal.snapshot} since the last release. Keep the old shape, or add these entries with a reason and type "break" to ${name}.`).toEqual([]);
   await expect(seal.current).toMatchFileSnapshot(await filePath(seal.file));
 }

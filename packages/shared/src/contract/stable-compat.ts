@@ -2,8 +2,8 @@
 // `stable-operations.snapshot.json` with it): no stable operation disappears, moves, changes its
 // success statuses, loses a scope or pair of scopes that covered it or tightens its idempotency or
 // revision rule; no request or response schema changes in a breaking way (schema-compat.ts); no
-// schema name of the stable contract disappears. Imports only its siblings, so the contract lock's
-// judge (scripts/contract-lock.mjs verify) can load it from a release tag with plain Node.
+// schema name of the stable contract disappears. Imports only its siblings, so the contract
+// judge (scripts/contract-lock.mjs) can load it with plain Node.
 import { inputBreakingChanges, schemaBreakingChanges } from "../schema-compat";
 
 export interface StableOperationSnapshot {

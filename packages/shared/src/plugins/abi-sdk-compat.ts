@@ -745,11 +745,10 @@ function compatibleType(
  * declaration file and name, `<file>#<name>`, then keys and tuple places;
  * `*` is any one key). Everything a path here
  * does not name stays as it is below a constant's top level; a type is read
- * this way only when its own name is an entry. Sealed: the release
- * judge loads this module from the anchor tag (scripts/contract-lock.mjs), so
- * an entry added, widened or removed holds only from the next freeze the
- * owner signs, and a test holds every entry to a part of the committed
- * snapshot it describes (unusedConstantGrowth).
+ * this way only when its own name is an entry. An entry added, widened or
+ * removed changes what the seal calls growth, so review it as a rule change;
+ * a test holds every entry to a part of the committed snapshot it describes
+ * (unusedConstantGrowth).
  *
  *   grows     the object or list at the path, and everything inside it, gains
  *             keys and trailing entries (a reader sees more); what it holds

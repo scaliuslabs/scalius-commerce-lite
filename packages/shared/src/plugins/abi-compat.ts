@@ -58,7 +58,7 @@ export function manifestBreakingChanges(before: unknown, after: unknown): string
   return [...versionBreaks(before, after), ...schemaBreaks("manifest", record(before).schema, record(after).schema, "request")];
 }
 
-/** A changed contract version is itself a change: after the lock only a `new-version` entry accepts it. */
+/** A changed contract version is itself a change line: no entry accepts it until the host adapter exists (contract/lock.ts). */
 function versionBreaks(before: unknown, after: unknown): string[] {
   const was = record(before).apiVersion;
   const now = record(after).apiVersion;
