@@ -7,8 +7,8 @@ import type { OrderListItem } from "@scalius/core/modules/orders/browser";
 import { FULFILLMENT_STATUSES, ORDER_STATUSES, PAYMENT_STATUSES } from "@scalius/shared/order-state";
 import { listRowActions } from "~/components/admin/orderview/order-actions.fixture";
 
-export const FULFILMENT_TYPES = ["ship", "pickup", "digital", "gift_card", "service"] as const;
-export const SHIPMENT_STATES = [
+const FULFILMENT_TYPES = ["ship", "pickup", "digital", "gift_card", "service"] as const;
+const SHIPMENT_STATES = [
   "none",
   "booked",
   "in_transit",
@@ -18,7 +18,7 @@ export const SHIPMENT_STATES = [
   "reconcile_required",
   "sync_in_progress",
 ] as const;
-export const CHANNELS = [
+const CHANNELS = [
   { channel: "online_store", channelSource: null },
   { channel: "admin", channelSource: "facebook" },
   { channel: "agent", channelSource: null },

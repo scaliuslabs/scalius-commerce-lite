@@ -3,7 +3,7 @@ import { z } from "@hono/zod-openapi";
 import { successEnvelope } from "../../schemas/responses";
 import type { PaymentSessionProcessingResponse } from "./payment-session-create";
 
-export const paymentSessionProcessingSchema = z.object({
+const paymentSessionProcessingSchema = z.object({
   status: z.literal("processing"),
   retryable: z.literal(true),
   retryAfterSeconds: z.number().int().positive(),

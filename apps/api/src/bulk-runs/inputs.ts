@@ -24,7 +24,7 @@ const dryRun = z.boolean().optional().openapi({
 });
 
 /** The product list's filter (as the dashboard's "select all matching"). */
-export const bulkProductFilterSchema = z.object({
+const bulkProductFilterSchema = z.object({
   search: z.string().trim().min(1).max(120).optional().openapi({ description: "Product name or SKU words." }),
   category: z.string().min(1).max(180).optional().openapi({ description: "Products directly in this category id." }),
   status: z.enum(["active", "draft"]).optional(),

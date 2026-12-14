@@ -14,7 +14,7 @@ import { BUYER_REFUSAL_WORDS } from "./buyer-refusal-words";
 import { storefrontLanguage } from "./storefront-language";
 import { pageLanguage } from "./store-time-zone";
 
-export const WARRANTY_COPY_KEYS = [
+const WARRANTY_COPY_KEYS = [
   "warrantyBrandText",
   "warrantyStoreText",
   "warrantyReplacementText",
@@ -105,7 +105,7 @@ const UNITS: readonly string[] = ["days", "months", "years", "lifetime"];
 const CLAIM_STATUSES: readonly string[] = ["open", "in_progress", "resolved", "rejected"];
 
 /** "1 year", "18 months", "7 days", "Lifetime". */
-export function warrantyDurationText(value: number | null, unit: WarrantyDurationUnit, copy: WarrantyCopy): string {
+function warrantyDurationText(value: number | null, unit: WarrantyDurationUnit, copy: WarrantyCopy): string {
   if (unit === "lifetime" || value === null) return copy.warrantyLifetimeText;
   const [one, many] = unit === "years"
     ? [copy.warrantyYearText, copy.warrantyYearsText]
@@ -416,7 +416,7 @@ export function warrantyClaimAction(warrantyId: string, access: WarrantyAccess):
 // The claim form's outcome (a plain post comes back with ids and a flag only)
 // ---------------------------------------------------------------------------
 
-export const WARRANTY_CLAIM_FLAGS = [
+const WARRANTY_CLAIM_FLAGS = [
   "invalid",
   "photo",
   // 409 `attachments_pending`: photos added to an earlier claim and never sent.
@@ -430,8 +430,8 @@ export const WARRANTY_CLAIM_FLAGS = [
 ] as const;
 export type WarrantyClaimFlag = (typeof WARRANTY_CLAIM_FLAGS)[number];
 
-export const WARRANTY_CLAIM_PARAM = "claim";
-export const WARRANTY_CLAIM_STATUS_PARAM = "claimStatus";
+const WARRANTY_CLAIM_PARAM = "claim";
+const WARRANTY_CLAIM_STATUS_PARAM = "claimStatus";
 
 /** A claim post's outcome in words; a rate limit says the wait the store named (`retryAfterSeconds`). */
 export function warrantyClaimFlagText(flag: WarrantyClaimFlag, copy: WarrantyCopy, retryAfterSeconds?: number): string {

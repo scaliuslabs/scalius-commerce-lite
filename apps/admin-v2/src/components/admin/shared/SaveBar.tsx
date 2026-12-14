@@ -136,7 +136,7 @@ export type SaveFailureKind = "validation" | "connection" | "conflict" | "refuse
 const NEWER_VERSION_CODE = /revision_conflict$|_changed$|(^|_)stale(_|$)/;
 
 /** What kind of failure one rejected save was; an explained one is judged by what it explains. */
-export function saveFailureKind(error: unknown): SaveFailureKind {
+function saveFailureKind(error: unknown): SaveFailureKind {
   if (error instanceof SaveNotCompleted) {
     if (error.failure) return error.failure;
     // Lines the editor wrote about the form itself, with nothing underneath.

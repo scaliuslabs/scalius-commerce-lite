@@ -206,7 +206,7 @@ function permissionOf(operation: AgentOperationManifestEntry | undefined): strin
  * reapplying the change to it; `after_approval`, the same call once the
  * merchant approved it; `no`, not without a different input or a person.
  */
-export type AgentRetry = "same" | "after_read" | "after_approval" | "no";
+type AgentRetry = "same" | "after_read" | "after_approval" | "no";
 
 type Recovery = Pick<AgentToolError, "retry" | "hint" | "current" | "field" | "retryAfterMs">;
 

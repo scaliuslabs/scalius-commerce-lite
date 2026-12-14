@@ -19,7 +19,7 @@ const RegistryAppDialog = lazy(() => import("./RegistryAppDialog").then((module)
 const ROW = "flex w-full items-start gap-3 px-4 py-3 text-start outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring";
 
 /** Every word of the search in the app's name, tagline, description or author. */
-export function registryAppMatches(app: RegistryApp, query: string): boolean {
+function registryAppMatches(app: RegistryApp, query: string): boolean {
   const words = query.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
   if (words.length === 0) return true;
   const haystack = [app.name, app.tagline, app.description, app.author].filter(Boolean).join(" ").toLocaleLowerCase();

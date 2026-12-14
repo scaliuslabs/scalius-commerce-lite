@@ -3,12 +3,11 @@
 // staff and agents to print or save as PDF. Every value is escaped.
 import type { AnalyticsReportDefinition } from "@scalius/shared/analytics-reports";
 import type { AnalyticsRange } from "@scalius/shared/analytics-period";
-import type { OrderCsvArtifact } from "../../orders";
 import { cellText, reportCsvHeaders, REPORT_CSV_MAX_BYTES, type PaymentMethodName, type ReportArtifactBuilder } from "./csv";
 import type { ReportCell } from "./engine";
 
 /** English report titles (the dashboard words them from its own catalogs). */
-export const REPORT_TITLES_EN: Record<string, string> = {
+const REPORT_TITLES_EN: Record<string, string> = {
   sales_over_time: "Sales over time",
   sales_by_product: "Sales by product",
   sales_by_variant: "Sales by variant",
@@ -51,7 +50,7 @@ function html(value: unknown): string {
     .replaceAll("'", "&#39;");
 }
 
-export function reportTitleEn(report: Pick<AnalyticsReportDefinition, "id">): string {
+function reportTitleEn(report: Pick<AnalyticsReportDefinition, "id">): string {
   return REPORT_TITLES_EN[report.id] ?? report.id.replaceAll("_", " ");
 }
 

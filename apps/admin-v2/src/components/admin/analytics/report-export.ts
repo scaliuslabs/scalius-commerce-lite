@@ -11,7 +11,7 @@ export interface ReportExportParams {
   direction?: "asc" | "desc";
 }
 
-export function reportExportUrl(reportId: string, params: ReportExportParams): string {
+function reportExportUrl(reportId: string, params: ReportExportParams): string {
   const search = new URLSearchParams();
   for (const [key, value] of Object.entries(params)) {
     if (value) search.set(key, value);

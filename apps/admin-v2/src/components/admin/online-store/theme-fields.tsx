@@ -338,7 +338,7 @@ const blockPath = (slot: StorefrontBlockSlot) =>
   slot === "listing" ? "blocks.listing.layout.settings" : slot === "gallery" || slot === "buyBox" ? `blocks.product.${slot}.settings` : `blocks.${slot}.settings`;
 
 /** The field id prefix of a block's settings (`theme-blocks-topBar-settings`). */
-export const blockFieldPrefix = (slot: StorefrontBlockSlot) => `theme-${blockPath(slot).replace(/\./g, "-")}`;
+const blockFieldPrefix = (slot: StorefrontBlockSlot) => `theme-${blockPath(slot).replace(/\./g, "-")}`;
 
 /** The chosen variant's own settings, generated from its registry schema; nothing when it has none. */
 export function BlockSettingsFields({ slot, theme, setDraft, media }: {

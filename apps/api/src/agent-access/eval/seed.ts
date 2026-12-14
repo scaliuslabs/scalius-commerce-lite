@@ -24,12 +24,12 @@ export interface EvalFixtures {
   conversation: string;
 }
 
-export interface SeededOrder {
+interface SeededOrder {
   id: string;
   number: string;
 }
 
-export class SeedError extends Error {}
+class SeedError extends Error {}
 
 function dataOf(result: ToolResult, label: string): Record<string, unknown> {
   const structured = result.structuredContent ?? {};

@@ -97,4 +97,3 @@ export function MergeChoiceHost() {
   );
 }
 
-export default MergeChoiceHost;

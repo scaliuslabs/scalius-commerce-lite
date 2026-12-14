@@ -22,7 +22,7 @@ import { downloadReportExport } from "./report-export";
 import { formatRangeLabel } from "./analytics-format";
 import type { AnalyticsSelection } from "./analytics-selection";
 
-export const REPORT_PAGE_SIZE = 50;
+const REPORT_PAGE_SIZE = 50;
 
 export interface ReportView {
   sort?: string;

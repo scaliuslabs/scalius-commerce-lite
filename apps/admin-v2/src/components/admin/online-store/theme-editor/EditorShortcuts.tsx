@@ -9,14 +9,14 @@ import { useMessages } from "~/i18n";
 import { themeEditorMessages } from "~/i18n/theme-editor";
 import { isMac } from "~/components/admin/layout/shortcuts";
 
-export interface EditorCombo {
+interface EditorCombo {
   key: string;
   mod?: boolean;
   shift?: boolean;
   alt?: boolean;
 }
 
-export const EDITOR_SHORTCUTS = {
+const EDITOR_SHORTCUTS = {
   undo: [{ key: "z", mod: true }],
   redo: [{ key: "z", mod: true, shift: true }, { key: "y", mod: true }],
   save: [{ key: "s", mod: true }],

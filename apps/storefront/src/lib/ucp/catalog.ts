@@ -27,13 +27,13 @@ import { buildUcpPolicies, buildUcpSeller, type UcpPolicy, type UcpSeller } from
 
 /** The UCP release this storefront implements (https://ucp.dev/2026-08-25/). */
 export const UCP_VERSION = "2026-08-25";
-export const UCP_SHOPPING_SERVICE = "dev.ucp.shopping";
+const UCP_SHOPPING_SERVICE = "dev.ucp.shopping";
 export const UCP_CATALOG_SEARCH_CAPABILITY =
   "dev.ucp.shopping.catalog.search";
 export const UCP_CATALOG_LOOKUP_CAPABILITY =
   "dev.ucp.shopping.catalog.lookup";
 /** The UCP REST binding's base path; operations are `/catalog/{search,lookup,product}` under it. */
-export const UCP_REST_PATH = "/ucp";
+const UCP_REST_PATH = "/ucp";
 /** The UCP MCP binding (JSON-RPC `tools/call` of search_catalog, lookup_catalog, get_product). */
 export const UCP_MCP_PATH = "/ucp/mcp";
 
@@ -48,13 +48,13 @@ const GID_PREFIX = "gid://scalius/";
 type UcpStatus = "success" | "error";
 type UcpMessageType = "info" | "warning" | "error";
 type VariantMatchMode = "featured" | "exact";
-export type UcpErrorSeverity =
+type UcpErrorSeverity =
   | "recoverable"
   | "requires_buyer_input"
   | "requires_buyer_review"
   | "unrecoverable";
 
-export interface UcpMessage {
+interface UcpMessage {
   type: UcpMessageType;
   code: string;
   content: string;
@@ -158,7 +158,7 @@ interface ProductRequestBody extends UcpRequestBase {
 export type UcpOperation = "search" | "lookup" | "product";
 
 /** A catalog response body (search, batch lookup, get_product, or an error). */
-export interface UcpResponseBody {
+interface UcpResponseBody {
   ucp: {
     version: string;
     status: UcpStatus;
@@ -306,7 +306,7 @@ function errorBody(
   };
 }
 
-export function ucpErrorResponse(
+function ucpErrorResponse(
   status: number,
   code: string,
   content: string,
@@ -326,7 +326,7 @@ export function ucpProfileUnavailableResponse(): Response {
 }
 
 /** The store has no https web address yet: permanent until the merchant sets one, so no retry is offered. */
-export const UCP_NEEDS_STORE_URL =
+const UCP_NEEDS_STORE_URL =
   "UCP discovery is off: the store has no https web address. The merchant sets its Store URL in Settings, Store details, Web addresses.";
 
 export function ucpProfileNotConfiguredResponse(): Response {
@@ -350,7 +350,7 @@ function layoutCurrency(layout: LayoutData): UcpCatalogContext["currency"] {
  * currency, the feed priced and translated in its market). A store with only
  * its root, or a request without context, reads exactly what it read before.
  */
-export async function getUcpCatalogContext(buyerContext?: unknown): Promise<UcpCatalogContext | null> {
+async function getUcpCatalogContext(buyerContext?: unknown): Promise<UcpCatalogContext | null> {
   const baseUrl = ucpBaseUrlOrNull();
   if (!baseUrl) return null;
 
@@ -390,7 +390,7 @@ export interface UcpNegotiationError {
 }
 
 /** The `profile` member of a `UCP-Agent` structured-field dictionary, or null. */
-export function ucpAgentProfileFromHeader(header: string | null | undefined): string | null {
+function ucpAgentProfileFromHeader(header: string | null | undefined): string | null {
   const value = header?.trim();
   if (!value) return null;
   const member = /(?:^|,)\s*profile\s*=\s*"([^"\\]*)"\s*(?:;[^,]*)?\s*(?=,|$)/i.exec(value);
@@ -444,7 +444,7 @@ export function isJsonObject(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
 }
 
-export async function parseJsonBody<T>(request: Request): Promise<T | null> {
+async function parseJsonBody<T>(request: Request): Promise<T | null> {
   const body = await readJsonBody(request);
   return isJsonObject(body) ? (body as T) : null;
 }
@@ -1415,7 +1415,7 @@ export async function runUcpCatalogOperation(
 }
 
 /** The REST response of an operation: cacheable only for a successful result. */
-export function ucpOperationResponse(result: UcpOperationResult): Response {
+function ucpOperationResponse(result: UcpOperationResult): Response {
   const succeeded = result.status === 200 && result.body.ucp.status === "success";
   return ucpJsonResponse(result.body, result.status, {
     ...(succeeded ? {} : { "Cache-Control": NO_STORE }),

@@ -84,7 +84,7 @@ function text(draft: SettingsDraft, key: string): string {
 }
 
 /** One field's problem, mirroring the API's settings schema; null when it's fine. */
-export function checkSetting(field: AppSettingField, draft: SettingsDraft, secretIsSet: boolean): SettingProblem | null {
+function checkSetting(field: AppSettingField, draft: SettingsDraft, secretIsSet: boolean): SettingProblem | null {
   if (field.type === "secret") {
     const edit = draft.secrets[field.key];
     if (typeof edit === "string" && edit !== "") return edit.length > SECRET_MAX ? { kind: "tooLong", max: SECRET_MAX } : null;
@@ -190,7 +190,7 @@ export function settingsBody(fields: readonly AppSettingField[], draft: Settings
 }
 
 /** Whether a field is set (a secret: saved; anything else: a value or default). Status only, never the value. */
-export function settingIsSet(app: Pick<AppDetail, "settings">, key: string): boolean {
+function settingIsSet(app: Pick<AppDetail, "settings">, key: string): boolean {
   const field = app.settings.fields.find((entry) => entry.key === key);
   if (!field) return false;
   if (field.type === "secret") return app.settings.secrets[key] === true;

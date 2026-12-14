@@ -17,15 +17,6 @@ export function protectedField<T extends z.ZodType>(category: Category, schema: 
   });
 }
 
-/** Marks every listed key of a shape with its category (spread into `z.object`). */
-export function protectedShape<S extends Record<string, z.ZodType>>(shape: S, categories: Partial<Record<keyof S, Category>>): S {
-  const marked: Record<string, z.ZodType> = { ...shape };
-  for (const [key, category] of Object.entries(categories) as Array<[keyof S & string, Category | undefined]>) {
-    if (category && marked[key]) marked[key] = protectedField(category, marked[key]!);
-  }
-  return marked as S;
-}
-
 /**
  * Marks buyer answers apps own (`x-scalius-app-owned`): `keys` for a record
  * keyed by `<app id>.<key>` (checkout attributes), `items` for a list of

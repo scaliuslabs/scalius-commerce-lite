@@ -1,13 +1,7 @@
 import { ServiceUnavailableError } from "../../utils/api-error";
 
-export const PAYMENT_SESSION_PROVIDER_TIMEOUT_MS = 12_000;
+const PAYMENT_SESSION_PROVIDER_TIMEOUT_MS = 12_000;
 export const PAYMENT_SESSION_PROVIDER_REQUEST_TIMEOUT_MS = 11_000;
-
-export type TimeoutAwarePaymentResult = {
-  success: boolean;
-  error?: string;
-  timedOut?: boolean;
-};
 
 export function createPaymentProviderTimeoutError(providerName: string): ServiceUnavailableError {
   return new ServiceUnavailableError(`${providerName} did not respond in time. Please try again shortly.`);

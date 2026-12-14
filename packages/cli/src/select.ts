@@ -3,7 +3,7 @@ import { CliError } from "./errors.js";
 // `--select /a,/items/*/id`: the same JSON-pointer projection the MCP read
 // tool applies (`*` walks every array element), kept in the original shape.
 
-export const MAX_SELECT_POINTERS = 24;
+const MAX_SELECT_POINTERS = 24;
 const POISON_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 const POINTER = /^(?:\/(?:[^~/]|~[01])*)+$/;
 

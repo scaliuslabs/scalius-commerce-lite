@@ -6,9 +6,9 @@ export {
   SETTINGS_CARDS,
   settingsCardLink,
   subPageForHash,
-  type SettingsCardEntry,
+  
   type SettingsCardId,
-  type SettingsCardLink,
+  
 } from "./settings-cards";
 import { SETTINGS_CARDS } from "./settings-cards";
 

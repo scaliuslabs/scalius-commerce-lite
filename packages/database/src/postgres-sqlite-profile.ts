@@ -232,7 +232,7 @@ export function compileSqliteNullSafeComparisons(sql: string): string {
  * PostgreSQL resolves CASE types before execution, so use a typed raising
  * function while preserving the exact stable error message.
  */
-export function compileSqliteErrorSentinels(sql: string): string {
+function compileSqliteErrorSentinels(sql: string): string {
   let output = "";
   let cursor = 0;
   let state: ScannerState = "normal";
@@ -464,7 +464,7 @@ const POSTGRES_JSON_VALUE_PARAMETER_HINT = "/* scalius:json-value */";
  * table function. SQLite/Turso ignore the comment and retain their native JSON
  * subtype; PostgreSQL avoids reparsing the same nested object for every field.
  */
-export function compileSqliteJsonbEachHints(sql: string): string {
+function compileSqliteJsonbEachHints(sql: string): string {
   let output = "";
   let cursor = 0;
   let state: ScannerState = "normal";
@@ -557,7 +557,7 @@ export function compileSqliteJsonbEachHints(sql: string): string {
  * behavior, while marked JSONB rows avoid both JSON reparsing and path parsing
  * for every projected field.
  */
-export function compileSqliteJsonExtractPaths(sql: string): string {
+function compileSqliteJsonExtractPaths(sql: string): string {
   let output = "";
   let cursor = 0;
   let state: ScannerState = "normal";
@@ -660,7 +660,7 @@ export function compileSqliteJsonExtractPaths(sql: string): string {
  * a jsonb-returning twin so arrays, objects, numbers, booleans, strings, and
  * null retain their exact JSON kinds.
  */
-export function compileSqliteJsonObjects(sql: string, jsonValue = false): string {
+function compileSqliteJsonObjects(sql: string, jsonValue = false): string {
   let output = "";
   let cursor = 0;
   let state: ScannerState = "normal";
@@ -1019,23 +1019,6 @@ function typeJsonEditValues(sql: string, params: readonly unknown[] | undefined)
   });
 }
 
-/**
- * A JSON set read from a column or expression is a short list: the
- * compatibility table functions plan at 10 rows (`ROWS 10` in the bootstrap),
- * not PostgreSQL's default 1,000. 0151 sets it on an existing store.
- */
-export const POSTGRES_JSON_EACH_ROWS_SQL = `DO $json_each_rows$
-DECLARE
-  name text;
-BEGIN
-  FOREACH name IN ARRAY ARRAY['public.json_each(text, text)', 'scalius_compat.json_each_jsonb(jsonb, text)', 'scalius_compat.json_each_jsonb(text, text)'] LOOP
-    IF to_regprocedure(name) IS NOT NULL THEN
-      EXECUTE format('ALTER FUNCTION %s ROWS 10', to_regprocedure(name));
-    END IF;
-  END LOOP;
-END
-$json_each_rows$`;
-
 /** Elements of a JSON array or object parameter, or null for anything else. */
 function jsonElementCount(value: unknown): number | null {
   if (typeof value !== "string" || !/^\s*[[{]/.test(value)) return null;
@@ -1072,7 +1055,7 @@ const EXPRESSION_LEADING_WORDS = new Set([
  * is dropped; a binary `a + b` and a unary plus before a number, parameter or
  * parenthesis stay. Quoted text and comments are opaque.
  */
-export function compileSqliteUnaryPlusColumns(sql: string): string {
+function compileSqliteUnaryPlusColumns(sql: string): string {
   let output = "";
   let cursor = 0;
   let state: ScannerState = "normal";

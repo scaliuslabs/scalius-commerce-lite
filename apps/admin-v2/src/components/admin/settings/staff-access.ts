@@ -170,7 +170,7 @@ export function sameAccess(a: StaffAccess, b: StaffAccess): boolean {
   return sameFormValue(normalizeAccess(a), normalizeAccess(b));
 }
 
-export function rolePermissionSet(roleIds: readonly string[], roles: readonly RolePermissions[]): Set<string> {
+function rolePermissionSet(roleIds: readonly string[], roles: readonly RolePermissions[]): Set<string> {
   const selected = new Set(roleIds);
   return new Set(roles.filter((role) => selected.has(role.id)).flatMap((role) => role.permissions));
 }
@@ -248,7 +248,7 @@ export function accessChanges(saved: StaffAccess, draft: StaffAccess): AccessCha
 
 // ── Roles ──
 
-export const OWNER_ROLE = "super_admin";
+const OWNER_ROLE = "super_admin";
 
 /**
  * The server's rule for handing out a role: only the owner hands out the

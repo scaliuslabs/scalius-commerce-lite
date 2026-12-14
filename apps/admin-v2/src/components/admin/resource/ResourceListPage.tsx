@@ -1,4 +1,4 @@
-import { Suspense, createContext, lazy, useCallback, useContext, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
+import { Suspense, createContext, lazy, useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { RowLink } from "~/components/admin/data-table/RowLink";
 import { hashKey, useQueryClient, type QueryKey, type UseQueryOptions } from "@tanstack/react-query";
@@ -43,7 +43,7 @@ const AppBulkActionsMenu = lazy(() => loadAppActions().then((module) => ({ defau
 export type ResourceAction = "trash" | "restore" | "delete";
 
 /** Rows per bulk request: D1 allows 100 bound parameters, so stay at 90. */
-export const BULK_CHUNK = 90;
+const BULK_CHUNK = 90;
 
 /** Runs a bulk request over rows in D1-sized chunks, one after another. */
 export async function inChunks<T>(rows: T[], run: (chunk: T[]) => Promise<unknown>) {
@@ -82,13 +82,6 @@ export interface BulkRun {
 }
 
 const BulkRunContext = createContext<BulkRun | null>(null);
-
-/** The bulk runner of the list a bulk action sits in. */
-export function useBulkRun(): BulkRun {
-  const run = useContext(BulkRunContext);
-  if (!run) throw new Error("useBulkRun needs a ResourceListPage");
-  return run;
-}
 
 export interface ResourceListPageProps<T extends { id: string }> {
   title: string;

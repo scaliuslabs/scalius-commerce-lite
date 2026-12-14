@@ -105,7 +105,7 @@ type Recent = Pick<Entry, "id" | "label" | "detail" | "to" | "hash" | "search">;
  * Each entry once: its id is the row's key and the palette's value, so a
  * repeat would draw twice and select as one.
  */
-export function uniqueEntries<T extends { id: string }>(entries: readonly T[]): T[] {
+function uniqueEntries<T extends { id: string }>(entries: readonly T[]): T[] {
   const seen = new Set<string>();
   return entries.filter((entry) => !seen.has(entry.id) && Boolean(seen.add(entry.id)));
 }

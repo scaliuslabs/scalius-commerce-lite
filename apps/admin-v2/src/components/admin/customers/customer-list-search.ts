@@ -11,8 +11,8 @@ import {
   type SearchValidatorInput,
 } from "~/lib/list-helpers";
 
-export const CUSTOMER_SORTS = ["name", "totalOrders", "totalSpent", "lastOrderAt", "createdAt", "updatedAt"] as const;
-export const CUSTOMER_VIEWS = ["subscribers"] as const;
+const CUSTOMER_SORTS = ["name", "totalOrders", "totalSpent", "lastOrderAt", "createdAt", "updatedAt"] as const;
+const CUSTOMER_VIEWS = ["subscribers"] as const;
 export const CUSTOMER_CHANNELS = ["email", "sms", "whatsapp", "push"] as const;
 export type CustomerChannel = (typeof CUSTOMER_CHANNELS)[number];
 /** URL params set by the list's filters ("Clear filters" resets them). */

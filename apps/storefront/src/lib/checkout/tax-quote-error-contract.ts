@@ -180,7 +180,7 @@ export function refusedDeliveryRates(payload: unknown): QuotedShippingRate[] | n
 
 /** Mirrors the API's checkout-function refusal reasons. */
 export const CART_RULES_REASON = "cart_rules";
-export const PAYMENT_METHOD_UNAVAILABLE_REASON = "payment_method_unavailable";
+const PAYMENT_METHOD_UNAVAILABLE_REASON = "payment_method_unavailable";
 
 /**
  * The rules a refusal names (`details.reason = "cart_rules"`), or null for any
@@ -203,7 +203,7 @@ export function cartRuleRefusalBuyerUi(payload: unknown): unknown[] {
 }
 
 /** The order refused the chosen payment method (a store app hid it for this order). */
-export function isPaymentMethodUnavailable(payload: unknown): boolean {
+function isPaymentMethodUnavailable(payload: unknown): boolean {
   return issueDetails(payload)?.reason === PAYMENT_METHOD_UNAVAILABLE_REASON;
 }
 

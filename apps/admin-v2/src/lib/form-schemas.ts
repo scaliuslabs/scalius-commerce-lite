@@ -8,10 +8,7 @@ import { z } from "zod";
 import { getActiveAnalyticsConfigError } from "@scalius/core/modules/analytics/browser";
 import { categoryStatusSchema } from "@scalius/shared/category-publication";
 import { PAGE_PUBLICATION_MODES } from "@/lib/page-publication";
-import {
-  analyticsScriptTypes,
-  type AnalyticsScriptType,
-} from "@/lib/analytics-script-types";
+import { analyticsScriptTypes } from "@/lib/analytics-script-types";
 import {
   isValidResourceCanonicalPath,
   normalizeCanonicalPathInput,
@@ -250,8 +247,6 @@ export type PageFormValues = z.output<typeof pageFormSchema>;
 //  ANALYTICS
 // ═══════════════════════════════════════════════════════════════════
 
-export { analyticsScriptTypes, type AnalyticsScriptType };
-
 export const analyticsFormSchema = z
   .object({
     id: z.string().optional(),
@@ -278,6 +273,3 @@ export const analyticsFormSchema = z
       message: configError,
     });
   });
-
-export type AnalyticsFormInput = z.input<typeof analyticsFormSchema>;
-export type AnalyticsFormValues = z.output<typeof analyticsFormSchema>;

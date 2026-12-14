@@ -50,5 +50,3 @@ export const categoryAttributeSetQueryOptions = (categoryId: string) =>
     queryFn: () => apiData(getApiV1AdminAttributesCategorySetsByCategoryId({ path: { categoryId } })),
     staleTime: 0,
   });
-
-export type CategoryAttributeSetEntry = ApiResult<typeof getApiV1AdminAttributesCategorySetsByCategoryId>["attributes"][number];

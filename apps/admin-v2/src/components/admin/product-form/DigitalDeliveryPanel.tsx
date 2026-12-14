@@ -56,7 +56,7 @@ import { useCommand } from "~/lib/use-command";
 type T = (key: DigitalMessageKey, vars?: Record<string, string | number>) => string;
 
 /** A known refusal in words; anything else as the server said it. */
-export function digitalErrorText(error: unknown, t: T): string {
+function digitalErrorText(error: unknown, t: T): string {
   if (error instanceof AdminApiResponseError) {
     if (error.code === "digital_asset_changed") return t("changed");
     if (error.code === "digital_asset_in_use") return t("inUse");
@@ -65,7 +65,7 @@ export function digitalErrorText(error: unknown, t: T): string {
 }
 
 /** "Blue / Large", or null for a product without options. */
-export function variantLabel(variant: Pick<ProductVariant, "selectedOptions">): string | null {
+function variantLabel(variant: Pick<ProductVariant, "selectedOptions">): string | null {
   return variant.selectedOptions.map((option) => option.value).join(" / ") || null;
 }
 

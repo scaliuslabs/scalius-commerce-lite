@@ -5,7 +5,7 @@
 import { ServiceUnavailableError } from "@scalius/core/errors";
 import { deriveRuntimeSecret, encodeBase64Url, readMasterSecret } from "@scalius/shared/runtime-secrets";
 
-export const PUBLIC_CURSOR_SECRET_PURPOSE = "public-discovery-cursor";
+const PUBLIC_CURSOR_SECRET_PURPOSE = "public-discovery-cursor";
 
 const encoder = new TextEncoder();
 

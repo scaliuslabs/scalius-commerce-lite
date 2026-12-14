@@ -128,7 +128,7 @@ export const TRIGGER_OWNED_TABLES: ReadonlySet<string> = new Set([
   "product_facet_scope_counts",
   "recommendation_order_products",
 ]);
-export const TRIGGER_OWNED_COLUMNS: ReadonlySet<string> = new Set([
+const TRIGGER_OWNED_COLUMNS: ReadonlySet<string> = new Set([
   "categories.depth",
   "categories.path",
   // Identity: a trigger refuses every update (product_reviews_identity_immutable);
@@ -147,7 +147,7 @@ function writableByGenerator(table: string): boolean {
 }
 
 /** The cache's own clock tables: never mutated (they are the instrument, not the subject). */
-export const MACHINERY_TABLES: ReadonlySet<string> = new Set(["cache_clock", "cache_dep", "cache_generation"]);
+const MACHINERY_TABLES: ReadonlySet<string> = new Set(["cache_clock", "cache_dep", "cache_generation"]);
 
 export class RowMutator {
   private counter = 0;

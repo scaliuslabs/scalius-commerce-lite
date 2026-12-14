@@ -52,24 +52,15 @@ function fxMultiplierSql(shopDecimalPlaces: number): SQL {
 }
 
 /**
- * `expr` (minor units of the currency of the order row `alias`) in minor
- * units of the shop currency, for reads that join `orders` directly (payment
- * and refund reports): the same conversion as `shopMinorSql`.
- */
-export function orderShopMinorSql(expr: string, shopCurrency: string, alias = "o"): SQL {
-  return sql.raw(`(case when ${alias}.currency_code = ${alias}.shop_currency then (${expr}) else cast(round((${expr}) * ${fxMultiplierText(getDecimalPlaces(shopCurrency), alias)}) as bigint) end)`);
-}
-
-/**
  * Order statuses that never count as sales. `incomplete` is a hosted payment
  * the buyer never finished (not an order yet); `cancelled` orders are counted
  * only by the cancellation rate.
  */
-export const NON_SALES_STATUSES = ["incomplete", "cancelled"] as const;
+const NON_SALES_STATUSES = ["incomplete", "cancelled"] as const;
 /** The whole order was sent back or refunded: its sale is reversed in full. */
-export const REVERSED_STATUSES = ["returned", "refunded"] as const;
+const REVERSED_STATUSES = ["returned", "refunded"] as const;
 /** A return case whose lines reverse sales (the merchant accepted it). */
-export const COUNTED_RETURN_STATUSES = ["approved", "receiving", "completed"] as const;
+const COUNTED_RETURN_STATUSES = ["approved", "receiving", "completed"] as const;
 
 const quoted = (values: readonly string[]) => values.map((value) => `'${value}'`).join(", ");
 const NON_SALES = sql.raw(quoted(NON_SALES_STATUSES));

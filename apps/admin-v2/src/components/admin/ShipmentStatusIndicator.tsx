@@ -23,7 +23,7 @@ interface ShipmentStatusIndicatorProps {
 }
 
 /** Courier delivery status with a refresh button and when it was last checked. */
-export const ShipmentStatusIndicator: FC<ShipmentStatusIndicatorProps> = ({
+const ShipmentStatusIndicator: FC<ShipmentStatusIndicatorProps> = ({
   shipment,
   label,
   onStatusUpdated,

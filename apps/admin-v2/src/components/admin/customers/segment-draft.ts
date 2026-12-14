@@ -17,7 +17,7 @@ export const SEGMENT_DESCRIPTION_MAX = 300;
 export const SEGMENT_CONDITIONS_MAX = CUSTOMER_SEGMENT_CONDITIONS_MAX;
 export const SEGMENT_VALUES_MAX = CUSTOMER_SEGMENT_VALUES_MAX;
 
-export type SegmentDateField = "last_order_date" | "first_order_date" | "customer_since";
+type SegmentDateField = "last_order_date" | "first_order_date" | "customer_since";
 export type SegmentDateOp = "within_last" | "not_within_last" | "on_or_after" | "before";
 export type SegmentCustomerType = "account" | "guest" | "merchant";
 export const SEGMENT_DATE_OPS = ["within_last", "not_within_last", "on_or_after", "before"] as const satisfies readonly SegmentDateOp[];
@@ -59,7 +59,7 @@ export type SegmentInputCondition = CustomerSegmentDefinitionInput["conditions"]
 
 let lastKey = 0;
 /** A React key for a new filter row (stable for the row's life). */
-export const nextConditionKey = () => `condition-${++lastKey}`;
+const nextConditionKey = () => `condition-${++lastKey}`;
 
 const DATE_KEY = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -95,7 +95,7 @@ export function newCondition(field: CustomerSegmentField, key = nextConditionKey
 }
 
 /** A saved condition as a draft row. */
-export function conditionDraft(condition: SegmentInputCondition, key = nextConditionKey()): ConditionDraft {
+function conditionDraft(condition: SegmentInputCondition, key = nextConditionKey()): ConditionDraft {
   switch (condition.field) {
     case "amount_spent":
     case "orders_count":

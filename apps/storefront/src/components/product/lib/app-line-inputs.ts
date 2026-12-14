@@ -14,7 +14,7 @@ import type { Product, ProductVariant } from "@/lib/api/types";
 type Fields = Product["customFields"];
 
 /** An owner's app flags: its storefront boolean fields of an app (`<app id>.<key>`). */
-export function storefrontAppFlags(customFields: Fields): AppLineInputFlags {
+function storefrontAppFlags(customFields: Fields): AppLineInputFlags {
   const flags = new Map<string, boolean>();
   for (const field of customFields ?? []) {
     if (field.namespace !== "custom" && typeof field.value === "boolean") flags.set(`${field.namespace}.${field.key}`, field.value);

@@ -70,7 +70,7 @@ export function themeAppFields(fields: readonly ThemeAppSettingField[]): ThemeAp
 }
 
 /** A field's default, when the app declares one of the field's own type. */
-export function appFieldDefault(field: ThemeAppSettingField): AppSettingValue | undefined {
+function appFieldDefault(field: ThemeAppSettingField): AppSettingValue | undefined {
   const value: unknown = field.default;
   switch (field.type) {
     case "boolean":

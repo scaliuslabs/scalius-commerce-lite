@@ -34,7 +34,7 @@ import type { InboxSearch } from "./inbox-search";
 
 const STATUS_BADGE: Record<string, BadgeVariant> = { open: "attention", pending: "info", closed: "secondary" };
 
-export function statusBadge(status: string): BadgeVariant {
+function statusBadge(status: string): BadgeVariant {
   return STATUS_BADGE[status] ?? "secondary";
 }
 

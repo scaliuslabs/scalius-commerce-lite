@@ -4,11 +4,10 @@
 
 import type { Database } from "@scalius/database/client";
 import { AppError, ConflictError } from "../../errors";
-import { type WarrantyDurationKind, type WarrantyProvider } from "@scalius/shared/warranty";
 import { currentStoreTimeZone } from "../../utils/store-time-zone";
 import { dateLocale, formatDateTime } from "@scalius/shared/locale-format";
 
-export type BatchStatements = Parameters<Database["batch"]>[0];
+type BatchStatements = Parameters<Database["batch"]>[0];
 export type BatchStatement = BatchStatements[number];
 
 export function nowSeconds(): number {
@@ -20,7 +19,7 @@ export function codePoints(value: string): number {
   return Array.from(value).length;
 }
 
-export function truncateCodePoints(value: string, max: number): string {
+function truncateCodePoints(value: string, max: number): string {
   const characters = Array.from(value);
   return characters.length <= max ? value : `${characters.slice(0, max - 1).join("")}…`;
 }
@@ -75,7 +74,7 @@ export function staleClaim(): ConflictError {
 }
 
 /** "Sep 12, 2027" in the store's time zone (the request's, set by the API). */
-export function formatClaimDate(epochSeconds: number, timeZone: string = currentStoreTimeZone()): string {
+function formatClaimDate(epochSeconds: number, timeZone: string = currentStoreTimeZone()): string {
   return formatDateTime(epochSeconds * 1000, dateLocale("en"), { dateStyle: "medium", timeZone });
 }
 
@@ -127,13 +126,5 @@ export function claimStatusLine(status: string, resolution: string | null): stri
   if (status === "rejected") return "Claim declined";
   if (status === "open") return "Claim reopened";
   return `Claim status: ${STATUS_WORDS[status] ?? status}`;
-}
-
-export interface PolicyTerms {
-  name: string;
-  provider: WarrantyProvider;
-  durationValue: number | null;
-  durationUnit: WarrantyDurationKind;
-  replacementDays: number | null;
 }
 

@@ -3,11 +3,7 @@ import {
   isValidResourceCanonicalPath,
   normalizeCanonicalPathInput,
 } from "@scalius/shared/seo-canonical";
-import {
-  DEFAULT_PRODUCT_CONDITION,
-  PRODUCT_CONDITION_VALUES,
-  type ProductCondition,
-} from "@scalius/shared/product-condition";
+import { DEFAULT_PRODUCT_CONDITION, PRODUCT_CONDITION_VALUES } from "@scalius/shared/product-condition";
 import { MAX_MAJOR_AMOUNT } from "@scalius/shared/money";
 import { CUSTOMIZATION_LIMITS } from "@scalius/shared/line-properties";
 import { formatNumber, translate } from "~/i18n";
@@ -28,8 +24,8 @@ const canonicalPathSchema = z
 
 export {
   DEFAULT_PRODUCT_CONDITION,
-  PRODUCT_CONDITION_VALUES,
-  type ProductCondition,
+  
+  
 };
 
 export interface Category {
