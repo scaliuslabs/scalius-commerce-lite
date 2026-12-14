@@ -1,0 +1,155 @@
+diff --git a/dist/Parser.js b/dist/Parser.js
+index c73086d6509f9a75fcbd61fddd87e421117b40e3..45f367769c78fd24bbff5de496ba56e8c03ae6f3 100644
+--- a/dist/Parser.js
++++ b/dist/Parser.js
+@@ -168,7 +168,13 @@ export class Parser {
+     attribname = "";
+     attribvalue = "";
+     attribs = null;
++    /*
++     * Open elements, innermost last: pushing and popping at the end keeps
++     * each tag O(1), where `unshift`/`shift` copied the whole stack.
++     */
+     stack = [];
++    /** How many elements of each name are open, so lookups need no scan. */
++    openCounts = new Map();
+     foreignContext;
+     cbs;
+     lowerCaseTagNames;
+@@ -220,7 +226,8 @@ export class Parser {
+     }
+     /** @internal */
+     isInForeignContext() {
+-        return this.foreignContext[0] !== ForeignContext.None;
++        return (this.foreignContext[this.foreignContext.length - 1] !==
++            ForeignContext.None);
+     }
+     /**
+      * Checks if the current tag is a void element. Override this if you want
+@@ -246,7 +253,8 @@ export class Parser {
+         if (!(this.lowerCaseTagNames && this.htmlMode)) {
+             return name;
+         }
+-        if (this.foreignContext[0] === ForeignContext.Svg) {
++        if (this.foreignContext[this.foreignContext.length - 1] ===
++            ForeignContext.Svg) {
+             return svgTagNameAdjustments.get(name) ?? name;
+         }
+         /*
+@@ -258,7 +266,7 @@ export class Parser {
+          */
+         if (this.foreignContext.length > 1) {
+             const adjusted = svgTagNameAdjustments.get(name);
+-            if (adjusted !== undefined && this.stack.includes(adjusted)) {
++            if (adjusted !== undefined && this.isOpen(adjusted)) {
+                 return adjusted;
+             }
+         }
+@@ -285,27 +293,29 @@ export class Parser {
+          * stays null so endOpenTag is a no-op, and closeCurrentTag can't
+          * match "" on the stack.
+          */
+-        if (this.htmlMode && name === "form" && this.stack.includes("form")) {
++        if (this.htmlMode && name === "form" && this.isOpen("form")) {
+             this.tagname = "";
+             return;
+         }
+         const impliesClose = this.htmlMode && openImpliesClose.get(name);
+         if (impliesClose) {
+-            while (this.stack.length > 0 && impliesClose.has(this.stack[0])) {
++            while (this.stack.length > 0 &&
++                impliesClose.has(this.stack[this.stack.length - 1])) {
+                 this.popElement(true);
+             }
+         }
+         if (!this.isVoidElement(name)) {
+-            this.stack.unshift(name);
++            this.stack.push(name);
++            this.openCounts.set(name, (this.openCounts.get(name) ?? 0) + 1);
+             if (this.htmlMode) {
+                 if (name === "svg") {
+-                    this.foreignContext.unshift(ForeignContext.Svg);
++                    this.foreignContext.push(ForeignContext.Svg);
+                 }
+                 else if (name === "math") {
+-                    this.foreignContext.unshift(ForeignContext.MathML);
++                    this.foreignContext.push(ForeignContext.MathML);
+                 }
+                 else if (htmlIntegrationElements.has(name)) {
+-                    this.foreignContext.unshift(ForeignContext.None);
++                    this.foreignContext.push(ForeignContext.None);
+                 }
+             }
+         }
+@@ -343,9 +353,10 @@ export class Parser {
+         this.endIndex = endIndex;
+         const name = this.readTagName(start, endIndex);
+         if (!this.isVoidElement(name)) {
+-            const pos = this.stack.indexOf(name);
+-            if (pos !== -1) {
+-                for (let index = 0; index < pos; index++) {
++            if (this.isOpen(name)) {
++                // Scans only the elements this close pops.
++                const pos = this.stack.lastIndexOf(name);
++                for (let index = this.stack.length - 1; index > pos; index--) {
+                     this.popElement(true);
+                 }
+                 this.popElement(false);
+@@ -388,19 +399,30 @@ export class Parser {
+      */
+     popElement(implied) {
+         // biome-ignore lint/style/noNonNullAssertion: The element is guaranteed to exist.
+-        const element = this.stack.shift();
++        const element = this.stack.pop();
++        const count = this.openCounts.get(element);
++        if (count === 1) {
++            this.openCounts.delete(element);
++        }
++        else {
++            this.openCounts.set(element, count - 1);
++        }
+         if (this.htmlMode &&
+             (foreignContextElements.has(element) ||
+                 htmlIntegrationElements.has(element))) {
+-            this.foreignContext.shift();
++            this.foreignContext.pop();
+         }
+         this.cbs.onclosetag?.(element, implied);
+     }
++    /** Whether an element named `name` is open. */
++    isOpen(name) {
++        return this.openCounts.has(name);
++    }
+     closeCurrentTag(isOpenImplied) {
+         const name = this.tagname;
+         this.endOpenTag(isOpenImplied);
+         // Self-closing tags will be on the top of the stack
+-        if (this.stack[0] === name) {
++        if (this.stack[this.stack.length - 1] === name) {
+             this.popElement(!isOpenImplied);
+         }
+     }
+@@ -538,7 +560,7 @@ export class Parser {
+         if (this.cbs.onclosetag) {
+             // Set the end index for all remaining tags
+             this.endIndex = this.startIndex;
+-            for (let index = 0; index < this.stack.length; index++) {
++            for (let index = this.stack.length - 1; index >= 0; index--) {
+                 this.cbs.onclosetag(this.stack[index], true);
+             }
+         }
+@@ -555,12 +577,13 @@ export class Parser {
+         this.attribvalue = "";
+         this.attribs = null;
+         this.stack.length = 0;
++        this.openCounts.clear();
+         this.startIndex = 0;
+         this.endIndex = 0;
+         this.cbs.onparserinit?.(this);
+         this.buffers.length = 0;
+         this.foreignContext.length = 0;
+-        this.foreignContext.unshift(ForeignContext.None);
++        this.foreignContext.push(ForeignContext.None);
+         this.bufferOffset = 0;
+         this.writeIndex = 0;
+         this.ended = false;

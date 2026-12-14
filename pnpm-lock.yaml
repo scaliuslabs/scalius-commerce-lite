@@ -24,6 +24,7 @@ overrides:
 
 patchedDependencies:
   '@cloudflare/workers-oauth-provider@1.2.3': 070232072ba9e112d30265fb293e15eafa32b8754bf9cdfb20d9f80191cee95e
+  htmlparser2@12.0.0: af337a46d61fbcc3fa09f9ea93e7e66f67b95124568007aab850f2d58c08aa46
   miniflare@5.20261110.2-beta: e6f17e897eb8432b1bb34618cb6bb01e0ccc444220a933c227a1234bf92753e1
 
 importers:
@@ -74,7 +75,7 @@ importers:
         version: 17.13.0
       htmlparser2:
         specifier: 12.0.0
-        version: 12.0.0
+        version: 12.0.0(patch_hash=af337a46d61fbcc3fa09f9ea93e7e66f67b95124568007aab850f2d58c08aa46)
       miniflare:
         specifier: 5.20261110.2-beta
         version: 5.20261110.2-beta(patch_hash=e6f17e897eb8432b1bb34618cb6bb01e0ccc444220a933c227a1234bf92753e1)(@types/node@24.13.3)
@@ -694,7 +695,7 @@ importers:
         version: 6.0.1
       htmlparser2:
         specifier: 12.0.0
-        version: 12.0.0
+        version: 12.0.0(patch_hash=af337a46d61fbcc3fa09f9ea93e7e66f67b95124568007aab850f2d58c08aa46)
       libphonenumber-js:
         specifier: ^1.13.15
         version: 1.13.15
@@ -10982,7 +10983,7 @@ snapshots:
 
   html5-qrcode@2.3.8: {}
 
-  htmlparser2@12.0.0:
+  htmlparser2@12.0.0(patch_hash=af337a46d61fbcc3fa09f9ea93e7e66f67b95124568007aab850f2d58c08aa46):
     dependencies:
       domelementtype: 3.0.0
       domhandler: 6.0.1

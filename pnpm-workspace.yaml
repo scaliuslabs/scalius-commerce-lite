@@ -85,6 +85,12 @@ patchedDependencies:
   # (by another client, or by its own client more than 30 s after the rotation): revoke the whole grant
   # and call refreshTokenReuseCallback, until the provider ships an equivalent fix.
   '@cloudflare/workers-oauth-provider@1.2.3': patches/@cloudflare__workers-oauth-provider@1.2.3.patch
+  # htmlparser2 12.0.0 keeps its open-tag stack with unshift/shift and finds a closing tag's
+  # element with indexOf, so deep nesting, stray close tags and nested forms parse in quadratic
+  # time (merchant rich text: rules/catalog/rich-text-sanitized.md). The patch keeps the stack's
+  # top at the end and counts open names; its events are unchanged. Drop it, with the patch file,
+  # once upstream parses those in linear time; on an htmlparser2 move, re-make it with `pnpm patch`.
+  htmlparser2@12.0.0: patches/htmlparser2@12.0.0.patch
   # Miniflare's dev registry heartbeat touches the Worker's entry with an unguarded utimesSync. A
   # same-named Worker that prunes the entry as stale after a sleep makes it throw ENOENT inside a
   # timer, which exits `pnpm dev` and `wrangler dev`. The patch registers the Worker again instead
