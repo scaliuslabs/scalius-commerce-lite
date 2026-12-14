@@ -29,6 +29,7 @@ import {
   ForbiddenError,
   ValidationError,
 } from "@scalius/core/errors";
+import { sanitizeHtml } from "@scalius/shared/html-sanitize";
 import { unixToDate } from "@scalius/shared/timestamps";
 import {
   presentStorefrontCustomFields,
@@ -511,9 +512,12 @@ async function readPublicPageList<R>(
  * sitemap lastmod and article dateModified; truthfulUpdatedAt leaves no-op
  * saves unchanged, and the registry's lastmod rule covers real changes.
  */
-function toPublicPage<T extends { revision: number }>(row: T): Omit<T, "revision"> {
+function toPublicPage<T extends { revision: number; content?: string | null }>(row: T): Omit<T, "revision"> {
   const { revision: _revision, ...page } = row;
-  return page;
+  // Rows written before sanitize-on-write may still hold raw HTML, and API readers (apps, agents,
+  // headless themes) do not all render through the storefront's sanitizer: clean on the way out
+  // until a one-time backfill has rewritten every stored page.
+  return typeof page.content === "string" ? { ...page, content: sanitizeHtml(page.content) } : page;
 }
 
 /**
