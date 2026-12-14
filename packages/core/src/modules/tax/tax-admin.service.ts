@@ -1,8 +1,9 @@
 import {
-    buildBatchGuard,
-    isBatchGuardError,
-    safeBatch,
-    type Database,
+  buildBatchGuard,
+  isBatchGuardError,
+  safeBatch,
+  isDatabaseError,
+  type Database,
 } from "@scalius/database/client";
 import {
     placeAddressFieldSql,
@@ -121,19 +122,8 @@ function normalizeDescription(value: string | null | undefined): string | null {
     return normalized;
 }
 
-/** An error's message with its causes' (a driver error wraps the constraint's words). */
-function errorMessages(error: unknown): string {
-    const messages: string[] = [];
-    for (let current: unknown = error, depth = 0; current && depth < 4; depth += 1) {
-        messages.push(current instanceof Error ? current.message : String(current));
-        current = current instanceof Error ? current.cause : null;
-    }
-    return messages.join(" | ");
-}
-
 function isTaxClassNameConstraint(error: unknown): boolean {
-    const message = error instanceof Error ? error.message : String(error);
-    return /tax_classes_active_name_ci_unique|unique constraint.*tax_classes/i.test(message);
+    return isDatabaseError(error, "unique", ["tax_classes_active_name_ci_unique"]);
 }
 
 /** A provider id as tax settings and regions store it: `system` or an app's qualified id. */
@@ -825,11 +815,10 @@ export async function createTaxRegion(db: Database, input: CreateTaxRegionInput)
         if (isCountry) await executeTaxConfigurationGuardedMutation(db, insert);
         else await insert;
     } catch (error) {
-        const message = errorMessages(error);
-        if (/tax_regions_scope_unique|UNIQUE|duplicate key/i.test(message)) {
+        if (isDatabaseError(error, "unique")) {
             throw new ConflictError("Tax is already set up for this region.");
         }
-        if (/TAX_REGION_COUNTRY_REQUIRED/.test(message)) throw new ValidationError("Add the country before its regions.");
+        if (isBatchGuardError(error, "TAX_REGION_COUNTRY_REQUIRED")) throw new ValidationError("Add the country before its regions.");
         throw error;
     }
     return readTaxRegion(db, id);

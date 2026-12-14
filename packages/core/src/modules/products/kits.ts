@@ -22,6 +22,7 @@ import { ONLINE_STORE_CHANNEL_ID } from "@scalius/shared/sales-channels";
 import { productVariants } from "@scalius/database/schema";
 import { channelOnHandSql, productPublishedToChannelSql, salesChannelLiteral } from "./channel-publications";
 import { KIT_COMPONENTS_MAX, KIT_COMPONENT_QUANTITY_MAX, PRODUCT_PAGE_OFFERS_MAX } from "@scalius/database/schema";
+import { isDatabaseError } from "@scalius/database/client";
 
 export { KIT_COMPONENTS_MAX, KIT_COMPONENT_QUANTITY_MAX, PRODUCT_PAGE_OFFERS_MAX };
 
@@ -311,16 +312,9 @@ const KIT_GUARD_REASONS: ReadonlyArray<[string, KitRefusalReason]> = [
     ["product_page_offers_limit", "page_offer_limit"],
 ];
 
-function errorText(error: unknown, depth = 0): string {
-    if (depth > 3 || error === null || error === undefined) return "";
-    if (error instanceof Error) return `${error.message} ${errorText((error as Error & { cause?: unknown }).cause, depth + 1)}`;
-    return typeof error === "string" ? error : "";
-}
-
 /** The refusal a 0224 guard trigger raised (a write that raced the checks before it), or null. */
 export function kitGuardRefusal(error: unknown): ReturnType<typeof kitRefusal> | null {
-    const text = errorText(error);
-    const match = KIT_GUARD_REASONS.find(([marker]) => text.includes(marker));
+    const match = KIT_GUARD_REASONS.find(([message]) => isDatabaseError(error, "check", [message]));
     return match ? kitRefusal(match[1], { field: match[1] === "kit_stock_movement" ? "stock" : match[1] === "kit_product_gift_card" ? "isGiftCard" : match[1].startsWith("page_offer") ? "variantIds" : "components" }) : null;
 }
 

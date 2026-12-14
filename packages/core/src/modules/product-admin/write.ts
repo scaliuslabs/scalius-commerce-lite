@@ -29,7 +29,7 @@ import { DEFAULT_PRODUCT_CONDITION } from "@scalius/shared/product-condition";
 import { createFreeShippingProfileStatement, resolveProductShippingProfile } from "./shipping-profile";
 import { nanoid } from "nanoid";
 import { AppError, NotFoundError, ConflictError, ValidationError } from "@scalius/core/errors";
-import { buildBatchGuard, isBatchGuardError, safeBatch, type Database } from "@scalius/database/client";
+import { buildBatchGuard, isBatchGuardError, safeBatch, isDatabaseError, type Database } from "@scalius/database/client";
 import type { BatchItem } from "drizzle-orm/batch";
 import {
   assertDigitalStockInput,
@@ -492,8 +492,7 @@ function costMinorOf(cost: number | null | undefined, currency: { decimalPlaces:
 }
 
 function isProductSlugConstraintError(error: unknown): boolean {
-    const message = error instanceof Error ? error.message : String(error);
-    return /products(?:_slug_idx|\.slug)/i.test(message);
+    return isDatabaseError(error, "unique", ["products_slug_idx", "products.slug"]);
 }
 
 const PRODUCT_CREATE_COLLECTION_CONFLICT = "product_create_collection_conflict";

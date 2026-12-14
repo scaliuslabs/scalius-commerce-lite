@@ -37,19 +37,11 @@ export async function readLiveAttributeDefinition(
     return row;
 }
 
-/** The error text of a unique-index failure on these columns/index names. */
-export function isUniqueViolation(error: unknown, pattern: RegExp): boolean {
-    const collect = (value: unknown, depth: number): string => {
-        if (depth > 4 || value === null || value === undefined) return "";
-        if (typeof value !== "object") return String(value);
-        const candidate = value as { message?: unknown; cause?: unknown };
-        return `${typeof candidate.message === "string" ? candidate.message : ""} ${collect(candidate.cause, depth + 1)}`;
-    };
-    const text = collect(error, 0);
-    return /unique|duplicate key/i.test(text) && pattern.test(text);
-}
-
-export const ATTRIBUTE_VALUE_UNIQUE_PATTERN = /attribute_values(?:_live_value_unique|\.attribute_id|\.normalized_value)/i;
+/** One live value per attribute, as PostgreSQL and the SQLite engines name the index. */
+export const ATTRIBUTE_VALUE_UNIQUE = [
+    "attribute_values_live_value_unique",
+    "attribute_values.attribute_id, attribute_values.normalized_value",
+];
 
 /** A new value row to insert; `sortOrder` null appends after the current values. */
 export type NewAttributeValueRow = { id: string; value: string; sortOrder: number | null };

@@ -13,6 +13,7 @@ import {
   normalizePostgresResultRows,
 } from "./postgres-sqlite-profile";
 import type { Database } from "./types";
+import { databaseError, postgresDatabaseError } from "./errors";
 
 /**
  * Concurrent checkouts serialize on PostgreSQL (each takes the next order
@@ -265,18 +266,6 @@ function defaultSleep(delayMs: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, delayMs));
 }
 
-function postgresErrorCode(error: unknown): string | null {
-  if (!error || typeof error !== "object") return null;
-  const candidate = error as { code?: unknown; cause?: unknown };
-  if (typeof candidate.code === "string") return candidate.code;
-  return candidate.cause === undefined ? null : postgresErrorCode(candidate.cause);
-}
-
-export function isPostgresSerializationError(error: unknown): boolean {
-  const code = postgresErrorCode(error);
-  return code === "40001" || code === "40P01";
-}
-
 async function withSerializationRetry<T>(
   operation: () => Promise<T>,
   options: Required<Pick<
@@ -290,14 +279,14 @@ async function withSerializationRetry<T>(
       return await operation();
     } catch (error) {
       lastError = error;
-      const code = postgresErrorCode(error);
+      const mapped = databaseError(error);
       if (
-        !isPostgresSerializationError(error)
-        || !code
+        mapped?.kind !== "write_conflict"
         || attempt + 1 >= options.maxSerializationAttempts
       ) {
         throw error;
       }
+      const code = mapped.code ?? "40001";
       const exponentialDelay = Math.min(SERIALIZATION_RETRY_BASE_DELAY_MS * 2 ** attempt, SERIALIZATION_RETRY_MAX_DELAY_MS);
       const delayMs = exponentialDelay + Math.floor(options.random() * exponentialDelay);
       options.onSerializationRetry?.({ attempt: attempt + 1, delayMs, code });
@@ -386,7 +375,8 @@ function remoteBatchRows(
 /**
  * Adapt Neon HTTP's one-shot PostgreSQL transactions to the common SQLite
  * Drizzle surface used by D1 and Turso. Every write is SERIALIZABLE and retries
- * only PostgreSQL serialization/deadlock failures. Read batches use one
+ * only write conflicts (SQLSTATE 40001 and 40P01); every failure leaves as a
+ * `DatabaseError` mapped from its SQLSTATE (errors.ts). Read batches use one
  * repeatable-read snapshot.
  */
 export function createPostgresDatabase(
@@ -442,14 +432,19 @@ export function createPostgresDatabase(
     const normalizedParams = normalizePostgresParameters(params);
     const mode = statement.readOnly ? "read" : "serializable";
     const execute = async (): Promise<PostgresFullResult> => {
-      const query = connection.query(statement.sql, normalizedParams);
-      if (statement.readOnly) return query;
-      const results = await connection.transaction([query], {
-        arrayMode: true,
-        fullResults: true,
-        isolationLevel: "Serializable",
-        readOnly: false,
-      });
+      let results: PostgresFullResult[];
+      try {
+        const query = connection.query(statement.sql, normalizedParams);
+        if (statement.readOnly) return await query;
+        results = await connection.transaction([query], {
+          arrayMode: true,
+          fullResults: true,
+          isolationLevel: "Serializable",
+          readOnly: false,
+        });
+      } catch (error) {
+        throw postgresDatabaseError(error);
+      }
       const result = results[0];
       if (!result || results.length !== 1) {
         throw new Error("PostgreSQL returned an unexpected result count.");
@@ -468,15 +463,21 @@ export function createPostgresDatabase(
     for (const statement of statements) observeStatement(statement.sql, statement.params);
     const compiled = compileBatchStatements(statements);
     const readOnly = compiled.every((statement) => statement.readOnly);
-    const execute = async (): Promise<PostgresFullResult[]> => connection.transaction(
-      compiled.map((statement) => connection.query(statement.sql, statement.params)),
-      {
-        arrayMode: true,
-        fullResults: true,
-        isolationLevel: readOnly ? "RepeatableRead" : "Serializable",
-        readOnly,
-      },
-    );
+    const execute = async (): Promise<PostgresFullResult[]> => {
+      try {
+        return await connection.transaction(
+          compiled.map((statement) => connection.query(statement.sql, statement.params)),
+          {
+            arrayMode: true,
+            fullResults: true,
+            isolationLevel: readOnly ? "RepeatableRead" : "Serializable",
+            readOnly,
+          },
+        );
+      } catch (error) {
+        throw postgresDatabaseError(error);
+      }
+    };
     const results = await observe(
       "batch",
       readOnly ? "read" : "serializable",

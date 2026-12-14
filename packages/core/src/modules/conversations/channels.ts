@@ -40,6 +40,7 @@ import {
   sendConversationNotifications,
   type ConversationLine,
 } from "./threads";
+import { isDatabaseError, CONSTRAINT_KINDS } from "@scalius/database/client";
 
 type BatchStatements = Parameters<Database["batch"]>[0];
 
@@ -75,9 +76,9 @@ function nowSeconds(): number {
   return Math.floor(Date.now() / 1000);
 }
 
+/** Any integrity refusal, the conversation sequence triggers' included: a concurrent post won the race. */
 function isConstraintError(error: unknown): boolean {
-  const text = error instanceof Error ? `${error.message} ${String((error as { cause?: unknown }).cause ?? "")}` : String(error);
-  return /constraint|unique|SQLITE_CONSTRAINT|conversation sequence|message seq|duplicate key/i.test(text);
+  return isDatabaseError(error, CONSTRAINT_KINDS);
 }
 
 /** The line's text: the buyer's words, else an attachment's caption, else what was sent. */

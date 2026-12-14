@@ -5,7 +5,7 @@
 // fulfilment with its lines; `order_items.fulfilled_quantity` is a trigger
 // projection of the active lines and is never written here. A fulfilment is
 // only ever voided (active → voided), which the triggers subtract again.
-import { buildBatchGuard, chunkRowsForD1, isBatchGuardError, safeBatch, type Database } from "@scalius/database/client";
+import { buildBatchGuard, chunkRowsForD1, isBatchGuardError, safeBatch, isDatabaseError, type Database } from "@scalius/database/client";
 import {
     deliveryShipments,
     orderFulfillmentLines,
@@ -262,20 +262,19 @@ async function findFulfilmentByRequestKey(db: Database, orderId: string, request
     return { ...row, lines };
 }
 
+/** The ledger's bounds refused the write: its triggers, or the request key or shipment another fulfilment holds. */
 function isLedgerBoundsError(error: unknown): boolean {
-    let current: unknown = error;
-    for (let depth = 0; depth < 5 && current; depth += 1) {
-        const message = current instanceof Error ? current.message : typeof current === "string" ? current : "";
-        if (
-            message.includes("fulfilment exceeds the unfulfilled line quantity")
-            || message.includes("fulfilment line must match an active fulfilment")
-            || message.includes("order_fulfillments_order_request_key_unique")
-            || message.includes("order_fulfillments_shipment_unique")
-        ) return true;
-        current = current instanceof Error ? (current as Error & { cause?: unknown }).cause : null;
-    }
-    return false;
+    return isDatabaseError(error, "check", [
+        "fulfilment exceeds the unfulfilled line quantity",
+        "fulfilment line must match an active fulfilment of the same order and type",
+    ]) || isDatabaseError(error, "unique", [...FULFILMENT_REQUEST_KEY_UNIQUE, "order_fulfillments_shipment_unique", "order_fulfillments.shipment_id"]);
 }
+
+/** One fulfilment per order and request key, as PostgreSQL and the SQLite engines name the index. */
+export const FULFILMENT_REQUEST_KEY_UNIQUE = [
+    "order_fulfillments_order_request_key_unique",
+    "order_fulfillments.order_id, order_fulfillments.request_key",
+] as const;
 
 // ─────────────────────────────────────────
 // Manual actions: send, picked up, service done

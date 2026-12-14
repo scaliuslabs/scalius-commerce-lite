@@ -26,10 +26,11 @@ import { matchAdminArea } from "@scalius/shared/address";
 import { addressRulesFor } from "@scalius/shared/address-metadata";
 import { DELIVERY_HIERARCHY_COUNTRY, normalizeMarketCountry } from "@scalius/shared/markets";
 import {
-    buildBatchGuard,
-    isBatchGuardError,
-    safeBatch,
-    type Database,
+  buildBatchGuard,
+  isBatchGuardError,
+  safeBatch,
+  isDatabaseError,
+  type Database,
 } from "@scalius/database/client";
 import {
     deliveryZoneLocations,
@@ -1050,7 +1051,7 @@ function assertKnownRateIds(rates: readonly ParsedRate[], currentIds: readonly s
 }
 
 function rethrowZoneWriteConflict(error: unknown): never {
-    if (error instanceof Error && /UNIQUE|unique constraint|duplicate key/i.test(error.message)) {
+    if (isDatabaseError(error, "unique")) {
         throw new ConflictError("Someone else just changed shipping zones. Reload and try again.");
     }
     throw error;

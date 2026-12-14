@@ -19,6 +19,8 @@ import {
   buildBatchGuard,
   isBatchGuardError,
   safeBatch,
+  isDatabaseError,
+  CONSTRAINT_KINDS,
   type Database,
 } from "@scalius/database/client";
 import type { BatchItem } from "drizzle-orm/batch";
@@ -75,15 +77,6 @@ const PAYMENT_CONFIRMATION_MAX_CAS_ATTEMPTS = 3;
 const PAYMENT_FAILURE_SHIPMENT_CLAIM_GUARD = "PAYMENT_FAILURE_SHIPMENT_CLAIM";
 type SQLiteBatchItem = BatchItem<"sqlite">;
 
-/** Drizzle wraps driver errors ("Failed query: ..."); the constraint text is on the cause. */
-function isConstraintError(error: unknown): boolean {
-  for (let current: unknown = error; current; current = (current as { cause?: unknown }).cause) {
-    const message = current instanceof Error ? current.message : String(current);
-    if (/constraint|unique|primary key/i.test(message)) return true;
-    if (!(current instanceof Error)) return false;
-  }
-  return false;
-}
 
 function isPaymentType(value: unknown): value is PaymentType {
   return value === "full" || value === "deposit" || value === "balance";
@@ -569,7 +562,7 @@ async function landLatePayment(
         updatedAt: sql`unixepoch()`,
       });
     } catch (error: unknown) {
-      if (!isConstraintError(error)) throw error;
+      if (!isDatabaseError(error, CONSTRAINT_KINDS)) throw error;
       return { success: false, error: "Payment is already being processed. Please retry shortly." };
     }
   }
@@ -881,7 +874,7 @@ export async function processPaymentConfirmed(
           updatedAt: sql`unixepoch()`,
         });
       } catch (error: unknown) {
-        if (!isConstraintError(error)) throw error;
+        if (!isDatabaseError(error, CONSTRAINT_KINDS)) throw error;
         return { success: false, error: "Payment is already being processed. Please retry shortly." };
       }
     }
@@ -1746,7 +1739,7 @@ export async function processPaymentAuthorized(
       if (isBatchGuardError(error, AUTHORIZATION_GUARD)) {
         return { success: false, error: "Order changed while applying the authorization; retry required" };
       }
-      if (isConstraintError(error)) return { success: false, error: "Payment is already being processed. Please retry shortly." };
+      if (isDatabaseError(error, CONSTRAINT_KINDS)) return { success: false, error: "Payment is already being processed. Please retry shortly." };
       throw error;
     }
     return {

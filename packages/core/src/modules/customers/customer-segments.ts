@@ -33,6 +33,7 @@ import {
 import { and, asc, desc, eq, inArray, isNull, ne, sql, type SQL } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import { AppError, ConflictError, NotFoundError, ValidationError } from "@scalius/core/errors";
+import { isDatabaseError } from "@scalius/database/client";
 
 const DAY_SECONDS = 24 * 60 * 60;
 
@@ -428,7 +429,7 @@ export async function createCustomerSegment(
             updatedAt: sql`unixepoch()`,
         });
     } catch (error) {
-        if (/UNIQUE/i.test(String((error as Error)?.message ?? error))) throw nameTaken();
+        if (isDatabaseError(error, "unique")) throw nameTaken();
         throw error;
     }
     return getCustomerSegment(db, id);

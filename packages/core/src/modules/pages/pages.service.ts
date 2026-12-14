@@ -22,7 +22,7 @@ import {
 import { searchMatch } from "../../search";
 import { insertWithDerivedHandle } from "../../utils/derived-handle";
 import { nanoid } from "nanoid";
-import { buildBatchGuard, safeBatch, type Database } from "@scalius/database/client";
+import { buildBatchGuard, safeBatch, isBatchGuardError, isDatabaseError, type Database } from "@scalius/database/client";
 import {
   NotFoundError,
   ConflictError,
@@ -219,18 +219,13 @@ export function publicPageVisibilityCondition(
   ) as SQL;
 }
 
-/** An error's message and its causes' (a driver error arrives wrapped in the query error). */
-function errorChainText(error: unknown, depth = 0): string {
-  if (!(error instanceof Error) || depth > 4) return String(error ?? "");
-  return `${error.message} ${errorChainText((error as { cause?: unknown }).cause, depth + 1)}`;
-}
-
 /**
  * The slug's unique index (per content type, trash included) refused the
  * write, or a localized handle of the same type holds it (LOCALIZED_SLUG_TAKEN).
  */
 function isPageSlugConstraintError(error: unknown): boolean {
-  return /pages_content_type_slug_idx|UNIQUE constraint failed: pages\.content_type, pages\.slug|LOCALIZED_SLUG_TAKEN/i.test(errorChainText(error));
+  return isDatabaseError(error, "unique", ["pages_content_type_slug_idx", "pages.content_type, pages.slug"])
+    || isBatchGuardError(error, "LOCALIZED_SLUG_TAKEN");
 }
 
 /** The slug is taken by another row of the same content type, live or in trash. */

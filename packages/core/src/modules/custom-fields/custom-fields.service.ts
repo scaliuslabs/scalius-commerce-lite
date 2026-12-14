@@ -26,12 +26,13 @@ import {
     themeSettingsDrafts,
 } from "@scalius/database/schema";
 import {
-    buildBatchGuard,
-    chunkForD1,
-    chunkRowsForD1,
-    type Database,
-    isBatchGuardError,
-    safeBatch,
+  buildBatchGuard,
+  chunkForD1,
+  chunkRowsForD1,
+  isBatchGuardError,
+  safeBatch,
+  isDatabaseError,
+  type Database,
 } from "@scalius/database/client";
 import { and, asc, eq, inArray, sql, type SQL } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
@@ -240,12 +241,10 @@ function assertNamespace(writer: CustomFieldWriter, namespace: string): void {
 }
 
 function isKeyTakenError(error: unknown): boolean {
-    for (let current: unknown = error, hops = 0; current && hops < 5; hops += 1) {
-        const message = current instanceof Error ? current.message : String(current);
-        if (/custom_field_definitions_owner_key_unique|UNIQUE constraint failed: custom_field_definitions\.owner_type/i.test(message)) return true;
-        current = current instanceof Error ? (current as Error & { cause?: unknown }).cause : undefined;
-    }
-    return false;
+    return isDatabaseError(error, "unique", [
+        "custom_field_definitions_owner_key_unique",
+        "custom_field_definitions.owner_type, custom_field_definitions.namespace, custom_field_definitions.key",
+    ]);
 }
 
 function codecIssueDetails(path: Array<string | number>, issue: { code: string; message: string; index?: number; limit?: string | number }) {

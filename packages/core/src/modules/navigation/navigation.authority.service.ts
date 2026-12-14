@@ -6,10 +6,11 @@ import {
     navigationPlacements,
 } from "@scalius/database/schema";
 import {
-    buildBatchGuard,
-    isBatchGuardError,
-    safeBatch,
-    type Database,
+  buildBatchGuard,
+  isBatchGuardError,
+  safeBatch,
+  isDatabaseError,
+  type Database,
 } from "@scalius/database/client";
 import {
     and,
@@ -26,7 +27,6 @@ import {
 } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import { nanoid } from "nanoid";
-import { mentionsInOrder } from "@scalius/shared/text-scan";
 import { inJsonArray } from "../../utils/in-json-array";
 import { deps } from "../../cache-deps";
 import { applyTranslation, foldedTranslationChain, translationRowsSql, type TranslationScope } from "../translations";
@@ -181,8 +181,7 @@ async function rethrowNavigationMutationError(
             current?.revision ?? null,
         );
     }
-    const message = errorText(error);
-    if (isMenuHandleConflict(message)) {
+    if (isMenuHandleConflict(error)) {
         throw new ConflictError("Another menu already has this name. Use a different name.");
     }
     throw error;
@@ -263,25 +262,17 @@ async function executeMenuItemMutation(
 
 /** The error and its causes: drivers wrap constraint failures (e.g. Drizzle's "Failed query"). */
 /** Whether a database error names the unique menu handle (an error's text can carry the whole failed statement). */
-function isMenuHandleConflict(message: string): boolean {
-    return mentionsInOrder(message, "navigation_menus_active_handle_unique")
-        || mentionsInOrder(message, "unique constraint failed", "navigation_menus");
+function isMenuHandleConflict(error: unknown): boolean {
+    // An expression index: every engine names it.
+    return isDatabaseError(error, "unique", ["navigation_menus_active_handle_unique"]);
 }
 
 /** Whether a database error names the unique placement slot. */
-function isPlacementSlotConflict(message: string): boolean {
-    return mentionsInOrder(message, "navigation_placements_active_slot_unique")
-        || mentionsInOrder(message, "unique constraint failed", "navigation_placements");
-}
-
-function errorText(error: unknown): string {
-    const parts: string[] = [];
-    let current: unknown = error;
-    for (let depth = 0; depth < 4 && current; depth += 1) {
-        parts.push(current instanceof Error ? current.message : String(current));
-        current = current instanceof Error ? (current as { cause?: unknown }).cause : undefined;
-    }
-    return parts.join(" | ");
+function isPlacementSlotConflict(error: unknown): boolean {
+    return isDatabaseError(error, "unique", [
+        "navigation_placements_active_slot_unique",
+        "navigation_placements.surface, navigation_placements.slot, navigation_placements.position",
+    ]);
 }
 
 export async function createNavigationMenu(
@@ -303,8 +294,7 @@ export async function createNavigationMenu(
         if (!row) throw new ConflictError("The menu could not be created.");
         return row;
     } catch (error) {
-        const message = errorText(error);
-        if (isMenuHandleConflict(message)) {
+        if (isMenuHandleConflict(error)) {
             throw new ConflictError("Another menu already has this name. Use a different name.");
         }
         throw error;
@@ -1808,8 +1798,7 @@ export async function saveNavigationPlacement(
         return { placement };
     } catch (error) {
         if (error instanceof NavigationPlacementRevisionConflictError) throw error;
-        const message = errorText(error);
-        if (isPlacementSlotConflict(message)) {
+        if (isPlacementSlotConflict(error)) {
             throw new ConflictError("Another menu already occupies this storefront placement.");
         }
         throw error;
@@ -1972,7 +1961,7 @@ export async function createNavigationMenuWithItems(
             ...menuItemInserts(db, rows),
         ] as never);
     } catch (error) {
-        if (isMenuHandleConflict(errorText(error))) {
+        if (isMenuHandleConflict(error)) {
             throw new ConflictError("Another menu already has this handle. Use a different one.");
         }
         throw error;

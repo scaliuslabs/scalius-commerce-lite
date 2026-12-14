@@ -6,10 +6,12 @@ import { toStoreMinor } from "../settings";
 import { readStoreCurrency } from "../markets";
 import { ConflictError, NotFoundError, ValidationError } from "@scalius/core/errors";
 import {
-    buildBatchGuard,
-    chunkForD1,
-    type Database,
-    isBatchGuardError,
+  buildBatchGuard,
+  chunkForD1,
+  isBatchGuardError,
+  isDatabaseError,
+  CONSTRAINT_KINDS,
+  type Database,
 } from "@scalius/database/client";
 import {
     orderItems,
@@ -1332,8 +1334,7 @@ export async function commitProductOptionMatrixPlan(
     } catch (error) {
         const conflict = optionMatrixBatchConflict(error);
         if (conflict) throw conflict;
-        const message = error instanceof Error ? error.message : String(error);
-        if (isProductAggregateRevisionConflict(error) || /constraint|unique/i.test(message)) {
+        if (isProductAggregateRevisionConflict(error) || isDatabaseError(error, CONSTRAINT_KINDS)) {
             throw new ConflictError(OPTION_MATRIX_CHANGED_MESSAGE);
         }
         throw error;

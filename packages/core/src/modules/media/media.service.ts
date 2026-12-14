@@ -5,10 +5,11 @@ import {
     mediaUploadSessions,
 } from "@scalius/database/schema";
 import {
-    buildBatchGuard,
-    isBatchGuardError,
-    safeBatch,
-    type Database,
+  buildBatchGuard,
+  isBatchGuardError,
+  safeBatch,
+  isDatabaseError,
+  type Database,
 } from "@scalius/database/client";
 import {
     abortMediaMultipartUpload,
@@ -1051,7 +1052,7 @@ export async function createMediaFolder(db: Database, name: string) {
         return await db.insert(mediaFolders).values({ id: `folder_${nanoid()}`, name })
             .returning().get();
     } catch (error) {
-        if (error instanceof Error && /media_folders_active_name_uidx|unique constraint/i.test(error.message)) {
+        if (isDatabaseError(error, "unique")) {
             throw new ConflictError("An active media folder with this name already exists.");
         }
         throw error;
@@ -1072,7 +1073,7 @@ export async function updateMediaFolder(db: Database, id: string, name: string, 
         if (!folder) throw new ConflictError("Media folder changed. Reload and try again.");
         return folder;
     } catch (error) {
-        if (error instanceof Error && /media_folders_active_name_uidx|unique constraint/i.test(error.message)) {
+        if (isDatabaseError(error, "unique")) {
             throw new ConflictError("An active media folder with this name already exists.");
         }
         throw error;

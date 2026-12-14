@@ -7,7 +7,7 @@
 // Never touches customers or orders contacts (C2), never mutates money,
 // stock, delivery or order status (C5). Logs carry ids only.
 
-import { chunkForD1, type Database } from "@scalius/database/client";
+import { chunkForD1, isDatabaseError, CONSTRAINT_KINDS, type Database } from "@scalius/database/client";
 import {
   conversationAttachments,
   conversationChannelContacts,
@@ -99,15 +99,20 @@ function nowSeconds(): number {
   return Math.floor(Date.now() / 1000);
 }
 
+/** Any integrity refusal, the conversation sequence triggers' included: a concurrent post won the race. */
 function isConstraintError(error: unknown): boolean {
-  const text = error instanceof Error ? `${error.message} ${String((error as { cause?: unknown }).cause ?? "")}` : String(error);
-  return /constraint|unique|SQLITE_CONSTRAINT|conversation sequence|message seq|duplicate key/i.test(text);
+  return isDatabaseError(error, CONSTRAINT_KINDS);
 }
 
 function isClientKeyConflict(error: unknown): boolean {
-  const text = error instanceof Error ? `${error.message} ${String((error as { cause?: unknown }).cause ?? "")}` : String(error);
-  return /client_message_key|conversation_messages_client_key_unique/i.test(text);
+  return isDatabaseError(error, "unique", CLIENT_MESSAGE_KEY_UNIQUE);
 }
+
+/** The unique index on a post's client key, as PostgreSQL and the SQLite engines name it. */
+export const CLIENT_MESSAGE_KEY_UNIQUE = [
+  "conversation_messages_client_key_unique",
+  "conversation_messages.conversation_id, conversation_messages.client_message_key",
+] as const;
 
 // ─────────────────────────────────────────
 // Reads of one thread

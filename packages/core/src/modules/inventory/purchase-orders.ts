@@ -17,7 +17,7 @@ import { containsText } from "../../utils/text-match";
 import { nanoid } from "nanoid";
 import { z } from "zod";
 import type { BatchItem } from "drizzle-orm/batch";
-import { buildBatchGuard, chunkRowsForD1, isBatchGuardError, safeBatch, type Database } from "@scalius/database/client";
+import { buildBatchGuard, chunkRowsForD1, isBatchGuardError, safeBatch, isDatabaseError, type Database } from "@scalius/database/client";
 import {
   inventoryCommands,
   inventoryLocations,
@@ -590,7 +590,7 @@ async function runGuarded(db: Database, statements: BatchItem<"sqlite">[]): Prom
     if (isBatchGuardError(error, SUPPLIER_ARCHIVED)) {
       throw new ValidationError("This purchase order's supplier is archived. Choose an active supplier.");
     }
-    if (/PURCHASE_ORDER_LINES_LOCKED/.test(String((error as Error)?.message ?? "") + String((error as { cause?: Error })?.cause?.message ?? ""))) {
+    if (isBatchGuardError(error, "PURCHASE_ORDER_LINES_LOCKED")) {
       throw orderState("An ordered purchase order's lines can't change.");
     }
     throw error;
@@ -598,8 +598,7 @@ async function runGuarded(db: Database, statements: BatchItem<"sqlite">[]): Prom
 }
 
 function isNumberConflict(error: unknown): boolean {
-  const text = String((error as Error)?.message ?? "") + String((error as { cause?: Error })?.cause?.message ?? "");
-  return /purchase_orders_number_unique|purchase_orders\.number/i.test(text);
+  return isDatabaseError(error, "unique", ["purchase_orders_number_unique", "purchase_orders.number"]);
 }
 
 export async function createPurchaseOrder(

@@ -7,6 +7,7 @@
     "./analytics-sales-sql": "./src/analytics-sales-sql.ts",
     "./analytics-rollup": "./src/analytics-rollup.ts",
     "./derived-projections": "./src/derived-projections.ts",
+    "./errors": "./src/errors.ts",
     "./dispute-refund-wait": "./src/dispute-refund-wait.ts",
     "./status-guards": "./src/status-guards.ts",
     "./schema": "./src/schema/index.ts",

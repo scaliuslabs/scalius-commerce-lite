@@ -19,13 +19,13 @@ import {
     InventoryPool,
     productVariants,
 } from "@scalius/database/schema";
-import { buildBatchGuard, isBatchGuardError, isTursoConflictError, safeBatch, type Database } from "@scalius/database/client";
+import { buildBatchGuard, isBatchGuardError, isDatabaseError, safeBatch, type Database } from "@scalius/database/client";
 import { ConflictError, ValidationError } from "@scalius/core/errors";
 import type { BatchItem } from "drizzle-orm/batch";
 import { isInventoryReservationConflictError, prepareStockReservationBatch, type ReservationBatchItem } from "./reserve";
 import { inJsonArray } from "../../utils/in-json-array";
 import { checkAndAlertLowStock, refreshLowStockAlerts } from "./alerts";
-import { readStockMovementClaims } from "./stock-movement-claims";
+import { INVENTORY_MOVEMENT_ID_UNIQUE, readStockMovementClaims } from "./stock-movement-claims";
 import type { ReservationEntry, StockOperationResult } from "./types";
 import { validatePositiveQuantity } from "./validation";
 import {
@@ -295,7 +295,6 @@ export interface PreparedInventoryStatusChange {
 export function isOrderInventoryConflictError(error: unknown): boolean {
     return isBatchGuardError(error, ORDER_INVENTORY_CONFLICT)
         || isInventoryReservationConflictError(error)
-        || isTursoConflictError(error)
         || isDuplicateTransitionMovementClaimError(error);
 }
 
@@ -2027,12 +2026,7 @@ function getTransitionGenerationTypes(operation: InventoryTransitionOperation): 
 }
 
 function isDuplicateTransitionMovementClaimError(err: unknown): boolean {
-    const message = err instanceof Error ? err.message : String(err);
-    return (
-        message.includes("transition:") ||
-        (message.includes("UNIQUE constraint failed") &&
-            message.includes("inventory_movements"))
-    );
+    return isDatabaseError(err, "unique", INVENTORY_MOVEMENT_ID_UNIQUE);
 }
 
 async function resolveCommittedTransitionMovements(

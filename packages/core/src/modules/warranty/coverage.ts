@@ -16,7 +16,7 @@
 // collision draws again.
 
 import type { Database } from "@scalius/database/client";
-import { buildBatchGuard, chunkForD1, isBatchGuardError, safeBatch } from "@scalius/database/client";
+import { buildBatchGuard, chunkForD1, isBatchGuardError, safeBatch, isDatabaseError } from "@scalius/database/client";
 import {
   orderItemWarranties,
   orderItems,
@@ -160,7 +160,7 @@ async function currentPlanRevision(db: Database, appId: string, key: string, pol
         return revisionId;
       } catch (error) {
         // Another call created the plan first: read it again.
-        if (/warranty_policies_app_key_unique|UNIQUE|duplicate key/i.test(String(error))) continue;
+        if (isDatabaseError(error, "unique")) continue;
         throw error;
       }
     }
@@ -182,7 +182,7 @@ async function currentPlanRevision(db: Database, appId: string, key: string, pol
       ] as unknown as readonly BatchStatement[]);
       return revisionId;
     } catch (error) {
-      if (isBatchGuardError(error, PLAN_CHANGED) || /warranty_policy_revisions_policy_revision_unique|UNIQUE|duplicate key/i.test(String(error))) continue;
+      if (isBatchGuardError(error, PLAN_CHANGED) || isDatabaseError(error, "unique")) continue;
       throw error;
     }
   }
@@ -204,11 +204,7 @@ async function appRecordsOfLine(db: Database, appId: string, orderItemId: string
     .all();
 }
 
-function isUniqueViolation(error: unknown, index: string): boolean {
-  const text = `${String(error)} ${String((error as { cause?: unknown })?.cause ?? "")}`;
-  return text.includes(index) || (/UNIQUE constraint failed: order_item_warranties\.code/i.test(text) && index === "order_item_warranties_code_unique")
-    || (/UNIQUE constraint failed: order_item_warranties\.order_item_id/i.test(text) && index === "order_item_warranties_app_unit_unique");
-}
+
 
 /**
  * Covers units of an order line with the app's plan: the line ends with
@@ -267,7 +263,12 @@ export async function issueAppWarranties(
       break;
     } catch (error) {
       // A code drawn twice, or another call issuing the same units: read the line again.
-      if (isUniqueViolation(error, "order_item_warranties_code_unique") || isUniqueViolation(error, "order_item_warranties_app_unit_unique")) continue;
+      if (isDatabaseError(error, "unique", [
+        "order_item_warranties_code_unique",
+        "order_item_warranties.code",
+        "order_item_warranties_app_unit_unique",
+        "order_item_warranties.order_item_id, order_item_warranties.app_id, order_item_warranties.unit_number",
+      ])) continue;
       throw error;
     }
   }

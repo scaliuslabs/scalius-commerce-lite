@@ -9,6 +9,12 @@ import {
 } from "./ledger-v2";
 import { defaultInventoryLocationIdSql } from "./locations";
 
+/**
+ * A movement's id is its claim's identity: a duplicate is a claim another
+ * writer recorded first (its primary key, as PostgreSQL and the SQLite engines name it).
+ */
+export const INVENTORY_MOVEMENT_ID_UNIQUE = ["inventory_movements_pkey", "inventory_movements.id"] as const;
+
 /** Ledger-v2 movement types written outside the order transition engine. */
 export type StockMovementClaimType = "adjusted" | "received" | "transfer_out" | "transfer_in";
 

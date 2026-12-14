@@ -105,8 +105,6 @@ const MAX_CHECKOUT_FENCE_SCOPES = MAX_ORDER_LINE_ITEMS + 64;
 export const APP_OFFER_CHANGED_REASON = "app_offer_changed";
 const CHECKOUT_FENCE_MOVED_MESSAGE =
     "Checkout details changed while the order was being placed. Return to your cart to review them and try again.";
-// Checked before the inventory classifier, whose Turso matcher treats any
-// "conflict" text as a retryable write conflict.
 const AGENT_CONTEXT_CHECKOUT_CONFLICT = "agent_storefront_context_checkout_conflict";
 
 /** Each guard of the commit batch by its own marker: one never stands in for another. */

@@ -73,6 +73,28 @@ const JSON_MEMBER_PATH_LITERAL = {
 
 export const policies = [
   {
+    rule: "a database failure is read by its kind, marker or constraint (DatabaseError), never by its message text",
+    why: "each engine words its errors differently and an engine bump rewords them: a text match that held on one provider silently stopped matching on another (a PostgreSQL foreign key read as a 500), and a substring matched errors it was never about (any message saying 'conflict' was retried as a write conflict). Each adapter maps its engine's errors once (packages/database/src/errors.ts, its per-engine fixture test proves the mapping)",
+    paths: ["apps/api/src", "packages/core/src", "packages/database/src"],
+    allow: {
+      "packages/database/src/errors.ts": "the mapping from each engine's codes and messages",
+      "packages/database/src/turso-adapter.ts": "the Turso transport's own statement diagnosis (SQL input errors)",
+    },
+    forbid: [
+      // An engine's error vocabulary inside a string or regex that is matched.
+      /\.(?:includes|startsWith|endsWith)\(\s*["'`][^"'`\n]*?(?:constraint failed|unique constraint|foreign key|check constraint|not null constraint|duplicate key|SQLITE_[A-Z]|bad json path|D1_ERROR|D1 DB is|database is (?:locked|busy)|write conflict|could not serialize)/i,
+      /\/[^/\n]*?(?:constraint|unique|foreign key|primary key|duplicate key|SQLITE_[A-Z]|bad json path|D1_ERROR|D1 DB is|database is|write conflict|could not serialize)[^/\n]*\/[a-z]*\.(?:test|exec)\(/i,
+      // A constraint or index name matched in error text.
+      /\.includes\(\s*["'`][a-z0-9_]+_(?:unique|uidx|idx|pkey|check|nonnegative)["'`]/,
+      /\/[^/\n]*[a-z0-9]_(?:unique|uidx|idx|pkey)\b[^/\n]*\/[a-z]*\.test\(/,
+      /mentionsInOrder\([^)]*(?:constraint|_unique|_uidx|_idx|_pkey)/i,
+      // A guard or trigger marker matched in error text.
+      /\.includes\(\s*["'`][A-Z][A-Z0-9]*_[A-Z0-9_]{3,}["'`]\)/,
+      /\/[A-Z][A-Z0-9]*_[A-Z0-9_|]{3,}\/[a-z]*\.test\(/,
+    ],
+    sample: 'if (/UNIQUE constraint failed: brands\\.slug/i.test(error.message)) throw slugTaken();',
+  },
+  {
     rule: "numbers, money, dates, lists and plurals are formatted through @scalius/shared/locale-format",
     why: "one Intl layer, keyed by the reader's language and the store's country (CLDR); a hard-coded locale (en-US, en-IN, en-GB) writes a store abroad in another country's format",
     paths: [storefront, "apps/admin-v2/src", "apps/api/src", "packages/core/src", "packages/shared/src", "packages/plugin-sdk/src", "plugins"],

@@ -17,10 +17,11 @@ import {
     type UpdateCategoryStatusInput,
 } from "./categories.validation";
 import {
-    buildBatchGuard,
-    isBatchGuardError,
-    safeBatch,
-    type Database,
+  buildBatchGuard,
+  isBatchGuardError,
+  safeBatch,
+  isDatabaseError,
+  type Database,
 } from "@scalius/database/client";
 import { NotFoundError, ConflictError, ValidationError } from "@scalius/core/errors";
 import { ownHandleCanonicalPath, type ResourceSeoPatch } from "@scalius/shared/seo-canonical";
@@ -243,8 +244,7 @@ function noClaimedCategoryIsLiveCondition(
 }
 
 function isCategorySlugConstraintError(error: unknown): boolean {
-    const message = error instanceof Error ? error.message : String(error);
-    return /categories(?:_slug_idx|\.slug)|UNIQUE constraint failed: categories\.slug/i.test(message);
+    return isDatabaseError(error, "unique", ["categories_slug_idx", "categories.slug"]);
 }
 
 // ─────────────────────────────────────────

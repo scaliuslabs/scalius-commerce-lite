@@ -7,7 +7,7 @@
 import { and, asc, eq, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import { BACKUP_MARKET_ID, checkoutLanguages, marketPresences, storeLanguages, translations } from "@scalius/database/schema";
-import { buildBatchGuard, isBatchGuardError, safeBatch, type Database } from "@scalius/database/client";
+import { buildBatchGuard, isBatchGuardError, safeBatch, isDatabaseError, type Database } from "@scalius/database/client";
 import { MAX_STORE_LANGUAGES, isStoreLocale } from "@scalius/shared/translations";
 import { AppError, ConflictError, NotFoundError, ValidationError } from "@scalius/core/errors";
 
@@ -31,11 +31,10 @@ export function storeLanguageWriteError(error: unknown): unknown {
   if (error instanceof AppError) return error;
   if (isBatchGuardError(error, "STORE_LANGUAGE_TOTAL_LIMIT")) return new ValidationError(`A store has at most ${MAX_STORE_LANGUAGE_ROWS} languages. Remove one you don't use first.`);
   if (isBatchGuardError(error, "STORE_LANGUAGE_PUBLISHED_LIMIT")) return new ValidationError(`A store publishes at most ${MAX_STORE_LANGUAGES} languages. Unpublish one first.`);
-  const text = error instanceof Error ? `${error.message} ${String((error as { cause?: unknown }).cause ?? "")}` : String(error);
-  if (/STORE_LANGUAGE_IN_USE/.test(text)) return new ConflictError("A market's web address uses this language. Change that market's language first.");
-  if (/STORE_LANGUAGE_DEFAULT_REQUIRED/.test(text)) return new ValidationError("The default language is always published. Choose another default language first.");
-  if (/STORE_LANGUAGE_REQUIRED/.test(text)) return new ValidationError("Add the language to the store and publish it first.");
-  if (/UNIQUE|PRIMARY|duplicate/i.test(text) && /store_languages/i.test(text)) return new ConflictError("The store already has this language.");
+  if (isBatchGuardError(error, "STORE_LANGUAGE_IN_USE")) return new ConflictError("A market's web address uses this language. Change that market's language first.");
+  if (isBatchGuardError(error, "STORE_LANGUAGE_DEFAULT_REQUIRED")) return new ValidationError("The default language is always published. Choose another default language first.");
+  if (isBatchGuardError(error, "STORE_LANGUAGE_REQUIRED")) return new ValidationError("Add the language to the store and publish it first.");
+  if (isDatabaseError(error, "unique", ["store_languages_pkey", "store_languages.locale"])) return new ConflictError("The store already has this language.");
   return error;
 }
 

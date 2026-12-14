@@ -21,7 +21,7 @@
 
 import type { BatchItem } from "drizzle-orm/batch";
 import { and, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
-import { buildBatchGuard, isBatchGuardError, safeBatch, type Database, D1_ID_CHUNK_SIZE } from "@scalius/database/client";
+import { buildBatchGuard, isBatchGuardError, safeBatch, D1_ID_CHUNK_SIZE, isDatabaseError, type Database } from "@scalius/database/client";
 import {
   inventoryCommands,
   inventoryMovements,
@@ -425,11 +425,6 @@ async function assertLocationsCover(db: Database, lines: readonly StockCommandLi
   for (const group of byLocation.values()) await assertInventoryLocationCovers(db, group.location, group.removals);
 }
 
-function isUniqueViolation(error: unknown): boolean {
-  const text = String((error as { message?: unknown })?.message ?? "")
-    + String((error as { cause?: { message?: unknown } })?.cause?.message ?? "");
-  return /unique|duplicate key|PRIMARY KEY/i.test(text);
-}
 
 /**
  * Plans and commits one multi-SKU stock command (see the file comment), or
@@ -502,7 +497,7 @@ export async function executeStockCommand<R>(db: Database, input: StockCommandIn
       if (!keyed && isBatchGuardError(error, SUBJECT_MARKER)) throw new StockCommandSubjectMovedError();
       const raced = keyed ? await readCommand(db, operationKey) : null;
       if (raced) return replay<R>(raced, input.commandType, input.subjectId, requestHash);
-      const lostRace = isBatchGuardError(error, CAS_MARKER) || isBatchGuardError(error, SUBJECT_MARKER) || isUniqueViolation(error);
+      const lostRace = isBatchGuardError(error, CAS_MARKER) || isBatchGuardError(error, SUBJECT_MARKER) || isDatabaseError(error, "unique");
       if (!lostRace) throw error;
       if (attempt < MAX_ATTEMPTS - 1) await sleep(BASE_BACKOFF_MS * 2 ** attempt);
       continue;

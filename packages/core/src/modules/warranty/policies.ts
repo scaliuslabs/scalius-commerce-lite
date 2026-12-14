@@ -8,7 +8,7 @@ import { trimTrailingCharacters } from "@scalius/shared/text-scan";
 // and checkout ignore archived policies); revisions are never deleted.
 
 import type { Database } from "@scalius/database/client";
-import { buildBatchGuard, isBatchGuardError, safeBatch, chunkForD1 } from "@scalius/database/client";
+import { buildBatchGuard, isBatchGuardError, safeBatch, chunkForD1, isDatabaseError } from "@scalius/database/client";
 import { products, productVariants, warrantyPolicies, warrantyPolicyRevisions } from "@scalius/database/schema";
 import {
   WARRANTY_LIMITS,
@@ -308,7 +308,7 @@ export async function updateWarrantyPolicy(
       }).where(and(eq(warrantyPolicies.id, policyId), eq(warrantyPolicies.version, input.version))),
     ] as unknown as readonly BatchStatement[]);
   } catch (error) {
-    if (isBatchGuardError(error, POLICY_CONFLICT) || /warranty_policy_revisions_policy_revision_unique|UNIQUE/i.test(String(error))) {
+    if (isBatchGuardError(error, POLICY_CONFLICT) || isDatabaseError(error, "unique")) {
       throw staleEdit();
     }
     throw error;

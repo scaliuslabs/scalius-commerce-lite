@@ -9,7 +9,7 @@ import { inventoryMovements, products, productVariants } from "@scalius/database
 import {
   buildBatchGuard,
   isBatchGuardError,
-  isTursoConflictError,
+  isDatabaseError,
   safeBatch,
   type Database,
 } from "@scalius/database/client";
@@ -17,7 +17,7 @@ import type { BatchItem } from "drizzle-orm/batch";
 import { resolveTrackedBuyerAvailabilityBand } from "@scalius/shared/buyer-availability";
 import type { StockOperationResult } from "./types";
 import { validatePositiveQuantity } from "./validation";
-import { readStockMovementClaims } from "./stock-movement-claims";
+import { INVENTORY_MOVEMENT_ID_UNIQUE, readStockMovementClaims } from "./stock-movement-claims";
 import {
   buildInventoryLedgerV2Edge,
   getNextReservationGeneration,
@@ -496,8 +496,9 @@ function buildReservationBatchGuard(
   )`, INVENTORY_RESERVATION_CONFLICT);
 }
 
+/** The reservation's guard refused, or the write lost a race the adapter's own retries did not outlast. */
 export function isInventoryReservationConflictError(error: unknown): boolean {
-  return isTursoConflictError(error)
+  return isDatabaseError(error, "write_conflict")
     || isBatchGuardError(error, INVENTORY_RESERVATION_CONFLICT);
 }
 
@@ -855,12 +856,7 @@ function findVariantWithMultipleReservationOrders(
 }
 
 function isDuplicateReservationMovementClaimError(err: unknown): boolean {
-  const message = err instanceof Error ? err.message : String(err);
-  return (
-    message.includes("reservation:") ||
-    (message.includes("UNIQUE constraint failed") &&
-      message.includes("inventory_movements"))
-  );
+  return isDatabaseError(err, "unique", INVENTORY_MOVEMENT_ID_UNIQUE);
 }
 
 async function resolveCommittedReservationBatch(

@@ -38,7 +38,7 @@ import {
   paymentSessionAttempts,
   PaymentRecordStatus,
 } from "@scalius/database/schema";
-import { buildBatchGuard, isBatchGuardError, safeBatch, type Database } from "@scalius/database/client";
+import { buildBatchGuard, isBatchGuardError, safeBatch, isDatabaseError, CONSTRAINT_KINDS, type Database } from "@scalius/database/client";
 import { AppError, ConflictError, NotFoundError, OrderRevisionConflictError, ServiceUnavailableError, ValidationError } from "@scalius/core/errors";
 import { sha256Hex } from "@scalius/shared/hash";
 import { providerErrorOf } from "@scalius/shared/plugins/providers/kinds";
@@ -232,14 +232,6 @@ function isFreshProcessing(row: AttemptRow): boolean {
   return row.status === "processing" && row.claimExpiresAt !== null && Number(row.claimExpiresAt) > nowSeconds();
 }
 
-function isConstraintError(error: unknown): boolean {
-  for (let current: unknown = error; current; current = (current as { cause?: unknown }).cause) {
-    const message = current instanceof Error ? current.message : String(current);
-    if (/constraint|unique/i.test(message)) return true;
-    if (!(current instanceof Error)) return false;
-  }
-  return false;
-}
 
 /**
  * Claim the attempt: a new row, or the same key's row again when its last
@@ -320,7 +312,7 @@ async function claimAttempt(
       throw stale instanceof OrderRevisionConflictError ? stale : new AppError(409, "payment_not_possible", input.guardMessage);
     }
     // The order's single-flight index: another payment is being set up.
-    if (isConstraintError(error)) throw inProgress();
+    if (isDatabaseError(error, CONSTRAINT_KINDS)) throw inProgress();
     throw error;
   }
   if (rows.length === 0) throw inProgress();

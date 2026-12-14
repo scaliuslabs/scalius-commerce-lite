@@ -14,7 +14,7 @@
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import { nanoid } from "nanoid";
-import { buildBatchGuard, isBatchGuardError, safeBatch, type Database } from "@scalius/database/client";
+import { buildBatchGuard, isBatchGuardError, safeBatch, isDatabaseError, type Database } from "@scalius/database/client";
 import {
     DEFAULT_SHIPPING_PROFILE_ID,
     productVariants,
@@ -216,7 +216,7 @@ async function assertLiveMethods(db: Database, methodIds: readonly string[]): Pr
 }
 
 function rethrowNameConflict(error: unknown): never {
-    if (error instanceof Error && /UNIQUE|unique constraint|duplicate key/i.test(error.message)) {
+    if (isDatabaseError(error, "unique")) {
         const message = "Use a different name for each shipping profile.";
         throw new ValidationError(message, { issues: [{ path: ["name"], message }] });
     }

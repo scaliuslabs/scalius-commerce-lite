@@ -1,0 +1,261 @@
+/**
+ * The one shape a database failure takes above the adapters.
+ *
+ * Each adapter (D1, Turso, PostgreSQL, and the node:sqlite test D1) maps its
+ * engine's errors to a DatabaseError at its boundary, from that engine's codes
+ * and messages; nothing above an adapter reads an engine's error text. Code
+ * asks what kind of refusal it got (`isDatabaseError`), which guard refused
+ * (`isBatchGuardError`), or which constraint (`constraints`).
+ */
+
+export type DatabaseErrorKind =
+  /** A deliberate abort naming a marker: a batch guard (`buildBatchGuard`) or a trigger raising an UPPER_CASE marker. */
+  | "guard"
+  /** A unique index or primary key refused a duplicate. */
+  | "unique"
+  /** A foreign key refused a missing or still-referenced row. */
+  | "foreign_key"
+  /** A CHECK or NOT NULL constraint, or a trigger raising a prose message, refused the row. */
+  | "check"
+  /** The write lost a race (serialization failure, deadlock, busy or locked writer) and ran nothing: retry it. */
+  | "write_conflict"
+  /** The database could not be reached or is overloaded; the statement may not have run. */
+  | "unavailable"
+  | "unknown";
+
+export type DatabaseErrorProvider = "d1" | "turso" | "postgres";
+
+/** A guard marker: what `buildBatchGuard` and marker-raising triggers name. */
+const MARKER = /^[A-Z_][A-Z0-9_]*$/;
+
+export class DatabaseError extends Error {
+  readonly kind: DatabaseErrorKind;
+  readonly provider: DatabaseErrorProvider;
+  /** The guard's marker (kind `guard`). */
+  readonly marker?: string;
+  /**
+   * What refused the row: PostgreSQL's constraint or index name; on SQLite
+   * engines the columns of a unique or NOT NULL failure (`table.column[, table.column]`),
+   * an expression index's name, a CHECK's name or expression, or a trigger's message.
+   */
+  readonly constraint?: string;
+  /** The engine's own code (a SQLSTATE, a SQLite code), for diagnostics. */
+  readonly code?: string;
+
+  constructor(init: {
+    kind: DatabaseErrorKind;
+    provider: DatabaseErrorProvider;
+    message: string;
+    marker?: string;
+    constraint?: string;
+    code?: string;
+    cause?: unknown;
+  }) {
+    super(init.message, { cause: init.cause });
+    this.name = "DatabaseError";
+    this.kind = init.kind;
+    this.provider = init.provider;
+    if (init.marker !== undefined) this.marker = init.marker;
+    if (init.constraint !== undefined) this.constraint = init.constraint;
+    if (init.code !== undefined) this.code = init.code;
+  }
+}
+
+/**
+ * The DatabaseError an adapter raised, found through the wrappers above it
+ * (Drizzle's `DrizzleQueryError` around a single statement, a caller's
+ * `new Error(..., { cause })`), or null.
+ */
+export function databaseError(error: unknown): DatabaseError | null {
+  let current = error;
+  for (let depth = 0; depth < 8 && current && typeof current === "object"; depth += 1) {
+    if (current instanceof DatabaseError) return current;
+    current = (current as { cause?: unknown }).cause;
+  }
+  return null;
+}
+
+/**
+ * Whether `error` is a database refusal of one of `kinds`; with
+ * `constraints`, one whose constraint is exactly one of them (list both
+ * spellings: PostgreSQL's name and the SQLite engines' `table.column`).
+ */
+export function isDatabaseError(
+  error: unknown,
+  kinds: DatabaseErrorKind | readonly DatabaseErrorKind[],
+  constraints?: readonly string[],
+): boolean {
+  const found = databaseError(error);
+  if (!found) return false;
+  if (typeof kinds === "string" ? found.kind !== kinds : !kinds.includes(found.kind)) return false;
+  return constraints === undefined || (found.constraint !== undefined && constraints.includes(found.constraint));
+}
+
+/** Any refusal by an integrity rule: unique, foreign key, CHECK/NOT NULL or a trigger. */
+export const CONSTRAINT_KINDS: readonly DatabaseErrorKind[] = ["unique", "foreign_key", "check"];
+
+/**
+ * Whether `error` is the guard named `marker` refusing (a batch guard or a
+ * marker-raising trigger). Markers are matched whole and case-blind as the
+ * guard was named (`brand_revision_conflict` is `BRAND_REVISION_CONFLICT`),
+ * so one batch's guards stay apart.
+ */
+export function isBatchGuardError(error: unknown, marker: string): boolean {
+  const found = databaseError(error);
+  return found?.kind === "guard" && found.marker === marker.toUpperCase();
+}
+
+// ---------------------------------------------------------------------------
+// Engine mapping: used only by the adapters.
+// ---------------------------------------------------------------------------
+
+function own(error: unknown, key: string): unknown {
+  return error && typeof error === "object" ? (error as Record<string, unknown>)[key] : undefined;
+}
+
+function ownString(error: unknown, key: string): string | undefined {
+  const value = own(error, key);
+  return typeof value === "string" && value.length > 0 ? value : undefined;
+}
+
+function messageOf(error: unknown): string {
+  if (error instanceof Error) return error.message;
+  return ownString(error, "message") ?? String(error);
+}
+
+/**
+ * One SQLite message as the engine wrote it, without its transport's
+ * wrapping: D1's `D1_ERROR: ...: SQLITE_CONSTRAINT`, the Turso engine's
+ * `step failed: Runtime error: ... (19)`, the Turso server's
+ * `SQLite error: ...`, the Turso client's `batch statement 2 failed: ...`.
+ */
+function sqliteCore(message: string): { text: string; suffixCode?: string; runtime: boolean } {
+  let text = message.trim();
+  let runtime = false;
+  let suffixCode: string | undefined;
+  text = text.replace(/^batch statement \d+ failed:\s*/i, "");
+  text = text.replace(/^D1_[A-Z_]*ERROR:\s*/, "");
+  const suffix = /:\s*(SQLITE_[A-Z_]+)$/.exec(text);
+  if (suffix) {
+    suffixCode = suffix[1];
+    text = text.slice(0, suffix.index);
+  }
+  text = text.replace(/^(?:step|prepare) failed:\s*/i, "");
+  text = text.replace(/^SQLite error:\s*/i, "");
+  if (/^Runtime error:\s*/i.test(text)) {
+    runtime = true;
+    text = text.replace(/^Runtime error:\s*/i, "");
+  }
+  text = text.replace(/^Parse error:\s*/i, "");
+  text = text.replace(/\s*\(\d+\)$/, "");
+  return { text: text.trim(), suffixCode, runtime };
+}
+
+/** SQLITE_CONSTRAINT_TRIGGER: a trigger's RAISE(ABORT, ...) (node:sqlite's `errcode`). */
+const SQLITE_CONSTRAINT_TRIGGER = 1811;
+const SQLITE_BUSY = 5;
+const SQLITE_LOCKED = 6;
+
+/** D1's overload and internal-error refusals: nothing ran, a short retry may succeed. */
+const D1_UNAVAILABLE = /D1 DB is overloaded|Requests queued for too long|code: 7429|^internal error;\s*reference\s*=/i;
+
+function classifySqliteOne(error: unknown, provider: DatabaseErrorProvider): Omit<ConstructorParameters<typeof DatabaseError>[0], "provider" | "cause"> | null {
+  const rawMessage = messageOf(error);
+  const { text, suffixCode, runtime } = sqliteCore(rawMessage);
+  const code = ownString(error, "code");
+  const rawCode = ownString(error, "rawCode") ?? ownString(error, "extendedCode");
+  const errcode = own(error, "errcode");
+  const engineCode = [code, rawCode, suffixCode].find((value) => value?.startsWith("SQLITE_"));
+  const base = { message: rawMessage, code: engineCode ?? (typeof errcode === "number" ? String(errcode) : code) };
+
+  if (
+    (typeof errcode === "number" && ((errcode & 0xff) === SQLITE_BUSY || (errcode & 0xff) === SQLITE_LOCKED))
+    || (engineCode !== undefined && /^SQLITE_(?:BUSY|LOCKED)/.test(engineCode))
+    || /^(?:database (?:table )?is (?:locked|busy)|write-write conflict|write conflict|transaction conflict)\b/i.test(text)
+  ) {
+    return { ...base, kind: "write_conflict" };
+  }
+  if (provider === "d1" && D1_UNAVAILABLE.test(text)) return { ...base, kind: "unavailable" };
+  if (own(error, "name") === "TimeoutError" || /^HTTP error! status: (?:429|5\d\d)\b/.test(text)) {
+    return { ...base, kind: "unavailable" };
+  }
+
+  const guardPath = /^bad json path:\s*'?([^']*)'?$/i.exec(text);
+  if (guardPath) {
+    return MARKER.test(guardPath[1]!) ? { ...base, kind: "guard", marker: guardPath[1]! } : null;
+  }
+  const unique = /^UNIQUE constraint failed:\s*(.+)$/.exec(text);
+  if (unique) {
+    const index = /^index '([^']+)'$/.exec(unique[1]!);
+    return { ...base, kind: "unique", constraint: index ? index[1]! : unique[1]! };
+  }
+  if (/^PRIMARY KEY must be unique/i.test(text)) return { ...base, kind: "unique" };
+  if (/^FOREIGN KEY constraint failed/.test(text)) return { ...base, kind: "foreign_key" };
+  const check = /^(?:CHECK|NOT NULL) constraint failed:\s*(.+)$/.exec(text);
+  if (check) return { ...base, kind: "check", constraint: check[1]! };
+
+  // A trigger's RAISE(ABORT, message): node:sqlite says so by its code, D1 by
+  // its SQLITE_CONSTRAINT suffix, the Turso engine by a bare runtime error.
+  const raised = errcode === SQLITE_CONSTRAINT_TRIGGER
+    || code === "SQLITE_CONSTRAINT_TRIGGER"
+    || rawCode === "SQLITE_CONSTRAINT_TRIGGER"
+    || suffixCode?.startsWith("SQLITE_CONSTRAINT")
+    || runtime;
+  if (MARKER.test(text) && !text.startsWith("SQLITE_")) return { ...base, kind: "guard", marker: text };
+  if (raised && text.length > 0) return { ...base, kind: "check", constraint: text };
+  return null;
+}
+
+/** An error from a SQLite engine (D1, Turso, node:sqlite) as a DatabaseError; one already mapped is returned as it is. */
+export function sqliteDatabaseError(error: unknown, provider: DatabaseErrorProvider): DatabaseError {
+  const mapped = databaseError(error);
+  if (mapped) return mapped;
+  // A transport may put the engine's error on `cause` (workerd's D1, the Turso client).
+  let current = error;
+  for (let depth = 0; depth < 5 && current !== undefined && current !== null; depth += 1) {
+    const found = classifySqliteOne(current, provider);
+    if (found) return new DatabaseError({ ...found, message: messageOf(error), provider, cause: error });
+    current = own(current, "cause");
+  }
+  return new DatabaseError({ kind: "unknown", provider, message: messageOf(error), code: ownString(error, "code"), cause: error });
+}
+
+const POSTGRES_UNAVAILABLE_CODES = new Set(["57P01", "57P02", "57P03", "53300", "53400"]);
+const NETWORK_ERROR_CODES = new Set(["ECONNREFUSED", "ECONNRESET", "ETIMEDOUT", "EPIPE", "ENOTFOUND", "EAI_AGAIN"]);
+
+/** An error from PostgreSQL (pg or Neon) as a DatabaseError, by SQLSTATE; one already mapped is returned as it is. */
+export function postgresDatabaseError(error: unknown): DatabaseError {
+  const mapped = databaseError(error);
+  if (mapped) return mapped;
+  let source: unknown = error;
+  let code: string | undefined;
+  for (let current = error, depth = 0; depth < 5 && current && typeof current === "object"; depth += 1) {
+    code = ownString(current, "code");
+    if (code) {
+      source = current;
+      break;
+    }
+    current = own(current, "cause");
+  }
+  const message = messageOf(error);
+  const constraint = ownString(source, "constraint");
+  const base = { provider: "postgres" as const, message, code, cause: error };
+  if (code === "40001" || code === "40P01") return new DatabaseError({ ...base, kind: "write_conflict" });
+  if (code === "23505") return new DatabaseError({ ...base, kind: "unique", constraint });
+  if (code === "23503") return new DatabaseError({ ...base, kind: "foreign_key", constraint });
+  if (code === "23514") {
+    // `scalius_compat.fail_bigint` and compiled trigger raises use 23514 with their message.
+    const raised = messageOf(source);
+    if (!constraint && MARKER.test(raised)) return new DatabaseError({ ...base, kind: "guard", marker: raised });
+    return new DatabaseError({ ...base, kind: "check", constraint: constraint ?? raised });
+  }
+  if (code === "23502") {
+    const table = ownString(source, "table");
+    const column = ownString(source, "column");
+    return new DatabaseError({ ...base, kind: "check", constraint: table && column ? `${table}.${column}` : constraint });
+  }
+  if (code && (code.startsWith("08") || POSTGRES_UNAVAILABLE_CODES.has(code) || NETWORK_ERROR_CODES.has(code))) {
+    return new DatabaseError({ ...base, kind: "unavailable" });
+  }
+  return new DatabaseError({ ...base, kind: "unknown" });
+}

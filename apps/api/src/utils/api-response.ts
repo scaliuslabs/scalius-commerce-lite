@@ -1,6 +1,6 @@
 import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
-import { isPostgresSerializationError } from "@scalius/database/postgres-adapter";
+import { isDatabaseError } from "@scalius/database/errors";
 import { AppError, ServiceUnavailableError } from "./api-error";
 import { logOpsEvent } from "./ops-log";
 
@@ -86,11 +86,11 @@ export function errorResponseFromError(err: unknown): {
   body: ApiErrorResponse;
   status: ErrorStatusCode;
 } {
-  // A write that still lost its PostgreSQL serialization retries is contention,
-  // not a fault: every such write is a whole transaction that left nothing
-  // behind, so the caller may send it again (checkout is idempotent by its
-  // request id).
-  if (isPostgresSerializationError(err)) err = busy();
+  // A write that still lost its write-conflict retries (any provider) is
+  // contention, not a fault: every such write is a whole transaction that
+  // left nothing behind, so the caller may send it again (checkout is
+  // idempotent by its request id).
+  if (isDatabaseError(err, "write_conflict")) err = busy();
   if (err instanceof AppError) {
     return {
       body: {
@@ -136,7 +136,7 @@ export function logApiError(
   err: unknown,
   request?: { method?: string; path?: string; requestId?: string; cfRay?: string },
 ): void {
-  if (isPostgresSerializationError(err)) err = busy();
+  if (isDatabaseError(err, "write_conflict")) err = busy();
   if (err instanceof AppError) {
     if (err.status < 500) return;
 

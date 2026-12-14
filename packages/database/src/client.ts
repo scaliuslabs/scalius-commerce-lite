@@ -1,9 +1,9 @@
 import * as schema from "./schema";
 import { sql, type SQL } from "drizzle-orm";
 import { FIRST_ORDER_NUMBER } from "@scalius/shared/order-utils";
-import { drizzleD1 } from "./drizzle-clients";
+import { createD1Database } from "./d1-adapter";
+export { withD1Errors } from "./d1-adapter";
 import {
-  registerDatabaseProvider,
   registeredDatabaseProvider,
   resolveDatabaseConfiguration,
   type DatabaseEnvironment,
@@ -15,33 +15,7 @@ import {
   connectNativePostgres,
   createPostgresDatabase,
 } from "./postgres-adapter";
-import { observeD1Prepare, observeD1Statement } from "./read-observer";
 import type { Database } from "./types";
-
-type D1SessionFactory = (
-  constraintOrBookmark?: string,
-) => Pick<D1Database, "prepare" | "batch">;
-
-function createD1RequestClient(binding: D1Database): D1Database {
-  const candidate = Reflect.get(binding, "withSession") as unknown;
-  // Every statement, batches included, is prepared through `prepare`, which
-  // reports it to the request's read observer (read-observer.ts).
-  if (typeof candidate !== "function") return observeD1Prepare(binding);
-  const withSession = candidate as D1SessionFactory;
-
-  // The first operation observes the primary. Later reads in the same request
-  // may use a replica without losing sequential consistency.
-  const session = withSession.call(binding, "first-primary");
-  const prepare = (query: string) => observeD1Statement(query, (sql) => session.prepare(sql));
-  const batch = session.batch.bind(session);
-  return new Proxy(binding, {
-    get(target, property, receiver) {
-      if (property === "prepare") return prepare;
-      if (property === "batch") return batch;
-      return Reflect.get(target, property, receiver);
-    },
-  });
-}
 
 export type { Database } from "./types";
 export type {
@@ -54,12 +28,11 @@ export {
   parseTursoDatabaseUrl,
   resolveDatabaseConfiguration,
 } from "./provider";
-export { createTursoDatabase, isTursoConflictError } from "./turso-adapter";
+export { createTursoDatabase } from "./turso-adapter";
 export {
   connectNeonPostgres,
   connectNativePostgres,
   createPostgresDatabase,
-  isPostgresSerializationError,
 } from "./postgres-adapter";
 export { connectPostgres } from "./postgres-adapter";
 
@@ -89,9 +62,7 @@ export function getDb(env?: DatabaseEnvironment): Database {
     });
   }
 
-  // A client per call, so no binding or provider outlives its request; only
-  // the code-derived relational schema is shared (drizzle-clients.ts).
-  return registerDatabaseProvider(drizzleD1(createD1RequestClient(config.binding)), "d1");
+  return createD1Database(config.binding);
 }
 
 /**
@@ -119,8 +90,15 @@ export {
   chunkInsertRowsForD1,
   chunkRowsForD1,
   D1_ID_CHUNK_SIZE,
-  isBatchGuardError,
   reportedRowsWritten,
   safeBatch,
   withCoarseCacheClock,
 } from "./batch-helper";
+export {
+  CONSTRAINT_KINDS,
+  DatabaseError,
+  databaseError,
+  isBatchGuardError,
+  isDatabaseError,
+  type DatabaseErrorKind,
+} from "./errors";

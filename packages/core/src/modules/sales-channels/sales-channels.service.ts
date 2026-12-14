@@ -10,7 +10,7 @@
 // products domain (`channel-publications.ts`): it is a product fact.
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
-import { chunkInsertRowsForD1, safeBatch, type Database } from "@scalius/database/client";
+import { chunkInsertRowsForD1, safeBatch, isBatchGuardError, type Database } from "@scalius/database/client";
 import { inJsonArray } from "../../utils/in-json-array";
 import {
     inventoryLocations,
@@ -173,7 +173,7 @@ export async function updateSalesChannel(
             await safeBatch(db, writes as never);
         } catch (error) {
             // A location this change keeps was archived meanwhile (the read above saw it active).
-            if (errorText(error).includes(SALES_CHANNEL_LOCATION_REQUIRED)) {
+            if (isBatchGuardError(error, SALES_CHANNEL_LOCATION_REQUIRED)) {
                 throw new AppError(409, "conflict", "A location you chose was just archived. Reload and choose at least one active location.", {
                     field: "locationIds",
                     reason: "location_archived",
@@ -183,12 +183,6 @@ export async function updateSalesChannel(
         }
     }
     return { channel: await getSalesChannel(db, id), locationsChanged };
-}
-
-function errorText(error: unknown, depth = 0): string {
-    if (depth > 5 || error === null || typeof error !== "object") return error === null || error === undefined ? "" : String(error);
-    const candidate = error as { message?: unknown; cause?: unknown };
-    return `${typeof candidate.message === "string" ? candidate.message : ""} ${errorText(candidate.cause, depth + 1)}`;
 }
 
 function requireChannelIds(channelIds: readonly string[]): string[] {

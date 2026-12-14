@@ -27,6 +27,7 @@ import { NotFoundError, ValidationError } from "../../../utils/api-error";
 
 import { ok, created } from "../../../utils/api-response";
 import { successEnvelope, paginatedEnvelope, messageResponse, errorResponses } from "../../../schemas/responses";
+import { isDatabaseError } from "@scalius/database/client";
 
 const app = adminRouter();
 type AppRouteHandler<R extends RouteConfig> = RouteHandler<R, { Bindings: Env }>;
@@ -118,12 +119,7 @@ async function assertActiveLocationIdentityAvailable(
 }
 
 function rethrowDeliveryLocationIdentityConflict(error: unknown): never {
-    if (
-        error instanceof Error &&
-        /places_active_(?:root|child)_name_uidx|UNIQUE constraint failed:\s*places/i.test(
-            error.message,
-        )
-    ) {
+    if (isDatabaseError(error, "unique")) {
         throw new ValidationError(
             "An active location with this name already exists under the same parent.",
         );

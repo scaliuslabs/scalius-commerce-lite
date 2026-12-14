@@ -3,6 +3,7 @@ import { retryTransientD1 } from "@scalius/core/utils/transient-d1";
 import {
   getDb,
   resolveDatabaseConfiguration,
+  withD1Errors,
 } from "@scalius/database/client";
 import { assertReadsAreUncached } from "@scalius/database/read-freshness";
 import {
@@ -165,7 +166,7 @@ async function databaseCheck(env: Env): Promise<CheckResult> {
     if (config.provider === "d1") {
       const { state, storage } = await retryTransientD1(
         async () => {
-          const result = await config.binding.prepare(`
+          const result = await withD1Errors(config.binding).prepare(`
             SELECT version, name, source_sha256 AS sourceSha256
             FROM scalius_schema_migrations
             ORDER BY version

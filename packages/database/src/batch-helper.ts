@@ -65,7 +65,9 @@ export function safeBatch<T extends readonly SQLiteBatchItem[]>(
  * the CASE type before execution. A false condition uses SQLite's invalid JSON
  * path sentinel, which the PostgreSQL compiler rewrites to the typed VOLATILE
  * `scalius_compat.fail_bigint()` function. Callers provide only the boolean
- * domain predicate; dialect-sensitive failure construction stays here.
+ * domain predicate; dialect-sensitive failure construction stays here. Each
+ * adapter maps the failure to a `DatabaseError` of kind `guard` naming the
+ * marker (errors.ts): test it with `isBatchGuardError`.
  */
 export function buildBatchGuard(
   db: Database,
@@ -86,47 +88,6 @@ export function buildBatchGuard(
       batchGuard: sql`CASE WHEN ${successCondition} THEN 1 ELSE ${failureSentinel} END`,
     })
     .from(sql`(SELECT 1) AS batch_guard_source`);
-}
-
-/**
- * Recognizes the deliberately raised guard error across provider transports:
- * D1 and workerd (`bad JSON path: 'MARKER'`), node:sqlite, the TursoDB engine
- * (`Bad json path: MARKER`) and PostgreSQL's typed raising function (the
- * marker is its message) all name the marker. Only the whole marker matches,
- * so one batch's guards stay distinguishable (`GIFT_CARD` never matches
- * `GIFT_CARD_SPENT`). An error that names no marker (a malformed JSON value,
- * a stripped message) is no guard's: it stays the error it is.
- */
-export function isBatchGuardError(
-  error: unknown,
-  marker: string,
-): boolean {
-  const failureMarker = marker.toUpperCase();
-  if (!BATCH_GUARD_MARKER.test(failureMarker)) return false;
-
-  return new RegExp(`(?<![A-Z0-9_])${failureMarker}(?![A-Z0-9_])`)
-    .test(collectBatchErrorText(error).toUpperCase());
-}
-
-function collectBatchErrorText(error: unknown, depth = 0): string {
-  if (depth > 5 || error === null || error === undefined) return "";
-  if (typeof error !== "object") return String(error);
-
-  const candidate = error as {
-    name?: unknown;
-    message?: unknown;
-    detail?: unknown;
-    hint?: unknown;
-    cause?: unknown;
-  };
-  return [
-    candidate.name,
-    candidate.message,
-    candidate.detail,
-    candidate.hint,
-    collectBatchErrorText(candidate.cause, depth + 1),
-  ].filter((value): value is string => typeof value === "string" && value.length > 0)
-    .join(" ");
 }
 
 // D1 accepts at most 100 bound parameters per statement. Keep one slot in

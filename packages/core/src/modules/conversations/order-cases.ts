@@ -9,7 +9,7 @@
 // C5: a case is a record for staff review. It never mutates payments, stock,
 // delivery or order status (enforced by scripts/check-source-policies.mjs).
 
-import { isBatchGuardError, type Database } from "@scalius/database/client";
+import { isBatchGuardError, isDatabaseError, CONSTRAINT_KINDS, type Database } from "@scalius/database/client";
 import { orderSupportRequests } from "@scalius/database/schema";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { nanoid } from "nanoid";
@@ -57,14 +57,13 @@ export interface CaseSubmitResult {
   conversationId: string;
 }
 
+/** Any integrity refusal, the conversation sequence triggers' included: a concurrent post won the race. */
 function isConstraintError(error: unknown): boolean {
-  const text = error instanceof Error ? `${error.message} ${String((error as { cause?: unknown }).cause ?? "")}` : String(error);
-  return /constraint|unique|SQLITE_CONSTRAINT|conversation sequence|message seq|duplicate key/i.test(text);
+  return isDatabaseError(error, CONSTRAINT_KINDS);
 }
 
 function isActiveCaseConflict(error: unknown): boolean {
-  const text = error instanceof Error ? `${error.message} ${String((error as { cause?: unknown }).cause ?? "")}` : String(error);
-  return /active_key|order_support_requests/i.test(text);
+  return isDatabaseError(error, "unique", ["order_support_requests_active_key_unique", "order_support_requests.active_key"]);
 }
 
 async function appendCaseLines(db: Database, orderId: string, lines: ConversationLine[]): Promise<void> {
