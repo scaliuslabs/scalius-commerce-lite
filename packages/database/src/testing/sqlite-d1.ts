@@ -16,6 +16,7 @@ import * as schema from "../schema";
 import { createTursoDatabase } from "../turso-adapter";
 import type { Database } from "../types";
 import { compiledMigrationSql, migratedImage, restoreMigratedImage } from "./migrated-image";
+import { recordCensusStatement } from "./statement-census";
 
 export { createSqliteClock, type SqliteClock } from "./sqlite-clock";
 
@@ -191,6 +192,7 @@ function execute(
 ): SqliteD1Result {
   assertD1ParameterLimit(values);
   hooks.onQuery?.(query, values);
+  recordCensusStatement(query);
   const statement = sqlite.prepare(query);
   const written = totalChanges(sqlite);
   if (statement.columns().length === 0) {
@@ -220,6 +222,7 @@ function statement(
     raw: async () => {
       assertD1ParameterLimit(values);
       hooks.onQuery?.(query, values);
+      recordCensusStatement(query);
       const prepared = sqlite.prepare(query);
       prepared.setReturnArrays(true);
       return prepared.all(...values) as unknown as SQLOutputValue[][];
@@ -339,6 +342,7 @@ export function createSqliteTursoDatabase(sqlite: DatabaseSync, hooks: SqliteTur
             const args = typeof entry === "string" || entry.args === undefined ? [] : entry.args;
             if (!Array.isArray(args)) throw new Error("The SQLite Turso harness accepts positional arguments only.");
             const values = sqliteValues(args as BindValue[]);
+            recordCensusStatement(sql);
             const prepared = sqlite.prepare(sql);
             if (prepared.columns().length === 0) {
               const result = prepared.run(...values);
