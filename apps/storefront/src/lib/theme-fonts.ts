@@ -36,7 +36,8 @@ interface FontFile {
 }
 
 interface FallbackMetrics {
-  local: string;
+  /** The local faces with the same advance widths, in order (one is installed). */
+  local: readonly string[];
   sizeAdjust: string;
   ascentOverride: string;
   descentOverride: string;
@@ -95,14 +96,18 @@ const BANGLA_FILES: Record<keyof typeof STOREFRONT_BANGLA_FONTS, { weights: stri
  * swap never shifts text. Computed from the shipped woff2 files and the local
  * fallback (capsize/Next.js method: size-adjust from the frequency-weighted
  * average advance width; ascent/descent/line-gap from hhea over size-adjust).
+ * Arial's metrics hold for Liberation Sans, drawn to Arial's widths: Linux has
+ * no Arial, and a fallback face with no local font fails, so text there was set
+ * in another font and moved when the web font arrived.
  */
+const ARIAL = ["Arial", "Liberation Sans"] as const;
 const FALLBACK_METRICS: Record<StorefrontFontKey, FallbackMetrics> = {
-  inter: { local: "Arial", sizeAdjust: "107.30%", ascentOverride: "90.28%", descentOverride: "22.48%", lineGapOverride: "0%" },
-  "instrument-serif": { local: "Georgia", sizeAdjust: "76.78%", ascentOverride: "128.94%", descentOverride: "40.38%", lineGapOverride: "0%" },
-  "dm-serif-display": { local: "Georgia", sizeAdjust: "101.02%", ascentOverride: "102.55%", descentOverride: "33.16%", lineGapOverride: "0%" },
-  "dm-sans": { local: "Arial", sizeAdjust: "105.54%", ascentOverride: "94.00%", descentOverride: "29.37%", lineGapOverride: "0%" },
-  "nunito-sans": { local: "Arial", sizeAdjust: "98.02%", ascentOverride: "103.15%", descentOverride: "36.01%", lineGapOverride: "0%" },
-  "cormorant-garamond": { local: "Georgia", sizeAdjust: "88.33%", ascentOverride: "104.60%", descentOverride: "32.49%", lineGapOverride: "0%" },
+  inter: { local: ARIAL, sizeAdjust: "107.30%", ascentOverride: "90.28%", descentOverride: "22.48%", lineGapOverride: "0%" },
+  "instrument-serif": { local: ["Georgia"], sizeAdjust: "76.78%", ascentOverride: "128.94%", descentOverride: "40.38%", lineGapOverride: "0%" },
+  "dm-serif-display": { local: ["Georgia"], sizeAdjust: "101.02%", ascentOverride: "102.55%", descentOverride: "33.16%", lineGapOverride: "0%" },
+  "dm-sans": { local: ARIAL, sizeAdjust: "105.54%", ascentOverride: "94.00%", descentOverride: "29.37%", lineGapOverride: "0%" },
+  "nunito-sans": { local: ARIAL, sizeAdjust: "98.02%", ascentOverride: "103.15%", descentOverride: "36.01%", lineGapOverride: "0%" },
+  "cormorant-garamond": { local: ["Georgia"], sizeAdjust: "88.33%", ascentOverride: "104.60%", descentOverride: "32.49%", lineGapOverride: "0%" },
 };
 
 function fontFace(family: string, weights: string, file: FontFile): string {
@@ -110,7 +115,7 @@ function fontFace(family: string, weights: string, file: FontFile): string {
 }
 
 function fallbackFace(family: string, metrics: FallbackMetrics): string {
-  return `@font-face{font-family:"${family} Fallback";src:local("${metrics.local}");size-adjust:${metrics.sizeAdjust};ascent-override:${metrics.ascentOverride};descent-override:${metrics.descentOverride};line-gap-override:${metrics.lineGapOverride};}`;
+  return `@font-face{font-family:"${family} Fallback";src:${metrics.local.map((name) => `local("${name}")`).join(",")};size-adjust:${metrics.sizeAdjust};ascent-override:${metrics.ascentOverride};descent-override:${metrics.descentOverride};line-gap-override:${metrics.lineGapOverride};}`;
 }
 
 /**
