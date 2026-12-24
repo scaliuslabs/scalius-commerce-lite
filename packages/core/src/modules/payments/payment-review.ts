@@ -6,7 +6,7 @@
 // shipment or automatic hand-over runs between the money landing and the hold.
 // Staff release the hold; the app cannot (it is not its `ctx.orders.hold`).
 
-import { sql, type SQL } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import type { Database } from "@scalius/database/client";
 import { orderHolds, orders, pluginInstallations } from "@scalius/database/schema";
 import { sha256Hex } from "@scalius/shared/hash";
@@ -40,15 +40,14 @@ export function paymentReviewFromMetadata(metadata: string | null | undefined): 
 }
 
 /**
- * The review hold for one flagged payment, written only when `landed` holds
- * (the payment row and the order's new version committed in this batch). One
+ * The review hold for one flagged payment, for the batch that lands it. One
  * per payment: a retried event adds nothing, and a released hold is not
  * placed again. Named after the app whose provider flagged it (its installed
  * name, else its id). Wrapped: a query builder is a thenable.
  */
 export async function buildPaymentReviewHoldInsert(
   db: Database,
-  input: { orderId: string; paymentId: string; provider: string; review: PaymentReview; landed: SQL },
+  input: { orderId: string; paymentId: string; provider: string; review: PaymentReview },
 ) {
   const id = `ohd_${(await sha256Hex(`order-hold\0provider-review\0${input.orderId}\0${input.paymentId}`)).slice(0, 32)}`;
   const pluginId = parseQualifiedProviderId(input.provider)?.pluginId ?? input.provider;
@@ -66,5 +65,5 @@ export async function buildPaymentReviewHoldInsert(
     createdAt: sql<number>`unixepoch()`.as("created_at"),
     releasedAt: sql<null>`NULL`.as("released_at"),
     releasedBy: sql<null>`NULL`.as("released_by"),
-  }).from(orders).where(sql`${orders.id} = ${input.orderId} AND ${input.landed}`)).onConflictDoNothing({ target: orderHolds.id }) };
+  }).from(orders).where(eq(orders.id, input.orderId))).onConflictDoNothing({ target: orderHolds.id }) };
 }

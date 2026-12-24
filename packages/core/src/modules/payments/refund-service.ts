@@ -2192,7 +2192,6 @@ export async function prepareRefund(
         paymentId: allocation.sourcePayment.id,
         refund: "by_hand",
         data: { amount: fromMinor(allocation.amountMinor, currency.decimalPlaces), decidedBy: params.actorUserId ?? null },
-        when: sql`1 = 1`,
     })))).map((decision) => decision.statement);
     const hasManualCodAllocation = allocations.some(
         (allocation) => allocationSettlementMode(allocation) === "manual_external",
