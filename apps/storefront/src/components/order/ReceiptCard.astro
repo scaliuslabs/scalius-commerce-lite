@@ -5,7 +5,7 @@ import { checkoutText } from "@/lib/checkout-text";
 import LineExtras from "@/components/order/LineExtras.astro";
 import type { CheckoutConfig } from "@/lib/api/checkout";
 import type { CheckoutLanguageData } from "@/lib/api";
-import { formatOrderSuccessPaymentMethod, isDigitalLinePreparing, receiptGiftCardTenderLabel } from "@/lib/order-success-state";
+import { formatOrderSuccessPaymentMethod, isDigitalLinePreparing } from "@/lib/order-success-state";
 import type { OrderReceiptView, ReceiptOrder, ReceiptSuccessView } from "@/lib/order-receipt-view";
 import { getProductImageUrl } from "@/lib/product-media";
 import { isFreeOrderLine, resolveSavedOrderLineMoney } from "@scalius/shared/order-money-presentation";
@@ -32,8 +32,8 @@ interface Props {
 const { section, order, orderId, copy, orderSuccessView, gateways, view } = Astro.props;
 const checkoutConfig = { gateways };
 const {
-  orderNumber, orderPlacedAt, receiptPaymentTerms, receiptMoney, receiptAddOnRows, receiptItemsSubtotal, receiptDiscounts, formatReceiptAmount, formatReceiptMinor,
-  showsReceiptDeliveryRow, receiptDeliveryRow, receiptDeliveryDetails, savedMoneySummary, receiptGiftCardTenders,
+  orderNumber, orderPlacedAt, receiptPaymentTerms, receiptMoney, receiptAddOnRows, receiptItemsSubtotal, receiptRows, formatReceiptAmount, formatReceiptMinor,
+  receiptDeliveryDetails, savedMoneySummary,
   visibleBalanceDue, receiptPayment, deliveryBlock, deliveryLocality, showOrderLineGroupHeadings, orderLineGroups, showsLineDiscounts,
   customerPhone, quantityText, appAnswers,
 } = view;
@@ -97,7 +97,7 @@ const lineBlocks = new Set(((order as { buyerUi?: Array<{ target?: unknown; line
       </div>
       {order.buyerView.refundOnItsWay && <p class="text-end text-sm font-medium" data-refund-on-its-way>{accountCopy().format.refundOnItsWay}</p>}
       {receiptPaymentTerms && <p class="text-end text-sm font-medium" data-payment-terms>{receiptPaymentTerms}</p>}
-      {receiptMoney && receiptDiscounts && (
+      {receiptMoney && (
         <div class="space-y-3 border-t border-border pt-4" data-part="summary">
           <div class="flex justify-between gap-4" data-summary-row="subtotal">
             <span class="text-muted-foreground">{copy.subtotalText}</span>
@@ -106,21 +106,21 @@ const lineBlocks = new Set(((order as { buyerUi?: Array<{ target?: unknown; line
           {receiptAddOnRows.map((row) => (
             <AddOnRow row={row} amount={row.amount} look="receipt" />
           ))}
-          {showsReceiptDeliveryRow && receiptDeliveryRow && <div class="flex justify-between gap-4" data-summary-row="delivery">
-            <span class="text-muted-foreground">{receiptDeliveryRow.label}</span>
+          {receiptRows.delivery && <div class="flex justify-between gap-4" data-summary-row="delivery">
+            <span class="text-muted-foreground">{receiptRows.delivery.label}</span>
             <span class="text-end font-medium">
-              {receiptDeliveryRow.struck && <s class="me-1.5 font-normal text-muted-foreground">{receiptDeliveryRow.struck}</s>}
-              {receiptDeliveryRow.value}
-              {receiptDeliveryRow.codes && (
-                <span class="ms-1 font-normal text-muted-foreground">({receiptDeliveryRow.codes})</span>
+              {receiptRows.delivery.struck && <s class="me-1.5 font-normal text-muted-foreground">{receiptRows.delivery.struck}</s>}
+              {receiptRows.delivery.value}
+              {receiptRows.delivery.codes && (
+                <span class="ms-1 font-normal text-muted-foreground">({receiptRows.delivery.codes})</span>
               )}
             </span>
           </div>}
           {receiptDeliveryDetails && <p class="text-xs leading-relaxed text-muted-foreground">{receiptDeliveryDetails}</p>}
-          {receiptDiscounts.lines.map((line) => (
+          {receiptRows.discounts.map((line) => (
             <div class="flex justify-between gap-4" data-summary-row="discount">
               <span class="text-muted-foreground">{line.label}</span>
-              <span class="shrink-0 whitespace-nowrap font-medium text-foreground">−{formatReceiptAmount(line.amount)}</span>
+              <span class="shrink-0 whitespace-nowrap font-medium text-foreground">{line.value}</span>
             </div>
           ))}
           {savedMoneySummary && receiptMoney.tax > 0 && <div class="flex justify-between gap-4" data-summary-row="tax">
@@ -133,14 +133,14 @@ const lineBlocks = new Set(((order as { buyerUi?: Array<{ target?: unknown; line
           </div>
         </div>
       )}
-      {receiptGiftCardTenders.map((tender) => (
+      {receiptRows.giftCards.map((card) => (
         <div class="flex justify-between gap-4" data-receipt-gift-card>
-          <span class="text-muted-foreground">{receiptGiftCardTenderLabel(tender, copy)}</span>
-          <span class="shrink-0 whitespace-nowrap font-medium text-foreground">−{formatReceiptAmount(tender.amount)}</span>
+          <span class="text-muted-foreground">{card.label}</span>
+          <span class="shrink-0 whitespace-nowrap font-medium text-foreground">{card.value}</span>
         </div>
       ))}
       {
-        order.paidAmount > 0 && visibleBalanceDue > 0 && receiptGiftCardTenders.length === 0 && (
+        order.paidAmount > 0 && visibleBalanceDue > 0 && receiptRows.giftCards.length === 0 && (
           <div class="flex justify-between">
             <span class="text-muted-foreground">{copy.orderReceiptPaidText}</span>
             <span class="font-medium text-foreground">
