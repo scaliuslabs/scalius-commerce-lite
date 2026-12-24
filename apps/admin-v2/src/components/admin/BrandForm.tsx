@@ -10,6 +10,7 @@ import { postApiV1AdminBrands, putApiV1AdminBrandsById } from "@scalius/api-clie
 import { FormField } from "../ui/form";
 import { Card, CardContent, CardHeader, CardTitle } from "../ui/card";
 import { Input } from "../ui/input";
+import { NumberInput } from "../ui/number-input";
 import { Button } from "../ui/button";
 import { RichContent } from "../ui/rich-content";
 import { SearchableSelect } from "../ui/searchable-select";
@@ -308,13 +309,11 @@ export function BrandForm({ defaultValues }: { defaultValues?: BrandFormInput })
                 name="sortOrder"
                 render={({ field, fieldState }) => !canSave ? <ReadOnlyValue label={t("sortOrder")} value={formatNumber(saved.sortOrder ?? 0)} numeric /> : (
                   <Field help={t("sortOrderHelp")} error={fieldState.error?.message}>
-                    <Input
-                      type="number"
-                      inputMode="numeric"
-                      step={1}
+                    <NumberInput
+                      integer
                       aria-label={t("sortOrder")}
-                      value={Number.isFinite(field.value) ? field.value : 0}
-                      onChange={(event) => field.onChange(event.target.value === "" ? 0 : Math.trunc(Number(event.target.value)))}
+                      value={field.value}
+                      onValueChange={(next) => field.onChange(next ?? 0)}
                       onBlur={field.onBlur}
                     />
                   </Field>
