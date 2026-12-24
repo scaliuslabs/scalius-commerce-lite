@@ -640,7 +640,7 @@ export function courierToldCashBefore(order: Pick<Order, "shipments">, payments:
 }
 
 /** Who took the most recent parcel: your rider's name, or the courier service. */
-export function latestCourierName(order: Pick<Order, "shipments">): string {
+function latestCourierName(order: Pick<Order, "shipments">): string {
   const when = (value: OrderTimestamp) => (value instanceof Date ? value.getTime() : typeof value === "number" ? value : Date.parse(value));
   const latest = [...(order.shipments ?? [])]
     .filter((shipment) => shipment.status.toLowerCase() !== "cancelled")

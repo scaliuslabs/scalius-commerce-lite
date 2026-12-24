@@ -7,7 +7,7 @@ import { DECLARED_ROUTE_PERMISSIONS } from "./declared-index";
 
 export { routeRuleAllows } from "@scalius/core/auth/rbac/route-permissions";
 
-export const { getRoutePermission, getRouteMethods, requireRoutePermission } = createRoutePermissionResolver([
+export const { getRoutePermission, requireRoutePermission } = createRoutePermissionResolver([
   ...ROUTE_PERMISSION_MAPS,
   DECLARED_ROUTE_PERMISSIONS,
 ]);

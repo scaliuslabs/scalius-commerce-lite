@@ -17,7 +17,7 @@ const LOOKUP_STALE_TIME_MS = 1000 * 60 * 10;
 // status: added in wave 4; remove this intersection after generate:sdk.
 export type ProductsQuery = ApiQuery<typeof getApiV1AdminProducts> & { status?: "active" | "draft" };
 export type ProductListItemDto = ApiResult<typeof getApiV1AdminProducts>["products"][number];
-export type ProductsByIdsPayload = ApiResult<typeof getApiV1AdminProductsByIds>;
+type ProductsByIdsPayload = ApiResult<typeof getApiV1AdminProductsByIds>;
 type ApiProductDetail = ApiResult<typeof getApiV1AdminProductsById>;
 type ApiProductVariant = ApiProductDetail["variants"][number];
 /**
@@ -34,7 +34,7 @@ export type ProductDetailDto = Omit<ApiProductDetail, "variants"> & {
 };
 export type ProductOptionDefinition = ProductDetailDto["options"][number];
 export type ProductOptionStandardMapping = ProductOptionDefinition["standardMapping"];
-export type ProductMediaDetail = ProductDetailDto["media"][number];
+type ProductMediaDetail = ProductDetailDto["media"][number];
 export type ProductSkuImageChoice = Pick<
   ProductMediaDetail,
   "id" | "url" | "altText" | "isPrimary" | "sortOrder" | "status"
@@ -57,7 +57,7 @@ export const fetchProducts = (query: ProductsQuery) =>
     query: { view: "compact", ...query } as ApiQuery<typeof getApiV1AdminProducts>,
   }));
 
-export const fetchProductsByIds = (ids: readonly string[]) => {
+const fetchProductsByIds = (ids: readonly string[]) => {
   const normalizedIds = normalizeLookupIds(ids);
   return normalizedIds.length === 0
     ? Promise.resolve(EMPTY_PRODUCTS_BY_IDS)

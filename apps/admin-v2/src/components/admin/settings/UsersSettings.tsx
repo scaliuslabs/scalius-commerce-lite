@@ -54,7 +54,7 @@ export function useViewer() {
     canManageRoles: hasPermission(PERMISSIONS.TEAM_MANAGE_ROLES),
   };
 }
-export type Viewer = ReturnType<typeof useViewer>;
+type Viewer = ReturnType<typeof useViewer>;
 
 /** Built-in roles in the merchant's language; custom roles as typed. */
 export function useRoleName() {

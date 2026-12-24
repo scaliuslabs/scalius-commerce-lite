@@ -7,7 +7,7 @@ export interface AbandonedCheckoutDisplayRecord {
   checkoutData: string;
 }
 
-export interface AbandonedCheckoutCartItem {
+interface AbandonedCheckoutCartItem {
   id: string;
   variantId?: string;
   name: string;
@@ -33,7 +33,7 @@ export interface AbandonedCheckoutCustomerInfo {
 export type AbandonedCheckoutStageVariant = "secondary" | "outline" | "default";
 
 /** Catalog key suffix for how far the customer got (see `stage.*` in i18n/order-list). */
-export type AbandonedCheckoutStage =
+type AbandonedCheckoutStage =
   | "infoCaptured"
   | "cartStarted"
   | "sessionCreated"

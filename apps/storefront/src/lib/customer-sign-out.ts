@@ -27,7 +27,7 @@ const CHECKOUT_SESSION_KEYS = [
  * account's (lines were added while signed in): a guest's cart belongs to
  * the device and stays for whoever uses it next, as it was before sign-in.
  */
-export function clearBrowserShoppingState(): void {
+function clearBrowserShoppingState(): void {
   try {
     if (syncCartFromStorage().accountCart) clearCart();
   } catch {

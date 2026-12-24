@@ -39,7 +39,7 @@ interface SavedSelection {
 }
 
 const STORAGE_PREFIX = "scalius.analytics.selection.";
-export const DEFAULT_ANALYTICS_PRESET: AnalyticsPreset = "last_30_days";
+const DEFAULT_ANALYTICS_PRESET: AnalyticsPreset = "last_30_days";
 
 const isOneOf = <T extends string>(values: readonly T[], value: unknown): value is T =>
   typeof value === "string" && (values as readonly string[]).includes(value);

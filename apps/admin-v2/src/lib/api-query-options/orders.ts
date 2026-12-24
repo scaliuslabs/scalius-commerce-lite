@@ -25,7 +25,6 @@ const ORDER_CATALOG_STALE_TIME_MS = 1000 * 60 * 2;
 export type OrdersQuery = ApiQuery<typeof getApiV1AdminOrders>;
 export type OrdersListPayload = ApiResult<typeof getApiV1AdminOrders>;
 export type OrderDetailDto = ApiResult<typeof getApiV1AdminOrdersById>;
-export type OrderItemDto = ApiResult<typeof getApiV1AdminOrdersByIdItems>[number];
 export type OrderShipmentDto = ApiResult<typeof getApiV1AdminOrdersByIdShipments>[number];
 export type OrderPaymentsPayload = ApiResult<typeof getApiV1AdminOrdersByIdPayments>;
 export type OrderDisputesPayload = ApiResult<typeof getApiV1AdminOrdersByIdDisputes>;
@@ -123,9 +122,6 @@ export const orderNotificationsQueryOptions = (orderId: string) =>
       },
     staleTime: 0,
   });
-
-/** The files buyers gave the order's file inputs, each with a signed link valid for 5 minutes (an order holds at most 50). */
-export type OrderUploadDto = ApiResult<typeof getApiV1AdminOrdersByIdUploads>["uploads"][number];
 
 export const orderUploadsQueryOptions = (orderId: string) =>
   queryOptions({

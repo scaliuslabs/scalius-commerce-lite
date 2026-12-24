@@ -1,15 +1,7 @@
 import { queryOptions } from "@tanstack/react-query";
-import {
-  getApiV1AdminSettingsAllowedCountries,
-  getApiV1AdminSettingsCatalog,
-  getApiV1AdminSettingsSeo,
-} from "@scalius/api-client/sdk";
-import { apiData, type ApiResult } from "../api";
+import { getApiV1AdminSettingsCatalog, getApiV1AdminSettingsSeo } from "@scalius/api-client/sdk";
+import { apiData } from "../api";
 import { queryKeys } from "../query-keys";
-export { currencySettingsQueryOptions } from "./currency";
-export { storefrontUrlQueryOptions } from "./storefront-url";
-
-export type AllowedCountriesPayload = ApiResult<typeof getApiV1AdminSettingsAllowedCountries>;
 
 /** How the storefront's listings behave (Online store -> Preferences). */
 export const catalogSettingsQueryOptions = () =>

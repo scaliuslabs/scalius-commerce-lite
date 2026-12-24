@@ -31,7 +31,7 @@ import { errorResponses, successEnvelope } from "../../schemas/responses";
 import { idempotencyKeyHeaderSchema } from "./idempotency";
 
 /** Items one call deletes: each is its own guarded write, so the bound keeps a call inside one invocation. */
-export const APP_CONTENT_DELETE_MAX = 50;
+const APP_CONTENT_DELETE_MAX = 50;
 
 /** The RBAC permission an app's grant needs for each type (write_products, write_files). */
 const TYPE_PERMISSION: Record<AppOwnedResourceType, string> = {
@@ -59,7 +59,7 @@ const outcomeSchema = z.object({
   message: z.string().nullable(),
 }).strict();
 
-export type AppContentOutcome = z.infer<typeof outcomeSchema>;
+type AppContentOutcome = z.infer<typeof outcomeSchema>;
 
 /** Whether the item is in the trash, and the revision a permanent delete names; null when it does not exist. */
 async function trashState(db: Database, type: AppOwnedResourceType, id: string): Promise<{ trashed: boolean; revision: number } | null> {
@@ -130,7 +130,7 @@ async function deleteOne(
 }
 
 /** Deletes the app's own trashed items, one guarded write each, in the order given. */
-export async function deleteAppContent(
+async function deleteAppContent(
   db: Database,
   env: Env,
   pluginId: string,

@@ -10,7 +10,7 @@ import { useMessages } from "~/i18n";
 import { themeAppPartsMessages } from "~/i18n/theme-app-parts";
 import { themeAppPartText, type ThemeAppPart, type ThemeAppsProblem } from "./theme-app-parts";
 
-export function ThemeAppPartList({ parts, more }: { parts: readonly ThemeAppPart[]; more: number }) {
+function ThemeAppPartList({ parts, more }: { parts: readonly ThemeAppPart[]; more: number }) {
   const t = useMessages(themeAppPartsMessages);
   return (
     <ul className="list-disc space-y-0.5 ps-5" data-theme-app-parts>

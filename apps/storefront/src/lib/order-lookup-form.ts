@@ -134,7 +134,7 @@ export function enhanceOrderCodeForm(
   const initialWait = positiveSeconds(resend?.dataset.resendAfter);
   if (codeSent && initialWait) waitToResend(initialWait);
 
-  form.addEventListener("submit", async (event) => {
+  form.addEventListener("submit", (event) => void (async () => {
     event.preventDefault();
     const intent = (event.submitter as HTMLButtonElement | null)?.value === "resend"
       ? "resend"
@@ -235,5 +235,5 @@ export function enhanceOrderCodeForm(
     setMessage(getOrderCodeFailureText(copy, failure, operation, text.unavailable), "danger");
     if (button && (button !== resend || !timers.has(resend))) button.disabled = false;
     if (failure.attemptsLeft === 0) allowResendNow();
-  });
+  })());
 }

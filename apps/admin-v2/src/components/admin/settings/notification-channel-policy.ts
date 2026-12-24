@@ -16,7 +16,7 @@ import {
 
 // `push`: browser notifications to signed-in buyers (shown as "Browser").
 export const CUSTOMER_NOTIFICATION_CHANNELS = ["email", "sms", "whatsapp", "push"] as const;
-export const ADMIN_NOTIFICATION_CHANNELS = ["push", "email"] as const;
+const ADMIN_NOTIFICATION_CHANNELS = ["push", "email"] as const;
 
 const ORDER_EVENT_GROUPS = [
   {
@@ -92,8 +92,8 @@ export const STAFF_EVENT_GROUPS: readonly NotificationEventGroup[] = [
   { key: "groupDisputes", events: ["payment_disputed"] },
 ];
 
-export type CustomerNotificationChannel = (typeof CUSTOMER_NOTIFICATION_CHANNELS)[number];
-export type AdminNotificationChannel = (typeof ADMIN_NOTIFICATION_CHANNELS)[number];
+type CustomerNotificationChannel = (typeof CUSTOMER_NOTIFICATION_CHANNELS)[number];
+type AdminNotificationChannel = (typeof ADMIN_NOTIFICATION_CHANNELS)[number];
 export type CustomerNotificationConfig = Record<NotificationType, Record<CustomerNotificationChannel, boolean>>;
 export type AdminNotificationConfig = Record<NotificationType, Record<AdminNotificationChannel, boolean>>;
 

@@ -33,7 +33,7 @@ export const PRIVATE_STOREFRONT_ROOTS = [
  * step) and the payment page (`/pay`). They draw no phone tab bar, the theme's chrome
  * there included; the receipt and the account pages keep it.
  */
-export const PAYING_STOREFRONT_ROOTS = ["buy", "cart", "checkout", "pay"] as const satisfies ReadonlyArray<(typeof PRIVATE_STOREFRONT_ROOTS)[number]>;
+const PAYING_STOREFRONT_ROOTS = ["buy", "cart", "checkout", "pay"] as const satisfies ReadonlyArray<(typeof PRIVATE_STOREFRONT_ROOTS)[number]>;
 
 const PAYING_STOREFRONT_PATHNAME_RE = new RegExp(`^/(?:${PAYING_STOREFRONT_ROOTS.join("|")})(?:/|$)`, "i");
 
@@ -57,7 +57,7 @@ export function isPayingStorefrontPathname(pathname: string): boolean {
  * (`PAYING_STOREFRONT_ROOTS`), a receipt that takes a payment (Layout checks
  * `isPaymentPage`), an agent's handoff or the theme editor's canvas.
  */
-export const BUYER_CHROME_STOREFRONT_ROOTS = [
+const BUYER_CHROME_STOREFRONT_ROOTS = [
   "account",
   "gift-card-balance",
   "newsletter",

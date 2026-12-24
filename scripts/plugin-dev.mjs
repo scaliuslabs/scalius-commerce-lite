@@ -146,7 +146,7 @@ export async function devPlugin(directory, output, options = {}) {
   const watcher = watch(directory, { recursive: true }, (_event, file) => {
     if (!file || /(^|[/\\])(?:node_modules|dist|\.git|\.env[^/\\]*|\.dev\.vars[^/\\]*)(?:[/\\]|$)/.test(String(file))) return;
     clearTimeout(timer);
-    timer = setTimeout(rebuild, 120);
+    timer = setTimeout(() => void rebuild(), 120);
   });
   const stop = () => {
     stopped = true;

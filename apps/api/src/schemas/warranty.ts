@@ -212,7 +212,7 @@ export function presentBuyerWarranty(
   };
 }
 
-export const claimClientKeySchema = z.string().regex(/^[A-Za-z0-9_-]{8,100}$/)
+const claimClientKeySchema = z.string().regex(/^[A-Za-z0-9_-]{8,100}$/)
   .openapi({ description: "One key per claim form (a UUID); a replay returns the claim it opened" });
 
 export const buyerOpenClaimBodySchema = z.object({

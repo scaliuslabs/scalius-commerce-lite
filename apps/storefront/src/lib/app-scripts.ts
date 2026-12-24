@@ -18,7 +18,7 @@ import { isThemePreviewSamplePath } from "@scalius/shared/theme-preview-path";
 import { isPrivateStorefrontPathname } from "./cache-policy";
 
 /** The page kinds an app script can name (besides "all"). */
-export const STOREFRONT_APP_PAGES = ["home", "product", "listing"] as const;
+const STOREFRONT_APP_PAGES = ["home", "product", "listing"] as const;
 export type StorefrontAppPage = (typeof STOREFRONT_APP_PAGES)[number];
 
 export interface StorefrontAppScript {

@@ -262,7 +262,7 @@ const DEFAULT_PAGINATION: PaginationInfo = {
 };
 
 /** What an app's list column holds for one row. */
-export type AppListValue = string | number | boolean | null;
+type AppListValue = string | number | boolean | null;
 /** A list row after `createDataSelector`: the values the list's one read returned for the apps' columns. */
 export interface AppValuesRow {
   appValues?: Record<string, AppListValue>;

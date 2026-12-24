@@ -373,7 +373,7 @@ export async function drainNotificationOutbox(db: Db, env: Env): Promise<{ scann
   return { scanned: due.length };
 }
 
-export function summarizeNotificationFailures(outcomes: DispatchOutcome[]): string {
+function summarizeNotificationFailures(outcomes: DispatchOutcome[]): string {
   const failures = outcomes
     .filter((outcome) => outcome.retryable)
     .map((outcome) => `${outcome.channel}/${outcome.provider}:${outcome.error ?? outcome.providerStatus ?? "retryable"}`);

@@ -8,7 +8,7 @@ import { useRouter } from "@tanstack/react-router";
  */
 
 /** After the first page, a moment's quiet: never competes with its own reads. */
-export const ROUTE_CODE_WARM_DELAY_MS = 2_000;
+const ROUTE_CODE_WARM_DELAY_MS = 2_000;
 
 interface NetworkInformationLike {
   saveData?: boolean;

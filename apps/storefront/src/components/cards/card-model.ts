@@ -22,7 +22,7 @@ import type { StorefrontImageFit, StorefrontImageRatio } from "@scalius/shared/s
 export type ProductCardProduct = Product & { secondaryImageUrl?: string | null; imageAspect?: number | null };
 
 /** Colour swatches a card draws before "+N". */
-export const SWATCHES_MAX = 5;
+const SWATCHES_MAX = 5;
 
 /** Intrinsic `width`/`height` per image ratio token (the box's CSS ratio). */
 export const CARD_IMAGE_DIMENSIONS = {
@@ -56,7 +56,7 @@ export function cardPhotoFit(
   return Math.max(imageAspect / boxAspect, boxAspect / imageAspect) > COVER_ASPECT_TOLERANCE ? "contain" : "cover";
 }
 
-export interface ProductCardFactValues {
+interface ProductCardFactValues {
   /** The card's lines, "label: value", written from `keySpecRows`. */
   keySpecs: string[];
   /** At most CARD_KEY_SPECS_MAX key specs: name, display value and unit. */

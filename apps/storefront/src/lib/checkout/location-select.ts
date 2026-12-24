@@ -48,7 +48,7 @@ function isLocationOption(value: unknown): value is LocationOption {
 }
 
 /** Waits before each repeat of a read that failed in transit (a cold or restarting API). */
-export const LOCATION_RETRY_DELAYS_MS = [400, 1200] as const;
+const LOCATION_RETRY_DELAYS_MS = [400, 1200] as const;
 const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 /**
@@ -92,7 +92,7 @@ function normalizeName(value: string): string {
 }
 
 /** Matches a saved id first, then a saved display name. */
-export function resolveLocationOption<T extends LocationOption>(
+function resolveLocationOption<T extends LocationOption>(
   locations: readonly T[],
   idOrName?: string | null,
   displayName?: string | null,

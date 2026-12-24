@@ -30,7 +30,7 @@ import { classifyRouteGroup, type RouteGroup } from "./route-table";
  * - `exempt`: the reason the route needs no budget here (its own finer
  *   budget, or an authority this layer cannot see).
  */
-export type RouteBudget =
+type RouteBudget =
   | { readonly kind: "read" }
   | { readonly kind: "standard"; readonly bucket?: string }
   | { readonly kind: "strict"; readonly bucket?: string }

@@ -10,7 +10,7 @@ import type { OrderAdminActions } from "@scalius/shared/order-admin-actions";
 import type { RelatedObjectRecord } from "@scalius/shared/plugins/objects";
 
 export type OrderTimestamp = Date | string | number;
-export type ShipmentMetadata = Record<string, unknown> | string | null;
+type ShipmentMetadata = Record<string, unknown> | string | null;
 
 export interface OrderItem {
   id: string;
@@ -41,7 +41,7 @@ export interface OrderItem {
   extras?: OrderLineExtras;
 }
 
-export interface OrderLineExtras {
+interface OrderLineExtras {
   review?: unknown;
   downloads?: unknown;
   licenceKeys?: unknown;
@@ -51,7 +51,7 @@ export interface OrderLineExtras {
   message?: unknown;
 }
 
-export interface OrderLineProperty {
+interface OrderLineProperty {
   key: string;
   type: LineInputFieldType;
   label: string;
@@ -62,7 +62,7 @@ export interface OrderLineProperty {
   priceMinor: number;
 }
 
-export interface OrderPickup {
+interface OrderPickup {
   address: string | null;
   hours: string | null;
   readyAt: string | null;
@@ -125,7 +125,7 @@ export interface OrderRefundAttempt {
   locksOrder?: boolean;
 }
 
-export interface ActiveRefundOperation {
+interface ActiveRefundOperation {
   active: true;
   status: string;
   severity: "info" | "success" | "warning" | "danger";
@@ -166,7 +166,7 @@ export interface ShipmentRecovery {
   updatedAt: OrderTimestamp | null;
 }
 
-export interface PaymentRecovery {
+interface PaymentRecovery {
   state: "none" | "awaiting_payment" | "processing" | "needs_attention";
   gateway: string | null;
   paymentType: string | null;
@@ -395,11 +395,11 @@ export interface OrderHold {
   releasedAt: OrderTimestamp | null;
 }
 
-export type OrderEditLockReason =
+type OrderEditLockReason =
   | "shipped" | "part_sent" | "closed" | "paid" | "online_payment" | "discount"
   | "history" | "inventory" | "archived" | "busy" | "unavailable";
 
-export interface OrderEditState {
+interface OrderEditState {
   allowed: boolean;
   reason: OrderEditLockReason | null;
 }

@@ -80,7 +80,7 @@ export function buildDocumentTitle(
 }
 
 /** International digits for wa.me/tel: a local `01XXXXXXXXX` becomes `8801XXXXXXXXX`. */
-export function internationalPhoneDigits(phone: string | null | undefined): string | null {
+function internationalPhoneDigits(phone: string | null | undefined): string | null {
   const digits = toLatinDigits(phone ?? "").replace(/\D/g, "");
   if (digits.length < 6) return null;
   return /^01\d{9}$/.test(digits) ? `88${digits}` : digits;

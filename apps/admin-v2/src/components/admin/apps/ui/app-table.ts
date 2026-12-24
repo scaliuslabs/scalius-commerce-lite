@@ -12,7 +12,7 @@ export type TableFilters = Readonly<Record<string, string>>;
 type Table = Extract<PluginUiNode, { type: "table" }>;
 
 /** The words a cell shows (its search text and a text column's sort key). */
-export function cellWords(cell: PluginUiCell | undefined): string {
+function cellWords(cell: PluginUiCell | undefined): string {
   if (cell === undefined || cell === null) return "";
   if (typeof cell === "string") return cell;
   if (typeof cell === "number" || typeof cell === "boolean") return String(cell);
@@ -22,7 +22,7 @@ export function cellWords(cell: PluginUiCell | undefined): string {
 }
 
 /** A filterable badge or boolean cell's value, or null for an empty cell. */
-export function cellFilterValue(cell: PluginUiCell | undefined): string | null {
+function cellFilterValue(cell: PluginUiCell | undefined): string | null {
   if (typeof cell === "boolean") return String(cell);
   if (cell && typeof cell === "object" && "badge" in cell) return cell.badge;
   return null;
@@ -39,7 +39,7 @@ export function columnFilterValues(table: Table, key: string): string[] {
 }
 
 /** A newly sorted column's first direction: largest and newest first for numbers, money and dates, A to Z otherwise. */
-export function firstDirection(type: PluginUiColumnType | undefined): "asc" | "desc" {
+function firstDirection(type: PluginUiColumnType | undefined): "asc" | "desc" {
   return type === "number" || type === "money" || type === "date" ? "desc" : "asc";
 }
 

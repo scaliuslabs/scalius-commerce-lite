@@ -69,7 +69,7 @@ export interface StageAgentArtifactOptions {
 }
 
 /** The route's word that an inline-on-request file holds no buyer text; anything else is labelled untrusted. */
-export const ARTIFACT_BUYER_TEXT_HEADER = "X-Artifact-Buyer-Text";
+const ARTIFACT_BUYER_TEXT_HEADER = "X-Artifact-Buyer-Text";
 
 function parseArtifactMediaType(value: string | null): string {
   return value?.split(";", 1)[0]?.trim().toLowerCase() ?? "";

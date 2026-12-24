@@ -57,7 +57,7 @@ app.use("*", async (c, next) => {
 });
 
 /** Settings one section-settings write merges (JSON bytes). */
-export const THEME_SECTION_SETTINGS_MAX_BYTES = 32_768;
+const THEME_SECTION_SETTINGS_MAX_BYTES = 32_768;
 
 const revision = z.number().int().nonnegative();
 const draftPreconditions = {

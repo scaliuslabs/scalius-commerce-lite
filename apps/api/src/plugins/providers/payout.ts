@@ -44,12 +44,12 @@ import { AppError, NotFoundError } from "../../utils/api-error";
 import { requestAppProviders } from "./app-providers";
 import type { RequestLike } from "./runtime";
 
-export const PAYOUT_PROVIDER_UNAVAILABLE_CODE = "payout_provider_unavailable";
+const PAYOUT_PROVIDER_UNAVAILABLE_CODE = "payout_provider_unavailable";
 export const PAYOUT_OUTCOME_UNKNOWN_CODE = "payout_outcome_unknown";
-export const PAYOUT_REVERSAL_UNSUPPORTED_CODE = "payout_reversal_unsupported";
+const PAYOUT_REVERSAL_UNSUPPORTED_CODE = "payout_reversal_unsupported";
 export const PAYOUT_REVERSAL_OUTCOME_UNKNOWN_CODE = "payout_reversal_outcome_unknown";
 /** How long one provider call may take before its outcome counts as unknown. */
-export const PAYOUT_CALL_TIMEOUT_MS = 20_000;
+const PAYOUT_CALL_TIMEOUT_MS = 20_000;
 
 export type PayoutSendResult =
   | { outcome: "answered"; payout: Payout; created: boolean }

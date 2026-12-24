@@ -15,7 +15,7 @@ import { resolveAuthorizedWorkflow, type AuthorizedWorkflowPlan } from "./workfl
 import { AGENT_WORKFLOW_CONTROL_GUARDS } from "../workflows/controls";
 import { searchAgentWorkflows } from "../workflows/resolver";
 
-export const SEARCH_DEFAULT_LIMIT = 6;
+const SEARCH_DEFAULT_LIMIT = 6;
 export const SEARCH_MAX_LIMIT = 10;
 const SUMMARY_CHARS = 160;
 const INLINE_PLAN_MIN_CONFIDENCE = 0.8;
@@ -85,7 +85,7 @@ function stem(word: string): string {
   return word;
 }
 
-export function searchTerms(text: string): string[] {
+function searchTerms(text: string): string[] {
   return text.toLowerCase()
     .split(/[^a-z0-9]+/)
     .filter((word) => word.length > 1 && !STOPWORDS.has(word))

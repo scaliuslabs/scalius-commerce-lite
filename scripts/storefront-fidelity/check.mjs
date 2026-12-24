@@ -238,7 +238,7 @@ async function main() {
   const onSignal = (sig) => {
     aborted = sig;
     console.error(`\n${sig}: stopping every process tree and removing ${runDir}`);
-    cleanup().finally(() => process.exit(130));
+    void cleanup().finally(() => process.exit(130));
   };
   process.once("SIGINT", onSignal);
   process.once("SIGTERM", onSignal);
@@ -249,7 +249,7 @@ async function main() {
     if (low && !aborted) {
       aborted = free !== null ? `free memory ${free}% < ${opts.minFreePct}%` : `swap ${used} MB > ${opts.maxSwapMb} MB`;
       console.error(`\nAborting: ${aborted}`);
-      cleanup().finally(() => process.exit(3));
+      void cleanup().finally(() => process.exit(3));
     }
   }, 5000);
   swapWatch.unref();

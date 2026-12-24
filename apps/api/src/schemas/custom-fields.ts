@@ -5,7 +5,7 @@ import { CUSTOM_FIELD_TYPES } from "@scalius/shared/custom-fields";
 import { publicPageSchema } from "./entities";
 import { buyerText } from "@scalius/shared/buyer-text";
 
-export const storefrontCustomFieldSchema = z.object({
+const storefrontCustomFieldSchema = z.object({
   namespace: z.string().openapi({ description: "`custom` for the merchant's fields, a plugin id for a plugin's." }),
   key: z.string(),
   name: z.string(),

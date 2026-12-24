@@ -4,7 +4,7 @@ import { listedActions } from "~/components/admin/orderview/order-actions";
 
 /** confirm: bulk Confirm · send: own courier "Mark as sent" · ship: book a courier · archive. */
 export type OrderBulkAction = "confirm" | "send" | "ship" | "archive";
-export type OrderBlockReason = "refund" | "shipment" | "paymentSetup" | "hold";
+type OrderBlockReason = "refund" | "shipment" | "paymentSetup" | "hold";
 
 /** A list row or the order page's order: the work-in-progress facts may be missing. */
 interface PlannableOrder {
@@ -88,7 +88,7 @@ export function planOrderBulkAction<T extends PlannableOrder>(
 }
 
 /** Bulk endpoints take at most 90 orders per request. */
-export const BULK_REQUEST_MAX_ORDERS = 90;
+const BULK_REQUEST_MAX_ORDERS = 90;
 
 /** Bulk endpoints take at most 90 orders per request. */
 export function chunk<T>(items: readonly T[], size = BULK_REQUEST_MAX_ORDERS): T[][] {

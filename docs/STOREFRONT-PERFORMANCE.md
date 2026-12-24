@@ -72,13 +72,13 @@ For a Paid or sandbox deploy, edit the committed file: the generated `wrangler.d
 A request uses the shared page cache (`getPublicStorefrontCachePolicy`) when all of these hold:
 
 - The method is GET or HEAD.
-- The request has no `Authorization` or `X-API-Token` header and no `cs_tok`, `cs_auth` or `stp_theme_preview` cookie. Other cookies do not matter: the render drops every cookie.
+- It carries no theme preview cookie whose signature verifies. Nothing else about the buyer matters, a session included: the public render receives no cookie and no credential header.
 - After tracking parameters leave, the query has at most 30 entries, each key at most 64 characters and each value at most 512.
 - The path is public (`isPublicCachePath`): pages, feeds, sitemaps, `/robots.txt`, `/llms.txt`, `/.well-known/ucp` and the buyer shells (cart and checkout).
 
 The public and private path lists and the browser `Cache-Control` values are in [apps/storefront/README.md](../apps/storefront/README.md#public-cache-and-private-pages).
 
-`X-Cache-Status` reports the lane: `HIT`, `MISS`, `BYPASS`, `BYPASS_AUTH`, `BYPASS_DEGRADED` (the page rendered from a failed read and called `markRenderUncacheable`, or drew the default theme because the API sent a theme document this storefront cannot read) and `NO_CACHE`. A stored page is also a `MISS` on the request that renders it. A request that blocked on a frontier refresh or a slow check says how long after its lane: `HIT; frontier-wait=183ms`, `MISS; slow-check=95ms` (waits under 1 ms are not reported). Direct API reads report `HIT`, `MISS`, `REFRESH` or `BYPASS`.
+`X-Cache-Status` reports the lane: `HIT`, `MISS`, `BYPASS`, `BYPASS_AUTH` (a theme preview), `BYPASS_DEGRADED` (the page rendered from a failed read and called `markRenderUncacheable`, or drew the default theme because the API sent a theme document this storefront cannot read) and `NO_CACHE`. A stored page is also a `MISS` on the request that renders it. A request that blocked on a frontier refresh or a slow check says how long after its lane: `HIT; frontier-wait=183ms`, `MISS; slow-check=95ms` (waits under 1 ms are not reported). Direct API reads report `HIT`, `MISS`, `REFRESH` or `BYPASS`.
 
 ### Key
 
@@ -111,7 +111,7 @@ The `GET /cart` and `GET /checkout` HTML does not depend on the buyer, so the ga
 - The cart lines live in `localStorage` (`cart:v3`). An inline script paints them, or the empty state, before first paint. The checkout page does the same for a browser without a checkout session: an inline script marks the root before first paint and CSS shows the server-rendered "return to your cart" state, so nothing moves when the page script loads (`checkout-first-paint.test.ts`).
 - The page scripts' config and checkout copy (about 40 KB) are inlined after the page content on both shells, so the content paints without waiting for those bytes. The checkout reads its session from the browser. Sign-in state comes from the browser (`cs_auth=1`). Saved details, discounts, cart validation, the tax quote, the payment options of the quote and the order come from no-store APIs or the POST.
 - The reads are public and dependency-validated: layout, cities, shipping methods, checkout copy and checkout settings (the checkout needs only the layout, settings and copy).
-- The key drops every query. A session cookie (`cs_tok`, `cs_auth`) bypasses the cache. A POST is never cached. `/checkout/quick`, receipts, payment recovery and accounts are never shells.
+- The key drops every query. A POST is never cached. `/checkout/quick`, receipts, payment recovery and accounts are never shells.
 - A failed read (fail-closed "checkout unavailable") renders for this request only: `markRenderUncacheable` sets `no-store`, the middleware answers `BYPASS_DEGRADED`, and the gateway does not store it. A store that is really unavailable is a valid answer and is stored.
 - The browser copy stays `private, no-cache, no-store, must-revalidate`, because the buyer types contact and payment details into the page. Prefetch of `/cart` and `/checkout` stays off.
 
@@ -145,6 +145,7 @@ D1 budgets of a cold render, per page (seeded store; the home page uses every se
 | Category | 5 | 3 |
 | Collection | 6 | 3 |
 | Search | 5 | 2 |
+| Browse all (`/search`, no words) | 7 | 3 |
 | Cart shell | 13 | 2 |
 | Checkout shell | 7 | 2 |
 
