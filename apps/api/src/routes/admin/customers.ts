@@ -67,7 +67,7 @@ import { requestPaymentProviders } from "../../plugins/providers/payment";
 import { drainCustomerErasureAfterResponse } from "../../background/customer-erasure";
 import { getCredentialEncryptionKey } from "../../utils/encryption-key";
 import { timestampSchema, nullableTimestampSchema, optionalNullableTimestampSchema } from "../../schemas/timestamps";
-import { requestActorId, requestAppId, requestStaffUser } from "./request-actor";
+import { requestActorId, requestAppId, requestStaffUser, requireStoreOwner } from "./request-actor";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 const app = adminRouter();
 
@@ -493,11 +493,7 @@ const eraseCustomerRoute = createRoute({
 });
 
 app.openapi(eraseCustomerRoute, async (c) => {
-    const actor = requestStaffUser(c);
-    // An agent acts for its owner: it may erase only when that owner is a Super Admin. Apps never may.
-    if (!actor?.id || actor.isSuperAdmin !== true) {
-        throw new ForbiddenError("Only the store owner can erase a customer's data.");
-    }
+    const actor = requireStoreOwner(c, "Only the store owner can erase a customer's data.");
     const { id } = c.req.valid("param");
     const db = c.get("db");
     // The erasure decides and commits first (a refusal touches nothing); its storage and
@@ -746,7 +742,8 @@ app.openapi(deletePaymentMethodRoute, async (c) => {
 
 const getHistoryRoute = createRoute({
     operationId: "dashboard.customers.history",
-    permission: PERMISSIONS.CUSTOMERS_VIEW,
+    // Orders, spend and edits, beside the contact the customer view already shows.
+    permission: { allOf: [PERMISSIONS.CUSTOMERS_VIEW, PERMISSIONS.CUSTOMERS_VIEW_HISTORY] },
     when: "Use when asked about one customer's order history, lifetime spend and recent orders.",
     method: "get",
     path: "/{id}/history",

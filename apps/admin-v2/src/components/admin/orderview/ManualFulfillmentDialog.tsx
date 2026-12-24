@@ -51,7 +51,7 @@ export function ManualFulfillmentDialog({ order, kind = "ship", open, onOpenChan
   const t = useMessages(orderFulfillmentDialogMessages);
   const r = useMessages(resourceMessages);
   const copy = COPY[kind];
-  const canRecordCash = useOrderActionPermissions().canUpdateOrderCod;
+  const canRecordCash = useOrderActionPermissions().canRecordPayments;
   const items = order.items.filter((item) => lineFulfillmentType(item) === kind);
   const [quantities, setQuantities] = useState<Record<string, number>>({});
   const [courierName, setCourierName] = useState("");

@@ -355,7 +355,7 @@ export const PERMISSION_METADATA: Record<
   [PERMISSIONS.ORDERS_RECORD_PAYMENT]: {
     name: PERMISSIONS.ORDERS_RECORD_PAYMENT,
     displayName: "Record Payments",
-    description: "Record money received against an invoice (bank transfer, cheque, cash)",
+    description: "Record money received: cash collected on delivery, or an invoice payment (bank transfer, cheque, cash)",
     resource: "orders",
     action: "record_payment",
     category: "Orders",
@@ -470,15 +470,6 @@ export const PERMISSION_METADATA: Record<
     action: "reset_sign_in",
     category: "Customers",
     isSensitive: true,
-  },
-  [PERMISSIONS.CUSTOMERS_SYNC]: {
-    name: PERMISSIONS.CUSTOMERS_SYNC,
-    displayName: "Sync Customers",
-    description: "Synchronize customers with external systems",
-    resource: "customers",
-    action: "sync",
-    category: "Customers",
-    isSensitive: false,
   },
 
   [PERMISSIONS.MARKETING_SEND]: {
@@ -775,15 +766,6 @@ export const PERMISSION_METADATA: Record<
     category: "Settings",
     isSensitive: false,
   },
-  [PERMISSIONS.SETTINGS_FOOTER_EDIT]: {
-    name: PERMISSIONS.SETTINGS_FOOTER_EDIT,
-    displayName: "Edit Footer",
-    description: "Modify site footer configuration",
-    resource: "settings",
-    action: "footer.edit",
-    category: "Settings",
-    isSensitive: false,
-  },
   [PERMISSIONS.SETTINGS_SEO_EDIT]: {
     name: PERMISSIONS.SETTINGS_SEO_EDIT,
     displayName: "Edit SEO Settings",
@@ -925,15 +907,6 @@ export const PERMISSION_METADATA: Record<
   },
 
   // Settings - Cache
-  [PERMISSIONS.SETTINGS_CACHE_VIEW]: {
-    name: PERMISSIONS.SETTINGS_CACHE_VIEW,
-    displayName: "View Cache",
-    description: "View cache status",
-    resource: "settings",
-    action: "cache.view",
-    category: "Settings",
-    isSensitive: false,
-  },
   [PERMISSIONS.SETTINGS_CACHE_MANAGE]: {
     name: PERMISSIONS.SETTINGS_CACHE_MANAGE,
     displayName: "Manage Cache",

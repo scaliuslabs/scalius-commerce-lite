@@ -1,6 +1,6 @@
 /* Listing templates (lib/catalog-listing.ts). Colours, radius and type come
    from the theme tokens; this file arranges the listing's parts and the
-   filter styles' measured numbers (fidelity AUDIT.md section 0: Amazon
+   filter styles' measured numbers (Amazon
    262px / 22px rows / 14px labels, Daraz 190 / 18 / 13, Star Tech
    225-265 / 32 / 14), which arrive from the theme as
    --catalog-filter-column, --catalog-filter-row and --catalog-filter-label. */

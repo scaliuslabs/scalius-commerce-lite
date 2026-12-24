@@ -22,7 +22,6 @@ import { ok } from "../../utils/api-response";
 import { conflictResponse, errorResponses, jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
 import { orderSupportRequestSchema } from "../../schemas/entities";
 import { ForbiddenError, NotFoundError, ValidationError } from "../../utils/api-error";
-import { hasPermission } from "@scalius/core/auth/rbac/helpers";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 import { notificationSender } from "../../background/notification-sender";
 import { requestStaffId } from "./request-actor";
@@ -162,7 +161,7 @@ async function cancelOrderForRequest(
 ): Promise<void> {
     const db = c.get("db");
     // Accepting cancels the order, so it needs the same right as cancelling.
-    if (!actorId || !await hasPermission(db, actorId, PERMISSIONS.ORDERS_CHANGE_STATUS)) {
+    if (!c.get("adminPermissions").has(PERMISSIONS.ORDERS_CHANGE_STATUS)) {
         throw new ForbiddenError("You don't have permission to cancel orders.");
     }
     const before = await db.select({ status: orders.status }).from(orders).where(eq(orders.id, orderId)).get();

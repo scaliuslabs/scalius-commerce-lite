@@ -2,6 +2,7 @@ import { isEmailAddress } from "@scalius/shared/text-scan";
 import { z } from "@hono/zod-openapi";
 import { createRoute } from "../../../openapi/route";
 import { adminRouter } from "../admin-router";
+import { requireStoreOwner } from "../request-actor";
 import { getCredentialEncryptionKey, requireEncryptionKey } from "../../../utils/encryption-key";
 import {
     BUILT_IN_EMAIL_PROVIDER_IDS,
@@ -830,6 +831,8 @@ const saveEmailRoute = createRoute({
 });
 
 app.openapi(saveEmailRoute, async (c) => {
+    // Staff password resets and sign-in codes, the owner's included, go out through this sender.
+    requireStoreOwner(c, "Only the store owner can change the email sender.");
     const db = c.get("db");
         const { apiKey, sender, provider, expectedRevision } = c.req.valid("json");
         let revision = expectedRevision;

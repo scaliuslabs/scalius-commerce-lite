@@ -14,6 +14,7 @@ import { PLUGIN_KEY_ID } from "@scalius/shared/plugins/registry";
 import { BUNDLED_PLUGINS } from "../../plugins/bundled.gen";
 import { conflictResponse, errorResponses, jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
 import { ForbiddenError } from "../../utils/api-error";
+import { requireStoreOwner } from "./request-actor";
 import { ok } from "../../utils/api-response";
 import { deleteRemovedAppDataWithFiles } from "../../plugins/app-data";
 import { syncBundledPlugin, syncBundledPlugins } from "../../plugins/bundled-sync";
@@ -112,11 +113,7 @@ export function registerRemovedAppDataRoutes(app: OpenAPIHono<{ Bindings: Env }>
       409: conflictResponse,
     },
   }), async (c) => {
-    const actor = c.get("user") as { id?: string; isSuperAdmin?: boolean } | undefined;
-    // An agent acts for its owner: it may delete only when that owner is a Super Admin. Apps never may.
-    if (!actor?.id || actor.isSuperAdmin !== true || c.get("pluginPrincipal")) {
-      throw new ForbiddenError("Only the store owner can delete data left by an uninstalled app.");
-    }
+    const actor = requireStoreOwner(c, "Only the store owner can delete data left by an uninstalled app.");
     const { id } = c.req.valid("param");
     const { expectedRevision } = c.req.valid("json");
     const db = c.get("db");

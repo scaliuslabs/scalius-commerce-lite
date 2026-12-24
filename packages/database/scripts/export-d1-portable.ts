@@ -30,11 +30,11 @@ export const D1_PORTABLE_EXPORT_FILENAME = "source.sql";
 export const D1_PORTABLE_EXPORT_EVIDENCE_FILENAME = "export-evidence.json";
 
 const scriptDirectory = dirname(fileURLToPath(import.meta.url));
-const defaultWranglerEntry = resolve(
+export const defaultWranglerEntry = resolve(
   scriptDirectory,
   "../../../apps/api/node_modules/wrangler/bin/wrangler.js",
 );
-const defaultWranglerConfig = resolve(
+export const defaultWranglerConfig = resolve(
   scriptDirectory,
   "../../../apps/api/wrangler.jsonc",
 );
@@ -42,7 +42,12 @@ const defaultWranglerConfig = resolve(
 export interface ExportD1PortableOptions {
   database: string;
   outputDirectory: string;
-  expectedBookmark: string;
+  /**
+   * The bookmark recorded under the write freeze: a cutover needs every write.
+   * Null (a backup of a live store) takes the export as D1 makes it, one
+   * moment of the database, and only requires the schema to hold still.
+   */
+  expectedBookmark: string | null;
   wranglerEntry?: string;
   wranglerConfig?: string;
 }
@@ -147,7 +152,7 @@ async function assertDoesNotExist(path: string): Promise<void> {
   throw new Error(`Refusing to overwrite ${path}.`);
 }
 
-async function runWrangler(
+export async function runWrangler(
   wranglerEntry: string,
   args: readonly string[],
 ): Promise<string> {
@@ -285,7 +290,7 @@ export function parseD1ExecuteSchemaObjects(
   return objects;
 }
 
-async function readRemoteD1TableNames(input: {
+export async function readRemoteD1TableNames(input: {
   wranglerEntry: string;
   wranglerConfig: string;
   database: string;
@@ -468,16 +473,15 @@ export async function exportD1PortableBundle(
 
   try {
     const canonicalTables = await readPortableTableNames();
-    const expectedBookmark = requireOpaque(
-      options.expectedBookmark,
-      "expectedBookmark",
-    );
+    const expectedBookmark = options.expectedBookmark === null
+      ? null
+      : requireOpaque(options.expectedBookmark, "expectedBookmark");
     const bookmarkBefore = await readD1Bookmark({
       wranglerEntry,
       wranglerConfig,
       database,
     });
-    if (expectedBookmark !== bookmarkBefore) {
+    if (expectedBookmark !== null && expectedBookmark !== bookmarkBefore) {
       throw new Error(
         "Current D1 bookmark does not match the recorded write fence.",
       );
@@ -514,12 +518,12 @@ export async function exportD1PortableBundle(
       `\n${schemaObjects.map(({ sql }) => sql).join("\n")}\n`,
       { mode: 0o600 },
     );
-    const bookmarkAfter = await readD1Bookmark({
-      wranglerEntry,
-      wranglerConfig,
-      database,
-    });
-    if (bookmarkAfter !== bookmarkBefore) {
+    if (expectedBookmark === null) {
+      const after = await readRemoteD1SchemaObjects({ wranglerEntry, wranglerConfig, database, tables });
+      if (JSON.stringify(after) !== JSON.stringify(schemaObjects)) {
+        throw new Error("The database's schema changed during the export (a deploy migrated it). Run it again.");
+      }
+    } else if (await readD1Bookmark({ wranglerEntry, wranglerConfig, database }) !== bookmarkBefore) {
       throw new Error(
         "D1 bookmark changed during export; the write fence did not hold.",
       );

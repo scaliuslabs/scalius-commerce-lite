@@ -189,7 +189,7 @@ app.openapi(createRoute({
   }))), ...errorResponses },
 }), async (c) => {
   const db = c.get("db");
-  const context = await getConversationContext(db, c.req.valid("param").id, staffActor(c).userId);
+  const context = await getConversationContext(db, c.req.valid("param").id, c.get("adminPermissions"));
   const products = context.cartShare ? await projectConversationProductCards(db, context.cartShare.lines.map((line) => ({ productId: line.productId, skuId: line.skuId, title: line.title ?? "", variantLabel: line.variantLabel ?? null })), { orderId: context.orderId }) : [];
   return ok(c, {
     customer: context.customer, customerDenied: context.customerDenied, ordersDenied: context.ordersDenied,
@@ -264,7 +264,7 @@ app.openapi(createRoute({
 }), async (c) => {
   staffActor(c);
   return ok(c, {
-    conversation: await (async () => { const thread = await getStaffOrderThread(c.get("db"), c.req.valid("param").orderId, c.req.valid("query")); return thread ? presentStaffConversation(c.get("db"), staffActor(c).userId, thread) : null; })(),
+    conversation: await (async () => { const thread = await getStaffOrderThread(c.get("db"), c.req.valid("param").orderId, c.req.valid("query")); return thread ? presentStaffConversation(c.get("db"), c.get("adminPermissions"), thread) : null; })(),
   });
 });
 
@@ -295,7 +295,7 @@ app.openapi(createRoute({
     clientMessageKey: body.requestKey,
     attachmentIds: body.attachmentIds,
   }, { send: notificationSender(c) });
-  return created(c, { conversation: await presentStaffConversation(db, actor.userId, await getStaffThread(db, posted.conversationId)) });
+  return created(c, { conversation: await presentStaffConversation(db, c.get("adminPermissions"), await getStaffThread(db, posted.conversationId)) });
 });
 
 app.openapi(createRoute({
@@ -311,7 +311,7 @@ app.openapi(createRoute({
   responses: { 200: jsonResponse("The conversation", threadEnvelope), ...errorResponses },
 }), async (c) => {
   staffActor(c);
-  return ok(c, { conversation: await presentStaffConversation(c.get("db"), staffActor(c).userId, await getStaffThread(c.get("db"), c.req.valid("param").id, c.req.valid("query"))) });
+  return ok(c, { conversation: await presentStaffConversation(c.get("db"), c.get("adminPermissions"), await getStaffThread(c.get("db"), c.req.valid("param").id, c.req.valid("query"))) });
 });
 
 app.openapi(createRoute({
@@ -334,7 +334,7 @@ app.openapi(createRoute({
   responses: { 200: jsonResponse("The conversation after the change", threadEnvelope), ...writeResponses },
 }), async (c) => {
   staffActor(c);
-  return ok(c, { conversation: await presentStaffConversation(c.get("db"), staffActor(c).userId, await updateStaffThread(c.get("db"), c.req.valid("param").id, c.req.valid("json"))) });
+  return ok(c, { conversation: await presentStaffConversation(c.get("db"), c.get("adminPermissions"), await updateStaffThread(c.get("db"), c.req.valid("param").id, c.req.valid("json"))) });
 });
 
 app.openapi(createRoute({
@@ -365,7 +365,7 @@ app.openapi(createRoute({
     clientMessageKey: body.requestKey,
     attachmentIds: body.attachmentIds,
   }, { send: notificationSender(c) });
-  return created(c, { conversation: await presentStaffConversation(db, actor.userId, await getStaffThread(db, thread.id)) });
+  return created(c, { conversation: await presentStaffConversation(db, c.get("adminPermissions"), await getStaffThread(db, thread.id)) });
 });
 
 app.openapi(createRoute({

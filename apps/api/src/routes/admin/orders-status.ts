@@ -28,6 +28,7 @@ import {
     getLatestShipment,
 } from "@scalius/core/modules/delivery";
 import { deliveryShipments, codTracking, orders } from "@scalius/database/schema";
+import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 import { eq } from "drizzle-orm";
 import { MAX_MINOR_AMOUNT } from "@scalius/shared/money";
 import { NotFoundError, ForbiddenError, ValidationError } from "../../utils/api-error";
@@ -53,7 +54,6 @@ import { notificationSender } from "../../background/notification-sender";
 import { requestStaffId } from "./request-actor";
 import { principalBodyKey } from "./idempotency-key";
 import { minorMoney } from "@scalius/shared/money-field";
-import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
 const app = adminRouter();
 
@@ -362,7 +362,8 @@ const codActionSchema = z.discriminatedUnion("action", [
 
 const postCodRoute = createRoute({
     operationId: "dashboard.orders.cod_update",
-    permission: PERMISSIONS.ORDERS_EDIT,
+    // Collecting the cash also needs the right to record payments; the handler asks by action.
+    permission: { anyOf: [PERMISSIONS.ORDERS_EDIT, PERMISSIONS.ORDERS_RECORD_PAYMENT] },
     agent: { risk: "financial", openWorld: true, batch: "forbidden" },
     when: "Use when the rider or courier brought back the cash for a cash on delivery order (collect cash, action collected), or the COD delivery failed or came back; refunds need the cash recorded first.",
     method: "post",
@@ -377,6 +378,13 @@ app.openapi(postCodRoute, async (c) => {
     const db = c.get("db");
     const orderId = c.req.valid("param").id;
     const data = c.req.valid("json");
+    // Collected cash is a recorded payment; a failed or returned delivery is an order edit.
+    const needed = data.action === "collected" ? PERMISSIONS.ORDERS_RECORD_PAYMENT : PERMISSIONS.ORDERS_EDIT;
+    if (!c.get("adminPermissions").has(needed)) {
+        throw new ForbiddenError(data.action === "collected"
+            ? "You don't have permission to record payments."
+            : "You don't have permission to edit orders.");
+    }
     // Collected and returned write their timeline line and customer message
     // in the same batch as the cash or the status they announce.
     const result = await processCodAction(db, orderId, data, { actorId: actorIdOf(c) });

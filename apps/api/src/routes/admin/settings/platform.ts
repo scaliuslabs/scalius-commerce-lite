@@ -18,6 +18,7 @@ import {
 import { checkOutboundUrl } from "@scalius/shared/outbound-url";
 import { providerFetch } from "@scalius/core/integrations/provider-fetch";
 
+import { requestStaffUser, requireStoreOwner } from "../request-actor";
 import { ok } from "../../../utils/api-response";
 import { conflictResponse, errorResponses, jsonBody, jsonResponse, successEnvelope } from "../../../schemas/responses";
 import { readinessSchema } from "../../../schemas/readiness";
@@ -126,8 +127,27 @@ const updatePlatformRoute = createRoute({
   },
 });
 
+type PlatformPatch = Omit<z.infer<typeof updatePlatformSettingsSchema>, "expectedRevision">;
+
+/**
+ * Staff change the store address only. Everything else here decides who can
+ * sign in (single sign-on can name the store owner), where staff reset and
+ * invite links open, or which sites the API trusts, so a change to it is the
+ * owner's; sent back as it is saved, it is left out of the write.
+ */
+async function staffPlatformPatch(c: Context<{ Bindings: Env }>, { storefrontUrl, ...rest }: PlatformPatch): Promise<PlatformPatch> {
+  const { value } = await getPlatformSettingsDocument(c.get("db"));
+  const same = (sent: unknown, saved: unknown) => JSON.stringify(sent) === JSON.stringify(saved);
+  const { identityHandoff = {}, ...fields } = rest;
+  const unchanged = Object.entries(fields).every(([key, sent]) => same(sent, value[key as keyof PlatformConfig]))
+    && Object.entries(identityHandoff).every(([key, sent]) => same(sent, value.identityHandoff[key as keyof typeof identityHandoff]));
+  if (!unchanged) requireStoreOwner(c, "Only the store owner can change sign-in, connected sites and the dashboard, API and media addresses.");
+  return storefrontUrl === undefined ? {} : { storefrontUrl };
+}
+
 app.openapi(updatePlatformRoute, async (c) => {
-  const { expectedRevision, ...patch } = c.req.valid("json");
+  const { expectedRevision, ...body } = c.req.valid("json");
+  const patch = requestStaffUser(c)?.isSuperAdmin ? body : await staffPlatformPatch(c, body);
   const saved = await savePlatformSettings(c.get("db"), patch, settingsMirror(c.env), { expectedRevision });
 
   return respond(c, saved);

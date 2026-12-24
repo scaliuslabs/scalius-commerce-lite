@@ -12,45 +12,6 @@ export interface PromotionRefundSnapshot {
 }
 
 /**
- * Allocates a saved line discount across quantity refunds without losing or
- * inventing minor units. Each call returns the delta between two cumulative
- * floors, so refunding every unit in any positive chunk sizes conserves the
- * exact immutable allocation. Item-aware refund commands are not exposed yet;
- * this is the calculation boundary they must use when they are introduced.
- */
-export function prorateSavedPromotionDiscount(input: {
-    totalDiscountMinor: number;
-    originalQuantity: number;
-    refundedQuantityBefore: number;
-    refundQuantity: number;
-}): number {
-    const {
-        totalDiscountMinor,
-        originalQuantity,
-        refundedQuantityBefore,
-        refundQuantity,
-    } = input;
-    if (
-        !Number.isSafeInteger(totalDiscountMinor)
-        || totalDiscountMinor < 0
-        || !Number.isSafeInteger(originalQuantity)
-        || originalQuantity < 1
-        || !Number.isSafeInteger(refundedQuantityBefore)
-        || refundedQuantityBefore < 0
-        || !Number.isSafeInteger(refundQuantity)
-        || refundQuantity < 1
-        || refundedQuantityBefore + refundQuantity > originalQuantity
-    ) {
-        throw new RangeError("Saved promotion refund quantities are invalid.");
-    }
-    const total = BigInt(totalDiscountMinor);
-    const quantity = BigInt(originalQuantity);
-    const before = BigInt(refundedQuantityBefore);
-    const after = BigInt(refundedQuantityBefore + refundQuantity);
-    return Number((total * after) / quantity - (total * before) / quantity);
-}
-
-/**
  * Validates the immutable promotion allocation ledger against the immutable
  * order-item discount snapshot before refund math or provider side effects.
  * App discounts (`app_discount` order facts) are the rest of a line's saved
