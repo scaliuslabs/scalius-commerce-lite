@@ -4,7 +4,7 @@
 
 import { categories, products, collections } from "@scalius/database/schema";
 import { sql, and, isNull, isNotNull, eq, ne, desc, asc, type SQL } from "drizzle-orm";
-import { searchMatch } from "../../search";
+import { searchMatch, searchTextKeepingNames } from "../../search";
 import { insertWithDerivedHandle } from "../../utils/derived-handle";
 import { sanitizeRichText } from "../../utils/rich-text";
 import { nanoid } from "nanoid";
@@ -794,7 +794,7 @@ export async function updateCategory(
             .set(truthfulUpdatedAt(categories, {
                 name: data.name,
                 description: data.description,
-                descriptionSearchText: searchText.description,
+                descriptionSearchText: searchTextKeepingNames(categories.descriptionSearchText, searchText.description),
                 // The revision moves with the search text: the stale trigger keeps it.
                 descriptionSearchRev: searchText.description === undefined ? undefined : sql`${categories.descriptionSearchRev} + 1`,
                 content: data.content,

@@ -20,11 +20,14 @@ import { reportedRowsWritten, safeBatch } from "@scalius/database/client";
 import { categories, pages, products } from "@scalius/database/schema";
 import { codePointPrefix, rawTextIsItsSearchText, richTextSearchText, SEARCH_HTML_MAX_LENGTH } from "@scalius/shared/search-text";
 import { and, asc, eq, isNotNull, isNull, sql, type SQL } from "drizzle-orm";
+import { readTranslatedNames, type NamedResource } from "./translated-names";
 import type { SQLiteColumn, SQLiteTable } from "drizzle-orm/sqlite-core";
 
 interface BackfilledColumn {
   table: SQLiteTable;
   name: string;
+  /** The resource its translations name (`translated-names.ts`). */
+  resource: NamedResource;
   id: SQLiteColumn;
   raw: SQLiteColumn;
   companion: SQLiteColumn;
@@ -37,9 +40,9 @@ const DESCRIPTION = { text: "descriptionSearchText", revision: "descriptionSearc
 
 /** The rich-text columns and their companions, matching each table's pending index (migration 0219). */
 const COLUMNS: readonly BackfilledColumn[] = [
-  { table: products, name: "products", id: products.id, raw: products.description, companion: products.descriptionSearchText, revision: products.descriptionSearchRev, keys: DESCRIPTION },
-  { table: categories, name: "categories", id: categories.id, raw: categories.description, companion: categories.descriptionSearchText, revision: categories.descriptionSearchRev, keys: DESCRIPTION },
-  { table: pages, name: "pages", id: pages.id, raw: pages.content, companion: pages.contentSearchText, revision: pages.contentSearchRev, keys: { text: "contentSearchText", revision: "contentSearchRev" } },
+  { table: products, name: "products", resource: "product", id: products.id, raw: products.description, companion: products.descriptionSearchText, revision: products.descriptionSearchRev, keys: DESCRIPTION },
+  { table: categories, name: "categories", resource: "category", id: categories.id, raw: categories.description, companion: categories.descriptionSearchText, revision: categories.descriptionSearchRev, keys: DESCRIPTION },
+  { table: pages, name: "pages", resource: "page", id: pages.id, raw: pages.content, companion: pages.contentSearchText, revision: pages.contentSearchRev, keys: { text: "contentSearchText", revision: "contentSearchRev" } },
 ];
 
 /** The characters of a row a slice reads: the search text's prefix and one more (`richTextSearchText` depends on nothing else). */
@@ -99,6 +102,7 @@ export async function backfillSearchText(
     const prefix = sql<string>`substr(${column.raw}, 1, ${READ})`;
     const read = await db.select({ id: column.id, prefix }).from(column.table)
       .where(pending(column)).orderBy(asc(column.id)).limit(rows + 1).all() as Array<{ id: string; prefix: string }>;
+    const names = await readTranslatedNames(db, column.resource, read.map((row) => row.id));
     for (const row of read) {
       if (rows <= 0 || (characters <= 0 && updates.length > 0)) {
         result.more = true;
@@ -109,12 +113,12 @@ export async function backfillSearchText(
       characters -= Math.min(html.length, SEARCH_HTML_MAX_LENGTH);
       const guard = and(eq(column.id, row.id), pending(column), sql`substr(${column.raw}, 1, ${READ}) = ${html}`);
       let values: Record<string, unknown>;
-      if (rawTextIsItsSearchText(html)) {
+      if (rawTextIsItsSearchText(html) && !names.has(row.id)) {
         values = { [column.keys.revision]: SEARCH_TEXT_RAW_IS_TEXT };
         result.unchanged += 1;
       } else {
         try {
-          values = { [column.keys.text]: compute(html) ?? "" };
+          values = { [column.keys.text]: `${compute(html) ?? ""}${names.get(row.id) ?? ""}` };
           result.filled += 1;
         } catch (error) {
           console.warn(`[scheduled] search_text_backfill: ${column.name} ${row.id} failed; marked and skipped:`, error instanceof Error ? error.name : "error");

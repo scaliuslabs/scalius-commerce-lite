@@ -101,6 +101,7 @@ import { handleOrNumberedCopy } from "../../utils/text-match";
 import { getProductDetails } from "./read";
 import { COLLECTION_CONFIG_ID_LIMIT, normalizeCollectionConfig, stringifyCollectionConfig } from "../collections/browser";
 import { qualifiedColumn } from "../../utils/qualified-column";
+import { searchTextKeepingNames } from "../../search";
 import { sanitizeRichText } from "../../utils/rich-text";
 
 export type SQLiteBatchItem = BatchItem<"sqlite">;
@@ -1358,7 +1359,7 @@ export async function updateProduct(
             .set({
                 name: data.name,
                 description: data.description,
-                descriptionSearchText: sanitized.descriptionSearchText,
+                descriptionSearchText: searchTextKeepingNames(products.descriptionSearchText, sanitized.descriptionSearchText),
                 // The revision moves with the search text: the stale trigger keeps it.
                 descriptionSearchRev: sanitized.descriptionSearchText === undefined ? undefined : sql`${products.descriptionSearchRev} + 1`,
                 priceMinor: productPriceMinorSql(id, priceMinor),
