@@ -33,7 +33,7 @@ export const BUYER_CHROME_FRAME_STYLE: Readonly<Record<"header" | "footer" | "pa
 };
 
 /** The host's rules (see above). */
-const BUYER_CHROME_GUARD = [
+export const BUYER_CHROME_GUARD = [
   ":host{display:block!important;position:static!important;float:none!important;margin:0!important;inset:auto!important;",
   "z-index:auto!important;transform:none!important;translate:none!important;rotate:none!important;scale:none!important;",
   "offset-path:none!important;order:0!important;max-inline-size:100%!important;contain:paint!important;overflow-clip-margin:0px!important;content-visibility:visible!important}",

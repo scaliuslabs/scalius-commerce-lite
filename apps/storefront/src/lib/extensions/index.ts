@@ -284,6 +284,12 @@ async function buyerChromeSheet(extension: StorefrontExtension, store: string): 
   return value;
 }
 
+/** Forgets the checked sheets and rebuilt markup this isolate keeps (tests). */
+export function clearBuyerChromeMemo(): void {
+  checkedSheets.clear();
+  inertMemo.clear();
+}
+
 /** An image URL on this store under an app's proxy or the API: a request there reaches an app or acts, never draws a picture. */
 function storeEndpointImage(src: string, origin: string): boolean {
   try {
