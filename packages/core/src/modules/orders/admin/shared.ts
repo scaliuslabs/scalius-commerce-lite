@@ -207,18 +207,18 @@ export function paymentRecoveryLifecycleCondition() {
     END`;
 }
 
-export function isActivePaymentAttempt(attempt: OrderListPaymentAttemptRow, nowSeconds: number) {
+function isActivePaymentAttempt(attempt: OrderListPaymentAttemptRow, nowSeconds: number) {
     return attempt.status === "processing"
         && attempt.claimExpiresAt !== null
         && attempt.claimExpiresAt > nowSeconds;
 }
 
-export function isStalePaymentAttempt(attempt: OrderListPaymentAttemptRow, nowSeconds: number) {
+function isStalePaymentAttempt(attempt: OrderListPaymentAttemptRow, nowSeconds: number) {
     return attempt.status === "processing"
         && (attempt.claimExpiresAt === null || attempt.claimExpiresAt <= nowSeconds);
 }
 
-export function findLatestAttempt(
+function findLatestAttempt(
     attempts: OrderListPaymentAttemptRow[],
     predicate: (attempt: OrderListPaymentAttemptRow) => boolean,
 ) {

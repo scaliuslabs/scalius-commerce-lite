@@ -9,7 +9,7 @@ import type { CustomerIdentitySettings } from "@scalius/shared/customer-auth-pol
 import type { Readiness } from "@scalius/shared/readiness";
 import { paymentMethodFits } from "@scalius/shared/fulfilment";
 
-export interface GatewayConfig {
+interface GatewayConfig {
   /** A registered gateway id or "cod". */
   id: string;
   name: string;

@@ -16,7 +16,7 @@ export const PAY_CHECKS = 6;
 export const PAY_LINK_TOKEN = /^pay_[A-Za-z0-9_-]{21}$/;
 export const PAY_ORDER_ID = /^[A-Za-z0-9_-]{1,128}$/;
 
-export interface PayOrder {
+interface PayOrder {
   id: string;
   orderNumber: number | null;
   firstName: string | null;

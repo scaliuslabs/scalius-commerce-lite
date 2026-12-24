@@ -231,7 +231,7 @@ function orderCodeHeaders(extra?: Record<string, string>): Headers {
 }
 
 /** JSON for page scripts: machine facts only; the page chooses localized refusal copy. */
-export function orderCodeFailureResponse(failure: OrderCodeFailure): Response {
+function orderCodeFailureResponse(failure: OrderCodeFailure): Response {
   const { status, errorCode, retryAfterSeconds, attemptsLeft, reason } = failure;
   return new Response(JSON.stringify({
     success: false,
@@ -245,7 +245,7 @@ export function orderCodeFailureResponse(failure: OrderCodeFailure): Response {
   });
 }
 
-export function orderCodeJsonResponse(body: Record<string, unknown>, status = 200): Response {
+function orderCodeJsonResponse(body: Record<string, unknown>, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: orderCodeHeaders() });
 }
 

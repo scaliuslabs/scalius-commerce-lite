@@ -629,7 +629,7 @@ const momentOf = (value: OrderTimestamp): number => new Date(typeof value === "n
  * The courier service holding a parcel it was booked for before the customer
  * paid online: it still collects what it was told then. Null when there is none.
  */
-export function courierToldCashBefore(order: Pick<Order, "shipments">, payments: ReadonlyArray<Pick<Payment, "paymentMethod" | "paymentType" | "status" | "createdAt">>): string | null {
+function courierToldCashBefore(order: Pick<Order, "shipments">, payments: ReadonlyArray<Pick<Payment, "paymentMethod" | "paymentType" | "status" | "createdAt">>): string | null {
   const online = payments.filter((payment) => payment.status === "succeeded" && payment.paymentType !== "refund"
     && (payment.paymentMethod === "stripe" || isQualifiedProviderId(payment.paymentMethod)));
   const parcel = (order.shipments ?? []).find((shipment) =>

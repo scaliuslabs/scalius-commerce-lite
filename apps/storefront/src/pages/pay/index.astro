@@ -23,7 +23,7 @@ import { clearPayLinkCookieHeader, createOrderReceiptCookieHeader, readOrderPaym
 import { payCopy, type PayMessage } from "@/lib/pay-copy";
 import { askProvider, openPayView, PAY_ORDER_ID, payPageState, readPayReturn, startHostedPayment, type PayPageState, type PayView } from "@/lib/pay-page";
 import { serverPagePath } from "@/lib/server-presence";
-import { checkoutLanguageBaseCode, formatCheckoutCount } from "@scalius/shared/checkout-language-format";
+import { checkoutLanguageBaseCode } from "@scalius/shared/checkout-language-format";
 import { ENGLISH_CHECKOUT_LANGUAGE_DATA } from "@scalius/shared/checkout-language";
 import { shouldRejectCrossOriginCookieRequest } from "@scalius/shared/request-origin-guard";
 
@@ -207,7 +207,7 @@ const row = "flex justify-between gap-4";
                 <span class="min-w-0 flex-1">
                   <span class="block font-medium text-foreground">{item.productName}</span>
                   {item.variantLabel && <span class="block text-muted-foreground">{item.variantLabel}</span>}
-                  <span class="block text-muted-foreground">{checkoutText(copy.orderReceiptQuantityText, { quantity: formatCheckoutCount(item.quantity, languageCode) })}</span>
+                  <span class="block text-muted-foreground">{checkoutText(copy.orderReceiptQuantityText, { quantity: pageDigits(String(item.quantity), languageCode) })}</span>
                 </span>
               </li>
             ))}

@@ -2,7 +2,7 @@
 // the buyer a private link to do it, and turning its links off. The check is
 // the payment session route's own (`resolvePaymentSessionRecovery`), so staff
 // never send a link that would then refuse to pay.
-import { createRoute, z } from "@hono/zod-openapi";
+import type { z } from "@hono/zod-openapi";
 import { and, eq, isNotNull, notInArray } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import type { Database } from "@scalius/database/client";
@@ -11,21 +11,19 @@ import { getEmailProviderReadiness } from "@scalius/core/integrations/email";
 import { getSmsProviderReadiness } from "@scalius/core/integrations/sms";
 import { buyerStorefrontLink, getNotificationChannels, maskEmail, maskPhone, recordAndSendNotification } from "@scalius/core/modules/notifications";
 import { activePayLinks, issuePayLink, recordOrderEvent, turnOffPayLinks } from "@scalius/core/modules/orders";
-import { PAYMENT_REFUSAL_CODES } from "@scalius/shared/buyer-order-view";
 import { isReady } from "@scalius/shared/readiness";
 import { SETTLED_SHIPMENT_STATUSES } from "@scalius/shared/shipment-state";
 import { notificationSender } from "../../../background/notification-sender";
 import { requestAppProviders } from "../../../plugins/providers/app-providers";
-import { successEnvelope, serviceUnavailableResponse } from "../../../schemas/responses";
-import { isoTimestampSchema, nullableIsoTimestampSchema } from "../../../schemas/timestamps";
+import { PAYMENT_LINK_GET, PAYMENT_LINK_SEND, PAYMENT_LINK_TURN_OFF, paymentLinkSchema } from "../../../openapi/operation-registry/operations/payment-links";
+import { validatedRequest } from "../../../openapi/operation-registry/define";
 import { AppError, NotFoundError, ServiceUnavailableError, ValidationError } from "../../../utils/api-error";
 import { ok } from "../../../utils/api-response";
 import { getCredentialEncryptionKey } from "../../../utils/encryption-key";
 import { resolvePaymentSessionRecovery } from "../../payment/payment-session-create";
 import { adminRouter } from "../admin-router";
-import { idempotencyKeyHeaderSchema, scopedRequestKey } from "../idempotency";
+import { scopedRequestKey } from "../idempotency";
 import { requestActorId } from "../request-actor";
-import { adminOrderResourceMutationErrorResponses } from "./shared";
 
 const app = adminRouter();
 const paramsSchema = z.object({ id: z.string() });
@@ -112,64 +110,17 @@ async function readPaymentLink(c: LinkContext, orderId: string): Promise<{ link:
   };
 }
 
-app.openapi(createRoute({
-  operationId: "dashboard.orders.payment_link_get",
-  method: "get",
-  path: "/{id}/payment-link",
-  tags: ["Admin - Orders"],
-  summary: "Check whether an order can be paid online and how a payment link would be sent",
-  request: { params: paramsSchema },
-  responses: response("Whether a payment link would work, the amount, and where it can be sent"),
-}), async (c) => ok(c, (await readPaymentLink(c, c.req.valid("param").id)).link));
+app.openapi(PAYMENT_LINK_GET.route, async (c) => ok(c, (await readPaymentLink(c, (await PAYMENT_LINK_GET.input(c, c.get("db"), validatedRequest(c))).orderId)).link));
 
-app.openapi(createRoute({
-  operationId: "dashboard.orders.payment_link_send",
-  method: "post",
-  path: "/{id}/payment-link",
-  tags: ["Admin - Orders"],
-  summary: "Send the buyer a private link to pay what the order owes, or return one to copy",
-  description: "Works for any order that owes money: an unpaid or failed online payment, cash on delivery the buyer wants to prepay, an unpaid invoice, or the rest after a deposit. The link shows the order without the buyer's full address or phone, takes any online method the store has on, and works for 30 days or until it is turned off. The order keeps its payment method until the money arrives.",
-  request: {
-    params: paramsSchema,
-    headers: idempotencyKeyHeaderSchema,
-    body: {
-      required: true,
-      content: {
-        "application/json": {
-          schema: z.object({
-            via: z.enum(["copy", ...MESSAGE_CHANNELS]).openapi({
-              description: "`copy` returns the link once, to paste in a chat; `email` and `sms` send it to the order's own contact.",
-            }),
-          }).strict(),
-        },
-      },
-    },
-  },
-  responses: {
-    200: {
-      description: "The link, or where it was sent",
-      content: {
-        "application/json": {
-          schema: successEnvelope(z.object({
-            url: z.string().url().nullable().openapi({ description: "The private link, returned once and only for `copy`. Anyone who has it can pay the order." }),
-            sentTo: z.string().nullable().openapi({ description: "The masked contact the message goes to." }),
-            expiresAt: isoTimestampSchema.nullable().openapi({ description: "When the copied link stops working." }),
-          })),
-        },
-      },
-    },
-    ...errors,
-  },
-}), async (c) => {
+app.openapi(PAYMENT_LINK_SEND.route, async (c) => {
   const db = c.get("db");
-  const orderId = c.req.valid("param").id;
-  const { via } = c.req.valid("json");
+  const { orderId, via, idempotencyKey } = await PAYMENT_LINK_SEND.input(c, db, validatedRequest(c));
   const { link, presence } = await readPaymentLink(c, orderId);
   if (!link.payable) {
     throw new AppError(409, "payment_link_not_payable", "This order can't be paid online right now.", { refusal: link.refusal });
   }
   if (!buyerStorefrontLink(c.env.STOREFRONT_URL, presence, "/")) throw new ServiceUnavailableError("Storefront URL is not configured.");
-  const requestKey = await scopedRequestKey(c, "dashboard.orders.payment_link_send", c.req.valid("header")["idempotency-key"] ?? nanoid());
+  const requestKey = await scopedRequestKey(c, "dashboard.orders.payment_link_send", idempotencyKey ?? nanoid());
   const sent = { orderId, kind: "payment_link" as const, actorId: requestActorId(c), data: { change: "sent", via }, requestKey };
 
   if (via === "copy") {
@@ -208,18 +159,9 @@ app.openapi(createRoute({
   return ok(c, { url: null, sentTo, expiresAt: null });
 });
 
-app.openapi(createRoute({
-  operationId: "dashboard.orders.payment_link_turn_off",
-  method: "delete",
-  path: "/{id}/payment-link",
-  tags: ["Admin - Orders"],
-  summary: "Turn off every payment link of an order",
-  description: "The links stop opening the order at once. A payment the buyer already started still lands on the order.",
-  request: { params: paramsSchema },
-  responses: response("The order's payment link state, with no active links"),
-}), async (c) => {
+app.openapi(PAYMENT_LINK_TURN_OFF.route, async (c) => {
   const db = c.get("db");
-  const orderId = c.req.valid("param").id;
+  const { orderId } = await PAYMENT_LINK_TURN_OFF.input(c, db, validatedRequest(c));
   const turnedOff = await turnOffPayLinks(db, orderId);
   if (turnedOff > 0) await recordOrderEvent(db, { orderId, kind: "payment_link", actorId: requestActorId(c), data: { change: "off" } });
   return ok(c, (await readPaymentLink(c, orderId)).link);
