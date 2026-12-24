@@ -714,8 +714,14 @@ async function serveFrontierValidated(
       const rendered = copy.status !== 404 ? proven
         : proven && notFoundReadsAdmitted(dependencies) ? boundNotFoundEntry(proven, startedAt) : null;
       const isHtml = copy.headers.get("Content-Type")?.toLowerCase().includes("text/html") ?? false;
-      const earlyHints = isHtml ? pageEarlyHintLinks(new TextDecoder().decode(body.slice(0, EARLY_HINT_HEAD_BYTES))) : [];
-      const page = toStoredResponse(copy, rendered, body, earlyHints);
+      const html = isHtml ? new TextDecoder().decode(body) : "";
+      const page = toStoredResponse(copy, rendered, body, pageEarlyHintLinks(html.slice(0, EARLY_HINT_HEAD_BYTES)));
+      const policy = page.headers.get("Content-Security-Policy");
+      if (isHtml && policy) {
+        // Loaded on a render only: a cache hit needs none of these scripts.
+        const { policyOfWrittenPage } = await import("./inline-script-policy");
+        page.headers.set("Content-Security-Policy", await policyOfWrittenPage(policy, html));
+      }
       // Joiners take the bytes whether or not the render proved its reads (they are as fresh as its
       // start), but never a render that fell back on a failed read: that page is its buyer's only.
       share(dependencies.degraded ? null : { status: page.status, headers: [...page.headers], body: body.slice(0) });
