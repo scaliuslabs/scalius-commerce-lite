@@ -46,8 +46,6 @@ export type SupplierBody = ApiBody<typeof postApiV1AdminInventorySuppliers>;
 export type PurchaseOrderListQuery = ApiQuery<typeof getApiV1AdminInventoryPurchaseOrders>;
 export type PurchaseOrderSummary = ApiResult<typeof getApiV1AdminInventoryPurchaseOrders>["purchaseOrders"][number];
 export type PurchaseOrder = ApiResult<typeof getApiV1AdminInventoryPurchaseOrdersByPurchaseOrderId>;
-export type PurchaseOrderLine = PurchaseOrder["lines"][number];
-export type PurchaseOrderReceipt = PurchaseOrder["receipts"][number];
 export type PurchaseOrderStatus = PurchaseOrder["status"];
 export type PurchaseOrderBody = ApiBody<typeof postApiV1AdminInventoryPurchaseOrders>;
 export type PurchaseOrderReceiveBody = ApiBody<typeof postApiV1AdminInventoryPurchaseOrdersByPurchaseOrderIdReceive>;
@@ -56,7 +54,6 @@ export type TransferListQuery = ApiQuery<typeof getApiV1AdminInventoryTransfers>
 export type TransferSummary = ApiResult<typeof getApiV1AdminInventoryTransfers>["transfers"][number];
 export type Transfer = ApiResult<typeof getApiV1AdminInventoryTransfersByTransferId>;
 export type TransferLine = Transfer["lines"][number];
-export type TransferActivity = Transfer["activity"][number];
 export type TransferStatus = Transfer["status"];
 export type TransferBody = ApiBody<typeof postApiV1AdminInventoryTransfers>;
 
@@ -239,10 +236,10 @@ export function useDeletePurchaseOrder() {
 export function useReceivePurchaseOrder() {
   const queryClient = useQueryClient();
   return useCommand({
-    mutationFn: (input: { id: string; body: Omit<PurchaseOrderReceiveBody, "operationKey"> }, operationKey: string) =>
+    mutationFn: ({ id, ...body }: { id: string } & Omit<PurchaseOrderReceiveBody, "operationKey">, operationKey: string) =>
       apiData(postApiV1AdminInventoryPurchaseOrdersByPurchaseOrderIdReceive({
-        path: { purchaseOrderId: input.id },
-        body: { ...input.body, operationKey },
+        path: { purchaseOrderId: id },
+        body: { ...body, operationKey },
       })),
     onSuccess: (receipt, input) => announceSave(presenceKey("purchase-order", input.id), receipt.revision),
     // After a failure the page keeps what it showed, so a retry sends the same intent (and key);
