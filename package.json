@@ -85,7 +85,6 @@
     "esbuild": "catalog:",
     "eslint": "^10.17.0",
     "eslint-plugin-astro": "^3.2.1",
-    "eslint-plugin-react-hooks": "^7.1.1",
     "globals": "^17.13.0",
     "knip": "6.55.0",
     "miniflare": "5.20261208.1",
