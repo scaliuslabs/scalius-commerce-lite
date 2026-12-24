@@ -49,6 +49,7 @@ import {
     type ProfileRateRow,
     type ShippingLine,
 } from "./profile-pricing";
+import { defaultPriceIncrementMinor } from "@scalius/shared/currency-policy";
 import { fromMinor, isIncrementMultipleMinor, priceIncrementMessage, toMinor } from "@scalius/shared/money";
 import type { StoreCurrency } from "../settings";
 import { ConflictError, NotFoundError, ValidationError } from "@scalius/core/errors";
@@ -397,7 +398,10 @@ export function deliveryRateInCurrency<T extends { feeMinor: number; freeOverMin
                 ...rate,
                 feeMinor: storeAmountMinor(rate.feeMinor, { money, fx: null }, "fee"),
                 minSubtotalMinor: storeAmountMinorOrNull(rate.minSubtotalMinor, { money, fx: null }, "fee"),
-                maxSubtotalMinor: storeAmountMinorOrNull(rate.maxSubtotalMinor, { money, fx: null }, "fee"),
+                // Up to the next shop amount: bands that meet in the shop currency
+                // ($0-$49.99, $50 and up) meet in the market's, so no order value falls between them.
+                maxSubtotalMinor: rate.maxSubtotalMinor === null ? null
+                    : storeAmountMinor(rate.maxSubtotalMinor + defaultPriceIncrementMinor(money.shopCurrencyCode), { money, fx: null }, "fee") - 1,
                 freeOverMinor: storeAmountMinorOrNull(rate.freeOverMinor, { money, fx: null }, "fee"),
             })),
         } : {}),

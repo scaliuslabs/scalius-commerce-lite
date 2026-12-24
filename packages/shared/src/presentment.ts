@@ -18,7 +18,6 @@
 import { assertMinorAmount } from "./money";
 import { currencyExponent, defaultPriceIncrementMinor, type PricingCurrency } from "./currency-policy";
 import {
-  convertMinorAtRate,
   isFxRate,
   SAME_CURRENCY_FX_RATE,
   SAME_CURRENCY_FX_SOURCE,
@@ -141,11 +140,6 @@ export function presentShopMinor(money: PresentmentMoney, shopMinor: number, mod
   return negative ? -value : value;
 }
 
-/** A nullable shop amount (an optional threshold) in the presentment currency. */
-export function presentShopMinorOrNull(money: PresentmentMoney, shopMinor: number | null | undefined): number | null {
-  return shopMinor === null || shopMinor === undefined ? null : presentShopMinor(money, shopMinor);
-}
-
 /**
  * The order's rate (shop units per presentment unit): the inverse of the
  * market rate, half-up at 12 fraction digits; "1" for the shop currency.
@@ -168,13 +162,6 @@ export function invertFxRate(rate: string): string {
   const integer = digits.slice(0, -12).replace(/^0+(?=\d)/, "");
   const decimals = digits.slice(-12).replace(/0+$/, "");
   return decimals ? `${integer}.${decimals}` : integer;
-}
-
-/** A presentment amount in the shop currency at the order's rate (exact, half up). */
-export function shopMinorOf(money: PresentmentMoney, presentmentMinor: number): number {
-  assertMinorAmount(presentmentMinor);
-  if (!isForeignPresentment(money)) return presentmentMinor;
-  return convertMinorAtRate(presentmentMinor, orderFxRate(money), money.decimalPlaces, money.shopDecimalPlaces);
 }
 
 /**
@@ -244,21 +231,6 @@ export function convertStoreCurrencyMinor(
   const value = Number(mode === "down" ? top / bottom : (top + bottom - 1n) / bottom);
   assertMinorAmount(value);
   return value;
-}
-
-/** The rate of `to` per one unit of `from` (decimal string, 12 fraction digits, half up). */
-export function crossRate(from: StoreCurrencyRate, to: StoreCurrencyRate): string {
-  if (from.code === to.code) return SAME_CURRENCY_FX_RATE;
-  const a = fractionOf(from.rate);
-  const b = fractionOf(to.rate);
-  // (b / a) × 10^12, half up.
-  const top = b.numerator * a.scale * 10n ** 12n;
-  const bottom = a.numerator * b.scale;
-  const scaled = (top * 2n + bottom) / (bottom * 2n);
-  const digits = (scaled === 0n ? 1n : scaled).toString().padStart(13, "0");
-  const integer = digits.slice(0, -12).replace(/^0+(?=\d)/, "");
-  const decimals = digits.slice(-12).replace(/0+$/, "");
-  return decimals ? `${integer}.${decimals}` : integer;
 }
 
 /** App quotes expire after a day; merchant-entered manual rates have no automatic expiry. */

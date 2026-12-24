@@ -14,8 +14,8 @@
  *   units one by one.
  */
 import { z } from "zod";
-import { discountedPriceMinor, isIncrementMultipleMinor, MAX_MINOR_AMOUNT } from "./money";
-import { allocateProportionalMinor } from "./money-allocation";
+import { discountedPriceMinor, MAX_MINOR_AMOUNT } from "./money";
+import { allocateCappedMinor } from "./money-allocation";
 
 export const PRODUCT_BUNDLE_DISCOUNT_TYPES = ["percentage", "fixed_price"] as const;
 export const PRODUCT_BUNDLE_MIN_QUANTITY = 2;
@@ -53,38 +53,6 @@ export function selectBundleTier(quantity: number, tiers: readonly ProductBundle
   return best;
 }
 
-/**
- * What `quantity` units at `unitPriceMinor` (the price after catalog
- * discounts) cost under the best tier, and the saving against buying them
- * one by one.
- */
-export function bundleTotalMinor(
-  unitPriceMinor: number,
-  quantity: number,
-  tiers: readonly ProductBundleTier[],
-  /** The market's price increment (`@scalius/shared/currency-policy`). */
-  incrementMinor: number,
-): { totalMinor: number; savingMinor: number; tier: ProductBundleTier | null } {
-  if (!Number.isSafeInteger(unitPriceMinor) || unitPriceMinor < 0) {
-    throw new RangeError("Unit prices are non-negative integer minor units.");
-  }
-  if (!Number.isSafeInteger(quantity) || quantity < 1) throw new RangeError("Quantity is a positive integer.");
-  const plainMinor = unitPriceMinor * quantity;
-  if (!Number.isSafeInteger(plainMinor)) throw new RangeError("The line total exceeds the supported range.");
-  const tier = selectBundleTier(quantity, tiers);
-  if (!tier) return { totalMinor: plainMinor, savingMinor: 0, tier: null };
-  let totalMinor: number;
-  if (tier.discountType === "percentage") {
-    totalMinor = discountedPriceMinor(unitPriceMinor, "percentage", tier.discountBps, 0, incrementMinor) * quantity;
-  } else {
-    const sets = Math.floor(quantity / tier.quantity);
-    const setMinor = Math.min(tier.priceMinor, unitPriceMinor * tier.quantity);
-    totalMinor = sets * setMinor + (quantity - sets * tier.quantity) * unitPriceMinor;
-  }
-  totalMinor = Math.min(totalMinor, plainMinor);
-  return { totalMinor, savingMinor: plainMinor - totalMinor, tier };
-}
-
 /** One cart line of a product group: its key, catalog unit price and quantity. */
 export interface BundleGroupLine {
   key: string;
@@ -118,7 +86,7 @@ export interface BundleGroupPricing {
  *   price in whole increments when the saving and every price align; prices
  *   off the increment use minor units so no saving exceeds its unit price.
  *
- * With one unit price this equals `bundleTotalMinor`. With catalog and tier
+ * With catalog and tier
  * prices on the increment (a BDT store's default: whole taka) every saving,
  * and every line's share of it, is on the increment too.
  */
@@ -157,12 +125,7 @@ export function bundleGroupPricing(
       const members = units.slice(set * tier.quantity, (set + 1) * tier.quantity);
       const setPlainMinor = members.reduce((sum, member) => sum + member.priceMinor, 0);
       const savingMinor = setPlainMinor - Math.min(tier.priceMinor, setPlainMinor);
-      // A coarse increment cannot fit a smaller unit price. Allocating its
-      // share in minor units keeps the discount bounded by each unit's price.
-      const unit = isIncrementMultipleMinor(savingMinor, incrementMinor)
-        && members.every((member) => member.priceMinor % incrementMinor === 0)
-        ? incrementMinor : 1;
-      const shares = allocateProportionalMinor(savingMinor, members.map((member) => BigInt(member.priceMinor)), unit);
+      const shares = allocateCappedMinor(savingMinor, members.map((member) => member.priceMinor), incrementMinor);
       members.forEach((member, position) => {
         const key = lines[member.index]!.key;
         savings.set(key, savings.get(key)! + shares[position]!);

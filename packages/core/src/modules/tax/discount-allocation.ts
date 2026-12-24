@@ -24,11 +24,12 @@ export function buildStorefrontTaxAllocationLineId(index: number, variantId: str
 
 /**
  * Spreads a manual order-level discount (admin orders) across the lines by
- * value. Storefront discounts come with their exact promotion allocation.
+ * value, in whole price increments (whole taka). Storefront discounts come with their exact promotion allocation.
  */
 export function buildStorefrontDiscountAllocation(input: {
     discountMinor: number;
     lines: StorefrontDiscountAllocationLine[];
+    priceIncrementMinor: number;
 }): { discountMinor: number; allocation: TaxDiscountAllocationInput } {
     const requestedMinor = input.discountMinor;
     if (!Number.isSafeInteger(requestedMinor) || requestedMinor < 0) {
@@ -47,7 +48,7 @@ export function buildStorefrontDiscountAllocation(input: {
     }
     const discountMinor = Math.min(requestedMinor, grossMinor);
     if (discountMinor === 0) return { discountMinor: 0, allocation: { lines: [], shippingMinor: 0 } };
-    const allocated = allocateMinorAmount(discountMinor, weights);
+    const allocated = allocateMinorAmount(discountMinor, weights, input.priceIncrementMinor);
     return {
         discountMinor,
         allocation: {
