@@ -12,10 +12,9 @@ import "@/styles/global.css";
 import { shouldRejectCrossOriginCookieRequest } from "@scalius/shared/request-origin-guard";
 import { downloadCopy, downloadStatusText, isDigitalId, safeDownloadReturnPath } from "@/lib/account-downloads";
 import { getLayoutData } from "@/lib/api";
+import { PRIVATE_HEADERS, privateRedirect } from "@/lib/buyer-api";
 import { pageLanguage } from "@/lib/store-time-zone";
 import {
-  PRIVATE_HEADERS,
-  privateRedirect,
   readSmallForm,
   revealDeliveryMessage,
   type DeliveryMessageResult,
