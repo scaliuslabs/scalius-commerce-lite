@@ -28,6 +28,7 @@ import {
   DropdownMenuTrigger,
 } from "~/components/ui/dropdown-menu";
 import { Label } from "~/components/ui/label";
+import { standaloneLinkClassName } from "~/components/ui/link";
 import { SearchableSelect } from "~/components/ui/searchable-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "~/components/ui/table";
 import { ConfirmDialog } from "~/components/admin/shared/ConfirmDialog";
@@ -36,6 +37,7 @@ import { useLocale, useMessages } from "~/i18n";
 import { translationsMessages } from "~/i18n/translations";
 import { resourceMessages } from "~/i18n/resource";
 import { ADMIN_PERMISSIONS } from "~/lib/admin-permissions";
+import { cn } from "@scalius/shared/utils";
 import { getServerFnError } from "~/lib/api-helpers";
 import { toast } from "~/lib/toast";
 import {
@@ -110,6 +112,10 @@ export function LanguagesSettings() {
                     {nativeLanguageName(language.locale) !== name(language.locale) ? (
                       <span className="block text-body text-muted-foreground">{nativeLanguageName(language.locale)}</span>
                     ) : null}
+                    {/* On a phone the row's actions are scrolled out of sight. */}
+                    {language.isDefault ? null : (
+                      <Link to="/admin/translations" search={{ locale: language.locale }} className={cn(standaloneLinkClassName, "sm:hidden")}>{t("translate")}</Link>
+                    )}
                   </TableCell>
                   <TableCell>
                     <Badge variant={language.published ? "success" : "secondary"}>
