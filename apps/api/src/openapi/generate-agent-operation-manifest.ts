@@ -46,14 +46,6 @@ const OPENAPI_CONTRACT_MODULE_PATH = resolve(
   apiSourceDirectory,
   "generated/openapi-contract.gen.ts",
 );
-const WORKFLOW_RESOLVER_CORE_SOURCE_PATH = resolve(
-  apiSourceDirectory,
-  "agent-access/workflows/resolver-core.ts",
-);
-const CLI_WORKFLOW_RESOLVER_CORE_PATH = resolve(
-  apiSourceDirectory,
-  "../../../packages/cli/src/generated/workflow-resolver-core.gen.ts",
-);
 // The published CLI carries no workspace dependency, so it gets a verbatim copy
 // of the rendition ladder: the API accepts renditions only at the widths
 // `mediaVariantWidths()` derives, and the CLI encodes them locally.
@@ -67,8 +59,6 @@ const CLI_MEDIA_VARIANTS_PATH = resolve(
 );
 const CLI_MEDIA_VARIANTS_HEADER =
   "// Generated from packages/shared/src/media-variants.ts.\n// Do not edit by hand.\n\n";
-const CLI_WORKFLOW_RESOLVER_HEADER =
-  "// Generated from apps/api/src/agent-access/workflows/resolver-core.ts.\n// Do not edit by hand.\n\n";
 
 const GENERIC_PENDING_REASON_PATTERNS = [
   /\bpending\b.*\b(?:parity|review|classification|authority)\b/i,
@@ -135,17 +125,6 @@ export function writeAgentOperationManifest(
   return manifest;
 }
 
-function generateCliWorkflowResolverCoreSource(): string {
-  return `${CLI_WORKFLOW_RESOLVER_HEADER}${readFileSync(WORKFLOW_RESOLVER_CORE_SOURCE_PATH, "utf8")}`;
-}
-
-export function writeCliWorkflowResolverCore(): string {
-  const source = generateCliWorkflowResolverCoreSource();
-  mkdirSync(dirname(CLI_WORKFLOW_RESOLVER_CORE_PATH), { recursive: true });
-  writeFileSync(CLI_WORKFLOW_RESOLVER_CORE_PATH, source);
-  return source;
-}
-
 function generateCliMediaVariantsSource(): string {
   return `${CLI_MEDIA_VARIANTS_HEADER}${readFileSync(MEDIA_VARIANTS_SOURCE_PATH, "utf8")}`;
 }
@@ -205,21 +184,4 @@ export function assertOpenApiContractModuleFresh(
 export function assertAgentOperationManifestLoaderFresh(): void {
   assertFileContent(AGENT_OPERATION_MANIFEST_LOADER_PATH, AGENT_OPERATION_MANIFEST_LOADER_SOURCE, "agent operation manifest loader");
   assertFileContent(AGENT_OPERATION_POLICY_LOADER_PATH, AGENT_OPERATION_POLICY_LOADER_SOURCE, "agent operation policy loader");
-}
-
-export function assertCliWorkflowResolverCoreFresh(): void {
-  const expected = generateCliWorkflowResolverCoreSource();
-  let actual: string;
-  try {
-    actual = readFileSync(CLI_WORKFLOW_RESOLVER_CORE_PATH, "utf8");
-  } catch {
-    throw new Error(
-      `Generated CLI workflow resolver is missing at ${CLI_WORKFLOW_RESOLVER_CORE_PATH}.`,
-    );
-  }
-  if (actual !== expected) {
-    throw new Error(
-      "Generated CLI workflow resolver is stale. Regenerate the agent contract.",
-    );
-  }
 }
