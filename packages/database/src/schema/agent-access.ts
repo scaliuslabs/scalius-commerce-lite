@@ -684,7 +684,6 @@ export const agentStorefrontContexts = sqliteTable("agent_storefront_contexts", 
     index("agent_storefront_contexts_status_expiry_idx").on(table.status, table.expiresAt),
     index("agent_storefront_contexts_customer_session_idx")
         .on(table.customerSessionTokenHash),
-    index("agent_storefront_contexts_last_used_idx").on(table.lastUsedAt),
     check("agent_storefront_contexts_id_shape", agentIdCheck(table.id, "asc_")),
     check(
         "agent_storefront_contexts_owner",

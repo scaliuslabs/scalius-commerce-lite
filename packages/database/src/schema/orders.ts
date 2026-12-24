@@ -329,12 +329,6 @@ export const orders = sqliteTable("orders", {
     index("orders_money_to_return_idx")
         .on(table.status, table.id)
         .where(sql`${table.status} = 'cancelled' AND ${table.paidAmountMinor} > ${table.disputedMinor}`),
-    index("orders_payment_queue_idx").on(
-        table.deletedAt,
-        table.paymentMethod,
-        table.paymentStatus,
-        table.updatedAt,
-    ),
     // Deferred orders with money due, live ones first by due date: the overdue
     // list, its count and the Home to-do (migration 0163). `deleted_at` leads
     // so its equality outranks `orders_list_updated_at_idx` without planner
@@ -342,12 +336,6 @@ export const orders = sqliteTable("orders", {
     index("orders_payment_due_idx")
         .on(table.deletedAt, table.paymentDueAt, table.id)
         .where(sql`${table.paymentDueAt} IS NOT NULL AND ${table.balanceDueMinor} > 0`),
-    index("orders_fulfillment_queue_idx").on(
-        table.deletedAt,
-        table.fulfillmentStatus,
-        table.paymentStatus,
-        table.updatedAt,
-    ),
     // Home and activity sum a period from the index alone (migration 0128).
     index("orders_sales_rollup_idx").on(table.deletedAt, table.createdAt, table.status, table.totalShopMinor, table.shopCurrency),
     // Proven-contact sign-in must seek the latest live order without planner statistics.
@@ -388,7 +376,6 @@ export const checkoutAttempts = sqliteTable("checkout_attempts", {
     uniqueIndex("checkout_attempts_request_key_unique").on(table.requestKey),
     uniqueIndex("checkout_attempts_checkout_token_unique").on(table.checkoutToken),
     index("checkout_attempts_order_id_idx").on(table.orderId),
-    index("checkout_attempts_status_claim_idx").on(table.status, table.claimExpiresAt),
 ]);
 
 /**
@@ -870,7 +857,6 @@ export const orderTaxSnapshots = sqliteTable("order_tax_snapshots", {
     taxExemptionId: text("tax_exemption_id"),
     createdAt: integer("created_at", { mode: "timestamp" }).notNull().default(UNIX_NOW),
 }, (table) => [
-    index("order_tax_snapshots_created_idx").on(table.createdAt),
     check(
         "order_tax_snapshots_address_source_check",
         sql`${table.addressSource} IS NULL OR ${table.addressSource} IN ('shipping', 'billing', 'origin')`,
