@@ -173,6 +173,9 @@ function editDistance(left: string, right: string, max: number): number {
   return previous[right.length]!;
 }
 
+/** The digits of a word: "A53" and "a54" are two models, never one misspelled. */
+const digitsOf = (word: string): string => transliterateBangla(word).replace(/\P{Nd}/gu, "");
+
 function allowedEdits(key: string): number {
   if (key.length <= 3) return 0;
   return key.length <= 5 ? 1 : 2;
@@ -182,7 +185,7 @@ function allowedEdits(key: string): number {
  * Rewrites a query that matched nothing into the closest words the catalog
  * actually uses. Terms that already match a catalog word (or its prefix) are
  * kept; misspelled, transliterated or native-Bangla terms are replaced by the
- * nearest catalog word; terms with no plausible match are dropped. Words are
+ * nearest catalog word with the same digits; terms with no plausible match are dropped. Words are
  * compared as the search index reads them (`foldSearchText`: NFC, case,
  * diacritics, the Bengali nukta letters, zero-width joiners), so a term the
  * index already reads as a catalog word is never "corrected" into it. Returns
@@ -199,7 +202,7 @@ export function correctSearchQuery(query: string, catalogNames: readonly string[
       if (normalized.length > 1) frequency.set(normalized, (frequency.get(normalized) ?? 0) + 1);
     }
   }
-  const vocabulary = [...frequency].map(([word, count]) => ({ word, count, key: phoneticSearchKey(word), folded: foldSearchText(word) }));
+  const vocabulary = [...frequency].map(([word, count]) => ({ word, count, key: phoneticSearchKey(word), digits: digitsOf(word), folded: foldSearchText(word) }));
 
   const corrected: string[] = [];
   let changed = false;
@@ -223,8 +226,10 @@ export function correctSearchQuery(query: string, catalogNames: readonly string[
     const key = phoneticSearchKey(synonyms[0] ?? token);
     if (!key) continue;
     const maxEdits = allowedEdits(key);
+    const digits = digitsOf(token);
     let best: { word: string; count: number; distance: number } | null = null;
     for (const entry of vocabulary) {
+      if (entry.digits !== digits) continue;
       const distance = entry.key === key
         ? 0
         : key.length >= 3 && entry.key.startsWith(key)
