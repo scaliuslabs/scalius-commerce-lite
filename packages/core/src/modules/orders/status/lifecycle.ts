@@ -38,6 +38,7 @@ import {
   noActivePaymentSessionAttemptForOrderIdCondition,
   noRefundLocksOrderForIdCondition,
   noActiveShipmentClaimCondition,
+  nothingHandedOverCondition,
   validateTransition,
   shipmentClaimShipmentStatusSql,
 } from "../../order-kernel";
@@ -89,13 +90,13 @@ const CANCELLATION_REQUIRES_PAYMENT_RECONCILIATION_MESSAGE =
     "A payment for this order is still being processed. Check the payment before cancelling.";
 
 /**
- * The order holds no money: nothing was paid, or all it was paid a bank took
- * back in a dispute (`disputed_minor`; its payment status stays what the
+ * The order holds no money: nothing was paid, all of it was refunded, or all
+ * it was paid a bank took back in a dispute (`disputed_minor`; its payment status stays what the
  * buyer paid, the store's loss is not theirs to owe). The CAS form of
  * `orderHoldsNoMoney` (@scalius/shared/order-admin-actions).
  */
 function noUnsafeCancellationPaymentCondition(orderId: string): SQL {
-    return sql`((${orders.paymentStatus} IN (${PaymentStatus.UNPAID}, ${PaymentStatus.FAILED}) AND ${orders.paidAmountMinor} = 0)
+    return sql`((${orders.paymentStatus} IN (${PaymentStatus.UNPAID}, ${PaymentStatus.FAILED}, ${PaymentStatus.REFUNDED}) AND ${orders.paidAmountMinor} = 0)
             OR (${orders.disputedMinor} > 0 AND ${orders.paidAmountMinor} = ${orders.disputedMinor}))
         AND ${cancellationPaymentRecordsSafeCondition(orderId)}`;
 }
@@ -112,7 +113,7 @@ async function assertGenericCancellationPaymentSafe(
     orderId: string,
     payment: { paymentStatus: string; paidAmountMinor: number; disputedMinor: number },
 ): Promise<void> {
-    // Nothing paid, or everything paid lost to a dispute: the store holds nothing to refund
+    // Nothing paid, or everything paid refunded or lost to a dispute: the store holds nothing to refund
     // (the dashboard offers Cancel by the same rule).
     if (!orderHoldsNoMoney({ paymentStatus: payment.paymentStatus, paid: payment.paidAmountMinor, disputed: payment.disputedMinor })) {
         throw new ValidationError(CANCELLATION_REQUIRES_REFUND_MESSAGE);
@@ -184,7 +185,6 @@ export async function releaseCancelledOrderGiftCards(
         totalAmountMinor: expected.totalAmountMinor,
         ledger: { receivedMinor: release.releasedMinor, returnedMinor: release.releasedMinor, withdrawnMinor: 0 },
     });
-    try {
     const claim = and(
         eq(orders.id, orderId),
         eq(orders.version, expected.version),
@@ -192,9 +192,10 @@ export async function releaseCancelledOrderGiftCards(
         giftCardOnlyCancellationPaymentCondition(orderId, expected.paidAmountMinor),
         noRefundLocksOrderForIdCondition(orderId),
     );
+    try {
         await safeBatch(db, [
-            db.update(orders).set({
             buildBatchGuard(db, sql`EXISTS (SELECT 1 FROM ${orders} WHERE ${claim})`, GIFT_CARD_CANCEL_RELEASE_CONFLICT),
+            db.update(orders).set({
                 paidAmountMinor: settled.paidAmountMinor,
                 balanceDueMinor: settled.balanceDueMinor,
                 paymentStatus: settled.paymentStatus,
@@ -597,7 +598,7 @@ async function attemptOrderStatusChange(
                 giftCardTenders
                     ? giftCardOnlyCancellationPaymentCondition(orderId, existingOrder.paidAmountMinor)
                     : noUnsafeCancellationPaymentCondition(orderId),
-                nothingSentCondition(orderId),
+                nothingHandedOverCondition(orderId),
             ]
             : []),
     )!;
@@ -747,14 +748,6 @@ async function assertNothingHandedOver(db: Database, orderId: string): Promise<v
     if (delivered > 0) {
         throw new ValidationError(`${delivered === 1 ? "1 item was" : `${delivered} items were`} already delivered to the buyer.`);
     }
-}
-
-function nothingSentCondition(orderId: string) {
-    return sql`NOT EXISTS (
-        SELECT 1 FROM ${orderItems}
-        WHERE ${orderItems.orderId} = ${orderId}
-          AND ${orderItems.fulfilledQuantity} > 0
-    )`;
 }
 
 /**
