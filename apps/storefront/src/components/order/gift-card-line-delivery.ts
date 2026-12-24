@@ -102,7 +102,7 @@ export function giftCardLineDeliveryMarkup(line: OrderLine, context: LineExtrasC
         <span class="text-muted-foreground">${escapeHtml(lineGiftCardDestination(card))}</span>
       </li>`).join("");
   const link = lineGiftCardsShowCodeLink(cards, context)
-    ? `<a href="/account/gift-cards" data-astro-prefetch="false" class="inline-flex min-h-11 items-center text-sm font-medium text-primary hover:underline">${escapeHtml(giftCardLineCopy().showCode)}</a>`
+    ? `<a href="/account/gift-cards" class="inline-flex min-h-11 items-center text-sm font-medium text-primary hover:underline">${escapeHtml(giftCardLineCopy().showCode)}</a>`
     : "";
   return `<div class="mt-2 text-sm" data-line-gift-cards><ul class="space-y-1">${items}</ul>${link}</div>`;
 }

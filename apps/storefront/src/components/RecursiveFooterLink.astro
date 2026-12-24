@@ -5,7 +5,6 @@
 // footers' own rules still win where they did) instead of a dozen utility
 // classes and an underline <span> per link.
 import type { FooterMenuLink } from "@/lib/api";
-import { getStorefrontPrefetchAttribute } from "@/lib/prefetch-policy";
 
 interface Props {
   links: FooterMenuLink[];
@@ -24,7 +23,7 @@ const paddingLeft = depth > 0 ? `${depth * 12}px` : "0";
       links.map((link) => (
         <li>
           {link.href ? (
-          <a href={link.href} data-astro-prefetch={getStorefrontPrefetchAttribute(link.href, Astro.url)} target={link.openInNewTab ? "_blank" : undefined} rel={link.openInNewTab ? "noopener noreferrer" : undefined} class="footer-link font-medium" style={depth > 0 ? `padding-inline-start: ${paddingLeft}` : undefined}>
+          <a href={link.href} target={link.openInNewTab ? "_blank" : undefined} rel={link.openInNewTab ? "noopener noreferrer" : undefined} class="footer-link font-medium" style={depth > 0 ? `padding-inline-start: ${paddingLeft}` : undefined}>
             {depth > 0 && <span class="footer-link-dot" />}
             <span class="footer-link-label">{link.title}</span>
           </a>

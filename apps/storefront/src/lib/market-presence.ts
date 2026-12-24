@@ -166,11 +166,20 @@ function presenceDiscoveryHref(presence: string, href: string, origin: string): 
   }
 }
 
+/** The request as the click it was loaded ahead of; a `<link rel="prefetch">` or a fetch still names no navigation. */
+function withoutPurpose({ method, headers: sent }: Request): { method: string; headers: Headers } {
+  const headers = new Headers(sent);
+  if (headers.get("Sec-Fetch-Mode") === "navigate") headers.delete("Sec-Purpose");
+  return { method, headers };
+}
+
 /**
  * A buyer who chose a market (the `localization` cookie) and navigates to a
  * page of another presence is sent to the same page under the chosen one.
- * Never a crawler, a fetch, a prefetch, a discovery file or a POST; the
- * matrix is read only when the cookie's presence differs from the URL's.
+ * Never a crawler, a fetch, a discovery file or a POST; the matrix is read
+ * only when the cookie's presence differs from the URL's. A page the browser
+ * loads ahead (speculation rules) is the page the buyer then sees, so it is
+ * redirected like the click it stands for.
  */
 export async function marketChoiceRedirect(
   request: Request,
@@ -181,7 +190,7 @@ export async function marketChoiceRedirect(
   const url = new URL(request.url);
   const urlPresence = presenceOfPath(url.pathname) ?? "";
   if (selection.presence === urlPresence) return null;
-  if (!isTopLevelNavigation(request) || isCrawlerUserAgent(request.headers.get("User-Agent"))) return null;
+  if (!isTopLevelNavigation(withoutPurpose(request)) || isCrawlerUserAgent(request.headers.get("User-Agent"))) return null;
   const matrix = await readMatrix().catch(() => null);
   if (!matrix) return null;
   const resolution = resolveMarket(matrix, {

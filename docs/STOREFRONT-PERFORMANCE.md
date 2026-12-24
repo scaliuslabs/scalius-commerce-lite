@@ -375,7 +375,7 @@ Rules that keep the first view after a deploy fast:
 
 ## Delivery rules
 
-Build output, the CSS inline limit, the preconnect `Link` header and the prefetch deny list are in [apps/storefront/README.md](../apps/storefront/README.md). Rules that protect first paint:
+Build output, the CSS inline limit, the preconnect `Link` header and the links loaded ahead are in [apps/storefront/README.md](../apps/storefront/README.md). Rules that protect first paint:
 
 - Astro sessions are off (`session: false` in `apps/storefront/astro.config.mjs`), so the adapter adds no KV session driver.
 - Analytics scripts that run in Partytown load through a hashed bootstrap after first paint (`apps/storefront/integrations/deferred-partytown.mjs`). The Cloudflare Web Analytics beacon loads as a module script with `fetchpriority="low"` (`apps/storefront/src/lib/analytics-script-delivery.ts`).

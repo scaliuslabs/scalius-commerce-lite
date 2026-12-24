@@ -20,7 +20,6 @@ const {
 } = Astro.props;
 
 const pieces = await renderRichHtml(content, {
-  page: Astro.url,
   demoteH1: true,
   shortcodes: shouldProcessShortcodes,
 });

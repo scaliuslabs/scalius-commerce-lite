@@ -67,7 +67,7 @@ The gateway stores anonymous public pages in the Cache API (`caches.default`) wi
 - A page built from a failed read calls `markRenderUncacheable()`. The middleware then answers `X-Cache-Status: BYPASS_DEGRADED`, and the gateway does not store it.
 - Public HTML carries only a `Link` header with a `preconnect` to the media CDN, and none while media is served on the store origin (`/media/`, `lib/media-proxy.ts`). Never add merchant, product, query-specific or build-versioned URLs to it (Early Hints ignores cache validity).
 - Public product, search and feed data is band-stable: `availabilityBand` is the buyer-visible truth, and `stock` and `reservedStock` are not exact quantities. Never render them as stock counts. Cart and checkout validate quantity against the live API.
-- Speculative prefetch stays on for anonymous public pages. `src/lib/prefetch-policy.ts` is the deny list for private routes and product option URLs. Keep account, buy, cart, checkout, order-success, payment-recovery, track-order and theme-preview links opted out, also inside merchant-authored content.
+- The browser loads the next public page ahead (`public/speculation-rules.json`, named by the `Speculation-Rules` header `src/middleware.ts` sets): on a phone the links near the last touch, on a computer the link under the pointer. It is prefetch only: a prerendered page would run scripts and count as a view nobody made. `src/lib/speculation-rules.test.ts` fails when a private root, `/api` or `/apps` could be loaded ahead. A link that opens a dialog (`data-search-open`), a new tab or a file, or carries `rel="nofollow"`, is left out.
 
 ## Routes (`src/pages/`)
 

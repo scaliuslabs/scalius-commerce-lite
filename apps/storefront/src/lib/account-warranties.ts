@@ -492,10 +492,10 @@ export function lineWarrantyMarkup(
   const claim = record.claim;
   const action = claim
     ? `<span class="text-muted-foreground">${escapeHtml(warrantyClaimStatusText(claim.status, copy))}</span>
-        <a href="${escapeHtml(warrantyClaimThreadHref(claim, access))}" data-astro-prefetch="false" class="${LINK}">${escapeHtml(copy.warrantyViewClaimText)}</a>`
+        <a href="${escapeHtml(warrantyClaimThreadHref(claim, access))}" class="${LINK}">${escapeHtml(copy.warrantyViewClaimText)}</a>`
     : "";
   const make = options.claimHref && canClaimWarranty(record, now)
-    ? `<a href="${escapeHtml(options.claimHref)}" data-astro-prefetch="false" class="${LINK}">${escapeHtml(copy.warrantyMakeClaimText)}</a>`
+    ? `<a href="${escapeHtml(options.claimHref)}" class="${LINK}">${escapeHtml(copy.warrantyMakeClaimText)}</a>`
     : "";
   const actions = action || make
     ? `<p class="flex flex-wrap items-center gap-x-3">${action}${make}</p>`

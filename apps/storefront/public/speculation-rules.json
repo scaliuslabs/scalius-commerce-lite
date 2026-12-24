@@ -1,0 +1,44 @@
+{
+  "prefetch": [
+    {
+      "source": "document",
+      "eagerness": "moderate",
+      "where": {
+        "and": [
+          {
+            "href_matches": "/*"
+          },
+          {
+            "not": {
+              "href_matches": [
+                "{/:presence}?/account{/*}?",
+                "{/:presence}?/agent{/*}?",
+                "{/:presence}?/buy{/*}?",
+                "{/:presence}?/cart{/*}?",
+                "{/:presence}?/checkout{/*}?",
+                "{/:presence}?/gift-card-balance{/*}?",
+                "{/:presence}?/newsletter{/*}?",
+                "{/:presence}?/order-success{/*}?",
+                "{/:presence}?/payment-recovery{/*}?",
+                "{/:presence}?/theme-preview{/*}?",
+                "{/:presence}?/track-order{/*}?",
+                "{/:presence}?/warranty-claims{/*}?",
+                "{/:presence}?/api{/*}?",
+                "{/:presence}?/apps{/*}?",
+                "/media/*",
+                "/_x/*",
+                "/*.xml",
+                "/*.txt"
+              ]
+            }
+          },
+          {
+            "not": {
+              "selector_matches": "[rel~=\"nofollow\"], [download], [target=\"_blank\"], [data-search-open]"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}
