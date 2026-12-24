@@ -9,7 +9,6 @@ import { listGiftCardPaymentLinks } from "../../shared/gift-card-payment-links";
 import { relatedObjectsProjection, withRelatedObjects } from "../related-objects";
 import { relatedObjectRecordSchema } from "../../../schemas/related-objects";
 import { appOwnedField, protectedField as pii } from "../../../schemas/protected";
-import { requestPaymentProviders } from "../../../plugins/providers/payment";
 import {
     ORDER_COMMENT_MAX_LENGTH,
     ORDER_EVENT_KINDS,
@@ -50,13 +49,12 @@ import {
     orders,
 } from "@scalius/database/schema";
 import { and, eq, sql } from "drizzle-orm";
-import { ForbiddenError, NotFoundError, ServiceUnavailableError } from "../../../utils/api-error";
+import { ForbiddenError, NotFoundError } from "../../../utils/api-error";
 import { ok, created, noContent } from "../../../utils/api-response";
 import {
     successEnvelope,
     noContentResponse,
     errorResponses,
-    serviceUnavailableResponse,
 } from "../../../schemas/responses";
 import { storedObjectKeyUrl } from "@scalius/core/integrations/storage";
 import { publishedMediaObjectKey } from "@scalius/core/modules/media-references";
@@ -65,7 +63,6 @@ import {
     orderDetailSchema,
     orderEditReadinessSchema,
     orderItemSchema,
-    orderPaymentRecoverySchema,
     orderRefundAttemptSchema,
     orderShippingAddressShape,
     productVariantSchema,
@@ -103,7 +100,6 @@ import { principalIdempotencyKey } from "../idempotency-key";
 import {
     type AdminRouteContext,
     type AdminRouteHandler,
-    bulkRequestKeySchema,
     adminOrderResourceMutationErrorResponses,
 } from "./shared";
 import { notificationSender } from "../../../background/notification-sender";

@@ -561,8 +561,8 @@ const AFTER_ORDER_PAGES = {
   },
   // The account's own pages as a signed-in buyer gets them (src/gallery/account.ts), each under the account's look.
   "account-inbox": { page: "account", root: '[data-private="account"]', mandatory: ['a[data-part="card"]', '[data-part="nav-badge"]'] },
-  // The order page (drawn in the browser): its payment methods to choose between, a reviewed line's stars, its conversation.
-  "account-order": { page: "account", root: '[data-private="account"]', mandatory: ['[data-part="payment-choices"] button[aria-checked="true"] [data-choice-dot]', '[data-part="pay"]', '[data-part="rating"]', '[data-part="conversation"]', '[data-summary-row="total"]'] },
+  // The order page (drawn in the browser): its link to pay, a reviewed line's stars, its conversation.
+  "account-order": { page: "account", root: '[data-private="account"]', mandatory: ['[data-part="pay"]', '[data-part="rating"]', '[data-part="conversation"]', '[data-summary-row="total"]'] },
   "account-profile-remove-address": { page: "account", root: '[data-private="account"]', scope: "#removeAddress-adr_gallery1", open: "#removeAddress-adr_gallery1", mandatory: ["#removeAddress-adr_gallery1 .bg-destructive"] },
   "account-profile-remove-card": { page: "account", root: '[data-private="account"]', scope: "#removePaymentMethod-cpm_gallery1", open: "#removePaymentMethod-cpm_gallery1", mandatory: ["#removePaymentMethod-cpm_gallery1 .bg-destructive"] },
   "account-warranty-claim-form": { page: "account", root: '[data-private="account"]', mandatory: ["[data-warranty-claim][open] textarea, [data-warranty-claim][open] select, [data-warranty-claim][open] input:not([type=hidden])"] },

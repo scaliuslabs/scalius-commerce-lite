@@ -69,7 +69,6 @@ import {
   orderCreatedNotificationOutboxId,
 } from "../notifications";
 import { fromMinor } from "@scalius/shared/money";
-import { RECORDED_PAYMENT_METHOD } from "@scalius/shared/payment-terms";
 import { sha256Hex } from "@scalius/shared/hash";
 
 const PAYMENT_CONFIRMATION_MAX_CAS_ATTEMPTS = 3;
