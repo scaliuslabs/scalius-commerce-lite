@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import { providerLabel, providerSetupReason } from "~/i18n/provider-copy";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { ArrowDown, ArrowUp, Banknote, FileText, Wallet } from "lucide-react";
+import { ArrowDown, ArrowUp, Banknote, FileText, TriangleAlert, Wallet } from "lucide-react";
 import { toast } from "~/lib/toast";
 import {
   deleteApiV1AdminSettingsStripe,
@@ -73,6 +73,10 @@ import { ConfirmDialog } from "../shared/ConfirmDialog";
 import { MoneyInput, useWholeUnitPrices } from "../shared/MoneyInput";
 import { AppProviderConnectionNote, ProvidedByChip } from "./AppProviderStatus";
 import { SettingsCard, SettingsDialog, SettingsField, SettingsCardLoading, useCloseSettingsDialog } from "./SettingsPage";
+import { SwitchedOffServices } from "./SwitchedOffServices";
+import { openPaymentMethods } from "@scalius/shared/open-payment";
+import { getStoreRegion } from "~/lib/store-time-zone";
+import { Alert, AlertDescription, AlertTitle } from "~/components/ui/alert";
 import { useCommand } from "~/lib/use-command";
 
 /** An app provider whose last test is unknown: only a test run here has anything to say. */
@@ -469,6 +473,11 @@ export function PaymentMethodsCard() {
   // Currency badges only once a market sells in its own currency: a one-currency store sees none.
   const multiCurrency = (marketCurrencies.data?.marketCurrencies.length ?? 0) > 0;
   const eligibleDefaults = defaults(values);
+  // Checkout as an ordinary buyer meets it: an invoice reaches only the customers it names.
+  const closedToBuyers = eligibleDefaults.length > 0 && openPaymentMethods(eligibleDefaults.map((id) => {
+    const gateway = values.gateways?.find((candidate) => candidate.id === id);
+    return { id, flow: gateway?.flow, countries: gateway?.countries ?? values.gatewayStatus?.[id]?.countries };
+  }), getStoreRegion()).length === 0;
   const methodRows = rowsFor(values);
   // Built-in methods read in the dashboard language; an app's provider by its own name.
   const nameOf = (row: PaymentMethodRow) =>
@@ -686,8 +695,18 @@ export function PaymentMethodsCard() {
       description={t("methodsDescription")}
       rows={
         <>
+          {closedToBuyers ? (
+            <div className="border-b border-border p-4">
+              <Alert variant="warning">
+                <TriangleAlert aria-hidden="true" />
+                <AlertTitle>{t("closedToBuyers")}</AlertTitle>
+                <AlertDescription>{t("closedToBuyersHelp")}</AlertDescription>
+              </Alert>
+            </div>
+          ) : null}
           <ul className="divide-y divide-border">{rows}</ul>
-          <div className="border-t border-border px-4 py-4">
+          <div className="space-y-4 border-t border-border px-4 py-4">
+            <SwitchedOffServices kind="payment" />
             {eligibleDefaults.length > 0 ? (
               <SettingsField
                 id="default-payment-method"

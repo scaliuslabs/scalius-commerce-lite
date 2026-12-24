@@ -18,6 +18,7 @@ import {
   type ProviderKind,
 } from "@scalius/shared/plugins/providers/kinds";
 import { declaredProviderOperations } from "@scalius/shared/plugins/providers";
+import { pluginFeatureOwners } from "@scalius/shared/plugins/features";
 import { getCredentialEncryptionKey } from "../../../utils/encryption-key";
 import { canUseProviderPort } from "@scalius/core/auth/rbac/provider-permissions";
 import { ForbiddenError, NotFoundError, ValidationError } from "../../../utils/api-error";
@@ -56,6 +57,39 @@ const appProviderSchema = z.object({
   connection: providerConnectionSchema,
 });
 
+/** A service an installed app offers for the port with its feature still off: named where it would be used, and turned on there. */
+const switchedOffServiceSchema = z.object({
+  /** `<plugin id>:<provider id>`, as it lists once on. */
+  id: z.string(),
+  pluginId: z.string(),
+  appName: z.string(),
+  featureId: z.string(),
+  /** The app itself runs: only its feature is off. */
+  appActive: z.boolean(),
+  name: z.string(),
+  icon: z.string().nullable(),
+});
+
+function switchedOffServices(installations: readonly PluginInstallation[], kind: ProviderKind): Array<z.infer<typeof switchedOffServiceSchema>> {
+  return installations.flatMap((installation) => {
+    const declared = installation.declaredManifest;
+    const owners = pluginFeatureOwners(declared).providers;
+    return declared.providers.flatMap((provider) => {
+      const featureId = owners.get(provider.id);
+      if (provider.kind !== kind || !featureId || installation.features.includes(featureId)) return [];
+      return [{
+        id: qualifiedProviderId(installation.pluginId, provider.id),
+        pluginId: installation.pluginId,
+        appName: declared.name,
+        featureId,
+        appActive: installation.status === "active",
+        name: provider.name,
+        icon: providerIconUrl(installation.pluginId, declared, provider.id, installation.bundleSha256),
+      }];
+    });
+  });
+}
+
 /** Every installed app's providers of a port, the installations in plugin id order. */
 function appProvidersOf(installations: readonly PluginInstallation[], kind: ProviderKind) {
   return installations
@@ -74,7 +108,10 @@ const listRoute = createRoute({
   responses: {
     200: {
       description: "App providers",
-      content: { "application/json": { schema: successEnvelope(z.object({ providers: z.array(appProviderSchema) })) } },
+      content: { "application/json": { schema: successEnvelope(z.object({
+        providers: z.array(appProviderSchema),
+        switchedOff: z.array(switchedOffServiceSchema).openapi({ description: "The port's services in installed apps whose feature is off (turned on with dashboard.apps.feature_enable)." }),
+      })) } },
     },
     ...errorResponses,
   },
@@ -89,7 +126,8 @@ app.openapi(listRoute, async (c) => {
   const runtime = requestProviderRuntime(c);
   const encryptionKey = getCredentialEncryptionKey(c.env as Record<string, unknown>);
   const db = c.get("db");
-  const providers = await Promise.all(appProvidersOf(await listPluginInstallations(db), kind)
+  const installations = await listPluginInstallations(db);
+  const providers = await Promise.all(appProvidersOf(installations, kind)
     .map(async ({ installation, declaration }) => {
       const [settings, connections] = await Promise.all([
         readAppProviderSettings(runtime, installation, declaration, encryptionKey),
@@ -119,7 +157,7 @@ app.openapi(listRoute, async (c) => {
         connection: connections.get(qualifiedProviderId(installation.pluginId, declaration.id))!,
       };
     }));
-  return ok(c, { providers });
+  return ok(c, { providers, switchedOff: switchedOffServices(installations, kind) });
 });
 
 const testRoute = createRoute({

@@ -58,6 +58,7 @@ import { AppProviderStatus, appProviderOption } from "./AppProviderStatus";
 import { SettingsLoadFailure } from "./SettingsLoadFailure";
 import { webPushMessages } from "~/i18n/settings-web-push";
 import { SettingsCard, SettingsDialog, SettingsField, SettingsRow, SettingsCardLoading } from "./SettingsPage";
+import { SwitchedOffServices } from "./SwitchedOffServices";
 import { SENDING_DIALOG } from "./sending-dialogs";
 import { FieldRow } from "~/components/ui/field";
 import { appProviderSetupPath } from "~/components/admin/apps/app-sections";
@@ -416,6 +417,7 @@ function EmailFields() {
           ))}
         </RadioGroup>
       </SettingsField>
+      <SwitchedOffServices kind="email" />
       {app ? <AppProviderStatus provider={app} /> : null}
       {values.provider === "resend" ? (
         <SettingsField
@@ -493,6 +495,7 @@ function SmsFields() {
         />
       </SettingsField>
       {app ? <AppProviderStatus provider={app} /> : null}
+      <SwitchedOffServices kind="sms" />
       {provider && !app && values.activeProviderError ? (
         <Alert variant="warning">{values.activeProviderError}</Alert>
       ) : null}

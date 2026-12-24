@@ -34,6 +34,7 @@ import { useSaveBar } from "../shared/SaveBar";
 import { AppProviderStatus } from "./AppProviderStatus";
 import { SettingsLoadFailure } from "./SettingsLoadFailure";
 import { SettingsCard, SettingsDialog, SettingsField, SettingsRow, SettingsCardLoading } from "./SettingsPage";
+import { SwitchedOffServices } from "./SwitchedOffServices";
 import { SettingsCheckbox } from "./SettingsCheckbox";
 import { FieldRow } from "~/components/ui/field";
 import { sameFormValue } from "~/lib/form-values";
@@ -190,6 +191,7 @@ function CourierForm({ courier }: { courier: DeliveryProviderRecord | null }) {
           />
         </SettingsField>
       </FieldRow>
+      {courier ? null : <SwitchedOffServices kind="courier" />}
       <SettingsCheckbox
         id="courier-active"
         label={t("courierOn")}

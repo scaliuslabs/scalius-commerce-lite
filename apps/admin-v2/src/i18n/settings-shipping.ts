@@ -112,7 +112,7 @@ export const shippingMessages = defineMessages({
 
     couriersTitle: "Couriers",
     couriersDescription: "Book deliveries from an order with a courier app: Pathao and Steadfast come with the Bangladesh pack.",
-    noCourierApps: "No courier app is installed. Install the Bangladesh pack for Pathao and Steadfast.",
+    noCourierApps: "No courier service is on yet.",
     addCourier: "Add courier",
     noCouriers: "No couriers yet.",
     courierReady: "Ready",
@@ -337,7 +337,7 @@ export const shippingMessages = defineMessages({
 
     couriersTitle: "কুরিয়ার",
     couriersDescription: "অর্ডার থেকে কুরিয়ার অ্যাপ দিয়ে ডেলিভারি বুক করুন: পাঠাও আর স্টেডফাস্ট আসে বাংলাদেশ প্যাকের সাথে।",
-    noCourierApps: "কোনো কুরিয়ার অ্যাপ ইনস্টল করা নেই। পাঠাও আর স্টেডফাস্টের জন্য বাংলাদেশ প্যাক ইনস্টল করুন।",
+    noCourierApps: "এখনো কোনো কুরিয়ার সার্ভিস চালু নেই।",
     addCourier: "কুরিয়ার যোগ করুন",
     noCouriers: "এখনো কোনো কুরিয়ার নেই।",
     courierReady: "প্রস্তুত",
