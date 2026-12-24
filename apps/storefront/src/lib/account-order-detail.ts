@@ -837,7 +837,7 @@ function renderPayment(detail: AccountOrderDetail): void {
     payment.innerHTML = [
       `<p class="font-medium text-foreground">${escapeHtml(line.method)}</p>`,
       `<p class="text-muted-foreground">${escapeHtml(line.state)}</p>`,
-      // An invoice still owed: "Payment due by November 20, 2026 (net 30)", as the receipt says it.
+      // An invoice still owed: "Payment due by November 20, 2026 (30 days to pay)", as the receipt says it.
       order.paymentTerms && line.balanceDue > 0
         ? `<p class="text-muted-foreground" data-payment-terms>${escapeHtml(checkoutText(order.paymentTerms.overdue ? copy.invoiceOverdueText : copy.invoiceDueText, {
           date: formatStoreDateTime(new Date(order.paymentTerms.dueAt), pageLanguage(), { dateStyle: "long" }),

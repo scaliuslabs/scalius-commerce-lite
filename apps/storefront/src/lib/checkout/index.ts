@@ -128,7 +128,7 @@ function handlerFor(methodId: string) {
 }
 
 /**
- * Pay later: "Net 30: pay by 19 November 2026", the date counted from today
+ * Pay later: "Pay within 30 days, by 19 November 2026", the date counted from today
  * in the store's time zone and the page's language. The order keeps the date
  * it is placed with (the receipt shows it).
  */

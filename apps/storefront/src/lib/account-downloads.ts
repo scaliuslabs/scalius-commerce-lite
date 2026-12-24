@@ -75,7 +75,7 @@ const DOWNLOAD_COPY_EN = {
   promiseDeliveryDetail: "Sent to you as soon as your order is confirmed.",
   promiseAccessTitle: "Download files or show your key",
   promiseAccessDetail: "From your order page, or Downloads in your account.",
-  promiseShippingTitle: "No shipping needed",
+  promiseShippingTitle: "No delivery needed",
   promiseShippingDetail: "Nothing is posted, so there is no delivery fee.",
   sizeUnits: ["B", "KB", "MB", "GB"],
 };
@@ -136,7 +136,7 @@ const DOWNLOAD_COPY_BN: DownloadCopy = {
   promiseDeliveryDetail: "অর্ডার নিশ্চিত হওয়ার সাথে সাথে আপনার কাছে পাঠানো হয়।",
   promiseAccessTitle: "ফাইল ডাউনলোড করুন বা কি দেখুন",
   promiseAccessDetail: "আপনার অর্ডারের পেজ থেকে, বা অ্যাকাউন্টের ডাউনলোড থেকে।",
-  promiseShippingTitle: "শিপিং লাগে না",
+  promiseShippingTitle: "ডেলিভারি লাগে না",
   promiseShippingDetail: "কিছু পাঠানো হয় না, তাই কোনো ডেলিভারি চার্জ নেই।",
   sizeUnits: ["বাইট", "কেবি", "এমবি", "জিবি"],
 };
