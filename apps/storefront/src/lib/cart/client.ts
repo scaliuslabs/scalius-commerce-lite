@@ -56,7 +56,7 @@ import type { AddOnRowsShown } from "@/lib/add-on-row";
 
 import { numberLocale } from "@scalius/shared/locale-format";
 import { formatList } from "@scalius/shared/locale-words";
-import { cartPaymentCopy } from "@/lib/cart-payment-copy";
+import { cartPaymentCopy, storeCantTakePaymentText } from "@/lib/cart-payment-copy";
 import { cartLineCopy } from "@/lib/cart-line-copy";
 import { cartLineStockText } from "@/lib/cart-line-stock-copy";
 import { longAnswerWords } from "@/lib/long-answer";
@@ -1131,6 +1131,8 @@ function paymentMessage(): string {
   const copy = activeCheckoutCopy();
   const names = latestCashUnpayableNames;
   const language = pageCheckoutLanguage().code;
+  const closed = pageGiftCardsLive() ? null : storeCantTakePaymentText(pageGateways(), pageBuyerSignedIn(), language);
+  if (closed) return closed;
   if (names.length === 0) {
     // The buyer is on the cart: say what to change here (the delivery country cash on delivery doesn't serve).
     const words = cartPaymentCopy(language);

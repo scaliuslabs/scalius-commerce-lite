@@ -12,6 +12,7 @@ import { formatPageNumber, formatStoreDateTime, pageLanguage, storeRegion } from
 import { numberLocale } from "@scalius/shared/locale-format";
 import { formatList } from "@scalius/shared/locale-words";
 import { cashUnpayableNames, pageBuyerSignedIn, whatCanPayText } from "./what-can-pay";
+import { storeCantTakePaymentText } from "@/lib/cart-payment-copy";
 import { formatMoney, DEFAULT_CURRENCY } from "@/lib/currency";
 import { fromMinor } from "@scalius/shared/money";
 import { printedLineAnswers } from "@scalius/shared/line-input-surfaces";
@@ -1063,6 +1064,8 @@ function drawPaymentChoices(
  * gateway refuses this order, its amount limits) the neutral words.
  */
 function whatCanPayHere(config: CheckoutConfig, quote: CheckoutTaxQuote): string {
+  const closed = config.giftCardsLive === true ? null : storeCantTakePaymentText(config.gateways, pageBuyerSignedIn(), pageLanguage());
+  if (closed) return closed;
   const names = cashUnpayableNames(quote.items);
   if (names.length === 0) return checkoutCopy.noPaymentMethodsText;
   return whatCanPayText(checkoutCopy, {
