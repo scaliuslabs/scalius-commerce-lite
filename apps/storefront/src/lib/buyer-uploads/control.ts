@@ -480,8 +480,3 @@ export function enhanceBuyerUploads(root: ParentNode = document): void {
   ];
   for (const element of roots) enhance(element);
 }
-
-/** Whether a control under `root` is still sending a file (a form waits for it). */
-export function buyerUploadsBusy(root: ParentNode): boolean {
-  return root.querySelector("[data-buyer-upload][data-buyer-upload-busy]") !== null;
-}

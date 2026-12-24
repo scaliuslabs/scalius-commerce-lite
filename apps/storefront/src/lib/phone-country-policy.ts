@@ -11,12 +11,6 @@ export interface StorefrontPhoneValidationResult {
   message?: string;
 }
 
-export function hasActivePhoneCountryPolicy(
-  policy: PhoneCountryPolicy | undefined,
-): boolean {
-  return normalizePhoneCountryPolicy(policy).countries.length > 0;
-}
-
 export function validateStorefrontPhone(
   input: string,
   policy: PhoneCountryPolicy | undefined,

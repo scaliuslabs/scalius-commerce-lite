@@ -760,10 +760,3 @@ export function getConfiguredSdkClient(): Client {
     createConfig({ baseUrl, fetch: createStorefrontFetch(false) }),
   );
 }
-
-export function getConfiguredSdkAuthClient(): Client {
-  const baseUrl = getSdkBaseUrl();
-  return createClient(
-    createConfig({ baseUrl, fetch: createStorefrontFetch(true) }),
-  );
-}

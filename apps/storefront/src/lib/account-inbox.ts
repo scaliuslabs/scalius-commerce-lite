@@ -32,7 +32,7 @@ type InboxPage = GetApiV1CustomerAuthConversationsResponses[200]["data"];
 export type BuyerConversationSummary = InboxPage["items"][number];
 export type BuyerConversationThread = GetApiV1CustomerAuthConversationsByIdResponses[200]["data"]["conversation"];
 export type BuyerConversationMessage = BuyerConversationThread["messages"][number];
-export type BuyerConversationAttachment = BuyerConversationMessage["attachments"][number];
+
 export type BuyerConversationTopic = InboxPage["topics"][number];
 export interface BuyerInboxPage {
   items: BuyerConversationSummary[];
@@ -620,10 +620,4 @@ export function unreadLabel(count: number): string {
   if (count <= 0) return "";
   const shown = count > 99 ? `${formatCount(99)}+` : formatCount(count);
   return fill(conversationCopy().unreadNew, { count: shown });
-}
-
-/** Badge text for the Inbox link: "", "3", "99+" (in the page's digits). */
-export function inboxBadgeText(unread: number): string {
-  if (!Number.isFinite(unread) || unread <= 0) return "";
-  return unread > 99 ? `${formatCount(99)}+` : formatCount(Math.floor(unread));
 }

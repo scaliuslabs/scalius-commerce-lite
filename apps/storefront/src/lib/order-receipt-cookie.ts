@@ -95,13 +95,6 @@ export function clearOrderReceiptFinalizeCookieHeader(orderId: string): string |
   ].join("; ");
 }
 
-export function hasOrderReceiptFinalizeCookie(
-  cookieHeader: string | null | undefined,
-  orderId: string,
-): boolean {
-  return readOrderReceiptFinalizeCookie(cookieHeader, orderId) !== null;
-}
-
 export function readOrderReceiptFinalizeCookie(
   cookieHeader: string | null | undefined,
   orderId: string,

@@ -25,10 +25,3 @@ export function findNamedCheckoutControl(
 
   return first;
 }
-
-export function readNamedFormControlValue(
-  root: ParentNode,
-  name: string,
-): string | undefined {
-  return findNamedCheckoutControl(root, name)?.value;
-}
