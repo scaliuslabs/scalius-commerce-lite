@@ -3,7 +3,7 @@
  * page, or every row that matches the list's filter: then the dashboard
  * never gathers ids. It sends the filter, and the API reads the matching rows
  * itself, one slice at a time (at most 90 rows, inside D1's limits of 100
- * bound parameters and the plan's queries per request), acts on them, and
+ * bound parameters and the store's queries per request), acts on them, and
  * answers with a cursor to the next slice until none is left.
  *
  * The API contract (`apps/api/src/schemas/bulk-matching.ts`): a bulk
