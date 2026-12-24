@@ -49,6 +49,7 @@ import {
     readStoreDecimalPlaces,
     rethrowDigitalStockRuleViolation,
     variantOptionLabelSql,
+    variantOptionRankSql,
 } from "../products";
 import {
     inventoryLocationErrorFrom,
@@ -132,7 +133,7 @@ export async function readProductsForBulkEdit(db: Database, ids: readonly string
             fulfillmentKind: productVariants.fulfillmentKind,
         }).from(productVariants)
             .where(and(inArray(productVariants.productId, lookup), isNull(productVariants.deletedAt)))
-            .orderBy(asc(productVariants.productId), asc(productVariants.createdAt), asc(productVariants.id)),
+            .orderBy(asc(productVariants.productId), asc(variantOptionRankSql(productVariants.id)), asc(productVariants.id)),
         readStoreDecimalPlaces(db),
     ]);
     const skusByProduct = new Map<string, ProductBulkEditSku[]>();
