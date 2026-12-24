@@ -257,6 +257,15 @@ function joiningContactOrders(input: { email?: string | null; phone?: string | n
     return { joins, phoneMatch };
 }
 
+/**
+ * One indexed read of whether any order would join: most sign-ins and order
+ * pages have none, and skip the link batch. Null without a verified contact.
+ */
+export function joiningOrderProbe(db: Database, input: { email?: string | null; phone?: string | null }) {
+    const joining = joiningContactOrders(input);
+    return joining && db.select({ id: orders.id }).from(orders).where(joining.joins).limit(1);
+}
+
 const account = alias(customers, "account");
 
 /**
@@ -458,12 +467,9 @@ export async function linkVerifiedContactOrders(db: Database, customerId: string
         email: account.emailVerifiedAt ? account.email : null,
         phone: account.phoneVerifiedAt ? account.phone : null,
     };
-    // Most views have nothing to link: one indexed probe instead of the
-    // eleven-statement write batch. An order placed after the probe links on the
-    // next view (or at checkout, when its contact is already verified).
-    const joining = joiningContactOrders(contact);
-    if (!joining) return;
-    const pending = await db.select({ id: orders.id }).from(orders).where(joining.joins).limit(1).get();
-    if (!pending) return;
+    // An order placed after the probe links on the next view (or at checkout,
+    // when its contact is already verified).
+    const probe = joiningOrderProbe(db, contact);
+    if (!probe || !await probe.get()) return;
     await safeBatch(db, buildVerifiedContactOrderLink(db, contact) as unknown as Parameters<typeof safeBatch>[1]);
 }
