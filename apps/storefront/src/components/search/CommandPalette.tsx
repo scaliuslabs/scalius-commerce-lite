@@ -212,7 +212,7 @@ export default function CommandPalette() {
     setSearchError(false);
 
     let retry: ReturnType<typeof setTimeout> | undefined;
-    const timer = setTimeout(async () => {
+    const timer = setTimeout(() => void (async () => {
       try {
         const data = await fetchPredictiveSearch(normalizedQuery, controller.signal);
         if (controller.signal.aborted || searchRunRef.current !== runId) return;
@@ -238,7 +238,7 @@ export default function CommandPalette() {
           setIsLoading(false);
         }
       }
-    }, predictiveSearchDelay(keystrokeGapsRef.current, normalizedQuery));
+    })(), predictiveSearchDelay(keystrokeGapsRef.current, normalizedQuery));
 
     return () => {
       clearTimeout(timer);

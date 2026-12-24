@@ -106,10 +106,10 @@ const pageQuery = {
 };
 
 /** Records one `ids` filter names: one bound list within D1's 100 parameters. */
-export const LIST_IDS_MAX = 90;
+const LIST_IDS_MAX = 90;
 
 /** The ids of an `ids` filter, unique, in the order sent; null when it names none, more than 90 or an id over 128 characters. */
-export function parseListIds(value: string): string[] | null {
+function parseListIds(value: string): string[] | null {
   const ids = [...new Set(value.split(",").map((id) => id.trim()).filter((id) => id.length > 0))];
   if (ids.length === 0 || ids.length > LIST_IDS_MAX || ids.some((id) => id.length > 128)) return null;
   return ids;

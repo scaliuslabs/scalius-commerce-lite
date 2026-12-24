@@ -46,7 +46,7 @@ export type MiddlewareId =
   | "agentPrincipal";
 
 /** Middleware on a path pattern, for one group or for every group of a family. */
-export interface MiddlewareStep {
+interface MiddlewareStep {
   readonly use: string;
   readonly middleware: readonly MiddlewareId[];
   readonly group?: RouteGroup;

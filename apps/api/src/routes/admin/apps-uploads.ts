@@ -32,7 +32,7 @@ import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 const MULTIPART_OVERHEAD_BYTES = 64 * 1024;
 const WRITE_METHODS = new Set(["POST", "PUT", "PATCH"]);
 
-export const appUploadSchema = z.object({
+const appUploadSchema = z.object({
   id: z.string().regex(BUYER_UPLOAD_ID_PATTERN).openapi({ description: "The upload id (`bup_` and 24 characters): send it as the form field's value." }),
   filename: z.string(),
   mediaType: z.enum(ADMIN_UPLOAD_TYPES).openapi({ description: "Typed from the bytes: `text/csv` is UTF-8 text without control characters or markup." }),

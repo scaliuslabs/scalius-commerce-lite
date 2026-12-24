@@ -178,5 +178,3 @@ export function createContractApiApp() {
   configureApiApp(app);
   return app;
 }
-
-export type RuntimeApiApp = ReturnType<typeof createRuntimeApiApp>;

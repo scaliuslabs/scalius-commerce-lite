@@ -19,3 +19,4 @@ export * from "./app-facts";
 export * from "./stock-held";
 export * from "./attribute-apps";
 export * from "./buyer-lines";
+export * from "./handed-over";

@@ -2,7 +2,6 @@ import app from "../app";
 import { finalizeOpenApiContract } from "../openapi-contract";
 import {
   writeCliMediaVariants,
-  writeCliWorkflowResolverCore,
   writeAgentOperationManifest,
   writeOpenApiContractModule,
   writeRoutePermissions,
@@ -32,7 +31,6 @@ if (honoStylePaths.length > 0) {
 const source = writeAgentOperationManifest(spec);
 writeOpenApiContractModule(spec);
 writeRoutePermissions(spec);
-writeCliWorkflowResolverCore();
 writeCliMediaVariants();
 console.log(
   `Generated ${source.match(/"operationId":/g)?.length ?? 0} agent operation records.`,

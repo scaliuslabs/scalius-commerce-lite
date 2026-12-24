@@ -118,7 +118,7 @@ const tooLargeEntrySchema = productIdentitySchema.extend({
   requiredBytes: z.number().int().nonnegative(),
 });
 
-export const productFeedRowPreviewResponseSchema = z.object({
+const productFeedRowPreviewResponseSchema = z.object({
   productId: z.string().max(PRODUCT_FEED_ROW_PREVIEW_MAX_PRODUCT_ID_LENGTH),
   requestedSku: z
     .string()

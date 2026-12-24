@@ -43,7 +43,7 @@ export function unpricedProductSql(): SQL {
 }
 
 /** Fails the batch when it leaves the live product active without a sellable price. */
-export function buildSellablePriceGuard(db: Database, productId: string): BatchItem<"sqlite"> {
+function buildSellablePriceGuard(db: Database, productId: string): BatchItem<"sqlite"> {
     return buildBatchGuard(db, sql`NOT EXISTS (
             SELECT 1 FROM ${products}
             WHERE ${products.id} = ${productId}
@@ -53,7 +53,7 @@ export function buildSellablePriceGuard(db: Database, productId: string): BatchI
         )`, SELLABLE_PRICE_MARKER);
 }
 
-export function rethrowSellablePriceViolation(error: unknown): void {
+function rethrowSellablePriceViolation(error: unknown): void {
     if (isBatchGuardError(error, SELLABLE_PRICE_MARKER)) throw new ValidationError(SELLABLE_PRICE_MESSAGE, { field: "price" });
 }
 

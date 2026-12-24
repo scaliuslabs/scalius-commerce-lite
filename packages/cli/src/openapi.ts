@@ -2,7 +2,6 @@ import { readFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { ConfigStore } from "./config.js";
 import { CliError } from "./errors.js";
-import { merchantOperationQueryScore, prefersReadOnlyMerchantResults } from "./merchant-search.js";
 import { bearerHeaders, fetchWithNetworkErrors, responseError } from "./http.js";
 import type {
   AgentArtifactOutput,
@@ -245,8 +244,8 @@ export async function loadOpenApi(
   ) {
     return cached.document;
   }
-  // The finalized contract route is deliberately public. Planning may load it
-  // before pairing; authenticated execution callers still attach their grant.
+  // The finalized contract route is deliberately public: a profile without a
+  // credential may load it too.
   const headers = profile.token ? bearerHeaders(profile.token) : new Headers();
   if (!forceRefresh && cached?.etag) headers.set("If-None-Match", cached.etag);
   const url = `${profile.server}/api/v1/openapi.json`;
@@ -297,35 +296,17 @@ export function findOperation(operations: IndexedOperation[], id: string): Index
   return operation;
 }
 
-/** Stable operations come first: they change only additively; beta ones stay listed, labelled. */
-const STABLE_BONUS = 40;
-
-export function searchOperations(operations: IndexedOperation[], query?: string): IndexedOperation[] {
-  const normalizedQuery = query?.trim() ?? "";
-  if (!normalizedQuery) {
-    return operations
-      .map((candidate, index) => ({ candidate, index }))
-      .sort((left, right) => Number(right.candidate.agent.stability === "stable") - Number(left.candidate.agent.stability === "stable") || left.index - right.index)
-      .map(({ candidate }) => candidate);
-  }
-  const ranked = operations.map((candidate, index) => {
-    const { id, operation } = candidate;
-    const text = [id, operation.summary, operation.description, ...(operation.tags ?? [])].filter(Boolean).join("\n").toLocaleLowerCase();
-    const matchScore = merchantOperationQueryScore(text, normalizedQuery);
-    return {
-      candidate,
-      index,
-      score: matchScore === null
-        ? null
-        : matchScore + (candidate.agent.risk === "read" ? 25 : 0) + (candidate.agent.stability === "stable" ? STABLE_BONUS : 0),
-    };
-  }).filter(({ score }) => score !== null);
-  const hasReadMatch = ranked.some(({ candidate }) => candidate.agent.risk === "read");
-  const preferReadMatches = normalizedQuery.split(/\s+/u).length > 1
-    && hasReadMatch
-    && prefersReadOnlyMerchantResults(normalizedQuery);
-  return ranked
-    .sort((left, right) => right.score! - left.score! || left.index - right.index)
-    .filter(({ candidate }) => !preferReadMatches || candidate.agent.risk === "read")
-    .map(({ candidate }) => candidate);
+/**
+ * The operations whose id, summary, description or tags hold every word of the
+ * query, stable ones first. A keyword filter over the contract, never a ranking
+ * of goals: the store does that (`scalius search`).
+ */
+export function searchOperations(operations: IndexedOperation[], query = ""): IndexedOperation[] {
+  const words = query.toLowerCase().split(/\s+/u).filter(Boolean);
+  return operations
+    .filter(({ id, operation }) => {
+      const text = [id, operation.summary, operation.description, ...(operation.tags ?? [])].join("\n").toLowerCase();
+      return words.every((word) => text.includes(word));
+    })
+    .sort((left, right) => Number(right.agent.stability === "stable") - Number(left.agent.stability === "stable"));
 }

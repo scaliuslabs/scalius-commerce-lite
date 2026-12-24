@@ -1,9 +1,8 @@
 import { isAutoFulfillmentType, type FulfillmentType } from "@scalius/shared/fulfilment";
-import { listedActions } from "./order-actions";
 import type { Order, OrderFulfillment, OrderItem } from "./types";
 
 /** Card order on the page, as on Shopify: what ships, what is collected, what is performed, then the automatic ones. */
-export const FULFILMENT_GROUP_ORDER: readonly FulfillmentType[] = ["ship", "pickup", "service", "digital", "gift_card"];
+const FULFILMENT_GROUP_ORDER: readonly FulfillmentType[] = ["ship", "pickup", "service", "digital", "gift_card"];
 
 /** How a line reaches the buyer, frozen when the order was placed. */
 export function lineFulfillmentType(item: Pick<OrderItem, "fulfillmentType">): FulfillmentType {
@@ -117,13 +116,6 @@ export function isManualGroup(type: FulfillmentType): type is "ship" | "pickup" 
   return !isAutoFulfillmentType(type);
 }
 
-/** Units of `type` still to hand over. */
-export function unitsLeft(order: Pick<Order, "items">, type: FulfillmentType): number {
-  return order.items
-    .filter((item) => lineFulfillmentType(item) === type)
-    .reduce((sum, item) => sum + unfulfilledUnits(item), 0);
-}
-
 /** Ready-for-pickup is a notification fact on the order: set once, until everything is collected. */
 export function isReadyForPickup(order: Pick<Order, "pickupReadyAt" | "pickup">): boolean {
   return Boolean(order.pickupReadyAt ?? order.pickup?.readyAt);
@@ -144,8 +136,4 @@ export type ManualFulfillmentKind = "ship" | "pickup" | "service";
 /** Units of a line not handed to a courier yet (ship lines only). */
 export function remainingToSend(item: OrderItem): number {
   return lineFulfillmentType(item) === "ship" ? unfulfilledUnits(item) : 0;
-}
-
-export function canSendWithOwnCourier(order: Order): boolean {
-  return listedActions(order).handOver.available && order.items.some((item) => remainingToSend(item) > 0);
 }

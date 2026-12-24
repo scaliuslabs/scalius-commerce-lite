@@ -296,4 +296,3 @@ app.openapi(trashSampleCatalogRoute, async (c) => {
 });
 
 export { app as storeDefaultsSettingsRoutes };
-export default app;

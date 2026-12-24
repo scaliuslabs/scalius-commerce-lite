@@ -44,7 +44,7 @@ const MULTIPART_OVERHEAD_BYTES = 64 * 1024;
 
 const uploadIdSchema = z.string().regex(BUYER_UPLOAD_ID_PATTERN).openapi({ description: "An upload id, `bup_` and 24 characters." });
 
-export const stagedBuyerUploadSchema = z.object({
+const stagedBuyerUploadSchema = z.object({
     id: uploadIdSchema,
     filename: z.string(),
     mediaType: z.enum(BUYER_UPLOAD_TYPES),

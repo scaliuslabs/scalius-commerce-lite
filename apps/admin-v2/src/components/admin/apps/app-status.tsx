@@ -7,7 +7,7 @@ import type { AppDetail, AppLogLine, AppSummary } from "~/lib/api-query-options/
  * Access waiting for approval outranks the stored status: the app runs with
  * what was approved, and an update's new permissions wait for the store owner.
  */
-export function appStatus(app: Pick<AppSummary, "status" | "needsApproval">): { key: InstalledAppsMessageKey; variant: BadgeVariant } {
+function appStatus(app: Pick<AppSummary, "status" | "needsApproval">): { key: InstalledAppsMessageKey; variant: BadgeVariant } {
   if (app.needsApproval) return { key: "status_needsApproval", variant: "warning" };
   switch (app.status) {
     case "active":

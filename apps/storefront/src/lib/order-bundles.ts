@@ -8,7 +8,7 @@
 import { LINE_BUNDLE_KEY } from "@scalius/shared/line-identity";
 
 /** A row's bundle as the API sends it (`OrderLineBundle`). */
-export interface RowBundle {
+interface RowBundle {
   id: string;
   title: string;
   /** The sets bought, when the row's units divide into them. */

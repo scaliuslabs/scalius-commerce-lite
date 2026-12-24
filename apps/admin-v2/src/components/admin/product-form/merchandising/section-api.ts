@@ -1,25 +1,19 @@
 import { queryOptions } from "@tanstack/react-query";
-import {
-  getApiV1AdminProductsByIdSectionsBySection,
-  type patchApiV1AdminProductsByIdSectionsBySection,
-} from "@scalius/api-client/sdk";
-import { apiData, type ApiBody, type ApiResult } from "@/lib/api";
+import { getApiV1AdminProductsByIdSectionsBySection } from "@scalius/api-client/sdk";
+import { apiData, type ApiResult } from "@/lib/api";
 import { queryKeys } from "@/lib/query-keys";
 
 type SectionResult = ApiResult<typeof getApiV1AdminProductsByIdSectionsBySection>;
-type SectionPatch = ApiBody<typeof patchApiV1AdminProductsByIdSectionsBySection>;
 export type ProductSectionOf<S extends SectionResult["section"]> = Extract<SectionResult, { section: S }>;
-export type ProductSectionPatchOf<S extends SectionPatch["section"]> = Extract<SectionPatch, { section: S }>;
 export type ContentBlockItem = ProductSectionOf<"content_blocks">["items"][number];
-export type ContentBlockMedia = ProductSectionOf<"content_blocks">["media"][number];
 export type BundleItem = ProductSectionOf<"bundles">["items"][number];
-export type ProductKitsSection = ProductSectionOf<"kits">;
+type ProductKitsSection = ProductSectionOf<"kits">;
 export type ProductKit = ProductKitsSection["items"][number];
 export type ProductKitComponent = ProductKit["components"][number];
-export type ProductPageOffersSection = ProductSectionOf<"page_offers">;
+type ProductPageOffersSection = ProductSectionOf<"page_offers">;
 export type ProductPageOffer = ProductPageOffersSection["items"][number];
 
-export const productSectionKey = (productId: string, section: string) =>
+const productSectionKey = (productId: string, section: string) =>
   [...queryKeys.products.detail(productId), "section", section] as const;
 
 async function readSection<S extends SectionResult["section"]>(

@@ -12,7 +12,7 @@ import {
 export const AGENT_OPERATION_ID_PATTERN =
   /^(?:(dashboard|storefront|system)(\.[a-z][a-z0-9_]*){2,}|objects\.(?:types\.(?:list|get|create|update|delete)|list|get|upsert|delete))$/;
 
-export const AGENT_OPERATION_HTTP_METHODS = [
+const AGENT_OPERATION_HTTP_METHODS = [
   "DELETE",
   "GET",
   "HEAD",
@@ -60,14 +60,14 @@ export type AgentOperationTransport =
 /** How an agent previews a write: the route itself, a reviewed read, or not at all. */
 export type AgentOperationDryRun = "native" | `preview:${string}` | "none";
 /** Whether an agent must confirm the step before it runs (destructive and financial risk always do). */
-export type AgentOperationConfirmation = "required" | "none";
+type AgentOperationConfirmation = "required" | "none";
 /**
  * `money`: the operation moves or forgoes money, or changes who is paid or
  * what is charged. `money_fields`: only some of its fields do
  * (`moneyFields`). `security`: it changes what code runs on the storefront,
  * where buyers are sent, or who receives store data.
  */
-export type AgentOperationImpact = "money" | "money_fields" | "security" | "none";
+type AgentOperationImpact = "money" | "money_fields" | "security" | "none";
 /** A write's money fields and where their stored values are read (operation-registry/entry.ts). */
 export type AgentMoneyFields = {
   read?: string;
@@ -112,12 +112,12 @@ export type AgentMoneyFields = {
 };
 /** Opt-in grant scopes: reached only by a Custom grant, never by a preset. */
 export type AgentOperationGrantScope = "customer_conversations" | "review_moderation";
-export const AGENT_OPERATION_GRANT_SCOPES: readonly AgentOperationGrantScope[] = [
+const AGENT_OPERATION_GRANT_SCOPES: readonly AgentOperationGrantScope[] = [
   "customer_conversations",
   "review_moderation",
 ];
 /** The registry's routing line ("Use when ..."), at most this long. */
-export const AGENT_OPERATION_WHEN_MAX_CHARS = 240;
+const AGENT_OPERATION_WHEN_MAX_CHARS = 240;
 
 export type AgentArtifactOutput = {
   mediaTypes: string[];
@@ -142,7 +142,7 @@ export type AgentArtifactOutput = {
 };
 
 /** The most an artifact may put inline in a tool result: a read's own largest budget. */
-export const AGENT_ARTIFACT_INLINE_MAX_BYTES = 65_536;
+const AGENT_ARTIFACT_INLINE_MAX_BYTES = 65_536;
 const AGENT_ARTIFACT_INLINE_MEDIA_TYPE_PATTERN = /^(?:text\/[a-z0-9.+-]+|application\/(?:[a-z0-9.-]+\+)?json)$/;
 
 export type AgentContinuationOutput = {
@@ -1349,7 +1349,7 @@ export const AGENT_WORKFLOW_CATALOG = data.workflowCatalog;
  * how it is authorized, gated or bounded. The policy index leaves it out but
  * keeps the one-line `summary`, which names a gated change in its approval.
  */
-export const AGENT_OPERATION_CONTENT_FIELDS = [
+const AGENT_OPERATION_CONTENT_FIELDS = [
   "description",
   "tags",
   "when",
@@ -1371,7 +1371,7 @@ export type AgentOperationPolicy = Omit<
 >;
 
 /** The value most operations have, left out of their policy row. Fixed, so regeneration is stable. */
-export const AGENT_OPERATION_POLICY_DEFAULTS = {
+const AGENT_OPERATION_POLICY_DEFAULTS = {
   surface: "dashboard",
   exposure: "execute",
   stability: "beta",

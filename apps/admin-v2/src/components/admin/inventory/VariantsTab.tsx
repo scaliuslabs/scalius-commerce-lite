@@ -56,7 +56,7 @@ const selectVariants = createDataSelector<InventoryVariant>("variants");
  * The one stock-status mapping: label key + Badge variant. The alert level is
  * the variant's own, else the store level (0 turns it off).
  */
-export function stockStatus(variant: Pick<InventoryVariant, "available" | "lowStockThreshold">, storeLevel: number | null) {
+function stockStatus(variant: Pick<InventoryVariant, "available" | "lowStockThreshold">, storeLevel: number | null) {
   const level = variant.lowStockThreshold ?? storeLevel;
   if (variant.available <= 0) return { key: "soldOut", badge: "destructive" } as const;
   if (level && variant.available <= level) return { key: "lowStock", badge: "warning" } as const;

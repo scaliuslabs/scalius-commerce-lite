@@ -31,14 +31,14 @@ import { notificationSender } from "../../background/notification-sender";
 import { requestActorId } from "./request-actor";
 
 /** Largest import request body (the agent manifest declares the same ceiling). */
-export const IMPORT_REQUEST_MAX_BYTES = 1024 * 1024;
+const IMPORT_REQUEST_MAX_BYTES = 1024 * 1024;
 
 type Ctx = { get: (key: string) => unknown; req: { header: (name: string) => string | undefined } };
 const staffId = (c: Ctx) => requestActorId(c);
 const permissionsOf = (c: Ctx): ReadonlySet<string> => (c.get("adminPermissions") as ReadonlySet<string> | undefined) ?? new Set();
 
 /** The permissions a batch mode needs beyond the route's own check. */
-export function requireImportPermissions(c: Ctx, needed: readonly string[]): void {
+function requireImportPermissions(c: Ctx, needed: readonly string[]): void {
   const granted = permissionsOf(c);
   const missing = needed.filter((permission) => !granted.has(permission));
   if (missing.length > 0) {

@@ -32,7 +32,7 @@ import {
  * line's. Distinct labels in line order; null when no line has one. The SKU
  * labels are the merchant's words, listed without a conjunction.
  */
-export function purchasedVariantLabel(labels: ReadonlyArray<string | null | undefined>): string | null {
+function purchasedVariantLabel(labels: ReadonlyArray<string | null | undefined>): string | null {
   const distinct = [...new Set(labels.map((label) => label?.trim() ?? "").filter((label) => label.length > 0))];
   return distinct.length > 0 ? formatList(distinct, "und", "unit") : null;
 }

@@ -39,7 +39,7 @@ import {
   PaymentRecordStatus,
 } from "@scalius/database/schema";
 import { buildBatchGuard, isBatchGuardError, safeBatch, isDatabaseError, CONSTRAINT_KINDS, type Database } from "@scalius/database/client";
-import { AppError, ConflictError, NotFoundError, OrderRevisionConflictError, ServiceUnavailableError, ValidationError } from "@scalius/core/errors";
+import { AppError, NotFoundError, OrderRevisionConflictError, ServiceUnavailableError, ValidationError } from "@scalius/core/errors";
 import { sha256Hex } from "@scalius/shared/hash";
 import { providerErrorOf } from "@scalius/shared/plugins/providers/kinds";
 import type { PaymentType } from "./types";
@@ -75,8 +75,6 @@ import {
   type SavedMethodPaymentOutcomeKind,
   type StoredCommandOutcome,
 } from "./command-attempts";
-
-export type { SavedMethodPaymentOutcomeKind } from "./command-attempts";
 
 /** The provider call's deadline and the request timeout it is told. */
 const PROVIDER_DEADLINE_MS = 12_000;

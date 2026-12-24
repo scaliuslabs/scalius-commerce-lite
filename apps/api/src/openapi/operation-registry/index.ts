@@ -55,7 +55,7 @@ export function operationSurface(operationId: string): AgentOperationSurface {
 }
 
 /** `GET`/`HEAD` routes read; every other method mutates. */
-export function methodRisk(method: string): AgentOperationRisk {
+function methodRisk(method: string): AgentOperationRisk {
   const upper = method.toUpperCase();
   return upper === "GET" || upper === "HEAD" ? "read" : "write";
 }

@@ -9,7 +9,7 @@ import { errorResponses, jsonResponse, successEnvelope } from "../schemas/respon
 
 const app = new OpenAPIHono<{ Bindings: Env }>();
 
-export const publicPlatformConfigSchema = z.object({
+const publicPlatformConfigSchema = z.object({
   storefrontUrl: z.string(),
   apiUrl: z.string(),
   /** May carry a path prefix when the dashboard is served below a host root. */
@@ -54,4 +54,3 @@ app.openapi(getPlatformRoute, async (c) => {
 });
 
 export { app as platformRoutes };
-export default app;

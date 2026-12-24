@@ -7,7 +7,7 @@
  * and a production build refuses to evaluate it.
  */
 import { resolveStorefrontTheme } from "@scalius/shared/storefront-theme";
-import { answerFixtureApi, entryTheme, galleryApiBase, galleryStoreShape, GALLERY_API_PREFIX, unansweredReads } from "./api";
+import { entryTheme, galleryApiBase, galleryStoreShape, unansweredReads } from "./api";
 import { galleryEntries, galleryEntry, GALLERY_ACCOUNT_PAGES, type GalleryEntry, type GalleryPage } from "./entries";
 import { GALLERY_ACCOUNT_SESSION, GALLERY_CLAIM, GALLERY_PAID_ORDER_ID, GALLERY_THREAD_ID } from "./account";
 import { getOrderReceiptCookieName } from "../lib/order-receipt-cookie";
@@ -18,13 +18,11 @@ import { installGalleryChromeApps } from "./chrome-app-extension";
 // The gallery's own listing app answers as a bundled app (listing-app.tsx), and its theme app for buyer pages (chrome-app.ts).
 installGalleryListingApp();
 installGalleryChromeApps();
-import { PRODUCT_SCENARIO_SLUGS, mediaShape, setFixtureOrigin } from "./fixtures";
+import { PRODUCT_SCENARIO_SLUGS, setFixtureOrigin } from "./fixtures";
 
 if (import.meta.env.PROD) {
   throw new Error("The storefront gallery is dev and test only.");
 }
-
-export { answerFixtureApi, galleryEntry, GALLERY_API_PREFIX };
 
 const SAMPLE_PAGE = "/src/pages/theme-preview/sample/[page].astro";
 
@@ -76,7 +74,7 @@ const accountHeaders = (page: GalleryPage): Record<string, string> => page === "
   : { cookie: GALLERY_ACCOUNT_SESSION };
 
 /** The theme editor's sample pages answer only under a live preview: the fixture API resolves this one to the entry's theme. */
-export const GALLERY_PREVIEW_COOKIE = `stp_theme_preview=tpv_${"g".repeat(48)}.9999999999.${"0".repeat(64)}`;
+const GALLERY_PREVIEW_COOKIE = `stp_theme_preview=tpv_${"g".repeat(48)}.9999999999.${"0".repeat(64)}`;
 
 export interface GalleryRenderPlan {
   entry: GalleryEntry;
@@ -160,42 +158,4 @@ export function galleryIndex(origin?: string): GalleryIndexEntry[] {
       unanswered: [...(unansweredReads.get(entry.id) ?? [])],
     };
   });
-}
-
-const escapeHtml = (value: string) => value.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
-
-/** The index page: every entry by family, linking its render. */
-export function galleryIndexHtml(): string {
-  const entries = galleryIndex();
-  const families = new Map<string, GalleryIndexEntry[]>();
-  for (const entry of entries) families.set(entry.family, [...(families.get(entry.family) ?? []), entry]);
-  const sections = [...families].map(([family, items]) => `<section><h2>${escapeHtml(family)} <small>${items.length}</small></h2><ul>${items
-    .map((item) => `<li><a href="${escapeHtml(item.path)}">${escapeHtml(item.title)}</a>${item.fallbacks.length ? ` <em>falls back: ${escapeHtml(item.fallbacks.join("; "))}</em>` : ""}</li>`)
-    .join("")}</ul></section>`).join("");
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Storefront gallery</title><style>
-body{margin:0;padding:24px 16px;font:15px/1.5 system-ui,sans-serif;color:#1d1c1a;background:#fff}h1{margin:0 0 4px}p{margin:0 0 24px;color:#555}
-main{max-width:1200px;margin:0 auto;columns:3 320px;column-gap:32px}section{break-inside:avoid;margin:0 0 24px}h2{font-size:16px;margin:0 0 8px}small{color:#666;font-weight:400}
-ul{margin:0;padding:0 0 0 18px}a{color:#1d4ed8}em{color:#a14d00;font-size:13px}@media (prefers-color-scheme:dark){body{background:#111;color:#eee}p,small{color:#aaa}a{color:#93b4ff}em{color:#f3b36b}}
-</style></head><body><header style="max-width:1200px;margin:0 auto"><h1>Storefront gallery</h1><p>${entries.length} entries: real pages, fixture data (docs/STOREFRONT-QUALITY.md).</p></header><main>${sections}</main></body></html>`;
-}
-
-function hue(text: string): number {
-  let hash = 0;
-  for (const char of text) hash = (hash * 31 + char.charCodeAt(0)) % 360;
-  return hash;
-}
-
-/** A fixture image: `<id>.jpg/<w>.webp` (a rendition) or `<id>.jpg`, drawn as an SVG of the id's shape. */
-export function galleryMedia(path: string): { contentType: string; body: string } | null {
-  const match = /^([a-z0-9-]+)\.jpg(?:\/\d+\.webp)?$/.exec(path);
-  if (!match) return null;
-  const id = match[1]!;
-  const { width, height } = mediaShape(id);
-  const h = hue(id);
-  const label = id.replace(/^[a-z]+-/, "").replace(/-/g, " ");
-  const logo = id.startsWith("logo-");
-  const body = logo
-    ? `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"><rect width="100%" height="100%" fill="hsl(${h} 30% 96%)"/><text x="50%" y="56%" text-anchor="middle" font-family="Georgia,serif" font-size="${height * 0.34}" font-weight="700" fill="hsl(${h} 45% 25%)">${escapeHtml(label)}</text></svg>`
-    : `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="hsl(${h} 38% 78%)"/><stop offset="1" stop-color="hsl(${(h + 40) % 360} 42% 52%)"/></linearGradient></defs><rect width="100%" height="100%" fill="url(#g)"/><circle cx="${width * 0.7}" cy="${height * 0.35}" r="${Math.min(width, height) * 0.22}" fill="hsl(${h} 50% 92% / .5)"/><rect x="${width * 0.12}" y="${height * 0.55}" width="${width * 0.5}" height="${height * 0.3}" rx="${width * 0.02}" fill="hsl(${(h + 180) % 360} 30% 30% / .25)"/><text x="${width * 0.06}" y="${height * 0.94}" font-family="system-ui,sans-serif" font-size="${Math.min(width, height) * 0.05}" fill="hsl(${h} 40% 18% / .7)">${escapeHtml(label)}</text></svg>`;
-  return { contentType: "image/svg+xml", body };
 }

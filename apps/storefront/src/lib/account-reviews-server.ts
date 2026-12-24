@@ -46,7 +46,7 @@ export type ReviewReadResult =
   | { ok: false; reason: "signed_out" | "no_access" | "unavailable" };
 
 /** API headers proving the buyer for this access, or null when this browser has no such proof. */
-export function reviewProofHeaders(request: Request, access: ReviewAccess): Headers | null {
+function reviewProofHeaders(request: Request, access: ReviewAccess): Headers | null {
   const headers = new Headers({ Accept: "application/json" });
   const connectingIp = request.headers.get("cf-connecting-ip");
   if (connectingIp) headers.set("cf-connecting-ip", connectingIp);
@@ -63,7 +63,7 @@ export function reviewProofHeaders(request: Request, access: ReviewAccess): Head
 }
 
 /** API paths per access. Ids only; the proof is never part of a path or query. */
-export function reviewApiPaths(access: ReviewAccess) {
+function reviewApiPaths(access: ReviewAccess) {
   const base = access.kind === "account"
     ? "/api/v1/customer-auth/reviews"
     : `/api/v1/orders/receipt/${encodeURIComponent(access.orderId)}/reviews`;
@@ -159,7 +159,7 @@ export async function readProductReviewStateForRequest(request: Request, product
 // ---------------------------------------------------------------------------
 
 /** The posted fields of the review form (urlencoded or multipart), or null. */
-export async function readReviewForm(request: Request): Promise<FormData | null> {
+async function readReviewForm(request: Request): Promise<FormData | null> {
   const declared = Number(request.headers.get("content-length") ?? "0");
   if (Number.isFinite(declared) && declared > MAX_FORM_BYTES) return null;
   const type = request.headers.get("content-type")?.toLowerCase() ?? "";
@@ -169,7 +169,7 @@ export async function readReviewForm(request: Request): Promise<FormData | null>
 }
 
 /** A form's access: a valid `orderId` field means a receipt page, none means the account. Null for a bad id. */
-export function reviewFormAccess(form: FormData | null): ReviewAccess | null {
+function reviewFormAccess(form: FormData | null): ReviewAccess | null {
   const orderId = form?.get("orderId");
   if (orderId === null || orderId === undefined || orderId === "") return { kind: "account" };
   return isReviewId(orderId) ? { kind: "receipt", orderId } : null;
@@ -183,7 +183,7 @@ function text(form: FormData, name: string, max: number): string | null | undefi
   return value.length > max * 2 ? value.slice(0, max * 2) : value;
 }
 
-export type ReviewPostOutcome = {
+type ReviewPostOutcome = {
   flag: ReviewNoticeFlag;
   /** The order line the notice belongs to (anchor and notice placement). */
   lineId: string | null;
@@ -200,7 +200,7 @@ export type ReviewPostOutcome = {
  * and says how it went. The API decides eligibility, limits and moderation;
  * this only maps its answer to a buyer-facing outcome.
  */
-export async function submitReviewForm(request: Request, form: FormData | null): Promise<ReviewPostOutcome> {
+async function submitReviewForm(request: Request, form: FormData | null): Promise<ReviewPostOutcome> {
   const access = reviewFormAccess(form) ?? { kind: "account" as const };
   const returnTo = safeReviewReturnPath(form?.get("returnTo")) ?? defaultReviewReturnPath(access);
   const lineId = isReviewId(form?.get("orderItemId")) ? form!.get("orderItemId") as string : null;
@@ -279,7 +279,7 @@ export function privateJson(status: number, body: unknown): Response {
 }
 
 /** Where "Edit your review" leads for an existing review (the account page; a guest can't reach another order's review). */
-export function existingReviewHref(access: ReviewAccess, reviewId: string): string | null {
+function existingReviewHref(access: ReviewAccess, reviewId: string): string | null {
   return access.kind === "account" ? `/account/reviews#written-${reviewId}` : null;
 }
 

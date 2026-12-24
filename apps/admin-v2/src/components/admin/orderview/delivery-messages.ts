@@ -2,7 +2,7 @@
 // composed by the API, never the text), narrowed from the order's untyped extras.
 import type { Order, OrderItem } from "./types";
 
-export interface LineMessage {
+interface LineMessage {
   messageId: string;
   hasLink: boolean;
   /** ISO timestamp. */
@@ -21,7 +21,7 @@ export interface MessageLine {
 const record = (value: unknown): Record<string, unknown> | null =>
   value && typeof value === "object" ? value as Record<string, unknown> : null;
 
-export function lineMessageOf(item: Pick<OrderItem, "extras">): LineMessage | null {
+function lineMessageOf(item: Pick<OrderItem, "extras">): LineMessage | null {
   const row = record(item.extras?.message);
   if (
     !row

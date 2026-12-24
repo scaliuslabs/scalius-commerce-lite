@@ -27,7 +27,7 @@ type Plan = EmiValues["plans"][number];
 
 
 /** Why each plan can't be saved yet, one line per problem. */
-export function emiPlanProblems(values: EmiValues, t: (key: "planProvider" | "planMonths" | "planFee" | "planMin", vars: { row: number }) => string): string[] {
+function emiPlanProblems(values: EmiValues, t: (key: "planProvider" | "planMonths" | "planFee" | "planMin", vars: { row: number }) => string): string[] {
   const lines: string[] = [];
   values.plans.forEach((plan, index) => {
     const row = index + 1;

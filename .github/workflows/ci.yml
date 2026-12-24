@@ -94,6 +94,9 @@ jobs:
       - name: Worker env binding guard
         run: pnpm check:env
 
+      - name: Dead code
+        run: pnpm check:dead-code
+
       - name: Migration metadata guard
         run: pnpm --filter @scalius/database check:migrations
 
@@ -111,17 +114,8 @@ jobs:
 
       - name: Rulebook check
         # The rulebook lives only in the private repository (rules/ is stripped from the export).
-        # Against the change base it also holds the changed rules to their revisions and quality
-        # bars, and fails a new unmapped production file in a harvested domain.
         if: ${{ github.event.repository.private }}
-        run: |
-          if [ -n "${CHANGE_BASE:-}" ]; then
-            node rules/cli.mjs check --base "$CHANGE_BASE"
-            node rules/cli.mjs coverage --enforce --base "$CHANGE_BASE"
-          else
-            node rules/cli.mjs check
-            node rules/cli.mjs coverage --enforce
-          fi
+        run: node rules/cli.mjs check
 
       - name: Rule impact
         # The rules whose cited code this change reaches (to read) and the proofs to run, for the

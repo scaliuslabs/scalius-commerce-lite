@@ -46,13 +46,13 @@ import type { PluginHostOptions, PluginInvocationFailure } from "./host";
 export type PluginRouteSurface = "admin" | "public" | "webhooks";
 
 /** Set by the storefront's `/apps/<id>/*` proxy (never forwarded from a browser). */
-export const PLUGIN_APP_PROXY_HEADER = "x-scalius-app-proxy";
+const PLUGIN_APP_PROXY_HEADER = "x-scalius-app-proxy";
 export const PLUGIN_ROUTE_BODY_LIMITS: Readonly<Record<PluginRouteSurface, number>> = {
   admin: 1024 * 1024,
   public: 256 * 1024,
   webhooks: 1024 * 1024,
 };
-export const PLUGIN_PUBLIC_CACHE_MAX_AGE = 300;
+const PLUGIN_PUBLIC_CACHE_MAX_AGE = 300;
 const MAX_SUBPATH_LENGTH = 512;
 const MAX_QUERY_ENTRIES = 50;
 const MAX_QUERY_VALUE = 2048;
@@ -101,7 +101,7 @@ export function parsePluginRoutePath(pathname: string): ParsedTarget | null {
 }
 
 /** The methods a declared route answers, or null when the plugin does not declare it. */
-export function declaredPluginRouteMethods(installation: PluginInstallation, surface: PluginRouteSurface, name: string): readonly string[] | null {
+function declaredPluginRouteMethods(installation: PluginInstallation, surface: PluginRouteSurface, name: string): readonly string[] | null {
   const route = installation.manifest.routes[surface].find((entry) => entry.name === name);
   return route ? route.methods : null;
 }
@@ -217,7 +217,7 @@ async function proxiedCustomer(c: Context<{ Bindings: Env }>, db: Database, plug
  * cross-site page could send must carry this app's form token, which the
  * storefront put in the page's form. False refuses it before the app runs.
  */
-export async function appFormVerified(
+async function appFormVerified(
   env: Record<string, unknown>,
   pluginId: string,
   method: string,

@@ -17,7 +17,7 @@ const app = new OpenAPIHono<{ Bindings: Env }>();
 
 const fieldSchema = z.enum(ADDRESS_FIELDS);
 
-export const addressRulesSchema = z.object({
+const addressRulesSchema = z.object({
   countryCode: z.string().length(2),
   /** libaddressinput's format line (`%N` name, `%O` company, `%A` lines, `%D`, `%C`, `%S`, `%Z`, `%n` new line). */
   format: z.string(),

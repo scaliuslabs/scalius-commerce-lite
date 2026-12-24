@@ -12,29 +12,6 @@ import { publicPageDetailSchema } from "../schemas/custom-fields";
 // Create an OpenAPIHono app for pages routes
 const app = new OpenAPIHono<{ Bindings: Env }>();
 
-// Page data interface
-export interface PageData {
-  id: string;
-  title: string;
-  slug: string;
-  content: string;
-  metaTitle: string | null;
-  metaDescription: string | null;
-  canonicalPath: string | null;
-  noIndex: boolean;
-  excludeFromSitemap: boolean;
-  isPublished: boolean;
-  hideHeader: boolean;
-  hideFooter: boolean;
-  hideTitle: boolean;
-  featuredImage?: Record<string, unknown> | null;
-  publishedAt: number | null;
-  sortOrder: number;
-  createdAt: number;
-  updatedAt: number;
-  deletedAt: number | null;
-}
-
 // Schema for query parameters
 const pagesQuerySchema = z.object({
   limit: z.coerce.number().min(1).max(100).default(10).openapi({ description: "Items per page" }),

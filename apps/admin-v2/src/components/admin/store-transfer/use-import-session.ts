@@ -31,7 +31,7 @@ import { saveCsv } from "./export-download";
 
 type Plannable = Exclude<ImportPlan, { kind: "unknown" | "mismatch" }>;
 
-export interface ItemResult extends ServerResult {
+interface ItemResult extends ServerResult {
   productId?: string | null;
   customerId?: string | null;
   aggregateRevision?: number | null;

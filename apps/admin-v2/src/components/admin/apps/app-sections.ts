@@ -8,8 +8,8 @@ import type { AppDetail, AppFeature } from "~/lib/api-query-options/apps";
 import { serviceGroups, serviceHealth, serviceSettingKeys, type ServiceGroup, type ServiceHealth } from "./app-services";
 
 /** The sections every app with features has, besides its features. */
-export const BUILT_IN_SECTIONS = ["overview", "settings", "activity"] as const;
-export type BuiltInSection = (typeof BUILT_IN_SECTIONS)[number];
+const BUILT_IN_SECTIONS = ["overview", "settings", "activity"] as const;
+type BuiltInSection = (typeof BUILT_IN_SECTIONS)[number];
 /** Path segments the app page's other routes use (`/pages/<page>`). */
 const RESERVED = new Set<string>([...BUILT_IN_SECTIONS, "pages"]);
 
@@ -23,7 +23,7 @@ export function featureSectionKey(feature: Pick<AppFeature, "id">): string {
 }
 
 /** Whether the app has fields of its own (not a feature's or a provider's): its Settings section. */
-export function hasOwnSettings(app: AppDetail): boolean {
+function hasOwnSettings(app: AppDetail): boolean {
   const owned = serviceSettingKeys(app);
   return app.settings.fields.some((field) => !owned.has(field.key));
 }

@@ -4,22 +4,24 @@
  * migrations inside its first test's time limit and no two workers build the
  * same image at once. The images live in a machine-wide, content-addressed
  * cache (`migratedImageCacheDirectory()`), so a fresh agent worktree starts
- * warm. The `beforeMigration` cut-offs are read from the test sources; a
- * cut-off this scan cannot see (a computed string) is still built lazily by
- * the first test that needs it.
+ * warm. The `beforeMigration` cut-offs are read from the test sources: every
+ * migration a file that uses one names, for each provider it names, however the
+ * cut-off reaches the call (a literal, a constant, a helper's argument). One
+ * pass per provider builds them all, so a name that is no cut-off costs one
+ * snapshot, and one the scan missed costs a test the chain inside its limit.
  */
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { runState, type RunState } from "../../../../scripts/test-read-recorder.mjs";
-import { prebuildMigratedImages, pruneMigratedImageCache, type MigratedImageTarget } from "./sqlite-d1";
+import { prebuildMigratedImages, pruneMigratedImageCache, type MigratedImageTarget } from "./migrated-image";
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../../../..");
 const SKIPPED_DIRECTORIES = new Set(["node_modules", "dist", ".astro", ".turbo", ".wrangler", ".git"]);
 const TEST_FILE = /\.test\.(?:c|m)?[jt]sx?$/;
-const CUT_OFF = /beforeMigration\s*:\s*["'`](\d{4}_[^"'`$]*)["'`]/g;
-const TURSO = /provider\s*:\s*["']turso["']/;
+const MIGRATION = /["'`](\d{4}_\w*(?:\.sql)?)["'`]/g;
+const TURSO = /["']turso["']/;
 
 function testFiles(directory: string, found: string[] = []): string[] {
   let entries;
@@ -38,17 +40,17 @@ function testFiles(directory: string, found: string[] = []): string[] {
   return found;
 }
 
-/** The images the test sources request: the full D1 chain, every literal cut-off, and the full Turso chain when a test asks for it. */
+/** The images the test sources request: the full D1 and Turso chains, and every cut-off for the providers its file names. */
 export function requestedImages(roots = ["apps", "packages", "scripts"].map((name) => join(repoRoot, name))): MigratedImageTarget[] {
-  const targets: MigratedImageTarget[] = [{ provider: "d1" }];
-  let turso = false;
+  const targets: MigratedImageTarget[] = [{ provider: "d1" }, { provider: "turso" }];
   for (const file of roots.flatMap((root) => testFiles(root))) {
     const source = readFileSync(file, "utf8");
-    if (!source.includes("beforeMigration") && !source.includes("turso")) continue;
-    for (const match of source.matchAll(CUT_OFF)) targets.push({ provider: "d1", beforeMigration: match[1] });
-    turso ||= TURSO.test(source);
+    if (!source.includes("beforeMigration") || !source.includes("createMigratedSqlite")) continue;
+    for (const [, beforeMigration] of source.matchAll(MIGRATION)) {
+      targets.push({ provider: "d1", beforeMigration });
+      if (TURSO.test(source)) targets.push({ provider: "turso", beforeMigration });
+    }
   }
-  if (turso) targets.push({ provider: "turso" });
   return targets;
 }
 

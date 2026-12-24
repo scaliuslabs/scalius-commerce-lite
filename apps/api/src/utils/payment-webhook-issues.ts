@@ -17,7 +17,7 @@ const MAX_PAYMENT_WEBHOOK_ISSUES_PER_ORDER = 10;
  * settle (at most three days, then manual reconciliation).
  */
 export const PAYMENT_WEBHOOK_ISSUE_REASONS = ["manual_reconciliation", "dead_letter", "failed", "external_refund", "shipment_claim", "refund_in_flight"] as const;
-export type PaymentWebhookIssueReason = (typeof PAYMENT_WEBHOOK_ISSUE_REASONS)[number];
+type PaymentWebhookIssueReason = (typeof PAYMENT_WEBHOOK_ISSUE_REASONS)[number];
 
 /** `waiting`: parked for a shipment claim or a refund in flight, not failed (reason `shipment_claim`, `refund_in_flight`). */
 export const PAYMENT_WEBHOOK_ISSUE_STATES = ["failed", "manual_reconciliation", "waiting"] as const;

@@ -36,7 +36,7 @@ const accountSpendSchema = z.object({
   amountMinor: z.number().int().nonnegative(),
 }).openapi("CustomerAccountSpend");
 
-export const customerAccountSummarySchema = z.object({
+const customerAccountSummarySchema = z.object({
   orders: count.openapi({ description: "Live orders the account owns that are not unfinished checkouts (any currency)." }),
   spent: z.array(accountSpendSchema).openapi({ description: "Lifetime spend per currency the account bought in, by currency code. Empty before the first order." }),
   openConversations: count.openapi({ description: "The account's conversations that are not closed (store threads and the threads of its orders)." }),

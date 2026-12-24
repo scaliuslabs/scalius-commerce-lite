@@ -182,7 +182,7 @@ async function sendStoreCreditNotification(options: {
     return { notificationCount: 1, sideEffectErrors: 0 };
 }
 
-export function publicRefundResult<T extends {
+function publicRefundResult<T extends {
     refundNotification?: unknown;
     notificationOutboxIds?: unknown;
     availabilityTransitionVariantIds?: unknown;

@@ -10,7 +10,7 @@ import { AGENT_STEP_POINTER_PATTERN } from "./references";
 
 export const AGENT_READ_BUDGET_BYTES = 8 * 1024;
 export const AGENT_MAX_SELECT_POINTERS = 24;
-export const AGENT_DEFAULT_LIST_LIMIT = 20;
+const AGENT_DEFAULT_LIST_LIMIT = 20;
 const POISON_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 
 export interface ShapedMeta {

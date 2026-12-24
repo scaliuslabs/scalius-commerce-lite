@@ -620,7 +620,7 @@ export interface DispatchOperationOptions<P extends OperationPrincipal> {
 }
 
 /** The input a native dry run sends: `dryRun: true` in the JSON body, or the query for GET/DELETE-style calls. */
-export function withNativeDryRun(
+function withNativeDryRun(
   operation: AgentOperationManifestEntry,
   input: AgentOperationInput,
 ): AgentOperationInput {

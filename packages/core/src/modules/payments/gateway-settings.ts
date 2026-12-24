@@ -29,7 +29,7 @@ export interface StripeSettings {
   credentialErrors?: string[];
 }
 
-export type StripeCheckoutRequiredField = "secretKey" | "publishableKey" | "webhookSecret";
+type StripeCheckoutRequiredField = "secretKey" | "publishableKey" | "webhookSecret";
 
 const STRIPE_CHECKOUT_FIELD_LABELS: Record<StripeCheckoutRequiredField, string> = {
   secretKey: "secret key",
@@ -85,7 +85,7 @@ export function isStripePlaceholderCredential(value: unknown): boolean {
   return typeof value === "string" && STRIPE_PLACEHOLDER_VALUES.has(value.trim().toLowerCase());
 }
 
-export function getStripeCheckoutMissingFields(
+function getStripeCheckoutMissingFields(
   settings: Partial<Pick<StripeSettings, StripeCheckoutRequiredField>> | null | undefined,
 ): StripeCheckoutRequiredField[] {
   const missing: StripeCheckoutRequiredField[] = [];
@@ -146,7 +146,7 @@ export function getStripeCheckoutReadiness(
   };
 }
 
-export function isStripeCheckoutUsable(
+function isStripeCheckoutUsable(
   settings: Partial<StripeSettings> | null | undefined,
 ): settings is StripeSettings {
   return getStripeCheckoutReadiness(settings).usable;
