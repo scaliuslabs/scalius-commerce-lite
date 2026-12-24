@@ -19,7 +19,7 @@
  * A rule-cited test must still be collected by a lane CI runs: the per-change tier keeps every
  * cited file, so only an uncited file belongs in `DEEP_TESTS`.
  */
-import { readdirSync, readFileSync } from "node:fs";
+import { appendFileSync, readdirSync, readFileSync } from "node:fs";
 import { enableCompileCache } from "node:module";
 import { availableParallelism } from "node:os";
 import { join, relative } from "node:path";
@@ -178,6 +178,8 @@ export default defineConfig({
     // cold cache it failed a run in which every test passed. Every other unhandled error still fails the run.
     onUnhandledError(error) {
       if (error?.name === "EnvironmentTeardownError" && /"onUserConsoleLog" was pending/.test(String(error.message))) return false;
+      // Counted for the run's report (scripts/test-runner.mjs).
+      if (process.env.SCALIUS_TEST_UNHANDLED) appendFileSync(process.env.SCALIUS_TEST_UNHANDLED, `${error?.name}\n`);
     },
     maxWorkers: testWorkers,
     // One limit sized for a loaded host, instead of per-file overrides: it ends a

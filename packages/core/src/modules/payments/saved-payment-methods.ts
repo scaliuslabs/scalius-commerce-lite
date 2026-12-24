@@ -14,7 +14,7 @@
 // - Removing: the provider detaches it first (`deleteSavedMethod`, when the
 //   gateway has it), then the row is marked `removed`. A retry is safe: the
 //   provider answers `not_found` for a method it already let go.
-import { and, asc, eq, sql, type SQL } from "drizzle-orm";
+import { and, asc, eq, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import { customerPaymentMethods, orderItems, type CustomerPaymentMethodStatus } from "@scalius/database/schema";
 import { readLinePurchaseOptions, readOrderLineProperties, LINE_PURCHASE_OPTION_PROPERTY_KEY } from "@scalius/shared/line-properties";
@@ -133,14 +133,13 @@ export async function readSavedPaymentMethodOwner(db: Database, orderId: string)
 
 /**
  * The upsert of a kept method, for the batch that applies its payment:
- * written for the order's account customer when `landed` holds (the payment
- * row is in its new state). A guest order writes nothing. A known method
+ * written for the order's account customer. A guest order writes nothing. A known method
  * refreshes its facts (and becomes active again) only for its own customer,
  * and keeps the app it was first kept for.
  */
 export function buildSavedPaymentMethodUpsert(
   db: Database,
-  input: { orderId: string; providerId: string; method: SavedPaymentMethod; owner: SavedPaymentMethodOwner; landed: SQL },
+  input: { orderId: string; providerId: string; method: SavedPaymentMethod; owner: SavedPaymentMethodOwner },
 ): SQLiteBatchItem {
   const method = input.method;
   // Columns in the table's order (an INSERT … SELECT names none).
@@ -152,7 +151,6 @@ export function buildSavedPaymentMethodUpsert(
     FROM orders AS owner_order
     WHERE owner_order.id = ${input.orderId}
       AND owner_order.account_owner_customer_id IS NOT NULL
-      AND ${input.landed}
   `).onConflictDoUpdate({
     target: [customerPaymentMethods.providerId, customerPaymentMethods.providerMethodRef],
     set: {

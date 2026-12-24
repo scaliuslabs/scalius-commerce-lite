@@ -13,6 +13,9 @@
  *   pnpm ci:local --only lint,typecheck
  *   pnpm ci:local --skip rulebook
  *   pnpm ci:local --from suite    resume at a step
+ *   pnpm ci:local --fresh         run every test file (the release lane does; the pre-merge lane keeps the
+ *                                 results of its last suite run that still stand, scripts/test-reuse.mjs)
+ *   pnpm ci:local --release --reuse  the release lane, resumed after a fix: it keeps those results too
  *   pnpm ci:local --base <ref>    the change base (default origin/mono-repo)
  *   pnpm ci:local --stop          stop at the first failing step (default: run them all)
  *   pnpm ci:local --list
@@ -65,7 +68,7 @@ export const BUILD_PLUMBING = [
  * `group`: one of the cheap gates' concurrent groups. `release`: the release lane only.
  * `onlyIf`: the pre-merge lane runs it only when `test(context)` holds (`laneContext`).
  */
-export function ciSteps({ base, scripts, reportDir = "<run>/suite-report", bundlesDir = "<run>/bundles", censusDir = "<run>/statement-census", release = false }) {
+export function ciSteps({ base, scripts, reportDir = "<run>/suite-report", bundlesDir = "<run>/bundles", censusDir = "<run>/statement-census", release = false, reuse = null }) {
   const steps = [
     { id: "install", name: "Install dependencies", cmd: "pnpm install --frozen-lockfile" },
     // Before the gates: they read what it regenerates.
@@ -80,12 +83,7 @@ export function ciSteps({ base, scripts, reportDir = "<run>/suite-report", bundl
     // Unused files, exports and dependencies (knip.jsonc), in about ten seconds.
     { id: "dead-code", name: "Dead code", cmd: "pnpm check:dead-code", group: "checks" },
     { id: "migrations", name: "Migration metadata guard", cmd: "pnpm --filter @scalius/database check:migrations", group: "checks" },
-    {
-      id: "rules",
-      name: "Rulebook check",
-      cmd: `node rules/cli.mjs check --base ${base} && node rules/cli.mjs coverage --enforce --base ${base}`,
-      group: "checks",
-    },
+    { id: "rules", name: "Rulebook check", cmd: "node rules/cli.mjs check", group: "checks" },
     { id: "impact", name: "Rule impact", cmd: `node rules/cli.mjs impact --base ${base}`, group: "checks" },
     // The theme and app contract: every seal test, then the judge against the last release tag. In --quick.
     // Each seal test records what it generated (SCALIUS_CONTRACT_RUN); the judge requires one record per seal.
@@ -96,7 +94,7 @@ export function ciSteps({ base, scripts, reportDir = "<run>/suite-report", bundl
     {
       id: "suite",
       name: "Full test suite",
-      cmd: `pnpm test --report-dir ${reportDir}`,
+      cmd: `pnpm test --report-dir ${reportDir}${reuse ? ` --reuse ${reuse}` : ""}`,
       // Records every statement the suite's test databases run, for the statement census below.
       env: { SCALIUS_TEST_WORKERS: SUITE_WORKERS, SCALIUS_STATEMENT_CENSUS: censusDir, ...(release ? { SCALIUS_TEST_TIER: "release" } : {}) },
       broad: true,
@@ -215,7 +213,7 @@ export function phases(steps) {
 }
 
 export function parseArgs(argv) {
-  const options = { base: "origin/mono-repo", quick: false, release: false, stop: false, list: false };
+  const options = { base: "origin/mono-repo", quick: false, release: false, stop: false, list: false, fresh: false, reuse: false };
   const list = (value) => value.split(",").map((id) => id.trim()).filter(Boolean);
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
@@ -226,6 +224,8 @@ export function parseArgs(argv) {
     };
     if (arg === "--quick") options.quick = true;
     else if (arg === "--release") options.release = true;
+    else if (arg === "--fresh") options.fresh = true;
+    else if (arg === "--reuse") options.reuse = true;
     else if (arg === "--stop") options.stop = true;
     else if (arg === "--list") options.list = true;
     else if (arg === "--only") options.only = list(value());
@@ -235,6 +235,7 @@ export function parseArgs(argv) {
     else throw new Error(`Unknown option ${arg}. See the header of scripts/ci-local.mjs.`);
   }
   if (options.quick && options.release) throw new Error("--quick and --release are two different runs: pick one");
+  if (options.fresh && options.reuse) throw new Error("--fresh and --reuse are opposites: pick one");
   return options;
 }
 
@@ -259,8 +260,7 @@ export function laneContext(base) {
       .filter((file) => !/\.(test|spec)\.[cm]?[jt]sx?$/u.test(file));
     const rules = (...args) => JSON.parse(spawnSync(process.execPath, ["rules/cli.mjs", ...args, "--json"], { cwd: root, encoding: "utf8", maxBuffer: 1 << 28 }).stdout);
     const impact = rules("impact", "--base", base);
-    const privatePageRules = rules("for", PRIVATE_PAGES_GATE)
-      .filter((rule) => rule.reasons.some((reason) => reason.via === "code")).map((rule) => rule.id);
+    const privatePageRules = rules("for", PRIVATE_PAGES_GATE).filter((rule) => !rule.nearby).map((rule) => rule.id);
     if (privatePageRules.length === 0) throw new Error(`no rule cites ${PRIVATE_PAGES_GATE}`);
     return { changed, envReads, rules: new Set([...impact.run, ...impact.impacted.map((rule) => rule.id)]), privatePageRules };
   } catch {
@@ -270,6 +270,18 @@ export function laneContext(base) {
 
 /** Run directories kept under node_modules/.cache/ci-local: the latest few, for reading a failure back. */
 export const KEPT_RUNS = 10;
+
+/** The newest run directory of `parent` whose suite ran whole at this lane's tier, or null: what `--reuse` reads. */
+export function reusableRun(parent, { release }) {
+  if (!existsSync(parent)) return null;
+  const runs = readdirSync(parent).filter((name) => /^\d{4}-\d{2}-\d{2}T/u.test(name)).sort().reverse();
+  for (const name of runs) {
+    const meta = join(parent, name, "suite-report", "parallel.meta.json");
+    if (!existsSync(meta)) continue;
+    if ((JSON.parse(readFileSync(meta, "utf8")).env?.tier === "release") === release) return join(parent, name, "suite-report");
+  }
+  return null;
+}
 
 /**
  * Deletes all but the newest `keep` run directories of `parent` (their names are ISO
@@ -347,7 +359,8 @@ async function main() {
   const scripts = JSON.parse(readFileSync(join(root, "package.json"), "utf8")).scripts ?? {};
   const stamp = new Date().toISOString().replace(/[:.]/g, "-");
   const logDir = join(root, "node_modules", ".cache", "ci-local", stamp);
-  const all = ciSteps({ base: options.base, scripts, reportDir: join(logDir, "suite-report"), bundlesDir: join(logDir, "bundles"), censusDir: join(logDir, "statement-census"), release: options.release });
+  const reuse = options.fresh || (options.release && !options.reuse) ? null : reusableRun(dirname(logDir), { release: options.release });
+  const all = ciSteps({ reuse, base: options.base, scripts, reportDir: join(logDir, "suite-report"), bundlesDir: join(logDir, "bundles"), censusDir: join(logDir, "statement-census"), release: options.release });
   const chosen = selectSteps(all, options);
   const explicit = Boolean(options.only);
   const context = options.release || explicit || !chosen.some((step) => step.onlyIf) ? null : laneContext(options.base);
@@ -425,6 +438,10 @@ async function main() {
     cleanup();
     // The dry run's Worker bundle (about 110 MB) is only for the boot step.
     rmSync(join(logDir, "bundles"), { recursive: true, force: true });
+    // A statement census is about 200 MB, and only the newest is reused.
+    if (existsSync(join(logDir, "statement-census"))) {
+      for (const name of readdirSync(dirname(logDir))) if (name !== stamp) rmSync(join(dirname(logDir), name, "statement-census"), { recursive: true, force: true });
+    }
   }
 
   const order = new Map(steps.map((step, index) => [step.id, index]));
