@@ -29,6 +29,7 @@ import {
 } from "@/lib/customer-auth-ui";
 import { pageWait } from "@/lib/rate-limit-wait";
 import { pagePath } from "@/lib/presence-url";
+import { whenPressEnds } from "@/lib/press-end";
 import { pageLocale, signInApps } from "@/lib/app-services";
 import { continueWithLabel, signInAppHref, signInLanguage } from "@/lib/sign-in-apps";
 import { signInCopy } from "@/lib/sign-in-copy";
@@ -505,7 +506,7 @@ export default function AuthModal() {
                     onBlur={() => {
                       if (!contact.trim()) return;
                       const checked = checkContact(ui.requestMethod, contact, settings.phonePolicy, copy.check, phoneExample);
-                      if (!checked.ok) setFieldErrors({ contact: checked.message });
+                      if (!checked.ok) whenPressEnds(() => setFieldErrors({ contact: checked.message }));
                       else if (!isEmail) setContact(fieldPhone(checked.value));
                     }}
                     className={inputClass}

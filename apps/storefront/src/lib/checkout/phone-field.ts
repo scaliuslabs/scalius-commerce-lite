@@ -19,7 +19,7 @@
 // `customerPhone` input (also exposed as `data-e164-value`); it stays empty
 // until the visible number validates.
 import type { PhoneCountryPolicy } from "@scalius/shared/customer-utils";
-import { whenPressEnds } from "./field-validation";
+import { whenPressEnds } from "../press-end";
 import type { PhoneCountryMeta } from "@scalius/shared/phone-example";
 import { compactPhone } from "@scalius/shared/phone-input";
 import { phoneHints, type PhoneHintCopy } from "./phone-hint";
@@ -315,7 +315,7 @@ export function initCheckoutPhoneField(signal?: AbortSignal, options: CheckoutPh
     { signal },
   );
   // Its error waits for the press that left the field, so the next control does not move under it.
-  input.addEventListener("blur", () => whenPressEnds(validate, input.ownerDocument), { signal });
+  input.addEventListener("blur", () => whenPressEnds(validate), { signal });
 
   window.addEventListener(
     "phone-prefill",
