@@ -53,7 +53,7 @@ export {
   buildOrderCreatedNotificationDedupeKey,
   orderCreatedNotificationOutboxId,
   orderBalancePaidNotificationOutboxId,
-  buildOrderNotificationOutboxInsertWhen,
+  buildOrderNotificationOutboxInsertOnce,
   buildOrderReadyForPickupNotificationDedupeKey,
   buildManualOrderNotificationResendDedupeKey,
   buildOrderNotificationOutboxInsert,

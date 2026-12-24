@@ -3,7 +3,9 @@
  * set, every statement the suite's test databases execute (the D1 binding, the
  * Turso shim and the Turso engine harness; `sqlite-d1.ts`, `turso-engine.ts`)
  * is written once per test process to `<folder>/<pid>-<thread>.jsonl`, in its
- * census form (`censusStatement`). The census tests
+ * census form (`censusStatement`), with the test files that ran it: a suite run
+ * that reuses an earlier run's results (scripts/test-reuse.mjs) carries those
+ * files' statements over (`carryStatementCensus`). The census tests
  * (`__tests__/statement-census.*.test.ts`) then compile and plan every recorded
  * statement on PostgreSQL and prepare it on the Turso engine. `ci:local` records
  * its suite run and tests it in the step after. The census is not committed: the
@@ -14,7 +16,7 @@
  */
 import { createHash } from "node:crypto";
 import { appendFileSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { threadId } from "node:worker_threads";
 
 const STATEMENT_CENSUS_ENV = "SCALIUS_STATEMENT_CENSUS";
@@ -81,20 +83,76 @@ export function censusStatement(sql: string): string {
     .replace(/\s*;\s*$/, "");
 }
 
-let recorded: { file: string; seen: Set<string> } | null | undefined;
+/** One line of a recording: a statement under its id, or a test file that ran the statement with that id. */
+type CensusLine = { id: string; sql: string } | { id: string; test: string };
+
+interface Recording {
+  file: string;
+  /** Statements as sent (their digest) to the id of their census form; null: not recorded. */
+  ids: Map<string, string | null>;
+  written: Set<string>;
+  test: string;
+  /** What `test` ran so far, as sent: most calls repeat a statement and stop here. */
+  sent: Set<string>;
+}
+let recorded: Recording | null | undefined;
+
+const root = join(import.meta.dirname, "../../../..");
 
 /** Records `sql` when the census is on (`STATEMENT_CENSUS_ENV`); one environment read otherwise. */
 export function recordCensusStatement(sql: string): void {
   if (recorded === undefined) {
     const folder = process.env[STATEMENT_CENSUS_ENV]?.trim();
     if (folder) mkdirSync(folder, { recursive: true });
-    recorded = folder ? { file: join(folder, `${process.pid}-${threadId}.jsonl`), seen: new Set() } : null;
+    recorded = folder ? { file: join(folder, `${process.pid}-${threadId}.jsonl`), ids: new Map(), written: new Set(), test: "", sent: new Set() } : null;
   }
-  if (recorded === null || NOT_RECORDED.test(sql)) return;
-  const statement = censusStatement(sql);
-  if (recorded.seen.has(statement)) return;
-  recorded.seen.add(statement);
-  appendFileSync(recorded.file, `${JSON.stringify(statement)}\n`);
+  if (recorded === null) return;
+  const worker = Reflect.get(globalThis, "__vitest_worker__") as { filepath?: string } | undefined;
+  const test = worker?.filepath ? relative(root, worker.filepath) : "";
+  if (test !== recorded.test) {
+    recorded.test = test;
+    recorded.sent = new Set();
+  }
+  const digest = createHash("sha1").update(sql).digest("base64");
+  if (recorded.sent.has(digest)) return;
+  recorded.sent.add(digest);
+  const write = (line: CensusLine) => appendFileSync(recorded!.file, `${JSON.stringify(line)}\n`);
+  let id = recorded.ids.get(digest);
+  if (id === undefined) {
+    const statement = NOT_RECORDED.test(sql) ? null : censusStatement(sql);
+    id = statement === null ? null : censusId(statement);
+    recorded.ids.set(digest, id);
+    if (statement !== null && !recorded.written.has(id!)) {
+      recorded.written.add(id!);
+      write({ id: id!, sql: statement });
+    }
+  }
+  if (id === null || recorded.written.has(`${id} ${test}`)) return;
+  recorded.written.add(`${id} ${test}`);
+  write({ id, test });
+}
+
+function* censusLines(folder: string): Generator<CensusLine> {
+  for (const name of readdirSync(folder)) {
+    if (!name.endsWith(".jsonl")) continue;
+    for (const line of readFileSync(join(folder, name), "utf8").split("\n")) if (line) yield JSON.parse(line) as CensusLine;
+  }
+}
+
+/** Copies the statements `tests` ran from the recording in `from` to the one in `to`. */
+export function carryStatementCensus(from: string, to: string, tests: ReadonlySet<string>): void {
+  const statements = new Map<string, string>();
+  const uses = new Map<string, Set<string>>();
+  for (const line of censusLines(from)) {
+    if ("sql" in line) statements.set(line.id, line.sql);
+    else if (tests.has(line.test)) uses.set(line.id, (uses.get(line.id) ?? new Set()).add(line.test));
+  }
+  mkdirSync(to, { recursive: true });
+  const file = join(to, "carried.jsonl");
+  for (const [id, files] of uses) {
+    const lines: CensusLine[] = [{ id, sql: statements.get(id)! }, ...[...files].map((test) => ({ id, test }))];
+    appendFileSync(file, lines.map((line) => `${JSON.stringify(line)}\n`).join(""));
+  }
 }
 
 /**
@@ -106,13 +164,7 @@ export const STATEMENT_CENSUS_INPUT_ENV = "SCALIUS_STATEMENT_CENSUS_INPUT";
 /** The distinct statements recorded in `folder`, in today's census form, sorted. */
 export function readStatementCensus(folder: string): string[] {
   const statements = new Set<string>();
-  for (const name of readdirSync(folder)) {
-    if (!name.endsWith(".jsonl")) continue;
-    for (const line of readFileSync(join(folder, name), "utf8").split("\n")) {
-      const statement = line ? JSON.parse(line) as string : "";
-      if (statement && !NOT_RECORDED.test(statement)) statements.add(censusStatement(statement));
-    }
-  }
+  for (const line of censusLines(folder)) if ("sql" in line && !NOT_RECORDED.test(line.sql)) statements.add(censusStatement(line.sql));
   return [...statements].sort();
 }
 

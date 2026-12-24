@@ -181,7 +181,7 @@ Code: `components/admin/orderview/status-badges.ts` (`statusBadgeVariant(status,
 | Returns, cash collection, requests, messages | received, collected, sent, delivered | approved, in_transit | partial | requested, submitted, under_review, pending | failed, dead_lettered, rejected |
 | Record (products, categories, brands, collections, pages, posts, discounts) | active | scheduled | none | draft | expired, error |
 
-Record states `archived`, `hidden` and `inactive` are `secondary`. A cancelled, refunded, returned or incomplete order shows only its status badge (`orderBadgeVisibility`).
+Record states `archived`, `hidden` and `inactive` are `secondary`. A cancelled, refunded, returned or incomplete order shows only its status badge (`orderStatusBadge`).
 
 ## Read-only mode
 
@@ -236,7 +236,7 @@ Harness hooks. Shared components carry these `data-slot` names; the harness sele
 | S5 | Fields side by side share one grid: equal columns, 16px gap (12px inset), tops aligned. Never mix a ½ and a ⅓ column in one card section. | harness → sibling fields in a row: equal width ±1 and equal `top` ±1 |
 | S6 | Card padding 16px (`p-4`); card to card 16px; page side padding 12/16/24px (`px-3 sm:px-4 md:px-6`). | harness → `[data-slot=card]` padding-inline 16; sibling cards 16 apart |
 | S7 | Inside one card, every section and row starts at the same inline edge as the card title. | harness → `left` of the first text in each row of a card = card title `left` ±1 |
-| S8 | Page widths by page type: index `max-w-7xl`; detail and form `max-w-5xl` (⅔ + ⅓ from 1024px); settings `max-w-3xl`; one-card task `max-w-2xl`. | harness → `main > *` width per route type table in `docs/platform/SCREEN-CENSUS.md` |
+| S8 | Page widths by page type: index `max-w-7xl`; detail and form `max-w-5xl` (⅔ + ⅓ from 1024px); settings `max-w-3xl`; one-card task `max-w-2xl`. | harness → `main > *` width; the `Page` component holds the widths |
 | S9 | Help text aligns to the field's start edge, never centred or end-aligned. | harness → `field-help` `text-align` = start |
 
 ### Field

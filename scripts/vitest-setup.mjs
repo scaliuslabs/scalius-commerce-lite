@@ -25,7 +25,9 @@ import { childEntries, installRecorder, newChildLog, RECORD_DIR, recordNativeRea
 const recorder = recorderState();
 recorder.run ??= inject("scaliusRecordRun") ?? runState(recorder);
 installRecorder({ log: recorder.log ?? newChildLog(recorder) });
-afterAll(() => {
+const failed = (task) => task.result?.state === "fail" || (task.tasks ?? []).some(failed);
+// eslint-disable-next-line no-empty-pattern -- Vitest reads the first parameter as a fixture pattern.
+afterAll(({}, file) => {
   const worker = Reflect.get(globalThis, "__vitest_worker__");
   const dependencies = worker?.dependencies;
   if (!(dependencies instanceof Set)) {
@@ -41,6 +43,8 @@ afterAll(() => {
   for (const path of recorder.run.dirty) record(`${RECORD_DIR}/dirty/${path}`);
   if (worker.environment?.name) record(`${RECORD_DIR}/env/${worker.environment.name}`);
   record(`${RECORD_DIR}/time/${Date.now()}`);
+  if (!Array.isArray(file?.tasks)) throw new Error("Vitest no longer hands an afterAll hook its file; update the failure record in scripts/vitest-setup.mjs.");
+  if (failed(file)) record(`${RECORD_DIR}/failed/1`);
 });
 
 beforeAll(() => { unsettledBackground(); });

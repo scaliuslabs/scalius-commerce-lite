@@ -15,7 +15,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { runState, type RunState } from "../../../../scripts/test-read-recorder.mjs";
-import { prebuildMigratedImages, pruneMigratedImageCache, type MigratedImageTarget } from "./sqlite-d1";
+import { prebuildMigratedImages, pruneMigratedImageCache, type MigratedImageTarget } from "./migrated-image";
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../../../..");
 const SKIPPED_DIRECTORIES = new Set(["node_modules", "dist", ".astro", ".turbo", ".wrangler", ".git"]);

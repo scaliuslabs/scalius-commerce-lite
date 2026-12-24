@@ -74,10 +74,6 @@ export function normalizeGiftCardCode(input: unknown): string | null {
   return GIFT_CARD_CODE_PATTERN.test(code) ? code : null;
 }
 
-export function isGiftCardCode(value: unknown): value is string {
-  return typeof value === "string" && GIFT_CARD_CODE_PATTERN.test(value);
-}
-
 function canonicalOrThrow(code: string): string {
   const canonical = normalizeGiftCardCode(code);
   if (!canonical) throw new RangeError("Not a gift-card code.");
@@ -93,15 +89,4 @@ export function formatGiftCardCode(code: string): string {
 /** The last four symbols (`gift_cards.code_last4`), the only part staff and logs see. */
 export function giftCardCodeLast4(code: string): string {
   return canonicalOrThrow(code).slice(-4);
-}
-
-const LAST4_PATTERN = /^[0-9A-HJKMNP-TV-Z]{4}$/;
-
-/**
- * `•••• 7K2Q`. Takes a full code or the stored `code_last4`, so staff views
- * that only hold `last4` use the same helper. Throws on anything else.
- */
-export function maskGiftCardCode(codeOrLast4: string): string {
-  const last4 = LAST4_PATTERN.test(codeOrLast4) ? codeOrLast4 : giftCardCodeLast4(codeOrLast4);
-  return `•••• ${last4}`;
 }
