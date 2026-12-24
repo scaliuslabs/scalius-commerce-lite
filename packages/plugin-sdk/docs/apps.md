@@ -285,6 +285,8 @@ The plan sets each app's ceilings. Your manifest's `limits` apply inside them.
 | Platform calls per run | 50 | 1,000 |
 | Stored data (records and key/value) | 50 MiB | 1 GiB |
 | Event, route and cron runs per minute | 600 | 6,000 |
+| `ctx.api.call` calls per minute | 60 | 300 |
+| `ctx.http.fetch` requests per minute | 60 | 300 |
 | Messages per minute | 60 | 300 |
 | Running background jobs | 3 | 10 |
 | Job steps per drain | 3 | 12 |
@@ -293,7 +295,7 @@ The plan sets each app's ceilings. Your manifest's `limits` apply inside them.
 - A run over a limit fails and the app's log records a breach. A function the merchant approved as blocking (`onError: "block"`) is the exception: its run over a limit, like its throw, refuses that checkout and is logged, but never counts as a breach, so a failing blocking app is never stopped for it; staff get a notice about it at most once an hour per app and function point.
 - Storage is measured once a day. Above the limit, writes that add data fail with `quota_storage`; deletes still work.
 - Checkout functions, provider operations and storefront output are paced by the platform and do not count against runs per minute.
-- `ctx.api.call` allows 60 calls a minute. `ctx.http.fetch` allows 60 requests a minute; a provider operation's calls to its own provider do not count.
+- Past its calls a minute, `ctx.api.call` answers `rate_limited` (429) with `error.details.retryAfterSeconds`; `ctx.http.fetch` and `ctx.messaging` throw `rate_limited`, which has passed after 60 seconds. The refused call did nothing: repeat it with the same `idempotencyKey`. A run cannot wait that long, so let the event be retried, or do the work in a background job and finish it in a later step. A provider operation's calls to its own provider do not count.
 - Every `ctx` call that reaches the platform counts as a platform call: records, key/value, custom fields, messages, jobs, `ctx.api.call` and `ctx.http.fetch`. Work bigger than one run (a bulk action on 250 products, a long import) continues in a background job whose steps each stay inside it.
 - The SDK's test harness keeps these limits (Free unless you pass `plan: "paid"`), so a test fails where the platform would refuse; see the SDK README.
 
@@ -477,6 +479,16 @@ SQL triggers write event facts in the same transaction as the change, so a commi
 - The catalogue (`EVENT_TOPICS` in `@scalius/plugin-sdk/manifest`; every topic's facts in [the event reference](events.md)) is versioned and grows only by addition. It covers orders, returns, products and publications, variant inventory, purchase orders, transfers, customers and consent, fulfillments, refunds, shipments, payments, abandoned checkouts, discounts and redemptions, reviews, gift cards and their transactions, object events, buyer messages in the inbox (`conversation.message_received`) and payouts (`payout.created`, `payout.updated`, delivered only to the app that sent the payout). Every topic has an emitter: the catalogue names nothing the platform does not send.
 - Fulfilment and refund events list the order lines they cover (see [Line facts and refunds](commerce-hooks.md#5-line-facts-and-refunds)).
 - `order.created` fires when an order is placed, before it is paid (cash on delivery, an invoice, a payment still under way): an app that delivers on it delivers before payment. Deliver a key, a download or anything else sent once paid on `order.paid`.
+
+### An order after it is placed
+
+An order is read as it stands now, never as it was bought. Build for these from the start:
+
+- **It can change, and a paid order can owe again.** Lines, totals and `balanceDueMinor` may change after the order is placed and after `order.paid`. `lines[].quantity` is the units on the line now (units returned or refunded still count; read them with `returns.list` and `refunds.list`). A line kept through a change keeps its `id`, a line taken off is gone, and a line added has a new one.
+- **`order.paid` can come again for one order**, with another `event.id`: an order that owes again is paid again. What may happen once per order or line (send a key, write a warranty, earn points) is keyed by the order's or the line's id, never by `event.id`. A line without its key is one still to deliver.
+- **Only a placed order is an order.** Drafts and quotes are not: `orders.get` and `orders.list` never return one, and no `order.*` event is sent for one (`orders.quote` answers a price and keeps nothing). A checkout still waiting for its online payment is an order at `status: "incomplete"`: the reads return it, and `order.created` is sent when it leaves that stage (never for one cancelled there).
+- **A location belongs to a fulfilment.** The units of one order may leave from several places, in several parcels: read `locationId` and `lines` on each of `fulfillments.list`, or on the `order.fulfilled` event. The order names no location of its own; an in-person sale names its counter in `pointOfSale`.
+- **`paymentTerms.dueAt` is the final date**, when everything still owed is due. Part of it may be due earlier; what is owed is `balanceDueMinor`.
 
 ### Abandoned checkouts
 

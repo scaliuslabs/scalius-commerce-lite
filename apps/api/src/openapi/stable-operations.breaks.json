@@ -4338,5 +4338,145 @@
   "change": "webhook_subscriptions.update input body.topics[]: no longer accepts \"customer.redact_requested\", \"customer.data_requested\".",
   "reason": "Pre-release (rc.1 contract decisions, Nov 27, 2026): the reserved privacy-request topics `customer.redact_requested` and `customer.data_requested` leave the event catalogue because nothing emits them; a subscription could never have received one. The topics list's cap is the catalogue's filter count, so it falls by the same two.",
   "type": "pre-lock"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "fulfillments.void output data.order.fulfillmentLocationId: the field was removed.",
+  "reason": "Pre-release (order facts, Dec 25, 2026): an order can ship from more than one place, so an order-level location would be wrong once it does. Each fulfilment names its own `locationId`; read that. A counter sale keeps `pointOfSale.locationId`.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "fulfillments.void output data.order.lines[].bundle.kit: the field was removed.",
+  "reason": "Pre-release (bundles, Dec 25, 2026): `bundle.kit` named what the buyer chose for a store kit only, so an app could not tell which product an app's expanded bundle was. `bundle.parent` names it for both kinds, with the same ids, and is null for merged lines.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "orders.mark_delivered output data.order.fulfillmentLocationId: the field was removed.",
+  "reason": "Pre-release (order facts, Dec 25, 2026): an order can ship from more than one place, so an order-level location would be wrong once it does. Each fulfilment names its own `locationId`; read that. A counter sale keeps `pointOfSale.locationId`.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "orders.mark_delivered output data.order.lines[].bundle.kit: the field was removed.",
+  "reason": "Pre-release (bundles, Dec 25, 2026): `bundle.kit` named what the buyer chose for a store kit only, so an app could not tell which product an app's expanded bundle was. `bundle.parent` names it for both kinds, with the same ids, and is null for merged lines.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "orders.mark_pickup_ready output data.order.fulfillmentLocationId: the field was removed.",
+  "reason": "Pre-release (order facts, Dec 25, 2026): an order can ship from more than one place, so an order-level location would be wrong once it does. Each fulfilment names its own `locationId`; read that. A counter sale keeps `pointOfSale.locationId`.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "orders.mark_pickup_ready output data.order.lines[].bundle.kit: the field was removed.",
+  "reason": "Pre-release (bundles, Dec 25, 2026): `bundle.kit` named what the buyer chose for a store kit only, so an app could not tell which product an app's expanded bundle was. `bundle.parent` names it for both kinds, with the same ids, and is null for merged lines.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "orders.set_status output data.order.fulfillmentLocationId: the field was removed.",
+  "reason": "Pre-release (order facts, Dec 25, 2026): an order can ship from more than one place, so an order-level location would be wrong once it does. Each fulfilment names its own `locationId`; read that. A counter sale keeps `pointOfSale.locationId`.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "orders.set_status output data.order.lines[].bundle.kit: the field was removed.",
+  "reason": "Pre-release (bundles, Dec 25, 2026): `bundle.kit` named what the buyer chose for a store kit only, so an app could not tell which product an app's expanded bundle was. `bundle.parent` names it for both kinds, with the same ids, and is null for merged lines.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "fulfillments.create output data.order.fulfillmentLocationId: the field was removed.",
+  "reason": "Pre-release (order facts, Dec 25, 2026): an order can ship from more than one place, so an order-level location would be wrong once it does. Each fulfilment names its own `locationId`; read that. A counter sale keeps `pointOfSale.locationId`.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "fulfillments.create output data.order.lines[].bundle.kit: the field was removed.",
+  "reason": "Pre-release (bundles, Dec 25, 2026): `bundle.kit` named what the buyer chose for a store kit only, so an app could not tell which product an app's expanded bundle was. `bundle.parent` names it for both kinds, with the same ids, and is null for merged lines.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "orders.create output data.order.fulfillmentLocationId: the field was removed.",
+  "reason": "Pre-release (order facts, Dec 25, 2026): an order can ship from more than one place, so an order-level location would be wrong once it does. Each fulfilment names its own `locationId`; read that. A counter sale keeps `pointOfSale.locationId`.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "orders.create output data.order.lines[].bundle.kit: the field was removed.",
+  "reason": "Pre-release (bundles, Dec 25, 2026): `bundle.kit` named what the buyer chose for a store kit only, so an app could not tell which product an app's expanded bundle was. `bundle.parent` names it for both kinds, with the same ids, and is null for merged lines.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "orders.get output data.order.fulfillmentLocationId: the field was removed.",
+  "reason": "Pre-release (order facts, Dec 25, 2026): an order can ship from more than one place, so an order-level location would be wrong once it does. Each fulfilment names its own `locationId`; read that. A counter sale keeps `pointOfSale.locationId`.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "orders.get output data.order.lines[].bundle.kit: the field was removed.",
+  "reason": "Pre-release (bundles, Dec 25, 2026): `bundle.kit` named what the buyer chose for a store kit only, so an app could not tell which product an app's expanded bundle was. `bundle.parent` names it for both kinds, with the same ids, and is null for merged lines.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "orders.list output data.orders[].fulfillmentLocationId: the field was removed.",
+  "reason": "Pre-release (order facts, Dec 25, 2026): an order can ship from more than one place, so an order-level location would be wrong once it does. Each fulfilment names its own `locationId`; read that. A counter sale keeps `pointOfSale.locationId`.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "orders.list output data.orders[].lines[].bundle.kit: the field was removed.",
+  "reason": "Pre-release (bundles, Dec 25, 2026): `bundle.kit` named what the buyer chose for a store kit only, so an app could not tell which product an app's expanded bundle was. `bundle.parent` names it for both kinds, with the same ids, and is null for merged lines.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "orders.release_hold output data.order.fulfillmentLocationId: the field was removed.",
+  "reason": "Pre-release (order facts, Dec 25, 2026): an order can ship from more than one place, so an order-level location would be wrong once it does. Each fulfilment names its own `locationId`; read that. A counter sale keeps `pointOfSale.locationId`.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "orders.release_hold output data.order.lines[].bundle.kit: the field was removed.",
+  "reason": "Pre-release (bundles, Dec 25, 2026): `bundle.kit` named what the buyer chose for a store kit only, so an app could not tell which product an app's expanded bundle was. `bundle.parent` names it for both kinds, with the same ids, and is null for merged lines.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "orders.update output data.order.fulfillmentLocationId: the field was removed.",
+  "reason": "Pre-release (order facts, Dec 25, 2026): an order can ship from more than one place, so an order-level location would be wrong once it does. Each fulfilment names its own `locationId`; read that. A counter sale keeps `pointOfSale.locationId`.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "orders.update output data.order.lines[].bundle.kit: the field was removed.",
+  "reason": "Pre-release (bundles, Dec 25, 2026): `bundle.kit` named what the buyer chose for a store kit only, so an app could not tell which product an app's expanded bundle was. `bundle.parent` names it for both kinds, with the same ids, and is null for merged lines.",
+  "type": "break"
  }
 ]

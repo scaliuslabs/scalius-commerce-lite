@@ -209,7 +209,7 @@
               "anchor": {
                "type": "boolean"
               },
-              "kit": {
+              "parent": {
                "anyOf": [
                 {
                  "type": "object",
@@ -277,7 +277,8 @@
               "id",
               "title",
               "kind",
-              "anchor"
+              "anchor",
+              "parent"
              ],
              "additionalProperties": false
             },
@@ -1033,7 +1034,7 @@
               "anchor": {
                "type": "boolean"
               },
-              "kit": {
+              "parent": {
                "anyOf": [
                 {
                  "type": "object",
@@ -1101,7 +1102,8 @@
               "id",
               "title",
               "kind",
-              "anchor"
+              "anchor",
+              "parent"
              ],
              "additionalProperties": false
             },
@@ -2073,7 +2075,7 @@
               "anchor": {
                "type": "boolean"
               },
-              "kit": {
+              "parent": {
                "anyOf": [
                 {
                  "type": "object",
@@ -2141,7 +2143,8 @@
               "id",
               "title",
               "kind",
-              "anchor"
+              "anchor",
+              "parent"
              ],
              "additionalProperties": false
             },
@@ -2970,7 +2973,7 @@
               "anchor": {
                "type": "boolean"
               },
-              "kit": {
+              "parent": {
                "anyOf": [
                 {
                  "type": "object",
@@ -3038,7 +3041,8 @@
               "id",
               "title",
               "kind",
-              "anchor"
+              "anchor",
+              "parent"
              ],
              "additionalProperties": false
             },
@@ -3871,7 +3875,7 @@
               "anchor": {
                "type": "boolean"
               },
-              "kit": {
+              "parent": {
                "anyOf": [
                 {
                  "type": "object",
@@ -3939,7 +3943,8 @@
               "id",
               "title",
               "kind",
-              "anchor"
+              "anchor",
+              "parent"
              ],
              "additionalProperties": false
             },
@@ -4752,7 +4757,7 @@
               "anchor": {
                "type": "boolean"
               },
-              "kit": {
+              "parent": {
                "anyOf": [
                 {
                  "type": "object",
@@ -4820,7 +4825,8 @@
               "id",
               "title",
               "kind",
-              "anchor"
+              "anchor",
+              "parent"
              ],
              "additionalProperties": false
             },
@@ -5649,7 +5655,7 @@
                "anchor": {
                 "type": "boolean"
                },
-               "kit": {
+               "parent": {
                 "anyOf": [
                  {
                   "type": "object",
@@ -5717,7 +5723,8 @@
                "id",
                "title",
                "kind",
-               "anchor"
+               "anchor",
+               "parent"
               ],
               "additionalProperties": false
              },
@@ -6313,6 +6320,33 @@
              "kit"
             ]
            },
+           "parent": {
+            "anyOf": [
+             {
+              "type": "object",
+              "properties": {
+               "variantId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+               },
+               "productId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+               }
+              },
+              "required": [
+               "variantId",
+               "productId"
+              ],
+              "additionalProperties": false
+             },
+             {
+              "type": "null"
+             }
+            ]
+           },
            "anchor": {
             "type": "boolean"
            },
@@ -6345,6 +6379,7 @@
            "id",
            "title",
            "kind",
+           "parent",
            "anchor",
            "units",
            "perUnit"
@@ -23254,7 +23289,18 @@
   },
   "rate_limited": {
    "status": 429,
-   "meaning": "Too many calls; retry later. An app's limits are per minute; an HTTP answer's Retry-After header says when."
+   "meaning": "Too many calls. Wait details.retryAfterSeconds, then retry with the same Idempotency-Key; an HTTP answer's Retry-After header says the same. An app's own limits are per minute, so one a ctx method throws (ctx.http.fetch, ctx.messaging) has passed after 60 seconds.",
+   "details": {
+    "type": "object",
+    "properties": {
+     "retryAfterSeconds": {
+      "type": "integer"
+     }
+    },
+    "required": [
+     "retryAfterSeconds"
+    ]
+   }
   },
   "internal_error": {
    "status": 500,
@@ -27606,6 +27652,10 @@
      "value": 5,
      "loosens": "up"
     },
+    "plan.free.callsPerMinute": {
+     "value": 60,
+     "loosens": "up"
+    },
     "plan.free.messagesPerMinute": {
      "value": 60,
      "loosens": "up"
@@ -27654,6 +27704,10 @@
      "value": 5,
      "loosens": "up"
     },
+    "plan.paid.callsPerMinute": {
+     "value": 300,
+     "loosens": "up"
+    },
     "plan.paid.messagesPerMinute": {
      "value": 300,
      "loosens": "up"
@@ -27691,7 +27745,7 @@
      "loosens": "up"
     },
     "functions.readKeys": {
-     "value": 100,
+     "value": 200,
      "loosens": "up"
     },
     "functions.readBytes": {

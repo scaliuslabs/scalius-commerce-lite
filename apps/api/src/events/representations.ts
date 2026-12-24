@@ -381,7 +381,6 @@ function orderFrom(
     shippingMethodId: order.shippingMethodId ?? null,
     shippingAddress: order.requiresShipping ? shippingAddress(order) : null,
     billingAddress: billingAddress(order),
-    fulfillmentLocationId: order.fulfillmentLocationId ?? null,
     revision: order.version,
     lines: lines.map(({ orderId: _orderId, properties, ...line }) => {
       const entries = orderLineEntries(properties, line.quantity);

@@ -121,14 +121,18 @@ export const functionCartLineSchema = z.object({
     kind: z.enum(["expand", "merge", "kit"]),
     anchor: z.boolean(),
     /**
-     * A store kit (`kind: "kit"`): its own SKU, product and SKU code. To the
+     * What the buyer chose, sold as these lines: the SKU, product and SKU
+     * code of an expanded bundle or a store kit; null on a merged bundle,
+     * whose lines are what the buyer chose. A per-line read holds the
+     * parent's records beside the lines' own, so a price or a flag kept on
+     * the bundle SKU is `reads.<as>[bundle.parent.variantId]`. To the
      * functions that read what the buyer chose and pays (`cart.validate`,
      * `checkout.discounts`, `cart.line_prices`, payment methods, the cart's
      * per-line slot and offers) a kit is one line (its `lineId` the buyer's
-     * kit line, `anchor: true`); shipping rates see its item lines, each
-     * naming the kit.
+     * kit line, its SKU the parent's, `anchor: true`); shipping rates see its
+     * item lines, each naming it.
      */
-    kit: z.object({ variantId: id, productId: id, sku: z.string().max(200).nullable() }).strict().nullable().optional(),
+    parent: z.object({ variantId: id, productId: id, sku: z.string().max(200).nullable() }).strict().nullable(),
     /**
      * The bundle units bought (an expanded bundle's or a kit's: the buyer's
      * quantity of it; a kit's one line has `quantity` = `units`), and how many
@@ -756,6 +760,8 @@ export const buyerUiOrderLineSchema = z.object({
     id,
     title: z.string().max(300),
     kind: z.enum(["expand", "merge", "kit"]),
+    /** The SKU and product the buyer chose, sold as its rows (a kit, an expanded bundle); null for a merged bundle and one ordered before checkout recorded it. */
+    parent: z.object({ variantId: id, productId: id }).strict().nullable(),
     anchor: z.boolean(),
     units: z.number().int().min(1).nullable(),
     perUnit: z.number().int().min(1).nullable(),

@@ -62,7 +62,7 @@ import {
   type PurchaseOptionDeclaration,
 } from "@scalius/shared/plugins";
 import { APP_SCOPED_KEY_MAX_LENGTH, purchaseOptionId } from "@scalius/shared/plugins/ids";
-import { isLineInputEntry, type AppLineInputs } from "@scalius/shared/line-properties";
+import { isLineInputEntry, type AppLineInputs, type BundleParent } from "@scalius/shared/line-properties";
 import { buyerLineAddOns } from "@scalius/shared/add-on-folding";
 import { LINE_ADD_ONS_MAX } from "@scalius/shared/line-identity";
 import { parseQualifiedProviderId } from "@scalius/shared/plugins/providers/kinds";
@@ -388,20 +388,20 @@ export function mergeKitLines(lines: readonly AppCartLineSource[]): { lines: App
   const groups = new Map<string, AppCartLineSource[]>();
   for (const line of lines) {
     const bundle = line.bundle;
-    if (!bundle?.kit || bundle.merged || !bundle.id) continue;
+    if (!isKitBundle(bundle) || bundle.merged) continue;
     groups.set(bundle.id, [...(groups.get(bundle.id) ?? []), line]);
   }
   if (groups.size === 0) return { lines: [...lines], members };
   const merged: AppCartLineSource[] = [];
   for (const line of lines) {
     const bundle = line.bundle;
-    const group = bundle?.id ? groups.get(bundle.id) : undefined;
-    if (!group || !bundle?.kit) {
+    const group = isKitBundle(bundle) ? groups.get(bundle.id) : undefined;
+    if (!group || !isKitBundle(bundle)) {
       merged.push(line);
       continue;
     }
-    if (members.has(bundle.id!)) continue;
-    members.set(bundle.id!, group.map((member) => member.lineId));
+    if (members.has(bundle.id)) continue;
+    members.set(bundle.id, group.map((member) => member.lineId));
     const units = Math.max(1, bundle.units ?? 1);
     const totalMinor = group.reduce((sum, member) => sum + member.unitPriceMinor * member.quantity, 0);
     // The kit's anchor item (the one holding the fewest per kit) carries its add-ons: their step.
@@ -415,9 +415,8 @@ export function mergeKitLines(lines: readonly AppCartLineSource[]): { lines: App
       }
     }
     merged.push({
-      lineId: bundle.id!,
-      productId: bundle.kit.productId,
-      variantId: bundle.kit.variantId,
+      lineId: bundle.id,
+      ...bundle.parent,
       title: bundle.title ?? line.title,
       quantity: units,
       unitPriceMinor: Math.round(totalMinor / units),
@@ -433,24 +432,21 @@ export function mergeKitLines(lines: readonly AppCartLineSource[]): { lines: App
 
 /** The lines app answers name, by line id: each line's request index and cart key, a kit's one line its first item's. */
 export function appLineTargets(
-  items: ReadonlyArray<{ index: number; variantId: string; cartKey?: string | null; bundle?: { id?: string; kit?: unknown } | null }>,
+  items: ReadonlyArray<{ index: number; variantId: string; cartKey?: string | null; bundle?: AppCartLineSource["bundle"] }>,
   lineIds: readonly string[],
 ): Map<string, { index: number; cartKey: string | null }> {
   const targets = new Map<string, { index: number; cartKey: string | null }>();
   items.forEach((item, position) => {
     const target = { index: item.index, cartKey: item.cartKey ?? null };
     targets.set(lineIds[position]!, target);
-    if (item.bundle?.kit && item.bundle.id && !targets.has(item.bundle.id)) targets.set(item.bundle.id, target);
+    if (isKitBundle(item.bundle) && !targets.has(item.bundle.id)) targets.set(item.bundle.id, target);
   });
   return targets;
 }
 
-/** The product and SKU ids an app cart's facts are read for: every line's, and each kit's own. */
-export function appCartFactIds(items: ReadonlyArray<{ productId: string; variantId: string; bundle?: { kit?: { productId: string; variantId: string } | null } | null }>) {
-  return {
-    productIds: [...new Set(items.flatMap((item) => [item.productId, ...(item.bundle?.kit ? [item.bundle.kit.productId] : [])]))],
-    variantIds: [...new Set(items.flatMap((item) => [item.variantId, ...(item.bundle?.kit ? [item.bundle.kit.variantId] : [])]))],
-  };
+/** A store kit's bundle: its lines are one line to the buyer-facing functions (`mergeKitLines`). */
+function isKitBundle<Bundle extends NonNullable<AppCartLineSource["bundle"]>>(bundle: Bundle | null | undefined): bundle is Bundle & { id: string; parent: BundleParent } {
+  return Boolean(bundle?.id && bundle.parent && (bundle.kind === "kit" || bundle.kit));
 }
 
 export interface AppCartLineSource {
@@ -475,8 +471,10 @@ export interface AppCartLineSource {
   bundle?: {
     id?: string; title?: string; kind?: "expand" | "merge" | "kit"; units?: number | null;
     properties?: ReadonlyArray<{ key: string; value: string; textRevision?: string; revision?: string }>;
-    /** A store kit's own SKU and product: its lines are one line to the buyer-facing functions (`mergeKitLines`). */
-    kit?: { variantId: string; productId: string } | null;
+    /** The SKU and product the buyer chose (an expanded bundle's, a store kit's); null or absent on merged lines. */
+    parent?: BundleParent | null;
+    /** Set on a store kit's lines while checkout prices them (`CartLineBundle.kit`); a frozen one is `kind: "kit"`. */
+    kit?: object;
     /** This line is a kit's one line (merged), not one of its items. */
     merged?: boolean;
     /** A kit's one line: how many units of its anchor item one kit holds (its add-ons' step). */
@@ -504,7 +502,7 @@ function anchorPerUnitOf(line: AppCartLineSource, anchors: ReadonlyMap<string, {
 /** A function cart line's add-ons in the one contract shape (`LineAddOn`), from the per-unit entries checkout priced. */
 function functionLineAddOns(line: AppCartLineSource): FunctionCart["lines"][number]["addOns"] {
   if (!line.adjustments?.length) return [];
-  const kind = line.bundle?.kit ? "kit" : line.bundle?.kind ?? null;
+  const kind = isKitBundle(line.bundle) ? "kit" : line.bundle?.kind ?? null;
   const bundle = kind ? { kind, units: line.bundle?.units ?? null } : null;
   return buyerLineAddOns([{ entries: line.adjustments, quantity: line.quantity, bundle }], bundle)
     .slice(0, LINE_ADD_ONS_MAX)
@@ -593,12 +591,10 @@ export function buildAppFunctionCart(input: {
         ? {
           id: line.bundle.id,
           title: (line.bundle.title ?? "").slice(0, 300),
-          kind: line.bundle.kit ? "kit" as const : line.bundle.kind,
+          kind: isKitBundle(line.bundle) ? "kit" as const : line.bundle.kind,
           anchor: line.bundle.merged === true || anchors.get(line.bundle.id)?.lineId === line.lineId,
           ...bundleUnitsOf(line),
-          ...(line.bundle.kit
-            ? { kit: { variantId: line.bundle.kit.variantId, productId: line.bundle.kit.productId, sku: input.facts.skus.get(line.bundle.kit.variantId) ?? null } }
-            : {}),
+          parent: line.bundle.parent ? { ...line.bundle.parent, sku: input.facts.skus.get(line.bundle.parent.variantId) ?? null } : null,
         }
         : null,
       requiresShipping: (variant?.physical ?? true) && product?.isGiftCard !== true,

@@ -4058,5 +4058,159 @@
   "change": "tables.limits.theme.tabBar.currentWeight: a new limit on apps (700).",
   "reason": "Pre-lock (rc.1, the phone tab bar's look, Nov 27): the bar's own numbers are sealed with their direction so a later release cannot refuse a bar that saved: each token's least value only falls and its most only rises, the height check's line height, room, gap and the store's icon size only fall, and the store's current-tab weight only rises. New with the tokens; no theme was held to them before.",
   "type": "pre-lock"
+ },
+ {
+  "snapshot": "./abi.manifest.snapshot.json",
+  "from": "cd18b46d3c4e6047",
+  "change": "manifest providers[variant 1][].kind: no longer accepts \"shipping\", \"fraud\".",
+  "reason": "Pre-release (old names, Dec 25, 2026): the flat provider list still read the port names `shipping` and `fraud`, and `messaging` for an SMS sender. The ports are `courier`, `courier_history` and `sms`; no release ever stored the old names.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "c58a0c130a270414",
+  "change": "functions.cart.transform input cart.lines[].bundle.kit: the field was removed.",
+  "reason": "Pre-release (bundles, Dec 25, 2026): `bundle.kit` named what the buyer chose for a store kit only, so an app could not tell which product an app's expanded bundle was. `bundle.parent` names it for both kinds, with the same ids, and is null for merged lines.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "c58a0c130a270414",
+  "change": "functions.cart.line_prices input cart.lines[].bundle.kit: the field was removed.",
+  "reason": "Pre-release (bundles, Dec 25, 2026): `bundle.kit` named what the buyer chose for a store kit only, so an app could not tell which product an app's expanded bundle was. `bundle.parent` names it for both kinds, with the same ids, and is null for merged lines.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "c58a0c130a270414",
+  "change": "functions.cart.validate input cart.lines[].bundle.kit: the field was removed.",
+  "reason": "Pre-release (bundles, Dec 25, 2026): `bundle.kit` named what the buyer chose for a store kit only, so an app could not tell which product an app's expanded bundle was. `bundle.parent` names it for both kinds, with the same ids, and is null for merged lines.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "c58a0c130a270414",
+  "change": "functions.checkout.discounts input cart.lines[].bundle.kit: the field was removed.",
+  "reason": "Pre-release (bundles, Dec 25, 2026): `bundle.kit` named what the buyer chose for a store kit only, so an app could not tell which product an app's expanded bundle was. `bundle.parent` names it for both kinds, with the same ids, and is null for merged lines.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "c58a0c130a270414",
+  "change": "functions.checkout.shipping_rates input cart.lines[].bundle.kit: the field was removed.",
+  "reason": "Pre-release (bundles, Dec 25, 2026): `bundle.kit` named what the buyer chose for a store kit only, so an app could not tell which product an app's expanded bundle was. `bundle.parent` names it for both kinds, with the same ids, and is null for merged lines.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "c58a0c130a270414",
+  "change": "functions.checkout.payment_methods input cart.lines[].bundle.kit: the field was removed.",
+  "reason": "Pre-release (bundles, Dec 25, 2026): `bundle.kit` named what the buyer chose for a store kit only, so an app could not tell which product an app's expanded bundle was. `bundle.parent` names it for both kinds, with the same ids, and is null for merged lines.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "c58a0c130a270414",
+  "change": "extensions input cart.lines[].bundle.kit: the field was removed.",
+  "reason": "Pre-release (bundles, Dec 25, 2026): `bundle.kit` named what the buyer chose for a store kit only, so an app could not tell which product an app's expanded bundle was. `bundle.parent` names it for both kinds, with the same ids, and is null for merged lines.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "c58a0c130a270414",
+  "change": "errors.rate_limited: the meaning changed.",
+  "reason": "Pre-release (app limits, Dec 25, 2026): the meaning names the wait an app now gets in `details.retryAfterSeconds`, and says a limit a ctx method throws has passed after 60 seconds. The code and its status hold.",
+  "type": "wording"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "c58a0c130a270414",
+  "change": "tables.limits.plan.free.callsPerMinute: a new limit on apps (60).",
+  "reason": "Pre-release (app limits, Dec 25, 2026): the calls and outbound requests one app makes a minute are now a sealed limit. The smaller set keeps the 60 that applied before; the larger rises from 60 to 300.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "c58a0c130a270414",
+  "change": "tables.limits.plan.paid.callsPerMinute: a new limit on apps (300).",
+  "reason": "Pre-release (app limits, Dec 25, 2026): the calls and outbound requests one app makes a minute are now a sealed limit. The smaller set keeps the 60 that applied before; the larger rises from 60 to 300.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "ca859910ac13dd0d",
+  "change": "sdk.packages/plugin-sdk/src/context.d.ts#InterfaceDeclaration:PluginApi: an existing signature changed or gained a required member.",
+  "reason": "Pre-release (typed calls, Dec 25, 2026): `ctx.api.call` with a stable operation's name now checks its input and types its answer from the contract. A call that states its own shape (`call<Mine>(...)`), or picks the name at run time, compiles as before.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "ca859910ac13dd0d",
+  "change": "sdk.packages/shared/src/events-representations.d.ts#variable:EVENT_REPRESENTATION_SCHEMAS: an existing signature changed or gained a required member.",
+  "reason": "Pre-release (bundles and order facts, Dec 25, 2026): the order's `lines[].bundle.kit` is `lines[].bundle.parent`, set for expanded bundles too, and `fulfillmentLocationId` is gone: a fulfilment names its own `locationId`.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "ca859910ac13dd0d",
+  "change": "sdk.packages/shared/src/plugins/functions.d.ts#TypeAliasDeclaration:BuyerUiInput: an existing signature changed or gained a required member.",
+  "reason": "Pre-release (bundles, Dec 25, 2026): a cart line's `bundle.kit` is `bundle.parent`, named for expanded bundles as well as kits and null for merged lines; an order line's bundle in buyer UI names its parent too.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "ca859910ac13dd0d",
+  "change": "sdk.packages/shared/src/plugins/functions.d.ts#TypeAliasDeclaration:BuyerUiOrderLine: an existing signature changed or gained a required member.",
+  "reason": "Pre-release (bundles, Dec 25, 2026): a cart line's `bundle.kit` is `bundle.parent`, named for expanded bundles as well as kits and null for merged lines; an order line's bundle in buyer UI names its parent too.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "ca859910ac13dd0d",
+  "change": "sdk.packages/shared/src/plugins/functions.d.ts#TypeAliasDeclaration:FunctionCart: an existing signature changed or gained a required member.",
+  "reason": "Pre-release (bundles, Dec 25, 2026): a cart line's `bundle.kit` is `bundle.parent`, named for expanded bundles as well as kits and null for merged lines; an order line's bundle in buyer UI names its parent too.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "ca859910ac13dd0d",
+  "change": "sdk.packages/shared/src/plugins/functions.d.ts#TypeAliasDeclaration:FunctionCartLine: an existing signature changed or gained a required member.",
+  "reason": "Pre-release (bundles, Dec 25, 2026): a cart line's `bundle.kit` is `bundle.parent`, named for expanded bundles as well as kits and null for merged lines; an order line's bundle in buyer UI names its parent too.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "ca859910ac13dd0d",
+  "change": "sdk.packages/shared/src/plugins/functions.d.ts#variable:PLUGIN_EXTENSION_SCHEMAS: an existing signature changed or gained a required member.",
+  "reason": "Pre-release (bundles, Dec 25, 2026): a cart line's `bundle.kit` is `bundle.parent`, named for expanded bundles as well as kits and null for merged lines; an order line's bundle in buyer UI names its parent too.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "ca859910ac13dd0d",
+  "change": "sdk.packages/shared/src/plugins/functions.d.ts#variable:PLUGIN_FUNCTION_SCHEMAS: an existing signature changed or gained a required member.",
+  "reason": "Pre-release (bundles, Dec 25, 2026): a cart line's `bundle.kit` is `bundle.parent`, named for expanded bundles as well as kits and null for merged lines; an order line's bundle in buyer UI names its parent too.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "ca859910ac13dd0d",
+  "change": "sdk.packages/shared/src/plugins/functions.d.ts#variable:PLUGIN_RUN_SCHEMAS: an existing signature changed or gained a required member.",
+  "reason": "Pre-release (bundles, Dec 25, 2026): a cart line's `bundle.kit` is `bundle.parent`, named for expanded bundles as well as kits and null for merged lines; an order line's bundle in buyer UI names its parent too.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "ca859910ac13dd0d",
+  "change": "sdk.packages/shared/src/plugins/manifest.d.ts#TypeAliasDeclaration:PluginManifestInput: an existing signature changed or gained a required member.",
+  "reason": "Pre-release (old names, Dec 25, 2026): the manifest type no longer takes the port names `shipping` and `fraud` in the flat provider list; write `courier` and `courier_history`.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "ca859910ac13dd0d",
+  "change": "sdk.packages/shared/src/plugins/translation-coverage.d.ts#TypeAliasDeclaration:Manifest: an existing signature changed or gained a required member.",
+  "reason": "Pre-release (old names, Dec 25, 2026): the manifest type no longer takes the port names `shipping` and `fraud` in the flat provider list; write `courier` and `courier_history`.",
+  "type": "break"
  }
 ]

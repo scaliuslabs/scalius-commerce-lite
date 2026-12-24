@@ -78,22 +78,22 @@ export function storedKitLines(stored: readonly StoredCartLine[]): StoredCartLin
   const kits = new Map<string, StoredCartLine[]>();
   for (const line of stored) {
     const bundle = line.bundle;
-    if (bundle?.kind !== "kit" || !bundle.kit || bundle.units === null) continue;
+    if (bundle?.kind !== "kit" || !bundle.parent || bundle.units === null) continue;
     kits.set(bundle.id, [...(kits.get(bundle.id) ?? []), line]);
   }
   const placed = new Set<string>();
   return stored.flatMap((line): StoredCartLine[] => {
     const bundle = line.bundle;
     const members = bundle ? kits.get(bundle.id) : undefined;
-    if (!bundle?.kit || !members || bundle.units === null) return [line];
+    if (!bundle?.parent || !members || bundle.units === null) return [line];
     if (placed.has(bundle.id)) return [];
     placed.add(bundle.id);
     const units = bundle.units;
     const anchor = members.find((member) => member.bundle?.anchor) ?? members[0]!;
     const priced = members.every((member) => typeof member.price === "number");
     return [{
-      productId: bundle.kit.productId,
-      variantId: bundle.kit.variantId,
+      productId: bundle.parent.productId,
+      variantId: bundle.parent.variantId,
       quantity: units,
       // The kit's own name, never its first item's.
       productName: bundle.title ?? line.productName ?? null,

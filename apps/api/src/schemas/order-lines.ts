@@ -204,7 +204,7 @@ export const orderLineBundleSchema = z.object({
   id: z.string(),
   title: z.string(),
   kind: z.enum(["expand", "merge", "kit"]),
-  kit: z.object({ variantId: z.string(), productId: z.string() }).nullable(),
+  parent: z.object({ variantId: z.string(), productId: z.string() }).nullable(),
   anchor: z.boolean(),
   units: z.number().int().nullable(),
   perUnit: z.number().int().nullable(),

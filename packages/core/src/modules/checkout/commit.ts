@@ -183,7 +183,8 @@ function buildReservationItemIssues(
             const index = payload.items.findIndex((item) => item.variantId === result.variantId);
             const item = index >= 0 ? payload.items[index] : undefined;
             // A kit's item speaks for the kit's line (the buyer bought the kit) and names the item.
-            const kit = item ? readOrderLineBundle(item.properties, item.quantity)?.kit ?? null : null;
+            const bundle = item ? readOrderLineBundle(item.properties, item.quantity) : null;
+            const kit = bundle?.kind === "kit" ? bundle.parent : null;
             const productName = item?.productName ?? "This item";
             const variantLabel = item?.variantLabel ?? null;
             return {

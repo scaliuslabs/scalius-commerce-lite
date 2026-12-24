@@ -5010,7 +5010,6 @@ export type OrderResource = {
             area: string | null;
         };
     } | null;
-    fulfillmentLocationId: string | null;
     revision: number;
     lines: Array<{
         id: string;
@@ -5052,7 +5051,7 @@ export type OrderResource = {
             id: string;
             title: string;
             kind: 'expand' | 'merge' | 'kit';
-            kit: {
+            parent: {
                 variantId: string;
                 productId: string;
             } | null;
@@ -17072,7 +17071,7 @@ export type GetApiV1CustomerAuthOrdersResponses = {
                         id: string;
                         title: string;
                         kind: 'expand' | 'merge' | 'kit';
-                        kit: {
+                        parent: {
                             variantId: string;
                             productId: string;
                         } | null;
@@ -18418,7 +18417,7 @@ export type GetApiV1CustomerAuthOrdersByIdResponses = {
                     id: string;
                     title: string;
                     kind: 'expand' | 'merge' | 'kit';
-                    kit: {
+                    parent: {
                         variantId: string;
                         productId: string;
                     } | null;
@@ -27871,7 +27870,7 @@ export type GetApiV1OrdersReceiptByIdResponses = {
                         id: string;
                         title: string;
                         kind: 'expand' | 'merge' | 'kit';
-                        kit: {
+                        parent: {
                             variantId: string;
                             productId: string;
                         } | null;

@@ -765,7 +765,7 @@ export interface OrderLineFulfilmentFacts {
   propertiesPrice?: number;
   propertiesPriceMinor?: number;
   baseUnitPriceMinor?: number | null;
-  /** The bundle the line was bought in: a store kit names its own SKU and product (`kit`); null for a plain line. */
+  /** The bundle the line was bought in: `parent` is the kit's or bundle's own SKU and product; null for a plain line. */
   bundle?: OrderLineBundleFacts | null;
 }
 
@@ -774,7 +774,7 @@ export interface OrderLineBundleFacts {
   /** The bundle's title as the order froze it: a kit's own name. */
   title?: string;
   kind: "expand" | "merge" | "kit";
-  kit: { variantId: string; productId: string } | null;
+  parent: { variantId: string; productId: string } | null;
   anchor: boolean;
   /** Bundles bought; null when the line's quantity no longer reads as whole bundles. */
   units: number | null;

@@ -148,8 +148,8 @@ export interface PluginTestHarnessOptions {
    * (every `ctx.*` call, `ctx.api.call` and `ctx.http.fetch` included; 50 on
    * `free`, 1,000 on `paid`), refused past the limit with `quota_subrequests`
    * and counted as a breach, and `ctx.api.call` and `ctx.http.fetch` at most
-   * 60 a minute each (`rate_limited`). Default `free`, the default deploy
-   * plan: an app that passes its tests here runs on every store.
+   * `callsPerMinute` a minute each (`rate_limited`). Default `free`, the
+   * default deploy plan: an app that passes its tests here runs on every store.
    */
   plan?: WorkersPlan;
   /** The harness's clock in milliseconds, for the per-minute limits (default `Date.now`): advance it to let a minute pass. */
@@ -362,13 +362,12 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
   const clock = options.clock ?? Date.now;
   /** Limit breaches the app caused (the platform stops an app after `breachesBeforeStop` in an hour). */
   const breaches: Array<{ kind: "subrequests"; at: number }> = [];
-  /** `ctx.api.call` and `ctx.http.fetch` share the platform's standard limiter: 60 a minute each, per app. */
-  const RATE_PER_MINUTE = 60;
+  /** `ctx.api.call` and `ctx.http.fetch`: `callsPerMinute` each. */
   const recent: Record<"api" | "http", number[]> = { api: [], http: [] };
   const withinRate = (purpose: "api" | "http") => {
     const now = clock();
     recent[purpose] = recent[purpose].filter((at) => now - at < 60_000);
-    if (recent[purpose].length >= RATE_PER_MINUTE) return false;
+    if (recent[purpose].length >= caps.callsPerMinute) return false;
     recent[purpose].push(now);
     return true;
   };
@@ -385,9 +384,9 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
           refuse("quota_subrequests", `More than ${caps.subrequests} platform calls in one run.`);
         }
         if (name === "apiCall" && !withinRate("api")) {
-          return { ok: false, status: 429, data: null, error: { code: "rate_limited", message: "Operation rate limit exceeded" } } satisfies PluginApiResult;
+          return { ok: false, status: 429, data: null, error: { code: "rate_limited", message: `Over ${caps.callsPerMinute} calls a minute; try again in a minute.`, details: { retryAfterSeconds: 60 } } } satisfies PluginApiResult;
         }
-        if (name === "httpFetch" && !withinRate("http")) refuse("rate_limited", "Too many outbound requests; try again in a minute.");
+        if (name === "httpFetch" && !withinRate("http")) refuse("rate_limited", `Over ${caps.callsPerMinute} outbound requests a minute; try again in a minute.`);
         return (method as (...callArgs: unknown[]) => unknown)(...args);
       };
     }
@@ -837,9 +836,12 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
    * reads the test passed itself; the targets then take their revisions.
    */
   const resolveReads = (declarations: readonly FunctionReadDeclaration[], input: unknown, given: FunctionReads | undefined) => {
-    const value = input as { cart?: { customer?: { id?: string } | null; lines?: Array<{ variantId: string; productId: string }>; attributes?: Record<string, string> } | null; customer?: { id?: string } | null; attributes?: Record<string, string> };
+    type Sku = { variantId: string; productId: string };
+    type Line = Sku & { bundle?: { parent?: Sku | null } | null };
+    const value = input as { cart?: { customer?: { id?: string } | null; lines?: Line[]; attributes?: Record<string, string> } | null; order?: { lines?: Line[] } | null; customer?: { id?: string } | null; attributes?: Record<string, string> };
     const customerId = value.cart?.customer?.id ?? value.customer?.id ?? null;
-    const lines = value.cart?.lines ?? [];
+    // A bundle's own SKU and product (`bundle.parent`) are read beside its lines', as the host reads them.
+    const lines = (value.cart?.lines ?? value.order?.lines ?? []).flatMap((line) => [line, ...(line.bundle?.parent ? [line.bundle.parent] : [])]);
     // A checkout attribute's answer: `cart.attributes` by `<app id>.<key>`, a Buyer UI input's own `attributes` by bare key.
     const attribute = (key: string) => value.cart?.attributes?.[`${manifest.id}.${key}`] ?? value.attributes?.[key];
     const now = (input as { now?: string }).now ?? functionClock(clock());
