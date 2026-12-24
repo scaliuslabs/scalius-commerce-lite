@@ -10,7 +10,6 @@ measure again before you compare, and do not present lab figures as field data.
 | Area | Threshold | Enforced by |
 | --- | --- | --- |
 | Cache-hit TTFB, cache-miss TTFB, phone LCP, desktop LCP, CLS | 50 ms, 300 ms, 1200 ms, 300 ms, 0.01 | `pnpm perf:storefront` (`DEFAULT_BUDGETS` in `scripts/storefront-perf.mjs`) |
-| Template fidelity and page weights | `tolerances` and `budgets` in `scripts/storefront-fidelity/reference-metrics.json` (CLS 0.01 there) | `pnpm fidelity:check` |
 | API calls, D1 round trips and waves per page render | 1 call; per-page limits in [STOREFRONT-PERFORMANCE.md](./STOREFRONT-PERFORMANCE.md#budgets-and-guardrails) | `render-batch.test.ts`, `storefront-render-budget.test.ts` |
 | Dashboard first-render JavaScript (Brotli), per language build | ceilings in `scripts/admin-perf-baseline.json` (generated: `--update` only lowers, `--raise <route>` raises) | `pnpm check:admin-perf` |
 | Storefront buyer-page JavaScript (gzip): product page first paint and first add to cart; no zod or generated SDK on the product, home or listing pages | `BUDGET_GZIP_KIB` and `buyerPageProblems` in `apps/storefront/scripts/client-chunk-graph.mjs` | every storefront deploy (`pnpm check:storefront-budgets` on the build it ships) |

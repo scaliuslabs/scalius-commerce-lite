@@ -27,7 +27,7 @@
  *   printf %s "$SCALIUS_SECRET" | pnpm exec node scripts/derive-runtime-secret.mjs \
  *     --purpose front-proxy --stdin
  */
-import { readHiddenLine } from "./demo-store/credentials.mjs";
+import { readHiddenLine } from "./hidden-line.mjs";
 
 const sharedRuntimeSecrets = new URL(
   "../packages/shared/src/runtime-secrets.ts",
