@@ -21,7 +21,7 @@ import type { CartValidationIssue } from "@/lib/api/orders";
 import { cartItemsSubtotal, cartNeedsDeliveryMethod, type CartItem, type VariantCartItem } from "@/store/cart";
 import { cartLineName, normalizeCartItemOptions } from "./item-options";
 import { cartLineEditHref, cartLinePropertyText } from "./line-properties-view";
-import { isFollowedQuantityIssue, quantitiesByVariant } from "./quantity-issues";
+import { isFollowedQuantityIssue } from "./quantity-issues";
 
 /** A line's share of the store's discounts as the latest quote or preview priced it. */
 export interface CartLineDiscount {
@@ -55,8 +55,9 @@ export interface CartLineViewContext {
  */
 export type CartLineStock =
   | { state: "at-limit"; available: number }
-  | { state: "over-limit"; available: number }
-  | { state: "sold-out" }
+  | { state: "over-limit"; available: number; heldInCart?: true }
+  /** `heldInCart`: the cart's other lines have the last ones. */
+  | { state: "sold-out"; heldInCart?: true }
   | { state: "unavailable" };
 
 /** The note under a line about how it reaches the buyer. */
@@ -132,7 +133,8 @@ export function cartLineStock(
   const short = issues.find((issue) => issue.code === "quantity_unavailable" && typeof issue.availableQuantity === "number");
   if (short) {
     const available = Math.max(0, Math.floor(short.availableQuantity!));
-    return available === 0 ? { state: "sold-out" } : { state: "over-limit", available };
+    const held = short.heldInCart ? { heldInCart: true as const } : {};
+    return available === 0 ? { state: "sold-out", ...held } : { state: "over-limit", available, ...held };
   }
   return typeof limit === "number" && limit > 0 && quantity === limit ? { state: "at-limit", available: limit } : null;
 }
@@ -267,12 +269,11 @@ export function cartLineIssues<Issue extends CartValidationIssue>(
   keyOf: (issue: Issue) => string | null | undefined = (issue) => issue.cartKey,
 ): Record<string, Issue[]> {
   const grouped: Record<string, Issue[]> = {};
-  const byVariant = quantitiesByVariant(items);
   for (const issue of issues) {
     const key = keyOf(issue);
     const line = key ? items[key] : undefined;
     if (!key || !line) continue;
-    if (isFollowedQuantityIssue(issue, line.quantity, byVariant.get(line.variantId ?? "") ?? line.quantity)) continue;
+    if (isFollowedQuantityIssue(issue, line.quantity)) continue;
     (grouped[key] ??= []).push(issue);
   }
   return grouped;

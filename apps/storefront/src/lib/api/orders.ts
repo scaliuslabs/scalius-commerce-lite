@@ -70,6 +70,8 @@ export type CartValidationIssue = {
   variantLabel: string | null;
   requestedQuantity: number;
   availableQuantity?: number;
+  /** On a stock issue: the cart's other lines hold units of this SKU. */
+  heldInCart?: boolean;
   submittedPrice?: number;
   currentPrice?: number;
   /** The buyer input a PROPERTIES_* issue is about, when it is one field. */

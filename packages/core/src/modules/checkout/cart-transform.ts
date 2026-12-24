@@ -570,15 +570,13 @@ export function issuesOnBuyerLines(
     transform: TransformedCart,
     buyerItems: readonly StorefrontCartValidationItem[],
 ): StorefrontCartItemIssue[] {
-    // Per position: the SKU's units per bundle unit over its bundle's lines (a kit's item can be two lines), and those lines.
+    // Per position: the SKU's units per bundle unit over its bundle's lines (a kit's item can be two lines).
     const perUnitAt = new Map<number, number>();
-    const siblingsAt = new Map<number, Set<number>>();
     for (const expansion of transform.expansions) {
         for (const component of expansion.components) {
             const variantId = transform.items[component.position]?.variantId;
             const same = expansion.components.filter((other) => transform.items[other.position]?.variantId === variantId);
             perUnitAt.set(component.position, same.reduce((sum, other) => sum + other.perUnit, 0));
-            siblingsAt.set(component.position, new Set(same.map((other) => other.position)));
         }
     }
     return issues.map((issue) => {
@@ -587,11 +585,7 @@ export function issuesOnBuyerLines(
         const buyer = buyerItems[source];
         if (perUnit === undefined || !buyer) return { ...issue, index: source };
         const { availableQuantity: componentAvailable, ...rest } = issue;
-        // The same SKU on the cart's other lines draws on the same units first.
-        const own = siblingsAt.get(issue.index);
-        const elsewhere = transform.items.reduce((sum, line, position) =>
-            !own?.has(position) && position !== issue.index && line.variantId === issue.variantId ? sum + line.quantity : sum, 0);
-        const available = componentAvailable === undefined ? undefined : Math.floor(Math.max(0, componentAvailable - elsewhere) / perUnit);
+        const available = componentAvailable === undefined ? undefined : Math.floor(componentAvailable / perUnit);
         return {
             ...rest,
             index: source,
