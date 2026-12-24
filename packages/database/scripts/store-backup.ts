@@ -90,6 +90,9 @@ export interface BackupContext {
   log: (line: string) => void;
 }
 
+/** An object that is there but does not open; a bucket that cannot be read throws something else. */
+class UnreadableError extends Error {}
+
 export function parseBackupKey(value: string | undefined): Buffer {
   const key = Buffer.from(value?.trim() ?? "", "base64");
   if (key.length !== 32) throw new Error("BACKUP_KEY must be 32 bytes in base64 (openssl rand -base64 32).");
@@ -125,13 +128,13 @@ export async function openSealedFile<T>(key: Buffer, name: string, source: strin
   const head = Buffer.alloc(start);
   const tag = Buffer.alloc(TAG_BYTES);
   try {
-    if (size <= start + TAG_BYTES) throw new Error(`${name} is not a backup object.`);
+    if (size <= start + TAG_BYTES) throw new UnreadableError(`${name} is not a backup object.`);
     await file.read(head, 0, start, 0);
     await file.read(tag, 0, TAG_BYTES, size - TAG_BYTES);
   } finally {
     await file.close();
   }
-  if (!head.subarray(0, MAGIC.length).equals(MAGIC)) throw new Error(`${name} is not a backup object.`);
+  if (!head.subarray(0, MAGIC.length).equals(MAGIC)) throw new UnreadableError(`${name} is not a backup object.`);
   const parameters = cipherParameters(key, head.subarray(MAGIC.length));
   const decipher = createDecipheriv("aes-256-gcm", parameters.key, parameters.nonce).setAAD(Buffer.from(name)).setAuthTag(tag);
   let pending = Buffer.alloc(0);
@@ -161,7 +164,7 @@ export async function openSealedFile<T>(key: Buffer, name: string, source: strin
     return header;
   } catch {
     await rm(partial, { force: true });
-    throw new Error(`${name} does not open: BACKUP_KEY is not the key it was written with, or the object is damaged.`);
+    throw new UnreadableError(`${name} does not open: BACKUP_KEY is not the key it was written with, or the object is damaged.`);
   }
 }
 
@@ -238,18 +241,33 @@ async function copyMedia(context: BackupContext, source: S3Store, workspace: str
 async function readManifest(context: BackupContext, id: string, workspace: string): Promise<BackupManifest> {
   const file = join(workspace, `manifest-${id}`);
   const manifest = await getSealed<BackupManifest>(context, `backups/${id}/manifest`, file);
-  if (manifest.version !== VERSION) throw new Error(`Backup ${id} has the unknown version ${manifest.version}.`);
+  if (manifest.version !== VERSION) throw new UnreadableError(`Backup ${id} has the unknown version ${manifest.version}.`);
   return manifest;
 }
 
-/** Every finished backup, newest first. */
-export async function listBackups(context: BackupContext): Promise<BackupManifest[]> {
+const isProven = ({ provider, fingerprint }: BackupManifest) => provider !== "d1" || fingerprint !== null;
+
+export interface BackupListing {
+  manifests: BackupManifest[];
+  /** Damaged, or written with an earlier BACKUP_KEY. */
+  unreadable: { id: string; reason: string }[];
+}
+
+/** Every finished backup, newest first. One that does not open never hides the others. */
+export async function listBackups(context: BackupContext): Promise<BackupListing> {
   const ids = (await context.store.list("backups/")).map(({ key }) => /^backups\/([^/]+)\/manifest$/.exec(key)?.[1])
     .filter((id): id is string => id !== undefined).sort().reverse();
   return withWorkspace(async (workspace) => {
-    const manifests: BackupManifest[] = [];
-    for (const id of ids) manifests.push(await readManifest(context, id, workspace));
-    return manifests;
+    const listing: BackupListing = { manifests: [], unreadable: [] };
+    for (const id of ids) {
+      try {
+        listing.manifests.push(await readManifest(context, id, workspace));
+      } catch (error) {
+        if (!(error instanceof UnreadableError)) throw error;
+        listing.unreadable.push({ id, reason: error.message });
+      }
+    }
+    return listing;
   });
 }
 
@@ -332,14 +350,17 @@ export async function createBackup(context: BackupContext, options: CreateBackup
   });
 }
 
-/** Keeps the newest `keep` proven backups and anything newer than the oldest of them; then the media they name. */
+/**
+ * Keeps the newest `keep` proven backups and anything newer than the oldest of them; then the media they name.
+ * A backup that does not open is kept, and so is all media: nobody can tell what it names.
+ */
 async function applyRetention(context: BackupContext, keep: number, now: Date): Promise<void> {
-  const manifests = await listBackups(context);
-  const proven = manifests.filter(({ provider, fingerprint }) => provider !== "d1" || fingerprint !== null);
+  const { manifests, unreadable } = await listBackups(context);
+  const proven = manifests.filter(isProven);
   const oldest = proven[keep - 1]?.id;
   const retained = oldest === undefined ? manifests : manifests.filter(({ id }) => id >= oldest);
   const finished = new Set(manifests.map(({ id }) => id));
-  const retainedIds = new Set(retained.map(({ id }) => id));
+  const retainedIds = new Set([...retained, ...unreadable].map(({ id }) => id));
   const dayAgo = now.getTime() - 24 * 60 * 60 * 1000;
   let removed = 0;
   const objects = await context.store.list("backups/");
@@ -351,20 +372,27 @@ async function applyRetention(context: BackupContext, keep: number, now: Date): 
     removed += 1;
   }
   const named = new Set(retained.flatMap(({ media }) => media?.map(({ object }) => object) ?? []));
-  for (const { key, modifiedAt } of await context.store.list("media/")) {
+  for (const { key, modifiedAt } of unreadable.length ? [] : await context.store.list("media/")) {
     // A day's grace: another run may have stored it and not yet written its manifest.
     if (named.has(key) || !(Date.parse(modifiedAt) < dayAgo)) continue;
     await context.store.delete(key);
     removed += 1;
   }
   context.log(`kept ${retained.length} backups${removed ? `, removed ${removed} old objects` : ""}`);
+  if (unreadable.length) {
+    context.log(`${unreadable.length} more do not open with this BACKUP_KEY. They and all media stay until you delete their folders under backups/: ${unreadable.map(({ id }) => id).join(", ")}`);
+  }
 }
 
 async function fetchBackup(context: BackupContext, id: string | undefined, workspace: string): Promise<{ manifest: BackupManifest; dump: string }> {
-  const manifest = id
-    ? await readManifest(context, id, workspace)
-    : (await listBackups(context)).find(({ provider, fingerprint }) => provider !== "d1" || fingerprint !== null);
-  if (!manifest) throw new Error("The bucket holds no proven backup.");
+  let manifest: BackupManifest | undefined;
+  if (id) manifest = await readManifest(context, id, workspace);
+  else {
+    const { manifests, unreadable } = await listBackups(context);
+    manifest = manifests.find(isProven);
+    if (!manifest) throw new Error(unreadable[0]?.reason ?? "The bucket holds no proven backup.");
+    for (const { id: newer, reason } of unreadable) if (newer > manifest.id) context.log(`Skipped the newer backup ${newer}: ${reason}`);
+  }
   const dump = join(workspace, "dump");
   await getSealed(context, `backups/${manifest.id}/dump`, dump);
   if ((await sha256File(dump)).sha256 !== manifest.dump.sha256) throw new Error(`Backup ${manifest.id}'s dump does not match its manifest.`);
@@ -527,8 +555,9 @@ async function main(argv: readonly string[]): Promise<void> {
     log: (line) => console.log(line),
   };
   if (command === "list") {
-    const backups = await listBackups(context);
-    console.log(backups.length ? backups.map(describe).join("\n") : "No backups.");
+    const { manifests, unreadable } = await listBackups(context);
+    const lines = [...manifests.map(describe), ...unreadable.map(({ id, reason }) => `${id}  CANNOT BE OPENED: ${reason}`)];
+    console.log(lines.length ? lines.sort().reverse().join("\n") : "No backups.");
   } else if (command === "verify") {
     console.log(`verified  ${describe(await verifyBackup(context, flag("backup")))}`);
   } else if (command === "create") {
