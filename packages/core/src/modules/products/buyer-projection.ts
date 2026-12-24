@@ -107,12 +107,11 @@ export function buildBuyerCatalogPricingProjection(
 ) {
     const pricingProduct = alias(products, "buyer_pricing_product");
     const pricingSku = alias(productVariants, "buyer_pricing_sku");
-    const availableStock = channelAvailableStockSql(skuStockRefs("buyer_pricing_sku"), options.channelId);
-    // Sellable units: -1 untracked, else available (at least 0); a kit's from its items (`sellableUnitsSql`).
-    const units = sellableUnitsSql(sql`${pricingSku.id}`, sql`(CASE
-        WHEN ${pricingSku.trackInventory} = 0 THEN -1
-        ELSE MAX(${availableStock}, 0)
-    END)`, options.channelId);
+    const units = sellableUnitsSql({
+        ...skuStockRefs("buyer_pricing_sku"),
+        track: sql`${pricingSku.trackInventory}`,
+        fulfillmentKind: sql`${pricingSku.fulfillmentKind}`,
+    }, options.channelId);
     const effectivePrice = effectivePriceMinorSql({
         priceMinor: sql`${pricingSku.priceMinor}`,
         discountType: sql`${pricingSku.discountType}`,

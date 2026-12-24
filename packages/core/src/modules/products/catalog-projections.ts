@@ -43,7 +43,7 @@ import { alias } from "drizzle-orm/sqlite-core";
 import { OPTION_FACET_KEY_PREFIX } from "@scalius/shared/catalog-attributes";
 import { buildBuyerCatalogPricingProjection } from "./buyer-projection";
 import { publicProductHasBuyerResolvableSku } from "./public-eligibility";
-import { channelAvailableStockSql, productPublishedToChannelSql } from "./channel-publications";
+import { productPublishedToChannelSql } from "./channel-publications";
 import { sellableUnitsSql } from "./kits";
 import { storeDefaultLowStockThresholdSql } from "./low-stock-policy";
 import { canonicalAttributeNumberSql } from "../../utils/attribute-number-sql";
@@ -547,8 +547,10 @@ export async function refreshCatalogAvailabilityBands(
     const cardSku = alias(productVariants, "band_card_sku");
     // Qualified: an update renders its own columns bare, and the card SKU has a `product_id` too.
     // The card SKU's sellable units, as the projection reads them (`sellableUnitsSql`).
-    const cardUnits = sellableUnitsSql(sql`${cardSku.id}`, sql`(CASE WHEN ${cardSku.trackInventory} = 0 THEN -1
-        ELSE MAX(${channelAvailableStockSql({ id: sql`${cardSku.id}`, stock: sql`${cardSku.stock}`, reservedStock: sql`${cardSku.reservedStock}` })}, 0) END)`);
+    const cardUnits = sellableUnitsSql({
+        id: sql`${cardSku.id}`, stock: sql`${cardSku.stock}`, reservedStock: sql`${cardSku.reservedStock}`,
+        track: sql`${cardSku.trackInventory}`, fulfillmentKind: sql`${cardSku.fulfillmentKind}`,
+    });
     const band = sql`(SELECT ${cardAvailabilityBandSql(cardSku, cardUnits)}
         FROM (SELECT 1) AS band_probe
         LEFT JOIN "product_variants" AS "band_card_sku" ON ${cardSku.id} = "product_buyer_state"."sku_id"
