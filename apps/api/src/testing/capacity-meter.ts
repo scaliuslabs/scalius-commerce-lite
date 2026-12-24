@@ -393,11 +393,7 @@ function meterD1(
 
 // ── R2 ──────────────────────────────────────────────────────────────────────
 
-<<<<<<< HEAD:apps/api/src/testing/capacity-meter.ts
-export function meterR2(counters: () => CapacityCounters, objects = new Map<string, Uint8Array>()): R2Bucket {
-=======
 function meterR2(counters: () => CapacityCounters, objects = new Map<string, Uint8Array>()): R2Bucket {
->>>>>>> mono-repo:apps/api/src/testing/capacity-meter.ts
   const bump = (): void => { counters().r2Ops += 1; };
   const bucket = {
     head: async (key: string) => { bump(); return objects.has(key) ? { key, size: objects.get(key)!.byteLength } : null; },
@@ -431,11 +427,7 @@ interface MeteredCache {
   delete(key: RequestInfo | URL): Promise<boolean>;
 }
 
-<<<<<<< HEAD:apps/api/src/testing/capacity-meter.ts
-export function meterCache(counters: () => CapacityCounters): MeteredCache {
-=======
 function meterCache(counters: () => CapacityCounters): MeteredCache {
->>>>>>> mono-repo:apps/api/src/testing/capacity-meter.ts
   const entries = new Map<string, Response>();
   return {
     entries,
@@ -446,11 +438,7 @@ function meterCache(counters: () => CapacityCounters): MeteredCache {
 }
 
 /** A service binding whose every method call is one subrequest. */
-<<<<<<< HEAD:apps/api/src/testing/capacity-meter.ts
-export function meterService<T extends object>(binding: T, counters: () => CapacityCounters): T {
-=======
 function meterService<T extends object>(binding: T, counters: () => CapacityCounters): T {
->>>>>>> mono-repo:apps/api/src/testing/capacity-meter.ts
   return new Proxy(binding, {
     get(target, property, receiver) {
       const value = Reflect.get(target, property, receiver) as unknown;
