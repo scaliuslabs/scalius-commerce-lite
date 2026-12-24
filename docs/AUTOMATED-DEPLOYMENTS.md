@@ -174,7 +174,7 @@ pnpm demo:store --export ./bundle --source-db ./store.sqlite \
   --media-source-dir ./objects
 ```
 
-It needs no credential, opens the source file read-only and opens no network connection. `--media-source-dir` holds the objects under their object keys; without it the bundle carries the manifest alone. The header of `scripts/demo-store.mjs` describes the bundle. For a new release, migrate the source file to it, then export again.
+It needs no credential, opens the source file read-only and opens no network connection. `--media-source-dir` holds the objects under their object keys; without it the bundle carries the manifest alone. The header of `scripts/demo-store.mjs` describes the bundle. For a new release, migrate the source file to it, clear what the migrations assigned from tables the bundle leaves out (`UPDATE products SET shipping_profile_id = NULL`; the export names any such row), then export again.
 
 - A bundle (`bundle.json`, `seed.sql`, `media-manifest.json` and optional media objects) is byte-identical for two exports of the same database. `bundle.json` records the contract `scalius-demo-store-seed/v1`, the schema revision and the sha256 of the other files. Verify a transfer against these digests.
 - The export reads 16 catalog tables and no others, so no order, customer, admin, session, settings or credential row reaches a bundle.

@@ -236,7 +236,7 @@ The committed `apps/api/wrangler.jsonc` and `apps/storefront/wrangler.jsonc` hol
 | Static assets (`apps/admin-v2/dist`) | API | `ASSETS` |
 
 - The API config sets `placement.region` beside the D1 primary. Change it when your database lives elsewhere.
-- Both Workers set `workers_dev: false`, so each needs a custom domain. The storefront declares its domain in `routes`. Point the API host and the dashboard host at `scalius-api` in the Cloudflare dashboard.
+- Both Workers set `workers_dev: false`, so each needs a custom domain. The storefront declares its domain in `routes`. The API host and the dashboard host are attached to `scalius-api` in step 2.
 - Attach a public custom domain to the media bucket. On that hostname, add a WAF rule that blocks paths starting with `/private/`. Add an R2 lifecycle rule that deletes `private/agent-artifacts/` objects after one day, as a backstop for the cron cleanup.
 - Keep the Wrangler configs to bindings only.
 
@@ -249,6 +249,8 @@ pnpm --dir apps/api exec wrangler secret put SCALIUS_SECRET
 pnpm --dir apps/api exec wrangler secret put CREDENTIAL_ENCRYPTION_KEY
 pnpm --dir apps/storefront exec wrangler secret put SCALIUS_SECRET
 ```
+
+Wrangler offers to create each Worker, because none is uploaded yet: accept. Then attach the API host and the dashboard host to `scalius-api` as custom domains in the Cloudflare dashboard. Do it before the deploy, which checks the API at `--api-url` and stops when nothing answers there.
 
 ### 3. Deploy
 
@@ -263,7 +265,7 @@ The pipeline runs these steps in order:
 
 1. Typecheck (`scripts/typecheck.mjs`: one TypeScript project-reference build, then the storefront's Astro check).
 2. Build all workspaces (the dashboard first, because it is the API Worker's static assets), then run the dist secret and build canary checks.
-3. Apply D1 migrations. For TursoDB or PostgreSQL, run a read-only schema check instead: deploy with `--only api --wrangler-config <path>` (that config sets `vars.DATABASE_PROVIDER`) and `--database-target-host <host>` ([docs/DATABASE-PORTABILITY.md](docs/DATABASE-PORTABILITY.md)).
+3. Apply D1 migrations. For TursoDB or PostgreSQL, run a read-only schema check instead: pass `--database-provider <turso or postgres>` and `--database-target-host <host>` ([docs/DATABASE-PORTABILITY.md](docs/DATABASE-PORTABILITY.md)).
 4. Deploy the API Worker, then the storefront Worker, and verify each one live.
 
 | Option | Effect |
