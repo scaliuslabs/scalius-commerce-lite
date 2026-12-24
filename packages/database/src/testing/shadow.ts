@@ -394,7 +394,7 @@ async function postgresBackend(): Promise<Backend> {
 }
 
 async function tursoBackend(): Promise<Backend> {
-  const { freshTursoEngineStore } = await import("./turso-engine");
+  const { freshTursoEngineStore, withStatement } = await import("./turso-engine");
   const engine = await freshTursoEngineStore();
   return {
     async execute(entry) {
@@ -403,12 +403,13 @@ async function tursoBackend(): Promise<Backend> {
           await engine.exec(entry.sql);
           return { ok: true };
         }
-        const prepared = await engine.prepare(entry.sql);
-        if (!prepared.reader) {
-          const result = await prepared.run(...entry.params as never[]);
-          return { ok: true, rows: [], changes: Number(result.changes) };
-        }
-        return { ok: true, rows: await prepared.raw(true).all(...entry.params as never[]) as unknown[][] };
+        return await withStatement(engine, entry.sql, async (prepared): Promise<Outcome> => {
+          if (!prepared.reader) {
+            const result = await prepared.run(...entry.params as never[]);
+            return { ok: true, rows: [], changes: Number(result.changes) };
+          }
+          return { ok: true, rows: await prepared.raw(true).all(...entry.params as never[]) as unknown[][] };
+        });
       } catch (error) {
         return errorOutcome(sqliteDatabaseError(error, "turso"));
       }

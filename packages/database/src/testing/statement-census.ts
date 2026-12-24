@@ -21,10 +21,11 @@ export const STATEMENT_CENSUS_ENV = "SCALIUS_STATEMENT_CENSUS";
 
 /**
  * Transaction control (the adapters own it, and every engine spells it its own
- * way) and a test's own probes of SQLite (EXPLAIN, PRAGMA): not statements the
+ * way), a test's own probes of SQLite (EXPLAIN, PRAGMA) and statements on the
+ * tables a test makes for itself (named `fixture_*`): not statements the
  * application sends.
  */
-const NOT_RECORDED = /^\s*(?:begin|commit|end|rollback|savepoint|release|explain|pragma)\b/i;
+const NOT_RECORDED = /^\s*(?:begin|commit|end|rollback|savepoint|release|explain|pragma)\b|\bfixture_\w/i;
 
 const VALUE = String.raw`\s*(?:\?|null|default)\s*`;
 const TUPLE = String.raw`\((?:${VALUE},)*${VALUE}\)`;
