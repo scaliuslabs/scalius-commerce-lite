@@ -20,7 +20,8 @@
 // (`assignRoleToUser`, `removeRoleFromUser`), so `updatedSince` sees it. The
 // table holds staff only (tens to hundreds of rows), so its walk needs no
 // index of its own.
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
+import { createRoute } from "../../openapi/route";
 import { adminRouter } from "./admin-router";
 import type { MiddlewareHandler } from "hono";
 import { eq, sql, type SQL } from "drizzle-orm";
@@ -30,10 +31,11 @@ import { keysetOrderBy } from "@scalius/core/utils/keyset";
 import { inJsonArray } from "@scalius/core/utils/in-json-array";
 import { ok } from "../../utils/api-response";
 import { NotFoundError } from "../../utils/api-error";
-import { errorResponses, successEnvelope } from "../../schemas/responses";
+import { errorResponses, jsonResponse, successEnvelope } from "../../schemas/responses";
 import { isoTimestampSchema } from "../../schemas/timestamps";
 import { nextCursorSchema } from "../../utils/bounded-page";
 import { epochSeconds, resourcePage, resourcePageQuery, updatedOrder } from "../../utils/resource-page";
+import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
 const app = adminRouter();
 
@@ -119,6 +121,12 @@ async function readStaffMembers(db: Database, ids: readonly string[]): Promise<S
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.staff.list",
+  // The staff directory (names and roles, never sign-in or access): its own
+  // permission outside the team area, so an app may hold it.
+  permission: PERMISSIONS.STAFF_VIEW,
+  // The staff directory (routes/admin/resources-staff.ts): names, roles and
+  // whether each is the owner or active; never an email, sign-in or access.
+  when: "Use when an app lists the store's staff by name and role, such as the cashiers a point-of-sale sale can be rung up by.",
   method: "get",
   path: "/staff",
   tags: ["App API - Staff"],
@@ -131,7 +139,7 @@ app.openapi(createRoute({
     }),
   },
   responses: {
-    200: { description: "A page of staff members", content: { "application/json": { schema: successEnvelope(z.object({ staffMembers: z.array(StaffMemberResource), nextCursor: nextCursorSchema })) } } },
+    200: jsonResponse("A page of staff members", successEnvelope(z.object({ staffMembers: z.array(StaffMemberResource), nextCursor: nextCursorSchema }))),
     ...readResponses,
   },
 }), async (c) => {
@@ -157,16 +165,15 @@ app.openapi(createRoute({
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.staff.get",
+  permission: PERMISSIONS.STAFF_VIEW,
+  when: "Use when an app looks up one staff member by id, such as who placed or packed an order, removed staff included.",
   method: "get",
   path: "/staff/{id}",
   tags: ["App API - Staff"],
   summary: "Get a staff member",
   description: "One staff member by id (an order timeline's or a stock movement's staff id), removed ones included: name, roles, whether they are the owner and active.",
   request: { params: z.object({ id: z.string().min(1).max(100) }) },
-  responses: {
-    200: { description: "The staff member", content: { "application/json": { schema: successEnvelope(z.object({ staffMember: StaffMemberResource })) } } },
-    ...readResponses,
-  },
+  responses: { 200: jsonResponse("The staff member", successEnvelope(z.object({ staffMember: StaffMemberResource }))), ...readResponses },
 }), async (c) => {
   const [staffMember] = await readStaffMembers(c.get("db"), [c.req.valid("param").id]);
   if (!staffMember) throw new NotFoundError("Staff member not found");

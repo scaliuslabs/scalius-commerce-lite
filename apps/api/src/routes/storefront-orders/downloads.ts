@@ -10,7 +10,8 @@
 // reads it from the order's httpOnly cookie); URLs carry ids and a signature.
 // A ticket is bound to the proof it was minted with, so the stream needs that
 // same proof again: a logged or forwarded URL alone is a 404.
-import { OpenAPIHono, createRoute, z } from "@hono/zod-openapi";
+import { OpenAPIHono, z } from "@hono/zod-openapi";
+import { createRoute } from "../../openapi/route";
 import {
     listBuyerDownloads,
     mintDownloadTicket,
@@ -130,6 +131,11 @@ async function receiptAccess(c: Context<{ Bindings: Env }>, orderId: string): Pr
 const receiptParam = z.object({ id: z.string().min(1).max(80) });
 
 app.openapi(createRoute({
+    agent: {
+      exposure: "excluded",
+      sensitive: true,
+      reason: "Requires raw receipt proof in the request. Download tickets and licence keys are bound to the buyer's browser cookie proof and never pass through agent I/O.",
+    },
     method: "get",
     path: "/receipt/{id}/downloads",
     tags: ["Orders"],
@@ -146,6 +152,11 @@ app.openapi(createRoute({
 });
 
 app.openapi(createRoute({
+    agent: {
+      exposure: "excluded",
+      sensitive: true,
+      reason: "Requires raw receipt proof and counts a download. Download tickets and licence keys are bound to the buyer's browser cookie proof and never pass through agent I/O.",
+    },
     method: "post",
     path: "/receipt/{id}/downloads/{entitlementId}/ticket",
     tags: ["Orders"],
@@ -161,6 +172,12 @@ app.openapi(createRoute({
 });
 
 app.openapi(createRoute({
+    agent: {
+      exposure: "excluded",
+      risk: "security",
+      sensitive: true,
+      reason: "Requires raw receipt proof and returns a plaintext licence key. Download tickets and licence keys are bound to the buyer's browser cookie proof and never pass through agent I/O.",
+    },
     method: "post",
     path: "/receipt/{id}/licence-keys/{keyId}/reveal",
     tags: ["Orders"],
@@ -194,6 +211,10 @@ export function parseByteRange(header: string | undefined, size: number): { offs
 }
 
 app.openapi(createRoute({
+    agent: {
+      exposure: "excluded",
+      reason: "Streams a purchased file for the browser holding the ticket's cookie proof. Download tickets and licence keys are bound to the buyer's browser cookie proof and never pass through agent I/O.",
+    },
     method: "get",
     path: "/downloads/{entitlementId}/{exp}/{sig}",
     tags: ["Orders"],

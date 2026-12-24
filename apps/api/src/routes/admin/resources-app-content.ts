@@ -7,7 +7,8 @@
 // product whose SKUs have inventory history or orders stays in the trash, and
 // a file still shown somewhere stays. Plugins only; staff and agents use the
 // per-resource permanent deletes.
-import { createRoute, z, type OpenAPIHono } from "@hono/zod-openapi";
+import { z, type OpenAPIHono } from "@hono/zod-openapi";
+import { createRoute } from "../../openapi/route";
 import { and, eq, inArray } from "drizzle-orm";
 import {
   APP_OWNED_RESOURCE_TYPES,
@@ -27,8 +28,9 @@ import { bulkDeleteCollections } from "@scalius/core/modules/collections";
 import { permanentlyDeleteMediaFile } from "@scalius/core/modules/media";
 import { ok } from "../../utils/api-response";
 import { AppError } from "../../utils/api-error";
-import { errorResponses, successEnvelope } from "../../schemas/responses";
+import { errorResponses, jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
 import { idempotencyKeyHeaderSchema } from "./idempotency";
+import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
 /** Items one call deletes: each is its own guarded write, so the bound keeps a call inside one invocation. */
 export const APP_CONTENT_DELETE_MAX = 50;
@@ -210,6 +212,12 @@ function forget(db: Database, type: AppOwnedResourceType, id: string) {
 export function registerAppContentRoutes(app: OpenAPIHono<{ Bindings: Env }>): void {
   app.openapi(createRoute({
     operationId: "dashboard.resources.app_content.delete",
+    // An app's own trashed content; each item re-checks its type's delete permission.
+    permission: { anyOf: [PERMISSIONS.PRODUCTS_DELETE, PERMISSIONS.CATEGORIES_DELETE, PERMISSIONS.COLLECTIONS_DELETE, PERMISSIONS.MEDIA_DELETE] },
+    // An app permanently deletes the trashed content it created itself
+    // (routes/admin/resources-app-content.ts); ownership is the platform's record.
+    agent: { risk: "destructive", batch: "forbidden", principals: ["admin"] },
+    when: "Use when an app removes the demo or sample catalogue it created itself: permanently deletes its own trashed products, categories, brands, collections and files.",
     method: "post",
     path: "/app-content/delete",
     tags: ["App API - Products"],
@@ -217,20 +225,10 @@ export function registerAppContentRoutes(app: OpenAPIHono<{ Bindings: Env }>): v
     description: `Apps only. Permanently deletes up to ${APP_CONTENT_DELETE_MAX} products, categories, brands, collections or media files that the calling app created and that are in the trash, each under the revision it was read at. Anything else is left as it is and named in the outcome: a staff-made or another app's item (\`not_owned\`), a live one (\`not_in_trash\`), a changed one (\`conflict\`), or one the store must keep (\`blocked\`: a product with inventory history or orders, a file still shown somewhere). Products need write_products, files write_files.`,
     request: {
       headers: idempotencyKeyHeaderSchema,
-      body: {
-        required: true,
-        content: {
-          "application/json": {
-            schema: z.object({ items: z.array(itemSchema).min(1).max(APP_CONTENT_DELETE_MAX) }).strict(),
-          },
-        },
-      },
+      body: jsonBody(z.object({ items: z.array(itemSchema).min(1).max(APP_CONTENT_DELETE_MAX) }).strict()),
     },
     responses: {
-      200: {
-        description: "One outcome per item, in order",
-        content: { "application/json": { schema: successEnvelope(z.object({ items: z.array(outcomeSchema).max(APP_CONTENT_DELETE_MAX) })) } },
-      },
+      200: jsonResponse("One outcome per item, in order", successEnvelope(z.object({ items: z.array(outcomeSchema).max(APP_CONTENT_DELETE_MAX) }))),
       ...errorResponses,
     },
   }), async (c) => {

@@ -6,7 +6,8 @@
 // recovery link). The buyer's name, email and phone are protected: an app
 // reads them only under its read_customer_* grants. A checkout that became an
 // order, or aged out, is gone (404): that is how an app knows not to send.
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
+import { createRoute } from "../../openapi/route";
 import type { MiddlewareHandler } from "hono";
 import { gte, isNotNull, isNull, sql, type SQL } from "drizzle-orm";
 import { abandonedCheckouts } from "@scalius/database/schema";
@@ -16,9 +17,10 @@ import { EVENT_REPRESENTATION_SCHEMAS } from "@scalius/shared/events";
 import { adminRouter } from "./admin-router";
 import { ok } from "../../utils/api-response";
 import { NotFoundError } from "../../utils/api-error";
-import { errorResponses, namedSharedSchema, successEnvelope } from "../../schemas/responses";
+import { errorResponses, jsonResponse, namedSharedSchema, successEnvelope } from "../../schemas/responses";
 import { nextCursorSchema } from "../../utils/bounded-page";
 import { epochSeconds, resourcePage, resourcePageQuery, updatedOrder } from "../../utils/resource-page";
+import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
 const app = adminRouter();
 
@@ -34,6 +36,10 @@ const runtime = (env: Env) => ({ env, storefrontUrl: env.STOREFRONT_URL });
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.abandoned_checkouts.list",
+  // Abandoned checkouts read as the dashboard's list does (orders.view).
+  permission: PERMISSIONS.ORDERS_VIEW,
+  // Abandoned checkouts as their webhooks carry them (routes/admin/resources-abandoned-checkouts.ts).
+  when: "Use when an app lists checkouts buyers left: their lines, totals, customer, consent and recovery link.",
   method: "get",
   path: "/abandoned-checkouts",
   tags: ["App API - Abandoned checkouts"],
@@ -46,7 +52,7 @@ app.openapi(createRoute({
     }),
   },
   responses: {
-    200: { description: "A page of abandoned checkouts", content: { "application/json": { schema: successEnvelope(z.object({ abandonedCheckouts: z.array(AbandonedCheckout), nextCursor: nextCursorSchema })) } } },
+    200: jsonResponse("A page of abandoned checkouts", successEnvelope(z.object({ abandonedCheckouts: z.array(AbandonedCheckout), nextCursor: nextCursorSchema }))),
     ...readResponses,
   },
 }), async (c) => {
@@ -69,6 +75,8 @@ app.openapi(createRoute({
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.abandoned_checkouts.get",
+  permission: PERMISSIONS.ORDERS_VIEW,
+  when: "Use when an app reads one abandoned checkout before a reminder; not found once it became an order.",
   method: "get",
   path: "/abandoned-checkouts/{id}",
   tags: ["App API - Abandoned checkouts"],
@@ -76,7 +84,7 @@ app.openapi(createRoute({
   description: "One checkout as the checkout.abandoned webhook carries it. Not found once it became an order (recovered) or aged out: read it right before a reminder, and send nothing then.",
   request: { params: z.object({ id: z.string().min(1).max(128) }) },
   responses: {
-    200: { description: "The checkout", content: { "application/json": { schema: successEnvelope(z.object({ abandonedCheckout: AbandonedCheckout })) } } },
+    200: jsonResponse("The checkout", successEnvelope(z.object({ abandonedCheckout: AbandonedCheckout }))),
     404: errorResponses[404],
     ...readResponses,
   },

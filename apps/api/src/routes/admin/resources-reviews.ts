@@ -14,7 +14,8 @@
 // repeat, even after a lost response, writes nothing twice. The reviewer's
 // name is protected (`read_customer_names`). The dashboard's moderation
 // queue and bulk moderation stay `dashboard.reviews.*` (beta).
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
+import { createRoute } from "../../openapi/route";
 import { characterText } from "../../schemas/text";
 import { adminRouter } from "./admin-router";
 import type { MiddlewareHandler } from "hono";
@@ -35,12 +36,20 @@ import { sha256Hex } from "@scalius/shared/hash";
 import { keysetOrderBy } from "@scalius/core/utils/keyset";
 import { created, ok } from "../../utils/api-response";
 import { AppError, NotFoundError } from "../../utils/api-error";
-import { conflictResponse, errorResponses, namedSharedSchema, successEnvelope } from "../../schemas/responses";
+import {
+  conflictResponse,
+  errorResponses,
+  jsonBody,
+  jsonResponse,
+  namedSharedSchema,
+  successEnvelope,
+} from "../../schemas/responses";
 import { nextCursorSchema } from "../../utils/bounded-page";
 import { epochSeconds, resourcePage, resourcePageQuery, updatedOrder } from "../../utils/resource-page";
 import { readReviewRepresentations } from "../../events/representations";
 import { idempotencyKeyHeaderSchema, scopedRequestKey } from "./idempotency";
 import { requestAppId } from "./request-actor";
+import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
 const app = adminRouter();
 
@@ -65,6 +74,15 @@ async function readReview(db: Parameters<typeof readReviewRepresentations>[0], i
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.reviews.list",
+  // Reviews read and moderate with the dashboard's review permissions; only an app writes one.
+  permission: PERMISSIONS.REVIEWS_VIEW,
+  // Product reviews (routes/admin/resources-reviews.ts): buyer text, so agents
+  // reach them only through the opt-in review_moderation grant scope, as the
+  // dashboard's review rows. Only an app writes one; its id derives from the
+  // required Idempotency-Key, so a repeat writes nothing twice. Moderation
+  // sets a status under the review's required revision.
+  agent: { grantScope: "review_moderation" },
+  when: "Use when an app lists or syncs product reviews, such as the ones waiting for moderation or one product's reviews.",
   method: "get",
   path: "/reviews",
   tags: ["App API - Reviews"],
@@ -79,7 +97,7 @@ app.openapi(createRoute({
     }),
   },
   responses: {
-    200: { description: "A page of reviews", content: { "application/json": { schema: successEnvelope(z.object({ reviews: z.array(ReviewResource), nextCursor: nextCursorSchema })) } } },
+    200: jsonResponse("A page of reviews", successEnvelope(z.object({ reviews: z.array(ReviewResource), nextCursor: nextCursorSchema }))),
     ...readResponses,
   },
 }), async (c) => {
@@ -104,22 +122,25 @@ app.openapi(createRoute({
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.reviews.get",
+  permission: PERMISSIONS.REVIEWS_VIEW,
+  agent: { grantScope: "review_moderation" },
+  when: "Use when an app reads one product review with its status and the revision to moderate it at.",
   method: "get",
   path: "/reviews/{id}",
   tags: ["App API - Reviews"],
   summary: "Get a product review",
   description: "One review as its webhooks carry it, with the revision to moderate it at. The reviewer's name reads null without read_customer_names.",
   request: { params: idParam },
-  responses: {
-    200: { description: "The review", content: { "application/json": { schema: reviewEnvelope } } },
-    ...readResponses,
-  },
+  responses: { 200: jsonResponse("The review", reviewEnvelope), ...readResponses },
 }), async (c) => ok(c, { review: await readReview(c.get("db"), c.req.valid("param").id) }));
 
 const textInput = (max: number) => characterText(max).nullable().optional();
 
 app.openapi(createRoute({
   operationId: CREATE_OPERATION,
+  permission: PERMISSIONS.REVIEWS_MODERATE,
+  agent: { grantScope: "review_moderation", idempotency: "required", batch: "forbidden" },
+  when: "Use when an app imports a product review from another platform or a reviews service, verified only on a delivered order line.",
   method: "post",
   path: "/reviews",
   tags: ["App API - Reviews"],
@@ -131,11 +152,7 @@ app.openapi(createRoute({
         description: "Required: one key writes one review; a repeat answers it.",
       }),
     }),
-    body: {
-      required: true,
-      content: {
-        "application/json": {
-          schema: z.object({
+    body: jsonBody(z.object({
             productId: z.string().min(1).max(128),
             variantId: z.string().min(1).max(128).nullable().optional().openapi({ description: "The variant reviewed (one of the product's); a line's own variant when `orderItemId` is set." }),
             orderItemId: z.string().min(1).max(128).nullable().optional().openapi({ description: "The delivered order line reviewed: the review is then a verified purchase of the line's customer." }),
@@ -147,15 +164,9 @@ app.openapi(createRoute({
             status: z.enum(APP_REVIEW_CREATE_STATUSES).default("pending").openapi({ description: "`published` puts it on the product page (unless the content check holds it); `pending` sends it to moderation." }),
             createdAt: z.string().datetime({ offset: true }).optional().openapi({ description: "When it was written, for imported history (a past time); omitted, now." }),
             verified: z.boolean().optional().openapi({ description: "Claims a verified purchase: accepted only with an `orderItemId` that proves it." }),
-          }).strict(),
-        },
-      },
-    },
+          }).strict()),
   },
-  responses: {
-    201: { description: "The review", content: { "application/json": { schema: reviewEnvelope } } },
-    ...writeResponses,
-  },
+  responses: { 201: jsonResponse("The review", reviewEnvelope), ...writeResponses },
 }), async (c) => {
   const appId = requestAppId(c);
   if (!appId) throw new AppError(403, "app_principal_required", "Only an app writes a review here; staff moderate buyers' reviews.");
@@ -183,6 +194,9 @@ app.openapi(createRoute({
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.reviews.set_status",
+  permission: PERMISSIONS.REVIEWS_MODERATE,
+  agent: { grantScope: "review_moderation", revision: "required", batch: "forbidden" },
+  when: "Use when an app publishes or rejects a product review after moderating it.",
   method: "post",
   path: "/reviews/{id}/status",
   tags: ["App API - Reviews"],
@@ -191,23 +205,13 @@ app.openapi(createRoute({
   request: {
     params: idParam,
     headers: idempotencyKeyHeaderSchema,
-    body: {
-      required: true,
-      content: {
-        "application/json": {
-          schema: z.object({
-            status: z.enum(APP_REVIEW_MODERATION_STATUSES),
-            reason: z.enum(REVIEW_MODERATION_REASONS).optional().openapi({ description: "Required to reject: why (spam, abusive, personal_info, off_topic, not_about_product)." }),
-            expectedRevision: z.number().int().min(1).openapi({ description: "The review's `revision` you read." }),
-          }).strict(),
-        },
-      },
-    },
+    body: jsonBody(z.object({
+      status: z.enum(APP_REVIEW_MODERATION_STATUSES),
+      reason: z.enum(REVIEW_MODERATION_REASONS).optional().openapi({ description: "Required to reject: why (spam, abusive, personal_info, off_topic, not_about_product)." }),
+      expectedRevision: z.number().int().min(1).openapi({ description: "The review's `revision` you read." }),
+    }).strict()),
   },
-  responses: {
-    200: { description: "The review", content: { "application/json": { schema: reviewEnvelope } } },
-    ...writeResponses,
-  },
+  responses: { 200: jsonResponse("The review", reviewEnvelope), ...writeResponses },
 }), async (c) => {
   const db = c.get("db");
   const body = c.req.valid("json");
@@ -218,6 +222,9 @@ app.openapi(createRoute({
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.reviews.reply",
+  permission: PERMISSIONS.REVIEWS_MODERATE,
+  agent: { grantScope: "review_moderation", revision: "required", batch: "forbidden" },
+  when: "Use when an app answers a product review for the store, or takes its answer down.",
   method: "post",
   path: "/reviews/{id}/reply",
   tags: ["App API - Reviews"],
@@ -226,22 +233,12 @@ app.openapi(createRoute({
   request: {
     params: idParam,
     headers: idempotencyKeyHeaderSchema,
-    body: {
-      required: true,
-      content: {
-        "application/json": {
-          schema: z.object({
+    body: jsonBody(z.object({
             body: characterText(REVIEW_LIMITS.replyLength).nullable().openapi({ description: `The reply (at most ${REVIEW_LIMITS.replyLength} characters), or null to take it down.` }),
             expectedRevision: z.number().int().min(1).openapi({ description: "The review's `revision` you read." }),
-          }).strict(),
-        },
-      },
-    },
+          }).strict()),
   },
-  responses: {
-    200: { description: "The review", content: { "application/json": { schema: reviewEnvelope } } },
-    ...writeResponses,
-  },
+  responses: { 200: jsonResponse("The review", reviewEnvelope), ...writeResponses },
 }), async (c) => {
   const db = c.get("db");
   const body = c.req.valid("json");

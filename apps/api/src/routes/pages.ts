@@ -1,11 +1,12 @@
-import { OpenAPIHono, createRoute, z } from "@hono/zod-openapi";
+import { OpenAPIHono, z } from "@hono/zod-openapi";
+import { createRoute } from "../openapi/route";
 import { getPublicContentSitemapEntries, getPublicPages, getPublicPageById, getPublicPageBySlug } from "@scalius/core/modules/pages";
 import { sitemapQuerySchema } from "../schemas/sitemap";
 import { NotFoundError } from "../utils/api-error";
 import { publicTranslation } from "../utils/public-market";
 
 import { ok } from "../utils/api-response";
-import { successEnvelope, paginationSchema, errorResponses } from "../schemas/responses";
+import { errorResponses, jsonResponse, paginationSchema, successEnvelope } from "../schemas/responses";
 import { publicPageSchema } from "../schemas/entities";
 import { publicPageDetailSchema } from "../schemas/custom-fields";
 // Create an OpenAPIHono app for pages routes
@@ -48,17 +49,13 @@ const listPagesRoute = createRoute({
   tags: ["Pages"],
   summary: "List published pages with pagination",
   operationId: "storefront.pages.list",
-  request: {
-    query: pagesQuerySchema
-  },
+  when: "Use when listing published content pages.",
+  request: { query: pagesQuerySchema },
   responses: {
-    200: {
-      description: "Page list with pagination",
-      content: { "application/json": { schema: successEnvelope(z.object({
-        pages: z.array(publicPageSchema),
-        pagination: paginationSchema,
-      })) } },
-    },
+    200: jsonResponse("Page list with pagination", successEnvelope(z.object({
+      pages: z.array(publicPageSchema),
+      pagination: paginationSchema,
+    }))),
     500: errorResponses[500],
   }
 });
@@ -75,23 +72,25 @@ const pageSitemapRoute = createRoute({
   method: "get",
   path: "/sitemap",
   operationId: "storefront.pages.sitemap",
+  agent: {
+    exposure: "excluded",
+    limits: { request: 16_384 },
+    reason: "XML discovery source of up to 5,000 page URLs for the storefront sitemap; use storefront.pages.list.",
+  },
   tags: ["Pages"],
   summary: "List page URLs for the XML sitemap",
   description: "Public pages without noIndex or a sitemap exclusion, filtered before the limit, oldest first, with each one's last change and the complete count, so the sitemap index lists every 5,000-URL document.",
   request: { query: sitemapQuerySchema },
   responses: {
-    200: {
-      description: "Page sitemap entries",
-      content: { "application/json": { schema: successEnvelope(z.object({
-        entries: z.array(z.object({
-          slug: z.string(),
-          canonicalPath: z.string().nullable(),
-          updatedAt: z.string().nullable(),
-          publishedAt: z.string().nullable(),
-        })),
-        pagination: paginationSchema,
-      })) } },
-    },
+    200: jsonResponse("Page sitemap entries", successEnvelope(z.object({
+      entries: z.array(z.object({
+        slug: z.string(),
+        canonicalPath: z.string().nullable(),
+        updatedAt: z.string().nullable(),
+        publishedAt: z.string().nullable(),
+      })),
+      pagination: paginationSchema,
+    }))),
     400: errorResponses[400],
     500: errorResponses[500],
   },
@@ -109,18 +108,16 @@ const getPageBySlugRoute = createRoute({
   tags: ["Pages"],
   summary: "Get page by slug",
   operationId: "storefront.pages.get_by_slug",
+  when: "Use when reading a published content page (About Us, FAQ, policy) by slug.",
   request: {
     params: z.object({
       slug: z.string(),
     }),
   },
   responses: {
-    200: {
-      description: "Page details",
-      content: { "application/json": { schema: successEnvelope(z.object({
-        page: publicPageDetailSchema,
-      })) } },
-    },
+    200: jsonResponse("Page details", successEnvelope(z.object({
+      page: publicPageDetailSchema,
+    }))),
     400: errorResponses[400],
     404: errorResponses[404],
     500: errorResponses[500],
@@ -142,18 +139,16 @@ const getPageByIdRoute = createRoute({
   tags: ["Pages"],
   summary: "Get page by ID",
   operationId: "storefront.pages.get_by_id",
+  when: "Use when reading a published content page by id.",
   request: {
     params: z.object({
       id: z.string(),
     }),
   },
   responses: {
-    200: {
-      description: "Page details",
-      content: { "application/json": { schema: successEnvelope(z.object({
-        page: publicPageDetailSchema,
-      })) } },
-    },
+    200: jsonResponse("Page details", successEnvelope(z.object({
+      page: publicPageDetailSchema,
+    }))),
     404: errorResponses[404],
     500: errorResponses[500],
   }

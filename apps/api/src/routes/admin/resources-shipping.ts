@@ -30,7 +30,8 @@
 // Money is integer minor units of the store currency (`currency` beside it);
 // weights are grams. A stale revision is 409 `shipping_zone_revision_conflict`
 // or `shipping_profile_revision_conflict` and nothing changes.
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
+import { createRoute } from "../../openapi/route";
 import type { MiddlewareHandler } from "hono";
 import { eq, gte, isNull, sql, type SQL } from "drizzle-orm";
 import { DEFAULT_SHIPPING_PROFILE_ID, placeAddressFieldSql, places, products } from "@scalius/database/schema";
@@ -71,12 +72,13 @@ import type { ListCursorShape } from "@scalius/shared/pagination";
 import { adminRouter } from "./admin-router";
 import { created, ok } from "../../utils/api-response";
 import { AppError, ConflictError, NotFoundError, ValidationError } from "../../utils/api-error";
-import { conflictResponse, errorResponses, successEnvelope } from "../../schemas/responses";
+import { conflictResponse, errorResponses, jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
 import { boundedPage, boundedPageQuery, nextCursorSchema } from "../../utils/bounded-page";
 import { epochSeconds, keysetRowsPage, resourcePageQueryWith, updatedOrder, updatedSeconds } from "../../utils/resource-page";
 import { isoTimestampSchema } from "../../schemas/timestamps";
 import { idempotencyKeyHeaderSchema } from "./idempotency";
 import { PICKUP_ZONE_ID, ShippingZoneResource, readShippingZones, type ShippingZone } from "./resources-settings";
+import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
 const app = adminRouter();
 
@@ -246,6 +248,13 @@ const zoneEnvelope = successEnvelope(z.object({ shippingZone: ShippingZoneResour
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.shipping_zones.create",
+  permission: PERMISSIONS.SETTINGS_SHIPPING_METHODS_EDIT,
+  // Shipping setup an app writes (routes/admin/resources-shipping.ts, Sensitive write_shipping):
+  // zones with their regions, places and rates under the zone's revision, local
+  // pickup under its own, shipping profiles and the products in them; the
+  // delivery locations zones name.
+  agent: { impact: "money", batch: "forbidden" },
+  when: "Use when a shipping or courier app adds a delivery zone with its countries, regions or places and its rates: flat, free over an amount, or a courier quote.",
   method: "post",
   path: "/shipping-zones",
   tags: ["App API - Shipping"],
@@ -253,24 +262,14 @@ app.openapi(createRoute({
   description: "A zone serves countries, admin areas, postal prefixes and Bangladesh places (at least one), each in no other zone, and offers its rates there: a flat charge, free over an items subtotal, or a courier app's quote with a fallback charge. Amounts are minor units of the store currency on its price increment. A destination takes its most specific zone (`shipping_zones.list`).",
   request: {
     headers: idempotencyKeyHeaderSchema,
-    body: {
-      required: true,
-      content: {
-        "application/json": {
-          schema: z.object({
-            name: z.string().trim().min(1).max(100).openapi({ description: "The zone's name in the dashboard and reports." }),
-            regions: regionsInput.optional(),
-            placeIds: placeIdsInput.optional(),
-            rates: ratesInput.optional(),
-          }).strict(),
-        },
-      },
-    },
+    body: jsonBody(z.object({
+      name: z.string().trim().min(1).max(100).openapi({ description: "The zone's name in the dashboard and reports." }),
+      regions: regionsInput.optional(),
+      placeIds: placeIdsInput.optional(),
+      rates: ratesInput.optional(),
+    }).strict()),
   },
-  responses: {
-    201: { description: "The zone", content: { "application/json": { schema: zoneEnvelope } } },
-    ...writeResponses,
-  },
+  responses: { 201: jsonResponse("The zone", zoneEnvelope), ...writeResponses },
 }), async (c) => {
   const db = c.get("db");
   const body = c.req.valid("json");
@@ -287,6 +286,9 @@ app.openapi(createRoute({
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.shipping_zones.update",
+  permission: PERMISSIONS.SETTINGS_SHIPPING_METHODS_EDIT,
+  agent: { impact: "money", revision: "required", batch: "forbidden" },
+  when: "Use when an app changes a delivery zone's name, regions, places or rates, or the local pickup points, at the revision it read.",
   method: "patch",
   path: "/shipping-zones/{id}",
   tags: ["App API - Shipping"],
@@ -295,25 +297,15 @@ app.openapi(createRoute({
   request: {
     params: idParam,
     headers: idempotencyKeyHeaderSchema,
-    body: {
-      required: true,
-      content: {
-        "application/json": {
-          schema: z.object({
-            expectedRevision: z.number().int().min(0).openapi({ description: "The zone's `revision` you read." }),
-            name: z.string().trim().min(1).max(100).optional(),
-            regions: regionsInput.optional(),
-            placeIds: placeIdsInput.optional(),
-            rates: ratesInput.optional(),
-          }).strict().refine((body) => Object.keys(body).length > 1, "Send at least one field to change."),
-        },
-      },
-    },
+    body: jsonBody(z.object({
+      expectedRevision: z.number().int().min(0).openapi({ description: "The zone's `revision` you read." }),
+      name: z.string().trim().min(1).max(100).optional(),
+      regions: regionsInput.optional(),
+      placeIds: placeIdsInput.optional(),
+      rates: ratesInput.optional(),
+    }).strict().refine((body) => Object.keys(body).length > 1, "Send at least one field to change.")),
   },
-  responses: {
-    200: { description: "The zone", content: { "application/json": { schema: zoneEnvelope } } },
-    ...writeResponses,
-  },
+  responses: { 200: jsonResponse("The zone", zoneEnvelope), ...writeResponses },
 }), async (c) => {
   const db = c.get("db");
   const { id } = c.req.valid("param");
@@ -340,16 +332,16 @@ app.openapi(createRoute({
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.shipping_zones.delete",
+  permission: PERMISSIONS.SETTINGS_SHIPPING_METHODS_EDIT,
+  agent: { risk: "destructive", revision: "required" },
+  when: "Use when an app removes a delivery zone it no longer serves; its addresses fall to the next matching zone.",
   method: "delete",
   path: "/shipping-zones/{id}",
   tags: ["App API - Shipping"],
   summary: "Delete a delivery zone",
   description: "Its rates stop being offered (orders keep what they were charged; the profile rates behind them go too) and its addresses fall to the next matching zone, or get no delivery. Local pickup is never deleted (409 `conflict`): update it with `rates: []` to offer none. A zone changed since `expectedRevision` is refused with 409 `shipping_zone_revision_conflict`.",
   request: { params: idParam, query: z.object({ expectedRevision: z.coerce.number().int().positive().openapi({ description: "The zone's `revision` you read." }) }) },
-  responses: {
-    200: { description: "Deleted", content: { "application/json": { schema: deletedEnvelope } } },
-    ...writeResponses,
-  },
+  responses: { 200: jsonResponse("Deleted", deletedEnvelope), ...writeResponses },
 }), async (c) => {
   const { id } = c.req.valid("param");
   if (id === PICKUP_ZONE_ID) throw new ConflictError("Local pickup can't be deleted: update it with no rates to offer none.");
@@ -465,6 +457,8 @@ function profileRateInputs(rates: ReadonlyArray<z.infer<typeof ShippingProfileRa
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.shipping_profiles.list",
+  permission: PERMISSIONS.SETTINGS_SHIPPING_METHODS_VIEW,
+  when: "Use when an app reads the store's shipping profiles: which products ship differently and their weight and order-value rates.",
   method: "get",
   path: "/shipping-profiles",
   tags: ["App API - Shipping"],
@@ -472,7 +466,7 @@ app.openapi(createRoute({
   description: `Each profile (a store has at most ${MAX_SHIPPING_PROFILES}) with its product counts and its own rates behind delivery options, in minor units of the store currency. The default profile first, then by name.`,
   request: { query: z.object(boundedPageQuery(MAX_SHIPPING_PROFILES)) },
   responses: {
-    200: { description: "Shipping profiles", content: { "application/json": { schema: successEnvelope(z.object({ shippingProfiles: z.array(ShippingProfileResource), nextCursor: nextCursorSchema })) } } },
+    200: jsonResponse("Shipping profiles", successEnvelope(z.object({ shippingProfiles: z.array(ShippingProfileResource), nextCursor: nextCursorSchema }))),
     ...readResponses,
   },
 }), async (c) => {
@@ -489,19 +483,21 @@ app.openapi(createRoute({
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.shipping_profiles.get",
+  permission: PERMISSIONS.SETTINGS_SHIPPING_METHODS_VIEW,
+  when: "Use when an app reads one shipping profile with its product counts and rates behind each delivery option.",
   method: "get",
   path: "/shipping-profiles/{id}",
   tags: ["App API - Shipping"],
   summary: "Get one shipping profile",
   request: { params: idParam },
-  responses: {
-    200: { description: "The profile", content: { "application/json": { schema: profileEnvelope } } },
-    ...readResponses,
-  },
+  responses: { 200: jsonResponse("The profile", profileEnvelope), ...readResponses },
 }), async (c) => ok(c, { shippingProfile: await readProfile(c.get("db"), c.req.valid("param").id) }));
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.shipping_profiles.create",
+  permission: PERMISSIONS.SETTINGS_SHIPPING_METHODS_EDIT,
+  agent: { impact: "money", batch: "forbidden" },
+  when: "Use when an app adds a shipping profile for products that ship differently, such as bulky goods or items that ship free.",
   method: "post",
   path: "/shipping-profiles",
   tags: ["App API - Shipping"],
@@ -509,24 +505,14 @@ app.openapi(createRoute({
   description: `A profile groups products that ship differently (bulky goods, items that ship free); a store has at most ${MAX_SHIPPING_PROFILES}. Put products in it with \`products.update\` (\`shippingProfileId\`).`,
   request: {
     headers: idempotencyKeyHeaderSchema,
-    body: {
-      required: true,
-      content: {
-        "application/json": {
-          schema: z.object({
-            name: z.string().trim().min(1).max(80).openapi({ description: "Unique in the store (any case)." }),
-            freeShipping: z.boolean().optional().openapi({ description: "Its products ship free on every delivery option; fixed for the profile's life. Such a profile takes no rates." }),
-            defaultWeightGrams: grams.nullable().optional(),
-            rates: profileRatesInput.optional(),
-          }).strict(),
-        },
-      },
-    },
+    body: jsonBody(z.object({
+      name: z.string().trim().min(1).max(80).openapi({ description: "Unique in the store (any case)." }),
+      freeShipping: z.boolean().optional().openapi({ description: "Its products ship free on every delivery option; fixed for the profile's life. Such a profile takes no rates." }),
+      defaultWeightGrams: grams.nullable().optional(),
+      rates: profileRatesInput.optional(),
+    }).strict()),
   },
-  responses: {
-    201: { description: "The profile", content: { "application/json": { schema: profileEnvelope } } },
-    ...writeResponses,
-  },
+  responses: { 201: jsonResponse("The profile", profileEnvelope), ...writeResponses },
 }), async (c) => {
   const db = c.get("db");
   const body = c.req.valid("json");
@@ -542,6 +528,9 @@ app.openapi(createRoute({
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.shipping_profiles.update",
+  permission: PERMISSIONS.SETTINGS_SHIPPING_METHODS_EDIT,
+  agent: { impact: "money", revision: "required", batch: "forbidden" },
+  when: "Use when an app renames a shipping profile or replaces its weight and order-value rates at the revision it read.",
   method: "patch",
   path: "/shipping-profiles/{id}",
   tags: ["App API - Shipping"],
@@ -550,24 +539,14 @@ app.openapi(createRoute({
   request: {
     params: idParam,
     headers: idempotencyKeyHeaderSchema,
-    body: {
-      required: true,
-      content: {
-        "application/json": {
-          schema: z.object({
-            expectedRevision: z.number().int().positive().openapi({ description: "The profile's `revision` you read." }),
-            name: z.string().trim().min(1).max(80).optional(),
-            defaultWeightGrams: grams.nullable().optional(),
-            rates: profileRatesInput.optional(),
-          }).strict().refine((body) => Object.keys(body).length > 1, "Send at least one field to change."),
-        },
-      },
-    },
+    body: jsonBody(z.object({
+      expectedRevision: z.number().int().positive().openapi({ description: "The profile's `revision` you read." }),
+      name: z.string().trim().min(1).max(80).optional(),
+      defaultWeightGrams: grams.nullable().optional(),
+      rates: profileRatesInput.optional(),
+    }).strict().refine((body) => Object.keys(body).length > 1, "Send at least one field to change.")),
   },
-  responses: {
-    200: { description: "The profile", content: { "application/json": { schema: profileEnvelope } } },
-    ...writeResponses,
-  },
+  responses: { 200: jsonResponse("The profile", profileEnvelope), ...writeResponses },
 }), async (c) => {
   const db = c.get("db");
   const { id } = c.req.valid("param");
@@ -583,16 +562,16 @@ app.openapi(createRoute({
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.shipping_profiles.delete",
+  permission: PERMISSIONS.SETTINGS_SHIPPING_METHODS_EDIT,
+  agent: { risk: "destructive", revision: "required" },
+  when: "Use when an app removes a shipping profile; its products move to the default profile.",
   method: "delete",
   path: "/shipping-profiles/{id}",
   tags: ["App API - Shipping"],
   summary: "Delete a shipping profile",
   description: "Its products move to the default profile and pay each delivery option's own charge; its rates go with it. The default profile is never deleted (409 `conflict`). A profile changed since `expectedRevision` is refused with 409 `shipping_profile_revision_conflict`.",
   request: { params: idParam, query: z.object({ expectedRevision: z.coerce.number().int().positive().openapi({ description: "The profile's `revision` you read." }) }) },
-  responses: {
-    200: { description: "Deleted", content: { "application/json": { schema: deletedEnvelope } } },
-    ...writeResponses,
-  },
+  responses: { 200: jsonResponse("Deleted", deletedEnvelope), ...writeResponses },
 }), async (c) => {
   const { id } = c.req.valid("param");
   await attempt(() => deleteShippingProfile(c.get("db"), id, c.req.valid("query").expectedRevision), PROFILE_INPUT_NAMES, PROFILE_CONFLICT);
@@ -623,6 +602,11 @@ const PRODUCT_CURSOR: ListCursorShape = { sort: "updatedAt", direction: "asc", k
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.product_shipping_profiles.list",
+  // Which shipping profile each product ships under: what the shipping page
+  // sets for products, as the product editor does (an app: write_shipping,
+  // or a products scope).
+  permission: { anyOf: [PERMISSIONS.SETTINGS_SHIPPING_METHODS_VIEW, PERMISSIONS.PRODUCTS_VIEW] },
+  when: "Use when an app reads which shipping profile each product ships under, or which products a profile holds.",
   method: "get",
   path: "/product-shipping-profiles",
   tags: ["App API - Shipping"],
@@ -641,7 +625,7 @@ app.openapi(createRoute({
     }),
   },
   responses: {
-    200: { description: "A page of products' shipping profiles", content: { "application/json": { schema: successEnvelope(z.object({ productShippingProfiles: z.array(ProductShippingProfileResource), nextCursor: nextCursorSchema })) } } },
+    200: jsonResponse("A page of products' shipping profiles", successEnvelope(z.object({ productShippingProfiles: z.array(ProductShippingProfileResource), nextCursor: nextCursorSchema }))),
     ...readResponses,
   },
 }), async (c) => {
@@ -675,6 +659,10 @@ app.openapi(createRoute({
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.product_shipping_profiles.set",
+  permission: { anyOf: [PERMISSIONS.SETTINGS_SHIPPING_METHODS_EDIT, PERMISSIONS.PRODUCTS_EDIT] },
+  // A target-state move per product: each item may name the product's revision.
+  agent: { impact: "money", revision: "optional", batch: "forbidden" },
+  when: "Use when an app moves products into a shipping profile, such as bulky goods or items that ship free.",
   method: "post",
   path: "/product-shipping-profiles",
   tags: ["App API - Shipping"],
@@ -682,36 +670,22 @@ app.openapi(createRoute({
   description: `Puts each product in its shipping profile, in order, at most ${MAX_PRODUCT_SHIPPING_PROFILE_TARGETS} per call; its items then pay that profile's rates (a free-shipping profile ships them free). Each item answers alone: \`updated\`, \`unchanged\` (already there: nothing written, so a repeat changes nothing) or \`failed\` with its \`error\` (\`not_found\`, \`validation_error\` for an unknown profile, \`product_revision_conflict\` when \`expectedRevision\` is stale); a failed item never stops the others.`,
   request: {
     headers: idempotencyKeyHeaderSchema,
-    body: {
-      required: true,
-      content: {
-        "application/json": {
-          schema: z.object({
+    body: jsonBody(z.object({
             items: z.array(z.object({
               productId: z.string().trim().min(1).max(128),
               shippingProfileId: z.string().trim().min(1).max(128).openapi({ description: "The profile to ship under (`shipping_profiles.list`); the default profile's id puts the product back in the default profile." }),
               expectedRevision: z.number().int().positive().optional().openapi({ description: "The product's `revision` you read: a product changed since fails alone with `product_revision_conflict`. Leave it out to move the product whatever changed." }),
             }).strict()).min(1).max(MAX_PRODUCT_SHIPPING_PROFILE_TARGETS),
-          }).strict(),
-        },
-      },
-    },
+          }).strict()),
   },
   responses: {
-    200: {
-      description: "One result per item, in request order",
-      content: {
-        "application/json": {
-          schema: successEnvelope(z.object({
-            items: z.array(z.object({
-              outcome: z.enum(["updated", "unchanged", "failed"]),
-              productShippingProfile: ProductShippingProfileResource.nullable().openapi({ description: "The product as it is now; null when the item failed." }),
-              error: z.object({ code: z.string().max(64), message: z.string().max(500) }).nullable(),
-            })).max(MAX_PRODUCT_SHIPPING_PROFILE_TARGETS),
-          })),
-        },
-      },
-    },
+    200: jsonResponse("One result per item, in request order", successEnvelope(z.object({
+      items: z.array(z.object({
+        outcome: z.enum(["updated", "unchanged", "failed"]),
+        productShippingProfile: ProductShippingProfileResource.nullable().openapi({ description: "The product as it is now; null when the item failed." }),
+        error: z.object({ code: z.string().max(64), message: z.string().max(500) }).nullable(),
+      })).max(MAX_PRODUCT_SHIPPING_PROFILE_TARGETS),
+    }))),
     ...writeResponses,
   },
 }), async (c) => {
@@ -744,6 +718,9 @@ const PLACE_CURSOR: ListCursorShape = { sort: "name", direction: "asc", kinds: [
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.delivery_locations.list",
+  // The delivery places a zone or tax region names: whoever edits zones picks them, as whoever manages places reads them.
+  permission: { anyOf: [PERMISSIONS.SETTINGS_SHIPPING_METHODS_VIEW, PERMISSIONS.SETTINGS_DELIVERY_LOCATIONS_VIEW] },
+  when: "Use when an app finds the delivery places (cities, thanas, areas) a shipping zone or tax region names, by name, parent or level.",
   method: "get",
   path: "/delivery-locations",
   tags: ["App API - Shipping"],
@@ -760,7 +737,7 @@ app.openapi(createRoute({
     }),
   },
   responses: {
-    200: { description: "Places", content: { "application/json": { schema: successEnvelope(z.object({ deliveryLocations: z.array(DeliveryLocationResource), nextCursor: nextCursorSchema })) } } },
+    200: jsonResponse("Places", successEnvelope(z.object({ deliveryLocations: z.array(DeliveryLocationResource), nextCursor: nextCursorSchema }))),
     ...readResponses,
   },
 }), async (c) => {

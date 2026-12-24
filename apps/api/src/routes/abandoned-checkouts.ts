@@ -1,11 +1,12 @@
 // src/server/routes/abandoned-checkouts.ts
-import { OpenAPIHono, createRoute, z } from "@hono/zod-openapi";
+import { OpenAPIHono, z } from "@hono/zod-openapi";
+import { createRoute } from "../openapi/route";
 import { abandonedCheckouts } from "@scalius/database/schema";
 import { eq } from "drizzle-orm";
 import { authMiddleware } from "../middleware/auth";
 import { getTrustedClientIp } from "../utils/client-ip";
 import { ValidationError } from "../utils/api-error";
-import { messageResponse, errorResponses } from "../schemas/responses";
+import { errorResponses, jsonBody, jsonResponse, messageResponse } from "../schemas/responses";
 import { abandonedCheckoutConsentBox, normalizeAbandonedCheckoutSnapshot, readAbandonedCheckoutConsentBox, readAbandonedCheckoutRecovery, saveAbandonedCheckoutSnapshot, verifyCheckoutRecoveryToken } from "@scalius/core/modules/checkout";
 import { applyUnsubmittedCheckoutConsent } from "@scalius/core/modules/customer-marketing";
 import { notificationSender } from "../background/notification-sender";
@@ -25,24 +26,17 @@ const abandonedCheckoutSchema = z.object({
 });
 
 const saveAbandonedCheckoutRoute = createRoute({
+  agent: {
+    exposure: "excluded",
+    idempotency: "supported",
+    reason: "Debounced browser form snapshot telemetry stores arbitrary checkout JSON and optional buyer phone; agent storefront context is the canonical cart and checkout state.",
+  },
   method: "post",
   path: "/",
   tags: ["Abandoned Checkouts"],
   summary: "Save or update an abandoned checkout",
-  request: {
-    body: {
-      content: {
-        "application/json": { schema: abandonedCheckoutSchema }
-      }
-    }
-  },
-  responses: {
-    200: {
-      description: "Abandoned checkout saved",
-      content: { "application/json": { schema: messageResponse } },
-    },
-    ...errorResponses,
-  },
+  request: { body: jsonBody(abandonedCheckoutSchema) },
+  responses: { 200: jsonResponse("Abandoned checkout saved", messageResponse), ...errorResponses },
 });
 
 app.openapi(saveAbandonedCheckoutRoute, async (c) => {
@@ -80,26 +74,28 @@ app.openapi(saveAbandonedCheckoutRoute, async (c) => {
 // ─── POST /recover (a recovery link's lines) ─────────────────────────────────
 
 const recoverRoute = createRoute({
+  agent: {
+    exposure: "excluded",
+    risk: "read",
+    reason: "A buyer's own recovery link (a signed token in the page URL) read by the storefront's recovery page; an agent restores a cart through the storefront cart operations.",
+  },
   method: "post",
   path: "/recover",
   tags: ["Abandoned Checkouts"],
   summary: "Read the lines a checkout recovery link puts back in the cart",
   description: "The storefront's /cart/recover/{token} page posts the link's token (cr1.…) here. A valid, unexpired token of a checkout that still exists answers its lines (product, variant, quantity, title, slug) and market presence: no contact, no prices (the cart prices them again). Anything else is not found.",
-  request: { body: { content: { "application/json": { schema: z.object({ token: z.string().min(1).max(200) }).strict() } } } },
+  request: { body: jsonBody(z.object({ token: z.string().min(1).max(200) }).strict()) },
   responses: {
-    200: {
-      description: "The checkout's lines",
-      content: { "application/json": { schema: successEnvelope(z.object({
-        presence: z.string().nullable(),
-        lines: z.array(z.object({
-          productId: z.string(),
-          variantId: z.string().nullable(),
-          quantity: z.number().int(),
-          title: z.string(),
-          slug: z.string().nullable(),
-        })),
-      })) } },
-    },
+    200: jsonResponse("The checkout's lines", successEnvelope(z.object({
+      presence: z.string().nullable(),
+      lines: z.array(z.object({
+        productId: z.string(),
+        variantId: z.string().nullable(),
+        quantity: z.number().int(),
+        title: z.string(),
+        slug: z.string().nullable(),
+      })),
+    }))),
     ...errorResponses,
   },
 });
@@ -120,24 +116,19 @@ const cleanupSchema = z.object({
 });
 
 const cleanupRoute = createRoute({
+  agent: {
+    exposure: "excluded",
+    principals: ["internal"],
+    risk: "destructive",
+    idempotency: "supported",
+    reason: "Service-authenticated post-order browser-checkout cleanup is automatic lifecycle maintenance, not a buyer action.",
+  },
   method: "post",
   path: "/cleanup",
   tags: ["Abandoned Checkouts"],
   summary: "Delete abandoned checkout after successful order",
-  request: {
-    body: {
-      content: {
-        "application/json": { schema: cleanupSchema }
-      }
-    }
-  },
-  responses: {
-    200: {
-      description: "Abandoned checkout cleaned up",
-      content: { "application/json": { schema: messageResponse } },
-    },
-    ...errorResponses,
-  },
+  request: { body: jsonBody(cleanupSchema) },
+  responses: { 200: jsonResponse("Abandoned checkout cleaned up", messageResponse), ...errorResponses },
 });
 
 // Auth middleware for cleanup

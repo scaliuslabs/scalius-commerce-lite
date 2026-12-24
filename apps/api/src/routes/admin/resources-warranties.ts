@@ -15,7 +15,8 @@
 // app's records; at least `quantity` of them are void), so a repeat with any
 // key, or two events of one change, does nothing twice. Buyers claim the
 // records through the store's warranty claims; staff move the claims.
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
+import { createRoute } from "../../openapi/route";
 import type { Context } from "hono";
 import { and, eq, isNotNull, sql, type SQL } from "drizzle-orm";
 import { orderItemWarranties } from "@scalius/database/schema";
@@ -32,11 +33,19 @@ import { WARRANTY_DURATION_KINDS, WARRANTY_LIMITS } from "@scalius/shared/warran
 import { adminRouter } from "./admin-router";
 import { idempotencyKeyHeaderSchema } from "./idempotency";
 import { requestAppId } from "./request-actor";
-import { conflictResponse, errorResponses, namedSharedSchema, successEnvelope } from "../../schemas/responses";
+import {
+  conflictResponse,
+  errorResponses,
+  jsonBody,
+  jsonResponse,
+  namedSharedSchema,
+  successEnvelope,
+} from "../../schemas/responses";
 import { nextCursorSchema } from "../../utils/bounded-page";
 import { ok } from "../../utils/api-response";
 import { AppError, NotFoundError, ValidationError } from "../../utils/api-error";
 import { epochSeconds, keysetRowsPage, resourcePageQueryWith } from "../../utils/resource-page";
+import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
 const app = adminRouter();
 
@@ -66,6 +75,11 @@ const WARRANTY_STATUSES = ["active", "expired", "voided"] as const;
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.warranties.list",
+  permission: PERMISSIONS.ORDERS_VIEW,
+  // Warranty records (routes/admin/resources-warranties.ts): an order's
+  // records read under read_orders; an app issues its coverage of units and
+  // voids it (target-state writes: a repeat with any key changes nothing).
+  when: "Use when reading an order's warranty records: the store's own warranty and the coverage apps issued, with their claims.",
   method: "get",
   path: "/warranties",
   tags: [TAG],
@@ -81,7 +95,7 @@ app.openapi(createRoute({
     }),
   },
   responses: {
-    200: { description: "A page of warranty records", content: { "application/json": { schema: successEnvelope(z.object({ warranties: z.array(WarrantyResource), nextCursor: nextCursorSchema })) } } },
+    200: jsonResponse("A page of warranty records", successEnvelope(z.object({ warranties: z.array(WarrantyResource), nextCursor: nextCursorSchema }))),
     ...readResponses,
   },
 }), async (c) => {
@@ -123,16 +137,15 @@ app.openapi(createRoute({
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.warranties.get",
+  permission: PERMISSIONS.ORDERS_VIEW,
+  when: "Use when reading one warranty record and its latest claim.",
   method: "get",
   path: "/warranties/{id}",
   tags: [TAG],
   summary: "Get a warranty record",
   description: "One warranty record, as `warranty.issued` and `warranty.voided` deliveries carry it, with its latest claim.",
   request: { params: idParam },
-  responses: {
-    200: { description: "The warranty record", content: { "application/json": { schema: successEnvelope(z.object({ warranty: WarrantyResource })) } } },
-    ...readResponses,
-  },
+  responses: { 200: jsonResponse("The warranty record", successEnvelope(z.object({ warranty: WarrantyResource }))), ...readResponses },
 }), async (c) => {
   const [warranty] = await readWarrantyRepresentations(c.get("db"), [c.req.valid("param").id]);
   if (!warranty) throw new NotFoundError("Warranty not found");
@@ -160,6 +173,9 @@ const PlanInput = z.object({
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.warranties.issue",
+  permission: PERMISSIONS.ORDERS_MANAGE_WARRANTIES,
+  agent: { idempotency: "required", batch: "forbidden" },
+  when: "Use when an app that sold protection covers units of an order line with its plan, so the buyer sees and claims it as a warranty.",
   method: "post",
   path: "/warranties/issue",
   tags: [TAG],
@@ -167,19 +183,13 @@ app.openapi(createRoute({
   description: "The line ends with `quantity` of this app's warranty records (voided ones count, so a unit refunded earlier is never covered again): each new one covers one unit, starts now, ends by the plan (never for lifetime) and gets a short buyer-facing `code` (8K4-XP2-MN9). Buyers see them in their account and on the order and claim them like any warranty. A repeat changes nothing. Refusals: warranty_line_not_coverable (a gift card), warranty_order_cancelled, validation_error (past the line's quantity, or an invalid plan), warranty_plan_conflict.",
   request: {
     headers: keyHeaders,
-    body: {
-      required: true,
-      content: { "application/json": { schema: z.object({
-        orderItemId: z.string().min(1).max(80).openapi({ description: "The order line." }),
-        quantity: z.number().int().min(1).max(APP_WARRANTY_UNITS_MAX).openapi({ description: "The units of the line covered in all (at most its quantity)." }),
-        policy: PlanInput,
-      }).strict() } },
-    },
+    body: jsonBody(z.object({
+      orderItemId: z.string().min(1).max(80).openapi({ description: "The order line." }),
+      quantity: z.number().int().min(1).max(APP_WARRANTY_UNITS_MAX).openapi({ description: "The units of the line covered in all (at most its quantity)." }),
+      policy: PlanInput,
+    }).strict()),
   },
-  responses: {
-    200: { description: "The line's records from this app", content: { "application/json": { schema: linePage("issued") } } },
-    ...writeResponses,
-  },
+  responses: { 200: jsonResponse("The line's records from this app", linePage("issued")), ...writeResponses },
 }), async (c) => {
   const appId = appIdOf(c);
   const body = c.req.valid("json");
@@ -200,6 +210,9 @@ app.openapi(createRoute({
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.warranties.void",
+  permission: PERMISSIONS.ORDERS_MANAGE_WARRANTIES,
+  agent: { idempotency: "required", risk: "destructive", batch: "forbidden" },
+  when: "Use when an app ends its protection of units that were cancelled, refunded or returned.",
   method: "post",
   path: "/warranties/void",
   tags: [TAG],
@@ -207,18 +220,12 @@ app.openapi(createRoute({
   description: "At least `quantity` of this app's records on the line are void in all (count the units cancelled, refunded or returned from the order as it is now, so a refund and a return of the same unit void it once); the newest active units go first. A voided record takes no new claim; one already open stays with staff. A repeat changes nothing.",
   request: {
     headers: keyHeaders,
-    body: {
-      required: true,
-      content: { "application/json": { schema: z.object({
-        orderItemId: z.string().min(1).max(80).openapi({ description: "The order line." }),
-        quantity: z.number().int().min(0).max(APP_WARRANTY_UNITS_MAX).openapi({ description: "The units of the line whose cover has ended in all." }),
-      }).strict() } },
-    },
+    body: jsonBody(z.object({
+      orderItemId: z.string().min(1).max(80).openapi({ description: "The order line." }),
+      quantity: z.number().int().min(0).max(APP_WARRANTY_UNITS_MAX).openapi({ description: "The units of the line whose cover has ended in all." }),
+    }).strict()),
   },
-  responses: {
-    200: { description: "The line's records from this app", content: { "application/json": { schema: linePage("voided") } } },
-    ...writeResponses,
-  },
+  responses: { 200: jsonResponse("The line's records from this app", linePage("voided")), ...writeResponses },
 }), async (c) => {
   const appId = appIdOf(c);
   const body = c.req.valid("json");

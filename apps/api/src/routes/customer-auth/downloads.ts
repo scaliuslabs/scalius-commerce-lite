@@ -3,13 +3,14 @@
 // session token, a licence-key reveal, and a line's delivery message reveal
 // (rules/orders/buyer-line-delivery-message.md: the account only, never a
 // receipt proof). Private, never cached.
-import { OpenAPIHono, createRoute, z } from "@hono/zod-openapi";
+import { OpenAPIHono, z } from "@hono/zod-openapi";
+import { createRoute } from "../../openapi/route";
 import { listBuyerDownloads, mintDownloadTicket, revealLicenceKey } from "@scalius/core/modules/digital";
 import { revealBuyerOrderLineMessage } from "@scalius/core/modules/fulfilment";
 import { ok } from "../../utils/api-response";
 import { UnauthorizedError } from "../../utils/api-error";
 import { getCredentialEncryptionKey } from "../../utils/encryption-key";
-import { errorResponses, serviceUnavailableResponse, successEnvelope } from "../../schemas/responses";
+import { errorResponses, jsonResponse, serviceUnavailableResponse, successEnvelope } from "../../schemas/responses";
 import {
     buyerDigitalLineSchema,
     downloadTicketResponses,
@@ -29,14 +30,16 @@ async function customerAccess(c: Parameters<typeof requireCustomerSession>[0]) {
 }
 
 app.openapi(createRoute({
+    agent: {
+      exposure: "excluded",
+      principals: ["customer"],
+      reason: "Customer-cookie list of delivered files and masked keys. Download tickets and licence keys are bound to the buyer's browser cookie proof and never pass through agent I/O.",
+    },
     method: "get",
     path: "/downloads",
     tags: ["Customer Auth"],
     summary: "Downloads and licence keys from the account's orders, newest first",
-    responses: {
-        200: { description: "Delivered items", content: { "application/json": { schema: successEnvelope(z.object({ lines: z.array(buyerDigitalLineSchema) })) } } },
-        ...errorResponses,
-    },
+    responses: { 200: jsonResponse("Delivered items", successEnvelope(z.object({ lines: z.array(buyerDigitalLineSchema) }))), ...errorResponses },
 }), async (c) => {
     setNoStore(c);
     const { access } = await customerAccess(c);
@@ -44,6 +47,11 @@ app.openapi(createRoute({
 });
 
 app.openapi(createRoute({
+    agent: {
+      exposure: "excluded",
+      principals: ["customer"],
+      reason: "Counts a download and mints a ticket bound to the session cookie. Download tickets and licence keys are bound to the buyer's browser cookie proof and never pass through agent I/O.",
+    },
     method: "post",
     path: "/downloads/{entitlementId}/ticket",
     tags: ["Customer Auth"],
@@ -58,6 +66,13 @@ app.openapi(createRoute({
 });
 
 app.openapi(createRoute({
+    agent: {
+      exposure: "excluded",
+      principals: ["customer"],
+      risk: "security",
+      sensitive: true,
+      reason: "Returns a plaintext licence key to its owner's browser. Download tickets and licence keys are bound to the buyer's browser cookie proof and never pass through agent I/O.",
+    },
     method: "post",
     path: "/licence-keys/{keyId}/reveal",
     tags: ["Customer Auth"],
@@ -80,6 +95,13 @@ const revealedDeliveryMessageSchema = z.object({
 }).openapi("RevealedDeliveryMessage");
 
 app.openapi(createRoute({
+    agent: {
+      exposure: "excluded",
+      principals: ["customer"],
+      risk: "security",
+      sensitive: true,
+      reason: "Returns a delivery message (a sign-in the store wrote) to its order's signed-in buyer. Download tickets and licence keys are bound to the buyer's browser cookie proof and never pass through agent I/O.",
+    },
     method: "post",
     path: "/delivery-messages/{messageId}/reveal",
     tags: ["Customer Auth"],
@@ -87,7 +109,7 @@ app.openapi(createRoute({
     description: "Only for the signed-in account that owns the order, once it is paid, while it is not cancelled, refunded, returned or on hold. Anything else is the same 404.",
     request: { params: z.object({ messageId: z.string().min(1).max(80) }) },
     responses: {
-        200: { description: "The message", content: { "application/json": { schema: successEnvelope(revealedDeliveryMessageSchema) } } },
+        200: jsonResponse("The message", successEnvelope(revealedDeliveryMessageSchema)),
         ...errorResponses,
         503: serviceUnavailableResponse,
     },

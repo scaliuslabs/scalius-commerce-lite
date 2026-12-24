@@ -2,7 +2,8 @@
 // Admin OpenAPI routes for product attributes.
 // Thin HTTP layer: validate → delegate to core → respond.
 
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
+import { createRoute } from "../../openapi/route";
 import { adminRouter } from "./admin-router";
 import {
     createAttributeSchema,
@@ -29,16 +30,19 @@ import {
 } from "@scalius/core/modules/attributes";
 import { ok, created, noContent } from "../../utils/api-response";
 import {
-    successEnvelope,
-    paginatedEnvelope,
-    errorResponses,
-    conflictResponse,
-    messageResponse,
-    noContentResponse,
+  conflictResponse,
+  errorResponses,
+  jsonBody,
+  jsonResponse,
+  messageResponse,
+  noContentResponse,
+  paginatedEnvelope,
+  successEnvelope,
 } from "../../schemas/responses";
 import { attributeSchema } from "../../schemas/entities";
 
 import { adminAttributesTypedRoutes, projectionRefresh } from "./attributes-typed";
+import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 const app = adminRouter();
 // Typed-attribute routes (groups, value vocabulary, conversion, category
 // sets) register first so their literal segments win over `/{id}` routes.
@@ -71,6 +75,15 @@ const listRoute = createRoute({
     method: "get",
     path: "/",
     operationId: "dashboard.attributes.list",
+    // =============================================
+    // Attributes API (under /api/v1/admin/)
+    // =============================================
+    // The product page names the attributes a product carries.
+    permission: { anyOf: [PERMISSIONS.ATTRIBUTES_VIEW, PERMISSIONS.PRODUCTS_VIEW] },
+    agent: {
+      exposure: "excluded",
+      reason: "Legacy dashboard list may include up to 500 preset values per attribute; use dashboard.attributes.list_summaries and dashboard.attribute_values.list.",
+    },
     tags: ["Admin - Attributes"],
     summary: "List all product attributes",
     request: {
@@ -85,10 +98,7 @@ const listRoute = createRoute({
         })
     },
     responses: {
-        200: {
-            description: "Attribute list with pagination",
-            content: { "application/json": { schema: paginatedEnvelope("attributes", attributeSchema.extend({ valueCount: z.number(), ...typedAttributeFields })) } },
-        },
+        200: jsonResponse("Attribute list with pagination", paginatedEnvelope("attributes", attributeSchema.extend({ valueCount: z.number(), ...typedAttributeFields }))),
         ...errorResponses,
     }
 });
@@ -112,6 +122,8 @@ const listAgentSummariesRoute = createRoute({
     method: "get",
     path: "/summaries",
     operationId: "dashboard.attributes.list_summaries",
+    permission: PERMISSIONS.ATTRIBUTES_VIEW,
+    when: "Use when listing or searching product attributes (spec fields, filters).",
     tags: ["Admin - Attributes"],
     summary: "List bounded attribute summaries",
     request: {
@@ -126,10 +138,7 @@ const listAgentSummariesRoute = createRoute({
         }),
     },
     responses: {
-        200: {
-            description: "Bounded attribute summaries with pagination",
-            content: { "application/json": { schema: paginatedEnvelope("attributes", attributeAgentSummarySchema) } },
-        },
+        200: jsonResponse("Bounded attribute summaries with pagination", paginatedEnvelope("attributes", attributeAgentSummarySchema)),
         ...errorResponses,
     },
 });
@@ -153,16 +162,13 @@ const createAttributeRoute = createRoute({
     method: "post",
     path: "/",
     operationId: "dashboard.attributes.create",
+    permission: PERMISSIONS.ATTRIBUTES_CREATE,
+    when: "Use when creating a product attribute or spec field (material, fit, warranty...) shown on product pages and filters.",
     tags: ["Admin - Attributes"],
     summary: "Create a product attribute",
-    request: {
-        body: { content: { "application/json": { schema: createAttributeSchema } } }
-    },
+    request: { body: jsonBody(createAttributeSchema) },
     responses: {
-        201: {
-            description: "Attribute created",
-            content: { "application/json": { schema: successEnvelope(z.object({ attribute: attributeMutationResultSchema })) } },
-        },
+        201: jsonResponse("Attribute created", successEnvelope(z.object({ attribute: attributeMutationResultSchema }))),
         ...errorResponses,
         409: conflictResponse,
     }
@@ -182,17 +188,13 @@ const updateAttributeRoute = createRoute({
     method: "put",
     path: "/{id}",
     operationId: "dashboard.attributes.update",
+    permission: PERMISSIONS.ATTRIBUTES_EDIT,
+    when: "Use when renaming a product attribute or changing whether it filters, shows or is required.",
     tags: ["Admin - Attributes"],
     summary: "Update a product attribute",
-    request: {
-        params: z.object({ id: z.string() }),
-        body: { content: { "application/json": { schema: updateAttributeSchema } } }
-    },
+    request: { params: z.object({ id: z.string() }), body: jsonBody(updateAttributeSchema) },
     responses: {
-        200: {
-            description: "Attribute updated",
-            content: { "application/json": { schema: successEnvelope(z.object({ attribute: attributeMutationResultSchema })) } },
-        },
+        200: jsonResponse("Attribute updated", successEnvelope(z.object({ attribute: attributeMutationResultSchema }))),
         ...errorResponses,
         409: conflictResponse,
     }
@@ -213,16 +215,13 @@ const deleteAttributeRoute = createRoute({
     method: "delete",
     path: "/{id}",
     operationId: "dashboard.attributes.trash",
+    permission: PERMISSIONS.ATTRIBUTES_DELETE,
+    agent: { risk: "destructive" },
+    when: "Use when moving one product attribute to trash.",
     tags: ["Admin - Attributes"],
     summary: "Soft-delete a product attribute",
-    request: {
-        params: z.object({ id: z.string() }),
-    },
-    responses: {
-        204: noContentResponse,
-        ...errorResponses,
-        409: conflictResponse,
-    }
+    request: { params: z.object({ id: z.string() }) },
+    responses: { 204: noContentResponse, ...errorResponses, 409: conflictResponse }
 });
 
 app.openapi(deleteAttributeRoute, async (c) => {
@@ -239,15 +238,13 @@ const permanentDeleteRoute = createRoute({
     method: "delete",
     path: "/{id}/permanent",
     operationId: "dashboard.attributes.delete_permanently",
+    permission: PERMISSIONS.ATTRIBUTES_DELETE,
+    agent: { risk: "destructive" },
+    when: "Use when a trashed product attribute must be deleted for good.",
     tags: ["Admin - Attributes"],
     summary: "Permanently delete a product attribute",
-    request: {
-        params: z.object({ id: z.string() }),
-    },
-    responses: {
-        204: noContentResponse,
-        ...errorResponses,
-    }
+    request: { params: z.object({ id: z.string() }) },
+    responses: { 204: noContentResponse, ...errorResponses }
 });
 
 app.openapi(permanentDeleteRoute, async (c) => {
@@ -264,15 +261,13 @@ const bulkDeleteRoute = createRoute({
     method: "post",
     path: "/bulk-delete",
     operationId: "dashboard.attributes.bulk_delete",
+    permission: PERMISSIONS.ATTRIBUTES_DELETE,
+    agent: { risk: "destructive" },
+    when: "Use when moving several product attributes to trash at once.",
     tags: ["Admin - Attributes"],
     summary: "Bulk delete attributes",
-    request: {
-        body: { content: { "application/json": { schema: bulkActionSchema } } }
-    },
-    responses: {
-        204: noContentResponse,
-        ...errorResponses,
-    }
+    request: { body: jsonBody(bulkActionSchema) },
+    responses: { 204: noContentResponse, ...errorResponses }
 });
 
 app.openapi(bulkDeleteRoute, async (c) => {
@@ -289,15 +284,12 @@ const bulkRestoreRoute = createRoute({
     method: "post",
     path: "/bulk-restore",
     operationId: "dashboard.attributes.bulk_restore",
+    permission: PERMISSIONS.ATTRIBUTES_EDIT,
+    when: "Use when restoring several trashed product attributes at once.",
     tags: ["Admin - Attributes"],
     summary: "Bulk restore attributes",
-    request: {
-        body: { content: { "application/json": { schema: bulkActionSchema } } }
-    },
-    responses: {
-        204: noContentResponse,
-        ...errorResponses,
-    }
+    request: { body: jsonBody(bulkActionSchema) },
+    responses: { 204: noContentResponse, ...errorResponses }
 });
 
 app.openapi(bulkRestoreRoute, async (c) => {
@@ -314,19 +306,12 @@ const restoreRoute = createRoute({
     method: "post",
     path: "/{id}/restore",
     operationId: "dashboard.attributes.restore",
+    permission: PERMISSIONS.ATTRIBUTES_EDIT,
+    when: "Use when bringing one trashed product attribute back.",
     tags: ["Admin - Attributes"],
     summary: "Restore a soft-deleted product attribute",
-    request: {
-        params: z.object({ id: z.string() }),
-    },
-    responses: {
-        200: {
-            description: "Attribute restored",
-            content: { "application/json": { schema: messageResponse } },
-        },
-        ...errorResponses,
-        409: conflictResponse,
-    }
+    request: { params: z.object({ id: z.string() }) },
+    responses: { 200: jsonResponse("Attribute restored", messageResponse), ...errorResponses, 409: conflictResponse }
 });
 
 app.openapi(restoreRoute, async (c) => {
@@ -343,6 +328,8 @@ const listValuesRoute = createRoute({
     method: "get",
     path: "/{id}/values",
     operationId: "dashboard.attribute_values.list",
+    permission: PERMISSIONS.ATTRIBUTES_VIEW,
+    when: "Use when listing the distinct values products use for one attribute.",
     tags: ["Admin - Attributes"],
     summary: "List all unique values for an attribute",
     request: {
@@ -355,25 +342,22 @@ const listValuesRoute = createRoute({
         })
     },
     responses: {
-        200: {
-            description: "Attribute values",
-            content: { "application/json": { schema: successEnvelope(z.object({
-                attributeId: z.string().max(180),
-                attributeName: z.string().max(100),
-                values: z.array(z.object({
-                    value: z.string().max(100),
-                    productCount: z.number(),
-                    createdAt: z.union([z.string(), z.number()]),
-                    isPreset: z.boolean(),
-                    sampleProducts: z.array(z.string().max(100)).max(5),
-                })).max(50),
-                totalValues: z.number(),
-                totalProducts: z.number(),
-                page: z.number(),
-                limit: z.number(),
-                totalPages: z.number(),
-            })) } },
-        },
+        200: jsonResponse("Attribute values", successEnvelope(z.object({
+            attributeId: z.string().max(180),
+            attributeName: z.string().max(100),
+            values: z.array(z.object({
+                value: z.string().max(100),
+                productCount: z.number(),
+                createdAt: z.union([z.string(), z.number()]),
+                isPreset: z.boolean(),
+                sampleProducts: z.array(z.string().max(100)).max(5),
+            })).max(50),
+            totalValues: z.number(),
+            totalProducts: z.number(),
+            page: z.number(),
+            limit: z.number(),
+            totalPages: z.number(),
+        }))),
         ...errorResponses,
     }
 });
@@ -397,20 +381,12 @@ const addValueRoute = createRoute({
     method: "post",
     path: "/{id}/values",
     operationId: "dashboard.attribute_values.create",
+    permission: PERMISSIONS.ATTRIBUTES_EDIT,
+    when: "Use when adding a preset value to a product attribute.",
     tags: ["Admin - Attributes"],
     summary: "Add a preset value to an attribute",
-    request: {
-        params: z.object({ id: z.string() }),
-        body: { content: { "application/json": { schema: addValueSchema } } }
-    },
-    responses: {
-        200: {
-            description: "Value added",
-            content: { "application/json": { schema: successEnvelope(z.object({})) } },
-        },
-        ...errorResponses,
-        409: conflictResponse,
-    }
+    request: { params: z.object({ id: z.string() }), body: jsonBody(addValueSchema) },
+    responses: { 200: jsonResponse("Value added", successEnvelope(z.object({}))), ...errorResponses, 409: conflictResponse }
 });
 
 app.openapi(addValueRoute, async (c) => {
@@ -428,20 +404,12 @@ const updateValueRoute = createRoute({
     method: "put",
     path: "/{id}/values",
     operationId: "dashboard.attribute_values.rename",
+    permission: PERMISSIONS.ATTRIBUTES_EDIT,
+    when: "Use when renaming an attribute value across all products (for example one material name to another).",
     tags: ["Admin - Attributes"],
     summary: "Rename an attribute value across all products",
-    request: {
-        params: z.object({ id: z.string() }),
-        body: { content: { "application/json": { schema: updateValueSchema } } }
-    },
-    responses: {
-        200: {
-            description: "Value updated",
-            content: { "application/json": { schema: messageResponse } },
-        },
-        ...errorResponses,
-        409: conflictResponse,
-    }
+    request: { params: z.object({ id: z.string() }), body: jsonBody(updateValueSchema) },
+    responses: { 200: jsonResponse("Value updated", messageResponse), ...errorResponses, 409: conflictResponse }
 });
 
 app.openapi(updateValueRoute, async (c) => {
@@ -461,19 +429,13 @@ const deleteValueRoute = createRoute({
     method: "delete",
     path: "/{id}/values",
     operationId: "dashboard.attribute_values.delete",
+    permission: PERMISSIONS.ATTRIBUTES_EDIT,
+    agent: { risk: "destructive" },
+    when: "Use when an attribute value must be removed from every product that uses it.",
     tags: ["Admin - Attributes"],
     summary: "Delete an attribute value from all products",
-    request: {
-        params: z.object({ id: z.string() }),
-        body: { content: { "application/json": { schema: deleteValueSchema } } }
-    },
-    responses: {
-        200: {
-            description: "Value deleted",
-            content: { "application/json": { schema: messageResponse } },
-        },
-        ...errorResponses,
-    }
+    request: { params: z.object({ id: z.string() }), body: jsonBody(deleteValueSchema) },
+    responses: { 200: jsonResponse("Value deleted", messageResponse), ...errorResponses }
 });
 
 app.openapi(deleteValueRoute, async (c) => {

@@ -1,6 +1,7 @@
 // apps/api/src/routes/admin/settings/platform.ts
 // Settings > Store details > Web addresses: the deployment's public origins.
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
+import { createRoute } from "../../../openapi/route";
 import { adminRouter } from "../admin-router";
 import type { Context } from "hono";
 import { getPlatformSettingsDocument, savePlatformSettings } from "@scalius/core/modules/platform";
@@ -18,8 +19,9 @@ import { checkOutboundUrl } from "@scalius/shared/outbound-url";
 import { providerFetch } from "@scalius/core/integrations/provider-fetch";
 
 import { ok } from "../../../utils/api-response";
-import { successEnvelope, conflictResponse, errorResponses } from "../../../schemas/responses";
+import { conflictResponse, errorResponses, jsonBody, jsonResponse, successEnvelope } from "../../../schemas/responses";
 import { readinessSchema } from "../../../schemas/readiness";
+import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
 const app = adminRouter();
 
@@ -92,13 +94,13 @@ const getPlatformRoute = createRoute({
   tags: ["Admin - Settings"],
   summary: "Get platform origins",
   operationId: "dashboard.settings.platform_get",
-  responses: {
-    200: {
-      description: "Platform origins",
-      content: { "application/json": { schema: successEnvelope(platformSettingsResponseSchema) } },
-    },
-    ...errorResponses,
-  },
+  permission: PERMISSIONS.SETTINGS_GENERAL_VIEW,
+  // Internal: CORS origins, the customer cookie domain, identity handoff and
+  // setup readiness are the dashboard's own wiring, not app data. Apps read the
+  // store's public address through `ctx.store.url`.
+  agent: { stability: "internal", limits: { request: 16_384, response: 16_384 } },
+  when: "Use when reading the store's web addresses (storefront, dashboard, API origins).",
+  responses: { 200: jsonResponse("Platform origins", successEnvelope(platformSettingsResponseSchema)), ...errorResponses },
 });
 
 app.openapi(getPlatformRoute, async (c) => {
@@ -112,17 +114,14 @@ const updatePlatformRoute = createRoute({
   tags: ["Admin - Settings"],
   summary: "Save platform origins",
   operationId: "dashboard.settings.platform_update",
-  request: {
-    body: {
-      required: true,
-      content: { "application/json": { schema: updatePlatformSettingsSchema } },
-    },
-  },
+  permission: PERMISSIONS.SETTINGS_GENERAL_EDIT,
+  // Public origins, CORS, cookie domain and identity handoff decide who can
+  // sign in: the same tier as email delivery and the team.
+  agent: { revision: "required", risk: "security", limits: { request: 16_384, response: 16_384 } },
+  when: "Use when changing the store's web addresses (storefront domain).",
+  request: { body: jsonBody(updatePlatformSettingsSchema) },
   responses: {
-    200: {
-      description: "Platform origins saved",
-      content: { "application/json": { schema: successEnvelope(platformSettingsResponseSchema) } },
-    },
+    200: jsonResponse("Platform origins saved", successEnvelope(platformSettingsResponseSchema)),
     ...errorResponses,
     409: conflictResponse,
   },
@@ -146,11 +145,12 @@ const storefrontCheckRoute = createRoute({
   summary: "Check that the saved store address answers",
   description: "Asks the saved storefront URL's /health from the API (5 s, no redirect followed). `reachable` is null when the address is not a public https address the API may call.",
   operationId: "dashboard.settings.platform_storefront_check",
+  permission: PERMISSIONS.SETTINGS_GENERAL_EDIT,
+  // A probe of the saved store address for the dashboard's own warning: no store data.
+  agent: { stability: "internal", limits: { request: 1024, response: 1024 } },
+  when: "Use when checking that the saved storefront address answers.",
   responses: {
-    200: {
-      description: "Whether the store address answered",
-      content: { "application/json": { schema: successEnvelope(z.object({ url: z.string(), reachable: z.boolean().nullable() })) } },
-    },
+    200: jsonResponse("Whether the store address answered", successEnvelope(z.object({ url: z.string(), reachable: z.boolean().nullable() }))),
     ...errorResponses,
   },
 });

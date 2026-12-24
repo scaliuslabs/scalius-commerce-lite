@@ -1,9 +1,10 @@
-import { OpenAPIHono, createRoute, z } from "@hono/zod-openapi";
+import { OpenAPIHono, z } from "@hono/zod-openapi";
+import { createRoute } from "../openapi/route";
 import { search } from "@scalius/core/modules/catalog";
 import { isSearchableQuery } from "@scalius/shared/search-query";
 
 import { ok } from "../utils/api-response";
-import { successEnvelope, errorResponses } from "../schemas/responses";
+import { errorResponses, jsonResponse, successEnvelope } from "../schemas/responses";
 import {
   normalizePublicFtsSearchQuery,
 } from "../utils/public-search-query";
@@ -101,39 +102,36 @@ const searchRoute = createRoute({
   method: "get",
   path: "/",
   operationId: "storefront.search.predict",
+  agent: { limits: { request: 16_384, response: 32_768 } },
+  when: "Use when searching the store's products, categories and pages by keywords.",
   tags: ["Search"],
   summary: "Search across products, categories, and pages",
-  request: {
-    query: searchQuerySchema
-  },
+  request: { query: searchQuerySchema },
   responses: {
-    200: {
-      description: "Search results",
-      content: { "application/json": { schema: successEnvelope(z.object({
-        products: z.array(z.object({
-          id: z.string(),
-          name: z.string(),
-          slug: z.string(),
-          price: z.number(),
-          discountedPrice: z.number(),
-          priceVaries: z.boolean(),
-          availableForSale: z.boolean(),
-          quickAddEligible: z.boolean(),
-          hasVariants: z.boolean(),
-          imageUrl: z.string().url().nullable(),
-          imageMediaId: z.string().nullable(),
-          imageAlt: z.string().nullable(),
-          categoryId: z.string().nullable(),
-          categoryName: z.string().nullable(),
-        })),
-        pages: z.array(z.object({ id: z.string(), title: z.string(), slug: z.string() })),
-        categories: z.array(z.object({ id: z.string(), name: z.string(), slug: z.string() })),
-        query: z.string(),
-        correctedQuery: z.string().nullable().openapi({
-          description: "Set when `q` matched nothing and these results are for the closest catalog words instead (typo or Bangla correction).",
-        }),
-      })) } },
-    },
+    200: jsonResponse("Search results", successEnvelope(z.object({
+      products: z.array(z.object({
+        id: z.string(),
+        name: z.string(),
+        slug: z.string(),
+        price: z.number(),
+        discountedPrice: z.number(),
+        priceVaries: z.boolean(),
+        availableForSale: z.boolean(),
+        quickAddEligible: z.boolean(),
+        hasVariants: z.boolean(),
+        imageUrl: z.string().url().nullable(),
+        imageMediaId: z.string().nullable(),
+        imageAlt: z.string().nullable(),
+        categoryId: z.string().nullable(),
+        categoryName: z.string().nullable(),
+      })),
+      pages: z.array(z.object({ id: z.string(), title: z.string(), slug: z.string() })),
+      categories: z.array(z.object({ id: z.string(), name: z.string(), slug: z.string() })),
+      query: z.string(),
+      correctedQuery: z.string().nullable().openapi({
+        description: "Set when `q` matched nothing and these results are for the closest catalog words instead (typo or Bangla correction).",
+      }),
+    }))),
     400: errorResponses[400],
     429: errorResponses[429],
     500: errorResponses[500],

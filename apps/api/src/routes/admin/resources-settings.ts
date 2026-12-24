@@ -19,7 +19,8 @@
 // 8601; every resource exposes `revision` where its row has a version. The
 // market and tax writes that answer these resources are resources-markets.ts
 // and resources-tax.ts.
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
+import { createRoute } from "../../openapi/route";
 import { asc } from "drizzle-orm";
 import { adminRouter } from "./admin-router";
 import type { MiddlewareHandler } from "hono";
@@ -43,10 +44,12 @@ import { commerceCalendarDateKey, commerceDayStart, shiftCommerceCalendarDateKey
 import { MAX_MARKETS, MAX_MARKET_COUNTRIES } from "@scalius/shared/markets";
 import { ok } from "../../utils/api-response";
 import { NotFoundError, ValidationError } from "../../utils/api-error";
-import { errorResponses, successEnvelope } from "../../schemas/responses";
+import { errorResponses, jsonResponse, successEnvelope } from "../../schemas/responses";
 import { isoTimestampSchema, nullableIsoTimestampSchema } from "../../schemas/timestamps";
 import { boundedPage, boundedPageQuery, nextCursorSchema } from "../../utils/bounded-page";
 import { storeTimeZoneOf } from "../../utils/store-time-zone";
+import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
+import { MARKETS_VIEW } from "@scalius/core/auth/rbac/route-permissions/shared";
 
 const app = adminRouter();
 
@@ -177,6 +180,14 @@ async function readMarkets(db: Database): Promise<z.infer<typeof MarketResource>
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.markets.list",
+  // Store settings an app reads: each with the permission its settings page reads with (an app: read_settings).
+  // Markets and tax are written as the dashboard writes them: markets with
+  // their own permission (an app: write_markets, which also reads them), tax
+  // with taxes.manage (an app: write_taxes, which includes taxes.view).
+  permission: MARKETS_VIEW,
+  // Store settings an app reads (routes/admin/resources-settings.ts): markets, shipping zones and tax regions
+  // (read_settings), and a bounded sales summary (read_analytics).
+  when: "Use when an app needs the store's markets: their countries, selling currency, exchange rate and price rounding, web presence and language, and status.",
   method: "get",
   path: "/markets",
   tags: ["App API - Markets"],
@@ -184,7 +195,7 @@ app.openapi(createRoute({
   description: "Each market with its countries, selling currency, price adjustment and rounding facts, web presence and locale, and status. A buyer belongs to the active market of their country, else the backup market. At most 50 markets; the default page holds them all.",
   request: { query: z.object(boundedPageQuery(MAX_MARKETS)) },
   responses: {
-    200: { description: "Markets", content: { "application/json": { schema: successEnvelope(z.object({ markets: z.array(MarketResource), nextCursor: nextCursorSchema })) } } },
+    200: jsonResponse("Markets", successEnvelope(z.object({ markets: z.array(MarketResource), nextCursor: nextCursorSchema }))),
     ...readResponses,
   },
 }), async (c) => {
@@ -202,15 +213,14 @@ app.openapi(createRoute({
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.markets.get",
+  permission: MARKETS_VIEW,
+  when: "Use when an app reads one market's countries, currency, price adjustment and rounding, and web presence.",
   method: "get",
   path: "/markets/{id}",
   tags: ["App API - Markets"],
   summary: "Get one market",
   request: { params: idParam },
-  responses: {
-    200: { description: "The market", content: { "application/json": { schema: successEnvelope(z.object({ market: MarketResource })) } } },
-    ...readResponses,
-  },
+  responses: { 200: jsonResponse("The market", successEnvelope(z.object({ market: MarketResource }))), ...readResponses },
 }), async (c) => {
   const { id } = c.req.valid("param");
   const market = (await readMarkets(c.get("db"))).find((candidate) => candidate.id === id);
@@ -349,6 +359,9 @@ const zoneSortKey = (zone: ShippingZone) => `${zone.kind === "pickup" ? 1 : 0}:$
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.shipping_zones.list",
+  // Shipping setup an app writes as the dashboard's shipping page does (an app: Sensitive write_shipping).
+  permission: PERMISSIONS.SETTINGS_SHIPPING_METHODS_VIEW,
+  when: "Use when an app quotes or checks delivery: the zones, their countries, regions and places, rates, free-delivery threshold and pickup points.",
   method: "get",
   path: "/shipping-zones",
   tags: ["App API - Shipping"],
@@ -361,7 +374,7 @@ app.openapi(createRoute({
     }),
   },
   responses: {
-    200: { description: "Shipping zones", content: { "application/json": { schema: successEnvelope(z.object({ shippingZones: z.array(ShippingZoneResource), nextCursor: nextCursorSchema })) } } },
+    200: jsonResponse("Shipping zones", successEnvelope(z.object({ shippingZones: z.array(ShippingZoneResource), nextCursor: nextCursorSchema }))),
     ...readResponses,
   },
 }), async (c) => {
@@ -379,16 +392,15 @@ app.openapi(createRoute({
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.shipping_zones.get",
+  permission: PERMISSIONS.SETTINGS_SHIPPING_METHODS_VIEW,
+  when: "Use when an app reads one delivery zone or the local pickup points with their regions, places and rates.",
   method: "get",
   path: "/shipping-zones/{id}",
   tags: ["App API - Shipping"],
   summary: "Get one shipping zone, or local pickup",
   description: "A delivery zone by id, or the store's pickup points as zone `pickup`.",
   request: { params: idParam },
-  responses: {
-    200: { description: "The shipping zone", content: { "application/json": { schema: successEnvelope(z.object({ shippingZone: ShippingZoneResource })) } } },
-    ...readResponses,
-  },
+  responses: { 200: jsonResponse("The shipping zone", successEnvelope(z.object({ shippingZone: ShippingZoneResource }))), ...readResponses },
 }), async (c) => {
   const { id } = c.req.valid("param");
   const zone = (await readShippingZones(c.get("db"))).find((candidate) => candidate.id === id);
@@ -482,6 +494,8 @@ const regionSortKey = (region: TaxRegionRecord) => `${region.countryCode}:${REGI
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.tax_regions.list",
+  permission: PERMISSIONS.TAXES_VIEW,
+  when: "Use when an app needs where the store collects tax and each region's rates, tax classes and compound or combinable rules.",
   method: "get",
   path: "/tax-regions",
   tags: ["App API - Tax"],
@@ -495,7 +509,7 @@ app.openapi(createRoute({
     }),
   },
   responses: {
-    200: { description: "Tax regions", content: { "application/json": { schema: successEnvelope(z.object({ taxRegions: z.array(TaxRegionResource), nextCursor: nextCursorSchema })) } } },
+    200: jsonResponse("Tax regions", successEnvelope(z.object({ taxRegions: z.array(TaxRegionResource), nextCursor: nextCursorSchema }))),
     ...readResponses,
   },
 }), async (c) => {
@@ -516,15 +530,14 @@ app.openapi(createRoute({
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.tax_regions.get",
+  permission: PERMISSIONS.TAXES_VIEW,
+  when: "Use when an app reads one tax region with its rates and the tax class each applies to.",
   method: "get",
   path: "/tax-regions/{id}",
   tags: ["App API - Tax"],
   summary: "Get one tax region with its rates",
   request: { params: idParam },
-  responses: {
-    200: { description: "The tax region", content: { "application/json": { schema: successEnvelope(z.object({ taxRegion: TaxRegionResource })) } } },
-    ...readResponses,
-  },
+  responses: { 200: jsonResponse("The tax region", successEnvelope(z.object({ taxRegion: TaxRegionResource }))), ...readResponses },
 }), async (c) => {
   const { id } = c.req.valid("param");
   const db = c.get("db");
@@ -583,6 +596,9 @@ function figures(measures: SalesMeasures): z.infer<typeof SalesFigures> {
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.analytics.get_summary",
+  // The sales summary (an app: read_analytics).
+  permission: PERMISSIONS.DASHBOARD_ANALYTICS,
+  when: "Use when an app or report needs sales for a period: orders, gross and net sales, refunds, shipping, taxes and average order value by day, week or month.",
   method: "get",
   path: "/analytics/summary",
   tags: ["App API - Analytics"],
@@ -595,10 +611,7 @@ app.openapi(createRoute({
       granularity: z.enum(ANALYTICS_GRANULARITIES).optional().openapi({ description: "Bucket size. Day needs a period of 92 days or less; omitted: day up to 92 days, week up to a year." }),
     }),
   },
-  responses: {
-    200: { description: "Sales summary", content: { "application/json": { schema: successEnvelope(z.object({ summary: AnalyticsSummary })) } } },
-    ...readResponses,
-  },
+  responses: { 200: jsonResponse("Sales summary", successEnvelope(z.object({ summary: AnalyticsSummary }))), ...readResponses },
 }), async (c) => {
   const query = c.req.valid("query");
   const timeZone = storeTimeZoneOf(c.env);

@@ -1,11 +1,12 @@
 // The signed-in customer's order history.
-import { OpenAPIHono, createRoute, z } from "@hono/zod-openapi";
+import { OpenAPIHono, z } from "@hono/zod-openapi";
+import { createRoute } from "../../openapi/route";
 import {
   getAccountPhoneVerificationPrompt,
   linkVerifiedContactOrders,
 } from "@scalius/core/modules/customers";
 import { getCustomerOrders } from "@scalius/core/modules/orders";
-import { errorResponses, successEnvelope } from "../../schemas/responses";
+import { errorResponses, jsonResponse, successEnvelope } from "../../schemas/responses";
 import { deliveryMethodKindSchema, orderLineBundleSchema } from "../../schemas/order-lines";
 import { nullableTimestampSchema } from "../../schemas/timestamps";
 import { buyerOrderShippingAddressShape, customerAddressSchema } from "../../schemas/entities";
@@ -20,6 +21,12 @@ const app = new OpenAPIHono<{ Bindings: Env }>();
 // ─── GET /orders ──────────────────────────────────────────────────────────────
 
 const getCustomerOrdersRoute = createRoute({
+  agent: {
+    exposure: "excluded",
+    principals: ["customer"],
+    sensitive: true,
+    reason: "Private customer-cookie account-order projection; use the context-bound storefront.orders.list operation.",
+  },
   method: "get",
   path: "/orders",
   tags: ["Customer Auth"],
@@ -31,91 +38,84 @@ const getCustomerOrdersRoute = createRoute({
     }),
   },
   responses: {
-    200: {
-      description: "Customer orders list",
-      content: {
-        "application/json": {
-          schema: successEnvelope(z.object({
-            orders: z.array(z.object({
-              id: z.string(),
-              orderNumber: z.number().int().nullable(),
-              invoiceNumber: z.number().nullable().optional(),
-              status: z.string(),
-              statusLabel: z.string(),
-              /** What the buyer is shown of the order: the account order page and the receipt send the same words. */
-              buyerView: buyerOrderViewSchema,
-              openSupportRequestType: z.string().nullable(),
-              currencyCode: z.string(),
-              totalAmount: z.number(),
-              paidAmount: z.number(),
-              balanceDue: z.number(),
-              shippingCharge: z.number(),
-              shippingMethodId: z.string().nullable(),
-              shippingMethodName: z.string().nullable(),
-              shippingMethodDescription: z.string().nullable(),
-              shippingMethodBaseAmountMinor: z.number().int().nullable(),
-              shippingFeeWaived: z.boolean().nullable(),
-              discountAmount: z.number().nullable(),
-              paymentStatus: z.string(),
-              paymentMethod: z.string(),
-              fulfillmentStatus: z.string(),
-              expectedDelivery: z.string().nullable().optional(),
-              /** The shipping-address snapshot; null fields when nothing ships (pickup, service-only or digital orders). */
-              ...buyerOrderShippingAddressShape,
-              requiresShipping: z.boolean(),
-              shippingMethodKind: deliveryMethodKindSchema.nullable(),
-              notes: z.string().nullable(),
-              createdAt: nullableTimestampSchema,
-              latestShipment: z.object({
-                id: z.string(),
-                providerType: z.string(),
-                providerName: z.string().nullable(),
-                status: z.string(),
-                rawStatus: z.string().nullable(),
-                trackingId: z.string().nullable(),
-                trackingUrl: z.string().nullable(),
-                courierName: z.string().nullable(),
-                statusLabel: z.string(),
-                lastChecked: nullableTimestampSchema,
-                updatedAt: nullableTimestampSchema,
-                createdAt: nullableTimestampSchema,
-              }).nullable().optional(),
-              items: z.array(z.object({
-                productId: z.string(),
-                variantId: z.string().nullable(),
-                quantity: z.number(),
-                price: z.number(),
-                productName: z.string().nullable(),
-                productSlug: z.string().nullable(),
-                productImage: z.string().nullable(),
-                variantLabel: z.string().nullable(),
-                /** The bundle the row was bought in: rows of one bundle share its id, so a card counts it once. */
-                bundle: orderLineBundleSchema.nullable(),
-              }).passthrough()),
-            }).passthrough()),
-            pagination: z.object({
-              limit: z.number(),
-              returned: z.number(),
-              hasMore: z.boolean(),
-              nextCursor: z.string().nullable(),
-            }),
-            phoneVerification: z.object({
-              phone: z.string().openapi({ description: "The account's own phone (E.164)" }),
-            }).nullable().openapi({
-              description: "Set when the account's own phone is unverified and a text/WhatsApp code can reach it. Proving it adds orders placed with that phone.",
-            }),
-            customer: z.object({
-              id: z.string().optional(),
-              name: z.string(),
-              email: z.string().optional(),
-              phone: z.string().optional(),
-              /** The address book's default address. */
-              defaultAddress: customerAddressSchema.nullable().optional(),
-            }),
-          })),
-        },
-      },
-    },
+    200: jsonResponse("Customer orders list", successEnvelope(z.object({
+      orders: z.array(z.object({
+        id: z.string(),
+        orderNumber: z.number().int().nullable(),
+        invoiceNumber: z.number().nullable().optional(),
+        status: z.string(),
+        statusLabel: z.string(),
+        /** What the buyer is shown of the order: the account order page and the receipt send the same words. */
+        buyerView: buyerOrderViewSchema,
+        openSupportRequestType: z.string().nullable(),
+        currencyCode: z.string(),
+        totalAmount: z.number(),
+        paidAmount: z.number(),
+        balanceDue: z.number(),
+        shippingCharge: z.number(),
+        shippingMethodId: z.string().nullable(),
+        shippingMethodName: z.string().nullable(),
+        shippingMethodDescription: z.string().nullable(),
+        shippingMethodBaseAmountMinor: z.number().int().nullable(),
+        shippingFeeWaived: z.boolean().nullable(),
+        discountAmount: z.number().nullable(),
+        paymentStatus: z.string(),
+        paymentMethod: z.string(),
+        fulfillmentStatus: z.string(),
+        expectedDelivery: z.string().nullable().optional(),
+        /** The shipping-address snapshot; null fields when nothing ships (pickup, service-only or digital orders). */
+        ...buyerOrderShippingAddressShape,
+        requiresShipping: z.boolean(),
+        shippingMethodKind: deliveryMethodKindSchema.nullable(),
+        notes: z.string().nullable(),
+        createdAt: nullableTimestampSchema,
+        latestShipment: z.object({
+          id: z.string(),
+          providerType: z.string(),
+          providerName: z.string().nullable(),
+          status: z.string(),
+          rawStatus: z.string().nullable(),
+          trackingId: z.string().nullable(),
+          trackingUrl: z.string().nullable(),
+          courierName: z.string().nullable(),
+          statusLabel: z.string(),
+          lastChecked: nullableTimestampSchema,
+          updatedAt: nullableTimestampSchema,
+          createdAt: nullableTimestampSchema,
+        }).nullable().optional(),
+        items: z.array(z.object({
+          productId: z.string(),
+          variantId: z.string().nullable(),
+          quantity: z.number(),
+          price: z.number(),
+          productName: z.string().nullable(),
+          productSlug: z.string().nullable(),
+          productImage: z.string().nullable(),
+          variantLabel: z.string().nullable(),
+          /** The bundle the row was bought in: rows of one bundle share its id, so a card counts it once. */
+          bundle: orderLineBundleSchema.nullable(),
+        }).passthrough()),
+      }).passthrough()),
+      pagination: z.object({
+        limit: z.number(),
+        returned: z.number(),
+        hasMore: z.boolean(),
+        nextCursor: z.string().nullable(),
+      }),
+      phoneVerification: z.object({
+        phone: z.string().openapi({ description: "The account's own phone (E.164)" }),
+      }).nullable().openapi({
+        description: "Set when the account's own phone is unverified and a text/WhatsApp code can reach it. Proving it adds orders placed with that phone.",
+      }),
+      customer: z.object({
+        id: z.string().optional(),
+        name: z.string(),
+        email: z.string().optional(),
+        phone: z.string().optional(),
+        /** The address book's default address. */
+        defaultAddress: customerAddressSchema.nullable().optional(),
+      }),
+    }))),
     ...errorResponses,
   },
 });

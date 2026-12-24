@@ -3,7 +3,8 @@ import { buyerConversationTopics, buyerTranslation, getBuyerConversationView, wi
 // threads of verified accounts and the threads of orders the account owns),
 // order threads, reads, posts and private image attachments. Message
 // endpoints accept no contact fields; bodies never enter URLs or logs.
-import { OpenAPIHono, createRoute, z } from "@hono/zod-openapi";
+import { OpenAPIHono, z } from "@hono/zod-openapi";
+import { createRoute } from "../../openapi/route";
 import { characterText } from "../../schemas/text";
 import type { Context } from "hono";
 import {
@@ -29,7 +30,14 @@ import {
 } from "@scalius/core/modules/conversations";
 import { CONVERSATION_LIMITS } from "@scalius/shared/conversation";
 import { created, ok } from "../../utils/api-response";
-import { conflictResponse, errorResponses, serviceUnavailableResponse, successEnvelope } from "../../schemas/responses";
+import {
+  conflictResponse,
+  errorResponses,
+  jsonBody,
+  jsonResponse,
+  serviceUnavailableResponse,
+  successEnvelope,
+} from "../../schemas/responses";
 import {
   attachmentUploadRequest,
   attachmentUploadResponseSchema,
@@ -59,6 +67,8 @@ import { requireCustomerSession, setPrivateNoStoreHeaders } from "./shared";
 import { prepareConversationCartLines, projectConversationCartShare } from "../../utils/conversation-cart-share";
 import { notificationSender } from "../../background/notification-sender";
 
+const NOT_FOR_AGENTS = "Buyer-to-store messages and images are the buyer's own words, sent from the hosted account or receipt page; agents never read or write them.";
+
 const app = new OpenAPIHono<{ Bindings: Env }>();
 
 async function customerActor(c: Context<{ Bindings: Env }>): Promise<{ customerId: string; actor: ConversationActor }> {
@@ -75,25 +85,19 @@ const nullableThreadEnvelope = successEnvelope(z.object({ conversation: buyerCon
 const writeResponses = { ...errorResponses, 409: conflictResponse, 503: serviceUnavailableResponse };
 
 app.openapi(createRoute({
+  agent: { exposure: "excluded", principals: ["customer"], sensitive: true, reason: NOT_FOR_AGENTS },
   method: "get",
   path: "/conversations",
   tags: ["Customer Auth"],
   summary: "List the account's conversations, newest first, and the store's topics",
   request: { query: z.object({ cursor: z.string().max(100).optional(), presence: presenceQuerySchema }) },
   responses: {
-    200: {
-      description: "Conversations (20 per page), whether the account may start a store conversation, and the topics a buyer may choose (in the presence's language)",
-      content: {
-        "application/json": {
-          schema: successEnvelope(z.object({
-            items: z.array(buyerConversationSummarySchema),
-            nextCursor: z.string().nullable(),
-            canStartStoreConversation: z.boolean(),
-            topics: z.array(conversationTopicSchema),
-          })),
-        },
-      },
-    },
+    200: jsonResponse("Conversations (20 per page), whether the account may start a store conversation, and the topics a buyer may choose (in the presence's language)", successEnvelope(z.object({
+      items: z.array(buyerConversationSummarySchema),
+      nextCursor: z.string().nullable(),
+      canStartStoreConversation: z.boolean(),
+      topics: z.array(conversationTopicSchema),
+    }))),
     ...errorResponses,
   },
 }), async (c) => {
@@ -110,14 +114,12 @@ app.openapi(createRoute({
 });
 
 app.openapi(createRoute({
+  agent: { exposure: "excluded", principals: ["customer"], sensitive: true, reason: NOT_FOR_AGENTS },
   method: "get",
   path: "/conversations/unread",
   tags: ["Customer Auth"],
   summary: "Unread replies across the account's conversations (the Inbox badge)",
-  responses: {
-    200: { description: "Unread count", content: { "application/json": { schema: successEnvelope(z.object({ unread: z.number().int() })) } } },
-    ...errorResponses,
-  },
+  responses: { 200: jsonResponse("Unread count", successEnvelope(z.object({ unread: z.number().int() }))), ...errorResponses },
 }), async (c) => {
   setPrivateNoStoreHeaders(c);
   const { customerId } = await customerActor(c);
@@ -125,29 +127,20 @@ app.openapi(createRoute({
 });
 
 app.openapi(createRoute({
+  agent: { exposure: "excluded", principals: ["customer"], sensitive: true, reason: NOT_FOR_AGENTS, idempotency: "required" },
   method: "post",
   path: "/conversations",
   tags: ["Customer Auth"],
   summary: "Start a conversation with the store (verified accounts only)",
   request: {
-    body: {
-      required: true,
-      content: {
-        "application/json": {
-          schema: z.object({
-            subject: characterText(CONVERSATION_LIMITS.subjectLength),
-            body: characterText(CONVERSATION_LIMITS.bodyLength),
-            topic: conversationTopicKeySchema,
-            clientMessageKey: clientMessageKeySchema,
-          }).strict(),
-        },
-      },
-    },
+    body: jsonBody(z.object({
+      subject: characterText(CONVERSATION_LIMITS.subjectLength),
+      body: characterText(CONVERSATION_LIMITS.bodyLength),
+      topic: conversationTopicKeySchema,
+      clientMessageKey: clientMessageKeySchema,
+    }).strict()),
   },
-  responses: {
-    201: { description: "The new conversation", content: { "application/json": { schema: threadEnvelope } } },
-    ...writeResponses,
-  },
+  responses: { 201: jsonResponse("The new conversation", threadEnvelope), ...writeResponses },
 }), async (c) => {
   setPrivateNoStoreHeaders(c);
   const { customerId, actor } = await customerActor(c);
@@ -160,15 +153,13 @@ app.openapi(createRoute({
 });
 
 app.openapi(createRoute({
+  agent: { exposure: "excluded", principals: ["customer"], sensitive: true, reason: NOT_FOR_AGENTS },
   method: "get",
   path: "/conversations/{id}",
   tags: ["Customer Auth"],
   summary: "Read one conversation (50 messages per page, public lines only)",
   request: { params: conversationParam, query: buyerMessagePageQuerySchema },
-  responses: {
-    200: { description: "The conversation", content: { "application/json": { schema: threadEnvelope } } },
-    ...errorResponses,
-  },
+  responses: { 200: jsonResponse("The conversation", threadEnvelope), ...errorResponses },
 }), async (c) => {
   setPrivateNoStoreHeaders(c);
   const { actor } = await customerActor(c);
@@ -181,14 +172,12 @@ app.openapi(createRoute({
   method: "post",
   path: "/conversations/{id}/close",
   operationId: "storefront.customer_auth_conversation.close",
+  agent: { exposure: "excluded", principals: ["customer"], sensitive: true, reason: NOT_FOR_AGENTS },
   tags: ["Customer Auth"],
   summary: "Close one of the account's conversations (the buyer's next message reopens it)",
   description: "Moves the conversation to `closed` by the machine's `close` move (from `open` or `pending`). Closing a closed conversation changes nothing. Posting a message later reopens it for the store.",
   request: { params: conversationParam, query: z.object({ presence: presenceQuerySchema }) },
-  responses: {
-    200: { description: "The conversation, closed", content: { "application/json": { schema: threadEnvelope } } },
-    ...writeResponses,
-  },
+  responses: { 200: jsonResponse("The conversation, closed", threadEnvelope), ...writeResponses },
 }), async (c) => {
   setPrivateNoStoreHeaders(c);
   const { actor } = await customerActor(c);
@@ -198,15 +187,13 @@ app.openapi(createRoute({
 });
 
 app.openapi(createRoute({
+  agent: { exposure: "excluded", principals: ["customer"], sensitive: true, reason: NOT_FOR_AGENTS, idempotency: "required" },
   method: "post",
   path: "/conversations/{id}/messages",
   tags: ["Customer Auth"],
   summary: "Post a message on a conversation",
-  request: { params: conversationParam, body: { required: true, content: { "application/json": { schema: buyerPostBodySchema } } } },
-  responses: {
-    201: { description: "Posted; the conversation after the post", content: { "application/json": { schema: threadEnvelope } } },
-    ...writeResponses,
-  },
+  request: { params: conversationParam, body: jsonBody(buyerPostBodySchema) },
+  responses: { 201: jsonResponse("Posted; the conversation after the post", threadEnvelope), ...writeResponses },
 }), async (c) => {
   setPrivateNoStoreHeaders(c);
   const { customerId, actor } = await customerActor(c);
@@ -226,15 +213,13 @@ app.openapi(createRoute({
 });
 
 app.openapi(createRoute({
+  agent: { exposure: "excluded", principals: ["customer"], sensitive: true, reason: NOT_FOR_AGENTS },
   method: "post",
   path: "/conversations/{id}/read",
   tags: ["Customer Auth"],
   summary: "Mark a conversation read up to a message",
-  request: { params: conversationParam, body: { required: true, content: { "application/json": { schema: readBodySchema } } } },
-  responses: {
-    200: { description: "Read marker", content: { "application/json": { schema: successEnvelope(z.object({ readSeq: z.number().int() })) } } },
-    ...errorResponses,
-  },
+  request: { params: conversationParam, body: jsonBody(readBodySchema) },
+  responses: { 200: jsonResponse("Read marker", successEnvelope(z.object({ readSeq: z.number().int() }))), ...errorResponses },
 }), async (c) => {
   setPrivateNoStoreHeaders(c);
   const { actor } = await customerActor(c);
@@ -244,15 +229,13 @@ app.openapi(createRoute({
 });
 
 app.openapi(createRoute({
+  agent: { exposure: "excluded", principals: ["customer"], sensitive: true, reason: NOT_FOR_AGENTS },
   method: "get",
   path: "/orders/{id}/conversation",
   tags: ["Customer Auth"],
   summary: "Read an owned order's conversation, or null before anyone wrote",
   request: { params: orderParam, query: buyerMessagePageQuerySchema },
-  responses: {
-    200: { description: "The order thread", content: { "application/json": { schema: nullableThreadEnvelope } } },
-    ...errorResponses,
-  },
+  responses: { 200: jsonResponse("The order thread", nullableThreadEnvelope), ...errorResponses },
 }), async (c) => {
   setPrivateNoStoreHeaders(c);
   const { actor } = await customerActor(c);
@@ -267,15 +250,13 @@ app.openapi(createRoute({
 });
 
 app.openapi(createRoute({
+  agent: { exposure: "excluded", principals: ["customer"], sensitive: true, reason: NOT_FOR_AGENTS },
   method: "post",
   path: "/orders/{id}/conversation/read",
   tags: ["Customer Auth"],
   summary: "Mark an owned order's conversation read up to a displayed message",
-  request: { params: orderParam, body: { required: true, content: { "application/json": { schema: readBodySchema } } } },
-  responses: {
-    200: { description: "Read marker", content: { "application/json": { schema: successEnvelope(z.object({ readSeq: z.number().int() })) } } },
-    ...errorResponses,
-  },
+  request: { params: orderParam, body: jsonBody(readBodySchema) },
+  responses: { 200: jsonResponse("Read marker", successEnvelope(z.object({ readSeq: z.number().int() }))), ...errorResponses },
 }), async (c) => {
   setPrivateNoStoreHeaders(c);
   const { actor } = await customerActor(c);
@@ -288,15 +269,13 @@ app.openapi(createRoute({
 });
 
 app.openapi(createRoute({
+  agent: { exposure: "excluded", principals: ["customer"], sensitive: true, reason: NOT_FOR_AGENTS, idempotency: "required" },
   method: "post",
   path: "/orders/{id}/conversation",
   tags: ["Customer Auth"],
   summary: "Post on an owned order's conversation (starts it on the first message)",
-  request: { params: orderParam, body: { required: true, content: { "application/json": { schema: buyerPostBodySchema } } } },
-  responses: {
-    201: { description: "Posted; the thread after the post", content: { "application/json": { schema: threadEnvelope } } },
-    ...writeResponses,
-  },
+  request: { params: orderParam, body: jsonBody(buyerPostBodySchema) },
+  responses: { 201: jsonResponse("Posted; the thread after the post", threadEnvelope), ...writeResponses },
 }), async (c) => {
   setPrivateNoStoreHeaders(c);
   const { customerId, actor } = await customerActor(c);
@@ -317,16 +296,14 @@ app.openapi(createRoute({
 });
 
 app.openapi(createRoute({
+  agent: { exposure: "excluded", principals: ["customer"], sensitive: true, reason: NOT_FOR_AGENTS },
   method: "post",
   path: "/conversation-attachments",
   tags: ["Customer Auth"],
   summary: "Upload one image (JPEG, PNG or WebP, 5 MB or less) for a conversation",
   description: "Multipart form with `file` and either `conversationId` or `orderId` (the owned order whose thread to use). The image is re-encoded to WebP (metadata removed) and stays private; attach it by id on the next post within an hour.",
   request: { body: { required: true, ...attachmentUploadRequest } },
-  responses: {
-    201: { description: "Staged attachment", content: { "application/json": { schema: successEnvelope(attachmentUploadResponseSchema) } } },
-    ...writeResponses,
-  },
+  responses: { 201: jsonResponse("Staged attachment", successEnvelope(attachmentUploadResponseSchema)), ...writeResponses },
 }), async (c) => {
   setPrivateNoStoreHeaders(c);
   const { customerId, actor } = await customerActor(c);
@@ -351,14 +328,12 @@ app.openapi(createRoute({
   method: "delete",
   path: "/conversation-attachments/{attachmentId}",
   operationId: "storefront.customer_auth_conversation_attachment.delete",
+  agent: { exposure: "excluded", principals: ["customer"], sensitive: true, reason: NOT_FOR_AGENTS },
   tags: ["Customer Auth"],
   summary: "Release one of the buyer's own uploaded images that no message or claim took",
   description: "The storefront releases what a refused send staged, so unsent images never hold new ones back. An image already sent, or another buyer's, is not found.",
   request: { params: z.object({ attachmentId: conversationAttachmentIdSchema }) },
-  responses: {
-    200: { description: "Released", content: { "application/json": { schema: successEnvelope(z.object({ released: z.literal(true) })) } } },
-    ...errorResponses,
-  },
+  responses: { 200: jsonResponse("Released", successEnvelope(z.object({ released: z.literal(true) }))), ...errorResponses },
 }), async (c) => {
   setPrivateNoStoreHeaders(c);
   const { actor } = await customerActor(c);
@@ -367,6 +342,7 @@ app.openapi(createRoute({
 });
 
 app.openapi(createRoute({
+  agent: { exposure: "excluded", principals: ["customer"], sensitive: true, reason: NOT_FOR_AGENTS },
   method: "get",
   path: "/conversations/{id}/attachments/{attachmentId}",
   tags: ["Customer Auth"],
@@ -389,13 +365,11 @@ app.openapi(createRoute({
   method: "get",
   path: "/conversations/{id}/cart-share",
   operationId: "storefront.customer_auth_conversation_cart_share.get",
+  agent: { exposure: "excluded", principals: ["customer"], sensitive: true, reason: NOT_FOR_AGENTS },
   tags: ["Customer Auth"],
   summary: "Read the explicitly shared cart for a conversation",
   request: { params: conversationParam },
-  responses: {
-    200: { description: "Shared cart or null", content: { "application/json": { schema: successEnvelope(z.object({ cartShare: cartShareSchema.nullable() })) } } },
-    ...errorResponses,
-  },
+  responses: { 200: jsonResponse("Shared cart or null", successEnvelope(z.object({ cartShare: cartShareSchema.nullable() }))), ...errorResponses },
 }), async (c) => {
   setPrivateNoStoreHeaders(c);
   const { actor } = await customerActor(c);
@@ -409,13 +383,11 @@ app.openapi(createRoute({
   method: "put",
   path: "/conversations/{id}/cart-share",
   operationId: "storefront.customer_auth_conversation_cart_share.put",
+  agent: { exposure: "excluded", principals: ["customer"], sensitive: true, reason: NOT_FOR_AGENTS, revision: "required" },
   tags: ["Customer Auth"],
   summary: "Explicitly share or update cart details for a conversation",
-  request: { params: conversationParam, body: { required: true, content: { "application/json": { schema: cartSharePutBodySchema } } } },
-  responses: {
-    200: { description: "The shared cart", content: { "application/json": { schema: successEnvelope(z.object({ cartShare: cartShareSchema })) } } },
-    ...writeResponses,
-  },
+  request: { params: conversationParam, body: jsonBody(cartSharePutBodySchema) },
+  responses: { 200: jsonResponse("The shared cart", successEnvelope(z.object({ cartShare: cartShareSchema }))), ...writeResponses },
 }), async (c) => {
   setPrivateNoStoreHeaders(c);
   const { customerId, actor } = await customerActor(c);
@@ -432,13 +404,11 @@ app.openapi(createRoute({
   method: "delete",
   path: "/conversations/{id}/cart-share",
   operationId: "storefront.customer_auth_conversation_cart_share.delete",
+  agent: { exposure: "excluded", principals: ["customer"], sensitive: true, reason: NOT_FOR_AGENTS, revision: "required" },
   tags: ["Customer Auth"],
   summary: "Withdraw the shared cart for a conversation",
-  request: { params: conversationParam, body: { required: true, content: { "application/json": { schema: cartShareDeleteBodySchema } } } },
-  responses: {
-    200: { description: "The withdrawn cart", content: { "application/json": { schema: successEnvelope(z.object({ cartShare: cartShareSchema })) } } },
-    ...writeResponses,
-  },
+  request: { params: conversationParam, body: jsonBody(cartShareDeleteBodySchema) },
+  responses: { 200: jsonResponse("The withdrawn cart", successEnvelope(z.object({ cartShare: cartShareSchema }))), ...writeResponses },
 }), async (c) => {
   setPrivateNoStoreHeaders(c);
   const { customerId, actor } = await customerActor(c);
@@ -453,13 +423,11 @@ app.openapi(createRoute({
   method: "get",
   path: "/orders/{id}/conversation/cart-share",
   operationId: "storefront.customer_auth_order_conversation_cart_share.get",
+  agent: { exposure: "excluded", principals: ["customer"], sensitive: true, reason: NOT_FOR_AGENTS },
   tags: ["Customer Auth"],
   summary: "Read the explicitly shared cart for an owned order",
   request: { params: orderParam },
-  responses: {
-    200: { description: "Shared cart or null", content: { "application/json": { schema: successEnvelope(z.object({ cartShare: cartShareSchema.nullable() })) } } },
-    ...errorResponses,
-  },
+  responses: { 200: jsonResponse("Shared cart or null", successEnvelope(z.object({ cartShare: cartShareSchema.nullable() }))), ...errorResponses },
 }), async (c) => {
   setPrivateNoStoreHeaders(c);
   const { actor } = await customerActor(c);
@@ -475,13 +443,11 @@ app.openapi(createRoute({
   method: "put",
   path: "/orders/{id}/conversation/cart-share",
   operationId: "storefront.customer_auth_order_conversation_cart_share.put",
+  agent: { exposure: "excluded", principals: ["customer"], sensitive: true, reason: NOT_FOR_AGENTS, revision: "required" },
   tags: ["Customer Auth"],
   summary: "Explicitly share or update cart details for an owned order",
-  request: { params: orderParam, body: { required: true, content: { "application/json": { schema: cartSharePutBodySchema } } } },
-  responses: {
-    200: { description: "The shared cart", content: { "application/json": { schema: successEnvelope(z.object({ cartShare: cartShareSchema })) } } },
-    ...writeResponses,
-  },
+  request: { params: orderParam, body: jsonBody(cartSharePutBodySchema) },
+  responses: { 200: jsonResponse("The shared cart", successEnvelope(z.object({ cartShare: cartShareSchema }))), ...writeResponses },
 }), async (c) => {
   setPrivateNoStoreHeaders(c);
   const { customerId, actor } = await customerActor(c);
@@ -500,13 +466,11 @@ app.openapi(createRoute({
   method: "delete",
   path: "/orders/{id}/conversation/cart-share",
   operationId: "storefront.customer_auth_order_conversation_cart_share.delete",
+  agent: { exposure: "excluded", principals: ["customer"], sensitive: true, reason: NOT_FOR_AGENTS, revision: "required" },
   tags: ["Customer Auth"],
   summary: "Withdraw the shared cart for an owned order",
-  request: { params: orderParam, body: { required: true, content: { "application/json": { schema: cartShareDeleteBodySchema } } } },
-  responses: {
-    200: { description: "The withdrawn cart", content: { "application/json": { schema: successEnvelope(z.object({ cartShare: cartShareSchema })) } } },
-    ...writeResponses,
-  },
+  request: { params: orderParam, body: jsonBody(cartShareDeleteBodySchema) },
+  responses: { 200: jsonResponse("The withdrawn cart", successEnvelope(z.object({ cartShare: cartShareSchema }))), ...writeResponses },
 }), async (c) => {
   setPrivateNoStoreHeaders(c);
   const { customerId, actor } = await customerActor(c);

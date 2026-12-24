@@ -14,7 +14,8 @@
 // which would raise write_customers to a destructive scope for every app.
 // The dashboard's own segment routes, previews and counts stay
 // `dashboard.customers.segments_*` (beta, money in major units).
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
+import { createRoute } from "../../openapi/route";
 import { adminRouter } from "./admin-router";
 import type { MiddlewareHandler } from "hono";
 import type { Context } from "hono";
@@ -45,13 +46,21 @@ import {
 import { encodeListCursorOrNull, type ListCursorShape } from "@scalius/shared/pagination";
 import { created, ok } from "../../utils/api-response";
 import { AppError, NotFoundError } from "../../utils/api-error";
-import { conflictResponse, errorResponses, namedSharedSchema, successEnvelope } from "../../schemas/responses";
+import {
+  conflictResponse,
+  errorResponses,
+  jsonBody,
+  jsonResponse,
+  namedSharedSchema,
+  successEnvelope,
+} from "../../schemas/responses";
 import { isoTimestampSchema } from "../../schemas/timestamps";
 import { nextCursorSchema } from "../../utils/bounded-page";
 import { epochSeconds, resourcePage, resourcePageQuery, updatedOrder } from "../../utils/resource-page";
 import { readCustomerRepresentations } from "../../events/representations";
 import { idempotencyKeyHeaderSchema } from "./idempotency";
 import { requestStaffId } from "./request-actor";
+import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
 const app = adminRouter();
 
@@ -160,6 +169,11 @@ async function assertAppMayRetarget(c: Context, record: CustomerSegmentRecord): 
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.customer_segments.list",
+  // Saved segments (deleting one stays the dashboard's).
+  permission: PERMISSIONS.CUSTOMERS_VIEW,
+  // Saved customer segments (routes/admin/resources-customer-segments.ts):
+  // spend in minor units; members as customers, contact gated.
+  when: "Use when an app lists or syncs the store's saved customer segments and their rules.",
   method: "get",
   path: "/customer-segments",
   tags: ["App API - Customers"],
@@ -167,7 +181,7 @@ app.openapi(createRoute({
   description: "The store's saved segments (at most 200) in (updatedAt, id) order, with their rules. Start a sync with updatedSince and follow nextCursor. An app never sees a segment whose rules name another app's customer field (its get, update and members read not_found).",
   request: { query: z.object(resourcePageQuery) },
   responses: {
-    200: { description: "A page of segments", content: { "application/json": { schema: successEnvelope(z.object({ segments: z.array(CustomerSegmentResource), nextCursor: nextCursorSchema })) } } },
+    200: jsonResponse("A page of segments", successEnvelope(z.object({ segments: z.array(CustomerSegmentResource), nextCursor: nextCursorSchema }))),
     ...readResponses,
   },
 }), async (c) => {
@@ -192,16 +206,15 @@ app.openapi(createRoute({
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.customer_segments.get",
+  permission: PERMISSIONS.CUSTOMERS_VIEW,
+  when: "Use when an app reads one saved customer segment's rules.",
   method: "get",
   path: "/customer-segments/{id}",
   tags: ["App API - Customers"],
   summary: "Get a saved customer segment",
   description: "The segment's rules, with the revision to change it at.",
   request: { params: idParam },
-  responses: {
-    200: { description: "The segment", content: { "application/json": { schema: segmentEnvelope } } },
-    ...readResponses,
-  },
+  responses: { 200: jsonResponse("The segment", segmentEnvelope), ...readResponses },
 }), async (c) => {
   const db = c.get("db");
   return ok(c, { segment: segmentResource(await visibleSegment(c, c.req.valid("param").id), await storeCurrency(db)) });
@@ -215,19 +228,16 @@ const segmentBody = z.object({
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.customer_segments.create",
+  permission: PERMISSIONS.CUSTOMERS_EDIT,
+  agent: { batch: "forbidden" },
+  when: "Use when an app saves a customer segment, such as wholesale buyers or customers who spent over an amount.",
   method: "post",
   path: "/customer-segments",
   tags: ["App API - Customers"],
   summary: "Save a customer segment",
   description: "Saves a segment (a store keeps at most 200): a named filter over customers, evaluated live wherever it is used (discounts, price lists, campaigns). Spend is in minor units of the store currency. A name another segment has is refused with 409. An app's rules filter only by the store's own customer fields (`custom` namespace; 403 `forbidden` with reason `custom_field_not_visible` otherwise).",
-  request: {
-    headers: idempotencyKeyHeaderSchema,
-    body: { required: true, content: { "application/json": { schema: segmentBody } } },
-  },
-  responses: {
-    201: { description: "The segment", content: { "application/json": { schema: segmentEnvelope } } },
-    ...writeResponses,
-  },
+  request: { headers: idempotencyKeyHeaderSchema, body: jsonBody(segmentBody) },
+  responses: { 201: jsonResponse("The segment", segmentEnvelope), ...writeResponses },
 }), async (c) => {
   const db = c.get("db");
   const body = c.req.valid("json");
@@ -241,6 +251,9 @@ app.openapi(createRoute({
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.customer_segments.update",
+  permission: PERMISSIONS.CUSTOMERS_EDIT,
+  agent: { moneyFields: { fields: {}, references: { segment: "id" } }, revision: "required", batch: "forbidden" },
+  when: "Use when an app renames a saved customer segment or changes its rules.",
   method: "patch",
   path: "/customer-segments/{id}",
   tags: ["App API - Customers"],
@@ -249,21 +262,11 @@ app.openapi(createRoute({
   request: {
     params: idParam,
     headers: idempotencyKeyHeaderSchema,
-    body: {
-      required: true,
-      content: {
-        "application/json": {
-          schema: segmentBody.partial().extend({
-            expectedRevision: z.number().int().min(1).openapi({ description: "The segment's `revision` you read." }),
-          }).strict(),
-        },
-      },
-    },
+    body: jsonBody(segmentBody.partial().extend({
+      expectedRevision: z.number().int().min(1).openapi({ description: "The segment's `revision` you read." }),
+    }).strict()),
   },
-  responses: {
-    200: { description: "The segment", content: { "application/json": { schema: segmentEnvelope } } },
-    ...writeResponses,
-  },
+  responses: { 200: jsonResponse("The segment", segmentEnvelope), ...writeResponses },
 }), async (c) => {
   const db = c.get("db");
   const body = c.req.valid("json");
@@ -287,6 +290,8 @@ const MEMBER_CURSOR: ListCursorShape = { sort: "id", direction: "asc", kinds: []
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.customer_segments.list_members",
+  permission: PERMISSIONS.CUSTOMERS_VIEW,
+  when: "Use when an app walks the customers in a saved segment, page by page, to sync or message them.",
   method: "get",
   path: "/customer-segments/{id}/members",
   tags: ["App API - Customers"],
@@ -301,7 +306,7 @@ app.openapi(createRoute({
     }),
   },
   responses: {
-    200: { description: "A page of members", content: { "application/json": { schema: successEnvelope(z.object({ customers: z.array(CustomerResource), nextCursor: nextCursorSchema })) } } },
+    200: jsonResponse("A page of members", successEnvelope(z.object({ customers: z.array(CustomerResource), nextCursor: nextCursorSchema }))),
     ...readResponses,
   },
 }), async (c) => {

@@ -11,7 +11,8 @@
 // channel for channel threads (sent once through the thread's messaging
 // provider after the line commits). `conversations.create_message` takes the
 // required Idempotency-Key: a repeat answers the line it first posted.
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
+import { createRoute } from "../../openapi/route";
 import type { Context } from "hono";
 import { eq } from "drizzle-orm";
 import { conversationMessages, conversations } from "@scalius/database/schema";
@@ -33,13 +34,21 @@ import type { ListCursorShape } from "@scalius/shared/pagination";
 import { adminRouter } from "./admin-router";
 import { idempotencyKeyHeaderSchema, scopedRequestKey } from "./idempotency";
 import { requestAppApproverId, requestAppId, requireStaffId } from "./request-actor";
-import { conflictResponse, errorResponses, namedSharedSchema, successEnvelope } from "../../schemas/responses";
+import {
+  conflictResponse,
+  errorResponses,
+  jsonBody,
+  jsonResponse,
+  namedSharedSchema,
+  successEnvelope,
+} from "../../schemas/responses";
 import { nextCursorSchema } from "../../utils/bounded-page";
 import { created, ok } from "../../utils/api-response";
 import { AppError, NotFoundError, UnauthorizedError } from "../../utils/api-error";
 import { epochSeconds, keysetRowsPage, resourcePageQueryWith, updatedOrder } from "../../utils/resource-page";
 import { notificationSender } from "../../background/notification-sender";
 import { requestAppProviders } from "../../plugins/providers/app-providers";
+import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
 const app = adminRouter();
 
@@ -62,6 +71,12 @@ const MESSAGE_ORDER = updatedOrder(conversationMessages.seq, conversationMessage
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.conversations.list",
+  // The inbox in the app API: reading threads and lines, and replying.
+  permission: PERMISSIONS.CONVERSATIONS_VIEW,
+  // The inbox (routes/admin/resources-conversations.ts): threads and lines
+  // (read_conversations); a reply or note (write_conversations) under a
+  // required Idempotency-Key, sent on a chat channel through its provider.
+  when: "Use when a helpdesk or CRM app syncs the inbox's threads by updatedAt, or only open, pending, closed or one channel's threads.",
   method: "get",
   path: "/conversations",
   tags: [TAG],
@@ -78,7 +93,7 @@ app.openapi(createRoute({
     }),
   },
   responses: {
-    200: { description: "A page of threads", content: { "application/json": { schema: successEnvelope(z.object({ conversations: z.array(ConversationResource), nextCursor: nextCursorSchema })) } } },
+    200: jsonResponse("A page of threads", successEnvelope(z.object({ conversations: z.array(ConversationResource), nextCursor: nextCursorSchema }))),
     ...readResponses,
   },
 }), async (c) => {
@@ -105,16 +120,15 @@ app.openapi(createRoute({
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.conversations.get",
+  permission: PERMISSIONS.CONVERSATIONS_VIEW,
+  when: "Use when a helpdesk or chat app reads one inbox thread: its status, channel, contact and newest line.",
   method: "get",
   path: "/conversations/{id}",
   tags: [TAG],
   summary: "Get one thread with its newest line",
   description: "A thread as `conversation.message_received` deliveries carry it: its status, channel and contact (protected customer data), assignee and newest line.",
   request: { params: idParam },
-  responses: {
-    200: { description: "The thread", content: { "application/json": { schema: conversationEnvelope } } },
-    ...readResponses,
-  },
+  responses: { 200: jsonResponse("The thread", conversationEnvelope), ...readResponses },
 }), async (c) => {
   const conversation = await readConversationRepresentation(c.get("db"), c.req.valid("param").id);
   if (!conversation) throw new NotFoundError("Conversation not found");
@@ -123,6 +137,8 @@ app.openapi(createRoute({
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.conversations.messages_list",
+  permission: PERMISSIONS.CONVERSATIONS_VIEW,
+  when: "Use when an app reads a thread's lines in order, staff notes and chat delivery status included.",
   method: "get",
   path: "/conversations/{id}/messages",
   tags: [TAG],
@@ -130,7 +146,7 @@ app.openapi(createRoute({
   description: "Every line of the thread in seq order, staff notes (`visibility: internal`) included, with attachments as references and a chat channel's delivery status. Follow nextCursor; a sync keeps the last seq it read.",
   request: { params: idParam, query: z.object(resourcePageQueryWith(CONVERSATION_PAGE_MAX, 50)).omit({ updatedSince: true }) },
   responses: {
-    200: { description: "A page of lines", content: { "application/json": { schema: successEnvelope(z.object({ messages: z.array(ConversationMessageResource), nextCursor: nextCursorSchema })) } } },
+    200: jsonResponse("A page of lines", successEnvelope(z.object({ messages: z.array(ConversationMessageResource), nextCursor: nextCursorSchema }))),
     ...readResponses,
   },
 }), async (c) => {
@@ -174,19 +190,18 @@ function poster(c: Context): { actor: { kind: "staff"; userId: string }; authorA
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.conversations.messages_create",
+  permission: PERMISSIONS.CONVERSATIONS_REPLY,
+  agent: { openWorld: true, idempotency: "required", batch: "forbidden" },
+  when: "Use when an app replies to a buyer in an inbox thread (by email or on the thread's chat channel) or adds a staff note.",
   method: "post",
   path: "/conversations/{id}/messages",
   tags: [TAG],
   summary: "Reply in a thread or add a staff note",
   description: "Posts one line for the store: a public reply (the thread then waits on the buyer) or an internal note. An app's line names the app. A reply in a chat-channel thread is sent as text through the thread's messaging provider once the line is saved; its `delivery.status` moves from pending to sent (or failed). A thread whose channel has no ready provider refuses a public reply with 422 conversation_channel_unavailable. Requires an Idempotency-Key: a repeat with the same body answers the first line; another body is 409.",
-  request: {
-    params: idParam,
-    headers: messageKeyHeaders,
-    body: { required: true, content: { "application/json": { schema: MessageCreateInput } } },
-  },
+  request: { params: idParam, headers: messageKeyHeaders, body: jsonBody(MessageCreateInput) },
   responses: {
-    200: { description: "The line this key already posted", content: { "application/json": { schema: successEnvelope(z.object({ conversation: ConversationResource, message: ConversationMessageResource })) } } },
-    201: { description: "The line and the thread after it", content: { "application/json": { schema: successEnvelope(z.object({ conversation: ConversationResource, message: ConversationMessageResource })) } } },
+    200: jsonResponse("The line this key already posted", successEnvelope(z.object({ conversation: ConversationResource, message: ConversationMessageResource }))),
+    201: jsonResponse("The line and the thread after it", successEnvelope(z.object({ conversation: ConversationResource, message: ConversationMessageResource }))),
     ...errorResponses,
     409: conflictResponse,
   },

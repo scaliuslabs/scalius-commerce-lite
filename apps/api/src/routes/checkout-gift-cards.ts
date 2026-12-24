@@ -3,7 +3,8 @@
 // travel in POST bodies; responses are `no-store` and never echo the code.
 // Every unusable card reads the same, and both routes are rate limited per IP
 // (fail closed without the limiter). Mounted at /checkout/gift-cards.
-import { OpenAPIHono, createRoute, z } from "@hono/zod-openapi";
+import { OpenAPIHono, z } from "@hono/zod-openapi";
+import { createRoute } from "../openapi/route";
 import {
   applyGiftCardCode,
   checkGiftCardBalance,
@@ -15,7 +16,13 @@ import { readMasterSecret } from "@scalius/shared/runtime-secrets";
 import { ok } from "../utils/api-response";
 import { ServiceUnavailableError } from "../utils/api-error";
 import { getCredentialEncryptionKey } from "../utils/encryption-key";
-import { errorResponses, serviceUnavailableResponse, successEnvelope } from "../schemas/responses";
+import {
+  errorResponses,
+  jsonBody,
+  jsonResponse,
+  serviceUnavailableResponse,
+  successEnvelope,
+} from "../schemas/responses";
 import { listOwnMarketCurrencies } from "@scalius/core/modules/markets";
 
 const app = new OpenAPIHono<{ Bindings: Env }>();
@@ -57,17 +64,19 @@ function noStore(c: { header: (name: string, value: string) => void }) {
 }
 
 app.openapi(createRoute({
+  agent: {
+    exposure: "excluded",
+    risk: "read",
+    sensitive: true,
+    reason: "Accepts a raw gift-card code and returns a short-lived apply handle for the hosted checkout; codes are bearer value and stay outside agent I/O.",
+  },
   method: "post",
   path: "/apply",
   tags: ["Checkout"],
   summary: "Apply a gift card to checkout",
   description: "Proves a gift-card code and returns an opaque apply handle for the tax quote and the order. A card in the shop currency or a market's own currency pays at the checkout's locked rate. Any unusable card (unknown, disabled, expired, spent or in a currency the store does not sell in) answers the same way.",
-  request: { body: { required: true, content: { "application/json": { schema: codeBodySchema } } } },
-  responses: {
-    200: { description: "The card can pay", content: { "application/json": { schema: successEnvelope(appliedGiftCardSchema) } } },
-    ...errorResponses,
-    503: serviceUnavailableResponse,
-  },
+  request: { body: jsonBody(codeBodySchema) },
+  responses: { 200: jsonResponse("The card can pay", successEnvelope(appliedGiftCardSchema)), ...errorResponses, 503: serviceUnavailableResponse },
 }), async (c) => {
   noStore(c);
   const { code } = c.req.valid("json");
@@ -95,17 +104,19 @@ app.openapi(createRoute({
 });
 
 app.openapi(createRoute({
+  agent: {
+    exposure: "excluded",
+    risk: "read",
+    sensitive: true,
+    reason: "Accepts a raw gift-card code on the hosted balance page; codes are bearer value and stay outside agent I/O.",
+  },
   method: "post",
   path: "/balance",
   tags: ["Checkout"],
   summary: "Check a gift card balance",
   description: "The last 4 characters, balance, expiry and status of a gift card, from its code in the POST body.",
-  request: { body: { required: true, content: { "application/json": { schema: codeBodySchema } } } },
-  responses: {
-    200: { description: "Gift card balance", content: { "application/json": { schema: successEnvelope(giftCardBalanceSchema) } } },
-    ...errorResponses,
-    503: serviceUnavailableResponse,
-  },
+  request: { body: jsonBody(codeBodySchema) },
+  responses: { 200: jsonResponse("Gift card balance", successEnvelope(giftCardBalanceSchema)), ...errorResponses, 503: serviceUnavailableResponse },
 }), async (c) => {
   noStore(c);
   const { code } = c.req.valid("json");

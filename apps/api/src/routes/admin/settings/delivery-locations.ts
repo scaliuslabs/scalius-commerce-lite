@@ -1,4 +1,5 @@
-import { createRoute, z, type RouteConfig, type RouteHandler } from "@hono/zod-openapi";
+import { z, type RouteConfig, type RouteHandler } from "@hono/zod-openapi";
+import { createRoute } from "../../../openapi/route";
 import { adminRouter } from "../admin-router";
 import { places } from "@scalius/database/schema";
 import { eq, and, asc, isNull, sql } from "drizzle-orm";
@@ -26,8 +27,16 @@ import {
 import { NotFoundError, ValidationError } from "../../../utils/api-error";
 
 import { ok, created } from "../../../utils/api-response";
-import { successEnvelope, paginatedEnvelope, messageResponse, errorResponses } from "../../../schemas/responses";
+import {
+  errorResponses,
+  jsonBody,
+  jsonResponse,
+  messageResponse,
+  paginatedEnvelope,
+  successEnvelope,
+} from "../../../schemas/responses";
 import { isDatabaseError } from "@scalius/database/client";
+import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
 const app = adminRouter();
 type AppRouteHandler<R extends RouteConfig> = RouteHandler<R, { Bindings: Env }>;
@@ -203,6 +212,8 @@ const listRoute = createRoute({
     method: "get",
     path: "/",
     operationId: "dashboard.delivery_locations.list",
+    permission: PERMISSIONS.SETTINGS_DELIVERY_LOCATIONS_VIEW,
+    when: "Use when listing or searching delivery places (cities, zones, areas).",
     tags: ["Admin - Delivery Locations"],
     summary: "List places (delivery locations)",
     request: {
@@ -217,10 +228,7 @@ const listRoute = createRoute({
             limit: z.coerce.number().int().min(1).max(500).default(100).openapi({ description: "Items per page" })
         })
     },
-    responses: {
-        200: { description: "Location list", content: { "application/json": { schema: paginatedEnvelope("locations", deliveryLocationSchema) } } },
-        ...errorResponses,
-    }
+    responses: { 200: jsonResponse("Location list", paginatedEnvelope("locations", deliveryLocationSchema)), ...errorResponses }
 });
 
 app.openapi(listRoute, async (c) => {
@@ -322,15 +330,14 @@ const countriesRoute = createRoute({
     method: "get",
     path: "/countries",
     operationId: "dashboard.delivery_locations.countries",
+    permission: PERMISSIONS.SETTINGS_DELIVERY_LOCATIONS_VIEW,
+    when: "Use when asked which countries have delivery places set up.",
     tags: ["Admin - Delivery Locations"],
     summary: "List the countries that have places",
     responses: {
-        200: {
-            description: "Countries with their live place counts",
-            content: { "application/json": { schema: successEnvelope(z.object({
-                countries: z.array(z.object({ countryCode: z.string(), places: z.number().int() })).max(250),
-            })) } },
-        },
+        200: jsonResponse("Countries with their live place counts", successEnvelope(z.object({
+            countries: z.array(z.object({ countryCode: z.string(), places: z.number().int() })).max(250),
+        }))),
         ...errorResponses,
     },
 });
@@ -345,13 +352,12 @@ const createLocationRoute = createRoute({
     method: "post",
     path: "/",
     operationId: "dashboard.delivery_locations.create",
+    permission: PERMISSIONS.SETTINGS_DELIVERY_LOCATIONS_EDIT,
+    when: "Use when adding one delivery place (city, zone or area).",
     tags: ["Admin - Delivery Locations"],
     summary: "Create a place (delivery location)",
-    request: { body: { required: true, content: { "application/json": { schema: locationSchema } } } },
-    responses: {
-        201: { description: "Location created", content: { "application/json": { schema: successEnvelope(z.object({ location: deliveryLocationSchema })) } } },
-        ...errorResponses,
-    }
+    request: { body: jsonBody(locationSchema) },
+    responses: { 201: jsonResponse("Location created", successEnvelope(z.object({ location: deliveryLocationSchema }))), ...errorResponses }
 });
 
 app.openapi(createLocationRoute, (async (c) => {
@@ -396,34 +402,35 @@ const importRoute = createRoute({
     method: "post",
     path: "/import",
     operationId: "dashboard.delivery_locations.import",
+    // The place import only adds and updates: an app loading its dataset needs nothing that deletes.
+    permission: { anyOf: [PERMISSIONS.SETTINGS_DELIVERY_LOCATIONS_EDIT, PERMISSIONS.SETTINGS_DELIVERY_LOCATIONS_IMPORT] },
+    agent: { batch: "forbidden" },
+    when: "Use when importing a delivery place dataset (Bangladesh cities, thanas, areas) chunk by chunk.",
     tags: ["Admin - Delivery Locations"],
     summary: "Import one chunk of a place dataset",
     description: "Idempotent: places match by key, then legacyId, then courier id, then name under the same parent. Send parents before children, at most 500 places per call; finish on the last call makes the dataset's own places it did not list inactive. Never deletes a place and never changes the status of a merchant's own place.",
     request: {
-        body: { required: true, content: { "application/json": { schema: z.object({
+        body: jsonBody(z.object({
             country: countryCodeSchema,
             source: z.string().min(1).max(64).openapi({ description: "The dataset id (bd): the source of the places this import creates" }),
             version: z.string().min(1).max(128).openapi({ description: "The dataset version (its manifest sha256)" }),
             places: z.array(importEntrySchema).max(PLACE_IMPORT_MAX_ENTRIES),
             finish: z.boolean().optional(),
-        }) } } },
+        })),
     },
     responses: {
-        200: {
-            description: "What the chunk changed",
-            content: { "application/json": { schema: successEnvelope(z.object({
-                created: z.number().int(),
-                updated: z.number().int(),
-                unchanged: z.number().int(),
-                skipped: z.number().int(),
-                deactivated: z.number().int(),
-                conflicts: z.array(z.object({
-                    key: z.string(),
-                    reason: z.enum(["parent_missing", "parent_mismatch", "level_changed", "name_taken"]),
-                })).max(50),
-                conflictCount: z.number().int(),
-            })) } },
-        },
+        200: jsonResponse("What the chunk changed", successEnvelope(z.object({
+            created: z.number().int(),
+            updated: z.number().int(),
+            unchanged: z.number().int(),
+            skipped: z.number().int(),
+            deactivated: z.number().int(),
+            conflicts: z.array(z.object({
+                key: z.string(),
+                reason: z.enum(["parent_missing", "parent_mismatch", "level_changed", "name_taken"]),
+            })).max(50),
+            conflictCount: z.number().int(),
+        }))),
         ...errorResponses,
     },
 });
@@ -446,18 +453,18 @@ const deleteAllRoute = createRoute({
     method: "delete",
     path: "/all",
     operationId: "dashboard.delivery_locations.delete_all",
+    permission: PERMISSIONS.SETTINGS_DELIVERY_LOCATIONS_EDIT,
+    agent: { risk: "destructive", batch: "forbidden" },
+    when: "Use when a country's whole delivery place list must be deleted (before a fresh import).",
     tags: ["Admin - Delivery Locations"],
     summary: "Delete all of a country's places permanently",
     request: {
-        body: { required: true, content: { "application/json": { schema: z.object({
+        body: jsonBody(z.object({
             confirmDeleteAll: z.literal(true),
             countryCode: countryCodeSchema,
-        }) } } }
+        }))
     },
-    responses: {
-        200: { description: "All locations deleted", content: { "application/json": { schema: messageResponse } } },
-        ...errorResponses,
-    }
+    responses: { 200: jsonResponse("All locations deleted", messageResponse), ...errorResponses }
 });
 
 app.openapi(deleteAllRoute, async (c) => {
@@ -478,17 +485,17 @@ const bulkDeleteRoute = createRoute({
     method: "delete",
     path: "/",
     operationId: "dashboard.delivery_locations.bulk_delete",
+    permission: PERMISSIONS.SETTINGS_DELIVERY_LOCATIONS_EDIT,
+    agent: { risk: "destructive", batch: "forbidden" },
+    when: "Use when deleting several delivery places (cities, zones, areas) with everything under them.",
     tags: ["Admin - Delivery Locations"],
     summary: "Bulk soft-delete places with everything under them",
     request: {
-        body: { required: true, content: { "application/json": { schema: z.object({
+        body: jsonBody(z.object({
             ids: z.array(z.string().trim().min(1).max(128)).min(1).max(90),
-        }) } } }
+        }))
     },
-    responses: {
-        200: { description: "Locations deleted", content: { "application/json": { schema: messageResponse } } },
-        ...errorResponses,
-    }
+    responses: { 200: jsonResponse("Locations deleted", messageResponse), ...errorResponses }
 });
 
 app.openapi(bulkDeleteRoute, async (c) => {
@@ -510,15 +517,12 @@ const getByIdRoute = createRoute({
     method: "get",
     path: "/{id}",
     operationId: "dashboard.delivery_locations.get",
+    permission: PERMISSIONS.SETTINGS_DELIVERY_LOCATIONS_VIEW,
+    when: "Use when reading one delivery place.",
     tags: ["Admin - Delivery Locations"],
     summary: "Get a place by ID",
-    request: {
-        params: z.object({ id: z.string() }),
-    },
-    responses: {
-        200: { description: "Location details", content: { "application/json": { schema: successEnvelope(deliveryLocationSchema) } } },
-        ...errorResponses,
-    }
+    request: { params: z.object({ id: z.string() }) },
+    responses: { 200: jsonResponse("Location details", successEnvelope(deliveryLocationSchema)), ...errorResponses }
 });
 
 app.openapi(getByIdRoute, async (c) => {
@@ -535,16 +539,12 @@ const updateLocationRoute = createRoute({
     method: "put",
     path: "/{id}",
     operationId: "dashboard.delivery_locations.update",
+    permission: PERMISSIONS.SETTINGS_DELIVERY_LOCATIONS_EDIT,
+    when: "Use when renaming or editing one delivery place.",
     tags: ["Admin - Delivery Locations"],
     summary: "Update a place",
-    request: {
-        params: z.object({ id: z.string() }),
-        body: { required: true, content: { "application/json": { schema: updateLocationSchema } } }
-    },
-    responses: {
-        200: { description: "Location updated", content: { "application/json": { schema: successEnvelope(deliveryLocationSchema) } } },
-        ...errorResponses,
-    }
+    request: { params: z.object({ id: z.string() }), body: jsonBody(updateLocationSchema) },
+    responses: { 200: jsonResponse("Location updated", successEnvelope(deliveryLocationSchema)), ...errorResponses }
 });
 
 app.openapi(updateLocationRoute, async (c) => {
@@ -600,15 +600,13 @@ const deleteLocationRoute = createRoute({
     method: "delete",
     path: "/{id}",
     operationId: "dashboard.delivery_locations.trash",
+    permission: PERMISSIONS.SETTINGS_DELIVERY_LOCATIONS_EDIT,
+    agent: { risk: "destructive" },
+    when: "Use when deleting one delivery place with everything under it.",
     tags: ["Admin - Delivery Locations"],
     summary: "Soft-delete a place with everything under it",
-    request: {
-        params: z.object({ id: z.string() }),
-    },
-    responses: {
-        200: { description: "Location deleted", content: { "application/json": { schema: successEnvelope(z.object({})) } } },
-        ...errorResponses,
-    }
+    request: { params: z.object({ id: z.string() }) },
+    responses: { 200: jsonResponse("Location deleted", successEnvelope(z.object({}))), ...errorResponses }
 });
 
 app.openapi(deleteLocationRoute, async (c) => {

@@ -4,7 +4,8 @@
 // here; agents send the same JSON. Every batch is validated again with the
 // shared schemas, may stop early (time or the Worker's query limit) and says
 // how many items it processed, and is safe to send again.
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
+import { createRoute } from "../../openapi/route";
 import { adminRouter } from "./admin-router";
 import {
   buildInventoryCsvPage,
@@ -24,7 +25,7 @@ import { inventoryImportBatchSchema } from "@scalius/shared/store-transfer/inven
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 import { ok } from "../../utils/api-response";
 import { AppError, ValidationError } from "../../utils/api-error";
-import { errorResponses, successEnvelope } from "../../schemas/responses";
+import { errorResponses, jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
 import { importMediaFromUrl } from "./media-url-import";
 import { notificationSender } from "../../background/notification-sender";
 import { requestActorId } from "./request-actor";
@@ -159,6 +160,9 @@ importApp.use("*", async (c, next) => {
 
 const productsRoute = createRoute({
   operationId: "dashboard.import.products_batch",
+  permission: { anyOf: [PERMISSIONS.PRODUCTS_CREATE, PERMISSIONS.PRODUCTS_EDIT] },
+  agent: { impact: "money", idempotency: "supported", revision: "optional", batch: "sequential", limits: { request: 1024 * 1024 } },
+  when: "Use when importing up to 100 products from a CSV or another platform (create, upsert or reprice).",
   method: "post",
   path: "/products",
   tags: ["Admin - Import and export"],
@@ -166,11 +170,8 @@ const productsRoute = createRoute({
   description: "Creates (mode `create`), creates or updates (mode `upsert`, matched by handle, then SKU) or reprices (mode `price`, matched by SKU) up to 50 normalized products through the product editor's own services. "
     + "Nothing missing from a row is removed; stock of existing SKUs is left to the inventory import. `dryRun: true` reports each item's action and the aggregate revision it saw; send that back as `expected` and the write is refused if the product changed since. "
     + "Re-sending the same items is a no-op. When `processed` is less than the items sent, send the rest again. Images are attached afterwards with dashboard.import.product_images_batch.",
-  request: { body: { required: true, content: { "application/json": { schema: productImportBatchSchema } } } },
-  responses: {
-    200: { description: "What happened to each item", content: { "application/json": { schema: successEnvelope(productBatchResponseSchema) } } },
-    ...errorResponses,
-  },
+  request: { body: jsonBody(productImportBatchSchema) },
+  responses: { 200: jsonResponse("What happened to each item", successEnvelope(productBatchResponseSchema)), ...errorResponses },
 });
 
 importApp.openapi(productsRoute, async (c) => {
@@ -190,17 +191,17 @@ importApp.openapi(productsRoute, async (c) => {
 
 const productImagesRoute = createRoute({
   operationId: "dashboard.import.product_images_batch",
+  permission: { allOf: [PERMISSIONS.PRODUCTS_EDIT, PERMISSIONS.MEDIA_UPLOAD] },
+  agent: { openWorld: true, idempotency: "supported", batch: "sequential", limits: { request: 1024 * 1024 } },
+  when: "Use when attaching remote image URLs to imported products.",
   method: "post",
   path: "/product-images",
   tags: ["Admin - Import and export"],
   summary: "Attach remote images to imported products",
   description: "Downloads each image (public HTTPS only, through the guarded media URL import) once per store, names the media after its URL, and appends the new ones to the product under its aggregate revision; a SKU without an image gets the one the file named for it. "
     + "Images already on the product are left as they are, so re-sending is safe. Images left `pending` ran out of the request's time budget: send them again. Failed images say why and never fail the product.",
-  request: { body: { required: true, content: { "application/json": { schema: productImageBatchSchema } } } },
-  responses: {
-    200: { description: "What happened to each image", content: { "application/json": { schema: successEnvelope(productImageBatchResponseSchema) } } },
-    ...errorResponses,
-  },
+  request: { body: jsonBody(productImageBatchSchema) },
+  responses: { 200: jsonResponse("What happened to each image", successEnvelope(productImageBatchResponseSchema)), ...errorResponses },
 });
 
 importApp.openapi(productImagesRoute, async (c) => {
@@ -211,15 +212,18 @@ importApp.openapi(productImagesRoute, async (c) => {
 
 const customersRoute = createRoute({
   operationId: "dashboard.import.customers_batch",
+  permission: { anyOf: [PERMISSIONS.CUSTOMERS_CREATE, PERMISSIONS.CUSTOMERS_EDIT] },
+  agent: { idempotency: "supported", batch: "sequential", limits: { request: 1024 * 1024 } },
+  when: "Use when importing up to 100 customers from a spreadsheet or another platform, creating or filling in by phone/email.",
   method: "post",
   path: "/customers",
   tags: ["Admin - Import and export"],
   summary: "Import a batch of customers",
   description: "Creates (mode `create`) or creates and fills in (mode `upsert`) up to 100 customers matched by phone, then email. Phones are E.164 and checked against the store's phone policy. "
     + "An existing customer only gains what it is missing (name, email, address, tags); nothing is overwritten or removed. Marketing consent is recorded only for channels marked true, with source `import` and `consentEvidence` as its note; false never unsubscribes. Re-sending is safe.",
-  request: { body: { required: true, content: { "application/json": { schema: customerImportBatchSchema } } } },
+  request: { body: jsonBody(customerImportBatchSchema) },
   responses: {
-    200: { description: "What happened to each customer", content: { "application/json": { schema: successEnvelope(z.object({ results: z.array(customerResultSchema), ...batchProgress })) } } },
+    200: jsonResponse("What happened to each customer", successEnvelope(z.object({ results: z.array(customerResultSchema), ...batchProgress }))),
     ...errorResponses,
   },
 });
@@ -233,15 +237,19 @@ importApp.openapi(customersRoute, async (c) => {
 
 const inventoryRoute = createRoute({
   operationId: "dashboard.import.inventory_batch",
+  // Stock writes need the same permission as the inventory screen.
+  permission: PERMISSIONS.PRODUCTS_ADJUST_STOCK,
+  agent: { idempotency: "supported", revision: "optional", batch: "sequential", limits: { request: 1024 * 1024 } },
+  when: "Use when importing on-hand counts for up to 100 SKUs at a location from a spreadsheet.",
   method: "post",
   path: "/inventory",
   tags: ["Admin - Import and export"],
   summary: "Import on-hand counts by SKU and location",
   description: "Sets the units on hand of up to 100 SKUs at a location (its code or name; the default location when null) as ledger-v2 stocktakes with reason \"import\". A count that already matches writes nothing. "
     + "`runId` names the import run: each row's operation key derives from it, so a retried request replays instead of counting twice. A dry run reports current counts; send them as `expectedOnHand` and a row whose count changed since is refused.",
-  request: { body: { required: true, content: { "application/json": { schema: inventoryImportBatchSchema } } } },
+  request: { body: jsonBody(inventoryImportBatchSchema) },
   responses: {
-    200: { description: "What happened to each count", content: { "application/json": { schema: successEnvelope(z.object({ results: z.array(inventoryResultSchema), ...batchProgress })) } } },
+    200: jsonResponse("What happened to each count", successEnvelope(z.object({ results: z.array(inventoryResultSchema), ...batchProgress }))),
     ...errorResponses,
   },
 });
@@ -276,6 +284,18 @@ const PRODUCT_EXPORT_SELECTION_MAX = 90;
 
 const exportProductsRoute = createRoute({
   operationId: "dashboard.export.products",
+  permission: PERMISSIONS.PRODUCTS_VIEW,
+  agent: {
+    batch: "forbidden",
+    artifact: {
+      mediaTypes: ["text/csv"],
+      disposition: "attachment",
+      filenamePolicy: "content-disposition",
+      maxArtifactBytes: 16_777_216,
+      delivery: "authenticated-handle",
+    },
+  },
+  when: "Use when exporting the catalogue as a Shopify-format product CSV.",
   method: "get",
   path: "/products",
   tags: ["Admin - Import and export"],
@@ -287,10 +307,7 @@ const exportProductsRoute = createRoute({
       description: `Only these products: comma-separated ids, at most ${PRODUCT_EXPORT_SELECTION_MAX} (a selection in the products list).`,
     }),
   }) },
-  responses: {
-    200: { description: "CSV page", content: { "text/csv": { schema: z.string() } } },
-    ...errorResponses,
-  },
+  responses: { 200: { description: "CSV page", content: { "text/csv": { schema: z.string() } } }, ...errorResponses },
 });
 
 exportApp.openapi(exportProductsRoute, async (c) => {
@@ -312,6 +329,18 @@ exportApp.openapi(exportProductsRoute, async (c) => {
 
 const exportInventoryRoute = createRoute({
   operationId: "dashboard.export.inventory",
+  permission: PERMISSIONS.PRODUCTS_VIEW,
+  agent: {
+    batch: "forbidden",
+    artifact: {
+      mediaTypes: ["text/csv"],
+      disposition: "attachment",
+      filenamePolicy: "content-disposition",
+      maxArtifactBytes: 16_777_216,
+      delivery: "authenticated-handle",
+    },
+  },
+  when: "Use when exporting on-hand stock per SKU and location as CSV.",
   method: "get",
   path: "/inventory",
   tags: ["Admin - Import and export"],
@@ -323,10 +352,7 @@ const exportInventoryRoute = createRoute({
       locationId: z.string().trim().min(1).max(100).optional(),
     }),
   },
-  responses: {
-    200: { description: "CSV page", content: { "text/csv": { schema: z.string() } } },
-    ...errorResponses,
-  },
+  responses: { 200: { description: "CSV page", content: { "text/csv": { schema: z.string() } } }, ...errorResponses },
 });
 
 exportApp.openapi(exportInventoryRoute, async (c) => {

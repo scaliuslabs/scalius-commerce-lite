@@ -1,5 +1,6 @@
 import { isEmailAddress } from "@scalius/shared/text-scan";
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
+import { createRoute } from "../../../openapi/route";
 import { adminRouter } from "../admin-router";
 import { getCredentialEncryptionKey, requireEncryptionKey } from "../../../utils/encryption-key";
 import {
@@ -67,14 +68,17 @@ import { categoryImageOrigins, CATEGORY_IMAGE_ORIGINS_MAX } from "@scalius/core/
 import { ok } from "../../../utils/api-response";
 import { ValidationError } from "../../../utils/api-error";
 import {
-    conflictResponse,
-    successEnvelope,
-    errorResponses,
-    serviceUnavailableResponse,
+  conflictResponse,
+  errorResponses,
+  jsonBody,
+  jsonResponse,
+  serviceUnavailableResponse,
+  successEnvelope,
 } from "../../../schemas/responses";
 import { readinessSchema } from "../../../schemas/readiness";
 import { isReady, mergeReadiness, readiness, type Readiness } from "@scalius/shared/readiness";
 import { majorMoney } from "@scalius/shared/money-field";
+import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
 const app = adminRouter();
 
@@ -285,16 +289,12 @@ const getCheckoutReadinessRoute = createRoute({
     method: "get",
     path: "/checkout-readiness",
     operationId: "dashboard.checkout.readiness_get",
+    permission: PERMISSIONS.SETTINGS_GENERAL_VIEW,
+    when: "Use when asked whether checkout can take orders and what blocks it (payments, delivery, currency, store URL).",
     tags: ["Admin - Settings"],
     summary: "Get checkout readiness",
     description: "Inspect delivery setup and customer sign-in diagnostics, and any active app keeping checkout from taking orders (`app_function_failing`: a function approved as blocking is failing; `app_refusing_checkout`: a cart rule refused every recent checkout). Delivery diagnostics do not indicate global checkout availability; each cart validates its applicable delivery requirements.",
-    responses: {
-        200: {
-            description: "Checkout readiness",
-            content: { "application/json": { schema: successEnvelope(checkoutReadinessResponseSchema) } },
-        },
-        ...errorResponses,
-    }
+    responses: { 200: jsonResponse("Checkout readiness", successEnvelope(checkoutReadinessResponseSchema)), ...errorResponses }
 });
 
 app.openapi(getCheckoutReadinessRoute, async (c) => {
@@ -343,19 +343,11 @@ const getCheckoutFlowRoute = createRoute({
     method: "get",
     path: "/checkout-flow",
     operationId: "dashboard.checkout.flow_get",
+    permission: PERMISSIONS.SETTINGS_GENERAL_VIEW,
+    when: "Use when reading checkout flow settings: guest checkout, required fields, steps and order notes.",
     tags: ["Admin - Settings"],
     summary: "Get versioned checkout flow settings",
-    responses: {
-        200: {
-            description: "Checkout flow settings",
-            content: {
-                "application/json": {
-                    schema: successEnvelope(checkoutFlowSettingsSchema),
-                },
-            },
-        },
-        ...errorResponses,
-    },
+    responses: { 200: jsonResponse("Checkout flow settings", successEnvelope(checkoutFlowSettingsSchema)), ...errorResponses },
 });
 
 app.openapi(getCheckoutFlowRoute, async (c) => {
@@ -378,23 +370,14 @@ const saveCheckoutFlowRoute = createRoute({
     method: "put",
     path: "/checkout-flow",
     operationId: "dashboard.checkout.flow_update",
+    permission: PERMISSIONS.SETTINGS_GENERAL_EDIT,
+    agent: { impact: "money", revision: "required" },
+    when: "Use when changing how checkout works: guest checkout, required fields, phone/email rules, order notes.",
     tags: ["Admin - Settings"],
     summary: "Save versioned checkout flow settings",
-    request: {
-        body: {
-            required: true,
-            content: { "application/json": { schema: saveCheckoutFlowSchema } },
-        },
-    },
+    request: { body: jsonBody(saveCheckoutFlowSchema) },
     responses: {
-        200: {
-            description: "Checkout flow settings saved",
-            content: {
-                "application/json": {
-                    schema: successEnvelope(checkoutFlowSettingsSchema),
-                },
-            },
-        },
+        200: jsonResponse("Checkout flow settings saved", successEnvelope(checkoutFlowSettingsSchema)),
         ...errorResponses,
         409: conflictResponse,
     },
@@ -456,12 +439,12 @@ const getAuthRoute = createRoute({
     method: "get",
     path: "/auth",
     operationId: "dashboard.settings.customer_auth_get",
+    permission: PERMISSIONS.SETTINGS_GENERAL_VIEW,
+    agent: { risk: "security", limits: { request: 16_384, response: 8192 } },
+    when: "Use when reading customer account and sign-in settings (OTP, accounts on or off).",
     tags: ["Admin - Settings"],
     summary: "Get customer authentication settings",
-    responses: {
-        200: { description: "Auth settings", content: { "application/json": { schema: successEnvelope(authSettingsResponseSchema) } } },
-        ...errorResponses,
-    }
+    responses: { 200: jsonResponse("Auth settings", successEnvelope(authSettingsResponseSchema)), ...errorResponses }
 });
 
 app.openapi(getAuthRoute, async (c) => {
@@ -509,18 +492,14 @@ const saveAuthRoute = createRoute({
     method: "post",
     path: "/auth",
     operationId: "dashboard.settings.customer_auth_update",
+    permission: PERMISSIONS.SETTINGS_GENERAL_EDIT,
+    agent: { revision: "required", risk: "security", limits: { request: 16_384, response: 8192 } },
+    when: "Use when turning customer accounts or sign-in methods on or off.",
     tags: ["Admin - Settings"],
     summary: "Save customer authentication settings",
-    request: { body: { required: true, content: { "application/json": { schema: saveAuthSchema } } } },
+    request: { body: jsonBody(saveAuthSchema) },
     responses: {
-        200: {
-            description: "Auth settings saved",
-            content: {
-                "application/json": {
-                    schema: successEnvelope(z.object({ message: z.string(), revision: authRevisionsSchema })),
-                },
-            },
-        },
+        200: jsonResponse("Auth settings saved", successEnvelope(z.object({ message: z.string(), revision: authRevisionsSchema }))),
         ...errorResponses,
         409: conflictResponse,
         503: serviceUnavailableResponse,
@@ -644,12 +623,15 @@ const getSecurityRoute = createRoute({
     tags: ["Admin - Settings"],
     summary: "Get security settings",
     operationId: "dashboard.security.policy_get",
+    permission: PERMISSIONS.SETTINGS_GENERAL_VIEW,
+    agent: { limits: { request: 16_384 }, stability: "internal" },
+    when: "Use when reading store security settings.",
     responses: {
-        200: { description: "Security settings", content: { "application/json": { schema: successEnvelope(z.object({
+        200: jsonResponse("Security settings", successEnvelope(z.object({
             cspAllowedDomains: z.string().max(MERCHANT_CSP_OUTPUT_MAX_LENGTH),
             imageSources: z.string().max(MERCHANT_CSP_OUTPUT_MAX_LENGTH).describe("Hosts the storefront loads images from and nothing else (img-src), on every page, private and payment pages included; comma-separated."),
             revision: revisionSchema,
-        })) } } },
+        }))),
         ...errorResponses,
     }
 });
@@ -677,15 +659,11 @@ const getSecurityRuntimeSourcesRoute = createRoute({
     tags: ["Admin - Settings"],
     summary: "Get inherited storefront security origins",
     operationId: "dashboard.security.runtime_sources",
+    permission: PERMISSIONS.SETTINGS_GENERAL_VIEW,
+    agent: { limits: { request: 16_384, response: 16_384 }, stability: "internal" },
+    when: "Use when checking the storefront's allowed security origins.",
     responses: {
-        200: {
-            description: "Inherited storefront security origins",
-            content: {
-                "application/json": {
-                    schema: successEnvelope(z.array(inheritedSecuritySourceSchema)),
-                },
-            },
-        },
+        200: jsonResponse("Inherited storefront security origins", successEnvelope(z.array(inheritedSecuritySourceSchema))),
         ...errorResponses,
     },
 });
@@ -705,11 +683,11 @@ const getSecurityImageHostsRoute = createRoute({
     summary: "Image hosts the catalogue uses beyond the platform's",
     description: "The other https hosts the catalogue's images come from (category images: every other catalogue image is one of the store's files). A buyer's private page (cart, checkout, payment, receipt, account) loads images only from the platform's origins and the image hosts saved here (and, but on a payment page, the trusted websites); an image from any other host is drawn as the store's placeholder there.",
     operationId: "dashboard.security.image_hosts",
+    permission: PERMISSIONS.SETTINGS_GENERAL_VIEW,
+    agent: { limits: { request: 16_384, response: 16_384 }, stability: "internal" },
+    when: "Use when catalogue images show as placeholders on the cart, checkout or account pages.",
     responses: {
-        200: {
-            description: "Image hosts outside the platform's origins",
-            content: { "application/json": { schema: successEnvelope(z.object({ hosts: z.array(z.string().max(INHERITED_SECURITY_ORIGIN_MAX_LENGTH)).max(CATEGORY_IMAGE_ORIGINS_MAX) })) } },
-        },
+        200: jsonResponse("Image hosts outside the platform's origins", successEnvelope(z.object({ hosts: z.array(z.string().max(INHERITED_SECURITY_ORIGIN_MAX_LENGTH)).max(CATEGORY_IMAGE_ORIGINS_MAX) }))),
         ...errorResponses,
     },
 });
@@ -734,17 +712,11 @@ const saveSecurityRoute = createRoute({
     tags: ["Admin - Settings"],
     summary: "Save security settings",
     operationId: "dashboard.security.policy_update",
-    request: {
-        body: {
-            required: true,
-            content: { "application/json": { schema: saveSecuritySchema } },
-        },
-    },
-    responses: {
-        200: { description: "Security settings saved", content: { "application/json": { schema: savedRevisionResponse } } },
-        ...errorResponses,
-        409: conflictResponse,
-    }
+    permission: PERMISSIONS.SETTINGS_GENERAL_EDIT,
+    agent: { revision: "required", risk: "security", limits: { request: 131_072, response: 8192 }, stability: "internal" },
+    when: "Use when changing store security settings.",
+    request: { body: jsonBody(saveSecuritySchema) },
+    responses: { 200: jsonResponse("Security settings saved", savedRevisionResponse), ...errorResponses, 409: conflictResponse }
 });
 
 app.openapi(saveSecurityRoute, async (c) => {
@@ -781,10 +753,13 @@ const getEmailRoute = createRoute({
     method: "get",
     path: "/email",
     operationId: "dashboard.settings.email_get",
+    permission: PERMISSIONS.SETTINGS_GENERAL_VIEW,
+    agent: { risk: "security", limits: { request: 16_384, response: 8192 } },
+    when: "Use when reading the outgoing email setup.",
     tags: ["Admin - Settings"],
     summary: "Get email settings (system)",
     responses: {
-        200: { description: "Email settings", content: { "application/json": { schema: successEnvelope(z.object({
+        200: jsonResponse("Email settings", successEnvelope(z.object({
             provider: emailProviderChoiceSchema,
             apiKey: z.string().max(MASKED.length),
             sender: z.string().max(EMAIL_SENDER_MAX_LENGTH),
@@ -793,7 +768,7 @@ const getEmailRoute = createRoute({
             resendConfigured: z.boolean(),
             readiness: readinessSchema,
             revision: revisionSchema,
-        })) } } },
+        }))),
         ...errorResponses,
     }
 });
@@ -842,11 +817,14 @@ const saveEmailRoute = createRoute({
     method: "post",
     path: "/email",
     operationId: "dashboard.settings.email_update",
+    permission: PERMISSIONS.SETTINGS_GENERAL_EDIT,
+    agent: { revision: "required", risk: "security", limits: { request: 16_384, response: 8192 } },
+    when: "Use when changing the outgoing email setup.",
     tags: ["Admin - Settings"],
     summary: "Save email settings (system)",
-    request: { body: { required: true, content: { "application/json": { schema: saveEmailSchema } } } },
+    request: { body: jsonBody(saveEmailSchema) },
     responses: {
-        200: { description: "Email settings saved", content: { "application/json": { schema: savedRevisionResponse } } },
+        200: jsonResponse("Email settings saved", savedRevisionResponse),
         ...errorResponses,
         409: conflictResponse,
         503: serviceUnavailableResponse,
@@ -937,10 +915,12 @@ const getFirebaseRoute = createRoute({
     method: "get",
     path: "/firebase",
     operationId: "dashboard.notifications.firebase_get",
+    permission: PERMISSIONS.SETTINGS_NOTIFICATIONS_EDIT,
+    when: "Use when reading the Firebase push notification setup.",
     tags: ["Admin - Settings"],
     summary: "Get Firebase settings (system)",
     responses: {
-        200: { description: "Firebase settings", content: { "application/json": { schema: successEnvelope(z.object({ serviceAccount: z.string(), publicConfig: z.record(z.string(), z.unknown()), revision: revisionSchema })) } } },
+        200: jsonResponse("Firebase settings", successEnvelope(z.object({ serviceAccount: z.string(), publicConfig: z.record(z.string(), z.unknown()), revision: revisionSchema }))),
         ...errorResponses,
     }
 });
@@ -968,11 +948,14 @@ const saveFirebaseRoute = createRoute({
     method: "post",
     path: "/firebase",
     operationId: "dashboard.notifications.firebase_update",
+    permission: PERMISSIONS.SETTINGS_NOTIFICATIONS_EDIT,
+    agent: { revision: "required", risk: "security", batch: "forbidden" },
+    when: "Use when connecting or changing Firebase push notifications.",
     tags: ["Admin - Settings"],
     summary: "Save Firebase settings (system)",
-    request: { body: { required: true, content: { "application/json": { schema: saveFirebaseSchema } } } },
+    request: { body: jsonBody(saveFirebaseSchema) },
     responses: {
-        200: { description: "Firebase settings saved", content: { "application/json": { schema: savedRevisionResponse } } },
+        200: jsonResponse("Firebase settings saved", savedRevisionResponse),
         ...errorResponses,
         409: conflictResponse,
         503: serviceUnavailableResponse,

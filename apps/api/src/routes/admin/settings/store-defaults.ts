@@ -1,7 +1,8 @@
 // Settings → Store details → Store defaults (time zone, unit system, default
 // weight unit) and the store setup step after the first admin (country,
 // currency, language, time zone, units). docs/STORE-DEFAULTS.md.
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
+import { createRoute } from "../../../openapi/route";
 import { adminRouter } from "../admin-router";
 import { TIME_ZONE_MAX_LENGTH } from "@scalius/shared/commerce-time";
 import { SUPPORTED_CURRENCY_CODES } from "@scalius/shared/currency";
@@ -29,7 +30,16 @@ import {
 import { requestActorId } from "../request-actor";
 import { ok } from "../../../utils/api-response";
 import { rebuildCatalogProjectionsAfterWrite } from "../../../background/catalog";
-import { successEnvelope, conflictResponse, errorResponses, serviceUnavailableResponse } from "../../../schemas/responses";
+import {
+  conflictResponse,
+  errorResponses,
+  jsonBody,
+  jsonResponse,
+  serviceUnavailableResponse,
+  successEnvelope,
+} from "../../../schemas/responses";
+import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
+import { ANY_STAFF } from "@scalius/core/auth/rbac/route-permissions/shared";
 
 const app = adminRouter();
 
@@ -66,10 +76,11 @@ const getStoreDefaultsRoute = createRoute({
   summary: "Get store defaults",
   description: "The store's time zone, unit system and default weight unit (Settings → Store details → Store defaults), and its country.",
   operationId: "dashboard.settings.store_defaults_get",
-  responses: {
-    200: { description: "Store defaults", content: { "application/json": { schema: successEnvelope(storeDefaultsReadSchema) } } },
-    ...errorResponses,
-  },
+  // Store defaults (time zone, units): every staff screen formats dates and weights with them.
+  permission: { anyOf: ANY_STAFF },
+  agent: { limits: { request: 16_384, response: 8192 } },
+  when: "Use when reading the store time zone, unit system and weight unit.",
+  responses: { 200: jsonResponse("Store defaults", successEnvelope(storeDefaultsReadSchema)), ...errorResponses },
 });
 
 app.openapi(getStoreDefaultsRoute, async (c) => {
@@ -84,26 +95,18 @@ const saveStoreDefaultsRoute = createRoute({
   summary: "Save store defaults",
   description: "Change the store's time zone, unit system or default weight unit. A new unit system without a weight unit uses the system's default (kg, lb). Past orders keep their instants; reports regroup them by the new zone's days.",
   operationId: "dashboard.settings.store_defaults_update",
+  permission: PERMISSIONS.SETTINGS_GENERAL_EDIT,
+  agent: { revision: "required", limits: { request: 16_384, response: 8192 } },
+  when: "Use when changing the store time zone, unit system or weight unit.",
   request: {
-    body: {
-      required: true,
-      content: {
-        "application/json": {
-          schema: z.object({
-            expectedRevision: z.number().int().nonnegative(),
-            timeZone: timeZoneSchema.optional(),
-            unitSystem: unitSystemSchema.optional(),
-            weightUnit: weightUnitSchema.optional(),
-          }),
-        },
-      },
-    },
+    body: jsonBody(z.object({
+      expectedRevision: z.number().int().nonnegative(),
+      timeZone: timeZoneSchema.optional(),
+      unitSystem: unitSystemSchema.optional(),
+      weightUnit: weightUnitSchema.optional(),
+    })),
   },
-  responses: {
-    200: { description: "Store defaults saved", content: { "application/json": { schema: successEnvelope(storeDefaultsSchema) } } },
-    409: conflictResponse,
-    ...errorResponses,
-  },
+  responses: { 200: jsonResponse("Store defaults saved", successEnvelope(storeDefaultsSchema)), 409: conflictResponse, ...errorResponses },
 });
 
 app.openapi(saveStoreDefaultsRoute, async (c) => {
@@ -140,10 +143,11 @@ const getStoreSetupRoute = createRoute({
   summary: "Get store setup status",
   description: "Whether the new-store setup step still applies, and the store's current name, country, currency, language, time zone and units.",
   operationId: "dashboard.settings.store_setup_get",
-  responses: {
-    200: { description: "Store setup status", content: { "application/json": { schema: successEnvelope(storeSetupStatusSchema) } } },
-    ...errorResponses,
-  },
+  // The new-store setup step (country, currency, language, time zone, units).
+  permission: PERMISSIONS.SETTINGS_GENERAL_VIEW,
+  agent: { limits: { request: 16_384, response: 8192 } },
+  when: "Use when checking whether the new-store setup step (name, country, currency) is still pending.",
+  responses: { 200: jsonResponse("Store setup status", successEnvelope(storeSetupStatusSchema)), ...errorResponses },
 });
 
 app.openapi(getStoreSetupRoute, async (c) => {
@@ -159,29 +163,21 @@ const applyStoreSetupRoute = createRoute({
   summary: "Set up a new store",
   description: "Name a new store and set its country (the backup market's one country), currency (default: the country's), store language, time zone and units (default: the country's system) in one write. Creates no tax region and no shipping zone. A store that has an order or edited markets answers 409 store_setup_done and nothing changes.",
   operationId: "dashboard.settings.store_setup_apply",
+  permission: PERMISSIONS.SETTINGS_GENERAL_EDIT,
+  agent: { impact: "money", limits: { request: 16_384, response: 8192 } },
+  when: "Use when setting up a brand-new store: name, country, currency, language.",
   request: {
-    body: {
-      required: true,
-      content: {
-        "application/json": {
-          schema: z.object({
-            storeName: z.string().trim().min(1).max(STORE_NAME_MAX_LENGTH),
-            countryCode: z.string().trim().length(2).openapi({ description: "ISO 3166-1 alpha-2, such as US or BD." }),
-            currencyCode: z.string().trim().length(3).optional(),
-            locale: z.string().trim().length(2).optional().openapi({ description: "The storefront's language: en or bn." }),
-            timeZone: timeZoneSchema,
-            unitSystem: unitSystemSchema.optional(),
-            weightUnit: weightUnitSchema.optional(),
-          }),
-        },
-      },
-    },
+    body: jsonBody(z.object({
+      storeName: z.string().trim().min(1).max(STORE_NAME_MAX_LENGTH),
+      countryCode: z.string().trim().length(2).openapi({ description: "ISO 3166-1 alpha-2, such as US or BD." }),
+      currencyCode: z.string().trim().length(3).optional(),
+      locale: z.string().trim().length(2).optional().openapi({ description: "The storefront's language: en or bn." }),
+      timeZone: timeZoneSchema,
+      unitSystem: unitSystemSchema.optional(),
+      weightUnit: weightUnitSchema.optional(),
+    })),
   },
-  responses: {
-    200: { description: "Store set up", content: { "application/json": { schema: successEnvelope(storeSetupValuesSchema) } } },
-    409: conflictResponse,
-    ...errorResponses,
-  },
+  responses: { 200: jsonResponse("Store set up", successEnvelope(storeSetupValuesSchema)), 409: conflictResponse, ...errorResponses },
 });
 
 app.openapi(applyStoreSetupRoute, async (c) => {
@@ -207,19 +203,18 @@ const sampleCatalogRoute = createRoute({
   summary: "Get the sample catalog's import items",
   description: `Placeholder products from ${SAMPLE_CATALOG_SOURCE_HOST} as product import items (whole-taka prices; every SKU tracks stock and has none, so samples show sold out and cannot be ordered), for a taka store to send to dashboard.settings.store_setup_sample_catalog_products, then their photos to dashboard.settings.store_setup_sample_catalog_photos. Writes nothing. 409 sample_catalog_currency when the store does not sell in BDT; 503 when the source cannot be read.`,
   operationId: "dashboard.settings.store_setup_sample_catalog",
+  // Store setup's sample catalog: reading it writes nothing; adding it is the
+  // product import and its image import (their permissions); emptying it is a bulk trash.
+  permission: PERMISSIONS.PRODUCTS_CREATE,
+  // The dashboard's own onboarding step: agents add products through the import.
+  agent: { stability: "internal", limits: { request: 1024, response: 65_536 } },
+  when: "Use when loading the sample products (DummyJSON, in taka) to import into a new taka store.",
   responses: {
-    200: {
-      description: "Sample catalog",
-      content: {
-        "application/json": {
-          schema: successEnvelope(z.object({
-            source: z.string(),
-            currencyCode: z.string().length(3),
-            items: z.array(productImportItemSchema),
-          })),
-        },
-      },
-    },
+    200: jsonResponse("Sample catalog", successEnvelope(z.object({
+      source: z.string(),
+      currencyCode: z.string().length(3),
+      items: z.array(productImportItemSchema),
+    }))),
     409: conflictResponse,
     503: serviceUnavailableResponse,
     ...errorResponses,
@@ -247,16 +242,11 @@ const sampleProductsRoute = createRoute({
   summary: "Add a batch of sample products",
   description: "Creates the sample catalog's items (as dashboard.settings.store_setup_sample_catalog gives them, unchanged) through the product import, mode create, and records the products it created: only those count as samples, and only those are removed by dashboard.settings.store_setup_sample_catalog_trash. An item the store already has (same SKU or name) is skipped and never recorded. Re-sending is a no-op; when `processed` is less than the items sent, send the rest again. 400 for an item that is not the sample's.",
   operationId: "dashboard.settings.store_setup_sample_catalog_products",
-  request: {
-    body: {
-      required: true,
-      content: { "application/json": { schema: z.object({ items: z.array(productImportItemSchema).min(1).max(PRODUCT_IMPORT_BATCH_MAX) }) } },
-    },
-  },
-  responses: {
-    200: { description: "What happened to each item", content: { "application/json": { schema: successEnvelope(productBatchResponseSchema) } } },
-    ...errorResponses,
-  },
+  permission: PERMISSIONS.PRODUCTS_CREATE,
+  agent: { stability: "internal", impact: "money", idempotency: "supported", batch: "sequential", limits: { request: 1024 * 1024 } },
+  when: "Use when adding the sample catalog's products to a new taka store (the items as loaded, unchanged).",
+  request: { body: jsonBody(z.object({ items: z.array(productImportItemSchema).min(1).max(PRODUCT_IMPORT_BATCH_MAX) })) },
+  responses: { 200: jsonResponse("What happened to each item", successEnvelope(productBatchResponseSchema)), ...errorResponses },
 });
 
 app.openapi(sampleProductsRoute, async (c) => {
@@ -272,11 +262,11 @@ const samplePhotosRoute = createRoute({
   summary: "Attach photos to sample products",
   description: "Attaches remote photos through the image import, only to products the sample import created and nobody has edited since; any other product is answered failed and left untouched. Images left `pending` ran out of the request's time budget: send them again.",
   operationId: "dashboard.settings.store_setup_sample_catalog_photos",
-  request: { body: { required: true, content: { "application/json": { schema: productImageBatchSchema } } } },
-  responses: {
-    200: { description: "What happened to each image", content: { "application/json": { schema: successEnvelope(productImageBatchResponseSchema) } } },
-    ...errorResponses,
-  },
+  permission: { allOf: [PERMISSIONS.PRODUCTS_EDIT, PERMISSIONS.MEDIA_UPLOAD] },
+  agent: { stability: "internal", openWorld: true, idempotency: "supported", batch: "sequential", limits: { request: 1024 * 1024 } },
+  when: "Use when attaching the sample catalog's photos to the sample products it created.",
+  request: { body: jsonBody(productImageBatchSchema) },
+  responses: { 200: jsonResponse("What happened to each image", successEnvelope(productImageBatchResponseSchema)), ...errorResponses },
 });
 
 app.openapi(samplePhotosRoute, async (c) => {
@@ -293,19 +283,15 @@ const trashSampleCatalogRoute = createRoute({
   summary: "Move sample products to the trash",
   description: "Goes through the next slice of the products the sample import created: each one nobody has edited moves to the trash, where it can be restored; one the merchant edited is kept as their own (kept) and no longer counts as a sample. Call again while remaining is above zero.",
   operationId: "dashboard.settings.store_setup_sample_catalog_trash",
+  permission: PERMISSIONS.PRODUCTS_BULK_OPERATIONS,
+  agent: { stability: "internal", risk: "destructive", limits: { request: 1024, response: 1024 } },
+  when: "Use when removing the sample products the sample import created to the trash, a slice per call (edited ones are kept).",
   responses: {
-    200: {
-      description: "Sample products moved to the trash",
-      content: {
-        "application/json": {
-          schema: successEnvelope(z.object({
-            trashed: z.number().int().min(0),
-            kept: z.number().int().min(0).openapi({ description: "Sample products the merchant edited: kept as their own." }),
-            remaining: z.number().int().min(0),
-          })),
-        },
-      },
-    },
+    200: jsonResponse("Sample products moved to the trash", successEnvelope(z.object({
+      trashed: z.number().int().min(0),
+      kept: z.number().int().min(0).openapi({ description: "Sample products the merchant edited: kept as their own." }),
+      remaining: z.number().int().min(0),
+    }))),
     409: conflictResponse,
     ...errorResponses,
   },

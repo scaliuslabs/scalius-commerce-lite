@@ -5,7 +5,8 @@
 // buyer's orders: orders and spend are one row per currency
 // (`account_order_totals`), the conversation counts read the buyer's threads
 // (rules/orders/account-summary-reads-maintained-totals.md).
-import { OpenAPIHono, createRoute, z } from "@hono/zod-openapi";
+import { OpenAPIHono, z } from "@hono/zod-openapi";
+import { createRoute } from "../../openapi/route";
 import { readBuyerInboxCounts } from "@scalius/core/modules/conversations";
 import { readAccountOrderTotals } from "@scalius/core/modules/customers";
 import { getDecimalPlaces } from "@scalius/shared/currency";
@@ -20,7 +21,7 @@ import { buyerUiBlockSchema, PLUGIN_EXTENSION_RUN } from "@scalius/shared/plugin
 import { createCheckoutAppFunctions, requestBuyerLanguage } from "../../plugins/checkout-functions";
 import { getOptionalExecutionContext } from "../../utils/execution-context";
 import { ok } from "../../utils/api-response";
-import { errorResponses, successEnvelope } from "../../schemas/responses";
+import { errorResponses, jsonResponse, successEnvelope } from "../../schemas/responses";
 import { UnauthorizedError } from "../../utils/api-error";
 import { requireCustomerSession, setPrivateNoStoreHeaders } from "./shared";
 
@@ -49,6 +50,11 @@ export const customerAccountSummarySchema = z.object({
 }).openapi("CustomerAccountSummary");
 
 app.openapi(createRoute({
+  agent: {
+    exposure: "excluded",
+    principals: ["customer"],
+    reason: "Customer-cookie counts that only decide which hosted account tabs show; agents read the underlying records through their own reviewed operations.",
+  },
   method: "get",
   path: "/account-summary",
   tags: ["Customer Auth"],
@@ -57,13 +63,7 @@ app.openapi(createRoute({
     "x-storefront-language": z.string().min(1).max(35).optional(),
     "x-storefront-locale": z.string().min(1).max(35).optional(),
   }) },
-  responses: {
-    200: {
-      description: "Account summary",
-      content: { "application/json": { schema: successEnvelope(customerAccountSummarySchema) } },
-    },
-    ...errorResponses,
-  },
+  responses: { 200: jsonResponse("Account summary", successEnvelope(customerAccountSummarySchema)), ...errorResponses },
 }), async (c) => {
   setPrivateNoStoreHeaders(c);
   const { session } = await requireCustomerSession(c);

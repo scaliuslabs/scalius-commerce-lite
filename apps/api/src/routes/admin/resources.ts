@@ -8,7 +8,8 @@
 import { linePropertyInputSchema, linePurchaseOptionsInputSchema } from "../../schemas/order-lines";
 import { orderBillingAddressInputSchema, orderBillingFieldsOf, orderShippingFieldsOf, postalAddressLinesInputSchema } from "../../schemas/postal-address";
 import { boundedPage, boundedPageQuery, nextCursorSchema } from "../../utils/bounded-page";
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
+import { createRoute } from "../../openapi/route";
 import { adminRouter } from "./admin-router";
 import { MAX_LINE_QUANTITY, MAX_ORDER_LINES } from "@scalius/shared/order-limits";
 import { LINE_PROPERTY_INPUT_LIMITS } from "@scalius/shared/line-properties";
@@ -32,7 +33,15 @@ import { validatedRequest } from "../../openapi/operation-registry/define";
 import { paymentTermsSchema } from "@scalius/shared/payment-terms";
 import { placeManualOrder, quoteManualOrderPlacementOfRequest } from "./orders/create";
 import { created, ok } from "../../utils/api-response";
-import { errorResponses, conflictResponse, namedSharedSchema, serviceUnavailableResponse, successEnvelope } from "../../schemas/responses";
+import {
+  conflictResponse,
+  errorResponses,
+  jsonBody,
+  jsonResponse,
+  namedSharedSchema,
+  serviceUnavailableResponse,
+  successEnvelope,
+} from "../../schemas/responses";
 import {
   readCustomerRepresentations,
   readOrderFulfillmentRepresentations,
@@ -68,6 +77,7 @@ import { bookOrderShipment, createShipmentBodySchema } from "./orders-status";
 import { idempotencyKeyHeaderSchema, scopedRequestKey } from "./idempotency";
 import { autoFulfilAfterResponse } from "../../background/auto-fulfil";
 import { minorMoney } from "@scalius/shared/money-field";
+import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
 const app = adminRouter();
 
@@ -223,6 +233,8 @@ const ordersQuery = z.object({
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.orders.list",
+  permission: PERMISSIONS.ORDERS_VIEW,
+  when: "Use when syncing orders page by page by updatedAt (webhook representation), or listing overdue invoices (overdue=true).",
   method: "get",
   path: "/orders",
   tags: ["App API - Orders"],
@@ -230,7 +242,7 @@ app.openapi(createRoute({
   description: "Orders as webhooks carry them (OrderResource), in (updatedAt, id) order. Start a sync with updatedSince and follow nextCursor. Contact filters need the matching read_customer_* scope; `discountCode` lists the orders that redeemed a code.",
   request: { query: ordersQuery },
   responses: {
-    200: { description: "A page of orders", content: { "application/json": { schema: successEnvelope(z.object({ orders: z.array(OrderResource), nextCursor: nextCursorSchema })) } } },
+    200: jsonResponse("A page of orders", successEnvelope(z.object({ orders: z.array(OrderResource), nextCursor: nextCursorSchema }))),
     ...readResponses,
   },
 }), async (c) => {
@@ -265,16 +277,16 @@ app.openapi(createRoute({
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.orders.get",
+  // An app corrects an order's contact and addresses: what the order page's Edit needs.
+  permission: PERMISSIONS.ORDERS_VIEW,
+  when: "Use when an app or sync reads one order in its webhook representation (minor units).",
   method: "get",
   path: "/orders/{id}",
   tags: ["App API - Orders"],
   summary: "Get an order",
   description: "The order as webhooks carry it: totals and lines in integer minor units of `currency`.",
   request: { params: idParam },
-  responses: {
-    200: { description: "The order", content: { "application/json": { schema: successEnvelope(z.object({ order: OrderResource })) } } },
-    ...readResponses,
-  },
+  responses: { 200: jsonResponse("The order", successEnvelope(z.object({ order: OrderResource }))), ...readResponses },
 }), async (c) => {
   const [order] = await readOrderRepresentations(c.get("db"), [c.req.valid("param").id]);
   if (!order) throw new NotFoundError("Order not found");
@@ -423,17 +435,18 @@ async function orderRequestKey(c: Context, key: string | undefined): Promise<str
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.orders.create",
+  permission: PERMISSIONS.ORDERS_CREATE,
+  // The manual-order attempt table replays a repeated Idempotency-Key exactly.
+  agent: { impact: "money", batch: "forbidden" },
+  when: "Use when creating or placing an order for a customer with products and quantities: a cash on delivery (COD) order, or an invoice paid later (net terms, net 30); prices in minor units.",
   method: "post",
   path: "/orders",
   tags: ["App API - Orders"],
   summary: "Place an order for a customer",
   description: "Places a confirmed order the way staff do, with the store's apps' checkout functions applied: stock is reserved, tax and app discounts are priced, and the order is attributed to the app (channel `app`) or to staff. With `pointOfSale` it is an in-person sale (channel `pos`): paid by its tenders, handed over at the counter and delivered, its stock taken at that location. Amounts are minor units of the store currency. Send an Idempotency-Key: a repeat returns the first order (and finishes a sale a lost response left part-done).",
-  request: {
-    headers: idempotencyKeyHeaderSchema,
-    body: { required: true, content: { "application/json": { schema: orderCreateBody } } },
-  },
+  request: { headers: idempotencyKeyHeaderSchema, body: jsonBody(orderCreateBody) },
   responses: {
-    201: { description: "The order", content: { "application/json": { schema: successEnvelope(z.object({ order: OrderResource })) } } },
+    201: jsonResponse("The order", successEnvelope(z.object({ order: OrderResource }))),
     ...errorResponses,
     409: conflictResponse,
     503: serviceUnavailableResponse,
@@ -505,14 +518,19 @@ const OrderQuoteResource = z.object({
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.orders.quote",
+  // A quote previews the create: the same permission, nothing written.
+  permission: PERMISSIONS.ORDERS_CREATE,
+  // Prices an order through the create's own path and writes nothing (a POST for its body).
+  agent: { risk: "read" },
+  when: "Use when a till or an app needs an order's total, tax and discounts before placing it (a point-of-sale total before taking cash); writes nothing.",
   method: "post",
   path: "/orders/quote",
   tags: ["App API - Orders"],
   summary: "Price an order without placing it",
   description: "Prices an order exactly as orders.create would place it now, through the same path (channel, an in-person sale's counter, the store's apps' checkout functions, discounts and tax) and with the same refusals before a write (an archived or unlinked counter, an unknown cashier, a counter short of the units, change without cash), and writes nothing: a till shows the total before it takes money. A sale's tenders may be empty or short (`pointOfSale.dueMinor`). Send the quoted `totalMinor` as orders.create's `expectedTotalMinor` so a total that moved since is refused rather than charged. Amounts are minor units of the store currency.",
-  request: { body: { required: true, content: { "application/json": { schema: orderQuoteBody } } } },
+  request: { body: jsonBody(orderQuoteBody) },
   responses: {
-    200: { description: "The quote", content: { "application/json": { schema: successEnvelope(z.object({ quote: OrderQuoteResource })) } } },
+    200: jsonResponse("The quote", successEnvelope(z.object({ quote: OrderQuoteResource }))),
     ...errorResponses,
     409: conflictResponse,
     503: serviceUnavailableResponse,
@@ -534,21 +552,21 @@ const releaseHoldBody = z.object({
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.orders.release_hold",
+  // An app releases the hold it placed: what releasing any hold needs on the order page.
+  permission: PERMISSIONS.ORDERS_CHANGE_STATUS,
+  // An app releases its own hold (staff are refused: app_principal_required)
+  // under the order's required revision; a repeat answers the released hold
+  // (`replayed`).
+  agent: { revision: "required", batch: "forbidden" },
+  when: "Use when an app approves an order it held for review (a company manager said yes) and releases its own hold.",
   method: "post",
   path: "/orders/{id}/release-hold",
   tags: ["App API - Orders"],
   summary: "Release the hold your app placed on an order",
   description: "Releases the hold the calling app placed with `ctx.orders.hold` (a company approver said yes in the app's portal), under the order's revision, which advances. Only that hold: another app's, staff's and the platform's review holds stay with staff. Once no hold is open the order is shipped, handed over and moved on again, and its gift cards and downloads go out when it is paid. Only an app calls it.",
-  request: {
-    params: idParam,
-    headers: idempotencyKeyHeaderSchema,
-    body: { required: true, content: { "application/json": { schema: releaseHoldBody } } },
-  },
+  request: { params: idParam, headers: idempotencyKeyHeaderSchema, body: jsonBody(releaseHoldBody) },
   responses: {
-    200: {
-      description: "The order, with whether the hold was already released",
-      content: { "application/json": { schema: successEnvelope(z.object({ order: OrderResource, replayed: z.boolean() })) } },
-    },
+    200: jsonResponse("The order, with whether the hold was already released", successEnvelope(z.object({ order: OrderResource, replayed: z.boolean() }))),
     ...errorResponses,
     409: conflictResponse,
   },
@@ -588,6 +606,10 @@ async function requireOrderCurrency(c: Context, orderId: string): Promise<string
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.payments.list",
+  // Recording a payment and a refund (POST) are declared with their operations
+  // (apps/api/src/openapi/operation-registry/operations/).
+  permission: PERMISSIONS.ORDERS_VIEW,
+  when: "Use when reading an order's payments and refunds in minor units.",
   method: "get",
   path: "/orders/{id}/payments",
   tags: ["App API - Orders"],
@@ -595,7 +617,7 @@ app.openapi(createRoute({
   description: "Every payment and refund of the order, oldest first, in integer minor units of `currency` (and of `settlementCurrency` as settled).",
   request: { params: idParam, query: orderChildQuery },
   responses: {
-    200: { description: "The payments", content: { "application/json": { schema: successEnvelope(z.object({ payments: z.array(PaymentResource), nextCursor: nextCursorSchema })) } } },
+    200: jsonResponse("The payments", successEnvelope(z.object({ payments: z.array(PaymentResource), nextCursor: nextCursorSchema }))),
     ...readResponses,
   },
 }), async (c) => {
@@ -607,6 +629,8 @@ app.openapi(createRoute({
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.fulfillments.list",
+  permission: PERMISSIONS.ORDERS_VIEW,
+  when: "Use when reading an order's hand-overs in webhook representation.",
   method: "get",
   path: "/orders/{id}/fulfillments",
   tags: ["App API - Orders"],
@@ -614,7 +638,7 @@ app.openapi(createRoute({
   description: "Every hand-over of the order (sent, picked up, performed, voided), oldest first, with its lines.",
   request: { params: idParam, query: orderChildQuery },
   responses: {
-    200: { description: "The fulfilments", content: { "application/json": { schema: successEnvelope(z.object({ fulfillments: z.array(FulfillmentResource), nextCursor: nextCursorSchema })) } } },
+    200: jsonResponse("The fulfilments", successEnvelope(z.object({ fulfillments: z.array(FulfillmentResource), nextCursor: nextCursorSchema }))),
     ...readResponses,
   },
 }), async (c) => {
@@ -665,18 +689,18 @@ export async function resourceHandOver(c: Context, body: z.infer<typeof fulfillm
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.fulfillments.create",
+  permission: PERMISSIONS.ORDERS_MANAGE_SHIPMENTS,
+  // The fulfilment ledger's own request key carries the Idempotency-Key.
+  agent: { impact: "money", idempotency: "supported", batch: "forbidden" },
+  when: "Use when an app hands over order lines (sent, picked up or performed) by id.",
   method: "post",
   path: "/orders/{id}/fulfillments",
   tags: ["App API - Orders"],
   summary: "Hand over order lines",
   description: "Marks units sent, picked up or performed. A repeat with the same Idempotency-Key returns the first fulfilment and acts once. The last ship line makes the order shipped; the last pickup or service line, with the money settled, makes it delivered.",
-  request: {
-    params: idParam,
-    headers: idempotencyKeyHeaderSchema,
-    body: { required: true, content: { "application/json": { schema: fulfillmentCreateBody } } },
-  },
+  request: { params: idParam, headers: idempotencyKeyHeaderSchema, body: jsonBody(fulfillmentCreateBody) },
   responses: {
-    201: { description: "The fulfilment and the order after it", content: { "application/json": { schema: successEnvelope(z.object({ fulfillment: FulfillmentResource, order: OrderResource })) } } },
+    201: jsonResponse("The fulfilment and the order after it", successEnvelope(z.object({ fulfillment: FulfillmentResource, order: OrderResource }))),
     ...errorResponses,
     409: conflictResponse,
     503: serviceUnavailableResponse,
@@ -698,6 +722,8 @@ app.openapi(createRoute({
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.shipments.list",
+  permission: PERMISSIONS.ORDERS_VIEW,
+  when: "Use when listing an order's shipments in webhook representation.",
   method: "get",
   path: "/orders/{id}/shipments",
   tags: ["App API - Orders"],
@@ -705,7 +731,7 @@ app.openapi(createRoute({
   description: "Every courier or own-rider parcel of the order, oldest first, with its tracking and cost in minor units of `currency`.",
   request: { params: idParam, query: orderChildQuery },
   responses: {
-    200: { description: "The shipments", content: { "application/json": { schema: successEnvelope(z.object({ shipments: z.array(ShipmentResource), nextCursor: nextCursorSchema })) } } },
+    200: jsonResponse("The shipments", successEnvelope(z.object({ shipments: z.array(ShipmentResource), nextCursor: nextCursorSchema }))),
     ...readResponses,
   },
 }), async (c) => {
@@ -717,18 +743,17 @@ app.openapi(createRoute({
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.shipments.create",
+  permission: PERMISSIONS.ORDERS_MANAGE_SHIPMENTS,
+  agent: { openWorld: true, batch: "forbidden" },
+  when: "Use when an app books a courier for an order by id.",
   method: "post",
   path: "/orders/{id}/shipments",
   tags: ["App API - Orders"],
   summary: "Book a courier for an order",
   description: "Books the named courier (an app courier `<app id>:<provider id>` or a built-in one) for the whole order. Send an Idempotency-Key: a repeat returns the first booking instead of booking twice.",
-  request: {
-    params: idParam,
-    headers: idempotencyKeyHeaderSchema,
-    body: { required: true, content: { "application/json": { schema: createShipmentBodySchema } } },
-  },
+  request: { params: idParam, headers: idempotencyKeyHeaderSchema, body: jsonBody(createShipmentBodySchema) },
   responses: {
-    201: { description: "The shipment", content: { "application/json": { schema: successEnvelope(z.object({ shipment: ShipmentResource })) } } },
+    201: jsonResponse("The shipment", successEnvelope(z.object({ shipment: ShipmentResource }))),
     ...errorResponses,
     409: conflictResponse,
     503: serviceUnavailableResponse,
@@ -743,15 +768,14 @@ app.openapi(createRoute({
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.shipments.get",
+  permission: PERMISSIONS.ORDERS_VIEW,
+  when: "Use when reading one shipment in webhook representation.",
   method: "get",
   path: "/shipments/{id}",
   tags: ["App API - Orders"],
   summary: "Get a shipment",
   request: { params: idParam },
-  responses: {
-    200: { description: "The shipment", content: { "application/json": { schema: successEnvelope(z.object({ shipment: ShipmentResource })) } } },
-    ...readResponses,
-  },
+  responses: { 200: jsonResponse("The shipment", successEnvelope(z.object({ shipment: ShipmentResource }))), ...readResponses },
 }), async (c) => {
   const shipment = await readShipmentRepresentation(c.get("db"), c.req.valid("param").id);
   if (!shipment) throw new NotFoundError("Shipment not found");
@@ -764,6 +788,9 @@ app.openapi(createRoute({
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.returns.list",
+  // Return writes need what the dashboard's return commands need.
+  permission: PERMISSIONS.ORDERS_VIEW,
+  when: "Use when listing an order's item returns with each line's requested, received and restocked quantities.",
   method: "get",
   path: "/orders/{id}/returns",
   tags: ["App API - Orders"],
@@ -771,7 +798,7 @@ app.openapi(createRoute({
   description: "Every return of the order (requested, approved, received, rejected or cancelled), oldest first, with its lines and quantities.",
   request: { params: idParam, query: orderChildQuery },
   responses: {
-    200: { description: "The returns", content: { "application/json": { schema: successEnvelope(z.object({ returns: z.array(ReturnResource), nextCursor: nextCursorSchema })) } } },
+    200: jsonResponse("The returns", successEnvelope(z.object({ returns: z.array(ReturnResource), nextCursor: nextCursorSchema }))),
     ...readResponses,
   },
 }), async (c) => {
@@ -783,16 +810,15 @@ app.openapi(createRoute({
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.returns.get",
+  permission: PERMISSIONS.ORDERS_VIEW,
+  when: "Use when reading one item return with its line quantities.",
   method: "get",
   path: "/returns/{id}",
   tags: ["App API - Orders"],
   summary: "Get an item return",
   description: "The return as webhooks carry it, with its lines and quantities.",
   request: { params: idParam },
-  responses: {
-    200: { description: "The return", content: { "application/json": { schema: successEnvelope(z.object({ return: ReturnResource })) } } },
-    ...readResponses,
-  },
+  responses: { 200: jsonResponse("The return", successEnvelope(z.object({ return: ReturnResource }))), ...readResponses },
 }), async (c) => {
   const found = await readReturnRepresentation(c.get("db"), c.req.valid("param").id);
   if (!found) throw new NotFoundError("Return not found");
@@ -839,6 +865,11 @@ const LOCATION_BOUND = 100;
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.inventory_locations.list",
+  // Stock screens read locations by name; their addresses need inventory.view
+  // or settings.general.view (the handler nulls them otherwise), as on
+  // /admin/inventory/locations.
+  permission: { anyOf: [PERMISSIONS.PRODUCTS_VIEW, PERMISSIONS.INVENTORY_VIEW, PERMISSIONS.SETTINGS_GENERAL_VIEW] },
+  when: "Use when listing the store's stock locations with their addresses, for stock per location or courier pickups.",
   method: "get",
   path: "/inventory-locations",
   tags: ["App API - Products"],
@@ -854,7 +885,7 @@ app.openapi(createRoute({
     }),
   },
   responses: {
-    200: { description: "The locations", content: { "application/json": { schema: successEnvelope(z.object({ locations: z.array(InventoryLocationResource), nextCursor: nextCursorSchema })) } } },
+    200: jsonResponse("The locations", successEnvelope(z.object({ locations: z.array(InventoryLocationResource), nextCursor: nextCursorSchema }))),
     ...readResponses,
   },
 }), async (c) => {
@@ -923,6 +954,9 @@ const productsQuery = z.object({
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.products.list",
+  // PIM sync creates and edits products as the editor does; stock stays with inventory.
+  permission: PERMISSIONS.PRODUCTS_VIEW,
+  when: "Use when syncing products page by page by updatedAt, with SKU prices.",
   method: "get",
   path: "/products",
   tags: ["App API - Products"],
@@ -930,7 +964,7 @@ app.openapi(createRoute({
   description: "Products with their live SKUs as webhooks carry them (ProductResource), prices in integer minor units of `currency`, in (updatedAt, id) order. Look one up by sku or barcode.",
   request: { query: productsQuery },
   responses: {
-    200: { description: "A page of products", content: { "application/json": { schema: successEnvelope(z.object({ products: z.array(ProductResource), nextCursor: nextCursorSchema })) } } },
+    200: jsonResponse("A page of products", successEnvelope(z.object({ products: z.array(ProductResource), nextCursor: nextCursorSchema }))),
     ...readResponses,
   },
 }), async (c) => {
@@ -972,16 +1006,15 @@ app.openapi(createRoute({
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.products.get",
+  permission: PERMISSIONS.PRODUCTS_VIEW,
+  when: "Use when an app or sync reads one product with its SKUs and minor-unit prices.",
   method: "get",
   path: "/products/{id}",
   tags: ["App API - Products"],
   summary: "Get a product",
   description: "The product with its live SKUs as webhooks carry it; prices in integer minor units of `currency`.",
   request: { params: idParam },
-  responses: {
-    200: { description: "The product", content: { "application/json": { schema: successEnvelope(z.object({ product: ProductResource })) } } },
-    ...readResponses,
-  },
+  responses: { 200: jsonResponse("The product", successEnvelope(z.object({ product: ProductResource }))), ...readResponses },
 }), async (c) => {
   const [product] = await readProductRepresentations(c.get("db"), [c.req.valid("param").id]);
   if (!product) throw new NotFoundError("Product not found");
@@ -990,16 +1023,15 @@ app.openapi(createRoute({
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.variants.get",
+  permission: { anyOf: [PERMISSIONS.PRODUCTS_VIEW, PERMISSIONS.INVENTORY_VIEW] },
+  when: "Use when reading one SKU's stock in total and per location, with its stockVersion.",
   method: "get",
   path: "/variants/{id}",
   tags: ["App API - Products"],
   summary: "Get a SKU's stock",
   description: "The SKU's on-hand units in total and per location, as `variant.inventory_changed` carries it.",
   request: { params: idParam },
-  responses: {
-    200: { description: "The SKU", content: { "application/json": { schema: successEnvelope(z.object({ variant: VariantResource })) } } },
-    ...readResponses,
-  },
+  responses: { 200: jsonResponse("The SKU", successEnvelope(z.object({ variant: VariantResource }))), ...readResponses },
 }), async (c) => {
   const variant = await readVariantRepresentation(c.get("db"), c.req.valid("param").id);
   if (!variant) throw new NotFoundError("Variant not found");
@@ -1018,21 +1050,16 @@ const variantLookupBody = z.object({
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.variants.lookup",
+  permission: { anyOf: [PERMISSIONS.PRODUCTS_VIEW, PERMISSIONS.INVENTORY_VIEW] },
+  agent: { risk: "read" },
+  when: "Use when finding up to 90 SKUs by their codes (for example TS-RED-M) or barcodes, with their stock and ids.",
   method: "post",
   path: "/variants/lookup",
   tags: ["App API - Products"],
   summary: "Find SKUs by their codes or barcodes",
   description: "Up to 90 SKU codes or barcodes (any case) in one read: each found SKU's stock in total and per location with its stockVersion, in the order asked; codes that match nothing are left out. A retired SKU is found too (`retiredAt`). A read: nothing changes.",
-  request: {
-    body: {
-      required: true,
-      content: { "application/json": { schema: variantLookupBody } },
-    },
-  },
-  responses: {
-    200: { description: "The SKUs found", content: { "application/json": { schema: successEnvelope(z.object({ variants: z.array(VariantResource) })) } } },
-    ...readResponses,
-  },
+  request: { body: jsonBody(variantLookupBody) },
+  responses: { 200: jsonResponse("The SKUs found", successEnvelope(z.object({ variants: z.array(VariantResource) }))), ...readResponses },
 }), async (c) => {
   const { skus, barcodes } = c.req.valid("json");
   return ok(c, { variants: await readVariantRepresentations(c.get("db"), skus ? { skus } : { barcodes: barcodes! }) });
@@ -1053,6 +1080,8 @@ const customersQuery = z.object({
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.customers.list",
+  permission: PERMISSIONS.CUSTOMERS_VIEW,
+  when: "Use when syncing customers page by page by updatedAt (webhook representation).",
   method: "get",
   path: "/customers",
   tags: ["App API - Customers"],
@@ -1060,7 +1089,7 @@ app.openapi(createRoute({
   description: "Customers as webhooks carry them (CustomerResource), in (updatedAt, id) order. Contact fields read null and contact filters are refused without the matching read_customer_* scope.",
   request: { query: customersQuery },
   responses: {
-    200: { description: "A page of customers", content: { "application/json": { schema: successEnvelope(z.object({ customers: z.array(CustomerResource), nextCursor: nextCursorSchema })) } } },
+    200: jsonResponse("A page of customers", successEnvelope(z.object({ customers: z.array(CustomerResource), nextCursor: nextCursorSchema }))),
     ...readResponses,
   },
 }), async (c) => {
@@ -1092,16 +1121,15 @@ app.openapi(createRoute({
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.customers.get",
+  permission: PERMISSIONS.CUSTOMERS_VIEW,
+  when: "Use when an app or sync reads one customer in its webhook representation.",
   method: "get",
   path: "/customers/{id}",
   tags: ["App API - Customers"],
   summary: "Get a customer",
   description: "The customer as webhooks carry it, with tags and marketing consent. Contact fields read null without the matching read_customer_* scope.",
   request: { params: idParam },
-  responses: {
-    200: { description: "The customer", content: { "application/json": { schema: successEnvelope(z.object({ customer: CustomerResource })) } } },
-    ...readResponses,
-  },
+  responses: { 200: jsonResponse("The customer", successEnvelope(z.object({ customer: CustomerResource }))), ...readResponses },
 }), async (c) => {
   const [customer] = await readCustomerRepresentations(c.get("db"), [c.req.valid("param").id]);
   if (!customer) throw new NotFoundError("Customer not found");
@@ -1164,6 +1192,10 @@ const writeResponses = { ...errorResponses, 409: conflictResponse };
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.price_lists.list",
+  // Price lists read and write with the catalog, as the dashboard's editor does.
+  permission: PERMISSIONS.PRODUCTS_VIEW,
+  // Price lists (MARKETS-DESIGN D5), in minor units of the list's currency.
+  when: "Use when an app lists price lists.",
   method: "get",
   path: "/price-lists",
   tags: ["App API - Products"],
@@ -1171,7 +1203,7 @@ app.openapi(createRoute({
   description: "Every price list (a store keeps at most 100) with its market, segment, schedule state and how many SKUs it prices. `marketId` narrows to one market.",
   request: { query: z.object({ ...boundedPageQuery(MAX_PRICE_LISTS), marketId: z.string().min(1).max(64).optional() }) },
   responses: {
-    200: { description: "Price lists", content: { "application/json": { schema: successEnvelope(z.object({ priceLists: z.array(PriceListResource), nextCursor: nextCursorSchema })) } } },
+    200: jsonResponse("Price lists", successEnvelope(z.object({ priceLists: z.array(PriceListResource), nextCursor: nextCursorSchema }))),
     ...readResponses,
   },
 }), async (c) => {
@@ -1185,29 +1217,28 @@ app.openapi(createRoute({
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.price_lists.get",
+  permission: PERMISSIONS.PRODUCTS_VIEW,
+  when: "Use when an app reads one price list.",
   method: "get",
   path: "/price-lists/{id}",
   tags: ["App API - Products"],
   summary: "Get a price list",
   request: { params: priceListId },
-  responses: {
-    200: { description: "The price list", content: { "application/json": { schema: priceListEnvelope } } },
-    ...readResponses,
-  },
+  responses: { 200: jsonResponse("The price list", priceListEnvelope), ...readResponses },
 }), async (c) => ok(c, { priceList: priceListResource(await getPriceList(c.get("db"), c.req.valid("param").id)) }));
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.price_lists.create",
+  permission: PERMISSIONS.PRODUCTS_EDIT,
+  agent: { impact: "money" },
+  when: "Use when an app creates a price list in minor units.",
   method: "post",
   path: "/price-lists",
   tags: ["App API - Products"],
   summary: "Create a price list",
   description: "A market list prices a non-backup market for every buyer; a sale list does too, between its start and end, only when it lowers the eligible price; an override list deliberately replaces other list prices; a segment list prices the signed-in members of one customer segment in a market. A new list is a draft until set active.",
-  request: { body: { required: true, content: { "application/json": { schema: createPriceListSchema } } } },
-  responses: {
-    201: { description: "The new price list", content: { "application/json": { schema: priceListEnvelope } } },
-    ...writeResponses,
-  },
+  request: { body: jsonBody(createPriceListSchema) },
+  responses: { 201: jsonResponse("The new price list", priceListEnvelope), ...writeResponses },
 }), async (c) => {
   const { startsAt, endsAt, ...input } = c.req.valid("json");
   const priceList = await createPriceList(c.get("db"), {
@@ -1220,16 +1251,16 @@ app.openapi(createRoute({
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.price_lists.update",
+  permission: PERMISSIONS.PRODUCTS_EDIT,
+  agent: { impact: "money", revision: "required" },
+  when: "Use when an app edits a price list under its revision.",
   method: "patch",
   path: "/price-lists/{id}",
   tags: ["App API - Products"],
   summary: "Edit a price list under the revision you read",
   description: "Fields left out keep their value. `status: active` starts pricing (within its schedule); `draft` stops it. A stale expectedRevision is refused with 409.",
-  request: { params: priceListId, body: { required: true, content: { "application/json": { schema: updatePriceListSchema } } } },
-  responses: {
-    200: { description: "The saved price list", content: { "application/json": { schema: priceListEnvelope } } },
-    ...writeResponses,
-  },
+  request: { params: priceListId, body: jsonBody(updatePriceListSchema) },
+  responses: { 200: jsonResponse("The saved price list", priceListEnvelope), ...writeResponses },
 }), async (c) => {
   const { startsAt, endsAt, ...update } = c.req.valid("json");
   const priceList = await updatePriceList(c.get("db"), c.req.valid("param").id, {
@@ -1242,16 +1273,16 @@ app.openapi(createRoute({
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.price_lists.delete",
+  permission: PERMISSIONS.PRODUCTS_EDIT,
+  agent: { risk: "destructive", revision: "required" },
+  when: "Use when an app deletes a price list.",
   method: "delete",
   path: "/price-lists/{id}",
   tags: ["App API - Products"],
   summary: "Delete a price list and its prices",
   description: "Orders keep the prices they were placed at; the list's SKUs price by the next rule (another list, FX or the product price).",
   request: { params: priceListId, query: z.object({ expectedRevision: z.coerce.number().int().positive() }) },
-  responses: {
-    200: { description: "Deleted", content: { "application/json": { schema: successEnvelope(z.object({ id: z.string(), deleted: z.literal(true) })) } } },
-    ...writeResponses,
-  },
+  responses: { 200: jsonResponse("Deleted", successEnvelope(z.object({ id: z.string(), deleted: z.literal(true) }))), ...writeResponses },
 }), async (c) => {
   const { id } = c.req.valid("param");
   await deletePriceList(c.get("db"), id, c.req.valid("query").expectedRevision);
@@ -1275,6 +1306,8 @@ const PriceListSku = z.object({
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.price_lists.prices_list",
+  permission: PERMISSIONS.PRODUCTS_VIEW,
+  when: "Use when an app reads a price list's SKU prices in minor units.",
   method: "get",
   path: "/price-lists/{id}/prices",
   tags: ["App API - Products"],
@@ -1289,10 +1322,7 @@ app.openapi(createRoute({
     }),
   },
   responses: {
-    200: {
-      description: "The page",
-      content: { "application/json": { schema: successEnvelope(z.object({ prices: z.array(PriceListSku), nextCursor: nextCursorSchema })) } },
-    },
+    200: jsonResponse("The page", successEnvelope(z.object({ prices: z.array(PriceListSku), nextCursor: nextCursorSchema }))),
     ...readResponses,
   },
 }), async (c) => {
@@ -1340,6 +1370,9 @@ const priceTierMinor = z.object({
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.price_lists.prices_set",
+  permission: PERMISSIONS.PRODUCTS_EDIT,
+  agent: { impact: "money", revision: "required", limits: { request: 262_144 } },
+  when: "Use when an app sets SKU prices on a price list in minor units.",
   method: "put",
   path: "/price-lists/{id}/prices",
   tags: ["App API - Products"],
@@ -1347,26 +1380,16 @@ app.openapi(createRoute({
   description: "`set` replaces each named SKU's prices (its price for one unit and up to four quantity breaks); `remove` takes SKUs out. At most 100 SKUs per save. Amounts are minor units of the list's currency at its price increment; a stale expectedRevision is refused with 409.",
   request: {
     params: priceListId,
-    body: {
-      required: true,
-      content: {
-        "application/json": {
-          schema: z.object({
-            expectedRevision: z.number().int().positive(),
-            set: z.array(z.object({
-              variantId: z.string().min(1).max(180),
-              prices: z.array(priceTierMinor).min(1).max(MAX_PRICE_LIST_QUANTITY_BREAKS),
-            })).max(PRICE_LIST_WRITE_MAX_VARIANTS).default([]).openapi({ description: "Each SKU's whole set of prices (it replaces what the SKU had in the list)." }),
-            remove: z.array(z.string().min(1).max(180)).max(PRICE_LIST_WRITE_MAX_VARIANTS).default([]).openapi({ description: "SKUs to take out of the list." }),
-          }).strict(),
-        },
-      },
-    },
+    body: jsonBody(z.object({
+      expectedRevision: z.number().int().positive(),
+      set: z.array(z.object({
+        variantId: z.string().min(1).max(180),
+        prices: z.array(priceTierMinor).min(1).max(MAX_PRICE_LIST_QUANTITY_BREAKS),
+      })).max(PRICE_LIST_WRITE_MAX_VARIANTS).default([]).openapi({ description: "Each SKU's whole set of prices (it replaces what the SKU had in the list)." }),
+      remove: z.array(z.string().min(1).max(180)).max(PRICE_LIST_WRITE_MAX_VARIANTS).default([]).openapi({ description: "SKUs to take out of the list." }),
+    }).strict()),
   },
-  responses: {
-    200: { description: "The saved price list", content: { "application/json": { schema: priceListEnvelope } } },
-    ...writeResponses,
-  },
+  responses: { 200: jsonResponse("The saved price list", priceListEnvelope), ...writeResponses },
 }), async (c) => {
   const db = c.get("db");
   const { id } = c.req.valid("param");

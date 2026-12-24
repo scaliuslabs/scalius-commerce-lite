@@ -5,7 +5,8 @@
 // and only a published language's addresses are served. The database keeps
 // the default language published and refuses removing a language a web
 // address uses.
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
+import { createRoute } from "../../../openapi/route";
 import { adminRouter } from "../admin-router";
 import type { Context } from "hono";
 import {
@@ -18,13 +19,15 @@ import {
 } from "@scalius/core/modules/translations";
 import { created, ok } from "../../../utils/api-response";
 import { boundedPage, boundedPageQuery, nextCursorSchema } from "../../../utils/bounded-page";
-import { conflictResponse, errorResponses, successEnvelope } from "../../../schemas/responses";
+import { conflictResponse, errorResponses, jsonBody, jsonResponse, successEnvelope } from "../../../schemas/responses";
 import {
   createStoreLanguageSchema,
   storeLanguageLocaleParam,
   storeLanguageSchema,
   updateStoreLanguageSchema,
 } from "../../../schemas/translations";
+import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
+import { TRANSLATION_VIEW } from "@scalius/core/auth/rbac/route-permissions/shared";
 
 const app = adminRouter();
 
@@ -40,6 +43,10 @@ function noStore(c: Context) {
 
 app.openapi(createRoute({
   operationId: "dashboard.languages.list",
+  // Settings → Languages (MARKETS-DESIGN D9): the store's languages, publishing and the default language.
+  // Translate & adapt reads them too: every role it opens for (TRANSLATION_VIEW).
+  permission: { anyOf: TRANSLATION_VIEW },
+  when: "Use when asked which languages the store sells in, which is the default and which are published.",
   method: "get",
   path: "/",
   tags: [TAG],
@@ -47,7 +54,7 @@ app.openapi(createRoute({
   description: "Each language with whether it is published, whether it is the default (the store's own URL and the source text), the market web addresses in it and how many resources have a translation in it. The default comes first, then the others by code.",
   request: { query: z.object(boundedPageQuery(LANGUAGES_BOUND)) },
   responses: {
-    200: { description: "Languages", content: { "application/json": { schema: successEnvelope(z.object({ languages: z.array(storeLanguageSchema), nextCursor: nextCursorSchema })) } } },
+    200: jsonResponse("Languages", successEnvelope(z.object({ languages: z.array(storeLanguageSchema), nextCursor: nextCursorSchema }))),
     ...errorResponses,
   },
 }), async (c) => {
@@ -67,16 +74,16 @@ app.openapi(createRoute({
 
 app.openapi(createRoute({
   operationId: "dashboard.languages.create",
+  permission: PERMISSIONS.SETTINGS_GENERAL_EDIT,
+  // Languages (MARKETS-DESIGN D9): the store's languages, publishing and the default one.
+  when: "Use when adding a storefront language (for example Bangla or Arabic) to translate the store into.",
   method: "post",
   path: "/",
   tags: [TAG],
   summary: "Add a language",
   description: "A new language is unpublished unless `published` is true: translate the store first, then publish it and give a market a web address in it (Settings → Markets). At most 20 published languages.",
-  request: { body: { required: true, content: { "application/json": { schema: createStoreLanguageSchema } } } },
-  responses: {
-    201: { description: "The new language", content: { "application/json": { schema: languageEnvelope } } },
-    ...writeResponses,
-  },
+  request: { body: jsonBody(createStoreLanguageSchema) },
+  responses: { 201: jsonResponse("The new language", languageEnvelope), ...writeResponses },
 }), async (c) => {
   noStore(c);
   return created(c, { language: await addStoreLanguage(c.get("db"), c.req.valid("json")) });
@@ -84,19 +91,15 @@ app.openapi(createRoute({
 
 app.openapi(createRoute({
   operationId: "dashboard.languages.update",
+  permission: PERMISSIONS.SETTINGS_GENERAL_EDIT,
+  when: "Use when publishing or unpublishing a language, or making it the store's default.",
   method: "patch",
   path: "/{locale}",
   tags: [TAG],
   summary: "Publish, unpublish or make a language the default",
   description: "`published: false` takes the language's market web addresses offline (the default language is always published). `isDefault: true` makes it the language of the store's own URL and publishes it; the checkout copy in use follows it.",
-  request: {
-    params: storeLanguageLocaleParam,
-    body: { required: true, content: { "application/json": { schema: updateStoreLanguageSchema } } },
-  },
-  responses: {
-    200: { description: "The language", content: { "application/json": { schema: languageEnvelope } } },
-    ...writeResponses,
-  },
+  request: { params: storeLanguageLocaleParam, body: jsonBody(updateStoreLanguageSchema) },
+  responses: { 200: jsonResponse("The language", languageEnvelope), ...writeResponses },
 }), async (c) => {
   noStore(c);
   const db = c.get("db");
@@ -109,16 +112,16 @@ app.openapi(createRoute({
 
 app.openapi(createRoute({
   operationId: "dashboard.languages.delete",
+  permission: PERMISSIONS.SETTINGS_GENERAL_EDIT,
+  agent: { risk: "destructive" },
+  when: "Use when removing a storefront language with all its translations.",
   method: "delete",
   path: "/{locale}",
   tags: [TAG],
   summary: "Remove a language with its translations",
   description: "Deletes the language, every translation and localized web address in it. Refused while a market's web address uses it (409).",
   request: { params: storeLanguageLocaleParam },
-  responses: {
-    200: { description: "Removed", content: { "application/json": { schema: successEnvelope(z.object({ locale: z.string() })) } } },
-    ...writeResponses,
-  },
+  responses: { 200: jsonResponse("Removed", successEnvelope(z.object({ locale: z.string() }))), ...writeResponses },
 }), async (c) => {
   noStore(c);
   const { locale } = c.req.valid("param");

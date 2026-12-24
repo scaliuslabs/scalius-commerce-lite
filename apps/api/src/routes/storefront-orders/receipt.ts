@@ -1,7 +1,8 @@
 // Order lookup OTP, the guest receipt, and the account-owner receipt proof.
 import { checkoutAttributeAppsSchema } from "../../schemas/checkout-attribute-apps";
 import { buyerLineUnitPrice, foldBuyerOrderLines, readCheckoutAttributeApps } from "@scalius/core/modules/order-kernel";
-import { OpenAPIHono, createRoute, z } from "@hono/zod-openapi";
+import { OpenAPIHono, z } from "@hono/zod-openapi";
+import { createRoute } from "../../openapi/route";
 import { orders, orderItems, media } from "@scalius/database/schema";
 import { listOrderDiscountLines } from "@scalius/core/modules/promotions";
 import { orderDiscountLineSchema, presentOrderDiscountLines } from "../../schemas/storefront-discounts";
@@ -278,6 +279,12 @@ function firstNameOf(name: string | null): string | null {
 }
 
 const orderLookupStatusRoute = createRoute({
+  agent: {
+    exposure: "excluded",
+    principals: ["internal"],
+    risk: "security",
+    reason: "Service-authenticated storefront proxy for the Track-your-order status view; it needs the order number plus the last 4 phone digits or the email, behind per-IP and per-order limits.",
+  },
   method: "post",
   path: "/lookup/status",
   tags: ["Orders"],
@@ -402,6 +409,12 @@ app.openapi(orderLookupStatusRoute, async (c) => {
 });
 
 const sendOrderLookupOtpRoute = createRoute({
+  agent: {
+    exposure: "excluded",
+    risk: "security",
+    openWorld: true,
+    reason: "Public Track-your-order verification sends a code to the contact saved on an order; buyers complete it in the storefront page, not through agents.",
+  },
   method: "post",
   path: "/lookup/send-otp",
   tags: ["Orders"],
@@ -466,6 +479,13 @@ app.openapi(sendOrderLookupOtpRoute, async (c) => {
 });
 
 const verifyOrderLookupOtpRoute = createRoute({
+  agent: {
+    exposure: "excluded",
+    principals: ["internal"],
+    risk: "security",
+    sensitive: true,
+    reason: "Service-authenticated storefront proxy accepts a raw OTP and returns a private receipt bearer for Track your order.",
+  },
   method: "post",
   path: "/lookup/verify-otp",
   tags: ["Orders"],
@@ -510,6 +530,11 @@ app.openapi(verifyOrderLookupOtpRoute, async (c) => {
 });
 
 const getOrderReceiptRoute = createRoute({
+  agent: {
+    exposure: "excluded",
+    sensitive: true,
+    reason: "Private receipt projection requires raw receipt-bearer authority; use storefront.receipt.get through the context-to-receipt grant.",
+  },
   method: "get",
   path: "/receipt/{id}",
   tags: ["Orders"],
@@ -798,6 +823,13 @@ app.openapi(getOrderReceiptRoute, async (c) => {
 });
 
 const createOwnerReceiptProofRoute = createRoute({
+  agent: {
+    exposure: "excluded",
+    principals: ["internal"],
+    risk: "security",
+    sensitive: true,
+    reason: "Service-authenticated storefront proxy trades a signed-in buyer's session for a private receipt bearer on their own order.",
+  },
   method: "post",
   path: "/receipt/{id}/owner-proof",
   tags: ["Orders"],

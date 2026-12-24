@@ -5,7 +5,8 @@
 // discount delivery points, since only this read answers that shape). Its rules, codes and usage are
 // `discounts.get` (`DiscountResource`); the dashboard's searched,
 // page-numbered list stays `dashboard.discounts.list` (beta).
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
+import { createRoute } from "../../openapi/route";
 import { adminRouter } from "./admin-router";
 import type { MiddlewareHandler } from "hono";
 import { eq, gte, sql, type SQL } from "drizzle-orm";
@@ -13,11 +14,12 @@ import { promotions } from "@scalius/database/schema";
 import { EVENT_REPRESENTATION_SCHEMAS } from "@scalius/shared/events";
 import { keysetOrderBy } from "@scalius/core/utils/keyset";
 import { ok } from "../../utils/api-response";
-import { errorResponses, namedSharedSchema, successEnvelope } from "../../schemas/responses";
+import { errorResponses, jsonResponse, namedSharedSchema, successEnvelope } from "../../schemas/responses";
 import { nextCursorSchema } from "../../utils/bounded-page";
 import { epochSeconds, resourcePage, resourcePageQuery, updatedOrder } from "../../utils/resource-page";
 import { readDiscountRepresentations } from "../../events/discount-representations";
 import { idsCondition, listIdsQuery } from "./resources";
+import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
 const app = adminRouter();
 
@@ -33,6 +35,9 @@ const readResponses = { 400: errorResponses[400], 401: errorResponses[401], 403:
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.discounts.list",
+  permission: PERMISSIONS.DISCOUNTS_VIEW,
+  // Discounts as their webhooks carry them (routes/admin/resources-discounts.ts).
+  when: "Use when an app syncs the store's discounts: their status, schedule and code and redemption counts, changes since a time.",
   method: "get",
   path: "/discounts",
   tags: ["App API - Discounts"],
@@ -46,7 +51,7 @@ app.openapi(createRoute({
     }),
   },
   responses: {
-    200: { description: "A page of discounts", content: { "application/json": { schema: successEnvelope(z.object({ discounts: z.array(DiscountSummary), nextCursor: nextCursorSchema })) } } },
+    200: jsonResponse("A page of discounts", successEnvelope(z.object({ discounts: z.array(DiscountSummary), nextCursor: nextCursorSchema }))),
     ...readResponses,
   },
 }), async (c) => {

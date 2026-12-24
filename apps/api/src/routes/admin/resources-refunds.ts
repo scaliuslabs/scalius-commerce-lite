@@ -7,7 +7,8 @@
 // knows whose lines the money was for. An app needs the Sensitive
 // `write_refunds`; the money goes back through the payments it came from
 // (or one store-credit gift card), never anywhere the app names.
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
+import { createRoute } from "../../openapi/route";
 import { adminRouter } from "./admin-router";
 import { orders } from "@scalius/database/schema";
 import { eq } from "drizzle-orm";
@@ -19,6 +20,7 @@ import { executeOrderRefund } from "./orders-refund";
 import { boundedPage, boundedPageQuery, nextCursorSchema } from "../../utils/bounded-page";
 import { APP_REFUND, RefundResource } from "../../openapi/operation-registry/operations/refunds";
 import { validatedRequest } from "../../openapi/operation-registry/define";
+import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
 /** An order's refunds per page (and by default): an order's refunds are few. */
 const REFUNDS_PAGE_BOUND = 100;
@@ -42,6 +44,11 @@ app.openapi(APP_REFUND.route, async (c) => {
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.refunds.list",
+  permission: PERMISSIONS.ORDERS_VIEW,
+  // Refunds (routes/admin/resources-refunds.ts): the dashboard refund command
+  // in minor units with the order lines it is for; claimed before any
+  // provider call, one refund per required Idempotency-Key.
+  when: "Use when reading an order's refunds with their lines and status in minor units.",
   method: "get",
   path: "/orders/{id}/refunds",
   tags: ["App API - Orders"],

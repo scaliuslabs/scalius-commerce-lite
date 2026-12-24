@@ -1,9 +1,8 @@
 import { presentStaffConversation, presentStaffSummaries, staffConversationTopics } from "../../utils/conversation-view";
 // Dashboard inbox routes, mounted at /admin/conversations (Wave A §6.2).
-// Reads need conversations.view; replies, notes, uploads, status and
-// assignment need conversations.reply (route-permissions/conversations.ts).
 // Conversation writes are private and do not affect public cache dependencies.
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
+import { createRoute } from "../../openapi/route";
 import { characterText } from "../../schemas/text";
 import { adminRouter } from "./admin-router";
 import type { Context } from "hono";
@@ -29,7 +28,14 @@ import {
 } from "@scalius/core/modules/conversations";
 import { CONVERSATION_LIMITS, CONVERSATION_SUBJECT_TYPES, CONVERSATION_TOPIC_LIMITS, isConversationTopicKey } from "@scalius/shared/conversation";
 import { created, ok } from "../../utils/api-response";
-import { conflictResponse, errorResponses, serviceUnavailableResponse, successEnvelope } from "../../schemas/responses";
+import {
+  conflictResponse,
+  errorResponses,
+  jsonBody,
+  jsonResponse,
+  serviceUnavailableResponse,
+  successEnvelope,
+} from "../../schemas/responses";
 import { protectedField as pii } from "../../schemas/protected";
 import {
   attachmentUploadRequest,
@@ -58,6 +64,9 @@ import { getDecimalPlaces } from "@scalius/shared/currency";
 import { NotFoundError, UnauthorizedError, ValidationError } from "../../utils/api-error";
 import { notificationSender } from "../../background/notification-sender";
 import { requireStaffId } from "./request-actor";
+import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
+
+const NOT_FOR_AGENTS = "Conversation images are buyer media served as re-encoded files; they stay in the dashboard while agents read and answer the conversation text.";
 
 const app = adminRouter();
 
@@ -88,6 +97,9 @@ const staffPostBodySchema = z.object({
 
 app.openapi(createRoute({
   operationId: "dashboard.conversations.list",
+  permission: PERMISSIONS.CONVERSATIONS_VIEW,
+  agent: { grantScope: "customer_conversations" },
+  when: "Use when reading the inbox: newest customer messages and chats, unread or open first.",
   method: "get",
   path: "/",
   tags: ["Admin - Conversations"],
@@ -102,10 +114,7 @@ app.openapi(createRoute({
     }),
   },
   responses: {
-    200: {
-      description: "Inbox page",
-      content: { "application/json": { schema: successEnvelope(z.object({ items: z.array(staffConversationSummarySchema), nextCursor: z.string().nullable(), topics: z.array(staffTopicOptionSchema) })) } },
-    },
+    200: jsonResponse("Inbox page", successEnvelope(z.object({ items: z.array(staffConversationSummarySchema), nextCursor: z.string().nullable(), topics: z.array(staffTopicOptionSchema) }))),
     ...errorResponses,
   },
 }), async (c) => {
@@ -126,13 +135,17 @@ const inboxQuerySchema = z.object({
   unread: z.boolean().optional(), sort: z.enum(["latest", "waiting_longest"]).optional(),
 }).strict();
 app.openapi(createRoute({
-  operationId: "dashboard.conversations.query", method: "post", path: "/query", tags: ["Admin - Conversations"],
+  operationId: "dashboard.conversations.query",
+  permission: PERMISSIONS.CONVERSATIONS_VIEW,
+  // POST reads: a search body keeps private text out of the URL.
+  agent: { grantScope: "customer_conversations", risk: "read" },
+  when: "Use when searching inbox message text.", method: "post", path: "/query", tags: ["Admin - Conversations"],
   summary: "Search private conversation text in bounded continuation windows",
-  request: { body: { required: true, content: { "application/json": { schema: inboxQuerySchema } } } },
-  responses: { 200: { description: "Search window", content: { "application/json": { schema: successEnvelope(z.object({
+  request: { body: jsonBody(inboxQuerySchema) },
+  responses: { 200: jsonResponse("Search window", successEnvelope(z.object({
     items: z.array(staffConversationSummarySchema), nextCursor: z.string().nullable(), scanExhausted: z.boolean(),
     scanned: z.number().int(), topics: z.array(staffTopicOptionSchema),
-  })) } } }, ...errorResponses },
+  }))), ...errorResponses },
 }), async (c) => {
   noStore(c);
   const db = c.get("db");
@@ -141,27 +154,36 @@ app.openapi(createRoute({
 });
 
 app.openapi(createRoute({
-  operationId: "dashboard.conversations.assignees", method: "get", path: "/assignees", tags: ["Admin - Conversations"],
+  operationId: "dashboard.conversations.assignees",
+  permission: PERMISSIONS.CONVERSATIONS_REPLY,
+  agent: { grantScope: "customer_conversations" },
+  when: "Use when choosing which teammate an inbox conversation can be assigned to.", method: "get", path: "/assignees", tags: ["Admin - Conversations"],
   summary: "Teammates currently allowed to reply", request: { query: z.object({ cursor: z.string().max(128).optional() }) },
-  responses: { 200: { description: "Eligible teammates", content: { "application/json": { schema: successEnvelope(z.object({
+  responses: { 200: jsonResponse("Eligible teammates", successEnvelope(z.object({
     items: z.array(z.object({ id: z.string(), name: z.string() })), nextCursor: z.string().nullable(),
-  })) } } }, ...errorResponses },
+  }))), ...errorResponses },
 }), async (c) => { noStore(c); staffActor(c); return ok(c, await listConversationAssignees(c.get("db"), c.req.valid("query").cursor)); });
 
 app.openapi(createRoute({
-  operationId: "dashboard.conversations.search", method: "post", path: "/{id}/search", tags: ["Admin - Conversations"],
+  operationId: "dashboard.conversations.search",
+  permission: PERMISSIONS.CONVERSATIONS_VIEW,
+  agent: { grantScope: "customer_conversations", risk: "read" },
+  when: "Use when finding where a phrase appears in one conversation.", method: "post", path: "/{id}/search", tags: ["Admin - Conversations"],
   summary: "Find message positions without putting private text in a URL",
-  request: { params: conversationParam, body: { required: true, content: { "application/json": { schema: z.object({ q: z.string().min(1).max(100), cursor: z.number().int().positive().optional() }).strict() } } } },
-  responses: { 200: { description: "Message positions", content: { "application/json": { schema: successEnvelope(z.object({
+  request: { params: conversationParam, body: jsonBody(z.object({ q: z.string().min(1).max(100), cursor: z.number().int().positive().optional() }).strict()) },
+  responses: { 200: jsonResponse("Message positions", successEnvelope(z.object({
     items: z.array(z.object({ seq: z.number().int() })), nextCursor: z.number().int().nullable(),
     scanned: z.number().int(), scanExhausted: z.boolean(),
-  })) } } }, ...errorResponses },
+  }))), ...errorResponses },
 }), async (c) => { noStore(c); staffActor(c); return ok(c, await findConversationMessages(c.get("db"), c.req.valid("param").id, c.req.valid("json"))); });
 
 app.openapi(createRoute({
-  operationId: "dashboard.conversations.context", method: "get", path: "/{id}/context", tags: ["Admin - Conversations"],
+  operationId: "dashboard.conversations.context",
+  permission: PERMISSIONS.CONVERSATIONS_VIEW,
+  agent: { grantScope: "customer_conversations" },
+  when: "Use when answering a customer message: their orders and shared cart.", method: "get", path: "/{id}/context", tags: ["Admin - Conversations"],
   summary: "Permission-gated buyer history and explicitly shared cart", request: { params: conversationParam },
-  responses: { 200: { description: "Context", content: { "application/json": { schema: successEnvelope(z.object({
+  responses: { 200: jsonResponse("Context", successEnvelope(z.object({
     customer: z.object({
       id: z.string(),
       name: pii("name", z.string()),
@@ -170,7 +192,7 @@ app.openapi(createRoute({
     }).nullable(),
     customerDenied: z.boolean(), ordersDenied: z.boolean(), cartShare: cartShareSchema.nullable(),
     recentOrders: z.array(z.object({ id: z.string(), orderNumber: z.number().int().nullable().openapi({ description: "The order's number, unformatted: the reader writes it (#1001, #১০০১ in Bangla)." }), status: z.string(), paymentStatus: z.string(), total: z.object({ amount: z.number(), currency: z.string() }).nullable(), createdAt: z.number().int() })).nullable(),
-  })) } } }, ...errorResponses },
+  }))), ...errorResponses },
 }), async (c) => {
   noStore(c);
   const db = c.get("db");
@@ -185,15 +207,15 @@ app.openapi(createRoute({
 
 app.openapi(createRoute({
   operationId: "dashboard.conversations.summary",
+  permission: PERMISSIONS.CONVERSATIONS_VIEW,
+  agent: { grantScope: "customer_conversations" },
+  when: "Use when asked how many unread messages and open conversations the inbox has.",
   method: "get",
   path: "/summary",
   tags: ["Admin - Conversations"],
   summary: "Unread message total and open conversation counts",
   responses: {
-    200: {
-      description: "Counts",
-      content: { "application/json": { schema: successEnvelope(z.object({ unread: z.number().int(), open: z.number().int(), mineOpen: z.number().int(), unassignedOpen: z.number().int() })) } },
-    },
+    200: jsonResponse("Counts", successEnvelope(z.object({ unread: z.number().int(), open: z.number().int(), mineOpen: z.number().int(), unassignedOpen: z.number().int() }))),
     ...errorResponses,
   },
 }), async (c) => {
@@ -203,6 +225,9 @@ app.openapi(createRoute({
 
 app.openapi(createRoute({
   operationId: "dashboard.conversations.attachment_upload",
+  permission: PERMISSIONS.CONVERSATIONS_REPLY,
+  agent: { exposure: "excluded", sensitive: true, reason: NOT_FOR_AGENTS },
+  when: "Use when attaching an image to an inbox reply.",
   method: "post",
   path: "/attachments",
   tags: ["Admin - Conversations"],
@@ -210,7 +235,7 @@ app.openapi(createRoute({
   description: "Multipart form with `file` and either `conversationId` or `orderId`. The image is re-encoded to WebP (metadata removed) and stays private.",
   request: { body: { required: true, ...attachmentUploadRequest } },
   responses: {
-    201: { description: "Staged attachment", content: { "application/json": { schema: successEnvelope(attachmentUploadResponseSchema) } } },
+    201: jsonResponse("Staged attachment", successEnvelope(attachmentUploadResponseSchema)),
     ...writeResponses,
     503: serviceUnavailableResponse,
   },
@@ -233,16 +258,16 @@ app.openapi(createRoute({
 
 app.openapi(createRoute({
   operationId: "dashboard.conversations.order_get",
+  permission: PERMISSIONS.CONVERSATIONS_VIEW,
+  agent: { grantScope: "customer_conversations" },
+  when: "Use when reading the conversation about one order.",
   method: "get",
   path: "/order/{orderId}",
   tags: ["Admin - Conversations"],
   summary: "The order's conversation, or null before anyone wrote",
   request: { params: orderParam, query: staffMessagePageQuerySchema },
   responses: {
-    200: {
-      description: "The order thread",
-      content: { "application/json": { schema: successEnvelope(z.object({ conversation: staffConversationThreadSchema.nullable() })) } },
-    },
+    200: jsonResponse("The order thread", successEnvelope(z.object({ conversation: staffConversationThreadSchema.nullable() }))),
     ...errorResponses,
   },
 }), async (c) => {
@@ -255,15 +280,15 @@ app.openapi(createRoute({
 
 app.openapi(createRoute({
   operationId: "dashboard.conversations.order_post",
+  permission: PERMISSIONS.CONVERSATIONS_REPLY,
+  agent: { grantScope: "customer_conversations", idempotency: "required" },
+  when: "Use when messaging a customer about one order (starts the thread when needed).",
   method: "post",
   path: "/order/{orderId}/messages",
   tags: ["Admin - Conversations"],
   summary: "Reply or add a note on an order's conversation (starts it when needed)",
-  request: { params: orderParam, body: { required: true, content: { "application/json": { schema: staffPostBodySchema } } } },
-  responses: {
-    201: { description: "Posted; the thread after the post", content: { "application/json": { schema: threadEnvelope } } },
-    ...writeResponses,
-  },
+  request: { params: orderParam, body: jsonBody(staffPostBodySchema) },
+  responses: { 201: jsonResponse("Posted; the thread after the post", threadEnvelope), ...writeResponses },
 }), async (c) => {
   noStore(c);
   const actor = staffActor(c);
@@ -286,15 +311,15 @@ app.openapi(createRoute({
 
 app.openapi(createRoute({
   operationId: "dashboard.conversations.get",
+  permission: PERMISSIONS.CONVERSATIONS_VIEW,
+  agent: { grantScope: "customer_conversations" },
+  when: "Use when reading one customer conversation (inbox thread) with notes and order context.",
   method: "get",
   path: "/{id}",
   tags: ["Admin - Conversations"],
   summary: "One conversation with internal notes, order context and cases",
   request: { params: conversationParam, query: staffMessagePageQuerySchema },
-  responses: {
-    200: { description: "The conversation", content: { "application/json": { schema: threadEnvelope } } },
-    ...errorResponses,
-  },
+  responses: { 200: jsonResponse("The conversation", threadEnvelope), ...errorResponses },
 }), async (c) => {
   noStore(c);
   staffActor(c);
@@ -303,29 +328,22 @@ app.openapi(createRoute({
 
 app.openapi(createRoute({
   operationId: "dashboard.conversations.update",
+  permission: PERMISSIONS.CONVERSATIONS_REPLY,
+  agent: { grantScope: "customer_conversations", revision: "required" },
+  when: "Use when closing, reopening or assigning an inbox conversation.",
   method: "patch",
   path: "/{id}",
   tags: ["Admin - Conversations"],
   summary: "Change a conversation's status or assignee (guarded by its version)",
   request: {
     params: conversationParam,
-    body: {
-      required: true,
-      content: {
-        "application/json": {
-          schema: z.object({
-            version: z.number().int().positive(),
-            status: z.enum(["open", "pending", "closed"]).optional(),
-            assigneeUserId: z.string().min(1).max(128).nullable().optional(),
-          }).strict(),
-        },
-      },
-    },
+    body: jsonBody(z.object({
+      version: z.number().int().positive(),
+      status: z.enum(["open", "pending", "closed"]).optional(),
+      assigneeUserId: z.string().min(1).max(128).nullable().optional(),
+    }).strict()),
   },
-  responses: {
-    200: { description: "The conversation after the change", content: { "application/json": { schema: threadEnvelope } } },
-    ...writeResponses,
-  },
+  responses: { 200: jsonResponse("The conversation after the change", threadEnvelope), ...writeResponses },
 }), async (c) => {
   noStore(c);
   staffActor(c);
@@ -334,15 +352,15 @@ app.openapi(createRoute({
 
 app.openapi(createRoute({
   operationId: "dashboard.conversations.post",
+  permission: PERMISSIONS.CONVERSATIONS_REPLY,
+  agent: { grantScope: "customer_conversations", idempotency: "required" },
+  when: "Use when replying to a customer message in the inbox, or adding an internal note.",
   method: "post",
   path: "/{id}/messages",
   tags: ["Admin - Conversations"],
   summary: "Reply to the customer or add an internal note",
-  request: { params: conversationParam, body: { required: true, content: { "application/json": { schema: staffPostBodySchema } } } },
-  responses: {
-    201: { description: "Posted; the conversation after the post", content: { "application/json": { schema: threadEnvelope } } },
-    ...writeResponses,
-  },
+  request: { params: conversationParam, body: jsonBody(staffPostBodySchema) },
+  responses: { 201: jsonResponse("Posted; the conversation after the post", threadEnvelope), ...writeResponses },
 }), async (c) => {
   noStore(c);
   const actor = staffActor(c);
@@ -366,15 +384,15 @@ app.openapi(createRoute({
 
 app.openapi(createRoute({
   operationId: "dashboard.conversations.read",
+  permission: PERMISSIONS.CONVERSATIONS_VIEW,
+  agent: { grantScope: "customer_conversations" },
+  when: "Use when marking an inbox conversation as read.",
   method: "post",
   path: "/{id}/read",
   tags: ["Admin - Conversations"],
   summary: "Mark a conversation read for staff up to a message",
-  request: { params: conversationParam, body: { required: true, content: { "application/json": { schema: readBodySchema } } } },
-  responses: {
-    200: { description: "Marked", content: { "application/json": { schema: successEnvelope(z.object({ ok: z.literal(true) })) } } },
-    ...errorResponses,
-  },
+  request: { params: conversationParam, body: jsonBody(readBodySchema) },
+  responses: { 200: jsonResponse("Marked", successEnvelope(z.object({ ok: z.literal(true) }))), ...errorResponses },
 }), async (c) => {
   noStore(c);
   staffActor(c);
@@ -384,6 +402,9 @@ app.openapi(createRoute({
 
 app.openapi(createRoute({
   operationId: "dashboard.conversations.attachment_get",
+  permission: PERMISSIONS.CONVERSATIONS_VIEW,
+  agent: { exposure: "excluded", sensitive: true, reason: NOT_FOR_AGENTS },
+  when: "Use when reading an image attached to a customer conversation.",
   method: "get",
   path: "/{id}/attachments/{attachmentId}",
   tags: ["Admin - Conversations"],

@@ -1,4 +1,3 @@
-import { objectOperationResponseLimit } from "./operation-registry/dashboard-objects";
 import type { AgentWorkflowCatalog } from "../agent-access/workflows/types";
 import {
   inlineComponentSchemaRefs,
@@ -6,9 +5,7 @@ import {
   type ComponentSchemas,
 } from "@scalius/shared/openapi-schema-refs";
 import {
-  CONTINUATION_OUTPUTS,
-  DEVICE_OPERATION_IDS,
-  ONE_TIME_SECRET_OPERATION_IDS,
+  objectOperationResponseLimit,
   operationSurface,
 } from "./operation-registry";
 
@@ -760,7 +757,6 @@ export function parseAgentOperationMetadata(
 
   if (metadata.oneTimeSecretOutput) {
     const validOneTimeSecretPolicy =
-      ONE_TIME_SECRET_OPERATION_IDS.has(operationLabel) &&
       metadata.sensitiveOutput &&
       metadata.surface === "dashboard" &&
       metadata.exposure === "execute" &&
@@ -780,7 +776,6 @@ export function parseAgentOperationMetadata(
   if (
     metadata.exposure === "device" &&
     (
-      !DEVICE_OPERATION_IDS.has(operationLabel) ||
       metadata.risk !== "security" ||
       metadata.batch !== "forbidden" ||
       metadata.transport !== "json" ||
@@ -836,9 +831,7 @@ export function parseAgentOperationMetadata(
     );
   }
   if (metadata.continuationOutput) {
-    const reviewedPolicy = CONTINUATION_OUTPUTS[operationLabel];
     const validContinuationPolicy =
-      reviewedPolicy !== undefined &&
       metadata.exposure === "continuation" &&
       metadata.transport === "continuation" &&
       metadata.batch === "forbidden" &&
@@ -846,9 +839,7 @@ export function parseAgentOperationMetadata(
       !metadata.oneTimeSecretOutput &&
       metadata.requiredClientAction === undefined &&
       metadata.artifactOutput === undefined &&
-      metadata.maximumResponseBytes <= 8_192 &&
-      JSON.stringify(metadata.continuationOutput) ===
-        JSON.stringify(reviewedPolicy);
+      metadata.maximumResponseBytes <= 8_192;
     if (!validContinuationPolicy) {
       throw new Error(
         `${operationLabel} has invalid x-scalius-agent.continuationOutput operation policy.`,

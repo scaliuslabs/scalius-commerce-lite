@@ -1,4 +1,5 @@
-import { OpenAPIHono, createRoute, z } from "@hono/zod-openapi";
+import { OpenAPIHono, z } from "@hono/zod-openapi";
+import { createRoute } from "../openapi/route";
 import { getSeoSettings } from "@scalius/core/modules/settings";
 import {
   SEO_RETURN_POLICY_CATEGORIES,
@@ -7,7 +8,7 @@ import {
 } from "@scalius/shared/seo-return-policy";
 
 import { ok } from "../utils/api-response";
-import { successEnvelope, errorResponses } from "../schemas/responses";
+import { errorResponses, jsonResponse, successEnvelope } from "../schemas/responses";
 // Create an OpenAPIHono app for SEO routes
 const app = new OpenAPIHono<{ Bindings: Env }>();
 
@@ -36,25 +37,20 @@ const getSeoSettingsRoute = createRoute({
   method: "get",
   path: "/",
   operationId: "storefront.seo.get",
+  agent: { limits: { request: 16_384, response: 32_768 } },
+  when: "Use when reading the storefront's public SEO settings.",
   tags: ["SEO"],
   summary: "Get SEO settings",
   responses: {
-    200: {
-      description: "SEO settings",
-      content: {
-        "application/json": {
-          schema: successEnvelope(
-            z.object({
-              homepageTitle: z.string(),
-              homepageMetaDescription: z.string(),
-              socialImage: z.string(),
-              discovery: discoverySchema,
-              returnPolicy: returnPolicySchema,
-            }),
-          ),
-        },
-      },
-    },
+    200: jsonResponse("SEO settings", successEnvelope(
+      z.object({
+        homepageTitle: z.string(),
+        homepageMetaDescription: z.string(),
+        socialImage: z.string(),
+        discovery: discoverySchema,
+        returnPolicy: returnPolicySchema,
+      }),
+    )),
     500: errorResponses[500],
   },
 });

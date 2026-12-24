@@ -1,5 +1,6 @@
 import { randomString } from "@scalius/shared/random";
-import { OpenAPIHono, createRoute, z } from "@hono/zod-openapi";
+import { OpenAPIHono, z } from "@hono/zod-openapi";
+import { createRoute } from "../openapi/route";
 import { nanoid } from "nanoid";
 import { and, eq, gt, inArray, isNull } from "drizzle-orm";
 import {
@@ -22,6 +23,7 @@ import {
   REVOCATION_BY_TOOL,
 } from "@scalius/core/modules/agent-access";
 import { cleanAgentLabel } from "@scalius/shared/agent-label";
+import { jsonBody, jsonResponse } from "../schemas/responses";
 
 const app = new OpenAPIHono<{ Bindings: Env }>();
 app.use("*", async (c, next) => {
@@ -71,9 +73,10 @@ function verificationUri(env: Env): string {
 const startRoute = createRoute({
   method: "post", path: "/device/start", tags: ["Agent Authentication"],
   operationId: "system.agent_auth.device_start",
+  agent: { exposure: "device", risk: "security", limits: { response: 16_384 }, sensitive: true },
   summary: "Start CLI device pairing",
   description: "Starts a short-lived merchant pairing ceremony for the selected dashboard or storefront audience and returns one-time device and user codes. With `alsoStorefront: true` (dashboard only) it also starts a companion storefront pairing: the owner approves both with the dashboard code, in one step, as two separate connections, and the tool collects the storefront one with `companion.deviceCode`.",
-  request: { body: { required: true, content: { "application/json": { schema: z.object({
+  request: { body: jsonBody(z.object({
     // Names the tool chose: cleaned as they enter (no direction or invisible characters), stored and shown only so.
     clientName: z.string().max(400).transform((value) => cleanAgentLabel(value, 80)).pipe(z.string().min(1)),
     profileName: z.string().max(400).transform((value) => cleanAgentLabel(value, 80)).pipe(z.string().min(1)).optional(),
@@ -81,12 +84,12 @@ const startRoute = createRoute({
     alsoStorefront: z.boolean().optional().openapi({
       description: "Also pair a separate storefront connection, approved together with this dashboard pairing. Only with `resource: \"dashboard\"`.",
     }),
-  }).strict() } } } },
-  responses: { 200: { description: "Pairing started", content: { "application/json": { schema: z.object({
+  }).strict()) },
+  responses: { 200: jsonResponse("Pairing started", z.object({
     deviceCode: z.string(), userCode: z.string(), verificationUri: z.string().url(),
     intervalSeconds: z.number(), expiresInSeconds: z.number(), resource: z.enum(["dashboard", "storefront"]),
     companion: z.object({ deviceCode: z.string(), resource: z.literal("storefront") }).optional(),
-  }) } } } },
+  })) },
 });
 app.openapi(startRoute, async (c) => {
   const body = c.req.valid("json");
@@ -153,12 +156,13 @@ const deviceCodeBody = z.object({ deviceCode: z.string().regex(/^[A-Za-z0-9_-]{4
 const tokenRoute = createRoute({
   method: "post", path: "/device/token", tags: ["Agent Authentication"],
   operationId: "system.agent_auth.device_token",
+  agent: { exposure: "device", risk: "security", limits: { response: 16_384 }, sensitive: true },
   summary: "Poll CLI device pairing",
   description: "Polls a pairing ceremony and returns the credential once after a Super Admin approves it.",
-  request: { body: { required: true, content: { "application/json": { schema: deviceCodeBody } } } },
+  request: { body: jsonBody(deviceCodeBody) },
   responses: {
-    200: { description: "Credential delivered", content: { "application/json": { schema: z.object({ status: z.literal("approved"), token: z.string(), credentialId: z.string(), expiresAt: z.string(), resource: z.enum(["dashboard", "storefront"]) }) } } },
-    202: { description: "Approval pending", content: { "application/json": { schema: z.object({ status: z.literal("pending"), intervalSeconds: z.number() }) } } },
+    200: jsonResponse("Credential delivered", z.object({ status: z.literal("approved"), token: z.string(), credentialId: z.string(), expiresAt: z.string(), resource: z.enum(["dashboard", "storefront"]) })),
+    202: jsonResponse("Approval pending", z.object({ status: z.literal("pending"), intervalSeconds: z.number() })),
     400: { description: "Pairing denied" },
     410: { description: "Pairing expired" },
     429: { description: "Polling too quickly" },
@@ -222,10 +226,11 @@ app.openapi(tokenRoute, async (c) => {
 const ackRoute = createRoute({
   method: "post", path: "/device/ack", tags: ["Agent Authentication"],
   operationId: "system.agent_auth.device_ack",
+  agent: { exposure: "device", risk: "security", idempotency: "supported", limits: { response: 16_384 } },
   summary: "Acknowledge a paired CLI credential",
   description: "Confirms that the CLI stored its one-time credential so the encrypted delivery envelope can be destroyed.",
-  request: { body: { required: true, content: { "application/json": { schema: deviceCodeBody } } } },
-  responses: { 200: { description: "Credential acknowledged", content: { "application/json": { schema: z.object({ status: z.literal("acknowledged") }) } } } },
+  request: { body: jsonBody(deviceCodeBody) },
+  responses: { 200: jsonResponse("Credential acknowledged", z.object({ status: z.literal("acknowledged") })) },
 });
 app.openapi(ackRoute, async (c) => {
   const hash = await hmacAgentOpaqueValue("device-code", c.req.valid("json").deviceCode, requirePepper(c.env));
@@ -264,10 +269,11 @@ app.openapi(ackRoute, async (c) => {
 const revokeRoute = createRoute({
   method: "post", path: "/revoke", tags: ["Agent Authentication"],
   operationId: "system.agent_auth.revoke",
+  agent: { exposure: "device", risk: "security", limits: { response: 16_384 } },
   summary: "Revoke the current agent connection",
   description: "Revokes the credential and grant represented by the current agent bearer token.",
-  request: { body: { required: true, content: { "application/json": { schema: z.object({}).strict() } } } },
-  responses: { 200: { description: "Current connection revoked", content: { "application/json": { schema: z.object({ status: z.literal("revoked") }) } } } },
+  request: { body: jsonBody(z.object({}).strict()) },
+  responses: { 200: jsonResponse("Current connection revoked", z.object({ status: z.literal("revoked") })) },
 });
 app.openapi(revokeRoute, async (c) => {
   if (c.req.header("Cookie")?.trim()) {

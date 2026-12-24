@@ -1,13 +1,14 @@
 // Admin OpenAPI route for the store event log (COMMERCE-HOOKS H3): the recent
-// rows of the event outbox, newest first, with their thin facts. RBAC:
-// `webhooks.view` (route-permissions/webhooks.ts).
+// rows of the event outbox, newest first, with their thin facts.
 
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
+import { createRoute } from "../../openapi/route";
 import { adminRouter } from "./admin-router";
 import { EVENT_LIST_MAX_LIMIT, listRecentEvents } from "@scalius/core/modules/events";
 import { EVENT_RESOURCE_TYPES, EVENT_TOPICS } from "@scalius/shared/events";
 import { ok } from "../../utils/api-response";
-import { errorResponses, successEnvelope } from "../../schemas/responses";
+import { errorResponses, jsonResponse, successEnvelope } from "../../schemas/responses";
+import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
 const app = adminRouter();
 
@@ -28,6 +29,9 @@ const listRoute = createRoute({
   method: "get",
   path: "/",
   operationId: "dashboard.events.list",
+  permission: PERMISSIONS.WEBHOOKS_VIEW,
+  agent: { limits: { response: 65_536 }, stability: "internal" },
+  when: "Use when asked what changed recently in the store (orders, products, inventory events), newest first.",
   tags: ["Admin - Webhooks"],
   summary: "List recent store events, newest first",
   request: {
@@ -40,17 +44,10 @@ const listRoute = createRoute({
     }),
   },
   responses: {
-    200: {
-      description: "Recent events",
-      content: {
-        "application/json": {
-          schema: successEnvelope(z.object({
-            events: z.array(eventSummarySchema).max(EVENT_LIST_MAX_LIMIT),
-            nextCursor: z.string().nullable(),
-          })),
-        },
-      },
-    },
+    200: jsonResponse("Recent events", successEnvelope(z.object({
+      events: z.array(eventSummarySchema).max(EVENT_LIST_MAX_LIMIT),
+      nextCursor: z.string().nullable(),
+    }))),
     400: errorResponses[400],
     401: errorResponses[401],
     403: errorResponses[403],

@@ -21,7 +21,8 @@
 // committed `pending` before the provider call (core `recordPayoutReversal`)
 // and applied once per reversal id, never more than the payout has left to
 // give back. It answers the payout with its `reversals`.
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
+import { createRoute } from "../../openapi/route";
 import type { Context } from "hono";
 import { payouts, PAYOUT_STATUSES } from "@scalius/database/schema";
 import { getAppPayout, listAppPayouts, payoutRepresentations, PAYOUT_LIST_MAX } from "@scalius/core/modules/payouts";
@@ -32,7 +33,15 @@ import { MAX_MINOR_AMOUNT } from "@scalius/shared/money";
 import { adminRouter } from "./admin-router";
 import { idempotencyKeyHeaderSchema } from "./idempotency";
 import { requestAppId } from "./request-actor";
-import { conflictResponse, errorResponses, namedSharedSchema, serviceUnavailableResponse, successEnvelope } from "../../schemas/responses";
+import {
+  conflictResponse,
+  errorResponses,
+  jsonBody,
+  jsonResponse,
+  namedSharedSchema,
+  serviceUnavailableResponse,
+  successEnvelope,
+} from "../../schemas/responses";
 import { nextCursorSchema } from "../../utils/bounded-page";
 import { created, ok } from "../../utils/api-response";
 import { AppError, NotFoundError } from "../../utils/api-error";
@@ -44,6 +53,7 @@ import {
   sendPayout,
 } from "../../plugins/providers/payout";
 import { minorMoney } from "@scalius/shared/money-field";
+import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
 const app = adminRouter();
 
@@ -70,6 +80,14 @@ const LIST_ORDER = updatedOrder(payouts.updatedAt, payouts.id);
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.payouts.list",
+  // Payouts send money out of the store: one sensitive permission reads and
+  // sends (the routes answer an app its own payouts only).
+  permission: PERMISSIONS.PAYOUTS_MANAGE,
+  // Payouts (routes/admin/resources-payouts.ts): money out of the store
+  // through an app payout provider, apps only (the Sensitive write_payouts).
+  // The payout is committed before the provider call, one per required
+  // Idempotency-Key, and the provider applies it once per payout id.
+  when: "Use when an app lists the payouts it sent by updatedAt, or only pending, processing, paid or failed ones.",
   method: "get",
   path: "/payouts",
   tags: [TAG],
@@ -82,7 +100,7 @@ app.openapi(createRoute({
     }),
   },
   responses: {
-    200: { description: "A page of payouts", content: { "application/json": { schema: successEnvelope(z.object({ payouts: z.array(PayoutResource), nextCursor: nextCursorSchema })) } } },
+    200: jsonResponse("A page of payouts", successEnvelope(z.object({ payouts: z.array(PayoutResource), nextCursor: nextCursorSchema }))),
     ...readResponses,
   },
 }), async (c) => {
@@ -110,16 +128,15 @@ app.openapi(createRoute({
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.payouts.get",
+  permission: PERMISSIONS.PAYOUTS_MANAGE,
+  when: "Use when an app reads one payout it sent: its status, provider reference and failure code.",
   method: "get",
   path: "/payouts/{id}",
   tags: [TAG],
   summary: "Get one of the app's payouts",
   description: "A payout this app sent, as `payout.created` and `payout.updated` deliveries carry it. Another app's payout reads as 404.",
   request: { params: idParam },
-  responses: {
-    200: { description: "The payout", content: { "application/json": { schema: payoutEnvelope } } },
-    ...readResponses,
-  },
+  responses: { 200: jsonResponse("The payout", payoutEnvelope), ...readResponses },
 }), async (c) => {
   const db = c.get("db");
   const row = await getAppPayout(db, appIdOf(c), c.req.valid("param").id);
@@ -145,18 +162,18 @@ const PayoutCreateInput = z.object({
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.payouts.create",
+  permission: PERMISSIONS.PAYOUTS_MANAGE,
+  agent: { risk: "financial", confirmation: "required", batch: "forbidden", openWorld: true, idempotency: "required" },
+  when: "Use when an app pays a payee (a marketplace seller, an affiliate) through an installed payout provider, in minor units.",
   method: "post",
   path: "/payouts",
   tags: [TAG],
   summary: "Send a payout to a payee",
   description: "Records the payout (pending) and sends it through the payout provider, which applies it once per payout id. Answers 201 with the payout: processing, paid, or failed with its `failureCode` (a decline). An unknown provider answer is 503 `payout_outcome_unknown` with `details.payoutId`: repeat the same request with the same Idempotency-Key to resubmit it; it is never sent twice. A repeat of an answered payout answers it without calling the provider. The key with another request is refused for good: 422 `idempotency_key_reused` (after the key's 24 hours with `details.payoutId`); a provider that is not an installed, active, set-up payout provider is 422 `payout_provider_unavailable`, with nothing recorded. Only an app sends payouts.",
-  request: {
-    headers: payoutKeyHeaders,
-    body: { required: true, content: { "application/json": { schema: PayoutCreateInput } } },
-  },
+  request: { headers: payoutKeyHeaders, body: jsonBody(PayoutCreateInput) },
   responses: {
-    200: { description: "The payout this key already sent", content: { "application/json": { schema: payoutEnvelope } } },
-    201: { description: "The payout", content: { "application/json": { schema: payoutEnvelope } } },
+    200: jsonResponse("The payout this key already sent", payoutEnvelope),
+    201: jsonResponse("The payout", payoutEnvelope),
     ...errorResponses,
     409: conflictResponse,
     503: serviceUnavailableResponse,
@@ -196,6 +213,9 @@ const PayoutReverseInput = z.object({
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.payouts.reverse",
+  permission: PERMISSIONS.PAYOUTS_MANAGE,
+  agent: { risk: "financial", confirmation: "required", batch: "forbidden", openWorld: true, idempotency: "required" },
+  when: "Use when an app takes money back from a paid payout it sent (a seller's share after a refund), in part or whole, in minor units.",
   method: "post",
   path: "/payouts/{id}/reverse",
   tags: [TAG],
@@ -208,11 +228,11 @@ app.openapi(createRoute({
         description: "Required: one key takes back one amount; a repeat answers it (or resumes it while its outcome is unknown).",
       }),
     }),
-    body: { required: true, content: { "application/json": { schema: PayoutReverseInput } } },
+    body: jsonBody(PayoutReverseInput),
   },
   responses: {
-    200: { description: "The payout, with the reversal this key already made", content: { "application/json": { schema: reversalEnvelope } } },
-    201: { description: "The payout, with the new reversal", content: { "application/json": { schema: reversalEnvelope } } },
+    200: jsonResponse("The payout, with the reversal this key already made", reversalEnvelope),
+    201: jsonResponse("The payout, with the new reversal", reversalEnvelope),
     ...errorResponses,
     409: conflictResponse,
     503: serviceUnavailableResponse,

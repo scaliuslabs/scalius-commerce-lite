@@ -3,7 +3,8 @@ import { getBuyerConversationView } from "../../utils/conversation-view";
 // the X-Receipt-Token header (or the JSON body of a post), never the URL; the
 // storefront keeps it in an HttpOnly cookie and adds the header server-side.
 // Guests can only use their order's thread (§15 q6).
-import { OpenAPIHono, createRoute, z } from "@hono/zod-openapi";
+import { OpenAPIHono, z } from "@hono/zod-openapi";
+import { createRoute } from "../../openapi/route";
 import type { Context } from "hono";
 import {
   getOrCreateOrderThread,
@@ -45,6 +46,8 @@ import { NotFoundError } from "../../utils/api-error";
 import { prepareConversationCartLines, projectConversationCartShare } from "../../utils/conversation-cart-share";
 import { notificationSender } from "../../background/notification-sender";
 
+const NOT_FOR_AGENTS = "Buyer-to-store messages and images are the buyer's own words, sent from the hosted account or receipt page; agents never read or write them.";
+
 const app = new OpenAPIHono<{ Bindings: Env }>();
 
 const RECEIPT_TOKEN_HEADER = "X-Receipt-Token";
@@ -70,6 +73,7 @@ async function receiptActor(
 const threadEnvelope = successEnvelope(z.object({ conversation: buyerConversationThreadSchema.nullable() }));
 
 app.openapi(createRoute({
+  agent: { exposure: "excluded", principals: ["visitor"], sensitive: true, reason: NOT_FOR_AGENTS },
   method: "get",
   path: "/receipt/{id}/conversation",
   tags: ["Orders"],
@@ -91,6 +95,7 @@ app.openapi(createRoute({
 });
 
 app.openapi(createRoute({
+  agent: { exposure: "excluded", principals: ["visitor"], sensitive: true, reason: NOT_FOR_AGENTS, idempotency: "required" },
   method: "post",
   path: "/receipt/{id}/conversation",
   tags: ["Orders"],
@@ -127,6 +132,7 @@ app.openapi(createRoute({
 });
 
 app.openapi(createRoute({
+  agent: { exposure: "excluded", principals: ["visitor"], sensitive: true, reason: NOT_FOR_AGENTS },
   method: "post",
   path: "/receipt/{id}/conversation/read",
   tags: ["Orders"],
@@ -151,6 +157,7 @@ app.openapi(createRoute({
 });
 
 app.openapi(createRoute({
+  agent: { exposure: "excluded", principals: ["visitor"], sensitive: true, reason: NOT_FOR_AGENTS },
   method: "post",
   path: "/receipt/{id}/conversation-attachments",
   tags: ["Orders"],
@@ -179,6 +186,7 @@ app.openapi(createRoute({
   method: "delete",
   path: "/receipt/{id}/conversation-attachments/{attachmentId}",
   operationId: "storefront.orders_receipt_conversation_attachment.delete",
+  agent: { exposure: "excluded", principals: ["visitor"], sensitive: true, reason: NOT_FOR_AGENTS },
   tags: ["Orders"],
   summary: "Release one of the buyer's own uploaded images that no message or claim took, with receipt proof (header only)",
   description: "The storefront releases what a refused send staged, so unsent images never hold new ones back. An image already sent, or one this receipt did not upload, is not found.",
@@ -199,6 +207,7 @@ app.openapi(createRoute({
 });
 
 app.openapi(createRoute({
+  agent: { exposure: "excluded", principals: ["visitor"], sensitive: true, reason: NOT_FOR_AGENTS },
   method: "get",
   path: "/receipt/{id}/conversation/attachments/{attachmentId}",
   tags: ["Orders"],
@@ -225,6 +234,7 @@ app.openapi(createRoute({
   method: "get",
   path: "/receipt/{id}/conversation/cart-share",
   operationId: "storefront.orders_receipt_conversation_cart_share.get",
+  agent: { exposure: "excluded", principals: ["visitor"], sensitive: true, reason: NOT_FOR_AGENTS },
   tags: ["Orders"],
   summary: "Read the order conversation cart with receipt proof (header only)",
   request: { params: orderIdParam, headers: receiptHeaders },
@@ -246,6 +256,7 @@ app.openapi(createRoute({
   method: "put",
   path: "/receipt/{id}/conversation/cart-share",
   operationId: "storefront.orders_receipt_conversation_cart_share.put",
+  agent: { exposure: "excluded", principals: ["visitor"], sensitive: true, reason: NOT_FOR_AGENTS, revision: "required" },
   tags: ["Orders"],
   summary: "Explicitly share or update the order conversation cart with receipt proof (header only)",
   request: { params: orderIdParam, headers: receiptHeaders, body: { required: true, content: { "application/json": { schema: cartSharePutBodySchema } } } },
@@ -272,6 +283,7 @@ app.openapi(createRoute({
   method: "delete",
   path: "/receipt/{id}/conversation/cart-share",
   operationId: "storefront.orders_receipt_conversation_cart_share.delete",
+  agent: { exposure: "excluded", principals: ["visitor"], sensitive: true, reason: NOT_FOR_AGENTS, revision: "required" },
   tags: ["Orders"],
   summary: "Withdraw the order conversation cart with receipt proof (header only)",
   request: { params: orderIdParam, headers: receiptHeaders, body: { required: true, content: { "application/json": { schema: cartShareDeleteBodySchema } } } },

@@ -1,7 +1,8 @@
 // src/server/routes/admin/system-utils.ts
 // Admin OpenAPI routes for system utilities (abandoned checkouts, FCM tokens).
 
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
+import { createRoute } from "../../openapi/route";
 import { adminRouter } from "./admin-router";
 import { assertContactSearchAllowed } from "./contact-access";
 import { createId } from "@paralleldrive/cuid2";
@@ -19,8 +20,18 @@ import { projectAbandonedCheckoutAgentSummary } from "@scalius/core/modules/chec
 
 import { ok, noContent } from "../../utils/api-response";
 import { UnauthorizedError, ForbiddenError, NotFoundError } from "../../utils/api-error";
-import { successEnvelope, messageResponse, noContentResponse, errorResponses } from "../../schemas/responses";
+import {
+  errorResponses,
+  jsonBody,
+  jsonResponse,
+  messageResponse,
+  noContentResponse,
+  successEnvelope,
+} from "../../schemas/responses";
 import { requireStaffId } from "./request-actor";
+import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
+
+const NOT_FOR_AGENTS = "Browser detail projection contains buyer PII and serialized checkout state; use dashboard.abandoned_checkouts.summaries_list for bounded routine agent listing.";
 const app = adminRouter();
 
 // --- Abandoned Checkouts ---
@@ -100,6 +111,11 @@ const abandonedCheckoutColumns = {
 
 const listAbandonedCheckoutsRoute = createRoute({
     operationId: "dashboard.abandoned_checkouts.list",
+    // =============================================
+    // Admin Abandoned Checkouts
+    // =============================================
+    permission: PERMISSIONS.ORDERS_VIEW,
+    agent: { exposure: "excluded", reason: NOT_FOR_AGENTS },
     method: "get",
     path: "/abandoned-checkouts",
     tags: ["Admin - System Utils"],
@@ -114,7 +130,7 @@ const listAbandonedCheckoutsRoute = createRoute({
         })
     },
     responses: {
-        200: { description: "Abandoned checkout list", content: { "application/json": { schema: successEnvelope(z.object({ checkouts: z.array(abandonedCheckoutSchema), pagination: abandonedCheckoutPaginationSchema })) } } },
+        200: jsonResponse("Abandoned checkout list", successEnvelope(z.object({ checkouts: z.array(abandonedCheckoutSchema), pagination: abandonedCheckoutPaginationSchema }))),
         ...errorResponses,
     }
 });
@@ -167,6 +183,8 @@ const abandonedCheckoutAgentSummarySchema = z.object({
 
 const listAbandonedCheckoutSummariesRoute = createRoute({
     operationId: "dashboard.abandoned_checkouts.summaries_list",
+    permission: PERMISSIONS.ORDERS_VIEW,
+    when: "Use when asked about abandoned or unfinished checkouts and carts: who left, what they held, how many; PII-free summaries for recovery work.",
     method: "get",
     path: "/abandoned-checkouts/summaries",
     tags: ["Admin - System Utils"],
@@ -180,13 +198,10 @@ const listAbandonedCheckoutSummariesRoute = createRoute({
         }),
     },
     responses: {
-        200: {
-            description: "PII-minimized abandoned checkout summaries",
-            content: { "application/json": { schema: successEnvelope(z.object({
-                checkouts: z.array(abandonedCheckoutAgentSummarySchema).max(100),
-                pagination: abandonedCheckoutPaginationSchema,
-            })) } },
-        },
+        200: jsonResponse("PII-minimized abandoned checkout summaries", successEnvelope(z.object({
+            checkouts: z.array(abandonedCheckoutAgentSummarySchema).max(100),
+            pagination: abandonedCheckoutPaginationSchema,
+        }))),
         ...errorResponses,
     },
 });
@@ -227,15 +242,14 @@ app.openapi(listAbandonedCheckoutSummariesRoute, async (c) => {
 // Registered after `/abandoned-checkouts/summaries`, which keeps its own route.
 const getAbandonedCheckoutRoute = createRoute({
     operationId: "dashboard.abandoned_checkouts.get",
+    permission: PERMISSIONS.ORDERS_VIEW,
+    agent: { exposure: "excluded", reason: NOT_FOR_AGENTS },
     method: "get",
     path: "/abandoned-checkouts/{id}",
     tags: ["Admin - System Utils"],
     summary: "Get one abandoned checkout",
     request: { params: z.object({ id: z.string().min(1).max(160) }) },
-    responses: {
-        200: { description: "Abandoned checkout", content: { "application/json": { schema: successEnvelope(z.object({ checkout: abandonedCheckoutSchema })) } } },
-        ...errorResponses,
-    },
+    responses: { 200: jsonResponse("Abandoned checkout", successEnvelope(z.object({ checkout: abandonedCheckoutSchema }))), ...errorResponses },
 });
 
 app.openapi(getAbandonedCheckoutRoute, async (c) => {
@@ -253,16 +267,15 @@ const bulkDeleteSchema = z.object({
 
 const deleteCheckoutsRoute = createRoute({
     operationId: "dashboard.abandoned_checkouts.delete",
+    permission: PERMISSIONS.ORDERS_DELETE,
+    agent: { risk: "destructive", batch: "forbidden" },
+    when: "Use when the merchant wants specific abandoned checkouts (unfinished carts) deleted by their IDs.",
     method: "delete",
     path: "/abandoned-checkouts",
     tags: ["Admin - System Utils"],
     summary: "Delete abandoned checkouts by IDs",
-    request: {
-        body: { content: { "application/json": { schema: bulkDeleteSchema } } }
-    },
-    responses: {
-        204: noContentResponse,
-    }
+    request: { body: jsonBody(bulkDeleteSchema) },
+    responses: { 204: noContentResponse }
 });
 
 app.openapi(deleteCheckoutsRoute, async (c) => {
@@ -287,17 +300,17 @@ const fcmTokenSchema = z.object({
 
 const registerFcmTokenRoute = createRoute({
     operationId: "dashboard.notifications.fcm_device_register",
+    // =============================================
+    // FCM Token API
+    // =============================================
+    permission: { allowAnyAdmin: true },
+    agent: { exposure: "device", risk: "security", limits: { request: 16_384, response: 8192 } },
     method: "post",
     path: "/fcm-token",
     tags: ["Admin - System Utils"],
     summary: "Register an FCM push notification token",
-    request: {
-        body: { required: true, content: { "application/json": { schema: fcmTokenSchema } } }
-    },
-    responses: {
-        200: { description: "Token registered", content: { "application/json": { schema: messageResponse } } },
-        ...errorResponses,
-    }
+    request: { body: jsonBody(fcmTokenSchema) },
+    responses: { 200: jsonResponse("Token registered", messageResponse), ...errorResponses }
 });
 
 app.openapi(registerFcmTokenRoute, async (c) => {
@@ -347,15 +360,20 @@ const cleanupSchema = z.object({
 
 const cleanupFcmTokensRoute = createRoute({
     operationId: "dashboard.notifications.fcm_token_cleanup",
+    permission: PERMISSIONS.SETTINGS_NOTIFICATIONS_EDIT,
+    agent: {
+      exposure: "excluded",
+      risk: "destructive",
+      limits: { request: 65_536, response: 8192 },
+      reason: "Provider-delivery maintenance consumes raw FCM registration tokens and deactivates stale device rows; sends already deactivate provider-invalid tokens automatically, so this is not a merchant agent capability.",
+    },
     method: "post",
     path: "/fcm-token-cleanup",
     tags: ["Admin - System Utils"],
     summary: "Clean up invalid FCM tokens",
-    request: {
-        body: { required: true, content: { "application/json": { schema: cleanupSchema } } }
-    },
+    request: { body: jsonBody(cleanupSchema) },
     responses: {
-        200: { description: "Cleanup result", content: { "application/json": { schema: successEnvelope(z.object({ message: z.string(), cleanedCount: z.number() })) } } },
+        200: jsonResponse("Cleanup result", successEnvelope(z.object({ message: z.string(), cleanedCount: z.number() }))),
         ...errorResponses,
     }
 });

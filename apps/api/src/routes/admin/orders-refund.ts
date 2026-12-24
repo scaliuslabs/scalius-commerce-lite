@@ -1,4 +1,5 @@
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
+import { createRoute } from "../../openapi/route";
 import { adminRouter } from "./admin-router";
 import type { Context } from "hono";
 import type { Database } from "@scalius/database/client";
@@ -27,6 +28,7 @@ import { processTaxDocumentCommandsForOrder } from "@scalius/core/modules/tax";
 import { requestAppProviders } from "../../plugins/providers/app-providers";
 import { ORDER_REFUND, refundCallerOf, refundEncryptionKey } from "../../openapi/operation-registry/operations/refunds";
 import { validatedRequest } from "../../openapi/operation-registry/define";
+import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
 const app = adminRouter();
 
@@ -267,6 +269,9 @@ app.openapi(ORDER_REFUND.route, async (c) => {
 
 const reconcileRefundAttemptRoute = createRoute({
     operationId: "dashboard.orders.refund_reconcile",
+    permission: PERMISSIONS.ORDERS_REFUND,
+    agent: { risk: "financial", openWorld: true, batch: "forbidden" },
+    when: "Use when a refund's provider result is unknown and must be checked.",
     method: "post",
     path: "/{id}/refund-attempts/{attemptId}/reconcile",
     tags: ["Admin - Orders"],

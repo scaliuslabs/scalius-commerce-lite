@@ -15,7 +15,8 @@
 // `sign_in_error` value. The URL never carries provider messages, codes,
 // emails or tokens; logs carry the provider id and a failure code only.
 
-import { OpenAPIHono, createRoute, z } from "@hono/zod-openapi";
+import { OpenAPIHono, z } from "@hono/zod-openapi";
+import { createRoute } from "../../openapi/route";
 import type { Context } from "hono";
 import {
   SESSION_TTL_SECONDS,
@@ -92,6 +93,13 @@ app.openapi(createRoute({
   method: "get",
   path: "/identity/{providerId}/start",
   operationId: "storefront.customer_auth_identity.start",
+  // "Continue with <app>": browser redirects that carry the buyer to an app's sign-in page and back.
+  agent: {
+    exposure: "excluded",
+    risk: "security",
+    sensitive: true,
+    reason: "A browser redirect to the identity provider's sign-in page; the buyer signs in there, never an agent.",
+  },
   tags: ["Customer Auth"],
   summary: "Start Continue with an app (browser redirect to the provider)",
   request: {
@@ -155,6 +163,12 @@ app.openapi(createRoute({
   method: "get",
   path: "/identity/{providerId}/callback",
   operationId: "storefront.customer_auth_identity.callback",
+  agent: {
+    exposure: "excluded",
+    risk: "security",
+    sensitive: true,
+    reason: "The identity provider's browser redirect back to the store: it consumes a single-use code, issues the customer session cookie and redirects.",
+  },
   tags: ["Customer Auth"],
   summary: "Finish Continue with an app (the provider returns here; signs the buyer in)",
   request: {

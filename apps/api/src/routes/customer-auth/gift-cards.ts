@@ -2,7 +2,8 @@
 // "Save a card to my account" (possession of the code is the proof; it links
 // the card and changes no identity) and "Show code" for a card they own.
 // Codes only in POST bodies and the reveal response; everything is no-store.
-import { OpenAPIHono, createRoute, z } from "@hono/zod-openapi";
+import { OpenAPIHono, z } from "@hono/zod-openapi";
+import { createRoute } from "../../openapi/route";
 import {
   listBuyerGiftCards,
   revealBuyerGiftCardCode,
@@ -15,7 +16,13 @@ import { ok } from "../../utils/api-response";
 import { RateLimitError, UnauthorizedError } from "../../utils/api-error";
 import { getCredentialEncryptionKey } from "../../utils/encryption-key";
 import { isWithinRateLimit } from "../../utils/rate-limit";
-import { errorResponses, serviceUnavailableResponse, successEnvelope } from "../../schemas/responses";
+import {
+  errorResponses,
+  jsonBody,
+  jsonResponse,
+  serviceUnavailableResponse,
+  successEnvelope,
+} from "../../schemas/responses";
 import { requireCustomerSession, setPrivateNoStoreHeaders } from "./shared";
 
 const app = new OpenAPIHono<{ Bindings: Env }>();
@@ -93,15 +100,13 @@ async function enforceLimit(env: Env, tier: "RL_STRICT" | "RL_STANDARD", purpose
 }
 
 app.openapi(createRoute({
+  agent: { exposure: "excluded", principals: ["customer"], reason: "Customer-cookie list behind the hosted account's Gift cards tab." },
   method: "get",
   path: "/gift-cards",
   tags: ["Customer Auth"],
   summary: "The signed-in buyer's gift cards",
   responses: {
-    200: {
-      description: "Gift cards saved to the account, newest first",
-      content: { "application/json": { schema: successEnvelope(z.object({ giftCards: z.array(buyerGiftCardSchema) })) } },
-    },
+    200: jsonResponse("Gift cards saved to the account, newest first", successEnvelope(z.object({ giftCards: z.array(buyerGiftCardSchema) }))),
     ...errorResponses,
   },
 }), async (c) => {
@@ -112,22 +117,20 @@ app.openapi(createRoute({
 });
 
 app.openapi(createRoute({
+  agent: {
+    exposure: "excluded",
+    principals: ["customer"],
+    sensitive: true,
+    reason: "Links a gift card to the customer-cookie account by its raw code; the buyer types the code in the hosted account.",
+  },
   method: "post",
   path: "/gift-cards/save",
   tags: ["Customer Auth"],
   summary: "Save a gift card to the signed-in account",
   description: "Links an unowned gift card to the account by its code (POST body only). The card's balance and code do not change.",
-  request: {
-    body: {
-      required: true,
-      content: { "application/json": { schema: z.object({ code: z.string().trim().min(1).max(64) }).strict() } },
-    },
-  },
+  request: { body: jsonBody(z.object({ code: z.string().trim().min(1).max(64) }).strict()) },
   responses: {
-    200: {
-      description: "The saved card",
-      content: { "application/json": { schema: successEnvelope(z.object({ giftCard: buyerGiftCardSchema })) } },
-    },
+    200: jsonResponse("The saved card", successEnvelope(z.object({ giftCard: buyerGiftCardSchema }))),
     ...errorResponses,
     503: serviceUnavailableResponse,
   },
@@ -145,18 +148,19 @@ app.openapi(createRoute({
 });
 
 app.openapi(createRoute({
+  agent: {
+    exposure: "excluded",
+    principals: ["customer"],
+    sensitive: true,
+    reason: "Returns a gift-card code to its signed-in owner in the hosted account; codes stay outside agent I/O.",
+  },
   method: "post",
   path: "/gift-cards/{giftCardId}/reveal",
   tags: ["Customer Auth"],
   summary: "Show the code of a gift card the signed-in buyer owns",
-  request: {
-    params: z.object({ giftCardId: z.string().min(4).max(80) }),
-  },
+  request: { params: z.object({ giftCardId: z.string().min(4).max(80) }) },
   responses: {
-    200: {
-      description: "The formatted code (XXXX-XXXX-XXXX-XXXX)",
-      content: { "application/json": { schema: successEnvelope(z.object({ code: z.string() })) } },
-    },
+    200: jsonResponse("The formatted code (XXXX-XXXX-XXXX-XXXX)", successEnvelope(z.object({ code: z.string() }))),
     ...errorResponses,
     503: serviceUnavailableResponse,
   },
