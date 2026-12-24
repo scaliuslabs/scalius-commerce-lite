@@ -971,7 +971,7 @@ export const evaluateFacebookFeedXml = evaluateProductFeedXml;
  * What a feed file says about all the files (`X-Scalius-Feed-*`), whatever
  * `limit` the smoke reads with: a file that holds more products than a file
  * lists fails the release (its feed leaves products out until it is split);
- * files still being checked after a plan change or on the first run are a
+ * files still being checked after the capacity changes or on the first run are a
  * warning (they settle within minutes).
  */
 export function evaluateFeedFileHeaders(headers) {
@@ -980,7 +980,7 @@ export function evaluateFeedFileHeaders(headers) {
   const warnings = [];
   const overfull = String(get("X-Scalius-Feed-Overfull") ?? "").trim();
   if (overfull) errors.push(`feed files ${overfull} hold more products than one file lists; their feeds leave products out.`);
-  if (get("X-Scalius-Feed-Checking")) warnings.push("feed files are still being split after a plan change or a first run; new links may appear.");
+  if (get("X-Scalius-Feed-Checking")) warnings.push("feed files are still being split after the capacity changes or a first run; new links may appear.");
   return { ok: errors.length === 0, errors, warnings, file: get("X-Scalius-Feed-File") };
 }
 

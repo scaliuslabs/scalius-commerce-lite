@@ -16,8 +16,8 @@
 //   pnpm plugin remove <plugin id>                             stop bundling a plugin
 //   pnpm plugin list                                           what is bundled, and whether it is current
 //   pnpm plugin build [plugin id ...]                          repack bundled plugins, regenerate the wrapper (app folders: pack each into dist/)
-//   pnpm plugin sandbox <on|off>                               record the operator's sandbox choice
-//   pnpm plugin wrangler-config [--local] [--plan paid]        print the API Wrangler config to use
+//   pnpm plugin live-installs <on|off>                         add apps while the store runs (on), or only by a deploy (off)
+//   pnpm plugin wrangler-config [--local] [--capacity standard]        print the API Wrangler config to use
 
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
@@ -34,7 +34,6 @@ import {
   isPathSource,
   packForGenerated,
   packPlugin,
-  pluginSandboxEnabled,
   readLockfile,
   renderAssetsGen,
   renderBundledGen,
@@ -57,39 +56,23 @@ import {
 import { scaffoldFiles } from "./plugin-scaffold.mjs";
 import { authoringHelp, buildApps, buildsFolders, PLUGIN_ID, runAuthoring } from "./plugin-authoring.mjs";
 import { stripJsonc } from "./check-worker-env.mjs";
-import { resolvePlan, withPlanProfile } from "./plan.mjs";
+import { resolveHost, withHost } from "./capacity.mjs";
 
-export { pluginSandboxEnabled, scaffoldFiles };
+export { scaffoldFiles };
 export { isWorkspacePackageDir, packFailure, shellPath, sdkVersion } from "./plugin-authoring.mjs";
 
 const HELP = new Set(["help", "--help", "-h"]);
 const API_DIR = join(root, "apps/api");
 
 /**
- * A Wrangler config with the Worker Loader binding added. The committed
- * configs never carry it (Workers Free must deploy unchanged); the generated
- * file sits beside the original so its relative paths still resolve.
+ * The API Wrangler config path for deploy (`local` for `pnpm dev`). The committed config is the small one; any other
+ * capacity (scripts/capacity.mjs) is generated beside it, so relative paths still resolve.
  */
-export function withPluginSandbox(configText) {
-  const config = JSON.parse(stripJsonc(configText));
-  const loaders = Array.isArray(config.worker_loaders) ? config.worker_loaders : [];
-  if (!loaders.some((loader) => loader?.binding === "LOADER")) loaders.push({ binding: "LOADER" });
-  return { ...config, worker_loaders: loaders };
-}
-
-/**
- * The API Wrangler config path for deploy (`--local` for `pnpm dev`). The
- * committed config is the Free config; the sandbox (Worker Loader) and the
- * Paid plan's profile (scripts/plan.mjs) are added in a generated file beside
- * it, so relative paths still resolve.
- */
-export function apiWranglerConfig({ local = false, sandbox = false, plan = "free" } = {}) {
-  const base = local ? "wrangler.local.jsonc" : "wrangler.jsonc";
-  if (!sandbox && plan === "free") return join(API_DIR, base);
+export function apiWranglerConfig(host, { local = false } = {}) {
+  const base = join(API_DIR, local ? "wrangler.local.jsonc" : "wrangler.jsonc");
+  if (host.capacity === "small") return base;
   const generated = join(API_DIR, local ? "wrangler.local.deploy.gen.json" : "wrangler.deploy.gen.json");
-  const text = readFileSync(join(API_DIR, base), "utf8");
-  const config = withPlanProfile(sandbox ? withPluginSandbox(text) : JSON.parse(stripJsonc(text)), plan);
-  writeIfChanged(generated, `${JSON.stringify(config, null, 2)}\n`);
+  writeIfChanged(generated, `${JSON.stringify(withHost(JSON.parse(stripJsonc(readFileSync(base, "utf8"))), host), null, 2)}\n`);
   return generated;
 }
 
@@ -179,7 +162,7 @@ async function build(ids) {
 
 async function list() {
   const lockfile = readLockfile();
-  console.log(`Sandbox: ${lockfile.sandbox ? "on (Dynamic Workers, Workers Paid)" : "off"}`);
+  console.log(`Live installs: ${lockfile.liveInstalls ? "on, wherever the host supports them" : "off"}`);
   if (lockfile.plugins.length === 0) {
     console.log("No bundled plugins.");
     return;
@@ -196,13 +179,12 @@ async function list() {
   }
 }
 
-function setSandbox(value) {
-  if (value !== "on" && value !== "off") throw new Error("Usage: pnpm plugin sandbox <on|off>");
-  const lockfile = readLockfile();
-  writeIfChanged(LOCKFILE, renderLockfile({ ...lockfile, sandbox: value === "on" }));
+function setLiveInstalls(value) {
+  if (value !== "on" && value !== "off") throw new Error("Usage: pnpm plugin live-installs <on|off>");
+  writeIfChanged(LOCKFILE, renderLockfile({ ...readLockfile(), liveInstalls: value === "on" }));
   console.log(value === "on"
-    ? "Sandbox on: deploys add the Worker Loader binding (Workers Paid required)."
-    : "Sandbox off: only bundled plugins run.");
+    ? "Live installs on: from the next deploy, apps are added from the dashboard wherever the host supports it."
+    : "Live installs off: from the next deploy, only built-in apps run.");
 }
 
 async function addFromRegistry(id, flags) {
@@ -246,12 +228,12 @@ async function main(argv) {
       return list();
     case "build":
       return buildsFolders(positional) ? buildApps(positional) : build(positional);
+    case "live-installs":
+      return setLiveInstalls(positional[0]);
     case "sandbox":
-      return setSandbox(positional[0]);
+      throw new Error("`pnpm plugin sandbox` is gone; use `pnpm plugin live-installs on|off`.");
     case "wrangler-config": {
-      const local = rest.includes("--local");
-      const sandbox = pluginSandboxEnabled(readLockfile(), process.env, rest);
-      const path = apiWranglerConfig({ local, sandbox, plan: resolvePlan({ args: rest, sandbox }) });
+      const path = apiWranglerConfig(resolveHost({ args: rest, lockfile: readLockfile() }), { local: rest.includes("--local") });
       console.log(relative(API_DIR, path));
       return undefined;
     }

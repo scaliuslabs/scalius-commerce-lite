@@ -240,7 +240,7 @@ export function isReadyzPayloadReady(statusCode, payload) {
   return !checks || Object.values(checks).every((check) => check?.status === "ok");
 }
 
-/** The D1 database's storage state against the plan's cap, as the operator's /readyz read reports it (null otherwise). */
+/** The D1 database's storage state against the store's cap, as the operator's /readyz read reports it (null otherwise). */
 export function readinessStorage(payload) {
   const state = readinessChecksOf(payload)?.d1?.storage?.state;
   return typeof state === "string" ? { state } : null;
@@ -249,8 +249,8 @@ export function readinessStorage(payload) {
 /** A warning from 70% of the cap (warning) and 90% (critical): D1 refuses writes, orders included, at the cap. */
 export function storageWarning(storage) {
   if (!storage || storage.state === "ok") return null;
-  return `D1 database storage ${storage.state}: ${storage.state === "critical" ? "90%" : "70%"} or more of the plan's cap (Home shows the size). `
-    + "D1 refuses writes, orders included, at the cap: export or prune data, or move to the Paid plan or another provider.";
+  return `D1 database storage ${storage.state}: ${storage.state === "critical" ? "90%" : "70%"} or more of the store's cap (Home shows the size). `
+    + "D1 refuses writes, orders included, at the cap: export or prune data, or move to standard capacity or another provider.";
 }
 
 export function evaluateReadinessSamples(samples) {

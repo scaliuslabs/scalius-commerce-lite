@@ -19,7 +19,7 @@
 // dist/server): it runs after `pnpm build`. Nothing here deploys or uploads.
 //
 // The budget: Cloudflare limits a Worker's global scope to 1 s at startup on
-// both plans (check-api-bundle.mjs only budgets the size, a proxy). workerd
+// every capacity (check-api-bundle.mjs only budgets the size, a proxy). workerd
 // evaluates the script when the runtime starts, before any request, and
 // Date.now() stands still while it runs, so the script's cost cannot be timed
 // from inside: it is the runtime's start-up with the bundle less the same
