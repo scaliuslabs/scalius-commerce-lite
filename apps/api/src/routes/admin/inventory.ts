@@ -384,44 +384,37 @@ const listRoute = createRoute({
 app.openapi(listRoute, async (c) => {
     const db = c.get("db");
     const query = c.req.valid("query");
-    try {
-        const movementStartDate = parseStoreDateOnlyBoundary(query.movementStartDate, "start", storeTimeZoneOf(c.env));
-        const movementEndDate = parseStoreDateOnlyBoundary(query.movementEndDate, "end", storeTimeZoneOf(c.env));
-        if (query.movementStartDate && !movementStartDate) throw new ValidationError("Invalid movement start date");
-        if (query.movementEndDate && !movementEndDate) throw new ValidationError("Invalid movement end date");
-        if (movementStartDate && movementEndDate && movementStartDate > movementEndDate) {
-            throw new ValidationError("Movement start date must not be after end date");
-        }
-
-        const result = await getInventoryOverview(db, {
-            section: query.section,
-            search: query.search,
-            status: query.status,
-            page: query.page,
-            limit: query.limit,
-            alertStatus: query.alertStatus,
-            movementType: query.movementType,
-            movementOrderId: query.movementOrderId,
-            movementLocationId: query.movementLocationId,
-            movementStartDate,
-            movementEndDate,
-            movementCursor: query.movementCursor,
-            movementHealthOnly: query.movementHealthOnly === "true",
-            sort: query.sort,
-            order: query.order,
-            locationId: query.locationId,
-        });
-        // Unit costs only with "View product costs".
-        if ("variants" in result && result.variants) {
-            return ok(c, { ...result, variants: result.variants.map((variant) => presentSkuCost(c, variant)) });
-        }
-        return ok(c, result);
-    } catch (error: unknown) {
-        if (error instanceof Error && error.message === "Invalid section parameter") {
-            throw new ValidationError(error.message);
-        }
-        throw error;
+    const movementStartDate = parseStoreDateOnlyBoundary(query.movementStartDate, "start", storeTimeZoneOf(c.env));
+    const movementEndDate = parseStoreDateOnlyBoundary(query.movementEndDate, "end", storeTimeZoneOf(c.env));
+    if (query.movementStartDate && !movementStartDate) throw new ValidationError("Invalid movement start date");
+    if (query.movementEndDate && !movementEndDate) throw new ValidationError("Invalid movement end date");
+    if (movementStartDate && movementEndDate && movementStartDate > movementEndDate) {
+        throw new ValidationError("Movement start date must not be after end date");
     }
+
+    const result = await getInventoryOverview(db, {
+        section: query.section,
+        search: query.search,
+        status: query.status,
+        page: query.page,
+        limit: query.limit,
+        alertStatus: query.alertStatus,
+        movementType: query.movementType,
+        movementOrderId: query.movementOrderId,
+        movementLocationId: query.movementLocationId,
+        movementStartDate,
+        movementEndDate,
+        movementCursor: query.movementCursor,
+        movementHealthOnly: query.movementHealthOnly === "true",
+        sort: query.sort,
+        order: query.order,
+        locationId: query.locationId,
+    });
+    // Unit costs only with "View product costs".
+    if ("variants" in result && result.variants) {
+        return ok(c, { ...result, variants: result.variants.map((variant) => presentSkuCost(c, variant)) });
+    }
+    return ok(c, result);
 });
 
 // ── Bounded movement CSV artifact ──
@@ -685,13 +678,7 @@ app.openapi(labelArtifactRoute, async (c) => {
         throw new ValidationError("One or more selected SKUs are no longer printable. Refresh the label job.");
     }
     const currency = await getCurrencyConfig(db);
-    let artifact: ReturnType<typeof buildInventoryLabelArtifact>;
-    try {
-        artifact = buildInventoryLabelArtifact(projection.variants, job, currency);
-    } catch (error: unknown) {
-        if (error instanceof Error) throw new ValidationError(error.message);
-        throw error;
-    }
+    const artifact = buildInventoryLabelArtifact(projection.variants, job, currency);
     const filename = `barcode-labels-${commerceCalendarDateKey(storeTimeZoneOf(c.env))}.${artifact.extension}`;
     c.header("Content-Type", artifact.contentType);
     c.header("Content-Disposition", `attachment; filename="${filename}"`);
@@ -731,15 +718,10 @@ app.openapi(adjustRoute, async (c) => {
     const { variantId } = c.req.valid("param");
     const payload = c.req.valid("json");
     const operationKey = await inventoryOperationKey(c, "dashboard.inventory.adjust", c.req.valid("header")["idempotency-key"]);
-    try {
-        const after = variantResourceAfterWrite(db, variantId);
-        const result = await adjustInventory(db, variantId, { ...payload, operationKey }, requestActorId(c) ?? undefined, { readAfter: after.readAfter });
+    const after = variantResourceAfterWrite(db, variantId);
+    const result = await adjustInventory(db, variantId, { ...payload, operationKey }, requestActorId(c) ?? undefined, { readAfter: after.readAfter });
 
-        return ok(c, { ...result, variant: await after.variant() });
-    } catch (error: unknown) {
-        if (error instanceof Error && error.message === "Variant not found") throw new NotFoundError(error.message);
-        throw error;
-    }
+    return ok(c, { ...result, variant: await after.variant() });
 });
 
 // ── Alert level ──
@@ -876,14 +858,9 @@ app.openapi(stockAdjustRoute, async (c) => {
         c.req.valid("header")["idempotency-key"],
         { bodyKey: bodyOperationKey },
     );
-    try {
-        const result = await adjustStock(db, variantId, adjustment, operationKey, reason, requestActorId(c) ?? undefined, locationId);
+    const result = await adjustStock(db, variantId, adjustment, operationKey, reason, requestActorId(c) ?? undefined, locationId);
 
-        return ok(c, result);
-    } catch (error: unknown) {
-        if (error instanceof Error && error.message === "Variant not found") throw new NotFoundError(error.message);
-        throw error;
-    }
+    return ok(c, result);
 });
 
 // ── Scanner: Stock Set (absolute) ──
@@ -918,15 +895,10 @@ app.openapi(stockSetRoute, async (c) => {
     const db = c.get("db");
     const { variantId, newStock, reason, locationId, expectedStockVersion } = c.req.valid("json");
     const operationKey = await inventoryOperationKey(c, "dashboard.inventory.set_stock", c.req.valid("header")["idempotency-key"]);
-    try {
-        const after = variantResourceAfterWrite(db, variantId);
-        const result = await setStock(db, variantId, newStock, operationKey, reason, requestActorId(c) ?? undefined, locationId, { expectedStockVersion, readAfter: after.readAfter });
+    const after = variantResourceAfterWrite(db, variantId);
+    const result = await setStock(db, variantId, newStock, operationKey, reason, requestActorId(c) ?? undefined, locationId, { expectedStockVersion, readAfter: after.readAfter });
 
-        return ok(c, { ...result, variant: await after.variant() });
-    } catch (error: unknown) {
-        if (error instanceof Error && error.message === "Variant not found") throw new NotFoundError(error.message);
-        throw error;
-    }
+    return ok(c, { ...result, variant: await after.variant() });
 });
 
 // ── Valuation ──

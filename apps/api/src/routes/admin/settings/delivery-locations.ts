@@ -579,7 +579,6 @@ app.openapi(updateLocationRoute, async (c) => {
 
         return ok(c, formatPlace(updatedLocation));
     } catch (error: unknown) {
-        if (error instanceof Error && error.name === "NotFoundError") throw error;
         rethrowDeliveryLocationIdentityConflict(error);
     }
 });

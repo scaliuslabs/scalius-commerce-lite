@@ -406,7 +406,7 @@ const productMutationConflictResponse = jsonResponse("Product revision or domain
             details: z.unknown().optional(),
         }),
     }),
-]).openapi("ProductMutationConflict")) as const;
+]).openapi("ProductMutationConflict"));
 
 const conflictMutationErrorResponses = {
     ...errorResponses,
@@ -1299,19 +1299,11 @@ app.openapi(updateProductSectionRoute, async (c) => {
     if (patch.section !== section) {
         throw new ValidationError("Body section must match the section path parameter.");
     }
-    try {
-        const result = await updateProductSemanticSection(db, id, patch);
-        if (!result) throw new NotFoundError("Product not found");
+    const result = await updateProductSemanticSection(db, id, patch);
+    if (!result) throw new NotFoundError("Product not found");
 
-        await refreshRecommendationsAfterWrite(c, db, [id]);
-        return ok(c, result);
-    } catch (error: unknown) {
-        if (error instanceof Error) {
-            if (error.message === "Product not found") throw new NotFoundError(error.message);
-            if (error.message.includes("slug")) throw new ValidationError(error.message);
-        }
-        throw error;
-    }
+    await refreshRecommendationsAfterWrite(c, db, [id]);
+    return ok(c, result);
 });
 
 // ── Get Product By ID ──
@@ -1381,19 +1373,10 @@ app.openapi(updateProductRoute, async (c) => {
     const data = c.req.valid("json");
     assertCanWriteCosts(c, productWriteSetsCosts(data));
     assertCanWriteStock(c, writeSetsStock(data));
-    try {
-        const result = await updateProduct(db, id, data, requestActorId(c) ?? undefined);
+    const result = await updateProduct(db, id, data, requestActorId(c) ?? undefined);
 
-        await refreshRecommendationsAfterWrite(c, db, [id]);
-        return ok(c, result);
-    } catch (error: unknown) {
-        if (error instanceof Error) {
-            if (error.message === "Product not found") throw new NotFoundError(error.message);
-            // A taken web address stays a 409 so the editor can name the field.
-            if (error.message?.includes("slug") && !(error instanceof ConflictError)) throw new ValidationError(error.message);
-        }
-        throw error;
-    }
+    await refreshRecommendationsAfterWrite(c, db, [id]);
+    return ok(c, result);
 });
 
 // ── Delete Product ──
@@ -1505,15 +1488,10 @@ app.openapi(createVariantRoute, async (c) => {
     const { id } = c.req.valid("param");
     const data = c.req.valid("json");
     assertCanWriteStock(c, writeSetsStock(data));
-    try {
-        const result = await createVariant(db, id, data);
-        if (!result) throw new NotFoundError("Failed to create variant");
+    const result = await createVariant(db, id, data);
+    if (!result) throw new NotFoundError("Failed to create variant");
 
-        return created(c, presentSkuCost(c, result));
-    } catch (error: unknown) {
-        if (error instanceof Error && error.message?.includes("SKU")) throw new ValidationError(error.message);
-        throw error;
-    }
+    return created(c, presentSkuCost(c, result));
 });
 
 // ── List Variants ──
@@ -1582,18 +1560,10 @@ app.openapi(updateVariantRoute, async (c) => {
     const { id, variantId } = c.req.valid("param");
     const data = c.req.valid("json");
     assertCanWriteStock(c, writeSetsStock(data));
-    try {
-        const result = await updateVariant(db, id, variantId, data, requestActorId(c) ?? undefined);
-        if (!result) throw new NotFoundError("Variant not found");
+    const result = await updateVariant(db, id, variantId, data, requestActorId(c) ?? undefined);
+    if (!result) throw new NotFoundError("Variant not found");
 
-        return ok(c, presentSkuCost(c, result));
-    } catch (error: unknown) {
-        if (error instanceof Error) {
-            if (error.message === "Variant not found") throw new NotFoundError(error.message);
-            if (error.message?.includes("SKU")) throw new ValidationError(error.message);
-        }
-        throw error;
-    }
+    return ok(c, presentSkuCost(c, result));
 });
 
 // ── Delete Variant ──
@@ -1614,14 +1584,9 @@ const deleteVariantRoute = createRoute({
 app.openapi(deleteVariantRoute, async (c) => {
     const db = c.get("db");
     const { id, variantId } = c.req.valid("param");
-    try {
-        await deleteVariant(db, id, variantId, c.req.valid("query").expectedRevision);
+    await deleteVariant(db, id, variantId, c.req.valid("query").expectedRevision);
 
-        return ok(c, { product: await readProductResource(db, id) });
-    } catch (error: unknown) {
-        if (error instanceof Error && error.message === "Variant not found") throw new NotFoundError(error.message);
-        throw error;
-    }
+    return ok(c, { product: await readProductResource(db, id) });
 });
 
 const saveOptionMatrixRoute = createRoute({
