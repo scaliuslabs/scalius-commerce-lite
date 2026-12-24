@@ -34,6 +34,7 @@ import {
   type ProductMediaProjectionRow,
   productVariantBarcodeIdentityEquals,
   type ProductWithDetails,
+  kitUnitsSql,
   parsePublishedChannelIds,
   productPublishedToChannelSql,
   publishedChannelIdsSql,
