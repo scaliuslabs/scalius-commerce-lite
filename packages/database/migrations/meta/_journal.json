@@ -1653,6 +1653,13 @@
       "when": 1797214234031,
       "tag": "0235_storefront_context_customer_phone",
       "breakpoints": true
+    },
+    {
+      "idx": 236,
+      "version": "6",
+      "when": 1798149600000,
+      "tag": "0236_promotion_budget_currency",
+      "breakpoints": true
     }
   ]
 }

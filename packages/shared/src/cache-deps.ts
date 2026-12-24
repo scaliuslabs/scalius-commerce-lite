@@ -375,14 +375,15 @@ const p = (column: string): CacheDepKeyTemplate => ({ prefix: "p:", columns: [co
 /**
  * A redemption row's promotion, when it has a redemption or spend limit
  * (deployed 0100's whole guard on every redemption rule). The exhaustion
- * guards add to it; both totals read the table after the write.
+ * guards add to it; both totals read the table after the write, the spend
+ * in the budget's currency only (as the spend limit guard, 0236).
  */
 export const LIMITED_PROMOTION_OF_ROW =
   "SELECT 1 FROM promotions WHERE promotions.id = R.promotion_id AND (promotions.max_redemptions IS NOT NULL OR promotions.max_discount_spend_minor IS NOT NULL)";
 const PROMOTION_REDEMPTION_COUNT =
   "(SELECT count(*) FROM promotion_redemptions AS limit_rows WHERE limit_rows.promotion_id = R.promotion_id)";
 const PROMOTION_REDEMPTION_SPEND =
-  "(SELECT coalesce(sum(limit_rows.discount_amount_minor), 0) FROM promotion_redemptions AS limit_rows WHERE limit_rows.promotion_id = R.promotion_id)";
+  "(SELECT coalesce(sum(limit_rows.discount_amount_minor), 0) FROM promotion_redemptions AS limit_rows WHERE limit_rows.promotion_id = R.promotion_id AND limit_rows.currency_code = promotions.budget_currency_code)";
 
 const own = (kind: string, column = "id"): CacheDepKeyTemplate[] => [
   { prefix: `${kind}:`, columns: [column] },
