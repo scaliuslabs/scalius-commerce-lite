@@ -32,13 +32,13 @@ Free profile. The table is generated from `apps/api/src/testing/free-plan-budget
 | `cart-check-kit` | 9 | 9 | 1 | 19 | 2 | - |
 | `staff-sign-in` | 9 | 9 | 5 | 7 | 0 | - |
 | `staff-sign-up` | 5 | 5 | 3 | 8 | 17 | - |
-| `customer-otp-request` | 16 | 20 | 8 | 20 | 2 | - |
+| `customer-otp-request` | 16 | 20 | 8 | 19 | 2 | - |
 | `customer-otp-verify` | 8 | 20 | 12 | 4 | 1 | - |
 | `account-summary` | 12 | 13 | 0 | 10 | 0 | - |
 | `account-summary-300` | 12 | 13 | 0 | 10 | 0 | - |
 | `checkout-3-commit-signed-in` | 14 | 64 | 46 | 51 | 13 | - |
-| `order-refund-signed-in` | 24 | 44 | 20 | 26 | 3 | - |
-| `order-refund-signed-in-300` | 24 | 44 | 20 | 26 | 3 | - |
+| `order-refund-signed-in` | 24 | 44 | 20 | 25 | 3 | - |
+| `order-refund-signed-in-300` | 24 | 44 | 20 | 25 | 3 | - |
 | `page-home-miss` | 11 | 25 | 0 | 43 | 11 | - |
 | `page-home-hit` | 1 | 1 | 0 | 1 | 0 | - |
 | `page-home-miss-hero-products` | 11 | 29 | 0 | 52 | 13 | - |
@@ -59,16 +59,16 @@ Free profile. The table is generated from `apps/api/src/testing/free-plan-budget
 | `admin-order-list-gift-cards` | 3 | 7 | 0 | 53 | 0 | - |
 | `admin-sku-picker` | 4 | 4 | 0 | 23 | 0 | - |
 | `admin-sku-picker-search` | 4 | 4 | 0 | 212 | 2 | - |
-| `admin-bulk-edit-20` | 19 | 64 | 974 | 528 | 32 | - |
-| `admin-product-save` | 18 | 60 | 30 | 178 | 24 | - |
-| `order-status-change` | 16 | 32 | 8 | 31 | 1 | - |
+| `admin-bulk-edit-20` | 16 | 51 | 974 | 506 | 12 | - |
+| `admin-product-save` | 15 | 47 | 30 | 266 | 4 | - |
+| `order-status-change` | 16 | 32 | 8 | 30 | 1 | - |
 | `bulk-confirm` | 9 | 105 | 123 | 68 | 0 | - |
 | `bulk-confirm-repair` | 18 | 125 | 126 | 82 | 3 | - |
-| `order-refund` | 24 | 44 | 19 | 26 | 3 | - |
+| `order-refund` | 24 | 44 | 19 | 25 | 3 | - |
 | `order-refund-gift-card` | 23 | 57 | 20 | 39 | 2 | - |
 | `sku-stock-change` | 9 | 17 | 6 | 14 | 2 | - |
 | `cron-idle` | 10 | 14 | 92 | 7,020 | 7 | 0 / 1.6 |
-| `cron-nightly` | 26 | 61 | 194 | 20,323 | 61 | - |
+| `cron-nightly` | 23 | 48 | 194 | 20,422 | 41 | - |
 | `drain-busy` | 8 | 18 | 13 | 629 | 14 | - |
 | `drain-idle-pages` | 10 | 12 | 3 | 5 | 0 | - |
 | `order-3-line-commit` | 14 | 62 | 54 | 48 | 13 | - |
@@ -76,24 +76,24 @@ Free profile. The table is generated from `apps/api/src/testing/free-plan-budget
 | `bulk-run-chunk` | 7 | 195 | 1,086 | 275 | 2 | - |
 | `order-3-line-commit-tracking` | 25 | 88 | 65 | 78 | 13 | - |
 | `payment-webhook-confirmed` | 24 | 40 | 12 | 28 | 0 | - |
-| `notification-order-created` | 12 | 26 | 11 | 26 | 5 | - |
+| `notification-order-created` | 11 | 23 | 10 | 18 | 4 | - |
 | `event-drain-5-apps-3-webhooks` | 23 | 39 | 237 | 356 | 0 | - |
 | `event-drain-lapsed-backlog` | 21 | 32 | 12 | 16 | 0 | - |
 | `event-drain-lapsed-backlog-5-apps-3-webhooks` | 30 | 49 | 39 | 52 | 0 | - |
 | `order-3-line-commit-subscribers-0` | 14 | 62 | 54 | 48 | 13 | - |
 | `order-3-line-commit-subscribers-3` | 27 | 80 | 72 | 72 | 13 | - |
 | `order-3-line-commit-subscribers-8` | 25 | 79 | 82 | 92 | 13 | - |
-| `order-status-change-subscribers-1` | 24 | 44 | 15 | 41 | 1 | - |
-| `order-refund-subscribers-1` | 36 | 65 | 49 | 56 | 3 | - |
-| `order-status-change-subscribers-3` | 27 | 49 | 20 | 48 | 1 | - |
-| `order-refund-subscribers-3` | 35 | 62 | 61 | 78 | 3 | - |
+| `order-status-change-subscribers-1` | 24 | 44 | 15 | 40 | 1 | - |
+| `order-refund-subscribers-1` | 36 | 64 | 49 | 55 | 3 | - |
+| `order-status-change-subscribers-3` | 27 | 49 | 20 | 47 | 1 | - |
+| `order-refund-subscribers-3` | 35 | 62 | 61 | 75 | 3 | - |
 | `order-3-line-commit-app-subscriber` | 24 | 77 | 61 | 57 | 13 | - |
-| `order-cancel-stock-subscribers-0` | 23 | 56 | 23 | 55 | 7 | - |
-| `order-full-refund-cancel-subscribers-0` | 25 | 60 | 30 | 49 | 5 | - |
-| `order-cancel-stock-subscribers-1` | 35 | 75 | 37 | 75 | 7 | - |
-| `order-full-refund-cancel-subscribers-1` | 37 | 81 | 64 | 83 | 5 | - |
-| `order-cancel-stock-subscribers-3` | 34 | 73 | 41 | 79 | 7 | - |
-| `order-full-refund-cancel-subscribers-3` | 36 | 78 | 78 | 108 | 5 | - |
+| `order-cancel-stock-subscribers-0` | 22 | 53 | 22 | 48 | 6 | - |
+| `order-full-refund-cancel-subscribers-0` | 25 | 60 | 30 | 48 | 5 | - |
+| `order-cancel-stock-subscribers-1` | 34 | 72 | 36 | 68 | 6 | - |
+| `order-full-refund-cancel-subscribers-1` | 37 | 79 | 64 | 83 | 5 | - |
+| `order-cancel-stock-subscribers-3` | 33 | 70 | 40 | 72 | 6 | - |
+| `order-full-refund-cancel-subscribers-3` | 36 | 76 | 78 | 104 | 5 | - |
 
 <!-- free-plan-budgets:end -->
 
