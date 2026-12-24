@@ -66,7 +66,6 @@ export {
   isPluginScope,
   isProtectedDataScope,
   isSensitivePluginScope,
-  legacyPermissionScope,
   pluginScopePermissions,
   type PluginScope,
   type PluginScopeDefinition,

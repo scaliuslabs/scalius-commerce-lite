@@ -381,12 +381,3 @@ export function pluginScopePermissions(scopes: Iterable<string>): Set<string> {
   }
   return permissions;
 }
-
-/**
- * The scope a legacy manifest's RBAC permission becomes (stored manifests and
- * grants written before scopes): the first scope in table order that confers
- * it, or null (dropped: a grant only ever narrows).
- */
-export function legacyPermissionScope(permission: string): PluginScope | null {
-  return PLUGIN_SCOPE_NAMES.find((scope) => (PLUGIN_SCOPES[scope].rbac as readonly string[]).includes(permission)) ?? null;
-}
