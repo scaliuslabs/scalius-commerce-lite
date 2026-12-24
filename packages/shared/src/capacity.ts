@@ -161,7 +161,8 @@ const TICK_WHY = "a larger share finishes no sooner: the next tick is a minute a
 const STATEMENT_WHY = "one statement binds at most 100 values";
 const API_WHY = "the API contract accepts no more in one request";
 
-export const LIMITS = {
+// Built in a marked call, so a bundle that reads no limit carries none of the table (a buyer page, the dashboard).
+export const LIMITS = /* @__PURE__ */ (() => ({
   sameOriginMedia: choice({
     means: "Photos are served from the store's own address, so a page's main photo reuses its connection. Each photo then costs a request; otherwise photos come straight from storage.",
     when: (facts) => facts.requestsPerDay === NO_LIMIT,
@@ -598,7 +599,7 @@ export const LIMITS = {
       floor: 2_000, ceiling: 50_000, ceilingWhy: "they are all sent when the app is turned on",
     }),
   },
-} as const;
+}) as const)();
 
 // ── Values ───────────────────────────────────────────────────────────────
 

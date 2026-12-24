@@ -3,7 +3,7 @@
 // every write sets both (a database trigger refuses a row that disagrees).
 // `freeDelivery` is the deprecated alias older callers (imports, agents)
 // still send: true puts the product in the store's free-delivery profile,
-// false takes it out of small capacity.
+// false takes it out of a free profile.
 import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
 import { buildBatchGuard, isBatchGuardError, type Database } from "@scalius/database/client";
 import {

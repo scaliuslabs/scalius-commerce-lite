@@ -57,7 +57,7 @@ export const FORBIDDEN_RUNTIMES = {
  * the import chain that brought it, from the page's script.
  */
 export const HEAVY_TABLES = {
-  "the capacity table (@scalius/shared/capacity)": (code) => /algorithm:`pbkdf2-sha256`/.test(code) || /sameOriginMedia:!?[01]/.test(code),
+  "the capacity table (@scalius/shared/capacity)": (code) => code.includes("Rows a list counts for its total"),
   "the English checkout catalogue (@scalius/shared/checkout-language)": (code) => /checkoutSectionTitle:`Checkout information`/.test(code),
   // Came in through the cart store's line bound (0.7 KiB gzip of the product
   // page's first paint until 2026-11-23): pages read rows (add-on-totals.ts).
