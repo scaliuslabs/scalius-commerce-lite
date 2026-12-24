@@ -1,8 +1,7 @@
 import React from "react";
 import { presenceKey } from "~/lib/realtime/store";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useForm, useFormState, useWatch } from "react-hook-form";
-import type { UseFormReturn } from "react-hook-form";
+import { useForm, useWatch } from "react-hook-form";
 import { useNavigate } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import {
@@ -10,12 +9,11 @@ import {
   putApiV1AdminCollectionsById,
 } from "@scalius/api-client/sdk";
 import { FormContainer } from "~/components/admin/shared/FormContainer";
+import { RecordSearchListing } from "~/components/admin/shared/record-fields";
 import { SaveConflict, SaveNotCompleted } from "~/components/admin/shared/SaveBar";
 import { copyValues, rebaseForm } from "~/components/admin/shared/use-form-save-bar";
 import { normalizeCollectionConfig } from "@scalius/core/modules/collections/browser";
-import { collectionQueryOptions } from "~/lib/api-query-options/collections";
 import { AdminApiResponseError } from "~/lib/admin-api-error";
-import { SearchListingCard } from "~/components/admin/search-listing/SearchListingCard";
 import { useTranslateMenuItem } from "~/components/admin/translations/TranslateMenuItem";
 import { useCatalogActionPermissions } from "~/hooks/use-catalog-action-permissions";
 import { useMessages } from "~/i18n";
@@ -23,7 +21,7 @@ import { catalogMessages } from "~/i18n/catalog";
 import { collectionFormMessages } from "~/i18n/collection-form";
 import { resourceMessages } from "~/i18n/resource";
 import { apiData } from "~/lib/api";
-import { getPlainText } from "~/lib/format-utils";
+import { collectionQueryOptions } from "~/lib/api-query-options/collections";
 import { queryKeys } from "~/lib/query-keys";
 import { CollectionContentSection } from "./CollectionContentSection";
 import { LayoutSettingsSection } from "./LayoutSettingsSection";
@@ -42,8 +40,6 @@ import { AppResourceCards } from "../apps/ui/AppResourceCards";
 import { richTextOrNull } from "~/lib/rich-text-value";
 import { sortedUniqueStrings } from "~/lib/form-values";
 
-type CollectionFormApi = UseFormReturn<CollectionFormInput, unknown, CollectionFormValues>;
-
 const DEFAULT_CONFIG = {
   source: "manual" as const,
   categoryIds: [] as string[],
@@ -54,32 +50,6 @@ const DEFAULT_CONFIG = {
 } as const;
 
 const EMPTY_PRODUCTS: Product[] = [];
-
-/** The shared search engine listing card, bound to the collection's search fields. */
-function CollectionSearchListing({ form, disabled }: { form: CollectionFormApi; disabled: boolean }) {
-  const [id, name, description, canonicalPath, metaTitle, metaDescription, noIndex] = useWatch({
-    control: form.control,
-    name: ["id", "name", "description", "canonicalPath", "metaTitle", "metaDescription", "noIndex"],
-  });
-  const { errors } = useFormState({ control: form.control, name: ["metaTitle", "metaDescription"] });
-  const edit = { shouldDirty: true, shouldValidate: true } as const;
-  return (
-    <SearchListingCard
-      resource="collection"
-      path={canonicalPath || (id ? `/collections/${id}` : null)}
-      value={{ title: metaTitle ?? "", description: metaDescription ?? "", hidden: noIndex === true }}
-      onChange={(next) => {
-        if (next.title !== undefined) form.setValue("metaTitle", next.title || null, edit);
-        if (next.description !== undefined) form.setValue("metaDescription", next.description || null, edit);
-        if (next.hidden !== undefined) form.setValue("noIndex", next.hidden, edit);
-      }}
-      fallbackTitle={name}
-      fallbackDescription={getPlainText(description ?? null, 320)}
-      errors={{ title: errors.metaTitle?.message, description: errors.metaDescription?.message }}
-      disabled={disabled}
-    />
-  );
-}
 
 /**
  * The collection editor. Main column: title and description, products,
@@ -123,9 +93,9 @@ export function CollectionForm({
     },
   });
 
-  const [selectedSource, selectedCategoryIds, selectedProductIds] = useWatch({
+  const [selectedSource, selectedCategoryIds, selectedProductIds, name, description, canonicalPath] = useWatch({
     control: form.control,
-    name: ["config.source", "config.categoryIds", "config.productIds"],
+    name: ["config.source", "config.categoryIds", "config.productIds", "name", "description", "canonicalPath"],
   });
 
   const rememberProducts = React.useCallback((incoming: Product[]) => {
@@ -290,7 +260,10 @@ export function CollectionForm({
             removeProduct={removeProduct}
             moveProduct={moveProduct}
           />
-          <CollectionSearchListing form={form} disabled={!canSave} />
+          <RecordSearchListing
+            resource="collection" title={name} text={description} readOnly={!canSave} validate
+            path={canonicalPath || (defaultValues?.id ? `/collections/${defaultValues.id}` : null)}
+          />
           {isEdit && defaultValues?.id ? (
             <LazyCustomFieldsCard ownerType="collection" ownerId={defaultValues.id} canEdit={canSave} />
           ) : null}
