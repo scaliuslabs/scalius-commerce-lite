@@ -17,7 +17,6 @@
 import { z } from "@hono/zod-openapi";
 import { createRoute } from "../../openapi/route";
 import { adminRouter } from "./admin-router";
-import type { MiddlewareHandler } from "hono";
 import type { Context } from "hono";
 import { eq, gte, isNull, type SQL } from "drizzle-orm";
 import { customerSegments, priceLists } from "@scalius/database/schema";
@@ -63,12 +62,6 @@ import { requestStaffId } from "./request-actor";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
 const app = adminRouter();
-
-const noStore: MiddlewareHandler = async (c, next) => {
-  await next();
-  c.header("Cache-Control", "private, no-store");
-};
-app.use("*", noStore);
 
 const CustomerResource = namedSharedSchema(EVENT_REPRESENTATION_SCHEMAS.customer, "CustomerResource");
 const CustomerSegmentRules = namedSharedSchema(customerSegmentDefinitionAppSchema, "CustomerSegmentRules");

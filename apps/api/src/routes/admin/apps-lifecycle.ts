@@ -71,10 +71,6 @@ const mutationErrors = {
   503: serviceUnavailableResponse,
 } as const;
 
-function noStore(c: { header(name: string, value: string): void }) {
-  c.header("Cache-Control", "private, no-store");
-}
-
 function sandboxAvailable(c: AppContext): boolean {
   try {
     return isPluginSandboxAvailable(c.env, c.executionCtx as unknown as ExecutionContext);
@@ -160,7 +156,6 @@ export function registerAppLifecycleRoutes(app: OpenAPIHono<{ Bindings: Env }>, 
       403: errorResponses[403],
     },
   }), async (c) => {
-    noStore(c);
     const db = c.get("db");
     const { fetchRegistryIndex, readRegistrySettings, hasUpdate } = await releases();
     const settings = await readRegistrySettings(db);
@@ -256,7 +251,6 @@ export function registerAppLifecycleRoutes(app: OpenAPIHono<{ Bindings: Env }>, 
     summary: "The registries this store browses and the developer keys it trusts",
     responses: { 200: jsonResponse("Registry settings", successEnvelope(registrySettingsView)), 401: errorResponses[401], 403: errorResponses[403] },
   }), async (c) => {
-    noStore(c);
     return ok(c, await registrySettingsResponse(c));
   });
 
@@ -286,7 +280,6 @@ export function registerAppLifecycleRoutes(app: OpenAPIHono<{ Bindings: Env }>, 
     },
     responses: { 200: jsonResponse("Saved", successEnvelope(registrySettingsView)), ...mutationErrors },
   }), async (c) => {
-    noStore(c);
     if (!isSuperAdminPerson(c)) throw new ForbiddenError("Only the store owner can change which developers this store trusts.");
     const body = c.req.valid("json");
     const keys = [];
@@ -323,7 +316,6 @@ export function registerAppLifecycleRoutes(app: OpenAPIHono<{ Bindings: Env }>, 
       502: registryUnavailable,
     },
   }), async (c) => {
-    noStore(c);
     requireSandbox(c);
     const db = c.get("db");
     const body = c.req.valid("json");
@@ -366,7 +358,6 @@ export function registerAppLifecycleRoutes(app: OpenAPIHono<{ Bindings: Env }>, 
       502: registryUnavailable,
     },
   }), async (c) => {
-    noStore(c);
     requireSandbox(c);
     const db = c.get("db");
     const { id } = c.req.valid("param");
@@ -423,7 +414,6 @@ export function registerAppLifecycleRoutes(app: OpenAPIHono<{ Bindings: Env }>, 
       422: unverifiable,
     },
   }), async (c) => {
-    noStore(c);
     requireSandbox(c);
     const query = c.req.valid("query");
     const trust = { allowUnsigned: query.allowUnsigned === "true", trustDeveloper: query.trustDeveloper === "true" };
@@ -473,7 +463,6 @@ export function registerAppLifecycleRoutes(app: OpenAPIHono<{ Bindings: Env }>, 
     description: "Stops every active app not published by Scalius at once, without running their code. Their data and settings stay; a Super Admin starts each again by approving it.",
     responses: { 200: jsonResponse("Stopped", successEnvelope(z.object({ stopped: z.array(z.string()) }))), ...mutationErrors },
   }), async (c) => {
-    noStore(c);
     const stopped = await stopThirdPartyPlugins(c.get("db"), "Stopped with the emergency switch for all third-party apps.");
     return ok(c, { stopped });
   });
@@ -491,7 +480,6 @@ export function registerAppLifecycleRoutes(app: OpenAPIHono<{ Bindings: Env }>, 
     request: { params: idParams },
     responses: { 200: jsonResponse("Stopped", detailEnvelope({ stopped: z.boolean() })), ...mutationErrors },
   }), async (c) => {
-    noStore(c);
     const db = c.get("db");
     const { id } = c.req.valid("param");
     await requirePluginInstallation(db, id);

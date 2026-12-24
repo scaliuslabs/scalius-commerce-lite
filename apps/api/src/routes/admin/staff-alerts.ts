@@ -63,9 +63,8 @@ function staffId(c: Context<{ Bindings: Env }>): string {
   return user.id;
 }
 
-// Also covers validation failures and missing identity in route-level consumers/tests.
+// Before validation: a request with no staff member is refused first.
 app.use("*", async (c, next) => {
-  c.header("Cache-Control", "private, no-store");
   staffId(c);
   await next();
 });

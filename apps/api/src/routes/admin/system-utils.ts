@@ -138,33 +138,28 @@ const listAbandonedCheckoutsRoute = createRoute({
 app.openapi(listAbandonedCheckoutsRoute, async (c) => {
     const db = c.get("db");
 
-    try {
-        const { page, limit, search, sort, order } = c.req.valid("query");
-        // Searching by a buyer's phone or name needs the contact permission, as on the summaries list.
-        assertContactSearchAllowed(c, "search", search);
-        const offset = (page - 1) * limit;
-        assertPageReachable(offset);
+    const { page, limit, search, sort, order } = c.req.valid("query");
+    // Searching by a buyer's phone or name needs the contact permission, as on the summaries list.
+    assertContactSearchAllowed(c, "search", search);
+    const offset = (page - 1) * limit;
+    assertPageReachable(offset);
 
-        const combinedWhere = abandonedCheckoutSearchCondition(db, search);
+    const combinedWhere = abandonedCheckoutSearchCondition(db, search);
 
-        // The count reads at most the plan's count cap + 1 index rows, never the table.
-        const [counted, results] = await db.batch([
-            cappedCountQuery(db, db.select(COUNT_PROBE_COLUMN).from(abandonedCheckouts).where(combinedWhere).$dynamic()),
-            db.select(abandonedCheckoutColumns).from(abandonedCheckouts).where(combinedWhere)
-                .orderBy(...abandonedCheckoutOrderBy(sort, order))
-                .limit(limit).offset(offset),
-        ]);
-        const { total, totalIsCapped } = capTotal(Number(counted[0]?.count ?? 0));
+    // The count reads at most the plan's count cap + 1 index rows, never the table.
+    const [counted, results] = await db.batch([
+        cappedCountQuery(db, db.select(COUNT_PROBE_COLUMN).from(abandonedCheckouts).where(combinedWhere).$dynamic()),
+        db.select(abandonedCheckoutColumns).from(abandonedCheckouts).where(combinedWhere)
+            .orderBy(...abandonedCheckoutOrderBy(sort, order))
+            .limit(limit).offset(offset),
+    ]);
+    const { total, totalIsCapped } = capTotal(Number(counted[0]?.count ?? 0));
 
-        return ok(c, {
-            checkouts: results,
-            pagination: { page, limit, total, totalIsCapped, totalPages: Math.ceil(total / limit) },
-        });
+    return ok(c, {
+        checkouts: results,
+        pagination: { page, limit, total, totalIsCapped, totalPages: Math.ceil(total / limit) },
+    });
 
-    } catch (error: unknown) {
-        console.error("Error fetching abandoned checkouts:", error);
-        throw error;
-    }
 });
 
 const abandonedCheckoutAgentSummarySchema = z.object({
@@ -280,14 +275,9 @@ const deleteCheckoutsRoute = createRoute({
 
 app.openapi(deleteCheckoutsRoute, async (c) => {
     const db = c.get("db");
-    try {
-        const { ids } = c.req.valid("json");
-        await db.delete(abandonedCheckouts).where(inJsonArray(abandonedCheckouts.id, ids));
-        return noContent(c);
-    } catch (error: unknown) {
-        console.error("Error bulk deleting checkouts:", error);
-        throw error;
-    }
+    const { ids } = c.req.valid("json");
+    await db.delete(abandonedCheckouts).where(inJsonArray(abandonedCheckouts.id, ids));
+    return noContent(c);
 });
 
 // --- FCM Tokens ---
@@ -323,35 +313,30 @@ app.openapi(registerFcmTokenRoute, async (c) => {
         throw new ForbiddenError("User ID mismatch");
     }
 
-    try {
-        await db
-            .insert(adminFcmTokens)
-            .values({
-                id: createId(),
+    await db
+        .insert(adminFcmTokens)
+        .values({
+            id: createId(),
+            userId,
+            token,
+            deviceInfo: deviceInfo || null,
+            isActive: true,
+            lastUsed: sql`(cast(strftime('%s','now') as int))`,
+            createdAt: sql`(cast(strftime('%s','now') as int))`,
+            updatedAt: sql`(cast(strftime('%s','now') as int))`
+        })
+        .onConflictDoUpdate({
+            target: adminFcmTokens.token,
+            set: {
                 userId,
-                token,
                 deviceInfo: deviceInfo || null,
                 isActive: true,
                 lastUsed: sql`(cast(strftime('%s','now') as int))`,
-                createdAt: sql`(cast(strftime('%s','now') as int))`,
                 updatedAt: sql`(cast(strftime('%s','now') as int))`
-            })
-            .onConflictDoUpdate({
-                target: adminFcmTokens.token,
-                set: {
-                    userId,
-                    deviceInfo: deviceInfo || null,
-                    isActive: true,
-                    lastUsed: sql`(cast(strftime('%s','now') as int))`,
-                    updatedAt: sql`(cast(strftime('%s','now') as int))`
-                }
-            });
+            }
+        });
 
-        return ok(c, { message: "FCM token registered successfully" });
-    } catch (error: unknown) {
-        console.error("Error saving FCM token:", error);
-        throw error;
-    }
+    return ok(c, { message: "FCM token registered successfully" });
 });
 
 const cleanupSchema = z.object({
@@ -382,38 +367,33 @@ app.openapi(cleanupFcmTokensRoute, async (c) => {
     const db = c.get("db");
     const user = { id: requireStaffId(c, "Unauthorized") };
 
-    try {
-        const { invalidTokens } = c.req.valid("json");
+    const { invalidTokens } = c.req.valid("json");
 
-        if (invalidTokens.length > 0) {
-            await db
-                .update(adminFcmTokens)
-                .set({
-                    isActive: false,
-                    updatedAt: sql`(cast(strftime('%s','now') as int))`
-                })
-                .where(inArray(adminFcmTokens.token, invalidTokens));
-        }
-
-        const thirtyDaysAgo = Math.floor(Date.now() / 1000) - 30 * 24 * 60 * 60;
+    if (invalidTokens.length > 0) {
         await db
             .update(adminFcmTokens)
             .set({
                 isActive: false,
                 updatedAt: sql`(cast(strftime('%s','now') as int))`
             })
-            .where(
-                sql`${adminFcmTokens.lastUsed} < ${thirtyDaysAgo} OR ${adminFcmTokens.lastUsed} IS NULL`
-            );
-
-        return ok(c, {
-            message: "Token cleanup completed successfully.",
-            cleanedCount: invalidTokens.length
-        });
-    } catch (error: unknown) {
-        console.error("Error cleaning up FCM tokens:", error);
-        throw error;
+            .where(inArray(adminFcmTokens.token, invalidTokens));
     }
+
+    const thirtyDaysAgo = Math.floor(Date.now() / 1000) - 30 * 24 * 60 * 60;
+    await db
+        .update(adminFcmTokens)
+        .set({
+            isActive: false,
+            updatedAt: sql`(cast(strftime('%s','now') as int))`
+        })
+        .where(
+            sql`${adminFcmTokens.lastUsed} < ${thirtyDaysAgo} OR ${adminFcmTokens.lastUsed} IS NULL`
+        );
+
+    return ok(c, {
+        message: "Token cleanup completed successfully.",
+        cleanedCount: invalidTokens.length
+    });
 });
 
 export { app as adminSystemUtilsRoutes };

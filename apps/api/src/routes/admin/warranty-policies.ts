@@ -6,7 +6,6 @@
 import { z } from "@hono/zod-openapi";
 import { createRoute } from "../../openapi/route";
 import { adminRouter } from "./admin-router";
-import type { Context } from "hono";
 import {
   archiveWarrantyPolicy,
   createWarrantyPolicy,
@@ -33,10 +32,6 @@ const policyParam = z.object({ id: warrantyPolicyIdSchema });
 const policyEnvelope = successEnvelope(z.object({ policy: warrantyPolicySchema }));
 const writeResponses = { ...errorResponses, 409: conflictResponse };
 
-function noStore(c: Context) {
-  c.header("Cache-Control", "private, no-store");
-}
-
 app.openapi(createRoute({
   operationId: "dashboard.warranty_policies.list",
   permission: PERMISSIONS.PRODUCTS_VIEW,
@@ -52,7 +47,6 @@ app.openapi(createRoute({
   },
   responses: { 200: jsonResponse("Policies", successEnvelope(z.object({ items: z.array(warrantyPolicySchema) }))), ...errorResponses },
 }), async (c) => {
-  noStore(c);
   const policies = await listWarrantyPolicies(c.get("db"), { includeArchived: c.req.valid("query").archived === "include" });
   return ok(c, { items: policies.map(presentWarrantyPolicy) });
 });
@@ -68,7 +62,6 @@ app.openapi(createRoute({
   request: { params: policyParam },
   responses: { 200: jsonResponse("The policy", policyEnvelope), ...errorResponses },
 }), async (c) => {
-  noStore(c);
   return ok(c, { policy: presentWarrantyPolicy(await getWarrantyPolicy(c.get("db"), c.req.valid("param").id)) });
 });
 
@@ -83,7 +76,6 @@ app.openapi(createRoute({
   request: { body: jsonBody(warrantyPolicyBodySchema) },
   responses: { 201: jsonResponse("The new policy", policyEnvelope), ...writeResponses },
 }), async (c) => {
-  noStore(c);
   const policy = await createWarrantyPolicy(c.get("db"), c.req.valid("json"));
   return created(c, { policy: presentWarrantyPolicy(policy) });
 });
@@ -100,7 +92,6 @@ app.openapi(createRoute({
   request: { params: policyParam, body: jsonBody(warrantyPolicyUpdateBodySchema) },
   responses: { 200: jsonResponse("The policy", policyEnvelope), ...writeResponses },
 }), async (c) => {
-  noStore(c);
   const policy = await updateWarrantyPolicy(c.get("db"), c.req.valid("param").id, c.req.valid("json"));
 
   return ok(c, { policy: presentWarrantyPolicy(policy) });
@@ -118,7 +109,6 @@ app.openapi(createRoute({
   request: { params: policyParam },
   responses: { 200: jsonResponse("The archived policy", policyEnvelope), ...writeResponses },
 }), async (c) => {
-  noStore(c);
   const policy = await archiveWarrantyPolicy(c.get("db"), c.req.valid("param").id);
 
   return ok(c, { policy: presentWarrantyPolicy(policy) });
@@ -135,7 +125,6 @@ app.openapi(createRoute({
   request: { params: policyParam },
   responses: { 200: jsonResponse("The restored policy", policyEnvelope), ...writeResponses },
 }), async (c) => {
-  noStore(c);
   const policy = await restoreWarrantyPolicy(c.get("db"), c.req.valid("param").id);
 
   return ok(c, { policy: presentWarrantyPolicy(policy) });

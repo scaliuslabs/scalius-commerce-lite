@@ -74,7 +74,6 @@ app.openapi(createRoute({
         503: serviceUnavailableResponse,
     },
 }), async (c) => {
-    c.header("Cache-Control", "private, no-store");
     const { id, itemId } = c.req.valid("param");
     const body = c.req.valid("json");
     const result = await setOrderLineMessage(c.get("db"), getCredentialEncryptionKey(c.env as unknown as Record<string, unknown>), {
@@ -113,7 +112,6 @@ app.openapi(createRoute({
         503: serviceUnavailableResponse,
     },
 }), async (c) => {
-    c.header("Cache-Control", "private, no-store");
     const { id, itemId } = c.req.valid("param");
     const revealed = await revealStaffOrderLineMessage(c.get("db"), getCredentialEncryptionKey(c.env as unknown as Record<string, unknown>), {
         orderId: id,

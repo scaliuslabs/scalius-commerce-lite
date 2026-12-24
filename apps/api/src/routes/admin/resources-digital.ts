@@ -18,7 +18,6 @@
 import { z } from "@hono/zod-openapi";
 import { createRoute } from "../../openapi/route";
 import { adminRouter } from "./admin-router";
-import type { MiddlewareHandler } from "hono";
 import { eq, gte, isNull, sql, type SQL } from "drizzle-orm";
 import { digitalAssets, digitalEntitlements, orders } from "@scalius/database/schema";
 import { keysetOrderBy } from "@scalius/core/utils/keyset";
@@ -43,12 +42,6 @@ import { idempotencyKeyHeaderSchema } from "./idempotency";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
 const app = adminRouter();
-
-const noStore: MiddlewareHandler = async (c, next) => {
-  await next();
-  c.header("Cache-Control", "private, no-store");
-};
-app.use("*", noStore);
 
 const iso = (seconds: number) => new Date(seconds * 1000).toISOString();
 const isoOrNull = (seconds: number | null) => (seconds === null ? null : iso(seconds));

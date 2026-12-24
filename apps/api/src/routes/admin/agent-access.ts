@@ -48,13 +48,6 @@ import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 import { ANY_STAFF } from "@scalius/core/auth/rbac/route-permissions/shared";
 
 const app = adminRouter();
-app.use("*", async (c, next) => {
-  try {
-    await next();
-  } finally {
-    c.header("Cache-Control", "private, no-store");
-  }
-});
 const resourceSchema = z.enum(["dashboard", "storefront"]);
 const presetSchema = z.enum(["read", "operator", "full", "custom"]);
 const riskSchema = z.enum(["read", "write", "destructive", "financial", "security"]);
@@ -120,10 +113,6 @@ function requireEncryptionKey(env: Env): string {
   const key = env.CREDENTIAL_ENCRYPTION_KEY?.trim();
   if (!key) throw new ValidationError("Agent pairing service is not configured");
   return key;
-}
-
-function noStore(c: { header(name: string, value: string): void }) {
-  c.header("Cache-Control", "private, no-store");
 }
 
 function assertBrowserHandoffSession(c: {
@@ -294,7 +283,6 @@ app.openapi(ownApprovalsRoute, async (c) => {
   }
   const query = c.req.valid("query");
   const { listOwnAgentApprovals } = await import("../../agent-access/approvals");
-  noStore(c);
   return ok(c, { approvals: await listOwnAgentApprovals(c.get("db"), c.env, principal, query) });
 });
 
@@ -347,7 +335,6 @@ app.openapi(createTokenRoute, async (c) => {
     const { writeAgentConfirmPolicy } = await import("../../agent-access/mcp/confirm");
     await writeAgentConfirmPolicy(c.env, result.grantId, "none");
   }
-  noStore(c);
   return created(c, {
     connection: await getAgentConnection(c.get("db"), result.grantId),
     token: issued.token,
@@ -399,7 +386,6 @@ app.openapi(rotateRoute, async (c) => {
     tokenHint: issued.tokenHint,
     expiresAt,
   });
-  noStore(c);
   return ok(c, {
     connection: await getAgentConnection(c.get("db"), result.grantId),
     credentialId,
@@ -554,7 +540,6 @@ app.openapi(purgeRevokedRoute, async (c) => {
     artifacts: result.artifacts,
     artifactObjectFailures,
   });
-  noStore(c);
   return ok(c, result);
 });
 
@@ -845,7 +830,6 @@ app.openapi(claimBrowserHandoffRoute, async (c) => {
   ) {
     throw new ForbiddenError("This secure browser handoff is no longer authorized");
   }
-  noStore(c);
   return ok(c, { action: claimed.action });
 });
 
@@ -939,7 +923,6 @@ app.openapi(listApprovalsRoute, async (c) => {
   const ownerUserId = assertBrowserHandoffSession(c);
   const { listPendingAgentApprovals } = await import("../../agent-access/approvals");
   const approvals = await listPendingAgentApprovals(c.get("db"), c.env, ownerUserId);
-  noStore(c);
   return ok(c, { approvals });
 });
 
@@ -966,7 +949,6 @@ app.openapi(getApprovalRoute, async (c) => {
   const { readAgentApproval } = await import("../../agent-access/approvals");
   const approval = await readAgentApproval(c.get("db"), c.env, c.req.valid("param").approvalId, ownerUserId);
   if (!approval) throw new NotFoundError("This approval request is unavailable or expired");
-  noStore(c);
   return ok(c, approval);
 });
 
@@ -1020,7 +1002,6 @@ app.openapi(decideApprovalRoute, async (c) => {
   }
   if (!applied) throw new NotFoundError("This approval request is unavailable, already answered, or expired");
   logOpsEvent("info", "agent_access.approval_decided", { decision, approval: approvalId.slice(0, 10) });
-  noStore(c);
   return ok(c, { decision });
 });
 

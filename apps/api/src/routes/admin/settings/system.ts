@@ -669,7 +669,6 @@ const getSecurityRuntimeSourcesRoute = createRoute({
 });
 
 app.openapi(getSecurityRuntimeSourcesRoute, async (c) => {
-    c.header("Cache-Control", "private, no-store");
     return ok(
         c,
         getInheritedSecuritySources(c.env as unknown as Record<string, unknown>),
@@ -693,7 +692,6 @@ const getSecurityImageHostsRoute = createRoute({
 });
 
 app.openapi(getSecurityImageHostsRoute, async (c) => {
-    c.header("Cache-Control", "private, no-store");
     const platform = getInheritedSecuritySources(c.env as unknown as Record<string, unknown>).flatMap((entry) => entry.source ? [entry.source] : []);
     const hosts = (await categoryImageOrigins(c.get("db"))).filter((origin) => !cspSourcesAllowOrigin(origin, platform));
     return ok(c, { hosts });

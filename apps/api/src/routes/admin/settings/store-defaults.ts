@@ -84,7 +84,6 @@ const getStoreDefaultsRoute = createRoute({
 });
 
 app.openapi(getStoreDefaultsRoute, async (c) => {
-  c.header("Cache-Control", "private, no-store");
   return ok(c, await getStoreFormatting(c.get("db")));
 });
 
@@ -111,7 +110,6 @@ const saveStoreDefaultsRoute = createRoute({
 
 app.openapi(saveStoreDefaultsRoute, async (c) => {
   const { expectedRevision, ...patch } = c.req.valid("json");
-  c.header("Cache-Control", "private, no-store");
   return ok(c, await saveStoreDefaults(c.get("db"), patch, settingsMirror(c.env), { expectedRevision }));
 });
 
@@ -151,7 +149,6 @@ const getStoreSetupRoute = createRoute({
 });
 
 app.openapi(getStoreSetupRoute, async (c) => {
-  c.header("Cache-Control", "private, no-store");
   const status = await getStoreSetupStatus(c.get("db"));
   return ok(c, { needed: status.needed, done: status.done, current: status.current, currencyLocked: status.currencyLocked });
 });
@@ -188,7 +185,6 @@ app.openapi(applyStoreSetupRoute, async (c) => {
   if (result.priceIncrementChanged) {
     await rebuildCatalogProjectionsAfterWrite(c, c.get("db"), "store-setup");
   }
-  c.header("Cache-Control", "private, no-store");
   return ok(c, result.values);
 });
 
@@ -223,7 +219,6 @@ const sampleCatalogRoute = createRoute({
 
 app.openapi(sampleCatalogRoute, async (c) => {
   const catalog = await readSampleCatalog(c.get("db"));
-  c.header("Cache-Control", "private, no-store");
   return ok(c, { source: SAMPLE_CATALOG_SOURCE_HOST, currencyCode: catalog.currencyCode, items: catalog.items });
 });
 
@@ -251,7 +246,6 @@ const sampleProductsRoute = createRoute({
 
 app.openapi(sampleProductsRoute, async (c) => {
   const { items } = c.req.valid("json");
-  c.header("Cache-Control", "private, no-store");
   return ok(c, await importSampleProducts(c.get("db"), items, { actorId: requestActorId(c), rights: productImportRights(c) }));
 });
 
@@ -272,7 +266,6 @@ const samplePhotosRoute = createRoute({
 app.openapi(samplePhotosRoute, async (c) => {
   const batch = c.req.valid("json");
   const db = c.get("db");
-  c.header("Cache-Control", "private, no-store");
   return ok(c, await importSamplePhotos(db, batch, { importMedia: remoteMediaImporter(db, c.env.BUCKET) }));
 });
 
@@ -299,7 +292,6 @@ const trashSampleCatalogRoute = createRoute({
 
 app.openapi(trashSampleCatalogRoute, async (c) => {
   const result = await trashSampleProducts(c.get("db"));
-  c.header("Cache-Control", "private, no-store");
   return ok(c, result);
 });
 

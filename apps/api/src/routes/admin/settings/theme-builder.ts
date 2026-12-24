@@ -205,7 +205,6 @@ app.openapi(createRoute({
     ...errorResponses,
   },
 }), async (c) => {
-  c.header("Cache-Control", "private, no-store");
   const db = c.get("db");
   const query = c.req.valid("query");
   const read = await templateUpdateFor(db, query.compare === "true");
@@ -443,7 +442,6 @@ app.openapi(createRoute({
     ...errorResponses,
   },
 }), async (c) => {
-  c.header("Cache-Control", "private, no-store");
   const input = c.req.valid("json");
   const choice = await resolveAppProvider(requestAppProviders(c), "ai", input.providerId);
   if (!choice.provider) throw new ValidationError(choice.issue);

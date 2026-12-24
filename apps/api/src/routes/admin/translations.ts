@@ -50,10 +50,6 @@ const resourceParam = z.object({ type: z.enum(TRANSLATION_EDITOR_TYPES), id: z.s
 const writeResponses = { ...errorResponses, 409: conflictResponse };
 
 
-function noStore(c: Context) {
-  c.header("Cache-Control", "private, no-store");
-}
-
 /**
  * The caller's own authority for this kind of resource: the request's
  * permissions (staff's fresh grants, an agent's or an app's grant), never the
@@ -110,7 +106,6 @@ app.openapi(createRoute({
     ...errorResponses,
   },
 }), async (c) => {
-  noStore(c);
   const query = c.req.valid("query");
   await assertMay(c, query.type, "view");
   const result = await listTranslatableResources(c.get("db"), query.type, {
@@ -137,7 +132,6 @@ app.openapi(createRoute({
     ...errorResponses,
   },
 }), async (c) => {
-  noStore(c);
   const db = c.get("db");
   const [installations, defaultLocale] = await Promise.all([
     listActiveProviderPlugins(db, "translation"),
@@ -165,7 +159,6 @@ app.openapi(createRoute({
     ...writeResponses,
   },
 }), async (c) => {
-  noStore(c);
   const input = c.req.valid("json");
   const db = c.get("db");
   const choice = await resolveAppProvider(requestAppProviders(c), "translation", input.providerId);
@@ -197,7 +190,6 @@ app.openapi(createRoute({
     ...errorResponses,
   },
 }), async (c) => {
-  noStore(c);
   const { type, id } = c.req.valid("param");
   await assertMay(c, type, "view");
   const view = await getResourceTranslations(c.get("db"), type, id, {
@@ -222,7 +214,6 @@ app.openapi(createRoute({
     ...writeResponses,
   },
 }), async (c) => {
-  noStore(c);
   const { type, id } = c.req.valid("param");
   await assertMay(c, type, "edit");
   const body = c.req.valid("json");
@@ -262,7 +253,6 @@ app.openapi(createRoute({
   request: { params: resourceParam, query: translationContextQuerySchema },
   responses: { 200: jsonResponse("Deleted", successEnvelope(z.object({ type: z.string(), id: z.string() }))), ...writeResponses },
 }), async (c) => {
-  noStore(c);
   const { type, id } = c.req.valid("param");
   await assertMay(c, type, "edit");
   await deleteResourceTranslation(c.get("db"), type, id, c.req.valid("query"));

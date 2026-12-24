@@ -12,7 +12,7 @@
 import { z } from "@hono/zod-openapi";
 import { createRoute } from "../../openapi/route";
 import { adminRouter } from "./admin-router";
-import type { Context, MiddlewareHandler } from "hono";
+import type { Context } from "hono";
 import { eq } from "drizzle-orm";
 import { orderReturns } from "@scalius/database/schema";
 import {
@@ -45,12 +45,6 @@ import {
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
 const app = adminRouter();
-
-const noStore: MiddlewareHandler = async (c, next) => {
-  await next();
-  c.header("Cache-Control", "private, no-store");
-};
-app.use("*", noStore);
 
 const ReturnResource = namedSharedSchema(EVENT_REPRESENTATION_SCHEMAS.return, "ReturnResource");
 const idParam = z.object({ id: z.string().min(1).max(128) });

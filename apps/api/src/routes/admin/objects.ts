@@ -61,7 +61,6 @@ const revisionQuery = z.object({ expectedRevision: z.coerce.number().int().min(1
 const deletedResponse = jsonResponse("Deleted", successEnvelope(z.object({ id: z.string(), deleted: z.literal(true) })));
 
 app.use("*", async (c, next) => {
-  c.header("Cache-Control", "private, no-store");
   await next();
 });
 

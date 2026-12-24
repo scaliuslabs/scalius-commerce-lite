@@ -8,7 +8,6 @@
 import { z } from "@hono/zod-openapi";
 import { createRoute } from "../../../openapi/route";
 import { adminRouter } from "../admin-router";
-import type { Context } from "hono";
 import {
   CHANNEL_PRODUCTS_PAGE_MAX,
   getSalesChannel,
@@ -28,10 +27,6 @@ const TAG = "Admin - Sales channels";
 const channelParam = z.object({ id: z.string().min(1).max(160) });
 const channelEnvelope = successEnvelope(z.object({ channel: salesChannelRecordSchema }));
 
-function noStore(c: Context) {
-  c.header("Cache-Control", "private, no-store");
-}
-
 app.openapi(createRoute({
   operationId: "dashboard.sales_channels.list",
   // Settings → Sales channels (MARKETS-DESIGN D6). Product staff read the list
@@ -45,7 +40,6 @@ app.openapi(createRoute({
   description: "The online store first, then Google, Meta, AI agents and each app's channels, with their status, the locations they sell from and how many products are published to each.",
   responses: { 200: jsonResponse("Sales channels", successEnvelope(z.object({ items: z.array(salesChannelRecordSchema) }))), ...errorResponses },
 }), async (c) => {
-  noStore(c);
   return ok(c, { items: (await listSalesChannels(c.get("db"))).map(presentSalesChannel) });
 });
 
@@ -60,7 +54,6 @@ app.openapi(createRoute({
   request: { params: channelParam },
   responses: { 200: jsonResponse("The channel", channelEnvelope), ...errorResponses },
 }), async (c) => {
-  noStore(c);
   return ok(c, { channel: presentSalesChannel(await getSalesChannel(c.get("db"), c.req.valid("param").id)) });
 });
 
@@ -77,7 +70,6 @@ app.openapi(createRoute({
   request: { params: channelParam, body: jsonBody(updateSalesChannelSchema) },
   responses: { 200: jsonResponse("The saved channel", channelEnvelope), ...errorResponses, 409: conflictResponse },
 }), async (c) => {
-  noStore(c);
   const { channel, locationsChanged } = await updateSalesChannel(c.get("db"), c.req.valid("param").id, c.req.valid("json"));
   if (locationsChanged) {
     // The online store's stored availability bands read the channel's locations.
@@ -107,7 +99,6 @@ app.openapi(createRoute({
     ...errorResponses,
   },
 }), async (c) => {
-  noStore(c);
   const { cursor, limit } = c.req.valid("query");
   const page = await listChannelProducts(c.get("db"), c.req.valid("param").id, { after: cursor, limit });
   return ok(c, { productIds: page.productIds, nextCursor: page.nextAfter });

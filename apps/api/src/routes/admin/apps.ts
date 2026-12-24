@@ -143,10 +143,6 @@ const APP_LOG_PAGE_MAX = 100;
 const isoOrNull = (seconds: number | null) => (seconds === null ? null : new Date(seconds * 1000).toISOString());
 const iso = (seconds: number) => new Date(seconds * 1000).toISOString();
 
-function noStore(c: { header(name: string, value: string): void }) {
-  c.header("Cache-Control", "private, no-store");
-}
-
 // ── Schemas ──
 
 /** One declared read of a function or extension, as the dashboard lists it. */
@@ -865,7 +861,6 @@ const listRoute = createRoute({
 });
 
 app.openapi(listRoute, async (c) => {
-  noStore(c);
   const db = c.get("db");
   await syncBundledPlugins(db);
   const { installations, unreadable } = await readPluginInstallations(db);
@@ -1050,7 +1045,6 @@ const surfacesRoute = createRoute({
 });
 
 app.openapi(surfacesRoute, async (c) => {
-  noStore(c);
   const installations = await listPluginInstallations(c.get("db"));
   const apps = installations
     .filter((installation) => installation.status === "active" && installation.grant !== null)
@@ -1126,7 +1120,6 @@ const storefrontProblemsRoute = createRoute({
 });
 
 app.openapi(storefrontProblemsRoute, async (c) => {
-  noStore(c);
   const db = c.get("db");
   const installations = await listPluginInstallations(db);
   const withStorefront = installations.filter((installation) => pluginHasStorefrontModule(installation.manifest.storefront));
@@ -1178,7 +1171,6 @@ const getRoute = createRoute({
 });
 
 app.openapi(getRoute, async (c) => {
-  noStore(c);
   const installation = await loadApp(c, c.req.valid("param").id);
   return ok(c, { app: await detail(c, installation) });
 });
@@ -1210,7 +1202,6 @@ const activateRoute = createRoute({
 });
 
 app.openapi(activateRoute, async (c) => {
-  noStore(c);
   const actor = c.get("user") as { id?: string; isSuperAdmin?: boolean } | undefined;
   // Consent is a person's: a Super Admin in the dashboard, never an agent or a plugin.
   if (!actor?.id || actor.isSuperAdmin !== true || c.get("agentPrincipal") || c.get("pluginPrincipal")) {
@@ -1252,7 +1243,6 @@ const deactivateRoute = createRoute({
 });
 
 app.openapi(deactivateRoute, async (c) => {
-  noStore(c);
   const { id } = c.req.valid("param");
   const { deactivatePluginWithHooks } = await lifecycle();
   const result = await deactivatePluginWithHooks(lifecycleContext(c), id, { expectedRevision: c.req.valid("json").expectedRevision });
@@ -1287,7 +1277,6 @@ const functionBlockingRoute = createRoute({
 });
 
 app.openapi(functionBlockingRoute, async (c) => {
-  noStore(c);
   const actor = c.get("user") as { id?: string; name?: string | null; isSuperAdmin?: boolean } | undefined;
   const { id, point } = c.req.valid("param");
   const body = c.req.valid("json");
@@ -1344,7 +1333,6 @@ const featuresListRoute = createRoute({
 });
 
 app.openapi(featuresListRoute, async (c) => {
-  noStore(c);
   const installation = await loadApp(c, c.req.valid("param").id);
   return ok(c, { revision: installation.revision, status: installation.status, features: await featureRows(installation) });
 });
@@ -1371,7 +1359,6 @@ const featureEnableRoute = createRoute({
 });
 
 app.openapi(featureEnableRoute, async (c) => {
-  noStore(c);
   const actor = c.get("user") as { id?: string; isSuperAdmin?: boolean } | undefined;
   // Consent is a person's: a Super Admin in the dashboard, never an agent or a plugin.
   if (!actor?.id || actor.isSuperAdmin !== true || c.get("agentPrincipal") || c.get("pluginPrincipal")) {
@@ -1406,7 +1393,6 @@ const featureDisableRoute = createRoute({
 });
 
 app.openapi(featureDisableRoute, async (c) => {
-  noStore(c);
   const { id, featureId } = c.req.valid("param");
   const body = c.req.valid("json");
   const { setPluginFeatureWithHooks } = await lifecycle();
@@ -1442,7 +1428,6 @@ const settingsRoute = createRoute({
 });
 
 app.openapi(settingsRoute, async (c) => {
-  noStore(c);
   const { id } = c.req.valid("param");
   const body = c.req.valid("json");
   const installation = await writePluginSettings(c.get("db"), id, body.values, {
@@ -1482,7 +1467,6 @@ const uninstallRoute = createRoute({
 });
 
 app.openapi(uninstallRoute, async (c) => {
-  noStore(c);
   const { id } = c.req.valid("param");
   const body = c.req.valid("json");
   const { uninstallPluginWithHooks } = await lifecycle();
@@ -1523,7 +1507,6 @@ const logsRoute = createRoute({
 });
 
 app.openapi(logsRoute, async (c) => {
-  noStore(c);
   const { id } = c.req.valid("param");
   const query = c.req.valid("query");
   await requirePluginInstallation(c.get("db"), id);
@@ -1561,7 +1544,6 @@ const deliveriesRoute = createRoute({
 });
 
 app.openapi(deliveriesRoute, async (c) => {
-  noStore(c);
   const { id } = c.req.valid("param");
   await requirePluginInstallation(c.get("db"), id);
   const page = await listPluginEventDeliveries(c.get("db"), id, c.req.valid("query"));
@@ -1585,7 +1567,6 @@ const retryRoute = createRoute({
 });
 
 app.openapi(retryRoute, async (c) => {
-  noStore(c);
   const { id, deliveryId } = c.req.valid("param");
   const db = c.get("db");
   const delivery = await retryPluginEventDelivery(db, id, deliveryId);

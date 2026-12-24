@@ -232,96 +232,91 @@ const listRoute = createRoute({
 });
 
 app.openapi(listRoute, async (c) => {
-    try {
-        const db = c.get("db");
-        const query = c.req.valid("query");
-        const search = query.search;
-        const page = query.page;
-        const limit = query.limit;
-        const offset = (page - 1) * limit;
+    const db = c.get("db");
+    const query = c.req.valid("query");
+    const search = query.search;
+    const page = query.page;
+    const limit = query.limit;
+    const offset = (page - 1) * limit;
 
-        const conditions = [isNull(places.deletedAt)];
+    const conditions = [isNull(places.deletedAt)];
 
-        // A child is in its parent's country: with a parent, its index alone reads them.
-        if (query.country && !query.parentId) conditions.push(eq(places.countryCode, countryOf(query.country)));
-        if (query.level) conditions.push(eq(places.level, query.level));
-        if (query.parentId) conditions.push(eq(places.parentId, query.parentId));
-        if (query.id) conditions.push(eq(places.id, query.id));
-        if (query.isActive) conditions.push(eq(places.isActive, query.isActive === "true"));
-        const term = search?.trim().toLocaleLowerCase() ?? "";
-        // One parent's children, or a country's top level, are a bounded
-        // list: a search reads it all and ranks it with the shared place
-        // matcher (Bangla typing finds English names, old spellings new ones).
-        // An unscoped search over every thana or area matches the text as typed.
-        const rankedSearch = Boolean(term) && (Boolean(query.parentId) || query.level === 1);
-        if (term && !rankedSearch) {
-            // lower() folds ASCII case; Bangla has no case, so it matches as typed.
-            conditions.push(containsText(places.name, term));
-        }
-
-        const parent = alias(places, "parent_location");
-        const grandparent = alias(places, "grandparent_location");
-        const selected = db
-            .select({ location: places, parentName: parent.name, grandparentName: grandparent.name })
-            .from(places)
-            .leftJoin(parent, eq(parent.id, places.parentId))
-            .leftJoin(grandparent, eq(grandparent.id, parent.parentId))
-            .where(and(...conditions))
-            .orderBy(
-                ...(term && !rankedSearch
-                    ? [sql`CASE WHEN ${startsWithText(sql`lower(${places.name})`, term)} THEN 0 ELSE 1 END`]
-                    : []),
-                asc(places.sortOrder),
-                asc(places.name),
-                asc(places.id),
-            );
-        const ranked = rankedSearch
-            ? rankPlaces(
-                (await selected.limit(PLACE_SEARCH_SCOPE_LIMIT)).map((row) => ({ ...row, name: row.location.name })),
-                term,
-            )
-            : null;
-        const rows = ranked ? ranked.slice(offset, offset + limit) : await selected.limit(limit).offset(offset);
-        const locations = rows.map((row) => row.location);
-        const pathOf = new Map(rows.map((row) => [
-            row.location.id,
-            [row.parentName, row.grandparentName].filter((name): name is string => Boolean(name)),
-        ]));
-
-        const totalCount = ranked
-            ? ranked.length
-            : (await db
-                .select({ count: sql<number>`count(*)` })
-                .from(places)
-                .where(and(...conditions))
-                .get())?.count || 0;
-        // Places with levels under them; a country's top of four levels counts three down.
-        const parents = locations.filter((location) => location.level < placeLevels(location.countryCode).length);
-        const depth = parents.some((location) => placeLevels(location.countryCode).length - location.level >= 3) ? 3 : 2;
-        const descendants = await countPlaceDescendants(db, parents.map((location) => location.id), depth);
-
-        const formattedLocations = locations.map((location) => ({
-            ...formatPlace(location),
-            displayName: `${location.name}`,
-            parentPath: pathOf.get(location.id) ?? [],
-            ...(location.level < placeLevels(location.countryCode).length
-                ? { descendants: descendants.get(location.id) ?? {} }
-                : {}),
-        }));
-
-        return ok(c, {
-            locations: formattedLocations,
-            pagination: {
-                total: totalCount,
-                page,
-                limit,
-                totalPages: Math.ceil(totalCount / limit)
-            }
-        });
-    } catch (error: unknown) {
-        console.error("Error fetching delivery locations:", error);
-        throw error;
+    // A child is in its parent's country: with a parent, its index alone reads them.
+    if (query.country && !query.parentId) conditions.push(eq(places.countryCode, countryOf(query.country)));
+    if (query.level) conditions.push(eq(places.level, query.level));
+    if (query.parentId) conditions.push(eq(places.parentId, query.parentId));
+    if (query.id) conditions.push(eq(places.id, query.id));
+    if (query.isActive) conditions.push(eq(places.isActive, query.isActive === "true"));
+    const term = search?.trim().toLocaleLowerCase() ?? "";
+    // One parent's children, or a country's top level, are a bounded
+    // list: a search reads it all and ranks it with the shared place
+    // matcher (Bangla typing finds English names, old spellings new ones).
+    // An unscoped search over every thana or area matches the text as typed.
+    const rankedSearch = Boolean(term) && (Boolean(query.parentId) || query.level === 1);
+    if (term && !rankedSearch) {
+        // lower() folds ASCII case; Bangla has no case, so it matches as typed.
+        conditions.push(containsText(places.name, term));
     }
+
+    const parent = alias(places, "parent_location");
+    const grandparent = alias(places, "grandparent_location");
+    const selected = db
+        .select({ location: places, parentName: parent.name, grandparentName: grandparent.name })
+        .from(places)
+        .leftJoin(parent, eq(parent.id, places.parentId))
+        .leftJoin(grandparent, eq(grandparent.id, parent.parentId))
+        .where(and(...conditions))
+        .orderBy(
+            ...(term && !rankedSearch
+                ? [sql`CASE WHEN ${startsWithText(sql`lower(${places.name})`, term)} THEN 0 ELSE 1 END`]
+                : []),
+            asc(places.sortOrder),
+            asc(places.name),
+            asc(places.id),
+        );
+    const ranked = rankedSearch
+        ? rankPlaces(
+            (await selected.limit(PLACE_SEARCH_SCOPE_LIMIT)).map((row) => ({ ...row, name: row.location.name })),
+            term,
+        )
+        : null;
+    const rows = ranked ? ranked.slice(offset, offset + limit) : await selected.limit(limit).offset(offset);
+    const locations = rows.map((row) => row.location);
+    const pathOf = new Map(rows.map((row) => [
+        row.location.id,
+        [row.parentName, row.grandparentName].filter((name): name is string => Boolean(name)),
+    ]));
+
+    const totalCount = ranked
+        ? ranked.length
+        : (await db
+            .select({ count: sql<number>`count(*)` })
+            .from(places)
+            .where(and(...conditions))
+            .get())?.count || 0;
+    // Places with levels under them; a country's top of four levels counts three down.
+    const parents = locations.filter((location) => location.level < placeLevels(location.countryCode).length);
+    const depth = parents.some((location) => placeLevels(location.countryCode).length - location.level >= 3) ? 3 : 2;
+    const descendants = await countPlaceDescendants(db, parents.map((location) => location.id), depth);
+
+    const formattedLocations = locations.map((location) => ({
+        ...formatPlace(location),
+        displayName: `${location.name}`,
+        parentPath: pathOf.get(location.id) ?? [],
+        ...(location.level < placeLevels(location.countryCode).length
+            ? { descendants: descendants.get(location.id) ?? {} }
+            : {}),
+    }));
+
+    return ok(c, {
+        locations: formattedLocations,
+        pagination: {
+            total: totalCount,
+            page,
+            limit,
+            totalPages: Math.ceil(totalCount / limit)
+        }
+    });
 });
 
 // ── Countries ──
@@ -499,16 +494,11 @@ const bulkDeleteRoute = createRoute({
 });
 
 app.openapi(bulkDeleteRoute, async (c) => {
-    try {
-        const db = c.get("db");
-        const { ids } = c.req.valid("json");
-        await deletePlaces(db, ids);
+    const db = c.get("db");
+    const { ids } = c.req.valid("json");
+    await deletePlaces(db, ids);
 
-        return ok(c, { message: `${ids.length} locations deleted successfully.` });
-    } catch (error: unknown) {
-        console.error("Error bulk deleting delivery locations:", error);
-        throw error;
-    }
+    return ok(c, { message: `${ids.length} locations deleted successfully.` });
 });
 
 // ── Get Location By ID ──

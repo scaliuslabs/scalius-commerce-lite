@@ -39,7 +39,6 @@ const app = adminRouter();
 
 app.use("*", async (c, next) => {
   await next();
-  c.header("Cache-Control", "private, no-store");
 });
 
 const isoOrNull = (seconds: number | null) => (seconds === null ? null : new Date(seconds * 1000).toISOString());

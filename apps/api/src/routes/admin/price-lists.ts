@@ -7,7 +7,6 @@
 import { z } from "@hono/zod-openapi";
 import { createRoute } from "../../openapi/route";
 import { adminRouter } from "./admin-router";
-import type { Context } from "hono";
 import {
   createPriceList,
   deletePriceList,
@@ -39,10 +38,6 @@ const idParam = z.object({ id: z.string().min(1).max(64) });
 const listEnvelope = successEnvelope(z.object({ priceList: priceListSchema }));
 const writeResponses = { ...errorResponses, 409: conflictResponse };
 
-function noStore(c: Context) {
-  c.header("Cache-Control", "private, no-store");
-}
-
 app.openapi(createRoute({
   operationId: "dashboard.price_lists.list",
   // =============================================
@@ -59,7 +54,6 @@ app.openapi(createRoute({
   request: { query: z.object({ marketId: z.string().min(1).max(64).optional() }) },
   responses: { 200: jsonResponse("Price lists", successEnvelope(z.object({ items: z.array(priceListSchema) }))), ...errorResponses },
 }), async (c) => {
-  noStore(c);
   const { marketId } = c.req.valid("query");
   return ok(c, { items: (await listPriceLists(c.get("db"), { marketId })).map(presentPriceList) });
 });
@@ -77,7 +71,6 @@ app.openapi(createRoute({
   request: { body: jsonBody(createPriceListSchema) },
   responses: { 201: jsonResponse("The new price list", listEnvelope), ...writeResponses },
 }), async (c) => {
-  noStore(c);
   const { startsAt, endsAt, ...input } = c.req.valid("json");
   const priceList = await createPriceList(c.get("db"), {
     ...input,
@@ -105,7 +98,6 @@ app.openapi(createRoute({
   description: "Every market (the backup first) and every customer segment, by name: the choices for a new price list.",
   responses: { 200: jsonResponse("The choices", successEnvelope(choicesSchema)), ...errorResponses },
 }), async (c) => {
-  noStore(c);
   return ok(c, await priceListChoices(c.get("db")));
 });
 
@@ -120,7 +112,6 @@ app.openapi(createRoute({
   request: { params: idParam },
   responses: { 200: jsonResponse("The price list", listEnvelope), ...errorResponses },
 }), async (c) => {
-  noStore(c);
   return ok(c, { priceList: presentPriceList(await getPriceList(c.get("db"), c.req.valid("param").id)) });
 });
 
@@ -137,7 +128,6 @@ app.openapi(createRoute({
   request: { params: idParam, body: jsonBody(updatePriceListSchema) },
   responses: { 200: jsonResponse("The saved price list", listEnvelope), ...writeResponses },
 }), async (c) => {
-  noStore(c);
   const { startsAt, endsAt, ...update } = c.req.valid("json");
   const priceList = await updatePriceList(c.get("db"), c.req.valid("param").id, {
     ...update,
@@ -160,7 +150,6 @@ app.openapi(createRoute({
   request: { params: idParam, query: z.object({ expectedRevision: z.coerce.number().int().positive() }) },
   responses: { 200: jsonResponse("Deleted", successEnvelope(z.object({ id: z.string() }))), ...writeResponses },
 }), async (c) => {
-  noStore(c);
   const { id } = c.req.valid("param");
   await deletePriceList(c.get("db"), id, c.req.valid("query").expectedRevision);
   return ok(c, { id });
@@ -193,7 +182,6 @@ app.openapi(createRoute({
     ...errorResponses,
   },
 }), async (c) => {
-  noStore(c);
   const db = c.get("db");
   const { id } = c.req.valid("param");
   const [priceList, page] = await Promise.all([
@@ -216,7 +204,6 @@ app.openapi(createRoute({
   request: { params: idParam, body: jsonBody(setPriceListPricesSchema) },
   responses: { 200: jsonResponse("The saved price list", listEnvelope), ...writeResponses },
 }), async (c) => {
-  noStore(c);
   const priceList = await setPriceListPrices(c.get("db"), c.req.valid("param").id, c.req.valid("json"));
   return ok(c, { priceList: presentPriceList(priceList) });
 });

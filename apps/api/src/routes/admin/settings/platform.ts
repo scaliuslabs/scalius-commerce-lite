@@ -104,7 +104,6 @@ const getPlatformRoute = createRoute({
 });
 
 app.openapi(getPlatformRoute, async (c) => {
-  c.header("Cache-Control", "private, no-store");
   return respond(c, await getPlatformSettingsDocument(c.get("db")));
 });
 
@@ -131,7 +130,6 @@ app.openapi(updatePlatformRoute, async (c) => {
   const { expectedRevision, ...patch } = c.req.valid("json");
   const saved = await savePlatformSettings(c.get("db"), patch, settingsMirror(c.env), { expectedRevision });
 
-  c.header("Cache-Control", "private, no-store");
   return respond(c, saved);
 });
 
@@ -170,7 +168,6 @@ async function storefrontAnswers(url: string, signal: AbortSignal): Promise<bool
 
 app.openapi(storefrontCheckRoute, async (c) => {
   const { value } = await getPlatformSettingsDocument(c.get("db"));
-  c.header("Cache-Control", "private, no-store");
   return ok(c, { url: value.storefrontUrl, reachable: await storefrontAnswers(value.storefrontUrl, c.req.raw.signal) });
 });
 

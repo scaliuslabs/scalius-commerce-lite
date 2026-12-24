@@ -9,7 +9,7 @@ import { z } from "@hono/zod-openapi";
 import { createRoute } from "../../openapi/route";
 import { adminRouter } from "./admin-router";
 import { nullableIsoTimestampSchema } from "../../schemas/timestamps";
-import type { Context, MiddlewareHandler } from "hono";
+import type { Context } from "hono";
 import { and, desc, eq, lt, or } from "drizzle-orm";
 import { bulkRuns, BULK_RUN_KINDS, type BulkRunKind } from "@scalius/database/schema";
 import { readStoreCurrency } from "@scalius/core/modules/markets";
@@ -51,12 +51,6 @@ import { requestActorId } from "./request-actor";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
 const app = adminRouter();
-
-const noStore: MiddlewareHandler = async (c, next) => {
-  await next();
-  c.header("Cache-Control", "private, no-store");
-};
-app.use("*", noStore);
 
 const sampleValue = z.union([z.string(), z.number(), z.boolean(), z.null()]);
 

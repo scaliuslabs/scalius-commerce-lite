@@ -250,183 +250,178 @@ const listUsersRoute = createRoute({
 });
 
 app.openapi(listUsersRoute, async (c) => {
-    try {
-        const db = c.get("db");
-        const { page, limit } = c.req.valid("query");
+    const db = c.get("db");
+    const { page, limit } = c.req.valid("query");
 
-        const adminUserRows = await db
-            .selectDistinct({
-                id: user.id,
-                name: user.name,
-                email: user.email,
-                emailVerified: user.emailVerified,
-                image: user.image,
-                twoFactorEnabled: user.twoFactorEnabled,
-                mustChangePassword: user.mustChangePassword,
-                mustEnrollTwoFactor: user.mustEnrollTwoFactor,
-                banned: user.banned,
-                banExpires: user.banExpires,
-                invitationId: adminInvitations.id,
-                invitationStatus: adminInvitations.status,
-                invitationDeliveryStatus: adminInvitations.deliveryStatus,
-                invitationExpiresAt: adminInvitations.expiresAt,
-                invitationLastSentAt: adminInvitations.lastSentAt,
-                isSuperAdmin: user.isSuperAdmin,
-                createdAt: user.createdAt
-            })
-            .from(user)
-            .leftJoin(userRoles, eq(userRoles.userId, user.id))
-            .leftJoin(userPermissions, and(
-                eq(userPermissions.userId, user.id),
-                eq(userPermissions.granted, true),
-            ))
-            .leftJoin(adminInvitations, eq(adminInvitations.userId, user.id))
-            .where(adminPrincipalPredicate())
-            .orderBy(desc(user.createdAt), desc(user.id))
-            .limit(limit + 1)
-            .offset((page - 1) * limit);
-        const hasMore = adminUserRows.length > limit;
-        const adminUsers = adminUserRows.slice(0, limit);
+    const adminUserRows = await db
+        .selectDistinct({
+            id: user.id,
+            name: user.name,
+            email: user.email,
+            emailVerified: user.emailVerified,
+            image: user.image,
+            twoFactorEnabled: user.twoFactorEnabled,
+            mustChangePassword: user.mustChangePassword,
+            mustEnrollTwoFactor: user.mustEnrollTwoFactor,
+            banned: user.banned,
+            banExpires: user.banExpires,
+            invitationId: adminInvitations.id,
+            invitationStatus: adminInvitations.status,
+            invitationDeliveryStatus: adminInvitations.deliveryStatus,
+            invitationExpiresAt: adminInvitations.expiresAt,
+            invitationLastSentAt: adminInvitations.lastSentAt,
+            isSuperAdmin: user.isSuperAdmin,
+            createdAt: user.createdAt
+        })
+        .from(user)
+        .leftJoin(userRoles, eq(userRoles.userId, user.id))
+        .leftJoin(userPermissions, and(
+            eq(userPermissions.userId, user.id),
+            eq(userPermissions.granted, true),
+        ))
+        .leftJoin(adminInvitations, eq(adminInvitations.userId, user.id))
+        .where(adminPrincipalPredicate())
+        .orderBy(desc(user.createdAt), desc(user.id))
+        .limit(limit + 1)
+        .offset((page - 1) * limit);
+    const hasMore = adminUserRows.length > limit;
+    const adminUsers = adminUserRows.slice(0, limit);
 
-        const rolesByUserId = new Map<string, Array<{
-            id: string;
-            name: string;
-            displayName: string;
-        }>>();
-        const overridesByUserId = new Map<string, Array<{
-            permissionName: string;
-            granted: boolean;
-        }>>();
-        const adminUserIds = adminUsers.map(({ id }) => id);
-        for (
-            let offset = 0;
-            offset < adminUserIds.length;
-            offset += ADMIN_USER_ENRICHMENT_CHUNK_SIZE
-        ) {
-            const userIds = adminUserIds.slice(
-                offset,
-                offset + ADMIN_USER_ENRICHMENT_CHUNK_SIZE,
-            );
-            const [roleRows = [], overrideRows = []] = await safeBatch(db, [
-                db
-                    .select({
-                        userId: userRoles.userId,
-                        id: roles.id,
-                        name: roles.name,
-                        displayName: roles.displayName
-                    })
-                    .from(userRoles)
-                    .innerJoin(roles, eq(userRoles.roleId, roles.id))
-                    .where(inArray(userRoles.userId, userIds)),
-                db
-                    .select({
-                        userId: userPermissions.userId,
-                        permissionName: permissions.name,
-                        granted: userPermissions.granted
-                    })
-                    .from(userPermissions)
-                    .innerJoin(permissions, eq(userPermissions.permissionId, permissions.id))
-                    .where(inArray(userPermissions.userId, userIds)),
-            ] as const);
+    const rolesByUserId = new Map<string, Array<{
+        id: string;
+        name: string;
+        displayName: string;
+    }>>();
+    const overridesByUserId = new Map<string, Array<{
+        permissionName: string;
+        granted: boolean;
+    }>>();
+    const adminUserIds = adminUsers.map(({ id }) => id);
+    for (
+        let offset = 0;
+        offset < adminUserIds.length;
+        offset += ADMIN_USER_ENRICHMENT_CHUNK_SIZE
+    ) {
+        const userIds = adminUserIds.slice(
+            offset,
+            offset + ADMIN_USER_ENRICHMENT_CHUNK_SIZE,
+        );
+        const [roleRows = [], overrideRows = []] = await safeBatch(db, [
+            db
+                .select({
+                    userId: userRoles.userId,
+                    id: roles.id,
+                    name: roles.name,
+                    displayName: roles.displayName
+                })
+                .from(userRoles)
+                .innerJoin(roles, eq(userRoles.roleId, roles.id))
+                .where(inArray(userRoles.userId, userIds)),
+            db
+                .select({
+                    userId: userPermissions.userId,
+                    permissionName: permissions.name,
+                    granted: userPermissions.granted
+                })
+                .from(userPermissions)
+                .innerJoin(permissions, eq(userPermissions.permissionId, permissions.id))
+                .where(inArray(userPermissions.userId, userIds)),
+        ] as const);
 
-            for (const row of roleRows) {
-                const existing = rolesByUserId.get(row.userId) ?? [];
-                existing.push({
-                    id: row.id,
-                    name: row.name,
-                    displayName: row.displayName,
-                });
-                rolesByUserId.set(row.userId, existing);
-            }
-            for (const row of overrideRows) {
-                const existing = overridesByUserId.get(row.userId) ?? [];
-                existing.push({
-                    permissionName: row.permissionName,
-                    granted: row.granted,
-                });
-                overridesByUserId.set(row.userId, existing);
-            }
+        for (const row of roleRows) {
+            const existing = rolesByUserId.get(row.userId) ?? [];
+            existing.push({
+                id: row.id,
+                name: row.name,
+                displayName: row.displayName,
+            });
+            rolesByUserId.set(row.userId, existing);
         }
-
-        const nowMs = Date.now();
-        const usersWithRoles = adminUsers.map((adminUser) => {
-            const allUserRoles = rolesByUserId.get(adminUser.id) ?? [];
-            const userRoleData = allUserRoles.slice(0, ADMIN_USER_ROLE_LIMIT).map((role) => ({
-                id: role.id.slice(0, 100),
-                name: role.name.slice(0, 50),
-                displayName: role.displayName.slice(0, 100),
-            }));
-            const allOverrides = overridesByUserId.get(adminUser.id) ?? [];
-            const overrides = allOverrides.slice(0, ADMIN_USER_OVERRIDE_LIMIT);
-
-            const grants = overrides.filter((o) => o.granted).map((o) => o.permissionName);
-            const denials = overrides.filter((o) => !o.granted).map((o) => o.permissionName);
-
-            const {
-                banned,
-                banExpires,
-                invitationId,
-                invitationStatus,
-                invitationDeliveryStatus,
-                invitationExpiresAt,
-                invitationLastSentAt,
-                ...publicAdminUser
-            } = adminUser;
-            const banExpiresAt = banExpires instanceof Date
-                ? banExpires.getTime()
-                : Number(banExpires ?? 0) * 1000;
-            const pendingInvitation = invitationId
-                && invitationStatus === "pending"
-                && publicAdminUser.mustChangePassword;
-            const invitationExpiryMs = invitationExpiresAt instanceof Date
-                ? invitationExpiresAt.getTime()
-                : Number(invitationExpiresAt ?? 0) * 1000;
-            const invitation = pendingInvitation
-                ? {
-                    status: invitationDeliveryStatus === "failed"
-                        ? "delivery_failed" as const
-                        : invitationExpiresAt && invitationExpiryMs <= nowMs
-                            ? "expired" as const
-                            : "pending" as const,
-                    expiresAt: invitationExpiresAt
-                        ? new Date(invitationExpiryMs).toISOString()
-                        : null,
-                    lastSentAt: invitationLastSentAt
-                        ? new Date(
-                            invitationLastSentAt instanceof Date
-                                ? invitationLastSentAt.getTime()
-                                : Number(invitationLastSentAt) * 1000,
-                        ).toISOString()
-                        : null,
-                }
-                : null;
-
-            return {
-                ...publicAdminUser,
-                id: publicAdminUser.id.slice(0, 100),
-                name: publicAdminUser.name.slice(0, 100),
-                email: publicAdminUser.email.slice(0, 320),
-                image: publicAdminUser.image?.slice(0, 2048) ?? null,
-                suspended: Boolean(banned && (!banExpires || banExpiresAt > nowMs)),
-                invitation,
-                roles: userRoleData,
-                rolesTruncated: allUserRoles.length > userRoleData.length,
-                overrides: {
-                    grants: grants.map((name) => name.slice(0, 150)),
-                    denials: denials.map((name) => name.slice(0, 150)),
-                },
-                overridesTruncated: allOverrides.length > overrides.length,
-            };
-        });
-
-        return ok(c, {
-            users: usersWithRoles,
-            pagination: { page, limit, hasMore },
-        });
-    } catch (error: unknown) {
-        console.error("Get admin users error:", error);
-        throw error;
+        for (const row of overrideRows) {
+            const existing = overridesByUserId.get(row.userId) ?? [];
+            existing.push({
+                permissionName: row.permissionName,
+                granted: row.granted,
+            });
+            overridesByUserId.set(row.userId, existing);
+        }
     }
+
+    const nowMs = Date.now();
+    const usersWithRoles = adminUsers.map((adminUser) => {
+        const allUserRoles = rolesByUserId.get(adminUser.id) ?? [];
+        const userRoleData = allUserRoles.slice(0, ADMIN_USER_ROLE_LIMIT).map((role) => ({
+            id: role.id.slice(0, 100),
+            name: role.name.slice(0, 50),
+            displayName: role.displayName.slice(0, 100),
+        }));
+        const allOverrides = overridesByUserId.get(adminUser.id) ?? [];
+        const overrides = allOverrides.slice(0, ADMIN_USER_OVERRIDE_LIMIT);
+
+        const grants = overrides.filter((o) => o.granted).map((o) => o.permissionName);
+        const denials = overrides.filter((o) => !o.granted).map((o) => o.permissionName);
+
+        const {
+            banned,
+            banExpires,
+            invitationId,
+            invitationStatus,
+            invitationDeliveryStatus,
+            invitationExpiresAt,
+            invitationLastSentAt,
+            ...publicAdminUser
+        } = adminUser;
+        const banExpiresAt = banExpires instanceof Date
+            ? banExpires.getTime()
+            : Number(banExpires ?? 0) * 1000;
+        const pendingInvitation = invitationId
+            && invitationStatus === "pending"
+            && publicAdminUser.mustChangePassword;
+        const invitationExpiryMs = invitationExpiresAt instanceof Date
+            ? invitationExpiresAt.getTime()
+            : Number(invitationExpiresAt ?? 0) * 1000;
+        const invitation = pendingInvitation
+            ? {
+                status: invitationDeliveryStatus === "failed"
+                    ? "delivery_failed" as const
+                    : invitationExpiresAt && invitationExpiryMs <= nowMs
+                        ? "expired" as const
+                        : "pending" as const,
+                expiresAt: invitationExpiresAt
+                    ? new Date(invitationExpiryMs).toISOString()
+                    : null,
+                lastSentAt: invitationLastSentAt
+                    ? new Date(
+                        invitationLastSentAt instanceof Date
+                            ? invitationLastSentAt.getTime()
+                            : Number(invitationLastSentAt) * 1000,
+                    ).toISOString()
+                    : null,
+            }
+            : null;
+
+        return {
+            ...publicAdminUser,
+            id: publicAdminUser.id.slice(0, 100),
+            name: publicAdminUser.name.slice(0, 100),
+            email: publicAdminUser.email.slice(0, 320),
+            image: publicAdminUser.image?.slice(0, 2048) ?? null,
+            suspended: Boolean(banned && (!banExpires || banExpiresAt > nowMs)),
+            invitation,
+            roles: userRoleData,
+            rolesTruncated: allUserRoles.length > userRoleData.length,
+            overrides: {
+                grants: grants.map((name) => name.slice(0, 150)),
+                denials: denials.map((name) => name.slice(0, 150)),
+            },
+            overridesTruncated: allOverrides.length > overrides.length,
+        };
+    });
+
+    return ok(c, {
+        users: usersWithRoles,
+        pagination: { page, limit, hasMore },
+    });
 });
 
 const createAdminSchema = z.object({
@@ -459,113 +454,108 @@ const createUserRoute = createRoute({
 });
 
 app.openapi(createUserRoute, async (c) => {
-    try {
-        const db = c.get("db");
-        const sessionUser = c.get("user");
-        const env = c.env;
-        const auth = createAuth(env, { appProviders: requestAppProviders(c) });
+    const db = c.get("db");
+    const sessionUser = c.get("user");
+    const env = c.env;
+    const auth = createAuth(env, { appProviders: requestAppProviders(c) });
 
-        const { name, email, roleId } = c.req.valid("json");
-        const normalizedEmail = email.trim().toLowerCase();
+    const { name, email, roleId } = c.req.valid("json");
+    const normalizedEmail = email.trim().toLowerCase();
 
-        if (!env.BETTER_AUTH_URL && !env.PUBLIC_API_BASE_URL) {
-            throw new ValidationError("BETTER_AUTH_URL or PUBLIC_API_BASE_URL must be configured");
-        }
+    if (!env.BETTER_AUTH_URL && !env.PUBLIC_API_BASE_URL) {
+        throw new ValidationError("BETTER_AUTH_URL or PUBLIC_API_BASE_URL must be configured");
+    }
 
-        const selectedRole = await db
-            .select({ id: roles.id, name: roles.name })
-            .from(roles)
-            .where(eq(roles.id, roleId))
-            .get();
-        if (!selectedRole) throw new ValidationError("Selected role does not exist");
+    const selectedRole = await db
+        .select({ id: roles.id, name: roles.name })
+        .from(roles)
+        .where(eq(roles.id, roleId))
+        .get();
+    if (!selectedRole) throw new ValidationError("Selected role does not exist");
 
-        const delegator = delegatingUser(c);
-        if (selectedRole.name === "super_admin" && !delegator.isSuperAdmin) {
-            throw new ForbiddenError("Only the store owner can assign the Super Admin role");
-        }
+    const delegator = delegatingUser(c);
+    if (selectedRole.name === "super_admin" && !delegator.isSuperAdmin) {
+        throw new ForbiddenError("Only the store owner can assign the Super Admin role");
+    }
 
-        const callerPermissions = c.get("adminPermissions");
-        if (!delegator.isSuperAdmin) {
-            const selectedRolePermissions = await db
-                .select({ name: permissions.name })
-                .from(rolePermissions)
-                .innerJoin(
-                    permissions,
-                    eq(rolePermissions.permissionId, permissions.id),
-                )
-                .where(eq(rolePermissions.roleId, roleId));
-            const exceedsCallerAuthority = selectedRolePermissions.some(
-                ({ name: permissionName }) => !callerPermissions.has(permissionName),
-            );
-            if (exceedsCallerAuthority) {
-                throw new ForbiddenError(
-                    "You cannot assign a role with permissions you do not have",
-                );
-            }
-        }
-
-        const existingUser = await db
-            .select({ id: user.id })
-            .from(user)
-            .where(eq(user.email, normalizedEmail))
-            .get();
-        if (existingUser) throw new ConflictError("A user with this email already exists");
-
-        const bootstrapPassword = generateBootstrapPassword();
-        const credential = await prepareCredentialIdentity({
-            name,
-            email: normalizedEmail,
-            password: bootstrapPassword,
-        }, { pepperKey: getCredentialEncryptionKey(c.env as unknown as Record<string, unknown>) });
-        const createdAdmin = await createInvitedAdminCredentialAccount(
-            db,
-            credential,
-            {
-                invitedByUserId: sessionUser.id,
-                roleId,
-            },
+    const callerPermissions = c.get("adminPermissions");
+    if (!delegator.isSuperAdmin) {
+        const selectedRolePermissions = await db
+            .select({ name: permissions.name })
+            .from(rolePermissions)
+            .innerJoin(
+                permissions,
+                eq(rolePermissions.permissionId, permissions.id),
+            )
+            .where(eq(rolePermissions.roleId, roleId));
+        const exceedsCallerAuthority = selectedRolePermissions.some(
+            ({ name: permissionName }) => !callerPermissions.has(permissionName),
         );
-
-        let emailFailed = false;
-        try {
-            await auth.api.requestPasswordReset({
-                headers: c.req.raw.headers,
-                body: {
-                    email: createdAdmin.email,
-                    redirectTo: "/auth/reset-password",
-                },
-            });
-        } catch {
-            console.warn("[Auth management] Administrator setup email delivery failed");
-            emailFailed = true;
-            await db
-                .update(adminInvitations)
-                .set({
-                    deliveryStatus: "failed",
-                    expiresAt: null,
-                    updatedAt: new Date(),
-                })
-                .where(eq(adminInvitations.id, createdAdmin.invitationId));
+        if (exceedsCallerAuthority) {
+            throw new ForbiddenError(
+                "You cannot assign a role with permissions you do not have",
+            );
         }
+    }
 
-        if (emailFailed) {
-            return created(c, {
-                message: "Admin user created but the setup email failed to send. The account is blocked until the password reset flow is completed and 2FA is enabled.",
-                user: { id: createdAdmin.userId, name: credential.name, email: createdAdmin.email },
-                emailFailed: true,
-                onboardingRequired: true,
-            });
-        }
+    const existingUser = await db
+        .select({ id: user.id })
+        .from(user)
+        .where(eq(user.email, normalizedEmail))
+        .get();
+    if (existingUser) throw new ConflictError("A user with this email already exists");
 
+    const bootstrapPassword = generateBootstrapPassword();
+    const credential = await prepareCredentialIdentity({
+        name,
+        email: normalizedEmail,
+        password: bootstrapPassword,
+    }, { pepperKey: getCredentialEncryptionKey(c.env as unknown as Record<string, unknown>) });
+    const createdAdmin = await createInvitedAdminCredentialAccount(
+        db,
+        credential,
+        {
+            invitedByUserId: sessionUser.id,
+            roleId,
+        },
+    );
+
+    let emailFailed = false;
+    try {
+        await auth.api.requestPasswordReset({
+            headers: c.req.raw.headers,
+            body: {
+                email: createdAdmin.email,
+                redirectTo: "/auth/reset-password",
+            },
+        });
+    } catch {
+        console.warn("[Auth management] Administrator setup email delivery failed");
+        emailFailed = true;
+        await db
+            .update(adminInvitations)
+            .set({
+                deliveryStatus: "failed",
+                expiresAt: null,
+                updatedAt: new Date(),
+            })
+            .where(eq(adminInvitations.id, createdAdmin.invitationId));
+    }
+
+    if (emailFailed) {
         return created(c, {
-            message: "Admin user created successfully. A secure setup link has been sent.",
+            message: "Admin user created but the setup email failed to send. The account is blocked until the password reset flow is completed and 2FA is enabled.",
             user: { id: createdAdmin.userId, name: credential.name, email: createdAdmin.email },
+            emailFailed: true,
             onboardingRequired: true,
         });
-    } catch (error: unknown) {
-        console.error("Create admin user error:", error);
-        throw error;
     }
+
+    return created(c, {
+        message: "Admin user created successfully. A secure setup link has been sent.",
+        user: { id: createdAdmin.userId, name: credential.name, email: createdAdmin.email },
+        onboardingRequired: true,
+    });
 });
 
 const resendAdminSetupRoute = createRoute({
@@ -1084,44 +1074,39 @@ const updateProfileRoute = createRoute({
 });
 
 app.openapi(updateProfileRoute, async (c) => {
-    try {
-        const db = c.get("db");
-        const sessionUser = c.get("user");
-        const { name, image } = c.req.valid("json");
+    const db = c.get("db");
+    const sessionUser = c.get("user");
+    const { name, image } = c.req.valid("json");
 
-        const updateData: { name?: string; image?: string | null; updatedAt: Date } = { updatedAt: new Date() };
-        if (name !== undefined) updateData.name = name.trim();
-        if (image !== undefined) updateData.image = image;
+    const updateData: { name?: string; image?: string | null; updatedAt: Date } = { updatedAt: new Date() };
+    if (name !== undefined) updateData.name = name.trim();
+    if (image !== undefined) updateData.image = image;
 
-        const mediaGuard = typeof image === "string" ? noDeletingMediaReferences(image) : undefined;
-        const updated = await db.update(user).set(updateData).where(and(
-            eq(user.id, sessionUser.id),
-            ...(mediaGuard ? [mediaGuard] : []),
-        )).returning({ id: user.id }).get();
-        if (!updated && mediaGuard) {
-            throw new ConflictError("The selected profile image is being deleted. Choose another image and try again.");
-        }
-
-        const updatedUser = await db
-            .select({ id: user.id, name: user.name, email: user.email, image: user.image })
-            .from(user)
-            .where(eq(user.id, sessionUser.id))
-            .get();
-
-        return ok(c, {
-            user: updatedUser
-                ? {
-                    id: updatedUser.id.slice(0, 100),
-                    name: updatedUser.name.slice(0, 100),
-                    email: updatedUser.email.slice(0, 320),
-                    image: updatedUser.image?.slice(0, 2048) ?? null,
-                }
-                : null,
-        });
-    } catch (error: unknown) {
-        console.error("Error updating profile:", error);
-        throw error;
+    const mediaGuard = typeof image === "string" ? noDeletingMediaReferences(image) : undefined;
+    const updated = await db.update(user).set(updateData).where(and(
+        eq(user.id, sessionUser.id),
+        ...(mediaGuard ? [mediaGuard] : []),
+    )).returning({ id: user.id }).get();
+    if (!updated && mediaGuard) {
+        throw new ConflictError("The selected profile image is being deleted. Choose another image and try again.");
     }
+
+    const updatedUser = await db
+        .select({ id: user.id, name: user.name, email: user.email, image: user.image })
+        .from(user)
+        .where(eq(user.id, sessionUser.id))
+        .get();
+
+    return ok(c, {
+        user: updatedUser
+            ? {
+                id: updatedUser.id.slice(0, 100),
+                name: updatedUser.name.slice(0, 100),
+                email: updatedUser.email.slice(0, 320),
+                image: updatedUser.image?.slice(0, 2048) ?? null,
+            }
+            : null,
+    });
 });
 
 // ── Keyboard shortcuts (per staff member; replaced whole on save) ──
@@ -1193,7 +1178,6 @@ const getStaffLanguageRoute = createRoute({
 });
 
 app.openapi(getStaffLanguageRoute, async (c) => {
-    c.header("Cache-Control", "private, no-store");
     return ok(c, { language: await readStaffLanguage(c.get("db"), c.get("user").id) });
 });
 
@@ -1216,7 +1200,6 @@ const updateStaffLanguageRoute = createRoute({
 
 app.openapi(updateStaffLanguageRoute, async (c) => {
     const { language } = c.req.valid("json");
-    c.header("Cache-Control", "private, no-store");
     return ok(c, { language: await writeStaffLanguage(c.get("db"), c.get("user").id, language) });
 });
 

@@ -11,7 +11,6 @@
 import { z } from "@hono/zod-openapi";
 import { createRoute } from "../../openapi/route";
 import { adminRouter } from "./admin-router";
-import type { MiddlewareHandler } from "hono";
 import { gte, inArray, isNotNull, isNull, eq, sql, type SQL } from "drizzle-orm";
 import { brands, categories, collections, CONTENT_ENTRY_TYPES, pages } from "@scalius/database/schema";
 import { getBrandsByIds } from "@scalius/core/modules/brands";
@@ -31,12 +30,6 @@ import { epochSeconds, resourcePage, resourcePageQuery, updatedOrder } from "../
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
 const app = adminRouter();
-
-const noStore: MiddlewareHandler = async (c, next) => {
-  await next();
-  c.header("Cache-Control", "private, no-store");
-};
-app.use("*", noStore);
 
 const iso = (value: Date | null): string | null => (value ? value.toISOString() : null);
 

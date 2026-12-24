@@ -489,7 +489,6 @@ app.openapi(movementsExportRoute, async (c) => {
     c.header("Content-Type", artifact.contentType);
     c.header("Content-Disposition", `attachment; filename="${filename}"`);
     c.header("Content-Length", String(artifact.byteLength));
-    c.header("Cache-Control", "private, no-store");
     c.header("X-Content-Type-Options", "nosniff");
     c.header("X-Export-Max-Rows", String(input.maxRows));
     c.header("X-Export-Row-Count", String(artifact.rowCount));
@@ -696,7 +695,6 @@ app.openapi(labelArtifactRoute, async (c) => {
     const filename = `barcode-labels-${commerceCalendarDateKey(storeTimeZoneOf(c.env))}.${artifact.extension}`;
     c.header("Content-Type", artifact.contentType);
     c.header("Content-Disposition", `attachment; filename="${filename}"`);
-    c.header("Cache-Control", "private, no-store");
     c.header("X-Content-Type-Options", "nosniff");
     c.header("X-Label-Copy-Count", String(artifact.copyCount));
     c.header("X-Label-Page-Count", String(artifact.pageCount));

@@ -568,7 +568,6 @@ app.openapi(createRoute({
       : (await getThemeWorkspace(db))[query.source];
   // Agents receive this as an authenticated artifact; the editor reads it as JSON.
   c.header("Content-Disposition", `inline; filename="theme-${query.source}-${query.id ?? source.revision}.json"`);
-  c.header("Cache-Control", "private, no-store");
   return ok(c, { source: query.source, revision: source.revision, document: source.theme });
 });
 
@@ -1282,7 +1281,6 @@ app.openapi(getSeoLiveProbeRoute, async (c) => {
     getDiscoveryPolicy: async () => getSeoSettings(db),
     getStorefrontUrl: async () => getStorefrontUrlSetting(db),
   });
-  c.header("Cache-Control", "private, no-store");
   return ok(c, result);
 });
 

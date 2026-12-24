@@ -48,10 +48,6 @@ function staffUserId(c: Context<{ Bindings: Env }>): string {
   return requireStaffId(c, "Sign in again to moderate reviews.");
 }
 
-function noStore(c: Context) {
-  c.header("Cache-Control", "private, no-store");
-}
-
 function presentReview({ product, ...review }: AdminReview) {
   const { imageObjectKey, ...rest } = product;
   return { ...review, product: { ...rest, imageUrl: storedObjectKeyUrl(imageObjectKey, { source: "review product image" }) } };
@@ -69,7 +65,6 @@ app.openapi(createRoute({
   request: { query: adminReviewListQuerySchema },
   responses: { 200: jsonResponse("Reviews", successEnvelope(adminReviewPageSchema)), ...errorResponses },
 }), async (c) => {
-  noStore(c);
   const page = await listAdminReviews(c.get("db"), c.req.valid("query"));
   return ok(c, { items: page.items.map(presentReview), nextCursor: page.nextCursor });
 });
@@ -86,7 +81,6 @@ app.openapi(createRoute({
   request: { query: z.object({ productId: z.string().trim().min(1).max(128).optional() }) },
   responses: { 200: jsonResponse("Counts", successEnvelope(adminReviewSummarySchema)), ...errorResponses },
 }), async (c) => {
-  noStore(c);
   return ok(c, await getAdminReviewSummary(c.get("db"), { productId: c.req.valid("query").productId }));
 });
 
@@ -101,7 +95,6 @@ app.openapi(createRoute({
   summary: "Review settings: on or off, moderation mode, review requests and block words",
   responses: { 200: jsonResponse("Settings", successEnvelope(reviewSettingsSchema)), ...errorResponses },
 }), async (c) => {
-  noStore(c);
   return ok(c, await getReviewSettingsForAdmin(c.get("db")));
 });
 
@@ -117,7 +110,6 @@ app.openapi(createRoute({
   request: { body: jsonBody(reviewSettingsBodySchema) },
   responses: { 200: jsonResponse("Saved settings", successEnvelope(reviewSettingsSchema)), ...writeResponses },
 }), async (c) => {
-  noStore(c);
   const { expectedRevision, ...patch } = c.req.valid("json");
   const saved = await saveReviewSettings(c.get("db"), patch, expectedRevision);
   // Turning reviews on or off changes every product page and the store shape.
@@ -137,7 +129,6 @@ app.openapi(createRoute({
   request: { body: jsonBody(moderateReviewsBodySchema) },
   responses: { 200: jsonResponse("Moderated", successEnvelope(moderateReviewsResultSchema)), ...writeResponses },
 }), async (c) => {
-  noStore(c);
   const body = c.req.valid("json");
   const result = await moderateReviews(c.get("db"), { reviews: body.reviews, action: body.action, reason: body.reason });
 
@@ -156,7 +147,6 @@ app.openapi(createRoute({
   request: { params: reviewParam },
   responses: { 200: jsonResponse("Review", successEnvelope(adminReviewSchema)), ...errorResponses },
 }), async (c) => {
-  noStore(c);
   return ok(c, presentReview(await getAdminReview(c.get("db"), c.req.valid("param").id)));
 });
 
@@ -172,7 +162,6 @@ app.openapi(createRoute({
   request: { params: reviewParam, body: jsonBody(reviewReplyBodySchema) },
   responses: { 200: jsonResponse("The review", successEnvelope(adminReviewSchema)), ...writeResponses },
 }), async (c) => {
-  noStore(c);
   const body = c.req.valid("json");
   const result = await setReviewReply(c.get("db"), {
     reviewId: c.req.valid("param").id,
@@ -196,7 +185,6 @@ app.openapi(createRoute({
   request: { params: reviewParam },
   responses: { 201: jsonResponse("The review's thread", successEnvelope(z.object({ conversationId: z.string() }))), ...writeResponses },
 }), async (c) => {
-  noStore(c);
   staffUserId(c);
   return created(c, await openReviewThread(c.get("db"), c.req.valid("param").id));
 });

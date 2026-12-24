@@ -65,10 +65,6 @@ const app = adminRouter();
 const isoTimestamp = z.string().openapi({ format: "date-time" });
 const iso = (seconds: number) => new Date(seconds * 1000).toISOString();
 
-function noStore(c: { header: (name: string, value: string) => void }) {
-  c.header("Cache-Control", "private, no-store");
-}
-
 const giftCardDetailSchema = giftCardSummarySchema.extend({
   note: z.string().nullable(),
   message: buyerText(z.string().nullable()),
@@ -230,7 +226,6 @@ app.openapi(createRoute({
   description: "How much value one app may add to gift cards per UTC date, in the store currency.",
   responses: { 200: jsonResponse("The settings", successEnvelope(giftCardSettingsSchema)), ...errorResponses, 503: serviceUnavailableResponse },
 }), async (c) => {
-  noStore(c);
   return ok(c, await giftCardSettingsView(c as never));
 });
 
@@ -257,7 +252,6 @@ app.openapi(createRoute({
     503: serviceUnavailableResponse,
   },
 }), async (c) => {
-  noStore(c);
   const db = c.get("db");
   const body = c.req.valid("json");
   const currency = await readStoreCurrency(db);
@@ -374,7 +368,6 @@ app.openapi(createRoute({
     503: serviceUnavailableResponse,
   },
 }), async (c) => {
-  noStore(c);
   const db = c.get("db");
   const body = c.req.valid("json");
   const requestKey = await requiredRequestKey(c, "dashboard.gift_cards.create", c.req.valid("header")["idempotency-key"], body.requestKey, "requestKey");

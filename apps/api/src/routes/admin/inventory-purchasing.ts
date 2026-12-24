@@ -504,7 +504,6 @@ adminPurchaseOrderRoutes.openapi(createRoute({
   c.header("Content-Type", artifact.contentType);
   c.header("Content-Disposition", `attachment; filename="${artifact.filename}"`);
   c.header("Content-Length", String(artifact.byteLength));
-  c.header("Cache-Control", "private, no-store");
   c.header("X-Content-Type-Options", "nosniff");
   return c.body(artifact.body);
 });

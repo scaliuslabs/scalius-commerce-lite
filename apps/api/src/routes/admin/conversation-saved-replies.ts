@@ -43,7 +43,6 @@ function staffId(c: Context<{ Bindings: Env }>): string {
 }
 
 const privateStaffRoute: MiddlewareHandler<{ Bindings: Env }> = async (c, next) => {
-  c.header("Cache-Control", "private, no-store");
   staffId(c);
   await next();
 };

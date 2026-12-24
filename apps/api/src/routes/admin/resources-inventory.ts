@@ -10,7 +10,7 @@
 // (updatedAt, id) order; `updatedSince` starts a sync.
 import { z } from "@hono/zod-openapi";
 import { createRoute } from "../../openapi/route";
-import type { Context, MiddlewareHandler } from "hono";
+import type { Context } from "hono";
 import { and, asc, eq, gt, gte, or, sql, type SQL } from "drizzle-orm";
 import type { Database } from "@scalius/database/client";
 import {
@@ -71,12 +71,6 @@ import { minorMoney } from "@scalius/shared/money-field";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
 const app = adminRouter();
-
-const noStore: MiddlewareHandler = async (c, next) => {
-  await next();
-  c.header("Cache-Control", "private, no-store");
-};
-app.use("*", noStore);
 
 const TAG = "App API - Inventory";
 const PurchaseOrderResource = namedSharedSchema(EVENT_REPRESENTATION_SCHEMAS.purchase_order, "PurchaseOrderResource");

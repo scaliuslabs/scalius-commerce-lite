@@ -493,7 +493,6 @@ const eraseCustomerRoute = createRoute({
 });
 
 app.openapi(eraseCustomerRoute, async (c) => {
-    c.header("Cache-Control", "private, no-store");
     const actor = requestStaffUser(c);
     // An agent acts for its owner: it may erase only when that owner is a Super Admin. Apps never may.
     if (!actor?.id || actor.isSuperAdmin !== true) {
@@ -541,7 +540,6 @@ const resetSignInRoute = createRoute({
 });
 
 app.openapi(resetSignInRoute, async (c) => {
-    c.header("Cache-Control", "private, no-store");
     if (requestAppId(c)) throw new ForbiddenError("An app cannot change how a customer signs in.");
     const staff = requestStaffUser(c);
     if (!staff?.id) throw new ForbiddenError("Sign in again to reset a customer's sign-in.");

@@ -7,7 +7,6 @@
 import { z } from "@hono/zod-openapi";
 import { createRoute } from "../../../openapi/route";
 import { adminRouter } from "../admin-router";
-import type { Context } from "hono";
 import { createMarket, deleteMarket, getMarket, listMarkets, listOwnMarketCurrencies, readStoreCurrency } from "@scalius/core/modules/markets";
 import { normalizeSupportedCurrencyCode } from "@scalius/shared/currency";
 import { created, ok } from "../../../utils/api-response";
@@ -23,10 +22,6 @@ const TAG = "Admin - Markets";
 const marketParam = z.object({ id: z.string().min(1).max(64) });
 const marketEnvelope = successEnvelope(z.object({ market: marketRecordSchema }));
 const writeResponses = { ...errorResponses, 409: conflictResponse };
-
-function noStore(c: Context) {
-  c.header("Cache-Control", "private, no-store");
-}
 
 app.openapi(createRoute({
   operationId: "dashboard.markets.list",
@@ -44,7 +39,6 @@ app.openapi(createRoute({
   description: "Each market with its status, countries, currency and web presence. The backup market sells in the shop currency; another market sells in it or in its own currency.",
   responses: { 200: jsonResponse("Markets", successEnvelope(z.object({ items: z.array(marketRecordSchema) }))), ...errorResponses },
 }), async (c) => {
-  noStore(c);
   return ok(c, { items: (await listMarkets(c.get("db"))).map(presentMarket) });
 });
 
@@ -66,7 +60,6 @@ app.openapi(createRoute({
     ...errorResponses,
   },
 }), async (c) => {
-  noStore(c);
   const db = c.get("db");
   const [currency, chargeable, marketCurrencies] = await Promise.all([
     readStoreCurrency(db),
@@ -88,7 +81,6 @@ app.openapi(createRoute({
   request: { params: marketParam },
   responses: { 200: jsonResponse("The market", marketEnvelope), ...errorResponses },
 }), async (c) => {
-  noStore(c);
   return ok(c, { market: presentMarket(await getMarket(c.get("db"), c.req.valid("param").id)) });
 });
 
@@ -105,7 +97,6 @@ app.openapi(createRoute({
   request: { body: jsonBody(createMarketSchema) },
   responses: { 201: jsonResponse("The new market", marketEnvelope), ...writeResponses },
 }), async (c) => {
-  noStore(c);
   const market = await createMarket(c.get("db"), c.req.valid("json"));
   return created(c, { market: presentMarket(market) });
 });
@@ -123,7 +114,6 @@ app.openapi(createRoute({
   request: { params: marketParam, body: jsonBody(updateMarketSchema) },
   responses: { 200: jsonResponse("The saved market", marketEnvelope), ...writeResponses },
 }), async (c) => {
-  noStore(c);
   const { priceMode, fxRate, priceAdjustmentPercent, priceRounding, priceEnding, ...body } = c.req.valid("json");
   const id = c.req.valid("param").id;
   // Pricing amounts arrive in major units of the currency the market will sell in.
@@ -154,7 +144,6 @@ app.openapi(createRoute({
   request: { params: marketParam, query: z.object({ expectedRevision: z.coerce.number().int().positive() }) },
   responses: { 200: jsonResponse("Deleted", successEnvelope(z.object({ id: z.string() }))), ...writeResponses },
 }), async (c) => {
-  noStore(c);
   const { id } = c.req.valid("param");
   await deleteMarket(c.get("db"), id, c.req.valid("query").expectedRevision);
   return ok(c, { id });

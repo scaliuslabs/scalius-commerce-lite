@@ -8,7 +8,6 @@
 // order, or aged out, is gone (404): that is how an app knows not to send.
 import { z } from "@hono/zod-openapi";
 import { createRoute } from "../../openapi/route";
-import type { MiddlewareHandler } from "hono";
 import { gte, isNotNull, isNull, sql, type SQL } from "drizzle-orm";
 import { abandonedCheckouts } from "@scalius/database/schema";
 import { readAbandonedCheckoutRepresentations } from "@scalius/core/modules/checkout";
@@ -23,12 +22,6 @@ import { epochSeconds, resourcePage, resourcePageQuery, updatedOrder } from "../
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
 const app = adminRouter();
-
-const noStore: MiddlewareHandler = async (c, next) => {
-  await next();
-  c.header("Cache-Control", "private, no-store");
-};
-app.use("*", noStore);
 
 const AbandonedCheckout = namedSharedSchema(EVENT_REPRESENTATION_SCHEMAS.checkout, "AbandonedCheckout");
 const readResponses = { 400: errorResponses[400], 401: errorResponses[401], 403: errorResponses[403], 429: errorResponses[429], 500: errorResponses[500] };

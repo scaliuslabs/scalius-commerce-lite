@@ -74,10 +74,6 @@ function staffActor(c: Context<{ Bindings: Env }>): ConversationActor & { kind: 
   return { kind: "staff", userId: requireStaffId(c, "Sign in again to use the inbox.") };
 }
 
-function noStore(c: Context) {
-  c.header("Cache-Control", "private, no-store");
-}
-
 const conversationParam = z.object({ id: conversationIdSchema });
 /** A topic key filter (`topics` on the list names them); any key that is not a thread's topic lists nothing. */
 const inboxTopicSchema = z.string().max(CONVERSATION_TOPIC_LIMITS.keyLength).refine(isConversationTopicKey, "Use one of the store's topic keys.").optional()
@@ -118,7 +114,6 @@ app.openapi(createRoute({
     ...errorResponses,
   },
 }), async (c) => {
-  noStore(c);
   const actor = staffActor(c);
   const db = c.get("db");
   const [page, topics] = await Promise.all([listStaffInbox(db, actor.userId, c.req.valid("query")), staffConversationTopics(db)]);
@@ -147,7 +142,6 @@ app.openapi(createRoute({
     scanned: z.number().int(), topics: z.array(staffTopicOptionSchema),
   }))), ...errorResponses },
 }), async (c) => {
-  noStore(c);
   const db = c.get("db");
   const [page, topics] = await Promise.all([queryStaffInbox(db, staffActor(c).userId, c.req.valid("json")), staffConversationTopics(db)]);
   return ok(c, { ...page, items: await presentStaffSummaries(db, page.items, topics), topics });
@@ -162,7 +156,7 @@ app.openapi(createRoute({
   responses: { 200: jsonResponse("Eligible teammates", successEnvelope(z.object({
     items: z.array(z.object({ id: z.string(), name: z.string() })), nextCursor: z.string().nullable(),
   }))), ...errorResponses },
-}), async (c) => { noStore(c); staffActor(c); return ok(c, await listConversationAssignees(c.get("db"), c.req.valid("query").cursor)); });
+}), async (c) => { staffActor(c); return ok(c, await listConversationAssignees(c.get("db"), c.req.valid("query").cursor)); });
 
 app.openapi(createRoute({
   operationId: "dashboard.conversations.search",
@@ -175,7 +169,7 @@ app.openapi(createRoute({
     items: z.array(z.object({ seq: z.number().int() })), nextCursor: z.number().int().nullable(),
     scanned: z.number().int(), scanExhausted: z.boolean(),
   }))), ...errorResponses },
-}), async (c) => { noStore(c); staffActor(c); return ok(c, await findConversationMessages(c.get("db"), c.req.valid("param").id, c.req.valid("json"))); });
+}), async (c) => { staffActor(c); return ok(c, await findConversationMessages(c.get("db"), c.req.valid("param").id, c.req.valid("json"))); });
 
 app.openapi(createRoute({
   operationId: "dashboard.conversations.context",
@@ -194,7 +188,6 @@ app.openapi(createRoute({
     recentOrders: z.array(z.object({ id: z.string(), orderNumber: z.number().int().nullable().openapi({ description: "The order's number, unformatted: the reader writes it (#1001, #১০০১ in Bangla)." }), status: z.string(), paymentStatus: z.string(), total: z.object({ amount: z.number(), currency: z.string() }).nullable(), createdAt: z.number().int() })).nullable(),
   }))), ...errorResponses },
 }), async (c) => {
-  noStore(c);
   const db = c.get("db");
   const context = await getConversationContext(db, c.req.valid("param").id, staffActor(c).userId);
   const products = context.cartShare ? await projectConversationProductCards(db, context.cartShare.lines.map((line) => ({ productId: line.productId, skuId: line.skuId, title: line.title ?? "", variantLabel: line.variantLabel ?? null })), { orderId: context.orderId }) : [];
@@ -219,7 +212,6 @@ app.openapi(createRoute({
     ...errorResponses,
   },
 }), async (c) => {
-  noStore(c);
   return ok(c, await getStaffInboxSummary(c.get("db"), staffActor(c).userId));
 });
 
@@ -240,7 +232,6 @@ app.openapi(createRoute({
     503: serviceUnavailableResponse,
   },
 }), async (c) => {
-  noStore(c);
   const actor = staffActor(c);
   const db = c.get("db");
   const form = await readAttachmentForm(c);
@@ -271,7 +262,6 @@ app.openapi(createRoute({
     ...errorResponses,
   },
 }), async (c) => {
-  noStore(c);
   staffActor(c);
   return ok(c, {
     conversation: await (async () => { const thread = await getStaffOrderThread(c.get("db"), c.req.valid("param").orderId, c.req.valid("query")); return thread ? presentStaffConversation(c.get("db"), staffActor(c).userId, thread) : null; })(),
@@ -290,7 +280,6 @@ app.openapi(createRoute({
   request: { params: orderParam, body: jsonBody(staffPostBodySchema) },
   responses: { 201: jsonResponse("Posted; the thread after the post", threadEnvelope), ...writeResponses },
 }), async (c) => {
-  noStore(c);
   const actor = staffActor(c);
   const db = c.get("db");
   const body = c.req.valid("json");
@@ -321,7 +310,6 @@ app.openapi(createRoute({
   request: { params: conversationParam, query: staffMessagePageQuerySchema },
   responses: { 200: jsonResponse("The conversation", threadEnvelope), ...errorResponses },
 }), async (c) => {
-  noStore(c);
   staffActor(c);
   return ok(c, { conversation: await presentStaffConversation(c.get("db"), staffActor(c).userId, await getStaffThread(c.get("db"), c.req.valid("param").id, c.req.valid("query"))) });
 });
@@ -345,7 +333,6 @@ app.openapi(createRoute({
   },
   responses: { 200: jsonResponse("The conversation after the change", threadEnvelope), ...writeResponses },
 }), async (c) => {
-  noStore(c);
   staffActor(c);
   return ok(c, { conversation: await presentStaffConversation(c.get("db"), staffActor(c).userId, await updateStaffThread(c.get("db"), c.req.valid("param").id, c.req.valid("json"))) });
 });
@@ -362,7 +349,6 @@ app.openapi(createRoute({
   request: { params: conversationParam, body: jsonBody(staffPostBodySchema) },
   responses: { 201: jsonResponse("Posted; the conversation after the post", threadEnvelope), ...writeResponses },
 }), async (c) => {
-  noStore(c);
   const actor = staffActor(c);
   const db = c.get("db");
   const body = c.req.valid("json");
@@ -394,7 +380,6 @@ app.openapi(createRoute({
   request: { params: conversationParam, body: jsonBody(readBodySchema) },
   responses: { 200: jsonResponse("Marked", successEnvelope(z.object({ ok: z.literal(true) }))), ...errorResponses },
 }), async (c) => {
-  noStore(c);
   staffActor(c);
   await markStaffRead(c.get("db"), c.req.valid("param").id, c.req.valid("json").seq);
   return ok(c, { ok: true as const });

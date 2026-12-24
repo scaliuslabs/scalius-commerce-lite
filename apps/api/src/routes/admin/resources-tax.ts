@@ -25,7 +25,6 @@ import { z } from "@hono/zod-openapi";
 import { createRoute } from "../../openapi/route";
 import { and, eq, gte, isNull, type SQL } from "drizzle-orm";
 import { adminRouter } from "./admin-router";
-import type { MiddlewareHandler } from "hono";
 import type { Database } from "@scalius/database/client";
 import { productVariants, products, taxClasses } from "@scalius/database/schema";
 import {
@@ -60,12 +59,6 @@ import { TaxRegionResource, taxRegionResources } from "./resources-settings";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
 const app = adminRouter();
-
-const noStore: MiddlewareHandler = async (c, next) => {
-  await next();
-  c.header("Cache-Control", "private, no-store");
-};
-app.use("*", noStore);
 
 const TAG = "App API - Tax";
 const idParam = z.object({ id: z.string().min(1).max(180) });

@@ -34,10 +34,6 @@ function staffUserId(c: Context<{ Bindings: Env }>): string {
   return user.id;
 }
 
-function noStore(c: Context) {
-  c.header("Cache-Control", "private, no-store");
-}
-
 app.openapi(createRoute({
   operationId: "dashboard.warranty_claims.list",
   permission: PERMISSIONS.ORDERS_VIEW,
@@ -58,7 +54,6 @@ app.openapi(createRoute({
     ...errorResponses,
   },
 }), async (c) => {
-  noStore(c);
   const page = await listWarrantyClaims(c.get("db"), c.req.valid("query"));
   const now = Math.floor(Date.now() / 1000);
   return ok(c, { items: page.items.map((claim) => presentStaffClaim(claim, now)), nextCursor: page.nextCursor });
@@ -75,7 +70,6 @@ app.openapi(createRoute({
   request: { params: claimParam },
   responses: { 200: jsonResponse("The claim", claimEnvelope), ...errorResponses },
 }), async (c) => {
-  noStore(c);
   return ok(c, { claim: presentStaffClaim(await getWarrantyClaim(c.get("db"), c.req.valid("param").id)) });
 });
 
@@ -94,7 +88,6 @@ app.openapi(createRoute({
   request: { params: claimParam, body: jsonBody(staffClaimUpdateBodySchema) },
   responses: { 200: jsonResponse("The claim", claimEnvelope), ...errorResponses, 409: conflictResponse },
 }), async (c) => {
-  noStore(c);
   const body = c.req.valid("json");
   const claim = await updateWarrantyClaim(c.get("db"), c.req.valid("param").id, {
     version: body.version,

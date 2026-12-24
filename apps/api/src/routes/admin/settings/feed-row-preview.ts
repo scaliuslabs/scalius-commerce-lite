@@ -210,7 +210,6 @@ const route = createRoute({
 app.openapi(
   route,
   (async (c) => {
-    c.header("Cache-Control", "private, no-store");
     const db = c.get("db");
     const { productId } = c.req.valid("param");
     const query = c.req.valid("query");

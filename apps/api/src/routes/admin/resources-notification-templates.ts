@@ -35,7 +35,6 @@ const app = adminRouter();
 
 app.use("*", async (c, next) => {
   await next();
-  c.header("Cache-Control", "private, no-store");
 });
 
 const TAGS = ["App API - Notifications"];

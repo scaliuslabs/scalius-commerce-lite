@@ -67,7 +67,6 @@ export function registerRemovedAppDataRoutes(app: OpenAPIHono<{ Bindings: Env }>
       403: errorResponses[403],
     },
   }), async (c) => {
-    c.header("Cache-Control", "private, no-store");
     const db = c.get("db");
     // A bundled app in this deployment is installed, not removed.
     await syncBundledPlugins(db);
@@ -113,7 +112,6 @@ export function registerRemovedAppDataRoutes(app: OpenAPIHono<{ Bindings: Env }>
       409: conflictResponse,
     },
   }), async (c) => {
-    c.header("Cache-Control", "private, no-store");
     const actor = c.get("user") as { id?: string; isSuperAdmin?: boolean } | undefined;
     // An agent acts for its owner: it may delete only when that owner is a Super Admin. Apps never may.
     if (!actor?.id || actor.isSuperAdmin !== true || c.get("pluginPrincipal")) {
@@ -164,7 +162,6 @@ export function registerRemovedAppDataRoutes(app: OpenAPIHono<{ Bindings: Env }>
       409: conflictResponse,
     },
   }), async (c) => {
-    c.header("Cache-Control", "private, no-store");
     const actor = c.get("user") as { id?: string; isSuperAdmin?: boolean } | undefined;
     // Who may read an app's data is a trust decision, like trusting a developer key: a person's, in the dashboard.
     if (!actor?.id || actor.isSuperAdmin !== true || c.get("agentPrincipal") || c.get("pluginPrincipal")) {

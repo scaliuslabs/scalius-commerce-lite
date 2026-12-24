@@ -8,7 +8,6 @@
 import { z } from "@hono/zod-openapi";
 import { createRoute } from "../../../openapi/route";
 import { adminRouter } from "../admin-router";
-import type { Context } from "hono";
 import {
   addStoreLanguage,
   getStoreLanguage,
@@ -37,10 +36,6 @@ const LANGUAGES_BOUND = 200;
 const languageEnvelope = successEnvelope(z.object({ language: storeLanguageSchema }));
 const writeResponses = { ...errorResponses, 409: conflictResponse };
 
-function noStore(c: Context) {
-  c.header("Cache-Control", "private, no-store");
-}
-
 app.openapi(createRoute({
   operationId: "dashboard.languages.list",
   // Settings → Languages (MARKETS-DESIGN D9): the store's languages, publishing and the default language.
@@ -58,7 +53,6 @@ app.openapi(createRoute({
     ...errorResponses,
   },
 }), async (c) => {
-  noStore(c);
   const query = c.req.valid("query");
   const order = (language: { isDefault: boolean; locale: string }) => `${language.isDefault ? 0 : 1}:${language.locale}`;
   const languages = (await listStoreLanguages(c.get("db"))).sort((a, b) => (order(a) < order(b) ? -1 : order(a) > order(b) ? 1 : 0));
@@ -85,7 +79,6 @@ app.openapi(createRoute({
   request: { body: jsonBody(createStoreLanguageSchema) },
   responses: { 201: jsonResponse("The new language", languageEnvelope), ...writeResponses },
 }), async (c) => {
-  noStore(c);
   return created(c, { language: await addStoreLanguage(c.get("db"), c.req.valid("json")) });
 });
 
@@ -101,7 +94,6 @@ app.openapi(createRoute({
   request: { params: storeLanguageLocaleParam, body: jsonBody(updateStoreLanguageSchema) },
   responses: { 200: jsonResponse("The language", languageEnvelope), ...writeResponses },
 }), async (c) => {
-  noStore(c);
   const db = c.get("db");
   const { locale } = c.req.valid("param");
   const { published, isDefault } = c.req.valid("json");
@@ -123,7 +115,6 @@ app.openapi(createRoute({
   request: { params: storeLanguageLocaleParam },
   responses: { 200: jsonResponse("Removed", successEnvelope(z.object({ locale: z.string() }))), ...writeResponses },
 }), async (c) => {
-  noStore(c);
   const { locale } = c.req.valid("param");
   await removeStoreLanguage(c.get("db"), locale);
   return ok(c, { locale });

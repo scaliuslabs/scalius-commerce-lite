@@ -32,7 +32,6 @@
 // or `shipping_profile_revision_conflict` and nothing changes.
 import { z } from "@hono/zod-openapi";
 import { createRoute } from "../../openapi/route";
-import type { MiddlewareHandler } from "hono";
 import { eq, gte, isNull, sql, type SQL } from "drizzle-orm";
 import { DEFAULT_SHIPPING_PROFILE_ID, placeAddressFieldSql, places, products } from "@scalius/database/schema";
 import type { Database } from "@scalius/database/client";
@@ -81,12 +80,6 @@ import { PICKUP_ZONE_ID, ShippingZoneResource, readShippingZones, type ShippingZ
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
 const app = adminRouter();
-
-const noStore: MiddlewareHandler = async (c, next) => {
-  await next();
-  c.header("Cache-Control", "private, no-store");
-};
-app.use("*", noStore);
 
 const readResponses = { 400: errorResponses[400], 401: errorResponses[401], 403: errorResponses[403], 404: errorResponses[404], 429: errorResponses[429], 500: errorResponses[500] };
 const writeResponses = { ...errorResponses, 409: conflictResponse };

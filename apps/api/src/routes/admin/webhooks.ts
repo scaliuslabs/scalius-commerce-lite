@@ -115,10 +115,6 @@ export function deliveryResponse(view: WebhookDeliveryView) {
   };
 }
 
-function noStore(c: { header(name: string, value: string): void }) {
-  c.header("Cache-Control", "private, no-store");
-}
-
 const idParams = z.object({ id: z.string().min(1).max(64) });
 const urlSchema = z.string().trim().min(1).max(OUTBOUND_URL_MAX_LENGTH).openapi({
   description: "HTTPS endpoint on a public host. Private, loopback, link-local and reserved addresses are refused.",
@@ -159,7 +155,6 @@ const listRoute = createRoute({
 });
 
 app.openapi(listRoute, async (c) => {
-  noStore(c);
   const subscriptions = await listWebhookSubscriptions(c.get("db"));
   return ok(c, {
     subscriptions: subscriptions.map(subscriptionResponse),
@@ -195,7 +190,6 @@ const createWebhookRoute = createRoute({
 });
 
 app.openapi(createWebhookRoute, async (c) => {
-  noStore(c);
   const input = c.req.valid("json");
   // An agent acts for its owner; staff for themselves.
   const principal = c.get("agentPrincipal") as { ownerUserId?: string } | undefined;
@@ -228,7 +222,6 @@ const getWebhookRoute = createRoute({
 });
 
 app.openapi(getWebhookRoute, async (c) => {
-  noStore(c);
   const subscription = await getWebhookSubscription(c.get("db"), c.req.valid("param").id);
   return ok(c, { subscription: subscriptionResponse(subscription) });
 });
@@ -260,7 +253,6 @@ const updateWebhookRoute = createRoute({
 });
 
 app.openapi(updateWebhookRoute, async (c) => {
-  noStore(c);
   const subscription = await updateWebhookSubscription(c.get("db"), c.req.valid("param").id, c.req.valid("json"));
   return ok(c, { subscription: subscriptionResponse(subscription) });
 });
@@ -281,7 +273,6 @@ const deleteWebhookRoute = createRoute({
 });
 
 app.openapi(deleteWebhookRoute, async (c) => {
-  noStore(c);
   const { id } = c.req.valid("param");
   await deleteWebhookSubscription(c.get("db"), id);
   return ok(c, { id, deleted: true as const });
@@ -307,7 +298,6 @@ const rotateSecretRoute = createRoute({
 });
 
 app.openapi(rotateSecretRoute, async (c) => {
-  noStore(c);
   const result = await rotateWebhookSecret(c.get("db"), c.req.valid("param").id, {
     encryptionKey: getCredentialEncryptionKey(c.env as unknown as Record<string, unknown>),
   });
@@ -331,7 +321,6 @@ const testWebhookRoute = createRoute({
 });
 
 app.openapi(testWebhookRoute, async (c) => {
-  noStore(c);
   const delivery = await sendWebhookTest(c.get("db"), c.req.valid("param").id, {
     encryptionKey: getCredentialEncryptionKey(c.env as unknown as Record<string, unknown>),
   });
@@ -370,7 +359,6 @@ const deliveriesRoute = createRoute({
 });
 
 app.openapi(deliveriesRoute, async (c) => {
-  noStore(c);
   const query = c.req.valid("query");
   const page = await listWebhookDeliveries(c.get("db"), c.req.valid("param").id, query);
   return ok(c, { deliveries: page.deliveries.map(deliveryResponse), nextCursor: page.nextCursor });
@@ -393,7 +381,6 @@ const retryDeliveryRoute = createRoute({
 });
 
 app.openapi(retryDeliveryRoute, async (c) => {
-  noStore(c);
   const { id, deliveryId } = c.req.valid("param");
   const db = c.get("db");
   const delivery = await retryWebhookDelivery(db, id, deliveryId);

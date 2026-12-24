@@ -8,7 +8,6 @@
 import { z } from "@hono/zod-openapi";
 import { createRoute } from "../../openapi/route";
 import { adminRouter } from "./admin-router";
-import type { MiddlewareHandler } from "hono";
 import { eq, gte, sql, type SQL } from "drizzle-orm";
 import { promotions } from "@scalius/database/schema";
 import { EVENT_REPRESENTATION_SCHEMAS } from "@scalius/shared/events";
@@ -22,12 +21,6 @@ import { idsCondition, listIdsQuery } from "./resources";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
 const app = adminRouter();
-
-const noStore: MiddlewareHandler = async (c, next) => {
-  await next();
-  c.header("Cache-Control", "private, no-store");
-};
-app.use("*", noStore);
 
 const DiscountSummary = namedSharedSchema(EVENT_REPRESENTATION_SCHEMAS.discount, "DiscountSummary");
 const DISCOUNT_STATUSES = ["draft", "active", "paused", "archived"] as const;

@@ -55,7 +55,6 @@ const listRoute = createRoute({
 });
 
 app.openapi(listRoute, async (c) => {
-  c.header("Cache-Control", "private, no-store");
   const page = await listRecentEvents(c.get("db"), c.req.valid("query"));
   return ok(c, {
     events: page.events.map((event) => ({

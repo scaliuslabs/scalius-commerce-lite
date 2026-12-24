@@ -81,7 +81,6 @@ const uploadRoute = createRoute({
 
 export function registerAppUploadRoutes(app: OpenAPIHono<{ Bindings: Env }>): void {
   app.openapi(uploadRoute, async (c) => {
-    c.header("Cache-Control", "private, no-store");
     const pluginId = c.req.valid("param").id;
     // A person in the dashboard: agents and apps never upload for an app's form.
     if (c.get("agentPrincipal") || c.get("pluginPrincipal")) throw new ForbiddenError("Only staff in the dashboard upload files for an app.");

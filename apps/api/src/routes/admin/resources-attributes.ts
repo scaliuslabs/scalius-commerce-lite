@@ -24,7 +24,6 @@
 import { z } from "@hono/zod-openapi";
 import { createRoute } from "../../openapi/route";
 import { adminRouter } from "./admin-router";
-import type { MiddlewareHandler } from "hono";
 import { eq, gte, isNotNull, isNull, sql, type SQL } from "drizzle-orm";
 import { attributeGroups, attributeValues, productAttributes } from "@scalius/database/schema";
 import type { Database } from "@scalius/database/client";
@@ -68,12 +67,6 @@ import { projectionRefresh } from "./attributes-typed";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
 const app = adminRouter();
-
-const noStore: MiddlewareHandler = async (c, next) => {
-  await next();
-  c.header("Cache-Control", "private, no-store");
-};
-app.use("*", noStore);
 
 const TAG = "App API - Attributes";
 const writeResponses = { ...errorResponses, 409: conflictResponse };

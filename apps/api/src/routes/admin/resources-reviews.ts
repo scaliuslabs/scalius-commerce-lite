@@ -18,7 +18,6 @@ import { z } from "@hono/zod-openapi";
 import { createRoute } from "../../openapi/route";
 import { characterText } from "../../schemas/text";
 import { adminRouter } from "./admin-router";
-import type { MiddlewareHandler } from "hono";
 import { eq, gte, type SQL } from "drizzle-orm";
 import { productReviews } from "@scalius/database/schema";
 import {
@@ -52,12 +51,6 @@ import { requestAppId } from "./request-actor";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
 const app = adminRouter();
-
-const noStore: MiddlewareHandler = async (c, next) => {
-  await next();
-  c.header("Cache-Control", "private, no-store");
-};
-app.use("*", noStore);
 
 const ReviewResource = namedSharedSchema(EVENT_REPRESENTATION_SCHEMAS.review, "ReviewResource");
 const reviewEnvelope = successEnvelope(z.object({ review: ReviewResource }));

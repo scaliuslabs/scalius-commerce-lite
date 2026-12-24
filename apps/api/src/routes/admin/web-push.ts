@@ -66,7 +66,6 @@ app.openapi(createRoute({
     ...errorResponses,
   },
 }), async (c) => {
-  c.header("Cache-Control", "private, no-store");
   const [publicKey, sender, devices] = await Promise.all([
     webPushPublicKey(c.env),
     webPushSender(c.env),
@@ -112,7 +111,6 @@ app.openapi(createRoute({
     ...errorResponses,
   },
 }), async (c) => {
-  c.header("Cache-Control", "private, no-store");
   const userId = staffId(c);
   await requireWithinRateLimit(c.env, "RL_STRICT", "web_push_test", userId, "Too many test notifications. Try again in a minute.");
   const sender = await webPushSender(c.env);

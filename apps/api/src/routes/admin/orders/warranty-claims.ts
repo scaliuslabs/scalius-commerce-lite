@@ -42,7 +42,6 @@ app.openapi(createRoute({
     409: conflictResponse,
   },
 }), async (c) => {
-  c.header("Cache-Control", "private, no-store");
   const orderId = c.req.valid("param").id;
   const body = c.req.valid("json");
   const db = c.get("db");

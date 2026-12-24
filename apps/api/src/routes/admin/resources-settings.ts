@@ -23,7 +23,6 @@ import { z } from "@hono/zod-openapi";
 import { createRoute } from "../../openapi/route";
 import { asc } from "drizzle-orm";
 import { adminRouter } from "./admin-router";
-import type { MiddlewareHandler } from "hono";
 import { shippingProfileRates, taxClasses, taxRates } from "@scalius/database/schema";
 import type { Database } from "@scalius/database/client";
 import { createAnalyticsContext, getAnalyticsOverview, type SalesMeasures } from "@scalius/core/modules/analytics";
@@ -52,12 +51,6 @@ import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 import { MARKETS_VIEW } from "@scalius/core/auth/rbac/route-permissions/shared";
 
 const app = adminRouter();
-
-const noStore: MiddlewareHandler = async (c, next) => {
-  await next();
-  c.header("Cache-Control", "private, no-store");
-};
-app.use("*", noStore);
 
 const readResponses = { 400: errorResponses[400], 401: errorResponses[401], 403: errorResponses[403], 404: errorResponses[404], 429: errorResponses[429], 500: errorResponses[500] };
 const idParam = z.object({ id: z.string().min(1).max(180) });

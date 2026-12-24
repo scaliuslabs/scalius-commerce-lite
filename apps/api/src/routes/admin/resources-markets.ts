@@ -18,7 +18,6 @@
 import { z } from "@hono/zod-openapi";
 import { createRoute } from "../../openapi/route";
 import { adminRouter } from "./admin-router";
-import type { MiddlewareHandler } from "hono";
 import { createMarket, deleteMarket } from "@scalius/core/modules/markets";
 import { MARKET_HANDLE_MAX_LENGTH, MARKET_NAME_MAX_LENGTH, MAX_MARKET_COUNTRIES } from "@scalius/shared/markets";
 import { MARKET_PRICE_ADJUSTMENT_MAX_BPS, MARKET_PRICE_ADJUSTMENT_MIN_BPS, MARKET_PRICE_MODES } from "@scalius/shared/market-pricing";
@@ -33,12 +32,6 @@ import { saveMarketEdit } from "./settings/market-writes";
 import { MARKETS_EDIT } from "@scalius/core/auth/rbac/route-permissions/shared";
 
 const app = adminRouter();
-
-const noStore: MiddlewareHandler = async (c, next) => {
-  await next();
-  c.header("Cache-Control", "private, no-store");
-};
-app.use("*", noStore);
 
 const TAG = "App API - Markets";
 const idParam = z.object({ id: z.string().min(1).max(64) });

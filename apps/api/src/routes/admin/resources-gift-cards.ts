@@ -68,7 +68,6 @@ const app = adminRouter();
 
 app.use("*", async (c, next) => {
   await next();
-  c.header("Cache-Control", "private, no-store");
 });
 
 // A card (listed, read or written) and its ledger entries are the sealed

@@ -337,7 +337,6 @@ app.openapi(setupGuideRoute, async (c) => {
         // One `SELECT 1`: D1 reports the database's size with every result.
         getDatabaseProviderForClient(db) === "d1" && c.env.DB ? readD1DatabaseStorage(c.env.DB).catch(() => null) : null,
     ]);
-    c.header("Cache-Control", "private, no-store");
     // One per app: the first listed (a failing function before a refusing rule).
     const refusingApps = [...refusing.reduce((apps, entry) => apps.has(entry.pluginId) ? apps : apps.set(entry.pluginId, {
         appId: entry.pluginId,
@@ -410,7 +409,6 @@ app.openapi(setupChecklistRoute, async (c) => {
         ...(step.id === "shipping" && facts.shippingNeedsPlaces ? BANGLADESH_PLACES_STEP : {}),
         done: facts.steps[step.id],
     }));
-    c.header("Cache-Control", "private, no-store");
     return ok(c, {
         countryCode: facts.countryCode,
         setupNeeded: facts.setupNeeded,
@@ -436,7 +434,6 @@ const dismissSetupGuideRoute = createRoute({
 
 app.openapi(dismissSetupGuideRoute, async (c) => {
     await dismissSetupGuide(c.get("db"), requireStaffId(c, "Sign in again."));
-    c.header("Cache-Control", "private, no-store");
     return ok(c, { dismissed: true as const });
 });
 
@@ -454,7 +451,6 @@ const showSetupGuideRoute = createRoute({
 
 app.openapi(showSetupGuideRoute, async (c) => {
     await showSetupGuide(c.get("db"), requireStaffId(c, "Sign in again."));
-    c.header("Cache-Control", "private, no-store");
     return ok(c, { dismissed: false as const });
 });
 
