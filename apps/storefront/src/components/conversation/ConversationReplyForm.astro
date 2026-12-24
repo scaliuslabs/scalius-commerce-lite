@@ -77,6 +77,9 @@ const accept = "image/jpeg,image/png,image/webp";
       <input type="hidden" name="returnTo" value={returnTo} />
       <button type="submit" class="min-h-11 text-sm font-medium text-primary underline">{copy.markRead}</button>
     </form>
+
+{/* Under the message on an order question: sharing the cart is a side offer, not the first thing to do. */}
+{!dock && readAction && action.startsWith("/api/conversations/") && <ConversationCartShare compact={dock} endpoint={action.replace(/\/messages(?=\?|$)/, "/cart-share")} idPrefix={`${idPrefix}Cart`} />}
   </noscript>
 )}
 
@@ -86,7 +89,7 @@ const accept = "image/jpeg,image/png,image/webp";
   <a href={returnTo} hidden data-conversation-reload data-astro-prefetch="false" class="min-h-11 items-center text-sm font-medium text-primary underline">{copy.reloadConversation}</a>
 </div>}
 
-{readAction && action.startsWith("/api/conversations/") && <ConversationCartShare compact={dock} endpoint={action.replace(/\/messages(?=\?|$)/, "/cart-share")} idPrefix={`${idPrefix}Cart`} />}
+{dock && readAction && action.startsWith("/api/conversations/") && <ConversationCartShare compact={dock} endpoint={action.replace(/\/messages(?=\?|$)/, "/cart-share")} idPrefix={`${idPrefix}Cart`} />}
 
 <form
   method="post"
@@ -110,10 +113,10 @@ const accept = "image/jpeg,image/png,image/webp";
       id={`${idPrefix}Body`}
       name="body"
       required
+      data-invalid-text={copy.messageRequired}
       rows={dock ? 1 : 2}
       maxlength={CONVERSATION_LIMITS.bodyLength}
       placeholder={placeholder}
-      data-invalid-text={copy.messageRequired}
       class:list={["resize-none rounded-lg border border-input bg-background px-3 py-2.5 text-base leading-relaxed text-foreground outline-none transition-colors focus:border-primary focus:ring-2 focus:ring-primary/20 sm:text-sm", dock ? "order-2 min-h-11 max-h-40 min-w-0 flex-1 [field-sizing:content]" : "min-h-20 max-h-48 w-full"]}
     ></textarea>
   </div>

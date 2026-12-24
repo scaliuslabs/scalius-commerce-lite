@@ -46,6 +46,7 @@ import {
   type OrderTrackingText,
 } from "@/lib/order-tracking-markup";
 import { formatMoney } from "@/lib/currency";
+import { PRODUCT_IMAGE_FALLBACK } from "@/lib/product-media";
 
 import { shouldRejectCrossOriginCookieRequest } from "@scalius/shared/request-origin-guard";
 import { formatCount } from "@/lib/store-time-zone";
@@ -229,11 +230,7 @@ const invalid = (field: "reference" | "contact" | "code", errorId: string) => fi
             <ul class="mt-3 divide-y divide-border">
               {status.items.map((item) => (
                 <li class="flex items-center gap-3 py-3">
-                  {item.productImage ? (
-                    <img src={item.productImage} alt="" width="56" height="56" loading="lazy" class="h-14 w-14 shrink-0 rounded-lg border border-border object-cover" />
-                  ) : (
-                    <span class="h-14 w-14 shrink-0 rounded-lg border border-border bg-muted" aria-hidden="true"></span>
-                  )}
+                  <img src={item.productImage || PRODUCT_IMAGE_FALLBACK} alt="" width="56" height="56" loading="lazy" class="h-14 w-14 shrink-0 rounded-lg border border-border object-cover" />
                   <span class="min-w-0 flex-1 text-sm">
                     <span class="block font-medium text-foreground">{item.productName}</span>
                     {item.variantLabel && <span class="block text-muted-foreground">{item.variantLabel}</span>}
