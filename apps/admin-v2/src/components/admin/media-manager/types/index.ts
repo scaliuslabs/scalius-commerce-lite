@@ -54,7 +54,7 @@ export interface MediaFolder {
   deletedAt: Date | null;
 }
 
-export interface CursorPagination {
+interface CursorPagination {
   limit: number;
   hasMore: boolean;
   nextCursor: string | null;
@@ -87,7 +87,7 @@ export interface MediaWorkspaceRouteUpdateOptions {
   replace?: boolean;
 }
 
-export type UploadItemStatus = "queued" | "uploading" | "processing" | "done" | "failed";
+type UploadItemStatus = "queued" | "uploading" | "processing" | "done" | "failed";
 
 /** Catalog keys (i18n/media) for why a file didn't upload. */
 export type UploadError = "notImage" | "notVideo" | "notMedia" | "imageTooLarge" | "videoTooLarge" | "failed";

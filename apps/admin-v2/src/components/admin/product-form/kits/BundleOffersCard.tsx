@@ -197,7 +197,7 @@ function BundleSkuRow({ productId, buyerTitle, sku, kit, readOnly, pageSaving, e
 }
 
 /** Why buyers can't buy this bundle now, one line per item, or none. */
-export function bundleProblems(kit: ProductKit, t: (key: ProductKitMessageKey, vars?: Record<string, string | number>) => string): string[] {
+function bundleProblems(kit: ProductKit, t: (key: ProductKitMessageKey, vars?: Record<string, string | number>) => string): string[] {
   const named = (component: ProductKitComponent | undefined) =>
     component ? skuName(component, t("unknownItem")) : t("unknownItem");
   const lines = kit.unavailable.map((issue) => t(`problem_${issue.reason}`, {
@@ -276,7 +276,7 @@ function BundleOutcome({ kit, title }: { kit: ProductKit; title: string }) {
 }
 
 /** The offer row as buyers see it under the product's own offers, from the same read. */
-export function BundlePreview({ kit, title }: { kit: ProductKit; title: string }) {
+function BundlePreview({ kit, title }: { kit: ProductKit; title: string }) {
   const t = useMessages(productKitMessages);
   const { fmt } = useCurrency();
   return (

@@ -1,4 +1,4 @@
-import { Suspense, createContext, lazy, useCallback, useContext, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
+import { Suspense, createContext, lazy, useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { RowLink } from "~/components/admin/data-table/RowLink";
 import { hashKey, useQueryClient, type QueryKey, type UseQueryOptions } from "@tanstack/react-query";
@@ -43,7 +43,7 @@ const AppBulkActionsMenu = lazy(() => loadAppActions().then((module) => ({ defau
 export type ResourceAction = "trash" | "restore" | "delete";
 
 /** Rows per bulk request: D1 allows 100 bound parameters, so stay at 90. */
-export const BULK_CHUNK = 90;
+const BULK_CHUNK = 90;
 
 /** Runs a bulk request over rows in D1-sized chunks, one after another. */
 export async function inChunks<T>(rows: T[], run: (chunk: T[]) => Promise<unknown>) {
@@ -82,13 +82,6 @@ export interface BulkRun {
 }
 
 const BulkRunContext = createContext<BulkRun | null>(null);
-
-/** The bulk runner of the list a bulk action sits in. */
-export function useBulkRun(): BulkRun {
-  const run = useContext(BulkRunContext);
-  if (!run) throw new Error("useBulkRun needs a ResourceListPage");
-  return run;
-}
 
 export interface ResourceListPageProps<T extends { id: string }> {
   title: string;
@@ -325,8 +318,8 @@ export function ResourceListPage<T extends { id: string }>(props: ResourceListPa
     currentLimit: search.limit,
     currentSort: search.sort,
     currentOrder: search.order,
-    onPaginationChange: (page, limit) => setSearch({ page: cursorPaging ? 1 : page, limit }),
-    onSortingChange: (sort, order) => setSearch({ sort, order, page: 1 }),
+    onPaginationChange: (page, limit) => void setSearch({ page: cursorPaging ? 1 : page, limit }),
+    onSortingChange: (sort, order) => void setSearch({ sort, order, page: 1 }),
     enableRowSelection: props.canSelectRow ? (row) => props.canSelectRow!(row.original) : true,
   });
 
@@ -334,7 +327,7 @@ export function ResourceListPage<T extends { id: string }>(props: ResourceListPa
   // list whose sort changed) starts the list again from its first page.
   const refused = isPagingRefusal(error);
   useEffect(() => {
-    if (refused) setSearch({ page: 1, ...NO_CURSOR });
+    if (refused) void setSearch({ page: 1, ...NO_CURSOR });
   }, [refused, setSearch]);
 
   // "Select all N matching" (Polaris IndexTable): offered once the whole page
@@ -365,7 +358,7 @@ export function ResourceListPage<T extends { id: string }>(props: ResourceListPa
     ...(lifecycle ? [{ value: "trash", label: t("trash") }] : []),
   ];
   const onTabChange = (value: string) =>
-    setSearch({
+    void setSearch({
       trashed: value === "trash" ? true : undefined,
       ...(viewParam ? { [viewParam]: value === "all" || value === "trash" ? undefined : value } : {}),
       page: 1,
@@ -374,7 +367,7 @@ export function ResourceListPage<T extends { id: string }>(props: ResourceListPa
   const filterParams = props.filterParams ?? [];
   const filterCount = filterParams.filter((param) => search[param] !== undefined).length;
   const clearFilters = () =>
-    setSearch({ ...Object.fromEntries(filterParams.map((param) => [param, undefined])), page: 1 });
+    void setSearch({ ...Object.fromEntries(filterParams.map((param) => [param, undefined])), page: 1 });
   const filtered = Boolean(term) || currentView !== "all" || filterCount > 0;
   const Icon = props.empty.icon;
   const emptyState = trashed ? (
@@ -489,15 +482,15 @@ export function ResourceListPage<T extends { id: string }>(props: ResourceListPa
           totalIsCapped: pagination.totalIsCapped,
           offset: pagination.offset,
           pageInfo,
-          onNext: (endCursor) => setSearch({ after: endCursor, before: undefined, page: 1 }),
-          onPrevious: (startCursor) => setSearch({ before: startCursor, after: undefined, page: 1 }),
+          onNext: (endCursor) => void setSearch({ after: endCursor, before: undefined, page: 1 }),
+          onPrevious: (startCursor) => void setSearch({ before: startCursor, after: undefined, page: 1 }),
         } : undefined}
         toolbar={
           <>
             {tabs.length > 1 ? <IndexTabs tabs={tabs} value={currentView} onChange={onTabChange} /> : null}
             <DataTableToolbar
               searchValue={pendingTerm ?? term}
-              onSearchChange={changeTerm}
+              onSearchChange={(value) => void changeTerm(value)}
               searchPlaceholder={props.searchPlaceholder ?? t("search")}
               bulkBar={bulkBar}
               filters={props.filters}

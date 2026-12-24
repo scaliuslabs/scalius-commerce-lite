@@ -39,7 +39,7 @@ export function productKindRules(values: {
 }
 
 /** A physical product with nothing hidden: what the editor shows without a provider. */
-export const DEFAULT_PRODUCT_KIND_RULES: ProductKindRules = productKindRules({});
+const DEFAULT_PRODUCT_KIND_RULES: ProductKindRules = productKindRules({});
 
 /**
  * A digital SKU (not a gift card's): its quantity is never typed in. With

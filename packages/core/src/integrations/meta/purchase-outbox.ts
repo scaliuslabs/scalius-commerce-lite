@@ -8,7 +8,7 @@ import {
     PaymentStatus,
     OrderStatus,
 } from "@scalius/database/schema";
-import { asc, eq, or, sql, type SQL } from "drizzle-orm";
+import { asc, eq, or } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import { fromMinor } from "@scalius/shared/money";
 import { phoneOrNull } from "@scalius/shared/customer-auth-policy";
@@ -88,10 +88,6 @@ export interface MetaPurchaseOutboxClaimInput {
     orderId: string;
     source: string;
     nowSeconds?: number;
-}
-
-export interface MetaPurchaseOutboxClaimBatchInput extends MetaPurchaseOutboxClaimInput {
-    onlyIf?: SQL;
 }
 
 const MAX_FLUSH_LIMIT = 25;
@@ -218,33 +214,9 @@ export function createMetaPurchaseOutboxClaimInsertValues(
 
 export function buildMetaPurchaseOutboxClaimInsert(
     db: Database,
-    input: MetaPurchaseOutboxClaimBatchInput,
+    input: MetaPurchaseOutboxClaimInput,
 ): SQLiteBatchItem {
     const values = createMetaPurchaseOutboxClaimInsertValues(input);
-    if (input.onlyIf) {
-        return db
-            .insert(metaCapiPurchaseOutbox)
-            .select(sql`
-                SELECT
-                    ${values.id},
-                    ${values.orderId},
-                    ${values.eventId},
-                    ${values.source},
-                    ${values.status},
-                    ${values.attempts},
-                    ${values.nextAttemptAt},
-                    NULL,
-                    NULL,
-                    NULL,
-                    NULL,
-                    NULL,
-                    ${values.createdAt},
-                    ${values.updatedAt}
-                WHERE ${input.onlyIf}
-            `)
-            .onConflictDoNothing() as SQLiteBatchItem;
-    }
-
     return db
         .insert(metaCapiPurchaseOutbox)
         .values(values)

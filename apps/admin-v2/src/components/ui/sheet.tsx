@@ -8,10 +8,6 @@ import { CloseLabel, ModalInertBackground, useReturnFocus } from "./dialog";
 
 const Sheet = SheetPrimitive.Root;
 
-const SheetTrigger = SheetPrimitive.Trigger;
-
-const SheetClose = SheetPrimitive.Close;
-
 /**
  * Side sheets and their backdrop open under the top bar: overlays never cover
  * it (DESIGN Overlays). The dashboard's bar is 56px; the theme editor's is 48px.
@@ -65,7 +61,6 @@ const SheetContent = React.forwardRef<React.ComponentRef<typeof SheetPrimitive.C
   ),
 );
 SheetContent.displayName = SheetPrimitive.Content.displayName;
-
 
 interface SheetHeaderProps extends React.HTMLAttributes<HTMLDivElement> {
   /** Disables the close button while a save is in flight. */
@@ -122,4 +117,4 @@ const SheetDescription = React.forwardRef<
 ));
 SheetDescription.displayName = SheetPrimitive.Description.displayName;
 
-export { Sheet, SheetTrigger, SheetClose, SheetContent, SheetHeader, SheetFooter, SheetTitle, SheetDescription };
+export { Sheet, SheetContent, SheetHeader, SheetFooter, SheetTitle, SheetDescription };

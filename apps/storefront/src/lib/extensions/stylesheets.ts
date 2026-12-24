@@ -16,7 +16,7 @@ import {
 import type { StorefrontThemeDocument } from "@scalius/shared/storefront-theme";
 
 /** Every app the document names: its skins, the app sections and section skins of every page, and the product page's app blocks. */
-export function themeAppIds(theme: StorefrontThemeDocument): Set<string> {
+function themeAppIds(theme: StorefrontThemeDocument): Set<string> {
   const ids = new Set<string>();
   const add = (key: string | undefined) => {
     const parsed = key ? parsePluginSurfaceKey(key) : null;
@@ -43,7 +43,7 @@ const PRODUCT_SLOTS = new Set<string>(STOREFRONT_PRODUCT_SLOTS);
 const PROXY_PAGE = /^\/apps\/([a-z0-9][a-z0-9-]*\.[a-z0-9][a-z0-9-]*)(?:\/|$)/;
 
 /** The apps a page may show: those the theme names, those filling a page-wide slot, and the app of a proxy page (`/apps/<id>/…`). */
-export function pageAppIds(theme: StorefrontThemeDocument, extensions: readonly StorefrontExtension[], pathname: string): Set<string> {
+function pageAppIds(theme: StorefrontThemeDocument, extensions: readonly StorefrontExtension[], pathname: string): Set<string> {
   const ids = themeAppIds(theme);
   for (const extension of extensions) {
     if (extension.components.some((component) => component.targets.some((target) => target !== "page" && !PRODUCT_SLOTS.has(target)))) ids.add(extension.pluginId);

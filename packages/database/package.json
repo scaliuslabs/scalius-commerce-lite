@@ -56,6 +56,7 @@
     "@scalius/tsconfig": "workspace:*",
     "@types/pg": "catalog:",
     "drizzle-kit": "catalog:",
+    "tsx": "catalog:",
     "undici": "^8.12.3"
   },
   "license": "AGPL-3.0-only"

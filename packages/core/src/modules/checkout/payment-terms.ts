@@ -25,7 +25,7 @@ import {
 } from "@scalius/shared/payment-terms";
 import { ValidationError } from "../../errors";
 import { PAYMENT_METHOD_UNAVAILABLE_REASON } from "./app-functions";
-import { customerSegmentMembership, readSegmentDefinitions } from "../customers";
+import { matchCustomerSegments } from "../customers";
 import type { PaymentProviders } from "../payments";
 
 export const PAYMENT_TERMS_UNAVAILABLE_MESSAGE = "Paying later by invoice isn't available for this order. Choose another payment method.";
@@ -51,17 +51,6 @@ async function hasAnyTag(db: Database, customerId: string, tags: readonly string
   return Boolean(row);
 }
 
-async function inAnySegment(db: Database, customerId: string, segmentIds: readonly string[]): Promise<boolean> {
-  if (segmentIds.length === 0) return false;
-  const definitions = await readSegmentDefinitions(db, segmentIds);
-  const members = await customerSegmentMembership(
-    db,
-    customerId,
-    segmentIds.map((id) => ({ id, definition: definitions.get(id) ?? null })),
-  );
-  return members.size > 0;
-}
-
 /** Whether the merchant's invoice settings name this signed-in customer (tags, then segments). */
 export async function customerHasNetTerms(
   db: Database,
@@ -69,7 +58,7 @@ export async function customerHasNetTerms(
   settings: Pick<NetTermsSettings, "customerTags" | "segmentIds">,
 ): Promise<boolean> {
   if (await hasAnyTag(db, customerId, settings.customerTags)) return true;
-  return inAnySegment(db, customerId, settings.segmentIds);
+  return (await matchCustomerSegments(db, customerId, settings.segmentIds)).size > 0;
 }
 
 /**

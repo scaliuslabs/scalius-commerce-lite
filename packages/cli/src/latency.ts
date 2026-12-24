@@ -11,11 +11,11 @@ import { packageVersion } from "./version.js";
 // the client's when the store returns its trace (local stacks only).
 
 /** Where a traced tool result carries the server's own timing (local stacks). */
-export const TRACE_META_KEY = "dev.scalius/trace";
+const TRACE_META_KEY = "dev.scalius/trace";
 const REQUEST_TIMEOUT_MS = 60_000;
 const READ_OPERATIONS: Record<Audience, string> = { dashboard: "dashboard.orders.list", storefront: "storefront.products.list" };
 
-export interface LatencyPhase {
+interface LatencyPhase {
   phase: string;
   samplesMs: number[];
   minMs: number;
@@ -43,7 +43,7 @@ function round(value: number): number {
   return Math.round(value * 10) / 10;
 }
 
-export function median(values: readonly number[]): number {
+function median(values: readonly number[]): number {
   const sorted = [...values].sort((left, right) => left - right);
   const middle = Math.floor(sorted.length / 2);
   return sorted.length % 2 === 1 ? sorted[middle]! : (sorted[middle - 1]! + sorted[middle]!) / 2;

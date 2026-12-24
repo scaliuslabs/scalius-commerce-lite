@@ -26,8 +26,6 @@ import { localizedAppDetail } from "../apps/app-detail-text";
 import { FeatureChecklist } from "../apps/FeatureChecklist";
 import { AppIcon } from "../apps/AppIcon";
 import { BangladeshDeliveryCharges } from "./BangladeshDeliveryCharges";
-
-export { BANGLADESH_PACK_ID } from "~/lib/bangladesh-pack";
 import { BANGLADESH_PACK_ID, BANGLADESH_PLACES_FEATURE } from "~/lib/bangladesh-pack";
 
 export function BangladeshPackStep({ onDone }: { onDone: () => void }) {

@@ -11,12 +11,12 @@ import { toast } from "~/lib/toast";
 import { getAgentSetupOrigin } from "./api";
 
 /** The one command that connects Claude Code, Codex or Cursor to this store. */
-export function agentSetupCommand(origin: string): string {
+function agentSetupCommand(origin: string): string {
   return `npx scalius@latest init --server ${origin}`;
 }
 
 /** The remote MCP address for clients that cannot run a CLI (they sign in with OAuth). */
-export function agentRemoteAddress(origin: string): string {
+function agentRemoteAddress(origin: string): string {
   return `${origin}/api/v1/mcp/dashboard`;
 }
 

@@ -59,7 +59,7 @@ const validationsSchema = z.object({
   choices: z.array(z.string()).nullable().optional(),
 });
 
-export const customFieldDefinitionSchema = z.object({
+const customFieldDefinitionSchema = z.object({
   id: z.string(),
   ownerType: customFieldOwnerTypeSchema,
   namespace: z.string(),

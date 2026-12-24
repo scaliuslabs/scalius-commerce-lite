@@ -42,7 +42,7 @@ const FORWARDED_REQUEST_HEADERS = ["accept", "accept-language", "content-type", 
 const FORWARDED_RESPONSE_HEADERS = ["content-type", "cache-control", "etag", "vary", "allow", "retry-after"];
 export const APP_PROXY_MAX_BODY_BYTES = 256 * 1024;
 /** Largest app answer read to find a page or redirect; a larger one passes through unread. */
-export const APP_PROXY_MAX_PAGE_ANSWER_BYTES = 512 * 1024;
+const APP_PROXY_MAX_PAGE_ANSWER_BYTES = 512 * 1024;
 const APP_PROXY_TIMEOUT_MS = 35_000;
 const MAX_PATH_LENGTH = 600;
 /** The store's customer session cookie: the only cookie the proxy forwards. */
@@ -76,7 +76,7 @@ function decodeSafely(segment: string): string {
 }
 
 /** Whether a request comes from this store's own pages (for unsafe methods). */
-export function isSameOriginAppRequest(request: Request): boolean {
+function isSameOriginAppRequest(request: Request): boolean {
   const site = request.headers.get("sec-fetch-site");
   // A browser that states the site decides by it; same-site is another origin.
   if (site !== null) return site === "same-origin" || site === "none";
@@ -94,14 +94,14 @@ const SUBRESOURCE_ACCEPT = /^\s*(?:image\/|text\/css|font\/|application\/font|vi
  * a script, ...): what markup or CSS requests, never a navigation or a
  * script's own fetch. Judged by `Sec-Fetch-Dest`, else by what it accepts.
  */
-export function isSubresourceRequest(request: Request): boolean {
+function isSubresourceRequest(request: Request): boolean {
   const destination = request.headers.get("sec-fetch-dest");
   if (destination !== null) return !IDENTIFIED_DESTINATIONS.has(destination.trim().toLowerCase());
   return SUBRESOURCE_ACCEPT.test(request.headers.get("accept") ?? "");
 }
 
 /** Whether a subresource request comes from one of the buyer's own pages (its same-origin Referer, under any presence). */
-export function isSubresourceFromBuyerPage(request: Request): boolean {
+function isSubresourceFromBuyerPage(request: Request): boolean {
   if (!isSubresourceRequest(request)) return false;
   const referer = request.headers.get("referer");
   if (!referer) return false;
@@ -231,7 +231,7 @@ async function readTextAtMost(stream: ReadableStream<Uint8Array>, max: number): 
   return read.ok ? read.value : null;
 }
 
-export type AppProxyPage = Extract<PluginPageOutput, { page: unknown }>["page"];
+type AppProxyPage = Extract<PluginPageOutput, { page: unknown }>["page"];
 
 /** What the proxy answers: a page to draw inside the store layout, or a response as it is. */
 export type AppProxyAnswer =

@@ -76,7 +76,7 @@ packages/
 plugins/        Bundled plugins: bangladesh (bKash, Nagad, SSLCommerz, couriers, places), noor (editorial theme)
 scripts/        Dev tooling, deploy pipeline, release and ops checks
 docs/           Architecture, plan profile, database portability, performance, providers
-tests/          Cross-package unit tests (tests/README.md)
+tests/          Cross-package tests (not in the public repository)
 scalius.plugins.json   Lockfile of the plugins compiled into the API Worker (`pnpm plugin`)
 ```
 
@@ -158,7 +158,7 @@ Run every command from the repository root.
 | `pnpm db:migrate:local`, `db:migrate:remote` | Apply pending migrations to local or remote D1 |
 | `pnpm typecheck` | One TypeScript 7 `tsc --build` over every project (project references), then `astro check` for the storefront |
 | `pnpm lint` | Oxlint (no type information, about a second) over the repository (`.oxlintrc.json`), then ESLint for `.astro` files and the dashboard design rules |
-| `pnpm test` | Vitest for the whole repository ([tests/README.md](tests/README.md)) |
+| `pnpm test` | Vitest for the whole repository |
 | `pnpm test:affected [--list] [--commit <ref>]` | Only the tests a change can break, by what each test loaded, read, listed and spawned on its last run (recorded by every `pnpm test`; without records it runs everything). `--commit` replays one commit (`scripts/test-affected.mjs`) |
 | `node scripts/regen-after-merge.mjs [--check]` | Rebuild every generated file after a merge or rebase, then commit the result; run it once with `--install` to enable the keep-one-side merge driver for generated files (`.gitattributes`) |
 | `pnpm check:env` | Fail on Wrangler `vars`, bindings outside the allowed set, and a missing `CF_VERSION_METADATA` |
@@ -265,7 +265,7 @@ The pipeline runs these steps in order:
 
 1. Typecheck (`scripts/typecheck.mjs`: one TypeScript project-reference build, then the storefront's Astro check).
 2. Build all workspaces (the dashboard first, because it is the API Worker's static assets), then run the dist secret and build canary checks.
-3. Apply D1 migrations. For TursoDB or PostgreSQL, run a read-only schema check instead: pass `--database-provider <turso or postgres>` and `--database-target-host <host>` ([docs/DATABASE-PORTABILITY.md](docs/DATABASE-PORTABILITY.md)).
+3. Apply D1 migrations. For TursoDB or PostgreSQL, run a read-only schema check instead: add `--database-provider turso|postgres --database-target-host <host>` ([docs/DATABASE-PORTABILITY.md](docs/DATABASE-PORTABILITY.md)).
 4. Deploy the API Worker, then the storefront Worker, and verify each one live.
 
 | Option | Effect |
@@ -284,7 +284,7 @@ The Wrangler configs carry no `vars`, so the script learns your origins from its
 | API | `--api-url` or `SCALIUS_API_URL` |
 | Storefront | `--storefront-url` or `SCALIUS_STOREFRONT_URL`, then the `custom_domain` route in `apps/storefront/wrangler.jsonc`, then the Platform `storefrontUrl` read from the API |
 
-Without an API origin, the deploy succeeds but skips live `/health` and `/readyz` verification and warms only the static storefront paths, not the product and category paths read from the API. The script warns when the deploy target and the Platform `storefrontUrl` differ.
+Without an API origin, a deploy that must migrate a store with data refuses. Any other deploy succeeds but skips live `/health` and `/readyz` verification and warms only the static storefront paths, not the product and category paths read from the API. The script warns when the deploy target and the Platform `storefrontUrl` differ.
 
 ### 4. Complete Platform settings
 
@@ -307,6 +307,15 @@ pnpm release:check --api-base-url https://api.example.com --storefront-url https
 
 `GET /api/v1/meta` reports the release, the supported API majors, the database provider, and whether the applied schema matches this build. Add `--skip-wrangler` to either check to skip the Wrangler deployment proof.
 
+### 6. Upgrade
+
+Take the new release, keep your Wrangler names and IDs, commit, and run the same deploy command, `--api-url` included.
+
+- When the release has database migrations, the store pauses for a few minutes: the API answers 503 while the deploy records a recovery point (D1 Time Travel), migrates and checks the new code. Pick a quiet hour.
+- When a step fails, the store stays paused so that no order is lost, and the deploy prints what to do: fix the cause and deploy again, or go back with the commands it prints. Each deploy leaves a receipt in `~/.scalius/deploy-receipts/`: keep a copy.
+- `node scripts/deploy.mjs --check-upgrade --api-url <api origin>` checks an upgrade first and changes nothing.
+- Rolling back only the Worker after a migration puts old code on the new schema. Restore the database with it.
+
 ## Troubleshooting
 
 | Problem | Fix |
@@ -315,6 +324,7 @@ pnpm release:check --api-base-url https://api.example.com --storefront-url https
 | Forgot the local admin password | `pnpm dev:admin:reset` |
 | Local sign-in loops | `pnpm dev:admin:reset`, then `pnpm dev:setup --env-only` (add `--force` when the shared local secrets differ) |
 | Local D1 errors | `pnpm dev:reset` |
+| `503 database_migration_in_progress` | An upgrade is running, or one failed and kept the store paused. Read the last receipt in `~/.scalius/deploy-receipts/`, then deploy again |
 | `503 runtime_secret_missing` | `SCALIUS_SECRET` is missing or shorter than 32 characters. Run `wrangler secret put SCALIUS_SECRET`, or `pnpm dev:setup --env-only` locally |
 | `/api/v1/readyz` reports `platform_config` | Set the missing origins in Settings > Store details |
 | Cart or sign-in fails with CORS or cookie errors | The Platform origins are wrong or unset |
@@ -335,7 +345,7 @@ pnpm release:check --api-base-url https://api.example.com --storefront-url https
 | [packages/shared/src/storefront-theme.md](packages/shared/src/storefront-theme.md) | Storefront theme document and the online store builder |
 | [docs/delivery-providers/README.md](docs/delivery-providers/README.md) | Pathao and Steadfast contracts |
 | [docs/PLACES.md](docs/PLACES.md) | The place directory, its datasets and their import |
-| [docs/MARKETS-DESIGN.md](docs/MARKETS-DESIGN.md) | Markets design and implementation record |
+| [docs/MARKETS-DESIGN.md](docs/MARKETS-DESIGN.md) | Markets, currencies, prices, channels, addresses, tax and translations: the decisions |
 | [apps/admin-v2/README.md](apps/admin-v2/README.md), [apps/admin-v2/DESIGN.md](apps/admin-v2/DESIGN.md) | Dashboard app and design rules |
 | [apps/storefront/README.md](apps/storefront/README.md) | Storefront app |
 | [packages/plugin-sdk/README.md](packages/plugin-sdk/README.md) | Plugin authoring |

@@ -1,6 +1,6 @@
 # Automated and managed deployments
 
-This page is for operators who run a control plane that installs, upgrades and operates many Scalius stores without a person at a terminal. It describes seven opt-in contracts. A manual install does not change.
+This page is for operators who run a control plane that installs, upgrades and operates many Scalius stores without a person at a terminal. Every contract here is opt-in. A manual install does not change.
 
 Every contract:
 

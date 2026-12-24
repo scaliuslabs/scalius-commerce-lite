@@ -8,8 +8,6 @@ import { queryKeys } from "../query-keys";
 
 const LOOKUP_STALE_TIME_MS = 1000 * 60 * 10;
 const ACCOUNT_SESSIONS_STALE_TIME_MS = 1000 * 30;
-
-export type AccountSecurity = ApiResult<typeof getApiV1AdminAuthAccountSecurity>;
 export type AccountSessionsResponse = ApiResult<typeof getApiV1AdminAuthSessions>;
 export type AccountSession = AccountSessionsResponse["sessions"][number];
 

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { defaultPriceIncrementMinor } from "@scalius/shared/currency-policy";
 import { percentOfMinor } from "@scalius/shared/money";
+import { allocateCappedMinor } from "@scalius/shared/money-allocation";
 import { minorMoney } from "@scalius/shared/money-field";
 
 export const PROMOTION_EVALUATOR_VERSION = 3;
@@ -439,49 +440,15 @@ function toSafeNumber(value: bigint, label: string): number {
     return Number(value);
 }
 
-/**
- * Splits a fixed amount across weights by largest remainder (ties by id), so
- * the parts always sum to the amount and never exceed their weight. Amounts
- * on the price increment over lines on it split on the increment too (whole
- * taka by default in BDT), so no line carries paisa.
- */
-function splitAcross(
-    totalMinor: number,
-    weights: Array<{ id: string; baseMinor: number }>,
-    incrementMinor: number,
-): Map<string, number> {
-    const unit = incrementMinor;
-    if (unit > 1 && totalMinor % unit === 0 && weights.every(({ baseMinor }) => baseMinor % unit === 0)) {
-        const units = splitUnits(totalMinor / unit, weights.map(({ id, baseMinor }) => ({ id, baseMinor: baseMinor / unit })));
-        return new Map([...units].map(([id, part]) => [id, part * unit]));
-    }
-    return splitUnits(totalMinor, weights);
+/** `allocateCappedMinor` over lines, ties by line id. */
+function splitAcross(totalMinor: number, lines: Array<{ id: string; baseMinor: number }>, incrementMinor: number): Map<string, number> {
+    const ordered = [...lines].sort((left, right) => left.id.localeCompare(right.id));
+    const shares = allocateCappedMinor(totalMinor, ordered.map(({ baseMinor }) => baseMinor), incrementMinor);
+    return new Map(ordered.map(({ id }, index) => [id, shares[index]!]));
 }
 
-function splitUnits(totalMinor: number, weights: Array<{ id: string; baseMinor: number }>): Map<string, number> {
-    const result = new Map<string, number>();
-    const totalBase = weights.reduce((total, item) => total + BigInt(item.baseMinor), 0n);
-    if (totalBase === 0n || totalMinor <= 0) return result;
-    const amount = BigInt(Math.min(totalMinor, toSafeNumber(totalBase, "Split base")));
-    const shares = weights.map((item) => {
-        const numerator = amount * BigInt(item.baseMinor);
-        return { ...item, part: numerator / totalBase, remainder: numerator % totalBase };
-    });
-    let allocated = shares.reduce((total, item) => total + item.part, 0n);
-    const byRemainder = [...shares].sort((left, right) =>
-        left.remainder === right.remainder ? left.id.localeCompare(right.id) : left.remainder > right.remainder ? -1 : 1);
-    for (const share of byRemainder) {
-        if (allocated >= amount) break;
-        share.part += 1n;
-        allocated += 1n;
-    }
-    for (const share of shares) {
-        if (share.part > 0n) result.set(share.id, toSafeNumber(share.part, "Line allocation"));
-    }
-    return result;
-}
-
-function lineInScope(line: CartLine, scope: PromotionScope): boolean {
+/** Whether a line is in a rule's products or collections (no scope: every line). */
+export function lineInScope(line: Pick<CartLine, "productId" | "collectionIds">, scope: PromotionScope): boolean {
     if (!hasScope(scope)) return true;
     return Boolean(scope.productIds?.includes(line.productId)
         || scope.collectionIds?.some((id) => line.collectionIds.includes(id)));
@@ -880,11 +847,11 @@ export function evaluatePromotionCandidates(input: unknown): PromotionEvaluation
         }
     };
     /** Bundled free shipping of a chosen discount, when its minimum is met and its budget allows. */
-    const bundledPart = (primary: Computed | null, remaining: Map<string, number>): Computed | null => {
-        const eligible = primary?.eligible;
-        if (!eligible?.bundledShipping || !meetsShippingMinimum(eligible, cart.lines, remaining)) return null;
+    const bundledPart = (primary: Computed, remaining: Map<string, number>): Computed | null => {
+        const { eligible } = primary;
+        if (!eligible.bundledShipping || !meetsShippingMinimum(eligible, cart.lines, remaining)) return null;
         const part = computeShipping(eligible, eligible.bundledShipping, cart.shippingAmountMinor, increment, cart.shippingShares);
-        return part.total > 0 && withinBudget(eligible.candidate, primary!.total + part.total) ? part : null;
+        return part.total > 0 && withinBudget(eligible.candidate, primary.total + part.total) ? part : null;
     };
     for (const product of [null, ...productOptions]) {
         const remaining = new Map(fullBases);
@@ -896,10 +863,9 @@ export function evaluatePromotionCandidates(input: unknown): PromotionEvaluation
             const afterSavings = new Map(remaining);
             order?.amounts.forEach((amount, lineId) => afterSavings.set(lineId, (afterSavings.get(lineId) ?? 0) - amount));
             const primaries = [product, order].filter((part): part is Computed => part !== null);
-            const bundled = bundledPart(product, afterSavings) ?? bundledPart(order, afterSavings);
-            if (bundled) {
-                consider([...primaries, bundled], afterSavings);
-                continue;
+            for (const primary of primaries) {
+                const bundled = bundledPart(primary, afterSavings);
+                if (bundled) consider([...primaries, bundled], afterSavings);
             }
             for (const shipping of [null, ...shippingOptions]) {
                 if (shipping && !meetsShippingMinimum(shipping.eligible, cart.lines, afterSavings)) continue;

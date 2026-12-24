@@ -20,7 +20,7 @@ export interface ThreadTitleSource {
 const BUILT_IN_CHANNELS = new Set(["whatsapp", "messenger", "instagram", "telegram", "viber"]);
 
 /** A chat channel's name: a built-in from the catalog, an app's own as its manifest names it. */
-export function channelLabel(t: T, channel: string, channelName: string | null | undefined): string {
+function channelLabel(t: T, channel: string, channelName: string | null | undefined): string {
   if (BUILT_IN_CHANNELS.has(channel)) return t(`channel.${channel}` as InboxMessageKey);
   return channelName?.trim() || t("channel.app");
 }
@@ -127,7 +127,7 @@ export function initials(name: string): string {
 
 export const MAX_BODY_LENGTH = 5_000;
 export const MAX_IMAGES = 3;
-export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 
 export type ImageRejection = "attachTooMany" | "attachTooBig" | "attachType";

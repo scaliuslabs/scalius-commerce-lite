@@ -4,7 +4,7 @@
 
 import type { Database } from "@scalius/database/client";
 import { notificationDeliveryReceipts, notificationOutbox } from "@scalius/database/schema";
-import { and, asc, desc, eq, getTableColumns, inArray, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, sql, type SQL } from "drizzle-orm";
 import type { OrderNotificationType } from "./notification-types";
 import {
     buildNotificationOutboxInsertWhen,
@@ -154,19 +154,13 @@ export function buildOrderNotificationOutboxInsert(db: Database, input: OrderNot
 }
 
 /**
- * A batch statement that writes an order notification row under a fixed id,
- * only if `when` holds in that batch (the fact it announces landed), and
- * keeps an existing row with the same id or dedupe key.
+ * A batch statement that writes an order notification row under a fixed id
+ * (so a retry names it without reading it back) and keeps an existing row
+ * with the same id or dedupe key.
  */
-export function buildOrderNotificationOutboxInsertWhen(
-    db: Database,
-    input: OrderNotificationInput & { id: string; when: SQL },
-) {
-    const values = { ...createOrderNotificationOutboxInsertValues(input), id: input.id } as Record<string, unknown>;
-    // Every column in the table's own order, as Drizzle names them in the insert.
-    const row = Object.keys(getTableColumns(notificationOutbox)).map((key) => sql`${values[key] ?? null}`);
+export function buildOrderNotificationOutboxInsertOnce(db: Database, input: OrderNotificationInput & { id: string }) {
     return db.insert(notificationOutbox)
-        .select(sql`SELECT ${sql.join(row, sql`, `)} WHERE ${input.when}`)
+        .values({ ...createOrderNotificationOutboxInsertValues(input), id: input.id })
         .onConflictDoNothing();
 }
 

@@ -11,7 +11,7 @@ import { PRODUCT_BUNDLE_DISCOUNT_TYPES, PRODUCT_BUNDLES_MAX } from "@scalius/sha
 const placementSchema = z.enum(PRODUCT_CONTENT_BLOCK_PLACEMENTS);
 
 /** A bundle tier in the decimal contract (editor and product page). */
-export const productBundleTierSchema = z.object({
+const productBundleTierSchema = z.object({
   quantity: z.number().int().min(2).max(100),
   discountType: z.enum(PRODUCT_BUNDLE_DISCOUNT_TYPES),
   /** `percentage`: the percentage off each unit; null for `fixed_price`. */
@@ -95,7 +95,7 @@ const blockSchemas = Object.values(PRODUCT_CONTENT_BLOCK_REGISTRY).map((spec) =>
   (spec.schema as RegistrySchemas).extend({ id: z.string(), placement: placementSchema }));
 
 /** One product page content block: its strict type and settings, id and placement. */
-export const productPageContentBlockSchema = z.discriminatedUnion(
+const productPageContentBlockSchema = z.discriminatedUnion(
   "type",
   blockSchemas as unknown as [typeof blockSchemas[number], ...typeof blockSchemas],
 ).openapi("ProductPageContentBlock");

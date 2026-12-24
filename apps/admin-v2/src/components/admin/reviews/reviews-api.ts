@@ -23,7 +23,7 @@ export type ModerateResult = ApiResult<typeof postApiV1AdminReviewsModerate>;
 export type ReviewSettingsBody = ApiBody<typeof putApiV1AdminReviewsSettings>;
 
 /** One moderation request holds at most 90 reviews (D1's bound-parameter budget). */
-export const MODERATION_BATCH = 90;
+const MODERATION_BATCH = 90;
 
 /** A review as staff were shown it: the server moves it only from this version. */
 export type SeenReview = { id: string; version: number };

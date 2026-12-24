@@ -236,7 +236,7 @@ export const UNKNOWN_FIELD_MESSAGE = "This request does not take this field; not
  * key, its path ending in the key, then the schema's own issues, so one
  * answer names every problem of the body.
  */
-export function unknownFieldsError(paths: readonly FieldPath[], schemaIssues: readonly unknown[] = []): ValidationError {
+function unknownFieldsError(paths: readonly FieldPath[], schemaIssues: readonly unknown[] = []): ValidationError {
   const issues: Array<Record<string, unknown>> = paths.map((path) => ({
     code: "unrecognized_keys",
     keys: [String(path[path.length - 1])],

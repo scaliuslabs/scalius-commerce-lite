@@ -257,6 +257,11 @@ start_mailpit() {
     echo "[dry-run] node scripts/dev-mailbox.mjs ensure"
     return
   fi
+  # A test of this script starts no service the whole machine shares.
+  if [ "${SCALIUS_SKIP_DEV_MAILBOX:-0}" = "1" ]; then
+    echo "Skipping the local mailbox (SCALIUS_SKIP_DEV_MAILBOX=1)."
+    return
+  fi
 
   (cd "$ROOT_DIR" && node scripts/dev-mailbox.mjs ensure) || exit 1
 }

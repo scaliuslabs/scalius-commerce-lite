@@ -23,7 +23,7 @@ D1 is the default and needs no provisioning. Provider differences stay in shared
 
 | Provider | Needs | Notes |
 |---|---|---|
-| D1 | the `DB` binding | Used when no external credential is set, or when `DATABASE_PROVIDER=d1`. |
+| D1 | the `DB` binding | Used when no external credential is set, or when `DATABASE_PROVIDER=d1`, which ignores installed external credentials (the way to roll back). |
 | TursoDB | `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN` | The URL is `turso://`, `libsql://` or `https://`, without credentials. |
 | PostgreSQL | `POSTGRES_DATABASE_URL` or a `HYPERDRIVE` binding | `HYPERDRIVE` wins over the URL. `postgres://` or `postgresql://` only, and it names a database. |
 

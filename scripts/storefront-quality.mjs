@@ -533,7 +533,7 @@ async function main() {
     await browser.close().catch(() => {});
     await gallery?.close().catch(() => {});
   };
-  process.once("SIGINT", () => stop().then(() => process.exit(130)));
+  process.once("SIGINT", () => void stop().then(() => process.exit(130)));
   try {
     const entries = await loadEntries(args, baseUrl);
     if (entries.length === 0) throw new Error("No gallery entries matched: nothing was verified. Check --only, --family or --paths.");

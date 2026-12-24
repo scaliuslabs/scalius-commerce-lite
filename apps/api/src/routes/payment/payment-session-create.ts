@@ -126,7 +126,7 @@ export interface CreateAgentContextPaymentSessionInput {
 
 /** The refusal codes and whether each is final or passing: `@scalius/shared/buyer-order-view`. */
 export const PAYMENT_RECOVERY_REFUSALS = PAYMENT_REFUSAL_CODES;
-export type PaymentRecoveryRefusal = PaymentRefusal;
+type PaymentRecoveryRefusal = PaymentRefusal;
 
 export interface CustomerPaymentSessionRecovery {
   eligible: boolean;
@@ -143,7 +143,7 @@ export interface CustomerPaymentSessionRecovery {
 }
 
 /** Card flow (Stripe.js confirms in the browser). */
-export type CardSessionResponse = {
+type CardSessionResponse = {
   clientSecret?: string;
   paymentIntentId?: string;
   publishableKey: string;
@@ -152,7 +152,7 @@ export type CardSessionResponse = {
 };
 
 /** Hosted flow: the buyer is redirected to the provider. */
-export type HostedSessionResponse = {
+type HostedSessionResponse = {
   gatewayUrl?: string;
   sessionKey?: string;
 };

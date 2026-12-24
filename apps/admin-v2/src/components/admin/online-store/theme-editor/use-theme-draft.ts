@@ -39,7 +39,7 @@ type Theme = StorefrontThemeDocument;
 export const THEME_PRESENCE_KEY = presenceKey("theme", "draft");
 
 /** How long the editor waits after the last edit before saving the draft. */
-export const AUTOSAVE_DELAY_MS = 800;
+const AUTOSAVE_DELAY_MS = 800;
 
 /**
  * Edits autosave cannot send yet (a setting to fix holds its part back) are
