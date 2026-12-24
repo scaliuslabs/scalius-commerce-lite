@@ -136,7 +136,7 @@ const holdsFirm = (node: PrivateNode): boolean => node.type === "layout" ? node.
 
 /** The floor of each of `count` tracks of the layout nodes a hook names (`units`: those inside a repeated unit). */
 function trackFloors(count: number, units: ReadonlyArray<readonly PrivateNode[]>, page: boolean): number[] {
-  const floors = Array.from({ length: count }, () => page ? PAGE_TRACK_FLOOR : UNIT_TRACK_FLOOR);
+  const floors = Array.from({ length: count }, (): number => page ? PAGE_TRACK_FLOOR : UNIT_TRACK_FLOOR);
   if (page) return floors;
   for (const children of units) {
     let absent = 0;
