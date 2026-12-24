@@ -38,6 +38,7 @@ Code reads values from the profile and never branches on the plan name. Paid val
 | Images one product create imports by `sourceUrl`, and their largest file (`productImageImports`: about 10 D1 calls per 5 MB part) | 2, 5 MB | 20, 20 MB |
 | Orders per bulk request (`bulkOrders`: confirm, of those whose stock is reserved again, mark as sent, book a courier; the rest return as `remaining`) | 30, 1, 1, 1 | 90, 20, 30, 20 |
 | D1 calls a bulk editor save spends (`bulkEditQueries`: four for any number of rows, every row committed in one batch, plus two per 90 counted SKUs for their low-stock refresh; the rest return as `remaining`, and the editor sends them next) | 27 (all 50 products, up to about 1,000 counted SKUs) | 850 (all 50) |
+| Calls one app makes a minute (`plugins.callsPerMinute`: `ctx.api.call`, and as many `ctx.http.fetch`) | 60 | 300 |
 | App jobs running at once (`plugins.runningJobs`) | 3 | 10 |
 | Events an app that is not running keeps (`plugins.heldEventDays`, `heldEvents`) | 7 days, 2,000 | 30 days, 50,000 |
 | Products a narrowed listing counts its facets over (`facetLiveProducts`) | 300 | 5,000 |

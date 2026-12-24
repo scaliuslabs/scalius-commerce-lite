@@ -25,7 +25,7 @@ import { PLUGIN_MESSAGE_LIMITS, PLUGIN_MESSAGE_RECIPIENT_RULE, pluginMessageText
 import type { ObjectTypeDeclaration } from "@scalius/shared/plugins/objects";
 import { PluginError } from "@scalius/core/modules/plugins";
 import { and, eq, lte, sql } from "drizzle-orm";
-import { pluginWithinMessageRate } from "./authority";
+import { pluginWithinRate } from "./authority";
 import type { PluginBridgeEnvironment } from "./bridge";
 import { createAppProviders } from "./providers/app-providers";
 import { createAppProviderRuntime } from "./providers/runtime";
@@ -51,7 +51,7 @@ function requireContactAccess(context: PluginMessagingContext): void {
 
 async function requireRate(context: PluginMessagingContext): Promise<void> {
   const perMinute = planLimits().plugins.messagesPerMinute;
-  if (!(await pluginWithinMessageRate(context.runtime.env, context.pluginId, perMinute))) {
+  if (!(await pluginWithinRate(context.runtime.env, "messaging", context.pluginId, perMinute))) {
     throw new PluginError("rate_limited", `Over ${perMinute} messages a minute; try again in a minute.`);
   }
 }

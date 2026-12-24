@@ -291,6 +291,8 @@ export interface PlanLimits {
     readonly invocationsPerMinute: number;
     /** Limit breaches (at most one counted a minute) within an hour that stop the app. */
     readonly breachesBeforeStop: number;
+    /** `ctx.api.call` operations one app makes a minute; `ctx.http.fetch` requests have as many of their own. */
+    readonly callsPerMinute: number;
     /** Emails, SMS, staff notices and buyer pushes one app sends a minute (`ctx.messaging`). */
     readonly messagesPerMinute: number;
     /** Background jobs (`ctx.jobs.start`) one app may have running at once; a start beyond it is refused. */
@@ -389,6 +391,7 @@ export const PLAN_LIMITS: Readonly<Record<WorkersPlan, PlanLimits>> = Object.fre
       storageBytes: 50 * 1024 * 1024,
       invocationsPerMinute: 600,
       breachesBeforeStop: 5,
+      callsPerMinute: 60,
       messagesPerMinute: 60,
       runningJobs: 3,
       heldEventDays: 7,
@@ -450,6 +453,7 @@ export const PLAN_LIMITS: Readonly<Record<WorkersPlan, PlanLimits>> = Object.fre
       storageBytes: 1024 * 1024 * 1024,
       invocationsPerMinute: 6_000,
       breachesBeforeStop: 5,
+      callsPerMinute: 300,
       messagesPerMinute: 300,
       runningJobs: 10,
       heldEventDays: 30,

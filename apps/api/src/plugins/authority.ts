@@ -161,24 +161,26 @@ export async function resolvePluginPrincipal(db: Database, pluginId: string, ope
   };
 }
 
-/** Every plugin shares the standard limiter (60 operation calls a minute), keyed per plugin. */
-export function pluginWithinRateLimit(env: Env, purpose: "api" | "http", pluginId: string): Promise<boolean> {
-  if (!env.RL_STANDARD) return Promise.resolve(false);
-  return isWithinRateLimit(env, "RL_STANDARD", `plugin-${purpose}`, pluginId);
-}
-
 /**
- * The app's messages a minute (`planLimits().plugins.messagesPerMinute`):
- * the standard limiter (60 a minute per key) over that many / 60 shards
- * picked at random. Fails closed: without the binding nothing is sent.
+ * Whether the app may do one more `purpose` this minute, of the `perMinute`
+ * its plan gives it (`planLimits().plugins`). The standard limiter allows 60
+ * a minute per key, so the budget is `perMinute / 60` keys: a call starts at
+ * one picked at random and tries the others before it is refused, so an app
+ * gets its whole budget and never more. Fails closed: without the binding, or
+ * when it fails, nothing is allowed. A refused app waits
+ * `RATE_LIMIT_WINDOW_SECONDS`.
  */
-export async function pluginWithinMessageRate(env: Env, pluginId: string, perMinute: number): Promise<boolean> {
+export async function pluginWithinRate(env: Env, purpose: "api" | "http" | "messaging", pluginId: string, perMinute: number): Promise<boolean> {
   if (!env.RL_STANDARD) return false;
   const shards = Math.max(1, Math.ceil(perMinute / 60));
-  const shard = randomInteger(shards);
+  const first = randomInteger(shards);
   try {
-    return await isWithinRateLimit(env, "RL_STANDARD", "plugin-messaging", shards === 1 ? pluginId : `${pluginId}:${shard}`);
+    for (let tried = 0; tried < shards; tried += 1) {
+      const shard = (first + tried) % shards;
+      if (await isWithinRateLimit(env, "RL_STANDARD", `plugin-${purpose}`, shards === 1 ? pluginId : `${pluginId}:${shard}`)) return true;
+    }
   } catch {
-    return false;
+    // Refused below.
   }
+  return false;
 }
