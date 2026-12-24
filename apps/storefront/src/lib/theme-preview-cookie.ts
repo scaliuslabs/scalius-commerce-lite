@@ -5,7 +5,7 @@ import { isThemePreviewToken } from "@scalius/shared/theme-preview-token";
 export const THEME_PREVIEW_COOKIE_NAME = "stp_theme_preview";
 export const THEME_PREVIEW_COOKIE_MAX_AGE_SECONDS = 30 * 60;
 /** HKDF label of the key that signs the preview cookie; derived where it is used, never installed. */
-export const THEME_PREVIEW_COOKIE_PURPOSE = "storefront-theme-preview-cookie";
+const THEME_PREVIEW_COOKIE_PURPOSE = "storefront-theme-preview-cookie";
 
 const SIGNATURE = /^[0-9a-f]{64}$/;
 const EXPIRY = /^[1-9]\d{8,10}$/;

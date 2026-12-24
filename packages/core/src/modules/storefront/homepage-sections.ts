@@ -25,6 +25,8 @@ import { storedMediaUrl } from "../../integrations/storage";
 import { deps } from "../../cache-deps";
 
 type BatchStatement = Parameters<typeof safeBatch>[1][number];
+/** A planned statement run alone: a query builder runs when awaited, which its batch type hides. */
+const runAlone = (statement: BatchStatement): Promise<unknown> => statement as unknown as Promise<unknown>;
 
 export interface HomeMediaAsset {
     id: string;
@@ -164,7 +166,7 @@ export async function readThemeSkinMedia(db: Database, theme: StorefrontThemeDoc
     const ids = storefrontThemeSkinMediaCandidates(theme.apps?.skins);
     if (ids.length === 0) return [];
     const plan = planHomeMedia(db, ids);
-    return plan.resolve([await plan.statements[0]!], 0);
+    return plan.resolve([await runAlone(plan.statements[0]!)], 0);
 }
 
 /** A theme's brand images (a preview's draft), in one read. */
@@ -172,7 +174,7 @@ export async function readThemeBrandAssets(db: Database, brand: StorefrontThemeB
     const ids = storefrontThemeBrandMediaIds(brand);
     if (ids.length === 0) return EMPTY_STOREFRONT_BRAND_ASSETS;
     const plan = planHomeMedia(db, ids);
-    return storefrontBrandAssets(brand, plan.resolve([await plan.statements[0]!], 0));
+    return storefrontBrandAssets(brand, plan.resolve([await runAlone(plan.statements[0]!)], 0));
 }
 
 /** A running promotion's real end, for a deal countdown. */
@@ -241,5 +243,5 @@ export async function readThemeMedia(db: Database, theme: StorefrontThemeDocumen
     const plan = planHomeMedia(db, [...new Set([...storefrontThemeMediaIds(theme), ...appMediaIds])]);
     const [statement] = plan.statements;
     if (!statement) return [];
-    return plan.resolve([await statement], 0);
+    return plan.resolve([await runAlone(statement)], 0);
 }

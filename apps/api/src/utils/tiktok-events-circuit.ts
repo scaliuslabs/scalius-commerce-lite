@@ -7,8 +7,8 @@ import type { Database } from "@scalius/database/client";
 import { deleteSystemKv, getSystemKv, putSystemKv } from "@scalius/core/utils/system-kv";
 import { workerCacheHint } from "@scalius/shared/worker-cache-hint";
 
-export const TIKTOK_BROWSER_CIRCUIT_KEY = "tiktok-events:browser-events:circuit";
-export const TIKTOK_BROWSER_CIRCUIT_TTL_SECONDS = 15 * 60;
+const TIKTOK_BROWSER_CIRCUIT_KEY = "tiktok-events:browser-events:circuit";
+const TIKTOK_BROWSER_CIRCUIT_TTL_SECONDS = 15 * 60;
 
 type CircuitEnv = Parameters<typeof workerCacheHint>[0];
 

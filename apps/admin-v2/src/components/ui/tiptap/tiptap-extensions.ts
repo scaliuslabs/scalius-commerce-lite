@@ -35,7 +35,7 @@ export function keepsPastedImage(src: string, fromEditor: boolean, origin = wind
 }
 
 /** Pasted HTML as the editor may parse it: marks and Word lists written out, other sites' images left out. */
-export function transformPastedHtml(html: string): string {
+function transformPastedHtml(html: string): string {
   const fromEditor = /\sdata-pm-slice=/.test(html);
   const pasted = pastedHtml(html, { keepImage: (src) => keepsPastedImage(src, fromEditor) });
   if (pasted.droppedImages > 0) {
@@ -50,7 +50,7 @@ export function transformPastedHtml(html: string): string {
  * trips the page's CSP), so it goes through the shared sanitizer's allow-list
  * first and the parser never sees a handler, a script or a `javascript:` URL.
  */
-export const SanitizedPaste = Extension.create({
+const SanitizedPaste = Extension.create({
   name: "sanitizedPaste",
   addProseMirrorPlugins() {
     return [

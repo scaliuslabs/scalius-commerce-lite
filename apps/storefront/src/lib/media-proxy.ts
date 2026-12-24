@@ -16,7 +16,7 @@
 
 import { INTERNAL_SERVICE_ORIGIN } from "@scalius/shared/platform-config";
 
-export const STOREFRONT_MEDIA_PREFIX = "/media/";
+const STOREFRONT_MEDIA_PREFIX = "/media/";
 
 /** The longest object key (`media/<id>.<ext>/<width>.webp`) a request may name. */
 const KEY_MAX_LENGTH = 200;

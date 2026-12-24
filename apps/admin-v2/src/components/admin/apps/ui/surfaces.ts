@@ -15,13 +15,13 @@ import type { AppRouteMethod } from "~/lib/app-route";
 import type { PluginUiResource, PluginUiTarget } from "@scalius/shared/plugins/ui";
 
 export type AppSurfaces = AppAdminSurfaces;
-export type AppPage = AppSurfaces["pages"][number];
+type AppPage = AppSurfaces["pages"][number];
 export type AppCard = AppSurfaces["cards"][number];
 export type AppAction = AppSurfaces["actions"][number];
 export type AppWidget = AppSurfaces["widgets"][number];
 /** A resource an app attaches cards or actions to. */
 export type AppTarget = AppCard["target"];
-export type AppPlacement = AppPage["placement"];
+type AppPlacement = AppPage["placement"];
 
 
 const NONE: readonly AppSurfaces[] = [];
@@ -92,7 +92,7 @@ export function targetLocation(app: Pick<AppSurfaces, "id">, target: PluginUiTar
  * Every active app's surfaces, titled in the dashboard's language; empty
  * without apps.view, while loading, or when the read failed.
  */
-export function useAppSurfaces(): readonly AppSurfaces[] {
+function useAppSurfaces(): readonly AppSurfaces[] {
   const { hasPermission } = usePermissions();
   const canView = hasPermission(ADMIN_PERMISSIONS.APPS_VIEW);
   const locale = useLocale();

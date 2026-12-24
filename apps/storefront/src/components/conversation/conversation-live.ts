@@ -280,7 +280,7 @@ function bindLive(list: HTMLElement): void {
   panelObserver?.observe(panel);
   const on = (target: EventTarget, type: string, listener: EventListener) => target.addEventListener(type, listener, { signal: lifetime.signal, passive: true });
   const earlier = panel.querySelector<HTMLAnchorElement>("[data-conversation-earlier]");
-  earlier?.addEventListener("click", async (event) => {
+  earlier?.addEventListener("click", (event) => void (async () => {
     event.preventDefault();
     if (historyLoading || !active()) return;
     historyLoading = true;
@@ -313,7 +313,7 @@ function bindLive(list: HTMLElement): void {
       displayStatus(copy.earlierLoaded);
     } catch { if (!lifetime.signal.aborted) displayStatus(copy.earlierFailed); }
     finally { pending.done(); historyLoading = false; earlier.removeAttribute("aria-busy"); }
-  }, { signal: lifetime.signal });
+  })(), { signal: lifetime.signal });
   list.addEventListener("click", (event) => {
     const button = (event.target as Element).closest<HTMLButtonElement>("[data-message-expand]");
     const body = button?.previousElementSibling;

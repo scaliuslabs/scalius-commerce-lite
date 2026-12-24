@@ -12,7 +12,7 @@ const conversationStatusSchema = z.enum(["open", "pending", "closed"]);
 const subjectTypeSchema = z.enum(["order", "store", "warranty_claim", "review"]);
 const authorTypeSchema = z.enum(["customer", "guest_receipt", "staff", "system"]);
 
-export const conversationAttachmentSchema = z.object({
+const conversationAttachmentSchema = z.object({
   id: z.string(),
   mediaType: z.string(),
   sizeBytes: z.number().int(),
@@ -26,7 +26,7 @@ export const conversationProductReferenceSchema = z.object({
   productId: z.string().trim().regex(/^[A-Za-z0-9_-]{1,128}$/),
   skuId: z.string().trim().regex(/^[A-Za-z0-9_-]{1,128}$/),
 }).strict();
-export const conversationProductCardSchema = conversationProductReferenceSchema.extend({
+const conversationProductCardSchema = conversationProductReferenceSchema.extend({
   title: z.string(), variantLabel: z.string().nullable(),
   status: z.enum(["available", "sold_out", "unavailable"]),
   price: z.object({ amount: z.number(), currency: z.string() }).nullable(),
@@ -40,7 +40,7 @@ export const cartShareSchema = z.object({
 export const cartSharePutBodySchema = z.object({ lines: z.array(cartShareLineSchema).max(990), expectedVersion: z.number().int().nonnegative() }).strict();
 export const cartShareDeleteBodySchema = z.object({ expectedVersion: z.number().int().positive() }).strict();
 
-export const buyerConversationMessageSchema = z.object({
+const buyerConversationMessageSchema = z.object({
   products: z.array(conversationProductCardSchema).optional(),
   id: z.string(),
   seq: z.number().int(),
@@ -58,7 +58,7 @@ export const buyerConversationMessageSchema = z.object({
  * page's language while the merchant still lists it (null once removed, and
  * on a poll that found nothing new: the reader has the name already).
  */
-export const conversationTopicViewSchema = z.object({
+const conversationTopicViewSchema = z.object({
   key: z.string(),
   label: z.string().nullable(),
 });
@@ -95,7 +95,7 @@ export const buyerConversationThreadSchema = buyerConversationSummarySchema.exte
  * the topic is removed) and its names in the store's other languages by
  * two-letter code, so the dashboard names it in its own language.
  */
-export const staffConversationTopicSchema = z.object({
+const staffConversationTopicSchema = z.object({
   key: z.string(),
   label: z.string().nullable(),
   labels: z.record(z.string(), z.string()),
@@ -135,7 +135,7 @@ export const staffConversationSummarySchema = z.object({
   channelName: z.string().nullable(),
 });
 
-export const staffConversationMessageSchema = z.object({
+const staffConversationMessageSchema = z.object({
   products: z.array(conversationProductCardSchema).optional(),
   id: z.string(),
   seq: z.number().int(),
@@ -192,7 +192,7 @@ export const buyerPostBodySchema = z.object({
 
 export const readBodySchema = z.object({ seq: z.number().int().nonnegative() }).strict();
 
-export const beforeSeqQuerySchema = z.object({
+const beforeSeqQuerySchema = z.object({
   beforeSeq: z.coerce.number().int().positive().optional(),
 });
 

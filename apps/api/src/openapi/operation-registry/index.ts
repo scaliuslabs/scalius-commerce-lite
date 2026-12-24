@@ -187,8 +187,6 @@ export const OPERATION_GROUPS: readonly Readonly<Record<string, OperationRegistr
   DECLARED_OPERATION_ROWS,
 ];
 
-export type OperationId = keyof typeof OPERATIONS;
-
 const REGISTRY: Readonly<Record<string, OperationRegistryEntry>> = OPERATIONS;
 
 export function registryEntry(operationId: string): OperationRegistryEntry | undefined {
@@ -279,7 +277,7 @@ export function operationMetadata(
 const OPERATION_WHEN_TABLES: readonly Readonly<Record<string, string>>[] = [DASHBOARD_WHEN_A, DASHBOARD_WHEN_B, STOREFRONT_WHEN, DECLARED_WHEN];
 
 /** The routing line of an operation, or undefined (contract tests require one for every executable operation). */
-export function operationWhen(operationId: string): string | undefined {
+function operationWhen(operationId: string): string | undefined {
   const table = OPERATION_WHEN_TABLES.find((each) => Object.hasOwn(each, operationId));
   return table ? table[operationId] : undefined;
 }

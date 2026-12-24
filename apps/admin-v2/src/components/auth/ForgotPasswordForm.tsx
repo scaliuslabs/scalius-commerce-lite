@@ -84,7 +84,7 @@ export function ForgotPasswordForm({ signedInEmail }: { signedInEmail?: string }
         title={t(signedInEmail ? "mustChangeTitle" : "forgotTitle")}
         description={t(signedInEmail ? "mustChangeDescription" : "forgotDescription")}
       />
-      <form method="post" action="/auth/forgot-password" onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">
+      <form method="post" action="/auth/forgot-password" onSubmit={(event) => void handleSubmit(event)} noValidate className="flex flex-col gap-4">
         <AuthAlert message={failure} />
         <Field id="email" label={t("email")} error={emailMessage}>
           <Input

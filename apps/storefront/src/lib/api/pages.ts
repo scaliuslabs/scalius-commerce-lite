@@ -1,17 +1,12 @@
 // src/lib/api/pages.ts
 
 import { apiFetch, getConfiguredSdkClient } from "./transport";
-import type { Page, PaginatedResponse } from "./types";
+import type { Page } from "./types";
 import { coalesceRead } from "@/lib/api/transport";
-import { unwrapData, unwrapEnvelope } from "./unwrap";
+import { unwrapEnvelope } from "./unwrap";
 import { isIdentifierNotFound } from "./identifier-read";
 import type { HomepageSectionData } from "./storefront";
-import {
-  getApiV1Pages,
-  getApiV1StorefrontPagesSlugBySlug,
-  getApiV1StorefrontLandingBySlug,
-  getApiV1StorefrontTemplateByKind,
-} from "@scalius/api-client/sdk";
+import { getApiV1StorefrontPagesSlugBySlug, getApiV1StorefrontLandingBySlug, getApiV1StorefrontTemplateByKind } from "@scalius/api-client/sdk";
 import type { StorefrontPageTemplate } from "@scalius/shared/storefront-theme";
 
 export interface PageRenderData {
@@ -86,55 +81,6 @@ export async function getPageRenderData(
         return unwrapEnvelope<PageRenderData>(data);
       } catch (error: unknown) {
         console.error(`Error fetching render data for page "${slug}":`, error);
-        return null;
-      }
-    },
-  );
-}
-
-/**
- * Defines the available options for fetching a list of pages.
- */
-export interface PageListOptions {
-  page?: number;
-  limit?: number;
-  sort?: "title" | "createdAt" | "-title" | "-createdAt";
-}
-
-/**
- * Fetches a paginated list of all CMS pages.
- * Coalesced per request; the API caches it, validated by its dependencies.
- *
- * @param options Filtering, sorting, and pagination options.
- * @returns A promise resolving to a paginated list of Page objects or null on failure.
- */
-export async function getAllPages(
-  options: PageListOptions = {},
-): Promise<PaginatedResponse<Page> | null> {
-  const params = new URLSearchParams();
-  for (const [key, value] of Object.entries(options)) {
-    if (value !== undefined) {
-      params.append(key, String(value));
-    }
-  }
-  const queryString = params.toString();
-  const cacheKey = `all_pages_${queryString || "default"}`;
-
-  return coalesceRead(
-    cacheKey,
-    async () => {
-      try {
-        const { data } = await getApiV1Pages({
-          client: getConfiguredSdkClient(),
-          query: options as Record<string, unknown>,
-        });
-        const d = unwrapData<{ pages: Page[]; pagination: PaginatedResponse<Page>["pagination"] }>(data);
-        if (d) {
-          return { data: d.pages as Page[], pagination: d.pagination };
-        }
-        return null;
-      } catch (error: unknown) {
-        console.error("Error fetching all pages:", error);
         return null;
       }
     },

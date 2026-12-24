@@ -21,7 +21,7 @@ export interface LineNode {
 export type OrderedLineNode = LineNode & { order?: number; children?: readonly OrderedLineNode[] };
 
 /** Tailwind's order steps, written out so the stylesheet carries them. */
-export const LINE_ORDER_CLASSES = ["order-0", "order-1", "order-2", "order-3", "order-4", "order-5", "order-6", "order-7", "order-8", "order-9", "order-10", "order-11", "order-12"] as const;
+const LINE_ORDER_CLASSES = ["order-0", "order-1", "order-2", "order-3", "order-4", "order-5", "order-6", "order-7", "order-8", "order-9", "order-10", "order-11", "order-12"] as const;
 
 const holdsTitle = (node: LineNode): boolean => (node.type === "part" && node.part === "title") || (node.type === "layout" && (node.children ?? []).some(holdsTitle));
 const decorative = (node: LineNode) => node.type === "part" && node.part === "image";

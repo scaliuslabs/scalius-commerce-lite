@@ -9,7 +9,6 @@ import {
 } from "../api/tracking";
 import { trackingPageUrl } from "@scalius/shared/tracking-url";
 import { marketingAllowed, saleOfDataRefused } from "./consent";
-export { createMetaEventId } from "./meta-event-id";
 
 function getCookie(name: string): string {
   if (typeof document === "undefined") {
@@ -88,12 +87,6 @@ export function sendServerEvent(
     ...(saleOfDataRefused() ? { limitedDataUse: true } : {}),
   };
 
-  try {
-    sendMetaCapiEvent(fullPayload);
-  } catch (error: unknown) {
-    console.error(
-      `[Meta CAPI] Failed to dispatch event '${event.eventName}':`,
-      error,
-    );
-  }
+  // Best effort: the sender swallows its own failures.
+  void sendMetaCapiEvent(fullPayload);
 }

@@ -15,7 +15,7 @@ import { afterResponse, executionContextOf, type BackgroundCaller } from "./afte
  * detach; one that cannot be reached, or does not confirm, throws its short
  * `code` and the task retries later.
  */
-export function erasureDetacher(env: Env, db: Database, ctx?: ExecutionContext) {
+function erasureDetacher(env: Env, db: Database, ctx?: ExecutionContext) {
   const providers = appPaymentProvidersLoader(env, db, ctx);
   const encryptionKey = getCredentialEncryptionKey(env as unknown as Record<string, unknown>);
   return {

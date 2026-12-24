@@ -9,7 +9,7 @@
 import type { CheckoutLanguageData } from "@scalius/shared/checkout-language";
 
 /** The cart page's label keys and the checkout words each replaces. */
-export const CART_LABEL_WORDS = {
+const CART_LABEL_WORDS = {
   "cart.heading": "cartSectionTitle",
   "cart.continue": "continueShoppingText",
   "cart.empty": "emptyCartText",

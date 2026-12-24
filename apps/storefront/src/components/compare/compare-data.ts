@@ -24,13 +24,13 @@ export interface CompareProduct {
   imageAlt: string | null;
 }
 
-export interface CompareSpecRow {
+interface CompareSpecRow {
   attributeId: string;
   name: string;
   values: Array<string | null>;
 }
 
-export interface CompareSpecGroup {
+interface CompareSpecGroup {
   id: string | null;
   name: string | null;
   rows: CompareSpecRow[];

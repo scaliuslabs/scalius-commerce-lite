@@ -181,7 +181,7 @@ export function AppSkinSettings({ unit, theme, apps, media, setDraft, children }
 }
 
 /** The field ids of a section skin's app settings start with this (`theme-section-skin-usp-1`). */
-export const sectionSkinFieldPrefix = (sectionId: string) => `theme-section-skin-${sectionId}`;
+const sectionSkinFieldPrefix = (sectionId: string) => `theme-section-skin-${sectionId}`;
 
 /**
  * A core section's design: the theme's own, or an app's skin of the section

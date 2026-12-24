@@ -14,12 +14,12 @@ import { isPublicMediaUrl } from "@scalius/shared/platform-config";
 
 const revisionSchema = z.number().int().nonnegative();
 
-export const SEO_HOMEPAGE_TITLE_MAX_LENGTH = 200;
-export const SEO_META_DESCRIPTION_MAX_LENGTH = 1_000;
-export const SEO_SOCIAL_IMAGE_MAX_LENGTH = 2_048;
-export const SEO_FEED_TITLE_MAX_LENGTH = 200;
-export const SEO_FEED_DESCRIPTION_MAX_LENGTH = 2_000;
-export const SEO_POLICY_URL_MAX_LENGTH = 2_048;
+const SEO_HOMEPAGE_TITLE_MAX_LENGTH = 200;
+const SEO_META_DESCRIPTION_MAX_LENGTH = 1_000;
+const SEO_SOCIAL_IMAGE_MAX_LENGTH = 2_048;
+const SEO_FEED_TITLE_MAX_LENGTH = 200;
+const SEO_FEED_DESCRIPTION_MAX_LENGTH = 2_000;
+const SEO_POLICY_URL_MAX_LENGTH = 2_048;
 
 export function projectSeoSettings(
   settings: Awaited<ReturnType<typeof getSeoSettings>>,
@@ -76,7 +76,7 @@ export const seoSettingsSchema = z.object({
   }),
 });
 
-export const saveSeoDiscoverySchema = z.object({
+const saveSeoDiscoverySchema = z.object({
   feeds: seoSettingsSchema.shape.discovery.shape.feeds.partial().optional(),
 });
 
@@ -86,7 +86,7 @@ function isValidSocialImageUrl(value: string): boolean {
   return value.trim() === value && isPublicMediaUrl(value);
 }
 
-export const saveSeoReturnPolicySchema = z.object({
+const saveSeoReturnPolicySchema = z.object({
   enabled: z.boolean().optional(),
   country: z
     .string()

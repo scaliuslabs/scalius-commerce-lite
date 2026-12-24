@@ -155,7 +155,7 @@ export function initAgentContinuation(): void {
     }
   }
 
-  document.getElementById("customerAuthRequestForm")?.addEventListener("submit", async (event) => {
+  document.getElementById("customerAuthRequestForm")?.addEventListener("submit", (event) => void (async () => {
     event.preventDefault();
     const form = event.currentTarget as HTMLFormElement;
     const method = (document.getElementById("customerMethod") as HTMLSelectElement).value;
@@ -186,9 +186,9 @@ export function initAgentContinuation(): void {
     } finally {
       setFormBusy(form, false);
     }
-  });
+  })());
 
-  document.getElementById("customerAuthVerifyForm")?.addEventListener("submit", async (event) => {
+  document.getElementById("customerAuthVerifyForm")?.addEventListener("submit", (event) => void (async () => {
     event.preventDefault();
     const form = event.currentTarget as HTMLFormElement;
     if (!customerRequest) return;
@@ -210,9 +210,9 @@ export function initAgentContinuation(): void {
     } finally {
       setFormBusy(form, false);
     }
-  });
+  })());
 
-  document.getElementById("recoveryRequestForm")?.addEventListener("submit", async (event) => {
+  document.getElementById("recoveryRequestForm")?.addEventListener("submit", (event) => void (async () => {
     event.preventDefault();
     const form = event.currentTarget as HTMLFormElement;
     recoveryChannel = (document.getElementById("recoveryChannel") as HTMLSelectElement).value;
@@ -226,9 +226,9 @@ export function initAgentContinuation(): void {
     } finally {
       setFormBusy(form, false);
     }
-  });
+  })());
 
-  document.getElementById("recoveryVerifyForm")?.addEventListener("submit", async (event) => {
+  document.getElementById("recoveryVerifyForm")?.addEventListener("submit", (event) => void (async () => {
     event.preventDefault();
     const form = event.currentTarget as HTMLFormElement;
     setFormBusy(form, true);
@@ -244,7 +244,7 @@ export function initAgentContinuation(): void {
     } finally {
       setFormBusy(form, false);
     }
-  });
+  })());
 
   document.getElementById("startPaymentButton")?.addEventListener("click", (event) => {
     void startPayment(event.currentTarget as HTMLButtonElement);

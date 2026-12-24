@@ -203,7 +203,7 @@ export function marketUpdateBody(form: MarketForm, expectedRevision: number): Up
 // ---------------------------------------------------------------------------
 
 /** The adjustment in basis points, or null when it is not a percentage from −99 to 1,000. */
-export function adjustmentBps(form: Pick<MarketForm, "priceAdjustmentPercent">): number | null {
+function adjustmentBps(form: Pick<MarketForm, "priceAdjustmentPercent">): number | null {
   const percent = form.priceAdjustmentPercent ?? 0;
   if (!Number.isFinite(percent) || percent < -99 || percent > 1_000) return null;
   return Math.round(percent * 100);
@@ -224,7 +224,7 @@ export function endingChoices(stepMinor: number | null, incrementMinor: number):
 }
 
 /** The conversion a saved form describes, or null when it does not convert (fixed prices or an invalid entry). */
-export function formConversion(form: MarketForm, incrementMinor: number): FxConversion | null {
+function formConversion(form: MarketForm, incrementMinor: number): FxConversion | null {
   const bps = adjustmentBps(form);
   const own = sellsOwnCurrency(form);
   if (form.isBackup || (!own && form.priceMode !== "fx") || bps === null) return null;

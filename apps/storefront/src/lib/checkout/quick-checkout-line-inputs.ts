@@ -28,13 +28,13 @@ import {
 } from "@/lib/cart/line-inputs";
 
 /** `lineInput.<line position>.<app id>.<key>`: an answer. */
-export const QUICK_LINE_INPUT_FIELD = "lineInput";
+const QUICK_LINE_INPUT_FIELD = "lineInput";
 /** `lineInputAgree.<line position>.<app id>.<key>` = "true": the buyer ticked "I agree". */
-export const QUICK_LINE_AGREE_FIELD = "lineInputAgree";
+const QUICK_LINE_AGREE_FIELD = "lineInputAgree";
 /** `lineInputProceed.<app id>.<key>` = "true": the buyer agreed to the input's `proceedWith` choice for every undecided line. */
-export const QUICK_LINE_PROCEED_FIELD = "lineInputProceed";
+const QUICK_LINE_PROCEED_FIELD = "lineInputProceed";
 
-export interface QuickLineInputField {
+interface QuickLineInputField {
   /** The form field's name (`QUICK_LINE_INPUT_FIELD`). */
   name: string;
   /** The tick box's name, for a choice that needs confirmation (`QUICK_LINE_AGREE_FIELD`). */
@@ -49,7 +49,7 @@ export interface QuickLineInputField {
 }
 
 /** An input's `proceedWith` agreement, offered once for every line still undecided on it. */
-export interface QuickLineProceed {
+interface QuickLineProceed {
   /** The tick box's name (`QUICK_LINE_PROCEED_FIELD`). */
   name: string;
   view: CartLineInputView;

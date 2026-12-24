@@ -18,8 +18,6 @@ import { giftCardIdFromRequestKey, giftCardBase64Url } from "./crypto";
 import { buildGiftCardTransactionInsert, isGiftCardIdempotencyConflict, isGiftCardLedgerError } from "./ledger";
 import { maskGiftCardRecipient } from "./mask";
 
-type Statement = BatchItem<"sqlite">;
-
 export const GIFT_CARD_LIST_FILTERS = ["active", "disabled", "expired", "empty"] as const;
 export type GiftCardListFilter = (typeof GIFT_CARD_LIST_FILTERS)[number];
 
@@ -484,5 +482,3 @@ export async function updateGiftCardForStaff(
     }
     return getStaffGiftCardSummary(db, input.giftCardId);
 }
-
-export type { Statement as GiftCardStatement };

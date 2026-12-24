@@ -4,7 +4,7 @@
 import { z } from "@hono/zod-openapi";
 import { CARD_KEY_SPECS_MAX } from "@scalius/shared/card-facts";
 
-export const productCardFactsSchema = z.object({
+const productCardFactsSchema = z.object({
   brand: z.object({ name: z.string(), slug: z.string() }).nullable().openapi({
     description: "The published brand entity.",
   }),

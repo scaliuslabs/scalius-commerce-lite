@@ -89,7 +89,7 @@ export function getOrderReceiptSupportActionLabel(
   }
 }
 
-export function getOrderReceiptSupportStatusLabel(
+function getOrderReceiptSupportStatusLabel(
   status: string,
   copy: CheckoutLanguageData,
 ): string {

@@ -32,7 +32,7 @@ import type {
 import { apiData } from "../api";
 import { queryKeys } from "../query-keys";
 
-export type { AppAdminSurfaces, AppDetail, AppEventDelivery, AppFeature, AppFunctionPointOrder, AppGrant, AppListing, AppLogLine, AppSettingField, AppStorefrontProblem, AppSummary, RemovedAppData };
+export type { AppAdminSurfaces, AppDetail, AppFeature, AppFunctionPointOrder, AppGrant, AppListing, AppLogLine, AppSettingField, AppStorefrontProblem, AppSummary, RemovedAppData };
 
 /** The categories an app lists itself under (the manifest's enum). */
 export type AppCategory = AppSummary["categories"][number];
@@ -58,8 +58,8 @@ export type AppDeliveryStatus = AppEventDelivery["status"];
 /** A delivery that ended without success can be sent again. */
 export const RETRYABLE_APP_DELIVERY_STATUSES: ReadonlySet<string> = new Set<AppDeliveryStatus>(["failed", "exhausted", "cancelled"]);
 
-export const APP_DELIVERIES_PAGE_SIZE = 25;
-export const APP_LOG_PAGE_SIZE = 50;
+const APP_DELIVERIES_PAGE_SIZE = 25;
+const APP_LOG_PAGE_SIZE = 50;
 
 export const appsQueryOptions = () =>
   queryOptions({
@@ -87,7 +87,7 @@ export const appQueryOptions = (id: string) =>
   });
 
 /** Surfaces change only when an app is activated, updated or removed (which refreshes them). */
-export const APP_SURFACES_STALE_TIME_MS = 5 * 60 * 1000;
+const APP_SURFACES_STALE_TIME_MS = 5 * 60 * 1000;
 
 /**
  * Every active app's dashboard surfaces: pages (navigation), resource cards,

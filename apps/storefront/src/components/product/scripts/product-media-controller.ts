@@ -9,7 +9,7 @@ import { playVideoFacade, stopVideoFacade } from "./video-facade";
 import { formatPageNumber } from "@/lib/store-time-zone";
 import { loadLazyScript } from "@/scripts/lazy-script";
 
-export type ProductMediaSelectionSource = "initial" | "gallery" | "variant";
+type ProductMediaSelectionSource = "initial" | "gallery" | "variant";
 
 export interface ProductMediaChangeDetail {
   kind: "image" | "video";
@@ -23,7 +23,7 @@ export interface ProductMediaChangeDetail {
   source: ProductMediaSelectionSource;
 }
 
-export interface ProductMediaSelectDetail {
+interface ProductMediaSelectDetail {
   productMediaId: string | null;
   source: "variant";
 }
@@ -44,7 +44,7 @@ export const SWITCH_DECODE_TIMEOUT_MS = 500;
 /** Idle warm-up of the other gallery photos: parallel requests. */
 export const PRELOAD_CONCURRENCY = 2;
 /** Idle warm-up: photos per page view (fewer on 3G, none on Save-Data/2G). */
-export const PRELOAD_LIMIT = 8;
+const PRELOAD_LIMIT = 8;
 const PRELOAD_LIMIT_3G = 3;
 
 /**
@@ -72,7 +72,7 @@ function scrollBehavior(): ScrollBehavior {
  * markup used, so the mobile and desktop images and every preload agree on
  * one candidate.
  */
-export function galleryMainSources(
+function galleryMainSources(
   root: HTMLElement,
   url: string,
 ): ResponsiveImageSources {
@@ -83,7 +83,7 @@ export function galleryMainSources(
 }
 
 /** Zoom detail: the 1600 rendition (or the master), never the upload. */
-export function galleryZoomUrl(url: string): string {
+function galleryZoomUrl(url: string): string {
   return mediaImageUrl(url, GALLERY_IMAGE_WIDTHS.zoom) || url;
 }
 
@@ -132,7 +132,7 @@ function warmImage(
  * Resolves when the photo is decoded (so swapping it in paints a complete
  * frame), when it fails, or after `timeoutMs`, whichever comes first.
  */
-export function decodeBeforeSwap(
+function decodeBeforeSwap(
   sources: ResponsiveImageSources,
   timeoutMs = SWITCH_DECODE_TIMEOUT_MS,
 ): Promise<void> {
@@ -654,7 +654,7 @@ function bindMobileSwipe(
  * for SKUs without one, then the rest of the gallery. The active photo is
  * already on screen; videos are never preloaded.
  */
-export function galleryPreloadQueue(
+function galleryPreloadQueue(
   root: HTMLElement,
   buttons: HTMLButtonElement[],
   variants: ReadonlyArray<{ imageId: string | null }>,
@@ -693,7 +693,7 @@ function preloadBudget(): number {
  * Fetch `urls` in the main slot's candidate, `concurrency` at a time, at low
  * priority. Stops starting new requests on abort or while a video is selected.
  */
-export async function preloadGalleryImages(
+async function preloadGalleryImages(
   root: HTMLElement,
   urls: string[],
   signal: AbortSignal,
