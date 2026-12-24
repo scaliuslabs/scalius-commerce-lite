@@ -201,24 +201,6 @@ export async function countSegmentMembers(
         : { count, capped: false };
 }
 
-/**
- * Member ids after `afterId` in id order, one page (exports and plugins
- * walk a whole segment this way without offsets).
- */
-export async function listSegmentMemberIds(
-    db: Database,
-    definition: CustomerSegmentDefinition,
-    options: { afterId?: string | null; limit?: number } & Partial<SegmentEvaluationContext> = {},
-): Promise<string[]> {
-    const limit = Math.min(Math.max(options.limit ?? 100, 1), 500);
-    const context = { ...now(), ...options.nowSeconds === undefined ? {} : { nowSeconds: options.nowSeconds }, ...options.timeZone === undefined ? {} : { timeZone: options.timeZone } };
-    const rows = await fromCustomers(db)
-        .where(and(segmentWhereSql(definition, context), options.afterId ? sql`${customers.id} > ${options.afterId}` : undefined))
-        .orderBy(asc(customers.id))
-        .limit(limit);
-    return rows.map((row) => row.id);
-}
-
 /** Customers one member page examines at most: a sparse segment never makes a page walk every customer. */
 export const SEGMENT_MEMBER_SCAN_ROWS = 2_000;
 
@@ -278,6 +260,23 @@ export async function customerSegmentMembership(
         if (rows.length > 0) members.add(live[index]!.id);
     });
     return members;
+}
+
+/**
+ * Which of these saved segments a signed-in customer is in now, for prices,
+ * promotions and payment terms: one read of the definitions, then their
+ * membership. A deleted or unreadable segment matches nobody; a guest is in none.
+ */
+export async function matchCustomerSegments(
+    db: Database,
+    customerId: string | null | undefined,
+    segmentIds: readonly string[],
+    nowSeconds = Math.floor(Date.now() / 1000),
+): Promise<Set<string>> {
+    if (!customerId || segmentIds.length === 0) return new Set();
+    const definitions = await readSegmentDefinitions(db, segmentIds);
+    return customerSegmentMembership(db, customerId, [...definitions].map(([id, definition]) => ({ id, definition })),
+        { nowSeconds, timeZone: currentStoreTimeZone() });
 }
 
 // ── Saved segments ───────────────────────────────────────────────────────
