@@ -1,17 +1,10 @@
 export {
   AGENT_PRODUCT_CONSTRUCTION_RULES,
   AGENT_WORKFLOW_CATALOG_VERSION,
-  
   type AgentWorkflowCard,
   type AgentWorkflowCatalog,
   type AgentWorkflowControl,
-  
-  
-  
-  
-  
   type AgentWorkflowIntentRoute,
-  
 } from "./types";
 export {
   CURATED_AGENT_WORKFLOW_CARDS,

@@ -35,21 +35,13 @@ import {
 } from "./quote-facts";
 
 export {
-  
-  
   TaxQuoteContractError,
   discountLineKey,
   parseDiscountFacts,
-  
-  
 } from "./quote-facts";
 export type {
   CheckoutDiscountFacts,
-  
   CheckoutDiscountOffer,
-  
-  
-  
   QuotedShippingRate,
 } from "./quote-facts";
 

@@ -20,7 +20,6 @@ import { useCommand } from "~/lib/use-command";
 // The reads live with the other query options (a route loader starts them).
 export {
   warrantyClaimQueryOptions,
-  
   warrantyPoliciesQueryOptions,
   type WarrantyClaim,
   type WarrantyPolicy,

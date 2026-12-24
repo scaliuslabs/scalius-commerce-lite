@@ -4,10 +4,8 @@ import { ORDER_NOTIFICATION_TYPES, RESOLVED_NOTIFICATION_TYPES, STAFF_ALERT_NOTI
 export {
   adminChannelsForType,
   customerChannelsForType,
-  
   type NotificationType,
   type OrderNotificationType,
-  
 };
 
 /**

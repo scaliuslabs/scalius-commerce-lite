@@ -24,8 +24,6 @@ const canonicalPathSchema = z
 
 export {
   DEFAULT_PRODUCT_CONDITION,
-  
-  
 };
 
 export interface Category {

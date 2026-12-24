@@ -8,11 +8,9 @@ import { fromMinor } from "@scalius/shared/money";
 import { pageLanguage } from "./store-time-zone";
 
 export {
-  
   getCurrencyCode,
   getDecimalPlaces,
   getPriceIncrementMinor,
-  
   DEFAULT_CURRENCY,
 } from "@scalius/shared/currency";
 
