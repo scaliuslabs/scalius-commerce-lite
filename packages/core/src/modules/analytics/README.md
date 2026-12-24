@@ -114,14 +114,14 @@ Per line of a sales order:
 |---|---|
 | Gross sales | `line_subtotal_minor`, less the line's included tax when prices include tax. Gift-card lines are excluded everywhere. |
 | Discounts | The line's discount allocation. Shipping discounts reduce shipping instead. |
-| Returns | One definition, `orderReturnsText`, for live reports and the projection. A reversed order (`returned` or `refunded`): all of gross - discounts. Money refunded while no goods came back (a goodwill or price refund): the refund converted to shop currency, at most gross - discounts. Otherwise the share of gross - discounts for units in accepted return cases (`approved`, `receiving`, `completed`; `approved_quantity`, capped at the line quantity), floored to the minor unit; when the order's confirmed refund is smaller than that item-return value (a return refunded in part, a fee kept), the refund. So net and total sales are net of the money given back. |
+| Returns | One definition, `orderGivenBackText`, for live reports and the projection. A reversed order (`returned` or `refunded`): all of gross - discounts. Once any money went back: the refund converted to shop currency, less the tax of the accepted returned goods, at most gross - discounts. Until then: the share of gross - discounts for units in accepted return cases (`approved`, `receiving`, `completed`; `approved_quantity`, capped at the line quantity), floored to the minor unit. So once money went back on a paid order, total sales is what the store kept. |
 | Net sales | Gross - discounts - returns |
 | Taxes | Line tax less its returned share, plus shipping tax (order tax - every line's tax). None on a reversed order. |
-| Shipping | Shipping charged - shipping discount (order discount - every line's discount) - included shipping tax. Zero on a reversed order. |
+| Shipping | Shipping charged - shipping discount (order discount - every line's discount) - included shipping tax - what a refund gave back beyond the merchandise. Zero on a reversed order. |
 | Total sales | Net sales + shipping + taxes |
 | Net items sold | Quantity - returned quantity |
 | Average order value | (Gross - discounts) / orders, rounded to the minor unit |
-| Refunded | Confirmed refunds (`order_payments` with `payment_type = 'refund'` and `status = 'refunded'`) on the period's sales orders. Order-level figures take them out through Returns; line-level reports (by product, variant, category, brand, collection) count returned units only, since a money refund is not itemised. |
+| Refunded | Confirmed refunds (`order_payments` with `payment_type = 'refund'` and `status = 'refunded'`) on the period's placed orders, cancelled ones included. Order-level figures take them out through Returns; line-level reports (by product, variant, category, brand, collection) count returned units only, since a money refund is not itemised. |
 
 Customers (identity is the customer record; an order without one is its own customer):
 

@@ -412,7 +412,8 @@ const customersTop: SqlReport = {
   // First and last order arrive as instants (the first may predate the
   // range, any offset of the zone): dated here, in the store's zone.
   finishRow(values, ctx) {
-    values.average_order_value = averageOrderValueMinor(num(values.gross_sales), num(values.discounts), num(values.orders));
+    // Whole minor units: the statement divides (its gross and discounts are not columns of this report).
+    values.average_order_value = Math.round(num(values.average_order_value));
     values.first_order = dateOf(values.first_order, ctx);
     values.last_order = dateOf(values.last_order, ctx);
   },
@@ -780,6 +781,9 @@ const taxes: ReportImplementation = {
 
 // ─── Operations ─────────────────────────────────────────────────────────────
 
+/** Who carried a parcel: the name staff or the courier gave, else its provider; `__own_courier` is the store's own rider, unnamed. */
+const PARCEL_COURIER = sql.raw("coalesce(nullif(trim(ds.courier_name), ''), case when ds.provider_type = 'manual' then '__own_courier' else ds.provider_type end)");
+
 /**
  * Parcels booked for orders placed in the range, by courier: outcomes,
  * delivery and return rates (of parcels with an outcome), days from order to
@@ -792,7 +796,7 @@ const deliveryPerformance: ReportImplementation = {
     const range = requireRange(params);
     const fields = ["courier", "parcels", "delivered", "returned", "failed", "in_transit", "dispatch_days", "collect_days"] as const;
     const rows = await selectRows(ctx, sql`select
-        coalesce(nullif(trim(ds.courier_name), ''), ds.provider_type) as courier,
+        ${PARCEL_COURIER} as courier,
         count(*) as parcels,
         coalesce(sum(case when ds.status in ('delivered', 'partial_delivered') then 1 else 0 end), 0) as delivered,
         coalesce(sum(case when ds.status = 'returned' then 1 else 0 end), 0) as returned,
@@ -806,7 +810,7 @@ const deliveryPerformance: ReportImplementation = {
       left join cod_tracking ct on ct.order_id = o.id
       where ${ordersInRange(ctx, range)} and o.status <> 'incomplete'
         and ds.status not in ('cancelled', 'creating')
-      group by coalesce(nullif(trim(ds.courier_name), ''), ds.provider_type)`, fields);
+      group by ${PARCEL_COURIER}`, fields);
     return {
       rows: rows.map((row) => {
         const delivered = num(row.delivered);
