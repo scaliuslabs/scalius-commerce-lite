@@ -17,12 +17,9 @@
  */
 import { z } from "zod";
 import { percentOfMinor } from "./money";
+import { EMI_MAX_PLANS, EMI_MIN_MONTHS, EMI_MAX_MONTHS, EMI_MAX_FEE_BPS } from "./emi-limits";
 
-export const EMI_MAX_PLANS = 24;
-export const EMI_MIN_MONTHS = 2;
-export const EMI_MAX_MONTHS = 60;
-/** 50% total fee is far above any real plan; it bounds typos. */
-export const EMI_MAX_FEE_BPS = 5_000;
+export * from "./emi-limits";
 
 export const emiPlanSchema = z.object({
   id: z.string().regex(/^[a-z0-9][a-z0-9_-]{0,39}$/),
