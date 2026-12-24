@@ -65,7 +65,7 @@ scalius skill install [--harness <name>] [--force]
 Global: --profile <name>  --output human|json  --select <pointers>  --jq <expression>
 ```
 
-`ask`, `search`, `describe`, `read`, `write` and `batch` call the store's MCP tools (`scalius_answer`, `scalius_search`, `scalius_describe`, `scalius_read`, `scalius_write`), so the CLI and an agent get the same dry runs, approvals, response budgets and error hints. Compatibility commands from 0.2 remain: `setup`, `workflow resolve|read`, and `operations search|describe|run|batch|refresh` (the REST lane for raw file uploads, artifacts and browser continuations).
+`ask`, `search`, `describe`, `read`, `write` and `batch` call the store's MCP tools (`scalius_answer`, `scalius_search`, `scalius_describe`, `scalius_read`, `scalius_write`), so the CLI and an agent get the same dry runs, approvals, response budgets and error hints. `setup` (0.2) remains. `operations search|describe|run|batch|refresh` is the REST lane, for raw file uploads, artifacts and browser continuations.
 
 ## Output
 

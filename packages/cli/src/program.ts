@@ -13,7 +13,7 @@ import { renderInit, runInit } from "./init.js";
 import { collectFile, readBatchInput, readInput } from "./input.js";
 import type { Audience } from "./mcp-client.js";
 import { uploadMediaFiles } from "./media.js";
-import { isObjectOperationId, loadOpenApi } from "./openapi.js";
+import { isObjectOperationId } from "./openapi.js";
 import { operationsBatch, operationsDescribe, operationsRefresh, operationsRun, operationsSearch } from "./operations.js";
 import { resolveOutputMode, writeError, writeResult } from "./output.js";
 import { listProfiles, showProfile, useProfile } from "./profiles.js";
@@ -21,8 +21,6 @@ import { parseSelect } from "./select.js";
 import { AGENT_HARNESSES, installSkill, setupHarness, type AgentHarness } from "./skill.js";
 import type { OutputMode, Runtime, StructuredInput } from "./types.js";
 import { packageVersion } from "./version.js";
-import { readWorkflow } from "./workflow-read.js";
-import { resolveWorkflow } from "./workflows.js";
 
 interface GlobalOptions {
   output?: string;
@@ -485,30 +483,6 @@ export function createProgram(runtime: Runtime): Command {
         server: options.server ?? existing?.server,
       });
       writeResult(runtime, mode(command), result, JSON.stringify(result, null, 2));
-    });
-
-  const workflow = program.command("workflow").description("resolve goals locally (use search and ask)");
-  workflow.command("resolve")
-    .description("resolve one goal into the smallest reviewed operation plan")
-    .argument("<request>", "merchant or buyer goal")
-    .addOption(new Option("--surface <audience>", "workflow audience").choices(["dashboard", "storefront"]).default("dashboard"))
-    .action(async (request: string, options: { surface: "dashboard" | "storefront" }, command) => {
-      const document = await loadOpenApi(runtime, await resolve(command, false));
-      const result = resolveWorkflow(document, { prompt: request, surface: options.surface });
-      writeResult(runtime, mode(command), result, JSON.stringify(result, null, 2));
-    });
-  workflow.command("read")
-    .description("answer one supported store-data question through fixed reviewed reads")
-    .argument("<request>", "merchant or buyer data question")
-    .addOption(new Option("--surface <audience>", "workflow audience").choices(["dashboard", "storefront"]).default("dashboard"))
-    .action(async (request: string, options: { surface: "dashboard" | "storefront" }, command) => {
-      const profileValue = await resolveForResource(command, options.surface);
-      const document = await loadOpenApi(runtime, profileValue);
-      const result = await readWorkflow(runtime, profileValue, document, { prompt: request, surface: options.surface });
-      const human = result.kind === "result"
-        ? `${result.workflowId}\n${JSON.stringify(result.outputs, null, 2)}`
-        : `${result.classification.reason} workflow read answers reviewed data questions in words; open a workflow id from scalius search with scalius describe <id>.`;
-      writeResult(runtime, mode(command), result, human);
     });
 
   const operations = program.command("operations").alias("ops").description("low-level REST lane: files, artifacts and continuations");
