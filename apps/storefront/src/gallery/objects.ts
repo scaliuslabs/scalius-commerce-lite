@@ -18,7 +18,7 @@ const SIZES: Array<[string, string, string, string]> = [
   ["XXL", "44", "31", "6'2\" and taller"],
 ];
 
-export const FIXTURE_OBJECTS: Record<string, HomepageObject> = {
+const FIXTURE_OBJECTS: Record<string, HomepageObject> = {
   "oty_custom.faq": {
     id: "oty_custom.faq",
     name: "Frequently asked questions",

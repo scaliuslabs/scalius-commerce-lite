@@ -11,7 +11,7 @@ import { allProtectedData } from "@scalius/shared/plugins/protected-data";
 import { count } from "drizzle-orm";
 
 /** Discounts one read takes: a page of a list (D1 binds the list as one value). */
-export const DISCOUNT_REPRESENTATIONS_MAX = 90;
+const DISCOUNT_REPRESENTATIONS_MAX = 90;
 
 const iso = (value: Date | null | undefined): string | null => (value && Number.isFinite(value.getTime()) ? value.toISOString() : null);
 

@@ -31,7 +31,7 @@ export function lowercaseHandlePath(pathname: string): string {
 const CATALOG_ROUTES: Readonly<Record<string, boolean>> = { products: true, categories: true, brands: true, pages: true, collections: false };
 
 /** The path a mis-cased catalog URL means (`/Products/Tee` is `/products/tee`); any other path unchanged. */
-export function catalogCasePath(pathname: string): string {
+function catalogCasePath(pathname: string): string {
   const match = /^\/([^/]+)(\/.*)?$/.exec(pathname);
   if (!match) return pathname;
   const route = lowercaseHandlePath(match[1]!);

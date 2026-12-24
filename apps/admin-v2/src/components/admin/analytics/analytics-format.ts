@@ -12,7 +12,7 @@ import { appPaymentMethodName } from "~/lib/app-payment-method";
 type Translate = (key: AnalyticsMessageKey, vars?: Record<string, string | number>) => string;
 
 /** A merchant day ("2026-08-05") as UTC noon written in UTC: that day in any store zone. */
-export function formatDayLabel(dateKey: string, options: Intl.DateTimeFormatOptions = { day: "numeric", month: "short" }): string {
+function formatDayLabel(dateKey: string, options: Intl.DateTimeFormatOptions = { day: "numeric", month: "short" }): string {
   return formatDateTime(new Date(`${dateKey}T12:00:00Z`), { ...options, timeZone: "UTC" });
 }
 
@@ -44,7 +44,7 @@ export function formatSignedPercent(value: number): string {
   return `${formatNumber(Math.abs(value), { maximumFractionDigits: Math.abs(value) < 10 ? 1 : 0 })}%`;
 }
 
-export function formatCount(value: number | null | undefined): string {
+function formatCount(value: number | null | undefined): string {
   if (value === null || value === undefined || !Number.isFinite(value)) return "—";
   return formatNumber(value, { maximumFractionDigits: 0 });
 }

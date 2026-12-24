@@ -30,7 +30,7 @@ export function chargeCurrencyIssue(chargeCurrencies: ChargeCurrencies, currency
   return currencyCode && chargeCurrencies.includes(currencyCode.toUpperCase()) ? null : chargeCurrencies;
 }
 
-export type PaymentMethodOutcomeState =
+type PaymentMethodOutcomeState =
   | "visible"
   | "ready_hidden"
   | "hidden_by_flow"

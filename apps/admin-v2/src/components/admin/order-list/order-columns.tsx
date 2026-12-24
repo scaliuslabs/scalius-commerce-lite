@@ -16,7 +16,6 @@ import { DataTableRowActions } from "~/components/admin/data-table/DataTableRowA
 import { fulfilmentBadge, paymentBadgeBesideStatus, type OrderBadge } from "~/components/admin/orderview/status-badges";
 import { isQualifiedProviderId } from "@scalius/shared/plugins/providers/kinds";
 import { useAppPaymentMethodNames } from "~/hooks/use-app-payment-method-names";
-import { useCurrency } from "~/hooks/use-currency";
 import { useOrderCurrency } from "~/hooks/use-order-currency";
 import { useMessages } from "~/i18n";
 import { orderChannelText, orderMessages, paymentMethodLabel } from "~/i18n/orders";
@@ -76,7 +75,7 @@ function Empty() {
   return <span data-part="value" className="block whitespace-nowrap text-muted-foreground" aria-hidden="true">—</span>;
 }
 
-export function OrderNumberLink({ order }: { order: OrderName }) {
+function OrderNumberLink({ order }: { order: OrderName }) {
   return (
     <Link
       to="/admin/orders/$orderId"
@@ -189,7 +188,7 @@ type PaymentCellOrder = Pick<OrderListItem, "status" | "paymentStatus" | "paymen
  * due and nothing was paid, or when it would repeat the Status column's words
  * (a refunded order reads "Refunded" once, as its status).
  */
-export function PaymentCell({ order }: { order: PaymentCellOrder }) {
+function PaymentCell({ order }: { order: PaymentCellOrder }) {
   const t = useMessages(orderMessages);
   const badge = paymentBadgeBesideStatus(order);
   if (!badge) return <Empty />;
@@ -213,7 +212,7 @@ function AppPaymentBadge({ badge, method }: { badge: OrderBadge; method: string 
 }
 
 /** Fulfilment ("Ready for pickup" once staff said so), or an empty cell on a closed order. */
-export function FulfilmentCell({ order }: { order: Pick<OrderListItem, "status" | "fulfillmentStatus" | "shippingMethodKind" | "pickupReadyAt"> }) {
+function FulfilmentCell({ order }: { order: Pick<OrderListItem, "status" | "fulfillmentStatus" | "shippingMethodKind" | "pickupReadyAt"> }) {
   const t = useMessages(orderMessages);
   const badge = fulfilmentBadge(order);
   if (!badge) return <Empty />;

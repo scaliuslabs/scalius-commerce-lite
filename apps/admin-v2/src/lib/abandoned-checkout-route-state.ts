@@ -7,13 +7,13 @@ import {
   type SearchValidatorInput,
 } from "./list-helpers";
 
-export const ABANDONED_CHECKOUT_SORTS = [
+const ABANDONED_CHECKOUT_SORTS = [
   "checkoutId",
   "customerPhone",
   "updatedAt",
 ] as const;
 
-export type AbandonedCheckoutSort = (typeof ABANDONED_CHECKOUT_SORTS)[number];
+type AbandonedCheckoutSort = (typeof ABANDONED_CHECKOUT_SORTS)[number];
 
 export interface AbandonedCheckoutRouteState {
   page: number;

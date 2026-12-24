@@ -3,12 +3,12 @@ import {
   isPaymentSessionProcessingPayload,
 } from "./payment-session-proxy";
 
-export const PAYMENT_SESSION_RETRY_TOTAL_MS = 25_000;
-export const PAYMENT_SESSION_RETRY_MAX_ATTEMPTS = 12;
+const PAYMENT_SESSION_RETRY_TOTAL_MS = 25_000;
+const PAYMENT_SESSION_RETRY_MAX_ATTEMPTS = 12;
 const PAYMENT_SESSION_RETRY_DEFAULT_DELAY_MS = 2_000;
 const PAYMENT_SESSION_RETRY_MIN_DELAY_MS = 2_000;
 
-export interface PaymentSessionRetryEvent {
+interface PaymentSessionRetryEvent {
   attempt: number;
   elapsedMs: number;
   message: string;

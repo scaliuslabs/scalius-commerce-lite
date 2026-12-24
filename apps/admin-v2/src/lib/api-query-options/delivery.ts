@@ -34,11 +34,11 @@ async function getAllDeliveryProviders(): Promise<DeliveryProviderRecord[]> {
   throw new Error("Delivery provider list exceeded the supported page limit");
 }
 
-export const getDeliveryLocations = (query: DeliveryLocationsQuery, signal?: AbortSignal) =>
+const getDeliveryLocations = (query: DeliveryLocationsQuery, signal?: AbortSignal) =>
   apiData(getApiV1AdminSettingsDeliveryLocations({ query, signal }));
 
 /** Places a picker offers per page. */
-export const LOCATION_PAGE_SIZE = 50;
+const LOCATION_PAGE_SIZE = 50;
 
 /** The list filter for one Bangladesh address field (city, thana or area). */
 export const addressPlaceQuery = (field: DeliveryHierarchyField) =>

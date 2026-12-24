@@ -48,7 +48,7 @@ export interface ChangeRow {
 }
 
 /** One fact the page shows: its label and its value, in words. */
-export interface ApprovalLine {
+interface ApprovalLine {
   kind: "money" | "setting" | "words" | "target" | "note" | "entry";
   label: string;
   value: string;
@@ -128,7 +128,7 @@ export function rolePermissionsText(permissions: readonly string[], locale: Loca
 const TYPED_WHEN_UNKNOWN = new Set(["place"]);
 
 /** A record named on the page: its stored name, else its id; with its id beside a name so two alike can be told apart. */
-export function recordText(name: string | null, id: string): string {
+function recordText(name: string | null, id: string): string {
   return name ? `${name} (${id})` : id;
 }
 

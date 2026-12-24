@@ -55,7 +55,7 @@ export const createCustomerSchema = z.object({
 });
 
 /** The longest tax exemption id (a VAT registration, a resale certificate number). */
-export const TAX_EXEMPTION_ID_MAX_LENGTH = 64;
+const TAX_EXEMPTION_ID_MAX_LENGTH = 64;
 
 /**
  * Schema for updating an existing customer (PUT /api/customers/:id): contact

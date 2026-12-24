@@ -28,7 +28,7 @@ export function loadAddressRules(countryCode: string): Promise<AddressRules | nu
 }
 
 /** The country the form posts: its select or hidden field, else Bangladesh. */
-export function readShippingCountry(root: ParentNode): string {
+function readShippingCountry(root: ParentNode): string {
   const control = root.querySelector<HTMLInputElement | HTMLSelectElement>('[name="shippingCountryCode"]');
   return shippingCountryOf(control?.value);
 }

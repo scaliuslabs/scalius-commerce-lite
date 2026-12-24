@@ -3,7 +3,7 @@
 // a right-to-left page ("+8801711000000", "৳1,200", "-15%"). Without it the
 // browser's bidi algorithm moves the sign or the "+" to the wrong end.
 //
-// - In markup, wrap the value in `components/ui/Ltr.astro` (`<bdi dir="ltr">`).
+// - In markup, wrap the value in `<bdi dir="ltr">`.
 // - In a string that is not markup (an aria-label, a title, a template
 //   argument), use `ltr(value)`: the value between U+2066 (LRI) and U+2069
 //   (PDI), invisible and read by screen readers as the value alone.

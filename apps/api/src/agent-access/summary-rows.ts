@@ -71,7 +71,7 @@ export function incompleteSummaryReasons(rows: readonly SummaryRow[]): string[] 
 /** The kinds of record an approval names by the name staff know them by (approvals.ts reads the names). */
 export const CONFIRM_TARGET_KINDS = APPROVAL_RECORD_KINDS;
 
-export const SUMMARY_TEXT_MAX = 240;
+const SUMMARY_TEXT_MAX = 240;
 /** Control characters, line and paragraph separators, and Unicode format characters (direction overrides, zero-width). */
 const UNSAFE_CHARACTERS = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu;
 

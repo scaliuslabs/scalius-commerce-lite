@@ -31,7 +31,7 @@ export interface PrivateNodeRenderers {
  * longest word in it: a word too long for it breaks, never over its neighbour.
  * A theme shapes `grid` (and overrides the rest) through its hook's tokens.
  */
-export const PRIVATE_LAYOUT_CLASSES: Record<PrivateLayoutKind, string> = {
+const PRIVATE_LAYOUT_CLASSES: Record<PrivateLayoutKind, string> = {
   stack: "@container flex min-w-0 flex-col gap-4",
   // Side by side from 48rem, and only as many as keep each child at least 20rem: never a part squeezed to nothing.
   columns: "@container grid min-w-0 grid-cols-1 gap-4 @3xl:grid-cols-[repeat(auto-fit,minmax(min(20rem,100%),1fr))] @3xl:gap-8",
@@ -41,7 +41,7 @@ export const PRIVATE_LAYOUT_CLASSES: Record<PrivateLayoutKind, string> = {
   scroll: "@container min-w-0",
 };
 
-export function hookAttribute(hook: string | undefined): string {
+function hookAttribute(hook: string | undefined): string {
   return hook ? ` ${PRIVATE_HOOK_ATTRIBUTE}="${escapeHtml(hook)}"` : "";
 }
 

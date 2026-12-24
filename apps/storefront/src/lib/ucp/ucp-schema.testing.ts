@@ -34,7 +34,7 @@ function schemaRegistry(): Ajv2020 {
 }
 
 /** A validator for `<schema path>#<pointer>`, e.g. `profile.json#/$defs/business_schema`. */
-export function ucpValidator(ref: string): ValidateFunction {
+function ucpValidator(ref: string): ValidateFunction {
   const id = `${UCP_SCHEMA_SOURCE.source}${ref}`;
   const validate = schemaRegistry().getSchema(id);
   if (!validate) throw new Error(`No vendored UCP schema for ${id}`);

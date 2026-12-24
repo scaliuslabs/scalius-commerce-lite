@@ -60,7 +60,7 @@ export type ReadResult<T> =
   | { ok: false; reason: "signed_out" | "no_access" | "unavailable" };
 
 /** API headers proving the buyer for this access, or null when this browser has no such proof. */
-export function digitalProofHeaders(request: Request, access: DigitalAccess): Headers | null {
+function digitalProofHeaders(request: Request, access: DigitalAccess): Headers | null {
   const headers = new Headers({ Accept: "application/json" });
   const connectingIp = request.headers.get("cf-connecting-ip");
   if (connectingIp) headers.set("cf-connecting-ip", connectingIp);
@@ -81,7 +81,7 @@ function encode(value: string): string {
 }
 
 /** API paths per access. Ids only; the proof is never part of a path or query. */
-export function digitalApiPaths(access: DigitalAccess) {
+function digitalApiPaths(access: DigitalAccess) {
   const base = access.kind === "account" ? "/api/v1/customer-auth" : `/api/v1/orders/receipt/${encode(access.orderId)}`;
   return {
     list: `${base}/downloads`,
@@ -140,10 +140,10 @@ export async function readAccountDownloads(request: Request): Promise<ReadResult
 // Writes: a ticket and a key reveal
 // ---------------------------------------------------------------------------
 
-export type TicketResult = { ok: true; href: string } | { ok: false; flag: DownloadStatusFlag; retryAfterSeconds?: number };
+type TicketResult = { ok: true; href: string } | { ok: false; flag: DownloadStatusFlag; retryAfterSeconds?: number };
 
 /** Counts one download and returns the storefront stream path to redirect to. */
-export async function mintDownloadTicket(request: Request, access: DigitalAccess, entitlementId: string): Promise<TicketResult> {
+async function mintDownloadTicket(request: Request, access: DigitalAccess, entitlementId: string): Promise<TicketResult> {
   if (!isDigitalId(entitlementId)) return { ok: false, flag: "missing" };
   const headers = digitalProofHeaders(request, access);
   if (!headers) return { ok: false, flag: access.kind === "account" ? "signin" : "missing" };

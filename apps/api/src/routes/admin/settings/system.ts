@@ -193,7 +193,7 @@ function inheritedSecuritySource(
  * settings (Settings > Store details > Web addresses) at request time; they are not
  * Wrangler vars and cannot be edited on the Security page.
  */
-export function getInheritedSecuritySources(
+function getInheritedSecuritySources(
     env: Record<string, unknown>,
 ): Array<z.infer<typeof inheritedSecuritySourceSchema>> {
     return [

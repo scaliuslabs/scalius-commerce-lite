@@ -21,7 +21,7 @@ export function escapeHtml(value: string): string {
 }
 
 /** The cart page's words on a line, already filled in with the line's name where they name it. */
-export interface CartLineHtmlWords {
+interface CartLineHtmlWords {
   remove: string;
   decrease: string;
   increase: string;

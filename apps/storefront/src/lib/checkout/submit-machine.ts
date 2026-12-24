@@ -42,7 +42,7 @@ export type SubmitEvent = keyof typeof SUBMIT_MACHINE.moves & string;
 /** What a validating press waits on. */
 export type SubmitStep = "start" | "buyer_ui" | "phone" | "account" | "quote" | "cart" | "recovery" | "reprice";
 
-export interface SubmitOverlay {
+interface SubmitOverlay {
   title: string;
   message: string;
 }

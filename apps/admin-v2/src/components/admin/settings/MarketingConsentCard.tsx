@@ -26,7 +26,7 @@ type Language = "en" | "bn";
 const LABEL_ID: Record<Language, string> = { en: "marketing-label-en", bn: "marketing-label-bn" };
 
 /** The text problem of one checkbox label, or null. */
-export function marketingLabelProblem(text: string): "required" | "too_long" | null {
+function marketingLabelProblem(text: string): "required" | "too_long" | null {
   const value = text.trim();
   if (!value) return "required";
   return value.length > MARKETING_CONSENT_LABEL_MAX ? "too_long" : null;

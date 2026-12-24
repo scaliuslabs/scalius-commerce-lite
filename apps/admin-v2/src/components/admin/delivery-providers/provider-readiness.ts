@@ -3,7 +3,7 @@
 import type { ReadinessStatus } from "@scalius/shared/readiness";
 
 /** Setup lifecycle position. The readiness verdict is the shared `status`. */
-export type DeliveryProviderLifecycle =
+type DeliveryProviderLifecycle =
   | "draft"
   | "configured"
   | "tested"
@@ -11,10 +11,10 @@ export type DeliveryProviderLifecycle =
   | "blocked";
 
 /** The shared readiness verdict itself; never a lifecycle position. */
-export type DeliveryProviderReadinessStatus = ReadinessStatus;
+type DeliveryProviderReadinessStatus = ReadinessStatus;
 
 /** Mirrors `ReadinessIssue` in packages/shared/src/readiness.ts. */
-export interface DeliveryProviderReadinessIssue {
+interface DeliveryProviderReadinessIssue {
   code: "inactive" | "unconfigured" | "untested" | "test_failed" | "unreadable" | string;
   message: string;
   fix?: string;

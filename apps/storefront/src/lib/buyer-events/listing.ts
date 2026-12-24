@@ -9,7 +9,7 @@ import { emitBuyerEvent } from "./bus";
 import { eventText, merchandise } from "./lines";
 import { claimOnce } from "./once";
 
-export interface ListingFacts {
+interface ListingFacts {
   kind: "category" | "brand" | "collection" | "search";
   id: string | null;
   title: string;

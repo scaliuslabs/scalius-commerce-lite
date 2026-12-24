@@ -124,10 +124,6 @@ function preAuthRateLimitClass(pathname: string): string {
   return "agent.unknown";
 }
 
-export function shouldHandleAgentAccessRequest(request: Request): boolean {
-  return isAgentAccessPath(new URL(request.url).pathname);
-}
-
 export async function handleAgentAccessRequest(
   request: Request,
   env: Env,

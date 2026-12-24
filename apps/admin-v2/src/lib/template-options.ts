@@ -18,8 +18,3 @@ export const PRODUCT_PAGE_TEMPLATE_IDS = [
 /** A listing: a layout, or where its filters sit. */
 export const LISTING_LAYOUT_TEMPLATE_IDS = ["grid", "list", "shelves", "quick-grid"] as const;
 export const LISTING_FILTER_TEMPLATE_IDS = ["sidebar-dense", "sidebar-comfortable", "bar-dropdowns", "drawer"] as const;
-
-export type ProductPageTemplateId = (typeof PRODUCT_PAGE_TEMPLATE_IDS)[number];
-export type ListingTemplateId =
-  | (typeof LISTING_LAYOUT_TEMPLATE_IDS)[number]
-  | (typeof LISTING_FILTER_TEMPLATE_IDS)[number];

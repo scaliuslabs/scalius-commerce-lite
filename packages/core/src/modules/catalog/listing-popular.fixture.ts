@@ -26,7 +26,7 @@ type Page = { products: Array<{ id: string }>; pageInfo: { hasNextPage: boolean;
 
 /** The plan a read takes (popular-plan.ts `force`); undefined lets the sizes choose. */
 export type PopularPlanForce = "driven" | "walking" | undefined;
-export const POPULAR_PLANS = ["driven", "walking"] as const;
+const POPULAR_PLANS = ["driven", "walking"] as const;
 
 export interface PopularOrderResult {
     /** Listings compared, per plan. */

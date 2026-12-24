@@ -9,7 +9,7 @@ import type { AddOnTotalRow } from "@scalius/shared/add-on-totals";
 export const INVOICE_RENDER_VERSION = "invoice-v1" as const;
 
 /** A buyer input frozen on the order line, as the invoice prints it. */
-export interface InvoiceLinePropertySnapshot {
+interface InvoiceLinePropertySnapshot {
   /** What the entry is, so a print writes the platform's words in its language (`presentLineEntry`); absent on older invoices. */
   key?: string;
   type?: string;
@@ -49,7 +49,7 @@ export interface InvoiceOrderItemSnapshot {
 }
 
 /** One app add-on of an invoice line, as the buyer's row reads it. */
-export interface InvoiceLineAddOnSnapshot {
+interface InvoiceLineAddOnSnapshot {
   appId: string | null;
   title: string;
   totalMinor: number;
@@ -58,7 +58,7 @@ export interface InvoiceLineAddOnSnapshot {
 }
 
 /** Net terms frozen on the invoice: "Net 30, due 21 Nov 2026". */
-export interface InvoicePaymentTermsSnapshot {
+interface InvoicePaymentTermsSnapshot {
   kind: "net";
   days: number;
   /** ISO 8601. */

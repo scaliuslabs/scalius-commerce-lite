@@ -4,4 +4,4 @@
 export { MediaManager } from "./LazyMediaManager";
 
 // Export types for consumers
-export type { MediaFile, MediaManagerProps } from "./types";
+export type { MediaFile } from "./types";

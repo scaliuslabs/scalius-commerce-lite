@@ -29,9 +29,9 @@ const MAX_METADATA_KEYS = 16;
 const MAX_METADATA_STRING_LENGTH = 160;
 const MAX_RESOURCE_IDS = 16;
 /** `last_used_at` resolution: a stamp younger than this is not rewritten. */
-export const AGENT_LAST_USED_RESOLUTION_SECONDS = 60;
+const AGENT_LAST_USED_RESOLUTION_SECONDS = 60;
 /** Successful reads are recorded once per principal, operation and this window. */
-export const AGENT_READ_ROLLUP_SECONDS = 3_600;
+const AGENT_READ_ROLLUP_SECONDS = 3_600;
 
 const SAFE_METADATA_KEYS = new Set([
   "approvalId",
@@ -89,7 +89,7 @@ function sanitizeResourceIds(values: string[] | undefined): string[] {
 }
 
 /** True for a call recorded once per hour (a successful read), not once per call. */
-export function isRolledUpAgentCall(input: Pick<AgentAuditInput, "risk" | "outcome">): boolean {
+function isRolledUpAgentCall(input: Pick<AgentAuditInput, "risk" | "outcome">): boolean {
   return input.risk === "read" && input.outcome === "success";
 }
 

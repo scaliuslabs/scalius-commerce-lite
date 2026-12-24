@@ -112,7 +112,7 @@ function PasswordLoginForm({ notice, next }: { notice: AuthMessage | null; next?
   return (
     <div className="flex flex-col gap-6">
       <AuthHeader title={t("signInTitle")} description={t("signInDescription")} />
-      <form method="post" action="/auth/login" onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">
+      <form method="post" action="/auth/login" onSubmit={(event) => void handleSubmit(event)} noValidate className="flex flex-col gap-4">
         <AuthAlert message={failure} />
         <Field id="email" label={t("email")} error={emailMessage}>
           <Input

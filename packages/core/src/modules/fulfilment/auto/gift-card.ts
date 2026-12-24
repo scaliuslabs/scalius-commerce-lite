@@ -29,10 +29,9 @@ import type { AutoFulfiller } from "../registry";
 import { inJsonArray } from "../../../utils/in-json-array";
 
 /** Reserved line-property keys, owned by the gift-cards domain (checkout validates them too). */
-export { GIFT_CARD_LINE_PROPERTY_KEYS };
 
 /** Recipient and message from a frozen `order_items.properties` snapshot. */
-export function giftCardDeliveryFromProperties(properties: string | null): {
+function giftCardDeliveryFromProperties(properties: string | null): {
     recipient: GiftCardRecipient | null;
     message: string | null;
 } {
@@ -60,7 +59,7 @@ export function giftCardDeliveryFromProperties(properties: string | null): {
     };
 }
 
-export function giftCardIssuedDedupeKey(giftCardId: string): string {
+function giftCardIssuedDedupeKey(giftCardId: string): string {
     return `gift_card_issued:${giftCardId}`;
 }
 
