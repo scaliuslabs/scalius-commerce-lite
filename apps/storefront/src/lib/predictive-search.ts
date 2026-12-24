@@ -21,6 +21,8 @@ export interface PredictiveSearchItem {
   name?: string;
   title?: string;
   slug: string;
+  /** A page hit's kind: an article lives under `/blog/`. */
+  contentType?: "page" | "article";
   price?: number;
   imageUrl?: string | null;
   imageAlt?: string | null;

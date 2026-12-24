@@ -52,6 +52,7 @@ import {
     NAVIGATION_SYSTEM_TARGETS,
     NavigationPlacementRevisionConflictError,
     NavigationRevisionConflictError,
+    newNavigationMenuHandle,
     normalizeNavigationMenuHandle,
     normalizeNavigationMenuItemInput,
     normalizeNavigationMenuName,
@@ -280,7 +281,7 @@ export async function createNavigationMenu(
     input: { name: string; handle?: string },
 ) {
     const name = normalizeNavigationMenuName(input.name);
-    const handle = normalizeNavigationMenuHandle(input.handle ?? name);
+    const handle = newNavigationMenuHandle({ name, handle: input.handle });
     try {
         const row = await db
             .insert(navigationMenus)
@@ -1952,7 +1953,7 @@ export async function createNavigationMenuWithItems(
     input: { name: string; handle?: string; items: readonly NavigationMenuTreeItem[] },
 ) {
     const name = normalizeNavigationMenuName(input.name);
-    const handle = normalizeNavigationMenuHandle(input.handle ?? name);
+    const handle = newNavigationMenuHandle({ name, handle: input.handle });
     const menuId = `menu_${nanoid()}`;
     const rows = planMenuTree(menuId, input.items);
     try {

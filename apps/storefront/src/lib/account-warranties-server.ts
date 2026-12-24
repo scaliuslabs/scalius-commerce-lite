@@ -11,7 +11,8 @@ import {
   isConversationAttachmentId,
   isConversationId,
 } from "@/lib/account-inbox";
-import { buyerProofHeaders, callApi, envelopeData, releaseStagedAttachments, type ReadResult } from "@/lib/account-inbox-server";
+import { releaseStagedAttachments, type ReadResult } from "@/lib/account-inbox-server";
+import { READ_TIMEOUT_MS, WRITE_TIMEOUT_MS, buyerProofHeaders, callBuyerApi, envelopeData } from "@/lib/buyer-api";
 import { refusalWaitSeconds } from "@/lib/rate-limit-wait";
 import {
   isWarrantyClaimId,
@@ -21,16 +22,14 @@ import {
   type WarrantyClaimFlag,
 } from "@/lib/account-warranties";
 
-const READ_TIMEOUT_MS = 6_000;
-const WRITE_TIMEOUT_MS = 10_000;
 const UPLOAD_TIMEOUT_MS = 20_000;
 /** The API's claim form key: [A-Za-z0-9_-]{8,100}. */
 const CLAIM_KEY_MAX = 100;
 
 export async function readAccountWarranties(request: Request): Promise<ReadResult<BuyerWarranty[]>> {
-  const headers = buyerProofHeaders(request, null);
+  const headers = buyerProofHeaders(request, { kind: "account" });
   if (!headers) return { ok: false, reason: "signed_out" };
-  const response = await callApi("/api/v1/customer-auth/warranties", { method: "GET", headers }, READ_TIMEOUT_MS);
+  const response = await callBuyerApi("warranties", "/api/v1/customer-auth/warranties", { method: "GET", headers }, READ_TIMEOUT_MS);
   if (!response?.ok) {
     const status = response?.status ?? 0;
     return { ok: false, reason: status === 401 ? "signed_out" : status === 403 || status === 404 ? "no_access" : "unavailable" };
@@ -96,33 +95,32 @@ export async function openWarrantyClaimFromForm(
   if (!body.ok || !isClientMessageKey(clientKey) || clientKey.length > CLAIM_KEY_MAX) return { ok: false, flag: "invalid" };
   const images = checkAttachmentFiles(form.getAll("images"));
   if (!images.ok) return { ok: false, flag: "photo" };
-  const receiptOrderId = access.kind === "receipt" ? access.orderId : null;
   const noProof: ClaimResult = { ok: false, flag: access.kind === "account" ? "signin" : "missing" };
   const paths = claimPaths(warrantyId, access);
 
   const attachmentIds: string[] = [];
   // A refused step releases the photos already staged (`releaseStagedAttachments`); the form keeps them for a retry.
   const refused = async (result: ClaimResult) => {
-    await releaseStagedAttachments(request, receiptOrderId, attachmentIds);
+    await releaseStagedAttachments(request, access, attachmentIds);
     return result;
   };
   for (const file of images.files) {
-    const headers = buyerProofHeaders(request, receiptOrderId);
+    const headers = buyerProofHeaders(request, access);
     if (!headers) return refused(noProof);
     const upload = new FormData();
     upload.append("file", file, file.name || "image");
     upload.append("clientKey", clientKey);
-    const response = await callApi(paths.upload, { method: "POST", headers, body: upload }, UPLOAD_TIMEOUT_MS);
+    const response = await callBuyerApi("warranties", paths.upload, { method: "POST", headers, body: upload }, UPLOAD_TIMEOUT_MS);
     if (!response || response.status !== 201) return refused(await claimRefusal(response, access, "upload"));
     const data = await envelopeData<{ attachmentId?: unknown }>(response);
     if (!isConversationAttachmentId(data?.attachmentId)) return refused({ ok: false, flag: "photo" });
     attachmentIds.push(data.attachmentId);
   }
 
-  const headers = buyerProofHeaders(request, receiptOrderId);
+  const headers = buyerProofHeaders(request, access);
   if (!headers) return refused(noProof);
   headers.set("Content-Type", "application/json");
-  const response = await callApi(paths.open, {
+  const response = await callBuyerApi("warranties", paths.open, {
     method: "POST",
     headers,
     body: JSON.stringify({

@@ -27,6 +27,8 @@ export interface NavigationResourceSnapshot {
         NavigationReadiness,
         "ready" | "resource_draft_or_internal" | "resource_trashed"
     >;
+    /** A published page whose time has not come: a menu may link to it, buyers see the link from then on. */
+    scheduled?: true;
     /** Category photo for mega-menu panels; set only when non-empty. */
     imageUrl?: string;
 }
@@ -88,6 +90,7 @@ function pageReader(db: Database, ids: string[], translation: TranslationScope |
         contentType: pages.contentType,
         canonicalPath: pages.canonicalPath,
         isPublished: pages.isPublished,
+        publishedAt: pages.publishedAt,
         deletedAt: pages.deletedAt,
         ...translationColumns(translation, "page", pages.id),
     }).from(pages).where(inArray(pages.id, ids));
@@ -106,8 +109,16 @@ function pageReader(db: Database, ids: string[], translation: TranslationScope |
                 : row.isPublished
                     ? "ready"
                     : "resource_draft_or_internal",
+            ...(isScheduledPage(row) ? { scheduled: true } : {}),
         })),
     };
+}
+
+/** Whether buyers cannot open the page yet; the answer that says so ends at its time. */
+function isScheduledPage(row: { isPublished: boolean; publishedAt: Date | null; deletedAt: Date | null }): boolean {
+    if (row.deletedAt || !row.isPublished || !row.publishedAt || row.publishedAt.getTime() <= Date.now()) return false;
+    deps.validUntil(row.publishedAt);
+    return true;
 }
 
 function categoryReader(db: Database, ids: string[], translation: TranslationScope | null): ResourceReader {
@@ -356,6 +367,8 @@ export function resolveNavigationItemsForPublic(
     for (const item of items) {
         const children = resolveNavigationItemsForPublic(item.subMenu ?? [], resources);
         const resolution = resolveItem(item, resources);
+        if (item.target.type === "resource"
+            && resources.get(resourceKey(item.target.resourceType, item.target.resourceId))?.scheduled) resolution.available = false;
 
         if (!resolution.available && children.length === 0) continue;
         if (!resolution.available) {

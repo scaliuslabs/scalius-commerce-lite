@@ -12,7 +12,6 @@
 // - layout bar: the category bar, items spread across the full width.
 // - flyouts cascade: fly-outs beside the column; indent: nested lists inside it.
 import type { NavigationItem } from "@/lib/api";
-import { getStorefrontPrefetchAttribute } from "@/lib/prefetch-policy";
 import { currentRequestTheme } from "@/lib/storefront-theme-context";
 import { storefrontCopy } from "@/lib/storefront-copy";
 import FlyoutList from "./FlyoutList.astro";
@@ -48,7 +47,6 @@ const hasExtras = extras.length > 0 || allCategories;
 const link = (item: NavigationItem) => ({
   href: item.href,
   "aria-current": ariaCurrent(navigationCurrent(item, Astro.url)),
-  "data-astro-prefetch": getStorefrontPrefetchAttribute(item.href, Astro.url),
   ...navigationLinkAttributes(item),
 });
 ---

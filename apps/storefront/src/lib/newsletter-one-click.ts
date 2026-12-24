@@ -15,16 +15,13 @@
 // unsubscribe page and its button work the same either way.
 
 import { readBoundedText } from "./bounded-body";
+import { isRecord } from "@/lib/is-record";
 
 const ONE_CLICK_UNSUBSCRIBE_PATH = "/newsletter/unsubscribe";
 const ONE_CLICK_FIELD = "List-Unsubscribe";
 const ONE_CLICK_VALUE = "One-Click";
 /** The one-click body is 26 bytes; a multipart envelope adds a little. */
 const ONE_CLICK_MAX_BODY_BYTES = 1024;
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 /** Whether a parsed JSON body is the one-click body (as the gateway hands it on). */
 export function isOneClickJson(body: unknown): boolean {

@@ -37,6 +37,7 @@
  * are both refused.
  */
 import { z } from "zod";
+import { base64UrlToText, textToBase64Url } from "./base64url";
 import { storeLimits } from "./capacity";
 
 export const LIST_CURSOR_VERSION = 1;
@@ -82,23 +83,9 @@ const cursorEnvelope = z.strictObject({
   i: z.string().max(MAX_CURSOR_ID_LENGTH),
 });
 
-function toBase64Url(text: string): string {
-  const bytes = new TextEncoder().encode(text);
-  let binary = "";
-  for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
-}
-
-function fromBase64Url(token: string): string {
-  const padded = token.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(token.length / 4) * 4, "=");
-  const binary = atob(padded);
-  const bytes = Uint8Array.from(binary, (character) => character.charCodeAt(0));
-  return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-}
-
 /** The opaque URL-safe token for a list position. */
 export function encodeListCursor(cursor: ListCursor): string {
-  return toBase64Url(JSON.stringify({
+  return textToBase64Url(JSON.stringify({
     v: LIST_CURSOR_VERSION,
     s: cursor.sort,
     d: cursor.direction,
@@ -147,7 +134,7 @@ function matchesKind(value: CursorValue, kind: CursorValueKind, nullable: boolea
 export function listCursorSort(token: string): string | null {
   if (token.length === 0 || token.length > MAX_CURSOR_LENGTH || !BASE64URL.test(token)) return null;
   try {
-    const parsed = cursorEnvelope.safeParse(JSON.parse(fromBase64Url(token)));
+    const parsed = cursorEnvelope.safeParse(JSON.parse(base64UrlToText(token)));
     return parsed.success ? parsed.data.s : null;
   } catch {
     return null;
@@ -165,7 +152,7 @@ export function decodeListCursor(token: string, shape: ListCursorShape): ListCur
   }
   let parsed: z.infer<typeof cursorEnvelope>;
   try {
-    parsed = cursorEnvelope.parse(JSON.parse(fromBase64Url(token)));
+    parsed = cursorEnvelope.parse(JSON.parse(base64UrlToText(token)));
   } catch {
     throw new InvalidCursorError("This page cursor is not valid. Start again from the first page.");
   }

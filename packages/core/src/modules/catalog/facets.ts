@@ -37,6 +37,7 @@ import { reviewsEnabledSql, storeCurrencyCodeSql } from "../settings";
 import { REVIEW_RATING_FACET_STARS } from "@scalius/shared/reviews";
 import { storeLimits } from "@scalius/shared/capacity";
 import { allOf } from "../../utils/all-of";
+import { namedRows } from "../../utils/named-rows";
 
 /** URL/facet key prefix for merchant option axes, e.g. `option.size`. */
 export const OPTION_FACET_PREFIX = OPTION_FACET_KEY_PREFIX;
@@ -118,19 +119,6 @@ function parseBooleanFacetValue(value: string): "0" | "1" | null {
 
 function boundedLimit(value: number | undefined, max: number): number {
     return Math.min(Math.max(Math.trunc(value ?? max), 1), max);
-}
-
-/**
- * Rows of a raw `db.all` read as objects. D1 and Turso return objects; the
- * PostgreSQL proxy returns value arrays in select-list order.
- */
-async function namedRows<T extends Record<string, unknown>>(
-    rows: Promise<unknown[]>,
-    columns: ReadonlyArray<keyof T & string>,
-): Promise<T[]> {
-    return (await rows).map((row) => Array.isArray(row)
-        ? Object.fromEntries(columns.map((column, index) => [column, row[index]])) as T
-        : row as T);
 }
 
 function uniqueStrings(values: Iterable<string>): string[] {

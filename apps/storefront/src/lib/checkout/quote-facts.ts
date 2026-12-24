@@ -6,6 +6,7 @@
  * `tax-quote-contract.ts` re-exports everything here.
  */
 import { MAX_LINE_QUANTITY } from "@scalius/shared/order-limits";
+import { isRecord } from "@/lib/is-record";
 
 export const TAX_QUOTE_MAX_ITEMS = 99;
 export const MAX_ID_LENGTH = 180;
@@ -125,10 +126,6 @@ export class TaxQuoteContractError extends Error {
 
 export function fail(): never {
   throw new TaxQuoteContractError();
-}
-
-export function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function hasControlCharacter(value: string): boolean {

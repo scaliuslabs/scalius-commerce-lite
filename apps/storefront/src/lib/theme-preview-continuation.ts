@@ -19,6 +19,7 @@ import {
   normalizeThemePreviewRoutePath,
 } from "@/lib/theme-preview-route";
 import { readBoundedText } from "@/lib/bounded-body";
+import { isRecord } from "@/lib/is-record";
 
 const CONTINUATION_CODE = /^tpc_[A-Za-z0-9_-]{48}$/;
 const MAX_FORM_BYTES = 2_048;
@@ -47,10 +48,6 @@ function textResponse(message: string, status: number, extraHeaders?: HeadersIni
 
 function unavailable(): Response {
   return textResponse("Theme preview continuation is unavailable or expired.", 410);
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function hasExactFormFields(form: URLSearchParams): boolean {

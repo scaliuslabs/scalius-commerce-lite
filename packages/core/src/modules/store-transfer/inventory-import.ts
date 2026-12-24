@@ -14,6 +14,7 @@
 import type { Database } from "@scalius/database/client";
 import { inventoryLocations, productVariants, products } from "@scalius/database/schema";
 import { sql } from "drizzle-orm";
+import { identityKey } from "@scalius/shared/identity-key";
 import type { InventoryImportBatch } from "@scalius/shared/store-transfer/inventory";
 import { AppError } from "@scalius/core/errors";
 import { executeInventoryOperation, readLocationOnHand } from "../inventory";
@@ -41,7 +42,6 @@ export interface InventoryImportResponse {
   stoppedEarly: boolean;
 }
 
-const lower = (value: string) => value.trim().toLocaleLowerCase("en-US");
 
 /** A row issue's code: the rule's own reason when it names one (e.g. digital_stock_is_keys). */
 function issueCodeOf(error: unknown): string {
@@ -57,7 +57,7 @@ export async function importInventory(
   context: { actorId?: string | null; budget?: ImportBudget } = {},
 ): Promise<InventoryImportResponse> {
   const budget = context.budget ?? new ImportBudget();
-  const skus = [...new Set(batch.items.map((item) => lower(item.sku)))];
+  const skus = [...new Set(batch.items.map((item) => identityKey(item.sku)))];
   const [locations, variants] = await Promise.all([
     db.select({
       id: inventoryLocations.id,
@@ -77,13 +77,13 @@ export async function importInventory(
       .innerJoin(products, sql`${products.id} = ${productVariants.productId}`)
       .where(sql`lower(trim(${productVariants.sku})) IN (SELECT value FROM json_each(${JSON.stringify(skus)}))`),
   ]);
-  const variantBySku = new Map(variants.map((variant) => [lower(variant.sku), variant]));
+  const variantBySku = new Map(variants.map((variant) => [identityKey(variant.sku), variant]));
   const defaultLocation = locations.find((location) => location.isDefault && location.status === "active");
   const locationFor = (name: string | null) => {
     if (!name) return defaultLocation ?? null;
-    const key = lower(name);
-    return locations.find((location) => lower(location.code) === key)
-      ?? locations.find((location) => lower(location.name) === key)
+    const key = identityKey(name);
+    return locations.find((location) => identityKey(location.code) === key)
+      ?? locations.find((location) => identityKey(location.name) === key)
       ?? null;
   };
 
@@ -91,7 +91,7 @@ export async function importInventory(
   const wanted = new Map<string, Set<string>>();
   for (const item of batch.items) {
     const location = locationFor(item.location);
-    const variant = variantBySku.get(lower(item.sku));
+    const variant = variantBySku.get(identityKey(item.sku));
     if (!location || !variant) continue;
     const set = wanted.get(location.id) ?? new Set<string>();
     set.add(variant.id);
@@ -120,7 +120,7 @@ export async function importInventory(
       onHand: item.onHand,
       issues: [],
     };
-    const variant = variantBySku.get(lower(item.sku));
+    const variant = variantBySku.get(identityKey(item.sku));
     const location = locationFor(item.location);
     if (!variant || variant.variantDeletedAt !== null || variant.productDeletedAt !== null) {
       result.issues.push({ code: "sku_not_found", message: variant ? `SKU ${item.sku} belongs to a removed product or variant.` : `SKU ${item.sku} is not in the store.`, field: "sku" });
@@ -177,7 +177,7 @@ export async function importInventory(
       continue;
     }
     try {
-      const operationKey = `import:${batch.runId}:${(await sha256Hex(`${lower(variant.sku)}\u0000${location.id}`)).slice(0, 32)}`;
+      const operationKey = `import:${batch.runId}:${(await sha256Hex(`${identityKey(variant.sku)}\u0000${location.id}`)).slice(0, 32)}`;
       const outcome = await executeInventoryOperation(db, {
         operationKey,
         operationType: "stocktake",

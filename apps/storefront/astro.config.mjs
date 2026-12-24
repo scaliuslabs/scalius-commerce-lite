@@ -66,10 +66,6 @@ export default defineConfig({
   // so the remote-image allowlist has no effect. Media hosts are resolved per
   // request from dashboard media settings and the platform media URL.
 
-  prefetch: {
-    prefetchAll: true,
-  },
-
   build: {
     // Astro's entry chunk name can remain stable when a referenced client module
     // changes. Scope the whole asset directory to BUILD_ID so a browser can safely

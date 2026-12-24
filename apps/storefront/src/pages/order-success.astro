@@ -50,7 +50,6 @@ import {
   readOrderReceiptCookie,
 } from "@/lib/order-receipt-cookie";
 import { getCustomerSessionTokenFromCookie } from "@/lib/customer-session-cookie";
-import { getStorefrontPrefetchAttribute } from "@/lib/prefetch-policy";
 import { getGatewayPresentation, isAppGatewayId } from "@/lib/checkout/gateway-presentation";
 import { formatOrderReceiptDate } from "@/lib/order-success-localization";
 import { isGatewayEligibleForPaymentAmount } from "@/lib/checkout/gateway-amount-eligibility";
@@ -544,7 +543,7 @@ if (order && orderHoldsPaymentStep(order, retryPaymentOptions.length)) markBuyer
         <p class="mb-6 text-muted-foreground">{recoveryState?.message}</p>
         {recoveryState && (
           <div class="flex flex-col justify-center gap-3 sm:flex-row">
-            <a href={recoveryState.action.href} data-astro-prefetch={getStorefrontPrefetchAttribute(recoveryState.action.href, Astro.url)} class="inline-flex min-h-11 items-center justify-center rounded-lg bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-hover">{recoveryState.action.label}</a>
+            <a href={recoveryState.action.href} class="inline-flex min-h-11 items-center justify-center rounded-lg bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-hover">{recoveryState.action.label}</a>
             <a href="/" class="inline-flex min-h-11 items-center justify-center rounded-lg border border-border px-5 py-2.5 text-sm font-semibold text-foreground transition-colors hover:bg-muted">{copy.continueShoppingText}</a>
           </div>
         )}

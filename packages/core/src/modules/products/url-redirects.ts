@@ -1,6 +1,7 @@
 // URL redirects (0181): an old storefront address that leads to another. A
-// product's URL handle change writes one in the same batch as the new handle
-// (on unless the merchant unticks "Redirect the old address"), merchants add
+// product's, category's, brand's, page's or article's URL handle change writes
+// one in the same batch as the new handle (utils/url-redirect-writes.ts; a
+// product's unless the merchant unticks "Redirect the old address"), merchants add
 // or remove them under Online store -> Navigation -> URL redirects, and apps
 // manage them through the stable app API (`url_redirects.*`, write_seo):
 // one at a time under each redirect's `revision` (0232), or an import of
@@ -15,14 +16,15 @@
 // revision, a re-point by another redirect's write included.
 import { trimTrailingCharacter } from "@scalius/shared/text-scan";
 import { and, desc, eq, inArray, ne, sql } from "drizzle-orm";
-import { nanoid } from "nanoid";
 import { urlRedirects } from "@scalius/database/schema";
-import type { BatchItem } from "drizzle-orm/batch";
 import { buildBatchGuard, chunkForD1, chunkInsertRowsForD1, isBatchGuardError, safeBatch, isDatabaseError, type Database } from "@scalius/database/client";
 import { ConflictError, NotFoundError, ValidationError } from "@scalius/core/errors";
 import { inJsonArray } from "../../utils/in-json-array";
 import { containsText } from "../../utils/text-match";
+import { advancedRedirect, newRedirectId, upsertRedirect } from "../../utils/url-redirect-writes";
 import { deps } from "../../cache-deps";
+
+export { buildUrlRedirectStatements } from "../../utils/url-redirect-writes";
 
 /** A path is at most this long (D1's LIKE limit is not involved: lookups are exact). */
 export const URL_REDIRECT_PATH_MAX = 255;
@@ -30,13 +32,31 @@ export const URL_REDIRECT_PATH_MAX = 255;
 export const URL_REDIRECT_LIST_MAX = 500;
 
 /**
+ * One spelling per address: letters beyond ASCII and unreserved ASCII are
+ * themselves, every other character of an escape stays an upper-case escape.
+ * A browser asks for "/product/মগ" as "/product/%E0%A6%AE%E0%A6%97", another
+ * store's export may spell it in lower case, and a merchant types the letters.
+ */
+function canonicalEscapes(path: string): string {
+  return path.replace(/(?:%[0-9a-f]{2})+/gi, (escapes) => {
+    try {
+      return decodeURIComponent(escapes).normalize("NFC")
+        .replace(/[^\w.~\u0080-\u{10ffff}-]|[\s\u0080-\u009f]/gu, (character) => encodeURIComponent(character));
+    } catch {
+      return escapes.toUpperCase();
+    }
+  });
+}
+
+/**
  * The store-relative form of a typed address: "/products/old-lamp" from
- * "/products/old-lamp/", "products/old-lamp" or the store's full URL. Null
+ * "/products/old-lamp/", "products/old-lamp" or the store's full URL, its
+ * letters unescaped (`canonicalEscapes`). Null
  * when it can't be one: a query, a fragment, spaces, a backslash, another
  * site's protocol-relative URL, or too long.
  */
 export function normalizeRedirectPath(input: string): string | null {
-  let value = input.trim();
+  let value = input.trim().normalize("NFC");
   if (!value) return null;
   if (/^https?:\/\//i.test(value)) {
     try {
@@ -46,6 +66,7 @@ export function normalizeRedirectPath(input: string): string | null {
     }
   }
   if (value.startsWith("//") || /[\s\\?#]/.test(value)) return null;
+  value = canonicalEscapes(value);
   if (!value.startsWith("/")) value = `/${value}`;
   if (value.length > 1) value = trimTrailingCharacter(value, "/");
   if (value === "/" || value.length > URL_REDIRECT_PATH_MAX) return value === "/" ? "/" : null;
@@ -54,36 +75,6 @@ export function normalizeRedirectPath(input: string): string | null {
 
 /** A product page's path for a handle. */
 export const productPath = (slug: string) => `/products/${slug}`;
-
-/**
- * The statements that make `fromPath` lead to `toPath`, for the caller's own
- * batch: the new address stops redirecting (it is a page again), every
- * redirect that led to the old address now leads to the new one, then the old
- * address leads to the new one. Order matters: A -> B then B -> A leaves only
- * B -> A, never a loop.
- */
-export function buildUrlRedirectStatements(db: Database, fromPath: string, toPath: string): BatchItem<"sqlite">[] {
-  if (fromPath === toPath) return [];
-  return [
-    db.delete(urlRedirects).where(eq(urlRedirects.fromPath, toPath)) as unknown as BatchItem<"sqlite">,
-    db.update(urlRedirects)
-      .set({ toPath, ...advanced() })
-      .where(eq(urlRedirects.toPath, fromPath)) as unknown as BatchItem<"sqlite">,
-    upsertRedirect(db, fromPath, toPath) as unknown as BatchItem<"sqlite">,
-  ];
-}
-
-/** The columns every change of a row sets: its revision advances once. */
-const advanced = () => ({ revision: sql`${urlRedirects.revision} + 1`, updatedAt: sql`unixepoch()` });
-
-/** Adds `fromPath` -> `toPath`, or re-points the redirect from `fromPath` (its revision advances only when its target moves). */
-function upsertRedirect(db: Database, fromPath: string, toPath: string) {
-  return db.insert(urlRedirects)
-    .values({ id: newRedirectId(), fromPath, toPath })
-    .onConflictDoUpdate({ target: urlRedirects.fromPath, set: { toPath, ...advanced() }, setWhere: ne(urlRedirects.toPath, toPath) });
-}
-
-const newRedirectId = () => `rdr_${nanoid(16)}`;
 
 /**
  * Where an address that answered 404 leads, or null. One indexed read on the
@@ -197,7 +188,7 @@ export async function createUrlRedirect(
   if (target === fromPath) throw new ConflictError("That would send the two addresses to each other. Delete the other redirect first.");
   await db.batch([
     // Redirects that led to the old address follow it to the new one.
-    db.update(urlRedirects).set({ toPath: target, ...advanced() }).where(eq(urlRedirects.toPath, fromPath)),
+    db.update(urlRedirects).set({ toPath: target, ...advancedRedirect() }).where(eq(urlRedirects.toPath, fromPath)),
     upsertRedirect(db, fromPath, target),
   ]);
   const row = await db.select(VIEW_COLUMNS).from(urlRedirects).where(eq(urlRedirects.fromPath, fromPath)).get();
@@ -241,9 +232,9 @@ export async function updateUrlRedirect(
     await safeBatch(db, [
       buildBatchGuard(db, sql`EXISTS (SELECT 1 FROM ${urlRedirects} WHERE ${urlRedirects.id} = ${id} AND ${urlRedirects.revision} = ${options.expectedRevision})`, "URL_REDIRECT_REVISION_CONFLICT"),
       // Redirects that led to the new old address follow it to the target (none when it is unchanged).
-      db.update(urlRedirects).set({ toPath: target, ...advanced() })
+      db.update(urlRedirects).set({ toPath: target, ...advancedRedirect() })
         .where(and(eq(urlRedirects.toPath, fromPath), ne(urlRedirects.id, id))),
-      db.update(urlRedirects).set({ fromPath, toPath: target, ...advanced() }).where(eq(urlRedirects.id, id)),
+      db.update(urlRedirects).set({ fromPath, toPath: target, ...advancedRedirect() }).where(eq(urlRedirects.id, id)),
     ] as never);
   } catch (error) {
     if (isBatchGuardError(error, "URL_REDIRECT_REVISION_CONFLICT")) throw revisionConflict();
@@ -359,7 +350,7 @@ export async function importUrlRedirects(
   if (changed.length > 0) {
     // One upsert per chunk of D1's bound parameters: new old addresses are added, re-pointed ones advance.
     const upsert = (rows: typeof changed) => db.insert(urlRedirects).values(rows)
-      .onConflictDoUpdate({ target: urlRedirects.fromPath, set: { toPath: sql`excluded.to_path`, ...advanced() }, setWhere: sql`${urlRedirects.toPath} <> excluded.to_path` });
+      .onConflictDoUpdate({ target: urlRedirects.fromPath, set: { toPath: sql`excluded.to_path`, ...advancedRedirect() }, setWhere: sql`${urlRedirects.toPath} <> excluded.to_path` });
     await safeBatch(db, chunkInsertRowsForD1(changed, (row) => upsert([row])).map(upsert) as never);
   }
   const rows = await db.select({ id: urlRedirects.id, fromPath: urlRedirects.fromPath, revision: urlRedirects.revision }).from(urlRedirects)
