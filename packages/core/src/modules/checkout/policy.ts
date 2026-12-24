@@ -5,7 +5,6 @@ import {
 } from "./flow";
 import {
   ServiceUnavailableError,
-  UnauthorizedError,
   ValidationError,
 } from "../../errors";
 import type { StorefrontCheckoutAuthoritySnapshot } from "./authority";
@@ -65,22 +64,5 @@ export function assertStorefrontCheckoutPolicy(
     );
   }
 
-  return snapshot;
-}
-
-export function assertGuestStorefrontCheckoutPolicy(
-  customerPhone: string | null,
-  paymentMethod: CheckoutPaymentMethodId,
-  authority: Pick<
-    StorefrontCheckoutAuthoritySnapshot,
-    "checkoutSettings" | "allowedCountries" | "activePaymentMethods"
-  >,
-  /** The request's gateways, for method names in refusals. */
-  providers: PaymentProviders = BUILT_IN_PAYMENT_PROVIDERS,
-): StorefrontCheckoutSettingsSnapshot {
-  const snapshot = assertStorefrontCheckoutPolicy(customerPhone, paymentMethod, authority, providers);
-  if (!authority.checkoutSettings.guestCheckoutEnabled) {
-    throw new UnauthorizedError("Please sign in before checkout.");
-  }
   return snapshot;
 }
