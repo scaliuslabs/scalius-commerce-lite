@@ -2,7 +2,6 @@ import { ANSWER_CSP, applyBaselineSecurityHeaders } from "@scalius/shared/http-s
 import { readWorkerVersion, type WorkerVersionMetadataEnv } from "@scalius/shared/cache-generation";
 import { DEPENDENCY_CACHE_RETENTION_SECONDS, hashCacheDep, type StorefrontBatchPartCache } from "@scalius/shared/cache-frontier";
 import { cacheDepKind } from "@scalius/shared/cache-deps";
-import { randomInteger } from "@scalius/shared/random";
 import type { PlatformConfig } from "@scalius/shared/platform-config";
 import type { Database } from "@scalius/database/client";
 import { withDependencyScope, type CacheDependencies } from "@scalius/core/cache-deps";
@@ -11,7 +10,7 @@ import { decoratePublicApiResponse, getPublicApiCachePolicy, withDvcIdentity } f
 import { readValidationSnapshot, type ValidationSnapshot } from "./cache-frontier";
 import { fetchRuntimeApiApp } from "./runtime/fetch-runtime-app";
 import { runWithPublicRenderContext } from "./runtime/public-render-context";
-import { rateLimitKey } from "./utils/rate-limit";
+import { isWithinRateLimit } from "./utils/rate-limit";
 import { withoutClientAddress } from "./utils/client-ip";
 
 /**
@@ -84,25 +83,16 @@ function isPublicReadAnswer(response: Response): boolean {
 export const NOT_FOUND_RETENTION_SECONDS = 5 * 60;
 /**
  * New "not found" entries one data center stores a minute (the standard
- * limiter, per Worker version, over ceil(n / 60) keys). With the retention
+ * limiter, per Worker version). With the retention
  * it bounds the live ones at about 600; past it a 404 is answered unstored.
  */
 export const NOT_FOUND_ENTRIES_PER_MINUTE = 120;
 
 /** Whether one more "not found" may be stored now; false without a limiter or a version (nothing then grows unbounded). */
 export function notFoundAdmission(env: WorkerVersionMetadataEnv): () => Promise<boolean> {
-  const limiter = (env as { RL_STANDARD?: Pick<RateLimit, "limit"> }).RL_STANDARD;
   const version = readWorkerVersion(env);
-  if (!limiter || !version) return async () => false;
-  const shards = Math.max(1, Math.ceil(NOT_FOUND_ENTRIES_PER_MINUTE / 60));
-  return async () => {
-    try {
-      const key = await rateLimitKey(env as Env, "not-found-entries", `${version}:${randomInteger(shards)}`);
-      return (await limiter.limit({ key })).success;
-    } catch {
-      return false;
-    }
-  };
+  if (!version) return async () => false;
+  return () => isWithinRateLimit(env as Env, "RL_STANDARD", "not-found-entries", version, NOT_FOUND_ENTRIES_PER_MINUTE).catch(() => false);
 }
 
 /** A stored entry, answered with the headers the read was rendered with. */
