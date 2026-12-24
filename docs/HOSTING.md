@@ -54,7 +54,7 @@ A value checks one run at a time. Many raised drains can still meet in one sched
 
 ## Live installs
 
-On wherever the host has a Worker Loader (standard and large), on both Workers, with no flag. Turn them off with `--no-live-installs`, `SCALIUS_LIVE_INSTALLS=0`, or for good with `pnpm plugin live-installs off`. The dashboard then says that a developer adds apps.
+On wherever the host has a Worker Loader (standard and large), on both Workers, with no flag. Turn them off with `--no-live-installs`, `SCALIUS_LIVE_INSTALLS=0`, or for good with `pnpm plugin live-installs off`. The dashboard then says that a developer adds apps. Locally, `SCALIUS_CAPACITY=standard pnpm dev` runs both Workers with them.
 
 - **Cost:** Cloudflare bills each added app version that runs as one Dynamic Worker a day. An account's first 1,000 a month are included, then $0.002 each a day (checked 2026-12-25). Ten added apps running every day are about 300 a month. Requests and CPU count as the store's own.
 - **Start-up:** an added app loads on its first use in each copy of the Worker; built-in apps have no such step. A store with no added app loads nothing.

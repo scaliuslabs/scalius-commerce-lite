@@ -22,7 +22,7 @@ const MIB = 1024 * KIB;
 // ── Facts ────────────────────────────────────────────────────────────────
 
 /** A run is one request, one scheduled run or one background job, with the work it does after its answer. */
-export interface HostFacts {
+interface HostFacts {
   readonly cpuMsPerRun: number;
   /** Database calls; a batch is one. */
   readonly dbCallsPerRun: number;
@@ -42,7 +42,7 @@ export interface HostFacts {
   readonly loadsApps: boolean;
 }
 
-export interface FactNote {
+interface FactNote {
   readonly means: string;
   readonly source: string;
   readonly checked: string;
@@ -109,12 +109,10 @@ export const HOST_FACTS = {
   },
 } as const satisfies Record<string, Record<Capacity, HostFacts>>;
 
-export type Host = keyof typeof HOST_FACTS;
-
 // ── Costs ────────────────────────────────────────────────────────────────
 
 /** The facts a limit is paid from. */
-export type Resource = "cpuMsPerRun" | "dbCallsPerRun" | "outsideCallsPerRun" | "databaseBytes" | "dbRowsWrittenPerDay" | "dbRowsReadPerDay" | "requestsPerDay";
+type Resource = "cpuMsPerRun" | "dbCallsPerRun" | "outsideCallsPerRun" | "databaseBytes" | "dbRowsWrittenPerDay" | "dbRowsReadPerDay" | "requestsPerDay";
 
 export interface Limit {
   /** What it bounds, in one sentence. */
@@ -136,7 +134,7 @@ export interface Limit {
 }
 
 /** Something the store does or does not do. */
-export interface Choice {
+interface Choice {
   readonly means: string;
   readonly when: (facts: HostFacts) => boolean;
   readonly from: string;
@@ -661,7 +659,7 @@ function affordable(spec: Limit, facts: HostFacts): { value: number; by: Resourc
 }
 
 /** Where a value comes from: a fact's room, the limit's own floor or ceiling, or the store. */
-export type LimitOrigin = Resource | "floor" | "ceiling" | "host" | "store";
+type LimitOrigin = Resource | "floor" | "ceiling" | "host" | "store";
 
 function derived(name: string, spec: Limit | Choice, facts: HostFacts): { value: number | boolean; origin: LimitOrigin } {
   if (isChoice(spec)) return { value: spec.when(facts), origin: "host" };
@@ -695,13 +693,13 @@ function refusal(name: string, spec: Limit | Choice, value: unknown, facts: Host
   return `needs more than this host gives: ${FACT_NOTES[by].means.split(";")[0]} is ${count(facts[by])}, ${count(kept)} is kept for other work and each costs ${count(each)}, so ${spec.spacing ? "at least" : "at most"} ${count(pays)}`;
 }
 
-export interface LimitRow {
+interface LimitRow {
   readonly name: string;
   readonly spec: Limit | Choice;
   readonly value: number | boolean;
   readonly origin: LimitOrigin;
 }
-export interface RefusedLimit {
+interface RefusedLimit {
   readonly name: string;
   readonly reason: string;
 }

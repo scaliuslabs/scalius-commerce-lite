@@ -24,7 +24,7 @@ export function renamedOption(args = [], env = {}) {
   return null;
 }
 
-export function parseCapacity(value, label) {
+function parseCapacity(value, label) {
   const capacity = typeof value === "string" ? value.trim().toLowerCase() : "";
   if (!CAPACITIES.includes(capacity)) throw new Error(`${label} must be one of ${CAPACITIES.join(", ")}, got ${JSON.stringify(value ?? "")}.`);
   return capacity;

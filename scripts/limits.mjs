@@ -28,7 +28,7 @@ export function parseSetting(text) {
 }
 
 /** One sentence: what decided the value. */
-export function reason({ spec, origin }) {
+function reason({ spec, origin }) {
   if (origin === "store") return "your own value";
   if (origin === "host") return "the host's daily requests decide it";
   if (origin === "floor") return "the least it can be";
@@ -38,13 +38,13 @@ export function reason({ spec, origin }) {
   return each === undefined ? `${pays}: too few to run everything at once` : `${pays}: ${show(kept)} kept for other work, ${show(each)} each`;
 }
 
-export function renderLimits(rows) {
+function renderLimits(rows) {
   const name = Math.max(...rows.map((row) => row.name.length));
   const value = Math.max(...rows.map((row) => show(row.value).length));
   return rows.map((row) => `${row.name.padEnd(name)}  ${show(row.value).padStart(value)}  ${row.spec.means}\n${" ".repeat(name + value + 4)}why: ${reason(row)}. ${row.spec.from.startsWith("Estimate") ? "" : "Source: "}${row.spec.from}`).join("\n");
 }
 
-export function renderFacts(facts) {
+function renderFacts(facts) {
   return Object.entries(facts).map(([name, value]) => `${name.padEnd(24)} ${show(value ?? "none").padStart(15)}  ${FACT_NOTES[name].means} (${FACT_NOTES[name].source}, checked ${FACT_NOTES[name].checked})`).join("\n");
 }
 

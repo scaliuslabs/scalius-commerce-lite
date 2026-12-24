@@ -67,6 +67,7 @@ function InstalledRow({ app }: { app: AppSummary }) {
         <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <span className="text-body font-medium">{shown.name}</span>
           <AppStatusBadge app={app} />
+          <span className="text-body text-muted-foreground">{t(app.source === "bundled" ? "way_bundled" : "way_added")}</span>
         </span>
         <RowText
           app={app}
