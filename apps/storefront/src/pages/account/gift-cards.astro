@@ -179,20 +179,23 @@ const secondaryButton = `${ui.secondaryButton} shrink-0`;
           <form method="post" action="/account/gift-cards" class="mt-4 flex flex-col gap-2 sm:flex-row">
             <input type="hidden" name="intent" value="save" />
             <label for="giftCardSaveCode" class="sr-only">{copy.codeLabel}</label>
-            <input
-              id="giftCardSaveCode"
-              name="code"
-              type="text"
-              autocomplete="off"
-              autocapitalize="characters"
-              spellcheck="false"
-              required
-              maxlength="32"
-              placeholder="XXXX-XXXX-XXXX-XXXX"
-              class={field}
-              aria-invalid={saveMessage?.tone === "error" ? "true" : undefined}
-              aria-describedby={saveMessage ? "giftCardSaveMessage" : undefined}
-            />
+            <div class="min-w-0 flex-1">
+              <input
+                id="giftCardSaveCode"
+                name="code"
+                type="text"
+                autocomplete="off"
+                autocapitalize="characters"
+                spellcheck="false"
+                required
+                data-invalid-text={copy.codeRequired}
+                maxlength="32"
+                placeholder="XXXX-XXXX-XXXX-XXXX"
+                class={field}
+                aria-invalid={saveMessage?.tone === "error" ? "true" : undefined}
+                aria-describedby={saveMessage ? "giftCardSaveMessage" : undefined}
+              />
+            </div>
             <button type="submit" class="inline-flex min-h-11 shrink-0 items-center justify-center rounded-lg bg-primary px-5 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary-hover">{copy.save}</button>
           </form>
           {saveMessage && (
@@ -203,3 +206,9 @@ const secondaryButton = `${ui.secondaryButton} shrink-0`;
     )}
   </AccountShell>
 </Layout>
+
+<script>
+  import { sayInvalidInPageWords } from "@/lib/invalid-in-page-words";
+
+  sayInvalidInPageWords();
+</script>

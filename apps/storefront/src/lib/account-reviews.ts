@@ -486,7 +486,7 @@ export function reviewFormMarkup(options: ReviewFormOptions): string {
   const stars = [5, 4, 3, 2, 1].map((stars) => {
     const inputId = id(`star-${stars}`);
     const label = checkoutText(copy.reviewStarOptionText, { stars });
-    return `<input type="radio" id="${inputId}" name="rating" value="${stars}" required${review?.rating === stars ? " checked" : ""} class="${CLASS.starInput}">`
+    return `<input type="radio" id="${inputId}" name="rating" value="${stars}" required data-invalid-text="${escapeHtml(copy.reviewRatingRequiredText)}"${review?.rating === stars ? " checked" : ""} class="${CLASS.starInput}">`
       + `<label for="${inputId}" class="${CLASS.starLabel}" title="${escapeHtml(label)}"><svg viewBox="-1 -1 26 26" class="h-8 w-8 fill-transparent stroke-current [stroke-width:1.75]" aria-hidden="true"><path d="${STAR_PATH}"/></svg><span class="sr-only">${escapeHtml(label)}</span></label>`;
   }).join("");
   const hidden = [

@@ -113,6 +113,7 @@ const accept = "image/jpeg,image/png,image/webp";
       rows={dock ? 1 : 2}
       maxlength={CONVERSATION_LIMITS.bodyLength}
       placeholder={placeholder}
+      data-invalid-text={copy.messageRequired}
       class:list={["resize-none rounded-lg border border-input bg-background px-3 py-2.5 text-base leading-relaxed text-foreground outline-none transition-colors focus:border-primary focus:ring-2 focus:ring-primary/20 sm:text-sm", dock ? "order-2 min-h-11 max-h-40 min-w-0 flex-1 [field-sizing:content]" : "min-h-20 max-h-48 w-full"]}
     ></textarea>
   </div>
