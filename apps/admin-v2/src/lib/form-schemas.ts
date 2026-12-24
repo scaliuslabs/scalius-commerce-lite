@@ -278,6 +278,3 @@ export const analyticsFormSchema = z
       message: configError,
     });
   });
-
-export type AnalyticsFormInput = z.input<typeof analyticsFormSchema>;
-export type AnalyticsFormValues = z.output<typeof analyticsFormSchema>;

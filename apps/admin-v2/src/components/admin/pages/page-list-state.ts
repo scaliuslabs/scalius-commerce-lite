@@ -19,7 +19,6 @@ export function pageIsShadowedByStoreRoute(type: ContentType, slug: string): boo
 }
 
 export const PAGE_STATUS_FILTERS = ["draft", "scheduled", "published"] as const;
-export type PageStatusFilter = (typeof PAGE_STATUS_FILTERS)[number];
 
 const validateBasePageSearch = createListSearchValidator(
   ["title", "createdAt", "updatedAt"] as const,

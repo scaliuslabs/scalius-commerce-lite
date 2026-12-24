@@ -15,16 +15,9 @@ const MODERATE_STALE_TIME_MS = 1000 * 60 * 2;
 const LOOKUP_STALE_TIME_MS = 1000 * 60 * 10;
 
 export type CollectionSummaryDto = ApiResult<typeof getApiV1AdminCollections>["collections"][number];
-export type CollectionDto = ApiResult<typeof getApiV1AdminCollectionsById>;
-export type CollectionPresentation = CollectionDto["presentation"];
-export type CreateCollectionInput = ApiBody<typeof postApiV1AdminCollections>;
 export type CollectionsByIdsPayload = ApiResult<typeof getApiV1AdminCollectionsByIds>;
-export type CollectionFormOptionsPayload = ApiResult<typeof getApiV1AdminCollectionsFormOptions>;
 export type CollectionCategoryOptionsPayload =
   ApiResult<typeof getApiV1AdminCollectionsCategoryOptions>;
-export type CollectionProductOptionsPayload =
-  ApiResult<typeof getApiV1AdminCollectionsProductOptions>;
-export type CollectionProductOptionDto = CollectionProductOptionsPayload["products"][number];
 
 const EMPTY_COLLECTIONS_BY_IDS: CollectionsByIdsPayload = { collections: [] };
 const EMPTY_COLLECTION_CATEGORY_OPTIONS: CollectionCategoryOptionsPayload = {

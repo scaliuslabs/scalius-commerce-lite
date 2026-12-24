@@ -13,9 +13,7 @@ type ApiBody<T extends { body?: unknown }> = NonNullable<T["body"]>;
 
 export type OrderReturnsPayload = ApiData<GetApiV1AdminOrdersByIdReturnsResponse>;
 export type OrderReturnDto = OrderReturnsPayload["returns"][number];
-export type OrderReturnStatus = OrderReturnDto["status"];
 export type OrderReturnLineDto = OrderReturnDto["lines"][number];
-export type OrderReturnCommandResult = ApiData<PostApiV1AdminOrdersByIdReturnsByReturnIdApproveResponse>;
 
 // The command hook adds each request's `commandKey`.
 type Command<T> = Omit<T, "commandKey">;

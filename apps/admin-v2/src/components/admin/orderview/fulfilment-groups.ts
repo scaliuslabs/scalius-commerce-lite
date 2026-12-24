@@ -117,13 +117,6 @@ export function isManualGroup(type: FulfillmentType): type is "ship" | "pickup" 
   return !isAutoFulfillmentType(type);
 }
 
-/** Units of `type` still to hand over. */
-export function unitsLeft(order: Pick<Order, "items">, type: FulfillmentType): number {
-  return order.items
-    .filter((item) => lineFulfillmentType(item) === type)
-    .reduce((sum, item) => sum + unfulfilledUnits(item), 0);
-}
-
 /** Ready-for-pickup is a notification fact on the order: set once, until everything is collected. */
 export function isReadyForPickup(order: Pick<Order, "pickupReadyAt" | "pickup">): boolean {
   return Boolean(order.pickupReadyAt ?? order.pickup?.readyAt);

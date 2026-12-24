@@ -54,9 +54,6 @@ export interface AgentConnection {
   revokedByUserId?: string | null;
   revokedByName?: string | null;
 }
-
-/** The revocation reason the platform writes when a connection's refresh token is used twice. */
-export const SECURITY_REVOCATION_REFRESH_REUSE = "security:refresh_token_reused";
 /** The tool disconnected itself (the CLI's sign-out); core `REVOCATION_BY_TOOL`. */
 export const REVOCATION_BY_TOOL = "Revoked by credential owner";
 /** A CLI pairing never picked up before it expired; core `REVOCATION_PAIRING_UNFINISHED`. */

@@ -8,8 +8,6 @@ import { getApiV1AdminInventoryValuation, putApiV1AdminInventoryCosts } from "@s
 import { toMinor } from "@scalius/shared/money";
 import { AdminApiResponseError } from "../admin-api-error";
 import { apiData, type ApiBody, type ApiResult } from "../api";
-
-export type InventoryValuation = ApiResult<typeof getApiV1AdminInventoryValuation>;
 export type SkuCostItem = ApiBody<typeof putApiV1AdminInventoryCosts>["items"][number];
 
 /** The largest cost the API takes, in major units (core `UNIT_COST_MAX`). */

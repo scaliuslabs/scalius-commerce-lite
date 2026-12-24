@@ -9,8 +9,6 @@ import { queryKeys } from "../query-keys";
 export { currencySettingsQueryOptions } from "./currency";
 export { storefrontUrlQueryOptions } from "./storefront-url";
 
-export type AllowedCountriesPayload = ApiResult<typeof getApiV1AdminSettingsAllowedCountries>;
-
 /** How the storefront's listings behave (Online store -> Preferences). */
 export const catalogSettingsQueryOptions = () =>
   queryOptions({

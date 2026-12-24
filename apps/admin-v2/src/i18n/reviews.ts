@@ -247,5 +247,3 @@ export const reviewsMessages = defineMessages({
     saveFailed: "সেটিংস সেভ করা যায়নি",
   },
 });
-
-export type ReviewsMessageKey = keyof (typeof reviewsMessages)["en"];

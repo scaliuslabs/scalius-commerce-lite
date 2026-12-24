@@ -26,10 +26,8 @@ export type CustomerMarketing = ApiResult<typeof getApiV1AdminCustomersByIdMarke
 export type CustomerConsent = CustomerMarketing["consents"][number];
 export type CustomerConsentEvent = CustomerMarketing["events"][number];
 export type CustomerSavedPaymentMethod = ApiResult<typeof getApiV1AdminCustomersByIdPaymentMethods>["paymentMethods"][number];
-export type CustomerTagCount = ApiResult<typeof getApiV1AdminCustomersTags>["tags"][number];
 export type CustomerSegment = ApiResult<typeof getApiV1AdminCustomersSegmentsBySegmentId>;
 export type CustomerSegmentDefinitionBody = ApiBody<typeof postApiV1AdminCustomersSegmentsPreview>["definition"];
-export type CustomerSegmentPreview = ApiResult<typeof postApiV1AdminCustomersSegmentsPreview>;
 
 export const customersQueryOptions = (query: CustomersQuery) =>
   queryOptions({
