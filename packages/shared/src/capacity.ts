@@ -154,6 +154,8 @@ const BUDGETS = "apps/api/src/testing/capacity-budgets.ts";
  */
 const REQUEST = 10;
 const TICK = 35;
+/** What a maintenance job leaves the drains of its tick. */
+const DRAINS = 15;
 /** Calls of one order's whole status change with its stock, history and message. */
 const ORDER_CHANGE = 28;
 
@@ -211,8 +213,8 @@ export const LIMITS = /* @__PURE__ */ (() => ({
     }),
     autoFulfilPerRun: limit({
       means: "Paid orders one run fulfils by itself.",
-      costs: { dbCallsPerRun: [REQUEST, 19] },
-      from: `${TICK_TEST}, autoFulfil`,
+      costs: { dbCallsPerRun: [DRAINS, 19] },
+      from: `${TICK_TEST}, autoFulfil: 11 for a plain order, 19 for the dearest`,
       floor: 1, ceiling: 50, ceilingWhy: TICK_WHY,
     }),
     pluginCronPerRun: limit({

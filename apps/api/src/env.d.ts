@@ -200,7 +200,7 @@ interface Env {
   // Installed secrets (`wrangler secret put`). Exactly two per deployment.
   SCALIUS_SECRET?: string;
   CREDENTIAL_ENCRYPTION_KEY?: string;
-  // Optional: this store's own limits, JSON names and values (`pnpm limits`, docs/HOSTING.md).
+  // Optional: limits of this one store, JSON names and values (`pnpm limits`, docs/HOSTING.md).
   SCALIUS_LIMITS?: string;
 
   // Optional relational provider selection (only for non-D1 deployments).
