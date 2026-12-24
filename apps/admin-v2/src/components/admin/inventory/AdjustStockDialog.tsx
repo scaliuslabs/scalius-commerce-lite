@@ -143,6 +143,8 @@ export function AdjustStockDialog({
   const effectiveDelta = targetStock === null ? 0 : targetStock - stock;
   // Reservations are not held at a location: availability is the SKU's.
   const newAvailable = (variant?.stock ?? 0) + effectiveDelta - (variant?.reservedStock ?? 0);
+  // Units open orders hold can't be removed (the API refuses it); a SKU already short can still be raised.
+  const takesCommitted = effectiveDelta < 0 && newAvailable < 0;
   // The reason always fits the direction: flipping the sign picks that direction's first reason.
   const reasonOptions = effectiveDelta < 0 ? DECREASE_REASONS : INCREASE_REASONS;
   const reason = reasonOptions.includes(reasonChoice) ? reasonChoice : reasonOptions[0]!;
@@ -151,7 +153,9 @@ export function AdjustStockDialog({
 
   const localErrors: Partial<Record<ProblemField, string>> = {
     ...(touched && !isWhole(entered) ? { quantity: t("wholeNumber") } : {}),
-    ...(targetStock !== null && targetStock < 0 ? { quantity: t("belowZero") } : {}),
+    ...(targetStock !== null && targetStock < 0 ? { quantity: t("belowZero") } : takesCommitted && variant ? { quantity: t("belowCommitted", {
+      count: variant.reservedStock, max: formatNumber(Math.max(variant.stock - variant.reservedStock, 0)),
+    }) } : {}),
     ...(!alertLevelValid ? { alertLevel: t("alertLevelInvalid") } : {}),
   };
   const errors = { ...serverErrors, ...localErrors };
@@ -160,7 +164,7 @@ export function AdjustStockDialog({
     !submitting &&
     (levelsReady || effectiveDelta === 0) &&
     isWhole(entered) &&
-    targetStock !== null && targetStock >= 0 &&
+    targetStock !== null && targetStock >= 0 && !takesCommitted &&
     alertLevelValid &&
     (effectiveDelta !== 0 || alertLevelChanged),
   );

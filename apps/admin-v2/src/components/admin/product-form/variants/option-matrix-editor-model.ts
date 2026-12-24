@@ -378,6 +378,17 @@ export function initialOptions(options: ProductOptionDefinition[]): DraftOption[
   }));
 }
 
+/** The row with a valid price that shares the most option values with a new one, the last of them in the table. */
+function closestPriced(rows: readonly DraftVariant[], selectedOptionValueIds: readonly string[]): DraftVariant | undefined {
+  let closest: { row: DraftVariant; shared: number } | undefined;
+  for (const row of rows) {
+    if (!Number.isFinite(row.price)) continue;
+    const shared = row.selectedOptionValueIds.filter((id) => selectedOptionValueIds.includes(id)).length;
+    if (!closest || shared >= closest.shared) closest = { row, shared };
+  }
+  return closest?.row;
+}
+
 export function materializeVariants(
   options: DraftOption[],
   previous: DraftVariant[],
@@ -409,11 +420,13 @@ export function materializeVariants(
       const value = sourceRows[0]![field];
       return sourceRows.every((row) => row[field] === value) ? value : undefined;
     };
-    // The pair moves together: a shared price with its shared compare-at price, else the product's.
+    // The pair moves together: a shared price with its shared compare-at price, else its closest
+    // sibling's (a new size on a sale product is on sale too), else the product's.
     const sharedPrice = shared("price");
+    const sibling = closestPriced(previous, selectedOptionValueIds) ?? seed;
     const pair = sharedPrice !== undefined
       ? { price: sharedPrice, compareAt: shared("compareAt") ?? null }
-      : { price: seed.price, compareAt: seed.compareAt };
+      : { price: sibling.price, compareAt: sibling.compareAt };
     // The product's own SKU becomes the first row: its barcode goes with it.
     const keepsSimpleBarcode = !sourceRows.length && index === 0 && Boolean(seed.barcode);
     return {
