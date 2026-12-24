@@ -1,5 +1,4 @@
 import { plugin as shadcn } from "@shadcn/lint";
-import reactHooks from "eslint-plugin-react-hooks";
 import tseslint from "typescript-eslint";
 import { ignores } from "../../eslint.config.js";
 
@@ -155,9 +154,9 @@ export default [
   {
     files: ["src/**/*.{ts,tsx}"],
     languageOptions: { parser: tseslint.parser },
-    // Oxlint owns every generic rule (.oxlintrc.json); these plugins stay
-    // registered, with no rule on, so their disable comments still resolve.
-    plugins: { "@typescript-eslint": tseslint.plugin, "react-hooks": reactHooks },
+    // Oxlint owns every generic rule, the React hook rules included (.oxlintrc.json). These
+    // names stay registered, with no rule on, so their disable comments still resolve.
+    plugins: { "@typescript-eslint": tseslint.plugin, "react-hooks": { rules: { "exhaustive-deps": { create: () => ({}) } } } },
     linterOptions: { reportUnusedDisableDirectives: "off" },
   },
   {

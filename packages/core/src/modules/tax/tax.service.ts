@@ -442,6 +442,7 @@ export async function calculateStorefrontTaxQuote(
         : buildStorefrontDiscountAllocation({
             discountMinor: input.discountMinor ?? 0,
             lines: input.lines.filter((line) => line.discountExempt !== true),
+            priceIncrementMinor: currency.priceIncrementMinor,
         });
 
     // A transform can change which address determines tax jurisdiction without

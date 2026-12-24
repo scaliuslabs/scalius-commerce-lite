@@ -49,7 +49,7 @@ import { validateCheckoutAttributes } from "./attributes";
 import type { Database } from "@scalius/database/client";
 import { productVariants } from "@scalius/database/schema";
 import type { FunctionCart, PluginFunctionOutput } from "@scalius/shared/plugins";
-import { LINE_BUNDLE_PROPERTY_KEY, lineAdjustmentProperty, lineBundleProperty, type OrderLineBundle, type ResolvedLineProperty } from "@scalius/shared/line-properties";
+import { lineAdjustmentProperty, lineBundleProperty, type OrderLineBundle, type ResolvedLineProperty } from "@scalius/shared/line-properties";
 import { aggregateLineAddOns, lineAddOnsOf } from "@scalius/shared/add-on-folding";
 import { and, inArray, isNull, sql } from "drizzle-orm";
 import { fromMinor, toMinor } from "@scalius/shared/money";
@@ -76,9 +76,6 @@ import type {
 
 /** The most lines a transformed cart may have (an order's line limit). */
 export const CART_TRANSFORM_MAX_LINES = 99;
-
-/** The order-line property a bundle line carries. */
-export const BUNDLE_LINE_PROPERTY_KEY = LINE_BUNDLE_PROPERTY_KEY;
 
 /** The buyer's lines as the apps rewrote them. */
 export interface TransformedCart {
