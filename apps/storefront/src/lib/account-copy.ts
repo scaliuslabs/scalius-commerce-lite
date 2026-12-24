@@ -165,6 +165,9 @@ export interface AccountCopy {
     withCourier: (courier: string) => string;
     shipments: Record<"picked_up" | "in_transit" | "out_for_delivery" | "delivered" | "partial_delivered" | "delivery_failed" | "pickup_failed" | "on_hold" | "returned" | "cancelled", string>;
     booked: string;
+    /** A request's line, "Cancellation request submitted": its type, then its state. */
+    requestTypes: Record<"cancel_pre_shipment" | "return" | "refund", string>;
+    requestStates: Record<"submitted" | "under_review" | "approved" | "rejected" | "withdrawn" | "completed", string>;
     paymentReceived: string;
     paymentFailed: string;
   };
@@ -420,6 +423,11 @@ const EN: AccountCopy = {
       picked_up: "On its way", in_transit: "On its way", out_for_delivery: "Out for delivery", delivered: "Delivered",
       partial_delivered: "Partly delivered", delivery_failed: "Delivery attempt failed", pickup_failed: "Delayed",
       on_hold: "Delayed", returned: "Returned to the store", cancelled: "Cancelled",
+    },
+    requestTypes: { cancel_pre_shipment: "Cancellation request", return: "Return request", refund: "Refund request" },
+    requestStates: {
+      submitted: "submitted", under_review: "under review", approved: "approved", rejected: "declined",
+      withdrawn: "withdrawn", completed: "completed",
     },
     booked: "Booked with courier",
     paymentReceived: "Payment received",
@@ -683,6 +691,11 @@ const BN: AccountCopy = {
       picked_up: "পথে আছে", in_transit: "পথে আছে", out_for_delivery: "ডেলিভারির জন্য বের হয়েছে", delivered: "ডেলিভারি হয়েছে",
       partial_delivered: "আংশিক ডেলিভারি হয়েছে", delivery_failed: "ডেলিভারির চেষ্টা ব্যর্থ হয়েছে", pickup_failed: "দেরি হচ্ছে",
       on_hold: "দেরি হচ্ছে", returned: "স্টোরে ফেরত গেছে", cancelled: "বাতিল হয়েছে",
+    requestTypes: { cancel_pre_shipment: "বাতিলের অনুরোধ", return: "ফেরতের অনুরোধ", refund: "রিফান্ডের অনুরোধ" },
+    requestStates: {
+      submitted: "পাঠানো হয়েছে", under_review: "দেখা হচ্ছে", approved: "মঞ্জুর হয়েছে", rejected: "মঞ্জুর হয়নি",
+      withdrawn: "তুলে নেওয়া হয়েছে", completed: "সম্পন্ন হয়েছে",
+    },
     },
     booked: "কুরিয়ারে বুক করা হয়েছে",
     paymentReceived: "পেমেন্ট পাওয়া গেছে",

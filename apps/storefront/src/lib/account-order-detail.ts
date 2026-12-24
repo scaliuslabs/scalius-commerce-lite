@@ -30,6 +30,8 @@ import {
   formatOrderPlaces,
   orderPaymentLine,
   presentOrderTracking,
+  requestLabel,
+  requestReason,
 } from "@/lib/account-format";
 import { accountCopy } from "@/lib/account-copy";
 import { formatCount, formatStoreDateTime, pageLanguage, storeRegion } from "@/lib/store-time-zone";
@@ -483,8 +485,8 @@ function renderSupport(detail: AccountOrderDetail): void {
   if (requests) {
     requests.innerHTML = detail.supportRequests.map((request) => `
       <article class="rounded-lg border border-border p-4 text-sm">
-        <h3 class="font-medium text-foreground">${escapeHtml(request.label)}</h3>
-        <p class="mt-1 text-muted-foreground">${escapeHtml(request.reason)}</p>
+        <h3 class="font-medium text-foreground">${escapeHtml(requestLabel(request.type, request.status))}</h3>
+        <p class="mt-1 text-muted-foreground">${escapeHtml(requestReason(request.reason))}</p>
         <time class="mt-1 block text-muted-foreground" datetime="${escapeHtml(request.submittedAt || request.createdAt || "")}">${escapeHtml(formatAccountDate(request.submittedAt || request.createdAt))}</time>
       </article>`).join("");
   }
