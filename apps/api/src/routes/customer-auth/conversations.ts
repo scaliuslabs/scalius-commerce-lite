@@ -15,13 +15,8 @@ import {
   getOrCreateOrderThread,
   isVerifiedCustomerAccount,
   listBuyerThreads,
-  markBuyerRead,
-  postBuyerOrderMessage,
   postConversationMessage,
   readOrderThread,
-  readConversationCartShare,
-  shareConversationCart,
-  withdrawConversationCart,
   resolveBuyerThread,
   resolveConversationAttachment,
   stageConversationAttachment,
@@ -45,15 +40,11 @@ import {
   buyerConversationSummarySchema,
   buyerConversationThreadSchema,
   buyerPostBodySchema,
-  cartShareSchema,
-  cartSharePutBodySchema,
-  cartShareDeleteBodySchema,
   clientMessageKeySchema,
   conversationAttachmentIdSchema,
   conversationIdSchema,
   conversationTopicKeySchema,
   conversationTopicSchema,
-  readBodySchema,
 } from "../../schemas/conversations";
 import {
   enforceBuyerWriteLimits,
@@ -62,12 +53,13 @@ import {
   readAttachmentForm,
   serveConversationAttachment,
 } from "../../utils/conversation-http";
-import { NotFoundError, UnauthorizedError, ValidationError } from "../../utils/api-error";
+import {
+  UnauthorizedError,
+  ValidationError,
+} from "../../utils/api-error";
+import { NOT_FOR_AGENTS, registerOrderThreadRoutes, registerThreadRoutes } from "../buyer-thread-routes";
 import { requireCustomerSession, setPrivateNoStoreHeaders } from "./shared";
-import { prepareConversationCartLines, projectConversationCartShare } from "../../utils/conversation-cart-share";
 import { notificationSender } from "../../background/notification-sender";
-
-const NOT_FOR_AGENTS = "Buyer-to-store messages and images are the buyer's own words, sent from the hosted account or receipt page; agents never read or write them.";
 
 const app = new OpenAPIHono<{ Bindings: Env }>();
 
@@ -215,89 +207,6 @@ app.openapi(createRoute({
 app.openapi(createRoute({
   agent: { exposure: "excluded", principals: ["customer"], sensitive: true, reason: NOT_FOR_AGENTS },
   method: "post",
-  path: "/conversations/{id}/read",
-  tags: ["Customer Auth"],
-  summary: "Mark a conversation read up to a message",
-  request: { params: conversationParam, body: jsonBody(readBodySchema) },
-  responses: { 200: jsonResponse("Read marker", successEnvelope(z.object({ readSeq: z.number().int() }))), ...errorResponses },
-}), async (c) => {
-  setPrivateNoStoreHeaders(c);
-  const { actor } = await customerActor(c);
-  const db = c.get("db");
-  const thread = await resolveBuyerThread(db, actor, c.req.valid("param").id);
-  return ok(c, { readSeq: await markBuyerRead(db, thread, c.req.valid("json").seq) });
-});
-
-app.openapi(createRoute({
-  agent: { exposure: "excluded", principals: ["customer"], sensitive: true, reason: NOT_FOR_AGENTS },
-  method: "get",
-  path: "/orders/{id}/conversation",
-  tags: ["Customer Auth"],
-  summary: "Read an owned order's conversation, or null before anyone wrote",
-  request: { params: orderParam, query: buyerMessagePageQuerySchema },
-  responses: { 200: jsonResponse("The order thread", nullableThreadEnvelope), ...errorResponses },
-}), async (c) => {
-  setPrivateNoStoreHeaders(c);
-  const { actor } = await customerActor(c);
-  const db = c.get("db");
-  const orderId = c.req.valid("param").id;
-  await assertBuyerOrderAccess(db, actor, orderId);
-  const thread = await readOrderThread(db, orderId);
-  const conversation = thread && thread.lastSeq > 0
-    ? await getBuyerConversationView(db, thread, { ...c.req.valid("query"), scope: buyerTranslation(c) })
-    : null;
-  return ok(c, { conversation });
-});
-
-app.openapi(createRoute({
-  agent: { exposure: "excluded", principals: ["customer"], sensitive: true, reason: NOT_FOR_AGENTS },
-  method: "post",
-  path: "/orders/{id}/conversation/read",
-  tags: ["Customer Auth"],
-  summary: "Mark an owned order's conversation read up to a displayed message",
-  request: { params: orderParam, body: jsonBody(readBodySchema) },
-  responses: { 200: jsonResponse("Read marker", successEnvelope(z.object({ readSeq: z.number().int() }))), ...errorResponses },
-}), async (c) => {
-  setPrivateNoStoreHeaders(c);
-  const { actor } = await customerActor(c);
-  const db = c.get("db");
-  const orderId = c.req.valid("param").id;
-  await assertBuyerOrderAccess(db, actor, orderId);
-  const thread = await readOrderThread(db, orderId);
-  if (!thread) throw new NotFoundError("Conversation not found");
-  return ok(c, { readSeq: await markBuyerRead(db, thread, c.req.valid("json").seq) });
-});
-
-app.openapi(createRoute({
-  agent: { exposure: "excluded", principals: ["customer"], sensitive: true, reason: NOT_FOR_AGENTS, idempotency: "required" },
-  method: "post",
-  path: "/orders/{id}/conversation",
-  tags: ["Customer Auth"],
-  summary: "Post on an owned order's conversation (starts it on the first message)",
-  request: { params: orderParam, body: jsonBody(buyerPostBodySchema) },
-  responses: { 201: jsonResponse("Posted; the thread after the post", threadEnvelope), ...writeResponses },
-}), async (c) => {
-  setPrivateNoStoreHeaders(c);
-  const { customerId, actor } = await customerActor(c);
-  const db = c.get("db");
-  const orderId = c.req.valid("param").id;
-  const body = c.req.valid("json");
-  await assertBuyerOrderAccess(db, actor, orderId);
-  await enforceBuyerWriteLimits(c, "post", { customerId });
-  const posted = await postBuyerOrderMessage(db, orderId, {
-    actor,
-    body: body.body,
-    topic: body.topic,
-    clientMessageKey: body.clientMessageKey,
-    attachmentIds: body.attachmentIds,
-  }, { send: notificationSender(c) });
-  const thread = await resolveBuyerThread(db, actor, posted.conversationId);
-  return created(c, { conversation: await getBuyerConversationView(db, thread) });
-});
-
-app.openapi(createRoute({
-  agent: { exposure: "excluded", principals: ["customer"], sensitive: true, reason: NOT_FOR_AGENTS },
-  method: "post",
   path: "/conversation-attachments",
   tags: ["Customer Auth"],
   summary: "Upload one image (JPEG, PNG or WebP, 5 MB or less) for a conversation",
@@ -361,127 +270,34 @@ app.openapi(createRoute({
   return serveConversationAttachment(c.env, attachment);
 });
 
-app.openapi(createRoute({
-  method: "get",
-  path: "/conversations/{id}/cart-share",
-  operationId: "storefront.customer_auth_conversation_cart_share.get",
-  agent: { exposure: "excluded", principals: ["customer"], sensitive: true, reason: NOT_FOR_AGENTS },
-  tags: ["Customer Auth"],
-  summary: "Read the explicitly shared cart for a conversation",
-  request: { params: conversationParam },
-  responses: { 200: jsonResponse("Shared cart or null", successEnvelope(z.object({ cartShare: cartShareSchema.nullable() }))), ...errorResponses },
-}), async (c) => {
-  setPrivateNoStoreHeaders(c);
-  const { actor } = await customerActor(c);
-  const db = c.get("db");
-  const thread = await resolveBuyerThread(db, actor, c.req.valid("param").id);
-  const share = await readConversationCartShare(db, thread.id);
-  return ok(c, { cartShare: share ? await projectConversationCartShare(db, share, { orderId: thread.orderId }) : null });
+registerThreadRoutes(app, {
+  path: "/conversations/{id}",
+  tag: "Customer Auth",
+  cartShareOperation: "storefront.customer_auth_conversation_cart_share",
+  principal: "customer",
+  thread: "one of the account's threads",
+  params: conversationParam,
+  open: async (c, id) => {
+    const { customerId, actor } = await customerActor(c);
+    const thread = await resolveBuyerThread(c.get("db"), actor, id);
+    const found = async () => thread;
+    return { actor, buyer: { customerId }, orderId: thread.orderId, find: found, start: found };
+  },
 });
 
-app.openapi(createRoute({
-  method: "put",
-  path: "/conversations/{id}/cart-share",
-  operationId: "storefront.customer_auth_conversation_cart_share.put",
-  agent: { exposure: "excluded", principals: ["customer"], sensitive: true, reason: NOT_FOR_AGENTS, revision: "required" },
-  tags: ["Customer Auth"],
-  summary: "Explicitly share or update cart details for a conversation",
-  request: { params: conversationParam, body: jsonBody(cartSharePutBodySchema) },
-  responses: { 200: jsonResponse("The shared cart", successEnvelope(z.object({ cartShare: cartShareSchema }))), ...writeResponses },
-}), async (c) => {
-  setPrivateNoStoreHeaders(c);
-  const { customerId, actor } = await customerActor(c);
-  const db = c.get("db");
-  const thread = await resolveBuyerThread(db, actor, c.req.valid("param").id);
-  await enforceBuyerWriteLimits(c, "cart-share", { customerId });
-  const body = c.req.valid("json");
-  const lines = await prepareConversationCartLines(db, body.lines, { orderId: thread.orderId });
-  const share = await shareConversationCart(db, actor, thread.id, { lines, expectedVersion: body.expectedVersion });
-  return ok(c, { cartShare: await projectConversationCartShare(db, share, { orderId: thread.orderId }) });
-});
-
-app.openapi(createRoute({
-  method: "delete",
-  path: "/conversations/{id}/cart-share",
-  operationId: "storefront.customer_auth_conversation_cart_share.delete",
-  agent: { exposure: "excluded", principals: ["customer"], sensitive: true, reason: NOT_FOR_AGENTS, revision: "required" },
-  tags: ["Customer Auth"],
-  summary: "Withdraw the shared cart for a conversation",
-  request: { params: conversationParam, body: jsonBody(cartShareDeleteBodySchema) },
-  responses: { 200: jsonResponse("The withdrawn cart", successEnvelope(z.object({ cartShare: cartShareSchema }))), ...writeResponses },
-}), async (c) => {
-  setPrivateNoStoreHeaders(c);
-  const { customerId, actor } = await customerActor(c);
-  const db = c.get("db");
-  const thread = await resolveBuyerThread(db, actor, c.req.valid("param").id);
-  await enforceBuyerWriteLimits(c, "cart-share", { customerId });
-  const share = await withdrawConversationCart(db, actor, thread.id, c.req.valid("json").expectedVersion);
-  return ok(c, { cartShare: await projectConversationCartShare(db, share, { orderId: thread.orderId }) });
-});
-
-app.openapi(createRoute({
-  method: "get",
-  path: "/orders/{id}/conversation/cart-share",
-  operationId: "storefront.customer_auth_order_conversation_cart_share.get",
-  agent: { exposure: "excluded", principals: ["customer"], sensitive: true, reason: NOT_FOR_AGENTS },
-  tags: ["Customer Auth"],
-  summary: "Read the explicitly shared cart for an owned order",
-  request: { params: orderParam },
-  responses: { 200: jsonResponse("Shared cart or null", successEnvelope(z.object({ cartShare: cartShareSchema.nullable() }))), ...errorResponses },
-}), async (c) => {
-  setPrivateNoStoreHeaders(c);
-  const { actor } = await customerActor(c);
-  const db = c.get("db");
-  const orderId = c.req.valid("param").id;
-  await assertBuyerOrderAccess(db, actor, orderId);
-  const thread = await readOrderThread(db, orderId);
-  const share = thread ? await readConversationCartShare(db, thread.id) : null;
-  return ok(c, { cartShare: share ? await projectConversationCartShare(db, share, { orderId }) : null });
-});
-
-app.openapi(createRoute({
-  method: "put",
-  path: "/orders/{id}/conversation/cart-share",
-  operationId: "storefront.customer_auth_order_conversation_cart_share.put",
-  agent: { exposure: "excluded", principals: ["customer"], sensitive: true, reason: NOT_FOR_AGENTS, revision: "required" },
-  tags: ["Customer Auth"],
-  summary: "Explicitly share or update cart details for an owned order",
-  request: { params: orderParam, body: jsonBody(cartSharePutBodySchema) },
-  responses: { 200: jsonResponse("The shared cart", successEnvelope(z.object({ cartShare: cartShareSchema }))), ...writeResponses },
-}), async (c) => {
-  setPrivateNoStoreHeaders(c);
-  const { customerId, actor } = await customerActor(c);
-  const db = c.get("db");
-  const orderId = c.req.valid("param").id;
-  await assertBuyerOrderAccess(db, actor, orderId);
-  await enforceBuyerWriteLimits(c, "cart-share", { customerId });
-  const body = c.req.valid("json");
-  const lines = await prepareConversationCartLines(db, body.lines, { orderId });
-  const thread = await getOrCreateOrderThread(db, orderId);
-  const share = await shareConversationCart(db, actor, thread.id, { lines, expectedVersion: body.expectedVersion });
-  return ok(c, { cartShare: await projectConversationCartShare(db, share, { orderId }) });
-});
-
-app.openapi(createRoute({
-  method: "delete",
-  path: "/orders/{id}/conversation/cart-share",
-  operationId: "storefront.customer_auth_order_conversation_cart_share.delete",
-  agent: { exposure: "excluded", principals: ["customer"], sensitive: true, reason: NOT_FOR_AGENTS, revision: "required" },
-  tags: ["Customer Auth"],
-  summary: "Withdraw the shared cart for an owned order",
-  request: { params: orderParam, body: jsonBody(cartShareDeleteBodySchema) },
-  responses: { 200: jsonResponse("The withdrawn cart", successEnvelope(z.object({ cartShare: cartShareSchema }))), ...writeResponses },
-}), async (c) => {
-  setPrivateNoStoreHeaders(c);
-  const { customerId, actor } = await customerActor(c);
-  const db = c.get("db");
-  const orderId = c.req.valid("param").id;
-  await assertBuyerOrderAccess(db, actor, orderId);
-  const thread = await readOrderThread(db, orderId);
-  if (!thread) throw new NotFoundError("Conversation not found");
-  await enforceBuyerWriteLimits(c, "cart-share", { customerId });
-  const share = await withdrawConversationCart(db, actor, thread.id, c.req.valid("json").expectedVersion);
-  return ok(c, { cartShare: await projectConversationCartShare(db, share, { orderId }) });
+registerOrderThreadRoutes(app, {
+  path: "/orders/{id}/conversation",
+  tag: "Customer Auth",
+  cartShareOperation: "storefront.customer_auth_order_conversation_cart_share",
+  principal: "customer",
+  thread: "an owned order",
+  params: orderParam,
+  open: async (c, orderId) => {
+    const { customerId, actor } = await customerActor(c);
+    const db = c.get("db");
+    await assertBuyerOrderAccess(db, actor, orderId);
+    return { actor, buyer: { customerId }, orderId, find: () => readOrderThread(db, orderId), start: () => getOrCreateOrderThread(db, orderId) };
+  },
 });
 
 export { app as customerConversationRoutes };
