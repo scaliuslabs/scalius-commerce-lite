@@ -8,6 +8,7 @@ import { addOnRowsOver } from "@scalius/shared/add-on-totals";
 import AddOnRow from "@/components/AddOnRow.astro";
 import { markPaymentPage } from "@/lib/analytics-csp";
 import { checkoutText } from "@/lib/checkout-text";
+import { DIGITS_PATTERN } from "@/components/product/lib/buyer-inputs";
 import { cartLinePropertyText } from "@/lib/cart/line-properties-view";
 import LongAnswer from "@/components/LongAnswer.astro";
 import { longAnswerWords } from "@/lib/long-answer";
@@ -734,7 +735,7 @@ if (pendingContextCookie) Astro.response.headers.append("Set-Cookie", pendingCon
                       ) : (
                         <>
                           <label class={labelClass} for={field.name}>{field.view.input.label}</label>
-                          <input id={field.name} name={field.name} value={field.value} maxlength={field.view.input.maxLength} class={fieldClass} />
+                          <input id={field.name} name={field.name} value={field.value} maxlength={field.view.input.maxLength} inputmode={field.view.input.digits ? "numeric" : undefined} pattern={field.view.input.digits ? DIGITS_PATTERN : undefined} title={field.view.input.digits ? copy.customizationDigitsText : undefined} class={fieldClass} />
                         </>
                       )}
                       {field.view.input.help && <p class="text-xs text-muted-foreground">{field.view.input.help}</p>}

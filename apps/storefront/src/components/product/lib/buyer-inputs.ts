@@ -44,6 +44,7 @@ export const BUYER_INPUT_COPY_KEYS = [
   "customizationRequiredChoiceText",
   "customizationRequiredCheckText",
   "customizationTooLongText",
+  "customizationDigitsText",
   "customizationCounterText",
   "customizationSurchargeText",
   "customizationOptionalText",
@@ -54,6 +55,9 @@ export const BUYER_INPUT_COPY_KEYS = [
   "noDeliveryNeededBadgeText",
   "payAtServiceText",
 ] as const satisfies readonly (keyof CheckoutLanguageData)[];
+
+/** Without JavaScript the browser holds a numbers-only field to it: 0-9, Bangla digits and spaces (the server saves 0-9). */
+export const DIGITS_PATTERN = "[0-9০-৯\\s]+";
 
 export type BuyerInputCopy = Pick<CheckoutLanguageData, (typeof BUYER_INPUT_COPY_KEYS)[number]>;
 
@@ -118,6 +122,7 @@ export function customizationSchemaFromView(
             ...base,
             type: field.type,
             maxLength: field.maxLength ?? LINE_PROPERTY_INPUT_LIMITS.valueLength,
+            ...(field.digits ? { digits: true as const } : {}),
             priceMinor: safeMinor(field.priceMinor),
           };
       }
@@ -164,6 +169,7 @@ export function productBuyerInputFields(
     required: field.required,
     help: field.help,
     maxLength: field.type === "text" || field.type === "textarea" ? field.maxLength : null,
+    ...(field.type === "text" && field.digits ? { digits: true as const } : {}),
     price: 0,
     priceMinor: 0,
     // A choice that needs the buyer's confirmation is taken where the host asks for it (the cart, the no-script checkout), never here.
@@ -275,6 +281,7 @@ export function validateBuyerInputs(
       key,
       message: problem.kind === "too_long"
         ? checkoutText(copy.customizationTooLongText, { max: problem.maxLength })
+        : problem.kind === "not_digits" ? copy.customizationDigitsText
         : requiredMessage(field, copy),
     };
   });
