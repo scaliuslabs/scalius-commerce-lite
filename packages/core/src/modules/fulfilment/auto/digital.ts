@@ -16,7 +16,7 @@ import { safeBatch } from "@scalius/database/client";
 import type { BatchItem } from "drizzle-orm/batch";
 
 /** The delivery message for one fulfilment; a retried batch keeps one row. */
-export function digitalDeliveredDedupeKey(orderId: string, fulfillmentId: string): string {
+function digitalDeliveredDedupeKey(orderId: string, fulfillmentId: string): string {
     return `order:${orderId}:digital_delivered:${fulfillmentId}`;
 }
 

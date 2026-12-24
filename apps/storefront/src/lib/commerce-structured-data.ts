@@ -23,7 +23,7 @@ export interface StorefrontSocialLink {
   url?: string | null;
 }
 
-export type StorefrontReturnPolicyCategory =
+type StorefrontReturnPolicyCategory =
   | "finite"
   | "finite_window"
   | "finite_return_window"
@@ -456,7 +456,7 @@ export function physicalOfferShippingDetails<T>(
   return productFulfilment(product, offerVariants) === "physical" ? shippingDetails : [];
 }
 
-export function gtinPropertyForBarcodeType(type: VariantBarcodeType): string | null {
+function gtinPropertyForBarcodeType(type: VariantBarcodeType): string | null {
   switch (type) {
     case "ean13":
       return "gtin13";

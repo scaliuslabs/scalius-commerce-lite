@@ -7,9 +7,7 @@ import { queryOptions } from "@tanstack/react-query";
 import { getApiV1AdminInventoryValuation, putApiV1AdminInventoryCosts } from "@scalius/api-client/sdk";
 import { toMinor } from "@scalius/shared/money";
 import { AdminApiResponseError } from "../admin-api-error";
-import { apiData, type ApiBody, type ApiResult } from "../api";
-
-export type InventoryValuation = ApiResult<typeof getApiV1AdminInventoryValuation>;
+import { apiData, type ApiBody } from "../api";
 export type SkuCostItem = ApiBody<typeof putApiV1AdminInventoryCosts>["items"][number];
 
 /** The largest cost the API takes, in major units (core `UNIT_COST_MAX`). */
@@ -18,7 +16,7 @@ export const UNIT_COST_MAX = 9_000_000_000;
 export const SKU_COST_BATCH_LIMIT = 100;
 
 /** Under `["inventory"]`, so every inventory refresh also refreshes the value. */
-export const inventoryValuationKey = ["inventory", "valuation"] as const;
+const inventoryValuationKey = ["inventory", "valuation"] as const;
 
 /** On-hand units times each SKU's current cost, per location, plus units in transit. */
 export const inventoryValuationQueryOptions = () =>

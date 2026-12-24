@@ -33,17 +33,15 @@ export type EditorPage =
   | { kind: "receipt" }
   | { kind: "account" };
 
-export type EditorPageKind = EditorPage["kind"];
-
 /** Pages previewed with one of the store's own resources (a product, a collection...). */
 export type ResourcePageKind = "product" | "collection" | "category" | "page";
-export const RESOURCE_PAGE_KINDS: readonly ResourcePageKind[] = ["product", "collection", "category", "page"];
+const RESOURCE_PAGE_KINDS: readonly ResourcePageKind[] = ["product", "collection", "category", "page"];
 
 /** The store's pages in the page switcher, in Shopify's order. */
 export const STORE_PAGE_KINDS = ["home", "product", "collection", "category", "search", "cart", "page", "checkout", "receipt", "account"] as const;
 
 /** The buyer's pages the editor previews with a sample order. */
-export const SAMPLE_PAGE_KINDS = ["checkout", "receipt", "account"] as const;
+const SAMPLE_PAGE_KINDS = ["checkout", "receipt", "account"] as const;
 export type SamplePageKind = (typeof SAMPLE_PAGE_KINDS)[number];
 
 export function isSamplePage(page: EditorPage): page is { kind: SamplePageKind } {
@@ -61,11 +59,6 @@ export function isResourcePage(page: EditorPage): page is { kind: ResourcePageKi
 
 export function samePage(left: EditorPage, right: EditorPage): boolean {
   return left.kind === right.kind && (left.kind !== "landing" || left.slug === (right as { slug: string }).slug);
-}
-
-/** A stable key for a page (remembered resources, switcher values). */
-export function pageKey(page: EditorPage): string {
-  return page.kind === "landing" ? `landing:${page.slug}` : page.kind;
 }
 
 /** The template a page edits, if it is a template page. Categories and brands share the collection template. */

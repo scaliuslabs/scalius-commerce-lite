@@ -18,7 +18,7 @@
 import type { DeliveryMethodKind } from "@scalius/shared/fulfilment";
 import { isLocationCountry, readForeignAddressFields, shippingCountryOf } from "./shipping-country";
 
-export const CHECKOUT_DELIVERY_MODES = ["delivery", "pickup", "none"] as const;
+const CHECKOUT_DELIVERY_MODES = ["delivery", "pickup", "none"] as const;
 export type CheckoutDeliveryMode = (typeof CHECKOUT_DELIVERY_MODES)[number];
 
 export function isCheckoutDeliveryMode(value: unknown): value is CheckoutDeliveryMode {
@@ -139,7 +139,7 @@ export function checkoutAddressForMode(
 }
 
 /** The path and address fields a checkout transfer (the cart page → payment step) carries. */
-export const CHECKOUT_PATH_FIELDS = [
+const CHECKOUT_PATH_FIELDS = [
   "deliveryMode",
   "shippingCountryCode",
   "shippingAddress",

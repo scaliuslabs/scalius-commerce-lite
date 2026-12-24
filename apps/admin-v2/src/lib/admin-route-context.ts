@@ -17,7 +17,7 @@ let cachedAdminRouteContext:
 let adminRouteContextRefresh: Promise<void> | null = null;
 let adminRouteContextEpoch = 0;
 /** A sensitive route's own server read, shared by a preload and the navigation after it. */
-export const ADMIN_ROUTE_CONTEXT_REVALIDATION_REUSE_MS = 5_000;
+const ADMIN_ROUTE_CONTEXT_REVALIDATION_REUSE_MS = 5_000;
 let freshRead: { context: Promise<AdminRouteContext>; epoch: number; startedAt: number } | null = null;
 
 export function clearAdminRouteContextCache() {

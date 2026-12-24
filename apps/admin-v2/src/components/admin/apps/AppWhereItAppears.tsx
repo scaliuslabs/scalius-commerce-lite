@@ -18,7 +18,7 @@ import { appPagePath } from "./ui/surfaces";
 type Message = keyof (typeof appSurfacesMessages)["en"];
 type ShellKey = keyof (typeof shellMessages)["en"];
 
-export type AppearsGroup = "settings" | "navigation" | "resources" | "home" | "store";
+type AppearsGroup = "settings" | "navigation" | "resources" | "home" | "store";
 
 /** One place the app appears: what it is, where, and the link to it (none while the app is inactive). */
 export interface AppearsEntry {

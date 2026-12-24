@@ -32,7 +32,7 @@ type Theme = StorefrontThemeDocument;
 export const PREVIEW_RENDER_DELAY_MS = 90;
 
 /** The string values that changed between two values (same shape), each with where it was. */
-export function changedTexts(before: unknown, after: unknown, limit = 12): Array<{ field: string; from: string; to: string }> {
+function changedTexts(before: unknown, after: unknown, limit = 12): Array<{ field: string; from: string; to: string }> {
   const found: Array<{ field: string; from: string; to: string }> = [];
   const walk = (left: unknown, right: unknown, field = "") => {
     if (found.length >= limit || left === right) return;

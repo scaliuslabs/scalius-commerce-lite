@@ -47,7 +47,7 @@ import { detachedAppProviders } from "../plugins/providers/app-providers";
 import { getCredentialEncryptionKey } from "../utils/encryption-key";
 
 /** Attempts one request makes: the first at once, then after each receipt's short backoff (2 s, 6 s). */
-export const OTP_INLINE_ATTEMPTS = 3;
+const OTP_INLINE_ATTEMPTS = 3;
 
 export async function deliverAuthOtpWithRetries(
   delivery: OtpDelivery,

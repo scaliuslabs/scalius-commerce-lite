@@ -339,9 +339,9 @@ export function SettingsDialog({
         type="button"
         loading={state.busy}
         disabled={!state.dirty}
-        onClick={async () => {
+        onClick={() => void (async () => {
           if (await state.saveAll()) setOpen(false);
-        }}
+        })()}
       >
         {state.busy && savingLabel ? savingLabel : t("save")}
       </Button>

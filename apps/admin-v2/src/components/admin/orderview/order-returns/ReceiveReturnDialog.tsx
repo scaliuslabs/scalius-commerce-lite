@@ -37,7 +37,7 @@ import { CommandKeyNotice } from "~/components/admin/shared/CommandKeyNotice";
 interface ReceiptDraft { received: number; restock: number }
 
 /** What the merchant is expected to receive: every approved unit still out, all back in stock when tracked. */
-export function defaultReceiptDraft(lines: readonly OrderReturnLineDto[]): Record<string, ReceiptDraft> {
+function defaultReceiptDraft(lines: readonly OrderReturnLineDto[]): Record<string, ReceiptDraft> {
   return Object.fromEntries(lines.map((line) => {
     const outstanding = getOutstandingReceiptQuantity(line);
     return [line.id, { received: outstanding, restock: line.inventoryTracked ? outstanding : 0 }];
@@ -55,7 +55,7 @@ function typedQuantity(value: number | null): number {
  * damaged, and the server records its units as received with stock not
  * tracked (`untrackedQuantity`).
  */
-export function buildReceiptLines(lines: readonly OrderReturnLineDto[], draft: Record<string, ReceiptDraft>) {
+function buildReceiptLines(lines: readonly OrderReturnLineDto[], draft: Record<string, ReceiptDraft>) {
   return lines.flatMap((line) => {
     const current = draft[line.id] ?? { received: 0, restock: 0 };
     if (current.received <= 0) return [];
@@ -70,14 +70,14 @@ export function buildReceiptLines(lines: readonly OrderReturnLineDto[], draft: R
 }
 
 /** The restock choice that sends no location: the API returns units to where they were sent from. */
-export const RESTOCK_WHERE_SENT_FROM = "sent-from";
+const RESTOCK_WHERE_SENT_FROM = "sent-from";
 
 /**
  * Where the return's units left from, when that is one active location: the
  * order's deduct movements name it (as the API resolves a restock without a
  * location). Null when unknown, mixed or archived.
  */
-export function returnSentFromLocation(
+function returnSentFromLocation(
   lines: readonly OrderReturnLineDto[],
   deducts: readonly Pick<InventoryMovement, "variantId" | "locationId">[] | undefined,
   locations: readonly InventoryLocation[],

@@ -40,7 +40,7 @@ export {
   COD_COUNTRIES,
   COD_LABEL,
   COD_PAYMENT_METHOD,
-  GIFT_CARD_TENDER_LABEL,
+  
   GIFT_CARD_TENDER_METHOD,
   isAppPaymentMethod,
   isManualSettlementMethod,
@@ -91,7 +91,7 @@ export const CASH_ON_DELIVERY_AMOUNT_REASON = "cash_on_delivery_amount";
  * Cash on delivery's wire form: the cash it collects comes in its cash
  * increment (`cashOnDeliveryIncrementMinor`: whole taka in BDT).
  */
-export function cashOnDeliveryAmountCodecs(currency: string): ProviderAmountCodecs {
+function cashOnDeliveryAmountCodecs(currency: string): ProviderAmountCodecs {
   const code = currency.trim().toUpperCase();
   return { [code]: { minorIncrement: cashOnDeliveryIncrementMinor(code) } };
 }

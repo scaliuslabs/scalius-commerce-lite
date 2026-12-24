@@ -12,11 +12,11 @@ import type * as ListingPlan from "../modules/catalog/listing-plan";
 import type { NarrowedPlan, NarrowedPlanInput } from "../modules/catalog/listing-plan";
 import { publicProductCount } from "../modules/catalog/popular-plan";
 
-export function oracleListingPageOf(ids: SQL): SQL {
+function oracleListingPageOf(ids: SQL): SQL {
     return sql`(WITH listing_page AS MATERIALIZED (${ids}) SELECT * FROM listing_page) AS listing_page`;
 }
 
-export function oracleNarrowedShopAllPlan(input: NarrowedPlanInput): NarrowedPlan {
+function oracleNarrowedShopAllPlan(input: NarrowedPlanInput): NarrowedPlan {
     const plan = sql`listing_plan AS MATERIALIZED (
         SELECT value_size.products AS value_products, (
             SELECT COALESCE(SUM(plan_count.product_count), 0) FROM product_facet_scope_counts AS plan_count

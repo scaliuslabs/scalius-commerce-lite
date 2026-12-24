@@ -42,7 +42,7 @@ export function violatedAdvanceLimit(amount: unknown, limits: readonly AdvanceAm
     return limits.find((limit) => numericAmount < limit.min || numericAmount > limit.max) ?? null;
 }
 
-export function getCheckoutAdvancePaymentAmountIssue(
+function getCheckoutAdvancePaymentAmountIssue(
     amount: unknown,
     options: { advanceLimits?: readonly AdvanceAmountLimit[]; wholeTaka?: boolean },
 ): CheckoutFlowIssue | null {

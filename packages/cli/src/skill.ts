@@ -21,9 +21,9 @@ export const SCALIUS_SKILL_NAMES = [
   "scalius-storefront",
 ] as const;
 /** Skills an older CLI installed; removed when the current suite is installed. */
-export const LEGACY_SKILL_NAMES = ["scalius-commerce"] as const;
+const LEGACY_SKILL_NAMES = ["scalius-commerce"] as const;
 /** Written beside an installed suite so `doctor` can spot a stale copy. */
-export const SKILL_STAMP_FILE = ".scalius-skills.json";
+const SKILL_STAMP_FILE = ".scalius-skills.json";
 
 const MCP_PATHS = {
   dashboard: "/api/v1/mcp/dashboard",

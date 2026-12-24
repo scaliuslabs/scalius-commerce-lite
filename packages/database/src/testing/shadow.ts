@@ -20,7 +20,7 @@ import { DatabaseSync, type StatementSync } from "node:sqlite";
 
 import { postgresDatabaseError, sqliteDatabaseError, type DatabaseError } from "../errors";
 
-export type ShadowProvider = "postgres" | "turso";
+type ShadowProvider = "postgres" | "turso";
 
 type Method = "exec" | "run" | "all" | "get" | "iterate";
 
@@ -81,7 +81,7 @@ function registry(): Registry {
 }
 
 /** The shadow engine the environment asks for, or undefined. */
-export function shadowProvider(): ShadowProvider | undefined {
+function shadowProvider(): ShadowProvider | undefined {
   const value = process.env.SCALIUS_TEST_SHADOW?.trim();
   if (!value) return undefined;
   if (value !== "postgres" && value !== "turso") throw new Error(`SCALIUS_TEST_SHADOW must be "postgres" or "turso", got "${value}".`);
@@ -125,7 +125,7 @@ function step(sql: string, provider: ShadowProvider): Step {
 }
 
 /** A script's statements, split at semicolons outside quotes, comments and trigger bodies. */
-export function splitSqlScript(script: string): string[] {
+function splitSqlScript(script: string): string[] {
   const statements: string[] = [];
   let start = 0;
   let depth = 0;
@@ -604,7 +604,7 @@ function wrapStatement(statement: StatementSync, sql: string, database: Database
  * The database with every statement shadowed on `provider` (see the module
  * comment). `origin` names it in a mismatch report.
  */
-export function shadowSqlite(sqlite: DatabaseSync, provider: ShadowProvider, origin: string): DatabaseSync {
+function shadowSqlite(sqlite: DatabaseSync, provider: ShadowProvider, origin: string): DatabaseSync {
   const shadow = new Shadow(provider, origin);
   const proxy = new Proxy(sqlite, {
     get(target, key) {

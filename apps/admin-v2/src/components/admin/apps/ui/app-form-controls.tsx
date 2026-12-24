@@ -25,7 +25,7 @@ import { categoryOptions, PICKER_LOADERS, PICKER_PERMISSION, pickerNames } from 
 import { amountFromMinor, minorFromAmount, useAppMoney } from "./app-money";
 
 /** What `Field` gives a control: its id, its note and its state. */
-export interface ControlField {
+interface ControlField {
   id: string;
   disabled: boolean;
   "aria-invalid"?: true;

@@ -12,7 +12,7 @@ import {
   type PluginTrustedKey,
 } from "@scalius/shared/plugins/registry";
 
-export const TEST_REGISTRY_INDEX_URL = "https://registry.test/index.json";
+const TEST_REGISTRY_INDEX_URL = "https://registry.test/index.json";
 
 export interface TestRelease {
   manifest: Record<string, unknown>;

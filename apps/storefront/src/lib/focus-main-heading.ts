@@ -9,7 +9,7 @@ function isShown(element: HTMLElement): boolean {
 }
 
 /** The first shown h1, preferring the page content over the header. */
-export function findMainHeading(root: ParentNode = document): HTMLElement | null {
+function findMainHeading(root: ParentNode = document): HTMLElement | null {
   const inMain = [...root.querySelectorAll<HTMLElement>("main h1")];
   const anywhere = [...root.querySelectorAll<HTMLElement>("h1")];
   return [...inMain, ...anywhere].find(isShown) ?? null;

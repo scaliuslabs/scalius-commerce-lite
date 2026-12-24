@@ -166,7 +166,7 @@ function buttonNode(node: PluginUiButton, block: BuyerUiBlock, options: BuyerUiO
   button.dataset.tone = tone;
   button.disabled = node.disabled === true;
   const status = element("p", "text-sm text-muted-foreground"); status.setAttribute("role", "status");
-  button.addEventListener("click", async () => {
+  button.addEventListener("click", () => void (async () => {
     button.disabled = true; status.textContent = "";
     try {
       if (action.kind === "cart" && action.op === "set_attribute") {
@@ -190,7 +190,7 @@ function buttonNode(node: PluginUiButton, block: BuyerUiBlock, options: BuyerUiO
       await options.onChange?.();
     } catch { status.textContent = ACTION_FAILED[checkoutLanguageBaseCode(document.documentElement.lang) === "bn" ? "bn" : "en"]; }
     finally { button.disabled = false; }
-  });
+  })());
   wrap.append(button, status); return wrap;
 }
 

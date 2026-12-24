@@ -3,7 +3,7 @@ import { pageLanguage } from "./store-time-zone";
 
 /** Private cart consent snapshots. Names are display-only; only identities and quantities are sent. */
 export interface SharedCartLine { productId: string; skuId: string; quantity: number }
-export interface SharedCartProduct {
+interface SharedCartProduct {
   productId: string;
   skuId: string;
   title: string;

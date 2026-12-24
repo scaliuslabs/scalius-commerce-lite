@@ -145,7 +145,7 @@ export async function addLiveCheckoutHotFixture(
       alreadyExists: false,
     };
   } finally {
-    connection.close();
+    await connection.close();
   }
 }
 

@@ -23,7 +23,7 @@ export function clampQuantity(quantity: number): number {
  * out of range, the SKU's band is sold out, or (an untracked band only)
  * fewer are left than asked for.
  */
-export type AddToCartProblem = "product" | "quantity" | "out_of_stock" | "stock";
+type AddToCartProblem = "product" | "quantity" | "out_of_stock" | "stock";
 
 export interface AddToCartValidation {
   valid: boolean;

@@ -2,7 +2,7 @@ import { isErasedText } from "@scalius/shared/customer-erasure";
 import { formatPhone } from "~/lib/phone-display";
 import type { customersMessages } from "~/i18n/customers";
 
-export type CustomerKind = "account" | "guest" | "merchant";
+type CustomerKind = "account" | "guest" | "merchant";
 
 type CustomerMessageKey = keyof (typeof customersMessages)["en"];
 type Translate = (key: CustomerMessageKey, vars?: Record<string, string | number>) => string;

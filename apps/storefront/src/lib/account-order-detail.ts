@@ -540,7 +540,7 @@ async function submitSupportRequest(): Promise<void> {
 // ---------- buy again ----------
 
 /** The order list's Buy again link lands here with this hash. */
-export const BUY_AGAIN_HASH = "#buy-again";
+const BUY_AGAIN_HASH = "#buy-again";
 
 async function buyAgain(): Promise<void> {
   const button = byId<HTMLButtonElement>("orderBuyAgain");

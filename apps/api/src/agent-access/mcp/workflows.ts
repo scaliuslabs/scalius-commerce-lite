@@ -47,7 +47,7 @@ export type AuthorizedWorkflowPlan = {
   detail?: WorkflowExecutionDetail;
 };
 
-export type AuthorizedWorkflowChoice = {
+type AuthorizedWorkflowChoice = {
   id: string;
   source: WorkflowResolverChoice["source"];
   title: string;
@@ -57,7 +57,7 @@ export type AuthorizedWorkflowChoice = {
   confidence: number;
 };
 
-export type ExternalAudienceVerification = {
+type ExternalAudienceVerification = {
   operationId: string;
   surface: "storefront";
   risk: "read";

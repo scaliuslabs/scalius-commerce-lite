@@ -46,7 +46,7 @@ function segmentsOf(pointer: string): string[] {
 }
 
 /** The value at a JSON pointer of the input (`/body/price`), or undefined. */
-export function inputValueAt(input: AgentOperationInput, pointer: string): unknown {
+function inputValueAt(input: AgentOperationInput, pointer: string): unknown {
   let node: unknown = input;
   for (const segment of segmentsOf(pointer)) {
     if (!node || typeof node !== "object" || Array.isArray(node)) return undefined;

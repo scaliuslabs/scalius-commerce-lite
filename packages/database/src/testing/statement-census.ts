@@ -17,7 +17,7 @@ import { appendFileSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { threadId } from "node:worker_threads";
 
-export const STATEMENT_CENSUS_ENV = "SCALIUS_STATEMENT_CENSUS";
+const STATEMENT_CENSUS_ENV = "SCALIUS_STATEMENT_CENSUS";
 
 /**
  * Transaction control (the adapters own it, and every engine spells it its own

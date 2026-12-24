@@ -12,7 +12,7 @@ import type { PluginScope } from "@scalius/shared/plugins/scopes";
 import { callPluginOperation } from "../api-call";
 import { pluginTestCtx, pluginTestEnv } from "./fixtures";
 
-export function seedAppOwner(sqlite: DatabaseSync): void {
+function seedAppOwner(sqlite: DatabaseSync): void {
   sqlite.prepare("INSERT OR IGNORE INTO user (id, name, email, email_verified, role, is_super_admin) VALUES ('owner', 'Owner', 'owner@shop.test', 1, 'admin', 1)").run();
 }
 

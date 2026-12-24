@@ -31,11 +31,11 @@ type All = (sql: string, ...params: unknown[]) => Promise<unknown[]>;
 export async function withStatement<T>(
   database: TursoEngineDatabase,
   sql: string,
-  use: (statement: Awaited<ReturnType<TursoEngineDatabase["prepare"]>>) => Promise<T>,
+  work: (statement: Awaited<ReturnType<TursoEngineDatabase["prepare"]>>) => Promise<T>,
 ): Promise<T> {
   const statement = await database.prepare(sql);
   try {
-    return await use(statement);
+    return await work(statement);
   } finally {
     statement.close();
   }

@@ -21,7 +21,7 @@ export interface PricePair {
 }
 
 /** Why the compare-at price can't be stored (the form refuses to save it). */
-export type CompareAtProblem = "notHigher" | "invalid";
+type CompareAtProblem = "notHigher" | "invalid";
 
 export interface StoredPrice {
   price: number | null;

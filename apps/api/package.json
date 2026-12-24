@@ -29,7 +29,6 @@
     "hono": "4.13.26",
     "jose": "catalog:",
     "nanoid": "catalog:",
-    "stripe": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {

@@ -36,7 +36,7 @@ const schemaIdentitySchema = z.object({
   name: z.string(),
 });
 
-export const SCHEMA_STATUSES = ["current", "behind", "ahead", "diverged", "unavailable"] as const;
+const SCHEMA_STATUSES = ["current", "behind", "ahead", "diverged", "unavailable"] as const;
 export type SchemaStatus = (typeof SCHEMA_STATUSES)[number];
 
 const metaSchema = z.object({
@@ -71,7 +71,7 @@ const metaSchema = z.object({
   }),
 });
 
-export type MetaDocument = z.infer<typeof metaSchema>;
+type MetaDocument = z.infer<typeof metaSchema>;
 
 interface LedgerRow {
   version: number;
@@ -189,4 +189,3 @@ app.openapi(metaRoute, async (c) => {
 });
 
 export { app as metaRoutes };
-export default app;

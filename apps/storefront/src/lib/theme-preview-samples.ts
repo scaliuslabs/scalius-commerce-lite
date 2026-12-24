@@ -15,11 +15,11 @@ import { storefrontLanguage, type StorefrontLanguage } from "./storefront-langua
 import { fromMinor } from "@scalius/shared/money";
 
 export {
-  THEME_PREVIEW_SAMPLE_PAGES,
+  
   isThemePreviewSamplePage,
-  isThemePreviewSamplePath,
-  themePreviewSamplePath,
-  type ThemePreviewSamplePage,
+  
+  
+  
 } from "@scalius/shared/theme-preview-path";
 
 interface SampleWords {

@@ -12,7 +12,7 @@ export function rng(seed: number) {
     return (n: number) => { state = (state * 1_103_515_245 + 12_345) % 2_147_483_648; return Math.floor(state / 65_536) % n; };
 }
 
-export const CATEGORIES = [
+const CATEGORIES = [
     { id: "cat_root", slug: "root", parent: null, status: "published" },
     { id: "cat_a", slug: "a", parent: "cat_root", status: "published" },
     { id: "cat_b", slug: "b", parent: "cat_root", status: "published" },

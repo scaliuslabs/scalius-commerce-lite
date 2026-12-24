@@ -25,7 +25,7 @@ interface CommandJson {
   commands?: CommandJson[];
 }
 
-export const EXIT_CODES = {
+const EXIT_CODES = {
   0: "success",
   2: "usage error",
   3: "authentication: pair again (scalius auth login or scalius init)",

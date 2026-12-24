@@ -8,8 +8,6 @@ import { dialogFooterClassName, modalClassName, overlayClassName, useModalTopAnc
 
 const AlertDialog = AlertDialogPrimitive.Root;
 
-const AlertDialogTrigger = AlertDialogPrimitive.Trigger;
-
 /** Mounted by Radix for each open, so it anchors its top edge once per open (see `useModalTopAnchor`). */
 const AlertDialogPanel = React.forwardRef<
   React.ComponentRef<typeof AlertDialogPrimitive.Content>,
@@ -79,7 +77,7 @@ AlertDialogCancel.displayName = AlertDialogPrimitive.Cancel.displayName;
 
 export {
   AlertDialog,
-  AlertDialogTrigger,
+  
   AlertDialogContent,
   AlertDialogHeader,
   AlertDialogFooter,

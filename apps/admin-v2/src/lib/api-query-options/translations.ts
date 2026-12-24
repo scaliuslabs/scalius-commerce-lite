@@ -19,14 +19,12 @@ import { apiData, type ApiBody, type ApiResult } from "../api";
 export type StoreLanguage = ApiResult<typeof getApiV1AdminSettingsLanguages>["languages"][number];
 export type TranslatableResource = ApiResult<typeof getApiV1AdminTranslationsByTypeById>["resource"];
 export type ResourceTranslationsView = ApiResult<typeof getApiV1AdminTranslationsByTypeById>;
-export type TranslationResourcePage = ApiResult<typeof getApiV1AdminTranslationsResources>;
 export type SaveTranslationBody = ApiBody<typeof putApiV1AdminTranslationsByTypeById>;
-export type TranslationProvider = ApiResult<typeof getApiV1AdminTranslationsProviders>["items"][number];
 
 import { STORE_LANGUAGES_QUERY_KEY, type TranslationEditorType } from "../translation-types";
 import { useCommand } from "~/lib/use-command";
 
-export { TRANSLATION_EDITOR_TYPES, isTranslationEditorType, type TranslationEditorType } from "../translation-types";
+export { TRANSLATION_EDITOR_TYPES, type TranslationEditorType } from "../translation-types";
 
 export const translationKeys = {
   all: ["translations"] as const,

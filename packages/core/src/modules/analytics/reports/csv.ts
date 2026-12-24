@@ -14,7 +14,7 @@ import type { ReportCell, ReportRow } from "./engine";
 export const REPORT_CSV_MAX_BYTES = 16 * 1024 * 1024;
 
 /** English column headings (the dashboard words them from its own catalogs). */
-export const REPORT_COLUMN_LABELS_EN: Record<string, string> = {
+const REPORT_COLUMN_LABELS_EN: Record<string, string> = {
   period: "Period",
   product: "Product",
   variant: "Variant",
