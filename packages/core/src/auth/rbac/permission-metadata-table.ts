@@ -471,15 +471,6 @@ export const PERMISSION_METADATA: Record<
     category: "Customers",
     isSensitive: true,
   },
-  [PERMISSIONS.CUSTOMERS_SYNC]: {
-    name: PERMISSIONS.CUSTOMERS_SYNC,
-    displayName: "Sync Customers",
-    description: "Synchronize customers with external systems",
-    resource: "customers",
-    action: "sync",
-    category: "Customers",
-    isSensitive: false,
-  },
 
   [PERMISSIONS.MARKETING_SEND]: {
     name: PERMISSIONS.MARKETING_SEND,
@@ -775,15 +766,6 @@ export const PERMISSION_METADATA: Record<
     category: "Settings",
     isSensitive: false,
   },
-  [PERMISSIONS.SETTINGS_FOOTER_EDIT]: {
-    name: PERMISSIONS.SETTINGS_FOOTER_EDIT,
-    displayName: "Edit Footer",
-    description: "Modify site footer configuration",
-    resource: "settings",
-    action: "footer.edit",
-    category: "Settings",
-    isSensitive: false,
-  },
   [PERMISSIONS.SETTINGS_SEO_EDIT]: {
     name: PERMISSIONS.SETTINGS_SEO_EDIT,
     displayName: "Edit SEO Settings",
@@ -925,15 +907,6 @@ export const PERMISSION_METADATA: Record<
   },
 
   // Settings - Cache
-  [PERMISSIONS.SETTINGS_CACHE_VIEW]: {
-    name: PERMISSIONS.SETTINGS_CACHE_VIEW,
-    displayName: "View Cache",
-    description: "View cache status",
-    resource: "settings",
-    action: "cache.view",
-    category: "Settings",
-    isSensitive: false,
-  },
   [PERMISSIONS.SETTINGS_CACHE_MANAGE]: {
     name: PERMISSIONS.SETTINGS_CACHE_MANAGE,
     displayName: "Manage Cache",

@@ -42,7 +42,7 @@ export function getOrderActionPermissions(
     canManageOrderShipments,
     canRetryOrderNotifications: hasPermission(PERMISSIONS.ORDERS_EDIT),
     canResolveOrderSupportRequests: hasPermission(PERMISSIONS.ORDERS_EDIT),
-    canUpdateOrderCod: hasPermission(PERMISSIONS.ORDERS_EDIT),
+    canUpdateOrderCod: hasPermission(PERMISSIONS.ORDERS_RECORD_PAYMENT),
     canRefundOrders: hasPermission(PERMISSIONS.ORDERS_REFUND),
     canRecordPayments: hasPermission(PERMISSIONS.ORDERS_RECORD_PAYMENT),
     canManageDigitalAccess: hasPermission(PERMISSIONS.ORDERS_MANAGE_DIGITAL_ACCESS),
