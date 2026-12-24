@@ -1,6 +1,7 @@
 import { chunkForD1, safeBatch, isDatabaseError, type Database } from "@scalius/database/client";
 import {
     orderDiscountAllocations,
+    orders,
     promotionCodes,
     promotionConditions,
     promotionCustomerSegments,
@@ -9,15 +10,14 @@ import {
     promotions,
 } from "@scalius/database/schema";
 import { ConflictError, NotFoundError, ValidationError } from "@scalius/core/errors";
-import { and, asc, count, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
 import { planLimits } from "@scalius/shared/plan-limits";
 import { containsText } from "../../utils/text-match";
 import { COUNT_PROBE_COLUMN, cappedCountQuery, cappedPagination, tooDeepPage } from "../../utils/keyset";
 import type { BatchItem } from "drizzle-orm/batch";
 import { nanoid } from "nanoid";
 
-import { customerSegmentMembership, readSegmentDefinitions } from "../customers";
-import { currentStoreTimeZone } from "../../utils/store-time-zone";
+import { matchCustomerSegments, readSegmentDefinitions } from "../customers";
 import { priceIncrementForCurrency } from "../settings";
 import { readStoreCurrency } from "../markets";
 import {
@@ -55,6 +55,17 @@ export interface PromotionAggregate extends Omit<PromotionCandidate, "customerIn
     deletedAtEpochSeconds: number | null;
 }
 
+/**
+ * A redemption counts for its customer, and for the customer its order is
+ * filed under now: a guest who signs up brings their orders along
+ * (`buildVerifiedContactOrderLink`), and so what they already used of a code.
+ * `customerIds` is a parenthesised list or subquery.
+ */
+export function redeemedBySql(customerIds: SQL): SQL {
+    return sql`(${promotionRedemptions.customerId} IN ${customerIds}
+        OR ${promotionRedemptions.orderId} IN (SELECT ${orders.id} FROM ${orders} WHERE ${orders.customerId} IN ${customerIds}))`;
+}
+
 export async function getPromotionUsageStats(
     db: Database,
     promotionId: string,
@@ -69,7 +80,7 @@ export async function getPromotionUsageStats(
             .from(promotionRedemptions)
             .where(and(
                 eq(promotionRedemptions.promotionId, promotionId),
-                eq(promotionRedemptions.customerId, customerId),
+                redeemedBySql(sql`(${customerId})`),
             ))
         : null;
     if (!customerRead) {
@@ -156,28 +167,6 @@ export function promotionCandidateRecord(
         customerSegmentIds: segmentRows.map(({ segmentId }) => segmentId).sort(),
         customerInSegment: false,
     };
-}
-
-/**
- * Which of these segments one signed-in customer is in now: one read of the
- * definitions and one batch of primary-key membership lookups. Deleted or
- * unreadable segments match nobody; no customer matches nothing.
- */
-export async function matchCustomerSegments(
-    db: Database,
-    customerId: string | null | undefined,
-    segmentIds: readonly string[],
-    nowSeconds = Math.floor(Date.now() / 1_000),
-): Promise<Set<string>> {
-    const unique = [...new Set(segmentIds)];
-    if (!customerId || unique.length === 0) return new Set();
-    const definitions = await readSegmentDefinitions(db, unique);
-    return customerSegmentMembership(
-        db,
-        customerId,
-        unique.map((id) => ({ id, definition: definitions.get(id) ?? null })),
-        { nowSeconds, timeZone: currentStoreTimeZone() },
-    );
 }
 
 function buildPromotionAggregate(
@@ -539,14 +528,6 @@ export async function listPromotionPage(
         }];
     });
     return { discounts, pagination };
-}
-
-/** The first page of discounts, newest edits first (tests and simple callers). */
-export async function listPromotionDrafts(
-    db: Database,
-    input: { limit?: number; includeDeleted?: boolean } = {},
-): Promise<PromotionListItem[]> {
-    return (await listPromotionPage(db, input)).discounts;
 }
 
 /**

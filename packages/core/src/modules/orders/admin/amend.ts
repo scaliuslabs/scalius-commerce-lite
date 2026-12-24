@@ -35,6 +35,7 @@ import {
 } from "../../inventory";
 import { sql, eq, inArray, isNull, and } from "drizzle-orm";
 import { customerAddressColumns, guestRecordForContact, insertCustomer, type ResolvedAddress } from "../../customers";
+import { nothingHandedOverCondition } from "../../order-kernel";
 import { orderShippingAddressColumns, resolveOrderAddress } from "../shipping-address";
 import {
     orderBillingAddressColumns,
@@ -324,11 +325,7 @@ function amendmentCommitGuard(orderId: string, expectedVersion: number) {
             SELECT 1 FROM ${orderEvents}
             WHERE ${orderEvents.orderId} = ${orderId} AND ${orderEvents.kind} = 'app_discount'
           )
-          AND NOT EXISTS (
-            SELECT 1 FROM ${orderItems}
-            WHERE ${orderItems.orderId} = ${orderId}
-              AND ${orderItems.fulfilledQuantity} > 0
-          )
+          AND ${nothingHandedOverCondition(orderId)}
     )`;
 }
 

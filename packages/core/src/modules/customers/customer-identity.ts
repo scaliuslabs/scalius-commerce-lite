@@ -20,6 +20,7 @@ import {
     customerTagLinks,
     customers,
     customFieldValues,
+    giftCards,
     orders,
 } from "@scalius/database/schema";
 
@@ -177,7 +178,7 @@ export function chooseOrderCustomer(
  * contact that proved it. A guest record's other orders stay where they are
  * (a phone can be shared, so nothing about them is shown to the account); a
  * guest record left with no orders is retired and marked merged, and its tags,
- * custom fields and consent (with its history) join the account. Returns the
+ * custom fields, consent (with its history) and gift cards join the account. Returns the
  * ordered statements for the caller's batch; empty when nothing is verified.
  */
 export function buildVerifiedContactOrderLink(
@@ -200,6 +201,7 @@ export function buildVerifiedContactOrderLink(
     // All of these read the orders before the last statement moves them.
     return [
         ...carryMergedGuestFacts(db, input.customerId, mergingGuestIds),
+        carryMergedGuestGiftCards(db, input, mergingGuestIds),
         movedOrderHistory(db, {
             changeType: "order_moved_out",
             owner: customers,
@@ -303,6 +305,25 @@ function carryMergedGuestFacts(db: Database, accountId: string, mergingGuestIds:
                   AND "account_consent"."channel" = ${customerMarketingConsents.channel})`,
         )),
     ];
+}
+
+/**
+ * The gift cards staff issued to a merged guest record join the account, so
+ * the buyer sees and spends them there. Their owner can read their codes, so
+ * only a record keyed by the contact the account proved (`guestRecordForContact`)
+ * brings them: anyone can place an order with someone else's phone and their
+ * own email.
+ */
+function carryMergedGuestGiftCards(db: Database, input: { customerId: string; email?: string | null; phone?: string | null }, mergingGuestIds: SQL) {
+    const phone = phoneOrNull(input.phone);
+    const email = normalizeContactEmail(input.email);
+    const keyed = or(
+        phone ? sql`"keyed_guest"."phone" = ${phone}` : undefined,
+        email ? sql`("keyed_guest"."phone" = ${NO_PHONE} AND lower("keyed_guest"."email") = ${email})` : undefined,
+    )!;
+    return db.update(giftCards)
+        .set({ customerId: input.customerId, version: sql`${giftCards.version} + 1`, updatedAt: sql`unixepoch()` })
+        .where(sql`${giftCards.customerId} IN (SELECT "keyed_guest"."id" FROM "customers" AS "keyed_guest" WHERE "keyed_guest"."id" IN (${mergingGuestIds}) AND ${keyed})`);
 }
 
 /** A snapshot of the customer's current contact, for one change-log row (addresses live in the address book). */
@@ -415,7 +436,7 @@ export async function linkVerifiedContactOrders(db: Database, customerId: string
         phone: account.phoneVerifiedAt ? account.phone : null,
     };
     // Most views have nothing to link: one indexed probe instead of the
-    // nine-statement write batch. An order placed after the probe links on the
+    // ten-statement write batch. An order placed after the probe links on the
     // next view (or at checkout, when its contact is already verified).
     const joining = joiningContactOrders(contact);
     if (!joining) return;

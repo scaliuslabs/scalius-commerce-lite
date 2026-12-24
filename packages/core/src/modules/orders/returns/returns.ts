@@ -9,7 +9,7 @@ import {
 } from "drizzle-orm";
 import { nanoid } from "nanoid";
 
-import { safeBatch, isDatabaseError, CONSTRAINT_KINDS, type Database } from "@scalius/database/client";
+import { buildBatchGuard, isBatchGuardError, safeBatch, isDatabaseError, CONSTRAINT_KINDS, type Database } from "@scalius/database/client";
 import {
   OrderStatus,
   orderItems,
@@ -177,6 +177,9 @@ type ReturnCommandReplay = {
 function commandStartedAt(seconds: number | null): string | null {
   return seconds === null ? null : new Date(seconds * 1000).toISOString();
 }
+
+/** Batch-guard marker: the order's status moved since a receipt decided to return it. */
+const RETURN_ORDER_MOVED = "return_order_moved";
 
 const WHOLE_RETURN_FROM_STATUSES = [
   OrderStatus.SHIPPED,
@@ -1198,24 +1201,31 @@ export async function receiveOrderReturn(
     eq(orderReturnCommands.status, "processing"),
     eq(orderReturnCommands.requestHash, identity.requestHash),
   )).returning({ id: orderReturnCommands.id });
-  const orderStatusFinalize = wholeOrderReturned
-    ? db.update(orders).set({
-        status: OrderStatus.RETURNED,
-        version: context.order.version + 1,
-        updatedAt: sql`unixepoch()`,
-      }).where(and(
-        eq(orders.id, orderId),
-        eq(orders.version, context.order.version),
-        inArray(orders.status, [...WHOLE_RETURN_FROM_STATUSES]),
-      )).returning({ id: orders.id })
-    : null;
+  // The order moves from the status the result was decided on; any other change to it (its notes, its
+  // money) doesn't matter. A status that moved meanwhile decides the receipt again, from the claim.
+  const orderStillReturnable = and(eq(orders.id, orderId), eq(orders.status, context.order.status));
   const finalQueries = [
     ...receiptInserts,
     headerFinalize,
     commandFinalize,
-    ...(orderStatusFinalize ? [orderStatusFinalize] : []),
+    ...(wholeOrderReturned
+      ? [
+          buildBatchGuard(db, sql`EXISTS (SELECT 1 FROM ${orders} WHERE ${orderStillReturnable})`, RETURN_ORDER_MOVED),
+          db.update(orders).set({
+            status: OrderStatus.RETURNED,
+            version: sql`${orders.version} + 1`,
+            updatedAt: sql`unixepoch()`,
+          }).where(orderStillReturnable),
+        ]
+      : []),
   ];
-  const finalizeResults = await safeBatch(db, finalQueries as never) as { id: string }[][];
+  let finalizeResults: { id: string }[][];
+  try {
+    finalizeResults = await safeBatch(db, finalQueries as never) as { id: string }[][];
+  } catch (error) {
+    if (!isBatchGuardError(error, RETURN_ORDER_MOVED)) throw error;
+    return receiveOrderReturn(db, orderId, returnId, input, actor);
+  }
   const headerIndex = receiptInserts.length;
   const commandIndex = headerIndex + 1;
   if (
