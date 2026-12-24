@@ -470,8 +470,8 @@ export function VariantTable(props: VariantTableProps) {
         />
       ) : (
         <div ref={tableRef} onKeyDown={(event) => moveBetweenRows(event, onEdge)}>
-          {/* The header turns into the bulk bar while rows are selected, so the table never shifts. */}
-          <div className={cn(grid, "min-h-11 border-y bg-muted/50 text-body text-muted-foreground")}>
+          {/* The header turns into the bulk bar while rows are selected, so the table never shifts; it stays in view as the rows scroll. */}
+          <div className={cn(grid, "sticky top-0 z-10 min-h-11 border-y bg-muted text-body text-muted-foreground")}>
             <div className="flex justify-center">
               {!readOnly ? <Checkbox
                 checked={allVisibleSelected ? true : someVisibleSelected ? "indeterminate" : false}

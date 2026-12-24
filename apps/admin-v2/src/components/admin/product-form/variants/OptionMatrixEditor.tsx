@@ -7,7 +7,7 @@ import { WeightInput, useWeightUnit } from "./WeightInput";
 import { formatWeight } from "./weight-format";
 import { createPortal } from "react-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowDown, ArrowUp, Palette, Plus, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowUp, Palette, Plus, Trash2, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -1058,6 +1058,13 @@ OptionMatrixEditor.displayName = "OptionMatrixEditor";
 /** The option types buyers choose by look: their values take a colour or image swatch. */
 const SWATCH_OPTION_TYPES: ReadonlySet<ProductOptionStandardMapping> = new Set(["color", "pattern", "material"]);
 
+/** The list with the item at `index` one place earlier. */
+function movedEarlier<T>(items: readonly T[], index: number): T[] {
+  const next = [...items];
+  [next[index - 1], next[index]] = [next[index]!, next[index - 1]!];
+  return next;
+}
+
 // The swatch editor loads only when a merchant opens it (product routes stay within their budget).
 const OptionSwatchPicker = React.lazy(() => import("./OptionSwatchPicker"));
 
@@ -1185,7 +1192,7 @@ function OptionRow({ readOnly, option, index, canMoveUp, canMoveDown, onMove, on
         <span className="block text-body text-muted-foreground">{t("optionValuesLabel")}</span>
         {option.values.length ? (
           <div className="flex flex-wrap gap-1">
-            {option.values.map((value) => (
+            {option.values.map((value, valueIndex) => (
               <Badge key={value.id} variant="secondary">
                 {/* Swatches are for what buyers pick by look; a size never offers one, unless it already has one to remove. */}
                 {SWATCH_OPTION_TYPES.has(option.standardMapping) || value.swatch ? <ValueSwatch
@@ -1193,6 +1200,17 @@ function OptionRow({ readOnly, option, index, canMoveUp, canMoveDown, onMove, on
                   onChange={(swatch) => onChange({ ...option, values: option.values.map((each) => (each.id === value.id ? { ...each, swatch } : each)) })}
                 /> : null}
                 {value.value}
+                {/* Buyers see the values in this order, so a size added late can move to its place. */}
+                {valueIndex > 0 ? <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={t("moveValueEarlier", { value: value.value })}
+                  title={t("moveValueEarlier", { value: value.value })}
+                  onClick={() => onChange({ ...option, values: movedEarlier(option.values, valueIndex) })}
+                >
+                  <ArrowLeft className="h-3.5 w-3.5 rtl:rotate-180" />
+                </Button> : null}
                 <Button
                   type="button"
                   variant="ghost"
