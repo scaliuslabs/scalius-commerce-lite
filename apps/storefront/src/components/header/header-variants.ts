@@ -66,9 +66,9 @@ export const HEADER_GEOMETRY = {
   condense: { duration: "300ms", easing: "cubic-bezier(0.25, 0.1, 0.25, 1)" },
   /** Every phone bar: 56px, 48px once scrolled. */
   phoneBar: { expanded: "3.5rem", condensed: "3rem" },
-  /** A header search field (HeaderSearch), and the space under the phone search row. */
+  /** A header search field (HeaderSearch), and the space above and below it in the phone search row. */
   searchField: "2.75rem",
-  phoneSearchGap: "0.5rem",
+  phoneSearchGap: "1rem",
   /** A menu link's height (DesktopNav; touch screens keep 44px targets). */
   navLink: { fine: "2.5rem", coarse: "2.75rem" },
 } as const;
