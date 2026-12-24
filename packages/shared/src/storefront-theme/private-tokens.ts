@@ -118,12 +118,35 @@ type TokenSpec = {
 };
 
 const px = (min: number, max: number) => z.number().int().min(min).max(max);
-// Every track has a floor: 20rem where it holds the page's parts, 4rem inside a repeated unit (a cart
-// line). The columns apply only where the box holding the grid fits every track at its floor
-// (privateTokenCss), else the host's one column: a part is never squeezed or pushed off its box.
+// Every track has a floor: 20rem where it holds the page's parts; inside a repeated unit (a cart line) 4rem, and
+// 5.5rem where it may hold the stepper or a price, which never break onto a second line. The columns apply only where
+// the box holding the grid fits every track at its floor (shapeCss), else the host's one column: a part is never
+// squeezed or pushed off its box.
 const PAGE_TRACK_FLOOR = 320;
 const UNIT_TRACK_FLOOR = 64;
-const tracks = (value: Tracks, floor: number) => value.map((track) => `minmax(${floor}px,${typeof track === "number" ? `${track}px` : track})`).join(" ");
+const UNIT_FIRM_FLOOR = 88;
+const FIRM_PARTS: ReadonlySet<string> = new Set(["quantity", "price"]);
+/** A line's parts that draw nothing on a line with nothing to say: the parts after them move a track back. */
+const SOMETIMES_PARTS: ReadonlySet<string> = new Set(["inputs", "limit", "issue", "rule"]);
+/** The most an app's rows and pieces are drawn apart: an app's block reads as one, and never pushes Place order away. */
+const UI_GAP_MAX = 24;
+const tracks = (value: Tracks, floors: readonly number[]) => value.map((track, at) => `minmax(${floors[at]}px,${typeof track === "number" ? `${track}px` : track})`).join(" ");
+
+const holdsFirm = (node: PrivateNode): boolean => node.type === "layout" ? node.children.some(holdsFirm) : node.type === "part" && FIRM_PARTS.has(node.part);
+
+/** The floor of each of `count` tracks of the layout nodes a hook names (`units`: those inside a repeated unit). */
+function trackFloors(count: number, units: ReadonlyArray<readonly PrivateNode[]>, page: boolean): number[] {
+  const floors = Array.from({ length: count }, () => page ? PAGE_TRACK_FLOOR : UNIT_TRACK_FLOOR);
+  if (page) return floors;
+  for (const children of units) {
+    let absent = 0;
+    children.forEach((child, index) => {
+      if (holdsFirm(child)) for (let at = index - absent; at <= index; at += 1) floors[at % count] = UNIT_FIRM_FLOOR;
+      if (child.type === "target" || (child.type === "part" && SOMETIMES_PARTS.has(child.part))) absent += 1;
+    });
+  }
+  return floors;
+}
 const choice = <T extends string>(values: Record<T, string>): Pick<TokenSpec, "schema" | "write"> => ({
   schema: z.enum(Object.keys(values) as [T, ...T[]]),
   write: (value: T) => values[value],
@@ -276,11 +299,12 @@ function uiSelector(kind: string, tone: string | undefined, app: string | undefi
   ].join(" ");
 }
 
-function layoutHooks(nodes: readonly PrivateNode[], out: Set<string>): Set<string> {
+/** The children of each layout node with a hook, by hook (`out` gathers several arrangements'). */
+function hookedNodes(nodes: readonly PrivateNode[], out = new Map<string, Array<readonly PrivateNode[]>>()): Map<string, Array<readonly PrivateNode[]>> {
   for (const node of nodes) {
     if (node.type !== "layout") continue;
-    if (node.hook) out.add(node.hook);
-    layoutHooks(node.children, out);
+    if (node.hook) out.set(node.hook, [...out.get(node.hook) ?? [], node.children]);
+    hookedNodes(node.children, out);
   }
   return out;
 }
@@ -309,8 +333,8 @@ export function privateTokenCss(page: PrivatePageKey, tokens: PrivateTokens[Priv
 function validTokens(page: PrivatePageKey, tokens: NonNullable<PrivateTokens[PrivatePageKey]>, context: PrivateTokenContext): { valid: Record<string, Values>; issues: PrivateTokenIssue[] } {
   const spec: PrivatePageSpec = PRIVATE_PAGES[page];
   const issues: PrivateTokenIssue[] = [];
-  const hooks = layoutHooks(context.layout, new Set());
-  for (const nodes of Object.values(context.items)) layoutHooks(nodes, hooks);
+  const hooks = hookedNodes(context.layout);
+  for (const nodes of Object.values(context.items)) hookedNodes(nodes, hooks);
   const valid: Record<string, Values> = {};
   for (const [target, values] of Object.entries(tokens)) {
     const base = ["privatePages", "tokens", page, target];
@@ -368,10 +392,7 @@ export function compilePrivateTokens(page: PrivatePageKey, tokens: PrivateTokens
   if (built.issues.length > 0) return { issues: built.issues, css: "", tables: built.tables };
   const contrast = [...tableIssues(page, built.tables), ...prominenceContrastIssues(page, built.tables), ...chosenIssues(page, built.tables)];
   if (contrast.length > 0) return { issues: contrast, css: "", tables: built.tables };
-  const unitHooks = new Set<string>();
-  for (const nodes of Object.values(context.items)) layoutHooks(nodes, unitHooks);
-  for (const hook of layoutHooks(context.layout, new Set())) unitHooks.delete(hook);
-  return { issues: [], css: `${privateTableCss(built.tables)}${shapeCss(page, valid, unitHooks)}`, tables: built.tables };
+  return { issues: [], css: `${privateTableCss(built.tables)}${shapeCss(page, asRanked(PRIVATE_PAGES[page], valid), context)}`, tables: built.tables };
 }
 
 /**
@@ -410,6 +431,29 @@ function sizeFloor(spec: PrivatePageSpec, tokens: Record<string, Values>, name: 
   let floor = 0;
   for (const size of sizes) floor = Math.max(floor, size);
   return floor;
+}
+
+/**
+ * The tokens with each ranked size and weight written that a theme leaves to the host, so what the save ranked is what
+ * the page draws: a target whose size or weight another's token stands for (`typeFrom`: Place order's is `action`'s)
+ * takes it, and one that outranks a size the theme sets takes the host's size as declared (`hostSize`: the host's own
+ * type scales down on a phone, the total's to 17px under a label of 18). `shapeCss` then draws it no smaller than what
+ * it outranks. One that sits in the other's element (the total's label) is reached by its rule already, unless that
+ * rule is one written here: then it keeps the host's.
+ */
+function asRanked(spec: PrivatePageSpec, tokens: Record<string, Values>): Record<string, Values> {
+  const drawn = { ...tokens };
+  for (const [name, style] of Object.entries(spec.styles)) {
+    const inside = style.typeFrom !== undefined && style.on === style.typeFrom;
+    for (const by of ["size", "weight"] as const) {
+      const { value, set } = declared(spec, tokens, name, by);
+      if (value === undefined || set === name || (set && inside)) continue;
+      const outranks = by === "size" && style.outranks && (Object.entries(style.outranks.over).some(([other, ranks]) => ranks.includes(by) && declared(spec, tokens, other, by).set)
+        || appSizes(tokens, style.outranks.apps ?? []).length > 0);
+      if (set || outranks || (inside && drawn[style.typeFrom!]?.[by] !== undefined)) drawn[name] = { ...drawn[name], [by]: by === "size" ? value : String(value) };
+    }
+  }
+  return drawn;
 }
 
 function prominenceIssues(page: PrivatePageKey, tokens: Record<string, Values>): PrivateTokenIssue[] {
@@ -1248,8 +1292,8 @@ export function privatePalettes(theme: PrivatePalettesInput, dark: (colors: Stor
 // ─── The rest of the look ─────────────────────────────────────────────────
 
 /** The narrowest box a grid's tracks fit, each at least its floor, with the gaps: below it, the host's one column. */
-function tracksFit(value: Tracks, gap: number, floor: number): number {
-  return value.reduce<number>((sum, track) => sum + Math.max(floor, typeof track === "number" ? track : floor), 0) + gap * (value.length - 1);
+function tracksFit(value: Tracks, gap: number, floors: readonly number[]): number {
+  return value.reduce<number>((sum, track, at) => sum + Math.max(floors[at]!, typeof track === "number" ? track : 0), 0) + gap * (value.length - 1);
 }
 
 /**
@@ -1260,8 +1304,11 @@ function tracksFit(value: Tracks, gap: number, floor: number): number {
  * grid's columns only where they fit. Values were checked by type: nothing
  * here is a theme's text.
  */
-function shapeCss(page: PrivatePageKey, tokens: Record<string, Values>, unitHooks: ReadonlySet<string>): string {
+function shapeCss(page: PrivatePageKey, tokens: Record<string, Values>, context: PrivateTokenContext): string {
   const spec: PrivatePageSpec = PRIVATE_PAGES[page];
+  const pageNodes = hookedNodes(context.layout);
+  const unitNodes = new Map<string, Array<readonly PrivateNode[]>>();
+  for (const nodes of Object.values(context.items)) hookedNodes(nodes, unitNodes);
   const root = `[data-private="${spec.root}"]`;
   const narrow: string[] = [];
   const wide: string[] = [];
@@ -1277,6 +1324,10 @@ function shapeCss(page: PrivatePageKey, tokens: Record<string, Values>, unitHook
       : `${root} [data-layout][data-hook="${target.slice(1)}"]`;
     const values = tokens[target] ?? {};
     const gap = typeof values.gap === "number" ? values.gap : 16;
+    const hook = style ? null : target.slice(1);
+    const inPage = hook !== null && pageNodes.has(hook);
+    // A box's padding leaves its children's focus rings (4px) and its own rounded corners (30% of the radius) on its surface.
+    const room = Math.max(4, Math.ceil(0.3 * (typeof values.radius === "number" ? values.radius : 0)));
     // One rule per target and place (its own element, the words inside), its tokens' declarations together.
     const rules = new Map<string, { wide: boolean; selectors: string; declarations: string[] }>();
     const declare = (wideOnly: boolean, selectors: string, declaration: string) => {
@@ -1292,22 +1343,34 @@ function shapeCss(page: PrivatePageKey, tokens: Record<string, Values>, unitHook
       // An app's node has its own type: no word inside it draws its own size (each piece is a node of its own).
       // Token mode's specificity, as the colour table's: above the host's own rules (its filled buttons' radius).
       const selectors = (target.startsWith("ui.") && token.on?.[0] === "" ? [""] : token.on ?? [""]).map((suffix) => `${PRIVATE_TOKEN_MODE} :where(${selector})${suffix}`).join(",");
-      const floor = unitHooks.has(target.slice(1)) ? UNIT_TRACK_FLOOR : PAGE_TRACK_FLOOR;
       if (columns) {
         // Measured on the box that holds the grid (a size container), never the viewport alone.
-        const rule = `${selectors}{grid-template-columns:${tracks(value as Tracks, floor)};grid-auto-flow:row}`;
-        const fit = Math.max(tracksFit(value as Tracks, gap, floor), name === "columns-wide" ? 640 : 0);
+        const floors = trackFloors((value as Tracks).length, unitNodes.get(hook!) ?? [], inPage);
+        const rule = `${selectors}{grid-template-columns:${tracks(value as Tracks, floors)};grid-auto-flow:row}`;
+        const fit = Math.max(tracksFit(value as Tracks, gap, floors), name === "columns-wide" ? 640 : 0);
         narrow.push(`:where(${root} :has(> ${selector.slice(root.length + 1)})){container-type:inline-size}@container (min-width:${fit}px){${rule}}`);
       } else if (name === "size" && sizeFloor(spec, tokens, target) > 0) {
         // Never under what it outranks: a row the host keeps at 14px stays under a total its narrow box would shrink.
         declare(false, selectors, `font-size:max(${sizeFloor(spec, tokens, target)}px,min(${value as number}px,max(12px,${PAGE_FIT})))`);
       } else if (name === "padding") {
-        // A box's padding leaves its children's focus rings (4px) and its own rounded corners (30% of the radius) on its surface.
-        const room = Math.max(4, Math.ceil(0.3 * (typeof values.radius === "number" ? values.radius : 0)));
         declare(false, selectors, `padding:max(min(${value as number}px,4vw),${room}px)`);
+      } else if (name === "gap" && target.startsWith("ui.")) {
+        declare(false, selectors, token.write!(Math.min(value as number, UI_GAP_MAX) as never));
       } else {
         declare(token.wide === true, selectors, token.write!(value as never));
       }
+    }
+    // What a layout node draws at its sides comes out of its own room, never out of what it holds: its side padding gives
+    // way before its parts go under their floor (`100%` is the room it sits in), and what is left of it, with its
+    // border, then reaches past its sides, into the padding or the page's margin around it. At any depth, on any
+    // phone, a part is as wide as a track promises, or as the page.
+    const padding = values.padding as number | undefined;
+    const border = values["border-style"] === "none" ? 0 : (values["border-width"] as number | undefined) ?? 0;
+    const inset = (padding === undefined ? 0 : room) + border;
+    if (hook !== null && inset > 0) {
+      const spare = `(100% - ${inPage ? PAGE_TRACK_FLOOR : UNIT_FIRM_FLOOR}px)/2`;
+      if (padding !== undefined) declare(false, `${PRIVATE_TOKEN_MODE} :where(${selector})`, `padding-inline:max(min(${padding}px,4vw,${spare} - ${border}px),${room}px)`);
+      declare(false, `${PRIVATE_TOKEN_MODE} :where(${selector})`, `margin-inline:clamp(-${inset}px,${spare} - ${inset}px,0px)`);
     }
     // A control or field the check may find by its edge draws that edge solid itself: no other rule's
     // `border-style` (a host class, another row) takes away the border the check read.
