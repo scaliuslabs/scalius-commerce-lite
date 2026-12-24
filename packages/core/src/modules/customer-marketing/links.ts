@@ -12,6 +12,7 @@
 // Rotating SCALIUS_SECRET voids every outstanding link.
 
 import { isMarketSubfolder } from "@scalius/shared/markets";
+import { base64UrlToText, bytesToBase64Url, textToBase64Url } from "@scalius/shared/base64url";
 import { deriveRuntimeSecret, readMasterSecret } from "@scalius/shared/runtime-secrets";
 import { isMarketingChannel, type MarketingChannel } from "@scalius/shared/customer-marketing";
 import { ServiceUnavailableError } from "@scalius/core/errors";
@@ -28,17 +29,9 @@ export type MarketingLinkEnv = { SCALIUS_SECRET?: unknown };
 
 const encoder = new TextEncoder();
 
-function base64Url(bytes: Uint8Array): string {
-    let binary = "";
-    for (const byte of bytes) binary += String.fromCharCode(byte);
-    return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-}
-
 function fromBase64Url(value: string): string | null {
     try {
-        const padded = value.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((value.length + 3) % 4);
-        const binary = atob(padded);
-        return new TextDecoder().decode(Uint8Array.from(binary, (character) => character.charCodeAt(0)));
+        return base64UrlToText(value);
     } catch {
         return null;
     }
@@ -53,7 +46,7 @@ async function hmacKey(env: MarketingLinkEnv, purpose: string): Promise<CryptoKe
 
 async function sign(env: MarketingLinkEnv, purpose: string, message: string): Promise<string> {
     const key = await hmacKey(env, purpose);
-    return base64Url(new Uint8Array(await crypto.subtle.sign("HMAC", key, encoder.encode(message))));
+    return bytesToBase64Url(new Uint8Array(await crypto.subtle.sign("HMAC", key, encoder.encode(message))));
 }
 
 function constantTimeEqual(left: string, right: string): boolean {
@@ -82,7 +75,7 @@ export async function signUnsubscribeToken(
     env: MarketingLinkEnv,
     input: { customerId: string; channel: MarketingChannel },
 ): Promise<string> {
-    const id = base64Url(encoder.encode(input.customerId));
+    const id = textToBase64Url(input.customerId);
     const signature = await sign(env, MARKETING_UNSUBSCRIBE_LINK_PURPOSE, `unsubscribe:v1:${input.customerId}:${input.channel}`);
     return `u1.${id}.${input.channel}.${signature}`;
 }

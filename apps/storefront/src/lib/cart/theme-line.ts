@@ -5,7 +5,8 @@
  * theme chose), and its root's `data-line-key` is empty. Only a page that has
  * one loads this (line-html.ts `cartLinePending`).
  */
-import { detailsPart, escapeHtml, hostLineParts, lineDetails, lineRemove, type CartLineHtmlSlots, type LineFact } from "./line-html";
+import { detailsPart, hostLineParts, lineDetails, lineRemove, type CartLineHtmlSlots, type LineFact } from "./line-html";
+import { escapeHtml } from "@scalius/shared/html-escape";
 import { pageLanguage } from "@/lib/store-time-zone";
 import { privateVariantWord } from "@/lib/private-pages/labels";
 import type { CartLineView } from "./line-view";

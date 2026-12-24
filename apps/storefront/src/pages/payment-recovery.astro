@@ -24,7 +24,6 @@ import {
   verifyPaymentRecoveryCode,
   type VerifiedOrderReceipt,
 } from "@/lib/order-lookup-api";
-import { getStorefrontPrefetchAttribute } from "@/lib/prefetch-policy";
 
 import { shouldRejectCrossOriginCookieRequest } from "@scalius/shared/request-origin-guard";
 import { checkoutLanguageBaseCode } from "@scalius/shared/checkout-language-format";
@@ -160,7 +159,7 @@ markPaymentPage(Astro.locals);
       )}
 
       <div class="mt-6 flex flex-wrap gap-x-4 gap-y-2 border-t border-border pt-4 text-sm">
-        <a href="/account" data-astro-prefetch={getStorefrontPrefetchAttribute("/account", Astro.url)} class="text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">{copy.paymentRecoveryViewAccountOrdersText}</a>
+        <a href="/account" class="text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">{copy.paymentRecoveryViewAccountOrdersText}</a>
         <a href="/" class="text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">{copy.continueShoppingText}</a>
       </div>
     </div>

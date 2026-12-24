@@ -20,7 +20,7 @@
     "duplicates": "off"
   },
   // System tools the scripts and tests spawn.
-  "ignoreBinaries": ["pg_ctl", "top", "memory_pressure", "ffmpeg", "sqlite3"],
+  "ignoreBinaries": ["pg_ctl", "sqlite3"],
   "workspaces": {
     ".": {
       // The root Vitest config lists thousands of test files: knip's Vitest plugin

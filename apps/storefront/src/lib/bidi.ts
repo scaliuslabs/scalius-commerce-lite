@@ -19,8 +19,3 @@ export function ltr(value: string | number | null | undefined): string {
   const text = value === null || value === undefined ? "" : String(value);
   return text ? `${LRI}${text}${PDI}` : "";
 }
-
-/** The value without the isolates (what a log, a link or a comparison should see). */
-export function stripIsolates(value: string): string {
-  return value.replaceAll(LRI, "").replaceAll(PDI, "");
-}

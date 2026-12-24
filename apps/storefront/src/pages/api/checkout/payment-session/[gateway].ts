@@ -15,16 +15,13 @@ import { readOrderReceiptCookie } from "@/lib/order-receipt-cookie";
 import { isPaymentMethodIdShape } from "@/lib/payment-method-id";
 import { FORM_REQUEST_MAX_BYTES, payloadTooLargeResponse, readBoundedJson } from "@/lib/bounded-body";
 import { apiAnswerWaitSeconds, rateLimitedResponse } from "@/lib/rate-limited";
+import { isRecord } from "@/lib/is-record";
 
 function jsonError(error: string, status: number) {
   return new Response(JSON.stringify({ error }), {
     status,
     headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
   });
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 export const POST: APIRoute = async ({ request, params }) => {

@@ -23,6 +23,7 @@ import {
   type Database,
 } from "@scalius/database/client";
 import { NotFoundError, ConflictError, ValidationError } from "@scalius/core/errors";
+import { identityKey } from "@scalius/shared/identity-key";
 import {
     canonicalAttributeNumber,
     defaultAttributeFacetDisplay,
@@ -85,10 +86,6 @@ const attributeMutationColumns = {
     ...typedDefinitionColumns,
 };
 
-function attributeIdentityKey(value: string): string {
-    return value.trim().toLowerCase();
-}
-
 async function findAttributeIdentityConflict(
     db: Database,
     identity: { name?: string; slug?: string; excludeId?: string },
@@ -96,12 +93,12 @@ async function findAttributeIdentityConflict(
     const conditions: SQL[] = [];
     if (identity.name) {
         conditions.push(
-            sql`lower(trim(${productAttributes.name})) = ${attributeIdentityKey(identity.name)}`,
+            sql`lower(trim(${productAttributes.name})) = ${identityKey(identity.name)}`,
         );
     }
     if (identity.slug) {
         conditions.push(
-            sql`lower(trim(${productAttributes.slug})) = ${attributeIdentityKey(identity.slug)}`,
+            sql`lower(trim(${productAttributes.slug})) = ${identityKey(identity.slug)}`,
         );
     }
     if (conditions.length === 0) return undefined;
@@ -752,8 +749,8 @@ async function restoreAttributes(db: Database, rawIds: string[], expectedRevisio
     const selectedNames = new Set<string>();
     const selectedSlugs = new Set<string>();
     for (const attribute of attributes) {
-        const nameKey = attributeIdentityKey(attribute.name);
-        const slugKey = attributeIdentityKey(attribute.slug);
+        const nameKey = identityKey(attribute.name);
+        const slugKey = identityKey(attribute.slug);
         if (selectedNames.has(nameKey) || selectedSlugs.has(slugKey)) {
             throw new ConflictError(
                 "Cannot restore attributes with duplicate normalized names or slugs together.",
@@ -820,16 +817,12 @@ async function restoreAttributes(db: Database, rawIds: string[], expectedRevisio
 
 const ATTRIBUTE_VALUE_PAGE_LIMIT = 100;
 
-function attributeValueKey(value: string): string {
-    return value.trim().toLowerCase();
-}
-
 function dedupeAttributeOptions(options: string[]): string[] {
     const uniqueOptions: string[] = [];
     const seenKeys = new Set<string>();
     for (const option of options) {
         const normalizedOption = option.trim();
-        const key = attributeValueKey(normalizedOption);
+        const key = identityKey(normalizedOption);
         if (!key || seenKeys.has(key)) continue;
         seenKeys.add(key);
         uniqueOptions.push(normalizedOption);
@@ -897,7 +890,7 @@ export async function listAttributeValues(
     const offset = (page - 1) * limit;
     // Presets are the attribute's live attribute_values rows, in their order.
     const attrOptions = dedupeAttributeOptions(await readAttributePresetTexts(db, attributeId));
-    const attrOptionKeys = new Set(attrOptions.map(attributeValueKey));
+    const attrOptionKeys = new Set(attrOptions.map(identityKey));
 
     // Build WHERE conditions for DB-level filtering
     const whereConditions = [
@@ -997,18 +990,18 @@ export async function listAttributeValues(
         value: row.value,
         productCount: row.productCount,
         createdAt: row.earliestCreatedAt,
-        isPreset: attrOptionKeys.has(attributeValueKey(row.value)),
+        isPreset: attrOptionKeys.has(identityKey(row.value)),
         sampleProducts: sampleProductMap.get(row.value) || [],
     }));
 
     // Reconcile presets against every used value, not only the current page.
     // Bind the candidate set as one JSON value so a large preset list cannot
     // cross D1's 100-bound-parameter ceiling.
-    const normalizedSearch = search ? attributeValueKey(search) : undefined;
+    const normalizedSearch = search ? identityKey(search) : undefined;
     const matchingPresetOptions = normalizedSearch
-        ? attrOptions.filter((option) => attributeValueKey(option).includes(normalizedSearch))
+        ? attrOptions.filter((option) => identityKey(option).includes(normalizedSearch))
         : attrOptions;
-    const matchingPresetKeys = matchingPresetOptions.map(attributeValueKey);
+    const matchingPresetKeys = matchingPresetOptions.map(identityKey);
     const usedRows = matchingPresetOptions.length > 0
         ? await db
             .select({
@@ -1032,7 +1025,7 @@ export async function listAttributeValues(
     const usedPresetKeys = new Set(usedRows.map((row) => row.valueKey));
 
     const unusedPresets = matchingPresetOptions
-        .filter((option) => !usedPresetKeys.has(attributeValueKey(option)))
+        .filter((option) => !usedPresetKeys.has(identityKey(option)))
         .map((opt) => ({
             value: opt,
             productCount: 0,
@@ -1161,7 +1154,7 @@ export async function renameAttributeValue(
     if (!preset && !sourceUsed) {
         throw new NotFoundError(`Attribute value "${oldValue.trim()}" no longer exists`);
     }
-    if (attributeValueKey(source) !== attributeValueKey(target)) {
+    if (identityKey(source) !== identityKey(target)) {
         const clash = await findPresetRow(db, attributeId, target) ?? (
             await productValueTextUsed(db, attributeId, target) ? { id: "" } : undefined
         );

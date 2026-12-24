@@ -9,7 +9,6 @@ import PrivateSchemeSwitch from "./header/PrivateSchemeSwitch.astro";
 import PrivateLocalization from "./footer/PrivateLocalization.astro";
 import type { FooterLocalizationModel } from "./footer/footer-localization";
 import { mediaImageUrl } from "@/lib/media-url";
-import { getStorefrontPrefetchAttribute } from "@/lib/prefetch-policy";
 import { resolveRequestTheme } from "@/lib/storefront-theme-context";
 import { resolveStoreName } from "@/lib/store-identity";
 
@@ -33,7 +32,6 @@ const merchantName = resolveStoreName(layoutData?.business) || copy.pageTitle;
   <div class="mx-auto flex min-h-16 w-full max-w-6xl flex-wrap items-center justify-between gap-x-4 px-4 py-2 sm:min-h-18 sm:px-6">
     <a
       href="/"
-      data-astro-prefetch={getStorefrontPrefetchAttribute("/", Astro.url)}
       class="inline-flex min-h-11 items-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
     >
       {

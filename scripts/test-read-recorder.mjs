@@ -21,6 +21,7 @@
  *   RECORD_DIR/dirty/<path>        a path that differed from that commit at the start
  *   RECORD_DIR/env/<name>          the test environment (node, happy-dom)
  *   RECORD_DIR/time/<ms>           when the file's record was taken
+ *   RECORD_DIR/failed/1            the file failed in the run that recorded it
  *
  * Every entry is a path under the repository root, so Vitest keeps it (it drops
  * node_modules paths and anything not absolute).

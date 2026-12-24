@@ -42,7 +42,7 @@ const id = (name: string) => sql.raw(`"${name}"`);
  * changes what search finds without a source row write, so it advances the
  * key itself, in the batch that rewrote a row. Staff-only searches are not cached.
  */
-const SEARCH_KEY: Partial<Record<SearchSource, string>> = { products: "srch", categories: "srch", pages: "pg:*" };
+const SEARCH_KEY: Partial<Record<SearchSource, string>> = { products: "srch", categories: "srch", pages: "pg:*", product_variants: "t:product_variants" };
 
 /** Whether a fill is pending: on D1, while any old-through row exists (an index seek that reads no row once none does). */
 export function fts5ReindexDueProbes(db: Database) {

@@ -17,17 +17,15 @@ export const CUSTOMER_ROUTE_PERMISSIONS: RoutePermissionMap = {
   "/api/v1/admin/customers/bulk-restore": {
     POST: { permission: PERMISSIONS.CUSTOMERS_EDIT },
   },
-  "/api/v1/admin/customers/sync": {
-    POST: { permission: PERMISSIONS.CUSTOMERS_SYNC },
-  },
   "/api/v1/admin/customers/*": {
     GET: { permission: PERMISSIONS.CUSTOMERS_VIEW },
     PUT: { permission: PERMISSIONS.CUSTOMERS_EDIT },
     PATCH: { permission: PERMISSIONS.CUSTOMERS_EDIT },
     DELETE: { permission: PERMISSIONS.CUSTOMERS_DELETE },
   },
+  // Orders, spend and edits, beside the contact the customer view already shows.
   "/api/v1/admin/customers/*/history": {
-    GET: { permission: PERMISSIONS.CUSTOMERS_VIEW },
+    GET: { allOf: [PERMISSIONS.CUSTOMERS_VIEW, PERMISSIONS.CUSTOMERS_VIEW_HISTORY] },
   },
   "/api/v1/admin/customers/*/restore": {
     POST: { permission: PERMISSIONS.CUSTOMERS_EDIT },

@@ -26,12 +26,13 @@ import {
 } from "../products";
 import { buyerState, publicBuyerStateCondition } from "./buyer-state";
 import { publicCategoryConditions } from "../categories";
+import { planNextPagePublication, publicPageVisibilityCondition } from "../pages";
 import { storeCurrencyCodeSql, storeDecimalPlacesFromCode } from "../settings";
 import { marketPriceContextOf, priceProductCards, type MarketPricing } from "../price-lists";
 import { loadProductCardImages, priceFilterBoundsMinor } from "./shared";
 import { fromMinor } from "@scalius/shared/money";
 import { suggestSearchCorrection } from "./search-correction";
-import { productCategoryNameMatch, productSearchRank, productSearchRelevanceOrder } from "./search-relevance";
+import { productCategoryNameMatch, productIdsBySku, productSearchRank, productSearchRelevanceOrder } from "./search-relevance";
 
 // Types for search results
 export type ProductSearchResult = {
@@ -56,6 +57,8 @@ export type PageSearchResult = {
   id: string;
   title: string;
   slug: string;
+  /** An article's address is `/blog/<slug>`, a page's `/<slug>`. */
+  contentType: "page" | "article";
   type: "page";
 };
 
@@ -75,7 +78,7 @@ type SearchOptions = {
   maxPrice?: number;
   searchPages?: boolean;
   searchCategories?: boolean;
-  /** Buyer search: when nothing matches, retry once with the closest catalog words. */
+  /** Buyer search: when no words match, look the query up as a SKU, then retry once with the closest catalog words. */
   correctTypos?: boolean;
   /**
    * Product ids an app search provider ranked for the words (best first): the
@@ -99,6 +102,12 @@ export async function search(
   const results = await runSearch(db, query, options);
   const empty = results.products.length + results.pages.length + results.categories.length === 0;
   if (!options?.correctTypos || !empty) return { ...results, correctedQuery: null };
+
+  const productIds = await productIdsBySku(db, query);
+  if (productIds.length > 0) {
+    const bySku = await runSearch(db, query, { ...options, productIds });
+    if (bySku.products.length > 0) return { ...bySku, correctedQuery: null };
+  }
 
   const correctedQuery = await suggestSearchCorrection(db, query);
   if (!correctedQuery) return { ...results, correctedQuery: null };
@@ -223,11 +232,9 @@ async function runSearch(
       .limit(limit);
 
     // Build Pages Query
-    const pageConditions = [sql`${pages.deletedAt} IS NULL AND ${pages.isPublished} = 1`];
-    if (hasValidQuery) {
-      const pageCond = searchMatch(db, "pages", query);
-      if (pageCond) pageConditions.push(pageCond);
-    }
+    const pageMatch = hasValidQuery ? searchMatch(db, "pages", query) : undefined;
+    // A page that matches but is scheduled for later appears at its time, so the answer ends there.
+    const nextPage = searchPages ? planNextPagePublication(db, pageMatch) : null;
     // Best match first (FTS5 rank), then by title.
     const pageRank = hasValidQuery && searchPages ? searchRank(db, "pages", query, { alias: "page_rank" }) : undefined;
     const pageQuery = db
@@ -235,13 +242,14 @@ async function runSearch(
         id: pages.id,
         title: pages.title,
         slug: pages.slug,
+        contentType: pages.contentType,
         ...translationColumns(translation, "page", pages.id, { fields: { title: "title" } }),
       })
       .from(pages)
       .$dynamic();
     if (pageRank?.join) pageQuery.leftJoin(pageRank.join.table, pageRank.join.on);
     pageQuery
-      .where(searchPages ? and(...pageConditions) : sql`1 = 0`)
+      .where(searchPages ? and(publicPageVisibilityCondition(), pageMatch) : sql`1 = 0`)
       .orderBy(...(pageRank ? [pageRank.score] : []), pages.title, pages.id)
       .limit(limit);
 
@@ -268,11 +276,13 @@ async function runSearch(
       .limit(limit);
 
     // Execute searches in a single Turso batch
-    const [productsResult, pagesResult, categoriesResult] = await db.batch([
+    const [productsResult, pagesResult, categoriesResult, ...nextPageResult] = await db.batch([
       productQuery,
       pageQuery,
       categoryQuery,
+      ...(nextPage?.statements ?? []),
     ]);
+    nextPage?.declare(nextPageResult, 0);
     const decimalPlaces = storeDecimalPlacesFromCode(productsResult[0]?.storeCurrencyCode);
     const images = await loadProductCardImages(db, productsResult.map((row) => row.id));
     if (productsResult.length === 0) declareNoProductRow();
@@ -316,7 +326,7 @@ async function runSearch(
     // Format pages
     const formattedPages = translateRows(translation, "page", (searchPages ? pagesResult : []).filter(
       (p) => p.id !== null
-    ) as Array<{ id: string; title: string; slug: string }>, { title: "title" }).map((page) => ({
+    ) as Array<{ id: string; title: string; slug: string; contentType: "page" | "article" }>, { title: "title" }).map((page) => ({
       ...page,
       type: "page" as const,
     })) as PageSearchResult[];

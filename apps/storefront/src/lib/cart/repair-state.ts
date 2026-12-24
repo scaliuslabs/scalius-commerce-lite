@@ -1,5 +1,6 @@
 import type { CartRuleError, CartValidationIssue } from "../api/orders";
 import { parseCartRuleErrors } from "./rule-errors";
+import { isRecord } from "@/lib/is-record";
 
 export const CHECKOUT_CART_REPAIR_STORAGE_KEY = "scalius_cart_repair_state";
 const REPAIR_STATE_MAX_AGE_MS = 5 * 60 * 1000;
@@ -11,10 +12,6 @@ export interface CartRepairState {
   /** Store app rules that blocked the order (absent when none did). */
   ruleErrors?: CartRuleError[];
   createdAt: number;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function isCartValidationIssue(value: unknown): value is CartValidationIssue {

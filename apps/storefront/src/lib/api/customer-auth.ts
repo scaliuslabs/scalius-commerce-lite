@@ -53,13 +53,6 @@ interface VerifyOtpData {
   suggestion?: unknown;
 }
 
-interface OrdersData {
-  orders: CustomerOrder[];
-  customer?: CustomerInfo;
-  pagination?: CustomerOrdersPagination;
-  phoneVerification?: unknown;
-}
-
 interface SessionData {
   authenticated: boolean;
   customer?: CustomerInfo;
@@ -751,71 +744,10 @@ export interface CustomerOrderDetail {
   discounts?: OrderReceiptDiscount[];
 }
 
-/**
- * Get customer order history. Requires active session (cs_tok cookie).
- */
-export async function getCustomerOrders(options: {
-  cursor?: string | null;
-  limit?: number;
-} = {}): Promise<{
-  success: boolean;
-  orders: CustomerOrder[];
-  customer?: CustomerInfo;
-  pagination?: CustomerOrdersPagination;
-  /** Set only when the account's own phone is unverified and the store can text it a code. */
-  phoneVerification?: PhoneVerificationPrompt | null;
-  error?: string;
-  status?: number;
-  unavailable?: boolean;
-}> {
-  try {
-    const params = new URLSearchParams();
-    if (options.cursor) params.set("cursor", options.cursor);
-    if (options.limit) params.set("limit", String(options.limit));
-    const path = params.size > 0 ? `orders?${params.toString()}` : "orders";
-    const res = await customerAuthFetch(authUrl(path), {
-      credentials: "include",
-      cache: "no-store",
-    });
-    const raw = await readEnvelope<OrdersData>(res);
-    const data = raw.data ?? (raw as unknown as OrdersData); // Unwrap envelope
-    if (!res.ok || isFailedEnvelope(raw) || !Array.isArray(data.orders)) {
-      return {
-        success: false,
-        orders: [],
-        error: failureMessage(res, raw),
-        status: res.status,
-        unavailable: isTemporaryReadFailure(res.status) || res.ok,
-      };
-    }
-    return {
-      success: true,
-      orders: data.orders || [],
-      customer: data.customer,
-      ...(data.pagination ? { pagination: data.pagination } : {}),
-      phoneVerification: readPhoneVerification(data.phoneVerification),
-    };
-  } catch (error: unknown) {
-    return {
-      success: false,
-      orders: [],
-      error: networkErrorMessage(error),
-      status: 0,
-      unavailable: true,
-    };
-  }
-}
-
 /** The account's own phone, still unverified, when the store can text it a code. */
 export interface PhoneVerificationPrompt {
   /** E.164 phone of this account ("+8801712345678"); shown formatted, never put in a URL. */
   phone: string;
-}
-
-function readPhoneVerification(value: unknown): PhoneVerificationPrompt | null {
-  if (!value || typeof value !== "object") return null;
-  const phone = (value as Record<string, unknown>).phone;
-  return typeof phone === "string" && phone.trim() ? { phone: phone.trim() } : null;
 }
 
 /**

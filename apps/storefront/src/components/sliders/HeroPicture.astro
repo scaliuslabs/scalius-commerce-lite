@@ -3,7 +3,6 @@
 // focal point, overlay copy and LCP rules as a carousel slide, without the
 // carousel. The frame's size comes from `frameClass` (a fixed ratio).
 import { heroImageCandidate, type StorefrontHeroLayout } from "@/lib/homepage-hero";
-import { getStorefrontPrefetchAttribute } from "@/lib/prefetch-policy";
 import { currentRequestTheme } from "@/lib/storefront-theme-context";
 import { storefrontCopy } from "@/lib/storefront-copy";
 import HeroCopy from "./HeroCopy.astro";
@@ -41,7 +40,6 @@ const transparentPixel = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAA
 
 <Frame
   href={slide.link || undefined}
-  data-astro-prefetch={slide.link ? getStorefrontPrefetchAttribute(slide.link, Astro.url) : undefined}
   target={isExternal ? "_blank" : undefined}
   rel={isExternal ? "noopener noreferrer" : undefined}
   class:list={["hero-picture group relative block overflow-hidden bg-muted", frameClass]}

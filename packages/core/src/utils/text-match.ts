@@ -11,10 +11,20 @@ export function containsText(column: SQLWrapper, term: string): SQL {
     return sql`instr(lower(${column}), lower(${term})) > 0`;
 }
 
-/** The column starts with `prefix`, case as stored (handles and SKU keys are lower-case). */
+/** The smallest string after every string `prefix` starts (code point order: SQLite BINARY, PostgreSQL "C"). */
+export function prefixEnd(prefix: string): string {
+    const points = Array.from(prefix);
+    const last = points.pop()!.codePointAt(0)!;
+    return points.join("") + String.fromCodePoint(last === 0xd7ff ? 0xe000 : last + 1);
+}
+
+/**
+ * The column starts with `prefix`, case as stored (handles and SKU keys are
+ * lower-case). A range, so an index on the column answers it: a `substr`
+ * comparison read every product of the store for each handle derived.
+ */
 export function startsWithText(column: SQLWrapper, prefix: string): SQL {
-    // substr counts characters (code points), as `[...prefix]` does.
-    return sql`substr(${column}, 1, ${sql.raw(String([...prefix].length))}) = ${prefix}`;
+    return prefix ? sql`(${column} >= ${prefix} AND ${column} < ${prefixEnd(prefix)})` : sql`1 = 1`;
 }
 
 /** The column is `base` or `base-<anything>`: a handle and its numbered copies. */

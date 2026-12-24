@@ -23,6 +23,7 @@ import {
     uploadMediaMultipartPart,
 } from "../../integrations/storage";
 import { mediaVariantWidths } from "@scalius/shared/media-variants";
+import { base64UrlToText, textToBase64Url } from "@scalius/shared/base64url";
 import {
     MEDIA_MULTIPART_PART_SIZE_BYTES,
     MEDIA_SIGNATURE_READ_BYTES,
@@ -79,20 +80,10 @@ type MediaListCursor = {
     scope: string;
 };
 
-function encodeCursor(value: object): string {
-    const bytes = new TextEncoder().encode(JSON.stringify(value));
-    let binary = "";
-    for (const byte of bytes) binary += String.fromCharCode(byte);
-    return btoa(binary).replace(/\+/gu, "-").replace(/\//gu, "_").replace(/=+$/gu, "");
-}
-
 function decodeCursor<T>(cursor: string): T {
     if (!cursor || cursor.length > 2_000) throw new ValidationError("Media cursor is invalid.");
     try {
-        const padded = cursor.replace(/-/gu, "+").replace(/_/gu, "/").padEnd(Math.ceil(cursor.length / 4) * 4, "=");
-        const binary = atob(padded);
-        const bytes = Uint8Array.from(binary, (character) => character.charCodeAt(0));
-        return JSON.parse(new TextDecoder().decode(bytes)) as T;
+        return JSON.parse(base64UrlToText(cursor)) as T;
     } catch {
         throw new ValidationError("Media cursor is invalid.");
     }
@@ -315,7 +306,7 @@ async function pageMediaFiles(db: Database, input: MediaListInput) {
     return {
         rows: [...stalled, ...pageRows],
         nextCursor: hasMore && last && rawValue !== null
-            ? encodeCursor({ sortBy, sortOrder, value: rawValue, id: last.id, scope })
+            ? textToBase64Url(JSON.stringify({ sortBy, sortOrder, value: rawValue, id: last.id, scope }))
             : null,
     };
 }
@@ -1042,7 +1033,7 @@ export async function listMediaFolders(db: Database, input: { cursor?: string; l
         pagination: {
             limit,
             hasMore,
-            nextCursor: hasMore && last ? encodeCursor({ name: last.name, id: last.id }) : null,
+            nextCursor: hasMore && last ? textToBase64Url(JSON.stringify({ name: last.name, id: last.id })) : null,
         },
     };
 }

@@ -1,29 +1,22 @@
 #!/usr/bin/env node
 /**
- * Generate Build ID for Cache Invalidation
+ * Writes src/config/build-id.ts: BUILD_ID, a hash of everything that shapes
+ * the storefront's JS and CSS, before a build, typecheck or `pnpm dev`.
  *
- * This script generates a deterministic BUILD_ID for cache key scoping.
- * Prefer a provider commit SHA; otherwise hash source/config inputs.
- *
- * How it works:
- * 1. Build/typecheck scripts run this before importing "@/config/build-id"
- * 2. Generates a commit/source-hash BUILD_ID
- * 3. Writes to src/config/build-id.ts
- * 4. Gets included in deployment
+ * It names the asset folder (`/_astro/<BUILD_ID>/`), which browsers keep for
+ * a year. So it moves only when those files can: a commit id would make every
+ * returning buyer download them all again after a deploy that changed none.
+ * Bundled apps and themes count too: they are compiled into
+ * src/extensions/bundled/. An uploaded one has its own release hash (`/_x/`).
  */
 
 import { fileURLToPath } from 'url';
 import { dirname, join, relative } from 'path';
 import { createHash } from 'crypto';
-import { mkdirSync, writeFileSync, existsSync, readdirSync, readFileSync, statSync } from 'fs';
+import { mkdirSync, writeFileSync, existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'fs';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = dirname(__filename);
-const appRoot = join(__dirname, '..');
-const repoRoot = join(appRoot, '..', '..');
-
-const configDir = join(appRoot, 'src/config');
-const outputFile = join(configDir, 'build-id.ts');
+const scriptFile = fileURLToPath(import.meta.url);
+const storefrontRoot = join(dirname(scriptFile), '..');
 const ignoredRelativePaths = new Set([
   'src/config/build-id.ts',
   '.astro',
@@ -31,24 +24,17 @@ const ignoredRelativePaths = new Set([
   'node_modules',
 ]);
 
-function getCommitBuildId() {
-  const sha = process.env.CF_PAGES_COMMIT_SHA
-    || process.env.VERCEL_GIT_COMMIT_SHA
-    || process.env.GITHUB_SHA
-    || process.env.COMMIT_SHA;
+/** Tests ship nothing. */
+const TEST_FILE = /\.test\.[a-z]+$|^__snapshots__$/;
 
-  if (!sha) return null;
-  return `commit-${sha.slice(0, 16)}`;
-}
-
-function collectFiles(dir, files = []) {
+function collectFiles(appRoot, dir, files = []) {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const fullPath = join(dir, entry.name);
     const relativePath = relative(appRoot, fullPath).replaceAll('\\', '/');
 
-    if (ignoredRelativePaths.has(relativePath) || entry.name === '.DS_Store') continue;
+    if (ignoredRelativePaths.has(relativePath) || entry.name === '.DS_Store' || TEST_FILE.test(entry.name)) continue;
     if (entry.isDirectory()) {
-      collectFiles(fullPath, files);
+      collectFiles(appRoot, fullPath, files);
       continue;
     }
     if (entry.isFile()) files.push(fullPath);
@@ -58,28 +44,42 @@ function collectFiles(dir, files = []) {
 
 /**
  * Workspace packages bundled into the storefront (`@scalius/shared`,
- * `@scalius/api-client`, ...): their sources shape the rendered HTML too.
+ * `@scalius/api-client`, ...) and the ones they depend on in turn: their
+ * sources shape the rendered HTML too.
  */
-function getWorkspaceDependencyDirs() {
-  const manifest = JSON.parse(readFileSync(join(appRoot, 'package.json'), 'utf8'));
-  return Object.entries(manifest.dependencies ?? {})
-    .filter(([name, range]) => name.startsWith('@scalius/') && String(range).startsWith('workspace:'))
-    .map(([name]) => join(repoRoot, 'packages', name.slice('@scalius/'.length)))
-    .filter((dir) => existsSync(dir))
-    .sort();
+function getWorkspaceDependencyDirs(appRoot, repoRoot) {
+  const found = new Set();
+  const visit = (root) => {
+    const manifest = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
+    for (const [name, range] of Object.entries({ ...manifest.dependencies, ...manifest.peerDependencies })) {
+      if (!name.startsWith('@scalius/') || !String(range).startsWith('workspace:')) continue;
+      const dir = join(repoRoot, 'packages', name.slice('@scalius/'.length));
+      if (found.has(dir)) continue;
+      // A package this cannot find would change files without changing the id.
+      if (!existsSync(join(dir, 'package.json'))) throw new Error(`Build ID: no sources for the workspace package ${name} at ${dir}`);
+      found.add(dir);
+      visit(dir);
+    }
+  };
+  visit(appRoot);
+  return [...found].sort();
 }
 
-function getSourceBuildId() {
+export function sourceBuildId(appRoot = storefrontRoot) {
+  const repoRoot = join(appRoot, '..', '..');
+  const packages = getWorkspaceDependencyDirs(appRoot, repoRoot);
   const hash = createHash('sha256');
   const roots = [
     join(appRoot, 'src'),
     join(appRoot, 'public'),
-    ...getWorkspaceDependencyDirs().map((dir) => join(dir, 'src')),
+    // They write and rename built files: surface-sheets.mjs's sheets have no hash of their own.
+    join(appRoot, 'integrations'),
+    ...packages.map((dir) => join(dir, 'src')),
   ];
   const files = [];
 
   for (const root of roots) {
-    if (existsSync(root)) collectFiles(root, files);
+    if (existsSync(root)) collectFiles(appRoot, root, files);
   }
 
   for (const file of [
@@ -88,7 +88,7 @@ function getSourceBuildId() {
     join(appRoot, 'tsconfig.json'),
     join(appRoot, 'wrangler.jsonc'),
     join(repoRoot, 'pnpm-lock.yaml'),
-    ...getWorkspaceDependencyDirs().map((dir) => join(dir, 'package.json')),
+    ...packages.map((dir) => join(dir, 'package.json')),
   ]) {
     if (existsSync(file) && statSync(file).isFile()) files.push(file);
   }
@@ -103,24 +103,12 @@ function getSourceBuildId() {
   return `src-${hash.digest('hex').slice(0, 16)}`;
 }
 
-const BUILD_ID = getCommitBuildId() ?? getSourceBuildId();
-
-// Ensure config directory exists
-if (!existsSync(configDir)) {
-  mkdirSync(configDir, { recursive: true });
+if (process.argv[1] && realpathSync(process.argv[1]) === scriptFile) {
+  const buildId = sourceBuildId();
+  const outputFile = join(storefrontRoot, 'src/config/build-id.ts');
+  mkdirSync(dirname(outputFile), { recursive: true });
+  writeFileSync(outputFile, `// Written by scripts/generate-build-id.js. Do not edit.
+export const BUILD_ID = "${buildId}";
+`);
+  console.log(`Build ID ${buildId} written to ${outputFile}`);
 }
-
-const content = `/**
- * Auto-generated Build ID
- *
- * DO NOT EDIT THIS FILE MANUALLY
- * This file is auto-generated by scripts/generate-build-id.js
- */
-
-export const BUILD_ID = "${BUILD_ID}";
-`;
-
-writeFileSync(outputFile, content, 'utf-8');
-
-console.log(`✓ Build ID generated: ${BUILD_ID}`);
-console.log(`   Written to: ${outputFile}`);

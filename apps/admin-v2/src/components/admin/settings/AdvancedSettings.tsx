@@ -25,7 +25,7 @@ import {
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { Textarea } from "~/components/ui/textarea";
-import { useHasPermission } from "~/contexts/PermissionContext";
+import { useHasPermission, usePermissions } from "~/contexts/PermissionContext";
 import { useSettingsForm } from "~/hooks/use-settings-form";
 import { ADMIN_PERMISSIONS } from "~/lib/admin-permissions";
 import { apiData, type ApiResult } from "~/lib/api";
@@ -286,7 +286,7 @@ export function ImageDeliveryCard() {
 
 // ── Sign-in and access (platform document) ──────────────────────────────
 
-/** The platform PUT is a partial update: each form sends only its fields. */
+/** The platform PUT is a partial update: each form sends only its fields, and only the store owner's save is taken. */
 function usePlatformForm(pick: (draft: Platform) => Partial<Platform>, isValid?: (draft: Platform) => boolean) {
   const common = useMessages(settingsMessages);
   return useSettingsForm<Platform, Platform>({
@@ -299,7 +299,7 @@ function usePlatformForm(pick: (draft: Platform) => Partial<Platform>, isValid?:
     // The store defaults share the platform document's revision.
     invalidateQueryKeys: [queryKeys.settings.storeDefaults()],
     errorMessage: common("saveFailed"),
-    canEdit: useCanEdit(),
+    canEdit: usePermissions().isSuperAdmin,
     isValid,
   });
 }
@@ -423,7 +423,7 @@ function ConnectedSitesFields() {
 
 function SetupTokenCheckbox() {
   const t = useMessages(advancedSettingsMessages);
-  const canEdit = useCanEdit();
+  const canEdit = usePermissions().isSuperAdmin;
   // The page save bar saves it, so it is a checkbox (DESIGN F9).
   const { values, setValue } = usePlatformForm((draft) => ({ setupTokenRequired: draft.setupTokenRequired }));
   return (
@@ -442,7 +442,8 @@ function SetupTokenCheckbox() {
 
 export function SignInAccessCard() {
   const t = useMessages(advancedSettingsMessages);
-  const canEdit = useCanEdit();
+  const common = useMessages(settingsMessages);
+  const canEdit = usePermissions().isSuperAdmin;
   const { data, isError, refetch } = useQuery(platformQuery);
   if (isError) return <SettingsLoadFailure title={t("platformLoad")} onRetry={refetch} />;
   if (!data) return <SettingsCardLoading />;
@@ -450,6 +451,7 @@ export function SignInAccessCard() {
   return (
     <SettingsCard id="signInAccess"
       title={t("signInTitle")}
+      description={canEdit ? undefined : common("ownerOnly")}
       rows={
         <>
           <SettingsDialog

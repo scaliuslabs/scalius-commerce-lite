@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 import { spawn } from "child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "fs";
+import { mkdtempSync, readFileSync, rmSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
 import { createServer } from "net";
@@ -10,6 +10,7 @@ import {
   buildCookieHeader,
   extractSetCookieHeaders,
 } from "./admin-session-cookie.mjs";
+import { chromeExecutable } from "./chrome-path.mjs";
 
 const DEFAULT_DASHBOARD_BASE_URL = "https://dashboard.scalius.com";
 const DEFAULT_TIMEOUT_MS = 20_000;
@@ -550,39 +551,6 @@ async function signOutBestEffort(config, fetchImpl, cookieHeader) {
   };
 }
 
-function findExecutable(command, pathValue = process.env.PATH) {
-  if (!pathValue) return null;
-  for (const directory of pathValue.split(":")) {
-    if (!directory) continue;
-    const candidate = join(directory, command);
-    if (existsSync(candidate)) return candidate;
-  }
-  return null;
-}
-
-function resolveBrowserExecutable(explicit) {
-  if (explicit) {
-    if (existsSync(explicit)) return explicit;
-    const found = findExecutable(explicit);
-    if (found) return found;
-    throw new Error("Configured Chrome/Chromium executable was not found.");
-  }
-  for (const command of ["google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "chrome"]) {
-    const found = findExecutable(command);
-    if (found) return found;
-  }
-  const home = process.env.HOME;
-  for (const candidate of [
-    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-    "/Applications/Chromium.app/Contents/MacOS/Chromium",
-    "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
-    home ? join(home, "Applications", "Google Chrome.app", "Contents", "MacOS", "Google Chrome") : null,
-  ].filter(Boolean)) {
-    if (existsSync(candidate)) return candidate;
-  }
-  return null;
-}
-
 async function getFreePort() {
   const server = createServer();
   await new Promise((resolveListen, rejectListen) => {
@@ -636,12 +604,7 @@ async function waitForChrome(port, child, timeoutMs) {
 }
 
 async function launchReadOnlyBrowser(config) {
-  const executable = resolveBrowserExecutable(config.browserExecutable);
-  if (!executable) {
-    throw new Error(
-      "Authenticated admin route checks require Chrome/Chromium. Set SCALIUS_ADMIN_READ_BROWSER or CHROME_BIN.",
-    );
-  }
+  const executable = chromeExecutable(config.browserExecutable);
   const port = await getFreePort();
   const userDataDir = mkdtempSync(join(tmpdir(), "scalius-admin-read-check-"));
   const child = spawn(executable, [

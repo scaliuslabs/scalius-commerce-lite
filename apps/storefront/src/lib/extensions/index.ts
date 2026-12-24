@@ -284,7 +284,10 @@ async function buyerChromeSheet(extension: StorefrontExtension, store: string): 
   return value;
 }
 
-/** Forgets the checked sheets and rebuilt markup this isolate keeps (tests). */
+/**
+ * Forgets the checked sheets and rebuilt markup this isolate keeps.
+ * @public A test loads it by name through Vite, which the dead-code gate cannot see.
+ */
 export function clearBuyerChromeMemo(): void {
   checkedSheets.clear();
   inertMemo.clear();

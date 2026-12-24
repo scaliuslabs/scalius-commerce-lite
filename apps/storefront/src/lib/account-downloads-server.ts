@@ -10,9 +10,8 @@
 // Nothing here logs a proof, a ticket signature, a licence key or a delivery message.
 
 import { resolveBackendTarget } from "@/lib/api/transport";
-import { readOrderReceiptCookie } from "@/lib/order-receipt-cookie";
 import { refusalWaitSeconds } from "@/lib/rate-limit-wait";
-import { sessionCookieOf } from "@/lib/account-inbox-server";
+import { PRIVATE_HEADERS, READ_TIMEOUT_MS, WRITE_TIMEOUT_MS, buyerProofHeaders, callBuyerApi, envelopeData, privateRedirect, readPostedForm } from "@/lib/buyer-api";
 import {
   defaultDownloadReturnPath,
   downloadFlagForApi,
@@ -26,21 +25,11 @@ import {
   type DownloadStatusFlag,
   type DownloadTicketParams,
 } from "@/lib/account-downloads";
-import { readBoundedForm } from "@/lib/bounded-body";
 import { normalizeOrderLineMessageLink } from "@scalius/shared/order-line-message";
 
-const READ_TIMEOUT_MS = 6_000;
-const WRITE_TIMEOUT_MS = 10_000;
 /** Until the API starts answering; the body then streams for as long as the file takes. */
 const STREAM_HEADERS_TIMEOUT_MS = 20_000;
 const MAX_FORM_BYTES = 8 * 1024;
-
-export const PRIVATE_HEADERS = {
-  "Cache-Control": "private, no-store",
-  Pragma: "no-cache",
-  "X-Content-Type-Options": "nosniff",
-  "Referrer-Policy": "same-origin",
-} as const;
 
 /** Stream response headers passed through from the API as they are. */
 const STREAM_HEADERS = [
@@ -59,23 +48,6 @@ export type ReadResult<T> =
   | { ok: true; data: T }
   | { ok: false; reason: "signed_out" | "no_access" | "unavailable" };
 
-/** API headers proving the buyer for this access, or null when this browser has no such proof. */
-function digitalProofHeaders(request: Request, access: DigitalAccess): Headers | null {
-  const headers = new Headers({ Accept: "application/json" });
-  const connectingIp = request.headers.get("cf-connecting-ip");
-  if (connectingIp) headers.set("cf-connecting-ip", connectingIp);
-  if (access.kind === "receipt") {
-    const proof = readOrderReceiptCookie(request.headers.get("cookie"), access.orderId);
-    if (!proof) return null;
-    headers.set("X-Receipt-Token", proof);
-    return headers;
-  }
-  const session = sessionCookieOf(request);
-  if (!session) return null;
-  headers.set("Cookie", session);
-  return headers;
-}
-
 function encode(value: string): string {
   return encodeURIComponent(value);
 }
@@ -88,24 +60,6 @@ function digitalApiPaths(access: DigitalAccess) {
     ticket: (entitlementId: string) => `${base}/downloads/${encode(entitlementId)}/ticket`,
     reveal: (keyId: string) => `${base}/licence-keys/${encode(keyId)}/reveal`,
   };
-}
-
-async function callApi(path: string, init: RequestInit, timeoutMs: number): Promise<Response | null> {
-  const target = resolveBackendTarget(path);
-  if (!target) return null;
-  try {
-    return await target.fetch(target.url, { ...init, signal: AbortSignal.timeout(timeoutMs) });
-  } catch (error) {
-    console.warn("[downloads] API call failed:", error instanceof Error ? error.name : "unknown");
-    return null;
-  }
-}
-
-async function envelopeData(response: Response): Promise<Record<string, unknown> | null> {
-  const payload = await response.json().catch(() => null) as { success?: unknown; data?: unknown } | null;
-  return payload && payload.success === true && payload.data && typeof payload.data === "object"
-    ? payload.data as Record<string, unknown>
-    : null;
 }
 
 /** A refused write: its flag, and the wait a rate limit names (body or Retry-After). */
@@ -124,9 +78,9 @@ async function refusal(response: Response, access: DigitalAccess): Promise<{ ok:
 
 /** Everything the signed-in account's orders delivered, newest first. */
 export async function readAccountDownloads(request: Request): Promise<ReadResult<BuyerDigitalLine[]>> {
-  const headers = digitalProofHeaders(request, { kind: "account" });
+  const headers = buyerProofHeaders(request, { kind: "account" });
   if (!headers) return { ok: false, reason: "signed_out" };
-  const response = await callApi(digitalApiPaths({ kind: "account" }).list, { method: "GET", headers }, READ_TIMEOUT_MS);
+  const response = await callBuyerApi("downloads", digitalApiPaths({ kind: "account" }).list, { method: "GET", headers }, READ_TIMEOUT_MS);
   if (!response?.ok) {
     await response?.body?.cancel().catch(() => undefined);
     if (response?.status === 401) return { ok: false, reason: "signed_out" };
@@ -145,9 +99,9 @@ type TicketResult = { ok: true; href: string } | { ok: false; flag: DownloadStat
 /** Counts one download and returns the storefront stream path to redirect to. */
 async function mintDownloadTicket(request: Request, access: DigitalAccess, entitlementId: string): Promise<TicketResult> {
   if (!isDigitalId(entitlementId)) return { ok: false, flag: "missing" };
-  const headers = digitalProofHeaders(request, access);
+  const headers = buyerProofHeaders(request, access);
   if (!headers) return { ok: false, flag: access.kind === "account" ? "signin" : "missing" };
-  const response = await callApi(digitalApiPaths(access).ticket(entitlementId), { method: "POST", headers }, WRITE_TIMEOUT_MS);
+  const response = await callBuyerApi("downloads", digitalApiPaths(access).ticket(entitlementId), { method: "POST", headers }, WRITE_TIMEOUT_MS);
   if (!response) return { ok: false, flag: "unavailable" };
   if (!response.ok) return refusal(response, access);
   const href = (await envelopeData(response))?.href;
@@ -159,9 +113,9 @@ export type RevealResult = { ok: true; key: string; last4: string } | { ok: fals
 /** One licence key's plaintext, for a no-store page only. */
 export async function revealLicenceKey(request: Request, access: DigitalAccess, keyId: string): Promise<RevealResult> {
   if (!isDigitalId(keyId)) return { ok: false, flag: "missing" };
-  const headers = digitalProofHeaders(request, access);
+  const headers = buyerProofHeaders(request, access);
   if (!headers) return { ok: false, flag: access.kind === "account" ? "signin" : "missing" };
-  const response = await callApi(digitalApiPaths(access).reveal(keyId), { method: "POST", headers }, WRITE_TIMEOUT_MS);
+  const response = await callBuyerApi("downloads", digitalApiPaths(access).reveal(keyId), { method: "POST", headers }, WRITE_TIMEOUT_MS);
   if (!response) return { ok: false, flag: "unavailable" };
   if (!response.ok) return refusal(response, access);
   const data = await envelopeData(response);
@@ -181,9 +135,9 @@ export type DeliveryMessageResult =
 export async function revealDeliveryMessage(request: Request, messageId: string): Promise<DeliveryMessageResult> {
   if (!isDigitalId(messageId)) return { ok: false, flag: "missing" };
   const access: DigitalAccess = { kind: "account" };
-  const headers = digitalProofHeaders(request, access);
+  const headers = buyerProofHeaders(request, access);
   if (!headers) return { ok: false, flag: "signin" };
-  const response = await callApi(`/api/v1/customer-auth/delivery-messages/${encode(messageId)}/reveal`, { method: "POST", headers }, WRITE_TIMEOUT_MS);
+  const response = await callBuyerApi("downloads", `/api/v1/customer-auth/delivery-messages/${encode(messageId)}/reveal`, { method: "POST", headers }, WRITE_TIMEOUT_MS);
   if (!response) return { ok: false, flag: "unavailable" };
   if (!response.ok) return refusal(response, access);
   const data = await envelopeData(response);
@@ -202,11 +156,7 @@ export async function revealDeliveryMessage(request: Request, messageId: string)
 
 /** The posted fields of a small form (urlencoded or multipart), or null. */
 export async function readSmallForm(request: Request): Promise<FormData | null> {
-  const declared = Number(request.headers.get("content-length") ?? "0");
-  if (Number.isFinite(declared) && declared > MAX_FORM_BYTES) return null;
-  const type = request.headers.get("content-type")?.toLowerCase() ?? "";
-  if (!type.startsWith("multipart/form-data") && !type.startsWith("application/x-www-form-urlencoded")) return null;
-  const read = await readBoundedForm(request, MAX_FORM_BYTES);
+  const read = await readPostedForm(request, MAX_FORM_BYTES);
   return read.ok ? read.value : null;
 }
 
@@ -219,10 +169,6 @@ export function formAccess(form: FormData | null): DigitalAccess | null {
 
 export function formReturnPath(form: FormData | null, access: DigitalAccess | null): string {
   return safeDownloadReturnPath(form?.get("returnTo")) ?? defaultDownloadReturnPath(access ?? { kind: "account" });
-}
-
-export function privateRedirect(location: string): Response {
-  return new Response(null, { status: 303, headers: { Location: location, ...PRIVATE_HEADERS } });
 }
 
 /**
@@ -266,7 +212,7 @@ export async function proxyDownloadStream(
   params: DownloadTicketParams | null,
 ): Promise<Response> {
   if (!params) return streamFailure(404);
-  const proof = digitalProofHeaders(request, access);
+  const proof = buyerProofHeaders(request, access);
   if (!proof) return streamFailure(404);
   const headers = new Headers({ Accept: "application/octet-stream" });
   if (access.kind === "receipt") headers.set("X-Receipt-Token", proof.get("X-Receipt-Token")!);

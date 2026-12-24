@@ -8,8 +8,8 @@ merchant adds a courier under Settings > Shipping > Couriers and enters its keys
 
 | Courier | Auth | Webhook callback | Lookup by order id |
 |---------|------|------------------|--------------------|
-| Pathao (`scalius.bangladesh:pathao`) | OAuth password grant; production `api-hermes.pathao.com` or sandbox `courier-api-sandbox.pathao.com` | `/api/v1/webhooks/couriers/scalius.bangladesh:pathao` (or the old `/api/v1/webhooks/pathao`), `X-PATHAO-Signature` | none |
-| Steadfast (`scalius.bangladesh:steadfast`) | `Api-Key` and `Secret-Key` headers; production only, no sandbox | `/api/v1/webhooks/couriers/scalius.bangladesh:steadfast` (or the old `/api/v1/webhooks/steadfast`), `Authorization: Bearer` | by invoice |
+| Pathao (`scalius.bangladesh:pathao`) | OAuth password grant; production `api-hermes.pathao.com` or sandbox `courier-api-sandbox.pathao.com` | `/api/v1/webhooks/couriers/scalius.bangladesh:pathao`, `X-PATHAO-Signature` | none |
+| Steadfast (`scalius.bangladesh:steadfast`) | `Api-Key` and `Secret-Key` headers; production only, no sandbox | `/api/v1/webhooks/couriers/scalius.bangladesh:steadfast`, `Authorization: Bearer` | by invoice |
 | Another courier app | the app's own settings | `/api/v1/webhooks/couriers/{id}` when the app implements `verifyWebhook` | when the app implements `findShipment` |
 
 ## Rules
@@ -27,6 +27,9 @@ merchant adds a courier under Settings > Shipping > Couriers and enters its keys
 - Never log credentials, courier responses, buyer contact data, addresses or webhook bodies.
 
 ## Webhooks
+
+The URLs older releases used (`/api/v1/webhooks/pathao`, `/api/v1/webhooks/steadfast`) answer 404 since
+2026-10-14: a merchant who still has one in the courier's portal must enter the URL above.
 
 `apps/api/src/routes/webhooks/couriers.ts` serves every courier push; the app's `verifyWebhook` is the
 authentication. Exactly one active provider row of the courier must exist (else 401); the app checks the

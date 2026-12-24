@@ -17,7 +17,7 @@ import {
 } from "@scalius/shared/catalog-tree";
 import { AppError, ConflictError, NotFoundError } from "@scalius/core/errors";
 import type { MoveCategoryInput } from "./categories.validation";
-import { assertCategoryClaimsCurrent } from "./categories.revision";
+import { categoryRevisions } from "./categories.revision";
 import { publicCategoryConditions } from "./categories.publication";
 import { deps } from "../../cache-deps";
 import { truthfulUpdatedAt } from "../../utils/truthful-updated-at";
@@ -129,7 +129,7 @@ export async function moveCategory(
     if (!existing) throw new NotFoundError("Category not found");
     const claims = [{ id, expectedRevision: data.expectedRevision }];
     if (existing.deletedAt || existing.revision !== data.expectedRevision) {
-        await assertCategoryClaimsCurrent(db, claims, "active");
+        await categoryRevisions.assertCurrent(db, claims, "active");
     }
     if (existing.parentId === data.parentId) {
         return { revision: existing.revision, parentId: existing.parentId, changed: false };
@@ -156,7 +156,7 @@ export async function moveCategory(
         rethrowCategoryTreeRefusal(error, id, data.parentId);
     }
     if (!updated) {
-        await assertCategoryClaimsCurrent(db, claims, "active");
+        await categoryRevisions.assertCurrent(db, claims, "active");
         throw new ConflictError("Category could not be moved. Reload and try again.");
     }
     return { revision: updated.revision, parentId: data.parentId, changed: true };
