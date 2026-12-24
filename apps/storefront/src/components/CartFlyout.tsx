@@ -49,7 +49,7 @@ import { cartEstimate, cartHasMixedFulfilment, cartLineDiscountsOf, cartLineEntr
 /** The drawer's suggestions: a chunk of their own, loaded with the open drawer (never with the first add to cart). */
 const DrawerRecommendations = React.lazy(() => import("./cart/DrawerRecommendations"));
 
-export const cartOpenState = atom<boolean>(false);
+const cartOpenState = atom<boolean>(false);
 
 /*
  * The drawer's class lists are written out whole: it ships no runtime class

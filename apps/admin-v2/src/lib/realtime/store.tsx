@@ -18,8 +18,6 @@ import type { PresenceKeyPrefix, PresenceListPrefix } from "@scalius/shared/real
 import type { RealtimeHandle, RealtimeListener } from "./connection";
 import { setRealtimeOpen } from "../admin-query-client";
 
-export { pollWhileOffline } from "../admin-query-client";
-
 export type PresencePrefix = PresenceKeyPrefix;
 
 /**

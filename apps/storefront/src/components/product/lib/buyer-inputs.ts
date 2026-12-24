@@ -39,7 +39,7 @@ import type { CartLineProperty } from "@/store/cart";
 import { BUY_FORM_VARIANT_FIELDS, BUYER_INPUT_FIELD_PREFIX, PURCHASE_OPTION_FIELD } from "./buy-form";
 import { appLineInputVariantIds } from "./app-line-inputs";
 
-export const BUYER_INPUT_COPY_KEYS = [
+const BUYER_INPUT_COPY_KEYS = [
   "customizationRequiredText",
   "customizationRequiredChoiceText",
   "customizationRequiredCheckText",
@@ -233,7 +233,7 @@ export function buyerInputsSurchargeMinor(
   return total;
 }
 
-export interface BuyerInputError {
+interface BuyerInputError {
   key: string;
   message: string;
 }

@@ -10,6 +10,19 @@ Related docs:
 - Operations and recovery: `audit/OPERATIONAL_RUNBOOK.md` (private checkout only).
 - Plan profile: [FREE-PLAN.md](./FREE-PLAN.md). Cost per operation and the scale proof: [SCALE.md](./SCALE.md). Provider cutover: [DATABASE-PORTABILITY.md](./DATABASE-PORTABILITY.md).
 
+## Design choices, and why
+
+Each choice holds while its reason holds. Challenge it with a measurement.
+
+| Choice | Reason |
+| --- | --- |
+| One store is shared code, one database, one R2 bucket, two rate limiters and one SQLite Durable Object; no KV, no queue | Cloudflare caps KV namespaces (1,000) and queues (10,000) per account, and one account may hold very many stores. |
+| Checkout writes only authority rows; projections that must be current are trigger-kept in the same commit; late work runs in drains | D1 bills a written row at 1,000 times a read one. |
+| No write serializes on one global row | A store that grows into PostgreSQL must get faster, not contend. |
+| Core features use the primitives apps get (objects, functions, storefront blocks, events) | It keeps the primitives honest and the core small. |
+| The database is the authority; the Cache API is speed only | Caches are dependency-validated, never trusted. |
+| No backward compatibility before 2.0.0, except the plugin contract | Apps outside this repository depend on that one. |
+
 ## System overview
 
 ```text
@@ -41,6 +54,7 @@ Related docs:
 
 - The API Worker serves the dashboard SPA (`apps/admin-v2/dist`) through its `ASSETS` binding. `apps/admin-v2` has no Wrangler config. On the dashboard host the API Worker serves the SPA shell, Better Auth (`<base>/api/auth/*`) and the API (`<base>/api/v1/*`): `apps/api/src/dashboard/surface.ts`.
 - The storefront Worker reads everything through `BACKEND_API` and has no KV binding.
+- API responses use the envelope `{ success: true, data: T }`; each app unwraps it once.
 - Local ports: API 8787, storefront 4322, dashboard dev server 4323 (`scripts/dev-ports.mjs`).
 - `apps/api/src/runtime/route-table.ts` is the one mount table of `/api/v1`: every router mount and path-scoped middleware, in order, each tagged with its lazy route group. `runtime/fetch-runtime-app.ts` (families `probe`, `public`, `admin`, `system`, `docs`, `plugins`), `runtime/public-app.ts` and `runtime/admin-app.ts` (their groups) classify a request from its paths and load only that group's app.
 - Each group's app (`runtime/<group>-app.ts`) supplies the routers and middleware its table steps name; `apps/api/src/app.ts`, the full contract app behind the OpenAPI contract, applies every step with the same builder (`runtime/route-groups.ts`). `runtime/route-family-parity.test.ts` checks each route belongs to one group and both apps run the same middleware on the same paths.
@@ -140,23 +154,7 @@ The graph has no cycle, and no file cycle crosses a unit. So importing a domain 
 
 ### The dependency graph
 
-A domain sits one layer above the highest domain it imports. The layers as of this writing (the allowlist, not this list, is checked):
-
-```text
-L9   agent-storefront
-L8   checkout · storefront · warranty
-L7   analytics · conversations · fulfilment
-L6   navigation · orders · store-transfer
-L5   catalog · delivery · digital · payments · product-admin
-L4   brands · categories · customer-marketing · inventory · pages · plugins · price-lists · promotions · reviews · sales-channels
-L3   custom-fields · notifications · objects · onboarding · products · tax
-L2   customers · markets · media · platform
-L1   gift-cards · settings
-L0   agent-access · attributes · buyer-uploads · collections · events · fraud-checker
-     media-references · order-kernel · payouts · translations
-```
-
-Rules that keep it acyclic:
+The edges are `scripts/core-domain-graph.allow.json`. Rules that keep it acyclic:
 
 - **Leaf domains import no domain** (the L0 row). Put a fact in a leaf when several domains act on it and none should own the others.
 - **`settings` imports only `media-references`.** The document store is infrastructure (`@scalius/core/settings-store`). A domain declares the documents it owns.
@@ -186,7 +184,7 @@ Shared composition files are split so that features in different domains never e
 
 ## Runtime configuration boundary
 
-Wrangler configs declare resource bindings only and carry no `vars`, except `LOCAL_MAILPIT_URL` in `apps/api/wrangler.local.jsonc`. `pnpm check:env` enforces this. It allows no KV namespace and no queue, and limits R2, rate-limit and Durable Object bindings to R2 `BUCKET`, rate limiters `RL_STRICT` and `RL_STANDARD` and the Durable Object `REALTIME_HUB` (class `RealtimeHub`, SQLite-backed, created by a `new_sqlite_classes` migration) (`ALLOWED_RESOURCE_BINDINGS` in `scripts/check-worker-env.mjs`). The API Worker also binds the database `DB`, the `EMAIL` sender, `ASSETS` and `CF_VERSION_METADATA`; the storefront Worker binds `BACKEND_API` (the API service), `ASSETS` and `CF_VERSION_METADATA`. A deploy with `--plugin-sandbox` (Workers Paid, uploaded apps) also gives both Workers the Worker Loader `LOADER` in their generated deploy configs (`withPluginSandbox` in `scripts/plugins.mjs`); the committed configs never declare it. It rejects a Cloudflare Images (`images`) binding: no Worker encodes images (transformations are billed per unique image and add a Cloudflare product per store). The dashboard browser and the CLI encode WebP renditions, and an open dashboard tab renders any that are pending (see [STOREFRONT-PERFORMANCE.md](./STOREFRONT-PERFORMANCE.md), media). It requires `CF_VERSION_METADATA`, keeps the entrypoints uncached and checks each Worker's `Env` declaration.
+Wrangler configs declare resource bindings only and carry no `vars`, except `LOCAL_MAILPIT_URL` in `apps/api/wrangler.local.jsonc`. `pnpm check:env` enforces this. It allows no KV namespace and no queue, and limits R2, rate-limit and Durable Object bindings to R2 `BUCKET`, rate limiters `RL_STRICT` and `RL_STANDARD` and the Durable Object `REALTIME_HUB` (class `RealtimeHub`, SQLite-backed, created by a `new_sqlite_classes` migration) (`ALLOWED_RESOURCE_BINDINGS` in `scripts/check-worker-env.mjs`). The API Worker also binds the database `DB`, the `EMAIL` sender, `ASSETS` and `CF_VERSION_METADATA`; the storefront Worker binds `BACKEND_API` (the API service), `ASSETS` and `CF_VERSION_METADATA`. Each writes one optional Analytics Engine dataset (`AGENT_METRICS`, `RUM`). A deploy with `--plugin-sandbox` (Workers Paid, uploaded apps) also gives both Workers the Worker Loader `LOADER` in their generated deploy configs (`withPluginSandbox` in `scripts/plugins.mjs`); the committed configs never declare it. It rejects a Cloudflare Images (`images`) binding: no Worker encodes images (transformations are billed per unique image and add a Cloudflare product per store). The dashboard browser and the CLI encode WebP renditions, and an open dashboard tab renders any that are pending (see [STOREFRONT-PERFORMANCE.md](./STOREFRONT-PERFORMANCE.md), media). It requires `CF_VERSION_METADATA`, keeps the entrypoints uncached and checks each Worker's `Env` declaration.
 
 - Installed secrets: `SCALIUS_SECRET` on both Workers and `CREDENTIAL_ENCRYPTION_KEY` on the API Worker. Every per-purpose secret is HKDF-derived from `SCALIUS_SECRET` at Worker entry (`packages/shared/src/runtime-secrets.ts`).
 - Public origins are the `platform` settings document, not deployment configuration. Merchants edit the origins under Settings > Store details > Web addresses. They edit the customer cookie domain, extra CORS origins and single sign-on under Settings > Advanced > Sign-in and access. `GET /api/v1/platform` serves the four origins and the setup-token and identity-handoff flags with `Cache-Control: no-store`.
@@ -251,7 +249,7 @@ POST /storefront/agent-contexts/     POST /admin/orders
 
 There is one checkout authority: the server-owned storefront context. A buyer agent drives its context with its grant; the storefront drives a browser's with a token kept in an HttpOnly cookie (`apps/storefront/src/lib/checkout/context-session.ts`). The browser's cart checks send the cart the browser holds and store nothing; a quote first puts the cart, delivery selection, codes and presence in the context (`storefront.context.sync`, no write when nothing changed) and prices that revision; submit places the context's cart at the reviewed quote's revision and fingerprint (`packages/shared/src/storefront-context-checkout.ts`). The handlers are `validateContextCart`, `quoteContextCheckout` and `submitContextCheckout` (`apps/api/src/routes/storefront-orders/`). The no-JavaScript cash checkout (`/checkout/quick`) runs the same steps on the server.
 
-Every storefront and agent checkout commits through `commitStorefrontOrderPayload` (`checkout/commit.ts`) as one `safeBatch()` of guarded statements. The batch also holds the context at the reviewed revision and empties its cart. Order items exist when the response is sent. The commit asserts the `checkoutAuthorityRevision` it priced against. If catalog, delivery, tax or checkout policy changed, the commit rolls back and the buyer reviews again. A committed order still replays from its idempotency row.
+Every storefront and agent checkout commits through `commitStorefrontOrderPayload` (`checkout/commit.ts`) as one `safeBatch()` of guarded statements. The batch also holds the context at the reviewed revision and empties its cart. Order items exist when the response is sent. The commit asserts the checkout fence it priced against (`checkout_fences`: one revision per product, settings document, shipping, tax and markets). If one of them moved, the commit rolls back and the buyer reviews again. A committed order still replays from its idempotency row.
 
 Stock holds live only on `product_variants` (`reserved_stock`, `stock_version`), with one ledger-v2 movement per change. A new order starts with `inventory_action = reserved` when any line is tracked.
 
@@ -328,7 +326,7 @@ Inventory protection: a status transition writes a deterministic `inventory_move
 ### Notifications and courier webhooks
 
 - **Notifications.** A fact commits a `notification_outbox` row and hands its id to the sender, which runs after the response. The row carries no contact. The sender claims the row, reads the channel rules, fences each recipient with a `notification_delivery_receipts` row and calls the provider. A failure marks the row failed with backoff, and the cron's `notification_drain` retries it. Order types are `ORDER_NOTIFICATION_TYPES` (`notifications/notification-types.ts`).
-- **Courier webhooks.** Every courier is an app's: `POST /api/v1/webhooks/couriers/{provider}` (and the old `/webhooks/pathao`, `/webhooks/steadfast`, forwarded to the Bangladesh pack's couriers) has the app verify the callback; the route then claims a `webhook_events` row, save the shipment status, update the fulfilment ledger and move the order through `updateOrderStatusFromShipment()` (`delivery/tracking.ts`). A refused transition is skipped, and an admin change wins a race. The shipment-to-order status map is `delivery/tracking.ts`.
+- **Courier webhooks.** Every courier is an app's: `POST /api/v1/webhooks/couriers/{provider}` has the app verify the callback; the route then claims a `webhook_events` row, saves the shipment status, updates the fulfilment ledger and moves the order through `updateOrderStatusFromShipment()` (`delivery/tracking.ts`). A refused transition is skipped, and an admin change wins a race. The shipment-to-order status map is `delivery/tracking.ts`.
 
 ## Money
 
@@ -374,21 +372,7 @@ Gateway port rules: [payments README](../packages/core/src/modules/payments/READ
 
 ## Settings documents
 
-A settings document is one `settings` row: `category` is the document key, `key` is `'document'`, `value` is JSON and `revision` is the CAS counter. A domain declares each document with `defineSettingsDocument()` (`packages/core/src/settings-store/index.ts`), the only code that reads or writes document rows. Secret fields hold `enc:` ciphertext under `CREDENTIAL_ENCRYPTION_KEY` and are decrypted strictly. The `platform` and `security` documents also have a 60-second per-colo Cache API mirror (`settingsMirror(env)`). "Declared in" paths are under `packages/core/src/modules/`.
-
-| Document key | Declared in | Holds | Secret fields |
-|--------------|-------------|-------|---------------|
-| `platform` | `platform/document.ts` | Public origins, cookie domain, CORS origins, identity handoff | -- |
-| `notifications`, `notification_templates` | `notifications/documents.ts` | Channel rules, staff email recipients, WhatsApp order template, message copy | -- |
-| `delivery_pickup` | `delivery/zones.ts` | Revision counter for the local pickup rates (store-wide, no zone) | -- |
-| `inventory` | `products/low-stock-policy.ts` | Default low-stock threshold | -- |
-| `staff-shortcuts:<userId>` | `settings/staff-shortcuts.ts` | One staff member's keyboard shortcuts | -- |
-| `checkout`, `customer_auth`, `customer_countries`, `customer_requests`, `marketing_consent` | `settings/documents.ts` | Checkout flow, sign-in policy, phone countries, buyer requests, marketing consent | -- |
-| `currency`, `business`, `seo`, `media`, `security`, `policies`, `emi`, `reviews`, `gift_cards` | `settings/documents.ts` | Currency, business identity, discovery policy, media hosts, CSP sources, policy pages, EMI plans, review and gift-card defaults | -- |
-| `email`, `whatsapp`, `sms`, `firebase` | `settings/documents.ts` | Messaging providers | Resend key, WhatsApp token, SMS keys, service account |
-| `stripe`, `payment_methods` (and the retired `sslcommerz`, cleared by the Bangladesh pack's activation) | `settings/documents.ts` | Stripe and the checkout method allowlist | Stripe secret and webhook secret (old SSLCommerz store password) |
-| `meta_conversions` | `settings/documents.ts` | Meta Conversions API | Access token |
-| `plugin_registry` | `plugins/registry-trust.ts` | App registries and trusted developer keys (Super Admin only) | -- |
+A settings document is one `settings` row: `category` is the document key, `key` is `'document'`, `value` is JSON and `revision` is the CAS counter. A domain declares each document with `defineSettingsDocument()` (`packages/core/src/settings-store/index.ts`), the only code that reads or writes document rows. Secret fields hold `enc:` ciphertext under `CREDENTIAL_ENCRYPTION_KEY` and are decrypted strictly. The `platform` and `security` documents also have a 60-second per-colo Cache API mirror (`settingsMirror(env)`). `git grep defineSettingsDocument packages/core/src` lists them.
 
 Fraud-checker provider rows (`category = 'fraud-checker'`) and `notification_provider_health` markers share the table but are not documents. The storefront theme is not a settings document: it lives in `theme_settings` and `theme_settings_drafts`.
 
@@ -439,21 +423,6 @@ A third party builds a payment provider as an app: [plugin-sdk README](../packag
 
 Core has no courier of its own. A courier is an app's courier provider ([plugin-sdk README](../packages/plugin-sdk/README.md), "Build a courier"); a regional one belongs in that country's pack (the Bangladesh pack holds Pathao and Steadfast). Anything the courier needs from the platform goes into the courier port (`packages/shared/src/plugins/providers/courier.ts`), never into a core adapter.
 
-### Add a built-in SMS provider
+### Add an SMS provider
 
-1. Write `packages/core/src/integrations/sms/providers/<id>.ts`.
-2. Add its id to `BUILT_IN_SMS_PROVIDER_IDS` (`integrations/sms/port.ts`) and its adapter to `BUILT_IN_SMS_ADAPTERS` (`integrations/sms/sms-settings.ts`).
-3. Add its credential fields to `smsDocument` in `packages/core/src/modules/settings/documents.ts`, with secret fields.
-
-The notification channels (`email`, `sms`, `whatsapp`, `push`) are fixed in the `notifications` domain.
-
-## Key invariants
-
-1. Stock is deducted on shipment, not on payment.
-2. Every status transition passes the state machine. Shipped, delivered and returned come only from fulfilment actions.
-3. Every stock mutation uses a `stockVersion` CAS and writes its ledger-v2 edge in the same batch.
-4. Payment confirmation is one `safeBatch()` across the order, the payment record and the payment plan.
-5. Webhook handlers claim before side effects and store the verified event. A duplicate returns success. The apply runs after the response and retries from the row.
-6. API responses use the envelope `{ success: true, data: T }`. Consumers read `data` (the storefront uses `apps/storefront/src/lib/api/unwrap.ts`).
-7. Secrets come from `env.*` at request time, never from `import.meta.env` at build time.
-8. Core domains are reached only through their entries, and the domain graph is acyclic; a new edge is a reviewed allowlist change.
+Core has none: an SMS gateway is an app's `sms` provider ([plugin-sdk README](../packages/plugin-sdk/README.md)), and Settings → Notifications picks one. The notification channels (`email`, `sms`, `whatsapp`, `push`) are fixed in the `notifications` domain.

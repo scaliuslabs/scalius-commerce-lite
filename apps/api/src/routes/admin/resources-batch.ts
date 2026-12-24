@@ -34,7 +34,7 @@ import { AppError, ValidationError } from "@scalius/core/errors";
 import { scopedRequestKey } from "./idempotency";
 
 /** 1 to 64 printable ASCII characters (space included); opaque to the API. */
-export const BATCH_ITEM_KEY_PATTERN = /^[\x20-\x7E]{1,64}$/u;
+const BATCH_ITEM_KEY_PATTERN = /^[\x20-\x7E]{1,64}$/u;
 const MAX_ERROR_MESSAGE = 300;
 
 export const batchItemKeySchema = z.string().regex(BATCH_ITEM_KEY_PATTERN, "key is 1 to 64 printable characters.").openapi({

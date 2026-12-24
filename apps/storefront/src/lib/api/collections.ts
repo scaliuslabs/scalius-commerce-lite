@@ -128,20 +128,6 @@ export async function getCollectionDirectory(): Promise<CollectionDirectoryEntry
 }
 
 /**
- * Fetches a single collection by its ID, including its associated products and category details.
- * Coalesced per request; the API caches it, validated by its dependencies.
- * @param id The unique identifier of the collection.
- * @returns A promise resolving to a detailed Collection object or null if not found.
- */
-export async function getCollectionById(
-  id: string,
-  options: ProductListOptions = {},
-): Promise<CollectionWithProducts | null> {
-  const result = await getCollectionByIdResult(id, options);
-  return result.state === "found" ? result.data : null;
-}
-
-/**
  * Reads collection detail data while preserving authoritative not-found
  * separately from temporary upstream failures and malformed responses.
  */

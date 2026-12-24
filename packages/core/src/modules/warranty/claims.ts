@@ -87,7 +87,7 @@ export type ClaimActor = ConversationActor;
 // The warranty a claim is about
 // ─────────────────────────────────────────
 
-export interface ClaimableWarranty {
+interface ClaimableWarranty {
   id: string;
   orderId: string;
   orderItemId: string;
@@ -680,7 +680,7 @@ export async function getWarrantyClaim(db: Database, claimId: string): Promise<S
   return presentStaffClaim(row);
 }
 
-export interface ClaimCursor {
+interface ClaimCursor {
   createdAt: number;
   id: string;
 }

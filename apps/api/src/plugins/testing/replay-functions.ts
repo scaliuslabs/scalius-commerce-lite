@@ -124,10 +124,10 @@ function undeclaredSettings(installation: PluginInstallation, settings: ReplaySe
 /** The instant the replay's store lives at: every function run hears it (`input.now`), and it never moves. */
 export const REPLAY_NOW = Date.UTC(2027, 0, 15, 9, 30);
 /** Real time an isolate run may take before it is recorded "timed out" and its worker terminated. */
-export const ISOLATE_DEADLINE_MS = 10_000;
+const ISOLATE_DEADLINE_MS = 10_000;
 
 /** What crossed the sandbox boundary on one run, for its digests (tests/replay/replay-compat.ts). */
-export interface ReplayRunTrace {
+interface ReplayRunTrace {
   /** `{ point, input, seed }` as the isolate received them. */
   call: unknown;
   /** The bundle's own answer (before the host's validator), or null when it gave none. */

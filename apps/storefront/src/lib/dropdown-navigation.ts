@@ -1,4 +1,4 @@
-export type DropdownPlacement = "above" | "below";
+type DropdownPlacement = "above" | "below";
 
 export interface DropdownLayout {
   placement: DropdownPlacement;

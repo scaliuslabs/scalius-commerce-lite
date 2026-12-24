@@ -18,18 +18,18 @@ import { buyerText } from "@scalius/shared/buyer-text";
 const iso = z.string().openapi({ format: "date-time" });
 const rating = z.number().int().min(1).max(5);
 
-export const reviewStatusSchema = z.enum(REVIEW_STATUSES);
+const reviewStatusSchema = z.enum(REVIEW_STATUSES);
 
 // ── Public ────────────────────────────────────────────────────────────────
 
-export const publicReviewSummarySchema = z.object({
+const publicReviewSummarySchema = z.object({
   average: z.number().min(0).max(5).openapi({ description: "Average of published reviews, truncated to two decimals; 0 with none." }),
   count: z.number().int().nonnegative(),
   histogram: z.array(z.object({ rating, count: z.number().int().nonnegative() })).length(5)
     .openapi({ description: "Published reviews per star, 5★ first." }),
 }).openapi("PublicReviewSummary");
 
-export const publicReviewSchema = z.object({
+const publicReviewSchema = z.object({
   id: z.string(),
   rating,
   title: buyerText(z.string().nullable()),
@@ -74,7 +74,7 @@ export const productPageReviewFields = {
 
 // ── Buyer ─────────────────────────────────────────────────────────────────
 
-export const buyerReviewSchema = z.object({
+const buyerReviewSchema = z.object({
   id: z.string(),
   orderId: z.string(),
   orderItemId: z.string(),
@@ -95,7 +95,7 @@ export const buyerReviewSchema = z.object({
   canEdit: z.boolean(),
 }).openapi("BuyerReview");
 
-export const reviewableLineSchema = z.object({
+const reviewableLineSchema = z.object({
   orderId: z.string(),
   orderNumber: z.number().int().nullable().openapi({ description: "The order's number, unformatted: the reader writes it (#1001, #১০০১ in Bangla)." }),
   orderItemId: z.string(),
@@ -191,7 +191,7 @@ export const adminReviewPageSchema = z.object({
   nextCursor: z.string().nullable(),
 }).openapi("AdminReviewPage");
 
-export const productReviewStatsSummarySchema = z.object({
+const productReviewStatsSummarySchema = z.object({
   productId: z.string(),
   productName: z.string(),
   count: z.number().int().nonnegative(),

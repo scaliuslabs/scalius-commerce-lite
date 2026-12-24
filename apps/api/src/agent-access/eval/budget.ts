@@ -5,7 +5,7 @@
 // that save calls keep passing.
 
 /** A refusal that hands the merchant an approval link: part of the gated-write flow, not a failure. */
-export const APPROVAL_REFUSAL = "confirmation_required";
+const APPROVAL_REFUSAL = "confirmation_required";
 
 export interface TaskBudget {
   calls: number;
@@ -36,7 +36,7 @@ export interface BudgetUsage {
 
 const short = (tool: string) => tool.replace(/^scalius_/, "");
 
-export const isFailedCall = (call: BudgetCall) => call.isError && call.errorCode !== APPROVAL_REFUSAL;
+const isFailedCall = (call: BudgetCall) => call.isError && call.errorCode !== APPROVAL_REFUSAL;
 
 export function budgetUsage(calls: readonly BudgetCall[]): BudgetUsage {
   const callsByTool: Record<string, number> = {};

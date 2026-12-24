@@ -28,7 +28,7 @@ import {
 
 
 /** The rules of one country, for labels and messages outside the editor. */
-export function useAddressRules(countryCode: string | null | undefined) {
+function useAddressRules(countryCode: string | null | undefined) {
   const code = countryCode && !usesLocationPicker(countryCode) ? countryCode : null;
   return useQuery({ ...addressRulesQueryOptions(code ?? "BD"), enabled: code !== null });
 }

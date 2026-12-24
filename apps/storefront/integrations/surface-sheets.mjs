@@ -61,7 +61,7 @@ export const SURFACE_SHEET_FILES = Object.freeze({
 });
 
 /** The sheet's file name in the build's asset directory (the directory is per build, so no content hash). */
-export function surfaceSheetFileName(surface) {
+function surfaceSheetFileName(surface) {
   return `surface-${surface}.css`;
 }
 

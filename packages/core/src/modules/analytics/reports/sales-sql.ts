@@ -30,7 +30,7 @@ import {
 } from "@scalius/shared/analytics-period";
 import type { WeekDay } from "@scalius/shared/week-start";
 
-export { shopMinorSql, NON_SALES_STATUSES, REVERSED_STATUSES, COUNTED_RETURN_STATUSES } from "@scalius/database/analytics-sales-sql";
+export { shopMinorSql, NON_SALES_STATUSES } from "@scalius/database/analytics-sales-sql";
 export type { SalesLineOptions } from "@scalius/database/analytics-sales-sql";
 
 /**
@@ -181,20 +181,6 @@ export function lineMeasuresSql(alias = "lv"): SQL {
       coalesce(sum(${alias}.gross - ${alias}.disc - ${alias}.returns), 0) as net_sales,
       coalesce(sum(${alias}.kept_tax), 0) as taxes,
       coalesce(sum(${alias}.gross - ${alias}.disc - ${alias}.returns + ${alias}.kept_tax), 0) as total_sales`);
-}
-
-/**
- * Whether a customer ordered before the scope started (any sales order),
- * through `orders_customer_activity_idx`. An order without a customer record
- * is its own customer: nothing precedes it.
- */
-export function hasPriorSalesOrderSql(scopeStart: number, alias = "so"): SQL {
-  const order = sql.raw(alias);
-  return sql`(case when ${order}.customer_id is not null and exists (
-      select 1 from orders p
-      where p.customer_id = ${order}.customer_id and p.deleted_at is null
-        and p.created_at < ${scopeStart} and p.status not in (${NON_SALES})
-    ) then 1 else 0 end)`;
 }
 
 /** Whether an order is its customer's first sales order ever (ties broken by id). */

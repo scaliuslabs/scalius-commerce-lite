@@ -87,7 +87,7 @@ function dateFromSitemapValue(date: string | number | Date): Date {
   return new Date(date);
 }
 
-export function formatDate(date: string | number | Date): string {
+function formatDate(date: string | number | Date): string {
   const d = dateFromSitemapValue(date);
   if (Number.isNaN(d.getTime())) {
     throw new Error('Invalid sitemap date');
@@ -98,7 +98,7 @@ export function formatDate(date: string | number | Date): string {
 /**
  * Generates a sitemap URL entry
  */
-export function generateUrlEntry(url: SitemapUrl): string {
+function generateUrlEntry(url: SitemapUrl): string {
   let xml = '  <url>\n';
   xml += `    <loc>${escapeXml(url.loc)}</loc>\n`;
 
@@ -131,7 +131,7 @@ export function generateSitemap(urls: SitemapUrl[]): string {
 /**
  * Generates a sitemap index entry
  */
-export function generateSitemapIndexEntry(entry: SitemapIndexEntry): string {
+function generateSitemapIndexEntry(entry: SitemapIndexEntry): string {
   let xml = '  <sitemap>\n';
   xml += `    <loc>${escapeXml(entry.loc)}</loc>\n`;
 

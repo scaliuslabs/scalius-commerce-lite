@@ -11,7 +11,7 @@ import { applyAddressRules, loadAddressRules } from "./country-address";
 const COUNTRY = /^[A-Z]{2}$/;
 
 /** A country's rules as a billing address of a mode uses them: a minimal one only its required region and postal code. */
-export function billingRules(rules: AddressRules, mode: BillingAddressMode): AddressRules {
+function billingRules(rules: AddressRules, mode: BillingAddressMode): AddressRules {
   const fields = billingAddressFields(rules, mode);
   return {
     ...rules,

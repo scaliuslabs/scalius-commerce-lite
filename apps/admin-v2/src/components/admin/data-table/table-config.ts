@@ -79,7 +79,7 @@ export const serverTableFeatures = tableFeatures({
   columnMeta: {} as ServerColumnMeta,
 });
 
-export type ServerTableFeatures = typeof serverTableFeatures;
+type ServerTableFeatures = typeof serverTableFeatures;
 export type TableRowData = RowData;
 export type Table<TData extends RowData> = ReactTable<ServerTableFeatures, TData>;
 export type Row<TData extends RowData> = TanStackRow<ServerTableFeatures, TData>;

@@ -1,5 +1,5 @@
 /** Local gallery navigation only: context is a public case id, never a cookie or last-visited global. */
-export const ENTRY_QUERY = "__gallery_entry";
+const ENTRY_QUERY = "__gallery_entry";
 
 export function cleanGalleryUrl(value) {
   const url = new URL(value);

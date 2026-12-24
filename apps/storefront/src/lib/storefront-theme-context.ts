@@ -241,7 +241,7 @@ export function readStorefrontBrandAssets(value: unknown, brand: StorefrontTheme
  * after a failed validation shows none). Each app's schema says which of
  * a skin's values are images (lib/extensions `appSkin`).
  */
-export function readSkinMedia(value: unknown, theme: StorefrontThemeDocument): ReadonlyMap<string, StorefrontBrandAsset> {
+function readSkinMedia(value: unknown, theme: StorefrontThemeDocument): ReadonlyMap<string, StorefrontBrandAsset> {
   if (!Array.isArray(value) || value.length === 0) return new Map();
   const named = new Set(storefrontThemeSkinMediaCandidates(theme.apps?.skins));
   const assets = new Map<string, StorefrontBrandAsset>();

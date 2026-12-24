@@ -2,11 +2,12 @@ name: Shadow parity
 
 # Every node:sqlite test database replays its statements on a second engine and fails a test whose
 # rows, changed-row counts or refusals differ there (packages/database/src/testing/shadow.ts,
-# scripts/test-shadow.mjs). Nightly, one engine a night (PostgreSQL on even days of the year, the
-# Turso engine on odd ones), or on demand; never on a push.
+# scripts/test-shadow.mjs). Weekly, one engine a week (PostgreSQL in even weeks of the year, the Turso
+# engine in odd ones), or on demand; never on a push. A run takes over an hour, and the repository has
+# 2,000 free minutes a month.
 on:
   schedule:
-    - cron: "41 2 * * *"
+    - cron: "41 2 * * 3"
   workflow_dispatch:
     inputs:
       provider:
@@ -57,16 +58,26 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Pick tonight's engine
+      - name: Pick this week's engine
         id: engine
         run: |
           if [ -n "${{ inputs.provider }}" ]; then
             echo "provider=${{ inputs.provider }}" >> "$GITHUB_OUTPUT"
-          elif [ $(( 10#$(date -u +%j) % 2 )) -eq 0 ]; then
+          elif [ $(( 10#$(date -u +%V) % 2 )) -eq 0 ]; then
             echo "provider=postgres" >> "$GITHUB_OUTPUT"
           else
             echo "provider=turso" >> "$GITHUB_OUTPUT"
           fi
+
+      - name: Room for a session per shadowed database
+        # Each test database keeps one shadow database open until its file ends; the image's default of
+        # 100 connections refuses some, and a refused shadow fails its test.
+        if: ${{ steps.engine.outputs.provider == 'postgres' }}
+        run: |
+          docker exec ${{ job.services.postgres.id }} psql -U postgres -c "ALTER SYSTEM SET max_connections = 1000"
+          docker restart ${{ job.services.postgres.id }}
+          for _ in $(seq 1 60); do docker exec ${{ job.services.postgres.id }} pg_isready -U postgres -h 127.0.0.1 >/dev/null 2>&1 && break; sleep 1; done
+          docker exec ${{ job.services.postgres.id }} pg_isready -U postgres -h 127.0.0.1
 
       - name: Shadow the suite on ${{ steps.engine.outputs.provider }}
         env:

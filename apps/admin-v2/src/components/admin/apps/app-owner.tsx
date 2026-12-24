@@ -56,7 +56,7 @@ export function useLocalizedObjectTypes() {
 type ObjectTypeText = Parameters<typeof localizedObjectType>[0] & { owner: string; namespace: string };
 
 /** What a row of an app's data says about its owner. */
-export function useAppOwnerLabel(namespace: string, managedLabel: (name: string) => string, enabled = true): { label: string; removed: boolean } {
+function useAppOwnerLabel(namespace: string, managedLabel: (name: string) => string, enabled = true): { label: string; removed: boolean } {
   const t = useMessages(appOwnerMessages);
   const owner = useAppOwner(namespace, enabled);
   return { label: owner.removed ? t("fromRemovedApp", { app: owner.name }) : managedLabel(owner.name), removed: owner.removed };

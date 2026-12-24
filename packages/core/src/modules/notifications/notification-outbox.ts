@@ -54,7 +54,7 @@ export interface NotificationPayload {
     data?: NotificationData;
 }
 
-export type NotificationSendSkipReason =
+type NotificationSendSkipReason =
     | "no_sender"
     | "already_sent"
     | "already_retryable"
@@ -112,7 +112,7 @@ export const NOTIFICATION_QUEUE = leasedQueue(notificationOutbox, {
 });
 
 /** Due rows one drain may list. */
-export const MAX_FLUSH_LIMIT = 200;
+const MAX_FLUSH_LIMIT = 200;
 
 /**
  * Keys that could carry a contact, a message body or a secret. They are
@@ -369,7 +369,7 @@ async function selectNotificationOutboxByDedupeKey(
         .get();
 }
 
-export async function recordNotificationOutbox(
+async function recordNotificationOutbox(
     db: Database,
     input: NotificationInput,
 ): Promise<{ row: NotificationOutboxRow; created: boolean }> {
@@ -422,7 +422,7 @@ function valuesToRow(values: NotificationOutboxInsert): NotificationOutboxRow {
     };
 }
 
-export function createNotificationOutboxId(): string {
+function createNotificationOutboxId(): string {
     return `ono_${createRandomId()}`;
 }
 

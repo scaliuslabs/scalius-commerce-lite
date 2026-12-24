@@ -254,7 +254,7 @@ export async function verifyPaymentRecoveryCode(input: { orderId: string; code: 
 }
 
 /** The receipt, reopened on the payment the buyer was finishing. */
-export function paymentRecoveryReceiptUrl(orderId: string, redirect: Record<string, unknown>): string {
+function paymentRecoveryReceiptUrl(orderId: string, redirect: Record<string, unknown>): string {
   const params = new URLSearchParams({ orderId });
   for (const key of ["payment", "result", "paymentType"] as const) {
     const value = trimmedString(redirect[key]);

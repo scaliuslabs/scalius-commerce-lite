@@ -32,15 +32,11 @@ import {
   giftCardTenderRates,
 } from "@scalius/core/modules/checkout";
 import { listActiveCheckoutRegistrations } from "@scalius/core/modules/plugins";
-import { getCustomerBySession } from "@scalius/core/modules/customers";
-import { ok } from "../../utils/api-response";
 import { getOptionalExecutionContext } from "../../utils/execution-context";
 import { enforceCheckoutPreparationLimit } from "../../utils/checkout-rate-limit";
-import { getCustomerSessionHashKey } from "../../utils/encryption-key";
 import { createCheckoutAppFunctions, requestBuyerLanguage } from "../../plugins/checkout-functions";
 import { checkoutPaymentMethods } from "../../plugins/providers/payment";
 import { getCredentialEncryptionKey } from "../../utils/encryption-key";
-import { successEnvelope, errorResponses, serviceUnavailableResponse } from "../../schemas/responses";
 import {
   addOnTotalsSchema,
   allowedPaymentMethodsSchema,
@@ -57,15 +53,7 @@ import { KIT_ITEMS_MAX, kitItemSchema } from "../../schemas/kits";
 import { cartDiscountSchema, priceCartDiscount } from "./cart-discount";
 import { discountCodeListSchema } from "../../schemas/storefront-discounts";
 import { phoneNumberSchema } from "@scalius/shared/customer-utils";
-import {
-  checkoutPresenceSchema,
-  getCustomerSessionTokenFromRequest,
-  giftCardHandlesSchema,
-  giftCardIssueSchema,
-  lazySessionCustomerId,
-  persistedStorefrontVariantIdSchema,
-  storefrontShippingMethodSnapshotSchema,
-} from "./shared";
+import { checkoutPresenceSchema, giftCardHandlesSchema, giftCardIssueSchema, persistedStorefrontVariantIdSchema, storefrontShippingMethodSnapshotSchema } from "./shared";
 import {
   GIFT_CARD_UNUSABLE_CODE,
   GIFT_CARD_UNUSABLE_MESSAGE,
@@ -123,7 +111,7 @@ const cartIssueSchema = z.object({
 }).openapi("StorefrontCartIssue");
 
 /** An app rule the cart breaks (`cart.validate`). Any one blocks checkout. */
-export const cartRuleErrorSchema = z.object({
+const cartRuleErrorSchema = z.object({
   code: z.string(),
   message: z.string().openapi({ description: "Written by the app for the buyer; show it as text." }),
   index: z.number().int().nullable().openapi({ description: "The cart line it is about (request index); null for the whole cart." }),

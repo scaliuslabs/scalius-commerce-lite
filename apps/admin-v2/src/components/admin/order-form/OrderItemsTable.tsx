@@ -188,7 +188,7 @@ type OrderRow = { kind: "line"; index: number } | { kind: "bundle"; id: string; 
  * The form's rows: each line, except a saved bundle's lines, which are one
  * row (in the place of its first line) changed and removed whole.
  */
-export function orderRows(items: readonly OrderItem[]): OrderRow[] {
+function orderRows(items: readonly OrderItem[]): OrderRow[] {
   const rows: OrderRow[] = [];
   const bundles = new Map<string, Extract<OrderRow, { kind: "bundle" }>>();
   items.forEach((item, index) => {

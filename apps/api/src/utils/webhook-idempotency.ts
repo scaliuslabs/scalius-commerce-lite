@@ -22,7 +22,7 @@ export const DEFAULT_WEBHOOK_PROCESSING_LEASE_SECONDS = 5 * 60;
 export const PAYMENT_EVENT_MAX_ATTEMPTS = 6;
 
 /** Backoff after attempt n fails: 1, 2, 4, 8, 16 minutes. */
-export function paymentEventRetryDelaySeconds(attempts: number): number {
+function paymentEventRetryDelaySeconds(attempts: number): number {
   return 60 * 2 ** (Math.max(1, Math.min(attempts, PAYMENT_EVENT_MAX_ATTEMPTS)) - 1);
 }
 /**

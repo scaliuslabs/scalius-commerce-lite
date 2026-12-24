@@ -34,7 +34,7 @@ export interface CuratedAction {
   run(context: ActionContext): Promise<string | null>;
 }
 
-export interface ActionContext {
+interface ActionContext {
   readonly sqlite: DatabaseSync;
   readonly db: Database;
   readonly rng: Rng;

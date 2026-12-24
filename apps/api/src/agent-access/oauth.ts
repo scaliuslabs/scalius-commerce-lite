@@ -22,7 +22,6 @@ import {
   OAUTH_REGISTER_PATH,
   OAUTH_TOKEN_PATH,
 } from "./paths";
-export { getOAuthCompletionUrl } from "./paths";
 import { DashboardMcpHandler } from "./mcp/dashboard";
 import { StorefrontMcpHandler } from "./mcp/storefront";
 import { withEnvFields } from "../runtime/runtime-env";
@@ -48,7 +47,7 @@ function requireCanonicalApiOrigin(env: Env): string {
   return parsed.origin;
 }
 
-export function getCanonicalMcpResource(env: Env, resource: AgentResource): string {
+function getCanonicalMcpResource(env: Env, resource: AgentResource): string {
   return `${requireCanonicalApiOrigin(env)}${getMcpPath(resource)}`;
 }
 

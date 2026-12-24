@@ -44,12 +44,12 @@ import type { ReportCell, ReportImplementation, ReportParams, ReportRow, SqlRepo
 
 const DAY_SECONDS = 86_400;
 /** Collections a collection report reads (by position), and membership pairs it sends. */
-export const COLLECTION_REPORT_MAX_COLLECTIONS = 200;
-export const COLLECTION_REPORT_MAX_PAIRS = 5_000;
+const COLLECTION_REPORT_MAX_COLLECTIONS = 200;
+const COLLECTION_REPORT_MAX_PAIRS = 5_000;
 /** Abandoned checkouts are kept this many days (`DEFAULT_ABANDONED_CHECKOUT_RETENTION_DAYS`). */
 const ABANDONED_RETENTION_DAYS = 30;
 /** An abandoned checkout counts as recovered when its phone orders within this many days. */
-export const ABANDONED_RECOVERY_WINDOW_DAYS = 7;
+const ABANDONED_RECOVERY_WINDOW_DAYS = 7;
 
 const NON_SALES = sql.raw(NON_SALES_STATUSES.map((status) => `'${status}'`).join(", "));
 
@@ -643,7 +643,7 @@ const financeRefunds: ReportImplementation = {
   },
 };
 
-export const COD_STATES = ["collected", "delivered_unpaid", "with_courier", "not_shipped", "returned_to_sender", "refunded"] as const;
+const COD_STATES = ["collected", "delivered_unpaid", "with_courier", "not_shipped", "returned_to_sender", "refunded"] as const;
 
 /**
  * Cash-on-delivery sales orders of the range by where their cash stands:
@@ -697,7 +697,7 @@ const financeCod: ReportImplementation = {
   },
 };
 
-export const GIFT_CARD_MEASURES = [
+const GIFT_CARD_MEASURES = [
   "outstanding_balance",
   "unusable_balance",
   "issued_purchase",
@@ -961,5 +961,3 @@ export const REPORT_IMPLEMENTATIONS: Record<AnalyticsReportId, ReportImplementat
   abandoned_checkouts: abandonedCheckouts,
   profit_by_product: profitByProduct,
 };
-
-export type { AnalyticsGranularity };

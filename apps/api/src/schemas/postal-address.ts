@@ -9,7 +9,7 @@ import { z } from "@hono/zod-openapi";
 const optionalText = (max: number) => z.string().trim().max(max).nullable().optional();
 
 /** The store's delivery place ids, where its delivery zones use them. */
-export const placeIdsInputSchema = z.object({
+const placeIdsInputSchema = z.object({
   city: z.string().trim().min(1).max(180).nullable().optional(),
   zone: z.string().trim().min(1).max(180).nullable().optional(),
   area: z.string().trim().min(1).max(180).nullable().optional(),
