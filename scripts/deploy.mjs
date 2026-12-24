@@ -65,7 +65,7 @@ import { getArgValue, resolvePnpmExecutable, shellQuote } from "./dev-local-util
 import { readLockfile } from "./plugin-build.mjs";
 import { apiWranglerConfig, pluginSandboxEnabled, withPluginSandbox } from "./plugins.mjs";
 import { resolvePlan, withStorefrontPlanProfile } from "./plan.mjs";
-import { readHiddenLine } from "./demo-store/credentials.mjs";
+import { readHiddenLine } from "./hidden-line.mjs";
 import { readinessChecksOf, readinessHeaders, readinessOperatorToken, readinessSummary } from "./readiness-operator.mjs";
 import { describeDeploySource, readDeploySource, versionAnnotationArgs } from "./deploy-source.mjs";
 import {
