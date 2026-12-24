@@ -143,8 +143,8 @@ import type { EventRepresentation } from "@scalius/shared/events";
  * An order as `orders.get`, `orders.list` and order webhooks carry it: money
  * in integer minor units of `currency`, each line's buyer answers
  * (`properties`, yours and the store's), add-ons (`addOns`, `LineAddOn`) and purchase
- * options, and the discounts it used. Type your reads with it instead of
- * describing the order by hand: `ctx.api.call<{ order: OrderRepresentation }>("orders.get", ...)`.
+ * options, and the discounts it used. `ctx.api.call("orders.get", ...)` and
+ * webhook deliveries are typed with it already; name it in your own functions.
  */
 export type OrderRepresentation = EventRepresentation<"order">;
 /** One line of an `OrderRepresentation`. */
