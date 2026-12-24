@@ -1,0 +1,100 @@
+# Hosting: capacity, limits and live installs
+
+For whoever runs a store, or many. Scalius runs on the Workers API: Cloudflare today, and `workerd` on your own machine for development. What a store may do at once follows from what its host gives, not from a price list.
+
+| Word | Meaning |
+| --- | --- |
+| Capacity | How much the host gives one store: `small`, `standard` or `large` |
+| Fact | A number the host publishes (CPU time, database calls, rows a day), with its source and the date it was checked |
+| Limit | A number the store works within, derived from the facts |
+| Live installs | Apps added from the dashboard while the store runs |
+| Built-in app | An app compiled into the store at deploy |
+| Added app | An app installed while the store runs, kept apart from it |
+
+## Choose a capacity
+
+```sh
+pnpm run deploy --yes                        # small: every Cloudflare account carries it
+pnpm run deploy --capacity standard --yes    # or SCALIUS_CAPACITY=standard in the deploy shell
+```
+
+- **small** is the default and the committed Wrangler configs. Everything fits 10 ms of CPU and 50 database calls a run.
+- **standard** needs an account that accepts a CPU limit; Cloudflare refuses `limits.cpu_ms` on any other. The deploy adds the CPU limit, larger limits and live installs.
+- **large** is standard with five minutes of CPU and 10,000 database calls a run. Choose it for heavy bulk work.
+
+The deploy writes the choice into a generated config (`scripts/capacity.mjs`). With your own `--wrangler-config`, set `limits.cpu_ms`, `define.__SCALIUS_CAPACITY__` and `worker_loaders` there.
+
+## See every limit
+
+```sh
+pnpm limits                         # small; add --capacity standard or large
+pnpm limits notifications           # only names containing a word
+pnpm limits --facts                 # what the host gives, with sources
+```
+
+Each line has the value, what it means, what decided it and where its cost was measured. The facts and the table are one file, `packages/shared/src/capacity.ts`: a limit is what the tightest fact pays for after other work is kept aside, within a floor and a ceiling. Code reads a limit by name (`storeLimits().lists.countCap`) and never asks which capacity or host it is on.
+
+## Set your own limits
+
+A store takes its own values from one setting, `SCALIUS_LIMITS`. No code change, no rebuild, and a deploy keeps it.
+
+```sh
+echo '{ "lists.countCap": 20000, "maintenance.retentionRowsPerDay": 50000 }' > shop.limits.json
+pnpm limits --capacity standard --file shop.limits.json            # shows them in place; exits 1 with the reason if one is refused
+pnpm limits --capacity standard --file shop.limits.json --value \
+  | (cd apps/api && pnpm exec wrangler secret put SCALIUS_LIMITS)   # installs it on the API Worker
+```
+
+- **Many stores:** keep one file per store and add `--name <that store's API Worker>` to `wrangler secret put`, or bind `SCALIUS_LIMITS` as text when you upload each store's Worker.
+- **What is accepted:** any value the host can pay for, also above the usual ceiling, except where the API contract fixes it. `"unlimited"` works where a limit has no ceiling. The refusal names the fact and the highest value that fits.
+- **A wrong value never stops the store.** That limit keeps its derived value, the Worker logs why, and the operator's `/readyz` read shows it under `limits`.
+- **To go back:** `wrangler secret delete SCALIUS_LIMITS`.
+
+A value checks one run at a time. Many raised drains can still meet in one scheduled run, so raise one, watch the cron's CPU and database calls, then the next.
+
+## Live installs
+
+On wherever the host has a Worker Loader (standard and large), on both Workers, with no flag. Turn them off with `--no-live-installs`, `SCALIUS_LIVE_INSTALLS=0`, or for good with `pnpm plugin live-installs off`. The dashboard then says that a developer adds apps.
+
+- **Cost:** Cloudflare bills each added app version that runs as one Dynamic Worker a day. An account's first 1,000 a month are included, then $0.002 each a day (checked 2026-12-25). Ten added apps running every day are about 300 a month. Requests and CPU count as the store's own.
+- **Start-up:** an added app loads on its first use in each copy of the Worker; built-in apps have no such step. A store with no added app loads nothing.
+- **Security:** an added app runs apart from the store. It reaches only approved hosts and the access the owner approved, within its own CPU limit. Only a Super Admin approves an app. A built-in app has no such wall: it is the store's own code, so build one in only from a developer you trust. The activation dialog says so for apps that are not Scalius's own.
+
+First-party apps ship built in and turned off, everywhere. At small capacity every app is built in: `pnpm plugin add`, then deploy.
+
+## Background work
+
+A store has no queue. Work that must survive a failure is a database row first; the request that writes it starts the work after its response, and the cron, every minute, finishes what is still due.
+
+| Work | Durable row | Retry and end |
+| --- | --- | --- |
+| Notifications | `notification_outbox` | backoff; `dead_lettered` after 8 attempts |
+| Events, webhooks, app deliveries | `event_outbox`, `webhook_event_deliveries`, `plugin_event_deliveries` | backoff; `dead_lettered` or `exhausted` after 8 attempts, retried from the dashboard |
+| Payment events | `webhook_events` | 6 attempts, 1 to 16 minutes apart; then `failed`, an issue on the order page |
+| Sign-in codes | `auth_otp_delivery_receipts` | 3 attempts within 6 seconds; the buyer asks for a new code |
+| Bulk runs and app jobs | `bulk_runs` | the cron continues from the run's cursor; a job step is tried 3 times |
+| Catalogue rebuild, recommendations | cursors in `system_kv` | each drain continues the lap |
+
+- A run takes at most its limit (`background.*`) and leaves the rest due. Rows are claimed with a lease and handlers are idempotent, so nothing is sent twice and a crashed run is picked up again.
+- Maintenance jobs rotate (`MAINTENANCE_SWEEPS`): at small one job a minute, so each runs every 23 minutes; at standard every job runs every 15 minutes. The 02:00 store-time minute runs only the nightly pass.
+- History nothing reads any more is deleted in bounded slices (`packages/core/src/modules/orders/history-retention.ts`), capped a day by `maintenance.retentionRowsPerDay`: about 6% of the small capacity's daily writes.
+
+## Large lists
+
+Reading page 500 of a list reads every row before it, so admin orders, products and customers and the public product listings walk by cursor. `total` is exact up to `lists.countCap`; above it `totalIsCapped` is true. A numbered page works below `lists.maxOffset`; a deeper one is a typed 400 (`page_too_deep`). A cursor never carries personal data: a sort on names carries the row's id. The contract is `@scalius/shared/pagination`.
+
+## Database size
+
+A store is one database, and a D1 database refuses writes at its cap (`databaseBytes`: 500 MB at small, 10 GB above). Home warns from 70% and again from 90%, and `pnpm ops:check` warns from 70% with `SCALIUS_SECRET` in the shell. Past the cap the way on is PostgreSQL ([DATABASE-PORTABILITY.md](./DATABASE-PORTABILITY.md)).
+
+## Prove it still fits
+
+```sh
+pnpm capacity:budget              # every request and scheduled run, counted on small and standard
+pnpm capacity:budget --workerd    # also real CPU in workerd
+pnpm capacity:budget --record     # prints the recorded budgets after a deliberate change
+```
+
+`capacity-budget.test.ts`, `maintenance-budget.test.ts` and `sweep-rows-read.test.ts` (all in `apps/api/src`) fail when a run passes what the smallest capacity gives, or when a job reads more as history grows. On the model of `scripts/capacity-budget.mjs` a small store meets the day's written rows first, at about 400 orders a day (an estimate, not measured live). Costs per operation and the catalogue ceiling are in [SCALE.md](./SCALE.md).
+
+After a deploy, watch CPU time of sign-in, checkout and the cron, error 1102, and rows written a day; then run `pnpm ops:check` and `pnpm release:check`.
