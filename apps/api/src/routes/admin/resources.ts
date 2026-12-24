@@ -14,7 +14,7 @@ import { adminRouter } from "./admin-router";
 import { MAX_LINE_QUANTITY, MAX_ORDER_LINES } from "@scalius/shared/order-limits";
 import { LINE_PROPERTY_INPUT_LIMITS } from "@scalius/shared/line-properties";
 import type { Context } from "hono";
-import { and, asc, eq, gte, inArray, isNotNull, isNull, sql, type SQL, type SQLWrapper } from "drizzle-orm";
+import { and, eq, gte, inArray, isNotNull, isNull, sql, type SQL, type SQLWrapper } from "drizzle-orm";
 import { customerTagLinks, customers, INVENTORY_LOCATION_KINDS, INVENTORY_LOCATION_STATUSES, orders, productVariants, products, salesChannelLocations } from "@scalius/database/schema";
 import { canViewLocationDetails, listInventoryLocations } from "@scalius/core/modules/inventory";
 import { isoTimestampSchema } from "../../schemas/timestamps";

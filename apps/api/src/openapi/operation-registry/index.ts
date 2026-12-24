@@ -1,7 +1,6 @@
 // What a route declares about its operation (`agent` and `when`,
 // openapi/route.ts), expanded into the contract's `x-scalius-agent` metadata.
 import type {
-    AgentContinuationOutput,
     AgentOperationBatch,
     AgentOperationExposure,
     AgentOperationHttpMethod,

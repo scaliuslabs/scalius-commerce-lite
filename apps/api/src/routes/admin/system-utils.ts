@@ -365,7 +365,7 @@ const cleanupFcmTokensRoute = createRoute({
 
 app.openapi(cleanupFcmTokensRoute, async (c) => {
     const db = c.get("db");
-    const user = { id: requireStaffId(c, "Unauthorized") };
+    requireStaffId(c, "Unauthorized");
 
     const { invalidTokens } = c.req.valid("json");
 

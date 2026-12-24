@@ -23,7 +23,7 @@
 // No tax preview: `orders.quote` already prices an order's tax at an address.
 import { z } from "@hono/zod-openapi";
 import { createRoute } from "../../openapi/route";
-import { and, eq, gte, isNull, type SQL } from "drizzle-orm";
+import { eq, gte, isNull, type SQL } from "drizzle-orm";
 import { adminRouter } from "./admin-router";
 import type { Database } from "@scalius/database/client";
 import { productVariants, products, taxClasses } from "@scalius/database/schema";

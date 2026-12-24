@@ -170,7 +170,7 @@ export function assertCliMediaVariantsFresh(): void {
 /**
  * One line per dashboard path: `*` for a path parameter, then each method's
  * permission (a bare name, or the rule). A rule several routes share is
- * written once.
+ * written once. A dashboard route that declares none stops the generation.
  */
 export function generateRoutePermissionsSource(document: AgentOperationOpenApiDocument): string {
   const paths = new Map<string, Array<[method: string, rule: string]>>();
@@ -181,7 +181,10 @@ export function generateRoutePermissionsSource(document: AgentOperationOpenApiDo
       const rule = rbac?.type === "permission" ? rbac.permission
         : rbac?.type === "anyOf" || rbac?.type === "allOf" ? { [rbac.type]: rbac.permissions }
           : rbac?.type === "allowAnyAdmin" ? { allowAnyAdmin: true } : null;
-      if (!rule) continue;
+      if (!rule) {
+        if (/^\/api\/v1\/(?:admin|cache)(?:\/|$)/u.test(path)) throw new Error(`${method.toUpperCase()} ${path}: a dashboard route declares its \`permission\` in createRoute.`);
+        continue;
+      }
       const pattern = path.replace(/\{[^}]+\}/g, "*");
       const text = JSON.stringify(rule);
       const rules = paths.get(pattern) ?? [];
