@@ -5,7 +5,7 @@ For whoever runs a store, or many. Scalius runs on the Workers API: Cloudflare t
 | Word | Meaning |
 | --- | --- |
 | Capacity | How much the host gives one store: `small`, `standard` or `large` |
-| Fact | A number the host publishes (CPU time, database calls, rows a day), with its source and the date it was checked |
+| Fact | A number the host or the database publishes (CPU time, database calls, rows a day), with its source and the date it was checked |
 | Limit | A number the store works within, derived from the facts |
 | Live installs | Apps added from the dashboard while the store runs |
 | Built-in app | An app compiled into the store at deploy |
@@ -20,16 +20,29 @@ pnpm run deploy --capacity standard --yes    # or SCALIUS_CAPACITY=standard in t
 
 - **small** is the default and the committed Wrangler configs. Everything fits 10 ms of CPU and 50 database calls a run.
 - **standard** needs an account that accepts a CPU limit; Cloudflare refuses `limits.cpu_ms` on any other. The deploy adds the CPU limit, larger limits and live installs.
-- **large** is standard with five minutes of CPU and 10,000 database calls a run. Choose it for heavy bulk work.
+- **large** is standard with five minutes of CPU a run. Choose it for heavy bulk work.
 
-The deploy writes the choice into a generated config (`scripts/capacity.mjs`). With your own `--wrangler-config`, set `limits.cpu_ms`, `define.__SCALIUS_CAPACITY__` and `worker_loaders` there.
+The deploy writes the choice into a generated config (`scripts/capacity.mjs`). With your own `--wrangler-config`, set `limits.cpu_ms`, `define.__SCALIUS_CAPACITY__` and `worker_loaders` there. `--host` names the host; `cloudflare` is the default and today the only one.
+
+The database has facts of its own, read from what the Worker is bound to:
+
+| Database | A call counts against | Rows and size |
+| --- | --- | --- |
+| D1 | its own calls a run | at small 100,000 rows written and 5 million read a day, 500 MB; above it 10 GB |
+| Turso | the run's requests to outside services | at small the month's allowance of an account without a subscription, by the day, shared by all its databases; above it billed |
+| PostgreSQL | the run's requests to outside services | whatever your server holds |
+
+So at small a store on Turso or PostgreSQL sends fewer webhooks and fetches fewer photos in one run, because its database calls share the same 50, but it counts longer lists and keeps more for apps.
+
+Cloudflare publishes 1,000 D1 calls a run at small and 10,000 above. The facts stay at 50 and 1,000 until `node scripts/probe-db-calls.mjs --account <id>` proves the published ones; it makes a throwaway Worker and database and deletes both.
 
 ## See every limit
 
 ```sh
 pnpm limits                         # small; add --capacity standard or large
 pnpm limits notifications           # only names containing a word
-pnpm limits --facts                 # what the host gives, with sources
+pnpm limits --facts                 # what the host and the database give, with sources
+pnpm limits --database-provider postgres   # or turso; the default is d1
 ```
 
 Each line has the value, what it means, what decided it and where its cost was measured. The facts and the table are one file, `packages/shared/src/capacity.ts`: a limit is what the tightest fact pays for after other work is kept aside, within a floor and a ceiling. Code reads a limit by name (`storeLimits().lists.countCap`) and never asks which capacity or host it is on.
@@ -46,7 +59,7 @@ pnpm limits --capacity standard --file shop.limits.json --value \
 ```
 
 - **Many stores:** keep one file per store and add `--name <that store's API Worker>` to `wrangler secret put`, or bind `SCALIUS_LIMITS` as text when you upload each store's Worker.
-- **What is accepted:** any value the host can pay for, also above the usual ceiling, except where the API contract fixes it. `"unlimited"` works where a limit has no ceiling. The refusal names the fact and the highest value that fits.
+- **What is accepted:** any value the store's facts can pay for, also above the usual ceiling, except where the API contract fixes it. `"unlimited"` works where a limit has no ceiling. The refusal names the fact and the highest value that fits.
 - **A wrong value never stops the store.** That limit keeps its derived value, the Worker logs why, and the operator's `/readyz` read shows it under `limits`.
 - **To go back:** `wrangler secret delete SCALIUS_LIMITS`.
 
@@ -90,7 +103,7 @@ A store is one database, and a D1 database refuses writes at its cap (`databaseB
 ## Prove it still fits
 
 ```sh
-pnpm capacity:budget              # every request and scheduled run, counted on small and standard
+pnpm capacity:budget              # every request and scheduled run, counted on small and standard, with D1 and with a remote database
 pnpm capacity:budget --workerd    # also real CPU in workerd
 pnpm capacity:budget --record     # prints the recorded budgets after a deliberate change
 ```

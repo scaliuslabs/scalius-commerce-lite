@@ -1,14 +1,16 @@
 /**
  * How much one run and one day of this store may do.
  *
- * - `HOST_FACTS`: what a host allows at a capacity, each number with its source. When a vendor changes one, one number changes.
+ * - `HOST_FACTS` and `DATABASE_FACTS`: what a host, and the store's database, allow at a capacity, each number with its
+ *   source. When a vendor changes one, one number changes. `factsOf` puts one of each together.
  * - `LIMITS`: what every limit means and costs. A limit's value is the most the facts pay for, between its floor and
  *   its ceiling; nothing here is picked per capacity.
  * - `SCALIUS_LIMITS`: a store's own values, checked against the facts (`resolveLimits`).
  *
- * The deploy picks the capacity (`--capacity`, scripts/capacity.mjs) and writes it as the build constant
- * `__SCALIUS_CAPACITY__`; without it the store is `small`, which fits every host. Code reads `storeLimits()` per call and
- * never branches on a capacity or host name. `pnpm limits` prints everything; docs/HOSTING.md explains it.
+ * The deploy picks the host and capacity (`--host`, `--capacity`, scripts/capacity.mjs) and writes them as the build
+ * constants `__SCALIUS_HOST__` and `__SCALIUS_CAPACITY__`; without them the store is `small` on Cloudflare. The Worker says
+ * which database it is bound to as it starts (`startLimits`). Code reads `storeLimits()` per call and never branches on a
+ * capacity, host or database name. `pnpm limits` prints everything; docs/HOSTING.md explains it.
  */
 
 export const CAPACITIES = ["small", "standard", "large"] as const;
@@ -24,16 +26,11 @@ const MIB = 1024 * KIB;
 /** A run is one request, one scheduled run or one background job, with the work it does after its answer. */
 interface HostFacts {
   readonly cpuMsPerRun: number;
-  /** Database calls; a batch is one. */
-  readonly dbCallsPerRun: number;
   /** Requests to services outside the host. */
   readonly outsideCallsPerRun: number;
   /** Calls to the host's own services (storage, cache, other Workers). */
   readonly hostCallsPerRun: number;
   readonly memoryBytes: number;
-  readonly databaseBytes: number;
-  readonly dbRowsWrittenPerDay: number;
-  readonly dbRowsReadPerDay: number;
   readonly requestsPerDay: number;
   readonly shortestScheduleMinutes: number;
   /** The CPU limit a deploy writes into the host's config; null where the host accepts none. */
@@ -41,6 +38,19 @@ interface HostFacts {
   /** The host can load an app while the store runs. The running store asks its own bindings instead (`liveInstalls`). */
   readonly loadsApps: boolean;
 }
+
+interface DatabaseFacts {
+  /** Database calls of one run; a batch is one. No limit where each call is paid as an outside request instead. */
+  readonly dbCallsPerRun: number;
+  /** What a database call is paid from: its own allowance, or the host's requests to outside services. */
+  readonly dbCallsPaidFrom: "dbCallsPerRun" | "outsideCallsPerRun";
+  readonly databaseBytes: number;
+  readonly dbRowsWrittenPerDay: number;
+  readonly dbRowsReadPerDay: number;
+}
+
+/** What a store may do: its host's facts and its database's. */
+export type Facts = HostFacts & DatabaseFacts;
 
 interface FactNote {
   readonly means: string;
@@ -51,67 +61,132 @@ interface FactNote {
 const WORKERS_LIMITS = "https://developers.cloudflare.com/workers/platform/limits/";
 const D1_LIMITS = "https://developers.cloudflare.com/d1/platform/limits/";
 const D1_PRICES = "https://developers.cloudflare.com/d1/platform/pricing/";
+const TURSO_PRICES = "https://turso.tech/pricing";
+const POSTGRES_LIMITS = "https://www.postgresql.org/docs/current/limits.html";
 const CHECKED = "2026-12-25";
+const note = (means: string, source: string): FactNote => ({ means, source, checked: CHECKED });
 
-export const FACT_NOTES: Readonly<Record<keyof HostFacts, FactNote>> = {
-  cpuMsPerRun: { means: "CPU time (ms) of one run", source: WORKERS_LIMITS, checked: CHECKED },
-  dbCallsPerRun: {
-    means: "database calls of one run (a batch is one); held below the published 1,000 (small) and 10,000 (standard) until a probe on a real account proves them",
-    source: D1_LIMITS, checked: CHECKED,
+export const HOST_FACT_NOTES: Readonly<Record<keyof HostFacts, FactNote>> = /* @__PURE__ */ (() => ({
+  cpuMsPerRun: note("CPU time (ms) of one run", WORKERS_LIMITS),
+  outsideCallsPerRun: note("requests one run makes to outside services", WORKERS_LIMITS),
+  hostCallsPerRun: note("calls one run makes to the host's own services", WORKERS_LIMITS),
+  memoryBytes: note("memory of one running copy", WORKERS_LIMITS),
+  requestsPerDay: note("requests a day, for the whole account", WORKERS_LIMITS),
+  shortestScheduleMinutes: note("shortest time between two scheduled runs", "https://developers.cloudflare.com/workers/configuration/cron-triggers/"),
+  cpuMsSetting: note("CPU limit the deploy writes into the config", WORKERS_LIMITS),
+  loadsApps: note("the host can load an app while the store runs", "https://developers.cloudflare.com/dynamic-workers/pricing/"),
+}))();
+
+const CALLS = "database calls of one run (a batch is one)";
+const PAID_FROM = "what a database call counts against";
+const BYTES = "largest database";
+const WRITTEN = "rows written a day";
+const READ = "rows read a day";
+
+/** The same facts mean different things to each database, so each has its own notes. */
+export const DATABASE_FACT_NOTES: Readonly<Record<StoreDatabase, Readonly<Record<keyof DatabaseFacts, FactNote>>>> = /* @__PURE__ */ (() => ({
+  d1: {
+    dbCallsPerRun: note(`${CALLS}; held below the published 1,000 (small) and 10,000 (above) until scripts/probe-db-calls.mjs proves them on a real account`, D1_LIMITS),
+    dbCallsPaidFrom: note(PAID_FROM, D1_LIMITS),
+    databaseBytes: note(`${BYTES}; writes fail past it`, D1_LIMITS),
+    dbRowsWrittenPerDay: note(`${WRITTEN}; past it every write fails until 00:00 UTC`, D1_PRICES),
+    dbRowsReadPerDay: note(`${READ}; past it every read fails until 00:00 UTC`, D1_PRICES),
   },
-  outsideCallsPerRun: { means: "requests one run makes to outside services", source: WORKERS_LIMITS, checked: CHECKED },
-  hostCallsPerRun: { means: "calls one run makes to the host's own services", source: WORKERS_LIMITS, checked: CHECKED },
-  memoryBytes: { means: "memory of one running copy", source: WORKERS_LIMITS, checked: CHECKED },
-  databaseBytes: { means: "largest database; writes fail past it", source: D1_LIMITS, checked: CHECKED },
-  dbRowsWrittenPerDay: { means: "rows written a day; past it every write fails until 00:00 UTC", source: D1_PRICES, checked: CHECKED },
-  dbRowsReadPerDay: { means: "rows read a day; past it every read fails until 00:00 UTC", source: D1_PRICES, checked: CHECKED },
-  requestsPerDay: { means: "requests a day, for the whole account", source: WORKERS_LIMITS, checked: CHECKED },
-  shortestScheduleMinutes: { means: "shortest time between two scheduled runs", source: "https://developers.cloudflare.com/workers/configuration/cron-triggers/", checked: CHECKED },
-  cpuMsSetting: { means: "CPU limit the deploy writes into the config", source: WORKERS_LIMITS, checked: CHECKED },
-  loadsApps: { means: "the host can load an app while the store runs", source: "https://developers.cloudflare.com/dynamic-workers/pricing/", checked: CHECKED },
-};
+  turso: {
+    dbCallsPerRun: note(`${CALLS}; Turso counts none, each is an HTTP request of the run`, TURSO_PRICES),
+    dbCallsPaidFrom: note(PAID_FROM, WORKERS_LIMITS),
+    databaseBytes: note(`${BYTES}; one allowance for every database of the account`, TURSO_PRICES),
+    dbRowsWrittenPerDay: note(`${WRITTEN}: a thirtieth of the month's, one allowance for every database of the account`, TURSO_PRICES),
+    dbRowsReadPerDay: note(`${READ}: a thirtieth of the month's, one allowance for every database of the account`, TURSO_PRICES),
+  },
+  postgres: {
+    dbCallsPerRun: note(`${CALLS}; PostgreSQL counts none, each is a connection of the run`, POSTGRES_LIMITS),
+    dbCallsPaidFrom: note(`${PAID_FROM}; the host's pages do not say how a connection counts, so it is taken as an outside request`, WORKERS_LIMITS),
+    databaseBytes: note(`${BYTES}: PostgreSQL sets none, your server's disk does`, POSTGRES_LIMITS),
+    dbRowsWrittenPerDay: note(`${WRITTEN}: PostgreSQL sets none`, POSTGRES_LIMITS),
+    dbRowsReadPerDay: note(`${READ}: PostgreSQL sets none`, POSTGRES_LIMITS),
+  },
+}))();
 
 const CLOUDFLARE_STANDARD: HostFacts = {
   cpuMsPerRun: 30_000,
-  dbCallsPerRun: 1_000,
   outsideCallsPerRun: 10_000,
   hostCallsPerRun: 10_000,
   memoryBytes: 128 * MIB,
-  databaseBytes: 10_000_000_000,
-  dbRowsWrittenPerDay: NO_LIMIT,
-  dbRowsReadPerDay: NO_LIMIT,
   requestsPerDay: NO_LIMIT,
   shortestScheduleMinutes: 1,
   cpuMsSetting: 30_000,
   loadsApps: true,
 };
 
-/** A host has a row for each capacity it can be. A new host is a new row here and an adapter for its services. */
+/** A host has a row for each capacity. A new host is a new row here and an adapter for its services. */
 export const HOST_FACTS = {
   cloudflare: {
     small: {
       cpuMsPerRun: 10,
-      // Raise to 1,000 after the probe: the pages do not fully agree (D1's says 1,000 since 2026-12-23).
-      dbCallsPerRun: 50,
       outsideCallsPerRun: 50,
       hostCallsPerRun: 1_000,
       memoryBytes: 128 * MIB,
-      databaseBytes: 500_000_000,
-      dbRowsWrittenPerDay: 100_000,
-      dbRowsReadPerDay: 5_000_000,
       requestsPerDay: 100_000,
       shortestScheduleMinutes: 1,
       cpuMsSetting: null,
       loadsApps: false,
     },
     standard: CLOUDFLARE_STANDARD,
-    large: { ...CLOUDFLARE_STANDARD, cpuMsPerRun: 300_000, cpuMsSetting: 300_000, dbCallsPerRun: 10_000 },
+    large: { ...CLOUDFLARE_STANDARD, cpuMsPerRun: 300_000, cpuMsSetting: 300_000 },
   },
 } as const satisfies Record<string, Record<Capacity, HostFacts>>;
+export type Host = keyof typeof HOST_FACTS;
+
+const D1_ABOVE_SMALL: DatabaseFacts = {
+  // Raise to 10,000 after the probe.
+  dbCallsPerRun: 1_000,
+  dbCallsPaidFrom: "dbCallsPerRun",
+  databaseBytes: 10_000_000_000,
+  dbRowsWrittenPerDay: NO_LIMIT,
+  dbRowsReadPerDay: NO_LIMIT,
+};
+/** A database reached over the network: every call leaves the host, and its server sets no cap. */
+const REMOTE: DatabaseFacts = {
+  dbCallsPerRun: NO_LIMIT,
+  dbCallsPaidFrom: "outsideCallsPerRun",
+  databaseBytes: NO_LIMIT,
+  dbRowsWrittenPerDay: NO_LIMIT,
+  dbRowsReadPerDay: NO_LIMIT,
+};
+
+/** The databases a store runs on (packages/database/src/provider.ts), each with a row for each capacity. */
+export const DATABASE_FACTS = {
+  d1: {
+    small: {
+      // Raise to 1,000 after the probe.
+      dbCallsPerRun: 50,
+      dbCallsPaidFrom: "dbCallsPerRun",
+      databaseBytes: 500_000_000,
+      dbRowsWrittenPerDay: 100_000,
+      dbRowsReadPerDay: 5_000_000,
+    },
+    standard: D1_ABOVE_SMALL,
+    large: D1_ABOVE_SMALL,
+  },
+  // Small is the allowance of an account without a paid subscription; above it Turso bills what is used.
+  turso: {
+    small: { ...REMOTE, databaseBytes: 5_000_000_000, dbRowsWrittenPerDay: 333_000, dbRowsReadPerDay: 16_600_000 },
+    standard: REMOTE,
+    large: REMOTE,
+  },
+  postgres: { small: REMOTE, standard: REMOTE, large: REMOTE },
+} as const satisfies Record<string, Record<Capacity, DatabaseFacts>>;
+export type StoreDatabase = keyof typeof DATABASE_FACTS;
+
+/** What a store may do on one host, with one database, at one capacity. */
+export function factsOf(capacity: Capacity, database: StoreDatabase = "d1", host: Host = "cloudflare"): Facts {
+  return { ...HOST_FACTS[host][capacity], ...DATABASE_FACTS[database][capacity] };
+}
 
 // ── Costs ────────────────────────────────────────────────────────────────
 
-/** The facts a limit is paid from. */
+/** The facts a limit is paid from. A database call is always written as `dbCallsPerRun`; `costsOn` pays it from where the database's facts say. */
 type Resource = "cpuMsPerRun" | "dbCallsPerRun" | "outsideCallsPerRun" | "databaseBytes" | "dbRowsWrittenPerDay" | "dbRowsReadPerDay" | "requestsPerDay";
 
 export interface Limit {
@@ -136,7 +211,7 @@ export interface Limit {
 /** Something the store does or does not do. */
 interface Choice {
   readonly means: string;
-  readonly when: (facts: HostFacts) => boolean;
+  readonly when: (facts: Facts) => boolean;
   readonly from: string;
 }
 
@@ -154,6 +229,8 @@ const REQUEST = 10;
 const TICK = 35;
 /** What a maintenance job leaves the drains of its tick. */
 const DRAINS = 15;
+/** Minutes between two index slices, times the CPU a run has: a run of 10 ms takes one in 15 minutes. */
+const SLICE_SPACING = [0, 150] as const;
 /** Calls of one order's whole status change with its stock, history and message. */
 const ORDER_CHANGE = 28;
 
@@ -243,14 +320,14 @@ export const LIMITS = /* @__PURE__ */ (() => ({
     searchTextBackfill: {
       everyMinutes: limit({
         means: "Minutes between two slices of the search-text fill.",
-        costs: { dbRowsWrittenPerDay: [88_000, 1_440 * 120] },
-        from: "packages/core/src/search/index-write-budget.test.ts: a row costs about 12 rows written, a slice 120",
+        costs: { dbRowsWrittenPerDay: [88_000, 1_440 * 120], cpuMsPerRun: SLICE_SPACING },
+        from: "packages/core/src/search/index-write-budget.test.ts: a row costs about 12 rows written, a slice 120. Estimate: a slice is half a small run's CPU",
         floor: 1, ceiling: 1_440, ceilingWhy: "at least once a day", spacing: true,
       }),
       rows: limit({
         means: "Rows one slice of the search-text fill handles.",
-        costs: { dbRowsWrittenPerDay: [88_000, 96 * 12] },
-        from: "packages/core/src/search/index-write-budget.test.ts: 12 rows written each, 96 slices a day",
+        costs: { dbRowsWrittenPerDay: [88_000, 96 * 12], cpuMsPerRun: [5, 0.1] },
+        from: "packages/core/src/search/index-write-budget.test.ts: 12 rows written each, 96 slices a day. Estimate: 0.1 ms each",
         floor: 1, ceiling: 250, ceilingWhy: TICK_WHY,
       }),
       characters: limit({
@@ -265,8 +342,8 @@ export const LIMITS = /* @__PURE__ */ (() => ({
     fts5Reindex: {
       everyMinutes: limit({
         means: "Minutes between two slices of the search-index fill.",
-        costs: { dbRowsWrittenPerDay: [76_000, 1_440 * 250] },
-        from: "packages/core/src/search/index-write-budget.test.ts: a day of slices spends indexWritesPerDay",
+        costs: { dbRowsWrittenPerDay: [76_000, 1_440 * 250], cpuMsPerRun: SLICE_SPACING },
+        from: "packages/core/src/search/index-write-budget.test.ts: a day of slices spends indexWritesPerDay. Estimate: as searchTextBackfill",
         floor: 1, ceiling: 1_440, ceilingWhy: "at least once a day", spacing: true,
       }),
       writes: limit({
@@ -328,7 +405,7 @@ export const LIMITS = /* @__PURE__ */ (() => ({
       means: "Built-in apps one tick installs or updates after a deploy.",
       costs: { dbCallsPerRun: [REQUEST, 30] },
       from: "Estimate: an install is about 30 database calls",
-      floor: 1, ceiling: 1_000, ceilingWhy: TICK_WHY,
+      floor: 1, ceiling: 100, ceilingWhy: "a deploy carries fewer built-in apps than that",
     }),
   },
   maintenance: {
@@ -618,7 +695,7 @@ export interface StoreLimits extends Values<typeof LIMITS> {
 }
 
 /** Runs of 100 ms or more of CPU take the memory-hard hash (about 80 ms); 10 ms takes 30,000 rounds (under 5 ms, apps/api/src/capacity-workerd.test.ts). */
-function passwordHash(facts: HostFacts): PasswordHashSpec {
+function passwordHash(facts: Facts): PasswordHashSpec {
   return facts.cpuMsPerRun >= 100
     ? { algorithm: "scrypt", N: 16_384, r: 16, p: 1 }
     : { algorithm: "pbkdf2-sha256", iterations: 30_000 };
@@ -642,12 +719,23 @@ export function* namedLimits(node: object = LIMITS, prefix = ""): Generator<[nam
 /** Division of decimal costs leaves dust (0.1 + 0.2): a value a billionth short of a whole number is that number. */
 const whole = (value: number, round: (value: number) => number) => (Math.abs(value - Math.round(value)) < 1e-6 ? Math.round(value) : round(value));
 
+type Cost = readonly [kept: number, each: number];
+
+/** What a limit costs with this store's database: where a database call is an outside request, both are paid from one allowance. */
+export function costsOn(spec: Limit, facts: Facts): Partial<Record<Resource, Cost>> {
+  const { dbCallsPerRun: calls, ...costs } = spec.costs;
+  const from = facts.dbCallsPaidFrom;
+  if (!calls || from === "dbCallsPerRun") return spec.costs;
+  const [kept, each] = costs[from] ?? [0, 0];
+  return { ...costs, [from]: [calls[0] + kept, calls[1] + each] };
+}
+
 /** The most (for a spacing, the least) the facts pay for, and the resource that ends it. */
-function affordable(spec: Limit, facts: HostFacts): { value: number; by: Resource | null } {
+function affordable(spec: Limit, facts: Facts): { value: number; by: Resource | null } {
   const step = spec.step ?? 1;
   let value = spec.spacing ? 0 : NO_LIMIT;
   let by: Resource | null = null;
-  for (const [resource, [kept, each]] of Object.entries(spec.costs) as Array<[Resource, readonly [number, number]]>) {
+  for (const [resource, [kept, each]] of Object.entries(costsOn(spec, facts)) as Array<[Resource, Cost]>) {
     const room = facts[resource] - kept;
     if (room === NO_LIMIT) continue;
     const pays = spec.spacing
@@ -661,11 +749,11 @@ function affordable(spec: Limit, facts: HostFacts): { value: number; by: Resourc
 /** Where a value comes from: a fact's room, the limit's own floor or ceiling, or the store. */
 type LimitOrigin = Resource | "floor" | "ceiling" | "host" | "store";
 
-function derived(name: string, spec: Limit | Choice, facts: HostFacts): { value: number | boolean; origin: LimitOrigin } {
+function derived(name: string, spec: Limit | Choice, facts: Facts): { value: number | boolean; origin: LimitOrigin } {
   if (isChoice(spec)) return { value: spec.when(facts), origin: "host" };
-  // A host that runs every job in one tick needs no tick a minute.
+  // A store that runs every job in one tick needs no tick a minute.
   if (name === "maintenance.sweepEveryMinutes") {
-    return facts.dbCallsPerRun >= WHOLE_ROTATION_DB_CALLS ? { value: spec.ceiling, origin: "ceiling" } : { value: spec.floor, origin: "dbCallsPerRun" };
+    return facts[facts.dbCallsPaidFrom] >= WHOLE_ROTATION_DB_CALLS ? { value: spec.ceiling, origin: "ceiling" } : { value: spec.floor, origin: facts.dbCallsPaidFrom };
   }
   const { value, by } = affordable(spec, facts);
   if (value <= spec.floor) return { value: spec.floor, origin: value === spec.floor && by ? by : "floor" };
@@ -675,8 +763,14 @@ function derived(name: string, spec: Limit | Choice, facts: HostFacts): { value:
 
 const count = (value: number) => (value === NO_LIMIT ? "no limit" : value.toLocaleString("en-US", { maximumFractionDigits: 6 }));
 
-/** Why a store cannot have `value` on this host, or null. */
-function refusal(name: string, spec: Limit | Choice, value: unknown, facts: HostFacts): string | null {
+/** A fact in a few words, the same for every database. */
+export function factMeans(fact: keyof Facts): string {
+  const { means } = fact in HOST_FACT_NOTES ? HOST_FACT_NOTES[fact as keyof HostFacts] : DATABASE_FACT_NOTES.d1[fact as keyof DatabaseFacts];
+  return means.split(";")[0]!;
+}
+
+/** Why a store cannot have `value` here, or null. */
+function refusal(name: string, spec: Limit | Choice, value: unknown, facts: Facts): string | null {
   if (isChoice(spec)) return typeof value === "boolean" ? null : "must be true or false";
   if (typeof value !== "number" || Number.isNaN(value)) return `must be a number${spec.ceiling === NO_LIMIT ? " or \"unlimited\"" : ""}`;
   const step = spec.step ?? 1;
@@ -689,8 +783,8 @@ function refusal(name: string, spec: Limit | Choice, value: unknown, facts: Host
   if (spec.spacing ? value >= today : value <= today) return null;
   const { value: pays, by } = affordable(spec, facts);
   if (by === null || (spec.spacing ? value >= pays : value <= pays)) return null;
-  const [kept, each] = spec.costs[by]!;
-  return `needs more than this host gives: ${FACT_NOTES[by].means.split(";")[0]} is ${count(facts[by])}, ${count(kept)} is kept for other work and each costs ${count(each)}, so ${spec.spacing ? "at least" : "at most"} ${count(pays)}`;
+  const [kept, each] = costsOn(spec, facts)[by]!;
+  return `needs more than this store has: ${factMeans(by)} is ${count(facts[by])}, ${count(kept)} is kept for other work and each costs ${count(each)}, so ${spec.spacing ? "at least" : "at most"} ${count(pays)}`;
 }
 
 interface LimitRow {
@@ -705,11 +799,11 @@ interface RefusedLimit {
 }
 
 /**
- * Every limit of a host, with the store's own values on top. `own` is a flat map of names to values
- * (`{"lists.countCap": 5000}`; `"unlimited"` where a limit has no ceiling). A value the host cannot carry is refused
+ * Every limit of a store, with the store's own values on top. `own` is a flat map of names to values
+ * (`{"lists.countCap": 5000}`; `"unlimited"` where a limit has no ceiling). A value the facts cannot pay for is refused
  * with the reason and the derived one stays, so a wrong entry never stops a store.
  */
-export function resolveLimits(capacity: Capacity, facts: HostFacts, own: Readonly<Record<string, unknown>> = {}): { limits: StoreLimits; rows: LimitRow[]; refused: RefusedLimit[] } {
+export function resolveLimits(capacity: Capacity, facts: Facts, own: Readonly<Record<string, unknown>> = {}): { limits: StoreLimits; rows: LimitRow[]; refused: RefusedLimit[] } {
   const limits: Record<string, unknown> = { capacity, password: Object.freeze(passwordHash(facts)) };
   const rows: LimitRow[] = [];
   const refused: RefusedLimit[] = [];
@@ -734,26 +828,37 @@ export function resolveLimits(capacity: Capacity, facts: HostFacts, own: Readonl
   return { limits: limits as unknown as StoreLimits, rows, refused };
 }
 
-/** The derived limits of each capacity on Cloudflare, for tests and the SDK's test harness: a store reads `storeLimits()`. */
+/** The derived limits of each capacity on Cloudflare with D1, the least any store gets: for tests, the SDK's test harness and the promises to apps. A store reads `storeLimits()`. */
 export const CAPACITY_LIMITS: Readonly<Record<Capacity, StoreLimits>> = /* @__PURE__ */ (() => Object.freeze({
-  small: resolveLimits("small", HOST_FACTS.cloudflare.small).limits,
-  standard: resolveLimits("standard", HOST_FACTS.cloudflare.standard).limits,
-  large: resolveLimits("large", HOST_FACTS.cloudflare.large).limits,
+  small: resolveLimits("small", factsOf("small")).limits,
+  standard: resolveLimits("standard", factsOf("standard")).limits,
+  large: resolveLimits("large", factsOf("large")).limits,
 }))();
 
 // ── This store ───────────────────────────────────────────────────────────
 
-/** The deploy-time constant (`define` in the generated Wrangler config); absent means small. */
+/** The deploy-time constants (`define` in the generated Wrangler config); absent means small, on Cloudflare. */
 declare const __SCALIUS_CAPACITY__: Capacity | undefined;
+declare const __SCALIUS_HOST__: Host | undefined;
 
 export function deployedCapacity(): Capacity {
   const built = typeof __SCALIUS_CAPACITY__ === "undefined" ? undefined : __SCALIUS_CAPACITY__;
   return built !== undefined && CAPACITIES.includes(built) ? built : "small";
 }
 
-/** What this store's host allows. */
-export function hostFacts(): HostFacts {
-  return HOST_FACTS.cloudflare[deployedCapacity()];
+function deployedHost(): Host {
+  const built = typeof __SCALIUS_HOST__ === "undefined" ? undefined : __SCALIUS_HOST__;
+  return built !== undefined && Object.hasOwn(HOST_FACTS, built) ? built : "cloudflare";
+}
+
+let database: StoreDatabase = "d1";
+let own: Readonly<Record<string, unknown>> = {};
+let ownRefused: readonly RefusedLimit[] = [];
+const resolved = new Map<Capacity, StoreLimits>();
+
+/** What this store may do. */
+export function storeFacts(): Facts {
+  return factsOf(deployedCapacity(), database, deployedHost());
 }
 
 /** Reads a `SCALIUS_LIMITS` value: a JSON object of limit names and values. Throws on anything else. */
@@ -763,28 +868,26 @@ export function parseOwnLimits(text: string): Record<string, unknown> {
   return value as Record<string, unknown>;
 }
 
-let own: Readonly<Record<string, unknown>> = {};
-let ownRefused: readonly RefusedLimit[] = [];
-const resolved = new Map<Capacity, StoreLimits>();
-
 /**
- * Takes the store's own limits from the `SCALIUS_LIMITS` binding, once as the Worker starts (a changed binding starts new
- * copies). Returns what was refused; the store runs on the derived values of those.
+ * Takes the database the store is bound to and its own limits (the `SCALIUS_LIMITS` binding), once as the Worker starts (a
+ * changed binding starts new copies). Until then the store has D1's facts, the tightest. Returns what was refused; the
+ * store runs on the derived values of those.
  */
-export function useOwnLimits(text: string | undefined): readonly RefusedLimit[] {
+export function startLimits(store: { database: StoreDatabase; own?: string }): readonly RefusedLimit[] {
   resolved.clear();
+  database = store.database;
   own = {};
   ownRefused = [];
-  if (!text) return ownRefused;
+  if (!store.own) return ownRefused;
   try {
-    own = parseOwnLimits(text);
+    own = parseOwnLimits(store.own);
   } catch {
     return ownRefused = [{ name: "SCALIUS_LIMITS", reason: "is not a JSON object of limit names and values" }];
   }
-  return ownRefused = resolveLimits(deployedCapacity(), hostFacts(), own).refused;
+  return ownRefused = resolveLimits(deployedCapacity(), storeFacts(), own).refused;
 }
 
-/** What `useOwnLimits` refused, for the operator's readiness report. */
+/** What `startLimits` refused, for the operator's readiness report. */
 export function refusedLimits(): readonly RefusedLimit[] {
   return ownRefused;
 }
@@ -793,6 +896,6 @@ export function refusedLimits(): readonly RefusedLimit[] {
 export function storeLimits(): StoreLimits {
   const capacity = deployedCapacity();
   let limits = resolved.get(capacity);
-  if (!limits) resolved.set(capacity, limits = resolveLimits(capacity, hostFacts(), own).limits);
+  if (!limits) resolved.set(capacity, limits = resolveLimits(capacity, storeFacts(), own).limits);
   return limits;
 }

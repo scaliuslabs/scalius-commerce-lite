@@ -3,7 +3,8 @@
 // extension runs, and route families load lazily in any order.
 import "@hono/zod-openapi";
 import { WorkerEntrypoint, env as workerEnv } from "cloudflare:workers";
-import { useOwnLimits } from "@scalius/shared/capacity";
+import { resolveDatabaseConfiguration, type DatabaseEnvironment } from "@scalius/database/provider";
+import { startLimits, type StoreDatabase } from "@scalius/shared/capacity";
 import {
   ANSWER_CSP,
   applyBaselineSecurityHeaders,
@@ -44,8 +45,20 @@ export { PluginBridge } from "./plugins/bridge-entrypoint";
 // class imports only the wire contract, so this export costs no startup work.
 export { RealtimeHub } from "./realtime/hub";
 
-// The store's own limits, once per copy of the Worker: a changed value starts new copies.
-for (const { name, reason } of useOwnLimits((workerEnv as Env).SCALIUS_LIMITS)) console.error(`[limits] ${name} ${reason}; the store runs on its normal value`);
+/** The database this store is bound to; a wrong configuration, which every request then reports, has the tightest facts. */
+function boundDatabase(env: Env): StoreDatabase {
+  try {
+    return resolveDatabaseConfiguration(env as unknown as DatabaseEnvironment).provider;
+  } catch {
+    return "d1";
+  }
+}
+
+// The store's limits, once per copy of the Worker: a changed binding starts new copies.
+const boundEnv = workerEnv as Env;
+for (const { name, reason } of startLimits({ database: boundDatabase(boundEnv), own: boundEnv.SCALIUS_LIMITS })) {
+  console.error(`[limits] ${name} ${reason}; the store runs on its normal value`);
+}
 
 const PROBE_PATHS = new Set([
   "/api/v1/health",

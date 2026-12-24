@@ -56,7 +56,7 @@ import {
 import { scaffoldFiles } from "./plugin-scaffold.mjs";
 import { authoringHelp, buildApps, buildsFolders, PLUGIN_ID, runAuthoring } from "./plugin-authoring.mjs";
 import { stripJsonc } from "./check-worker-env.mjs";
-import { resolveHost, withHost } from "./capacity.mjs";
+import { isCommittedHost, resolveHost, withHost } from "./capacity.mjs";
 
 export { scaffoldFiles };
 export { isWorkspacePackageDir, packFailure, shellPath, sdkVersion } from "./plugin-authoring.mjs";
@@ -66,11 +66,11 @@ const API_DIR = join(root, "apps/api");
 
 /**
  * The API Wrangler config path for deploy (`local` for `pnpm dev`). The committed config is the small one; any other
- * capacity (scripts/capacity.mjs) is generated beside it, so relative paths still resolve.
+ * choice (scripts/capacity.mjs) is generated beside it, so relative paths still resolve.
  */
 export function apiWranglerConfig(host, { local = false } = {}) {
   const base = join(API_DIR, local ? "wrangler.local.jsonc" : "wrangler.jsonc");
-  if (host.capacity === "small") return base;
+  if (isCommittedHost(host)) return base;
   const generated = join(API_DIR, local ? "wrangler.local.deploy.gen.json" : "wrangler.deploy.gen.json");
   writeIfChanged(generated, `${JSON.stringify(withHost(JSON.parse(stripJsonc(readFileSync(base, "utf8"))), host), null, 2)}\n`);
   return generated;

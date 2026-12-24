@@ -62,7 +62,7 @@ import { fileURLToPath, pathToFileURL } from "url";
 import { getArgValue, resolvePnpmExecutable, shellQuote } from "./dev-local-utils.mjs";
 import { readLockfile } from "./plugin-build.mjs";
 import { apiWranglerConfig } from "./plugins.mjs";
-import { renamedOption, resolveHost, withHost } from "./capacity.mjs";
+import { isCommittedHost, renamedOption, resolveHost, withHost } from "./capacity.mjs";
 import { readHiddenLine } from "./demo-store/credentials.mjs";
 import { readinessChecksOf, readinessHeaders, readinessOperatorToken, readinessSummary } from "./readiness-operator.mjs";
 import { describeDeploySource, readDeploySource, versionAnnotationArgs } from "./deploy-source.mjs";
@@ -101,7 +101,7 @@ const DEPLOY_FLAGS = new Set([
   "--resume-frozen", "--check-upgrade", "--yes", "--allow-dirty", "--help", "-h",
 ]);
 const DEPLOY_VALUE_FLAGS = new Set([
-  "--only", "--wrangler-config", "--database-target-host", "--database-provider", "--storefront-url", "--api-url", "--capacity",
+  "--only", "--wrangler-config", "--database-target-host", "--database-provider", "--storefront-url", "--api-url", "--capacity", "--host",
   "--account",
 ]);
 
@@ -513,9 +513,9 @@ function buildTarget(target) {
  * storefront components (packages/plugin-sdk/docs/storefront.md).
  */
 function applyStorefrontHost(host) {
-  if (host.capacity === "small") return;
+  if (isCommittedHost(host)) return;
   const path = resolve(root, "apps", "storefront", "dist", "server", "wrangler.json");
-  const config = withHost(JSON.parse(readFileSync(path, "utf8")), host, { constant: false });
+  const config = withHost(JSON.parse(readFileSync(path, "utf8")), host, { constants: false });
   writeFileSync(path, `${JSON.stringify(config, null, 2)}\n`);
 }
 
@@ -1570,7 +1570,7 @@ function printDeployPlan({
 }) {
   console.log("\nDeploy plan (read-only: nothing is built, migrated or deployed)\n");
   console.log(`  Cloudflare account: ${describeDeployAccount(account)}`);
-  console.log(`  Capacity:           ${host.capacity}, live installs ${host.liveInstalls ? "on" : "off"}`);
+  console.log(`  Host:               ${host.name}, ${host.capacity} capacity, live installs ${host.liveInstalls ? "on" : "off"}`);
   console.log(`  API URL:            ${apiUrl ?? "not given (the freeze and the live schema cannot be checked; pass --api-url)"}`);
   const storefrontName = readJsoncFile(storefrontWranglerConfigPath).name ?? "scalius-storefront";
   for (const worker of workers) {
@@ -1681,11 +1681,11 @@ export async function main() {
     console.error(`✗ ${error.message}`);
     process.exit(1);
   }
-  if (host.capacity !== "small" && customWranglerConfigPath) {
-    console.error("✗ --capacity applies to the committed API config; set limits.cpu_ms, define.__SCALIUS_CAPACITY__ and worker_loaders in the custom --wrangler-config instead.");
+  if (!isCommittedHost(host) && customWranglerConfigPath) {
+    console.error("✗ --capacity and --host apply to the committed API config; set limits.cpu_ms, define.__SCALIUS_CAPACITY__, define.__SCALIUS_HOST__ and worker_loaders in the custom --wrangler-config instead.");
     process.exit(1);
   }
-  const apiDeployConfigPath = customWranglerConfigPath ?? (host.capacity === "small" ? null : apiWranglerConfig(host));
+  const apiDeployConfigPath = customWranglerConfigPath ?? (isCommittedHost(host) ? null : apiWranglerConfig(host));
   if (!migrateOnly) console.log(`Capacity: ${host.capacity}${host.capacity === "small" ? " (the default; --capacity standard for a host that allows more)" : ""}; live installs ${host.liveInstalls ? "on" : "off"}`);
   if (apiDeployConfigPath && !customWranglerConfigPath) console.log(`Deploying the API with ${apiDeployConfigPath}`);
   if (customWranglerConfigPath && (requestedTarget !== "api" || migrateOnly)) {
