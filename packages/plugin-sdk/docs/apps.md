@@ -35,7 +35,7 @@ The platform has six primitives: **Objects**, **Custom fields**, **Functions**, 
 | --- | --- | --- |
 | Events | `events` | `events[topic](event, ctx)` |
 | Checkout functions | `functions: [{ point, priority, onError, reads }]` | `functions[point](input, settings)` |
-| Providers (14 ports) | `providers.<port>` | `define<Port>Provider({ … })` |
+| Providers | `providers.<port>` | `define<Port>Provider({ … })` |
 | Admin pages, cards, actions, widgets | `routes.admin`, `admin.*` | `routes.admin[name]` answering with `ui.*` |
 | Admin list columns and filters | `admin.listColumns` | No code: object records or your custom fields |
 | Order timeline lines | `admin.timeline` | `ctx.timeline.add(…)` |

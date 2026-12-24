@@ -79,7 +79,7 @@ Complete examples ship with this package in [`examples/`](examples/README.md) (`
 | --- | --- | --- |
 | Events | `events` | `events[topic](event, ctx)` |
 | Checkout functions | `functions: [{ point, … }]` | `functions[point](input, settings)` |
-| Providers (14 ports) | `providers.<port>` | `define<Port>Provider({ … })` |
+| Providers | `providers.<port>` | `define<Port>Provider({ … })` |
 | Admin routes, pages, cards, actions, widgets | `routes.admin`, `admin.*` | `routes.admin[name]` with `ui.*` |
 | Admin list columns and filters | `admin.listColumns` | object records or your custom fields (no code) |
 | Order timeline entries | `admin.timeline` | `ctx.timeline.add(…)` |
