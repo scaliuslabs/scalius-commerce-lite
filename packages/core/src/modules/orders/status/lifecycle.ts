@@ -6,6 +6,7 @@ import { buildOrderEventInsert, newOrderEventId, orderEventIdForRequest, type Or
 import {
     GIFT_CARD_PAYMENT_METHOD,
     buildGiftCardReleaseStatements,
+    listHeldGiftCardTenders,
     type HeldGiftCardTender,
 } from "../../gift-cards";
 import {
@@ -157,10 +158,12 @@ function giftCardOnlyCancellationPaymentCondition(orderId: string, paidAmountMin
 }
 
 /**
- * Gives a cancelled order's gift cards back in one batch: the order row
- * (nothing paid, nothing owed, refunded) moves first under its version, a
- * guard aborts the batch when it did not, then each card's `release` (keyed
- * per order and card, so a replay adds nothing) and its tender row.
+ * Gives a cancelled order's gift cards back in one batch: a guard proves the
+ * order still holds exactly this money and no refund is giving it back (that
+ * refund credited the card already), then the order row (nothing paid, nothing
+ * owed, refunded), each card's `release` (keyed per order and card, so a
+ * replay adds nothing) and its tender row. A release that lost to another one
+ * has nothing left to do.
  */
 export async function releaseCancelledOrderGiftCards(
     db: Database,
@@ -182,33 +185,27 @@ export async function releaseCancelledOrderGiftCards(
         ledger: { receivedMinor: release.releasedMinor, returnedMinor: release.releasedMinor, withdrawnMinor: 0 },
     });
     try {
+    const claim = and(
+        eq(orders.id, orderId),
+        eq(orders.version, expected.version),
+        eq(orders.status, OrderStatus.CANCELLED),
+        giftCardOnlyCancellationPaymentCondition(orderId, expected.paidAmountMinor),
+        noRefundLocksOrderForIdCondition(orderId),
+    );
         await safeBatch(db, [
             db.update(orders).set({
+            buildBatchGuard(db, sql`EXISTS (SELECT 1 FROM ${orders} WHERE ${claim})`, GIFT_CARD_CANCEL_RELEASE_CONFLICT),
                 paidAmountMinor: settled.paidAmountMinor,
                 balanceDueMinor: settled.balanceDueMinor,
                 paymentStatus: settled.paymentStatus,
                 version: expected.version + 1,
                 updatedAt: sql`unixepoch()`,
-            }).where(and(
-                eq(orders.id, orderId),
-                eq(orders.version, expected.version),
-                eq(orders.status, OrderStatus.CANCELLED),
-                giftCardOnlyCancellationPaymentCondition(orderId, expected.paidAmountMinor),
-            )),
-            buildBatchGuard(db, sql`EXISTS (
-                SELECT 1 FROM ${orders}
-                WHERE ${orders.id} = ${orderId}
-                  AND ${orders.version} = ${expected.version + 1}
-                  AND ${orders.status} = ${OrderStatus.CANCELLED}
-                  AND ${orders.paymentStatus} = ${settled.paymentStatus}
-            )`, GIFT_CARD_CANCEL_RELEASE_CONFLICT),
+            }).where(claim),
             ...release.statements,
         ] as never);
     } catch (error) {
-        if (isBatchGuardError(error, GIFT_CARD_CANCEL_RELEASE_CONFLICT)) {
-            throw new ConflictError("This order changed. Reload to see the latest.");
-        }
-        throw error;
+        if (!isBatchGuardError(error, GIFT_CARD_CANCEL_RELEASE_CONFLICT)) throw error;
+        if ((await listHeldGiftCardTenders(db, orderId)).length > 0) throw new ConflictError(ORDER_CHANGED_MESSAGE);
     }
 }
 
