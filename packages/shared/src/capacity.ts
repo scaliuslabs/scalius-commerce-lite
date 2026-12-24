@@ -761,7 +761,8 @@ function derived(name: string, spec: Limit | Choice, facts: Facts): { value: num
   return { value, origin: by! };
 }
 
-const count = (value: number) => (value === NO_LIMIT ? "no limit" : value.toLocaleString("en-US", { maximumFractionDigits: 6 }));
+/** A number for an operator to read, thousands apart: 100,000 or 0.005. */
+const count = (value: number) => (value === NO_LIMIT ? "no limit" : String(value).replace(/\B(?<!\.\d*)(?=(\d{3})+(?!\d))/g, ","));
 
 /** A fact in a few words, the same for every database. */
 export function factMeans(fact: keyof Facts): string {

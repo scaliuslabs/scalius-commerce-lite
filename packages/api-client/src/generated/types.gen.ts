@@ -11441,6 +11441,10 @@ export type GetApiV1SearchResponses = {
                 id: string;
                 title: string;
                 slug: string;
+                /**
+                 * An article's address is /blog/<slug>, a page's /<slug>.
+                 */
+                contentType: 'page' | 'article';
             }>;
             categories: Array<{
                 id: string;
