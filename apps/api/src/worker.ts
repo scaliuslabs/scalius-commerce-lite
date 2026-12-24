@@ -2,7 +2,8 @@
 // First import: zod 4 gives `.openapi()` only to schemas created after this
 // extension runs, and route families load lazily in any order.
 import "@hono/zod-openapi";
-import { WorkerEntrypoint } from "cloudflare:workers";
+import { WorkerEntrypoint, env as workerEnv } from "cloudflare:workers";
+import { useOwnLimits } from "@scalius/shared/capacity";
 import {
   ANSWER_CSP,
   applyBaselineSecurityHeaders,
@@ -42,6 +43,9 @@ export { PluginBridge } from "./plugins/bridge-entrypoint";
 // The store's realtime hub (Durable Object, docs/platform/REALTIME.md). The
 // class imports only the wire contract, so this export costs no startup work.
 export { RealtimeHub } from "./realtime/hub";
+
+// The store's own limits, once per copy of the Worker: a changed value starts new copies.
+for (const { name, reason } of useOwnLimits(workerEnv.SCALIUS_LIMITS)) console.error(`[limits] ${name} ${reason}; the store runs on its normal value`);
 
 const PROBE_PATHS = new Set([
   "/api/v1/health",

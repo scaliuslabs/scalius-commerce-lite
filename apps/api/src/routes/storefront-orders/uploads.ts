@@ -7,7 +7,7 @@
 //   GET    /orders/uploads/{id}/{exp}/{sig}    stream an ordered file (signed link, 5 minutes)
 //
 // Every upload passes both limiters (RL_STRICT and RL_STANDARD per IP), is
-// read whole (bounded by the input's and the plan's size), typed from its
+// read whole (bounded by the input's and the store's size), typed from its
 // bytes and stored privately under `private/buyer-uploads/`. The visitor is
 // known by a keyed hash of the address, never the address. Logs carry ids
 // only: never a file name, its bytes or a link.
@@ -56,7 +56,7 @@ export const stagedBuyerUploadSchema = z.object({
 
 /**
  * The `file` input the field names, as checkout reads it: an active app's
- * line input (`line`) or checkout attribute (`attribute`), with the plan's
+ * line input (`line`) or checkout attribute (`attribute`), with the store's
  * bounds. Unknown, or not a file input: 400 `upload_input_unknown`.
  */
 async function resolveFileInput(
@@ -108,7 +108,7 @@ app.openapi(createRoute({
     noStore(c);
     const ip = getTrustedClientIp(c);
     const declaredLength = Number(c.req.header("content-length") ?? "0");
-    // The plan's ceiling: no input takes more, so a larger body is refused before it is read.
+    // The store's ceiling: no input takes more, so a larger body is refused before it is read.
     if (declaredLength > buyerUploadBounds({}).maxBytes + MULTIPART_OVERHEAD_BYTES) {
         throw new AppError(413, "upload_too_large", "This file is too large.");
     }

@@ -41,7 +41,7 @@ import { alias } from "drizzle-orm/sqlite-core";
 import { ForbiddenError, NotFoundError, ValidationError } from "../../utils/api-error";
 import { customerListFilterQuery, customerListFiltersFromQuery, customerMatchingSchema, readCustomerSlice } from "./customer-marketing";
 import { matchingResultSchema, requireOneSelection, type MatchingResult } from "../../schemas/bulk-matching";
-import { planLimits } from "@scalius/shared/plan-limits";
+import { storeLimits } from "@scalius/shared/capacity";
 import { appListQuerySchema, appListValuesSchema, planAppList } from "../../plugins/list-columns";
 
 import { ok, created, noContent } from "../../utils/api-response";
@@ -74,7 +74,7 @@ const listRoute = createRoute({
     description: "Find recent or new customers and search bounded customer summaries.",
     request: {
         query: z.object({
-            page: z.coerce.number().default(1).openapi({ description: "Page number; reaches the first 1,000 rows only, 10,000 on a Paid deployment (page_too_deep beyond), use after/before to go deeper" }),
+            page: z.coerce.number().default(1).openapi({ description: "Page number; reaches the first 1,000 rows only, 10,000 at standard capacity (page_too_deep beyond), use after/before to go deeper" }),
             limit: z.coerce.number().max(100).default(10).openapi({ description: "Items per page" }),
             ...keysetQuerySchema,
             search: z.string().optional().default("").openapi({ description: "Search term" }),
@@ -319,7 +319,7 @@ app.openapi(createRoute({
     const { customerIds: listed, matching } = c.req.valid("json");
     requireOneSelection(listed, matching);
     assertContactSearchAllowed(c, "matching.filter.search", matching?.filter.search);
-    const slice = matching ? await readCustomerSlice(db, matching, { trashed: true, limit: planLimits().lists.bulkPerRowSlice }) : null;
+    const slice = matching ? await readCustomerSlice(db, matching, { trashed: true, limit: storeLimits().lists.bulkPerRowSlice }) : null;
     const result = await bulkRestoreCustomers(db, slice ? slice.ids : listed!, staffId(c));
     return ok(c, {
         ...result,

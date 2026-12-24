@@ -1,4 +1,4 @@
-// The sandbox loader (Workers Paid, `env.LOADER`): each plugin version runs in
+// The sandbox loader (added apps, `env.LOADER`): each plugin version runs in
 // its own Dynamic Worker isolate, cached by `<id>:<version>:<sha256>`. The
 // isolate holds the generated wrapper and the plugin bundle from R2; its
 // network is cut (`globalOutbound: null`) and its CPU and subrequests are
@@ -11,7 +11,7 @@
 // (developers.cloudflare.com/dynamic-workers/usage/limits), so no second
 // isolate is loaded only to hold a different limit.
 
-import { planLimits } from "@scalius/shared/plan-limits";
+import { storeLimits } from "@scalius/shared/capacity";
 import { SANDBOX_RUNTIME_MODULE } from "../sandbox-runtime.gen";
 import { pluginBridgeFactory } from "./sandbox-availability";
 import type { PluginInvocationResult } from "@scalius/plugin-sdk/runtime";
@@ -23,17 +23,17 @@ import { PluginLoadError, type PluginLoader, type PluginLoadTarget } from "./typ
  * every plugin isolate a `process` global (the sandbox test pins "no globals").
  */
 export const PLUGIN_SANDBOX_COMPATIBILITY_DATE = "2026-07-30";
-/** Bridge calls (each is a subrequest) one invocation may make: the plan's ceiling (`planLimits().plugins.subrequests`). */
+/** Bridge calls (each is a subrequest) one invocation may make: the store's ceiling (`storeLimits().plugins.subrequests`). */
 export function pluginSandboxSubrequests(): number {
-  return planLimits().plugins.subrequests;
+  return storeLimits().plugins.subrequests;
 }
 
 /** CPU (ms) a buyer UI run may use, whatever the app's own limit: it renders on a buyer's page. */
 export const BUYER_UI_CPU_MS = 50;
 
-/** The isolate's own CPU limit: the app's manifest limit within the plan's ceiling. */
+/** The isolate's own CPU limit: the app's manifest limit within the store's ceiling. */
 export function pluginSandboxCpuMs(installation: Pick<PluginLoadTarget["installation"], "manifest">): number {
-  return Math.min(installation.manifest.limits.cpuMs, planLimits().plugins.cpuMs);
+  return Math.min(installation.manifest.limits.cpuMs, storeLimits().plugins.cpuMs);
 }
 
 /** Where a sandboxed plugin's bundle is stored (private prefix: never served by the media host). */
@@ -53,7 +53,7 @@ interface SandboxEntrypoint {
   invokeCheck(seed: unknown): Promise<PluginInvocationResult>;
 }
 
-export { isPluginSandboxAvailable, pluginBridgeFactory } from "./sandbox-availability";
+export { canInstallLive, pluginBridgeFactory } from "./sandbox-availability";
 
 async function sha256Hex(bytes: ArrayBuffer): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", bytes);
@@ -69,7 +69,7 @@ export class SandboxLoader implements PluginLoader {
     const loader = this.env.LOADER;
     const factory = pluginBridgeFactory(this.ctx);
     if (!loader || !factory) {
-      throw new PluginLoadError("Sandboxed plugins need Workers Paid with the plugin sandbox enabled (pnpm run deploy --plugin-sandbox).", false);
+      throw new PluginLoadError("This store cannot run added apps: its deploy bound no Worker Loader (docs/HOSTING.md, live installs).", false);
     }
     const { installation, invocation } = target;
     const bucket = this.env.BUCKET;

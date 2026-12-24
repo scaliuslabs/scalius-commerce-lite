@@ -175,13 +175,11 @@ interface Env {
   RL_STRICT: RateLimit;
   RL_STANDARD: RateLimit;
   EMAIL?: CloudflareSendEmailBinding;
-  // Dynamic Worker loader for sandboxed plugins (Workers Paid). Operator-enabled
-  // and never in the committed Wrangler configs, so Workers Free deploys
-  // unchanged: `pnpm run deploy --plugin-sandbox` (or `pnpm plugin sandbox on`)
-  // adds it to a generated config. Absent, only bundled plugins run.
+  // Runs apps added while the store runs (live installs, docs/HOSTING.md). The deploy
+  // binds it wherever the host has it, in a generated config; absent, only built-in apps run.
   LOADER?: WorkerLoader;
-  // Numbers-only MCP tool-call metrics (Workers Analytics Engine, Free and
-  // Paid; apps/api/src/agent-access/mcp/trace.ts). Declared in wrangler.jsonc,
+  // Numbers-only MCP tool-call metrics (Workers Analytics Engine, small capacity and
+  // standard capacity; apps/api/src/agent-access/mcp/trace.ts). Declared in wrangler.jsonc,
   // not in the local config; absent, nothing is written.
   AGENT_METRICS?: AnalyticsEngineDataset;
 
@@ -202,6 +200,8 @@ interface Env {
   // Installed secrets (`wrangler secret put`). Exactly two per deployment.
   SCALIUS_SECRET?: string;
   CREDENTIAL_ENCRYPTION_KEY?: string;
+  // Optional: this store's own limits, JSON names and values (`pnpm limits`, docs/HOSTING.md).
+  SCALIUS_LIMITS?: string;
 
   // Optional relational provider selection (only for non-D1 deployments).
   DATABASE_PROVIDER?: "d1" | "turso" | "postgres";

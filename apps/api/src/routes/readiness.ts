@@ -1,3 +1,4 @@
+import { deployedCapacity, refusedLimits } from "@scalius/shared/capacity";
 import { OpenAPIHono } from "@hono/zod-openapi";
 import { retryTransientD1 } from "@scalius/core/utils/transient-d1";
 import {
@@ -35,7 +36,7 @@ type ReadinessCheck = {
   latencyMs?: number;
   detail?: string;
   /**
-   * D1 only: the database's size against the plan's cap, as a state only
+   * D1 only: the database's size against the store's cap, as a state only
    * (the probe is public, and the byte count would publish the store's
    * growth). A warning never makes the probe degraded (the store still takes
    * orders); ops:check reports it, and Home shows staff the size.
@@ -274,6 +275,19 @@ function platformCheck(env: Env): CheckResult {
   );
 }
 
+/** The store's capacity and any of its own limits that were refused. It never degrades the store: a refused limit runs on its normal value. */
+function limitsCheck(): CheckResult {
+  const refused = refusedLimits();
+  return {
+    name: "limits",
+    required: false,
+    check: {
+      status: refused.length === 0 ? "ok" : "error",
+      detail: refused.length === 0 ? `capacity ${deployedCapacity()}` : refused.map(({ name, reason }) => `${name} ${reason}`).join("; "),
+    },
+  };
+}
+
 function flattenChecks(checks: CheckResult[]): Record<string, ReadinessCheck> {
   return Object.fromEntries(checks.map((result) => [result.name, result.check]));
 }
@@ -344,6 +358,7 @@ app.get("/readyz", async (c) => {
     bindingMethodsCheck("rl_standard", env.RL_STANDARD, ["limit"], "rate limit"),
     configCheck(env),
     platformCheck(env),
+    limitsCheck(),
   ];
   const ready = allChecksReady(checks);
   const durationMs = nowMs() - started;

@@ -99,8 +99,8 @@ import { syncBundledPlugin, syncBundledPlugins } from "../../plugins/bundled-syn
 import { providerUse, putServicesToUse } from "../../plugins/provider-adoption";
 import { providerConnections } from "../../plugins/provider-connection";
 
-import { isPluginSandboxAvailable } from "../../plugins/loaders/sandbox-availability";
-import { planLimits } from "@scalius/shared/plan-limits";
+import { canInstallLive } from "../../plugins/loaders/sandbox-availability";
+import { storeLimits } from "@scalius/shared/capacity";
 import { storefrontAppThemeProblems } from "@scalius/shared/storefront-theme/app-templates";
 import { STOREFRONT_PAGE_TEMPLATES } from "@scalius/shared/storefront-theme/pages";
 import { STOREFRONT_THEME_APP_PARTS_MAX, storefrontThemeAppParts, storefrontThemeAppReferences } from "@scalius/shared/storefront-theme/app-references";
@@ -117,9 +117,9 @@ import { registerAppUploadRoutes } from "./apps-uploads";
 // route family starts.
 const lifecycle = () => import("../../plugins/lifecycle");
 
-function sandboxAvailable(c: Context<{ Bindings: Env }>): boolean {
+function liveInstalls(c: Context<{ Bindings: Env }>): boolean {
   try {
-    return isPluginSandboxAvailable(c.env, c.executionCtx as unknown as ExecutionContext);
+    return canInstallLive(c.env, c.executionCtx as unknown as ExecutionContext);
   } catch {
     return false;
   }
@@ -434,7 +434,7 @@ const appDetailSchema = appSummarySchema.extend({
     subrequests: z.number().int().openapi({ description: "Platform calls per run." }),
     invocationsPerMinute: z.number().int(),
     storageBytes: z.number().int().openapi({ description: "The most its storage may hold." }),
-  }).openapi({ description: "What one run may use: the app's own limits within the plan's." }),
+  }).openapi({ description: "What one run may use: the app's own limits within the store's." }),
   storageUsage: z.object({
     bytes: z.number().int(),
     measuredAt: z.string().nullable(),
@@ -584,7 +584,7 @@ async function scopeRows(installation: PluginInstallation, request: Pick<PluginG
 
 function runtimeAvailable(c: Context<{ Bindings: Env }>, installation: PluginInstallation): boolean {
   if (installation.source === "bundled") return Object.prototype.hasOwnProperty.call(BUNDLED_PLUGINS, installation.pluginId);
-  return sandboxAvailable(c);
+  return liveInstalls(c);
 }
 
 /** Each declared feature with its state and what turning it on asks for. */
@@ -640,7 +640,7 @@ async function detail(c: Context<{ Bindings: Env }>, installation: PluginInstall
   // What approval would approve: blockings the store turned off are given back only by the store.
   const request = pluginApprovableRequest(installation, installation.features);
   const described = describePluginSettings(installation);
-  const caps = planLimits().plugins;
+  const caps = storeLimits().plugins;
   const [approver, lastRuns, scopes, registrySettings, features, uses, connections, usage, circuits, refusing] = await Promise.all([
     installation.activatedBy
       ? db.select({ id: userTable.id, name: userTable.name }).from(userTable).where(eq(userTable.id, installation.activatedBy)).get()
@@ -848,7 +848,7 @@ const listRoute = createRoute({
           schema: successEnvelope(z.object({
             apps: z.array(appSummarySchema),
             available: z.array(appListingSchema).openapi({ description: "First-party apps not bundled into this deployment: each installs with its installCommand, then a deploy." }),
-            sandboxAvailable: z.boolean(),
+            liveInstalls: z.boolean(),
           })),
         },
       },
@@ -866,7 +866,7 @@ app.openapi(listRoute, async (c) => {
   const apps = [...installations.map(summary), ...unreadable.map(unreadableSummary)].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   const installed = new Set(apps.map((entry) => entry.id));
   const available = PLUGIN_CATALOG.filter((entry) => !installed.has(entry.id)).map(catalogListing);
-  return ok(c, { apps, available, sandboxAvailable: sandboxAvailable(c) });
+  return ok(c, { apps, available, liveInstalls: liveInstalls(c) });
 });
 
 /**
@@ -1209,7 +1209,7 @@ app.openapi(activateRoute, async (c) => {
   if (!runtimeAvailable(c, current)) {
     throw new ConflictError(current.source === "bundled"
       ? "This app's code is not in this deployment. Add it with pnpm plugin add, then deploy."
-      : "Sandboxed apps need Workers Paid with the plugin sandbox turned on.");
+      : "This store runs only built-in apps now. Turn live installs on with a deploy, or build this app in.");
   }
   const { activatePluginWithHooks } = await lifecycle();
   const result = await activatePluginWithHooks(lifecycleContext(c), id, {

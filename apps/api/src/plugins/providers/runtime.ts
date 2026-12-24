@@ -1,7 +1,7 @@
 // What every app provider adapter needs from the request: one plugin host
 // (created on first use, so a request that only reads readiness loads no
 // plugin code), whether this deployment can run an installation at all
-// (compiled in, or the Workers Paid sandbox), and the strict read of the
+// (built in, or added), and the strict read of the
 // app's settings that readiness and every call rely on. Nothing here
 // outlives the request that created it.
 
@@ -16,7 +16,7 @@ import { validatePluginSettingValues } from "@scalius/shared/plugins/settings-sc
 import type { PluginProviderDeclaration } from "@scalius/shared/plugins/providers";
 import { BUNDLED_PLUGINS } from "../bundled.gen";
 import type { PluginHost } from "../host";
-import { isPluginSandboxAvailable } from "../loaders/sandbox-availability";
+import { canInstallLive } from "../loaders/sandbox-availability";
 
 export interface AppProviderRuntime {
   env: Env;
@@ -50,7 +50,7 @@ export function createAppProviderRuntime(options: { env: Env; db: Database; ctx?
     canRun(installation) {
       return installation.source === "bundled"
         ? Object.hasOwn(BUNDLED_PLUGINS, installation.pluginId)
-        : isPluginSandboxAvailable(options.env, ctx);
+        : canInstallLive(options.env, ctx);
     },
   };
 }
@@ -140,7 +140,7 @@ export async function readAppProviderSettings(
     ?? (required.length > 0 ? complete(required) : undefined)
     ?? (!approved ? `Activate ${name} in Apps to use it.` : undefined)
     ?? (ownMissing.length > 0 ? setUp(ownMissing) : undefined)
-    ?? (!runnable ? `${name} needs the plugin sandbox (Workers Paid) or to be compiled into this deployment.` : undefined);
+    ?? (!runnable ? `${name} cannot run here: this store runs only built-in apps, and this one is not built in.` : undefined);
   return { enabled: approved && runnable, missingFields, credentialErrors, environment, ...(blockedReason ? { blockedReason } : {}) };
 }
 
