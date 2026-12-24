@@ -1,5 +1,4 @@
 import {
-  normalizePhoneCountryPolicy,
   validateAndFormatPhone,
   type PhoneCountryPolicy,
 } from "@scalius/shared/customer-utils";

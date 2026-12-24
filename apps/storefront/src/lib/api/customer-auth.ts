@@ -53,17 +53,6 @@ interface VerifyOtpData {
   suggestion?: unknown;
 }
 
-interface ProfileData {
-  customer?: CustomerInfo;
-}
-
-interface OrdersData {
-  orders: CustomerOrder[];
-  customer?: CustomerInfo;
-  pagination?: CustomerOrdersPagination;
-  phoneVerification?: unknown;
-}
-
 interface SessionData {
   authenticated: boolean;
   customer?: CustomerInfo;
@@ -764,12 +753,6 @@ export interface ProfileUpdateData {
 export interface PhoneVerificationPrompt {
   /** E.164 phone of this account ("+8801712345678"); shown formatted, never put in a URL. */
   phone: string;
-}
-
-function readPhoneVerification(value: unknown): PhoneVerificationPrompt | null {
-  if (!value || typeof value !== "object") return null;
-  const phone = (value as Record<string, unknown>).phone;
-  return typeof phone === "string" && phone.trim() ? { phone: phone.trim() } : null;
 }
 
 /**

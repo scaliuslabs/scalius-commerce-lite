@@ -1,13 +1,12 @@
 // src/lib/api/pages.ts
 
 import { apiFetch, getConfiguredSdkClient } from "./transport";
-import type { Page, PaginatedResponse } from "./types";
+import type { Page } from "./types";
 import { coalesceRead } from "@/lib/api/transport";
-import { unwrapData, unwrapEnvelope } from "./unwrap";
+import { unwrapEnvelope } from "./unwrap";
 import { isIdentifierNotFound } from "./identifier-read";
 import type { HomepageSectionData } from "./storefront";
 import {
-  getApiV1Pages,
   getApiV1StorefrontPagesSlugBySlug,
   getApiV1StorefrontLandingBySlug,
   getApiV1StorefrontTemplateByKind,

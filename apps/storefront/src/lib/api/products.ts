@@ -20,7 +20,6 @@ import {
   getApiV1ProductsBySlug,
   getApiV1Products,
   getApiV1CategoriesBySlugProducts,
-  getApiV1ProductsSearch,
   getApiV1ProductsSitemap,
   getApiV1ProductsRecommendations,
 } from "@scalius/api-client/sdk";
