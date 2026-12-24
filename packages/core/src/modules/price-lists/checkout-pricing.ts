@@ -27,8 +27,7 @@ import {
     type ResolvedPrice,
 } from "@scalius/shared/market-pricing";
 import { sql, type SQL } from "drizzle-orm";
-import { customerSegmentMembership, readSegmentDefinitions } from "../customers";
-import { currentStoreTimeZone } from "../../utils/store-time-zone";
+import { matchCustomerSegments } from "../customers";
 import { marketFxConversion, marketListPricesSql, MarketPricesUnavailableError, parseMarketListPrices } from "./market-pricing";
 import { isMarketFxRateFresh, marketCurrencyIncrementMinor, marketPresentment, shopPresentment, type PresentmentMoney } from "@scalius/shared/presentment";
 
@@ -231,27 +230,6 @@ export function segmentListIds(marketId: string | null | undefined, rows: readon
     return [...ids];
 }
 
-/**
- * Which of these segments a signed-in customer is in now (one statement per
- * segment, read only when a segment list applies). A guest is in none.
- */
-export async function matchPriceListSegments(
-    db: Database,
-    customerId: string | null | undefined,
-    segmentIds: readonly string[],
-    atSeconds = Math.floor(Date.now() / 1_000),
-): Promise<Set<string>> {
-    const unique = [...new Set(segmentIds)];
-    if (!customerId || unique.length === 0) return new Set();
-    const definitions = await readSegmentDefinitions(db, unique);
-    return customerSegmentMembership(
-        db,
-        customerId,
-        unique.map((id) => ({ id, definition: definitions.get(id) ?? null })),
-        { nowSeconds: atSeconds, timeZone: currentStoreTimeZone() },
-    );
-}
-
 /** The backup market's id (base prices). */
 export { BACKUP_MARKET_ID };
 
@@ -362,7 +340,7 @@ export async function resolveCheckoutPriceScope(
         currencyCode: money.currencyCode,
         incrementMinor: money.incrementMinor,
         money,
-        segmentIds: segments.length > 0 ? await matchPriceListSegments(db, await input.signals.customerId, segments, atSeconds) : new Set(),
+        segmentIds: segments.length > 0 ? await matchCustomerSegments(db, await input.signals.customerId, segments, atSeconds) : new Set(),
         atSeconds,
     };
 }
