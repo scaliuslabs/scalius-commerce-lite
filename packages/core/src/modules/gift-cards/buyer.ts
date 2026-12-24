@@ -3,9 +3,9 @@
 // proof save needs; it links the card (`gift_cards.customer_id`) and changes
 // no identity. Failures read the same whether the code is unknown or belongs
 // to someone else.
-import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import type { Database } from "@scalius/database/client";
-import { giftCards, giftCardTransactions, orders } from "@scalius/database/schema";
+import { customers, giftCards, giftCardTransactions, orders } from "@scalius/database/schema";
 import { formatGiftCardCode } from "@scalius/shared/gift-card-code";
 import { AppError, NotFoundError } from "../../errors";
 import type { GiftCardSource, GiftCardStatus, GiftCardTransactionKind } from "./browser";
@@ -150,8 +150,9 @@ export async function revealBuyerGiftCardCode(
 }
 
 /**
- * "Save a card to my account": links an unowned card to this customer. A card
- * already theirs is returned as is; anything else fails with one message.
+ * "Save a card to my account": links a card no account owns to this customer
+ * (staff may have issued it to a guest record, which nobody can sign in to).
+ * A card already theirs is returned as is; anything else fails with one message.
  */
 export async function saveGiftCardToAccount(
     db: Database,
@@ -161,10 +162,9 @@ export async function saveGiftCardToAccount(
     const card = await findGiftCardByCode(db, keys, input.code);
     if (!card) throw new GiftCardSaveFailedError();
     if (card.customerId !== input.customerId) {
-        if (card.customerId !== null) throw new GiftCardSaveFailedError();
         const claimed = await db.update(giftCards)
             .set({ customerId: input.customerId, version: sql`${giftCards.version} + 1`, updatedAt: sql`unixepoch()` })
-            .where(and(eq(giftCards.id, card.id), isNull(giftCards.customerId)))
+            .where(and(eq(giftCards.id, card.id), sql`NOT EXISTS (SELECT 1 FROM ${customers} WHERE ${customers.id} = ${giftCards.customerId} AND ${customers.accountClaimedAt} IS NOT NULL)`))
             .returning({ id: giftCards.id });
         if (claimed.length === 0) throw new GiftCardSaveFailedError();
     }
