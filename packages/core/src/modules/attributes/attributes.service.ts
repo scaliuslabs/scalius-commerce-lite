@@ -57,6 +57,7 @@ import {
     type CatalogProjectionRefresh,
 } from "./projection-refresh";
 import { assertRevisionCurrent, isRevisionGuardError, nextRevision, rethrowRevisionConflict, revisionGuards } from "./revisions";
+import { filterNull } from "../../utils/in-json-array";
 
 type SQLiteBatchItem = BatchItem<"sqlite">;
 const MAX_ATTRIBUTE_BULK_IDS = 90;
@@ -969,7 +970,7 @@ export async function listAttributeValues(
                         SELECT CAST(value AS TEXT)
                         FROM json_each(${JSON.stringify(pageValues)})
                     )`,
-                    isNull(products.deletedAt),
+                    filterNull(products.deletedAt),
                 )
             )
             .as("ranked_attribute_value_samples");
@@ -1023,7 +1024,7 @@ export async function listAttributeValues(
                         SELECT value
                         FROM json_each(${JSON.stringify(matchingPresetKeys)})
                     )`,
-                    isNull(products.deletedAt),
+                    filterNull(products.deletedAt),
                 ),
             )
             .groupBy(sql`lower(trim(${productAttributeValues.value}))`)

@@ -26,6 +26,7 @@ import {
   updateProductResourceSections,
   updateProductSku,
 } from "@scalius/core/modules/product-admin";
+import { filterNull } from "@scalius/core/utils/in-json-array";
 import type { Context } from "hono";
 import { MAX_PRODUCT_MEDIA_ASSOCIATIONS } from "@scalius/core/modules/products";
 import { MAX_PRODUCT_ATTRIBUTE_ASSIGNMENTS, readProductSpecs } from "@scalius/core/modules/attributes";
@@ -275,7 +276,7 @@ async function readProductRefs(db: Database, ids: readonly string[]): Promise<Ma
   const rows = await db
     .select({ id: products.id, slug: products.slug, revision: products.aggregateRevision })
     .from(products)
-    .where(and(inArray(products.id, [...ids]), isNull(products.deletedAt)));
+    .where(and(inArray(products.id, [...ids]), filterNull(products.deletedAt)));
   return new Map(rows.map((row) => [row.id, row]));
 }
 

@@ -186,7 +186,7 @@ export function buildStorefrontProductConditions(
     } = params;
 
     const conditions: (SQL | undefined)[] = [
-        ...publicProductBaseConditions(),
+        ...publicProductBaseConditions({ named: Boolean(search) || parsePublicLookupTokens(ids).length > 0 }),
         ...storefrontProductSetConditions(db, { category, search, ids }, options),
     ];
 

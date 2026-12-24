@@ -60,7 +60,7 @@ import {
   setProductShippingProfiles,
   type ProductShippingProfileRecord,
 } from "@scalius/core/modules/product-admin";
-import { inJsonArray } from "@scalius/core/utils/in-json-array";
+import { filterNull, inJsonArray } from "@scalius/core/utils/in-json-array";
 import { SettingsRevisionConflictError } from "@scalius/core/settings-store";
 import { containsText } from "@scalius/core/utils/text-match";
 import { keysetCondition, keysetOrderBy, type KeysetOrder } from "@scalius/core/utils/keyset";
@@ -647,7 +647,7 @@ app.openapi(createRoute({
 }), async (c) => {
   const db = c.get("db");
   const query = c.req.valid("query");
-  const where: SQL[] = [isNull(products.deletedAt)];
+  const where: SQL[] = [query.productIds ? filterNull(products.deletedAt) : isNull(products.deletedAt)];
   if (query.productIds) where.push(inJsonArray(products.id, query.productIds));
   if (query.shippingProfileId) {
     where.push(query.shippingProfileId === DEFAULT_SHIPPING_PROFILE_ID

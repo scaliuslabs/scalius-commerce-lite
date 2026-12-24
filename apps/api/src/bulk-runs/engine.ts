@@ -26,6 +26,7 @@ import { and, asc, eq, gt, gte, isNull, lt, ne, sql, type SQL } from "drizzle-or
 import type { BatchItem } from "drizzle-orm/batch";
 import { buildBatchGuard, isBatchGuardError, safeBatch, withCoarseCacheClock, type Database } from "@scalius/database/client";
 import { APP_JOB_RUN_KIND, bulkRuns, customerTagLinks, customers, inventoryLevels, productVariants, products, type BulkRunKind } from "@scalius/database/schema";
+import { filterNull } from "@scalius/core/utils/in-json-array";
 import type { AppJobRuntime } from "../plugins/jobs";
 import { roundToIncrementMinor } from "@scalius/shared/money";
 import { BULK_RUN_MAX_STALLS, dueBulkRunCondition, handBack } from "./due";
@@ -117,8 +118,8 @@ type PriceRow = { id: string; productId: string; sku: string; priceMinor: number
 
 async function priceWhere(db: Database, input: BulkSetPricesInput, cursor: string | null): Promise<SQL | undefined> {
   return and(
-    isNull(productVariants.deletedAt),
-    isNull(products.deletedAt),
+    input.variants ? filterNull(productVariants.deletedAt) : isNull(productVariants.deletedAt),
+    input.variants ? filterNull(products.deletedAt) : isNull(products.deletedAt),
     cursor ? gt(productVariants.id, cursor) : undefined,
     input.variants ? inJson(productVariants.id, input.variants.map((variant) => variant.id)) : undefined,
     ...(input.filter ? await productConditions(db, input.filter) : []),
@@ -213,7 +214,7 @@ type CustomerRow = { id: string; totalOrders: number };
 function customerWhere(input: BulkTagCustomersInput, cursor: string | null): SQL | undefined {
   const filter = input.filter;
   return and(
-    isNull(customers.deletedAt),
+    input.customerIds ? filterNull(customers.deletedAt) : isNull(customers.deletedAt),
     cursor ? gt(customers.id, cursor) : undefined,
     input.customerIds ? inJson(sql`${customers.id}`, input.customerIds) : undefined,
     filter?.minOrders !== undefined ? sql`${customers.totalOrders} >= ${filter.minOrders}` : undefined,
@@ -243,7 +244,7 @@ async function productWhere(
     ? input.products.map((product) => product.id)
     : "productIds" in input ? input.productIds : undefined;
   return and(
-    isNull(products.deletedAt),
+    ids ? filterNull(products.deletedAt) : isNull(products.deletedAt),
     cursor ? gt(products.id, cursor) : undefined,
     ids ? inJson(sql`${products.id}`, ids) : undefined,
     ...(input.filter ? await productConditions(db, input.filter) : []),

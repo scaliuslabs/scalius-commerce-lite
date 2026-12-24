@@ -4,6 +4,7 @@
 
 import { categories, products, collections } from "@scalius/database/schema";
 import { sql, and, isNull, isNotNull, eq, ne, desc, asc, type SQL } from "drizzle-orm";
+import { filterNull } from "../../utils/in-json-array";
 import { searchMatch } from "../../search";
 import { insertWithDerivedHandle } from "../../utils/derived-handle";
 import { sanitizeRichText } from "../../utils/rich-text";
@@ -76,7 +77,7 @@ function categoryDeleteUsageGuard(
                 SELECT CAST(json_extract(value, '$.id') AS TEXT)
                 FROM json_each(${JSON.stringify(claims)})
             )
-              AND ${products.deletedAt} IS NULL
+              AND +${products.deletedAt} IS NULL
         )
     `, "category_delete_in_use");
 }
@@ -90,7 +91,7 @@ function categoriesHaveNoAssignedProductsCondition(
             SELECT CAST(json_extract(value, '$.id') AS TEXT)
             FROM json_each(${JSON.stringify(claims)})
         )
-          AND ${products.deletedAt} IS NULL
+          AND +${products.deletedAt} IS NULL
     )`;
 }
 
@@ -141,7 +142,7 @@ async function loadCategoryDeleteProductUsage(
                     SELECT CAST(json_extract(value, '$.id') AS TEXT)
                     FROM json_each(${JSON.stringify(claims)})
                 )
-                  AND assigned.deleted_at IS NULL
+                  AND +assigned.deleted_at IS NULL
             )`,
         })
         .from(products)
@@ -150,7 +151,7 @@ async function loadCategoryDeleteProductUsage(
                 SELECT CAST(json_extract(value, '$.id') AS TEXT)
                 FROM json_each(${JSON.stringify(claims)})
             )`,
-            isNull(products.deletedAt),
+            filterNull(products.deletedAt),
         ))
         .limit(5)
         .all();
