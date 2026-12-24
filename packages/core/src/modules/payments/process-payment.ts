@@ -890,20 +890,16 @@ export async function processPaymentConfirmed(
         // Another apply of this same payment may have landed it meanwhile.
         const landed = await landedPaymentReplay(db, params.orderId, paymentId);
         if (landed) return landed;
-      }
-
-      const unpayableReason = getUnpayableOrderReason(order);
-      if (unpayableReason) {
-        // Closed while this payment was being applied (the stale sweep, staff): recorded and refunded.
-        return await landLatePayment(db, params, { paymentId, currency: currency.code, settlement, reason: unpayableReason });
-      }
-      if (attempt > 0) {
-        // The order took this payment when it was first read and has moved since (another payment took
-        // its place): the provider has the money all the same, so it is recorded, seen and given back.
-        const refusal = await providerPaymentRefusal(db, order, params.provider, "Confirmed")
+        // The order took this payment when it was first read and no longer does (closed by the stale sweep
+        // or staff, or another payment took its place). The provider has the money all the same: recorded,
+        // seen and given back, as long as this store opened a payment with that provider for the order.
+        const refusal = getUnpayableOrderReason(order)
+          ?? await providerPaymentRefusal(db, order, params.provider, "Confirmed")
           ?? await validateIncomingPaymentState(db, order, paymentType, incomingAmountMinor);
         if (refusal) {
-          return await landLatePayment(db, params, { paymentId, currency: currency.code, settlement, reason: refusal });
+          return await storeOpenedPaymentWith(db, initialOrder, params.provider)
+            ? await landLatePayment(db, params, { paymentId, currency: currency.code, settlement, reason: refusal })
+            : { success: false, retryable: false, error: refusal };
         }
       }
 
