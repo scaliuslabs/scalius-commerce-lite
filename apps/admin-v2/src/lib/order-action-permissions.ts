@@ -12,9 +12,8 @@ export interface OrderActionPermissions {
   canManageOrderShipments: boolean;
   canRetryOrderNotifications: boolean;
   canResolveOrderSupportRequests: boolean;
-  canUpdateOrderCod: boolean;
   canRefundOrders: boolean;
-  /** Record money received against an invoice (pay-later) order. */
+  /** Record money received: an invoice payment, or cash collected on delivery. */
   canRecordPayments: boolean;
   /** Allow more downloads on, or take away, a buyer's digital access. */
   canManageDigitalAccess: boolean;
@@ -42,7 +41,6 @@ export function getOrderActionPermissions(
     canManageOrderShipments,
     canRetryOrderNotifications: hasPermission(PERMISSIONS.ORDERS_EDIT),
     canResolveOrderSupportRequests: hasPermission(PERMISSIONS.ORDERS_EDIT),
-    canUpdateOrderCod: hasPermission(PERMISSIONS.ORDERS_RECORD_PAYMENT),
     canRefundOrders: hasPermission(PERMISSIONS.ORDERS_REFUND),
     canRecordPayments: hasPermission(PERMISSIONS.ORDERS_RECORD_PAYMENT),
     canManageDigitalAccess: hasPermission(PERMISSIONS.ORDERS_MANAGE_DIGITAL_ACCESS),

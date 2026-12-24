@@ -139,10 +139,10 @@ export const ORDER_ROUTE_PERMISSIONS: RoutePermissionMap = {
   "/api/v1/admin/orders/*/invoice/print": {
     GET: { permission: PERMISSIONS.ORDERS_VIEW },
   },
-  // Collected cash is a recorded payment.
+  // Collecting the cash also needs the right to record payments; the handler asks by action.
   "/api/v1/admin/orders/*/cod": {
     GET: { permission: PERMISSIONS.ORDERS_VIEW },
-    POST: { permission: PERMISSIONS.ORDERS_RECORD_PAYMENT },
+    POST: { anyOf: [PERMISSIONS.ORDERS_EDIT, PERMISSIONS.ORDERS_RECORD_PAYMENT] },
   },
   "/api/v1/admin/orders/*/returns": {
     GET: { permission: PERMISSIONS.ORDERS_VIEW },

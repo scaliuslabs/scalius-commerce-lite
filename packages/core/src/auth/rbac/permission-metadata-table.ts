@@ -355,7 +355,7 @@ export const PERMISSION_METADATA: Record<
   [PERMISSIONS.ORDERS_RECORD_PAYMENT]: {
     name: PERMISSIONS.ORDERS_RECORD_PAYMENT,
     displayName: "Record Payments",
-    description: "Record money received against an invoice (bank transfer, cheque, cash)",
+    description: "Record money received: cash collected on delivery, or an invoice payment (bank transfer, cheque, cash)",
     resource: "orders",
     action: "record_payment",
     category: "Orders",
