@@ -66,7 +66,7 @@ function humanSummary(value: unknown): string | undefined {
 
 function operationSearchSummary(value: Record<string, unknown>): string {
   const operations = Array.isArray(value.operations) ? value.operations as Array<Record<string, unknown>> : [];
-  if (operations.length === 0) return "No runnable operations matched.";
+  if (operations.length === 0) return "No operation holds every word. For a goal, ask the store: scalius search \"<goal>\".";
   return operations.map((operation) => {
     const summary = typeof operation.summary === "string" ? ` — ${operation.summary}` : "";
     const risk = typeof operation.risk === "string" ? ` [${operation.risk}]` : "";
@@ -475,7 +475,7 @@ export function createProgram(runtime: Runtime): Command {
       writeResult(runtime, mode(command), result, `Refreshed ${String(result.operationCount)} ${options.surface} operation(s).`);
     });
   operations.command("search")
-    .description("search the live operation contract by keyword")
+    .description("list the contract's operations that hold every word (for a goal, use scalius search)")
     .argument("[query]")
     .option("--limit <count>", "maximum results (1-100)", "20")
     .addOption(new Option("--surface <audience>", "operation audience").choices(["dashboard", "storefront"]))

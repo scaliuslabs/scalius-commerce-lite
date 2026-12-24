@@ -21,6 +21,7 @@ Changes since 0.3.0 (published 2026-10-20).
 - The CLI starts the MCP bridge without npx.
 - A 502, 503 or 504 from the store says it is briefly unavailable and to retry. A conflict that carries the current revision is not retried blindly.
 - `setup`, `workflow resolve` and `workflow read` are gone: use `init`, `search` and `ask`. The store ranks goals; the CLI no longer carries its own copy.
+- `operations search` is a plain keyword filter: it lists the operations that hold every word and ranks nothing.
 
 ### Money and units
 
