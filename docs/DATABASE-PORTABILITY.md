@@ -23,7 +23,7 @@ D1 is the default and needs no provisioning. Provider differences stay in shared
 
 | Provider | Needs | Notes |
 |---|---|---|
-| D1 | the `DB` binding | Used when no external credential is set, or when `DATABASE_PROVIDER=d1`. |
+| D1 | the `DB` binding | Used when no external credential is set, or when `DATABASE_PROVIDER=d1`, which ignores installed external credentials (the way to roll back). |
 | TursoDB | `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN` | The URL is `turso://`, `libsql://` or `https://`, without credentials. |
 | PostgreSQL | `POSTGRES_DATABASE_URL` or a `HYPERDRIVE` binding | `HYPERDRIVE` wins over the URL. `postgres://` or `postgresql://` only, and it names a database. |
 
@@ -196,7 +196,7 @@ After the target accepts a write, the retained source is stale. Switching creden
 
 ## Tools for rehearsal and load
 
-These scripts run through `pnpm --filter @scalius/database <name>` against disposable databases. The README documents their options: `rehearse:near-limit` (a synthetic D1-shaped export of a given size, prepared into a Turso bundle; local only), `verify:portability-export`, `prepare:checkout-load-target`, `seed:checkout-load-target`, `add:checkout-load-hot-fixture`, `load:checkout-live` (the full checkout route against a disposable API Worker) and `probe:turso-concurrency`.
+These scripts run through `pnpm --filter @scalius/database <name>` against disposable databases. Each script's source lists its options: `rehearse:near-limit` (a synthetic D1-shaped export of a given size, prepared into a Turso bundle; local only), `verify:portability-export`, `prepare:checkout-load-target`, `seed:checkout-load-target`, `add:checkout-load-hot-fixture`, `load:checkout-live` (the full checkout route against a disposable API Worker) and `probe:turso-concurrency`.
 
 Rules for a capacity claim:
 

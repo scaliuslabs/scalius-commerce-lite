@@ -109,7 +109,7 @@ Every key is in the pack's settings. Secrets are sealed with `CREDENTIAL_ENCRYPT
 - Steadfast takes the full address as text and cash in taka (with paisa). A lost booking answer is found again by order number (`findShipment`, positive answers only).
 - A booking that may have reached the courier without an answer is uncertain: the platform keeps it for reconciliation and never books twice. Only an explicit rejection (HTTP 400, 401, 403, 404, 422) is a certain refusal.
 - Shipment details keep no buyer name, phone or address.
-- Tracking pushes go to the platform's courier route: `/api/v1/webhooks/couriers/scalius.bangladesh:pathao` and `…:steadfast`. The URLs the couriers knew before the pack (`/api/v1/webhooks/pathao`, `/api/v1/webhooks/steadfast`) are internal forwards to the same route: nothing to change in the couriers' portals.
+- Tracking pushes go to the platform's courier route: `/api/v1/webhooks/couriers/scalius.bangladesh:pathao` and `…:steadfast`. The URLs from before the pack (`/api/v1/webhooks/pathao`, `/api/v1/webhooks/steadfast`) answer 404: enter the new one in the courier's portal.
   - Pathao: the secret in `X-PATHAO-Signature`; its integration check and every accepted push get 202 with `X-Pathao-Merchant-Webhook-Integration-Secret`. No secret saved: 503.
   - Steadfast: `Authorization: Bearer <webhook token or secret key>`. `delivery_status` moves the shipment; `tracking_update` keeps the message. A consignment of another order (by invoice) is refused; a booking recovered by lookup is bound to its consignment.
 - The courier marks in Settings → Shipping → Couriers are the pack's (`assets/pathao.svg`, `assets/steadfast.svg`), served like the app icon.

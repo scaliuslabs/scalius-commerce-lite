@@ -31,29 +31,9 @@ import { getDb, safeBatch, type Database } from "@scalius/database/client";
 | TursoDB | Fetch-only `@tursodatabase/serverless`. A `turso://` URL selects concurrent atomic batches. `libsql://` and `https://` URLs keep immediate transactions. |
 | PostgreSQL | A `*.neon.tech` URL uses Neon's one-shot HTTP transport. Other URLs and `HYPERDRIVE` use native `pg`. Native operations own and close their client. |
 
-Selection (`resolveDatabaseConfiguration()` in `src/provider.ts`) fails closed:
-
-1. `DATABASE_PROVIDER` must be `d1`, `turso` or `postgres` when set. Any other value throws.
-2. `turso` needs both `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN`. The URL must use `https:`, `libsql:` or `turso:` and carry no credentials.
-3. `postgres` needs `HYPERDRIVE` or `POSTGRES_DATABASE_URL`. `HYPERDRIVE` wins when both exist. The URL must use `postgres:` or `postgresql:` and name a database. A Hyperdrive configuration must have query caching disabled (`--caching-disabled`); `/api/v1/readyz` fails when a read is cached (`src/read-freshness.ts`).
-4. `d1` needs `env.DB` and ignores external credentials. Use it to roll back while target credentials stay installed.
-5. Without `DATABASE_PROVIDER`: Turso and PostgreSQL credentials together throw. PostgreSQL credentials select PostgreSQL. Any Turso credential selects Turso and needs both. Otherwise `env.DB` selects D1.
-
-Capabilities (`getDatabaseProviderCapabilities()`):
-
-| Provider | Concurrent writes | FTS5 | `WITHOUT ROWID` |
-|----------|-------------------|------|-----------------|
-| D1 | No | Yes | Yes |
-| TursoDB | Yes | No | No |
-| PostgreSQL | Yes | No | No |
-
-Every provider runs recursive CTEs.
-
-Provider-aware helpers supply the alternative where a feature is missing (for example `@scalius/core/search`, the search index without FTS5). Do not add provider checks to domain code. Migration and cutover work never runs on a request path.
+`resolveDatabaseConfiguration()` (`src/provider.ts`) picks the provider and fails closed on an unknown name, mixed credentials or an incomplete set. The rules, the capabilities and the Hyperdrive caching requirement are in [DATABASE-PORTABILITY.md](../../docs/DATABASE-PORTABILITY.md#runtime-contract).
 
 Raw `db.all(sql)` and `db.get(sql)` return named objects on every provider, including inside `safeBatch()`. The remote adapters map transport column metadata through `remote-raw-rows.ts`; mapped builders and `db.values(sql)` keep positional transport rows.
-
-For a cutover, an operator sets the `DATABASE_MIGRATION_FREEZE` secret to `1`, `true` or `on`. The API Worker then answers ordinary requests with 503 and skips scheduled mutations. The health, readiness and meta probes stay available.
 
 ### Atomic batches
 
@@ -97,7 +77,7 @@ Constraints, triggers and indexes protect these rules. Do not work around them i
 | Product media | A product has unique media ids and sort orders, and at most one primary image (`product_media_one_primary_uidx`). |
 | Categories | Write only `parent_id`. Triggers keep `depth` (0-3), `path` and `category_closure` exact and refuse cycles, trashed parents and a fifth level. |
 | Orders | `orders.version` is a CAS counter. `channel` never changes after insert (`orders_channel_immutable`). `order_payments` is unique on `(payment_method, provider_ref)` where `provider_ref` is not null. `orders.currency_code` is the presentment currency; `shop_currency`, `fx_rate` (decimal string), `fx_source`, `fx_as_of`, `fx_locked_until` and the `*_shop_minor` totals are the money chain, and `order_payments.settlement_*` plus `exchange_adjustment_minor` record settlement (`0111`). `orders.market_id` is the market the order was placed in (`ON DELETE RESTRICT`, `0112`). |
-| Markets | One backup market (partial unique index on `is_backup`); triggers refuse to delete it or clear its flag. Only the backup market has `price_increment_minor` and holds the root presence (`''`). A country belongs to one market (`market_countries.country_code` is the primary key). A subfolder is `<locale>-<country>`. Rules: [MARKETS-DESIGN.md](../../docs/MARKETS-DESIGN.md), "Step 2 implemented". |
+| Markets | One backup market (partial unique index on `is_backup`); triggers refuse to delete it or clear its flag. Only the backup market has `price_increment_minor` and holds the root presence (`''`). A country belongs to one market (`market_countries.country_code` is the primary key). A subfolder is `<locale>-<country>`. Rules: [MARKETS-DESIGN.md](../../docs/MARKETS-DESIGN.md), D4. |
 | Shipping zones | A region (`delivery_zone_regions`: country, admin area or postal prefix) and a Bangladesh place belong to at most one zone. A live delivery rate has a zone (`SHIPPING_RATE_ZONE_REQUIRED`); only local pickup is store-wide (`0114`). |
 | Fulfilment | `order_items.fulfilled_quantity` is a trigger projection of active `order_fulfillment_lines`. A fulfilment only moves active to voided. Lines are otherwise immutable. |
 | Inventory | Each `inventory_movements` row is unique per `(variant_id, stock_version_after)`. Triggers check the ledger-v2 edge shape and maintain `inventory_levels.on_hand`. In-transit transfer units are out of both levels and out of the SKU's stock, so the levels always sum to the SKU's `stock`. |
@@ -165,26 +145,7 @@ The API `/readyz` route reads the whole ledger and fails closed on a missing, ex
 
 A remote D1 deploy upgrades the store under guard (`scripts/deploy-upgrade.mjs`). Before it builds anything it reads both ledgers and the running API's `/api/v1/meta` (pass `--api-url`; a deploy that migrates a store with data refuses without it), and refuses a database whose history this tree does not contain: a newer release, another branch's migration, an edited deployed file, a half-applied file. When migrations are pending on a store with data it records the API Worker version serving 100% (refusing when none does), sets `DATABASE_MIGRATION_FREEZE`, waits until the API is seen refusing requests for a minute, records a D1 Time Travel bookmark in a receipt under `~/.scalius/deploy-receipts/<database>/`, migrates once, deploys and verifies the API, then releases the freeze and waits to see the API serve; the API refuses ordinary requests for those minutes. If it fails after the schema changed, the store stays frozen and the message names the way out: deploy again, or `wrangler d1 time-travel restore <database> --bookmark=<receipt bookmark>` then `wrangler rollback <receipt apiVersionBefore>` (each version carries its own secrets, so the rollback is also the release), then `wrangler versions secret delete DATABASE_MIGRATION_FREEZE` (the failed version stays the latest uploaded one and a later deploy would inherit its freeze; this patches it and deploys nothing). A migrating release refuses while the latest uploaded version is not the serving one. A restore loses every write after the bookmark (none while the store stayed frozen) and cannot undo what providers already did (captured payments, sent messages). `node scripts/deploy.mjs --check-upgrade --api-url <origin>` runs only the read-only pre-flight; `scripts/compare-d1-schema.ts` compares a live schema with the chain.
 
-An ordinary deploy never changes an external database. Select TursoDB or PostgreSQL with `--database-provider turso|postgres`; the read-only preflight needs `--database-target-host`, and live provider verification needs `--api-url`. The selector is a deploy flag, not a new Worker env value or Wrangler var. The explicit upgrade needs a verified write freeze:
-
-```bash
-# Read-only preflight (PostgreSQL shown; TursoDB uses TURSO_DATABASE_URL and TURSO_AUTH_TOKEN)
-POSTGRES_DATABASE_URL='<target-url>' pnpm --filter @scalius/database upgrade:schema \
-  --provider postgres --acknowledge-target-host '<host>' --dry-run --require-current
-
-# Mutation, after the freeze is active and proven
-POSTGRES_DATABASE_URL='<target-url>' pnpm --filter @scalius/database upgrade:schema \
-  --provider postgres --acknowledge-target-host '<host>' --freeze-proof-sha256 '<proof>'
-```
-
-After the upgrade, repeat the read-only check, then deploy with the same target credentials in the operator process environment:
-
-```bash
-pnpm run deploy --database-provider postgres --database-target-host '<host>' \
-  --api-url https://api.example.com --storefront-url https://shop.example.com --yes
-```
-
-Use `turso` for TursoDB. Add `--capacity standard` when the store uses uploaded apps at standard capacity; the normal generated profiles are unchanged. This flag does not change the installed runtime provider pin or credentials. Readiness verifies the provider, not the hostname. A Hyperdrive-backed deployment still needs a local `POSTGRES_DATABASE_URL` for schema preflight; its existing custom binding config and limitations are covered in [the provider guide](../../docs/DATABASE-PORTABILITY.md#release-ledger-and-schema-upgrades).
+An ordinary deploy never changes an external database: upgrade it first with `upgrade:schema` under a proven write freeze. The commands and the deploy flags are in [DATABASE-PORTABILITY.md](../../docs/DATABASE-PORTABILITY.md#release-ledger-and-schema-upgrades).
 
 `--require-current` is valid only with `--dry-run`. A dry run refuses `--freeze-proof-sha256`. A mutation requires it (64 hex characters). The TursoDB runner applies each release in one transaction. The PostgreSQL runner applies each sidecar in one serializable transaction under an advisory lock. A replay after a lost response is a safe no-op. An empty TursoDB target gets the current schema, seed rows and ledger in one transaction: replaying the chain does not run on the Turso engine (the 0143 table rebuilds re-parse the 0131 analytics triggers, and two backfills use SQL it does not parse).
 

@@ -44,7 +44,7 @@ Courier status checks (`POST /{id}/shipments/{shipmentId}/refresh`) live in the 
 3. The requested lines, or every unsent unit of that kind, must fit `quantity - fulfilled_quantity`.
 4. One batch: the order version CAS with the derived `fulfillment_status`, the own-rider `delivery_shipments` row for `ship` (`provider_type = manual`, status `in_transit`), and the fulfilment with its lines.
 5. The last `ship` line moves a `confirmed` order to `shipped` and deducts stock through inventory. The result carries `statusChange` for the shipped notification.
-6. The last `pickup` or `service` line of an order that ships nothing delivers it through the money gate. `cashReceivedMinor` (COD only, integer minor units) is recorded first. When money is still due, the result says `awaitingPayment`.
+6. The last `pickup` or `service` line of an order that ships nothing delivers it through the money gate. `cashReceivedMinor` (COD only, integer minor units) is recorded with it. The hand-over, its cash, the status it brings the order to and the stock are one batch, so a repeated request key never finds a step missing. When money is still due, the result says `awaitingPayment`.
 7. Before the last physical handover, `assertOrderStockCoverable()` refuses when the order's location lacks the physical units (digital units are checked where they are).
 
 ### Void and pickup
@@ -68,7 +68,7 @@ Courier status checks (`POST /{id}/shipments/{shipmentId}/refresh`) live in the 
 
 | Action | Allowed when | Effect |
 |--------|--------------|--------|
-| `collected` | order `shipped` or `delivered` (`confirmed` when nothing ships) | Moves the order to `delivered`, records the cash (`recordCODCollection()`), reconciles stock and marks provider-less parcels delivered. It rolls the status back if the cash record or stock repair fails. An existing record is a retry signal, except on an already delivered order (conflict). |
+| `collected` | order `shipped` or `delivered` (`confirmed` when nothing ships) | Records the cash (`prepareCODCollection()`), moves the order to `delivered`, takes its stock and marks provider-less parcels delivered, in one batch: all of it or none. An existing record is a retry signal, except on an already delivered order (conflict). |
 | `failed` | order `shipped`, or `confirmed` with a part-sent order | Records the attempt (`not_home`, `refused`, `no_cash`, `wrong_address`, `other`) and fails every own-courier parcel still out. |
 | `returned` | order `shipped` or `delivered` | Creates and approves a return of every sent unit (`cod_return_to_sender`), marks COD returned and moves the order to `returned`. Stock comes back with the return receipt. |
 

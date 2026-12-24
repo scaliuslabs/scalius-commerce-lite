@@ -118,7 +118,6 @@ async function putLateRefundBeforeStaff(
     paymentId: input.paymentId,
     refund: "failed",
     data: { amount, provider: input.paymentMethod, reason: input.reason.slice(0, 300) },
-    when: sql`1 = 1`,
   });
   // The payment is marked for staff: `manual` when its provider cannot refund
   // at all (a hand return), `retry` when the failure may heal (the provider
