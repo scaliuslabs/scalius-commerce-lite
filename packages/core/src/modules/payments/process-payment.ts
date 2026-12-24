@@ -65,7 +65,7 @@ import { assertOrderPaymentCurrency, resolveOrderCurrencySnapshot } from "./orde
 import {
   buildOrderBalancePaidNotificationDedupeKey,
   buildOrderCreatedNotificationDedupeKey,
-  buildOrderNotificationOutboxInsertWhen,
+  buildOrderNotificationOutboxInsertOnce,
   orderBalancePaidNotificationOutboxId,
   orderCreatedNotificationOutboxId,
 } from "../notifications";
@@ -158,35 +158,6 @@ function isMetaPurchaseEligibleAfterPayment(input: {
     input.paymentStatus === PaymentStatus.PARTIAL ||
     input.paidAmountMinor > 0
   );
-}
-
-function buildSuccessfulPaymentMetaOutboxCondition(input: {
-  orderId: string;
-  paymentId: string;
-  nextVersion: number;
-  newStatus: string;
-  newPaidAmountMinor: number;
-  newBalanceDueMinor: number;
-  newPaymentStatus: string;
-}) {
-  return sql`
-    EXISTS (
-      SELECT 1 FROM orders
-      WHERE id = ${input.orderId}
-        AND version = ${input.nextVersion}
-        AND status = ${input.newStatus}
-        AND paid_amount_minor = ${input.newPaidAmountMinor}
-        AND balance_due_minor = ${input.newBalanceDueMinor}
-        AND payment_status = ${input.newPaymentStatus}
-        AND deleted_at IS NULL
-    )
-    AND EXISTS (
-      SELECT 1 FROM order_payments
-      WHERE id = ${input.paymentId}
-        AND order_id = ${input.orderId}
-        AND status = ${PaymentRecordStatus.SUCCEEDED}
-    )
-  `;
 }
 
 export interface PayableOrderMoney {
@@ -478,26 +449,41 @@ export const LATE_PAYMENT_METADATA_KEY = "latePayment";
 /**
  * The order's `late_payment` timeline line for one payment: `automatic` when
  * it is recorded, `failed` when its refund could not be made. One id per
- * payment and outcome, so a retry adds nothing; written only when `when` holds.
+ * payment and outcome, so a retry adds nothing.
  */
 export async function latePaymentEventStatement(
   db: Database,
-  input: { orderId: string; paymentId: string; refund: "automatic" | "failed" | "by_hand"; data: Record<string, unknown>; when: SQL },
+  input: { orderId: string; paymentId: string; refund: "automatic" | "failed" | "by_hand"; data: Record<string, unknown> },
 ): Promise<{ statement: SQLiteBatchItem }> {
   const id = `oev_k${(await sha256Hex(`order-event\0${input.orderId}\0late_payment\0${input.paymentId}:${input.refund}`)).slice(0, 32)}`;
   // Wrapped: a query builder handed through a promise would run on its own.
-  return { statement: db.insert(orderEvents).select(db.select({
-    id: sql<string>`${id}`.as("id"),
-    orderId: sql<string>`${input.orderId}`.as("order_id"),
-    kind: sql<string>`'late_payment'`.as("kind"),
-    body: sql<null>`NULL`.as("body"),
-    data: sql<string>`${orderEventData({ ...input.data, refund: input.refund })}`.as("data"),
-    actorId: sql<null>`NULL`.as("actor_id"),
-    actorAppId: sql<null>`NULL`.as("actor_app_id"),
-    createdAt: sql<number>`unixepoch()`.as("created_at"),
-  }).from(orders).where(and(eq(orders.id, input.orderId), input.when))).onConflictDoNothing() as unknown as SQLiteBatchItem };
+  return { statement: db.insert(orderEvents).values({
+    id,
+    orderId: input.orderId,
+    kind: "late_payment",
+    data: orderEventData({ ...input.data, refund: input.refund }),
+    createdAt: sql`unixepoch()`,
+  }).onConflictDoNothing() as unknown as SQLiteBatchItem };
 }
-const LATE_PAYMENT_GUARD = "late_payment_conflict";
+
+/**
+ * The first statement of every batch that lands money or an authorization:
+ * the order (and the payment row) are still what this attempt read. Nothing
+ * after it needs a condition of its own, and an order seen "one version on,
+ * paid this much" afterwards would prove nothing: another payment of the same
+ * amount leaves it exactly so.
+ */
+const PAYMENT_LANDING_GUARD = "payment_landing_conflict";
+const orderStillIs = (db: Database, claim: SQL | undefined) =>
+  buildBatchGuard(db, sql`EXISTS (SELECT 1 FROM ${orders} WHERE ${claim})`, PAYMENT_LANDING_GUARD);
+
+/** The payment row can still be promoted to `succeeded`: no other apply of it landed. */
+const paymentPromotable = (orderId: string, paymentId: string) => sql`EXISTS (
+  SELECT 1 FROM ${orderPayments}
+  WHERE ${orderPayments.id} = ${paymentId}
+    AND ${orderPayments.orderId} = ${orderId}
+    AND ${orderPayments.status} IN (${sql.join(PROMOTABLE_PAYMENT_STATUSES.map((status) => sql`${status}`), sql`, `)})
+)`;
 
 /**
  * The late-payment marker a payment row carries, if any. Once its automatic
@@ -583,50 +569,43 @@ async function landLatePayment(
       deferred: order.paymentTermsDays !== null,
       ledger: withReceived(order, params.amountMinor),
     });
-    const nextVersion = order.version + 1;
-    const landed = sql`EXISTS (SELECT 1 FROM ${orders} WHERE ${orders.id} = ${params.orderId} AND ${orders.version} = ${nextVersion})`;
+    // The rows the new state counts: as read, this payment not among them yet.
+    const claim = and(
+      eq(orders.id, params.orderId),
+      eq(orders.version, order.version),
+      ledgerTotalsCondition(params.orderId, order),
+      paymentPromotable(params.orderId, paymentId),
+    );
     // Staff see it on the order: the money came late and goes back automatically.
     const { statement: line } = await latePaymentEventStatement(db, {
       orderId: params.orderId,
       paymentId,
       refund: "automatic",
       data: { amount: fromMinor(params.amountMinor, order.currencyDecimalPlaces), provider: params.provider },
-      when: landed,
     });
     try {
       await safeBatch(db, [
+        orderStillIs(db, claim),
         db.update(orders).set({
           paidAmountMinor: next.paidAmountMinor,
           balanceDueMinor: next.balanceDueMinor,
           paymentStatus: next.paymentStatus,
-          version: nextVersion,
+          version: order.version + 1,
           updatedAt: sql`unixepoch()`,
-        }).where(and(
-          eq(orders.id, params.orderId),
-          eq(orders.version, order.version),
-          // The rows the new state counts: as read, this payment not among them yet.
-          ledgerTotalsCondition(params.orderId, order),
-          sql`EXISTS (SELECT 1 FROM ${orderPayments} WHERE ${orderPayments.id} = ${paymentId}
-            AND ${orderPayments.status} IN (${sql.join(PROMOTABLE_PAYMENT_STATUSES.map((status) => sql`${status}`), sql`, `)}))`,
-        )),
-        paymentMove(db, "confirmed", and(eq(orderPayments.id, paymentId), landed), {
+        }).where(claim),
+        paymentMove(db, "confirmed", eq(orderPayments.id, paymentId), {
           amountMinor: params.amountMinor,
           providerSecondaryRef: sql`coalesce(${params.secondaryRef ?? null}, ${orderPayments.providerSecondaryRef})`,
           metadata,
         }),
-        buildBatchGuard(db, sql`${landed} AND EXISTS (
-          SELECT 1 FROM ${orderPayments}
-          WHERE ${orderPayments.id} = ${paymentId} AND ${orderPayments.status} = ${PaymentRecordStatus.SUCCEEDED}
-        )`, LATE_PAYMENT_GUARD),
         line,
         // The session this payment names is paid (it holds nothing any more).
-        sessionTransition(db, "provider_confirmed", and(
-          sessionNamedBy({ orderId: params.orderId, provider: params.provider, providerRef: params.providerRef, correlationId: params.correlationId }),
-          landed,
-        )),
+        sessionTransition(db, "provider_confirmed", sessionNamedBy({
+          orderId: params.orderId, provider: params.provider, providerRef: params.providerRef, correlationId: params.correlationId,
+        })),
       ]);
     } catch (error: unknown) {
-      if (isBatchGuardError(error, LATE_PAYMENT_GUARD)) continue;
+      if (isBatchGuardError(error, PAYMENT_LANDING_GUARD)) continue;
       throw error;
     }
     return { success: true, latePayment: { paymentId, reason: input.reason } };
@@ -834,7 +813,6 @@ export async function processPaymentConfirmed(
     if (initialPaymentStateError) {
       return { success: false, error: initialPaymentStateError, retryable: false };
     }
-    let inventoryShortfall = false;
     // A balance with no plan is a gift-card remainder (validated above): it
     // has no plan to complete, and the CAS re-proves there is still none.
     const balancePlanExists = paymentType === "balance"
@@ -879,7 +857,6 @@ export async function processPaymentConfirmed(
       }
     }
 
-    let paymentApplied = false;
     for (let attempt = 0; attempt < PAYMENT_CONFIRMATION_MAX_CAS_ATTEMPTS; attempt += 1) {
       // ── 1. Fetch the latest order version for a CAS-safe amount update ──
       const order = attempt === 0
@@ -913,27 +890,16 @@ export async function processPaymentConfirmed(
         // Another apply of this same payment may have landed it meanwhile.
         const landed = await landedPaymentReplay(db, params.orderId, paymentId);
         if (landed) return landed;
-      }
-
-      const unpayableReason = getUnpayableOrderReason(order);
-      if (unpayableReason) {
-        // Closed while this payment was being applied (the stale sweep, staff): recorded and refunded.
-        return await landLatePayment(db, params, { paymentId, currency: currency.code, settlement, reason: unpayableReason });
-      }
-      if (attempt > 0) {
-        // The order moved since the first read: it must still take this provider's payment.
-        const providerRefusal = await providerPaymentRefusal(db, order, params.provider, "Confirmed");
-        if (providerRefusal) {
-          return { success: false, retryable: false, error: providerRefusal };
-        }
-        const paymentStateError = await validateIncomingPaymentState(
-          db,
-          order,
-          paymentType,
-          incomingAmountMinor,
-        );
-        if (paymentStateError) {
-          return { success: false, error: paymentStateError, retryable: false };
+        // The order took this payment when it was first read and no longer does (closed by the stale sweep
+        // or staff, or another payment took its place). The provider has the money all the same: recorded,
+        // seen and given back, as long as this store opened a payment with that provider for the order.
+        const refusal = getUnpayableOrderReason(order)
+          ?? await providerPaymentRefusal(db, order, params.provider, "Confirmed")
+          ?? await validateIncomingPaymentState(db, order, paymentType, incomingAmountMinor);
+        if (refusal) {
+          return await storeOpenedPaymentWith(db, initialOrder, params.provider)
+            ? await landLatePayment(db, params, { paymentId, currency: currency.code, settlement, reason: refusal })
+            : { success: false, retryable: false, error: refusal };
         }
       }
 
@@ -976,8 +942,20 @@ export async function processPaymentConfirmed(
 
       validateTransition("order", order.status, newStatus);
 
-      const nextVersion = order.version + 1;
+      const claim = and(
+        eq(orders.id, params.orderId),
+        eq(orders.version, order.version),
+        isNull(orders.deletedAt),
+        notInArray(orders.status, [...PAYMENT_BLOCKED_ORDER_STATUSES]),
+        notInArray(orders.paymentStatus, [...PAYMENT_BLOCKED_PAYMENT_STATUSES]),
+        providerMayPayOrderCondition(params.orderId, params.provider),
+        paymentPlanReadyPredicate,
+        // The rows the new state counts: as read, this payment not among them yet.
+        ledgerTotalsCondition(params.orderId, order),
+        paymentPromotable(params.orderId, paymentId),
+      );
       const batchStatements: SQLiteBatchItem[] = [
+        orderStillIs(db, claim),
         db.update(orders).set({
           status: newStatus,
           paymentMethod: params.provider,
@@ -986,37 +964,10 @@ export async function processPaymentConfirmed(
           paidAmountMinor: newPaidAmountMinor,
           balanceDueMinor: newBalanceDueMinor,
           paymentStatus: newPaymentStatus,
-          version: nextVersion,
+          version: order.version + 1,
           updatedAt: sql`unixepoch()`,
-        }).where(and(
-          eq(orders.id, params.orderId),
-          eq(orders.version, order.version),
-          isNull(orders.deletedAt),
-          notInArray(orders.status, [...PAYMENT_BLOCKED_ORDER_STATUSES]),
-          notInArray(orders.paymentStatus, [...PAYMENT_BLOCKED_PAYMENT_STATUSES]),
-          providerMayPayOrderCondition(params.orderId, params.provider),
-          paymentPlanReadyPredicate,
-          // The rows the new state counts: as read, this payment not among them yet.
-          ledgerTotalsCondition(params.orderId, order),
-          sql`EXISTS (
-            SELECT 1 FROM order_payments
-            WHERE id = ${paymentId}
-              AND order_id = ${params.orderId}
-              AND status IN (${sql.join(PROMOTABLE_PAYMENT_STATUSES.map((status) => sql`${status}`), sql`, `)})
-          )`,
-        )).returning({ id: orders.id }),
-        paymentMove(db, "confirmed", and(
-          eq(orderPayments.id, paymentId),
-          eq(orderPayments.orderId, params.orderId),
-          sql`EXISTS (
-            SELECT 1 FROM orders
-            WHERE id = ${params.orderId}
-              AND version = ${nextVersion}
-              AND paid_amount_minor = ${newPaidAmountMinor}
-              AND balance_due_minor = ${newBalanceDueMinor}
-              AND payment_status = ${newPaymentStatus}
-          )`,
-        ), {
+        }).where(claim),
+        paymentMove(db, "confirmed", eq(orderPayments.id, paymentId), {
           amountMinor: incomingAmountMinor,
           currency: currency.code,
           ...settlement,
@@ -1024,55 +975,17 @@ export async function processPaymentConfirmed(
           paymentType,
           providerSecondaryRef: params.secondaryRef ?? null,
           metadata: paymentMetadataJson(params),
-        }).returning({ id: orderPayments.id }),
+        }),
       ];
 
       if (paymentType === "deposit") {
-        batchStatements.push(
-          db
-            .update(paymentPlans)
-            .set({
-              status: PaymentPlanStatus.DEPOSIT_PAID,
-              depositPaidAt: sql`unixepoch()`,
-              updatedAt: sql`unixepoch()`,
-            })
-            .where(and(
-              eq(paymentPlans.orderId, params.orderId),
-              eq(paymentPlans.status, PaymentPlanStatus.PENDING),
-              sql`EXISTS (
-                SELECT 1 FROM orders
-                WHERE id = ${params.orderId}
-                  AND version = ${nextVersion}
-                  AND paid_amount_minor = ${newPaidAmountMinor}
-                  AND balance_due_minor = ${newBalanceDueMinor}
-                  AND payment_status = ${newPaymentStatus}
-              )`,
-            ))
-            .returning({ id: paymentPlans.id }),
-        );
+        batchStatements.push(db.update(paymentPlans)
+          .set({ status: PaymentPlanStatus.DEPOSIT_PAID, depositPaidAt: sql`unixepoch()`, updatedAt: sql`unixepoch()` })
+          .where(and(eq(paymentPlans.orderId, params.orderId), eq(paymentPlans.status, PaymentPlanStatus.PENDING))));
       } else if (paymentType === "balance" && isFullyPaid && balancePlanExists) {
-        batchStatements.push(
-          db
-            .update(paymentPlans)
-            .set({
-              status: PaymentPlanStatus.COMPLETED,
-              balancePaidAt: sql`unixepoch()`,
-              updatedAt: sql`unixepoch()`,
-            })
-            .where(and(
-              eq(paymentPlans.orderId, params.orderId),
-              eq(paymentPlans.status, PaymentPlanStatus.DEPOSIT_PAID),
-              sql`EXISTS (
-                SELECT 1 FROM orders
-                WHERE id = ${params.orderId}
-                  AND version = ${nextVersion}
-                  AND paid_amount_minor = ${newPaidAmountMinor}
-                  AND balance_due_minor = ${newBalanceDueMinor}
-                  AND payment_status = ${newPaymentStatus}
-              )`,
-            ))
-            .returning({ id: paymentPlans.id }),
-        );
+        batchStatements.push(db.update(paymentPlans)
+          .set({ status: PaymentPlanStatus.COMPLETED, balancePaidAt: sql`unixepoch()`, updatedAt: sql`unixepoch()` })
+          .where(and(eq(paymentPlans.orderId, params.orderId), eq(paymentPlans.status, PaymentPlanStatus.DEPOSIT_PAID))));
       }
 
       if (isMetaPurchaseEligibleAfterPayment({
@@ -1084,26 +997,8 @@ export async function processPaymentConfirmed(
         batchStatements.push(buildMetaPurchaseOutboxClaimInsert(db, {
           orderId: params.orderId,
           source: `payment-${params.provider}-confirmed`,
-          onlyIf: buildSuccessfulPaymentMetaOutboxCondition({
-            orderId: params.orderId,
-            paymentId: paymentId!,
-            nextVersion,
-            newStatus,
-            newPaidAmountMinor,
-            newBalanceDueMinor,
-            newPaymentStatus,
-          }),
         }));
       }
-
-      // What holds in this batch only once the payment landed: the rows below go with it.
-      const landed = sql`EXISTS (
-        SELECT 1 FROM order_payments
-        WHERE id = ${paymentId} AND order_id = ${params.orderId} AND status = ${PaymentRecordStatus.SUCCEEDED}
-      ) AND EXISTS (
-        SELECT 1 FROM orders AS landed_order
-        WHERE landed_order.id = ${params.orderId} AND landed_order.version = ${nextVersion}
-      )`;
 
       // The method the provider kept with this payment, for the order's
       // account customer.
@@ -1113,7 +1008,6 @@ export async function processPaymentConfirmed(
           providerId: params.provider,
           method: params.savedPaymentMethod,
           owner: await readSavedPaymentMethodOwner(db, params.orderId),
-          landed,
         }));
       }
 
@@ -1124,21 +1018,19 @@ export async function processPaymentConfirmed(
           paymentId: paymentId!,
           provider: params.provider,
           review: params.review,
-          landed,
         })).statement);
       }
 
       // The buyer's message, committed with the money: a retry after this
       // batch (alreadyProcessed) sends the same row instead of losing it.
       const message = landedPaymentNotification(params.orderId, paymentType);
-      batchStatements.push(buildOrderNotificationOutboxInsertWhen(db, {
+      batchStatements.push(buildOrderNotificationOutboxInsertOnce(db, {
         ...message,
         orderId: params.orderId,
         source: paymentType === "balance" ? `payment-${params.provider}-balance-paid` : `payment-${params.provider}-confirmed`,
         data: paymentType === "balance"
           ? { amount: fromMinor(incomingAmountMinor, currency.decimalPlaces), gateway: params.provider }
           : undefined,
-        when: landed,
       }));
 
       // Off-session commands waiting for this payment end with it.
@@ -1147,7 +1039,6 @@ export async function processPaymentConfirmed(
         provider: params.provider,
         providerRef: params.providerRef,
         correlationId: params.correlationId ?? null,
-        landed,
       }));
 
       // An open order whose stock was released (before payment events were
@@ -1157,68 +1048,33 @@ export async function processPaymentConfirmed(
       // `inventory_action = 'restored'`, so a retried event reserves once.
       // Units another buyer took cannot be invented: the payment is still
       // recorded (the money is real) and staff resolve the shortfall.
-      inventoryShortfall = false;
+      let inventoryShortfall = false;
       let reReservation: SQLiteBatchItem[] = [];
       if (order.inventoryAction === "restored" && isStockReservableStatus(order.status)) {
         const prepared = await prepareOrderReReservation(db, params.orderId);
         if (prepared.status === "shortfall") inventoryShortfall = true;
         else if (prepared.status === "ready") reReservation = prepared.statements;
       }
-      if (reReservation.length > 0) {
-        // Only with the money: a lost order CAS fails the batch instead of reserving alone.
-        batchStatements.push(buildBatchGuard(db, sql`EXISTS (
-          SELECT 1 FROM orders
-          WHERE id = ${params.orderId}
-            AND version = ${nextVersion}
-            AND paid_amount_minor = ${newPaidAmountMinor}
-            AND payment_status = ${newPaymentStatus}
-        )`, ORDER_RERESERVE_CONFLICT), ...reReservation);
-      }
+      batchStatements.push(...reReservation);
 
-      // The session this payment names is paid, with it (last: the results above are read by position).
-      batchStatements.push(sessionTransition(db, "provider_confirmed", and(
-        sessionNamedBy({ orderId: params.orderId, provider: params.provider, providerRef: params.providerRef, correlationId: params.correlationId }),
-        sql`EXISTS (SELECT 1 FROM orders WHERE id = ${params.orderId} AND version = ${nextVersion})`,
-      )) as SQLiteBatchItem);
-      let batchResult: unknown[];
+      // The session this payment names is paid, with it.
+      batchStatements.push(sessionTransition(db, "provider_confirmed", sessionNamedBy({
+        orderId: params.orderId, provider: params.provider, providerRef: params.providerRef, correlationId: params.correlationId,
+      })) as SQLiteBatchItem);
       try {
-        batchResult = await safeBatch(db, batchStatements) as unknown[];
+        await safeBatch(db, batchStatements);
       } catch (error) {
-        // The stock moved (or another event reserved it) since this attempt read it: read again.
-        if (reReservation.length > 0 && (
-          isBatchGuardError(error, ORDER_RERESERVE_CONFLICT) || isInventoryReservationConflictError(error)
-        )) continue;
+        // The order, or the stock to reserve again, moved since this attempt read it: read again.
+        if (
+          isBatchGuardError(error, PAYMENT_LANDING_GUARD) ||
+          isBatchGuardError(error, ORDER_RERESERVE_CONFLICT) ||
+          isInventoryReservationConflictError(error)
+        ) continue;
         throw error;
       }
-      const orderUpdate = batchResult[0] as Array<{ id: string }> | undefined;
-      const paymentUpdate = batchResult[1] as Array<{ id: string }> | undefined;
-      const planUpdate = batchResult[2] as Array<{ id: string }> | undefined;
-
-      if ((orderUpdate?.length ?? 0) === 0 && (paymentUpdate?.length ?? 0) === 0) {
-        continue;
-      }
-      if ((orderUpdate?.length ?? 0) === 0 || (paymentUpdate?.length ?? 0) === 0) {
-        return { success: false, error: "Payment application changed concurrently; retry required" };
-      }
-      if (
-        (paymentType === "deposit" || (paymentType === "balance" && isFullyPaid && balancePlanExists)) &&
-        (planUpdate?.length ?? 0) === 0
-      ) {
-        return { success: false, error: "Payment plan changed concurrently; retry required" };
-      }
-
-      paymentApplied = true;
-      break;
+      return { success: true, paymentType, notificationOutboxId: message.id, ...(inventoryShortfall ? { inventoryShortfall } : {}) };
     }
-
-    if (!paymentApplied) {
-      return { success: false, error: "Order was modified concurrently while applying payment; retry required" };
-    }
-
-    const notificationOutboxId = landedPaymentNotification(params.orderId, paymentType).id;
-    return inventoryShortfall
-      ? { success: true, paymentType, inventoryShortfall: true, notificationOutboxId }
-      : { success: true, paymentType, notificationOutboxId };
+    return { success: false, error: "Order was modified concurrently while applying payment; retry required" };
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : "Payment processing error";
     console.error(`[process-payment] Error for order ${params.orderId}:`, err instanceof Error ? err.name : "error");
@@ -1485,8 +1341,6 @@ async function applyFailedPayment(
 
 // ── Authorizations (manual capture) ─────────────────────────────────────────
 
-const AUTHORIZATION_GUARD = "payment_authorization_conflict";
-
 /**
  * Release an authorization a provider-authenticated failed or cancelled
  * event (or a void) names by its own reference: the row becomes `cancelled`
@@ -1621,36 +1475,38 @@ export async function processPaymentAuthorized(
     const placed = order.status === OrderStatus.INCOMPLETE && !inventoryShortfall;
     const newStatus = placed ? OrderStatus.PENDING : order.status;
     validateTransition("order", order.status, newStatus);
-    const nextVersion = order.version + 1;
     const metadata = paymentMetadataJson({ ...params, metadata: { currency: currency.code, ...(params.metadata ?? {}) } });
 
+    const claim = and(
+      eq(orders.id, params.orderId),
+      eq(orders.version, order.version),
+      isNull(orders.deletedAt),
+      notInArray(orders.status, [...PAYMENT_BLOCKED_ORDER_STATUSES]),
+      notInArray(orders.paymentStatus, [...PAYMENT_BLOCKED_PAYMENT_STATUSES]),
+      noActiveShipmentClaimCondition(),
+      providerMayPayOrderCondition(params.orderId, params.provider),
+      // One authorization in flight per order, and nothing captured meanwhile for this payment type.
+      sql`NOT EXISTS (
+        SELECT 1 FROM order_payments
+        WHERE order_id = ${params.orderId}
+          AND id <> ${paymentId}
+          AND (status = ${PaymentRecordStatus.AUTHORIZED}
+            OR (status = ${PaymentRecordStatus.SUCCEEDED} AND payment_type = ${paymentType}))
+      )`,
+      // A row this authorization resumes is still the one read (a capture may have landed on it).
+      existing ? sql`EXISTS (
+        SELECT 1 FROM order_payments WHERE id = ${existing.id} AND status = ${existing.status}
+      )` : undefined,
+    );
     const statements: SQLiteBatchItem[] = [
+      orderStillIs(db, claim),
       db.update(orders).set({
         status: newStatus,
         paymentMethod: params.provider,
         ...(order.paymentMethod !== params.provider ? { paymentKind: gatewayPaymentKind(params.provider) } : {}),
-        version: nextVersion,
+        version: order.version + 1,
         updatedAt: sql`unixepoch()`,
-      }).where(and(
-        eq(orders.id, params.orderId),
-        eq(orders.version, order.version),
-        isNull(orders.deletedAt),
-        notInArray(orders.status, [...PAYMENT_BLOCKED_ORDER_STATUSES]),
-        notInArray(orders.paymentStatus, [...PAYMENT_BLOCKED_PAYMENT_STATUSES]),
-        noActiveShipmentClaimCondition(),
-        providerMayPayOrderCondition(params.orderId, params.provider),
-        // One authorization in flight per order, and nothing captured meanwhile for this payment type.
-        sql`NOT EXISTS (
-          SELECT 1 FROM order_payments
-          WHERE order_id = ${params.orderId}
-            AND id <> ${paymentId}
-            AND (status = ${PaymentRecordStatus.AUTHORIZED}
-              OR (status = ${PaymentRecordStatus.SUCCEEDED} AND payment_type = ${paymentType}))
-        )`,
-      )),
-      buildBatchGuard(db, sql`EXISTS (
-        SELECT 1 FROM orders WHERE id = ${params.orderId} AND version = ${nextVersion}
-      )`, AUTHORIZATION_GUARD),
+      }).where(claim),
       existing
         ? paymentMove(db, "authorized", eq(orderPayments.id, existing.id), {
           amountMinor,
@@ -1675,9 +1531,6 @@ export async function processPaymentAuthorized(
           createdAt: sql`unixepoch()`,
           updatedAt: sql`unixepoch()`,
         }),
-      buildBatchGuard(db, sql`EXISTS (
-        SELECT 1 FROM order_payments WHERE id = ${paymentId} AND status = ${PaymentRecordStatus.AUTHORIZED}
-      )`, AUTHORIZATION_GUARD),
     ];
     if (params.savedPaymentMethod) {
       statements.push(buildSavedPaymentMethodUpsert(db, {
@@ -1685,10 +1538,6 @@ export async function processPaymentAuthorized(
         providerId: params.provider,
         method: params.savedPaymentMethod,
         owner: await readSavedPaymentMethodOwner(db, params.orderId),
-        landed: sql`EXISTS (
-          SELECT 1 FROM order_payments
-          WHERE id = ${paymentId} AND order_id = ${params.orderId} AND status = ${PaymentRecordStatus.AUTHORIZED}
-        )`,
       }));
     }
     // A hold the provider flagged waits for staff before any capture is handed over.
@@ -1698,28 +1547,17 @@ export async function processPaymentAuthorized(
         paymentId,
         provider: params.provider,
         review: params.review,
-        landed: sql`EXISTS (
-          SELECT 1 FROM order_payments
-          WHERE id = ${paymentId} AND order_id = ${params.orderId} AND status = ${PaymentRecordStatus.AUTHORIZED}
-        )`,
       })).statement);
     }
     // A checkout the hold places tells its buyer, committed with the hold:
     // a retry after this batch (alreadyProcessed) sends the same row.
     if (placed) {
-      statements.push(buildOrderNotificationOutboxInsertWhen(db, {
+      statements.push(buildOrderNotificationOutboxInsertOnce(db, {
         id: orderCreatedNotificationOutboxId(params.orderId),
         dedupeKey: buildOrderCreatedNotificationDedupeKey(params.orderId),
         notificationType: "order_created",
         orderId: params.orderId,
         source: `payment-${params.provider}-authorized`,
-        when: sql`EXISTS (
-          SELECT 1 FROM order_payments
-          WHERE id = ${paymentId} AND order_id = ${params.orderId} AND status = ${PaymentRecordStatus.AUTHORIZED}
-        ) AND EXISTS (
-          SELECT 1 FROM orders AS landed_order
-          WHERE landed_order.id = ${params.orderId} AND landed_order.version = ${nextVersion}
-        )`,
       }));
     }
     // A manual-capture charge waiting for this authorization ends with it.
@@ -1729,15 +1567,11 @@ export async function processPaymentAuthorized(
       providerRef: params.providerRef,
       correlationId: params.correlationId ?? null,
       chargesOnly: true,
-      landed: sql`EXISTS (
-        SELECT 1 FROM order_payments
-        WHERE id = ${paymentId} AND order_id = ${params.orderId} AND status = ${PaymentRecordStatus.AUTHORIZED}
-      )`,
     }));
     try {
       await safeBatch(db, statements);
     } catch (error) {
-      if (isBatchGuardError(error, AUTHORIZATION_GUARD)) {
+      if (isBatchGuardError(error, PAYMENT_LANDING_GUARD)) {
         return { success: false, error: "Order changed while applying the authorization; retry required" };
       }
       if (isDatabaseError(error, CONSTRAINT_KINDS)) return { success: false, error: "Payment is already being processed. Please retry shortly." };

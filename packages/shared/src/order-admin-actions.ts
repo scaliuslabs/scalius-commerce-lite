@@ -80,7 +80,7 @@ export function orderHeldAmount(facts: OrderMoneyFacts): number {
 
 /**
  * The order holds no money, so cancelling it needs no refund: nothing was
- * paid, or a bank took back all of it in disputes. Anything else is refunded
+ * paid, all of it was refunded, or a bank took back all of it in disputes. Anything else is refunded
  * first (gift-card-only money, which cancelling gives back, is the server's
  * one other case: it needs the payment rows).
  */
@@ -88,7 +88,7 @@ export function orderHoldsNoMoney(facts: OrderMoneyFacts): boolean {
   const status = (facts.paymentStatus ?? "").trim().toLowerCase();
   const paid = facts.paid ?? 0;
   const disputed = facts.disputed ?? 0;
-  if ((status === "unpaid" || status === "failed") && paid === 0) return true;
+  if ((status === "unpaid" || status === "failed" || status === "refunded") && paid === 0) return true;
   return disputed > 0 && paid === disputed;
 }
 
@@ -97,14 +97,14 @@ export type OrderMoneyDue = "cash_not_collected" | "invoice_payment" | "rest_of_
 
 /**
  * Money still due before delivered or completed can be recorded, or null.
- * A partly refunded order was paid in full: its net paid amount is below the
- * total because money went back, not because any is owed.
+ * A refunded order was paid: its net paid amount is below the total because
+ * money went back, not because any is owed.
  */
 export function orderMoneyDue(facts: OrderMoneyFacts): OrderMoneyDue | null {
   const status = (facts.paymentStatus ?? "").trim().toLowerCase();
-  const partlyRefunded = status === "partially_refunded";
-  const due = (facts.balanceDue ?? 0) > 0 || (!partlyRefunded && (facts.total ?? 0) > (facts.paid ?? 0));
-  const settled = status === "paid" || partlyRefunded;
+  const refunded = status === "partially_refunded" || status === "refunded";
+  const due = (facts.balanceDue ?? 0) > 0 || (!refunded && (facts.total ?? 0) > (facts.paid ?? 0));
+  const settled = status === "paid" || refunded;
   if (!due && settled) return null;
   if (facts.paymentMethod === "cod") return "cash_not_collected";
   if (typeof facts.paymentTermsDays === "number") return "invoice_payment";
@@ -369,6 +369,8 @@ function nextStep(
   if (orderLock(facts)) return null;
   if (facts.cancellationRequested) return "review_cancellation";
   if (facts.onHold) return null;
+  // Everything went back to the buyer: staff may still send the rest, but it is not the next thing to do.
+  if ((facts.paymentStatus ?? "").trim().toLowerCase() === "refunded") return deliver.available ? "mark_delivered" : null;
   const left = facts.unitsLeft;
   if (handOver.available && facts.shipUnitsSent > 0 && left.ship > 0) return "send_rest";
   if (status === "pending" || status === "processing") {
