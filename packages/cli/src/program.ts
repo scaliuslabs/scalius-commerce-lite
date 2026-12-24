@@ -18,7 +18,7 @@ import { operationsBatch, operationsDescribe, operationsRefresh, operationsRun, 
 import { resolveOutputMode, writeError, writeResult } from "./output.js";
 import { listProfiles, showProfile, useProfile } from "./profiles.js";
 import { parseSelect } from "./select.js";
-import { AGENT_HARNESSES, installSkill, setupHarness, type AgentHarness } from "./skill.js";
+import { AGENT_HARNESSES, installSkill, type AgentHarness } from "./skill.js";
 import type { OutputMode, Runtime, StructuredInput } from "./types.js";
 import { packageVersion } from "./version.js";
 
@@ -140,10 +140,9 @@ export function createProgram(runtime: Runtime): Command {
       ...(options.profile ? { profile: options.profile } : {}),
     };
   };
-  const resolve = (command: Command, requireToken = true) =>
-    new ConfigStore(runtime).resolveProfile(globals(command).profile, requireToken);
-  const resolveForResource = (command: Command, resource: "dashboard" | "storefront", requireToken = true) =>
-    new ConfigStore(runtime).resolveProfileForResource(resource, globals(command).profile, requireToken);
+  const resolve = (command: Command) => new ConfigStore(runtime).resolveProfile(globals(command).profile);
+  const resolveForResource = (command: Command, resource: "dashboard" | "storefront") =>
+    new ConfigStore(runtime).resolveProfileForResource(resource, globals(command).profile);
   const finish = (code: number) => {
     if (code !== 0) throw new ExitSignal(code);
   };
@@ -465,25 +464,7 @@ export function createProgram(runtime: Runtime): Command {
       writeResult(runtime, mode(command), result, `${String(result.status)} ${String(count)} Scalius skills in ${String(result.root)}`);
     });
 
-  // ─── Compatibility (0.2 commands) ─────────────────────────────────────────
-
-  program.command("setup")
-    .description("install the skills and print MCP setup commands (use init instead)")
-    .requiredOption("--harness <name>", `agent harness (${AGENT_HARNESSES.join("|")})`)
-    .option("--server <origin>", "Scalius API origin; otherwise use the selected profile")
-    .option("--force", "replace an existing Scalius skill", false)
-    .action(async (options: { harness: string; server?: string; force: boolean }, command) => {
-      if (!AGENT_HARNESSES.includes(options.harness as AgentHarness)) {
-        throw new CliError(2, "invalid_harness", `Harness must be one of: ${AGENT_HARNESSES.join(", ")}.`);
-      }
-      const existing = options.server ? undefined : await resolve(command, false).catch(() => undefined);
-      const result = await setupHarness(runtime, {
-        harness: options.harness as AgentHarness,
-        force: options.force,
-        server: options.server ?? existing?.server,
-      });
-      writeResult(runtime, mode(command), result, JSON.stringify(result, null, 2));
-    });
+  // ─── REST lane ────────────────────────────────────────────────────────────
 
   const operations = program.command("operations").alias("ops").description("low-level REST lane: files, artifacts and continuations");
   operations.command("refresh")

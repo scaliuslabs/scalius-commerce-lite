@@ -25,11 +25,6 @@ export const LEGACY_SKILL_NAMES = ["scalius-commerce"] as const;
 /** Written beside an installed suite so `doctor` can spot a stale copy. */
 export const SKILL_STAMP_FILE = ".scalius-skills.json";
 
-const MCP_PATHS = {
-  dashboard: "/api/v1/mcp/dashboard",
-  storefront: "/api/v1/mcp/storefront",
-} as const;
-
 export function bundledSkillsDirectory(): string {
   return fileURLToPath(new URL("../skills", import.meta.url));
 }
@@ -43,100 +38,6 @@ export function skillRoot(runtime: Runtime, harness: AgentHarness): string {
     case "opencode": return join(runtime.homedir(), ".config", "opencode", "skills");
     case "pi": return join(runtime.homedir(), ".pi", "agent", "skills");
   }
-}
-
-function serverOrigin(value: string): string {
-  let url: URL;
-  try {
-    url = new URL(value);
-  } catch {
-    throw new CliError(5, "invalid_server", "The MCP server must be an absolute HTTPS origin.");
-  }
-  if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash) {
-    throw new CliError(5, "invalid_server", "The MCP server must be an absolute HTTPS origin without credentials, query, or fragment.");
-  }
-  return url.origin;
-}
-
-/** Printed remote-MCP instructions, for a harness the CLI cannot configure itself. */
-function mcpInstructions(harness: AgentHarness, server?: string): Record<string, unknown> {
-  if (!server) {
-    return {
-      status: "server_required",
-      next: `Run scalius init --harness ${harness} --server https://your-api-origin to connect it in one step.`,
-    };
-  }
-  const origin = serverOrigin(server);
-  const dashboard = `${origin}${MCP_PATHS.dashboard}`;
-  const storefront = `${origin}${MCP_PATHS.storefront}`;
-  if (harness === "codex") {
-    return {
-      transport: "streamable-http",
-      dashboard,
-      storefront,
-      install: [
-        `codex mcp add scalius-dashboard --url ${dashboard}`,
-        `codex mcp add scalius-storefront --url ${storefront}`,
-      ],
-      authenticate: ["codex mcp login scalius-dashboard", "codex mcp login scalius-storefront"],
-    };
-  }
-  if (harness === "claude") {
-    return {
-      transport: "http",
-      dashboard,
-      storefront,
-      install: [
-        `claude mcp add --transport http --scope user scalius-dashboard ${dashboard}`,
-        `claude mcp add --transport http --scope user scalius-storefront ${storefront}`,
-      ],
-      authenticate: ["claude mcp login scalius-dashboard", "claude mcp login scalius-storefront"],
-    };
-  }
-  if (harness === "opencode") {
-    return {
-      transport: "remote",
-      dashboard,
-      storefront,
-      install: [
-        `opencode mcp add scalius-dashboard --url ${dashboard}`,
-        `opencode mcp add scalius-storefront --url ${storefront}`,
-      ],
-      authenticate: ["opencode mcp auth scalius-dashboard", "opencode mcp auth scalius-storefront"],
-    };
-  }
-  if (harness === "pi") {
-    return {
-      transport: "streamable-http",
-      dashboard,
-      storefront,
-      nativeMcp: false,
-      note: "Pi loads the skill natively; MCP requires the separately installed pi-mcp-adapter package listed in Pi's package catalog.",
-      install: ["pi install npm:pi-mcp-adapter"],
-      configPath: "~/.agents/mcp.json",
-      config: {
-        mcpServers: {
-          "scalius-dashboard": { url: dashboard, auth: "oauth", lifecycle: "lazy" },
-          "scalius-storefront": { url: storefront, auth: "oauth", lifecycle: "lazy" },
-        },
-      },
-      authenticate: ["/mcp-auth scalius-dashboard", "/mcp-auth scalius-storefront"],
-      next: "Review the extension, install it explicitly, merge the shown servers into the shared config, restart Pi, then authenticate both audiences.",
-    };
-  }
-  return {
-    transport: "streamable-http",
-    dashboard,
-    storefront,
-    config: {
-      mcpServers: {
-        "scalius-dashboard": { type: "http", url: dashboard },
-        "scalius-storefront": { type: "http", url: storefront },
-      },
-    },
-    authentication: "OAuth with dynamic client registration and PKCE",
-    next: "Add both URLs as remote Streamable HTTP MCP servers in the harness, then authenticate each audience separately.",
-  };
 }
 
 export interface SkillStamp {
@@ -233,21 +134,5 @@ export async function installSkillSuite(
     status: existing.length > 0 ? "updated" : "installed",
     root,
     skills: entries.map((entry) => ({ name: entry.name, path: entry.target })),
-  };
-}
-
-export async function setupHarness(
-  runtime: Runtime,
-  options: { harness: AgentHarness; force: boolean; server?: string },
-): Promise<Record<string, unknown>> {
-  const mcp = mcpInstructions(options.harness, options.server);
-  const skills = await installSkill(runtime, options.harness, options.force);
-  return {
-    status: "ready_for_mcp",
-    harness: options.harness,
-    skills,
-    mcp,
-    operatingLoop: "scalius_answer for data questions; otherwise scalius_search, scalius_describe the chosen ids, scalius_write with dryRun first and the merchant's approval for gated changes, then verify with scalius_read.",
-    next: "Prefer 'scalius init': it pairs once and registers the MCP server for you.",
   };
 }
