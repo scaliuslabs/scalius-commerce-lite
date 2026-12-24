@@ -67,7 +67,7 @@ function closeMenu(menu: HTMLDetailsElement): void {
 }
 
 /** A panel past the viewport's end opens towards the start instead. */
-export function flipIfNeeded(menu: HTMLDetailsElement): void {
+function flipIfNeeded(menu: HTMLDetailsElement): void {
   const panel = menu.querySelector<HTMLElement>(":scope > [data-menu-panel]");
   if (!panel) return;
   menu.removeAttribute("data-flip");
@@ -121,7 +121,7 @@ function moveWithin(list: Element, from: HTMLElement, key: string): boolean {
   return true;
 }
 
-export function handleMenuKey(event: KeyboardEvent): void {
+function handleMenuKey(event: KeyboardEvent): void {
   const target = event.target as HTMLElement | null;
   if (!target || !target.closest("[data-menu-root]")) return;
   const key = event.key;

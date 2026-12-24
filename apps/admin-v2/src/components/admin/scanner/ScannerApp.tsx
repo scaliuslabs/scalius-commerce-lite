@@ -124,7 +124,7 @@ function playBeep(type: "success" | "error" | "scan") {
         osc2.start();
         setTimeout(() => {
           osc2.stop();
-          ctx.close();
+          void ctx.close();
         }, 100);
       }, 120);
     } else if (type === "error") {
@@ -132,14 +132,14 @@ function playBeep(type: "success" | "error" | "scan") {
       osc.start();
       setTimeout(() => {
         osc.stop();
-        ctx.close();
+        void ctx.close();
       }, 300);
     } else {
       osc.frequency.value = 660;
       osc.start();
       setTimeout(() => {
         osc.stop();
-        ctx.close();
+        void ctx.close();
       }, 80);
     }
   } catch {
@@ -706,7 +706,7 @@ export function ScannerApp({ token }: ScannerAppProps) {
     return (
       <ScanHistory
         items={history}
-        onUndo={handleUndo}
+        onUndo={(item) => void handleUndo(item)}
         onClear={() => setHistory([])}
         onClose={() => setHistoryOpen(false)}
       />
@@ -787,7 +787,7 @@ export function ScannerApp({ token }: ScannerAppProps) {
       ) : (
         <>
           <div className="relative min-h-0 flex-1">
-            <BarcodeScanner onScan={handleScan} isActive={isCameraActive} showTorchButton />
+            <BarcodeScanner onScan={(code, format) => void handleScan(code, format)} isActive={isCameraActive} showTorchButton />
           </div>
 
           <LastScanBar result={lastResult} mode={mode} />

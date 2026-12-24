@@ -23,7 +23,7 @@ import { notificationSender } from "../../background/notification-sender";
  * the route class adds the per-address budget (runtime/route-limits.ts). A
  * missing binding fails closed (503).
  */
-export async function enforceReviewWriteLimits(c: Context<{ Bindings: Env }>, buyer: ReviewBuyer): Promise<void> {
+async function enforceReviewWriteLimits(c: Context<{ Bindings: Env }>, buyer: ReviewBuyer): Promise<void> {
   const subject = buyer.kind === "customer" ? `customer:${buyer.customerId}` : `receipt:${buyer.orderId}`;
   await requireWithinRateLimit(c.env, "RL_STRICT", "review:write", subject, "You're sending too quickly. Please wait a moment and try again.");
 }

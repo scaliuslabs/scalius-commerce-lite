@@ -44,7 +44,7 @@ export const storeLanguageLocaleParam = z.object({ locale: localeParamSchema });
 
 /** The kinds Translate & adapt lists: one list with their permissions (core rbac/translation-permissions.ts). */
 export const TRANSLATION_EDITOR_TYPES = TRANSLATION_RESOURCE_TYPES;
-export const TRANSLATION_PART_TYPES = ["product_option", "product_option_value", "product_variant"] as const;
+const TRANSLATION_PART_TYPES = ["product_option", "product_option_value", "product_variant"] as const;
 
 const translationFieldsSchema = z.record(z.string().max(120), z.string().max(200_000)).openapi({
   description: "Translated text by field (`name`, `description`, `metaTitle`; a menu's links as `item:<id>`). Fields left out or empty fall back to the source.",
@@ -90,7 +90,7 @@ export const listTranslatableResourcesQuerySchema = translationContextQuerySchem
   limit: z.coerce.number().int().min(1).max(100).default(25),
 });
 
-export const translationEntrySchema = z.object({
+const translationEntrySchema = z.object({
   fields: translationFieldsSchema,
   sourceDigest: translationSourceDigestSchema.optional(),
   revision: translationRevisionSchema.optional(),

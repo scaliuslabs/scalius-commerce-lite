@@ -16,7 +16,7 @@ import { isWithinRateLimit } from "./rate-limit";
  *
  * This module is the only caller of those Better Auth proofs in the API.
  */
-export const STAFF_PROOF_LIMIT_PURPOSE = "staff-proof";
+const STAFF_PROOF_LIMIT_PURPOSE = "staff-proof";
 const STAFF_PROOF_RETRY_AFTER_SECONDS = 60;
 
 /**
@@ -67,5 +67,3 @@ export async function staffProofs(env: Env, db: Database, auth: Auth, userId: st
     verifyPendingTotpCode: counted(verifyPendingTotpCode, attempt, (answer) => answer !== true),
   };
 }
-
-export type StaffProofs = Awaited<ReturnType<typeof staffProofs>>;

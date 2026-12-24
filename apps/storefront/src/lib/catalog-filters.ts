@@ -21,7 +21,7 @@ function selectedValues(currentFilters: ProductListFilterState, key: string): st
 }
 
 /** A range facet's applied bounds, as the URL holds them. */
-export interface CatalogRangeSelection {
+interface CatalogRangeSelection {
   min: string | null;
   max: string | null;
 }
@@ -63,7 +63,7 @@ export function visibleCatalogFacets(
     );
 }
 
-export type CatalogFacetValue = ProductFacet["values"][number] & { selected: boolean };
+type CatalogFacetValue = ProductFacet["values"][number] & { selected: boolean };
 export type VisibleCatalogFacet = ReturnType<typeof visibleCatalogFacets>[number];
 
 /**
@@ -82,7 +82,7 @@ export function catalogFacetValueCounts(
 }
 
 /** One value row of a facet group: its own facet's input name and URL value. */
-export interface CatalogFacetRow extends CatalogFacetValue {
+interface CatalogFacetRow extends CatalogFacetValue {
   /** The input name: the facet slug this value filters (merged groups hold two). */
   slug: string;
 }
@@ -232,7 +232,7 @@ const ENGLISH_APPLY_WORDS: CatalogApplyWords = {
 };
 
 /** The words a server-rendered apply button carries; English when it carries none. */
-export function catalogApplyWords(button: HTMLElement): CatalogApplyWords {
+function catalogApplyWords(button: HTMLElement): CatalogApplyWords {
   return {
     one: button.dataset.showOne || ENGLISH_APPLY_WORDS.one,
     many: button.dataset.showMany || ENGLISH_APPLY_WORDS.many,
@@ -465,7 +465,7 @@ function setupFacetMore(form: HTMLFormElement): Map<HTMLElement, () => Promise<v
       link.setAttribute("aria-expanded", String(open));
       link.textContent = open ? link.dataset.lessLabel ?? "See less" : link.dataset.moreLabel ?? "See more";
     };
-    link.addEventListener("click", async (event) => {
+    link.addEventListener("click", (event) => void (async () => {
       event.preventDefault();
       if (added) {
         show(link.getAttribute("aria-expanded") !== "true");
@@ -480,7 +480,7 @@ function setupFacetMore(form: HTMLFormElement): Map<HTMLElement, () => Promise<v
         return;
       }
       show(true);
-    });
+    })());
     expanders.set(group, async () => {
       await load();
       if (added) show(true);
@@ -494,7 +494,7 @@ function setupFacetMore(form: HTMLFormElement): Map<HTMLElement, () => Promise<v
  * first keystroke loads the group's other values, then typing hides the
  * values that do not contain the text. Enter never submits the form from it.
  */
-export function setupCatalogFacetSearch(root: ParentNode, expanders?: Map<HTMLElement, () => Promise<void>>): void {
+function setupCatalogFacetSearch(root: ParentNode, expanders?: Map<HTMLElement, () => Promise<void>>): void {
   root.querySelectorAll<HTMLElement>("[data-catalog-facet-search]").forEach((box) => {
     const input = box.querySelector<HTMLInputElement>("input[data-catalog-facet-query]");
     const list = box.closest<HTMLElement>("fieldset");
@@ -506,7 +506,7 @@ export function setupCatalogFacetSearch(root: ParentNode, expanders?: Map<HTMLEl
     input.addEventListener("keydown", (event) => {
       if (event.key === "Enter") event.preventDefault();
     });
-    onTextEdit(input, async () => {
+    onTextEdit(input, () => void (async () => {
       const needle = input.value.trim().toLocaleLowerCase();
       if (needle) await expanders?.get(list)?.();
       let shown = 0;
@@ -517,7 +517,7 @@ export function setupCatalogFacetSearch(root: ParentNode, expanders?: Map<HTMLEl
       });
       if (more) more.hidden = Boolean(needle);
       if (empty) empty.hidden = shown > 0;
-    }, undefined, { live: true });
+    })(), undefined, { live: true });
   });
 }
 
@@ -716,7 +716,7 @@ export function setupCatalogFilters(): void {
     countRequest?.abort();
     apply.textContent = apply.dataset.showPlain || "Show products";
     apply.disabled = false;
-    countTimer = setTimeout(async () => {
+    countTimer = setTimeout(() => void (async () => {
       const request = new AbortController();
       countRequest = request;
       try {
@@ -744,7 +744,7 @@ export function setupCatalogFilters(): void {
       } catch {
         // Keep the neutral label; applying still works.
       }
-    }, 250);
+    })(), 250);
   };
 
   form.addEventListener("submit", (event) => {

@@ -39,7 +39,7 @@ import { keyAlreadyUsed } from "~/lib/intent-request-key";
 const tr = (key: keyof typeof scannerMessages.en, vars?: Record<string, string | number>) =>
   translate(scannerMessages, key, vars);
 
-export type ReceiveKind = "purchaseOrder" | "transfer";
+type ReceiveKind = "purchaseOrder" | "transfer";
 
 /** An open purchase order or transfer to pick. */
 export interface ReceiveChoice {
@@ -109,7 +109,7 @@ async function fetchChoices(locationId: string | null): Promise<{ purchaseOrders
   };
 }
 
-export async function fetchReceiveDocument(kind: ReceiveKind, id: string): Promise<ReceiveDocument> {
+async function fetchReceiveDocument(kind: ReceiveKind, id: string): Promise<ReceiveDocument> {
   if (kind === "purchaseOrder") {
     const order = await apiData(getApiV1AdminInventoryPurchaseOrdersByPurchaseOrderId({ path: { purchaseOrderId: id } }));
     const lines = order.lines.map((line): ReceiveLine => ({

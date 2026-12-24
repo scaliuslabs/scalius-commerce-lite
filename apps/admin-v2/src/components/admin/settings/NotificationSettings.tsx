@@ -64,7 +64,7 @@ import { FieldRow } from "~/components/ui/field";
 import { appProviderSetupPath } from "~/components/admin/apps/app-sections";
 
 /** Saved secrets come back masked; sending the mask back keeps them. */
-export const MASKED_VALUE = "••••••••••••";
+const MASKED_VALUE = "••••••••••••";
 
 type EmailSettings = ApiResult<typeof getApiV1AdminSettingsEmail>;
 type SmsSettings = ApiResult<typeof getApiV1AdminSettingsSms>;

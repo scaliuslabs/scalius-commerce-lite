@@ -10,7 +10,7 @@ const appSettingItemSchema = z.record(z.string(), z.union([z.string(), z.number(
 export const appSettingValueSchema = z.union([z.string(), z.number(), z.boolean(), z.array(z.string()), z.array(appSettingItemSchema), z.null()]);
 
 /** One field of a `list` setting's items (no lists in lists). */
-export const appSettingItemFieldSchema = z.object({
+const appSettingItemFieldSchema = z.object({
   key: z.string(),
   label: z.string(),
   help: z.string().nullable(),

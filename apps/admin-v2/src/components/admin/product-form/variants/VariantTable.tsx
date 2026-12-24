@@ -116,7 +116,7 @@ export interface VariantCosts {
  * with 150 variants opens with its 15 group rows, not 150 rows of fields (each
  * row mounts a photo picker, a checkbox and two inputs).
  */
-export const GROUPS_OPEN_LIMIT = 30;
+const GROUPS_OPEN_LIMIT = 30;
 
 export type VariantTableProps = {
   readOnly?: boolean;

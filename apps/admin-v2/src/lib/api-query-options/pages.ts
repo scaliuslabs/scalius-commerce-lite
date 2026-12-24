@@ -21,9 +21,8 @@ export type PageDto = ApiResult<typeof getApiV1AdminPagesById>["page"];
 export type PageListItem = ApiResult<typeof getApiV1AdminPages>["pages"][number];
 export type CreatePageInput = ApiBody<typeof postApiV1AdminPages>;
 export type UpdatePageInput = ApiBody<typeof putApiV1AdminPagesById>;
-export type PageRevisionClaim = { id: string; expectedRevision: number };
 
-export const pagesQueryOptions = (query: ApiQuery<typeof getApiV1AdminPages>) =>
+const pagesQueryOptions = (query: ApiQuery<typeof getApiV1AdminPages>) =>
   queryOptions({
     queryKey: queryKeys.pages.list(query),
     queryFn: () => apiData(getApiV1AdminPages({ query })),

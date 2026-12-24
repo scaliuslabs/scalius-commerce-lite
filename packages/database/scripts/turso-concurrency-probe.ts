@@ -214,7 +214,7 @@ export async function runTursoConcurrencyProbe(
     };
   } finally {
     await Promise.allSettled(connections.map((connection) => connection.close()));
-    authority.close();
+    await authority.close();
   }
 }
 

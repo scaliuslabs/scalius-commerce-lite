@@ -30,7 +30,7 @@ export function componentSchema(ref: string): unknown {
 }
 
 /** The protected fields of an operation's response body. */
-export function operationProtectedPaths(operation: Pick<AgentOperationManifestEntry, "operationId" | "outputSchema">): readonly ProtectedPath[] {
+function operationProtectedPaths(operation: Pick<AgentOperationManifestEntry, "operationId" | "outputSchema">): readonly ProtectedPath[] {
   let paths = pathsByOperation.get(operation.operationId);
   if (!paths) {
     paths = protectedPathsOf(operation.outputSchema, componentSchema);
@@ -40,7 +40,7 @@ export function operationProtectedPaths(operation: Pick<AgentOperationManifestEn
 }
 
 /** The response body with the contact fields the app may not see read as null. */
-export function redactOperationResponse<T>(
+function redactOperationResponse<T>(
   operation: Pick<AgentOperationManifestEntry, "operationId" | "outputSchema">,
   body: T,
   granted: ReadonlySet<ProtectedCustomerData>,
@@ -52,7 +52,7 @@ export function redactOperationResponse<T>(
 const projectorsByOperation = new Map<string, SchemaProjector>();
 
 /** Copies a response keeping only the keys the operation's output schema declares. */
-export function operationOutputProjector(operation: Pick<AgentOperationManifestEntry, "operationId" | "outputSchema">): SchemaProjector {
+function operationOutputProjector(operation: Pick<AgentOperationManifestEntry, "operationId" | "outputSchema">): SchemaProjector {
   let projector = projectorsByOperation.get(operation.operationId);
   if (!projector) {
     projector = schemaProjector(operation.outputSchema, componentSchema);

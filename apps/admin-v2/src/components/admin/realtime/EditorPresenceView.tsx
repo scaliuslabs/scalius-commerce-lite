@@ -15,7 +15,7 @@ import PresenceLayer from "./PresenceLayer";
  * Reports which field of the editor on `key` this tab is in, and whether its
  * draft is dirty: one document listener, scoped by `data-presence-root`.
  */
-export function usePresenceReporter(key: string, dirty: boolean, readOnly = false): void {
+function usePresenceReporter(key: string, dirty: boolean, readOnly = false): void {
   const field = useRef<string | null>(null);
   const dirtyRef = useRef(dirty);
   dirtyRef.current = dirty;

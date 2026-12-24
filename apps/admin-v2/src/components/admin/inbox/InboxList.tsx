@@ -47,7 +47,7 @@ export interface OpenRow {
  * this view (Gmail, Front). It goes when another conversation is opened or
  * the list is read again from scratch.
  */
-export function rowsWithOpenConversation(items: InboxItem[], selectedId: string | null, open: OpenRow | null): InboxItem[] {
+function rowsWithOpenConversation(items: InboxItem[], selectedId: string | null, open: OpenRow | null): InboxItem[] {
   if (!selectedId || !open || open.item.id !== selectedId || items.some((item) => item.id === selectedId)) return items;
   const index = Math.min(open.index, items.length);
   return [...items.slice(0, index), open.item, ...items.slice(index)];

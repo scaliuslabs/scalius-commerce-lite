@@ -152,7 +152,7 @@ async function openRelay(runtime: Runtime, target: URL, fields: Record<string, s
       "browser_continuation_failed",
       "Unable to start the protected local browser continuation.",
     )));
-    server.listen(0, "127.0.0.1", async () => {
+    server.listen(0, "127.0.0.1", () => void (async () => {
       const address = server.address();
       if (!address || typeof address === "string") {
         finish(new CliError(7, "browser_continuation_failed", "Unable to start the protected local browser continuation."));
@@ -165,7 +165,7 @@ async function openRelay(runtime: Runtime, target: URL, fields: Record<string, s
       } catch {
         finish(new CliError(7, "browser_continuation_failed", "Unable to open the protected browser continuation."));
       }
-    });
+    })());
   });
 }
 

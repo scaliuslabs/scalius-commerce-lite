@@ -17,7 +17,7 @@ import {
   prefixDashboardBasePath,
 } from "@scalius/shared/platform-config";
 
-export { prefixDashboardBasePath, stripDashboardBasePath } from "@scalius/shared/platform-config";
+export { stripDashboardBasePath } from "@scalius/shared/platform-config";
 
 export const DASHBOARD_BASE_PATH_META_NAME = "scalius-dashboard-base-path";
 

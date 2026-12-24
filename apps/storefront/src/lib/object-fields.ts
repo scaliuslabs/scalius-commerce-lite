@@ -14,7 +14,7 @@ import type { NewsletterLanguage } from "@/lib/newsletter-copy";
 import type { StorefrontObjectFieldView } from "@scalius/shared/plugins/storefront-protocol";
 
 /** One drawn piece of a field value (a list field has several). */
-export type ObjectPart =
+type ObjectPart =
   | { kind: "text"; text: string }
   | { kind: "link"; href: string; label: string; external: boolean }
   | { kind: "color"; value: string }

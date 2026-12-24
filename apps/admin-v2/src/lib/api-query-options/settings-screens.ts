@@ -265,7 +265,7 @@ export interface TemplatesData {
 // Stopgap until `pnpm generate:sdk` adds the notification template operations.
 export const TEMPLATES_URL = "/api/v1/admin/settings/notification-channels/templates";
 
-export const templatesQuery = {
+const templatesQuery = {
   queryKey: [...queryKeys.settings.notificationChannels(), "templates"] as const,
   queryFn: async () => (await apiData(apiClient.get({ url: TEMPLATES_URL }))) as TemplatesData,
 };

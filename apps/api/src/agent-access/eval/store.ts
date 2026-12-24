@@ -12,12 +12,12 @@ import { deriveRuntimeSecrets } from "@scalius/shared/runtime-secrets";
 import type { AgentOAuthProps } from "../types";
 
 export const EVAL_OWNER_ID = "00000000-0000-4000-8000-0000000e7a11";
-export const EVAL_API_ORIGIN = "https://api.eval.test";
+const EVAL_API_ORIGIN = "https://api.eval.test";
 
 /** Operator is the spec's grant; Full and Custom record where a task needs more. */
 export type EvalGrant = "operator" | "full" | "custom";
 
-export const EVAL_GRANT_IDS: Record<EvalGrant, string> = {
+const EVAL_GRANT_IDS: Record<EvalGrant, string> = {
   operator: "agr_evaloperator00000000",
   full: "agr_evalfullaccess000000",
   custom: "agr_evalcustomscopes0000",

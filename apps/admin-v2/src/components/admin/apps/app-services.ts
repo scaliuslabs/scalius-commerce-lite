@@ -6,7 +6,7 @@
 import type { AppDetail, AppFeature } from "~/lib/api-query-options/apps";
 import { providerConfigured } from "./app-settings-draft";
 
-export const SERVICE_GROUPS = ["payment", "courier", "sms", "fraud", "other"] as const;
+const SERVICE_GROUPS = ["payment", "courier", "sms", "fraud", "other"] as const;
 export type ServiceGroup = (typeof SERVICE_GROUPS)[number];
 
 type Provider = AppDetail["providers"][number];

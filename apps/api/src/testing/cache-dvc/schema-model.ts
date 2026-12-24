@@ -17,7 +17,7 @@ import {
   type CacheDepRule,
 } from "@scalius/shared/cache-deps";
 
-export type ColumnShape = "text" | "integer" | "real" | "boolean" | "timestamp" | "json" | "blob";
+type ColumnShape = "text" | "integer" | "real" | "boolean" | "timestamp" | "json" | "blob";
 
 export interface ColumnModel {
   readonly name: string;

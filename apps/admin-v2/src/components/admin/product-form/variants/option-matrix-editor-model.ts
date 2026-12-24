@@ -82,7 +82,7 @@ const exactSale: SaleOf = (price, discount) => {
 };
 
 /** The merchant's pair for a stored SKU price and its own discount. */
-export function variantPair(
+function variantPair(
   stored: { price?: number | null; discountType?: string | null; discountPercentage?: number | null; discountAmount?: number | null },
   saleOf: SaleOf = exactSale,
 ): { price: number; compareAt: number | null } {
@@ -276,7 +276,7 @@ export function combinationKey(valueIds: readonly string[]) {
   return [...valueIds].sort().join("|");
 }
 
-export function optionCombinations(options: DraftOption[]): string[][] {
+function optionCombinations(options: DraftOption[]): string[][] {
   return options.reduce<string[][]>(
     (rows, option) => rows.flatMap((row) => option.values.map((value) => [...row, value.id])),
     [[]],

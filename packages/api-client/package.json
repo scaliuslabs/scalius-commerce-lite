@@ -18,7 +18,6 @@
   },
   "devDependencies": {
     "@hey-api/openapi-ts": "0.99.0",
-    "@scalius/tsconfig": "workspace:*",
-    "tsx": "catalog:"
+    "@scalius/tsconfig": "workspace:*"
   }
 }

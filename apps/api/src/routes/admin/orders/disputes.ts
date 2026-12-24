@@ -37,7 +37,7 @@ import { notificationSender } from "../../../background/notification-sender";
 const app = adminRouter();
 
 /** One dispute on the order's payment panel. Amounts are integer minor units of their own currency. */
-export const orderDisputeSchema = z.object({
+const orderDisputeSchema = z.object({
     id: z.string(),
     paymentId: z.string(),
     gateway: z.string(),
@@ -60,7 +60,7 @@ export const orderDisputeSchema = z.object({
     closedAt: nullableIsoTimestampSchema,
 });
 
-export function presentOrderDispute(dispute: OrderDisputeView): z.infer<typeof orderDisputeSchema> {
+function presentOrderDispute(dispute: OrderDisputeView): z.infer<typeof orderDisputeSchema> {
     return {
         ...dispute,
         evidenceDueAt: dispute.evidenceDueAt?.toISOString() ?? null,

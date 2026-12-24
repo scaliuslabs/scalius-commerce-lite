@@ -49,7 +49,7 @@ type DeliveryAddress = {
  * thana or city, then postal prefix, admin area, country; checkout's own
  * rule), plus local pickup. Without a destination, every rate.
  */
-export function deliveryRatesForAddress(data: DeliveryZones | undefined, address: DeliveryAddress) {
+function deliveryRatesForAddress(data: DeliveryZones | undefined, address: DeliveryAddress) {
   if (!data) return [];
   // "Zone · Rate", unless the rate is named after its zone ("Inside Dhaka" in "Inside Dhaka").
   const named = (zone: DeliveryZones["zones"][number]) =>

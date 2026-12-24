@@ -9,7 +9,7 @@ import {
   isValidRecipientPhone,
 } from "./gift-card-format";
 
-export type DeliverBy = "email" | "sms";
+type DeliverBy = "email" | "sms";
 export type IssueField = "amount" | "expiry" | "contact" | "notify";
 export type IssueErrors = Partial<Record<IssueField, GiftCardMessageKey>>;
 
@@ -41,7 +41,7 @@ export const EMPTY_ISSUE_DRAFT: IssueDraft = {
 };
 
 /** Where "send now" would go: the recipient's contact, else the customer. */
-export function hasDeliveryTarget(draft: IssueDraft): boolean {
+function hasDeliveryTarget(draft: IssueDraft): boolean {
   return Boolean(draft.contact.trim()) || draft.customer !== null;
 }
 

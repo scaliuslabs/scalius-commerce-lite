@@ -73,7 +73,7 @@ export const productSummarySchema = z.object({
 });
 
 /** Ordered image/video association returned by product detail. */
-export const productMediaSchema = z.object({
+const productMediaSchema = z.object({
   id: z.string(),
   mediaId: z.string(),
   kind: z.enum(["image", "video"]),
@@ -110,7 +110,7 @@ export const productOptionValueSwatchSchema = z.object({
   imageUrl: z.string().nullable().openapi({ description: "The swatch image's published URL; null without one, or while its file is uploading or being deleted." }),
 }).openapi("ProductOptionValueSwatch");
 
-export const productOptionDefinitionSchema = z.object({
+const productOptionDefinitionSchema = z.object({
   id: z.string(),
   name: z.string(),
   position: z.number().int(),
@@ -171,7 +171,7 @@ export const productVariantMutationSchema = productVariantSchema.extend({
 });
 
 /** Rich content block for product detail. */
-export const productRichContentSchema = z.object({
+const productRichContentSchema = z.object({
   id: z.string(),
   title: z.string(),
   content: z.string(),
@@ -179,7 +179,7 @@ export const productRichContentSchema = z.object({
 });
 
 /** Product attribute value. */
-export const productAttributeValueSchema = z.object({
+const productAttributeValueSchema = z.object({
   attributeId: z.string(),
   value: z.string(),
 });
@@ -241,7 +241,7 @@ export const productStatsSchema = z.object({
 // ─────────────────────────────────────────
 
 /** Shipment summary attached to order list items. */
-export const orderShipmentSummarySchema = z.object({
+const orderShipmentSummarySchema = z.object({
   id: z.string(),
   providerId: z.string().nullable(),
   providerType: z.string().nullable(),
@@ -268,7 +268,7 @@ export const orderPaymentRecoverySchema = z.object({
   updatedAt: nullableTimestampSchema,
 });
 
-export const orderShipmentRecoverySchema = z.object({
+const orderShipmentRecoverySchema = z.object({
   state: z.enum(["none", "creating", "needs_attention", "failed"]),
   reason: z.enum(ORDER_SHIPMENT_RECOVERY_REASONS),
   severity: z.enum(["info", "warning", "danger"]),
@@ -287,7 +287,7 @@ export const orderShipmentRecoverySchema = z.object({
   updatedAt: nullableTimestampSchema,
 });
 
-export const orderListActiveRefundOperationSchema = z.object({
+const orderListActiveRefundOperationSchema = z.object({
   active: z.literal(true),
   status: z.string(),
   severity: z.enum(["info", "success", "warning", "danger"]),
@@ -308,7 +308,7 @@ export const orderListActiveRefundOperationSchema = z.object({
   }),
 });
 
-export const orderEditLockReasonSchema = z.enum([
+const orderEditLockReasonSchema = z.enum([
   "shipped",
   "part_sent",
   "closed",
@@ -342,7 +342,7 @@ const orderActionStateSchema = z.object({
 }).openapi("OrderActionState");
 
 /** What staff may do to the order now, by the rules its commands refuse by. */
-export const orderAdminActionsSchema = z.object({
+const orderAdminActionsSchema = z.object({
   moves: z.array(orderActionStateSchema.extend({ status: z.enum(GENERIC_ADMIN_ORDER_STATUS_TARGETS) })).openapi({
     description: "The statuses `PUT /{id}/status` can set from here, in menu order, each available or blocked with its reason. Shipped, delivered, returned and refunded come from their own actions.",
   }),
@@ -930,7 +930,7 @@ export const collectionSchema = collectionSummarySchema.extend({
 // ─────────────────────────────────────────
 
 /** Page — returned by page service endpoints. */
-export const pageFeaturedImageSchema = z
+const pageFeaturedImageSchema = z
   .object({
     id: z.string(),
     url: z.string(),
@@ -1034,18 +1034,6 @@ export const mediaFolderSchema = z.object({
   deletedAt: nullableTimestampSchema,
 });
 
-// ─────────────────────────────────────────
-// Delivery
-// ─────────────────────────────────────────
-
-/** Delivery provider. */
-export const deliveryProviderSchema = z.object({
-  id: z.string(),
-  name: z.string(),
-  type: z.string(),
-  isActive: z.boolean(),
-});
-
 /** Delivery shipment. */
 export const deliveryShipmentSchema = z.object({
   id: z.string(),
@@ -1065,26 +1053,4 @@ export const deliveryShipmentSchema = z.object({
   isFinalShipment: z.boolean().nullable(),
   createdAt: timestampSchema,
   updatedAt: timestampSchema,
-});
-
-/** Delivery location (city/zone/area). */
-export const deliveryLocationSchema = z.object({
-  id: z.string(),
-  name: z.string(),
-  type: z.string(),
-  parentId: z.string().nullable(),
-  isActive: z.boolean(),
-});
-
-// ─────────────────────────────────────────
-// Navigation
-// ─────────────────────────────────────────
-
-/** Navigation menu item. */
-export const navigationItemSchema = z.object({
-  id: z.string(),
-  label: z.string(),
-  url: z.string().nullable(),
-  type: z.string(),
-  sortOrder: z.number(),
 });

@@ -12,7 +12,7 @@ import type { CartLineProperty } from "@/store/cart";
 import { pagePath } from "@/lib/presence-url";
 
 /** "+৳200" for a surcharge in minor units of the page currency. */
-export function formatPropertySurcharge(
+function formatPropertySurcharge(
   priceMinor: number,
   surchargeText: string,
   currencyCode: string = getCurrencyCode(),

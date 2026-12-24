@@ -52,7 +52,7 @@ import { cashPayable, kitFulfillmentKind, type FulfillmentKind } from "@scalius/
  * kit's own page, so twenty placed twenty-item kits stay inside a page's and
  * a theme's render bounds.
  */
-export const PLACED_KIT_ITEMS_MAX = STOREFRONT_PLACED_KIT_ITEMS_MAX;
+const PLACED_KIT_ITEMS_MAX = STOREFRONT_PLACED_KIT_ITEMS_MAX;
 
 /** Whether a product page has kits or placed offers (a column of the page's product row). */
 export function productPageHasKitsSql(productId: SQL): SQL<number> {
@@ -178,7 +178,7 @@ export function pageSkuBuyerMinor(row: PricedSkuRow, market: MarketPriceContext 
 }
 
 /** A SKU's buyer price and, while it is on sale, its regular price (the struck one), both in the page's market. */
-export function pageSkuBuyerPrice(row: PricedSkuRow, market: MarketPriceContext | null, storeIncrementMinor: number): { amountMinor: number; compareAtMinor: number | null } {
+function pageSkuBuyerPrice(row: PricedSkuRow, market: MarketPriceContext | null, storeIncrementMinor: number): { amountMinor: number; compareAtMinor: number | null } {
     const priceMinor = Number(row.priceMinor ?? 0);
     const own = (row.discountType === "percentage" && Number(row.discountBps) > 0) || (row.discountType === "flat" && Number(row.discountAmountMinor) > 0);
     const effectiveMinor = own
@@ -190,7 +190,7 @@ export function pageSkuBuyerPrice(row: PricedSkuRow, market: MarketPriceContext 
 }
 
 /** One included item of a kit as a product page reads it: the buyer's `KitItem`, with its page, delivery and price. */
-export interface StorefrontKitComponent extends KitItem {
+interface StorefrontKitComponent extends KitItem {
     /** Its product's page (in the page's language); null when that page is not public. */
     productSlug: string | null;
     /** How it reaches the buyer, from its own fulfilment setting: the theme words it. */

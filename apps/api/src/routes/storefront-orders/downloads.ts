@@ -35,7 +35,7 @@ const RECEIPT_TOKEN_HEADER = "X-Receipt-Token";
 
 // ─── Shared schemas (the account routes use them too) ────────────────────
 
-export const buyerDownloadFileSchema = z.object({
+const buyerDownloadFileSchema = z.object({
     entitlementId: z.string(),
     displayName: z.string(),
     filename: z.string().nullable(),
@@ -47,7 +47,7 @@ export const buyerDownloadFileSchema = z.object({
     available: z.boolean().openapi({ description: "Downloadable right now (not revoked, expired or used up)." }),
 }).openapi("BuyerDownloadFile");
 
-export const buyerLicenceKeySchema = z.object({
+const buyerLicenceKeySchema = z.object({
     keyId: z.string(),
     last4: z.string().openapi({ description: "The key's last characters; reveal the key with a POST." }),
 }).openapi("BuyerLicenceKey");
@@ -63,14 +63,14 @@ export const buyerDigitalLineSchema = z.object({
     licenceKeys: z.array(buyerLicenceKeySchema),
 }).openapi("BuyerDigitalLine");
 
-export const downloadTicketSchema = z.object({
+const downloadTicketSchema = z.object({
     href: z.string().openapi({ description: "Storefront path of the 10-minute download, bound to this browser's cookie." }),
     expiresAt: z.string().openapi({ format: "date-time" }),
     downloadCount: z.number().int(),
     downloadLimit: z.number().int().nullable(),
 }).openapi("DownloadTicket");
 
-export const revealedLicenceKeySchema = z.object({
+const revealedLicenceKeySchema = z.object({
     keyId: z.string(),
     key: z.string(),
     last4: z.string(),

@@ -6,10 +6,10 @@ export interface CategoryTreeNode {
   depth?: number;
 }
 
-export const CATEGORY_PATH_SEPARATOR = " › ";
+const CATEGORY_PATH_SEPARATOR = " › ";
 
 /** Names from the top level down to the category itself (the stored path, as names). */
-export function categoryPathNames(id: string, byId: ReadonlyMap<string, CategoryTreeNode>): string[] {
+function categoryPathNames(id: string, byId: ReadonlyMap<string, CategoryTreeNode>): string[] {
   const names: string[] = [];
   const seen = new Set<string>();
   let current = byId.get(id);

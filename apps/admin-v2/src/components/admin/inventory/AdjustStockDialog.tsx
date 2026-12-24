@@ -206,7 +206,7 @@ export function AdjustStockDialog({
       toast.success(t(saved.stock && saved.alertLevel ? "stockAndAlertSaved" : saved.stock ? "stockUpdated" : "alertLevelSaved"));
       onClose();
     } catch (error) {
-      if (saved.alertLevel) onSaved();
+      if (saved.alertLevel) void Promise.resolve(onSaved()).catch(() => undefined);
       // A bundle holds no stock: the dashboard's sentence under the count, never the server's text.
       const bundle = readKitLineRefusal(error);
       if (bundle?.reason === "kit_stock_movement") {

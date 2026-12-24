@@ -30,8 +30,6 @@ export type AnalyticsReportQuery = {
 };
 
 export type AnalyticsOverview = ApiResult<typeof getApiV1AdminReportsOverview>;
-export type AnalyticsReportCatalog = ApiResult<typeof getApiV1AdminReports>;
-export type AnalyticsReportPage = ApiResult<typeof getApiV1AdminReportsByReportId>;
 
 /** Changing the range keeps the last answer on screen (dimmed) until the new one arrives. */
 export const analyticsOverviewQueryOptions = (query: AnalyticsOverviewQuery) =>

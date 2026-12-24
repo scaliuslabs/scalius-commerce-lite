@@ -15,7 +15,7 @@
 export type CanonicalRedirectStatus = 301 | 302 | 307 | 308;
 
 /** A path or query with its escapes decoded where that keeps its meaning. */
-export function canonicalUrlPart(part: string): string {
+function canonicalUrlPart(part: string): string {
   let decoded = part;
   try {
     decoded = decodeURI(part);

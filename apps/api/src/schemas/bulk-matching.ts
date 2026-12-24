@@ -10,7 +10,7 @@ import { ValidationError } from "../utils/api-error";
  * with `next` until it is null. The ids never travel, so "all 52,341
  * matching products" needs no list of 52,341 ids and no cap.
  */
-export const matchingCursorSchema = z.string().regex(/^[A-Za-z0-9_-]{1,200}$/).openapi({
+const matchingCursorSchema = z.string().regex(/^[A-Za-z0-9_-]{1,200}$/).openapi({
     description: "The `next` of the slice before; leave it out for the first slice.",
 });
 

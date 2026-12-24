@@ -13,7 +13,7 @@ export const DEFAULT_MEDIA_FILTERS: MediaFilterOptions = {
 };
 
 /** A read this recent, started by the route's loader, counts as the page's first read. */
-export const MEDIA_FIRST_PAGE_GRACE_MS = 5_000;
+const MEDIA_FIRST_PAGE_GRACE_MS = 5_000;
 
 /** The library filters a route-controlled workspace reads its first page with. */
 export function mediaWorkspaceFilters(

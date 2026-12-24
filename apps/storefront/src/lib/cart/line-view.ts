@@ -53,7 +53,7 @@ export interface CartLineViewContext {
  * every unit there is, asks for more than is left, sold out, or the product
  * or option is gone. Null when there is nothing to say.
  */
-export type CartLineStock =
+type CartLineStock =
   | { state: "at-limit"; available: number }
   | { state: "over-limit"; available: number; heldInCart?: true }
   /** `heldInCart`: the cart's other lines have the last ones. */
@@ -106,7 +106,7 @@ export interface CartLineView {
 }
 
 /** Whether a quoted share pays the line in full, for the quantity it holds now. */
-export function isFreeCartLine(item: Pick<VariantCartItem, "price" | "quantity">, discount: CartLineDiscount | null | undefined): boolean {
+function isFreeCartLine(item: Pick<VariantCartItem, "price" | "quantity">, discount: CartLineDiscount | null | undefined): boolean {
   if (!discount || discount.quantity !== item.quantity) return false;
   return isFreeOrderLine({
     grossSubtotalMinor: toMinor(item.price * item.quantity, discount.decimalPlaces),
@@ -124,7 +124,7 @@ function fulfilmentNote(item: VariantCartItem, mixed: boolean): CartLineFulfilme
 const GONE_ISSUE_CODES = new Set<CartValidationIssue["code"]>(["product_unavailable", "variant_unavailable"]);
 
 /** The line's stock from the check's issues and the units the store can sell (see `CartLineStock`). */
-export function cartLineStock(
+function cartLineStock(
   quantity: number,
   issues: readonly CartValidationIssue[],
   limit: CartLineViewContext["quantityLimit"],
@@ -222,7 +222,7 @@ export function estimableCartLines(
 }
 
 /** The units of a line an estimate counts: none when it can't be bought now, at most what is left. */
-export function countableUnits(quantity: number, issues: readonly CartValidationIssue[]): number {
+function countableUnits(quantity: number, issues: readonly CartValidationIssue[]): number {
   let units = quantity;
   for (const issue of issues) {
     if (UNBUYABLE_ISSUE_CODES.has(issue.code)) return 0;
