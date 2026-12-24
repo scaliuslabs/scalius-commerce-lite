@@ -270,7 +270,7 @@ export function buildStorefrontBuyerStateConditions(
  * They are cheap to test without the public eligibility checks, so they also
  * scope the buyer pricing projection (buildBuyerCatalogPricingProjection).
  */
-export function storefrontProductSetConditions(
+function storefrontProductSetConditions(
     db: Database,
     params: Pick<StorefrontProductFilterInput, "category" | "search" | "ids">,
     options: StorefrontProductConditionOptions = {},

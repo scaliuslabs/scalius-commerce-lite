@@ -209,7 +209,7 @@ interface McpServerDependencies {
 }
 
 /** A retry with a pending approval waits up to this for the owner (under common client timeouts of 60 s). */
-export const APPROVAL_WAIT_MS = 20_000;
+const APPROVAL_WAIT_MS = 20_000;
 const APPROVAL_POLL_MS = 1_500;
 
 // ─── Principal ───────────────────────────────────────────────────────────────

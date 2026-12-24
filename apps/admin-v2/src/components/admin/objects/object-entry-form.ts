@@ -25,7 +25,7 @@ export function objectFieldInputType(type: ObjectField["type"]): CustomFieldType
   return type;
 }
 
-export type EntryDrafts = Record<string, CustomFieldDraft>;
+type EntryDrafts = Record<string, CustomFieldDraft>;
 
 export interface EntryForm {
   handle: string;
@@ -48,7 +48,7 @@ export function entryFormOf(definition: ObjectType, entry: ObjectRecord | null):
 }
 
 /** A draft with nothing in it (blank text, a list of blank items). */
-export function isEmptyDraft(draft: CustomFieldDraft): boolean {
+function isEmptyDraft(draft: CustomFieldDraft): boolean {
   return Array.isArray(draft) ? draft.every((item) => item.trim() === "") : draft.trim() === "";
 }
 
@@ -61,7 +61,7 @@ export function changedKeys(definition: ObjectType, form: EntryForm, base: Entry
 export const sameEntryForm = (definition: ObjectType, form: EntryForm, base: EntryForm) =>
   form.handle.trim() === base.handle.trim() && form.status === base.status && changedKeys(definition, form, base).length === 0;
 
-export type EntryProblem = { kind: "required" } | { kind: "value"; problem: DraftProblem };
+type EntryProblem = { kind: "required" } | { kind: "value"; problem: DraftProblem };
 
 export interface EntryProblems {
   handle?: "handleInvalid";

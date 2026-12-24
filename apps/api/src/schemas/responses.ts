@@ -54,7 +54,7 @@ const KEYSET_PAGINATION_NOTE =
   + "`page` still works for the first 1,000 rows (10,000 on a Paid deployment). `total` is exact up to that many rows and a lower bound above it (see totalIsCapped).";
 
 /** The cursors and flags of one page of a keyset-paged list. */
-export const pageInfoSchema = z.object({
+const pageInfoSchema = z.object({
   hasNextPage: z.boolean(),
   hasPreviousPage: z.boolean(),
   startCursor: z.string().nullable().openapi({ description: "Cursor of the first row; pass as `before` for the previous page. Null for an empty page." }),

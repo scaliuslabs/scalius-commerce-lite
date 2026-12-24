@@ -4,7 +4,7 @@
 // does not carry the form side.
 import { getDashboardBasePath } from "./dashboard-base-path";
 
-export const CREATE_DRAFT_PREFIX = "scalius.createDraft:";
+const CREATE_DRAFT_PREFIX = "scalius.createDraft:";
 
 let account: string | null = null;
 

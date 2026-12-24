@@ -24,7 +24,7 @@ export interface EntryMeta {
   readonly renderedAt: number;
 }
 
-export type Verdict =
+type Verdict =
   | { readonly valid: true; /** The entry's s0 after the check (raised to the checked clock). */ readonly s0: number }
   | { readonly valid: false; readonly reason: "changed" | "expired" | "floor" | "future" | "soft-age"; readonly keys?: readonly string[] };
 
@@ -83,7 +83,7 @@ export interface PageEntryMeta extends Omit<EntryMeta, "deps"> {
   readonly depHashes: readonly string[];
 }
 
-export type PageDecision = "serve" | "render" | "slow";
+type PageDecision = "serve" | "render" | "slow";
 
 export interface DvcFrontierModel {
   readonly name: string;
@@ -95,7 +95,7 @@ export interface DvcFrontierModel {
 }
 
 /** 48-bit key hashes, as the storefront stores them. */
-export function referenceDepHash(dep: string): string {
+function referenceDepHash(dep: string): string {
   return createHash("sha256").update(dep).digest("hex").slice(0, 12);
 }
 

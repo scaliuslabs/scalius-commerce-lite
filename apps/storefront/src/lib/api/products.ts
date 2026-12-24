@@ -150,51 +150,6 @@ export async function getProductBySlug(
 }
 
 /**
- * Fetches all variants for a given product ID.
- * Coalesced per request; the API caches it, validated by its dependencies.
- * @param productId The unique identifier of the product.
- * @returns A promise that resolves to an array of product variants or null on failure.
- */
-export async function getProductVariants(
-  productId: string,
-): Promise<ProductVariant[] | null> {
-  if (!productId) {
-    console.error("getProductVariants: productId is required.");
-    return null;
-  }
-
-  return coalesceRead(
-    `product_variants_${productId}`,
-    async () => {
-      try {
-        // There is no dedicated SDK function for /products/{id}/variants,
-        // so we use the product-by-slug endpoint data which includes variants.
-        // For a direct variant fetch, call the transport directly.
-        const { apiFetch } = await import("./transport");
-        const response = await apiFetch(
-          `/products/${productId}/variants`,
-          {},
-          { retries: 3, timeout: 8000, auth: false },
-        );
-
-        if (!response.ok) {
-          throw new Error(`API error: ${response.status}`);
-        }
-
-        const json: { success: boolean; data: { variants: ProductVariant[] } } = await response.json();
-        return json.data.variants;
-      } catch (error: unknown) {
-        console.error(
-          `Error fetching variants for product ID "${productId}":`,
-          error,
-        );
-        return null;
-      }
-    },
-  );
-}
-
-/**
  * Defines the available options for filtering and sorting when fetching a list of products.
  */
 export interface ProductListOptions {

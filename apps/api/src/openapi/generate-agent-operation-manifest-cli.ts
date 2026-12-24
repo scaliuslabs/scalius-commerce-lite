@@ -19,7 +19,6 @@ const { default: app } = await import("../app");
 const { finalizeOpenApiContract } = await import("../openapi-contract");
 const {
   writeCliMediaVariants,
-  writeCliWorkflowResolverCore,
   writeAgentOperationManifest,
   writeOpenApiContractModule,
 } = await import("./generate-agent-operation-manifest");
@@ -47,7 +46,6 @@ if (honoStylePaths.length > 0) {
 
 const source = writeAgentOperationManifest(spec);
 writeOpenApiContractModule(spec);
-writeCliWorkflowResolverCore();
 writeCliMediaVariants();
 console.log(
   `Generated ${source.match(/"operationId":/g)?.length ?? 0} agent operation records.`,

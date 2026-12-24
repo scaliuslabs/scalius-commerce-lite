@@ -46,9 +46,6 @@ import { createWebhookRepresentationResolver } from "./representations";
 import { appWebhookAccessReader } from "../plugins/webhook-access";
 import { API_EVENT_FAN_OUT_TARGETS } from "./targets";
 
-export { EVENT_SOURCE_TABLES } from "./source-tables";
-export { flushEventsAfterWrite } from "./flush";
-
 /**
  * A delivery to send, with its endpoint when the list already knows it
  * (`webhook:<subscription>`), and `alone` when it keeps lapsing: it is sent
@@ -63,12 +60,12 @@ export const DELIVERY_CONCURRENCY = 4;
  * still take its full request timeout and its row writes inside the 30 s a
  * Worker keeps working after the response.
  */
-export const DELIVERY_PASS_MS = 30_000 - WEBHOOK_REQUEST_TIMEOUT_MS - 5_000;
+const DELIVERY_PASS_MS = 30_000 - WEBHOOK_REQUEST_TIMEOUT_MS - 5_000;
 /** Ids per endpoint read (D1 binds at most 100 values). */
 const ENDPOINT_READ_CHUNK = 90;
 
 /** When a pass that starts now stops starting deliveries (epoch ms). */
-export function deliveryPassDeadline(now = Date.now()): number {
+function deliveryPassDeadline(now = Date.now()): number {
   return now + DELIVERY_PASS_MS;
 }
 

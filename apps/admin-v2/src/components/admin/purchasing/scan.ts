@@ -15,7 +15,7 @@ export type ScanOutcome =
   | { kind: "full"; lineId: string }
   | { kind: "unknown"; code: string };
 
-export function normalizeScanCode(code: string): string {
+function normalizeScanCode(code: string): string {
   return code.trim().toLowerCase();
 }
 

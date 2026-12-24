@@ -69,7 +69,7 @@ function problemText(t: Messages, problem: AppSettingProblem): string {
 }
 
 /** Each field's problem with its values, as shown messages, by setting key. */
-export function useAppSettingErrors(fields: readonly ThemeAppSettingField[], values: Readonly<Record<string, unknown>>): ReadonlyMap<string, string> {
+function useAppSettingErrors(fields: readonly ThemeAppSettingField[], values: Readonly<Record<string, unknown>>): ReadonlyMap<string, string> {
   const t = useMessages(themeEditorFull);
   return new Map([...appSettingProblems(fields, values)].map(([key, problem]) => [key, problemText(t, problem)]));
 }

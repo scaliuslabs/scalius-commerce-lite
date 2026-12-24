@@ -17,7 +17,7 @@ import { ReceiveLines, readReceipt, type ReceivableLine, type ReceiveQuantities 
 import { Page } from "~/components/admin/resource/Page";
 import { CommandKeyNotice } from "~/components/admin/shared/CommandKeyNotice";
 
-export function transferReceivableLines(transfer: Transfer): ReceivableLine[] {
+function transferReceivableLines(transfer: Transfer): ReceivableLine[] {
   return transfer.lines.map((line) => ({
     id: line.id,
     productId: line.productId,

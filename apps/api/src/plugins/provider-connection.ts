@@ -23,7 +23,7 @@ const KEY_PREFIX = "provider-test:";
 const MESSAGE_MAX = 300;
 
 /** How a provider's connection stands: no test offered, not tested with these settings, or the last result. */
-export type ProviderConnectionStatus = "none" | "untested" | "passed" | "failed";
+type ProviderConnectionStatus = "none" | "untested" | "passed" | "failed";
 
 export interface ProviderConnection {
   status: ProviderConnectionStatus;
@@ -59,7 +59,7 @@ export function failedConnectionTest(failure: { message: string; code: string })
   return { ok: false, message: failure.message, ...(/(^|_)timeout$/.test(failure.code) ? { timedOut: true } : {}) };
 }
 
-export function providerOffersConnectionTest(declaration: Declaration): boolean {
+function providerOffersConnectionTest(declaration: Declaration): boolean {
   return declaredProviderOperations(declaration).includes("testConnection");
 }
 

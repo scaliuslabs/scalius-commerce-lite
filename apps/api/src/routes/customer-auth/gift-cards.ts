@@ -35,7 +35,7 @@ const buyerGiftCardTransactionSchema = z.object({
   createdAt: isoTimestamp,
 }).openapi("BuyerGiftCardTransaction");
 
-export const buyerGiftCardSchema = z.object({
+const buyerGiftCardSchema = z.object({
   id: z.string(),
   last4: z.string(),
   currencyCode: z.string(),

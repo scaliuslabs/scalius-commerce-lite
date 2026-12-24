@@ -46,7 +46,7 @@ import { GALLERY_CHROME_EXTENSION, GALLERY_FORGED_CHROME_EXTENSION, galleryProbe
  * page's server reads and its browser reads (the cart, recommendations) both
  * reach the entry's fixtures: `<origin>/__gallery/api/<entry id>/api/v1/...`.
  */
-export const GALLERY_API_PREFIX = "/__gallery/api/";
+const GALLERY_API_PREFIX = "/__gallery/api/";
 
 export function galleryApiBase(origin: string, entryId: string): string {
   return `${origin}${GALLERY_API_PREFIX}${entryId}`;
@@ -56,7 +56,7 @@ export function galleryApiBase(origin: string, entryId: string): string {
 function apiPath(path: string): string {
   return path.startsWith(GALLERY_API_PREFIX) ? path.slice(GALLERY_API_PREFIX.length).replace(/^[^/]*/, "") : path;
 }
-export const GALLERY_LOGO_ID = "logo-nakshi-bazar";
+const GALLERY_LOGO_ID = "logo-nakshi-bazar";
 
 const envelope = (data: unknown) => JSON.stringify({ success: true, data });
 
@@ -158,7 +158,7 @@ function layout(entry: GalleryEntry) {
 }
 
 /** The address app the gallery store has installed (the layout names it; the checkout suggests through it). */
-export const ADDRESS_APP_ID = "acme.addresses/lookup";
+const ADDRESS_APP_ID = "acme.addresses/lookup";
 const ADDRESS_SUGGESTIONS = [
   { id: "addr_1", text: "10 Downing Street", secondaryText: "Westminster, London SW1A 2AA" },
   { id: "addr_2", text: "10 Downing Place", secondaryText: "Cambridge CB2 3NY" },
@@ -382,8 +382,8 @@ function customerInputs(protectedAccount: boolean) {
 }
 
 /** One word of 120 letters in English and one in Bangla: an app's words and an add-on's title that cannot wrap. */
-export const LONG_WORD_EN = "Supercalifragilistic".repeat(6);
-export const LONG_WORD_BN = "\u09B8\u09C1\u09B0\u0995\u09cd\u09B7\u09BE".repeat(18).slice(0, 120);
+const LONG_WORD_EN = "Supercalifragilistic".repeat(6);
+const LONG_WORD_BN = "\u09B8\u09C1\u09B0\u0995\u09cd\u09B7\u09BE".repeat(18).slice(0, 120);
 
 /** An add-on row whose title is one 120-letter word, then a Bangla one (`longWords`). */
 function longWordAddOns() {
@@ -395,7 +395,7 @@ function longWordAddOns() {
  * a unit, as the theme's release writes them (the title, "#n" when the line holds more than one; the note on when the
  * Protection ID comes is the app's block, never a frozen detail).
  */
-export function customerAddOns(units: number) {
+function customerAddOns(units: number) {
   const name = GALLERY_CUSTOMER.account.line.name;
   return [{
     appId: GALLERY_CUSTOMER.appId, title: GALLERY_CUSTOMER.title, amountMinor: GALLERY_CUSTOMER.protectionMinor * units,

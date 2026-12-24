@@ -43,7 +43,7 @@ export interface Runtime {
   spawn?: ProcessSpawner;
 }
 
-export interface Profile {
+interface Profile {
   server: string;
   /** The agents `scalius init` connected with this profile; `scalius doctor` checks these by default. */
   harnesses?: InitHarness[];
@@ -56,7 +56,7 @@ export interface ConfigFile {
   profiles: Record<string, Profile>;
 }
 
-export interface PendingAcknowledgement {
+interface PendingAcknowledgement {
   deviceCode: string;
 }
 
@@ -156,10 +156,9 @@ export interface OpenApiDocument {
   openapi?: string;
   paths?: Record<string, OpenApiPathItem>;
   components?: Record<string, unknown>;
-  "x-scalius-workflows"?: unknown;
 }
 
-export interface OpenApiPathItem {
+interface OpenApiPathItem {
   parameters?: OpenApiParameter[];
   [method: string]: OpenApiOperation | OpenApiParameter[] | unknown;
 }

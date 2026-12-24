@@ -125,7 +125,7 @@ interface DialogContentProps extends React.ComponentPropsWithoutRef<typeof Dialo
  * the button that opened the menu, since the item is gone by then. Radix
  * would otherwise drop focus on <body> (WCAG 2.4.3).
  */
-export function overlayOpener(active: Element | null = typeof document === "undefined" ? null : document.activeElement): HTMLElement | null {
+function overlayOpener(active: Element | null = typeof document === "undefined" ? null : document.activeElement): HTMLElement | null {
   if (!(active instanceof HTMLElement) || active === document.body) return null;
   const menu = active.closest<HTMLElement>('[role="menu"]');
   const triggerId = menu?.getAttribute("aria-labelledby");
@@ -163,7 +163,7 @@ function recordOpener(): OpenerRecord {
  * (by its `data-focus-return` name or id); else the overlay it sat in; else
  * the page. Never <body>, where the next Tab starts again at "Skip to content".
  */
-export function returnFocusTarget(record: OpenerRecord): HTMLElement | null {
+function returnFocusTarget(record: OpenerRecord): HTMLElement | null {
   if (record.element?.isConnected) return record.element;
   if (record.key) {
     const escaped = CSS.escape(record.key);

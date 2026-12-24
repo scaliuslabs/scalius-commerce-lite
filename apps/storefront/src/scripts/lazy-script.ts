@@ -107,7 +107,7 @@ export function showStalePageNotice(options: { draftRestores?: boolean } = {}, d
 }
 
 /** The build the store serves now (its health answer, never cached), or null when it cannot say. */
-export async function storeServedBuild(): Promise<string | null> {
+async function storeServedBuild(): Promise<string | null> {
   try {
     const response = await fetch("/health", { cache: "no-store", credentials: "omit" });
     if (!response.ok) return null;

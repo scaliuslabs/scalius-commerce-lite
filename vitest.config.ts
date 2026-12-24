@@ -114,6 +114,7 @@ const pass = testPass();
 // Test processes: half the cores, two to six (a 16 GB host shares them with
 // typechecks and other agents; each app fork holds migrated D1 images and a
 // DOM). `SCALIUS_TEST_WORKERS` overrides it; `--maxWorkers` wins over both.
+const TEST_LIMIT_MS = process.env.CI ? 120_000 : 30_000;
 const testWorkers = Number(process.env.SCALIUS_TEST_WORKERS) || Math.min(6, Math.max(2, Math.floor(availableParallelism() / 2)));
 const APP_TESTS = appTests();
 // Every migrated D1/Turso image the suite asks for, built once for all test
@@ -179,11 +180,12 @@ export default defineConfig({
       if (error?.name === "EnvironmentTeardownError" && /"onUserConsoleLog" was pending/.test(String(error.message))) return false;
     },
     maxWorkers: testWorkers,
-    // One limit sized for a loaded host, instead of per-file overrides. A
-    // test that is long by design (a property or race gate, a scale run)
-    // keeps its own, larger limit.
-    testTimeout: 30_000,
-    hookTimeout: 30_000,
+    // One limit sized for a loaded host, instead of per-file overrides: it ends a
+    // hang and measures nothing. A shared CI runner is several times slower than a
+    // developer's machine, so it gets more. A test that is long by design (a
+    // property or race gate, a scale run) keeps its own, larger limit.
+    testTimeout: TEST_LIMIT_MS,
+    hookTimeout: TEST_LIMIT_MS,
     // The OAuth provider imports `cloudflare:workers`; inline it so the stub above resolves.
     server: { deps: { inline: ["@cloudflare/workers-oauth-provider"] } },
     // Frozen review copies and agent checkouts are not source test suites.

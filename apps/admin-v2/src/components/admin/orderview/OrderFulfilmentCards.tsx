@@ -446,7 +446,7 @@ function TrackingLine({ tracking }: { tracking: NonNullable<OrderFulfillment["tr
 }
 
 /** Void a hand-over: its units go back on the unfulfilled list. One key per opened dialog. */
-export function VoidFulfillmentDialog({ order, fulfillment, units, open, onOpenChange }: {
+function VoidFulfillmentDialog({ order, fulfillment, units, open, onOpenChange }: {
   order: Pick<Order, "id">;
   fulfillment: Pick<OrderFulfillment, "id" | "kind">;
   units: number;

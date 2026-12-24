@@ -47,7 +47,7 @@ type CostVariant = Pick<ProductDetailDto["variants"][number], "id" | "sku" | "is
 };
 
 /** Not saved yet: no cost can be written until the save gives it an id. */
-export const isUnsavedSkuKey = (key: string) => key === NEW_SIMPLE_SKU || key.startsWith("draft_");
+const isUnsavedSkuKey = (key: string) => key === NEW_SIMPLE_SKU || key.startsWith("draft_");
 
 const normalizedSku = (sku: string | null | undefined) => (sku ?? "").trim().toLowerCase();
 

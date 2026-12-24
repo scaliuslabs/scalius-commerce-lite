@@ -128,7 +128,7 @@ export function transliterateBangla(text: string): string {
  * aspirates, c/k, v/b, y/i and doubled letters folded so "kettel", "ketle"
  * and "কেতলি" land within one or two edits of "kettle".
  */
-export function phoneticSearchKey(word: string): string {
+function phoneticSearchKey(word: string): string {
   return transliterateBangla(word)
     .normalize("NFKD")
     .replace(/\p{M}/gu, "")

@@ -51,7 +51,7 @@ import { getTrustedClientIpFromRequest } from "../utils/client-ip";
 import { isWithinRateLimit } from "../utils/rate-limit";
 
 /** The points a caller can repeat to make apps run (pricing and validation); buyer UI is not one. */
-export const APP_PACED_POINTS: ReadonlySet<PluginRunPoint> = new Set<PluginRunPoint>([
+const APP_PACED_POINTS: ReadonlySet<PluginRunPoint> = new Set<PluginRunPoint>([
   "cart.transform",
   "cart.line_prices",
   "cart.validate",
@@ -155,7 +155,7 @@ function contextOf(ctx: ExecutionContext | undefined): ExecutionContext {
  */
 export const OFFER_BACKOFF_MS = 60_000;
 /** The most an offer run may take: its own slice, never more than a third of the request's budget left. */
-export const OFFER_RUN_MS = 300;
+const OFFER_RUN_MS = 300;
 const offerBackoff = new Map<string, number>();
 
 export function createCheckoutAppFunctions(options: CheckoutAppFunctionsOptions): CheckoutAppFunctions {

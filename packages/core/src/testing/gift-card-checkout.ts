@@ -29,7 +29,7 @@ const TEST_CREDENTIAL_KEY = "test-credential-encryption-key-for-gift-cards-01234
 type Line = CreateStorefrontOrderInput["items"][number];
 
 /** A store's checkout options for one prepared order: the advance setting, and the request's gateways (built-in only when absent). */
-export interface GiftCardCheckoutOptions {
+interface GiftCardCheckoutOptions {
     partialPaymentEnabled?: boolean;
     paymentProviders?: PaymentProviders;
 }
@@ -44,7 +44,7 @@ export const DELIVERY = {
     shippingMethodId: "m_ship",
 } as const;
 
-export interface PreparedGiftCardCheckout {
+interface PreparedGiftCardCheckout {
     data: CreateStorefrontOrderInput;
     attempt: AtomicCheckoutAttempt;
     result: CreateStorefrontOrderResult;

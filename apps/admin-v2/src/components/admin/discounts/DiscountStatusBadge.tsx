@@ -5,7 +5,7 @@ import { useMessages } from "~/i18n";
 import { discountsMessages } from "~/i18n/discounts";
 import type { DiscountRecord } from "~/lib/api-query-options/discounts";
 
-export const STATUS_LABEL = {
+const STATUS_LABEL = {
   active: "statusActive",
   scheduled: "statusScheduled",
   expired: "statusExpired",

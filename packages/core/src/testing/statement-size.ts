@@ -95,7 +95,7 @@ export function highestCursor(sqlite: DatabaseSync, query: string): number {
 }
 
 /** The common table expressions `query` defines (text measure: `with name as (`, `, name as materialized (`). */
-export function cteCount(query: string): number {
+function cteCount(query: string): number {
   return query.match(CTE_DEFINITION)?.length ?? 0;
 }
 
@@ -105,13 +105,13 @@ export function cteNames(query: string): string[] {
 }
 
 /** How many FROM/JOIN items of `query` name one of its CTEs. */
-export function cteReferenceCount(query: string): number {
+function cteReferenceCount(query: string): number {
   return cteNames(query).filter(Boolean).reduce((total, name) =>
     total + (query.match(new RegExp(`\\b(?:from|join)\\s+"?${name}"?(?![\\w"])`, "gi"))?.length ?? 0), 0);
 }
 
 /** `query` with every CTE inlined at each reference: each expanded copy is coded and opens its cursors. */
-export function inlineCtes(query: string): string {
+function inlineCtes(query: string): string {
   return query
     .replace(/\bas\s+materialized\s*\(/gi, "as not materialized (")
     .replace(/(\b\w+"?\s+as\s+)\(/gi, "$1not materialized (");
@@ -165,7 +165,7 @@ export function statementSizes(sqlite: DatabaseSync, queries: Iterable<string>):
 }
 
 /** A statement's name in a census: its first CTE, else the table its outer SELECT reads, else its verb and target. */
-export function statementLabel(query: string): string {
+function statementLabel(query: string): string {
   const cte = /^\s*with\s+(?:recursive\s+)?"?(\w+)"?/i.exec(query)?.[1];
   if (cte) return `with ${cte}`;
   const table = /^\s*select\s+"(\w+)"\."/i.exec(query)?.[1];

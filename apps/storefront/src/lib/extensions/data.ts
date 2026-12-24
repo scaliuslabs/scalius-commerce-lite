@@ -326,7 +326,7 @@ export interface StorefrontPageMoney {
 }
 
 /** Wire money (`{ amountMinor, currency }`) as apps get it: with the store's text (its symbol for the page's currency). */
-export function storefrontMoneyOf(money: CustomFieldMoney, page: StorefrontPageMoney): StorefrontMoney {
+function storefrontMoneyOf(money: CustomFieldMoney, page: StorefrontPageMoney): StorefrontMoney {
   const symbol = money.currency === page.currencyCode ? { symbol: page.currencySymbol } : {};
   return { amountMinor: money.amountMinor, currency: money.currency, formatted: formatMinorMoney(money, symbol) };
 }
@@ -344,7 +344,7 @@ const productPath = (slug: string) => `/products/${encodeURIComponent(slug)}`;
  * items in the page's language with their pictures, its price, compare-at
  * and saving in the page's currency, and its band.
  */
-export function storefrontKitOf(kit: ProductKit, page: StorefrontPageMoney): StorefrontKit {
+function storefrontKitOf(kit: ProductKit, page: StorefrontPageMoney): StorefrontKit {
   return {
     components: kit.components.map((item) => ({
       productId: item.productId,
@@ -374,7 +374,7 @@ export function storefrontKitOf(kit: ProductKit, page: StorefrontPageMoney): Sto
  * a store that lists no way to pay but cash and holds no live gift card
  * (`cashUnpayableHere` "stopped", `cashUnpayableOff`).
  */
-export function storefrontPlacedOfferOf(offer: ProductPlacedOffer, page: StorefrontPageMoney, cashUnpayableOff = false): StorefrontPlacedOffer {
+function storefrontPlacedOfferOf(offer: ProductPlacedOffer, page: StorefrontPageMoney, cashUnpayableOff = false): StorefrontPlacedOffer {
   // A host page's offer is a summary: its kit's first items (its own page lists them all).
   const kit = offer.kit ? storefrontKitOf({ ...offer.kit, components: offer.kit.components.slice(0, STOREFRONT_PLACED_KIT_ITEMS_MAX) }, page) : null;
   return {

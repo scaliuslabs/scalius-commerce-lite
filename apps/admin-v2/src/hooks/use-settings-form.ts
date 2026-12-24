@@ -108,7 +108,7 @@ export interface SettingsDraft<T, R> {
   baseRevision: R | undefined;
 }
 
-export function freshDraft<T, R>(values: T, revision: R | undefined): SettingsDraft<T, R> {
+function freshDraft<T, R>(values: T, revision: R | undefined): SettingsDraft<T, R> {
   return { values, savedValues: values, savedRevision: revision, base: values, baseRevision: revision };
 }
 
@@ -120,7 +120,7 @@ export function freshDraft<T, R>(values: T, revision: R | undefined): SettingsDr
  * the version they were made against, so the save is refused and the merchant
  * chooses field by field, never a silent overwrite of the other save.
  */
-export function rebaseSettingsDraft<T extends object, R>(
+function rebaseSettingsDraft<T extends object, R>(
   draft: SettingsDraft<T, R>,
   incoming: T,
   revision: R | undefined,

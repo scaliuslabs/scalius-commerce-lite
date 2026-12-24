@@ -22,14 +22,12 @@ export type CustomersListPayload = ApiResult<typeof getApiV1AdminCustomers>;
 export type CustomersQuery = ApiQuery<typeof getApiV1AdminCustomers>;
 export type CustomerDto = ApiResult<typeof getApiV1AdminCustomersById>;
 type CustomerHistoryQuery = ApiQuery<typeof getApiV1AdminCustomersByIdHistory>;
-export type CustomerMarketing = ApiResult<typeof getApiV1AdminCustomersByIdMarketing>;
+type CustomerMarketing = ApiResult<typeof getApiV1AdminCustomersByIdMarketing>;
 export type CustomerConsent = CustomerMarketing["consents"][number];
 export type CustomerConsentEvent = CustomerMarketing["events"][number];
 export type CustomerSavedPaymentMethod = ApiResult<typeof getApiV1AdminCustomersByIdPaymentMethods>["paymentMethods"][number];
-export type CustomerTagCount = ApiResult<typeof getApiV1AdminCustomersTags>["tags"][number];
 export type CustomerSegment = ApiResult<typeof getApiV1AdminCustomersSegmentsBySegmentId>;
 export type CustomerSegmentDefinitionBody = ApiBody<typeof postApiV1AdminCustomersSegmentsPreview>["definition"];
-export type CustomerSegmentPreview = ApiResult<typeof postApiV1AdminCustomersSegmentsPreview>;
 
 export const customersQueryOptions = (query: CustomersQuery) =>
   queryOptions({

@@ -36,7 +36,7 @@ export const SETTINGS_SUB_PAGES: readonly SettingsSubPage[] = SUB_PAGES.map((ent
   search: { part: entry.slug },
 }));
 
-export function settingsSubPage(key: SettingsSubPageKey): SettingsSubPage {
+function settingsSubPage(key: SettingsSubPageKey): SettingsSubPage {
   return SETTINGS_SUB_PAGES.find((entry) => entry.key === key)!;
 }
 
@@ -122,7 +122,7 @@ export const SETTINGS_CARDS = [
   anchors?: readonly string[];
 }>;
 
-export type SettingsCardEntry = (typeof SETTINGS_CARDS)[number];
+type SettingsCardEntry = (typeof SETTINGS_CARDS)[number];
 export type SettingsCardId = SettingsCardEntry["card"];
 
 type CardLocation = { page: SettingsNavKey; card: string; subPage?: SettingsSubPageKey; anchors?: readonly string[] };
