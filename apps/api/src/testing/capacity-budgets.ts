@@ -1,12 +1,12 @@
 /**
- * The recorded budgets of the Workers plan harness (free-plan-budget.test.ts),
- * per plan profile and operation: the most D1 calls, D1 statements and
+ * The recorded budgets of the capacity harness (capacity-budget.test.ts),
+ * per capacity and operation: the most D1 calls, D1 statements and
  * external subrequests each may use (after-response work included). They are the measured
  * values of the seeded store, so a new query or a new sequential await fails
  * the test before it reaches production. Raising one is a decision: say why
  * in the commit message.
  *
- * Regenerate after a deliberate change with `pnpm free-plan:budget --record`,
+ * Regenerate after a deliberate change with `pnpm capacity:budget --record`,
  * which prints this file's `BUDGETS` source.
  *
  * Expired agent storefront contexts (2026-12-14): the context sweep also ends an expired buyer agent's
@@ -21,7 +21,7 @@
  * commit batch adds the context's fence and the cart's clearing (2 statements, 1 row written). So a quote
  * is +4 calls (10 -> 14), a cart check +2, a commit +1 call and +3 statements; the paid cron and drain
  * pass +2 calls for the expired-browser-context sweep. The commit-with-subscribers rows move the same.
- * Free order-refund-subscribers-1 is back at 56 rows read, the top of the 54 to 56 range its drain order
+ * Small capacity order-refund-subscribers-1 is back at 56 rows read, the top of the 54 to 56 range its drain order
  * gives (2026-11-23 note below): the context's ids shift which delivery's payload the drain reads first.
  *
  * Buyer receipt and account order reads (2026-11-22, not in this harness: measured on the
@@ -37,8 +37,8 @@
  * The receipt and account order reads are bounded by BUYER_ORDER_READ_BUDGETS below.
  *
  * Bulk editor (2026-11-13, F5): a save of 20 products' price and counted stock
- * is one request on both plans: every row commits in one batch, one statement
- * per kind of change (19 calls on Free with the route and the recommendation
+ * is one request on both capacities: every row commits in one batch, one statement
+ * per kind of change (19 calls at small capacity with the route and the recommendation
  * refresh after mono-repo's recommendation split, whose batched refresh adds the
  * same 20 statements to every product save; before, 10 requests of about 12 calls each).
  *
@@ -48,7 +48,7 @@
  * batch and stored lists are written 100 products a batch. Calls return to
  * about mono-repo's (Free product save 18, nightly 25, bulk edit 19; Paid 25
  * -> 24, 125 -> 119, 56 -> 53); statements rise by one popularity read per
- * two ranked products (Free 56 -> 59, 55 -> 58, 61 -> 64; Paid 105 -> 111,
+ * two ranked products (small capacity 56 -> 59, 55 -> 58, 61 -> 64; standard capacity 105 -> 111,
  * 713 -> 763, 306 -> 326).
  *
  * Rows written is the cost: D1 bills $1 a million (reads are $0.001), so a store's price is the rows
@@ -69,26 +69,26 @@
  * Crypto are deterministic. Re-measured on that store, budgets rose only where the old order had
  * measured less than a running store does: the storefront page misses (they ran before the seeded
  * catalogue's projections existed, so the category and search lists were empty: category 5 -> 6
- * calls, rows read 9 -> 51), the product save on Paid (its refresh now finds stored lists naming the
+ * calls, rows read 9 -> 51), the product save at standard capacity (its refresh now finds stored lists naming the
  * product: 24 -> 26 calls), the nightly pass (a day that sold the whole catalogue: 119 -> 120 calls
- * on Paid), drain-busy (+1 call: the order's due notices) and bulk-edit rows read (stored lists).
+ * at standard capacity), drain-busy (+1 call: the order's due notices) and bulk-edit rows read (stored lists).
  * Most others fell: leftovers no longer land in a later case (a 3-line order with no subscriber
  * 18 -> 14 calls; a refund of a gift-card purchase 27 -> 23), and a subscriber case's setup has
  * its events dispatched and its messages sent before the measured write (a refund with 3 webhooks
- * on Paid drained them: 116 -> 89 calls).
+ * at standard capacity drained them: 116 -> 89 calls).
  *
  * Measured cases draw from a fixed point of the seeded sequence (2026-11-23,
  * `checkpointState`), never from wherever the setup left it: a new permission's seed rows
- * (each draws an id before the checkpoint) had shifted every later id, and on Free a bounded
+ * (each draws an id before the checkpoint) had shifted every later id, and at small capacity a bounded
  * webhook drain takes due deliveries by id, so another event's payload was built in the measured
- * run. Re-recorded on the fixed point, four Free cases moved by one or two statements and their
+ * run. Re-recorded on the fixed point, four small capacity cases moved by one or two statements and their
  * rows: order-refund-subscribers-1 (64 -> 65 statements, 56 -> 54 rows read) and -3 (62),
  * order-full-refund-cancel-subscribers-1 (81) and -3 (78, 108 rows read). Traced per run, the
  * statement counts differ by 1 to 2 with which delivery's payload the drain reads first (the
  * order's: orders, order_items; or the refund's: order_refunds, order_refund_lines,
  * refund_attempts), and the rows read by 1 to 3 with it; at three other fixed points the same
  * cases land within those ranges. order-3-line-commit-subscribers-8 reads 98 or 101 rows by the
- * run (both within one case); its worst run is 101. Paid is unchanged.
+ * run (both within one case); its worst run is 101. Standard capacity is unchanged.
  *
  * Set-based checkout writes (2026-12-14): a commit's reservation is three statements over one JSON row set
  * of its claims (the movement insert, the counter update, the final guard), and its lines and their tax
@@ -103,13 +103,13 @@
  * (setup-guide-rows-read.test.ts measures that with D1's own rows read).
  *
  * Unset admin push (2026-12-13): a store with no Firebase account stops its FCM push after one
- * settings read, so the after-response work interleaves differently and the Free refund drain
+ * settings read, so the after-response work interleaves differently and the small capacity refund drain
  * builds the order's payload instead of the refund's second one: order-refund-subscribers-1
- * 54 -> 55 rows read, 65 -> 64 statements, the same 36 calls (the ordering noise above; Paid
+ * 54 -> 55 rows read, 65 -> 64 statements, the same 36 calls (the ordering noise above; standard capacity
  * 82 -> 81 rows read).
  *
  * Browser checkout on the storefront context with unset admin push (2026-12-13): together they
- * move the Free full-refund drain's ordering by one read, order-full-refund-cancel-subscribers-1
+ * move the small capacity full-refund drain's ordering by one read, order-full-refund-cancel-subscribers-1
  * 82 -> 83 rows read, the same calls and statements (each change alone stayed within 82).
  *
  * Recovery contacts (2026-11-23): a new buyer's email code also asks, in the round trip that
@@ -118,7 +118,7 @@
  *
  * Account summary (2026-11-23): a signed-in buyer's numbers read one row per currency
  * (`account_order_totals`) and their threads, so 300 orders cost what one does: 12 calls, 13
- * statements, 10 rows read on both plans (`account-summary`, `account-summary-300`). A signed-in
+ * statements, 10 rows read on both capacities (`account-summary`, `account-summary-300`). A signed-in
  * buyer's order writes fire the account totals triggers, which the guest cases never do:
  * `checkout-3-commit-signed-in` (the insert refreshes one totals row) and `order-refund-signed-in`
  * (the refund's paid amount refreshes it again). `order-refund-signed-in-300` is that refund for an
@@ -149,36 +149,36 @@
  * Cron (2026-10-15): first bundled-app registration creates three Object types;
  * their capacity checks add three scans of the at-most-100-row type catalogue.
  * INSERT RETURNING avoids rereading each created type. Measured worst calls are
- * 23 Free / 62 Paid; steady-state writes remain zero on both profiles.
+ * 23 small capacity / 62 standard capacity; steady-state writes remain zero on both profiles.
  * Delivery concurrency (2026-11-13): a pass with more deliveries than its four
  * slots first reads each delivery's endpoint (one batch: the webhook rows' subscription
- * and the app rows' app, by id) so one slow endpoint holds one slot. Paid only (Free
+ * and the app rows' app, by id) so one slow endpoint holds one slot. Standard capacity only (small capacity
  * passes never exceed four): +2 statements and a row read per delivery; sending
  * at once also makes the rows a claim reads (an app's deliveries in flight) vary by a few.
  * Bulk runs (2026-10-19): every tick's drain looks for a due bulk run (one
  * indexed read of bulk_runs, no rows on an idle store): +1 call per tick,
- * 24 Free / 63 Paid idle.
+ * 24 small capacity / 63 standard capacity idle.
  * Server tracking (2026-10-19): the GA4/TikTok due rows and the hourly purges
- * ride in the Meta outbox's batch (no new call): +3 statements on the Paid
- * idle tick that runs it, 69 with bulk runs; Free is unchanged.
+ * ride in the Meta outbox's batch (no new call): +3 statements on the standard capacity
+ * idle tick that runs it, 69 with bulk runs; small capacity is unchanged.
  * Trigger scans (2026-10-20): the meter now also plans the triggers a write
- * fires (free-plan-meter.ts). Every scan it found in a trigger body reads a
+ * fires (capacity-meter.ts). Every scan it found in a trigger body reads a
  * small configuration table, never one that grows with the catalogue or the
  * orders: navigation_menus (products/categories/collections/pages navigation
  * dependency triggers) and sales_channels (channel stock and publishing
- * triggers). A product save fires both: fullScans 27 -> 29 Free, 55 -> 57
- * Paid; the drain's rebuild chunk fires one: 10 -> 11 Free. Recorded as an
+ * triggers). A product save fires both: fullScans 27 -> 29 small capacity, 55 -> 57
+ * Standard capacity; the drain's rebuild chunk fires one: 10 -> 11 small capacity. Recorded as an
  * accepted cost, not a code change.
  * New cases (2026-10-20): a bulk run's 90-product chunk in coarse cache-clock
  * mode (7 calls, 1,944 rows: about 22 rows a product, so a 5,000-item run is
- * about 108k rows, still above Free's 100k daily writes); a 3-line checkout
- * with Meta, GA4 and TikTok on (45 calls of Free's 50); a hosted payment
+ * about 108k rows, still above small capacity's 100k daily writes); a 3-line checkout
+ * with Meta, GA4 and TikTok on (45 calls of small capacity's 50); a hosted payment
  * confirmation with the three purchases (25 calls).
  * Due-work probe (2026-10-21): one statement asks every background drain's
  * index probes whether it has due rows (scheduled/due-work.ts) and only those
- * drains run. Idle tick mean 8.78 -> 2.78 calls Free, 9.73 -> 3.73 Paid; worst
- * idle minute 15 -> 10 Free, 51 -> 45 Paid; a busy drain tick 12 -> 7 Free,
- * 13 -> 8 Paid. The probe's one-row SELECT adds one row read a tick.
+ * drains run. Idle tick mean 8.78 -> 2.78 calls small capacity, 9.73 -> 3.73 standard capacity; worst
+ * idle minute 15 -> 10 small capacity, 51 -> 45 standard capacity; a busy drain tick 12 -> 7 small capacity,
+ * 13 -> 8 standard capacity. The probe's one-row SELECT adds one row read a tick.
  *
  * FTS5 update guards (2026-10-21, migration 0169): a SKU's stock write no longer
  * deletes and re-inserts its unchanged search text, nor a product's revision
@@ -199,20 +199,20 @@
  * the guard proving the change landed) and no longer re-reads the order or
  * re-writes its inventory action: order-status-change 50 -> 36 calls, 42 -> 43
  * statements, 35 -> 17 rows written; order-refund 50 -> 42 calls. New case
- * bulk-confirm: one request of the plan's slice (30 orders on Free, 90 on
- * Paid) is one read and one batch per 30 orders, its messages handed to the
- * plan's bounded sender: 14 calls on Free, 187 on Paid (20 deliveries).
+ * bulk-confirm: one request of the store's slice (30 orders at small capacity, 90 on
+ * Standard capacity) is one read and one batch per 30 orders, its messages handed to the
+ * store's bounded sender: 14 calls at small capacity, 187 at standard capacity (20 deliveries).
  *
  * Bulk confirm with a stock repair (2026-11-04): 29 new orders and one
  * restored order, whose stock is reserved again through the full status
- * change after the cheap batches: 26 calls on Free (of 50), 197 on Paid.
- * Paid bulk-confirm rowsRead 255 -> 256 (one row of run-to-run noise).
+ * change after the cheap batches: 26 calls at small capacity (of 50), 197 at standard capacity.
+ * Standard capacity bulk-confirm rowsRead 255 -> 256 (one row of run-to-run noise).
  *
  * Refund attempt claims (2026-11-13): a refund's provider acceptance names the
  * attempt's claim in the refund row's own update (an EXISTS on the attempt),
  * so a request whose lease ran out writes nothing: +1 row read per provider
  * allocation, no call, no statement (order-refund-gift-card 51 -> 53,
- * order-refund-subscribers-1 98 -> 100, -3 166 -> 168 rows read on Free).
+ * order-refund-subscribers-1 98 -> 100, -3 166 -> 168 rows read at small capacity).
  *
  * Payment session state (2026-11-13): the batch that lands a payment also
  * moves the session it names to `paid`: +1 statement, no call
@@ -238,10 +238,10 @@
  *
  * Event drain (2026-11-03): a drain claimed and fanned out each event on its
  * own (a claim, a subscriber read, an insert and a re-read per target, a
- * mark: about 8 calls an event), so Free took 2 events a tick. One statement
+ * mark: about 8 calls an event), so small capacity took 2 events a tick. One statement
  * now claims the drain, each target reads its subscribers once and writes
  * every delivery in one round trip, and one batch marks the drain: 6 calls
- * whatever the count. Free now drains 20 events and sends 4 deliveries a
+ * whatever the count. Small capacity now drains 20 events and sends 4 deliveries a
  * tick (2 after a write, in the write's invocation): 24 calls with 5 apps
  * and 3 webhooks (160 delivery rows).
  *
@@ -249,14 +249,14 @@
  * one-statement ranking (a CTE expanded after 100 cursors), so each ranking is
  * four one-row reads and a scoring statement, and the refresh sends every
  * product's reads in one batch and every scoring in another (25 products a
- * batch). D1 calls drop: product save 21 -> 18 Free, 35 -> 25 Paid; the
- * nightly pass 28 -> 25 Free, 216 -> 125 Paid. Statements rise by 4 per
- * refreshed product (36 -> 56 Free, 57 -> 105 Paid; nightly 35 -> 55,
- * 317 -> 713), which no cap counts: D1's 50 (Free) and 1,000 (Paid) queries
+ * batch). D1 calls drop: product save 21 -> 18 small capacity, 35 -> 25 standard capacity; the
+ * nightly pass 28 -> 25 small capacity, 216 -> 125 standard capacity. Statements rise by 4 per
+ * refreshed product (36 -> 56 small capacity, 57 -> 105 standard capacity; nightly 35 -> 55,
+ * 317 -> 713), which no cap counts: D1's 50 (small capacity) and 1,000 (standard capacity) queries
  * per invocation count a batch() as one query, and per-statement limits hold
  * for each statement. The returned-rows meter rises by the four aggregate rows
- * per product (164 -> 175 Free, 348 -> 378 Paid, before headroom); D1's own
- * rows read (free-plan-rows-read.ts on the seeded store) move 15,041 -> 15,044
+ * per product (164 -> 175 small capacity, 348 -> 378 standard capacity, before headroom); D1's own
+ * rows read (capacity-rows-read.ts on the seeded store) move 15,041 -> 15,044
  * for one product and 194,487 -> 194,547 for twelve (+0.03%). The nightly
  * pass's rows read and full scans drop with it.
  * Pinned clock (2026-11-03): the analytics seal took the wall clock, so each
@@ -264,16 +264,16 @@
  * (cron-idle had reached 123 rows written against 117). The seal and the
  * nightly pass now take the tick's scheduled time, and the harness starts the
  * wall clock and SQL time at 2026-10-03T10:00Z, so a run on any day measures
- * the same store. Re-measured: idle worst minute 19 -> 10 calls Free (the
+ * the same store. Re-measured: idle worst minute 19 -> 10 calls small capacity (the
  * seeded orders are 12 days old, not 40: nothing ages into a sweep), 57 -> 48
- * Paid.
+ * Standard capacity.
  *
- * Measured, not capped (2026-11-03): status change and refund held the Free
+ * Measured, not capped (2026-11-03): status change and refund held the small capacity
  * cap (50) as their budget. Each is now its worst measured run, which is the
  * case run alone with a cold RBAC marker: status 40 calls / 44 statements,
  * refund 48 / 56 (warm, in the full file: 34 and 42). The retention job's
- * Meta log and order-history purges add 5 calls to the Paid sweep tick
- * (cron-idle 48 -> 53); the Free worst minute stays 10.
+ * Meta log and order-history purges add 5 calls to the standard capacity sweep tick
+ * (cron-idle 48 -> 53); the small capacity worst minute stays 10.
  *
  * Private pages (2026-11-23): the first run of a new version reads the
  * published theme once to compile its private pages with that version's
@@ -281,39 +281,39 @@
  * the projection rebuild: it reads the version, claims it pending, and marks it
  * settled after the compile, once per version. A settled version costs no call
  * but one row: the sweep reads the version's key where it used to claim it
- * (cron-idle rows read 7,037 -> 7,038 Paid; mean rows read 1.57 -> 1.6 Free,
- * 2.14 -> 2.2 Paid; calls and statements unchanged).
+ * (cron-idle rows read 7,037 -> 7,038 standard capacity; mean rows read 1.57 -> 1.6 small capacity,
+ * 2.14 -> 2.2 standard capacity; calls and statements unchanged).
  *
  * Webhook subscribers (2026-11-03): a 3-line order's commit and after-response
- * work with 0, 3 and 8 store webhooks subscribed to every topic. Free sends at
+ * work with 0, 3 and 8 store webhooks subscribed to every topic. Small capacity sends at
  * most 2 deliveries after the response (the cron sends the rest), each six
  * sequential calls: 30 calls, then 54 to 56 at 3 and 8 (which two deliveries
- * go first varies by a call or two), over Free's 50 from three subscribers on
- * (a known gap the file asserts with `it.fails`). Paid sends up to 25: 30, 81
+ * go first varies by a call or two), over small capacity's 50 from three subscribers on
+ * (a known gap the file asserts with `it.fails`). Standard capacity sends up to 25: 30, 81
  * and 146.
  *
  * Status change and refund with 1 and 3 webhooks (2026-11-04, after the
- * bulk-confirm status rework): Free 48 and 54 calls for a status change (cold
+ * bulk-confirm status rework): Small capacity 48 and 54 calls for a status change (cold
  * RBAC marker at one subscriber: inside 50 at one, over it at three), 66 for a
- * refund at both, over the 50 (the same known gap). Paid's refund cases drain
+ * refund at both, over the 50 (the same known gap). standard capacity's refund cases drain
  * up to 25 due deliveries the earlier cases left (249 and 293 calls). One
- * uploaded app subscribed to every order event: 48 calls on Free, inside 50.
+ * uploaded app subscribed to every order event: 48 calls at small capacity, inside 50.
  * Which deliveries the after-response drain takes first depends on random
  * ids, so the subscriber cases move by a call or two between runs: their
  * budgets carry 2 calls and 4 statements of headroom over the worst run seen.
  *
  * State-machine fixes (2026-11-19). A product save carries one more statement
  * in its write batch, the guard that no active product ends priced at zero
- * (59 -> 60 Free, 111 -> 112 Paid; no extra call). The agent housekeeping job
+ * (59 -> 60 small capacity, 111 -> 112 standard capacity; no extra call). The agent housekeeping job
  * gained three steps (an uncollected pairing or OAuth request loses its
  * connection when it expires; ended requests and pairings are deleted): they
- * ask "anything due?" in one statement, so the Free worst idle minute is 11
- * calls and 21 statements, not the 14 and 24 of a query per step. Paid's
+ * ask "anything due?" in one statement, so the small capacity worst idle minute is 11
+ * calls and 21 statements, not the 14 and 24 of a query per step. standard capacity's
  * sweep tick, which runs every job, also carries the upload sweep's check for
  * abandoned Files uploads and stalled deletes: 60 -> 63 calls, 70 -> 73.
  *
  * Merged tree (2026-11-04, after the event-drain and notification rework):
- * every subscriber case fits Free's 50, so the known gap is closed. Free,
+ * every subscriber case fits small capacity's 50, so the known gap is closed. Small capacity,
  * worst run: an order 16 calls with no webhook, 27 with 3 or 8, 24 with one
  * app; a status change 33 and 30 with 1 and 3 webhooks; a refund 44 and 42.
  * The subscriber cases now leave no app, webhook or due delivery behind
@@ -321,25 +321,25 @@
  * Re-recorded once on this tree: most writes fell with the batched drain
  * (3-line order 34 -> 14 calls, status change 36 -> 24, refund 48 -> 36);
  * bulk confirm and its repair now batch more statements into fewer calls
- * (Free 14 -> 9 calls, 104 -> 105 statements; Paid 455 -> 475 statements);
- * the Paid sweep tick measures 2 calls more (56), not traced to one change.
+ * (small capacity 14 -> 9 calls, 104 -> 105 statements; standard capacity 455 -> 475 statements);
+ * the standard capacity sweep tick measures 2 calls more (56), not traced to one change.
  *
  * Staff and buyer limits (2026-11-04, after the auth hardening merged): a
  * staff password sign-in reserves its per-email and per-network attempts in
  * D1 before the check and gives a right answer's attempt back (6 -> 9 calls);
  * an OTP request counts the store-wide ceiling atomically after its cooldown
- * (13 -> 16 calls). The Paid sweep tick also sweeps lapsed attempt windows in
+ * (13 -> 16 calls). The standard capacity sweep tick also sweeps lapsed attempt windows in
  * the OTP rate-limit cleanup job (56 -> 58 calls).
  *
  * Stock in one read (2026-11-04, final audit F1): a cancel that releases a
  * 3-line order's stock, or a full refund that cancels it, needed 52 to 56 D1
- * calls on Free with any webhook subscriber, its after-response work
+ * calls at small capacity with any webhook subscriber, its after-response work
  * included: preparing the stock read the order, its lines, then each SKU's
  * counters, movement generation and ledger context one at a time (12 calls
  * for 3 lines), and the low-stock check after it 2 calls a SKU. The order,
  * lines, SKUs, movements and an open return are now one read batch, and the
  * alerts one read (plus one write batch only when an alert changes). New
- * cases, Free worst run: cancel with stock 28 / 39 / 37 calls at 0 / 1 / 3
+ * cases, small capacity worst run: cancel with stock 28 / 39 / 37 calls at 0 / 1 / 3
  * webhooks, full refund that cancels 30 / 41 / 39 (before: 48 / 54 / 52 and
  * 42 / 56 / 54); budgets carry the subscriber cases' 2 calls and 4 statements
  * of headroom. Lowered with it: status change 24 -> 18 calls, and its rows
@@ -357,12 +357,12 @@
  * (concurrent deliveries vary by up to 2 calls between runs).
  *
  * Merged rc.1 wave (2026-11-27): the buyer-page sheet check after a deploy was a sweep of its own: every
- * Paid sweep tick read its settled mark (+1 call, +3 on the first) and the longer Free rotation moved which
- * job each minute runs (cron-idle mean rows read 1.6 -> 1.7 Free, 2.2 -> 2.34 Paid; drain-busy 8 -> 11
- * calls Free). It is now a stage of the post-deploy settle (`requestPostDeployProjectionRebuild`), so a
+ * Standard capacity sweep tick read its settled mark (+1 call, +3 on the first) and the longer small capacity rotation moved which
+ * job each minute runs (cron-idle mean rows read 1.6 -> 1.7 small capacity, 2.2 -> 2.34 standard capacity; drain-busy 8 -> 11
+ * calls small capacity). It is now a stage of the post-deploy settle (`requestPostDeployProjectionRebuild`), so a
  * settled version costs the one read it always did and every idle and drain case is back to v2.0.0-beta.8.
  * The idle payment pages end in the batch that reads the due cancel commands, not a call of their own:
- * drain-idle-pages 11 -> 10 calls Free, 75 -> 74 Paid (the same statements).
+ * drain-idle-pages 11 -> 10 calls small capacity, 75 -> 74 standard capacity (the same statements).
  *
  * Disputes (2026-11-13): a refund reads the order's disputes beside its payment
  * ledger, in the batch that reads the ledger (no new call): the request's read
@@ -370,7 +370,7 @@
  * also reads them in its clawback settlement, +3. Every payment insert stays
  * free of a scan: the disputes' payment key is indexed.
  */
-import type { WorkersPlan } from "@scalius/shared/plan-limits";
+import type { Capacity } from "@scalius/shared/capacity";
 
 export interface Budget {
   d1Calls?: number;
@@ -390,8 +390,8 @@ export interface Budget {
   meanRowsRead?: number;
 }
 
-export const BUDGETS: Record<WorkersPlan, Record<string, Budget>> = {
-  free: {
+export const BUDGETS: Record<Exclude<Capacity, "large">, Record<string, Budget>> = {
+  small: {
     // Cart check, 20 lines, one bundled app drawing under each line (2026-11-23): one run of the app for the
     // whole cart (never one per line) and one run of its own pricing for the offers; no write.
     "cart-check-20-lines-line-app": { d1Calls: 11, d1Statements: 19, externalFetches: 0, rowsWritten: 1, rowsRead: 168, fullScans: 2 },
@@ -479,7 +479,7 @@ export const BUDGETS: Record<WorkersPlan, Record<string, Budget>> = {
     "order-cancel-stock-subscribers-3": { d1Calls: 34, d1Statements: 73, externalFetches: 2, rowsWritten: 41, rowsRead: 79, fullScans: 7 },
     "order-full-refund-cancel-subscribers-3": { d1Calls: 36, d1Statements: 78, externalFetches: 2, rowsWritten: 78, rowsRead: 108, fullScans: 5 },
   },
-  paid: {
+  standard: {
     // Cart check, 20 lines, one bundled app drawing under each line (2026-11-23): one run of the app for the
     // whole cart (never one per line) and one run of its own pricing for the offers; no write.
     "cart-check-20-lines-line-app": { d1Calls: 11, d1Statements: 19, externalFetches: 0, rowsWritten: 1, rowsRead: 168, fullScans: 2 },

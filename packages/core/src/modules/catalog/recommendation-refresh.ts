@@ -3,7 +3,7 @@
 //
 // - `refreshProductRecommendations` runs the live ranking (recommendations.ts,
 //   every product's in two batched round trips) and stores each top 24 in
-//   `product_recommendations`; callers bound the list by the plan profile.
+//   `product_recommendations`; callers bound the list by the capacity.
 //   Only changed slots are written (D1 bills rows written): an unchanged list
 //   writes nothing.
 // - `recommendationRefreshTargets` is who to refresh after a catalogue
@@ -57,9 +57,9 @@ function idSet(ids: readonly string[]) {
  * should stay under about 200 ms. A cold fill (every slot new, 24 rows a
  * product, their triggers) measured in node:sqlite on 5,000 products
  * (2026-11-13, recommendations-batch-timing.local.test.ts): 40 products 15
- * ms, 80 29 ms, 200 82 ms. 100 keeps half that headroom: Free's and Paid's
+ * ms, 80 29 ms, 200 82 ms. 100 keeps half that headroom: both capacities'
  * after-write refresh (5, 40) and rotation (4, 32) store in one call, the
- * Paid nightly 200 in two.
+ * the nightly 200 of standard capacity in two.
  */
 export const RECOMMENDATION_STORE_BATCH_PRODUCTS = 100;
 

@@ -175,7 +175,7 @@ export const DASHBOARD_RESOURCE_OPERATIONS = {
   // base-section writes in minor units; stock stays with inventory.
   "dashboard.resources.products.create": { moneyFields: { fields: {}, buyable: [{ input: "/body/status", equals: ["active"] }] }, batch: "forbidden", uncurated: true },
   // An importer or PIM sync creates many products per call: an item's id derives
-  // from its key, so it replays (routes/admin/resources-batch.ts); the bound is a plan value.
+  // from its key, so it replays (routes/admin/resources-batch.ts); the bound is a store limit.
   "dashboard.resources.products.batch_create": {
     moneyFields: { fields: {}, buyable: [{ input: "/body/items/*/status", equals: ["active"] }] },
     idempotency: "supported",

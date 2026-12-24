@@ -145,7 +145,7 @@ function getDashboardSummaryQueries(
     }: ReturnType<typeof getDashboardMonthBounds>,
 ) {
     return [
-        // Totals read at most the plan's count cap + 1 index entries, never the
+        // Totals read at most the store's count cap + 1 index entries, never the
         // whole catalogue or customer list (Home loads them on every visit).
         cappedCountQuery(
             db,
@@ -213,7 +213,7 @@ function mapDashboardSummaryStats([
     currentMonthArr,
     lastMonthArr,
 ]: [CountRow[], CountRow[], CurrentMonthRow[], MonthComparisonRow[]], currentRevenue: number, lastRevenue: number) {
-    // Exact up to the plan's count cap; above it the cap, flagged.
+    // Exact up to the store's count cap; above it the cap, flagged.
     const { total: totalProducts, totalIsCapped: totalProductsIsCapped } = capTotal(totalProductsArr[0]?.count ?? 0);
     const { total: totalCustomers, totalIsCapped: totalCustomersIsCapped } = capTotal(totalCustomersArr[0]?.count ?? 0);
     const currentMonthStats = currentMonthArr[0];

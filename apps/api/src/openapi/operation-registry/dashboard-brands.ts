@@ -2,7 +2,7 @@
 import type { OperationRegistryEntry } from "./entry";
 
 export const DASHBOARD_BRAND_OPERATIONS = {
-  // Many creates per call for importers: per-item keys, bounded by plan (resources-batch.ts).
+  // Many creates per call for importers: per-item keys, bounded by capacity (resources-batch.ts).
   "dashboard.brands.batch_create": {
     idempotency: "supported",
     batch: "forbidden",

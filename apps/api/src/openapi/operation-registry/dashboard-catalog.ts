@@ -19,7 +19,7 @@ export const DASHBOARD_CATALOG_OPERATIONS = {
   "dashboard.attributes.restore": {},
   "dashboard.attributes.trash": { risk: "destructive" },
   "dashboard.attributes.update": {},
-  // Many creates per call for importers: per-item keys, bounded by plan (resources-batch.ts).
+  // Many creates per call for importers: per-item keys, bounded by capacity (resources-batch.ts).
   "dashboard.categories.batch_create": {
     idempotency: "supported",
     batch: "forbidden",

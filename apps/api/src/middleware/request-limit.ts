@@ -7,7 +7,7 @@
 // cache hit is answered before any route group loads, so hits cost nothing.
 import type { Context, MiddlewareHandler } from "hono";
 import { matchedRoutes } from "hono/route";
-import { planLimits } from "@scalius/shared/plan-limits";
+import { storeLimits } from "@scalius/shared/capacity";
 import { randomInteger } from "@scalius/shared/random";
 import { RateLimitError } from "../utils/api-error";
 import { getClientNetworkForLog, getTrustedClientAddress, getTrustedClientIp } from "../utils/client-ip";
@@ -111,14 +111,14 @@ async function chargeBudget(c: LimitContext, limit: RouteLimit, route: { method:
       return;
     case "read": {
       // Bounds what one address makes the Worker render. It does not protect
-      // a Free store's daily request quota or D1 budget: every request,
+      // a small capacity store's daily request quota or D1 budget: every request,
       // cache hits and 429s included, counts against the daily quota, and an
       // attacker with many addresses meets no cap here. That needs an edge
       // rate-limit rule in front of the Worker.
       // A page render's public reads come over the service binding without
       // an address; local development reads from loopback. Neither is charged.
       if (!address || isLoopback(address)) return;
-      const subject = `${getTrustedClientIp(c)}${shardOf(planLimits().requests.readsPerMinute)}`;
+      const subject = `${getTrustedClientIp(c)}${shardOf(storeLimits().requests.readsPerMinute)}`;
       if (!(await withinReadBudget(c.env, subject))) refuse(c, "Too many requests. Please try again in a minute.");
       return;
     }
@@ -160,7 +160,7 @@ function isRefusedCallback(status: number): boolean {
  * bounded body and the provider's own check.
  */
 async function chargeRefusedCallback(c: LimitContext, route: { method: string; path: string }): Promise<void> {
-  const subject = `${getClientNetworkForLog(c)}${shardOf(planLimits().requests.providerCallbacksPerMinute)}`;
+  const subject = `${getClientNetworkForLog(c)}${shardOf(storeLimits().requests.providerCallbacksPerMinute)}`;
   if (!(await isWithinRateLimit(c.env, "RL_STANDARD", `request:provider-refused:${route.path}`, subject))) {
     refuse(c, "Too many unverified callbacks from this network. Retry later.");
   }

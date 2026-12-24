@@ -45,7 +45,7 @@ import { refreshRecommendationsAfterWrite } from "../../background/catalog";
 import { products } from "@scalius/database/schema";
 import { isDatabaseError, type Database } from "@scalius/database/client";
 import { and, gte, inArray, isNotNull, isNull, sql, type SQL } from "drizzle-orm";
-import { planLimits } from "@scalius/shared/plan-limits";
+import { LIMITS, storeLimits } from "@scalius/shared/capacity";
 import { idempotencyKeyHeaderSchema } from "./idempotency";
 import { registerAppContentRoutes } from "./resources-app-content";
 import { batchItemKeySchema, batchRequestSchema, batchResultSchema, runBatchCreate, type BatchCreateData, type BatchRef } from "./resources-batch";
@@ -260,15 +260,15 @@ app.openapi(createRoute({
 // Batch create (resources-batch.ts): many products per call, each item the
 // create body above plus its `key`, replayed per item (its id derives from the key).
 //
-// Bound (plan value `batchCreates.products`: Free 4, Paid 20), measured in
+// Bound (store limit `batchCreates.products`: Small capacity 4, standard capacity 20), measured in
 // resources-batch.d1.test.ts: a call costs 6 D1 calls and each product 4
 // (the id check, slug, SKU check, the write batch), plus 2 for
 // its recommendation refresh after the response (the first 5 products of a
 // call) and 3 more when it names a category and a brand. Four such products
 // are about 36 D1 calls; with the ~6 of the idempotency middleware and plugin
-// dispatch that is about 42 of Free's 50 per invocation. Paid allows 1,000.
+// dispatch that is about 42 of small capacity's 50 per invocation. Standard capacity allows 1,000.
 const batchItem = createBody.extend({ key: batchItemKeySchema });
-const batchBody = batchRequestSchema(batchItem, planLimits("paid").batchCreates.products);
+const batchBody = batchRequestSchema(batchItem, LIMITS.batchCreates.products.ceiling);
 const batchResult = successEnvelope(batchResultSchema("product"));
 
 async function readProductRefs(db: Database, ids: readonly string[]): Promise<Map<string, BatchRef>> {
@@ -285,7 +285,7 @@ app.openapi(createRoute({
   path: "/products/batch",
   tags: ["App API - Products"],
   summary: "Create many products in one call",
-  description: "Creates up to the plan's bound of products (20 on Paid, fewer on Free), each the body of `products.create` plus a `key` of yours. Items run in order and one refusal never stops the others: each result is `created`, `replayed` (that key already created its product earlier; nothing is created again) or `failed` with the refusal's code. Results carry `{ id, slug, revision }`; read a full product with `products.get`. Send an Idempotency-Key too: a repeat of the whole request returns the first response.",
+  description: "Creates up to the store's bound of products (20 at standard capacity, fewer at small capacity), each the body of `products.create` plus a `key` of yours. Items run in order and one refusal never stops the others: each result is `created`, `replayed` (that key already created its product earlier; nothing is created again) or `failed` with the refusal's code. Results carry `{ id, slug, revision }`; read a full product with `products.get`. Send an Idempotency-Key too: a repeat of the whole request returns the first response.",
   request: {
     headers: idempotencyKeyHeaderSchema,
     body: { required: true, content: { "application/json": { schema: batchBody } } },
@@ -303,7 +303,7 @@ app.openapi(createRoute({
     noun: "product",
     plural: "products",
     items,
-    bound: planLimits().batchCreates.products,
+    bound: storeLimits().batchCreates.products,
     idPrefix: "prod_",
     create: ({ key: _key, ...body }, id) => createProductFromBody(db, body, places, id),
     existing: async (ids) => new Set((await db.select({ id: products.id }).from(products).where(inArray(products.id, [...ids]))).map((row) => row.id)),
