@@ -89,7 +89,7 @@ function jobResultsOf(row: AppJobRow): StoredJobResults {
 const iso = (value: Date | null) => (value ? value.toISOString() : null);
 
 /** A job as the app reads it. */
-export function presentPluginJob(row: AppJobRow): PluginJob {
+function presentPluginJob(row: AppJobRow): PluginJob {
   return {
     id: row.id,
     name: jobInputOf(row).name,

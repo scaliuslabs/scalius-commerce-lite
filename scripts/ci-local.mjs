@@ -77,6 +77,8 @@ export function ciSteps({ base, scripts, reportDir = "<run>/suite-report", bundl
     { id: "whitespace", name: "Whitespace guard", cmd: `git diff --check --no-renames "$(git merge-base ${base} HEAD)"`, group: "checks" },
     { id: "audit", name: "Dependency audit", cmd: "pnpm audit --audit-level moderate", group: "checks" },
     { id: "env", name: "Worker env binding guard", cmd: "pnpm check:env", group: "checks" },
+    // Unused files, exports and dependencies (knip.jsonc), in about ten seconds.
+    { id: "dead-code", name: "Dead code", cmd: "pnpm check:dead-code", group: "checks" },
     { id: "migrations", name: "Migration metadata guard", cmd: "pnpm --filter @scalius/database check:migrations", group: "checks" },
     {
       id: "rules",

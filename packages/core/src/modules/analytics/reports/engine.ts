@@ -86,7 +86,7 @@ export interface RowsReport {
 
 export type ReportImplementation = SqlReport | RowsReport;
 
-export function resolveReportSort(report: AnalyticsReportDefinition, sort?: Partial<ReportSort> | null): ReportSort {
+function resolveReportSort(report: AnalyticsReportDefinition, sort?: Partial<ReportSort> | null): ReportSort {
   const key = sort?.key && report.columns.some((column) => column.key === sort.key) ? sort.key : report.defaultSort.key;
   const direction = sort?.direction === "asc" || sort?.direction === "desc"
     ? sort.direction
@@ -94,7 +94,7 @@ export function resolveReportSort(report: AnalyticsReportDefinition, sort?: Part
   return { key, direction };
 }
 
-export function clampReportPage(
+function clampReportPage(
   page: number,
   pageSize: number,
   maxPageSize: number = ANALYTICS_REPORT_MAX_PAGE_SIZE,
@@ -248,7 +248,7 @@ export async function runReportPage(
  * Rows per statement while exporting: the whole 10,000-row cap in one read,
  * so the report groups once (a page re-groups every row before its LIMIT).
  */
-export const ANALYTICS_EXPORT_PAGE_SIZE = ANALYTICS_REPORT_MAX_ROWS;
+const ANALYTICS_EXPORT_PAGE_SIZE = ANALYTICS_REPORT_MAX_ROWS;
 
 /**
  * Every row of a report up to {@link ANALYTICS_REPORT_MAX_ROWS}, in the

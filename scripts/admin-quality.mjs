@@ -134,7 +134,7 @@ async function main() {
   const cleanup = async () => {
     await browser.close().catch(() => {});
   };
-  process.once("SIGINT", () => cleanup().then(() => process.exit(130)));
+  process.once("SIGINT", () => void cleanup().then(() => process.exit(130)));
   try {
     // Sign in once; the session is saved as a Playwright storage state.
     mkdirSync(join(args.out, "auth"), { recursive: true });

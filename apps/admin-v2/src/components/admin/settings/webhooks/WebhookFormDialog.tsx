@@ -37,7 +37,7 @@ import {
 import { SettingsField } from "../SettingsPage";
 import { WebhookTopicPicker, normalizeTopics } from "./WebhookTopicPicker";
 
-export const WEBHOOK_DESCRIPTION_MAX = 200;
+const WEBHOOK_DESCRIPTION_MAX = 200;
 
 const FIELD_IDS = { url: "webhook-url", topics: "webhook-topics", description: "webhook-description", customerData: "webhook-customer-data" } as const;
 
@@ -280,9 +280,9 @@ export function WebhookFormDialog({
                   type="button"
                   loading={state.busy}
                   disabled={!state.dirty}
-                  onClick={async () => {
+                  onClick={() => void (async () => {
                     if (await state.saveAll()) onOpenChange(false);
-                  }}
+                  })()}
                 >
                   {t(subscription ? "save" : "create")}
                 </Button>

@@ -14,7 +14,7 @@ import {
 } from "@/lib/commerce-structured-data";
 import { resolveStoreName } from "@/lib/store-identity";
 
-export const UCP_RETURN_POLICY_TYPE = "dev.ucp.shopping.policy.return";
+const UCP_RETURN_POLICY_TYPE = "dev.ucp.shopping.policy.return";
 
 export interface UcpPolicy {
   type: string;

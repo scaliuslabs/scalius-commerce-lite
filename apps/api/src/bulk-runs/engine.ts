@@ -57,9 +57,9 @@ import {
   type BulkTagCustomersInput,
 } from "./inputs";
 
-export type BulkSampleValue = string | number | boolean | null;
-export type BulkSample = Record<string, BulkSampleValue>;
-export type BulkFailure = { id: string; code: string };
+type BulkSampleValue = string | number | boolean | null;
+type BulkSample = Record<string, BulkSampleValue>;
+type BulkFailure = { id: string; code: string };
 
 /** One chunk's plan: what it changes, refuses and leaves alone. */
 type ChunkPlan = {
@@ -511,7 +511,7 @@ export function presentBulkRun(row: BulkRunRow & { kind: BulkRunKind }, currency
   };
 }
 
-export function bulkRunInput(row: BulkRunRow): BulkRunInput {
+function bulkRunInput(row: BulkRunRow): BulkRunInput {
   return { kind: row.kind, input: JSON.parse(row.input) } as BulkRunInput;
 }
 

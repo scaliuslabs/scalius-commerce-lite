@@ -12,7 +12,7 @@ import { backendFetch } from "./backend";
 
 const REPORT_TIMEOUT_MS = 3_000;
 
-export async function sendStorefrontIncident(
+async function sendStorefrontIncident(
   env: MasterSecretEnvironment & { BACKEND_API?: Fetcher },
   incident: StorefrontIncident,
 ): Promise<void> {

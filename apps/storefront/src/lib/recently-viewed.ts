@@ -14,7 +14,7 @@ import { serverPagePath } from "@/lib/server-presence";
 
 export const RECENTLY_VIEWED_STORAGE_KEY = "scalius:recently-viewed:v2";
 /** The store's product placeholder (`PRODUCT_IMAGE_FALLBACK`, product-media.ts), named here so the idle check stays small. */
-export const RECENTLY_VIEWED_PLACEHOLDER = "/placeholder-product.svg";
+const RECENTLY_VIEWED_PLACEHOLDER = "/placeholder-product.svg";
 /** Most products kept and shown (Amazon shows a rail of about a dozen). */
 export const RECENTLY_VIEWED_LIMIT = 12;
 

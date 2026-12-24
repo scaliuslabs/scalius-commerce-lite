@@ -24,7 +24,7 @@ import { APPROVAL_CLASSES, approvalClassOf as sharedApprovalClassOf, type Approv
 
 export type AgentConfirmPolicy = "none" | "destructive_financial";
 
-export const CONFIRM_TOKEN_TTL_SECONDS = 10 * 60;
+const CONFIRM_TOKEN_TTL_SECONDS = 10 * 60;
 const TOKEN_PATTERN = /^sct_([0-9a-z]{1,10})_([A-Za-z0-9_-]{22})_([A-Za-z0-9_-]{43})$/;
 const POLICY_KEY_PREFIX = "agent-confirm-policy:";
 const USED_KEY_PREFIX = "agent-confirm-used:";
@@ -64,7 +64,7 @@ export interface GatedStep {
 }
 
 /** The strictest approval class among these steps, or null when none is gated. */
-export function strictestApprovalClass(steps: readonly GatedStep[]): ApprovalClass | null {
+function strictestApprovalClass(steps: readonly GatedStep[]): ApprovalClass | null {
   const classes = steps.map((step) => approvalClassOf(step.operation, step.changedMoneyFields));
   return APPROVAL_CLASSES.find((approvalClass) => classes.includes(approvalClass)) ?? null;
 }

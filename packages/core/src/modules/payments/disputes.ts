@@ -130,7 +130,7 @@ export function disputeEventsOf(facts: DisputeFacts): DisputeEvent[] {
 }
 
 /** The one way a dispute row moves: the update of `event` on the row `id`, from its source states only. */
-export function disputeTransition(db: Database, event: DisputeEvent, id: string) {
+function disputeTransition(db: Database, event: DisputeEvent, id: string) {
     const transition = DISPUTE_TRANSITIONS[event];
     const closes = transition.to === "won" || transition.to === "lost";
     const column = transition.column === "status" ? paymentDisputes.status : paymentDisputes.funds;
@@ -304,13 +304,9 @@ class DisputeMismatchError extends ValidationError {}
  * and a reinstated one take nothing. The one definition every reader of what
  * a payment holds uses (`disputeReserves` is its twin over rows).
  */
-export function disputeReservesSql(): SQL {
+function disputeReservesSql(): SQL {
     return sql`(${paymentDisputes.funds} = 'withdrawn'
         OR (${paymentDisputes.funds} = 'held' AND ${inArray(paymentDisputes.status, [...OPEN_DISPUTE_STATUSES])}))`;
-}
-
-export function disputeReserves(dispute: { status: string; funds: string }): boolean {
-    return dispute.funds === "withdrawn" || (dispute.funds === "held" && isOpenDispute(dispute.status));
 }
 
 /**

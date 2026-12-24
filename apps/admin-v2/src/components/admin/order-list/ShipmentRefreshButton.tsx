@@ -27,11 +27,11 @@ export function ShipmentRefreshButton({ orderId, shipmentId, disabledReason, onU
       aria-label={label}
       title={label}
       disabled={Boolean(disabledReason) || refreshing}
-      onClick={async () => {
+      onClick={() => void (async () => {
         if (refreshing) return;
         const updated = await refreshShipmentStatus(orderId, shipmentId);
         if (updated) onUpdated();
-      }}
+      })()}
     >
       <RefreshCw className={cn(refreshing && "animate-spin")} />
     </Button>

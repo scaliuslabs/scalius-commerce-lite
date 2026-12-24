@@ -46,7 +46,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 const exists = (path: string) => stat(path).then(() => true, () => false);
 
 /** The first executable named `name` on PATH. */
-export async function which(runtime: Runtime, name: string): Promise<string | undefined> {
+async function which(runtime: Runtime, name: string): Promise<string | undefined> {
   return (await executablesOnPath(runtime, name))[0];
 }
 

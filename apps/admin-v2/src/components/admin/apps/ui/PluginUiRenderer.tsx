@@ -129,7 +129,7 @@ const COLUMNS = {
 // ── Formatting ────────────────────────────────────────────────────────────
 
 /** An ISO date (`2026-10-02`, shown as that calendar day) or date-time (shown in store time). */
-export function formatAppDate(value: string): string {
+function formatAppDate(value: string): string {
   const dateOnly = /^\d{4}-\d{2}-\d{2}$/.test(value);
   const date = new Date(dateOnly ? `${value}T00:00:00Z` : value);
   if (Number.isNaN(date.getTime())) return value;

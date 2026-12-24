@@ -13,16 +13,14 @@ import { renderInit, runInit } from "./init.js";
 import { collectFile, readBatchInput, readInput } from "./input.js";
 import type { Audience } from "./mcp-client.js";
 import { uploadMediaFiles } from "./media.js";
-import { isObjectOperationId, loadOpenApi } from "./openapi.js";
+import { isObjectOperationId } from "./openapi.js";
 import { operationsBatch, operationsDescribe, operationsRefresh, operationsRun, operationsSearch } from "./operations.js";
 import { resolveOutputMode, writeError, writeResult } from "./output.js";
 import { listProfiles, showProfile, useProfile } from "./profiles.js";
 import { parseSelect } from "./select.js";
-import { AGENT_HARNESSES, installSkill, setupHarness, type AgentHarness } from "./skill.js";
+import { AGENT_HARNESSES, installSkill, type AgentHarness } from "./skill.js";
 import type { OutputMode, Runtime, StructuredInput } from "./types.js";
 import { packageVersion } from "./version.js";
-import { readWorkflow } from "./workflow-read.js";
-import { resolveWorkflow } from "./workflows.js";
 
 interface GlobalOptions {
   output?: string;
@@ -68,7 +66,7 @@ function humanSummary(value: unknown): string | undefined {
 
 function operationSearchSummary(value: Record<string, unknown>): string {
   const operations = Array.isArray(value.operations) ? value.operations as Array<Record<string, unknown>> : [];
-  if (operations.length === 0) return "No runnable operations matched.";
+  if (operations.length === 0) return "No operation holds every word. For a goal, ask the store: scalius search \"<goal>\".";
   return operations.map((operation) => {
     const summary = typeof operation.summary === "string" ? ` — ${operation.summary}` : "";
     const risk = typeof operation.risk === "string" ? ` [${operation.risk}]` : "";
@@ -129,7 +127,7 @@ const openOption = () => new Option("--open", "open the approval link in the def
 
 const surfaceOption = () => new Option("--surface <audience>", "dashboard (merchant) or storefront (buyer) tools").choices(["dashboard", "storefront"]).default("dashboard");
 
-export function createProgram(runtime: Runtime): Command {
+function createProgram(runtime: Runtime): Command {
   const program = new Command();
   const globals = (command: Command): GlobalOptions => command.optsWithGlobals() as GlobalOptions;
   const mode = (command: Command): OutputMode => resolveOutputMode(runtime, globals(command).output);
@@ -142,10 +140,9 @@ export function createProgram(runtime: Runtime): Command {
       ...(options.profile ? { profile: options.profile } : {}),
     };
   };
-  const resolve = (command: Command, requireToken = true) =>
-    new ConfigStore(runtime).resolveProfile(globals(command).profile, requireToken);
-  const resolveForResource = (command: Command, resource: "dashboard" | "storefront", requireToken = true) =>
-    new ConfigStore(runtime).resolveProfileForResource(resource, globals(command).profile, requireToken);
+  const resolve = (command: Command) => new ConfigStore(runtime).resolveProfile(globals(command).profile);
+  const resolveForResource = (command: Command, resource: "dashboard" | "storefront") =>
+    new ConfigStore(runtime).resolveProfileForResource(resource, globals(command).profile);
   const finish = (code: number) => {
     if (code !== 0) throw new ExitSignal(code);
   };
@@ -467,49 +464,7 @@ export function createProgram(runtime: Runtime): Command {
       writeResult(runtime, mode(command), result, `${String(result.status)} ${String(count)} Scalius skills in ${String(result.root)}`);
     });
 
-  // ─── Compatibility (0.2 commands) ─────────────────────────────────────────
-
-  program.command("setup")
-    .description("install the skills and print MCP setup commands (use init instead)")
-    .requiredOption("--harness <name>", `agent harness (${AGENT_HARNESSES.join("|")})`)
-    .option("--server <origin>", "Scalius API origin; otherwise use the selected profile")
-    .option("--force", "replace an existing Scalius skill", false)
-    .action(async (options: { harness: string; server?: string; force: boolean }, command) => {
-      if (!AGENT_HARNESSES.includes(options.harness as AgentHarness)) {
-        throw new CliError(2, "invalid_harness", `Harness must be one of: ${AGENT_HARNESSES.join(", ")}.`);
-      }
-      const existing = options.server ? undefined : await resolve(command, false).catch(() => undefined);
-      const result = await setupHarness(runtime, {
-        harness: options.harness as AgentHarness,
-        force: options.force,
-        server: options.server ?? existing?.server,
-      });
-      writeResult(runtime, mode(command), result, JSON.stringify(result, null, 2));
-    });
-
-  const workflow = program.command("workflow").description("resolve goals locally (use search and ask)");
-  workflow.command("resolve")
-    .description("resolve one goal into the smallest reviewed operation plan")
-    .argument("<request>", "merchant or buyer goal")
-    .addOption(new Option("--surface <audience>", "workflow audience").choices(["dashboard", "storefront"]).default("dashboard"))
-    .action(async (request: string, options: { surface: "dashboard" | "storefront" }, command) => {
-      const document = await loadOpenApi(runtime, await resolve(command, false));
-      const result = resolveWorkflow(document, { prompt: request, surface: options.surface });
-      writeResult(runtime, mode(command), result, JSON.stringify(result, null, 2));
-    });
-  workflow.command("read")
-    .description("answer one supported store-data question through fixed reviewed reads")
-    .argument("<request>", "merchant or buyer data question")
-    .addOption(new Option("--surface <audience>", "workflow audience").choices(["dashboard", "storefront"]).default("dashboard"))
-    .action(async (request: string, options: { surface: "dashboard" | "storefront" }, command) => {
-      const profileValue = await resolveForResource(command, options.surface);
-      const document = await loadOpenApi(runtime, profileValue);
-      const result = await readWorkflow(runtime, profileValue, document, { prompt: request, surface: options.surface });
-      const human = result.kind === "result"
-        ? `${result.workflowId}\n${JSON.stringify(result.outputs, null, 2)}`
-        : `${result.classification.reason} workflow read answers reviewed data questions in words; open a workflow id from scalius search with scalius describe <id>.`;
-      writeResult(runtime, mode(command), result, human);
-    });
+  // ─── REST lane ────────────────────────────────────────────────────────────
 
   const operations = program.command("operations").alias("ops").description("low-level REST lane: files, artifacts and continuations");
   operations.command("refresh")
@@ -520,7 +475,7 @@ export function createProgram(runtime: Runtime): Command {
       writeResult(runtime, mode(command), result, `Refreshed ${String(result.operationCount)} ${options.surface} operation(s).`);
     });
   operations.command("search")
-    .description("search the live operation contract by keyword")
+    .description("list the contract's operations that hold every word (for a goal, use scalius search)")
     .argument("[query]")
     .option("--limit <count>", "maximum results (1-100)", "20")
     .addOption(new Option("--surface <audience>", "operation audience").choices(["dashboard", "storefront"]))

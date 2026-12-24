@@ -20,7 +20,7 @@ export type ThemeWorkspaceDocument = ApiResult<typeof getApiV1AdminSettingsTheme
 export type ThemeApp = ThemeWorkspaceDocument["apps"][number];
 export type ThemeAppSection = ThemeApp["sections"][number];
 /** An app component, and where it renders (`targets`). */
-export type ThemeAppComponent = ThemeApp["components"][number];
+type ThemeAppComponent = ThemeApp["components"][number];
 /** A component the merchant places on the product page (one with a product slot), with that slot. */
 export type ThemeAppBlock = ThemeAppComponent & { placement: StorefrontProductSlot };
 /** A theme slot (header, footer, product card) an app fills, with its settings. */
@@ -78,7 +78,7 @@ export const FEED_SAMPLE_MAX = 50;
 
 type FeedReason = FeedDiagnostics["reasons"][number]["reason"];
 /** Left out because of something to fix on the product; the other reasons are the merchant's own choice or setup. */
-export const FIXABLE_FEED_REASONS: ReadonlySet<FeedReason> = new Set(["missing_image", "non_positive_price", "no_buyer_sku", "inconsistent_option_axes"]);
+const FIXABLE_FEED_REASONS: ReadonlySet<FeedReason> = new Set(["missing_image", "non_positive_price", "no_buyer_sku", "inconsistent_option_axes"]);
 
 /**
  * Products missing from the feed for a fixable reason: Home and Preferences

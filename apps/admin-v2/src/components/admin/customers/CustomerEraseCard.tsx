@@ -65,7 +65,7 @@ function EraseRefusal({ error }: { error: unknown }) {
   );
 }
 
-export function EraseCustomerDialog({
+function EraseCustomerDialog({
   customerId,
   name,
   open,

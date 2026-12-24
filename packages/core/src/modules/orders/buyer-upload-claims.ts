@@ -23,7 +23,7 @@ import { AppError } from "../../errors";
 type SQLiteBatchItem = BatchItem<"sqlite">;
 
 /** The guard marker of a commit whose uploads changed since its check. */
-export const BUYER_UPLOAD_UNAVAILABLE_GUARD = "BUYER_UPLOAD_UNAVAILABLE";
+const BUYER_UPLOAD_UNAVAILABLE_GUARD = "BUYER_UPLOAD_UNAVAILABLE";
 
 /** The uploads one answer of the order names. */
 export interface BuyerUploadClaim {

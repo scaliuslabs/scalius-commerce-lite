@@ -21,7 +21,6 @@ import { useCommand } from "~/lib/use-command";
 export type InventoryLocation = ApiResult<typeof getApiV1AdminInventoryLocations>["locations"][number];
 export type InventoryLocationBody = ApiBody<typeof postApiV1AdminInventoryLocations>;
 export type VariantInventoryLevels = ApiResult<typeof getApiV1AdminInventoryByVariantIdLevels>;
-export type ProductInventoryLevels = ApiResult<typeof getApiV1AdminInventoryLevels>;
 
 export const inventoryLocationKeys = {
   all: ["inventory-locations"] as const,

@@ -66,7 +66,7 @@ function isFunctionPoint(point: string): point is (typeof APP_FUNCTION_POINTS)[n
 }
 
 /** One line of what a feature needs beyond the app, in plain words ("Connects to 2 websites"). */
-export function useAccessLine(feature: AppFeature): string {
+function useAccessLine(feature: AppFeature): string {
   const t = useMessages(appFeaturesMessages);
   const scopeText = useMessages(appScopeMessages);
   const { request } = feature;

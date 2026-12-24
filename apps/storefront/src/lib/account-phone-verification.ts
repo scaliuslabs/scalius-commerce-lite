@@ -384,7 +384,7 @@ function renderNotice(prompt: PhoneVerificationPrompt, options: PhoneVerificatio
     number.input.focus();
   });
 
-  form.addEventListener("submit", async (event) => {
+  form.addEventListener("submit", (event) => void (async () => {
     event.preventDefault();
     if (submit.disabled) return;
     const currentCode = current.input.value.replace(/\s+/g, "");
@@ -409,7 +409,7 @@ function renderNotice(prompt: PhoneVerificationPrompt, options: PhoneVerificatio
     if (number && NUMBER_REFUSALS.has(result.refusal)) return refuse(message, [number.input]);
     say(message, "error");
     if (contact && result.refusal === "no_sign_in_to_confirm") contact.hidden = false;
-  });
+  })());
 
   return notice;
 }

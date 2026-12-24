@@ -29,7 +29,7 @@ import { getSortableStyle } from "./sortable-style";
 // Types
 // ---------------------------------------------------------------------------
 
-export interface SortableItemRenderProps {
+interface SortableItemRenderProps {
   /** Spread these onto the drag handle element */
   dragHandleProps: Record<string, unknown>;
   /** Whether this item is currently being dragged */
@@ -66,7 +66,7 @@ export interface SortableListProps<T extends { id: string }> {
  * matching `SortableItemRenderProps`. Use this when you want to build your
  * own item component without going through `<SortableList>`.
  */
-export function useSortableItem(id: string): SortableItemRenderProps {
+function useSortableItem(id: string): SortableItemRenderProps {
   const {
     attributes,
     listeners,

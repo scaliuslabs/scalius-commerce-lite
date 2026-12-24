@@ -27,7 +27,7 @@ import { afterResponse, executionContextOf, type BackgroundCaller } from "../../
 import { withPaymentProviderDeadline } from "./payment-provider-deadline";
 
 /** webhook_events.event_type per normalized event kind. */
-export const PAYMENT_EVENT_TYPES: Record<PaymentEvent["kind"], string> = {
+const PAYMENT_EVENT_TYPES: Record<PaymentEvent["kind"], string> = {
   confirmed: "payment.confirmed",
   authorized: "payment.authorized",
   failed: "payment.failed",

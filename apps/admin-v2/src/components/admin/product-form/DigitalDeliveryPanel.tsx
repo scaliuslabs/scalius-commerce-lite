@@ -56,7 +56,7 @@ import { useCommand } from "~/lib/use-command";
 type T = (key: DigitalMessageKey, vars?: Record<string, string | number>) => string;
 
 /** A known refusal in words; anything else as the server said it. */
-export function digitalErrorText(error: unknown, t: T): string {
+function digitalErrorText(error: unknown, t: T): string {
   if (error instanceof AdminApiResponseError) {
     if (error.code === "digital_asset_changed") return t("changed");
     if (error.code === "digital_asset_in_use") return t("inUse");
@@ -65,7 +65,7 @@ export function digitalErrorText(error: unknown, t: T): string {
 }
 
 /** "Blue / Large", or null for a product without options. */
-export function variantLabel(variant: Pick<ProductVariant, "selectedOptions">): string | null {
+function variantLabel(variant: Pick<ProductVariant, "selectedOptions">): string | null {
   return variant.selectedOptions.map((option) => option.value).join(" / ") || null;
 }
 
@@ -99,7 +99,7 @@ function DigitalItems({ productId, readOnly }: { productId: string; readOnly: bo
   const productQuery = useQuery({ ...productQueryOptions(productId), staleTime: Number.POSITIVE_INFINITY });
   const digitalVariants = (productQuery.data?.variants ?? [])
     .filter((variant) => !variant.deletedAt && variant.fulfillmentKind === "digital");
-  const refresh = () => queryClient.invalidateQueries({ queryKey: key });
+  const refresh = () => { void queryClient.invalidateQueries({ queryKey: key }); };
   const putAsset = (asset: DigitalAssetDto) => queryClient.setQueryData<DigitalAssetDto[]>(key, (current = []) =>
     current.some((item) => item.id === asset.id) ? current.map((item) => (item.id === asset.id ? asset : item)) : [...current, asset]);
 
@@ -155,7 +155,7 @@ function DigitalItems({ productId, readOnly }: { productId: string; readOnly: bo
         setUpload((value) => (value?.controller === controller ? { ...value, failed: getServerFnError(error) } : value));
       }
     } finally {
-      void refresh();
+      refresh();
     }
   };
 
@@ -197,13 +197,13 @@ function DigitalItems({ productId, readOnly }: { productId: string; readOnly: bo
       toast.success(t(asset.status === "archived" ? "fileArchived" : "fileRestored"));
     },
     onError: (error) => toast.error(digitalErrorText(error, t)),
-    onSettled: () => void refresh(),
+    onSettled: refresh,
   });
   const remove = useCommand({
     mutationFn: (asset: DigitalAssetDto) => apiData(deleteApiV1AdminDigitalAssetsById({ path: { id: asset.id } })),
     onSuccess: () => toast.success(t("fileDeleted")),
     onError: (error) => toast.error(digitalErrorText(error, t)),
-    onSettled: () => void refresh(),
+    onSettled: refresh,
   });
 
   if (assetsQuery.isPending) {

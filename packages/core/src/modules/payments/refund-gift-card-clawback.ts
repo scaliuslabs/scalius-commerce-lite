@@ -29,7 +29,7 @@ import { orderDisputeLedgerRead } from "./disputes";
 import { paymentLedgerTotals } from "./payment-state";
 
 /** An order's gift-card line: its units, each card's value, and the units refunds already named. */
-export interface GiftCardPurchaseLine {
+interface GiftCardPurchaseLine {
     orderItemId: string;
     quantity: number;
     unitValueMinor: number;
@@ -38,7 +38,7 @@ export interface GiftCardPurchaseLine {
 }
 
 /** A card the order bought, with what the buyer still holds and already used. */
-export interface PurchasedGiftCard {
+interface PurchasedGiftCard {
     giftCardId: string;
     orderItemId: string;
     initialAmountMinor: number;
@@ -72,10 +72,10 @@ export interface GiftCardClawbackPlan {
     unissuedMinor: number;
 }
 
-export const GIFT_CARD_CLAWBACK_REASON = "Taken back: the order that bought it was refunded";
+const GIFT_CARD_CLAWBACK_REASON = "Taken back: the order that bought it was refunded";
 export const GIFT_CARD_VALUE_SPENT_REASON = "gift_card_value_spent";
 
-export function giftCardClawbackKey(refundAttemptId: string, giftCardId: string): string {
+function giftCardClawbackKey(refundAttemptId: string, giftCardId: string): string {
     return `clawback:${refundAttemptId}:${giftCardId}`;
 }
 
@@ -221,16 +221,16 @@ export function planGiftCardClawback(input: {
     };
 }
 
-export function giftCardClawbackReleaseKey(refundAttemptId: string, giftCardId: string): string {
+function giftCardClawbackReleaseKey(refundAttemptId: string, giftCardId: string): string {
     return `clawback-release:${refundAttemptId}:${giftCardId}`;
 }
 
 /** The take of a refund that had no claim (one recorded from the provider). */
-export function giftCardClawbackSettleKey(refundAttemptId: string, giftCardId: string): string {
+function giftCardClawbackSettleKey(refundAttemptId: string, giftCardId: string): string {
     return `clawback-settle:${refundAttemptId}:${giftCardId}`;
 }
 
-export const GIFT_CARD_CLAWBACK_RELEASE_REASON = "Given back: less of the refund of the order that bought it went through";
+const GIFT_CARD_CLAWBACK_RELEASE_REASON = "Given back: less of the refund of the order that bought it went through";
 
 /** Payment statuses at which the handover issues an order's gift cards. */
 const HANDOVER_PAYMENT_STATUSES: ReadonlySet<string> = new Set(["paid", "partially_refunded"]);
@@ -486,7 +486,7 @@ function settlementMark(db: Database, orderId: string, refundGroupId: string) {
 const EXTERNAL_ATTEMPT_KEY_PREFIX = "external:";
 
 /** The row a settlement writes for units not issued yet that its money paid for. */
-export function giftCardWithheldUnitsId(refundGroupId: string, orderItemId: string): string {
+function giftCardWithheldUnitsId(refundGroupId: string, orderItemId: string): string {
     return `${refundGroupId}_withheld_${orderItemId}`;
 }
 

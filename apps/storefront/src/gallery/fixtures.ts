@@ -28,7 +28,7 @@ const MEDIA_SHAPES: Record<string, GalleryMediaShape> = {
 };
 
 /** The media kind is the id's prefix (`product-12`, `banner-eid`). */
-export function mediaShape(id: string): GalleryMediaShape {
+function mediaShape(id: string): GalleryMediaShape {
   return MEDIA_SHAPES[id.split("-")[0] ?? ""] ?? MEDIA_SHAPES.square!;
 }
 
@@ -42,7 +42,7 @@ export function fixtureOrigin(): string {
 }
 
 /** The URL of a fixture image's largest rendition (the API publishes that one). */
-export function imageUrl(id: string): string {
+function imageUrl(id: string): string {
   const { width } = mediaShape(id);
   return `${mediaOrigin}/__gallery/media/${id}.jpg/${Math.min(width, 1600)}.webp`;
 }
@@ -56,7 +56,7 @@ export function mediaAsset(id: string, alt = "") {
 
 export const BANGLA_LONG = "হাতে বোনা ঢাকাই জামদানি শাড়ি, সুতি ও রেশমের মিশ্রণে তৈরি, নকশিকাঁথা ফোঁড়ের পাড় সহ উৎসবের বিশেষ সংস্করণ";
 export const BANGLA_SHORT = "জামদানি শাড়ি";
-export const LONG_NAME = "Handwoven Dhakai Jamdani Saree in Cotton-Silk Blend with Nakshi Kantha Border, Festive Limited Edition (Bottle Green)";
+const LONG_NAME = "Handwoven Dhakai Jamdani Saree in Cotton-Silk Blend with Nakshi Kantha Border, Festive Limited Edition (Bottle Green)";
 export const ARABIC_TEXT = "تشكيلة العيد من الساري المنسوج يدويًا";
 
 interface ProductSeed {
@@ -195,7 +195,7 @@ export function cardProducts(count: number, offset = 0, options: { bangla?: bool
   return Array.from({ length: count }, (_, index) => cardProduct(index + offset, options));
 }
 
-export function slugify(value: string): string {
+function slugify(value: string): string {
   return value.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "item";
 }
 
@@ -351,7 +351,7 @@ const SCENARIO_SEED: Record<ProductScenario, number> = {
   fashion: 0, electronics: 3, "sold-out": 4, "no-image": 6, bangla: 9, simple: 14, "one-image": 12,
 };
 
-export function fixtureSlug(index: number): string {
+function fixtureSlug(index: number): string {
   const scenario = (Object.keys(SCENARIO_SEED) as ProductScenario[]).find((key) => SCENARIO_SEED[key] === index);
   return scenario ? PRODUCT_SCENARIO_SLUGS[scenario] : `${slugify(seedFor(index).name).slice(0, 48)}-${index}`;
 }
@@ -364,7 +364,7 @@ export function fixtureProductIndexOf(slug: string): number | null {
   return Number.isSafeInteger(index) && index >= 0 && fixtureSlug(index) === slug ? index : null;
 }
 
-export function productScenarioOf(slug: string): ProductScenario | null {
+function productScenarioOf(slug: string): ProductScenario | null {
   return (Object.entries(PRODUCT_SCENARIO_SLUGS).find(([, value]) => value === slug)?.[0] as ProductScenario | undefined) ?? null;
 }
 

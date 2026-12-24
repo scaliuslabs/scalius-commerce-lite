@@ -1291,7 +1291,8 @@ export async function processPaymentFailed(
 ): Promise<{ applied: boolean }> {
   // The session the event names fails with it: in the failure's own batch, or
   // alone when the order takes no failure (paid, closed, another attempt's).
-  const sessionFailed = sessionTransition(db, "provider_failed", sessionNamedBy(event)) as SQLiteBatchItem;
+  // Typed as the query it is: awaiting it below runs the update.
+  const sessionFailed = sessionTransition(db, "provider_failed", sessionNamedBy(event));
   const { sessionMoved, ...result } = await applyFailedPayment(db, event, sessionFailed);
   if (!sessionMoved) await sessionFailed;
   await convergePaymentCommandsAfterFact(db, {
@@ -1307,7 +1308,7 @@ export async function processPaymentFailed(
 async function applyFailedPayment(
   db: Database,
   event: PaymentFailureEvent,
-  sessionFailed: SQLiteBatchItem,
+  sessionFailed: ReturnType<typeof sessionTransition>,
 ): Promise<{ applied: boolean; sessionMoved?: true }> {
   const { orderId, provider, providerRef } = event;
   try {
@@ -1466,7 +1467,7 @@ async function applyFailedPayment(
       );
     }
 
-    batchStatements.push(sessionFailed);
+    batchStatements.push(sessionFailed as SQLiteBatchItem);
     try {
       await safeBatch(db, batchStatements);
     } catch (error: unknown) {

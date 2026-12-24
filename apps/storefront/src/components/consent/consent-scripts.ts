@@ -23,7 +23,7 @@ import {
 import { serializeJsonForInlineScript } from "@/lib/safe-json";
 
 export const CONSENT_BANNER_ID = "scalius-consent";
-export const MARKETING_SCRIPT_ATTRIBUTE = "data-scalius-consent";
+const MARKETING_SCRIPT_ATTRIBUTE = "data-scalius-consent";
 
 /** The head script. `regime` is the page market's; `google` adds Consent Mode defaults. */
 export function consentBootScript(regime: ConsentRegime, options: { google: boolean }): string {

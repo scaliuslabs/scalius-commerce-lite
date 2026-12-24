@@ -130,7 +130,7 @@ export interface DashboardSessionState {
   signedOut?: DashboardSignedOutReason;
 }
 
-export type DashboardSignedOutReason = "session_ended" | "suspended";
+type DashboardSignedOutReason = "session_ended" | "suspended";
 
 /**
  * Why the browser's signed session cookie no longer opens a session, or null
@@ -157,7 +157,7 @@ async function signedOutReason(db: ReturnType<typeof getDb>, request: Request, e
  * Everything the dashboard route guards decide from, in one read. A session
  * due for it slides here too; `renewedCookie` is then the cookie to send.
  */
-export async function readDashboardSessionState(
+async function readDashboardSessionState(
   request: Request,
   env: Env,
 ): Promise<{ state: DashboardSessionState; renewedCookie?: string }> {

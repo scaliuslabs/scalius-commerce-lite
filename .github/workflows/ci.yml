@@ -94,6 +94,9 @@ jobs:
       - name: Worker env binding guard
         run: pnpm check:env
 
+      - name: Dead code
+        run: pnpm check:dead-code
+
       - name: Migration metadata guard
         run: pnpm --filter @scalius/database check:migrations
 

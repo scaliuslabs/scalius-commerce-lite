@@ -18,7 +18,7 @@ export const discountCodesSchema = discountCodeListSchema
   .default([])
   .openapi({ description: "Discount codes the buyer applied. Codes of different discount classes combine when either allows it." });
 
-export const appliedDiscountLineSchema = z.object({
+const appliedDiscountLineSchema = z.object({
   promotionId: z.string().nullable().openapi({ description: "Null for a discount an installed app gave (then `appId` is set)." }),
   appId: z.string().nullable().openapi({ description: "The app that gave the discount; null for the store's own. App discounts apply after the store's." }),
   title: z.string(),

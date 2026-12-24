@@ -10,7 +10,7 @@ import { formatMinorMoney } from "./currency";
 import { formatCount } from "./store-time-zone";
 
 /** What the account spent in one currency: its orders and what the store holds of them (minor units). */
-export interface AccountSpend {
+interface AccountSpend {
   currencyCode: string;
   orders: number;
   amountMinor: number;

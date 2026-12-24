@@ -39,7 +39,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 /** The bulk operation this store offers for a kind, if its API has it yet. */
-export function bulkOperation(operations: readonly IndexedOperation[], kind: BulkKind): IndexedOperation | undefined {
+function bulkOperation(operations: readonly IndexedOperation[], kind: BulkKind): IndexedOperation | undefined {
   return operations.find((operation) => operation.id === `dashboard.resources.${BULK_KINDS[kind]}`);
 }
 
@@ -220,7 +220,7 @@ function bodyFor(kind: BulkKind, options: BulkOptions, money: StoreMoney | undef
 const FRIENDLY_FLAGS = ["ids", "filter", "set", "percent", "amount", "items", "quantity", "location", "reason", "add", "remove", "status", "channels", "action", "minor"] as const;
 
 /** The exact `{body}` the kind's operation takes: from the flags, or the raw --input. */
-export function bulkBody(kind: BulkKind, options: BulkOptions, money?: StoreMoney): StructuredInput {
+function bulkBody(kind: BulkKind, options: BulkOptions, money?: StoreMoney): StructuredInput {
   if (options.input) {
     const used = FRIENDLY_FLAGS.filter((flag) => options[flag] !== undefined && options[flag] !== false);
     if (used.length > 0) throw invalid(`Pass either --input or the friendly flags, not both (got --${used.join(", --")}).`);
@@ -318,7 +318,7 @@ function findRun(value: unknown, depth = 0): Record<string, unknown> | undefined
  * error that says why, never `ok: true`. Unknown records get `not_found` and,
  * for stock, the lookup that finds the right SKUs.
  */
-export function nothingApplied(kind: BulkKind, data: unknown, dryRun: boolean): CliError | undefined {
+function nothingApplied(kind: BulkKind, data: unknown, dryRun: boolean): CliError | undefined {
   const run = findRun(data);
   if (!run) return undefined;
   const failed = Number(run.failed);

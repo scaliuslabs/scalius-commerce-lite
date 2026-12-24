@@ -60,7 +60,7 @@ function trackingUrlFor(shipment: OrderShipment): string | null {
  * What one parcel holds, e.g. "2 × Kurta": the lines of the ledger
  * fulfilment recorded with it. A parcel no fulfilment names lists nothing.
  */
-export function shipmentLines(
+function shipmentLines(
   shipmentId: string,
   fulfillments: readonly OrderFulfillment[],
   items: readonly OrderItem[],

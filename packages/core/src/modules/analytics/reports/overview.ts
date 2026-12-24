@@ -167,7 +167,7 @@ function measuresOf(row: Record<string, unknown>): SalesMeasures {
   };
 }
 
-export function addMeasures(left: SalesMeasures, right: SalesMeasures): SalesMeasures {
+function addMeasures(left: SalesMeasures, right: SalesMeasures): SalesMeasures {
   const orders = left.orders + right.orders;
   const grossSales = left.grossSales + right.grossSales;
   const discounts = left.discounts + right.discounts;

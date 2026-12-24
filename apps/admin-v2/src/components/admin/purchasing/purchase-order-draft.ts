@@ -81,7 +81,7 @@ export function quantityValid(quantity: number | null): boolean {
   return quantity !== null && Number.isSafeInteger(quantity) && quantity >= 1 && quantity <= PURCHASING_MAX_QUANTITY;
 }
 
-export function costValid(cost: number | null, decimals: number): boolean {
+function costValid(cost: number | null, decimals: number): boolean {
   return costMinor(cost, decimals) !== null;
 }
 
