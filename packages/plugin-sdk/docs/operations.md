@@ -597,7 +597,7 @@ Body:
 
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
-| `items` | { name: string, description?: string \| null, logoMediaId?: string \| null, sortOrder?: integer, metaTitle?: string \| null, metaDescription?: string \| null, canonicalPath?: string \| null, noIndex?: boolean, excludeFromSitemap?: boolean, listingTemplate?: string \| null, slug?: string, status?: "draft" \| "published", key: string }[] | yes | The items to create, each the single create's body plus `key`. At most the plan's bound per call (Free fewer than Paid): over it is refused with 400 and nothing is created; 1 to 50 items |
+| `items` | { name: string, description?: string \| null, logoMediaId?: string \| null, sortOrder?: integer, metaTitle?: string \| null, metaDescription?: string \| null, canonicalPath?: string \| null, noIndex?: boolean, excludeFromSitemap?: boolean, listingTemplate?: string \| null, slug?: string, status?: "draft" \| "published", key: string }[] | yes | The items to create, each the single create's body plus `key`. At most the store's own bound per call: over it is refused with 400 and nothing is created; 1 to 50 items |
 
 Response `data`:
 
@@ -829,7 +829,7 @@ Body:
 
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
-| `items` | { name: string, description?: string \| null, content?: string \| null, slug?: string, metaTitle?: string \| null, metaDescription?: string \| null, canonicalPath?: string \| null, noIndex?: boolean, excludeFromSitemap?: boolean, image?: { id, url, filename, size, createdAt? } \| null, parentId?: string \| null, listingTemplate?: string \| null, status?: "draft" \| "published" \| "internal", key: string }[] | yes | The items to create, each the single create's body plus `key`. At most the plan's bound per call (Free fewer than Paid): over it is refused with 400 and nothing is created; 1 to 50 items |
+| `items` | { name: string, description?: string \| null, content?: string \| null, slug?: string, metaTitle?: string \| null, metaDescription?: string \| null, canonicalPath?: string \| null, noIndex?: boolean, excludeFromSitemap?: boolean, image?: { id, url, filename, size, createdAt? } \| null, parentId?: string \| null, listingTemplate?: string \| null, status?: "draft" \| "published" \| "internal", key: string }[] | yes | The items to create, each the single create's body plus `key`. At most the store's own bound per call: over it is refused with 400 and nothing is created; 1 to 50 items |
 
 Response `data`:
 
@@ -4401,7 +4401,7 @@ Body:
 
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
-| `items` | { name: string, description?: string \| null, slug?: string, status?: "active" \| "draft", condition: "new" \| "refurbished" \| "used", categoryId?: string \| null, brandId?: string \| null, metaTitle?: string \| null, metaDescription?: string \| null, options?: { name, values, standardMapping?, swatches? }[], variants: { sku, priceMinor, optionValues?, barcode?, barcodeType?, trackInventory?, weightGrams? }[], mediaIds?: string[], salesChannelIds?: string[], attributes?: { attributeId, value }[], key: string }[] | yes | The items to create, each the single create's body plus `key`. At most the plan's bound per call (Free fewer than Paid): over it is refused with 400 and nothing is created; 1 to 20 items |
+| `items` | { name: string, description?: string \| null, slug?: string, status?: "active" \| "draft", condition: "new" \| "refurbished" \| "used", categoryId?: string \| null, brandId?: string \| null, metaTitle?: string \| null, metaDescription?: string \| null, options?: { name, values, standardMapping?, swatches? }[], variants: { sku, priceMinor, optionValues?, barcode?, barcodeType?, trackInventory?, weightGrams? }[], mediaIds?: string[], salesChannelIds?: string[], attributes?: { attributeId, value }[], key: string }[] | yes | The items to create, each the single create's body plus `key`. At most the store's own bound per call: over it is refused with 400 and nothing is created; 1 to 20 items |
 
 Response `data`:
 

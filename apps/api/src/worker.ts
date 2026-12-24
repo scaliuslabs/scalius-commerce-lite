@@ -45,7 +45,7 @@ export { PluginBridge } from "./plugins/bridge-entrypoint";
 export { RealtimeHub } from "./realtime/hub";
 
 // The store's own limits, once per copy of the Worker: a changed value starts new copies.
-for (const { name, reason } of useOwnLimits(workerEnv.SCALIUS_LIMITS)) console.error(`[limits] ${name} ${reason}; the store runs on its normal value`);
+for (const { name, reason } of useOwnLimits((workerEnv as Env).SCALIUS_LIMITS)) console.error(`[limits] ${name} ${reason}; the store runs on its normal value`);
 
 const PROBE_PATHS = new Set([
   "/api/v1/health",
