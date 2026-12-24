@@ -308,8 +308,7 @@ export async function quotePlatformDiscount(
       ...(input.money && input.money.currencyCode !== input.money.shopCurrencyCode ? { money: input.money } : {}),
       lines,
       shippingAmountMinor: input.shippingMinor,
-      // One default-profile share is the whole charge: nothing for an exclusion to split.
-      ...(input.shippingShares && input.shippingShares.some((share) => share.profileId !== DEFAULT_SHIPPING_PROFILE_ID) ? { shippingShares: input.shippingShares } : {}),
+      ...(input.shippingShares ? { shippingShares: input.shippingShares } : {}),
     },
   });
   // Promotions or quantity bundles price the order, never both (bundle-discounts.ts).
