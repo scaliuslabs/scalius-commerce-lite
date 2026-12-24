@@ -78,7 +78,7 @@ const lineMarks = (nodes: readonly OrderedLineNode[]): string => nodes.map((node
   return withOrder(node.layout === "group" && reordered(node.children) ? box.replace('class="', 'class="flex flex-col ') : box, node.order);
 }).join("");
 const lineTemplate = plan.items.line
-  ? `<li class="@container py-3 first:pt-0" data-part="line" data-line-key="">${lineMarks(titleFirst(plan.items.line))}</li>`
+  ? `<li class="@container py-3 break-words first:pt-0" data-part="line" data-line-key="">${lineMarks(titleFirst(plan.items.line))}</li>`
   : null;
 ---
 

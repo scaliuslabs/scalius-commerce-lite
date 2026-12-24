@@ -27,13 +27,15 @@ export interface PrivateNodeRenderers {
  * The plain layouts' classes. Each layout node is a size container and
  * `columns` splits by the width of the box it sits in (from 48rem), never
  * the viewport's: a narrow frame or a nested layout never squeezes a part.
+ * One column is as wide as its box (`grid-cols-1`), never as wide as the
+ * longest word in it: a word too long for it breaks, never over its neighbour.
  * A theme shapes `grid` (and overrides the rest) through its hook's tokens.
  */
 export const PRIVATE_LAYOUT_CLASSES: Record<PrivateLayoutKind, string> = {
   stack: "@container flex min-w-0 flex-col gap-4",
   // Side by side from 48rem, and only as many as keep each child at least 20rem: never a part squeezed to nothing.
-  columns: "@container grid min-w-0 gap-4 @3xl:grid-cols-[repeat(auto-fit,minmax(min(20rem,100%),1fr))] @3xl:gap-8",
-  grid: "@container grid min-w-0 gap-4",
+  columns: "@container grid min-w-0 grid-cols-1 gap-4 @3xl:grid-cols-[repeat(auto-fit,minmax(min(20rem,100%),1fr))] @3xl:gap-8",
+  grid: "@container grid min-w-0 grid-cols-1 gap-4",
   group: "@container min-w-0",
   fold: "@container min-w-0",
   scroll: "@container min-w-0",
