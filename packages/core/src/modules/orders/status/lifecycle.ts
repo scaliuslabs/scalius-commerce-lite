@@ -306,12 +306,34 @@ export async function getRecordedCodCollection(
     return { amountMinor: payment.amountMinor, collectedBy };
 }
 
-async function hasRecordedCodCollection(
+/**
+ * Why the order's money keeps it from being delivered or completed yet, in
+ * the merchant's words, or null: money still due, or a cash order whose cash
+ * is not recorded. An invoice (net terms) is delivered before it is paid and
+ * completes once paid; only recorded terms open this.
+ */
+export async function orderMoneyRefusal(
     db: Database,
     orderId: string,
-    currency: OrderCurrencySnapshot,
-): Promise<boolean> {
-    return Boolean(await getRecordedCodCollection(db, orderId, currency));
+    order: OrderMoneyFactsRow & { currencyCode: string; currencyDecimalPlaces: number },
+    nextStatus: string,
+): Promise<string | null> {
+    if (nextStatus === OrderStatus.DELIVERED && typeof order.paymentTermsDays === "number") return null;
+    const currency = resolveOrderCurrencySnapshot(order);
+    // The dashboard shows Mark delivered and Completed by the same rule.
+    const due = orderMoneyDue({
+        paymentStatus: order.paymentStatus,
+        paid: order.paidAmountMinor,
+        total: order.totalAmountMinor,
+        balanceDue: order.balanceDueMinor,
+        paymentMethod: order.paymentMethod,
+        paymentTermsDays: order.paymentTermsDays,
+    });
+    if (due) return MONEY_DUE_MESSAGES[due];
+    if (order.paymentMethod !== PaymentMethod.COD) return null;
+    return order.paidAmountMinor > 0 && await getRecordedCodCollection(db, orderId, currency)
+        ? null
+        : "Mark the cash as collected first.";
 }
 
 // Statuses that warrant a customer notification email
@@ -445,11 +467,14 @@ export interface OrderStatusChangeOptions {
     codCashPending?: boolean;
     /**
      * Writes that come first in the batch and that the change depends on (a
-     * cash collection, prepared for each attempt; null when already written):
-     * `nextVersion` is the order's version once they ran. The money checks
-     * then leave the money to them.
+     * cash collection, a hand-over; prepared for each attempt, null when
+     * already written): `fromVersion` is the order version they were prepared
+     * from and `nextVersion` the one they leave. Their caller answers for the
+     * order's money.
      */
-    before?: () => Promise<{ statements: SQLiteBatchItem[]; nextVersion: number } | null>;
+    before?: () => Promise<{ statements: SQLiteBatchItem[]; fromVersion: number; nextVersion: number } | null>;
+    /** `before` hands over what the status needs handed over (its caller checked the lines). */
+    handsOver?: true;
     /** The timeline line of the change. Without a request key its id comes from the new version. */
     event?: {
         kind?: Exclude<OrderEventKind, "placed">;
@@ -519,39 +544,19 @@ async function attemptOrderStatusChange(
     await assertNoRefundLocksOrder(db, orderId);
     await assertNoActivePaymentSessionAttempt(db, orderId);
     const isDeliveredOrCompleted = nextStatus === OrderStatus.DELIVERED || nextStatus === OrderStatus.COMPLETED;
-    // An invoice (net terms) is delivered before it is paid; it completes once paid.
-    // Only recorded terms open this: a missing value keeps the money-due guard.
-    const onTerms = typeof existingOrder.paymentTermsDays === "number";
-    const deliveredOnTerms = nextStatus === OrderStatus.DELIVERED && onTerms;
     const deliveredBeforeCash = nextStatus === OrderStatus.DELIVERED && (
         (options.codCashPending === true && existingOrder.paymentMethod === PaymentMethod.COD)
-        // The cash is recorded in this same batch (Collect cash).
+        // The money is recorded in this same batch, or was checked by the hand-over in it.
         || options.before !== undefined
     );
-    if (nextStatus === OrderStatus.DELIVERED && changed) {
+    if (nextStatus === OrderStatus.DELIVERED && changed && !options.handsOver) {
         // Delivered only once every line that is handed over by a real
         // action was (F7); digital and gift-card lines never block.
         await assertOrderLinesHandedOver(db, orderId, existingOrder.requiresShipping);
     }
-    if (isDeliveredOrCompleted && !deliveredOnTerms && !deliveredBeforeCash) {
-        const currency = resolveOrderCurrencySnapshot(existingOrder);
-        // The dashboard shows Mark delivered and Completed by the same rule.
-        const due = orderMoneyDue({
-            paymentStatus: existingOrder.paymentStatus,
-            paid: existingOrder.paidAmountMinor,
-            total: existingOrder.totalAmountMinor,
-            balanceDue: existingOrder.balanceDueMinor,
-            paymentMethod: existingOrder.paymentMethod,
-            paymentTermsDays: existingOrder.paymentTermsDays,
-        });
-        if (due) throw new ValidationError(MONEY_DUE_MESSAGES[due]);
-
-        if (existingOrder.paymentMethod === PaymentMethod.COD) {
-            const hasCodCollection = await hasRecordedCodCollection(db, orderId, currency);
-            if (!hasCodCollection || existingOrder.paidAmountMinor <= 0) {
-                throw new ValidationError("Mark the cash as collected first.");
-            }
-        }
+    if (isDeliveredOrCompleted && !deliveredBeforeCash) {
+        const refusal = await orderMoneyRefusal(db, orderId, existingOrder, nextStatus);
+        if (refusal) throw new ValidationError(refusal);
     }
 
     // Paid only by gift cards (no gateway or cash taken): cancelling gives
@@ -572,7 +577,7 @@ async function attemptOrderStatusChange(
     const before = options.before ? await options.before() : null;
     // What `before` writes was prepared from its own read: the order must be
     // the one this change validated (a return to sender in between is a conflict).
-    if (before && before.nextVersion !== existingOrder.version + 1) {
+    if (before && before.fromVersion !== existingOrder.version) {
         throw new ConflictError(ORDER_CHANGED_MESSAGE);
     }
     const baseVersion = before?.nextVersion ?? existingOrder.version;
