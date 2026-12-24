@@ -232,7 +232,7 @@ export function BarcodeScanner({
               {showTorchButton && torchSupported ? (
                 <button
                   type="button"
-                  onClick={toggleTorch}
+                  onClick={() => void toggleTorch()}
                   className="flex h-12 items-center gap-2 rounded-full bg-background/60 px-4 text-body backdrop-blur-sm active:bg-background/80"
                   aria-label={t(torchOn ? "torchOff" : "torchOn")}
                 >

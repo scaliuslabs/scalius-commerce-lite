@@ -9,7 +9,7 @@ export function setupEndlessGrids(): void {
     const grid = section.querySelector<HTMLElement>(".product-grid");
     if (!more || !grid || more.dataset.ready === "true") return;
     more.dataset.ready = "true";
-    more.addEventListener("click", async (event) => {
+    more.addEventListener("click", (event) => void (async () => {
       if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
       event.preventDefault();
       if (more.getAttribute("aria-busy") === "true") return;
@@ -58,6 +58,6 @@ export function setupEndlessGrids(): void {
       } finally {
         more.removeAttribute("aria-busy");
       }
-    });
+    })());
   });
 }

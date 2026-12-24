@@ -13,15 +13,11 @@ import type { OutboxEvent } from "@scalius/core/modules/events";
 import { REALTIME_HUB_NAME, type RealtimeChange, type RealtimeTopic } from "@scalius/shared/realtime";
 import type { RealtimeHub } from "./hub";
 
-export { REALTIME_HUB_NAME };
-
 export function realtimeHub(env: Env): DurableObjectStub<RealtimeHub> | null {
   const namespace = env.REALTIME_HUB;
   if (!namespace) return null;
   return namespace.get(namespace.idFromName(REALTIME_HUB_NAME));
 }
-
-export { REALTIME_TABLE_TOPICS, REALTIME_TABLES } from "./tables";
 
 export function tableChanges(topics: Iterable<RealtimeTopic>): RealtimeChange[] {
   return [...new Set(topics)].map((topic) => ({ topic, kind: "changed" }));

@@ -56,7 +56,7 @@ type ProcessOrderOptions = {
 };
 
 /** `details.reason` of this form's refusal of cash for lines cash can't pay for: the cart page links to the payment step's gift card entry. */
-export const CASH_UNPAYABLE_REASON = "cash_unpayable";
+const CASH_UNPAYABLE_REASON = "cash_unpayable";
 
 export function cashUnpayableRefused(result: object): boolean {
   const details = "details" in result ? result.details : undefined;

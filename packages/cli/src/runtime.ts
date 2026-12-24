@@ -53,7 +53,7 @@ export function needsWindowsShell(platform: NodeJS.Platform, command: string): b
 }
 
 /** Starts a program with piped stdin and stdout (stderr ignored), never through a shell. */
-export function createProcessSpawner(env: NodeJS.ProcessEnv, platform: NodeJS.Platform): ProcessSpawner {
+function createProcessSpawner(env: NodeJS.ProcessEnv, platform: NodeJS.Platform): ProcessSpawner {
   return (command, args, options = {}) => {
     // npm's `npx` on Windows is a .cmd shim, which only a shell can start; its arguments here are literal.
     const program = platform === "win32" && command === "npx" ? "npx.cmd" : command;

@@ -265,7 +265,7 @@ export async function startStorefrontGallery({ port = DEFAULT_GALLERY_PORT, host
     return html.replace("</head>", `${galleryHistoryScript(entryId)}</head>`);
   }
 
-  handle = async (request, response) => {
+  handle = (request, response) => void (async () => {
     const url = new URL(request.url ?? "/", origin);
     try {
       // Production's gateway owns this route before Astro. Use its real
@@ -522,7 +522,7 @@ export async function startStorefrontGallery({ port = DEFAULT_GALLERY_PORT, host
       if (!response.headersSent) response.writeHead(500, { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" });
       response.end("Unable to render gallery page.");
     }
-  };
+  })();
   return {
     url: origin,
     async close() {
@@ -544,6 +544,6 @@ if (invokedDirectly) {
     await close();
     process.exit(0);
   };
-  process.on("SIGINT", stop);
-  process.on("SIGTERM", stop);
+  process.on("SIGINT", () => void stop());
+  process.on("SIGTERM", () => void stop());
 }

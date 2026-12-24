@@ -14,9 +14,7 @@ import { isBangladeshNumber, normalizeBdMobile } from "@scalius/shared/phone-inp
 import { validateStorefrontPhone } from "@/lib/phone-country-policy";
 import { SIGN_IN_EN, type SignInCheckCopy } from "@/lib/sign-in-copy";
 
-export type { FieldNeed };
-
-export interface CustomerAuthRequestOption {
+interface CustomerAuthRequestOption {
   channel: CustomerAuthOtpChannel;
   method: CustomerAuthRequestMethod;
 }
@@ -37,7 +35,7 @@ export interface CustomerAuthUiModel {
   newAccount: { phone: FieldNeed; email: FieldNeed };
 }
 
-export function isValidEmail(value: string): boolean {
+function isValidEmail(value: string): boolean {
   return isEmailAddress(value.trim());
 }
 
@@ -76,7 +74,7 @@ export type ContactCheck = { ok: true; value: string } | { ok: false; message: s
  * Accepts Bangla digits and any spacing; returns what the API expects.
  * `words` are the page's (lib/sign-in-copy.ts), `example` a number in its digits.
  */
-export function checkPhone(
+function checkPhone(
   value: string,
   policy?: PhoneCountryPolicy,
   words: SignInCheckCopy = SIGN_IN_EN.check,
@@ -92,7 +90,7 @@ export function checkPhone(
     : { ok: false, message: words.invalidPhone(example) };
 }
 
-export function checkEmail(value: string, words: SignInCheckCopy = SIGN_IN_EN.check): ContactCheck {
+function checkEmail(value: string, words: SignInCheckCopy = SIGN_IN_EN.check): ContactCheck {
   if (!value.trim()) return { ok: false, message: words.enterEmail };
   return isValidEmail(value)
     ? { ok: true, value: value.trim().toLowerCase() }
@@ -115,7 +113,7 @@ export interface NewAccountInput {
   email: string;
 }
 
-export type NewAccountField = "name" | "phone" | "email";
+type NewAccountField = "name" | "phone" | "email";
 
 export type NewAccountCheck =
   | { ok: true; account: { name: string; phone?: string; email?: string } }

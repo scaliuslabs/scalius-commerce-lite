@@ -19,7 +19,7 @@
  * A rule-cited test must still be collected by a lane CI runs: the per-change tier keeps every
  * cited file, so only an uncited file belongs in `DEEP_TESTS`.
  */
-import { readdirSync, readFileSync } from "node:fs";
+import { appendFileSync, readdirSync, readFileSync } from "node:fs";
 import { enableCompileCache } from "node:module";
 import { availableParallelism } from "node:os";
 import { join, relative } from "node:path";
@@ -114,6 +114,7 @@ const pass = testPass();
 // Test processes: half the cores, two to six (a 16 GB host shares them with
 // typechecks and other agents; each app fork holds migrated D1 images and a
 // DOM). `SCALIUS_TEST_WORKERS` overrides it; `--maxWorkers` wins over both.
+const TEST_LIMIT_MS = process.env.CI ? 120_000 : 30_000;
 const testWorkers = Number(process.env.SCALIUS_TEST_WORKERS) || Math.min(6, Math.max(2, Math.floor(availableParallelism() / 2)));
 const APP_TESTS = appTests();
 // Every migrated D1/Turso image the suite asks for, built once for all test
@@ -177,13 +178,16 @@ export default defineConfig({
     // cold cache it failed a run in which every test passed. Every other unhandled error still fails the run.
     onUnhandledError(error) {
       if (error?.name === "EnvironmentTeardownError" && /"onUserConsoleLog" was pending/.test(String(error.message))) return false;
+      // Counted for the run's report (scripts/test-runner.mjs).
+      if (process.env.SCALIUS_TEST_UNHANDLED) appendFileSync(process.env.SCALIUS_TEST_UNHANDLED, `${error?.name}\n`);
     },
     maxWorkers: testWorkers,
-    // One limit sized for a loaded host, instead of per-file overrides. A
-    // test that is long by design (a property or race gate, a scale run)
-    // keeps its own, larger limit.
-    testTimeout: 30_000,
-    hookTimeout: 30_000,
+    // One limit sized for a loaded host, instead of per-file overrides: it ends a
+    // hang and measures nothing. A shared CI runner is several times slower than a
+    // developer's machine, so it gets more. A test that is long by design (a
+    // property or race gate, a scale run) keeps its own, larger limit.
+    testTimeout: TEST_LIMIT_MS,
+    hookTimeout: TEST_LIMIT_MS,
     // The OAuth provider imports `cloudflare:workers`; inline it so the stub above resolves.
     server: { deps: { inline: ["@cloudflare/workers-oauth-provider"] } },
     // Frozen review copies and agent checkouts are not source test suites.

@@ -38,7 +38,7 @@ export function duplicateProductAction(onDuplicate: () => void): ExtraAction {
   return { label: t("duplicate"), icon: CopyPlus, onClick: onDuplicate };
 }
 
-export function ProductThumb({ src }: { src: string | null }) {
+function ProductThumb({ src }: { src: string | null }) {
   return (
     <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-md border bg-muted">
       {src ? (

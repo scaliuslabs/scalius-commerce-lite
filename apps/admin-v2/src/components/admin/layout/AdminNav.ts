@@ -46,7 +46,7 @@ export interface NavItem {
   badge?: NavBadge;
 }
 
-export type NavBadge = "inbox" | "reviews";
+type NavBadge = "inbox" | "reviews";
 
 /** Wave B pages join the menu when their slice turns them on (each flag lives with its feature). */
 const when = (enabled: boolean, link: NavLink): NavLink[] => (enabled ? [link] : []);

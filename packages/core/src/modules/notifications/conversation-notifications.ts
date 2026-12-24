@@ -68,7 +68,7 @@ import { buyerMessageScope, buyerStorefrontLink, readStoreIdentity } from "./sto
 /** An unread burst of replies is one SMS per hour (§15 q8). */
 export const CONVERSATION_SMS_COALESCE_SECONDS = 60 * 60;
 /** A burst of staff replies the buyer has not read is one email per 15-minute window. */
-export const CONVERSATION_EMAIL_COALESCE_SECONDS = 15 * 60;
+const CONVERSATION_EMAIL_COALESCE_SECONDS = 15 * 60;
 
 export interface ConversationNotificationClaim {
   outboxId: string;

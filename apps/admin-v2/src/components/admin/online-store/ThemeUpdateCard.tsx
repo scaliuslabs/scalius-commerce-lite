@@ -34,7 +34,7 @@ type Item = Update["items"][number];
 const useCopy = () => useMessages(onlineStoreMessages);
 type Messages = ReturnType<typeof useCopy>;
 
-export const themeTemplateUpdateKey = (compare: boolean) => ["theme-template-update", compare] as const;
+const themeTemplateUpdateKey = (compare: boolean) => ["theme-template-update", compare] as const;
 
 const HEX = /^#[0-9a-f]{6}$/i;
 

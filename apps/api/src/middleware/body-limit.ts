@@ -23,7 +23,7 @@ function tooLarge(c: Context, maxBytes: number): Response {
 }
 
 /** The ceiling of the route Hono will answer with, or of the request's own path when only a catch-all matched. */
-export function requestBodyLimit(c: Context): number {
+function requestBodyLimit(c: Context): number {
   const route = matchedRoutes(c).find((candidate) => candidate.method !== "ALL");
   return route ? routeBodyLimitOf(route.method, route.path) : routeBodyLimitOf(c.req.method, c.req.path);
 }

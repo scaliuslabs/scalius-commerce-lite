@@ -10,7 +10,7 @@ import type { AppWebhookAccess } from "@scalius/core/modules/events";
 import { PROTECTED_CUSTOMER_DATA, grantedProtectedData } from "@scalius/shared/plugins/protected-data";
 
 /** The scope that lets an app keep webhook subscriptions. */
-export const APP_WEBHOOK_SCOPE = "write_webhooks";
+const APP_WEBHOOK_SCOPE = "write_webhooks";
 
 /** The active app's webhook access, or null (not active, no grant, or no `write_webhooks`). */
 export async function readAppWebhookAccess(db: Database, pluginId: string): Promise<AppWebhookAccess | null> {

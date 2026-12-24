@@ -56,7 +56,7 @@ type CounterChange = {
  * store total across all locations, labelled so. Committed stock is always
  * store-wide.
  */
-export function counterChanges(movement: InventoryMovement, severalLocations = false): CounterChange[] {
+function counterChanges(movement: InventoryMovement, severalLocations = false): CounterChange[] {
   if (movement.ledgerVersion !== 2) {
     return [{
       label: "counterStock",

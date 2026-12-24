@@ -15,7 +15,7 @@ const DEFAULT_CONFLICT_ATTEMPTS = 8;
 const CONFLICT_RETRY_BASE_DELAY_MS = 2;
 export const TURSO_DEFAULT_QUERY_TIMEOUT_MS = 15_000;
 
-export type TursoWriteBatchMode = "immediate" | "concurrent";
+type TursoWriteBatchMode = "immediate" | "concurrent";
 
 interface TursoBatchResult {
   columns?: string[];
@@ -50,7 +50,7 @@ export interface TursoAdapterOptions {
   }) => void;
 }
 
-export interface TursoConflictRetryOptions {
+interface TursoConflictRetryOptions {
   maxConflictAttempts?: number;
   sleep?: (delayMs: number) => Promise<void>;
   random?: () => number;
@@ -122,7 +122,7 @@ function defaultSleep(delayMs: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, delayMs));
 }
 
-export async function retryTursoConflicts<T>(
+async function retryTursoConflicts<T>(
   operation: () => Promise<T>,
   options: TursoConflictRetryOptions = {},
 ): Promise<T> {

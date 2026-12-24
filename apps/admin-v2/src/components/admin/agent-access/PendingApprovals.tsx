@@ -13,7 +13,7 @@ const PendingApprovalsCard = lazy(() => import("./PendingApprovalsCard").then((m
 /** Re-read while the card is open: a request waits for its owner for minutes, not hours. */
 const PENDING_REFRESH_MS = 30_000;
 
-export const pendingApprovalsQuery = {
+const pendingApprovalsQuery = {
   queryKey: ["agent-access", "approvals", "pending"] as const,
   queryFn: listPendingAgentApprovals,
 };

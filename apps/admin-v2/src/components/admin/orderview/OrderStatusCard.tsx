@@ -45,7 +45,7 @@ export function statusBlockText(
 // The cancel confirmation (its reason picker) loads when first asked for.
 const CancelOrderDialog = lazy(() => import("~/components/admin/order-list/CancelOrderDialog").then((module) => ({ default: module.CancelOrderDialog })));
 
-export function courierNextStep(order: Pick<Order, "status" | "paymentMethod">): { href: string; label: OrderDetailMessageKey } {
+function courierNextStep(order: Pick<Order, "status" | "paymentMethod">): { href: string; label: OrderDetailMessageKey } {
   const status = order.status.toLowerCase();
   // A part-sent order's parcel comes back from its fulfilment card's menu.
   if (status !== "shipped") return { href: "#order-fulfilment", label: "shipments.cameBack" };

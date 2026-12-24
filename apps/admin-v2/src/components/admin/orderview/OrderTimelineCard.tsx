@@ -39,7 +39,7 @@ import { matchesShortcut } from "../layout/shortcuts";
 const COMMENT_MAX_LENGTH = 2000;
 
 /** Consecutive events of one store calendar day, newest day first as the page reads them. */
-export function groupTimelineByDay<T extends { id: string; createdAt: Parameters<typeof formatOrderDay>[0] }>(
+function groupTimelineByDay<T extends { id: string; createdAt: Parameters<typeof formatOrderDay>[0] }>(
   events: readonly T[],
 ): Array<{ key: string; day: string | null; events: T[] }> {
   const groups: Array<{ key: string; day: string | null; events: T[] }> = [];

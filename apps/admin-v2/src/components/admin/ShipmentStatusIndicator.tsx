@@ -23,7 +23,7 @@ interface ShipmentStatusIndicatorProps {
 }
 
 /** Courier delivery status with a refresh button and when it was last checked. */
-export const ShipmentStatusIndicator: FC<ShipmentStatusIndicatorProps> = ({
+const ShipmentStatusIndicator: FC<ShipmentStatusIndicatorProps> = ({
   shipment,
   label,
   onStatusUpdated,
@@ -61,7 +61,7 @@ export const ShipmentStatusIndicator: FC<ShipmentStatusIndicatorProps> = ({
           className="shrink-0"
           aria-label={refreshTitle}
           title={refreshTitle}
-          onClick={handleRefresh}
+          onClick={() => void handleRefresh()}
           disabled={!canRefresh || refreshing}
         >
           <RefreshCw className={cn("h-4 w-4", refreshing && "animate-spin")} />

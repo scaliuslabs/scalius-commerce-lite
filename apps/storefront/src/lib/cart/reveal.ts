@@ -12,7 +12,7 @@
  */
 
 /** The cart column's app slots whose blocks land with the cart check and hold the first showing: a line's and the summary's. */
-export const CART_REVEAL_SLOTS = ["cart.line.after", "cart.page.summary"] as const;
+const CART_REVEAL_SLOTS = ["cart.line.after", "cart.page.summary"] as const;
 
 /** Every app slot of the cart page whose block lands after the first paint: its room is remembered and reserved. */
 export const CART_RESERVED_SLOTS = [...CART_REVEAL_SLOTS, "cart.page.below", "checkout.contact.after", "checkout.delivery.after"] as const;

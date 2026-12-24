@@ -123,7 +123,7 @@ export function staffTwoStepCodeEmail(input: { store: string | null; name: strin
   });
 }
 
-export function staffPasswordChangedEmail(input: {
+function staffPasswordChangedEmail(input: {
   store: string | null;
   name: string;
   email: string;
@@ -144,7 +144,7 @@ export function staffPasswordChangedEmail(input: {
   });
 }
 
-export function staffTwoStepOffEmail(input: {
+function staffTwoStepOffEmail(input: {
   store: string | null;
   name: string;
   email: string;

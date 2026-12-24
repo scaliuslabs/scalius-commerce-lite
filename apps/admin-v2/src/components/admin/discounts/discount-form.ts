@@ -79,7 +79,7 @@ export function sameDiscountDraft(left: DiscountDraft, right: DiscountDraft): bo
 
 export type DraftErrors = Partial<Record<keyof DiscountDraft, DiscountMessageKey>>;
 
-export const DISCOUNT_CLASS: Record<DiscountType, DiscountClass> = {
+const DISCOUNT_CLASS: Record<DiscountType, DiscountClass> = {
   products: "product",
   buy_get: "product",
   order: "order",
@@ -116,12 +116,12 @@ export function storeTimeToEpoch(date: string, time: string): number | null {
 }
 
 /** An ISO 8601 instant (the API's) as epoch seconds. */
-export function isoSeconds(iso: string): number {
+function isoSeconds(iso: string): number {
   return Math.floor(Date.parse(iso) / 1_000);
 }
 
 /** Epoch seconds as the API's ISO 8601 instant; null stays null. */
-export function epochIso(epochSeconds: number | null): string | null {
+function epochIso(epochSeconds: number | null): string | null {
   return epochSeconds === null ? null : new Date(epochSeconds * 1_000).toISOString();
 }
 
@@ -144,7 +144,7 @@ export function latinDigits(value: string): string {
  * whole units (Settings → Store details; a BDT store's default) takes no
  * fraction; one that prices in paisa or cents takes its minor units.
  */
-export function amountError(
+function amountError(
   value: string,
   currencyCode: string,
   priceIncrementMinor = defaultPriceIncrementMinor(currencyCode),
@@ -161,7 +161,7 @@ export function amountError(
   return major > MAX_AMOUNT_MAJOR ? "errorAmountMax" : null;
 }
 
-export function majorToMinor(value: string, currencyCode: string): number | null {
+function majorToMinor(value: string, currencyCode: string): number | null {
   // The format only: `validateDraft` already held the amount to the store's increment.
   if (amountError(value, currencyCode, 1)) return null;
   const precision = getDecimalPlaces(currencyCode);
@@ -169,7 +169,7 @@ export function majorToMinor(value: string, currencyCode: string): number | null
   return Number(whole) * 10 ** precision + Number(fraction.padEnd(precision, "0") || "0");
 }
 
-export function minorToMajor(value: number, currencyCode: string): string {
+function minorToMajor(value: number, currencyCode: string): string {
   const precision = getDecimalPlaces(currencyCode);
   const fixed = (value / 10 ** precision).toFixed(precision);
   return precision === 0 ? fixed : fixed.replace(/\.?0+$/u, "");

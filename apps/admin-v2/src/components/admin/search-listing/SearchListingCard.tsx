@@ -15,7 +15,7 @@ import { Field, ReadOnlyValue } from "~/components/ui/field";
 export const SEARCH_TITLE_LENGTH = 70;
 export const SEARCH_DESCRIPTION_LENGTH = 160;
 
-export type SearchListingResource = "product" | "collection" | "category" | "brand" | "page" | "blogPost";
+type SearchListingResource = "product" | "collection" | "category" | "brand" | "page" | "blogPost";
 
 const PATH_PREFIX: Record<SearchListingResource, string> = {
   product: "/products/",

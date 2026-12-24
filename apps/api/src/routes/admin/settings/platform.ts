@@ -175,4 +175,3 @@ app.openapi(storefrontCheckRoute, async (c) => {
 });
 
 export { app as platformSettingsRoutes };
-export default app;

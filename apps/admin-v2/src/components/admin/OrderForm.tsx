@@ -217,7 +217,7 @@ function toOrderBillingInput(values: OrderFormValues, initialBilling: AddressDra
 }
 
 /** Staff changed the billing draft from the one the form started with. */
-export function billingEntered(draft: AddressDraft | undefined, initial: AddressDraft | undefined): boolean {
+function billingEntered(draft: AddressDraft | undefined, initial: AddressDraft | undefined): boolean {
   if (!draft) return false;
   const start = initial ?? emptyAddressDraft(draft.countryCode);
   return (Object.keys(start) as Array<keyof AddressDraft>).some((key) => (draft[key] ?? null) !== (start[key] ?? null));

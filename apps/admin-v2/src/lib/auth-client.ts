@@ -17,17 +17,3 @@ export const authClient = createAuthClient({
     }),
   ],
 });
-
-// Export commonly used hooks and functions
-export const {
-  signIn,
-  signUp,
-  signOut,
-  useSession,
-  getSession,
-  twoFactor,
-} = authClient;
-
-// Type exports for use in components
-export type Session = typeof authClient.$Infer.Session;
-export type User = Session["user"];

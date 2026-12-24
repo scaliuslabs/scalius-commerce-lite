@@ -1,4 +1,4 @@
-export const RECOVERABLE_ROUTE_RELOAD_KEY =
+const RECOVERABLE_ROUTE_RELOAD_KEY =
   "scalius-admin:recoverable-route-error-reload";
 
 const RECOVERABLE_ROUTE_ERROR_PATTERNS = [

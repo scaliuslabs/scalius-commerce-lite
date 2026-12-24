@@ -21,8 +21,6 @@ import { dataTableMessages } from "~/i18n/data-table";
 import { unixToDate } from "@scalius/shared/timestamps";
 import { shownText } from "~/lib/erased-text";
 
-export { codToCollect } from "./order-row-facts";
-
 /**
  * Phone row, the table's hierarchy in four lines that every card has:
  * "#1001 [!]" and the total; the customer and phone; the status, payment

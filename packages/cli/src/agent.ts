@@ -31,7 +31,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-export function audienceForOperation(operationId: string): Audience {
+function audienceForOperation(operationId: string): Audience {
   if (operationId.startsWith("dashboard.") || isObjectOperationId(operationId)) return "dashboard";
   if (operationId.startsWith("storefront.")) return "storefront";
   throw new CliError(2, "invalid_operation_id", "Use a dashboard., storefront. or objects. operation ID.");
@@ -199,7 +199,7 @@ function isPageCursor(cursor: string | undefined): boolean {
   }
 }
 
-export async function localOperation(runtime: Runtime, profile: ResolvedProfile, operationId: string): Promise<IndexedOperation> {
+async function localOperation(runtime: Runtime, profile: ResolvedProfile, operationId: string): Promise<IndexedOperation> {
   const { operations } = await getIndexedOperations(runtime, profile);
   return findOperation(operations, operationId);
 }
@@ -341,7 +341,7 @@ function factValue(value: unknown): string | null {
 }
 
 /** "Process order refund: id=ord_1, amountMinor=50000": what the merchant approves (no secrets). */
-export function localSummary(operation: IndexedOperation, input: StructuredInput): string {
+function localSummary(operation: IndexedOperation, input: StructuredInput): string {
   const facts: string[] = [];
   for (const [key, value] of Object.entries(input.path ?? {})) facts.push(`${key}=${String(value)}`);
   if (isRecord(input.body)) {
@@ -427,7 +427,7 @@ const APPROVAL_MIN_POLL_MS = 1_000;
 export const DEFAULT_APPROVAL_WAIT_SECONDS = 600;
 
 /** How a gated change waits for the store owner's dashboard approval. */
-export interface ApprovalOptions {
+interface ApprovalOptions {
   yes: boolean;
   /** Seconds to wait for the approval, repeating the call with its id (`--wait-approval`), on a terminal or off. */
   waitSeconds?: number;
@@ -579,7 +579,7 @@ class ApprovalFlow {
 }
 
 /** The idempotency key this invocation uses for every attempt of one write. */
-export function idempotencyKeyFor(operation: IndexedOperation, requested: string | undefined): string | undefined {
+function idempotencyKeyFor(operation: IndexedOperation, requested: string | undefined): string | undefined {
   const support = operation.agent.idempotency ?? "none";
   if (requested && requested !== "auto") {
     if (support === "none") throw new CliError(5, "idempotency_not_supported", `${operation.id} does not take an idempotency key.`);

@@ -7,13 +7,13 @@ export const OAUTH_TOKEN_PATH = "/oauth/token";
 export const OAUTH_REGISTER_PATH = "/oauth/register";
 export const OAUTH_AUTHORIZATION_SERVER_METADATA_PATH =
   "/.well-known/oauth-authorization-server";
-export const OAUTH_PROTECTED_RESOURCE_METADATA_PREFIX =
+const OAUTH_PROTECTED_RESOURCE_METADATA_PREFIX =
   "/.well-known/oauth-protected-resource";
 export const DASHBOARD_OAUTH_PROTECTED_RESOURCE_METADATA_PATH =
   `${OAUTH_PROTECTED_RESOURCE_METADATA_PREFIX}${DASHBOARD_MCP_PATH}`;
 export const STOREFRONT_OAUTH_PROTECTED_RESOURCE_METADATA_PATH =
   `${OAUTH_PROTECTED_RESOURCE_METADATA_PREFIX}${STOREFRONT_MCP_PATH}`;
-export const OAUTH_COMPLETION_PREFIX = "/oauth/complete/";
+const OAUTH_COMPLETION_PREFIX = "/oauth/complete/";
 
 const AUTHORIZATION_REQUEST_ID_PATTERN = /^aar_[A-Za-z0-9_-]{20}$/;
 const MCP_ARTIFACT_PATH_PATTERN = /^\/api\/v1\/mcp\/(dashboard|storefront)\/artifacts\/(aah_[A-Za-z0-9_-]{20})$/;

@@ -17,7 +17,7 @@ const PAGE_SIZE: Record<PagedExport, number> = { products: 250, inventory: 500 }
 const SELECTION_CHUNK = 90;
 
 /** Fetches every page and joins them (the first page carries the BOM and header). */
-export async function fetchPagedExport(
+async function fetchPagedExport(
   kind: PagedExport,
   options: {
     locationId?: string;

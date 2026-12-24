@@ -81,7 +81,7 @@ export async function describeAuthorizedWorkflow(
   };
 }
 
-export function summarizeOperation(operation: AgentOperationManifestEntry) {
+function summarizeOperation(operation: AgentOperationManifestEntry) {
   return {
     operationId: operation.operationId,
     summary: operation.summary,
@@ -284,7 +284,7 @@ const schemaBytes = (value: unknown) => new TextEncoder().encode(JSON.stringify(
  * and those linked as `scalius://schemas/<name>` resources. `always` is
  * carried inline whatever its size (a schema resource carries itself).
  */
-export function bundleComponentSchemas(roots: unknown[], always?: string, budget = INLINE_COMPONENT_SCHEMA_BYTES) {
+function bundleComponentSchemas(roots: unknown[], always?: string, budget = INLINE_COMPONENT_SCHEMA_BYTES) {
   const referenced = referencedComponentSchemas(roots, AGENT_COMPONENT_SCHEMAS);
   const sized = Object.entries(referenced)
     .map(([name, schema]) => ({ name, schema, bytes: schemaBytes(schema) }))

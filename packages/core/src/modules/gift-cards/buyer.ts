@@ -12,7 +12,7 @@ import type { GiftCardSource, GiftCardStatus, GiftCardTransactionKind } from "./
 import { decryptGiftCardCode, deriveGiftCardKeys } from "./crypto";
 import { findGiftCardByCode } from "./tender";
 
-export const BUYER_GIFT_CARD_LIMIT = 50;
+const BUYER_GIFT_CARD_LIMIT = 50;
 const TRANSACTIONS_PER_CARD = 20;
 
 export interface BuyerGiftCardTransaction {
@@ -40,7 +40,7 @@ export interface BuyerGiftCard {
 }
 
 export const GIFT_CARD_SAVE_FAILED_CODE = "gift_card_save_failed";
-export const GIFT_CARD_SAVE_FAILED_MESSAGE = "This gift card can't be saved to your account. Check the code and try again.";
+const GIFT_CARD_SAVE_FAILED_MESSAGE = "This gift card can't be saved to your account. Check the code and try again.";
 
 export class GiftCardSaveFailedError extends AppError {
     constructor() {

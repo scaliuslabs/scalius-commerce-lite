@@ -36,7 +36,7 @@ export function appProviderOption(provider: AppProvider, t: (key: AppProvidersMe
  * The link to a provider's setup: its feature's page in its app (the switch,
  * consent and its own fields). "Set up" until it is configured, then "Edit settings".
  */
-export function AppProviderSetupButton({ provider, size = "default" }: { provider: AppProvider; size?: "default" | "sm" }) {
+function AppProviderSetupButton({ provider, size = "default" }: { provider: AppProvider; size?: "default" | "sm" }) {
   const t = useMessages(appProvidersMessages);
   // The app page reads the app's settings (apps.view); saving them is the app's (apps.manage).
   const canSeeApps = usePermissions().hasPermission(ADMIN_PERMISSIONS.APPS_VIEW);
