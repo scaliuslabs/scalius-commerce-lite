@@ -44,15 +44,25 @@ function collectFiles(appRoot, dir, files = []) {
 
 /**
  * Workspace packages bundled into the storefront (`@scalius/shared`,
- * `@scalius/api-client`, ...): their sources shape the rendered HTML too.
+ * `@scalius/api-client`, ...) and the ones they depend on in turn: their
+ * sources shape the rendered HTML too.
  */
 function getWorkspaceDependencyDirs(appRoot, repoRoot) {
-  const manifest = JSON.parse(readFileSync(join(appRoot, 'package.json'), 'utf8'));
-  return Object.entries(manifest.dependencies ?? {})
-    .filter(([name, range]) => name.startsWith('@scalius/') && String(range).startsWith('workspace:'))
-    .map(([name]) => join(repoRoot, 'packages', name.slice('@scalius/'.length)))
-    .filter((dir) => existsSync(dir))
-    .sort();
+  const found = new Set();
+  const visit = (root) => {
+    const manifest = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
+    for (const [name, range] of Object.entries({ ...manifest.dependencies, ...manifest.peerDependencies })) {
+      if (!name.startsWith('@scalius/') || !String(range).startsWith('workspace:')) continue;
+      const dir = join(repoRoot, 'packages', name.slice('@scalius/'.length));
+      if (found.has(dir)) continue;
+      // A package this cannot find would change files without changing the id.
+      if (!existsSync(join(dir, 'package.json'))) throw new Error(`Build ID: no sources for the workspace package ${name} at ${dir}`);
+      found.add(dir);
+      visit(dir);
+    }
+  };
+  visit(appRoot);
+  return [...found].sort();
 }
 
 export function sourceBuildId(appRoot = storefrontRoot) {
