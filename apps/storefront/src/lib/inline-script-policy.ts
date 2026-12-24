@@ -14,7 +14,7 @@
  * The store's own analytics snippets are not here: their hashes come from the
  * saved settings, per request (lib/analytics-csp.ts).
  */
-import { cspHashSource } from "@scalius/shared/http-security";
+import { cspHashSource, htmlScriptBlocks } from "@scalius/shared/http-security";
 import { CONSENT_REGIMES } from "@scalius/shared/tracking-consent";
 // Astro renders these from its own @astrojs/runtime; inline-script-policy.test.ts
 // proves the storefront's copy is the same file.
@@ -115,6 +115,8 @@ export async function storefrontInlineScriptHashes(): Promise<string[]> {
  */
 export async function policyOfWrittenPage(policy: string, html: string): Promise<string> {
   const scripts = await scriptsByHash();
-  const unused = (source: string) => scripts.has(source) && !html.includes(scripts.get(source)!);
+  // One pass over the page's scripts, not a search of the page per listed script.
+  const held = new Set(htmlScriptBlocks(html).map((block) => block.body));
+  const unused = (source: string) => scripts.has(source) && !held.has(scripts.get(source)!);
   return policy.split("; ").map((directive) => directive.split(" ").filter((source) => !unused(source)).join(" ")).join("; ");
 }
