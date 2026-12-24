@@ -164,9 +164,6 @@ importers:
       axe-core:
         specifier: ^4.14.0
         version: 4.14.0
-      domhandler:
-        specifier: 'catalog:'
-        version: 6.0.1
       drizzle-kit:
         specifier: 'catalog:'
         version: 0.31.11
@@ -185,9 +182,6 @@ importers:
       globals:
         specifier: ^17.13.0
         version: 17.13.0
-      htmlparser2:
-        specifier: 'catalog:'
-        version: 12.0.0(patch_hash=af337a46d61fbcc3fa09f9ea93e7e66f67b95124568007aab850f2d58c08aa46)
       knip:
         specifier: 6.55.0
         version: 6.55.0(@clack/prompts@1.9.0)
@@ -753,9 +747,6 @@ importers:
       tsx:
         specifier: 'catalog:'
         version: 4.23.15
-      undici:
-        specifier: ^8.12.3
-        version: 8.13.1
 
   packages/plugin-sdk:
     dependencies:
