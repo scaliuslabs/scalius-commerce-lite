@@ -183,7 +183,7 @@ export async function listGiftCardsForStaff(
         default:
             break;
     }
-    // The filter's count reads at most the plan's count cap ("1,000+"), whatever the page.
+    // The filter's count reads at most the store's count cap ("1,000+"), whatever the page.
     const filterWhere = conditions.length > 0 ? and(...conditions) : undefined;
     const cursor = decodeCursor(input.cursor);
     if (cursor) {

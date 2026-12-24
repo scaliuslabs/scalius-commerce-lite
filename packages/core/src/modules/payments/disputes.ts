@@ -506,7 +506,7 @@ async function applyDispute(db: Database, input: ApplyDisputeInput): Promise<App
         for (const event of applied) statements.push(disputeTransition(db, event, id));
         if (touchOrder) {
             // The order's disputed money from its ledger, and its version: a refund claimed on the old read loses.
-            // Paid, due and status stay: a bank's withdrawal is the store's loss, not a balance the buyer owes.
+            // standard capacity, due and status stay: a bank's withdrawal is the store's loss, not a balance the buyer owes.
             statements.push(db.update(orders).set({
                 disputedMinor: money.disputedMinor,
                 version: nextVersion,

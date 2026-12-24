@@ -11,7 +11,7 @@ import { marketPriceOrder } from "./market-price-order";
 import { productSearchRank, productSearchRelevanceOrder } from "./search-relevance";
 import { unixToDate } from "@scalius/shared/utils";
 import { fromMinor } from "@scalius/shared/money";
-import { planLimits } from "@scalius/shared/plan-limits";
+import { storeLimits } from "@scalius/shared/capacity";
 import { DEFAULT_LISTING_SORT, STOREFRONT_SEARCH_SORTS } from "@scalius/shared/listing-sorts";
 import { cappedCountLimit, capTotal, encodeListCursor, listCursorSort } from "@scalius/shared/pagination";
 import { invalidCursor, keysetCondition, readListCursor, type KeysetOrder } from "../../utils/keyset";
@@ -386,7 +386,7 @@ async function readStorefrontCatalogResults(
         sort = search ? "relevance" : "newest",
         cursor,
     } = params;
-    const lists = planLimits().lists;
+    const lists = storeLimits().lists;
     // A price filter in a market prices its bounds in the market first (FX),
     // and a price order there needs the market's lists before its page.
     const priceSort = sort === "price-asc" || sort === "price-desc";
@@ -429,7 +429,7 @@ async function readStorefrontCatalogResults(
             ? [...productSearchRelevanceOrder(db, search), desc(buyerState.productCreatedAt)]
             : [getStorefrontProductOrderBy(sort, scope.sortAfterScope)];
     // A `cursor` continues the keyset orders; any other order pages by number
-    // (within the plan's offset bound).
+    // (within the store's offset bound).
     const keysetSort = !scope.orderBy && !(sort === "relevance" && search) && !listedPriceOrder
         ? LISTING_KEYSET_SORTS[sort as keyof typeof LISTING_KEYSET_SORTS]
         : undefined;

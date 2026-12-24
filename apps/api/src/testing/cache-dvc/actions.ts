@@ -24,7 +24,7 @@ import { STOREFRONT_DEFAULT_LISTING_SORTS } from "@scalius/shared/listing-sorts"
 import { setProductChannels, setProductPublications, updateSalesChannel } from "@scalius/core/modules/sales-channels";
 import { updatePage } from "@scalius/core/modules/pages";
 import { backfillSearchText, reindexFts5Slice } from "@scalius/core/search";
-import { planLimits } from "@scalius/shared/plan-limits";
+import { storeLimits } from "@scalius/shared/capacity";
 import { DVC_SEARCH_WORDS } from "./seed-store";
 import type { Rng } from "./rng";
 
@@ -78,9 +78,9 @@ export const CURATED_ACTIONS: readonly CuratedAction[] = [
     name: "search-text-backfill",
     weight: 6,
     async run({ db, rng }) {
-      // Up to a Paid tick's rows: the seed's rich text is a few rows in each of three tables, and a
+      // Up to a standard capacity tick's rows: the seed's rich text is a few rows in each of three tables, and a
       // slice reads them in table order, so a small slice alone would rarely reach pages.
-      const limits = planLimits().background.searchTextBackfill;
+      const limits = storeLimits().background.searchTextBackfill;
       const result = await backfillSearchText(db, { rows: rng.int(1, 20), characters: limits.characters });
       if (result.filled + result.unchanged + result.failed === 0) return null;
       return `backfillSearchText filled=${result.filled} unchanged=${result.unchanged} failed=${result.failed}`;

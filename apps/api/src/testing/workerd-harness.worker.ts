@@ -1,5 +1,5 @@
 // The real API Worker, bundled the way production bundles it, run by Miniflare
-// (workerd) for the Workers Free plan budget (free-plan-workerd.test.ts).
+// (workerd) for the small capacity budget (capacity-workerd.test.ts).
 //
 // Only two things differ from production: D1 calls are forwarded to the test
 // process (which holds the migrated, seeded schema in node:sqlite), and every
@@ -7,7 +7,7 @@
 // runs (it only freezes in production), so an invocation's CPU is its wall
 // time minus the time spent waiting on the database proxy: the same I/O the
 // platform does not charge as CPU.
-import type { PasswordHashSpec } from "@scalius/shared/plan-limits";
+import type { PasswordHashSpec } from "@scalius/shared/capacity";
 import ApiWorker from "../worker";
 
 interface HarnessBindings {

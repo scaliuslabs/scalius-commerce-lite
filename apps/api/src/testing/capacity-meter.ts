@@ -1,9 +1,9 @@
 /**
- * Test-only meter for the Workers Free plan budget (scripts/free-plan-budget.mjs).
+ * Test-only meter for the small capacity budget (scripts/capacity-budget.mjs).
  *
  * It wraps the bindings a Worker invocation touches (D1, R2, the Cache API,
  * `fetch`) in counters and records the CPU the invocation spent, its
- * after-response work (`waitUntil`) included. The Free plan limits it
+ * after-response work (`waitUntil`) included. Small capacity limits it
  * measures against:
  *
  * - 10 ms CPU per invocation (HTTP, cron);
@@ -15,11 +15,11 @@
  * elsewhere and waiting for it is not CPU. The remainder is V8 work (JS, JSON,
  * crypto, schema validation) which workerd runs on the same engine, so it is a
  * good relative figure (not an absolute production number: see
- * docs/FREE-PLAN.md).
+ * docs/HOSTING.md).
  */
 import type { DatabaseSync } from "node:sqlite";
 
-export interface FreePlanCounters {
+export interface CapacityCounters {
   /** CPU of the invocation without the embedded database engine, milliseconds. */
   cpuMs: number;
   /** Wall time, milliseconds (includes awaited work). */
@@ -46,21 +46,21 @@ export interface FreePlanCounters {
   cacheOps: number;
   /** Calls on other service bindings (EMAIL). */
   serviceCalls: number;
-  /** `fetch()` calls to a non-Cloudflare origin (Free: 50 per invocation). */
+  /** `fetch()` calls to a non-Cloudflare origin (small capacity: 50 per invocation). */
   externalFetches: number;
   /** `waitUntil` tasks the invocation scheduled (awaited inside the measurement). */
   waitUntilTasks: number;
 }
 
-export function emptyCounters(): FreePlanCounters {
+export function emptyCounters(): CapacityCounters {
   return {
     cpuMs: 0, wallMs: 0, d1Calls: 0, d1Statements: 0, d1RowsChanged: 0, d1RowsRead: 0, d1RowsReturned: 0, d1FullScans: 0,
     r2Ops: 0, cacheOps: 0, serviceCalls: 0, externalFetches: 0, waitUntilTasks: 0,
   };
 }
 
-/** Subrequests to Cloudflare services (Free: 1,000): D1, R2, Cache API and other service calls. */
-export function internalSubrequests(counters: FreePlanCounters): number {
+/** Subrequests to Cloudflare services (small capacity: 1,000): D1, R2, Cache API and other service calls. */
+export function internalSubrequests(counters: CapacityCounters): number {
   return counters.d1Calls + counters.r2Ops + counters.cacheOps + counters.serviceCalls;
 }
 
@@ -304,9 +304,9 @@ export function createScanEstimator(sqlite: DatabaseSync): ScanEstimator {
   };
 }
 
-/** FREE_PLAN_BUDGET_TRACE=1 prints every D1 call's statements (one line each) to stderr. */
+/** CAPACITY_BUDGET_TRACE=1 prints every D1 call's statements (one line each) to stderr. */
 function trace(call: number, queries: ReadonlyArray<string | undefined>, results: readonly unknown[]): void {
-  if (process.env.FREE_PLAN_BUDGET_TRACE !== "1") return;
+  if (process.env.CAPACITY_BUDGET_TRACE !== "1") return;
   const lines = queries.map((query, index) => {
     const written = (results[index] as { meta?: { rows_written?: number } } | undefined)?.meta?.rows_written;
     return `    ${written ? `[${written} written] ` : ""}${(query ?? "?").replace(/\s+/g, " ").slice(0, 160)}`;
@@ -316,7 +316,7 @@ function trace(call: number, queries: ReadonlyArray<string | undefined>, results
 
 export function meterD1(
   inner: D1Database,
-  counters: () => FreePlanCounters,
+  counters: () => CapacityCounters,
   clock: EngineClock,
   scan?: ScanEstimator,
 ): D1Database {
@@ -393,7 +393,7 @@ export function meterD1(
 
 // ── R2 ──────────────────────────────────────────────────────────────────────
 
-export function meterR2(counters: () => FreePlanCounters, objects = new Map<string, Uint8Array>()): R2Bucket {
+export function meterR2(counters: () => CapacityCounters, objects = new Map<string, Uint8Array>()): R2Bucket {
   const bump = (): void => { counters().r2Ops += 1; };
   const bucket = {
     head: async (key: string) => { bump(); return objects.has(key) ? { key, size: objects.get(key)!.byteLength } : null; },
@@ -427,7 +427,7 @@ export interface MeteredCache {
   delete(key: RequestInfo | URL): Promise<boolean>;
 }
 
-export function meterCache(counters: () => FreePlanCounters): MeteredCache {
+export function meterCache(counters: () => CapacityCounters): MeteredCache {
   const entries = new Map<string, Response>();
   return {
     entries,
@@ -438,7 +438,7 @@ export function meterCache(counters: () => FreePlanCounters): MeteredCache {
 }
 
 /** A service binding whose every method call is one subrequest. */
-export function meterService<T extends object>(binding: T, counters: () => FreePlanCounters): T {
+export function meterService<T extends object>(binding: T, counters: () => CapacityCounters): T {
   return new Proxy(binding, {
     get(target, property, receiver) {
       const value = Reflect.get(target, property, receiver) as unknown;
@@ -453,7 +453,7 @@ export function meterService<T extends object>(binding: T, counters: () => FreeP
 
 // ── The meter ───────────────────────────────────────────────────────────────
 
-export interface FreePlanMeter {
+export interface CapacityMeter {
   /** Spread into an `Env`: DB, BUCKET and the two rate limiters. */
   readonly bindings: Pick<Env, "DB" | "BUCKET" | "RL_STRICT" | "RL_STANDARD">;
   /** `caches.default` for the duration of every measurement. */
@@ -478,10 +478,10 @@ export interface FreePlanMeter {
    * Run `operation`, await everything it scheduled with `waitUntil`, and
    * return the counters it produced (counters restart for every call).
    */
-  measure<T>(operation: () => Promise<T>): Promise<{ value: T; counters: FreePlanCounters }>;
+  measure<T>(operation: () => Promise<T>): Promise<{ value: T; counters: CapacityCounters }>;
 }
 
-export interface CreateFreePlanMeterOptions {
+export interface CreateCapacityMeterOptions {
   /** The D1 binding to meter (an in-memory SQLite shim). */
   d1: D1Database;
   /** The database behind `d1`, to count rows changed (`total_changes()`). */
@@ -490,7 +490,7 @@ export interface CreateFreePlanMeterOptions {
   fetchImpl?: (input: Request) => Promise<Response> | Response;
 }
 
-export function createFreePlanMeter(options: CreateFreePlanMeterOptions): FreePlanMeter {
+export function createCapacityMeter(options: CreateCapacityMeterOptions): CapacityMeter {
   let current = emptyCounters();
   const counters = () => current;
   const clock: EngineClock = { engineMicros: 0 };
@@ -518,7 +518,7 @@ export function createFreePlanMeter(options: CreateFreePlanMeterOptions): FreePl
     BUCKET: meterR2(counters, objects),
     RL_STRICT: limiter,
     RL_STANDARD: limiter,
-  } as unknown as FreePlanMeter["bindings"];
+  } as unknown as CapacityMeter["bindings"];
   const ctx = {
     waitUntil: (promise: Promise<unknown>) => {
       current.waitUntilTasks += 1;

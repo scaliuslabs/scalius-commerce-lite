@@ -2,14 +2,14 @@
 //
 // - Recommendation refresh after a catalogue write: the written products and
 //   their bounded peers are recomputed right after the response, as many as
-//   the plan profile allows; the rotation heals the rest.
+//   the capacity allows; the rotation heals the rest.
 // - The recommendation rotation: each run first refreshes the products a
 //   buyer read queued (catalog/recommendation-queue.ts: a page found no
 //   stored list and was served the fallback), then the next public products
 //   after a persisted cursor (`system_kv`). A lap visits every public product
 //   once, and the next lap starts a day after this one started, so a small
 //   catalogue is not re-ranked all day and a large one still gets a lap a day
-//   up to the plan's per-run size times the runs in a day.
+//   up to the store's per-run size times the runs in a day.
 // - The buyer-state/facet projection rebuild: a request stores a lap in
 //   `system_kv`; every drain runs a bounded number of keyset chunks and
 //   saves the lap (compare-and-set, so a request that lands meanwhile wins)
@@ -20,7 +20,7 @@
 import type { Database } from "@scalius/database/client";
 import { systemKv } from "@scalius/database/schema";
 import { getSystemKv, putSystemKv } from "@scalius/core/utils/system-kv";
-import { planLimits } from "@scalius/shared/plan-limits";
+import { storeLimits } from "@scalius/shared/capacity";
 import { and, desc, eq, gt, lt, or } from "drizzle-orm";
 import type { CatalogProjectionRebuildResult } from "@scalius/core/modules/products";
 import { afterResponse, type BackgroundCaller } from "./after-response";
@@ -40,7 +40,7 @@ export async function refreshRecommendationsAfterWrite(
   await afterResponse(caller, "recommendation refresh", async () => {
     const { recommendationRefreshTargets, refreshProductRecommendations } = await import("@scalius/core/modules/catalog");
     const targets = await recommendationRefreshTargets(db, productIds);
-    await refreshProductRecommendations(db, targets.slice(0, planLimits().background.recommendationProductsAfterWrite));
+    await refreshProductRecommendations(db, targets.slice(0, storeLimits().background.recommendationProductsAfterWrite));
   });
 }
 
@@ -63,13 +63,13 @@ function readRotationCursor(raw: string | null): RotationCursor | null {
 
 /**
  * One rotation step: first the products a buyer read queued (no stored list
- * yet), then the next public products of the lap, up to the plan's per-run
+ * yet), then the next public products of the lap, up to the store's per-run
  * size in all. Returns how many were refreshed (0 while nothing is queued
  * and the day's lap is done).
  */
 export async function rotateRecommendations(db: Database, nowSeconds = Math.floor(Date.now() / 1000)): Promise<number> {
   const catalog = await import("@scalius/core/modules/catalog");
-  const limit = planLimits().background.recommendationRotationPerRun;
+  const limit = storeLimits().background.recommendationRotationPerRun;
   // The cursor and the queue in one read.
   const state = await catalog.readRecommendationRotation(db, RECOMMENDATION_ROTATION_CURSOR_KEY, limit);
   const queued = state.queued;
@@ -189,7 +189,7 @@ export function projectionRebuildDueProbe(db: Database) {
 }
 
 /**
- * Runs up to this plan's chunks of a requested lap. Returns the products
+ * Runs up to the store's chunks of a requested lap. Returns the products
  * recomputed. Each save is a compare-and-set on the stored state: a request
  * that lands meanwhile wins, and the next drain continues from it.
  */
@@ -199,7 +199,7 @@ export async function drainCatalogProjectionRebuild(db: Database): Promise<numbe
     .where(or(eq(systemKv.key, PROJECTION_REBUILD_CURSOR_KEY), and(gt(systemKv.key, "catalog:kit-items:"), lt(systemKv.key, "catalog:kit-items;"))))
     .orderBy(desc(systemKv.key)).limit(2);
   const products = await import("@scalius/core/modules/products");
-  const limits = planLimits().background;
+  const limits = storeLimits().background;
   let processed = 0;
   // The kits whose items moved since their last refresh, a chunk at a time, first.
   if (found.some((row) => row.key !== PROJECTION_REBUILD_CURSOR_KEY)) {
@@ -242,15 +242,15 @@ export async function drainCatalogProjectionRebuild(db: Database): Promise<numbe
 /**
  * Catalogue feed files: a start inside any file holding more products than a
  * file lists (core/modules/catalog/feed-files.ts), a bounded number of file
- * reads per drain. Due only after a plan change, while checking every file,
+ * reads per drain. Due only after the capacity changes, while checking every file,
  * or once products were created.
  */
 export async function drainFeedFiles(db: Database) {
   const { maintainFeedFiles } = await import("@scalius/core/modules/catalog");
-  return maintainFeedFiles(db, planLimits().lists.feedProductsPerRequest, planLimits().background.feedFileChecksPerDrain);
+  return maintainFeedFiles(db, storeLimits().lists.feedProductsPerRequest, storeLimits().background.feedFileChecksPerDrain);
 }
 
 export async function feedFilesDueProbes() {
   const { feedFilesDueProbes: probes } = await import("@scalius/core/modules/catalog");
-  return probes(planLimits().lists.feedProductsPerRequest);
+  return probes(storeLimits().lists.feedProductsPerRequest);
 }

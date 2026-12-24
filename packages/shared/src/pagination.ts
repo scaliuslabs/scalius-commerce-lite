@@ -3,21 +3,21 @@
  *
  * OFFSET reads and discards every row before the page, and an unfiltered
  * `count(*)` reads every index row of the table; at a million orders both
- * burn the Free plan's daily D1 read budget on one list view. The lists that
+ * burn small capacity's daily D1 read budget on one list view. The lists that
  * can grow that large instead:
  *
  * - walk with an opaque cursor naming the last row they showed (sort value
  *   plus id, so equal values stay in one stable order);
  * - learn "is there another page" from `limit + 1` rows, not a count;
- * - show a total that is exact up to the plan's count cap and "1,000+" above
+ * - show a total that is exact up to the store's count cap and "1,000+" above
  *   it (`SELECT count(*) FROM (SELECT 1 ... LIMIT cap + 1)` reads at most
  *   cap + 1 index rows);
- * - keep numbered `page` requests only for shallow offsets (the plan's
+ * - keep numbered `page` requests only for shallow offsets (the store's
  *   `maxOffset`).
  *
- * The cap and the offset bound are plan values (`planLimits().lists`,
- * `@scalius/shared/plan-limits`: 1,000 on Free, 10,000 on Paid); everything
- * here takes them as arguments and defaults to the deployment's plan.
+ * The cap and the offset bound are store limits (`storeLimits().lists`,
+ * `@scalius/shared/capacity`: 1,000 at small capacity, 10,000 at standard capacity); everything
+ * here takes them as arguments and defaults to the deployment's capacity.
  *
  * This module is the pure half (cursor tokens, caps, page info); the SQL
  * half lives in `@scalius/core/utils/keyset`.
@@ -37,7 +37,7 @@
  * are both refused.
  */
 import { z } from "zod";
-import { planLimits } from "./plan-limits";
+import { storeLimits } from "./capacity";
 
 export const LIST_CURSOR_VERSION = 1;
 export const LIST_CURSOR_ERROR_CODE = "invalid_cursor";
@@ -195,14 +195,14 @@ export function decodeListCursor(token: string, shape: ListCursorShape): ListCur
 /** A total that is exact up to the cap and a lower bound above it. */
 export function capTotal(
   counted: number,
-  cap: number = planLimits().lists.countCap,
+  cap: number = storeLimits().lists.countCap,
 ): { total: number; totalIsCapped: boolean } {
   const rows = Math.max(0, Math.trunc(Number(counted) || 0));
   return rows > cap ? { total: cap, totalIsCapped: true } : { total: rows, totalIsCapped: false };
 }
 
 /** The number of rows to read behind a capped count: one more than the cap shows. */
-export function cappedCountLimit(cap: number = planLimits().lists.countCap): number {
+export function cappedCountLimit(cap: number = storeLimits().lists.countCap): number {
   return cap + 1;
 }
 

@@ -24,7 +24,7 @@ import { formatPageNumber } from "@/lib/store-time-zone";
 /** Same-origin endpoints (pages/api/uploads) that pass the file to the API. */
 export const BUYER_UPLOAD_ENDPOINT = "/api/uploads";
 
-/** What a file input takes, as the page drew it (the API already bounded it by the plan). */
+/** What a file input takes, as the page drew it (the API already bounded it). */
 export interface BuyerUploadField {
   /** The input as the API knows it: `<app id>.<key>`. */
   field: string;
@@ -49,7 +49,7 @@ function positiveInteger(value: unknown): number | null {
 /**
  * The field from the values the page was given, or null when it can take no
  * file (no field key, a line input without its product). The values are used
- * as sent (the API bounded them by the plan); only the shape is checked: the
+ * as sent (the API bounded them); only the shape is checked: the
  * known types (every one when none is named), a positive size, 1 to 10 files.
  */
 export function buyerUploadField(input: {

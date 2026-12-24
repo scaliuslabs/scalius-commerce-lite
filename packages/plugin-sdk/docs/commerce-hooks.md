@@ -190,9 +190,9 @@ Rules:
 
 - A function that throws, times out, answers invalidly (`function_invalid_output`) or exceeds its read bounds is left out: `onError: "skip"` (the default).
 - Only `cart.transform`, `cart.line_prices`, `cart.validate` and `checkout.payment_methods` may declare `onError: "block"`. Checkout then stops with the store's buyer-safe text. The merchant approves it as access of its own ("can pause checkout"): an update that adds `onError: "block"` to a function pauses the app until the store owner approves it.
-- Wall budget: the smaller of `limits.wallMs` and 1.5 s. CPU: the smaller of your manifest `limits.cpuMs` and the plan ceiling (50 ms on the default, up to 200 ms on Paid), with a fixed 50 ms cap for `buyer.ui`.
+- Wall budget: the smaller of `limits.wallMs` and 1.5 s. CPU: the smaller of your manifest `limits.cpuMs` and the store's ceiling (50 ms on the default, up to 200 ms at standard capacity), with a fixed 50 ms cap for `buyer.ui`.
 - `priority` (0 to 1000, default 100): lower runs first among apps at the same point, until the merchant orders the point.
-- Sandboxed (Paid) apps run at once, up to four per checkout, so each added app does not add its wall time. A run that never returns (it held the thread) leaves its in-flight mark: run alone, the next checkout stops the app; run beside other apps, each of them runs alone once more, and only the one that hangs again is stopped.
+- Added apps run at once, up to four per checkout, so each added app does not add its wall time. A run that never returns (it held the thread) leaves its in-flight mark: run alone, the next checkout stops the app; run beside other apps, each of them runs alone once more, and only the one that hangs again is stopped.
 
 ### Testing
 
@@ -459,7 +459,7 @@ checkout: {
 }
 ```
 
-- `accept` is any of `image/jpeg`, `image/png`, `image/webp`, `application/pdf` (default all); `maxBytes` at most 20 MB; `maxFiles` at most 10 (default 1). The store's plan bounds both again (Free: 5 MB, 3 files) and the lower value wins; the buy form and checkout show the bounds that apply.
+- `accept` is any of `image/jpeg`, `image/png`, `image/webp`, `application/pdf` (default all); `maxBytes` at most 20 MB; `maxFiles` at most 10 (default 1). The store's plan bounds both again (small capacity: 5 MB, 3 files) and the lower value wins; the buy form and checkout show the bounds that apply.
 - The store types each file from its bytes (never its name), keeps it private and answers an upload id. The answer of the input is the ids joined by commas: your functions see it in `line.properties` (or the attribute) and the order line shows "2 files". You never receive the bytes in a function; price the input with a `cart.line_prices` add-on like any other.
 - Each upload is bound to your input, its product and one order: an id copied from another buyer, another product or an earlier order refuses checkout (`upload_unavailable`).
 - After the order, `order_uploads.list` (`read_orders`) answers your inputs' files on an order: `{ id, key, target, orderItemId, filename, mediaType, sizeBytes, url, urlExpiresAt }`. `url` streams the file for 5 minutes: fetch it when you need it, hand it to your print partner at once, never store or log it. You never see another app's files.
@@ -569,7 +569,7 @@ An app discount's class follows its target: `lines` is a product discount, `orde
 
 An app can stock and dress a store. It never publishes the shared theme.
 
-- **Batch create.** `products.batch_create`, `categories.batch_create` and `brands.batch_create` take `{ items }`, each the single create's body plus your `key`, and answer `created`, `replayed` or `failed` per item. An item's id derives from its key, so a retry never creates twice. The bound is a plan value: Free 4 products, 12 categories or 19 brands a call; Paid 20, 50, 50.
+- **Batch create.** `products.batch_create`, `categories.batch_create` and `brands.batch_create` take `{ items }`, each the single create's body plus your `key`, and answer `created`, `replayed` or `failed` per item. An item's id derives from its key, so a retry never creates twice. The bound is a store limit: Small capacity 4 products, 12 categories or 19 brands a call; standard capacity 20, 50, 50.
 - **Ownership.** Items an app creates are recorded as its own. `app_content.delete` permanently deletes only what the app created, from the trash.
 - **Handles.** Collections have a unique handle (`slug`; omitted, it derives from the name). Templates, page presets and section settings may name content by handle: `@category:<handle>` and `@collection:<handle>` in id lists, `{ "kind": "collection", "handle": "…" }` as a product source, `/collections/@<handle>` as a link. Handles resolve when a template is applied or listed. A homepage section naming a missing handle is left out and reported.
 - **Theme** (Sensitive `write_themes`). `theme.get`, `theme.apply_template` (your own template only; the replaced draft is kept as a restore point) and `theme.set_section_settings` (a merge into one section, revalidated) change the shared draft under `expectedRevision` (the draft's revision) and `basePublishedRevision`. Staff publish.

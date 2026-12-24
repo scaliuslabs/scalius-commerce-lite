@@ -2,10 +2,10 @@
 // reviewer reads it.
 //
 // D1 applies one migration file in one request, all or nothing, and bills
-// every row it writes (index entries included) against the plan's daily
-// quota: Free allows 100,000 rows written a day (docs/FREE-PLAN.md). A file
+// every row it writes (index entries included) against the store's daily
+// quota: Small capacity allows 100,000 rows written a day (docs/HOSTING.md). A file
 // that rewrites a table in proportion to the store's size can therefore never
-// apply on a large Free store, which then stays on its old release. Two
+// apply on a large small capacity store, which then stays on its old release. Two
 // migrations were rewritten by hand for exactly that (0221, 0225). So a
 // migration that rewrites existing rows says so, table by table, with the
 // basis of its estimate:
@@ -205,7 +205,7 @@ export function migrationWriteFindings(file, sql) {
     if (!declared.has(table.toLowerCase())) {
       findings.push(
         `${file} ${KIND_WORDS[kind]} ${table} without declaring it: add "-- rewrites ${table}: <rows written, bounded by what>" `
-        + "(D1 bills every row and index entry against the plan's daily write quota, and a file applies all or nothing), "
+        + "(D1 bills every row and index entry against the store's daily write quota, and a file applies all or nothing), "
         + "or move growing work to a chunked drain",
       );
     }

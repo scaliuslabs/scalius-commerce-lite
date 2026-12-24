@@ -241,8 +241,8 @@ export const RECOMMENDATION_BOUND_VALUE_BYTES = 500_000;
  * 393 ms, 8 811 ms, 25 1,489 ms (the shared popularity read, then 40 to 190
  * ms a ranking by its source). A refresh of N products costs
  * 2 * ceil(N / 2) ranking calls and ceil(N / RECOMMENDATION_STORE_BATCH_PRODUCTS)
- * store calls (Free: 5 products after a write, about 8 calls in all; Paid:
- * 40, about 42; the Paid nightly 200, about 203), inside Free's 50 and Paid's
+ * store calls (small capacity: 5 products after a write, about 8 calls in all; standard capacity:
+ * 40, about 42; the standard capacity nightly 200, about 203), inside small capacity's 50 and standard capacity's
  * 1,000 per invocation.
  */
 const RANKING_BATCH_SOURCES = 2;

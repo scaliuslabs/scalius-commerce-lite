@@ -57,7 +57,7 @@ export interface StorefrontRuntime {
   CDN_DOMAIN_URL?: string;
   /** Public media base URL from platform settings (R2 custom domain). */
   MEDIA_URL?: string;
-  /** The plan profile serves photos from the store's own origin (layout `platform.sameOriginMedia`). */
+  /** The capacity serves photos from the store's own origin (layout `platform.sameOriginMedia`). */
   SAME_ORIGIN_MEDIA?: boolean;
   /** Admin dashboard origin. */
   DASHBOARD_URL?: string;
@@ -202,7 +202,7 @@ export function getRuntimeMediaUrl(): string | undefined {
   return getRuntime()?.MEDIA_URL;
 }
 
-/** Whether the plan profile serves photos from the store's own origin. */
+/** Whether the capacity serves photos from the store's own origin. */
 export function getRuntimeSameOriginMedia(): boolean {
   return getRuntime()?.SAME_ORIGIN_MEDIA === true;
 }

@@ -2,7 +2,7 @@
 // A report is a few dozen bytes: the page type, a device class, a connection
 // word and up to three numbers. It is checked (shared/rum-report.ts) and
 // written as one Workers Analytics Engine data point when the `RUM` binding
-// exists; without it the report is dropped, which is the local and Free-plan
+// exists; without it the report is dropped, which is the local and small capacity
 // default. Nothing is logged, stored per buyer or answered with a body, and a
 // cross-site post is refused. The query that reads the data is in
 // docs/STOREFRONT-PERFORMANCE.md.

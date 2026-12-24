@@ -1,6 +1,6 @@
 /**
- * The seeded store of the Workers Free plan budget (free-plan-budget.test.ts
- * in Node, free-plan-workerd.test.ts in workerd): a published category, 3 SKUs
+ * The seeded store of the small capacity budget (capacity-budget.test.ts
+ * in Node, capacity-workerd.test.ts in workerd): a published category, 3 SKUs
  * (one optioned product), 100 single-SKU products for the 20- and 99-line
  * carts, shipping and delivery locations, email and customer sign-in settings,
  * the default theme published (a store's own saved theme), 1,000 orders for

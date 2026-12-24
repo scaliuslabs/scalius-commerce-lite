@@ -132,9 +132,9 @@ function trimTrailingSlashes(value: string): string {
  * The platform media address whose files the storefront serves on its own
  * origin (`/media/<key>`, lib/media-proxy.ts), so a page's images reuse the
  * connection that carried the page: the LCP image costs no second DNS lookup
- * or TLS handshake. Empty when they are not served that way: the plan
- * profile keeps the direct media address (`planLimits().sameOriginMedia`,
- * carried by the layout: every photo is a Worker request here, which Free
+ * or TLS handshake. Empty when they are not served that way: the store
+ * profile keeps the direct media address (`storeLimits().sameOriginMedia`,
+ * carried by the layout: every photo is a Worker request here, which small capacity
  * cannot afford), no platform media address, a merchant-chosen canonical CDN
  * (that choice stays), or a media address already on the store's origin.
  *

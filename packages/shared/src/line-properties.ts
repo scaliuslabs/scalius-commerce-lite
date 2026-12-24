@@ -649,7 +649,7 @@ export interface AppLineInputDeclaration {
   bulk?: LineInputBulk;
   /** Where the host draws its control (`LINE_INPUT_SURFACES`); absent: the buy form and the cart. */
   surfaces?: readonly LineInputSurface[];
-  /** `file`: the types, size and count it takes (`withBuyerUploadBounds` applies the plan's bounds). */
+  /** `file`: the types, size and count it takes (`withBuyerUploadBounds` applies the store's bounds). */
   accept?: readonly BuyerUploadType[];
   maxBytes?: number;
   maxFiles?: number;

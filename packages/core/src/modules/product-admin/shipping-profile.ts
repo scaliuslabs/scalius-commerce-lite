@@ -3,7 +3,7 @@
 // every write sets both (a database trigger refuses a row that disagrees).
 // `freeDelivery` is the deprecated alias older callers (imports, agents)
 // still send: true puts the product in the store's free-delivery profile,
-// false takes it out of a free profile.
+// false takes it out of small capacity.
 import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
 import { buildBatchGuard, isBatchGuardError, type Database } from "@scalius/database/client";
 import {
@@ -65,7 +65,7 @@ export function createFreeShippingProfileStatement(db: Database) {
 
 // ── The app API: a product's shipping profile as a resource ──────────────
 
-/** Products one `setProductShippingProfiles` call moves: one aggregate batch each, within the Free plan's 50 D1 calls. */
+/** Products one `setProductShippingProfiles` call moves: one aggregate batch each, within small capacity's 50 D1 calls. */
 export const MAX_PRODUCT_SHIPPING_PROFILE_TARGETS = 25;
 
 const PROFILE_GONE_GUARD = "PRODUCT_SHIPPING_PROFILE_GONE";
