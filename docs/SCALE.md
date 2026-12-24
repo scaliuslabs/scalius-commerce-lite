@@ -199,7 +199,7 @@ Rows one 3-line checkout reads and writes (quote, commit, after-response work):
 
 How far to trust the numbers:
 
-- **Rows read and written are exact and repeatable.** A checkout's reads follow the customers (200,000) and SKUs (156,244), not the orders.
+- **Rows read and written are exact and repeatable.** In the recorded D1 run a checkout's reads followed the customers (200,000) and SKUs (156,244), not the orders; since finding 12 they follow the cart.
 - **Orders per second and latency are indicative.** The runs share a 16 GB laptop with the clients and with other jobs (the load average is in each block). Compare engines within one block, and compare blocks by rows, not by seconds.
 - **D1 here is Miniflare, and the harness is most of a D1 checkout's time.** Its binding reaches workerd through the platform proxy, which costs about 2.6 ms of Node CPU per D1 call (measured: 3.1 ms a call, 200 calls). A checkout makes about 50 D1 calls, so about 150 ms of its 210 ms (one client) is the proxy; D1 itself spent 17 ms on the statements (D1 `meta.duration`) and the API about 45 ms of JS. Workers bindings have no such cost. A kept-alive connection the server has closed fails the next call with `ECONNRESET`; the harness retries it and counts it. D1 serializes writes, so 16 clients wait on one writer, and an order on a hot SKU also retries on the stock version check.
 - **PostgreSQL here is a local server** with a connection pool standing in for Hyperdrive, analyzed after the load (a bulk load leaves no planner statistics; a running store has autovacuum's). The 1,000,000-order copy needs more disk than the proof's host had, so PostgreSQL runs on a smaller order history: 50,000 orders on 2026-10-21 (the same catalogue, 50,000 products and 156,244 SKUs, which is what the reads follow). The D1 block was measured at `eab6aa4d0`; its reads, measured again at `523db6eaa` after the subtree change of finding 10, read the same rows.
@@ -240,3 +240,11 @@ What the proof and the gates found, and the design lesson each left. Numbers are
     checkout loads them all through `promotions_automatic_live_idx` (migration 0175) and the evaluator
     decides which reach the cart; no rule is parsed in SQL. Open on PostgreSQL: search, the product page
     and the feed page read far more tuples than on D1 (an open rule).
+12. **Everyday actions read the catalogue again, through a flag's index.** Without statistics SQLite takes
+    `deleted_at` or `track_inventory` for about ten rows and enters a table by it before a cart's three SKUs;
+    the plan says `SEARCH`, so no scan check saw it. D1's rows read at 20,000 SKUs (2026-12-25, 1,000
+    orders), before and after: a three-line order 101,110 and 602, shipping it 40,617 and 421, a price edit
+    658,671 and 13,838, one recommendation sweep 1,750,519 and 20,910, the setup guide 40,260 and 56, an
+    uncached storefront home 4,422 and 428. Guard: `apps/api/src/catalogue-rows-read.test.ts` (the same
+    actions at 100 and 2,000 SKUs). Limits left: the inventory list and its totals read every SKU about five
+    times over, and the customer list and dashboard activity count customers.
