@@ -22,7 +22,7 @@ import { orderListMessages } from "~/i18n/order-list";
 import { orderListMoreMessages } from "~/i18n/order-list-more";
 
 /** Quick ranges on Bangladesh calendar-day boundaries. */
-export const DATE_PRESETS = {
+const DATE_PRESETS = {
   today: () => ({ from: startOfToday(), to: endOfToday() }),
   yesterday: () => {
     const day = subDays(startOfToday(), 1);

@@ -46,7 +46,7 @@ const REFUND_REASONS = ["requested_by_customer", "returned_items", "duplicate", 
  * were spent, or are still to be issued), from its minor units into the
  * order's major units; null for any other failure.
  */
-export function giftCardRefundLimit(error: unknown, decimalPlaces: number): { max: number; spent: number; unissued: number } | null {
+function giftCardRefundLimit(error: unknown, decimalPlaces: number): { max: number; spent: number; unissued: number } | null {
   const details = readAdminApiError(error)?.details as Record<string, unknown> | undefined;
   if (details?.reason !== "gift_card_value_spent") return null;
   const major = (minor: unknown) => (Number.isSafeInteger(minor) && (minor as number) > 0 ? (minor as number) / 10 ** decimalPlaces : 0);
@@ -54,14 +54,14 @@ export function giftCardRefundLimit(error: unknown, decimalPlaces: number): { ma
 }
 
 /** The API refused because banks withdrew the money in disputes: the most it can refund (major units), or null. */
-export function lostToDisputeLimit(error: unknown, decimalPlaces: number): number | null {
+function lostToDisputeLimit(error: unknown, decimalPlaces: number): number | null {
   const details = readAdminApiError(error)?.details as Record<string, unknown> | undefined;
   if (details?.reason !== "payment_lost_to_dispute") return null;
   return Number.isSafeInteger(details.maxRefundMinor) ? (details.maxRefundMinor as number) / 10 ** decimalPlaces : 0;
 }
 
 /** The API refused because the refund would draw on a payment with an open dispute. */
-export function refusedForDispute(error: unknown): boolean {
+function refusedForDispute(error: unknown): boolean {
   return (readAdminApiError(error)?.details as Record<string, unknown> | undefined)?.reason === "payment_disputed";
 }
 
@@ -84,7 +84,7 @@ type RefundSource = OrderPaymentsPayload["refundSources"][number];
  * bank transfer), in minor units: the split `processRefund()` allocates,
  * previewed from the payments read's ordered sources.
  */
-export function manualRefundShareMinor(sources: readonly RefundSource[], amountMinor: number, decimalPlaces: number): number {
+function manualRefundShareMinor(sources: readonly RefundSource[], amountMinor: number, decimalPlaces: number): number {
   const scale = 10 ** decimalPlaces;
   return refundSettlementTotals(
     sources.map((source) => ({ settlement: source.settlement, refundableMinor: Math.round(source.refundable * scale) })),

@@ -62,8 +62,3 @@ export async function runMatching(
   }
 }
 
-/** The rows a target names, for actions that only work on ticked rows. */
-export function targetRows<T>(target: BulkTarget<T>): T[] {
-  return target.kind === "rows" ? target.rows : [];
-}
-

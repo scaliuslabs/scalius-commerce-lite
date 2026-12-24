@@ -28,7 +28,7 @@ export interface AppProviderRuntime {
 }
 
 /** A context for plugin work outside a Worker invocation (queues, scheduled jobs, tests). */
-export function detachedExecutionContext(): ExecutionContext {
+function detachedExecutionContext(): ExecutionContext {
   return {
     waitUntil: (promise: Promise<unknown>) => void promise.catch(() => undefined),
     passThroughOnException: () => undefined,

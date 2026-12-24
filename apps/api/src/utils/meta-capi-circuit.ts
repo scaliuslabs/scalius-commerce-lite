@@ -8,7 +8,7 @@ import { deleteSystemKv, getSystemKv, putSystemKv } from "@scalius/core/utils/sy
 import { workerCacheHint } from "@scalius/shared/worker-cache-hint";
 
 export const META_CAPI_BROWSER_CIRCUIT_KEY = "meta-capi:browser-events:circuit";
-export const META_CAPI_BROWSER_CIRCUIT_TTL_SECONDS = 15 * 60;
+const META_CAPI_BROWSER_CIRCUIT_TTL_SECONDS = 15 * 60;
 
 type CircuitEnv = Parameters<typeof workerCacheHint>[0];
 

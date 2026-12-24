@@ -397,7 +397,7 @@ function signedInHint(): boolean {
  * global.css then shows `[data-scalius-when="signed-in"]` parts instead of
  * `"signed-out"` ones. Kept current on sign-in, sign-out and back/forward.
  */
-export function syncSignedInState(): void {
+function syncSignedInState(): void {
   document.documentElement.toggleAttribute("data-scalius-signed-in", signedInHint());
 }
 

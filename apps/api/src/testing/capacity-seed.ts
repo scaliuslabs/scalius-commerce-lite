@@ -20,7 +20,7 @@ export function heroWithProductsTheme(): string {
   return JSON.stringify(theme);
 }
 
-export const CATALOG_LINES = 100;
+const CATALOG_LINES = 100;
 
 export function seedCatalog(sqlite: DatabaseSync): void {
   sqlite.exec(`

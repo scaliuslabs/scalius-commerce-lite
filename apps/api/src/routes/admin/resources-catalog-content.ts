@@ -235,7 +235,7 @@ export function presentCollection(row: CollectionRow): CollectionResourceData {
 }
 
 /** Collections by id (at most 90), in the trash or not, in the order asked; unknown ids are left out. */
-export async function readCollectionResources(db: Database, ids: readonly string[]): Promise<CollectionResourceData[]> {
+async function readCollectionResources(db: Database, ids: readonly string[]): Promise<CollectionResourceData[]> {
   const unique = [...new Set(ids)];
   if (unique.length === 0) return [];
   const rows = await db.select().from(collections).where(inArray(collections.id, unique)).all();

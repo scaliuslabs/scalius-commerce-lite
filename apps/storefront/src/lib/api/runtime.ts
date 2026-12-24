@@ -368,7 +368,7 @@ export function getRuntimeCspAllowedDomains(): string {
  * secret. Returns an empty object when the secret is missing or too short, so
  * every caller fails closed instead of guessing a credential.
  */
-export async function deriveRuntimeTokens(
+async function deriveRuntimeTokens(
   env: RequestRuntimeEnv | null | undefined,
 ): Promise<Pick<StorefrontRuntime, "API_TOKEN">> {
   const master = readMasterSecret(env);

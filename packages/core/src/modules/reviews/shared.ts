@@ -20,7 +20,7 @@ import { readReviewSettings, type ReviewSettings } from "../settings";
 
 export const DAY_SECONDS = 24 * 60 * 60;
 /** Order statuses whose handed-over lines may be reviewed. */
-export const REVIEWABLE_ORDER_STATUSES = ["delivered", "completed"] as const;
+const REVIEWABLE_ORDER_STATUSES = ["delivered", "completed"] as const;
 
 export function newReviewId(): string {
   return `rev_${nanoid(20)}`;

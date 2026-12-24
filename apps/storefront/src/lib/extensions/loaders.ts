@@ -36,10 +36,10 @@ export interface BundledStorefrontExtension {
  * The isolates' compatibility date: the platform moves it, apps do not choose it.
  * Held at 2026-07-30 with the plugin isolates (`nodejs_compat` would default on from 2026-08-04).
  */
-export const STOREFRONT_ISOLATE_COMPATIBILITY_DATE = "2026-07-30";
+const STOREFRONT_ISOLATE_COMPATIBILITY_DATE = "2026-07-30";
 
 /** The main module of every storefront isolate: the RPC entry around the app's module. */
-export const STOREFRONT_ISOLATE_MAIN = [
+const STOREFRONT_ISOLATE_MAIN = [
   'import { WorkerEntrypoint } from "cloudflare:workers";',
   'import storefront from "./storefront.js";',
   "export default class StorefrontIsolate extends WorkerEntrypoint {",

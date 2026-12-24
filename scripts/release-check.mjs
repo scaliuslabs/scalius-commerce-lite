@@ -2807,7 +2807,5 @@ export async function main(rawArgs = process.argv.slice(2), {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  main().then((exitCode) => {
-    process.exitCode = exitCode;
-  });
+  process.exitCode = await main();
 }

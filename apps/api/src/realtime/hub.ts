@@ -433,5 +433,3 @@ export function presenceOf(key: string, states: readonly SocketState[]): Realtim
     .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
     .map(({ at: _at, ...person }) => person);
 }
-
-export type { SocketState as RealtimeSocketState };

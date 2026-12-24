@@ -20,13 +20,7 @@ import {
 } from "@scalius/api-client/sdk";
 import { AdminApiResponseError } from "~/lib/admin-api-error";
 import { apiData, type ApiBody, type ApiResult } from "~/lib/api";
-import type {
-  CursorPagination,
-  MediaApiResponse,
-  LibraryMediaFile,
-  MediaFilterOptions,
-  MediaFolder,
-} from "../types";
+import type { MediaApiResponse, LibraryMediaFile, MediaFilterOptions, MediaFolder } from "../types";
 
 import { withDashboardBasePath } from "~/lib/dashboard-base-path";
 import { mediaText } from "~/i18n/media";
@@ -274,5 +268,3 @@ export class MediaApiClient {
     await apiData(deleteApiV1AdminMediaUploadsById({ path: { id: sessionId } }));
   }
 }
-
-export type { CursorPagination };

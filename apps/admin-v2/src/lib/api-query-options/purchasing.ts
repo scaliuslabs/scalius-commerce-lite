@@ -46,8 +46,6 @@ export type SupplierBody = ApiBody<typeof postApiV1AdminInventorySuppliers>;
 export type PurchaseOrderListQuery = ApiQuery<typeof getApiV1AdminInventoryPurchaseOrders>;
 export type PurchaseOrderSummary = ApiResult<typeof getApiV1AdminInventoryPurchaseOrders>["purchaseOrders"][number];
 export type PurchaseOrder = ApiResult<typeof getApiV1AdminInventoryPurchaseOrdersByPurchaseOrderId>;
-export type PurchaseOrderLine = PurchaseOrder["lines"][number];
-export type PurchaseOrderReceipt = PurchaseOrder["receipts"][number];
 export type PurchaseOrderStatus = PurchaseOrder["status"];
 export type PurchaseOrderBody = ApiBody<typeof postApiV1AdminInventoryPurchaseOrders>;
 export type PurchaseOrderReceiveBody = ApiBody<typeof postApiV1AdminInventoryPurchaseOrdersByPurchaseOrderIdReceive>;
@@ -55,8 +53,6 @@ export type PurchaseOrderReceiveBody = ApiBody<typeof postApiV1AdminInventoryPur
 export type TransferListQuery = ApiQuery<typeof getApiV1AdminInventoryTransfers>;
 export type TransferSummary = ApiResult<typeof getApiV1AdminInventoryTransfers>["transfers"][number];
 export type Transfer = ApiResult<typeof getApiV1AdminInventoryTransfersByTransferId>;
-export type TransferLine = Transfer["lines"][number];
-export type TransferActivity = Transfer["activity"][number];
 export type TransferStatus = Transfer["status"];
 export type TransferBody = ApiBody<typeof postApiV1AdminInventoryTransfers>;
 

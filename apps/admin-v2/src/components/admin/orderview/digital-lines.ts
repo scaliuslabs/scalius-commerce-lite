@@ -14,12 +14,12 @@ export interface LineDownload {
   revoked: boolean;
 }
 
-export interface LineKey {
+interface LineKey {
   keyId: string;
   last4: string;
 }
 
-export interface DigitalLine {
+interface DigitalLine {
   item: Pick<OrderItem, "id" | "productId" | "productName" | "variantLabel">;
   downloads: LineDownload[];
   keys: LineKey[];

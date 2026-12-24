@@ -25,7 +25,7 @@ import { Label } from "~/components/ui/label";
 import { CommandKeyNotice } from "~/components/admin/shared/CommandKeyNotice";
 
 // The helpers the page decides with live in fulfilment-groups.ts: this dialog loads on demand.
-export { canSendWithOwnCourier, remainingToSend, type ManualFulfillmentKind } from "./fulfilment-groups";
+export { type ManualFulfillmentKind } from "./fulfilment-groups";
 
 type FieldErrors = Partial<Record<"items" | "trackingUrl" | "amount", string>>;
 

@@ -4,19 +4,6 @@ import { isDatabaseError } from "@scalius/database/errors";
 import { AppError, ServiceUnavailableError } from "./api-error";
 import { logOpsEvent } from "./ops-log";
 
-/** Standard success response shape: { success: true, data: T } */
-export interface ApiSuccessResponse<T> {
-  success: true;
-  data: T;
-}
-
-export interface PaginationMeta {
-  page: number;
-  limit: number;
-  total: number;
-  totalPages: number;
-}
-
 /** Standard error response shape */
 export interface ApiErrorResponse {
   success: false;

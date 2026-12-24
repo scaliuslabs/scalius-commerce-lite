@@ -173,7 +173,7 @@ export async function meterSeededD1(seeded: DatabaseSync, options: { statements?
 
 const DAY = 86_400;
 /** Orders a day in the seeded history: both store sizes share it, so only the history's length differs. */
-export const HISTORY_ORDERS_PER_DAY = 100;
+const HISTORY_ORDERS_PER_DAY = 100;
 
 /**
  * A steady-state store's history in a migrated database that already holds

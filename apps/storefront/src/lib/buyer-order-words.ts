@@ -12,7 +12,7 @@ import type { CustomerPaymentRecovery } from "./api/customer-auth";
 
 type PaymentRecoveryRefusal = NonNullable<CustomerPaymentRecovery["refusal"]>;
 
-export type { BuyerOrderDetailView, BuyerOrderView } from "@scalius/shared/buyer-order-view";
+export type { BuyerOrderView } from "@scalius/shared/buyer-order-view";
 
 /**
  * The order's one status word, the tracker's own words: "Order placed", "On

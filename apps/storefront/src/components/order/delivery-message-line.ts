@@ -17,7 +17,7 @@ export interface DeliveryMessageExtra {
   updatedAt?: string;
 }
 
-export function readDeliveryMessage(value: unknown): DeliveryMessageExtra | null {
+function readDeliveryMessage(value: unknown): DeliveryMessageExtra | null {
   if (!value || typeof value !== "object") return null;
   const { messageId, hasLink, updatedAt } = value as Record<string, unknown>;
   if (!isDigitalId(messageId)) return null;

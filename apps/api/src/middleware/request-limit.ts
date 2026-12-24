@@ -15,9 +15,9 @@ import { isWithinRateLimit, RATE_LIMIT_WINDOW_SECONDS, rateLimitKey } from "../u
 import { routeLimitOf, type RouteLimit } from "../runtime/route-limits";
 
 /** The wait every refusal names: both limiter namespaces count per 60 s. */
-export const REQUEST_LIMIT_RETRY_SECONDS = RATE_LIMIT_WINDOW_SECONDS;
+const REQUEST_LIMIT_RETRY_SECONDS = RATE_LIMIT_WINDOW_SECONDS;
 /** How long a tried secret stays free to send again from the same client. */
-export const GUESS_MEMO_SECONDS = 60 * 60;
+const GUESS_MEMO_SECONDS = 60 * 60;
 /** At most this many values of one guessed field are read from a body (the schemas allow five codes). */
 const MAX_GUESSES_PER_REQUEST = 10;
 
@@ -26,14 +26,14 @@ const MAX_GUESSES_PER_REQUEST = 10;
  * Cache API, like the limiter counters themselves (both are per location);
  * without one, every value is a new guess.
  */
-export interface GuessMemo {
+interface GuessMemo {
   has(key: string): Promise<boolean>;
   add(key: string): Promise<void>;
 }
 
 const MEMO_ORIGIN = "https://request-limit.invalid/guess/";
 
-export function cacheGuessMemo(cache: Pick<Cache, "match" | "put">): GuessMemo {
+function cacheGuessMemo(cache: Pick<Cache, "match" | "put">): GuessMemo {
   return {
     has: async (key) => Boolean(await cache.match(`${MEMO_ORIGIN}${key}`).catch(() => undefined)),
     add: (key) => cache.put(
@@ -200,12 +200,12 @@ async function chargeGuesses(c: LimitContext, guesses: NonNullable<RouteLimit["g
   }
 }
 
-export interface RequestLimitDeps {
+interface RequestLimitDeps {
   /** The tried-secret memo; defaults to the data center's Cache API (none where it is missing). */
   guessMemo?: () => GuessMemo | null;
 }
 
-export function createRequestLimitMiddleware(deps: RequestLimitDeps = {}): MiddlewareHandler<{ Bindings: Env }> {
+function createRequestLimitMiddleware(deps: RequestLimitDeps = {}): MiddlewareHandler<{ Bindings: Env }> {
   const memoOf = deps.guessMemo ?? defaultGuessMemo;
   return async (c, next) => {
     if (c.req.method === "OPTIONS") return next();

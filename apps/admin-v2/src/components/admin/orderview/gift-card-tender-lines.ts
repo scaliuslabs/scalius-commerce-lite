@@ -12,7 +12,7 @@ interface PaymentGiftCard {
 }
 
 /** The row's gift card (`giftCard` on the payments read), narrowed at runtime. */
-export function paymentGiftCard(payment: PaymentRow): PaymentGiftCard | null {
+function paymentGiftCard(payment: PaymentRow): PaymentGiftCard | null {
   const value = (payment as { giftCard?: unknown }).giftCard;
   if (!value || typeof value !== "object") return null;
   const card = value as Record<string, unknown>;

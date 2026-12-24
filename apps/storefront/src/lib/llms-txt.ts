@@ -58,7 +58,7 @@ export function llmsTxtStoreOf(layout: LayoutData | null, baseUrl: string): Llms
  * it sells, where its policies and contact are, and the machine-readable
  * ways in (sitemap, product feed when published, the read-only UCP catalog).
  */
-export function buildLlmsTxt(baseUrl: string, store: LlmsTxtStore): string {
+function buildLlmsTxt(baseUrl: string, store: LlmsTxtStore): string {
   const link = (title: string, path: string, note = "") => `- [${title}](${baseUrl}${path})${note ? `: ${note}` : ""}`;
   const sections = [
     `# ${store.name}\n\n> The online store of ${store.name}: its catalog, prices and availability, readable by shopping and research agents through the links below.`,

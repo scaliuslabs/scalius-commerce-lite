@@ -16,7 +16,6 @@ import { queryKeys } from "../query-keys";
 import { useCommand } from "~/lib/use-command";
 
 export type Market = ApiResult<typeof getApiV1AdminSettingsMarkets>["items"][number];
-export type MarketPresence = NonNullable<Market["presence"]>;
 export type CreateMarketBody = ApiBody<typeof postApiV1AdminSettingsMarkets>;
 export type UpdateMarketBody = ApiBody<typeof patchApiV1AdminSettingsMarketsById>;
 

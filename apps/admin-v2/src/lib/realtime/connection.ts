@@ -607,7 +607,7 @@ export interface TabChannel {
 }
 
 /** Runs `hold` while this tab holds the group's exclusive lock (`navigator.locks.request`); it waits its turn. */
-export type TabLock = (hold: () => Promise<void>) => void;
+type TabLock = (hold: () => Promise<void>) => void;
 
 /** A follower re-sends its registration this often. */
 const TAB_HEARTBEAT_MS = 20_000;

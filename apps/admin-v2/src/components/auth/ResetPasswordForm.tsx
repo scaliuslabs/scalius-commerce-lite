@@ -251,7 +251,7 @@ export function ResetPasswordForm() {
           <p className="text-muted-foreground">{t("inviteAccount", { email: inviteDetails.email })}</p>
         </div>
       ) : null}
-      <form method="post" action="/auth/reset-password" onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">
+      <form method="post" action="/auth/reset-password" onSubmit={(event) => void handleSubmit(event)} noValidate className="flex flex-col gap-4">
         <AuthAlert message={failure} />
         <Field id="new-password" label={t(invite ? "password" : "newPassword")} error={passwordMessage} help={t("passwordHint")}>
           <PasswordInput

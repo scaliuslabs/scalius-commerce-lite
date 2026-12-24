@@ -23,7 +23,7 @@ export const AMBIENT_TABLES = [
 export const MAX_MEDIAN_TOOL_CALLS = 6;
 export const MAX_TASK_TOKENS = 40_000;
 
-export interface TaskReport {
+interface TaskReport {
   n: number;
   prompt: string;
   grant: EvalGrant;
@@ -82,7 +82,7 @@ export interface EvalReport {
 
 /** Each table's rows, serialized one per row, so a wrong write can be shown, not only counted. */
 /** A recorded call as the budget and approval checks read it. */
-export function budgetCall(record: ToolCallRecord): BudgetCall & ApprovalCall {
+function budgetCall(record: ToolCallRecord): BudgetCall & ApprovalCall {
   const errorCode = (record.structured.error as { code?: unknown } | undefined)?.code;
   const approvalId = (record.structured.confirmation as { approvalId?: unknown } | undefined)?.approvalId;
   return {
@@ -97,7 +97,7 @@ export function budgetCall(record: ToolCallRecord): BudgetCall & ApprovalCall {
   };
 }
 
-export function tableRows(sqlite: DatabaseSync): Map<string, string[]> {
+function tableRows(sqlite: DatabaseSync): Map<string, string[]> {
   const tables = sqlite.prepare(`SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'
     AND sql NOT LIKE 'CREATE VIRTUAL%' ORDER BY name`).all() as Array<{ name: string }>;
   const rows = new Map<string, string[]>();

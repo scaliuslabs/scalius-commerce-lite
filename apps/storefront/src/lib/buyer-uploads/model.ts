@@ -128,7 +128,7 @@ export function buyerUploadAcceptAttribute(accept: readonly BuyerUploadType[]): 
 }
 
 /** "JPG, PNG or PDF". */
-export function buyerUploadTypeList(accept: readonly BuyerUploadType[], or: string): string {
+function buyerUploadTypeList(accept: readonly BuyerUploadType[], or: string): string {
   const labels = accept.map((type) => TYPE_LABELS[type]);
   if (labels.length <= 1) return labels.join("");
   return `${labels.slice(0, -1).join(", ")} ${or} ${labels[labels.length - 1]}`;
@@ -154,7 +154,7 @@ export function buyerUploadHint(copy: BuyerUploadCopy, field: BuyerUploadField, 
 }
 
 /** The type the browser says a chosen file is, else its extension's; null when it is none of ours. */
-export function buyerUploadFileType(file: { name: string; type: string }): BuyerUploadType | null {
+function buyerUploadFileType(file: { name: string; type: string }): BuyerUploadType | null {
   const declared = file.type.toLowerCase() === "image/jpg" ? "image/jpeg" : file.type.toLowerCase();
   if (isUploadType(declared)) return declared;
   const extension = /\.[A-Za-z0-9]{1,8}$/u.exec(file.name)?.[0]?.toLowerCase();
@@ -165,7 +165,7 @@ export function buyerUploadFileType(file: { name: string; type: string }): Buyer
 export type BuyerUploadProblem = "type" | "size" | "count" | "rate" | "pending" | "unknown" | "failed";
 
 /** Why a chosen file is not sent (its kind, or its size; an empty file is no file of ours), or null. */
-export function checkBuyerUploadFile(
+function checkBuyerUploadFile(
   file: { name: string; type: string; size: number },
   field: Pick<BuyerUploadField, "accept" | "maxBytes">,
 ): "type" | "size" | null {

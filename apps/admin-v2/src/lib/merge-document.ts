@@ -8,7 +8,7 @@ import { realtimeMergeMessages } from "~/i18n/realtime-merge";
 import { mergeDisplayValue, requestMergeChoice, type MergeChoiceRow } from "./merge-choice";
 import { resolveMerge, threeWayMerge, type MergeClash, type MergeOptions } from "./three-way-merge";
 
-export { mergeDisplayValue, requestMergeChoice, resolveMerge, threeWayMerge };
+export { mergeDisplayValue, requestMergeChoice, threeWayMerge };
 
 /** Words for showing a value in the side-by-side choice. */
 export function mergeWords() {
@@ -42,7 +42,7 @@ export function clashRows(
 }
 
 /** The label the page shows for a field: its control's `<label>`, else the key in words. */
-export function fieldLabel(path: string, fields: Record<string, string> | ((path: string) => string | undefined) | undefined): string {
+function fieldLabel(path: string, fields: Record<string, string> | ((path: string) => string | undefined) | undefined): string {
   const lookup = (key: string) => typeof fields === "function" ? fields(key) : fields?.[key];
   const controlId = lookup(path) ?? lookup(path.split(".")[0]!);
   if (controlId && typeof document !== "undefined" && typeof CSS !== "undefined") {

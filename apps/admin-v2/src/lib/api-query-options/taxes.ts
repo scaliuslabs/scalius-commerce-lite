@@ -14,7 +14,6 @@ export type TaxSettingsRecord = TaxConfigurationPayload["settings"];
 export type TaxClassRecord = TaxConfigurationPayload["classes"][number];
 export type TaxRateRecord = TaxConfigurationPayload["rates"][number];
 export type TaxRegionRecord = TaxConfigurationPayload["regions"][number];
-export type TaxJurisdictionOption = TaxConfigurationPayload["jurisdictions"][number];
 export type TaxClassificationItem =
   ApiResult<typeof getApiV1AdminTaxesClassifications>["items"][number];
 export type TaxClassificationKind = TaxClassificationItem["kind"];

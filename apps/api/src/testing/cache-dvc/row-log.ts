@@ -32,7 +32,7 @@ const LOG_TABLE = "_dvc_log";
 const COLUMN_CHUNK = 60;
 
 /** Parse one `quote()` literal back into a value. */
-export function parseQuoted(literal: string): SqlValue {
+function parseQuoted(literal: string): SqlValue {
   if (literal === "NULL") return null;
   if (literal.startsWith("'")) return literal.slice(1, -1).replace(/''/g, "'");
   if (/^X'/i.test(literal)) {

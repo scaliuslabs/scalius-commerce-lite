@@ -30,9 +30,9 @@ import { storeLimits } from "@scalius/shared/capacity";
 import { storeTimeZoneOf } from "../utils/store-time-zone";
 
 /** No run starts this long after the tick began (each run is bounded by its own wall time). */
-export const PLUGIN_CRON_TICK_BUDGET_MS = 3 * 60 * 1000;
+const PLUGIN_CRON_TICK_BUDGET_MS = 3 * 60 * 1000;
 /** How far back a missed slot is still run. */
-export const PLUGIN_CRON_LOOKBACK_MINUTES = 24 * 60;
+const PLUGIN_CRON_LOOKBACK_MINUTES = 24 * 60;
 
 export interface PluginCronTickResult {
   due: number;

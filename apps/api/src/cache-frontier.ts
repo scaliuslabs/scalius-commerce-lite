@@ -41,7 +41,7 @@ import { readWorkerVersion, type WorkerVersionMetadataEnv } from "@scalius/share
 import { deriveRuntimeSecret, readMasterSecret } from "@scalius/shared/runtime-secrets";
 
 /** The Platform settings row as stored (`settings` category `platform`, key `document`). */
-export interface PlatformSettingsRow {
+interface PlatformSettingsRow {
   readonly value: string;
   readonly revision: number;
 }

@@ -13,7 +13,7 @@ export interface PointerSample {
 }
 
 /** Slower than this (px/ms) over the last WINDOW_MS is a pointer settling on its target. */
-export const REST_SPEED = 0.15;
+const REST_SPEED = 0.15;
 /** No movement for this long (two frames) is a pointer at rest. */
 export const REST_MS = 32;
 /** The span of motion the speed is read over: a few frames, so one jittery event does not decide. */

@@ -118,7 +118,7 @@ export function SetupForm({ setupTokenRequired = false }: { setupTokenRequired?:
   return (
     <div className="flex flex-col gap-6">
       <AuthHeader title={t("setupTitle")} description={t("setupDescription")} />
-      <form ref={formRef} method="post" action="/auth/setup" onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">
+      <form ref={formRef} method="post" action="/auth/setup" onSubmit={(event) => void handleSubmit(event)} noValidate className="flex flex-col gap-4">
         <AuthAlert message={failure}>
           {failure?.key === "adminExists" ? (
             <Link to="/auth/login" className={linkClassName}>

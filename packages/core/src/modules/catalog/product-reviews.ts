@@ -5,7 +5,7 @@
 // the buyer-safe fields: no order, customer or moderation facts. The catalogue
 // reads these tables through its own selects, never through the reviews
 // domain (no catalog -> reviews edge).
-import { and, asc, desc, eq, gt, isNull, lt, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, gt, isNull, lt, or, type SQL } from "drizzle-orm";
 import type { Database } from "@scalius/database/client";
 import { productReviews, productReviewStats, products } from "@scalius/database/schema";
 import { reviewsEnabledSql } from "../settings";
@@ -76,7 +76,7 @@ export function reviewStatsSelection() {
   };
 }
 
-export function presentReviewSummary(stats: ReviewStatsColumns): PublicReviewSummary {
+function presentReviewSummary(stats: ReviewStatsColumns): PublicReviewSummary {
   const count = stats.reviewCount ?? 0;
   return {
     average: count > 0 ? (stats.ratingAvgCenti ?? 0) / 100 : 0,
@@ -97,7 +97,7 @@ function encodeCursor(cursor: ReviewCursor): string {
   return btoa(JSON.stringify([cursor.publishedAt, cursor.id, cursor.rating])).replace(/=+$/, "");
 }
 
-export function decodePublicReviewCursor(value: string | null | undefined): ReviewCursor | null {
+function decodePublicReviewCursor(value: string | null | undefined): ReviewCursor | null {
   if (!value || value.length > 200) return null;
   try {
     const parsed: unknown = JSON.parse(atob(value));
@@ -153,7 +153,7 @@ export interface PublicReviewQuery {
  * `(product_id, status, published_at DESC, id)`; the rating sorts and filter
  * order that slice, never the whole table.
  */
-export async function readPublishedReviews(
+async function readPublishedReviews(
   db: Database,
   productId: string,
   query: PublicReviewQuery = {},

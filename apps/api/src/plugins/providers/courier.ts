@@ -159,7 +159,7 @@ async function courierLocationIds(
 }
 
 /** One app courier as a delivery courier. */
-export function appCourier(
+function appCourier(
   runtime: AppProviderRuntime,
   installation: PluginInstallation,
   declaration: CourierDeclaration,
@@ -279,7 +279,7 @@ export function appCourier(
 }
 
 /** Every courier these installations declare. */
-export function appCouriers(runtime: AppProviderRuntime, installations: readonly PluginInstallation[]): Courier[] {
+function appCouriers(runtime: AppProviderRuntime, installations: readonly PluginInstallation[]): Courier[] {
   const couriers: Courier[] = [];
   for (const installation of installations) {
     for (const declaration of installation.manifest.providers) {

@@ -12,7 +12,7 @@ import { canonicalStorefrontLink } from "@scalius/shared/storefront-theme";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { SearchableSelect, type SearchableSelectLoader } from "~/components/ui/searchable-select";
-import { MediaManager, type MediaFile } from "~/components/admin/media-manager";
+import { MediaManager } from "~/components/admin/media-manager";
 import { useServerFieldError } from "~/components/admin/shared/SaveBar";
 import { apiData } from "~/lib/api";
 import { categoryFormOptionsQueryOptions } from "~/lib/api-query-options/categories";
@@ -192,7 +192,7 @@ export function MediaField({ id, label, help, mediaId, previews, onPick, onRemov
 }
 
 /** Chosen records or values in order: move up or down, remove, and the control that adds one. */
-export function PickList({ label, help, items, onChange, error, children }: {
+function PickList({ label, help, items, onChange, error, children }: {
   label: ReactNode;
   help?: ReactNode;
   items: ReadonlyArray<{ id: string; name: string }>;

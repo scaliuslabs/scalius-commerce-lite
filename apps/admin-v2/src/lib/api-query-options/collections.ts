@@ -1,30 +1,15 @@
 import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
-import {
-  getApiV1AdminCollections,
-  getApiV1AdminCollectionsById,
-  getApiV1AdminCollectionsByIds,
-  getApiV1AdminCollectionsCategoryOptions,
-  getApiV1AdminCollectionsFormOptions,
-  getApiV1AdminCollectionsProductOptions,
-  type postApiV1AdminCollections,
-} from "@scalius/api-client/sdk";
-import { apiData, type ApiBody, type ApiQuery, type ApiResult } from "../api";
+import { getApiV1AdminCollections, getApiV1AdminCollectionsById, getApiV1AdminCollectionsByIds, getApiV1AdminCollectionsCategoryOptions, getApiV1AdminCollectionsProductOptions } from "@scalius/api-client/sdk";
+import { apiData, type ApiQuery, type ApiResult } from "../api";
 import { queryKeys } from "../query-keys";
 
 const MODERATE_STALE_TIME_MS = 1000 * 60 * 2;
 const LOOKUP_STALE_TIME_MS = 1000 * 60 * 10;
 
 export type CollectionSummaryDto = ApiResult<typeof getApiV1AdminCollections>["collections"][number];
-export type CollectionDto = ApiResult<typeof getApiV1AdminCollectionsById>;
-export type CollectionPresentation = CollectionDto["presentation"];
-export type CreateCollectionInput = ApiBody<typeof postApiV1AdminCollections>;
-export type CollectionsByIdsPayload = ApiResult<typeof getApiV1AdminCollectionsByIds>;
-export type CollectionFormOptionsPayload = ApiResult<typeof getApiV1AdminCollectionsFormOptions>;
-export type CollectionCategoryOptionsPayload =
+type CollectionsByIdsPayload = ApiResult<typeof getApiV1AdminCollectionsByIds>;
+type CollectionCategoryOptionsPayload =
   ApiResult<typeof getApiV1AdminCollectionsCategoryOptions>;
-export type CollectionProductOptionsPayload =
-  ApiResult<typeof getApiV1AdminCollectionsProductOptions>;
-export type CollectionProductOptionDto = CollectionProductOptionsPayload["products"][number];
 
 const EMPTY_COLLECTIONS_BY_IDS: CollectionsByIdsPayload = { collections: [] };
 const EMPTY_COLLECTION_CATEGORY_OPTIONS: CollectionCategoryOptionsPayload = {

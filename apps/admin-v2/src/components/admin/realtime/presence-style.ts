@@ -12,7 +12,7 @@ import { getLocale } from "~/i18n";
 const PRESENCE_COLOURS = 6;
 
 /** A small stable hash of the staff id (FNV-1a), into the palette. */
-export function presenceColour(id: string): number {
+function presenceColour(id: string): number {
   let hash = 0x811c9dc5;
   for (let index = 0; index < id.length; index += 1) {
     hash ^= id.charCodeAt(index);

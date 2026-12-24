@@ -64,8 +64,8 @@ export const EMPTY_ABANDONED_CHECKOUT_MAX_AGE_MINUTES = 60;
 /** Due review requests turned into outbox rows per run (Wave B §2.3). */
 export const REVIEW_REQUEST_SWEEP_LIMIT = 100;
 export const META_PURCHASE_OUTBOX_SWEEP_LIMIT = 25;
-export const TRACKING_DELIVERY_SWEEP_LIMIT = 10;
-export const TRACKING_PURGE_SWEEP_LIMIT = 200;
+const TRACKING_DELIVERY_SWEEP_LIMIT = 10;
+const TRACKING_PURGE_SWEEP_LIMIT = 200;
 export const CUSTOMER_AUTH_OTP_SWEEP_LIMIT = 200;
 /** The backlog of receipts an older release kept drains at this many a run (standard capacity: every 15 minutes). */
 export const AUTH_OTP_DELIVERY_RECEIPT_SWEEP_LIMIT = 500;
@@ -1029,7 +1029,7 @@ export const BACKGROUND_DRAINS: ReadonlyArray<BackgroundDrain> = [
 ];
 
 /** The drains a tick at `scheduledAt` runs (every one on a manual run): each `last` one only on its minutes. */
-export function scheduledDrains(scheduledAt: number | undefined): BackgroundDrain[] {
+function scheduledDrains(scheduledAt: number | undefined): BackgroundDrain[] {
   const minute = scheduledAt === undefined ? undefined : Math.floor(scheduledAt / DRAIN_TICK_MS);
   return BACKGROUND_DRAINS.filter((drain) => !drain.last || minute === undefined || minute % drain.last.everyMinutes() === 0);
 }

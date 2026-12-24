@@ -24,7 +24,7 @@ export interface StorefrontPart {
 }
 
 /** The app's newest problem that is about this part (any part when none is named). */
-export function storefrontProblemFor(problems: readonly AppStorefrontProblem[], appId: string, part?: StorefrontPart): AppStorefrontProblem | null {
+function storefrontProblemFor(problems: readonly AppStorefrontProblem[], appId: string, part?: StorefrontPart): AppStorefrontProblem | null {
   return problems.find((problem) => problem.id === appId && (!part || (
     problem.kind === part.kind && problem.type === part.type && (part.target === undefined || problem.target === part.target)
   ))) ?? null;

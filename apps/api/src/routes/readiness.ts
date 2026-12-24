@@ -307,7 +307,7 @@ function degradedCheckSummaries(checks: CheckResult[]): string[] {
  * failing check: its class only, never a binding name, a schema, a secret's
  * name or an error message.
  */
-export type ReadinessReason = "database" | "storage" | "rate_limit" | "configuration" | "setup";
+type ReadinessReason = "database" | "storage" | "rate_limit" | "configuration" | "setup";
 
 function reasonOf(name: string): ReadinessReason {
   if (name === "r2") return "storage";
@@ -322,7 +322,7 @@ function reasonOf(name: string): ReadinessReason {
  * (`OPS_READINESS_PURPOSE`, derived from the master secret on demand), which
  * unlocks this detail and nothing else.
  */
-export const READINESS_OPERATOR_HEADER = "X-API-Token";
+const READINESS_OPERATOR_HEADER = "X-API-Token";
 
 /**
  * True for the store's readiness token, false for another; null when none was

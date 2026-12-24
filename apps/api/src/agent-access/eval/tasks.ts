@@ -13,7 +13,7 @@ import type { TaskBudget } from "./budget";
 import type { EvalFixtures } from "./seed";
 import type { EvalGrant, EvalStore } from "./store";
 
-export interface TaskContext {
+interface TaskContext {
   agent: ScriptedAgent;
   fx: EvalFixtures;
   sqlite: DatabaseSync;
@@ -67,11 +67,6 @@ async function findOrder(ctx: TaskContext, number: string) {
   const order = rowsOf(data)[0];
   if (!order) throw new Error(`order ${number} not found by search`);
   return order as { id: string; [key: string]: unknown };
-}
-
-async function findProductVariant(ctx: TaskContext, search: string) {
-  const data = await ctx.agent.read("dashboard.resources.variants.lookup", { body: { skus: [search] } });
-  return rowsOf(data)[0] as { id: string; productId: string; sku: string; [key: string]: unknown } | undefined;
 }
 
 function nextWeekday(day: number, hour: number, minute: number): number {

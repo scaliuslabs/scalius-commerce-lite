@@ -30,7 +30,7 @@ import type { PaymentDispute, PaymentDisputeStatus } from "@scalius/shared/plugi
  * special cases): ISK and UGX are sent as two-decimal values, the
  * three-decimal currencies only in multiples of ten, MGA without decimals.
  */
-export const STRIPE_AMOUNT_CODECS: ProviderAmountCodecs = {
+const STRIPE_AMOUNT_CODECS: ProviderAmountCodecs = {
   ISK: { wireExponent: 2 },
   UGX: { wireExponent: 2 },
   BHD: { minorIncrement: 10 },

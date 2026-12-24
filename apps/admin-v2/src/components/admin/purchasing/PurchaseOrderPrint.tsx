@@ -11,7 +11,7 @@ import { formatDay, formatMoment, lineName } from "./purchasing-format";
 
 type Translate = (key: PurchasingMessageKey, vars?: Record<string, string | number>) => string;
 
-export const PURCHASE_ORDER_PRINT_CSS = `
+const PURCHASE_ORDER_PRINT_CSS = `
   @page { margin: 16mm; }
   * { box-sizing: border-box; }
   body { margin: 0; background: #fff; color: #111; font: 13px/1.5 Inter, "Noto Sans Bengali", system-ui, sans-serif; }
@@ -35,7 +35,7 @@ export const PURCHASE_ORDER_PRINT_CSS = `
 `;
 
 /** The purchase order as a paper document: who, where, when, the lines and the totals. */
-export function PurchaseOrderSheet({ order, storeName, t, fmt }: {
+function PurchaseOrderSheet({ order, storeName, t, fmt }: {
   order: PurchaseOrder;
   storeName: string;
   t: Translate;

@@ -21,7 +21,7 @@ const GONE: AppName = { status: "gone" };
  * installed, the removed apps' data). Nothing is read without an app id or
  * without apps.view; those apps read as unknown.
  */
-export function useAppNames(appIds: readonly string[]): (appId: string) => AppName {
+function useAppNames(appIds: readonly string[]): (appId: string) => AppName {
   const canView = usePermissions().hasPermission(PERMISSIONS.APPS_VIEW);
   const wanted = canView && appIds.length > 0;
   const installed = useQuery({ ...appsQueryOptions(), enabled: wanted, staleTime: APP_NAMES_STALE_MS });

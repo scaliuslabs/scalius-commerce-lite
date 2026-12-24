@@ -1,7 +1,7 @@
 import { basename } from "node:path";
 
 // The keys Astro and Vite define without any env file.
-export const BUILT_IN_ENV_KEYS = Object.freeze(["ASSETS_PREFIX", "BASE_URL", "DEV", "MODE", "PROD", "SITE", "SSR"]);
+const BUILT_IN_ENV_KEYS = Object.freeze(["ASSETS_PREFIX", "BASE_URL", "DEV", "MODE", "PROD", "SITE", "SSR"]);
 const BUILT_IN_ENV_OBJECT = `({${BUILT_IN_ENV_KEYS.map((key) => `${key}:import.meta.env.${key}`).join(",")}})`;
 
 export function isLocalEnvFileName(name) {
