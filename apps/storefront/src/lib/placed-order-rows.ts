@@ -4,12 +4,13 @@
 import { checkoutText } from "@/lib/checkout-text";
 import type { OrderReceiptDiscount } from "@/lib/api/types";
 import { giftCardCheckoutCopy } from "@/lib/checkout/gift-cards";
-import { readReceiptGiftCardTenders, type OrderGiftCardFacts } from "@/lib/order-success-state";
+import { readReceiptGiftCardTenders } from "@/lib/order-success-state";
 import type { CheckoutLanguageData } from "@scalius/shared/checkout-language";
 import { orderDeliveryMode, orderSummaryRows, type OrderSummaryRowFacts } from "@scalius/shared/order-summary-rows";
 
 export function placedOrderRows(
-  order: OrderGiftCardFacts & {
+  order: {
+    giftCardTenders?: unknown;
     shippingMethodKind?: string | null;
     requiresShipping?: boolean | null;
     shippingMethodName?: string | null;
