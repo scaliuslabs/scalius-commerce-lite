@@ -12,7 +12,6 @@ Install, configure and deploy from the repository root (see the [root README](..
 | `pnpm --filter ./apps/storefront build` | Runs `scripts/generate-build-id.js`, then `astro build`. The deploy (and `pnpm check:dist-secrets`) scans the dist once; `astro check` runs once, in `typecheck`. |
 | `pnpm --filter ./apps/storefront typecheck`, `lint` | `astro check` (after the build ID), and ESLint for the `.astro` files in `src/` (Oxlint covers the rest). |
 | `pnpm perf:storefront` | Checks TTFB, LCP and CLS budgets against a running stack (`scripts/storefront-perf.mjs`). |
-| `pnpm fidelity:check` | Measures the built storefront against reference sites (`scripts/storefront-fidelity/`). |
 | `pnpm check:env`, `pnpm check:build-canaries` | Check Worker bindings, and prove that local env values never reach `dist/`. |
 
 ## Stack

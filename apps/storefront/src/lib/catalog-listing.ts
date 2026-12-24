@@ -1,8 +1,7 @@
 // The listing template (category, search, collection and brand pages share
 // it): what the resolved theme's listing block, and a listing's own
 // `listing_template`, mean for one listing, as data the catalog components
-// render. Measured anatomy: the fidelity AUDIT.md
-// section 0 (listing density, facet column compactness).
+// render.
 //
 // The adapters below read the catalogue data: the category tree (`children`
 // on a category, and the category-tree facet) fills sub-category pills and

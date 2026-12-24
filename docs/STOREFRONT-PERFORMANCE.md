@@ -132,7 +132,6 @@ The `GET /cart` and `GET /checkout` HTML does not depend on the buyer, so the ga
 | Product JSON-LD weight | `commerce-structured-data.product-group.test.ts` | at most 20 KB (`PRODUCT_JSON_LD_MAX_BYTES`) |
 | Dependency cache correctness | `cache-dvc.property.test.ts`, `cache-dvc.race.test.ts` | zero findings |
 | TTFB, LCP and CLS in a real browser | `pnpm perf:storefront` | [thresholds](#pnpm-perfstorefront) |
-| Template fidelity, listing density, navigation at scale, page weights | `pnpm fidelity:check` | [tolerances](#pnpm-fidelitycheck) |
 | Free plan D1 and CPU cost per operation | `pnpm free-plan:budget` | [FREE-PLAN.md](./FREE-PLAN.md) |
 
 D1 budgets of a cold render, per page (seeded store; the home page uses every section type; a batch counts as one round trip):
@@ -253,50 +252,6 @@ pnpm perf:compare --site scalius=https://storefront.scalius.com \
 
 Read the floor column before comparing server times: a store's `/robots.txt` can itself be dynamic (WordPress). Phone LCP on slow 4G follows bytes.
 
-## `pnpm fidelity:check`
-
-`pnpm fidelity:check` (`scripts/storefront-fidelity/check.mjs`) measures the built storefront templates against reference sites. It reads the reference numbers from `scripts/storefront-fidelity/reference-metrics.json` and exits 1 on any breach. Attach its report to every storefront pull request.
-
-```sh
-pnpm fidelity:check                                   # everything
-pnpm fidelity:check --only department-mall --report-only
-pnpm fidelity:check --only listing,marketplace --state-cache /tmp/fidelity-cache
-```
-
-One run builds the storefront (`--skip-build` reuses `dist/`) and seeds a temporary D1 and R2 state that it owns (`seed-large.mjs`: the catalogue-scale store ([below](#load-data)) plus a four-level category tree, generated photos, video products and five navigation menus of 12 to 1,150 links). `--state-cache <dir>` keeps a copy keyed by a fingerprint of the seed code and the migrations. It starts the API and the built storefront under `wrangler dev` on that state and measures them with one headless Chrome over CDP (`scripts/storefront-fidelity/*.mjs`). Then it compares the numbers (`lib/compare.mjs` in that folder), writes the report, stops every process tree it started and deletes the state.
-
-- Default ports: API 9001, storefront 4601, admin 4602, media 4603, Chrome 9601 (`--api-port`, `--storefront-port`, `--admin-port`, `--media-port`, `--chrome-port`).
-- The API runs as `scalius-api-local-<api port>` on a private dev registry. The run stops unless the storefront home page carries this stack's origins.
-- Secrets are random values in a temporary env file. No `.dev.vars` is read. The run refuses a state inside any repo `.wrangler` directory and any hosted database (`DATABASE_PROVIDER`, `TURSO_*`, `POSTGRES_*`).
-- If a Worker dies, the stage restarts the stack once. A stage that fails twice is a failing check.
-
-The report goes to `.wrangler/fidelity/` (`--out` changes it): `summary.md` (verdict, and every breach with our value, the reference, the rule and the source), `scorecard.json`, `pairs/` (the reference first screen beside ours) and `shots/`. Reference screenshots are not in the repository. `--ref-shots <dir>[,<dir>]` names the folders. Without them the pairs report "unverified".
-
-Tolerances (`DEFAULT_TOLERANCES` in `scripts/storefront-fidelity/lib/compare.mjs`, overridable in `reference-metrics.json`):
-
-- Block sizes within 10% (never tighter than 2 px), card gap within 4 px, font size within 1 px, card image ratio within 0.05.
-- Grid columns equal. Visible products and filters at least the reference.
-- The 20th product's bottom at most 1.1x, and the first product at most 40 px below, the reference.
-
-Budgets (`budgets` in `reference-metrics.json`):
-
-| Budget | Value |
-| --- | --- |
-| TTFB hit / miss | 50 ms / 300 ms |
-| LCP phone / desktop | 1500 ms / 1200 ms |
-| CLS | 0.01 |
-| Product page HTML | 120 KB |
-| Category page HTML | 150 KB |
-| Header HTML | 45 KB; at most 150 links |
-| Product JSON-LD | 20 KB |
-| Buy box top (1440x900) | 400 px |
-| Hover photo visible after pointerenter | 150 ms |
-| Card settings (every facts and action pair) | card photo fetched at most 1.2x its drawn width; a product without facts still renders a whole card; phone card title at least 14 px |
-
-`--only` takes blocks (`header`, `card`, `listing`, `pdp`, `footer`, `size`, `perf`, `nav`, `variants`, `hover`, `tiny`) or a template name, and skips the stages it does not need. `--report-only` writes the same report and exits 0. Use it while a slice closes its gaps. The merge gate is the plain command. `node scripts/storefront-fidelity/density.mjs --out refs.json` re-measures the reference listings with read-only page loads and never accepts a cookie dialog.
-
-Other flags: `--keep-run`, `--min-free-pct` (default 25) and `--max-swap-mb` (default 7000). The run aborts when free memory falls below `--min-free-pct` (macOS `memory_pressure`) or, where that is unreadable, when used swap passes `--max-swap-mb`. A full run takes about 25 minutes and peaks near 3 GB of physical memory. Never run it beside a typecheck or another stack on a 16 GB host. Generated studio photos compress 3-5 times better than real photos, so image bytes are understated.
-
 ## Catalogue scale
 
 ### Load data
@@ -327,7 +282,7 @@ node scripts/catalog-scale-seed.mjs --state "$STATE" --staff-roles      # after 
 
 Staff users are written without role assignments, because the one-shot setup (`scripts/dev-admin.mjs`) refuses once any user holds permissions. `--staff-roles` assigns the seeded staff their system roles after the admin exists. If a run stops before it ends, `--restore-triggers` recreates the dropped event triggers (the seed refuses to start while their saved SQL file is present). `--verify` prints one PASS/FAIL line per invariant (unique SKUs and barcodes, the one-default-SKU rule, order totals against line sums, payment ledger, fulfilment projection, customer counters, ledger edges, FTS rows and more); `--deep` adds a foreign-key check and `quick_check`.
 
-Opt-in harnesses use it and skip unless their variable is set (see each header): `scripts/catalog-scale-profile.test.ts` (`CATALOG_SCALE_STATE`; p50, p95, D1 statements, waves and `rows_read` per route on a Miniflare D1 copy), `apps/storefront/src/lib/route-tests/api/catalog-feed-scale.test.ts` (`CATALOG_SCALE_API`; walks the whole XML product feed) `scripts/cache-dvc-load.test.ts` (replays reads and buyer-visible writes against the dependency cache) and `scripts/scale-proof.test.ts` (driven by `pnpm scale:proof`: read p50/p95 and checkout throughput on D1 and PostgreSQL; the results table is in [SCALE.md](./SCALE.md)).
+Opt-in harnesses use it and skip unless their variable is set (see each header): `scripts/catalog-scale-profile.test.ts` (`CATALOG_SCALE_STATE`; p50, p95, D1 statements, waves and `rows_read` per route on a Miniflare D1 copy), `apps/storefront/src/lib/route-tests/api/catalog-feed-scale.test.ts` (`CATALOG_SCALE_API`; walks the whole XML product feed) and `scripts/scale-proof.test.ts` (driven by `pnpm scale:proof`: read p50/p95 and checkout throughput on D1 and PostgreSQL; the results table is in [SCALE.md](./SCALE.md)).
 
 ### Projections
 

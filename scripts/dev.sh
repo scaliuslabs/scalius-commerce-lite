@@ -14,7 +14,7 @@
 #    migrations, the API, the storefront and the seed scripts share one
 #    database). The local Platform settings document is pointed at the same
 #    origins before the API starts, and the state records these ports, so a
-#    helper given only --state (dev-admin, the smokes) attaches to this stack.
+#    helper given only --state (dev-admin) attaches to this stack.
 #    None of this is a Worker var.
 # 4. Fail closed: a service that exits or does not answer before it is ready
 #    stops the whole stack with an error, and so does one that exits later,
