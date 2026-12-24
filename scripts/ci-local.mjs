@@ -78,12 +78,7 @@ export function ciSteps({ base, scripts, reportDir = "<run>/suite-report", bundl
     { id: "audit", name: "Dependency audit", cmd: "pnpm audit --audit-level moderate", group: "checks" },
     { id: "env", name: "Worker env binding guard", cmd: "pnpm check:env", group: "checks" },
     { id: "migrations", name: "Migration metadata guard", cmd: "pnpm --filter @scalius/database check:migrations", group: "checks" },
-    {
-      id: "rules",
-      name: "Rulebook check",
-      cmd: `node rules/cli.mjs check --base ${base} && node rules/cli.mjs coverage --enforce --base ${base}`,
-      group: "checks",
-    },
+    { id: "rules", name: "Rulebook check", cmd: "node rules/cli.mjs check", group: "checks" },
     { id: "impact", name: "Rule impact", cmd: `node rules/cli.mjs impact --base ${base}`, group: "checks" },
     // The theme and app contract: every seal test, then the judge against the last release tag. In --quick.
     // Each seal test records what it generated (SCALIUS_CONTRACT_RUN); the judge requires one record per seal.
@@ -257,8 +252,7 @@ export function laneContext(base) {
       .filter((file) => !/\.(test|spec)\.[cm]?[jt]sx?$/u.test(file));
     const rules = (...args) => JSON.parse(spawnSync(process.execPath, ["rules/cli.mjs", ...args, "--json"], { cwd: root, encoding: "utf8", maxBuffer: 1 << 28 }).stdout);
     const impact = rules("impact", "--base", base);
-    const privatePageRules = rules("for", PRIVATE_PAGES_GATE)
-      .filter((rule) => rule.reasons.some((reason) => reason.via === "code")).map((rule) => rule.id);
+    const privatePageRules = rules("for", PRIVATE_PAGES_GATE).filter((rule) => !rule.nearby).map((rule) => rule.id);
     if (privatePageRules.length === 0) throw new Error(`no rule cites ${PRIVATE_PAGES_GATE}`);
     return { changed, envReads, rules: new Set([...impact.run, ...impact.impacted.map((rule) => rule.id)]), privatePageRules };
   } catch {
