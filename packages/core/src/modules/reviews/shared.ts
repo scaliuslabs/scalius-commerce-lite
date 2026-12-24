@@ -3,19 +3,22 @@
 // write uses (the same facts as the `product_reviews_line_eligible` trigger,
 // plus the 365-day window the trigger cannot express).
 import { nanoid } from "nanoid";
-import { eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
+import { eq, inArray, isNull, sql, type SQL, type SQLWrapper } from "drizzle-orm";
 import type { Database } from "@scalius/database/client";
 import {
   orderFulfillmentLines,
   orderFulfillments,
   orderItems,
   orders,
+  productReviews,
 } from "@scalius/database/schema";
 import {
+  LIVE_REVIEW_STATUSES,
   REVIEW_LIMITS,
   REVIEWABLE_FULFILLMENT_TYPES,
 } from "@scalius/shared/reviews";
 import { AppError, NotFoundError, ServiceUnavailableError } from "../../errors";
+import { qualifiedColumn, qualifiedReference } from "../../utils/qualified-column";
 import { readReviewSettings, type ReviewSettings } from "../settings";
 
 export const DAY_SECONDS = 24 * 60 * 60;
@@ -99,6 +102,37 @@ export function reviewableLineConditions(now: number): SQL[] {
 /** The reviewer key the partial unique index uses: a customer record id, never PII. */
 export function reviewerKeyOf(order: { accountOwnerCustomerId: string | null; customerId: string | null; id: string }): string {
   return order.accountOwnerCustomerId ?? order.customerId ?? `order:${order.id}`;
+}
+
+/** `reviewerKeyOf` of the outer statement's `orders` row. */
+export function orderReviewerKeySql(): SQL<string> {
+  return sql<string>`coalesce(${qualifiedColumn(orders.accountOwnerCustomerId)}, ${qualifiedColumn(orders.customerId)}, 'order:' || ${qualifiedColumn(orders.id)})`;
+}
+
+/** The key of the buyer a review belongs to now: its order's, else (an app's import) its own. */
+export function reviewBuyerKeySql(): SQL<string> {
+  return sql<string>`coalesce(
+    (SELECT coalesce(review_order.account_owner_customer_id, review_order.customer_id) FROM orders AS review_order WHERE review_order.id = ${qualifiedColumn(productReviews.orderId)}),
+    ${qualifiedColumn(productReviews.reviewerKey)}
+  )`;
+}
+
+/**
+ * The buyer's live review of a product (its id, or null): the one written
+ * under their key, or one on an order that has joined their account since (a
+ * review keeps the guest record it was written under for good). The orders
+ * lead, so an account's few orders are read, never a product's many reviews.
+ */
+export function buyerLiveReviewIdSql(product: SQLWrapper | string, reviewerKey: SQL | string): SQL<string | null> {
+  const productId = typeof product === "string" ? product : qualifiedReference(product);
+  const live = sql.raw(LIVE_REVIEW_STATUSES.map((status) => `'${status}'`).join(", "));
+  return sql<string | null>`coalesce(
+    (SELECT live_review.id FROM product_reviews AS live_review
+      WHERE live_review.product_id = ${productId} AND live_review.reviewer_key = ${reviewerKey} AND live_review.status IN (${live}) LIMIT 1),
+    (SELECT joined_review.id FROM orders AS joined_order CROSS JOIN product_reviews AS joined_review
+      WHERE joined_order.account_owner_customer_id = ${reviewerKey} AND joined_review.order_id = joined_order.id
+        AND CASE WHEN joined_review.product_id = ${productId} AND joined_review.status IN (${live}) THEN 1 ELSE 0 END = 1 LIMIT 1)
+  )`;
 }
 
 export function notFoundReview(): NotFoundError {

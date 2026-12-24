@@ -11,16 +11,17 @@ import {
   productReviews,
   products,
 } from "@scalius/database/schema";
-import { LIVE_REVIEW_STATUSES } from "@scalius/shared/reviews";
 import { formatList } from "@scalius/shared/locale-words";
 import { publishedMediaObjectKey } from "../media-references";
 import type { LineExtrasInput } from "../../utils/line-extras";
 import type { LineReviewExtra, ReviewStatus } from "./browser";
 import {
+  buyerLiveReviewIdSql,
   buyerOrderCondition,
   firstFulfilledAtSql,
   isoFromSeconds,
   nowSeconds,
+  orderReviewerKeySql,
   readEnabledReviewSettings,
   reviewableLineConditions,
   type ReviewBuyer,
@@ -40,21 +41,11 @@ function purchasedVariantLabel(labels: ReadonlyArray<string | null | undefined>)
 /** The account's "to review" list shows at most this many lines. */
 export const REVIEWABLE_LINES_MAX = 50;
 
-/** `coalesce(account owner, order customer, 'order:<id>')`: the reviewer key of an order's lines. */
-function reviewerKeySql(): SQL<string> {
-  return sql<string>`coalesce(${orders.accountOwnerCustomerId}, ${orders.customerId}, 'order:' || ${orders.id})`;
-}
-
 /** No review on this line and no live review of this product by the same buyer. */
 function unreviewedLineCondition(): SQL {
   return sql`NOT EXISTS (
     SELECT 1 FROM ${productReviews} own_review WHERE own_review.order_item_id = ${orderItems.id}
-  ) AND NOT EXISTS (
-    SELECT 1 FROM ${productReviews} live_review
-    WHERE live_review.product_id = ${orderItems.productId}
-      AND live_review.reviewer_key = ${reviewerKeySql()}
-      AND live_review.status IN ('pending', 'published')
-  )`;
+  ) AND ${buyerLiveReviewIdSql(orderItems.productId, orderReviewerKeySql())} IS NULL`;
 }
 
 /**
@@ -76,7 +67,7 @@ export async function listLineReviewStates(
     id: string;
     productId: string;
     eligibleLine: number;
-    reviewerKey: string;
+    liveReviewId: string | null;
     reviewId: string | null;
     reviewRating: number | null;
     reviewStatus: ReviewStatus | null;
@@ -88,7 +79,7 @@ export async function listLineReviewStates(
         id: orderItems.id,
         productId: orderItems.productId,
         eligibleLine: sql<number>`CASE WHEN ${and(...reviewableLineConditions(now))} THEN 1 ELSE 0 END`,
-        reviewerKey: reviewerKeySql(),
+        liveReviewId: buyerLiveReviewIdSql(orderItems.productId, orderReviewerKeySql()),
         reviewId: productReviews.id,
         reviewRating: productReviews.rating,
         reviewStatus: productReviews.status,
@@ -102,20 +93,15 @@ export async function listLineReviewStates(
   if (rows.length === 0) return result;
 
   // Live reviews of these products by this order's buyer, written on another line.
-  const reviewerKey = rows[0]!.reviewerKey;
-  const productIds = [...new Set(rows.map((row) => row.productId))];
-  const liveByProduct = new Map<string, { id: string; rating: number; status: ReviewStatus }>();
-  for (const ids of chunkForD1(productIds)) {
+  const liveIds = [...new Set(rows.flatMap((row) => row.liveReviewId ?? []))];
+  const liveById = new Map<string, { id: string; rating: number; status: ReviewStatus }>();
+  for (const ids of chunkForD1(liveIds)) {
     const live = await db
-      .select({ id: productReviews.id, productId: productReviews.productId, rating: productReviews.rating, status: productReviews.status })
+      .select({ id: productReviews.id, rating: productReviews.rating, status: productReviews.status })
       .from(productReviews)
-      .where(and(
-        inArray(productReviews.productId, ids),
-        eq(productReviews.reviewerKey, reviewerKey),
-        inArray(productReviews.status, [...LIVE_REVIEW_STATUSES]),
-      ))
+      .where(inArray(productReviews.id, ids))
       .all();
-    for (const { productId, ...review } of live) liveByProduct.set(productId, review);
+    for (const review of live) liveById.set(review.id, review);
   }
 
   for (const row of rows) {
@@ -124,7 +110,7 @@ export async function listLineReviewStates(
       : null;
     // A withdrawn or rejected review on this line never blocks a new one on
     // another line, but this line itself keeps its one review.
-    const live = liveByProduct.get(row.productId) ?? null;
+    const live = (row.liveReviewId && liveById.get(row.liveReviewId)) || null;
     const review = own && own.status !== "withdrawn" ? own : live ?? own;
     const eligible = row.eligibleLine === 1 && !own && !live;
     if (!eligible && !review) continue;

@@ -139,7 +139,7 @@ app.openapi(createRoute({
   const body = c.req.valid("json");
   const result = await moderateReviews(c.get("db"), { reviews: body.reviews, action: body.action, reason: body.reason });
 
-  return ok(c, { updated: result.updated, skipped: result.skipped });
+  return ok(c, { updated: result.updated, skipped: result.skipped, replaced: result.replaced });
 });
 
 app.openapi(createRoute({
