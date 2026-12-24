@@ -1098,27 +1098,28 @@ function pageGiftCardsLive(): boolean {
   return document.getElementById("checkout-meta")?.dataset.giftCardsLive === "true";
 }
 
-/**
- * A page that places cash itself (a cash-only store, until the buyer takes
- * the gift card action under Place order) can't take a cart the cart check
- * allows no cash for (a key, a download, a gift card; a delivery country cash
- * on delivery doesn't serve): the cart stops and says why. With a live gift
- * card, that action ("Have a gift card? Pay with it") takes the buyer to the
- * payment step instead (cart.astro, `codPaymentStep`).
- */
-function cashRefusedForCart(): boolean {
+/** No method this buyer has can pay for this cart, or none this page can place (it places cash, and cash can't). */
+function noMethodForCart(): boolean {
   if (typeof document === "undefined" || latestAllowedPaymentMethods === null) return false;
-  return document.getElementById("checkout-meta")?.dataset.codOnly === "true" && !latestAllowedPaymentMethods.includes("cod");
+  return latestAllowedPaymentMethods.length === 0
+    || (document.getElementById("checkout-meta")?.dataset.codOnly === "true" && !latestAllowedPaymentMethods.includes("cod"));
 }
 
 /**
- * Not a stop: on a store with a way to pay besides cash (or once the buyer
- * chose to pay with a gift card), no method this buyer has can take this
- * cart, so the cart says what can pay and the payment step decides.
+ * The cart stops, beside its button, and says what can pay (sign in, another
+ * address): the payment step would only refuse it. A buyer with a gift card
+ * takes the action under the form ("Have a gift card?"), and the cart then
+ * only says it: the payment step takes the card (cart.astro, `codPaymentStep`).
  */
-function paymentNoticeForCart(): boolean {
-  if (typeof document === "undefined" || latestAllowedPaymentMethods === null) return false;
-  return latestAllowedPaymentMethods.length === 0 && !cashRefusedForCart();
+function paymentRefusedForCart(): boolean {
+  return noMethodForCart() && document.getElementById("checkout-meta")?.dataset.giftCardChosen !== "true";
+}
+
+/** The gift card action shows where the buyer has cash alone, or nothing, to pay with, until they take it. */
+function paintGiftCardStep(): void {
+  const action = document.getElementById("giftCardCheckoutStep");
+  const meta = document.getElementById("checkout-meta")?.dataset;
+  if (action) action.hidden = meta?.giftCardChosen === "true" || !(meta?.codOnly === "true" || noMethodForCart());
 }
 
 /**
@@ -1154,7 +1155,7 @@ function hasCartRuleErrors(): boolean {
 }
 
 function hasBlockingCartIssues(): boolean {
-  return Boolean(cartValidationGlobalError) || cartIssueCount() > 0 || hasCartRuleErrors() || cashRefusedForCart();
+  return Boolean(cartValidationGlobalError) || cartIssueCount() > 0 || hasCartRuleErrors() || paymentRefusedForCart();
 }
 
 /** The banner above the checkout action, repainted only when what it says changes. */
@@ -1173,7 +1174,7 @@ function renderCartRuleBanner(): boolean {
 function cartBlockedMessage(): string {
   if (cartValidationGlobalError) return cartValidationGlobalError;
   if (cartIssueCount() === 0 && hasCartRuleErrors()) return activeCheckoutCopy().cartRulesBlockedText;
-  if (cartIssueCount() === 0 && cashRefusedForCart()) return paymentMessage();
+  if (cartIssueCount() === 0 && paymentRefusedForCart()) return paymentMessage();
   const count = Object.keys(cartValidationIssues).length;
   if (count <= 0) return "";
   if (cartValidationSummaryMessage) return cartValidationSummaryMessage;
@@ -1196,7 +1197,7 @@ let revealedRepairs = "";
  */
 function revealCartRepairs(): void {
   if (Object.keys(cartStore.get().items).length === 0 || !hasBlockingCartIssues()) return;
-  const needs = JSON.stringify([Object.keys(cartValidationIssues).sort(), cartValidationGlobalError, cartRuleErrors().length, cashRefusedForCart()]);
+  const needs = JSON.stringify([Object.keys(cartValidationIssues).sort(), cartValidationGlobalError, cartRuleErrors().length, paymentRefusedForCart()]);
   const root = document.getElementById("cartPageRoot");
   if (!root || needs === revealedRepairs) return;
   revealedRepairs = needs;
@@ -1220,11 +1221,12 @@ function updateCartValidationMessage() {
 function paintCartValidationMessage() {
   const ruleBannerShown = renderCartRuleBanner();
   revealCartRepairs();
+  paintGiftCardStep();
   const message = document.getElementById("cartValidationMessage");
   if (!message) return;
 
   // Rules alone are said once, by the banner above the checkout action.
-  const rulesOnly = ruleBannerShown && !cartValidationGlobalError && cartIssueCount() === 0 && !cashRefusedForCart();
+  const rulesOnly = ruleBannerShown && !cartValidationGlobalError && cartIssueCount() === 0 && !paymentRefusedForCart();
   if (hasBlockingCartIssues() && !rulesOnly) {
     message.textContent = cartBlockedMessage();
     if (cartValidationGlobalError && cartValidationRetryable) {
@@ -1247,8 +1249,8 @@ function paintCartValidationMessage() {
       );
     }
     message.classList.remove("hidden");
-  } else if (!rulesOnly && paymentNoticeForCart()) {
-    // Not a stop: what can pay for this cart; the buyer goes on to the payment step.
+  } else if (!rulesOnly && noMethodForCart()) {
+    // Not a stop: what can pay for this cart; the buyer goes on with their gift card.
     message.textContent = paymentMessage();
     message.classList.remove("hidden");
   } else {
@@ -1419,7 +1421,7 @@ async function runCartCheck(renderUnchanged: boolean, { attributes, pricedCodes,
       if (Array.isArray(json.data.allowedPaymentMethods)) {
         latestAllowedPaymentMethods = json.data.allowedPaymentMethods;
       }
-      latestCashUnpayableNames = cashUnpayableNames(json.data.items);
+      latestCashUnpayableNames = cashUnpayableNames(json.data.items, pageGateways());
       latestLineInputs = cartLineInputFacts(json.data, issues);
       updateCartQuantityLimits(json.data, issues, cartStore.get().items);
       latestCartBuyerUi = Array.isArray(json.data.buyerUi) ? json.data.buyerUi : [];

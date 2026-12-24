@@ -64,6 +64,7 @@ import { MIN_SHIPPING_ADDRESS_LENGTH } from "@/lib/checkout/shipping-address";
 import { termsAgreement } from "@/lib/checkout/terms-text";
 import CheckoutTermsAgreement from "@/components/checkout/CheckoutTermsAgreement.astro";
 import { giftCardCheckoutCopy } from "@/lib/checkout/gift-cards";
+import { giftCardMayPay } from "@/lib/checkout/what-can-pay";
 import { hashCheckoutCartFingerprint } from "@/lib/checkout/session-state";
 import { serializeJsonForInlineScript } from "@/lib/safe-json";
 import type { CartRuleError, CartValidationIssue } from "@/lib/api/orders";
@@ -1107,10 +1108,11 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
               >
               </p>
               {
-                // A cash-on-delivery-only store places the order here; a gift
-                // card is used on the payment step (script only: without it
-                // the field there cannot apply a card anyway).
-                codPlaceable && checkoutConfig.giftCardsLive === true && (
+                // A buyer with cash alone, or nothing, to pay with goes no
+                // further than this page; a gift card is used on the payment
+                // step (script only: without it the field there cannot apply a
+                // card anyway). lib/cart/client.ts shows it.
+                !checkoutUnavailable && giftCardMayPay(checkoutConfig.gateways, checkoutConfig.giftCardsLive === true) && (
                   <button
                     type="button"
                     id="giftCardCheckoutStep"
@@ -1136,6 +1138,10 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
       class="sticky bottom-0 z-20 mt-4 hidden border-t border-border bg-background pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] group-data-[cart-state=items]:block"
     >
       <div class="space-y-3 lg:ms-auto lg:max-w-md">
+        {/* Place order, placed here, is paid in cash: said beside the button, for the way the order is handed over. */}
+        {codPlaceable && (
+          <p id="cashPaymentNote" class="text-center text-sm font-medium text-foreground" hidden={!codOnly}>{`${copy.cashOnDeliveryText} · ${copy.payOnDeliveryText}`}</p>
+        )}
         <button
           type="submit"
           form="checkoutForm"
@@ -1245,6 +1251,7 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
   import { enhanceShippingMethods, fetchDeliveryRates } from "@/lib/checkout/shipping-methods";
   import {
     applyCheckoutDeliveryMode,
+    cashOnDeliveryDescription,
     checkoutTransferPath,
     readCheckoutDeliveryMode,
   } from "@/lib/checkout/delivery-mode";
@@ -2048,31 +2055,41 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
     // buyer's quote leaves cash alone (a guest is never offered the invoice):
     // no payment step that offers one choice.
     const giftCardStep = document.getElementById("giftCardCheckoutStep") as HTMLButtonElement | null;
+    const cashNote = document.getElementById("cashPaymentNote");
     const paymentStepInput = form.querySelector<HTMLInputElement>('input[name="paymentStep"]');
     const quoteFingerprint = document.getElementById("expectedQuoteFingerprint") as HTMLInputElement | null;
     const storeCodOnly = codOnly;
     let giftCardChosen = readStoredGiftCards().length > 0;
     let quotedPaymentMethods: readonly string[] | null = null;
+    let shownPaymentStep = "";
     const refreshPaymentStep = () => {
-      // Nothing to decide: the store takes no cash here (or checkout is closed).
-      if (!codPlaceable) return;
-      const placesCash = codPaymentStep({
+      const placesCash = codPlaceable && codPaymentStep({
         storeCodOnly,
         codPlaceable,
         giftCardChosen,
         quotedMethods: /^taxq_/.test(quoteFingerprint?.value ?? "") ? quotedPaymentMethods : null,
       });
-      if (placesCash === codOnly && giftCardStep?.hidden === !placesCash) return;
+      if (cashNote) {
+        const mode = readCheckoutDeliveryMode();
+        const words = cashOnDeliveryDescription(mode, checkoutCopy);
+        cashNote.hidden = !placesCash;
+        cashNote.textContent = mode === "delivery" ? `${checkoutCopy.cashOnDeliveryText} · ${words}` : words;
+      }
+      const step = `${placesCash} ${giftCardChosen}`;
+      if (step === shownPaymentStep) return;
+      shownPaymentStep = step;
       codOnly = placesCash;
-      if (meta) meta.dataset.codOnly = placesCash ? "true" : "false";
+      if (meta) {
+        meta.dataset.codOnly = placesCash ? "true" : "false";
+        meta.dataset.giftCardChosen = giftCardChosen ? "true" : "false";
+      }
       if (paymentStepInput) paymentStepInput.value = placesCash && !storeCodOnly ? "skipped" : "";
-      if (giftCardStep) giftCardStep.hidden = !placesCash;
       const cashAgreement = document.getElementById("cashAgreement");
       cashAgreement?.toggleAttribute("hidden", !placesCash);
       cashAgreement?.querySelector("input")?.toggleAttribute("disabled", !placesCash);
       document.querySelectorAll<HTMLElement>("[data-checkout-payment-step]").forEach((step) => step.toggleAttribute("hidden", placesCash));
       refreshCartBlockingState();
-      submitLabel = placesCash ? checkoutCopy.placeOrderText : checkoutCopy.continueToPaymentText;
+      if (codPlaceable) submitLabel = placesCash ? checkoutCopy.placeOrderText : checkoutCopy.continueToPaymentText;
       submit.render();
     };
     giftCardStep?.addEventListener("click", () => {
