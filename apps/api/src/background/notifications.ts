@@ -36,6 +36,7 @@ import { formatOrderNumber } from "@scalius/shared/order-utils";
 import { planLimits } from "@scalius/shared/plan-limits";
 import { resolveDigitalDeliveryContent } from "../notification-content/digital";
 import { resolveGiftCardIssuedContent, resolveGiftCardSentContent } from "../notification-content/gift-card";
+import { resolvePaymentRequestContent } from "../notification-content/payment-request";
 import { resolveReviewRequestContent } from "../notification-content/review-request";
 import { getCredentialEncryptionKey } from "../utils/encryption-key";
 import { detachedAppProviders } from "../plugins/providers/app-providers";
@@ -198,9 +199,9 @@ async function nothingToSend(
   return { kind: "done" };
 }
 
-/** Digital delivery and review requests: the domain's content, to the order's own contact. */
+/** Digital delivery, review requests and payment links: the domain's content, to the order's own contact. */
 async function dispatchResolvedOrderNotification(
-  claim: ClaimedNotificationOutbox & { notificationType: "order_digital_delivered" | "review_request" },
+  claim: ClaimedNotificationOutbox & { notificationType: "order_digital_delivered" | "review_request" | "payment_request" },
   db: Db,
   env: Env,
 ): Promise<DispatchResult> {
@@ -219,7 +220,9 @@ async function dispatchResolvedOrderNotification(
   const input = { orderId: claim.subjectId, data: claim.data };
   const extraTemplateData = claim.notificationType === "order_digital_delivered"
     ? await resolveDigitalDeliveryContent(db, env, input)
-    : await resolveReviewRequestContent(db, env, input);
+    : claim.notificationType === "payment_request"
+      ? await resolvePaymentRequestContent(db, env, claim.subjectId)
+      : await resolveReviewRequestContent(db, env, input);
   if (!extraTemplateData) return nothingToSend(db, claim, claim.subjectId);
 
   return fromDispatch(await sendResolvedNotification(db, {
@@ -231,6 +234,8 @@ async function dispatchResolvedOrderNotification(
     orderNumber: formatOrderNumber(order.orderNumber, claim.subjectId),
     recipient: { name: order.customerName, email: order.customerEmail, phone: order.customerPhone },
     extraTemplateData,
+    // A payment link goes by the one channel staff chose.
+    ...(claim.notificationType === "payment_request" && typeof claim.data.channel === "string" ? { channels: [claim.data.channel] } : {}),
   }, messagingRuntime(db, env)));
 }
 
@@ -274,7 +279,7 @@ async function dispatchClaimedNotification(
 
   if (claim.subjectType === "order") {
     const type = claim.notificationType;
-    if (type === "order_digital_delivered" || type === "review_request") {
+    if (type === "order_digital_delivered" || type === "review_request" || type === "payment_request") {
       return dispatchResolvedOrderNotification({ ...claim, notificationType: type }, db, env);
     }
     if (isStaffAlertNotificationType(type)) {

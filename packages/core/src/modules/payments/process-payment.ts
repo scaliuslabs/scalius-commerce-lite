@@ -3,7 +3,7 @@
 
 import { orderEventData } from "../../utils/agent-attribution";
 import { gatewayPaymentKind } from "@scalius/shared/order-payment-methods";
-import { and, desc, eq, inArray, isNull, notInArray, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, ne, notInArray, sql, type SQL } from "drizzle-orm";
 import {
   orders,
   orderEvents,
@@ -39,7 +39,6 @@ function paymentMetadataJson(params: Pick<ProcessPaymentParams, "metadata" | "re
   const metadata = params.review ? { ...(params.metadata ?? {}), [PAYMENT_REVIEW_METADATA_KEY]: params.review } : params.metadata;
   return metadata ? JSON.stringify(metadata) : null;
 }
-import { GIFT_CARD_TENDER_METHOD, isOnlinePaymentMethod, NET_TERMS_PAYMENT_METHOD } from "./gateways/registry";
 import { buildSavedPaymentMethodUpsert, readSavedPaymentMethodOwner } from "./saved-payment-methods";
 import {
   assertNoActiveShipmentClaim,
@@ -223,54 +222,15 @@ async function validateDepositPaymentState(
 }
 
 /**
- * The paid amount of a plan-less order when all of it is gift-card tender
- * (Wave B §4.3): every succeeded payment row is a gift card. Null when any
- * other money succeeded.
+ * A balance with no payment plan is what the order still owes, whatever paid
+ * the first part (a gift card, a recorded payment, cash, another gateway):
+ * the charge is exactly the total less what was paid, as the order says it.
  */
-async function giftCardOnlyPaidMinor(db: Database, orderId: string): Promise<number | null> {
-  // Tender the store took itself: gift cards, and payments staff or an app recorded by hand.
-  const storeTender = sql`${orderPayments.paymentMethod} IN (${GIFT_CARD_TENDER_METHOD}, ${RECORDED_PAYMENT_METHOD})`;
-  const row = await db
-    .select({
-      giftCardMinor: sql<number>`coalesce(sum(CASE WHEN ${storeTender} THEN ${orderPayments.amountMinor} ELSE 0 END), 0)`,
-      otherRows: sql<number>`coalesce(sum(CASE WHEN ${storeTender} THEN 0 ELSE 1 END), 0)`,
-    })
-    .from(orderPayments)
-    .where(and(
-      eq(orderPayments.orderId, orderId),
-      eq(orderPayments.status, PaymentRecordStatus.SUCCEEDED),
-    ))
-    .get();
-  return Number(row?.otherRows ?? 0) === 0 ? Number(row?.giftCardMinor ?? 0) : null;
-}
-
-/**
- * A plan-less balance is the gateway remainder of an order the store's own
- * tender partly paid (gift cards, or payments recorded by hand: part of an
- * invoice paid in cash, the rest on its payment page): partial, paid > 0 all
- * in that tender, and the charge is exactly the balance due (total − paid).
- * Every other plan-less balance is refused, for staff to reconcile.
- */
-async function validatePlanlessGiftCardBalanceState(
-  db: Database,
-  order: PayableOrderMoney,
-  incomingAmountMinor: number,
-): Promise<string | null> {
-  const giftCardMinor = await giftCardOnlyPaidMinor(db, order.id);
-  if (giftCardMinor === null || giftCardMinor !== order.paidAmountMinor) {
-    return "No partial payment has been recorded for this order";
-  }
+function planlessBalanceIssue(order: PayableOrderMoney, incomingAmountMinor: number): string | null {
   const balanceDueMinor = order.totalAmountMinor - order.paidAmountMinor;
-  if (balanceDueMinor <= 0) {
-    return "No balance due";
-  }
-  if (order.balanceDueMinor !== balanceDueMinor) {
-    return "The order balance does not match its payments";
-  }
-  if (incomingAmountMinor !== balanceDueMinor) {
-    return "Balance payment amount must match the outstanding balance";
-  }
-  return null;
+  if (balanceDueMinor <= 0) return "No balance due";
+  if (order.balanceDueMinor !== balanceDueMinor) return "The order balance does not match its payments";
+  return incomingAmountMinor === balanceDueMinor ? null : "Balance payment amount must match the outstanding balance";
 }
 
 async function validateBalancePaymentState(
@@ -291,10 +251,11 @@ async function validateBalancePaymentState(
     .where(eq(paymentPlans.orderId, order.id))
     .get();
 
-  if (!plan) {
-    return validatePlanlessGiftCardBalanceState(db, order, incomingAmountMinor);
+  // A completed plan has nothing left to say: an order that owes again (its total was raised) owes a plain balance.
+  if (!plan || plan.status === PaymentPlanStatus.COMPLETED) {
+    return planlessBalanceIssue(order, incomingAmountMinor);
   }
-  if (plan.status === PaymentPlanStatus.CANCELLED || plan.status === PaymentPlanStatus.COMPLETED) {
+  if (plan.status === PaymentPlanStatus.CANCELLED) {
     return "No balance due";
   }
   if (plan.status !== PaymentPlanStatus.DEPOSIT_PAID) {
@@ -344,7 +305,7 @@ export async function inferPaymentType(
   const plan = await db
     .select({ depositAmountMinor: paymentPlans.depositAmountMinor, balanceDueMinor: paymentPlans.balanceDueMinor })
     .from(paymentPlans)
-    .where(eq(paymentPlans.orderId, order.id))
+    .where(and(eq(paymentPlans.orderId, order.id), ne(paymentPlans.status, PaymentPlanStatus.COMPLETED)))
     .get();
   if (plan && amountMinor === plan.depositAmountMinor) return "deposit";
   const balanceDueMinor = plan ? plan.balanceDueMinor : order.balanceDueMinor;
@@ -354,37 +315,14 @@ export async function inferPaymentType(
 }
 
 /**
- * Whether a provider's payment may land on the order: its own gateway; an
- * order whose failed checkout switched to another online gateway; or an
- * invoice (`net_terms`) with nothing paid on it yet, which an app or staff
- * pays by charging the customer's saved method with a provider (a buyer
- * can't open a hosted session for an invoice). The payment
- * that lands switches the order to the provider in its own batch; a decline
- * leaves the invoice as it was. An invoice partly paid by recorded payments
- * keeps taking recorded payments only. Cash on delivery never switches.
- * A provider event that switches the order must also name a payment the
- * platform opened with that provider (`providerMayPayOrderCondition`).
- */
-export function acceptsProviderPayment(
-  order: { paymentMethod: string; paymentStatus: string; paidAmountMinor: number },
-  provider: string,
-): boolean {
-  if (order.paymentMethod === provider) return true;
-  if (order.paymentMethod === NET_TERMS_PAYMENT_METHOD) {
-    return order.paidAmountMinor <= 0 &&
-      (order.paymentStatus === PaymentStatus.UNPAID || order.paymentStatus === PaymentStatus.FAILED);
-  }
-  return isOnlinePaymentMethod(order.paymentMethod) &&
-    order.paymentStatus === PaymentStatus.FAILED &&
-    order.paidAmountMinor <= 0;
-}
-
-/**
- * SQL for an order CAS: the provider is the order's gateway already, or the
- * platform opened a payment with it for this order (a hosted session or an
- * off-session command, both `payment_session_attempts` rows, written before
- * the provider is called). A provider's event alone never moves an order to
- * the provider that sent it: the order an event names is the app's word.
+ * Whose payment may land on an order, as an order CAS condition: its own
+ * gateway's, or any provider the store opened a payment with for it (a
+ * session or an off-session command, both `payment_session_attempts` rows,
+ * written before the provider is called). So a cash order, an invoice or a
+ * failed checkout is paid by whichever method the buyer was offered, and
+ * switches to it in the batch that lands the money: until then it stays as it
+ * was. A provider's event alone never moves an order to the provider that
+ * sent it: the order an event names is the app's word.
  */
 function providerMayPayOrderCondition(orderId: string, provider: string): SQL {
   return sql`(${orders.paymentMethod} = ${provider} OR EXISTS (
@@ -394,28 +332,16 @@ function providerMayPayOrderCondition(orderId: string, provider: string): SQL {
   ))`;
 }
 
-/**
- * Why a provider's payment may not land on the order as read, or null: the
- * order takes a payment from it (`acceptsProviderPayment`), and a switch to it
- * names a payment the platform opened with it. The order CAS re-proves both.
- */
+/** Why a provider's payment may not land on the order as read, or null. The order CAS re-proves it. */
 async function providerPaymentRefusal(
   db: Database,
-  order: { id: string; paymentMethod: string; paymentStatus: string; paidAmountMinor: number },
+  order: { id: string; paymentMethod: string },
   provider: string,
   label: string,
 ): Promise<string | null> {
-  if (!acceptsProviderPayment(order, provider)) {
-    return `${label} ${provider} payment conflicts with the current order payment method`;
-  }
-  if (order.paymentMethod === provider) return null;
-  const opened = await db
-    .select({ id: paymentSessionAttempts.id })
-    .from(paymentSessionAttempts)
-    .where(and(eq(paymentSessionAttempts.orderId, order.id), eq(paymentSessionAttempts.gateway, provider)))
-    .limit(1)
-    .get();
-  return opened ? null : `${label} ${provider} payment names no payment this store opened with that provider for the order`;
+  return await storeOpenedPaymentWith(db, order, provider)
+    ? null
+    : `${label} ${provider} payment names no payment this store opened with that provider for the order`;
 }
 
 /** The order is the provider's, or the store opened a payment with that provider for it. */
@@ -782,9 +708,8 @@ export async function processPaymentConfirmed(
       // Money for an order that can no longer take it is refunded from any
       // provider the store opened a payment with for this order (a gateway
       // the buyer switched away from included); one it never opened is refused.
-      if (!await storeOpenedPaymentWith(db, initialOrder, params.provider)) {
-        return { success: false, retryable: false, error: `Confirmed ${params.provider} payment names no payment this store opened with that provider for the order` };
-      }
+      const refusal = await providerPaymentRefusal(db, initialOrder, params.provider, "Confirmed");
+      if (refusal) return { success: false, retryable: false, error: refusal };
       // The order can no longer take money: the money is recorded as received
       // and refunded, never dropped (late-payment.ts).
       return await landLatePayment(db, params, {
@@ -813,13 +738,12 @@ export async function processPaymentConfirmed(
     if (initialPaymentStateError) {
       return { success: false, error: initialPaymentStateError, retryable: false };
     }
-    // A balance with no plan is a gift-card remainder (validated above): it
-    // has no plan to complete, and the CAS re-proves there is still none.
+    // A balance with no open plan has none to complete; the CAS re-proves there is still none.
     const balancePlanExists = paymentType === "balance"
       ? Boolean(await db
         .select({ id: paymentPlans.id })
         .from(paymentPlans)
-        .where(eq(paymentPlans.orderId, params.orderId))
+        .where(and(eq(paymentPlans.orderId, params.orderId), ne(paymentPlans.status, PaymentPlanStatus.COMPLETED)))
         .get())
       : false;
 
@@ -930,13 +854,8 @@ export async function processPaymentConfirmed(
             )`
           : paymentType === "balance"
             ? sql`NOT EXISTS (
-                SELECT 1 FROM payment_plans WHERE order_id = ${params.orderId}
-              )
-              AND NOT EXISTS (
-                SELECT 1 FROM order_payments
-                WHERE order_id = ${params.orderId}
-                  AND status = ${PaymentRecordStatus.SUCCEEDED}
-                  AND payment_method NOT IN (${GIFT_CARD_TENDER_METHOD}, ${RECORDED_PAYMENT_METHOD})
+                SELECT 1 FROM payment_plans
+                WHERE order_id = ${params.orderId} AND status <> ${PaymentPlanStatus.COMPLETED}
               )`
             : sql`1 = 1`;
 

@@ -48,6 +48,7 @@ export interface MessageCopy {
   paymentNotCompleted: string;
   deliveryAddress: string;
   deliveryMethod: string;
+  payNow: (amount: string) => string;
   viewOrder: string;
   trackOrder: string;
   visitStore: string;
@@ -158,6 +159,7 @@ const EN: MessageCopy = {
   paymentNotCompleted: "Payment not completed",
   deliveryAddress: "Delivery address",
   deliveryMethod: "Delivery method",
+  payNow: (amount) => `Pay ${amount} now`,
   viewOrder: "View your order",
   trackOrder: "Track your order",
   visitStore: "Visit store",
@@ -279,6 +281,7 @@ const BN: MessageCopy = {
   paymentNotCompleted: "পেমেন্ট সম্পন্ন হয়নি",
   deliveryAddress: "ডেলিভারি ঠিকানা",
   deliveryMethod: "ডেলিভারি পদ্ধতি",
+  payNow: (amount) => `এখনই ${amount} পরিশোধ করুন`,
   viewOrder: "আপনার অর্ডার দেখুন",
   trackOrder: "অর্ডার ট্র্যাক করুন",
   visitStore: "স্টোরে যান",

@@ -21,6 +21,7 @@ import {
   type PaymentType,
 } from "@scalius/core/modules/payments";
 import { requestPaymentProviders } from "../../plugins/providers/payment";
+import { isPayLinkToken, readPayLink } from "@scalius/core/modules/orders";
 import { validateReceiptToken } from "../../utils/order-receipt-token";
 import { successEnvelope, errorResponses, serviceUnavailableResponse } from "../../schemas/responses";
 import { ok } from "../../utils/api-response";
@@ -39,15 +40,20 @@ const app = new OpenAPIHono<{ Bindings: Env }>();
 const RECEIPT_TOKEN_HEADER = "X-Receipt-Token";
 const providerParamSchema = z.object({ provider: z.string().min(1).max(160) });
 
-async function validateReceiptProof(
-  c: { env: Env; req: { header: (name: string) => string | undefined } },
+/** The buyer's proof for paying the order: its receipt, or the pay link staff sent (`orders/pay-links.ts`). */
+async function paymentProof(
+  c: { req: { header: (name: string) => string | undefined } },
   db: Database,
   body: { orderId: string; receiptToken?: string },
-): Promise<string> {
-  const receiptToken = body.receiptToken ?? (c.req.header(RECEIPT_TOKEN_HEADER)?.trim() || undefined);
-  await validateReceiptToken(db, body.orderId, receiptToken);
-  if (!receiptToken) throw new Error("Receipt token validation returned without proof.");
-  return receiptToken;
+): Promise<{ kind: "receipt"; receiptToken: string } | { kind: "pay_link"; token: string }> {
+  const token = body.receiptToken ?? (c.req.header(RECEIPT_TOKEN_HEADER)?.trim() || undefined);
+  if (isPayLinkToken(token)) {
+    const link = await readPayLink(db, token);
+    if (link?.state !== "active" || link.orderId !== body.orderId) throw new NotFoundError("Payment link not found");
+    return { kind: "pay_link", token };
+  }
+  await validateReceiptToken(db, body.orderId, token);
+  return { kind: "receipt", receiptToken: token! };
 }
 
 // ─── POST /{provider}/session ────────────────────────────────────────────────
@@ -98,15 +104,15 @@ app.openapi(createSessionRoute, async (c) => {
   const db = c.get("db");
   const { provider } = c.req.valid("param");
   const body = c.req.valid("json");
-  const receiptToken = await validateReceiptProof(c, db, body);
+  const proof = await paymentProof(c, db, body);
 
   const result = await createPaymentSession(c, provider, {
     orderId: body.orderId,
     paymentType: body.paymentType,
     depositAmount: body.depositAmount,
     replaceExistingAttempt: body.replaceExistingAttempt,
-    proof: { kind: "receipt", receiptToken },
-    returnTarget: { kind: "receipt" },
+    proof,
+    returnTarget: { kind: proof.kind },
   });
   if (isPaymentSessionProcessingResult(result)) return acceptedPaymentSessionProcessing(c, result);
   return ok(c, (result.stripe ?? result.hosted)!);
@@ -152,7 +158,7 @@ app.openapi(reconcileRoute, async (c) => {
   const db = c.get("db");
   const { provider } = c.req.valid("param");
   const body = c.req.valid("json");
-  await validateReceiptProof(c, db, body);
+  await paymentProof(c, db, body);
 
   const { data, accepted } = await reconcileOrderPayment({
     db,
@@ -215,7 +221,7 @@ async function buildReturnRedirectUrl(
     return new URL(`/checkout/continue/${encodeURIComponent(continuationId)}`, storefront).toString();
   }
 
-  const url = new URL(`${storefront}/order-success`);
+  const url = new URL(returnTo === "pay" && orderId ? `${storefront}/pay` : `${storefront}/order-success`);
   url.searchParams.set("orderId", orderId);
   url.searchParams.set("payment", provider);
   if (result) url.searchParams.set("result", result);

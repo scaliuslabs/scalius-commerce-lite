@@ -358,7 +358,6 @@ export async function bindAgentStorefrontRecoveredOrder(
     orderId: string;
     authorityExpiresAt: Date;
     gateway: string;
-    paymentType: string | null;
   },
   now = new Date(),
 ): Promise<{ contextId: string; orderId: string }> {
@@ -395,7 +394,6 @@ export async function bindAgentStorefrontRecoveredOrder(
           recovered: true,
           orderId: input.orderId,
           gateway: input.gateway,
-          paymentType: input.paymentType,
         }),
         completedAt: now,
         updatedAt: now,

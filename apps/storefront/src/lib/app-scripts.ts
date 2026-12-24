@@ -9,7 +9,7 @@ import { trimTrailingCharacter } from "@scalius/shared/text-scan";
  * exactly the app scripts the page loads.
  *
  * "all" means every page except the buyer's pages (cart, checkout, the receipt,
- * and every private page: account, payment recovery, order tracking, warranty
+ * and every private page: account, the payment page, order tracking, warranty
  * claims, the gift-card balance, …). An app's JavaScript never runs on those
  * pages and a manifest cannot name them.
  */

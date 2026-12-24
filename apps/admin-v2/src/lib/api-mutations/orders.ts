@@ -11,7 +11,8 @@ import {
   postApiV1AdminOrdersByIdMarkDelivered,
   postApiV1AdminOrdersByIdNotificationsByOutboxIdResend,
   postApiV1AdminOrdersByIdNotificationsByOutboxIdRetry,
-  postApiV1AdminOrdersByIdPaymentRecoveryLink,
+  deleteApiV1AdminOrdersByIdPaymentLink,
+  postApiV1AdminOrdersByIdPaymentLink,
   postApiV1AdminOrdersByIdPickupReady,
   postApiV1AdminOrdersByIdRefund,
   postApiV1AdminOrdersByIdRefundAttemptsByAttemptIdReconcile,
@@ -439,11 +440,28 @@ export function useRefundOrder() {
   });
 }
 
-export function useIssueOrderPaymentRecoveryLink() {
+/** A private link for the customer to pay the order: returned to copy, or sent to the order's contact. */
+export function useSendOrderPaymentLink() {
+  const queryClient = useQueryClient();
+  const command = useOrderCommand({
+    // A copied link is a secret answered once, so its call is never replayed under a key; a message is sent once per key.
+    mutationFn: ({ orderId, ...body }: { orderId: string } & ApiBody<typeof postApiV1AdminOrdersByIdPaymentLink>, requestKey: string) =>
+      apiData(postApiV1AdminOrdersByIdPaymentLink({
+        path: { id: orderId }, body, ...(body.via === "copy" ? {} : { headers: { "idempotency-key": requestKey } }),
+      })),
+    onSuccess: (_result, variables) => {
+      if (variables.via !== "copy") toast.success(msg("toast.paymentLinkSent"));
+    },
+    onError: (err, variables) => onOrderError(queryClient, variables.orderId, err, { banner: false }),
+  });
+  return { ...command, copied: () => toast.success(msg("toast.paymentLinkCopied")) };
+}
+
+export function useTurnOffOrderPaymentLinks() {
   const queryClient = useQueryClient();
   return useOrderCommand({
-    mutationFn: ({ orderId }: { orderId: string }) =>
-      apiData(postApiV1AdminOrdersByIdPaymentRecoveryLink({ path: { id: orderId } })),
+    mutationFn: ({ orderId }: { orderId: string }) => apiData(deleteApiV1AdminOrdersByIdPaymentLink({ path: { id: orderId } })),
+    onSuccess: () => { toast.success(msg("toast.paymentLinksOff")); },
     onError: (err, variables) => onOrderError(queryClient, variables.orderId, err, { banner: true }),
   });
 }

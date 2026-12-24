@@ -106,20 +106,12 @@ export const STOREFRONT_ORDER_OPERATIONS = {
     reason: "Unbounded browser location aggregate; use storefront.locations.zone_summaries.",
   },
 
-  "storefront.orders_payment_recovery_send_otp.send_otp": {
-    exposure: "excluded",
-    risk: "security",
-    openWorld: true,
-    reason:
-      "Starts private-order buyer verification; use storefront.payment_recovery.begin and status so identity and OTP state remain in the hosted continuation.",
-  },
-  "storefront.orders_payment_recovery_verify_otp.verify_otp": {
+  "storefront.orders_payment_view.payment_view": {
     exposure: "excluded",
     principals: ["internal"],
     risk: "security",
-    sensitive: true,
     reason:
-      "Service-authenticated storefront proxy accepts a raw OTP and returns a private receipt bearer; use the hosted storefront.payment_recovery continuation.",
+      "Service-authenticated storefront proxy for the payment page; it takes a raw payment-link or receipt token.",
   },
   "storefront.orders_lookup_status.status": {
     exposure: "excluded",

@@ -1,7 +1,5 @@
 ---
 import { canonicalRedirect } from "@/lib/canonical-redirect";
-import { markPaymentPage } from "@/lib/analytics-csp";
-import { markBuyerPaymentStep, orderHoldsPaymentStep } from "@/lib/private-pages/payment-step";
 import WindowGlobals from "@/components/WindowGlobals.astro";
 import { checkoutText } from "@/lib/checkout-text";
 import OrderConversationPanel from "@/components/conversation/OrderConversationPanel.astro";
@@ -30,7 +28,6 @@ import {
   type LayoutData,
 } from "@/lib/api";
 import { getCheckoutConfig, isCodOnly, type CheckoutConfig } from "@/lib/api/checkout";
-import { isPaymentMethodIdShape } from "@/lib/payment-method-id";
 import {
   createPurchaseTrackingPayload,
   getOrderSuccessNextSteps,
@@ -40,10 +37,6 @@ import {
   shouldClearCheckoutCartForOrder,
 } from "@/lib/order-success-state";
 import {
-  getOrderSuccessRetryOptions,
-  normalizeRetryDepositAmount,
-} from "@/lib/order-success-payment-retry";
-import {
   clearOrderReceiptFinalizeCookieHeader,
   createOrderReceiptCookieHeader,
   readOrderReceiptFinalizeCookie,
@@ -51,10 +44,10 @@ import {
 } from "@/lib/order-receipt-cookie";
 import { getCustomerSessionTokenFromCookie } from "@/lib/customer-session-cookie";
 import { getStorefrontPrefetchAttribute } from "@/lib/prefetch-policy";
-import { getGatewayPresentation, isAppGatewayId } from "@/lib/checkout/gateway-presentation";
 import { formatOrderReceiptDate } from "@/lib/order-success-localization";
-import { isGatewayEligibleForPaymentAmount } from "@/lib/checkout/gateway-amount-eligibility";
-import { DEFAULT_CURRENCY } from "@/lib/currency";
+import { DEFAULT_CURRENCY, formatMoney } from "@/lib/currency";
+import { payCopy } from "@/lib/pay-copy";
+import { serverPagePath } from "@/lib/server-presence";
 
 import { checkoutLanguageBaseCode } from "@scalius/shared/checkout-language-format";
 import { ENGLISH_CHECKOUT_LANGUAGE_DATA } from "@scalius/shared/checkout-language";
@@ -107,18 +100,6 @@ const currentCheckoutFinalizeMarker = orderId
   : null;
 const hasCurrentCheckoutFinalizeMarker = currentCheckoutFinalizeMarker !== null;
 const paymentResult = Astro.url.searchParams.get("result");
-const requestedPayment = Astro.url.searchParams.get("payment");
-const requestedPaymentType = Astro.url.searchParams.get("paymentType");
-const requestedDepositAmount = normalizeRetryDepositAmount(Astro.url.searchParams.get("depositAmount"));
-// Hosted (redirect) gateways return here; card (Stripe) and COD never do.
-const hostedRecoveryPayment = requestedPayment
-  && isPaymentMethodIdShape(requestedPayment)
-  && requestedPayment !== "stripe"
-  && requestedPayment !== "cod"
-  && requestedPayment !== "gift_card"
-  ? requestedPayment
-  : null;
-
 let order: Awaited<ReturnType<typeof getOrderReceipt>> = null;
 let recoveryState: {
   title: string;
@@ -154,20 +135,7 @@ const trackOrderAction = { href: "/track-order", label: copy.trackOrderText };
 const retryReceiptAction = { href: Astro.url.pathname + Astro.url.search, label: copy.orderReceiptRetryText };
 
 if (!orderId || !receiptToken) {
-  const recoveryUrl = orderId && hostedRecoveryPayment && isFailedPaymentResult(paymentResult)
-    ? (() => {
-        const url = new URL("/payment-recovery", Astro.url);
-        url.searchParams.set("orderId", orderId);
-        url.searchParams.set("payment", hostedRecoveryPayment);
-        url.searchParams.set("result", "failed");
-        if (requestedPaymentType) url.searchParams.set("paymentType", requestedPaymentType);
-        if (requestedDepositAmount) url.searchParams.set("depositAmount", String(requestedDepositAmount));
-        return `${url.pathname}${url.search}`;
-      })()
-    : undefined;
-  recoveryState = receiptLinkRecoveryState({ requestedOrderId, recoveryUrl }, copy);
-  // A receipt with no order that offers a way to finish paying holds a payment step too (second review, rc.1).
-  if (recoveryUrl) markBuyerPaymentStep(Astro.locals);
+  recoveryState = receiptLinkRecoveryState(requestedOrderId, copy);
 } else {
   try {
     order = await getOrderReceipt(orderId, receiptToken);
@@ -239,57 +207,22 @@ if (shouldConsumeCurrentCheckoutFinalizeMarker && orderId) {
 function paymentNeedsBuyerFor(kind: string | undefined): boolean {
   return kind === "payment_pending" || kind === "payment_issue";
 }
-// The payment a retry starts, as the API decided it (type and amount); none unless it would be accepted.
-const retryPaymentType = order?.paymentRecovery?.paymentType ?? null;
-const retryPaymentAmount = order?.paymentRecovery?.amountDue ?? visibleBalanceDue;
-const retryDepositAmount = retryPaymentType === "deposit" ? retryPaymentAmount : null;
-const retryEligibleGateways = checkoutConfig.gateways.filter((gateway) =>
-  isGatewayEligibleForPaymentAmount(gateway, retryPaymentAmount, receiptCurrencyCode),
-);
-const retryPaymentOptions = order && orderSuccessView && receiptToken
-  ? getOrderSuccessRetryOptions(order, orderSuccessView.kind, retryEligibleGateways)
-      // The method that didn't go through first ("Try again"), then the others.
-      .sort((a, b) => Number(b.current) - Number(a.current))
-      .map((option) => {
-        const presentation = getGatewayPresentation(option.gateway, option.label, copy);
-        return {
-          ...option,
-          presentation,
-          actionLabel: orderSuccessView.kind === "payment_pending"
-            ? checkoutText(copy.completeWithProviderText, {
-                provider: presentation.providerLabel ?? presentation.buyerLabel,
-              })
-            : option.current
-              ? checkoutText(copy.orderReceiptTryAgainWithProviderText, {
-                  provider: presentation.providerLabel ?? presentation.buyerLabel,
-                })
-              : presentation.buyerLabel,
-        };
-      })
-  : [];
-// Waiting on a payment the server will not start (a courier booking holds the
-// order, the method is unavailable): say why there is no button. A failed or
-// expired payment says it in its own message.
-const retryRefusal = order && orderSuccessView?.kind === "payment_pending" && order.buyerView.paymentAction !== "retry"
-  ? buyerPaymentRefusalText(order.paymentRecovery?.refusal, checkoutLanguage.code)
+// What the buyer may pay online now is paid on its own page (/pay). A passing refusal (the order is busy, a payment is
+// being set up) keeps the link: that page says to wait and offers it again.
+const recovery = order?.paymentRecovery ?? null;
+const paymentAwaited = paymentNeedsBuyerFor(orderSuccessView?.kind);
+const payLink = order && (order.buyerView.paymentAction || (paymentAwaited && isPassingPaymentRefusal(recovery?.refusal)))
+  ? {
+      href: serverPagePath(`/pay?orderId=${encodeURIComponent(order.id)}`),
+      text: payCopy(checkoutLanguage.code).pay(formatMoney(recovery?.amountDue || visibleBalanceDue, { code: receiptCurrencyCode })),
+    }
   : null;
-// A passing refusal (the order is busy, a payment is being set up): the status poll asks again and
-// brings the buttons back when a payment would start.
-const retryPassing = Boolean(order && order.buyerView.paymentAction !== "retry" && isPassingPaymentRefusal(order.paymentRecovery?.refusal));
-// A final refusal of a payment the order still waits on (no method can take it, no attempts left):
-// no buttons, and the way to reach the store instead.
-const refusalNeedsStore = Boolean(order && paymentNeedsBuyerFor(orderSuccessView?.kind) && order.buyerView.paymentAction !== "retry"
-  && order.paymentRecovery?.refusal && order.paymentRecovery.refusal !== "not_payable" && !retryPassing);
-// "Or choose another method" goes above the first method that isn't the order's own.
-const firstOtherRetryIndex = retryPaymentOptions.some((option) => option.current)
-  ? retryPaymentOptions.findIndex((option) => !option.current)
-  : -1;
-const stripeRetryGateway = retryPaymentOptions.some((option) => option.gateway === "stripe")
-  ? checkoutConfig.gateways.find((gateway) => gateway.id === "stripe")
+// Waiting on a payment the store will never take (no method, no attempts left): say why, and how to reach the store.
+// A failed or expired payment says it in its own message.
+const payRefusal = order && !payLink && orderSuccessView?.kind === "payment_pending"
+  ? buyerPaymentRefusalText(recovery?.refusal, checkoutLanguage.code)
   : null;
-const stripeRetryPublishableKey = typeof stripeRetryGateway?.publishableKey === "string"
-  ? stripeRetryGateway.publishableKey
-  : "";
+const refusalNeedsStore = Boolean(!payLink && paymentAwaited && recovery?.refusal && recovery.refusal !== "not_payable");
 const purchaseTrackingPayload =
   order && orderSuccessView?.shouldFinalizeClientSide
     ? createPurchaseTrackingPayload(order, orderItemsFromApi)
@@ -306,7 +239,6 @@ const statusView = orderSuccessView
       freshCheckout: hasCurrentCheckoutFinalizeMarker || Boolean(paymentResult),
     })
   : false;
-const paymentNeedsBuyer = paymentNeedsBuyerFor(orderSuccessView?.kind);
 const statusTitle = checkoutText(copy.orderStatusTitleText, { orderNumber });
 const receiptTracking = statusView ? order?.tracking ?? null : null;
 // Pickup and no-delivery orders track as "Ready for pickup"/"Picked up" or "Preparing"/"Completed".
@@ -331,11 +263,6 @@ const trackingShipments = (tracking?.shipments ?? []).map((shipment) => orderShi
 const orderRecommendations = order && showsSuccessHero && !statusView
   ? await getProductRecommendations(orderItemsFromApi.map((item) => item.productId), 4).catch(() => null)
   : null;
-// A receipt that offers a card retry is a payment page: only the payment provider's scripts run (lib/analytics-csp.ts).
-if (stripeRetryPublishableKey) markPaymentPage(Astro.locals);
-// A receipt with a payment step of any gateway (a card, a hosted or an app gateway's button) or a payment it waits on
-// draws the store's own header and footer, never a theme's (lib/private-pages/payment-step.ts).
-if (order && orderHoldsPaymentStep(order, retryPaymentOptions.length)) markBuyerPaymentStep(Astro.locals);
 ---
 
 <Layout
@@ -353,7 +280,6 @@ if (order && orderHoldsPaymentStep(order, retryPaymentOptions.length)) markBuyer
     data-fb-order-details={purchaseTrackingPayload ? JSON.stringify(purchaseTrackingPayload) : undefined}
     data-order-success-state={orderSuccessView?.kind ?? "recovery"}
     data-order-recorded-state={order?.buyerView.kind}
-    data-payment-refusal={retryPassing ? "passing" : undefined}
     data-order-finalize={orderSuccessView?.shouldFinalizeClientSide ? "true" : "false"}
     data-checkout-cart-finalize={shouldClearCheckoutCart ? "true" : "false"}
     data-checkout-finalize-id={order ? currentCheckoutFinalizeMarker?.checkoutId ?? undefined : undefined}
@@ -367,7 +293,7 @@ if (order && orderHoldsPaymentStep(order, retryPaymentOptions.length)) markBuyer
     <>
     {!statusView && (
       <CheckoutProgress
-        current={order.paymentMethod !== "cod" && paymentNeedsBuyer ? "payment" : "confirmation"}
+        current={order.paymentMethod !== "cod" && paymentAwaited ? "payment" : "confirmation"}
         paymentRequired={!(order.paymentMethod === "cod" && isCodOnly(checkoutConfig))}
         copy={copy}
       />
@@ -375,96 +301,23 @@ if (order && orderHoldsPaymentStep(order, retryPaymentOptions.length)) markBuyer
     <ReceiptStatusHeader
       merchantReceiptName={merchantReceiptName}
       statusView={statusView}
-      paymentNeedsBuyer={paymentNeedsBuyer}
+      paymentNeedsBuyer={paymentAwaited}
       showsSuccessHero={showsSuccessHero}
       orderSuccessView={orderSuccessView}
       statusTitle={statusTitle}
       nextSteps={nextSteps}
       copy={copy}
     >
-      {retryPaymentOptions.length > 0 && retryPaymentType && (
-        <div class="no-print mt-5 flex flex-col items-center gap-2">
-          <div class="flex flex-col justify-center gap-2 sm:flex-row sm:flex-wrap">
-            {retryPaymentOptions.map((option, index) => (
-              <>
-              {index === firstOtherRetryIndex && (
-                <p class="mt-2 text-center text-sm font-medium text-muted-foreground sm:basis-full" data-retry-other-methods>
-                  {copy.orderReceiptChooseAnotherMethodText}
-                </p>
-              )}
-              <button
-                type="button"
-                class={`inline-flex min-h-16 items-center gap-3 rounded-xl border bg-background px-4 py-3 text-start text-sm text-foreground transition-colors hover:bg-muted/40 disabled:cursor-not-allowed disabled:opacity-60 ${option.current ? "border-primary ring-1 ring-primary" : "border-border"}`}
-                aria-label={orderSuccessView.kind === "payment_pending" || option.current
-                  ? option.actionLabel
-                  : checkoutText(copy.orderReceiptRetryWithProviderText, {
-                      provider: option.presentation.buyerLabel,
-                    })}
-                data-payment-retry-button
-                data-part="status-retry"
-                data-endpoint={option.endpoint}
-                data-gateway={option.gateway}
-                data-provider-name={isAppGatewayId(option.gateway) ? option.presentation.buyerLabel : undefined}
-                data-order-id={order.id}
-                data-payment-type={retryPaymentType}
-                data-deposit-amount={retryDepositAmount ? String(retryDepositAmount) : undefined}
-              >
-                <span class={`flex h-8 w-16 shrink-0 items-center justify-center rounded-md border border-border bg-white px-1.5 ${option.presentation.darkMarkSrc ? "dark:bg-card" : ""}`} aria-hidden="true">
-                  {option.presentation.markSrc && (
-                    <img
-                      src={option.presentation.markSrc}
-                      alt=""
-                      width={option.presentation.markKind === "wordmark" ? 52 : 20}
-                      height={20}
-                      class={`${option.presentation.markKind === "wordmark" ? "h-5 w-full" : "h-5 w-5"} object-contain ${option.presentation.darkMarkSrc ? "dark:hidden" : ""}`}
-                    />
-                  )}
-                  {option.presentation.darkMarkSrc && (
-                    <img src={option.presentation.darkMarkSrc} alt="" width="20" height="20" class="hidden h-5 w-5 object-contain dark:block" />
-                  )}
-                </span>
-                <span class="min-w-0">
-                  <span class="block font-semibold">{option.actionLabel}</span>
-                  {option.presentation.description && (
-                    <span class="mt-0.5 block text-xs font-normal text-muted-foreground">{option.presentation.description}</span>
-                  )}
-                </span>
-              </button>
-              </>
-            ))}
-          </div>
-          {stripeRetryGateway && (
-            <div
-              id="stripeSection"
-              class="hidden w-full max-w-lg rounded-xl border border-border bg-card p-5 text-start"
-              data-publishable-key={stripeRetryPublishableKey}
-              data-order-id={order.id}
-              data-total-amount={String(order.totalAmount)}
-              data-payment-type={retryPaymentType}
-              data-deposit-amount={retryDepositAmount ? String(retryDepositAmount) : undefined}
-            >
-              <h2 class="text-sm font-semibold text-foreground">{copy.cardDetailsText}</h2>
-              <p class="mt-1 text-xs text-muted-foreground">
-                {copy.orderReceiptExistingOrderCardHelpText}
-              </p>
-              <div id="stripeCardElement" class="mt-4 rounded-lg border border-input bg-background p-3"></div>
-              <div id="stripeError" class="mt-2 hidden text-xs text-foreground" aria-live="polite"></div>
-              <button
-                id="payButton"
-                type="button"
-                data-part="pay"
-                class="mt-4 w-full rounded-xl bg-primary px-5 py-3 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-50"
-                disabled
-              >
-                <span id="payButtonText">{copy.paySecurelyByCardText}</span>
-              </button>
-            </div>
-          )}
-          <p id="retryPaymentMessage" class="min-h-5 text-sm text-muted-foreground" aria-live="polite"></p>
-        </div>
+      {payLink && (
+        <a
+          href={payLink.href}
+          data-astro-prefetch="false"
+          data-part="status-retry"
+          class={`no-print mt-5 inline-flex min-h-12 items-center justify-center rounded-xl border px-6 text-base font-semibold transition-colors ${paymentAwaited ? "border-primary bg-primary text-primary-foreground hover:bg-primary-hover" : "border-border bg-background text-foreground hover:bg-muted"}`}
+        >{payLink.text}</a>
       )}
-      {retryRefusal && (
-        <p class="no-print mt-4 text-sm text-muted-foreground" data-retry-refusal>{retryRefusal}</p>
+      {payRefusal && (
+        <p class="no-print mt-4 text-sm text-muted-foreground" data-retry-refusal>{payRefusal}</p>
       )}
       {refusalNeedsStore && (
         <StoreContact layoutData={layoutData} label={copy.storeContactLabelText} class="no-print mt-2 text-sm text-muted-foreground" />
@@ -719,10 +572,8 @@ if (order && orderHoldsPaymentStep(order, retryPaymentOptions.length)) markBuyer
           stripeReconciliationRequested = false;
           showStripeGuidance(providerStatus);
         }
-        // Drawn without buttons for a passing refusal: ask whether a payment would start now.
-        const askRetry = receipt.dataset.paymentRefusal === "passing";
         const response = await fetch(
-          `/api/order-receipt/status?orderId=${encodeURIComponent(orderId)}${askRetry ? "&retry=1" : ""}`,
+          `/api/order-receipt/status?orderId=${encodeURIComponent(orderId)}`,
           {
             method: "GET",
             credentials: "same-origin",
@@ -732,16 +583,15 @@ if (order && orderHoldsPaymentStep(order, retryPaymentOptions.length)) markBuyer
         );
         const payload = await response.json() as {
           success?: boolean;
-          data?: { state?: string; updatedAt?: string | null; retry?: { canRetryPayment?: boolean } };
+          data?: { state?: string; updatedAt?: string | null };
         };
         const state = payload.success ? payload.data?.state : undefined;
         const updatedAt = payload.success ? payload.data?.updatedAt : undefined;
-        const retryBack = askRetry && payload.success === true && payload.data?.retry?.canRetryPayment === true;
         if (
-          retryBack || (state && (
+          state && (
             state !== initialState ||
             (updatedAt && initialUpdatedAt && updatedAt !== initialUpdatedAt)
-          ))
+          )
         ) {
           stopped = true;
           if (message) message.textContent = copy.orderReceiptStatusUpdatedText;
@@ -792,11 +642,3 @@ if (order && orderHoldsPaymentStep(order, retryPaymentOptions.length)) markBuyer
     void checkStatus(true);
   });
 </script>
-
-<script>
-  // The retry buttons: start a payment, say why one was refused, reset on Back (lib/order-success-retry-client.ts).
-  import { setupReceiptPaymentRetry } from "@/lib/order-success-retry-client";
-
-  document.addEventListener("DOMContentLoaded", () => setupReceiptPaymentRetry());
-</script>
-

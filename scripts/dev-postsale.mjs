@@ -715,7 +715,7 @@ async function runPaymentReadinessSmoke(config) {
 
   const result = {
     gateways: results,
-    paymentRecoveryPath: `/payment-recovery?orderId=${paymentReadinessGateways[1].orderId}`,
+    payPath: `/pay?orderId=${paymentReadinessGateways[1].orderId}`,
     sideEffects: {
       paymentPlans: paymentPlanCount,
       paymentSessionAttempts: attemptCount,

@@ -380,7 +380,7 @@ A thing that is the same thing as on the cart has the cart's name: `page`, `fram
 | Page | Target | What it is | Kind |
 | --- | --- | --- | --- |
 | Receipt | `status`, `status-mark`, `status-title`, `status-message`, `status-steps` | The order's state: its mark, its title (the page's `h1`), its message and next steps | box, text on its own surface, text, text (muted), box |
-| Receipt | `status-retry`, `submit` | A way to pay again under the state (each method the order may still be paid with: one press starts it), and the card form's Pay. Each starts a payment, so each is a main action: a way to pay again is outlined, found by its border at 3:1 on the state's box (by its fill where you draw no border); Pay by its fill at 3:1 on what is around it, or by a solid border of 2px or more, as the payment step's Pay. `action` never reaches them; unset, Pay takes the palette's fill where it reads there, else its inverse | control (edge), control (fill) |
+| Receipt | `status-retry`, `submit` | `status-retry` is the link to the payment page (`/pay`) under the state, drawn whenever the buyer may pay online now, so it is a main action: found by its border at 3:1 on the state's box (by its fill where you draw no border). `submit` has nothing to reach on the receipt today: the methods and the card form are on the payment page, which is the store's own. `action` never reaches them; unset, Pay takes the palette's fill where it reads there, else its inverse | control (edge), control (fill) |
 | Receipt | `tracking` | Where the order is (the status view) | box (`background`) |
 | Receipt | `order`, `order-facts`, `status-badge` | The order card; its facts (the order number, placed, state, payment); a state's pill among them | box (`background`), text, text on its own surface |
 | Receipt | `delivery`, `section-heading`, `delivery-contact` | Where it goes, its heading, the buyer's own name, address and contact | box, text, text |
@@ -392,7 +392,7 @@ A thing that is the same thing as on the cart has the cart's name: `page`, `fram
 | Account | `heading-title`, `heading-intro`, `heading-back` | The page's `h1`, its intro, the way back | text, text (muted), control |
 | Account | `content` | The page's content; it holds the apps' targets `account.overview`, `account.order`, `account.profile`. It takes no tokens: most account pages draw no box around it, so what stands in it stands on the page | box (no tokens) |
 | Account | `card`, `card-title`, `status-badge` | Every account card (an order, a warranty, a review, a gift card, a download, an inbox row, a profile section; an edit dialog is a card over the page), its heading, a state's pill in it. A card that is a link draws its focus ring inside its edge, on the card it is checked on | box (`card`), text, text on its own surface |
-| Account | `payment-choices` | An order's payment methods to choose between: the chosen one's edge in its `link` colour, the others' in its `border` colour, and a dot in the chosen one's round mark (never colour alone, as on the payment step). Unset, the two are chosen clearly apart (3:1, or CIE76 40) on whatever surface it stands on; a pair you set both of is refused when alike, as on the payment step | box (`link`, `border`) |
+| Account | `payment-choices` | Nothing draws it today (an order is paid on `/pay`, the store's own page); kept for the account's choices to come: the chosen one's edge in its `link` colour, the others' in its `border` colour, and a dot in the chosen one's round mark (never colour alone, as on the payment step). Unset, the two are chosen clearly apart (3:1, or CIE76 40) on whatever surface it stands on; a pair you set both of is refused when alike, as on the payment step | box (`link`, `border`) |
 | Account | `submit` | Pay for the chosen method (what is left to pay, or again after a failed payment): a main action, found by its fill at 3:1 on its card or by a solid border of 2px or more, as the payment step's Pay; `action` never reaches it | control (fill) |
 | Account | `nav-badge` | A tab's count (Inbox 2): a pill filled with the menu's `link` colour unless you set its own, its number readable on it | text on its own surface |
 | Account | `action-critical` | Every filled button that removes something (Remove an address, Remove a saved card): found by its words on its fill, as `action` is | control (`destructive`) |
@@ -415,7 +415,7 @@ checkout /checkout
 receipt /order-success
 account /account /account/orders/[id] /account/profile /account/inbox /account/inbox/[id] /account/warranties /account/reviews /account/gift-cards /account/downloads /warranty-claims/[orderId]/[claimId]
 tabBar (every page that draws the phone tab bar: no route of its own)
-store-look /track-order /checkout/quick /checkout/continue/[continuationId] /agent/continue/[continuationId] /cart/recover/[token] /payment-recovery /gift-card-balance /newsletter /newsletter/confirm /newsletter/unsubscribe
+store-look /track-order /checkout/quick /checkout/continue/[continuationId] /agent/continue/[continuationId] /cart/recover/[token] /pay /gift-card-balance /newsletter /newsletter/confirm /newsletter/unsubscribe
 no-theme /account/licence-key /account/delivery-message
 ```
 
@@ -435,7 +435,7 @@ A row with no details is a plain row of its title and amount. On the cart page a
 
 ## The store's controls
 
-The cart page and the payment step draw only the store's chrome: its checkout header, no theme or app header or footer. The receipt and the account draw the store's public header and footer ([below](#the-receipt-and-the-account)), or yours where your skins ask ([below](#your-header-and-footer-on-the-buyers-own-pages)); then the store's light or dark switch and its market and language forms sit in a strip after your footer, outside your shadow root. The phone tab bar never draws where the buyer is paying (the cart, the checkout and quick checkout, buy now, payment recovery); the receipt and the account pages keep it. `controls` places the store's controls on each page you name (a page you do not name keeps them in the store's header):
+The cart page and the payment step draw only the store's chrome: its checkout header, no theme or app header or footer. The receipt and the account draw the store's public header and footer ([below](#the-receipt-and-the-account)), or yours where your skins ask ([below](#your-header-and-footer-on-the-buyers-own-pages)); then the store's light or dark switch and its market and language forms sit in a strip after your footer, outside your shadow root. The phone tab bar never draws where the buyer is paying (the cart, the checkout and quick checkout, buy now, the payment page); the receipt and the account pages keep it. `controls` places the store's controls on each page you name (a page you do not name keeps them in the store's header):
 
 | `controls` | Where |
 | --- | --- |
@@ -447,7 +447,7 @@ The controls are the light or dark switch (`data-host="scheme"`), when the theme
 
 ## Your header and footer on the buyer's own pages
 
-Declare `buyerPages: true` on your header and footer skins and they draw on the buyer's pages where nothing is paid: the account (its sign-in view too), the receipt, order tracking, warranty claims, the gift-card balance and the newsletter pages. Never on the cart, checkout, buy now or payment recovery, nor on a page with a payment step (a receipt or an account order with a payment it waits on, a retry of any method, or a balance to pay now; the store decides it on the server): the store's own chrome draws there, and a paid or closed order's page draws yours. A page shows both of yours or neither: when one cannot draw, the store draws its own header and footer. A receipt with no order to show that offers a link to finish paying counts as a payment step too. A Super Admin approves it (the consent screen lists it); until then the store's header and footer draw.
+Declare `buyerPages: true` on your header and footer skins and they draw on the buyer's pages where nothing is paid: the account (its sign-in view too), the receipt, order tracking, warranty claims, the gift-card balance and the newsletter pages. Never on the cart, checkout, buy now or the payment page (`/pay`): the store's own chrome draws there. A receipt or an account order only links to that page, so it keeps yours. A page shows both of yours or neither: when one cannot draw, the store draws its own header and footer. A Super Admin approves it (the consent screen lists it); until then the store's header and footer draw.
 
 ```ts fragment
 skins: [

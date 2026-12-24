@@ -1,27 +1,18 @@
 // /account/orders/[id]: where the order is, what was bought, delivery,
-// payment (with online payment recovery) and order help.
+// payment (with a link to pay what is due) and order help.
 
 import { checkoutText, pageOrderNumber, pagePhone } from "@/lib/checkout-text";
 import { readAddOnRows } from "@scalius/shared/add-on-totals";
 import { addOnDocumentRows } from "@scalius/shared/add-on-document";
 import { addOnRowHtml } from "@/lib/add-on-row";
 import {
-  createCustomerOrderPaymentSession,
   createCustomerOrderSupportRequest,
   getCustomerOrderDetail,
   getCustomerSession,
   type CustomerOrderDetail,
-  type CustomerOrderPaymentSession,
   type CustomerOrderShipment,
   type CustomerOrderSupportRequestType,
 } from "@/lib/api/customer-auth";
-import { getCheckoutConfig, type CheckoutConfig } from "@/lib/api/checkout";
-import {
-  getAccountPaymentRecoveryAction,
-  getAccountPaymentReturnNotice,
-  normalizeHostedGatewayUrl,
-  type AccountPaymentRecoveryAction,
-} from "@/lib/account-payment-recovery";
 import {
   accountMoney,
   accountOfflineMessage,
@@ -37,11 +28,6 @@ import { presentCheckoutAttributes } from "@scalius/shared/plugins/checkout-attr
 import { buyAgain as putOrderInCart } from "@/lib/account-buy-again";
 import { accountPill, orderStatusTone } from "@/lib/account-ui";
 import { getProductImageUrl } from "@/lib/product-media";
-import { appGatewayName, getGatewayPresentation } from "@/lib/checkout/gateway-presentation";
-import { CheckoutBuyerMessage, CheckoutCopyError, checkoutFailureText } from "@/lib/checkout/error-messages";
-import { stripeErrorCopyKey, type StripeError } from "@/lib/checkout/stripe-error";
-import { followColorScheme, stripeCardStyle } from "@/lib/stripe-card-style";
-import { isPaymentMethodIdShape } from "@/lib/payment-method-id";
 import { escapeHtml } from "@scalius/shared/html-escape";
 import { fromMinor } from "@scalius/shared/money";
 
@@ -69,6 +55,7 @@ import {
 } from "@/lib/order-line-groups";
 import { buyerLineAddOnRows, readBuyerLineAddOns, rowItemsOnly } from "@scalius/shared/buyer-line-add-on-text";
 import { orderEntries, withoutBundleEntry, type OrderEntry } from "@/lib/order-bundles";
+import { payCopy } from "@/lib/pay-copy";
 import { pagePath } from "@/lib/presence-url";
 import { longAnswerHtml, longAnswerWords } from "@/lib/long-answer";
 import type { MoneySummaryRow } from "@/lib/money-summary-order";
@@ -87,23 +74,7 @@ function paymentFacts(detail: AccountOrderDetail) {
   return { ...detail.order, buyerView: detail.buyerView, giftCardTenders: (detail as { giftCardTenders?: unknown }).giftCardTenders };
 }
 
-interface StripeCardElement {
-  mount(selector: string): void;
-  on(event: string, handler: (e: { error?: StripeError }) => void): void;
-  unmount?(): void;
-  update?(options: { style: ReturnType<typeof stripeCardStyle> }): void;
-}
-
-interface StripeInstance {
-  elements(): { create(type: "card", options?: { style?: ReturnType<typeof stripeCardStyle> }): StripeCardElement };
-  confirmCardPayment(
-    clientSecret: string,
-    data: { payment_method: { card: StripeCardElement } },
-  ): Promise<{ error?: StripeError; paymentIntent?: { status: string } }>;
-}
-
 type DetailWindow = Window & {
-  Stripe?: (key: string) => StripeInstance;
   __scaliusOrderDetailRun?: number;
 };
 const detailWindow = window as DetailWindow;
@@ -124,20 +95,8 @@ function readCheckoutCopy(): void {
 }
 
 let currentDetail: AccountOrderDetail | null = null;
-let currentCheckoutConfig: CheckoutConfig | null = null;
-let recoveryAction: AccountPaymentRecoveryAction | null = null;
-let selectedGateway: string | null = null;
-let recoveryLoading = false;
 let supportLoading = false;
 let selectedSupportType: CustomerOrderSupportRequestType | null = null;
-let stripeInstance: StripeInstance | null = null;
-let stripeCard: StripeCardElement | null = null;
-/** Stops restyling the mounted card when the colour scheme changes. */
-let stopFollowingScheme: (() => void) | null = null;
-let stripeClientSecret: string | null = null;
-let stripeOrderId: string | null = null;
-let stripeScript: Promise<void> | null = null;
-
 function byId<T extends HTMLElement = HTMLElement>(id: string): T | null {
   return document.getElementById(id) as T | null;
 }
@@ -158,232 +117,6 @@ function trackingText(): OrderTrackingText {
 /** The courier's page the API gives with the shipment (couriers declare it; the store never guesses one). */
 function trackingUrl(shipment: CustomerOrderShipment): string | null {
   return safeTrackingUrl(shipment.trackingUrl, window.location.origin);
-}
-
-// ---------- payment recovery ----------
-
-function setRecoveryMessage(message: string | null, tone: "muted" | "error" | "success" = "muted"): void {
-  const el = byId("orderPaymentRecoveryMessage");
-  if (!el) return;
-  el.textContent = message ?? "";
-  el.className = message
-    ? `text-sm ${tone === "error" ? "text-destructive" : tone === "success" ? "text-primary" : "text-muted-foreground"}`
-    : "hidden text-sm";
-}
-
-function setStripeError(message: string | null): void {
-  const el = byId("accountStripeError");
-  if (!el) return;
-  el.textContent = message ?? "";
-  el.classList.toggle("hidden", !message);
-}
-
-function setRecoveryButton(label: string, disabled = false): void {
-  const button = byId<HTMLButtonElement>("orderPaymentRecoveryButton");
-  if (!button) return;
-  button.textContent = label;
-  button.disabled = disabled;
-}
-
-function isOnlineGateway(value: string): boolean {
-  return isPaymentMethodIdShape(value) && value !== "cod";
-}
-
-function gatewayMarkup(gateway: string): string {
-  // An app's wallet reads by the store's checkout name, never its stored id.
-  const presentation = getGatewayPresentation(gateway, appGatewayName(gateway, currentCheckoutConfig?.gateways) ?? gateway, accountCopy().paymentMethodNames);
-  const lightMark = presentation.markSrc
-    ? `<img src="${escapeHtml(presentation.markSrc)}" alt="" aria-hidden="true" class="h-5 w-auto max-w-24 object-contain ${presentation.darkMarkSrc ? "dark:hidden" : ""}">`
-    : "";
-  const darkMark = presentation.darkMarkSrc
-    ? `<img src="${escapeHtml(presentation.darkMarkSrc)}" alt="" aria-hidden="true" class="hidden h-5 w-auto max-w-24 object-contain dark:block">`
-    : "";
-  const mark = lightMark || darkMark ? `<span class="flex min-w-20 shrink-0 items-center">${lightMark}${darkMark}</span>` : "";
-  return `<span class="flex items-center gap-3">${mark}<span class="min-w-0"><span class="block font-medium">${escapeHtml(presentation.buyerLabel)}</span>${presentation.description ? `<span class="mt-0.5 block text-sm text-muted-foreground">${escapeHtml(presentation.description)}</span>` : ""}</span></span>`;
-}
-
-/** The methods the API says a session would be accepted for (amount, currency and readiness checked there). */
-function availableGateways(): string[] {
-  return currentDetail && recoveryAction ? currentDetail.paymentRecovery.gateways : [];
-}
-
-function recoveryButtonLabel(gateway: string): string {
-  const words = accountCopy().recovery;
-  if (gateway === "stripe") return words.enterCard;
-  if (currentDetail?.paymentRecovery.paymentType === "balance") return words.payBalance;
-  const name = currentCheckoutConfig?.gateways?.find((candidate) => candidate.id === gateway)?.name;
-  const presentation = getGatewayPresentation(gateway, name ?? gateway, accountCopy().paymentMethodNames);
-  return words.continueWith(presentation.providerLabel ?? presentation.buyerLabel);
-}
-
-function resetStripe(): void {
-  stripeCard?.unmount?.();
-  stopFollowingScheme?.();
-  stopFollowingScheme = null;
-  stripeInstance = null;
-  stripeCard = null;
-  stripeClientSecret = null;
-  stripeOrderId = null;
-  setStripeError(null);
-  byId("accountStripeSection")?.classList.add("hidden");
-}
-
-function hideRecovery(): void {
-  recoveryAction = null;
-  selectedGateway = null;
-  byId("orderPaymentRecovery")?.classList.add("hidden");
-  const methods = byId("orderPaymentRecoveryMethods");
-  if (methods) methods.innerHTML = "";
-  resetStripe();
-}
-
-function selectGateway(gateway: string): void {
-  if (recoveryLoading || selectedGateway === gateway) return;
-  selectedGateway = gateway;
-  resetStripe();
-  document.querySelectorAll<HTMLButtonElement>("[data-recovery-gateway]").forEach((button) => {
-    const selected = button.dataset.recoveryGateway === gateway;
-    button.setAttribute("aria-checked", String(selected));
-    button.classList.toggle("border-primary", selected);
-    button.classList.toggle("bg-primary/10", selected);
-    button.classList.toggle("border-border", !selected);
-    button.classList.toggle("bg-background", !selected);
-    button.querySelector("[data-choice-dot]")?.classList.toggle("hidden", !selected);
-  });
-  setRecoveryMessage(null);
-  setRecoveryButton(recoveryButtonLabel(gateway));
-}
-
-function renderPaymentRecovery(detail: AccountOrderDetail): void {
-  const container = byId("orderPaymentRecovery");
-  const methods = byId("orderPaymentRecoveryMethods");
-  if (!container) return;
-  // Only on a page the server decided holds a payment step (its chrome, its policy): an order that became
-  // payable after the server read it shows its card on the next load.
-  const marked = document.querySelector("[data-order-detail-page]")?.hasAttribute("data-payment-step") === true;
-  recoveryAction = marked ? getAccountPaymentRecoveryAction(detail.paymentRecovery, detail.buyerView.paymentAction) : null;
-  const gateways = availableGateways();
-  if (!recoveryAction || gateways.length === 0) return hideRecovery();
-  if (!selectedGateway || !gateways.includes(selectedGateway)) {
-    selectedGateway = gateways.includes(recoveryAction.gateway) ? recoveryAction.gateway : gateways[0] ?? null;
-    resetStripe();
-  }
-
-  const title = byId("orderPaymentRecoveryTitle");
-  const description = byId("orderPaymentRecoveryDescription");
-  if (title) title.textContent = recoveryAction.title;
-  if (description) {
-    description.textContent = accountCopy().recovery.amountDue(recoveryAction.description, accountMoney(recoveryAction.amountDue, detail.order.currencyCode));
-  }
-  if (methods) {
-    methods.innerHTML = gateways.map((gateway) => {
-      const selected = gateway === selectedGateway;
-      // The chosen method is marked by a dot in its round mark as well as by its colour (as on the payment step).
-      const mark = `<span class="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 border-input" aria-hidden="true"><span data-choice-dot class="h-2.5 w-2.5 rounded-full bg-current text-primary${selected ? "" : " hidden"}"></span></span>`;
-      return `<button type="button" role="radio" aria-checked="${selected}" data-recovery-gateway="${escapeHtml(gateway)}" class="flex min-h-11 items-center gap-3 rounded-lg border px-3 py-2 text-start text-sm text-foreground transition-colors hover:bg-muted ${selected ? "border-primary bg-primary/10" : "border-border bg-background"}">${mark}${gatewayMarkup(gateway)}</button>`;
-    }).join("");
-  }
-  container.classList.remove("hidden");
-  byId("accountStripeSection")?.classList.toggle("hidden", !stripeClientSecret);
-  if (!stripeClientSecret && selectedGateway) {
-    setRecoveryMessage(null);
-    setRecoveryButton(recoveryButtonLabel(selectedGateway), recoveryLoading);
-  }
-}
-
-async function loadStripeScript(): Promise<void> {
-  if (detailWindow.Stripe) return;
-  stripeScript ??= new Promise<void>((resolve, reject) => {
-    const script = document.querySelector<HTMLScriptElement>('script[src="https://js.stripe.com/v3/"]') ?? document.head.appendChild(Object.assign(document.createElement("script"), { src: "https://js.stripe.com/v3/", async: true }));
-    script.addEventListener("load", () => resolve(), { once: true });
-    script.addEventListener("error", () => reject(new CheckoutBuyerMessage(accountCopy().recovery.cardFormUnavailable)), { once: true });
-  });
-  return stripeScript;
-}
-
-async function prepareStripe(session: CustomerOrderPaymentSession): Promise<void> {
-  const stripe = session.stripe;
-  const words = accountCopy().recovery;
-  if (!stripe?.publishableKey || !stripe.clientSecret) throw new CheckoutBuyerMessage(words.cardCouldNotStart);
-  await loadStripeScript();
-  if (!detailWindow.Stripe) throw new CheckoutBuyerMessage(words.cardFormUnavailable);
-  stripeClientSecret = stripe.clientSecret;
-  stripeOrderId = currentDetail?.order.id ?? null;
-  if (!stripeCard) {
-    stripeInstance = detailWindow.Stripe(stripe.publishableKey);
-    // The page's colours where the card mounts, again whenever the colour scheme changes.
-    const styled = byId("accountStripeCardElement") ?? document.body;
-    stripeCard = stripeInstance.elements().create("card", { style: stripeCardStyle(styled, "15px") });
-    stripeCard.mount("#accountStripeCardElement");
-    stopFollowingScheme = followColorScheme(styled, "15px", stripeCard);
-    // Stripe's own message is in Stripe's language: the field to check is the page's copy.
-    stripeCard.on("change", (event) => setStripeError(event.error ? copy[stripeErrorCopyKey(event.error, "cardDetailsIncompleteText")] : null));
-  }
-  byId("accountStripeSection")?.classList.remove("hidden");
-  setRecoveryMessage(words.enterCardThenConfirm);
-  setRecoveryButton(words.confirmCard);
-}
-
-async function confirmStripe(): Promise<void> {
-  const words = accountCopy().recovery;
-  if (!stripeInstance || !stripeCard || !stripeClientSecret) {
-    setRecoveryMessage(words.cardNotReady, "error");
-    return;
-  }
-  recoveryLoading = true;
-  setRecoveryButton(words.confirming, true);
-  try {
-    const { error, paymentIntent } = await stripeInstance.confirmCardPayment(stripeClientSecret, {
-      payment_method: { card: stripeCard },
-    });
-    if (error) throw new CheckoutCopyError(stripeErrorCopyKey(error, "cardPaymentFailedText"), error.message);
-    if (paymentIntent?.status !== "succeeded" && paymentIntent?.status !== "requires_capture") {
-      throw new CheckoutBuyerMessage(words.notCompleted);
-    }
-    setRecoveryMessage(words.submitted, "success");
-    setRecoveryButton(words.updating, true);
-    window.setTimeout(() => void loadOrderDetail(), 1500);
-  } catch (error: unknown) {
-    setRecoveryMessage(checkoutFailureText(error, copy, "cardPaymentFailedText"), "error");
-    setRecoveryButton(words.confirmCard);
-  } finally {
-    recoveryLoading = false;
-  }
-}
-
-async function startRecovery(): Promise<void> {
-  const detail = currentDetail;
-  if (!detail || !recoveryAction || !selectedGateway || recoveryLoading) return;
-  if (selectedGateway === "stripe" && stripeClientSecret && stripeOrderId === detail.order.id) {
-    await confirmStripe();
-    return;
-  }
-  recoveryLoading = true;
-  const words = accountCopy().recovery;
-  setRecoveryButton(words.preparing, true);
-  setStripeError(null);
-  try {
-    const result = await createCustomerOrderPaymentSession(detail.order.id, {
-      gateway: selectedGateway,
-      replaceExistingAttempt: detail.paymentRecovery.paymentType !== "balance",
-      onProcessing: (event) => setRecoveryMessage(words.retryingIn(event.message, formatCount(event.retryAfterSeconds))),
-    });
-    if (!result.success || !result.session) throw new CheckoutBuyerMessage(writeError(result, words.couldNotStart));
-    if (result.session.gateway === "stripe") {
-      selectedGateway = "stripe";
-      await prepareStripe(result.session);
-      return;
-    }
-    const gatewayUrl = normalizeHostedGatewayUrl(result.session.hosted?.gatewayUrl);
-    if (!gatewayUrl) throw new CheckoutBuyerMessage(words.pageCouldNotOpen);
-    setRecoveryButton(words.redirecting, true);
-    window.location.assign(gatewayUrl);
-  } catch (error: unknown) {
-    setRecoveryMessage(checkoutFailureText(error, copy, "paymentStartFailedText"), "error");
-    setRecoveryButton(recoveryButtonLabel(selectedGateway));
-  } finally {
-    recoveryLoading = false;
-  }
 }
 
 // ---------- order help ----------
@@ -861,6 +594,12 @@ function renderPayment(detail: AccountOrderDetail): void {
       refunds,
     ].join("");
   }
+  // Paid on its own page (/pay): the link shows when the store would take a payment now.
+  const pay = byId("orderPay");
+  if (pay) {
+    pay.hidden = !detail.buyerView.paymentAction;
+    pay.textContent = payCopy(pageLanguage()).pay(money(detail.paymentRecovery.amountDue));
+  }
   const refundNotice = byId("orderRefundNotice");
   if (refundNotice) {
     const active = detail.activeRefundOperation;
@@ -871,18 +610,8 @@ function renderPayment(detail: AccountOrderDetail): void {
   }
 }
 
-function renderReturnNotice(): void {
-  const el = byId("orderPaymentReturnNotice");
-  if (!el) return;
-  const params = new URLSearchParams(window.location.search);
-  const notice = getAccountPaymentReturnNotice(params.get("payment"), params.get("result"));
-  el.classList.toggle("hidden", !notice);
-  el.innerHTML = notice ? `<p class="font-medium">${escapeHtml(notice.title)}</p><p class="mt-1">${escapeHtml(notice.message)}</p>` : "";
-}
-
-export function renderOrderDetail(detail: AccountOrderDetail, checkoutConfig: CheckoutConfig | null): void {
+export function renderOrderDetail(detail: AccountOrderDetail): void {
   currentDetail = detail;
-  currentCheckoutConfig = checkoutConfig;
   const buyAgainMessage = byId("orderBuyAgainMessage");
   if (buyAgainMessage) buyAgainMessage.textContent = "";
   const { order } = detail;
@@ -898,13 +627,11 @@ export function renderOrderDetail(detail: AccountOrderDetail, checkoutConfig: Ch
     status.className = accountPill(orderStatusTone(detail.buyerView.status));
     status.textContent = buyerOrderStatusText(detail.buyerView.status, copy);
   }
-  renderReturnNotice();
   renderProgress(detail);
   renderItemsAndSummary(detail);
   renderDelivery(detail);
   renderPayment(detail);
   renderSupport(detail);
-  renderPaymentRecovery(detail);
   void renderBuyerUiWhenNeeded(detail.buyerUi ?? [], { root: document, onChange: loadOrderDetail });
 }
 
@@ -917,7 +644,6 @@ function showOnly(state: "loading" | "unauth" | "error" | "content"): void {
 /** A missing order can't be retried; an outage can. */
 function showError(title: string, message: string, retry = true): void {
   currentDetail = null;
-  hideRecovery();
   const titleEl = byId("orderErrorTitle");
   const messageEl = byId("orderErrorMessage");
   if (titleEl) titleEl.textContent = title;
@@ -945,11 +671,10 @@ export async function loadOrderDetail(): Promise<void> {
   if (session.unavailable) return showError(words.unreachable, accountOfflineMessage());
   if (!session.authenticated) {
     currentDetail = null;
-    hideRecovery();
-    return showOnly("unauth");
+      return showOnly("unauth");
   }
 
-  const [result, checkoutConfig] = await Promise.all([getCustomerOrderDetail(orderId, { buyerUi: true }), getCheckoutConfig()]);
+  const result = await getCustomerOrderDetail(orderId, { buyerUi: true });
   if (detailWindow.__scaliusOrderDetailRun !== run) return;
   if (!result.success || !result.detail) {
     if (result.status === 401) return showOnly("unauth");
@@ -958,7 +683,7 @@ export async function loadOrderDetail(): Promise<void> {
       : showError(words.unreachable, accountOfflineMessage());
   }
   try {
-    renderOrderDetail(result.detail as AccountOrderDetail, checkoutConfig);
+    renderOrderDetail(result.detail as AccountOrderDetail);
     showOnly("content");
     // "Buy again" on the order list that opened this page (before its own
     // script could add the lines): add them now, once (buyer QA m6).
@@ -979,11 +704,6 @@ export function bindOrderDetailPage(): void {
     if (element) element.onclick = handler;
   };
   on("orderRetry", () => void loadOrderDetail());
-  on("orderPaymentRecoveryButton", () => void startRecovery());
-  on("orderPaymentRecoveryMethods", (event) => {
-    const gateway = (event.target as HTMLElement | null)?.closest<HTMLElement>("[data-recovery-gateway]")?.dataset.recoveryGateway;
-    if (gateway && isOnlineGateway(gateway)) selectGateway(gateway);
-  });
   on("orderSupportActions", (event) => {
     const type = (event.target as HTMLElement | null)?.closest<HTMLElement>("[data-support-request-type]")?.dataset.supportRequestType;
     if (type === "cancel_pre_shipment" || type === "return" || type === "refund") openSupportForm(type);

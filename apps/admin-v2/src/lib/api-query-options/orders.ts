@@ -6,6 +6,7 @@ import {
   getApiV1AdminOrdersByIdFormData,
   getApiV1AdminOrdersByIdItems,
   getApiV1AdminOrdersByIdNotifications,
+  getApiV1AdminOrdersByIdPaymentLink,
   getApiV1AdminOrdersByIdPayments,
   getApiV1AdminOrdersByIdDisputes,
   getApiV1AdminOrdersByIdReturns,
@@ -94,6 +95,14 @@ export const orderPaymentsQueryOptions = (orderId: string) =>
   queryOptions({
     queryKey: queryKeys.orders.payments(orderId),
     queryFn: () => apiData(getApiV1AdminOrdersByIdPayments({ path: { id: orderId } })),
+    staleTime: 0,
+  });
+
+/** Whether the order can be paid online now, and where a payment link can be sent. */
+export const orderPaymentLinkQueryOptions = (orderId: string) =>
+  queryOptions({
+    queryKey: queryKeys.orders.paymentLink(orderId),
+    queryFn: () => apiData(getApiV1AdminOrdersByIdPaymentLink({ path: { id: orderId } })),
     staleTime: 0,
   });
 

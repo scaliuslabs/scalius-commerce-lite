@@ -175,8 +175,6 @@ export interface PaymentRecovery {
   activeProcessing: boolean;
   staleProcessing: boolean;
   updatedAt: OrderTimestamp | null;
-  canIssueRecoveryLink?: boolean;
-  recoveryLinkBlockedReason?: string | null;
 }
 
 export interface OrderSupportRequest {

@@ -151,3 +151,9 @@ export function presentGiftCardTenderQuote(
     amountDueMinor: tender.amountDueMinor,
   };
 }
+
+/** All a page shows of a name to whoever may not be the buyer. */
+export function firstNameOf(name: string | null): string | null {
+  const first = name?.trim().split(/\s+/)[0] ?? "";
+  return first ? first.slice(0, 40) : null;
+}

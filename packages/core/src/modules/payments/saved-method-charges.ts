@@ -37,6 +37,7 @@ import {
   orders,
   paymentSessionAttempts,
   PaymentRecordStatus,
+  PaymentStatus,
 } from "@scalius/database/schema";
 import { buildBatchGuard, isBatchGuardError, safeBatch, isDatabaseError, CONSTRAINT_KINDS, type Database } from "@scalius/database/client";
 import { AppError, ConflictError, NotFoundError, OrderRevisionConflictError, ServiceUnavailableError, ValidationError } from "@scalius/core/errors";
@@ -51,9 +52,9 @@ import {
   type PaymentEvent,
   type PaymentGateway,
 } from "./gateways/port";
-import { getGatewayAmountIssue, paymentProvidersFor, type PaymentProviders, type PaymentProvidersSource } from "./gateways/registry";
+import { getGatewayAmountIssue, isOnlinePaymentMethod, NET_TERMS_PAYMENT_METHOD, paymentProvidersFor, type PaymentProviders, type PaymentProvidersSource } from "./gateways/registry";
 import { getUnpayableOrderReason } from "./payable-order";
-import { acceptsProviderPayment, inferPaymentType, releaseAuthorization, validateIncomingPaymentState } from "./process-payment";
+import { inferPaymentType, releaseAuthorization, validateIncomingPaymentState } from "./process-payment";
 import { readCustomerPaymentMethod, savedMethodVisibleTo, type SavedMethodActor } from "./saved-payment-methods";
 import { resolveOrderCurrencySnapshot } from "./order-currency";
 import { hasActiveShipmentClaim, orderWriteConflict, SHIPMENT_CLAIM_CONFLICT_MESSAGE, shipmentClaimShipmentStatusSql } from "../order-kernel";
@@ -401,11 +402,23 @@ export interface ChargeSavedPaymentMethodInput extends CommandDeps {
 }
 
 /**
+ * Whether the store may charge the buyer's saved method for the order without
+ * asking them: its own gateway, a failed online checkout, or an invoice with
+ * nothing paid yet. A cash order is paid online only by the buyer's own
+ * choice (its payment link).
+ */
+function takesSavedMethodCharge(order: { paymentMethod: string; paymentStatus: string; paidAmountMinor: number }, provider: string): boolean {
+  if (order.paymentMethod === provider) return true;
+  if (order.paidAmountMinor > 0) return false;
+  if (order.paymentMethod === NET_TERMS_PAYMENT_METHOD) return order.paymentStatus === PaymentStatus.UNPAID || order.paymentStatus === PaymentStatus.FAILED;
+  return isOnlinePaymentMethod(order.paymentMethod) && order.paymentStatus === PaymentStatus.FAILED;
+}
+
+/**
  * Charge a customer's saved payment method for an order with money due: the
  * order is not cancelled, belongs to the method's customer, and takes a
- * provider payment (`acceptsProviderPayment`: its own gateway, or an
- * invoice with nothing paid yet, which the landed payment switches to the
- * provider). Idempotent by `requestKey`; see the file header.
+ * charge from this provider (`takesSavedMethodCharge`). Idempotent by
+ * `requestKey`; see the file header.
  */
 export async function chargeSavedPaymentMethod(
   db: Database,
@@ -474,7 +487,7 @@ export async function chargeSavedPaymentMethod(
     const unpayable = getUnpayableOrderReason(order);
     if (unpayable) throw new ValidationError(unpayable);
     if (order.balanceDueMinor <= 0) throw new ValidationError("Nothing is due on this order.");
-    if (!acceptsProviderPayment(order, method.providerId)) {
+    if (!takesSavedMethodCharge(order, method.providerId)) {
       throw new ValidationError(order.paidAmountMinor > 0 && order.paymentMethod !== method.providerId
         ? "This order is partly paid another way; record the rest of its payments instead."
         : "This order's payment method does not take a payment from this provider.");

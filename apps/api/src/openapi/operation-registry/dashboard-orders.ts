@@ -123,10 +123,15 @@ export const DASHBOARD_ORDER_OPERATIONS = {
   },
   // An app releases only the holds it placed (routes/admin/orders/detail.ts).
   "dashboard.orders.release_hold": { risk: "security", batch: "forbidden" },
-  "dashboard.orders.payment_recovery_link": {
-    risk: "security",
+  "dashboard.orders.payment_link_get": {},
+  // It asks the buyer for money and may answer with the private link: approved like any money action.
+  "dashboard.orders.payment_link_send": {
+    risk: "financial",
+    openWorld: true,
+    idempotency: "supported",
     batch: "forbidden",
   },
+  "dashboard.orders.payment_link_turn_off": { risk: "write", batch: "forbidden" },
   "dashboard.orders.payment_recovery_list": {},
   "dashboard.orders.payments": {},
   "dashboard.orders.quote": { risk: "read" },

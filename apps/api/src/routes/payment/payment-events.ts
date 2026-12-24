@@ -5,10 +5,10 @@
 // Webhooks, hosted buyer returns, and buyer reconciliation all converge here,
 // so a replay or a webhook racing the buyer return is applied at most once.
 
-import { eq } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull } from "drizzle-orm";
 import type { Context } from "hono";
 import type { Database } from "@scalius/database/client";
-import { orders, PaymentStatus } from "@scalius/database/schema";
+import { orders, paymentSessionAttempts, PaymentStatus } from "@scalius/database/schema";
 import {
   REFUND_OBSERVED_EVENT_TYPE,
   canOperateExistingPayments,
@@ -137,12 +137,17 @@ export type PaymentReconciliationResult = {
   providerStatus: string | null;
 };
 
-/** Ask the order's gateway whether its recorded session was captured, and apply it once if so. */
+/**
+ * Ask a gateway whether the payment last started with it was captured, and
+ * apply it once if so. The payment is the newest session started with that
+ * gateway: a cash or invoice order paid online keeps its own method until
+ * the money lands, so the order row does not name it.
+ */
 export async function reconcileOrderPayment(input: {
   db: Database;
   env: Env;
   orderId: string;
-  /** The gateway the caller expects; must match the order's current gateway. */
+  /** The gateway to ask; without one, the gateway of the newest session, else the order's own. */
   provider?: string;
   /** The request's gateways (built-in and app providers), read only when the order names an app's. */
   providers: PaymentProvidersSource;
@@ -156,9 +161,21 @@ export async function reconcileOrderPayment(input: {
     paymentIntentId: orders.paymentIntentId,
   }).from(orders).where(eq(orders.id, input.orderId)).get();
   if (!order) throw new NotFoundError("Order not found");
-  const providers = await paymentProvidersFor(input.providers, order.paymentMethod);
-  const gateway = providers.get(order.paymentMethod);
-  if (!gateway?.queryPayment || !order.paymentIntentId || (input.provider && providers.get(input.provider) !== gateway)) {
+  const sessions = await input.db
+    .select({ gateway: paymentSessionAttempts.gateway, providerRef: paymentSessionAttempts.providerSessionId })
+    .from(paymentSessionAttempts)
+    .where(and(
+      eq(paymentSessionAttempts.orderId, order.id),
+      inArray(paymentSessionAttempts.paymentType, ["full", "deposit", "balance"]),
+      isNotNull(paymentSessionAttempts.providerSessionId),
+    ))
+    .orderBy(desc(paymentSessionAttempts.createdAt), desc(paymentSessionAttempts.id));
+  const gatewayId = input.provider ?? sessions[0]?.gateway ?? order.paymentMethod;
+  const providers = await paymentProvidersFor(input.providers, gatewayId);
+  const gateway = providers.get(gatewayId);
+  const providerRef = sessions.find((session) => session.gateway === gateway?.id)?.providerRef
+    ?? (order.paymentMethod === gateway?.id ? order.paymentIntentId : null);
+  if (!gateway?.queryPayment || !providerRef) {
     throw new ValidationError("This order does not have an online payment to verify.");
   }
   if (order.paymentStatus === PaymentStatus.PAID) {
@@ -173,7 +190,7 @@ export async function reconcileOrderPayment(input: {
     query = await withPaymentProviderDeadline(
       gateway.label,
       (signal, requestTimeoutMs) => gateway.queryPayment!(
-        { providerRef: order.paymentIntentId!, orderId: order.id, requestTimeoutMs },
+        { providerRef, orderId: order.id, requestTimeoutMs },
         { settings: loaded.settings, signal },
       ),
     );
