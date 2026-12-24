@@ -1344,16 +1344,18 @@ function shapeCss(page: PrivatePageKey, tokens: Record<string, Values>, context:
       // Token mode's specificity, as the colour table's: above the host's own rules (its filled buttons' radius).
       const selectors = (target.startsWith("ui.") && token.on?.[0] === "" ? [""] : token.on ?? [""]).map((suffix) => `${PRIVATE_TOKEN_MODE} :where(${selector})${suffix}`).join(",");
       if (columns) {
-        // Measured on the box that holds the grid (a size container), never the viewport alone.
+        // On the node's own grid (`data-tracks`, html.ts), measured on the node (a size container): the room it has, never an outer box's or the viewport's.
         const floors = trackFloors((value as Tracks).length, unitNodes.get(hook!) ?? [], inPage);
-        const rule = `${selectors}{grid-template-columns:${tracks(value as Tracks, floors)};grid-auto-flow:row}`;
+        const rule = `${PRIVATE_TOKEN_MODE} :where(${selector}>[data-tracks]){grid-template-columns:${tracks(value as Tracks, floors)};grid-auto-flow:row}`;
         const fit = Math.max(tracksFit(value as Tracks, gap, floors), name === "columns-wide" ? 640 : 0);
-        narrow.push(`:where(${root} :has(> ${selector.slice(root.length + 1)})){container-type:inline-size}@container (min-width:${fit}px){${rule}}`);
+        narrow.push(`@container (min-width:${fit}px){${rule}}`);
       } else if (name === "size" && sizeFloor(spec, tokens, target) > 0) {
         // Never under what it outranks: a row the host keeps at 14px stays under a total its narrow box would shrink.
         declare(false, selectors, `font-size:max(${sizeFloor(spec, tokens, target)}px,min(${value as number}px,max(12px,${PAGE_FIT})))`);
       } else if (name === "padding") {
         declare(false, selectors, `padding:max(min(${value as number}px,4vw),${room}px)`);
+      } else if (name === "gap" && hook !== null) {
+        declare(false, `${PRIVATE_TOKEN_MODE} :where(${selector},${selector}>[data-tracks])`, token.write!(value as never));
       } else if (name === "gap" && target.startsWith("ui.")) {
         declare(false, selectors, token.write!(Math.min(value as number, UI_GAP_MAX) as never));
       } else {

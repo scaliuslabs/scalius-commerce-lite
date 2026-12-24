@@ -3,7 +3,7 @@
   "snapshot": "storefront-theme/private-compile.golden.json",
   "from": "0d7ed06518f68337",
   "change": "private compile golden: the compiled output or a verdict changed.",
-  "reason": "Compiler version 13: a saved look draws what its save ranked. The total, Place order, Confirm and Pay are written at the size and weight the save ranked them at where a theme leaves them to the host; a line's track that may hold the stepper or a price is at least 88px (was 64px); a layout node's padding and border come out of its own room on a narrow box; an app's rows are at most 24px apart. No token, name or refusal changed.",
+  "reason": "Compiler version 13: a saved look draws what its save ranked. The total, Place order, Confirm and Pay are written at the size and weight the save ranked them at where a theme leaves them to the host; a line's track that may hold the stepper or a price is at least 88px (was 64px); a layout node's columns open by the room the node itself has, on a grid inside it, and its padding and border come out of that room on a narrow box; an app's rows are at most 24px apart. No token, name or refusal changed.",
   "type": "break"
  },
  {
