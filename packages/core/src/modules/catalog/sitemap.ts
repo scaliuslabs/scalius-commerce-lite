@@ -8,6 +8,7 @@
 import { products } from "@scalius/database/schema";
 import { and, sql, desc, eq, type SQL } from "drizzle-orm";
 import { unixToDate } from "@scalius/shared/utils";
+import { base64UrlToText, textToBase64Url } from "@scalius/shared/base64url";
 import type { Database } from "@scalius/database/client";
 import { SITEMAP_PAGE_SIZE } from "@scalius/shared/sitemap-pagination";
 import { ValidationError } from "@scalius/core/errors";
@@ -43,11 +44,7 @@ function sitemapLimit(limit: number | undefined): number {
 
 /** `<created_at base36>.<product id base64url>`: the text a page boundary is signed as. */
 export function encodeSitemapPosition(position: SitemapPosition): string {
-    const bytes = new TextEncoder().encode(position.id);
-    let binary = "";
-    for (const byte of bytes) binary += String.fromCharCode(byte);
-    const encodedId = btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
-    return `${position.createdAt.toString(36)}.${encodedId}`;
+    return `${position.createdAt.toString(36)}.${textToBase64Url(position.id)}`;
 }
 
 /** The boundary `encodeSitemapPosition` wrote, or null for any other text. */
@@ -57,8 +54,7 @@ export function decodeSitemapPosition(value: string): SitemapPosition | null {
     const createdAt = Number.parseInt(match[1], 36);
     if (!Number.isSafeInteger(createdAt) || createdAt < 0) return null;
     try {
-        const padded = match[2].replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(match[2].length / 4) * 4, "=");
-        const id = new TextDecoder("utf-8", { fatal: true }).decode(Uint8Array.from(atob(padded), (character) => character.charCodeAt(0)));
+        const id = base64UrlToText(match[2]);
         return id && id.length <= 180 ? { createdAt, id } : null;
     } catch {
         return null;

@@ -302,6 +302,8 @@ export function postgresDatabaseError(error: unknown): DatabaseError {
     }
     current = own(current, "cause");
   }
+  // PostgreSQL quotes the row's values here (`Key (email)=(...)`), and errors are logged whole.
+  if (ownString(source, "detail")) delete (source as { detail?: string }).detail;
   const message = messageOf(error);
   const constraint = ownString(source, "constraint");
   const base = { provider: "postgres" as const, message, code, cause: error };

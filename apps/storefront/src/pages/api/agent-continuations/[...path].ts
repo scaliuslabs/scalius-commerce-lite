@@ -6,6 +6,7 @@ import { appendRewrittenCustomerAuthSetCookies } from "@/lib/customer-auth-proxy
 import { createOrderReceiptCookieHeader } from "@/lib/order-receipt-cookie";
 import { readAgentContinuationCookie } from "@/lib/agent-continuation-cookie";
 import { readBoundedText } from "@/lib/bounded-body";
+import { isRecord } from "@/lib/is-record";
 
 export const prerender = false;
 
@@ -31,10 +32,6 @@ function json(body: unknown, status: number, headers?: HeadersInit): Response {
       ...Object.fromEntries(new Headers(headers).entries()),
     },
   });
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function parseAllowedPath(rawPath: string | undefined, method: string): string | null {

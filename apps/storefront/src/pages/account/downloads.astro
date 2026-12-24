@@ -62,7 +62,7 @@ const listMarkup = downloads.ok ? renderDownloadLines(lines, { returnTo: "/accou
         ) : (
           <div class={ui.empty}>
             <p class={ui.emptyBody}>{copy.empty}</p>
-            <a href="/account" data-astro-prefetch="false" class={`${ui.secondaryButton} mt-6`}>{accountCopy().shell.goToOrders}</a>
+            <a href="/account" class={`${ui.secondaryButton} mt-6`}>{accountCopy().shell.goToOrders}</a>
           </div>
         )}
       </div>

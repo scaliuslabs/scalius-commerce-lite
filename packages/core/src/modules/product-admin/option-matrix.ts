@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { unsellablePriceIndex } from "./sellable-price";
 import { filterEquals, filterNull, inJsonArray } from "../../utils/in-json-array";
+import { identityKey } from "@scalius/shared/identity-key";
 import { percentToBps, toMinor } from "@scalius/shared/money";
 import { toStoreMinor } from "../settings";
 import { readStoreCurrency } from "../markets";
@@ -296,13 +297,13 @@ function validateOptionMatrix(
         }
         combinationKeys.add(combinationKey);
 
-        const skuKey = variant.sku.toLocaleLowerCase("en-US");
+        const skuKey = identityKey(variant.sku);
         if (skus.has(skuKey)) {
             ctx.addIssue({ code: "custom", message: "Each SKU must be unique.", path: ["variants", variantIndex, "sku"] });
         }
         skus.add(skuKey);
 
-        const barcodeKey = variant.barcode?.toLocaleLowerCase("en-US");
+        const barcodeKey = getBarcodeIdentityKey(variant.barcode);
         if (barcodeKey) {
             if (barcodes.has(barcodeKey)) {
                 ctx.addIssue({ code: "custom", message: "Each barcode must be unique.", path: ["variants", variantIndex, "barcode"] });
@@ -863,14 +864,14 @@ export async function planProductOptionMatrix(
 
     const finalSkuOwner = new Map(
         normalizedVariants.map((variant) => [
-            variant.sku.trim().toLocaleLowerCase("en-US"),
+            identityKey(variant.sku),
             variant.id,
         ]),
     );
     const finalSkuByVariantId = new Map(
         normalizedVariants.map((variant) => [
             variant.id,
-            variant.sku.trim().toLocaleLowerCase("en-US"),
+            identityKey(variant.sku),
         ]),
     );
     const skuCollisions = await db.select({ id: productVariants.id, sku: productVariants.sku })
@@ -880,7 +881,7 @@ export async function planProductOptionMatrix(
             FROM json_each(${JSON.stringify([...finalSkuOwner.keys()])})
         )`);
     for (const row of skuCollisions) {
-        const currentKey = row.sku.trim().toLocaleLowerCase("en-US");
+        const currentKey = identityKey(row.sku);
         const plannedKey = finalSkuByVariantId.get(row.id);
         if (plannedKey !== undefined && plannedKey !== currentKey) continue;
         if (finalSkuOwner.get(currentKey) !== row.id) {
@@ -944,10 +945,10 @@ export async function planProductOptionMatrix(
     for (const variant of normalizedVariants) {
         const existing = variantById.get(variant.id);
         if (!existing) continue;
-        const skuChanged = existing.sku.trim().toLocaleLowerCase("en-US")
-            !== variant.sku.trim().toLocaleLowerCase("en-US");
-        const barcodeChanged = (existing.barcode?.trim().toLocaleLowerCase("en-US") ?? null)
-            !== (variant.barcode?.trim().toLocaleLowerCase("en-US") ?? null);
+        const skuChanged = identityKey(existing.sku)
+            !== identityKey(variant.sku);
+        const barcodeChanged = getBarcodeIdentityKey(existing.barcode)
+            !== getBarcodeIdentityKey(variant.barcode);
         if (!skuChanged && !barcodeChanged) continue;
         statements.push(db.update(productVariants)
             .set({

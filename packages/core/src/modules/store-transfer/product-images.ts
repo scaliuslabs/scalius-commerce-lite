@@ -17,6 +17,7 @@ import { media, productMedia, productVariants, products } from "@scalius/databas
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import type { BatchItem } from "drizzle-orm/batch";
+import { identityKey } from "@scalius/shared/identity-key";
 import type { ProductImageBatch } from "@scalius/shared/store-transfer/products";
 import { AppError } from "@scalius/core/errors";
 import { filterEquals, inJsonArray } from "../../utils/in-json-array";
@@ -303,13 +304,13 @@ async function attachImages(
     }
     // A SKU keeps its own image; one without gets the image the file named for it.
     const skuOwner = new Map(variants.filter((variant) => !variant.isDefault && variant.imageId === null)
-      .map((variant) => [variant.sku.trim().toLowerCase(), variant.id]));
+      .map((variant) => [identityKey(variant.sku), variant.id]));
     fresh.forEach((image, index) => {
       if (image.media.kind !== "image") return;
       const variantIds = image.skus.flatMap((sku) => {
-        const id = skuOwner.get(sku.trim().toLowerCase());
+        const id = skuOwner.get(identityKey(sku));
         if (!id) return [];
-        skuOwner.delete(sku.trim().toLowerCase());
+        skuOwner.delete(identityKey(sku));
         return [id];
       });
       if (variantIds.length === 0) return;

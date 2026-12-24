@@ -87,24 +87,3 @@ export function createThemePreviewDeviceUrl(
   parsed.searchParams.set("device", normalizeThemePreviewDevice(device));
   return parsed.toString();
 }
-
-/**
- * Theme-preview tokens may be accepted only from the configured dashboard
- * origin. Never derive this authority from Referrer or a request parameter.
- */
-export function normalizeThemePreviewDashboardOrigin(value: unknown): string {
-  if (typeof value !== "string" || !value.trim()) return "";
-  try {
-    const parsed = new URL(value.trim());
-    if (
-      (parsed.protocol !== "https:" && parsed.protocol !== "http:") ||
-      parsed.username ||
-      parsed.password
-    ) {
-      return "";
-    }
-    return parsed.origin;
-  } catch {
-    return "";
-  }
-}

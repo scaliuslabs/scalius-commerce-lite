@@ -61,7 +61,7 @@ export function orderShipmentMarkup(shipment: OrderTrackingShipment, text: Order
   return `<article class="rounded-lg border border-border p-4 text-sm">
     <p class="font-medium text-foreground">${escapeHtml([shipment.statusLabel, shipment.courier].filter(Boolean).join(" · "))}</p>
     ${shipment.trackingId ? `<p class="text-muted-foreground">${escapeHtml(text.trackingId)} <span class="font-mono">${escapeHtml(shipment.trackingId)}</span></p>` : ""}
-    ${shipment.trackingUrl ? `<a href="${escapeHtml(shipment.trackingUrl)}" target="_blank" rel="noopener noreferrer" data-astro-prefetch="false" class="inline-flex min-h-11 items-center font-medium text-primary hover:underline">${escapeHtml(text.trackWithCourier)}</a>` : ""}
+    ${shipment.trackingUrl ? `<a href="${escapeHtml(shipment.trackingUrl)}" target="_blank" rel="noopener noreferrer" class="inline-flex min-h-11 items-center font-medium text-primary hover:underline">${escapeHtml(text.trackWithCourier)}</a>` : ""}
     ${shipment.updated ? `<p class="text-muted-foreground">${escapeHtml(shipment.updated)}</p>` : ""}
   </article>`;
 }

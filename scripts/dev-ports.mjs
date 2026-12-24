@@ -17,7 +17,7 @@
  * first (see the README "Parallel local stacks"). These defaults are the only
  * port numbers dev tooling spells out (scripts/check-source-policies.mjs).
  *
- * A helper that attaches to a running stack (dev-admin, the smokes, the
+ * A helper that attaches to a running stack (dev-admin, the
  * doctor) reads `readStackPorts`: each variable that is set, else the ports
  * the stack recorded in its Wrangler state when `sync-platform` pointed its
  * Platform settings there, else the defaults. Given only `--state`, it finds

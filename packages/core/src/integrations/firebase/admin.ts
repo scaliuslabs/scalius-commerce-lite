@@ -1,4 +1,5 @@
 import { randomInteger } from "@scalius/shared/random";
+import { bytesToBase64Url, textToBase64Url } from "@scalius/shared/base64url";
 // src/lib/firebase/admin.ts
 // FCM REST API implementation for Cloudflare Workers
 // Replaces firebase-admin SDK with direct HTTP calls
@@ -27,14 +28,6 @@ export const FCM_SEND_CONCURRENCY = 8;
 /** Per-instance reuse of the OAuth access token (Google issues it for an hour). */
 const FCM_ACCESS_TOKEN_REUSE_SECONDS = 3300;
 
-function base64UrlEncode(str: string): string {
-  const encoded = new TextEncoder().encode(str);
-  return btoa(String.fromCharCode.apply(null, Array.from(encoded)))
-    .replace(/\+/g, "-")
-    .replace(/\//g, "_")
-    .replace(/=/g, "");
-}
-
 async function createJWT(serviceAccount: ServiceAccount): Promise<string> {
   const now = Math.floor(Date.now() / 1000);
   const payload = {
@@ -50,8 +43,8 @@ async function createJWT(serviceAccount: ServiceAccount): Promise<string> {
     typ: "JWT",
   };
 
-  const encodedHeader = base64UrlEncode(JSON.stringify(header));
-  const encodedPayload = base64UrlEncode(JSON.stringify(payload));
+  const encodedHeader = textToBase64Url(JSON.stringify(header));
+  const encodedPayload = textToBase64Url(JSON.stringify(payload));
   const unsignedToken = `${encodedHeader}.${encodedPayload}`;
 
   const privateKeyPem = serviceAccount.private_key;
@@ -83,14 +76,7 @@ async function createJWT(serviceAccount: ServiceAccount): Promise<string> {
     new TextEncoder().encode(unsignedToken),
   );
 
-  const encodedSignature = btoa(
-    String.fromCharCode.apply(null, Array.from(new Uint8Array(signature))),
-  )
-    .replace(/\+/g, "-")
-    .replace(/\//g, "_")
-    .replace(/=/g, "");
-
-  return `${unsignedToken}.${encodedSignature}`;
+  return `${unsignedToken}.${bytesToBase64Url(new Uint8Array(signature))}`;
 }
 
 function pemToArrayBuffer(pem: string): ArrayBuffer {

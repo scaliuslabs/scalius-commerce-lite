@@ -2,6 +2,7 @@
 // Zod schemas for attribute CRUD operations (browser-safe).
 
 import { z } from "zod";
+import { identityKey } from "@scalius/shared/identity-key";
 import {
     ATTRIBUTE_FACET_DISPLAYS,
     ATTRIBUTE_GROUP_NAME_MAX_LENGTH,
@@ -65,7 +66,7 @@ const attributeOptionsSchema = z
     .transform((options) => {
         const seen = new Set<string>();
         return options.filter((option) => {
-            const key = option.toLowerCase();
+            const key = identityKey(option);
             if (seen.has(key)) return false;
             seen.add(key);
             return true;

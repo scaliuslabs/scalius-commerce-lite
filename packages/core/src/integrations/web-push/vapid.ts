@@ -2,6 +2,7 @@
 // The key pair comes from the master secret, so no new secret is installed.
 
 import { deriveRuntimeSecret } from "@scalius/shared/runtime-secrets";
+import { base64UrlToBytes, bytesToBase64Url, textToBase64Url } from "@scalius/shared/base64url";
 
 export type WebPushErrorCode =
   | "invalid_key"
@@ -38,24 +39,11 @@ const P256_GY = 0x4fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51
 
 const JWT_LIFETIME_SECONDS = 12 * 60 * 60;
 
-export function base64UrlEncode(bytes: Uint8Array): string {
-  let binary = "";
-  for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
-}
-
 export function base64UrlDecode(value: string): Uint8Array {
   if (!/^[A-Za-z0-9_-]*$/.test(value) || value.length % 4 === 1) {
     throw new WebPushError("invalid_key", "Value is not base64url.");
   }
-  const padded = value
-    .replace(/-/g, "+")
-    .replace(/_/g, "/")
-    .padEnd(Math.ceil(value.length / 4) * 4, "=");
-  const binary = atob(padded);
-  const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
-  return bytes;
+  return base64UrlToBytes(value);
 }
 
 function bytesToBigInt(bytes: Uint8Array): bigint {
@@ -197,9 +185,9 @@ export async function importVapidScalar(
     {
       kty: "EC",
       crv: "P-256",
-      d: base64UrlEncode(d),
-      x: base64UrlEncode(x),
-      y: base64UrlEncode(y),
+      d: bytesToBase64Url(d),
+      x: bytesToBase64Url(x),
+      y: bytesToBase64Url(y),
     },
     algorithm,
     true,
@@ -216,7 +204,7 @@ export async function deriveVapidKeys(masterSecret: string): Promise<VapidKeys> 
   point[0] = 0x04;
   point.set(x, 1);
   point.set(y, 33);
-  return { publicKey: base64UrlEncode(point), privateKey };
+  return { publicKey: bytesToBase64Url(point), privateKey };
 }
 
 function assertSubject(subject: string): void {
@@ -237,16 +225,12 @@ export async function vapidAuthorization(
   now: number = Date.now(),
 ): Promise<string> {
   assertSubject(subject);
-  const header = base64UrlEncode(encoder.encode(JSON.stringify({ typ: "JWT", alg: "ES256" })));
-  const claims = base64UrlEncode(
-    encoder.encode(
-      JSON.stringify({
-        aud: new URL(endpoint).origin,
-        exp: Math.floor(now / 1000) + JWT_LIFETIME_SECONDS,
-        sub: subject,
-      }),
-    ),
-  );
+  const header = textToBase64Url(JSON.stringify({ typ: "JWT", alg: "ES256" }));
+  const claims = textToBase64Url(JSON.stringify({
+    aud: new URL(endpoint).origin,
+    exp: Math.floor(now / 1000) + JWT_LIFETIME_SECONDS,
+    sub: subject,
+  }));
   const signingInput = `${header}.${claims}`;
   // WebCrypto ECDSA output is r||s, the form JWS ES256 requires.
   const signature = await crypto.subtle.sign(
@@ -254,5 +238,5 @@ export async function vapidAuthorization(
     keys.privateKey,
     encoder.encode(signingInput),
   );
-  return `vapid t=${signingInput}.${base64UrlEncode(new Uint8Array(signature))}, k=${keys.publicKey}`;
+  return `vapid t=${signingInput}.${bytesToBase64Url(new Uint8Array(signature))}, k=${keys.publicKey}`;
 }

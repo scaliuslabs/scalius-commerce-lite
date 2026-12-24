@@ -4,7 +4,6 @@
 // button when it has no link); the section holding the current page renders
 // expanded, so the buyer sees where they are without any script.
 import type { NavigationItem } from "@/lib/api";
-import { getStorefrontPrefetchAttribute } from "@/lib/prefetch-policy";
 import { currentRequestTheme } from "@/lib/storefront-theme-context";
 import { storefrontCopy } from "@/lib/storefront-copy";
 import {
@@ -40,7 +39,7 @@ const visible = items.filter((item) => item?.title);
       // A nested row that is only a link needs no row wrapper (the link fills the row).
       if (depth > 0 && children.length === 0 && item.href) {
         return (
-          <li><a href={item.href} class="nav-tree-link" aria-current={ariaCurrent(state)} data-astro-prefetch={getStorefrontPrefetchAttribute(item.href, Astro.url)} {...navigationLinkAttributes(item)}>{item.title}</a></li>
+          <li><a href={item.href} class="nav-tree-link" aria-current={ariaCurrent(state)} {...navigationLinkAttributes(item)}>{item.title}</a></li>
         );
       }
       return (
@@ -51,7 +50,6 @@ const visible = items.filter((item) => item?.title);
                 href={item.href}
                 class="nav-tree-link"
                 aria-current={ariaCurrent(state)}
-                data-astro-prefetch={getStorefrontPrefetchAttribute(item.href, Astro.url)}
                 {...navigationLinkAttributes(item)}
               >
                 {item.title}

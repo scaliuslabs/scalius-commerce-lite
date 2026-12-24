@@ -14,7 +14,7 @@ export const HANDLE_MIN_LENGTH = 3;
 export const HANDLE_MAX_LENGTH = 100;
 export const HANDLE_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
-export type HandleResource = "product" | "category" | "collection" | "page" | "post" | "attribute";
+export type HandleResource = "product" | "category" | "collection" | "page" | "post" | "attribute" | "menu";
 
 const LATIN_LETTERS_WITHOUT_DECOMPOSITION: Record<string, string> = {
   "ß": "ss", "æ": "ae", "œ": "oe", "ø": "o", "đ": "d", "ł": "l", "þ": "th",

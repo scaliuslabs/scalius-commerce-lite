@@ -202,16 +202,19 @@ export function pageContentSecurityPolicy(input: PageCspInput = {}): string {
   const store = input.storeScripts ?? { scriptHashes: [], script: [], connect: [], img: [], frame: [] };
   const apps = appScriptDomains(input.appScriptOrigins ?? []);
   const appConnect = appConnectSources(input.appConnectHosts ?? []);
+  // `https:` already covers every https image host, so a public page names only what it does not (a loopback origin).
+  const images = [...privateImageOrigins(origins, { merchantSources: input.merchantSources, imageSources: input.imageSources }), ...store.img, ...appConnect];
   return serializeCsp([
     common("default-src", ["'self'"]),
     common("script-src", ["'self'", ...hashes, ...store.scriptHashes, ...store.script, ...apps, ...merchant]),
     common("style-src", ["'self'", "'unsafe-inline'", ...merchant]),
-    common("img-src", ["'self'", "data:", "blob:", ...(input.privatePage ? [] : ["https:"]), ...privateImageOrigins(origins, { merchantSources: input.merchantSources, imageSources: input.imageSources }), ...store.img, ...appConnect]),
+    common("img-src", ["'self'", "data:", "blob:", ...(input.privatePage ? images : ["https:", ...images.filter((source) => !source.startsWith("https://"))])]),
     common("font-src", ["'self'", "data:", ...merchant]),
     common("media-src", ["'self'", "blob:", ...platform, ...merchant]),
     common("connect-src", ["'self'", ...(apiOrigin ? [apiOrigin] : []), ...platform, ...store.connect, ...apps, ...appConnect, ...merchant]),
     common("frame-src", ["'self'", ...VIDEO_EMBED_FRAME_SOURCES, ...store.frame, ...merchant]),
-    common("worker-src", ["'self'", "blob:", ...merchant]),
+    // A browser starts a worker from the page's own origin only, whatever a policy lists.
+    common("worker-src", ["'self'", "blob:"]),
     common("manifest-src", ["'self'"]),
     common("object-src", ["'none'"]),
     common("base-uri", ["'self'"]),

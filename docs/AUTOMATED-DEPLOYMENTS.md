@@ -167,14 +167,14 @@ The plan is JSON (contract `scalius-d1-migration-plan/v1`; `--out <file>` writes
 
 ## 7. Headless demo-store export
 
-A control plane can give every new store the same starting catalog without driving the admin API. Export mode turns a SQLite database that holds the demo store into a portable seed bundle.
+A control plane can give every new store the same starting catalog without driving the admin API. `pnpm demo:store` turns a SQLite database that holds a catalog into a portable seed bundle.
 
 ```bash
 pnpm demo:store --export ./bundle --source-db ./store.sqlite \
   --media-source-dir ./objects
 ```
 
-Export mode needs no admin origin, credential or session. It opens the source file read-only and opens no network connection. [scripts/demo-store/README.md](../scripts/demo-store/README.md) documents the options, the bundle layout and the manifest.
+It needs no credential, opens the source file read-only and opens no network connection. `--media-source-dir` holds the objects under their object keys; without it the bundle carries the manifest alone. The header of `scripts/demo-store.mjs` describes the bundle. For a new release, migrate the source file to it, clear what the migrations assigned from tables the bundle leaves out (`UPDATE products SET free_delivery = 0, shipping_profile_id = NULL`: free delivery comes from a shipping profile, which the bundle does not carry; the export names any such row), then export again.
 
 - A bundle (`bundle.json`, `seed.sql`, `media-manifest.json` and optional media objects) is byte-identical for two exports of the same database. `bundle.json` records the contract `scalius-demo-store-seed/v1`, the schema revision and the sha256 of the other files. Verify a transfer against these digests.
 - The export reads 16 catalog tables and no others, so no order, customer, admin, session, settings or credential row reaches a bundle.

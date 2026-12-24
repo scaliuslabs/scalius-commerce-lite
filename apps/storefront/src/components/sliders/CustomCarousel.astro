@@ -4,7 +4,6 @@
 // pause control. Slides advance only on computers, and never under reduced
 // motion or after the buyer has used a control (WCAG 2.2.2).
 import { heroImageCandidate, type StorefrontHeroLayout } from "@/lib/homepage-hero";
-import { getStorefrontPrefetchAttribute } from "@/lib/prefetch-policy";
 import { currentRequestTheme } from "@/lib/storefront-theme-context";
 import { storefrontCopy } from "@/lib/storefront-copy";
 import HeroCopy from "./HeroCopy.astro";
@@ -105,7 +104,6 @@ if (images.length === 0) return;
             >
               <SlideFrame
                 href={image.link || undefined}
-                data-astro-prefetch={getStorefrontPrefetchAttribute(image.link, Astro.url)}
                 class={`slide-link group relative block h-full w-full${corner} ${editorial ? "bg-primary" : ""} ${image.link ? "cursor-pointer" : "cursor-default"}`}
                 aria-label={image.link && !headline && !image.title ? copy.banner(index + 1) : undefined}
                 target={isExternal ? "_blank" : undefined}

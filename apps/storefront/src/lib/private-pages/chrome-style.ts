@@ -32,8 +32,11 @@ export const BUYER_CHROME_FRAME_STYLE: Readonly<Record<"header" | "footer" | "pa
   panel: "display:block;contain:paint;overflow:auto;overflow-clip-margin:0px;margin:0;padding:0;flex:1 1 auto;min-block-size:0",
 };
 
-/** The host's rules (see above). */
-const BUYER_CHROME_GUARD = [
+/**
+ * The host's rules (see above).
+ * @public A test loads it by name through Vite, which the dead-code gate cannot see.
+ */
+export const BUYER_CHROME_GUARD = [
   ":host{display:block!important;position:static!important;float:none!important;margin:0!important;inset:auto!important;",
   "z-index:auto!important;transform:none!important;translate:none!important;rotate:none!important;scale:none!important;",
   "offset-path:none!important;order:0!important;max-inline-size:100%!important;contain:paint!important;overflow-clip-margin:0px!important;content-visibility:visible!important}",

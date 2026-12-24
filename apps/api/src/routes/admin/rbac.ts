@@ -8,7 +8,6 @@ import { chunkForD1, type Database } from "@scalius/database/client";
 import { autoSeedRbacIfNeeded } from "@scalius/core/auth/rbac/auto-seed";
 import { roles, rolePermissions, permissions, userRoles, user } from "@scalius/database/schema";
 import {
-    hasPermission,
     getAllRolesWithPermissions,
     assignRoleToUser,
     removeRoleFromUser,
@@ -183,13 +182,6 @@ app.openapi(listRolesRoute, async (c) => {
 
         const db = c.get("db");
 
-        const canManageRoles = await hasPermission(db, sessionUser.id, PERMISSIONS.TEAM_MANAGE_ROLES);
-        const canViewTeam = await hasPermission(db, sessionUser.id, PERMISSIONS.TEAM_VIEW);
-
-        if (!canManageRoles && !canViewTeam) {
-            throw new ForbiddenError("Permission denied");
-        }
-
         const { page, limit } = c.req.valid("query");
         const roleRows = await getAllRolesWithPermissions(db, {
             limit: limit + 1,
@@ -231,11 +223,6 @@ app.openapi(createRoleRoute, (async (c: AdminRouteContext<typeof createRoleRoute
         if (!sessionUser) throw new UnauthorizedError("Unauthorized");
 
         const db = c.get("db");
-
-        const canManageRoles = await hasPermission(db, sessionUser.id, PERMISSIONS.TEAM_MANAGE_ROLES);
-        if (!canManageRoles) {
-            throw new ForbiddenError("Permission denied");
-        }
 
         const data = c.req.valid("json");
         assertPrerequisites(data.permissions);
@@ -315,13 +302,6 @@ app.openapi(getRoleRoute, (async (c: AdminRouteContext<typeof getRoleRoute>) => 
         const db = c.get("db");
         const { id: roleId } = c.req.valid("param");
 
-        const canManageRoles = await hasPermission(db, sessionUser.id, PERMISSIONS.TEAM_MANAGE_ROLES);
-        const canViewTeam = await hasPermission(db, sessionUser.id, PERMISSIONS.TEAM_VIEW);
-
-        if (!canManageRoles && !canViewTeam) {
-            throw new ForbiddenError("Permission denied");
-        }
-
         const role = await db.select().from(roles).where(eq(roles.id, roleId)).limit(1);
 
         if (role.length === 0) {
@@ -377,11 +357,6 @@ app.openapi(updateRoleRoute, async (c) => {
 
         const db = c.get("db");
         const { id: roleId } = c.req.valid("param");
-
-        const canManageRoles = await hasPermission(db, sessionUser.id, PERMISSIONS.TEAM_MANAGE_ROLES);
-        if (!canManageRoles) {
-            throw new ForbiddenError("Permission denied");
-        }
 
         const existingRole = await db.select().from(roles).where(eq(roles.id, roleId)).limit(1);
 
@@ -487,11 +462,6 @@ app.openapi(deleteRoleRoute, async (c) => {
         const db = c.get("db");
         const { id: roleId } = c.req.valid("param");
 
-        const canManageRoles = await hasPermission(db, sessionUser.id, PERMISSIONS.TEAM_MANAGE_ROLES);
-        if (!canManageRoles) {
-            throw new ForbiddenError("Permission denied");
-        }
-
         const existingRole = await db.select().from(roles).where(eq(roles.id, roleId)).limit(1);
 
         if (existingRole.length === 0) {
@@ -549,11 +519,6 @@ app.openapi(assignRoleRoute, async (c) => {
         if (!sessionUser) throw new UnauthorizedError("Unauthorized");
 
         const db = c.get("db");
-
-        const canManageRoles = await hasPermission(db, sessionUser.id, PERMISSIONS.TEAM_MANAGE_ROLES);
-        if (!canManageRoles) {
-            throw new ForbiddenError("Permission denied");
-        }
 
         const data = c.req.valid("json");
 
@@ -625,11 +590,6 @@ app.openapi(removeRoleRoute, async (c) => {
         if (!sessionUser) throw new UnauthorizedError("Unauthorized");
 
         const db = c.get("db");
-
-        const canManageRoles = await hasPermission(db, sessionUser.id, PERMISSIONS.TEAM_MANAGE_ROLES);
-        if (!canManageRoles) {
-            throw new ForbiddenError("Permission denied");
-        }
 
         const data = c.req.valid("json");
 
@@ -703,11 +663,6 @@ app.openapi(setOverrideRoute, async (c) => {
 
         const db = c.get("db");
 
-        const canManageRoles = await hasPermission(db, sessionUser.id, PERMISSIONS.TEAM_MANAGE_ROLES);
-        if (!canManageRoles) {
-            throw new ForbiddenError("Permission denied");
-        }
-
         const data = c.req.valid("json");
 
         if (data.userId === sessionUser.id) {
@@ -769,11 +724,6 @@ app.openapi(removeOverrideRoute, async (c) => {
 
         const db = c.get("db");
 
-        const canManageRoles = await hasPermission(db, sessionUser.id, PERMISSIONS.TEAM_MANAGE_ROLES);
-        if (!canManageRoles) {
-            throw new ForbiddenError("Permission denied");
-        }
-
         const data = c.req.valid("json");
 
         if (data.userId === sessionUser.id) {
@@ -819,7 +769,7 @@ const listPermissionsRoute = createRoute({
                 name: z.string().max(150),
                 description: z.string().max(500).nullable(),
                 category: z.string().max(100),
-            })).max(100),
+            })).max(ROLE_PERMISSION_LIMIT),
             grouped: z.record(z.string().max(100), z.array(z.object({
                 name: z.string().max(150),
                 displayName: z.string().max(100),
@@ -841,14 +791,7 @@ app.openapi(listPermissionsRoute, async (c) => {
 
         const db = c.get("db");
 
-        const canManageRoles = await hasPermission(db, sessionUser.id, PERMISSIONS.TEAM_MANAGE_ROLES);
-        const canViewTeam = await hasPermission(db, sessionUser.id, PERMISSIONS.TEAM_VIEW);
-
-        if (!canManageRoles && !canViewTeam) {
-            throw new ForbiddenError("Permission denied");
-        }
-
-        const allPermissions = (await db.select().from(permissions).limit(100)).map((permission) => ({
+        const allPermissions = (await db.select().from(permissions).limit(ROLE_PERMISSION_LIMIT)).map((permission) => ({
             id: permission.id.slice(0, 100),
             name: permission.name.slice(0, 150),
             description: null,

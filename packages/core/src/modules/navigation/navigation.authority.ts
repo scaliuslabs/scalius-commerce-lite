@@ -8,6 +8,7 @@ import {
 import { parseNavigationHref } from "@scalius/shared/navigation-href";
 import { NAVIGATION_SYSTEM_TARGETS, type NavigationSystemTarget } from "@scalius/shared/navigation-system-targets";
 import { trimCharacter } from "@scalius/shared/text-scan";
+import { handleFromText } from "@scalius/shared/handle";
 
 export const NAVIGATION_MENU_ITEM_LIMIT = 10_000;
 export const NAVIGATION_MENU_MAX_DEPTH = 3;
@@ -149,9 +150,18 @@ export class NavigationPlacementRevisionConflictError extends AppError {
     }
 }
 
+const MENU_HANDLE_MAX = 80;
+
+/** The handle of a new menu: the one given, else its name spelled in Latin letters, whatever its script ("প্রধান মেনু"). */
+export function newNavigationMenuHandle(input: { name: string; handle?: string }): string {
+    return input.handle === undefined
+        ? trimCharacter(handleFromText(input.name, "menu").slice(0, MENU_HANDLE_MAX), "-")
+        : normalizeNavigationMenuHandle(input.handle);
+}
+
 export function normalizeNavigationMenuHandle(value: string): string {
     const normalized = trimCharacter(value.normalize("NFKD").toLowerCase().trim().replace(/[^a-z0-9]+/g, "-"), "-");
-    if (!normalized || normalized.length > 80) {
+    if (!normalized || normalized.length > MENU_HANDLE_MAX) {
         throw new ValidationError("Menu handle must contain letters or numbers and be 80 characters or fewer.");
     }
     return normalized;
