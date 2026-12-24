@@ -9,7 +9,7 @@ import { SaveConflict } from "~/components/admin/shared/SaveBar";
 import { ADMIN_PERMISSIONS } from "~/lib/admin-permissions";
 import type { TaxClassRecord } from "~/lib/api-query-options/taxes";
 import { queryKeys } from "~/lib/query-keys";
-import { formatNumber, useMessages } from "~/i18n";
+import { useMessages } from "~/i18n";
 import { settingsMessages } from "~/i18n/settings";
 import { taxesMessages } from "~/i18n/settings-taxes";
 
@@ -81,6 +81,3 @@ export function useGroupName() {
   return (group: TaxClassRecord) => (group.isExempt ? t("taxFreeName", { name: group.name }) : group.name);
 }
 
-export function money(amount: number, currency: string) {
-  return formatNumber(amount, { style: "currency", currency, maximumFractionDigits: 2 });
-}

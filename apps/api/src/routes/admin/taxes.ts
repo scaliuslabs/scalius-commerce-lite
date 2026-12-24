@@ -715,7 +715,7 @@ const previewRoute = createRoute({
   operationId: "dashboard.taxes.preview",
   tags: ["Admin - Taxes"],
   summary: "Preview the tax of a sample order at an address, server-side",
-  description: "Uses the saved regions, rates and provider, and the market of the address's country for whether prices include tax. A Bangladesh address names its City and Thana (and Area); another country's names its admin area or postal code. Without an address the order is taxed where the store ships from.",
+  description: "Uses the saved regions, rates and provider, also while tax is turned off, and the market of the address's country for whether prices include tax. A Bangladesh address names its City and Thana (and Area); another country's names its admin area or postal code. Without an address the order is taxed where the store ships from.",
   request: { body: { required: true, content: { "application/json": { schema: z.object({
     amount: majorMoney(z.number().min(0).max(1_000_000_000)),
     quantity: z.number().int().min(1).max(MAX_LINE_QUANTITY).default(1),
@@ -782,7 +782,7 @@ app.openapi(previewRoute, async (c) => {
     shippingMinor: toMinor(body.shippingAmount, currency.decimalPlaces),
     discountMinor: toMinor(body.discountAmount, currency.decimalPlaces),
     currency: { code: currency.code, decimalPlaces: currency.decimalPlaces, priceIncrementMinor: currency.priceIncrementMinor },
-  }, undefined, { apps: requestAppProviders(c) });
+  }, undefined, { apps: requestAppProviders(c), sample: true });
   return ok(c, {
     displayLabel: quote.displayLabel,
     pricesIncludeTax: quote.pricesIncludeTax,
