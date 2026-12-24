@@ -1,7 +1,5 @@
 import type { Database } from "@scalius/database/client";
-import { user } from "@scalius/database/schema";
-import { eq, sql } from "drizzle-orm";
-import { staffPermissionSql } from "@scalius/core/auth/rbac/helpers";
+import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 import type { Context } from "hono";
 import {
   conversationTopicView,
@@ -96,9 +94,8 @@ export async function presentStaffSummaries<T extends Pick<StaffConversationSumm
   });
 }
 
-export async function presentStaffConversation(db: Database, staffUserId: string, thread: StaffConversationThread) {
-  const permission = await db.select({ ordersAllowed: sql<boolean>`${staffPermissionSql(user.id, "orders.view")}` })
-    .from(user).where(eq(user.id, staffUserId)).get();
+/** One thread as this caller may read it: the order and its cases only with the caller's own right to orders. */
+export async function presentStaffConversation(db: Database, permissions: ReadonlySet<string>, thread: StaffConversationThread) {
   const [named] = await presentStaffSummaries(db, [thread]);
-  return hydrateConversationProducts(db, permission?.ordersAllowed ? named! : { ...named!, order: null, cases: [] });
+  return hydrateConversationProducts(db, permissions.has(PERMISSIONS.ORDERS_VIEW) ? named! : { ...named!, order: null, cases: [] });
 }
