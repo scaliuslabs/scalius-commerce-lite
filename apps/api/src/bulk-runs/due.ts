@@ -1,7 +1,7 @@
 // Which bulk runs a drain may take: running, with no live lease. Apart from
 // the engine so the every-minute cron can ask without loading it.
-import { and, eq, isNull, lt, or } from "drizzle-orm";
-import type { Database } from "@scalius/database/client";
+import { and, asc, eq, isNull, lt, or, sql, type SQL } from "drizzle-orm";
+import { safeBatch, type Database } from "@scalius/database/client";
 import { bulkRuns } from "@scalius/database/schema";
 
 export function dueBulkRunCondition(nowSeconds: number) {
@@ -21,10 +21,29 @@ export function handBack(leaseUntil: number | null): { leaseUntil: number | null
   return { leaseUntil, stalls: 0 };
 }
 
+/**
+ * The due runs of `scope`, one bounded index seek a reason to be due: ready
+ * since it was made, or its time came (a lapsed lease, a retry, a set time).
+ * One `OR` would read every waiting run to find the first due one.
+ */
+function dueBulkRunSeeks(db: Database, nowSeconds: number, scope?: SQL) {
+  const running = eq(bulkRuns.status, "running");
+  return [
+    db.select({ id: bulkRuns.id, readyAt: sql<number>`${bulkRuns.createdAt}`.as("ready_at") }).from(bulkRuns)
+      .where(and(running, isNull(bulkRuns.leaseUntil), scope)).orderBy(asc(bulkRuns.createdAt)).limit(1),
+    db.select({ id: bulkRuns.id, readyAt: sql<number>`${bulkRuns.leaseUntil}`.as("ready_at") }).from(bulkRuns)
+      .where(and(running, lt(bulkRuns.leaseUntil, nowSeconds), scope)).orderBy(asc(bulkRuns.leaseUntil)).limit(1),
+  ] as const;
+}
+
+/** The due run of `scope` that has been ready longest. */
+export async function nextDueBulkRun(db: Database, nowSeconds: number, scope?: SQL): Promise<string | null> {
+  const [ready, waited] = await safeBatch(db, dueBulkRunSeeks(db, nowSeconds, scope) as never) as Array<Array<{ id: string; readyAt: number }>>;
+  const due = [...ready!, ...waited!].sort((left, right) => Number(left.readyAt) - Number(right.readyAt));
+  return due[0]?.id ?? null;
+}
+
 /** Whether the drain would claim a run (the scheduled drain runs only then). */
 export function dueBulkRunProbes(db: Database) {
-  return [
-    db.select({ id: bulkRuns.id }).from(bulkRuns)
-      .where(dueBulkRunCondition(Math.floor(Date.now() / 1000))).limit(1),
-  ];
+  return dueBulkRunSeeks(db, Math.floor(Date.now() / 1000));
 }

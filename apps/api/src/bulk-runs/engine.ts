@@ -28,7 +28,7 @@ import { buildBatchGuard, isBatchGuardError, safeBatch, withCoarseCacheClock, ty
 import { APP_JOB_RUN_KIND, bulkRuns, customerTagLinks, customers, inventoryLevels, productVariants, products, type BulkRunKind } from "@scalius/database/schema";
 import type { AppJobRuntime } from "../plugins/jobs";
 import { roundToIncrementMinor } from "@scalius/shared/money";
-import { BULK_RUN_MAX_STALLS, dueBulkRunCondition, handBack } from "./due";
+import { BULK_RUN_MAX_STALLS, dueBulkRunCondition, handBack, nextDueBulkRun } from "./due";
 import { RUNNER_NEVER_FINISHED } from "@scalius/core/utils/queue-claim";
 import { AppError, ConflictError, ServiceUnavailableError, ValidationError } from "@scalius/core/errors";
 import { readStoreCurrency } from "@scalius/core/modules/markets";
@@ -781,7 +781,7 @@ export async function advanceBulkRun(db: Database, id: string, maxChunks: number
 }
 
 /**
- * Claims the oldest due run nobody holds (app jobs only with a runtime to run
+ * Claims the run that has been due longest and nobody holds (app jobs only with a runtime to run
  * them), counting the claim as a stall until the drain hands the run back. A
  * run whose drain died `BULK_RUN_MAX_STALLS` times in a row is failed by the
  * same batch instead (`runner_never_finished`; an app job's `job_step_failed`,
@@ -790,11 +790,7 @@ export async function advanceBulkRun(db: Database, id: string, maxChunks: number
 async function claimDueRun(db: Database, withAppJobs: boolean): Promise<string | null> {
   for (;;) {
     const now = nowSeconds();
-    const due = await db.select({ id: bulkRuns.id }).from(bulkRuns)
-      .where(and(dueBulkRunCondition(now), withAppJobs ? undefined : staffBulkRunCondition()))
-      .orderBy(asc(bulkRuns.createdAt), asc(bulkRuns.id))
-      .limit(1)
-      .get();
+    const due = await nextDueBulkRun(db, now, withAppJobs ? undefined : staffBulkRunCondition());
     if (!due) return null;
     const [gaveUp, claimed] = await safeBatch(db, [
       db.update(bulkRuns).set({
@@ -803,10 +799,10 @@ async function claimDueRun(db: Database, withAppJobs: boolean): Promise<string |
         finishedAt: sql`unixepoch()`,
         leaseUntil: null,
         updatedAt: sql`unixepoch()`,
-      }).where(and(eq(bulkRuns.id, due.id), dueBulkRunCondition(now), gte(bulkRuns.stalls, BULK_RUN_MAX_STALLS)))
+      }).where(and(eq(bulkRuns.id, due), dueBulkRunCondition(now), gte(bulkRuns.stalls, BULK_RUN_MAX_STALLS)))
         .returning({ id: bulkRuns.id }),
       db.update(bulkRuns).set({ leaseUntil: now + LEASE_SECONDS, stalls: sql`${bulkRuns.stalls} + 1` })
-        .where(and(eq(bulkRuns.id, due.id), dueBulkRunCondition(now), lt(bulkRuns.stalls, BULK_RUN_MAX_STALLS)))
+        .where(and(eq(bulkRuns.id, due), dueBulkRunCondition(now), lt(bulkRuns.stalls, BULK_RUN_MAX_STALLS)))
         .returning({ id: bulkRuns.id }),
     ]);
     if ((gaveUp as unknown[]).length > 0) {
@@ -820,7 +816,7 @@ async function claimDueRun(db: Database, withAppJobs: boolean): Promise<string |
 /**
  * The background drain (right after a large run's request or an app job's
  * start, and every minute): up to `maxChunks` chunks (or app job steps) of
- * due runs, oldest first. App jobs run only with a Worker `runtime`.
+ * due runs, the longest due first. App jobs run only with a Worker `runtime`.
  */
 export async function drainBulkRuns(db: Database, maxChunks: number, runtime?: AppJobRuntime): Promise<number> {
   let budget = maxChunks;

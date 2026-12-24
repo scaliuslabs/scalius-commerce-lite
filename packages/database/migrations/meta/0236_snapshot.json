@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "03750d8d-d951-48f4-9ddd-56f702f17b09",
-  "prevId": "2348e1db-1f5f-4c50-850b-4cadb62a5439",
+  "id": "a1049814-4d72-4ad9-be71-315a5628707d",
+  "prevId": "03750d8d-d951-48f4-9ddd-56f702f17b09",
   "tables": {
     "account": {
       "name": "account",
@@ -36089,6 +36089,15 @@
           "name": "bulk_runs_status_created_idx",
           "columns": [
             "status",
+            "created_at"
+          ],
+          "isUnique": false
+        },
+        "bulk_runs_due_idx": {
+          "name": "bulk_runs_due_idx",
+          "columns": [
+            "status",
+            "lease_until",
             "created_at"
           ],
           "isUnique": false

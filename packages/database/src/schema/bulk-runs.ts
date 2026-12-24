@@ -59,7 +59,7 @@ export const bulkRuns = sqliteTable("bulk_runs", {
     /** Why a failed run stopped (an error code, never provider text or PII). */
     errorCode: text("error_code"),
     createdBy: text("created_by"),
-    /** A drain holds the run until this time (unix seconds); null when nobody does. */
+    /** No drain takes the run before this time (unix seconds): a drain holds it, or it waits for its time. Null: ready since it was made. */
     leaseUntil: integer("lease_until"),
     /**
      * Claims that made no progress and were never handed back: each claim
@@ -73,6 +73,8 @@ export const bulkRuns = sqliteTable("bulk_runs", {
 }, (table) => [
     uniqueIndex("bulk_runs_operation_key_unique").on(table.operationKey),
     index("bulk_runs_status_created_idx").on(table.status, table.createdAt),
+    // The next run to take (apps/api/src/bulk-runs/due.ts): one seek each for the ready and the waiting, however many wait.
+    index("bulk_runs_due_idx").on(table.status, table.leaseUntil, table.createdAt),
     check("bulk_runs_kind_check", sql`${table.kind} IN ('variants.set_prices', 'variants.set_stock', 'customers.tag', 'products.set_status', 'products.publish', 'app.job')`),
     check("bulk_runs_status_check", sql`${table.status} IN ('running', 'done', 'failed')`),
     check("bulk_runs_input_json", sql`json_valid(${table.input}) AND length(${table.input}) <= 262144`),
