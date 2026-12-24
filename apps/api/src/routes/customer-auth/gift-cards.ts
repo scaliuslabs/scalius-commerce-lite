@@ -23,7 +23,7 @@ import {
   serviceUnavailableResponse,
   successEnvelope,
 } from "../../schemas/responses";
-import { requireCustomerSession, setPrivateNoStoreHeaders } from "./shared";
+import { requireCustomerSession } from "./shared";
 
 const app = new OpenAPIHono<{ Bindings: Env }>();
 
@@ -110,7 +110,6 @@ app.openapi(createRoute({
     ...errorResponses,
   },
 }), async (c) => {
-  setPrivateNoStoreHeaders(c);
   const customerId = await signedInCustomerId(c);
   const cards = await listBuyerGiftCards(c.get("db"), customerId);
   return ok(c, { giftCards: cards.map(presentBuyerGiftCard) });
@@ -135,7 +134,6 @@ app.openapi(createRoute({
     503: serviceUnavailableResponse,
   },
 }), async (c) => {
-  setPrivateNoStoreHeaders(c);
   const customerId = await signedInCustomerId(c);
   await enforceLimit(c.env, "RL_STRICT", "gift-card-save", customerId);
   const { code } = c.req.valid("json");
@@ -165,7 +163,6 @@ app.openapi(createRoute({
     503: serviceUnavailableResponse,
   },
 }), async (c) => {
-  setPrivateNoStoreHeaders(c);
   const customerId = await signedInCustomerId(c);
   await enforceLimit(c.env, "RL_STANDARD", "gift-card-reveal", customerId);
   const { giftCardId } = c.req.valid("param");

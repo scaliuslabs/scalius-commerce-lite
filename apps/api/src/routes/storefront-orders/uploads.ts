@@ -42,10 +42,6 @@ const app = new OpenAPIHono<{ Bindings: Env }>();
 /** Multipart framing on top of the file. */
 const MULTIPART_OVERHEAD_BYTES = 64 * 1024;
 
-function noStore(c: Context) {
-    c.header("Cache-Control", "private, no-cache, no-store, must-revalidate");
-}
-
 const uploadIdSchema = z.string().regex(BUYER_UPLOAD_ID_PATTERN).openapi({ description: "An upload id, `bup_` and 24 characters." });
 
 export const stagedBuyerUploadSchema = z.object({
@@ -112,7 +108,6 @@ app.openapi(createRoute({
         503: serviceUnavailableResponse,
     },
 }), async (c) => {
-    noStore(c);
     const ip = getTrustedClientIp(c);
     const declaredLength = Number(c.req.header("content-length") ?? "0");
     // The plan's ceiling: no input takes more, so a larger body is refused before it is read.
@@ -167,7 +162,6 @@ app.openapi(createRoute({
         ...errorResponses,
     },
 }), async (c) => {
-    noStore(c);
     const ip = getTrustedClientIp(c);
     await removeStagedBuyerUpload(c.get("db"), c.env.BUCKET, {
         id: c.req.valid("param").id,

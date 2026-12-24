@@ -28,11 +28,6 @@ const receiptHeaders = z.object({ "x-receipt-token": z.string().optional() });
 const writeResponses = { ...errorResponses, 409: conflictResponse, 503: serviceUnavailableResponse };
 const writeEnvelope = successEnvelope(reviewWriteResponseSchema);
 
-function noStore(c: Context) {
-  c.header("Cache-Control", "private, no-cache, no-store, must-revalidate");
-  c.header("Pragma", "no-cache");
-}
-
 /** Validates the receipt proof for this order and returns the guest buyer. */
 async function receiptBuyer(c: Context<{ Bindings: Env }>, orderId: string): Promise<ReviewBuyer> {
   const token = c.req.header(RECEIPT_TOKEN_HEADER)?.trim() || undefined;
@@ -52,7 +47,6 @@ app.openapi(createRoute({
     ...errorResponses,
   },
 }), async (c) => {
-  noStore(c);
   return ok(c, await readBuyerReviewsResponse(c, await receiptBuyer(c, c.req.valid("param").id)));
 });
 
@@ -73,7 +67,6 @@ app.openapi(createRoute({
     ...writeResponses,
   },
 }), async (c) => {
-  noStore(c);
   const buyer = await receiptBuyer(c, c.req.valid("param").id);
   const result = await submitBuyerReview(c, buyer, c.req.valid("json"));
   return result.created ? created(c, result) : ok(c, result);
@@ -95,7 +88,6 @@ app.openapi(createRoute({
     ...writeResponses,
   },
 }), async (c) => {
-  noStore(c);
   const params = c.req.valid("param");
   const buyer = await receiptBuyer(c, params.id);
   return ok(c, await patchBuyerReview(c, buyer, params.reviewId, c.req.valid("json")));

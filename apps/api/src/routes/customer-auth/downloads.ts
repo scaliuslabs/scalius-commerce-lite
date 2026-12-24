@@ -11,14 +11,7 @@ import { ok } from "../../utils/api-response";
 import { UnauthorizedError } from "../../utils/api-error";
 import { getCredentialEncryptionKey } from "../../utils/encryption-key";
 import { errorResponses, jsonResponse, serviceUnavailableResponse, successEnvelope } from "../../schemas/responses";
-import {
-    buyerDigitalLineSchema,
-    downloadTicketResponses,
-    presentBuyerDigitalLines,
-    presentDownloadTicket,
-    revealResponses,
-    setNoStore,
-} from "../storefront-orders/downloads";
+import { buyerDigitalLineSchema, downloadTicketResponses, presentBuyerDigitalLines, presentDownloadTicket, revealResponses } from "../storefront-orders/downloads";
 import { requireCustomerSession } from "./shared";
 
 const app = new OpenAPIHono<{ Bindings: Env }>();
@@ -41,7 +34,6 @@ app.openapi(createRoute({
     summary: "Downloads and licence keys from the account's orders, newest first",
     responses: { 200: jsonResponse("Delivered items", successEnvelope(z.object({ lines: z.array(buyerDigitalLineSchema) }))), ...errorResponses },
 }), async (c) => {
-    setNoStore(c);
     const { access } = await customerAccess(c);
     return ok(c, { lines: presentBuyerDigitalLines(await listBuyerDownloads(c.get("db"), access)) });
 });
@@ -59,7 +51,6 @@ app.openapi(createRoute({
     request: { params: z.object({ entitlementId: z.string().min(1).max(80) }) },
     responses: downloadTicketResponses,
 }), async (c) => {
-    setNoStore(c);
     const { access, proof } = await customerAccess(c);
     const ticket = await mintDownloadTicket(c.get("db"), c.env, { entitlementId: c.req.valid("param").entitlementId, access, proof });
     return ok(c, presentDownloadTicket(ticket, access));
@@ -80,7 +71,6 @@ app.openapi(createRoute({
     request: { params: z.object({ keyId: z.string().min(1).max(80) }) },
     responses: revealResponses,
 }), async (c) => {
-    setNoStore(c);
     const { access } = await customerAccess(c);
     return ok(c, await revealLicenceKey(c.get("db"), getCredentialEncryptionKey(c.env as unknown as Record<string, unknown>), {
         keyId: c.req.valid("param").keyId,
@@ -114,7 +104,6 @@ app.openapi(createRoute({
         503: serviceUnavailableResponse,
     },
 }), async (c) => {
-    setNoStore(c);
     const { access } = await customerAccess(c);
     return ok(c, await revealBuyerOrderLineMessage(c.get("db"), getCredentialEncryptionKey(c.env as unknown as Record<string, unknown>), {
         messageId: c.req.valid("param").messageId,

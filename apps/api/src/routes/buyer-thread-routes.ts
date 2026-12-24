@@ -32,7 +32,6 @@ import { created, ok } from "../utils/api-response";
 import { prepareConversationCartLines, projectConversationCartShare } from "../utils/conversation-cart-share";
 import { enforceBuyerWriteLimits } from "../utils/conversation-http";
 import { buyerTranslation, getBuyerConversationView } from "../utils/conversation-view";
-import { setPrivateNoStoreHeaders } from "./customer-auth/shared";
 
 type BuyerContext = Context<{ Bindings: Env }>;
 type BuyerApp = OpenAPIHono<{ Bindings: Env }>;
@@ -45,8 +44,8 @@ interface OpenDoor {
   /** Whose write limits count. */
   buyer: { customerId: string } | { orderId: string };
   orderId: string | null;
-  /** The thread, or null while the order has none. */
-  find(): Promise<ThreadRow | null>;
+  /** The thread, if the order has one. */
+  find(): Promise<ThreadRow | undefined>;
   /** The thread, started when the order has none. */
   start(): Promise<ThreadRow>;
 }
@@ -95,7 +94,6 @@ export function registerThreadRoutes(app: BuyerApp, door: ThreadDoor): void {
     request: { ...requestOf(door), body: jsonBody(bodyOf(door, readBodySchema)) },
     responses: { 200: readMarker, ...errorResponses },
   }), async (c) => {
-    setPrivateNoStoreHeaders(c);
     const body = c.req.valid("json");
     const thread = await existing(await door.open(c, c.req.valid("param").id, tokenIn(body)));
     return ok(c, { readSeq: await markBuyerRead(c.get("db"), thread, body.seq) });
@@ -111,7 +109,6 @@ export function registerThreadRoutes(app: BuyerApp, door: ThreadDoor): void {
     request: requestOf(door),
     responses: { 200: jsonResponse("Shared cart or null", successEnvelope(z.object({ cartShare: cartShareSchema.nullable() }))), ...errorResponses },
   }), async (c) => {
-    setPrivateNoStoreHeaders(c);
     const db = c.get("db");
     const opened = await door.open(c, c.req.valid("param").id);
     const thread = await opened.find();
@@ -129,7 +126,6 @@ export function registerThreadRoutes(app: BuyerApp, door: ThreadDoor): void {
     request: { ...requestOf(door), body: jsonBody(cartSharePutBodySchema) },
     responses: { 200: jsonResponse("The shared cart", successEnvelope(z.object({ cartShare: cartShareSchema }))), ...writeResponses },
   }), async (c) => {
-    setPrivateNoStoreHeaders(c);
     const db = c.get("db");
     const { actor, buyer, orderId, start } = await door.open(c, c.req.valid("param").id);
     await enforceBuyerWriteLimits(c, "cart-share", buyer);
@@ -149,7 +145,6 @@ export function registerThreadRoutes(app: BuyerApp, door: ThreadDoor): void {
     request: { ...requestOf(door), body: jsonBody(cartShareDeleteBodySchema) },
     responses: { 200: jsonResponse("The withdrawn cart", successEnvelope(z.object({ cartShare: cartShareSchema }))), ...writeResponses },
   }), async (c) => {
-    setPrivateNoStoreHeaders(c);
     const db = c.get("db");
     const opened = await door.open(c, c.req.valid("param").id);
     const thread = await existing(opened);
@@ -172,7 +167,6 @@ export function registerOrderThreadRoutes(app: BuyerApp, door: ThreadDoor): void
     request: { ...requestOf(door), query: buyerMessagePageQuerySchema },
     responses: { 200: jsonResponse("The order thread", successEnvelope(z.object({ conversation: buyerConversationThreadSchema.nullable() }))), ...errorResponses },
   }), async (c) => {
-    setPrivateNoStoreHeaders(c);
     const db = c.get("db");
     const thread = await (await door.open(c, c.req.valid("param").id)).find();
     const conversation = thread && thread.lastSeq > 0
@@ -190,7 +184,6 @@ export function registerOrderThreadRoutes(app: BuyerApp, door: ThreadDoor): void
     request: { ...requestOf(door), body: jsonBody(bodyOf(door, buyerPostBodySchema)) },
     responses: { 201: jsonResponse("Posted; the thread after the post", successEnvelope(z.object({ conversation: buyerConversationThreadSchema }))), ...writeResponses },
   }), async (c) => {
-    setPrivateNoStoreHeaders(c);
     const db = c.get("db");
     const body = c.req.valid("json");
     const { id } = c.req.valid("param");

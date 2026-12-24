@@ -75,9 +75,6 @@ app.openapi(createReceiptSupportRequestRoute, async (c) => {
   const id = c.req.valid("param").id;
   const body = c.req.valid("json");
 
-  c.header("Cache-Control", "no-cache, no-store, must-revalidate");
-  c.header("Pragma", "no-cache");
-  c.header("Expires", "0");
 
   await validateReceiptToken(db, id, body.token);
   await enforceBuyerWriteLimits(c, "support-request", { orderId: id });

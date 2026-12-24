@@ -292,10 +292,6 @@ async function checkoutCall(c: Parameters<typeof contextCheckoutCall>[0], contex
   return contextCheckoutCall(c, await readStorefrontContextCheckoutState(c.get("db"), owner, contextId));
 }
 
-function noStore(c: { header(name: string, value: string): void }): void {
-  c.header("Cache-Control", "private, no-store");
-}
-
 /**
  * The apps a buyer agent's checkout uses (channel "agent"), the same as the
  * online store's: their checkout functions and the request's payment
@@ -354,7 +350,6 @@ const createContextRoute = createRoute({
 });
 
 app.openapi(createContextRoute, async (c) => {
-  noStore(c);
   const principal = requireStorefrontPrincipal(c);
   return created(c, await createAgentStorefrontContext(c.get("db"), principal.grantId, {
     maximumExpiresAt: principal.expiresAt,
@@ -373,7 +368,6 @@ const getContextRoute = createRoute({
 });
 
 app.openapi(getContextRoute, async (c) => {
-  noStore(c);
   return ok(c, await getAgentStorefrontContext(
     c.get("db"),
     await contextOwner(c),
@@ -402,7 +396,6 @@ const createBrowserContextRoute = createRoute({
 });
 
 app.openapi(createBrowserContextRoute, async (c) => {
-  noStore(c);
   // A browser's context is a row: the route limit bounds how many one address starts (runtime/route-limits.ts).
   return created(c, await createBrowserStorefrontContext(c.get("db")));
 });
@@ -424,7 +417,6 @@ const syncBrowserContextRoute = createRoute({
 });
 
 app.openapi(syncBrowserContextRoute, async (c) => {
-  noStore(c);
   const state = c.req.valid("json");
   return ok(c, await syncBrowserStorefrontContext(c.get("db"), await browserOwner(c), c.req.valid("param").contextId, {
     // What prices the line, only: the price the buyer saw is the quote's to fence (its fingerprint), and
@@ -464,7 +456,6 @@ const closeContextRoute = createRoute({
 });
 
 app.openapi(closeContextRoute, async (c) => {
-  noStore(c);
   const principal = requireStorefrontPrincipal(c);
   return ok(c, await closeAgentStorefrontContext(
     c.get("db"),
@@ -486,7 +477,6 @@ const getCartRoute = createRoute({
 });
 
 app.openapi(getCartRoute, async (c) => {
-  noStore(c);
   const principal = requireStorefrontPrincipal(c);
   return ok(c, await getAgentStorefrontCart(c.get("db"), principal.grantId, c.req.valid("param").contextId));
 });
@@ -521,7 +511,6 @@ const addCartLineRoute = cartMutationRoute(
   z.object({ revision: revisionSchema, variantId: variantIdSchema, quantity: quantitySchema }).strict(),
 );
 app.openapi(addCartLineRoute, async (c) => {
-  noStore(c);
   const principal = requireStorefrontPrincipal(c);
   const input = c.req.valid("json");
   return ok(c, await mutateAgentStorefrontCart(
@@ -539,7 +528,6 @@ const setCartLineRoute = cartMutationRoute(
   z.object({ revision: revisionSchema, variantId: variantIdSchema, quantity: quantitySchema }).strict(),
 );
 app.openapi(setCartLineRoute, async (c) => {
-  noStore(c);
   const principal = requireStorefrontPrincipal(c);
   const input = c.req.valid("json");
   return ok(c, await mutateAgentStorefrontCart(
@@ -557,7 +545,6 @@ const removeCartLineRoute = cartMutationRoute(
   z.object({ revision: revisionSchema, variantId: variantIdSchema }).strict(),
 );
 app.openapi(removeCartLineRoute, async (c) => {
-  noStore(c);
   const principal = requireStorefrontPrincipal(c);
   const input = c.req.valid("json");
   return ok(c, await mutateAgentStorefrontCart(
@@ -575,7 +562,6 @@ const clearCartRoute = cartMutationRoute(
   revisionBodySchema,
 );
 app.openapi(clearCartRoute, async (c) => {
-  noStore(c);
   const principal = requireStorefrontPrincipal(c);
   return ok(c, await mutateAgentStorefrontCart(
     c.get("db"), principal.grantId, c.req.valid("param").contextId, c.req.valid("json").revision,
@@ -596,7 +582,6 @@ const applyDiscountRoute = cartMutationRoute(
   }).strict(),
 );
 app.openapi(applyDiscountRoute, async (c) => {
-  noStore(c);
   const principal = requireStorefrontPrincipal(c);
   const input = c.req.valid("json");
   return ok(c, await setAgentStorefrontDiscount(
@@ -615,7 +600,6 @@ const removeDiscountRoute = cartMutationRoute(
   revisionBodySchema,
 );
 app.openapi(removeDiscountRoute, async (c) => {
-  noStore(c);
   const principal = requireStorefrontPrincipal(c);
   return ok(c, await setAgentStorefrontDiscount(
     c.get("db"), principal.grantId, c.req.valid("param").contextId, c.req.valid("json").revision, null,
@@ -646,7 +630,6 @@ const setDeliveryRoute = cartMutationRoute(
   }).strict(),
 );
 app.openapi(setDeliveryRoute, async (c) => {
-  noStore(c);
   const principal = requireStorefrontPrincipal(c);
   const { revision, ...delivery } = c.req.valid("json");
   return ok(c, await setAgentStorefrontDelivery(
@@ -672,7 +655,6 @@ const validateCheckoutRoute = createRoute({
   },
 });
 app.openapi(validateCheckoutRoute, async (c) => {
-  noStore(c);
   const call = await checkoutCall(c, c.req.valid("param").contextId);
   return ok(c, await validateContextCart(c, call, c.req.valid("json")));
 });
@@ -700,7 +682,6 @@ const checkBrowserCartRoute = createRoute({
   },
 });
 app.openapi(checkBrowserCartRoute, async (c) => {
-  noStore(c);
   const owner = await browserOwner(c);
   const call = contextCheckoutCall(c, await readStorefrontContextCheckoutState(c.get("db"), owner, c.req.valid("param").contextId));
   return ok(c, await validateContextCart(c, call, c.req.valid("json")));
@@ -724,7 +705,6 @@ const quoteCheckoutRoute = createRoute({
   },
 });
 app.openapi(quoteCheckoutRoute, async (c) => {
-  noStore(c);
   const call = await checkoutCall(c, c.req.valid("param").contextId);
   return ok(c, await quoteContextCheckout(c, call, c.req.valid("json")));
 });
@@ -751,7 +731,6 @@ const submitCheckoutRoute = createRoute({
   },
 });
 app.openapi(submitCheckoutRoute, async (c) => {
-  noStore(c);
   const call = await checkoutCall(c, c.req.valid("param").contextId);
   return created(c, await submitContextCheckout(
     c, call, c.req.valid("json"), c.req.valid("header")["idempotency-key"],
@@ -789,7 +768,6 @@ const beginCustomerAuthRoute = beginContinuationRoute(
   z.object({}).strict(),
 );
 app.openapi(beginCustomerAuthRoute, async (c) => {
-  noStore(c);
   const principal = requireStorefrontPrincipal(c);
   const params = c.req.valid("param");
   const continuation = await createAgentStorefrontContinuation(
@@ -825,7 +803,6 @@ const customerAuthStatusRoute = createRoute({
   },
 });
 app.openapi(customerAuthStatusRoute, async (c) => {
-  noStore(c);
   const principal = requireStorefrontPrincipal(c);
   const params = c.req.valid("param");
   const status = await getAgentStorefrontContinuationStatus(
@@ -850,7 +827,6 @@ const logoutCustomerRoute = createRoute({
   },
 });
 app.openapi(logoutCustomerRoute, async (c) => {
-  noStore(c);
   const principal = requireStorefrontPrincipal(c);
   return ok(c, await logoutAgentStorefrontCustomer(
     c.get("db"), principal.grantId, c.req.valid("param").contextId, c.req.valid("json").revision,
@@ -868,7 +844,6 @@ const customerProfileRoute = createRoute({
   responses: { 200: jsonResponse("Customer profile", successEnvelope(z.object({}).passthrough())), ...readErrors },
 });
 app.openapi(customerProfileRoute, async (c) => {
-  noStore(c);
   const principal = requireStorefrontPrincipal(c);
   return ok(c, await getAgentStorefrontCustomerProfile(
     c.get("db"), principal.grantId, c.req.valid("param").contextId,
@@ -886,7 +861,6 @@ const updateCustomerProfileRoute = createRoute({
   responses: { 200: jsonResponse("Updated customer profile", successEnvelope(z.object({}).passthrough())), ...mutationErrors },
 });
 app.openapi(updateCustomerProfileRoute, async (c) => {
-  noStore(c);
   const principal = requireStorefrontPrincipal(c);
   return ok(c, await updateAgentStorefrontCustomerProfile(
     c.get("db"), principal.grantId, c.req.valid("param").contextId, c.req.valid("json"),
@@ -905,7 +879,6 @@ const customerAddressesRoute = createRoute({
   responses: { 200: jsonResponse("The address book", successEnvelope(z.object({ addresses: z.array(customerAddressSchema) }))), ...mutationErrors },
 });
 app.openapi(customerAddressesRoute, async (c) => {
-  noStore(c);
   const principal = requireStorefrontPrincipal(c);
   return ok(c, await manageAgentStorefrontCustomerAddresses(
     c.get("db"), principal.grantId, c.req.valid("param").contextId, c.req.valid("json"),
@@ -926,7 +899,6 @@ const listCustomerOrdersRoute = createRoute({
   responses: { 200: jsonResponse("Customer orders", successEnvelope(z.object({}).passthrough())), ...readErrors },
 });
 app.openapi(listCustomerOrdersRoute, async (c) => {
-  noStore(c);
   const principal = requireStorefrontPrincipal(c);
   return ok(c, await listAgentStorefrontCustomerOrders(
     c.get("db"), principal.grantId, c.req.valid("param").contextId, c.req.valid("query"),
@@ -944,7 +916,6 @@ const getCustomerOrderRoute = createRoute({
   responses: { 200: jsonResponse("Customer order", successEnvelope(z.object({}).passthrough())), ...readErrors },
 });
 app.openapi(getCustomerOrderRoute, async (c) => {
-  noStore(c);
   const principal = requireStorefrontPrincipal(c);
   const params = c.req.valid("param") as { contextId: string; orderId: string };
   return ok(c, await getAgentStorefrontCustomerOrder(
@@ -963,7 +934,6 @@ const getReceiptRoute = createRoute({
   responses: { 200: jsonResponse("Order receipt", successEnvelope(z.object({}).passthrough())), ...readErrors },
 });
 app.openapi(getReceiptRoute, async (c) => {
-  noStore(c);
   const principal = requireStorefrontPrincipal(c);
   const params = c.req.valid("param") as { contextId: string; orderId: string };
   return ok(c, await getAgentStorefrontReceipt(
@@ -982,7 +952,6 @@ const createSupportRequestRoute = createRoute({
   responses: { 201: jsonResponse("Support request submitted", successEnvelope(z.object({}).passthrough())), ...mutationErrors },
 });
 app.openapi(createSupportRequestRoute, async (c) => {
-  noStore(c);
   const principal = requireStorefrontPrincipal(c);
   const params = c.req.valid("param");
   const result = await createAgentStorefrontOrderSupportRequest(
@@ -1015,7 +984,6 @@ const beginOrderPaymentRoute = beginContinuationRoute(
   z.object({}).strict(),
 );
 app.openapi(beginOrderPaymentRoute, async (c) => {
-  noStore(c);
   const principal = requireStorefrontPrincipal(c);
   const params = c.req.valid("param") as { contextId: string; orderId: string };
   await getAgentStorefrontOrderAccess(c.get("db"), principal.grantId, params.contextId, params.orderId);
@@ -1043,7 +1011,6 @@ const paymentStatusRoute = createRoute({
   responses: { 200: jsonResponse("Payment status", successEnvelope(z.object({}).passthrough())), ...readErrors },
 });
 app.openapi(paymentStatusRoute, async (c) => {
-  noStore(c);
   const principal = requireStorefrontPrincipal(c);
   const params = c.req.valid("param");
   const owned = await getAgentStorefrontContinuationStatus(
@@ -1066,7 +1033,6 @@ const beginPaymentRecoveryRoute = beginContinuationRoute(
   z.object({}).strict(),
 );
 app.openapi(beginPaymentRecoveryRoute, async (c) => {
-  noStore(c);
   const principal = requireStorefrontPrincipal(c);
   const params = c.req.valid("param") as { contextId: string; orderId: string };
   const continuation = await createAgentStorefrontContinuation(
@@ -1093,7 +1059,6 @@ const paymentRecoveryStatusRoute = createRoute({
   responses: { 200: jsonResponse("Payment recovery status", successEnvelope(z.object({}).passthrough())), ...readErrors },
 });
 app.openapi(paymentRecoveryStatusRoute, async (c) => {
-  noStore(c);
   const principal = requireStorefrontPrincipal(c);
   const params = c.req.valid("param");
   const status = await getAgentStorefrontContinuationStatus(
@@ -1125,7 +1090,6 @@ const getContinuationStatusRoute = createRoute({
   },
 });
 app.openapi(getContinuationStatusRoute, async (c) => {
-  noStore(c);
   const principal = requireStorefrontPrincipal(c);
   const params = c.req.valid("param");
   return ok(c, await getAgentStorefrontContinuationStatus(

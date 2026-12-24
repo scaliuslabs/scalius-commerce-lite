@@ -45,7 +45,6 @@ app.openapi(createRoute({
   request: { body: jsonBody(z.object({ endpoint: z.string().max(2048).optional() }).strict()) },
   responses: { 200: jsonResponse("Web Push state", successEnvelope(stateSchema)), ...errorResponses },
 }), async (c) => {
-  c.header("Cache-Control", "private, no-store");
   const customerId = await accountId(c);
   const { endpoint } = c.req.valid("json");
   const [publicKey, sender, subscribed] = await Promise.all([

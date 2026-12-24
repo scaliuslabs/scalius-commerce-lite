@@ -58,11 +58,6 @@ const giftCardBalanceSchema = z.object({
   status: z.enum(["active", "disabled", "expired"]),
 }).openapi("GiftCardBalance");
 
-function noStore(c: { header: (name: string, value: string) => void }) {
-  c.header("Cache-Control", "private, no-store");
-  c.header("Pragma", "no-cache");
-}
-
 app.openapi(createRoute({
   agent: {
     exposure: "excluded",
@@ -78,7 +73,6 @@ app.openapi(createRoute({
   request: { body: jsonBody(codeBodySchema) },
   responses: { 200: jsonResponse("The card can pay", successEnvelope(appliedGiftCardSchema)), ...errorResponses, 503: serviceUnavailableResponse },
 }), async (c) => {
-  noStore(c);
   const { code } = c.req.valid("json");
   const masterSecret = readMasterSecret(c.env);
   if (!masterSecret) throw new ServiceUnavailableError("Gift cards are unavailable right now.");
@@ -118,7 +112,6 @@ app.openapi(createRoute({
   request: { body: jsonBody(codeBodySchema) },
   responses: { 200: jsonResponse("Gift card balance", successEnvelope(giftCardBalanceSchema)), ...errorResponses, 503: serviceUnavailableResponse },
 }), async (c) => {
-  noStore(c);
   const { code } = c.req.valid("json");
   const balance = await checkGiftCardBalance(c.get("db"), {
     code,

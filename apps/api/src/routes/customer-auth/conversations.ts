@@ -58,7 +58,7 @@ import {
   ValidationError,
 } from "../../utils/api-error";
 import { NOT_FOR_AGENTS, registerOrderThreadRoutes, registerThreadRoutes } from "../buyer-thread-routes";
-import { requireCustomerSession, setPrivateNoStoreHeaders } from "./shared";
+import { requireCustomerSession } from "./shared";
 import { notificationSender } from "../../background/notification-sender";
 
 const app = new OpenAPIHono<{ Bindings: Env }>();
@@ -73,7 +73,6 @@ const conversationParam = z.object({ id: conversationIdSchema });
 const presenceQuerySchema = z.string().max(16).optional().openapi({ description: "The page's presence (`bn-bd`): the store's topics are named in its language." });
 const orderParam = z.object({ id: z.string().trim().min(1).max(128) });
 const threadEnvelope = successEnvelope(z.object({ conversation: buyerConversationThreadSchema }));
-const nullableThreadEnvelope = successEnvelope(z.object({ conversation: buyerConversationThreadSchema.nullable() }));
 const writeResponses = { ...errorResponses, 409: conflictResponse, 503: serviceUnavailableResponse };
 
 app.openapi(createRoute({
@@ -93,7 +92,6 @@ app.openapi(createRoute({
     ...errorResponses,
   },
 }), async (c) => {
-  setPrivateNoStoreHeaders(c);
   const { customerId } = await customerActor(c);
   const db = c.get("db");
   const scope = buyerTranslation(c);
@@ -113,7 +111,6 @@ app.openapi(createRoute({
   summary: "Unread replies across the account's conversations (the Inbox badge)",
   responses: { 200: jsonResponse("Unread count", successEnvelope(z.object({ unread: z.number().int() }))), ...errorResponses },
 }), async (c) => {
-  setPrivateNoStoreHeaders(c);
   const { customerId } = await customerActor(c);
   return ok(c, { unread: await countBuyerUnread(c.get("db"), customerId) });
 });
@@ -134,7 +131,6 @@ app.openapi(createRoute({
   },
   responses: { 201: jsonResponse("The new conversation", threadEnvelope), ...writeResponses },
 }), async (c) => {
-  setPrivateNoStoreHeaders(c);
   const { customerId, actor } = await customerActor(c);
   const db = c.get("db");
   const body = c.req.valid("json");
@@ -153,7 +149,6 @@ app.openapi(createRoute({
   request: { params: conversationParam, query: buyerMessagePageQuerySchema },
   responses: { 200: jsonResponse("The conversation", threadEnvelope), ...errorResponses },
 }), async (c) => {
-  setPrivateNoStoreHeaders(c);
   const { actor } = await customerActor(c);
   const db = c.get("db");
   const thread = await resolveBuyerThread(db, actor, c.req.valid("param").id);
@@ -171,7 +166,6 @@ app.openapi(createRoute({
   request: { params: conversationParam, query: z.object({ presence: presenceQuerySchema }) },
   responses: { 200: jsonResponse("The conversation, closed", threadEnvelope), ...writeResponses },
 }), async (c) => {
-  setPrivateNoStoreHeaders(c);
   const { actor } = await customerActor(c);
   const db = c.get("db");
   const thread = await resolveBuyerThread(db, actor, c.req.valid("param").id);
@@ -187,7 +181,6 @@ app.openapi(createRoute({
   request: { params: conversationParam, body: jsonBody(buyerPostBodySchema) },
   responses: { 201: jsonResponse("Posted; the conversation after the post", threadEnvelope), ...writeResponses },
 }), async (c) => {
-  setPrivateNoStoreHeaders(c);
   const { customerId, actor } = await customerActor(c);
   const db = c.get("db");
   const body = c.req.valid("json");
@@ -214,7 +207,6 @@ app.openapi(createRoute({
   request: { body: { required: true, ...attachmentUploadRequest } },
   responses: { 201: jsonResponse("Staged attachment", successEnvelope(attachmentUploadResponseSchema)), ...writeResponses },
 }), async (c) => {
-  setPrivateNoStoreHeaders(c);
   const { customerId, actor } = await customerActor(c);
   const db = c.get("db");
   const form = await readAttachmentForm(c);
@@ -244,7 +236,6 @@ app.openapi(createRoute({
   request: { params: z.object({ attachmentId: conversationAttachmentIdSchema }) },
   responses: { 200: jsonResponse("Released", successEnvelope(z.object({ released: z.literal(true) }))), ...errorResponses },
 }), async (c) => {
-  setPrivateNoStoreHeaders(c);
   const { actor } = await customerActor(c);
   await discardStagedConversationAttachment(c.get("db"), c.env.BUCKET, { attachmentId: c.req.valid("param").attachmentId, actor });
   return ok(c, { released: true as const });

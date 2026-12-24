@@ -53,9 +53,6 @@ const getOrderStatusRoute = createRoute({
 
 app.openapi(getOrderStatusRoute, async (c) => {
   const statusToken = c.req.valid("param").token;
-  c.header("Cache-Control", "no-cache, no-store, must-revalidate");
-  c.header("Pragma", "no-cache");
-  c.header("Expires", "0");
 
   const requestKey = getCheckoutAttemptRequestKeyFromStatusToken(statusToken);
   if (!requestKey) {

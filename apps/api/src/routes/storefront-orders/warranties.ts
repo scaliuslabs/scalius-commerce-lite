@@ -67,11 +67,6 @@ const warrantyParams = z.object({ id: orderId, warrantyId: warrantyIdSchema });
 const claimParams = z.object({ id: orderId, claimId: warrantyClaimIdSchema });
 const writeResponses = { ...errorResponses, 409: conflictResponse, 503: serviceUnavailableResponse };
 
-function noStore(c: Context) {
-  c.header("Cache-Control", "private, no-cache, no-store, must-revalidate");
-  c.header("Pragma", "no-cache");
-}
-
 /** Validates the receipt proof for this order and returns the guest actor. */
 async function receiptActor(c: Context<{ Bindings: Env }>, order: string): Promise<ConversationActor & { kind: "guest_receipt" }> {
   await validateReceiptToken(c.get("db"), order, c.req.header(RECEIPT_TOKEN_HEADER)?.trim() || undefined);
@@ -103,7 +98,6 @@ app.openapi(createRoute({
     ...writeResponses,
   },
 }), async (c) => {
-  noStore(c);
   const { id, warrantyId } = c.req.valid("param");
   const actor = await receiptActor(c, id);
   const form = await readAttachmentForm(c);
@@ -141,7 +135,6 @@ app.openapi(createRoute({
     ...writeResponses,
   },
 }), async (c) => {
-  noStore(c);
   const { id, warrantyId } = c.req.valid("param");
   const actor = await receiptActor(c, id);
   const body = c.req.valid("json");
@@ -169,7 +162,6 @@ app.openapi(createRoute({
     ...errorResponses,
   },
 }), async (c) => {
-  noStore(c);
   const { id, claimId } = c.req.valid("param");
   const actor = await receiptActor(c, id);
   const db = c.get("db");
@@ -196,7 +188,6 @@ app.openapi(createRoute({
     ...writeResponses,
   },
 }), async (c) => {
-  noStore(c);
   const { id, claimId } = c.req.valid("param");
   const actor = await receiptActor(c, id);
   const db = c.get("db");
@@ -229,7 +220,6 @@ app.openapi(createRoute({
     ...errorResponses,
   },
 }), async (c) => {
-  noStore(c);
   const { id, claimId } = c.req.valid("param");
   const actor = await receiptActor(c, id);
   const db = c.get("db");
@@ -249,7 +239,6 @@ app.openapi(createRoute({
     ...writeResponses,
   },
 }), async (c) => {
-  noStore(c);
   const { id, claimId } = c.req.valid("param");
   const actor = await receiptActor(c, id);
   const db = c.get("db");

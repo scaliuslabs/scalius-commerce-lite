@@ -13,7 +13,7 @@ import { ok } from "../../utils/api-response";
 import { UnauthorizedError } from "../../utils/api-error";
 import { getCredentialEncryptionKey } from "../../utils/encryption-key";
 import { requestPaymentProviders } from "../../plugins/providers/payment";
-import { requireCustomerSession, setPrivateNoStoreHeaders } from "./shared";
+import { requireCustomerSession } from "./shared";
 
 const app = new OpenAPIHono<{ Bindings: Env }>();
 
@@ -24,7 +24,6 @@ const listResponses = {
 };
 
 async function accountId(c: Parameters<typeof requireCustomerSession>[0]): Promise<string> {
-    setPrivateNoStoreHeaders(c);
     const { session } = await requireCustomerSession(c);
     if (!session.customerId) throw new UnauthorizedError("Session expired. Please log in again.");
     return session.customerId;

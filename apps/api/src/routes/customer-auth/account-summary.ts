@@ -23,7 +23,7 @@ import { getOptionalExecutionContext } from "../../utils/execution-context";
 import { ok } from "../../utils/api-response";
 import { errorResponses, jsonResponse, successEnvelope } from "../../schemas/responses";
 import { UnauthorizedError } from "../../utils/api-error";
-import { requireCustomerSession, setPrivateNoStoreHeaders } from "./shared";
+import { requireCustomerSession } from "./shared";
 
 const app = new OpenAPIHono<{ Bindings: Env }>();
 
@@ -65,7 +65,6 @@ app.openapi(createRoute({
   }) },
   responses: { 200: jsonResponse("Account summary", successEnvelope(customerAccountSummarySchema)), ...errorResponses },
 }), async (c) => {
-  setPrivateNoStoreHeaders(c);
   const { session } = await requireCustomerSession(c);
   const customerId = session.customerId;
   if (!customerId) throw new UnauthorizedError("Customer profile is incomplete. Please log in again.");

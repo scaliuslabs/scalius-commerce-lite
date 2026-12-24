@@ -69,14 +69,9 @@ function callbackUrl(base: URL, providerId: string): string | null {
   return new URL(`/api/customer-auth/identity/${providerId}/callback`, base).toString();
 }
 
-function noStore(c: IdentityContext) {
-  c.header("Cache-Control", "private, no-store");
-}
-
 /** Ends the flow on the account page with a fixed error; the cookie is cleared. */
 function failure(c: IdentityContext, base: URL, error: "identity" | "needs_details", code: string, providerId: string | null) {
   console.warn("[CustomerAuth] Identity sign-in did not complete", { provider: providerId, code });
-  noStore(c);
   c.header("Set-Cookie", clearIdentityStateCookie(), { append: true });
   const target = new URL("/account", base);
   target.searchParams.set("sign_in_error", error);
@@ -152,7 +147,6 @@ app.openapi(createRoute({
     return failure(c, base, "identity", providerErrorOf(error)?.code ?? "authorize_failed", providerId);
   }
 
-  noStore(c);
   c.header("Set-Cookie", identityStateCookie(sealed), { append: true });
   return c.redirect(authorizeUrl, 302);
 });
@@ -222,7 +216,6 @@ app.openapi(createRoute({
       c.env.STOREFRONT_URL as string | undefined,
       c.env.CUSTOMER_AUTH_COOKIE_DOMAIN as string | undefined,
     );
-    noStore(c);
     c.header("Set-Cookie", buildSetCookieHeader(result.session.token, SESSION_TTL_SECONDS, domainAttr, sameSite), { append: true });
     c.header("Set-Cookie", `cs_auth=1; Max-Age=${SESSION_TTL_SECONDS}; Path=/${domainAttr}; SameSite=${sameSite}; Secure`, { append: true });
     c.header("Set-Cookie", clearIdentityStateCookie(), { append: true });

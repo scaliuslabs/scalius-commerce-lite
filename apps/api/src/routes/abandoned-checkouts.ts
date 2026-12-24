@@ -105,7 +105,6 @@ app.openapi(recoverRoute, async (c) => {
   const recovery = verified ? await readAbandonedCheckoutRecovery(c.get("db"), verified.id) : null;
   // One answer for a bad, expired or spent link: it never says which.
   if (!recovery || recovery.lines.length === 0) throw new NotFoundError("This link has expired.");
-  c.header("Cache-Control", "private, no-store");
   return ok(c, recovery);
 });
 

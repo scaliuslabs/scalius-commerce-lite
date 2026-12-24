@@ -13,7 +13,7 @@ import { buyerOrderShippingAddressShape, customerAddressSchema } from "../../sch
 import { ok } from "../../utils/api-response";
 import { getCredentialEncryptionKey } from "../../utils/encryption-key";
 import { requestAppProviders } from "../../plugins/providers/app-providers";
-import { setPrivateNoStoreHeaders, requireCustomerSession } from "./shared";
+import { requireCustomerSession } from "./shared";
 import { buyerOrderViewSchema } from "../shared/buyer-order-view";
 
 const app = new OpenAPIHono<{ Bindings: Env }>();
@@ -121,7 +121,6 @@ const getCustomerOrdersRoute = createRoute({
 });
 
 app.openapi(getCustomerOrdersRoute, async (c) => {
-  setPrivateNoStoreHeaders(c);
 
   const { session } = await requireCustomerSession(c);
   const query = c.req.valid("query");

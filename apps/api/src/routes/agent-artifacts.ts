@@ -24,8 +24,6 @@ app.use("*", async (c, next) => {
   try {
     await next();
   } finally {
-    c.header("Cache-Control", "private, no-store");
-    c.header("Pragma", "no-cache");
     c.header("X-Content-Type-Options", "nosniff");
   }
 });

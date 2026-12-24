@@ -5,7 +5,6 @@
 import { OpenAPIHono, z } from "@hono/zod-openapi";
 import { createRoute } from "../../openapi/route";
 import { NOT_FOR_AGENTS, registerOrderThreadRoutes } from "../buyer-thread-routes";
-import { setPrivateNoStoreHeaders } from "../customer-auth/shared";
 import type { Context } from "hono";
 import {
   getOrCreateOrderThread,
@@ -69,7 +68,6 @@ app.openapi(createRoute({
     503: serviceUnavailableResponse,
   },
 }), async (c) => {
-  setPrivateNoStoreHeaders(c);
   const db = c.get("db");
   const orderId = c.req.valid("param").id;
   const form = await readAttachmentForm(c);
@@ -98,7 +96,6 @@ app.openapi(createRoute({
     ...errorResponses,
   },
 }), async (c) => {
-  setPrivateNoStoreHeaders(c);
   const { id: orderId, attachmentId } = c.req.valid("param");
   const actor = await receiptActor(c, orderId);
   await discardStagedConversationAttachment(c.get("db"), c.env.BUCKET, { attachmentId, actor });

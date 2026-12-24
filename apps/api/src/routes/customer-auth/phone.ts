@@ -22,7 +22,7 @@ import { ok } from "../../utils/api-response";
 import { getCredentialEncryptionKey, getCustomerSessionHashKey } from "../../utils/encryption-key";
 import { requestAppProviders } from "../../plugins/providers/app-providers";
 import { getTrustedClientIp } from "../../utils/client-ip";
-import { setPrivateNoStoreHeaders, requireCustomerSession } from "./shared";
+import { requireCustomerSession } from "./shared";
 import { sendAuthOtp } from "../../background/otp-sender";
 
 const app = new OpenAPIHono<{ Bindings: Env }>();
@@ -66,7 +66,6 @@ const sendAccountPhoneCodeRoute = createRoute({
 });
 
 app.openapi(sendAccountPhoneCodeRoute, async (c) => {
-  setPrivateNoStoreHeaders(c);
   const { session } = await requireCustomerSession(c);
   if (!session.customerId) throw new UnauthorizedError("Customer profile is incomplete. Please log in again.");
   const db = c.get("db");
@@ -113,7 +112,6 @@ const verifyAccountPhoneCodeRoute = createRoute({
 });
 
 app.openapi(verifyAccountPhoneCodeRoute, async (c) => {
-  setPrivateNoStoreHeaders(c);
   const { session, token } = await requireCustomerSession(c);
   if (!session.customerId) throw new UnauthorizedError("Customer profile is incomplete. Please log in again.");
   const env = c.env as unknown as Record<string, unknown>;

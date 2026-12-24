@@ -23,7 +23,7 @@ import {
 } from "../../schemas/reviews";
 import { patchBuyerReview, readBuyerReviewsResponse, submitBuyerReview } from "../shared/review-http";
 import { UnauthorizedError } from "../../utils/api-error";
-import { requireCustomerSession, setPrivateNoStoreHeaders } from "./shared";
+import { requireCustomerSession } from "./shared";
 
 const NOT_FOR_AGENTS = "A review is the buyer's own words about a delivered order line, written from the hosted account or receipt page; agents never read the buyer's review list or write, edit or withdraw a review.";
 
@@ -46,7 +46,6 @@ app.openapi(createRoute({
   summary: "The account's delivered items waiting for a review, and its reviews",
   responses: { 200: jsonResponse("Reviews", successEnvelope(buyerReviewsResponseSchema)), ...errorResponses },
 }), async (c) => {
-  setPrivateNoStoreHeaders(c);
   return ok(c, await readBuyerReviewsResponse(c, await customerBuyer(c)));
 });
 
@@ -59,7 +58,6 @@ app.openapi(createRoute({
   request: { params: z.object({ productId: z.string().trim().min(1).max(128) }) },
   responses: { 200: jsonResponse("Review state", successEnvelope(buyerProductReviewStateSchema)), ...errorResponses },
 }), async (c) => {
-  setPrivateNoStoreHeaders(c);
   const buyer = await customerBuyer(c);
   return ok(c, await readBuyerProductReviewState(c.get("db"), buyer, c.req.valid("param").productId));
 });
@@ -77,7 +75,6 @@ app.openapi(createRoute({
     ...writeResponses,
   },
 }), async (c) => {
-  setPrivateNoStoreHeaders(c);
   const result = await submitBuyerReview(c, await customerBuyer(c), c.req.valid("json"));
   return result.created ? created(c, result) : ok(c, result);
 });
@@ -91,7 +88,6 @@ app.openapi(createRoute({
   request: { params: z.object({ id: z.string().trim().min(1).max(80) }), body: jsonBody(editReviewBodySchema) },
   responses: { 200: jsonResponse("The review", writeEnvelope), ...writeResponses },
 }), async (c) => {
-  setPrivateNoStoreHeaders(c);
   return ok(c, await patchBuyerReview(c, await customerBuyer(c), c.req.valid("param").id, c.req.valid("json")));
 });
 

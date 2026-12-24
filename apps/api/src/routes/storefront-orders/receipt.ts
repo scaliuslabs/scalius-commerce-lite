@@ -312,7 +312,6 @@ const orderLookupStatusRoute = createRoute({
 app.use("/lookup/status", authMiddleware);
 app.openapi(orderLookupStatusRoute, async (c) => {
   const db = c.get("db");
-  c.header("Cache-Control", "private, no-cache, no-store, must-revalidate");
   const { reference, contact } = c.req.valid("json");
   await enforceOrderLookupRateLimit(c.env, reference);
 
@@ -457,7 +456,6 @@ app.openapi(sendOrderLookupOtpRoute, async (c) => {
   const db = c.get("db");
   const body = c.req.valid("json");
   const env = c.env as unknown as Record<string, unknown>;
-  c.header("Cache-Control", "private, no-cache, no-store, must-revalidate");
 
   const result = await sendOrderLookupOtp(db, {
     reference: body.reference,
@@ -520,7 +518,6 @@ const verifyOrderLookupOtpRoute = createRoute({
 app.use("/lookup/verify-otp", authMiddleware);
 app.openapi(verifyOrderLookupOtpRoute, async (c) => {
   const body = c.req.valid("json");
-  c.header("Cache-Control", "private, no-cache, no-store, must-revalidate");
   const result = await verifyOrderLookupOtp(c.get("db"), {
     reference: body.reference,
     code: body.code,
@@ -575,9 +572,6 @@ app.openapi(getOrderReceiptRoute, async (c) => {
   const id = c.req.valid("param").id;
   const token = getReceiptTokenFromHeader(c);
 
-  c.header("Cache-Control", "no-cache, no-store, must-revalidate");
-  c.header("Pragma", "no-cache");
-  c.header("Expires", "0");
 
   await validateReceiptToken(db, id, token);
   // Proven above: the payment session route accepts the same proof.
@@ -860,7 +854,6 @@ const createOwnerReceiptProofRoute = createRoute({
 app.use("/receipt/:id/owner-proof", authMiddleware);
 app.openapi(createOwnerReceiptProofRoute, async (c) => {
   const db = c.get("db");
-  c.header("Cache-Control", "private, no-cache, no-store, must-revalidate");
   const sessionToken = getCustomerSessionTokenFromRequest(c);
   const session = sessionToken
     ? await getCustomerBySession(db, sessionToken, getCustomerSessionHashKey(c.env as unknown as Record<string, unknown>))

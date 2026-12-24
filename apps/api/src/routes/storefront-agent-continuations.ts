@@ -93,10 +93,7 @@ const customerAuthVerifySchema = customerAuthInputSchema.extend({
   }).strict().optional(),
 }).strict();
 
-function privateNoStore(c: { header(name: string, value: string, options?: { append?: boolean }): void }): void {
-  c.header("Cache-Control", "private, no-cache, no-store, must-revalidate");
-  c.header("Pragma", "no-cache");
-  c.header("Expires", "0");
+function noReferrer(c: { header(name: string, value: string, options?: { append?: boolean }): void }): void {
   c.header("Referrer-Policy", "no-referrer");
 }
 
@@ -136,7 +133,7 @@ const exchangeThemePreviewRoute = createRoute({
   },
 });
 app.openapi(exchangeThemePreviewRoute, async (c) => {
-  privateNoStore(c);
+  noReferrer(c);
   const preview = await exchangeThemePreviewContinuation(
     c.get("db"),
     c.req.valid("json").continuationCode,
@@ -173,7 +170,7 @@ const claimContinuationBootstrapRoute = createRoute({
   },
 });
 app.openapi(claimContinuationBootstrapRoute, async (c) => {
-  privateNoStore(c);
+  noReferrer(c);
   return ok(c, await claimAgentStorefrontContinuationBootstrap(
     c.get("db"),
     c.req.valid("json").continuationCode,
@@ -200,7 +197,7 @@ const getContinuationRoute = createRoute({
   },
 });
 app.openapi(getContinuationRoute, async (c) => {
-  privateNoStore(c);
+  noReferrer(c);
   const continuationId = c.req.valid("param").continuationId;
   await refreshAgentStorefrontPaymentContinuation(c.get("db"), continuationId);
   const { orderId: _orderId, ...status } = await getHostedAgentStorefrontContinuationStatus(
@@ -226,7 +223,7 @@ const sendCustomerOtpRoute = createRoute({
   },
 });
 app.openapi(sendCustomerOtpRoute, async (c) => {
-  privateNoStore(c);
+  noReferrer(c);
   const continuation = await getHostedAgentStorefrontContinuation(c.get("db"), c.req.valid("param").continuationId);
   assertKind(continuation.kind, "customer_auth");
   const body = c.req.valid("json");
@@ -264,7 +261,7 @@ const verifyCustomerOtpRoute = createRoute({
   },
 });
 app.openapi(verifyCustomerOtpRoute, async (c) => {
-  privateNoStore(c);
+  noReferrer(c);
   const continuationId = c.req.valid("param").continuationId;
   const continuation = await getHostedAgentStorefrontContinuation(c.get("db"), continuationId);
   assertKind(continuation.kind, "customer_auth");
@@ -316,7 +313,7 @@ const startPaymentRoute = createRoute({
   },
 });
 app.openapi(startPaymentRoute, async (c) => {
-  privateNoStore(c);
+  noReferrer(c);
   const continuationId = c.req.valid("param").continuationId;
   const access = await assertHostedContinuationOrderAccess(c.get("db"), continuationId);
   const session = await createAgentContextPaymentSession(c, { ...access, continuationId });
@@ -353,7 +350,7 @@ const reconcilePaymentRoute = createRoute({
   },
 });
 app.openapi(reconcilePaymentRoute, async (c) => {
-  privateNoStore(c);
+  noReferrer(c);
   const access = await assertHostedContinuationOrderAccess(
     c.get("db"),
     c.req.valid("param").continuationId,
@@ -389,7 +386,7 @@ const sendRecoveryOtpRoute = createRoute({
   },
 });
 app.openapi(sendRecoveryOtpRoute, async (c) => {
-  privateNoStore(c);
+  noReferrer(c);
   const continuation = await getHostedAgentStorefrontContinuation(c.get("db"), c.req.valid("param").continuationId);
   assertKind(continuation.kind, "payment_recovery");
   if (!continuation.orderId) throw new ValidationError("This recovery step does not identify an order.");
@@ -433,7 +430,7 @@ const verifyRecoveryOtpRoute = createRoute({
   },
 });
 app.openapi(verifyRecoveryOtpRoute, async (c) => {
-  privateNoStore(c);
+  noReferrer(c);
   const continuationId = c.req.valid("param").continuationId;
   const continuation = await getHostedAgentStorefrontContinuation(c.get("db"), continuationId);
   assertKind(continuation.kind, "payment_recovery");

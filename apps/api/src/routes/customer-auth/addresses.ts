@@ -17,7 +17,7 @@ import { customerAddressSchema } from "../../schemas/entities";
 import { errorResponses, jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
 import { ok } from "../../utils/api-response";
 import { UnauthorizedError } from "../../utils/api-error";
-import { requireCustomerSession, setPrivateNoStoreHeaders } from "./shared";
+import { requireCustomerSession } from "./shared";
 
 const NOT_FOR_AGENTS = "Customer-cookie address book for the hosted account page; use storefront.customer_addresses.manage with live delegated authority.";
 
@@ -32,7 +32,6 @@ const addressBodySchema = addressInputSchema.extend({ isDefault: z.boolean().opt
 const addressPathSchema = z.object({ addressId: z.string().min(1).max(64) });
 
 async function accountId(c: Parameters<typeof requireCustomerSession>[0]): Promise<string> {
-    setPrivateNoStoreHeaders(c);
     const { session } = await requireCustomerSession(c);
     if (!session.customerId) throw new UnauthorizedError("Session expired. Please log in again.");
     return session.customerId;

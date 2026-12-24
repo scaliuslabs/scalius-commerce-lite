@@ -75,7 +75,9 @@ export const ROUTE_TABLE = [
   // Public root and storefront reads.
   { mount: "/", router: "welcomeRoutes", group: "public-config", exact: ["/"] },
   { mount: "/auth", router: "authRoutes", group: "system" },
+  { use: "/agent-auth/*", middleware: ["privateNoStore"], group: "system" },
   { mount: "/agent-auth", router: "agentAuthRoutes", group: "system" },
+  { use: "/agent-artifacts/*", middleware: ["privateNoStore"], group: "system" },
   { mount: "/agent-artifacts", router: "agentArtifactRoutes", group: "system" },
   { mount: "/attributes", router: "attributeRoutes", group: "public-catalog" },
   { mount: "/collections", router: "collectionRoutes", group: "public-catalog" },
@@ -92,17 +94,21 @@ export const ROUTE_TABLE = [
   { mount: "/platform", router: "platformRoutes", group: "public-config" },
   // Compatibility discovery for automated deployments (release, API majors, schema revision).
   { mount: "/meta", router: "metaRoutes", group: "probe", exact: ["/meta"] },
-  { use: "/storefront/agent-contexts/*", middleware: ["agentPrincipal"], group: "public-buyer" },
+  // A buyer's own data (carts, orders, accounts, card codes) is never stored, refusals included.
+  { use: "/storefront/agent-contexts/*", middleware: ["privateNoStore", "agentPrincipal"], group: "public-buyer" },
   { mount: "/storefront/agent-contexts", router: "storefrontAgentContextRoutes", group: "public-buyer" },
+  { use: "/storefront/agent-continuations/*", middleware: ["privateNoStore"], group: "public-buyer" },
   { mount: "/storefront/agent-continuations", router: "storefrontAgentContinuationRoutes", group: "public-buyer" },
   // Checkout settings are a public read every storefront render batches with
   // the layout; serving them from the config group keeps the buyer graph
   // (orders, customer auth, agent contexts) out of page renders.
   { mount: "/checkout", router: "checkoutRoutes", group: "public-config" },
+  { use: "/checkout/gift-cards/*", middleware: ["privateNoStore"], group: "public-config" },
   { mount: "/checkout/gift-cards", router: "checkoutGiftCardRoutes", group: "public-config" },
-  { use: "/customer-auth/*", middleware: ["cookieOriginGuard"], group: "public-buyer" },
+  { use: "/customer-auth/*", middleware: ["privateNoStore", "cookieOriginGuard"], group: "public-buyer" },
   { mount: "/customer-auth", router: "customerAuthRoutes", group: "public-buyer" },
   { mount: "/checkout-languages", router: "publicCheckoutLanguageRoutes", group: "public-config" },
+  { use: "/abandoned-checkouts/*", middleware: ["privateNoStore"], group: "public-buyer" },
   { mount: "/abandoned-checkouts", router: "abandonedCheckoutsRoutes", group: "public-buyer" },
   { mount: "/marketing", router: "marketingRoutes", group: "public-buyer" },
   { mount: "/locations", router: "locationRoutes", group: "public-config" },
@@ -128,7 +134,7 @@ export const ROUTE_TABLE = [
   { use: "/cache/*", middleware: ["privateNoStore", "dashboardOriginGuard", "adminAuth"], group: "system" },
   // The storefront order router is public but proof and origin guarded:
   // status and receipt stay reachable without a bearer token (a cart's checkout runs on its storefront context).
-  { use: "/orders/*", middleware: ["cookieOriginGuard"], group: "public-buyer" },
+  { use: "/orders/*", middleware: ["privateNoStore", "cookieOriginGuard"], group: "public-buyer" },
   { mount: "/products", router: "productRoutes", group: "public-catalog" },
   { mount: "/products", router: "productReviewRoutes", group: "public-catalog" },
   { mount: "/categories", router: "categoryRoutes", group: "public-catalog" },

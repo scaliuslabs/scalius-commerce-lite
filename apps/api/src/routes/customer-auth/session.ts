@@ -25,7 +25,7 @@ import { ok } from "../../utils/api-response";
 import { getCredentialEncryptionKey, getCustomerSessionHashKey } from "../../utils/encryption-key";
 import { requestAppProviders } from "../../plugins/providers/app-providers";
 import { getTrustedClientIp } from "../../utils/client-ip";
-import { customerAuthProfileSchema, setPrivateNoStoreHeaders } from "./shared";
+import { customerAuthProfileSchema } from "./shared";
 import { sendAuthOtp } from "../../background/otp-sender";
 
 const app = new OpenAPIHono<{ Bindings: Env }>();
@@ -186,7 +186,6 @@ const getMeRoute = createRoute({
 });
 
 app.openapi(getMeRoute, async (c) => {
-  setPrivateNoStoreHeaders(c);
 
   const cookieHeader = c.req.header("Cookie") || null;
   const token = getSessionCookie(cookieHeader);

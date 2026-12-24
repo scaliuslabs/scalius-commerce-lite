@@ -102,11 +102,6 @@ export function presentDownloadTicket(ticket: DownloadTicket, access: DigitalBuy
     };
 }
 
-export function setNoStore(c: Context): void {
-    c.header("Cache-Control", "private, no-store");
-    c.header("Pragma", "no-cache");
-}
-
 export const downloadTicketResponses = {
     200: { description: "Ticket minted", content: { "application/json": { schema: successEnvelope(downloadTicketSchema) } } },
     ...errorResponses,
@@ -146,7 +141,6 @@ app.openapi(createRoute({
         ...errorResponses,
     },
 }), async (c) => {
-    setNoStore(c);
     const { access } = await receiptAccess(c, c.req.valid("param").id);
     return ok(c, { lines: presentBuyerDigitalLines(await listBuyerDownloads(c.get("db"), access)) });
 });
@@ -164,7 +158,6 @@ app.openapi(createRoute({
     request: { params: receiptParam.extend({ entitlementId: z.string().min(1).max(80) }) },
     responses: downloadTicketResponses,
 }), async (c) => {
-    setNoStore(c);
     const { id, entitlementId } = c.req.valid("param");
     const { access, proof } = await receiptAccess(c, id);
     const ticket = await mintDownloadTicket(c.get("db"), c.env, { entitlementId, access, proof });
@@ -185,7 +178,6 @@ app.openapi(createRoute({
     request: { params: receiptParam.extend({ keyId: z.string().min(1).max(80) }) },
     responses: revealResponses,
 }), async (c) => {
-    setNoStore(c);
     const { id, keyId } = c.req.valid("param");
     const { access } = await receiptAccess(c, id);
     return ok(c, await revealLicenceKey(c.get("db"), getCredentialEncryptionKey(c.env as unknown as Record<string, unknown>), { keyId, access }));

@@ -37,7 +37,7 @@ import {
   readAttachmentForm,
 } from "../../utils/conversation-http";
 import { UnauthorizedError } from "../../utils/api-error";
-import { requireCustomerSession, setPrivateNoStoreHeaders } from "./shared";
+import { requireCustomerSession } from "./shared";
 import { notificationSender } from "../../background/notification-sender";
 
 const NOT_FOR_AGENTS = "Warranty claims are the buyer's own description and photos, written from the hosted account or receipt page; agents never read a buyer's warranties or open, answer or read a claim.";
@@ -61,7 +61,6 @@ app.openapi(createRoute({
   summary: "The account's warranties: active first, with time left and the latest claim",
   responses: { 200: jsonResponse("Warranties", successEnvelope(z.object({ items: z.array(buyerWarrantySchema) }))), ...errorResponses },
 }), async (c) => {
-  setPrivateNoStoreHeaders(c);
   const items = await listBuyerWarranties(c.get("db"), await customerId(c));
   return ok(c, { items: items.map((warranty) => presentBuyerWarranty(warranty, (objectKey) => storedObjectKeyUrl(objectKey, { source: "warranty product image" }))) });
 });
@@ -76,7 +75,6 @@ app.openapi(createRoute({
   request: { params: warrantyParam, body: { required: true, ...claimAttachmentUploadRequest } },
   responses: { 201: jsonResponse("Staged photo", successEnvelope(attachmentUploadResponseSchema)), ...writeResponses },
 }), async (c) => {
-  setPrivateNoStoreHeaders(c);
   const customer = await customerId(c);
   const form = await readAttachmentForm(c);
   await enforceBuyerWriteLimits(c, "upload", { customerId: customer });
@@ -106,7 +104,6 @@ app.openapi(createRoute({
   request: { params: warrantyParam, body: jsonBody(buyerOpenClaimBodySchema) },
   responses: { 201: jsonResponse("The claim and its conversation", successEnvelope(openedClaimSchema)), ...writeResponses },
 }), async (c) => {
-  setPrivateNoStoreHeaders(c);
   const customer = await customerId(c);
   const body = c.req.valid("json");
   await enforceBuyerWriteLimits(c, "warranty-claim", { customerId: customer });

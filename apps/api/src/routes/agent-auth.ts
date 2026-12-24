@@ -26,20 +26,9 @@ import { cleanAgentLabel } from "@scalius/shared/agent-label";
 import { jsonBody, jsonResponse } from "../schemas/responses";
 
 const app = new OpenAPIHono<{ Bindings: Env }>();
-app.use("*", async (c, next) => {
-  try {
-    await next();
-  } finally {
-    c.header("Cache-Control", "private, no-store");
-  }
-});
 const DEVICE_TTL_SECONDS = 600;
 const POLL_INTERVAL_SECONDS = 5;
 const USER_CODE_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
-
-function noStore(c: { header(name: string, value: string): void }) {
-  c.header("Cache-Control", "private, no-store");
-}
 
 function requirePepper(env: Env): string {
   const pepper = env.AGENT_TOKEN_PEPPER?.trim();
@@ -140,7 +129,6 @@ app.openapi(startRoute, async (c) => {
   } else {
     await primary;
   }
-  noStore(c);
   return c.json({
     deviceCode,
     userCode,
@@ -194,7 +182,6 @@ app.openapi(tokenRoute, async (c) => {
       eq(agentDeviceAuthorizations.id, device.id),
       eq(agentDeviceAuthorizations.status, "pending"),
     ));
-    noStore(c);
     return c.json({ status: "pending" as const, intervalSeconds: device.pollIntervalSeconds }, 202);
   }
   if (!device.credentialId || !device.encryptedDeliveryEnvelope) {
@@ -213,7 +200,6 @@ app.openapi(tokenRoute, async (c) => {
     "CLI pairing envelope",
   );
   if (decrypted.error || !decrypted.value) throw new ConflictError(decrypted.error ?? "CLI pairing envelope is unreadable");
-  noStore(c);
   return c.json({
     status: "approved" as const,
     token: decrypted.value,
@@ -241,7 +227,6 @@ app.openapi(ackRoute, async (c) => {
     expiresAt: agentDeviceAuthorizations.expiresAt,
   }).from(agentDeviceAuthorizations).where(eq(agentDeviceAuthorizations.deviceCodeHash, hash)).get();
   if (existing?.status === PAIRING_MACHINE.moves.acknowledge.to && existing.expiresAt > now) {
-    noStore(c);
     return c.json({ status: "acknowledged" as const });
   }
   const updated = await c.get("db").update(agentDeviceAuthorizations).set({
@@ -262,7 +247,6 @@ app.openapi(ackRoute, async (c) => {
       : existing.status;
     throw new StateConflictError(PAIRING_MACHINE, current, "acknowledge", "Pairing is not ready for acknowledgement");
   }
-  noStore(c);
   return c.json({ status: "acknowledged" as const });
 });
 
@@ -305,7 +289,6 @@ app.openapi(revokeRoute, async (c) => {
   } catch {
     // Revocation is authoritative even if its safe audit write is unavailable.
   }
-  noStore(c);
   return c.json({ status: "revoked" as const });
 });
 

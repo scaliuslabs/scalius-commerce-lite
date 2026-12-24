@@ -69,9 +69,6 @@ const sendOrderPaymentRecoveryOtpRoute = createRoute({
 app.openapi(sendOrderPaymentRecoveryOtpRoute, async (c) => {
   const db = c.get("db");
   const body = c.req.valid("json");
-  c.header("Cache-Control", "private, no-cache, no-store, must-revalidate");
-  c.header("Pragma", "no-cache");
-  c.header("Expires", "0");
 
   let result: Awaited<ReturnType<typeof sendOrderPaymentRecoveryOtp>>;
   try {
@@ -161,9 +158,6 @@ app.use("/payment-recovery/verify-otp", authMiddleware);
 app.openapi(verifyOrderPaymentRecoveryOtpRoute, async (c) => {
   const db = c.get("db");
   const body = c.req.valid("json");
-  c.header("Cache-Control", "private, no-cache, no-store, must-revalidate");
-  c.header("Pragma", "no-cache");
-  c.header("Expires", "0");
 
   const result = await verifyOrderPaymentRecoveryOtp(db, {
     orderId: body.orderId,

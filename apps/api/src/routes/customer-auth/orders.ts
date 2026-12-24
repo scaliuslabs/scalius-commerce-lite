@@ -46,7 +46,7 @@ import {
 } from "../payment/payment-session-response";
 import { sendOrderSupportRequestNotification } from "../../utils/order-notifications";
 import { validateReceiptToken } from "../../utils/order-receipt-token";
-import { setPrivateNoStoreHeaders, requireCustomerSession } from "./shared";
+import { requireCustomerSession } from "./shared";
 import { returnableOrderLineSchema, supportRequestItemsSchema } from "../storefront-orders/shared";
 import {
   composeOrderLineExtras,
@@ -93,7 +93,6 @@ const claimCustomerOrderReceiptRoute = createRoute({
 });
 
 app.openapi(claimCustomerOrderReceiptRoute, async (c) => {
-  setPrivateNoStoreHeaders(c);
   const { session } = await requireCustomerSession(c);
   if (!session.customerId) {
     throw new UnauthorizedError("Customer profile is incomplete. Please log in again.");
@@ -355,7 +354,6 @@ const getCustomerOrderDetailRoute = createRoute({
 });
 
 app.openapi(getCustomerOrderDetailRoute, async (c) => {
-  setPrivateNoStoreHeaders(c);
 
   const { session } = await requireCustomerSession(c);
   if (!session.customerId) {
@@ -469,7 +467,6 @@ const createCustomerOrderSupportRequestRoute = createRoute({
 });
 
 app.openapi(createCustomerOrderSupportRequestRoute, async (c) => {
-  setPrivateNoStoreHeaders(c);
 
   const { session } = await requireCustomerSession(c);
   if (!session.customerId) {
@@ -551,7 +548,6 @@ const createCustomerOrderPaymentSessionRoute = createRoute({
 });
 
 app.openapi(createCustomerOrderPaymentSessionRoute, async (c) => {
-  setPrivateNoStoreHeaders(c);
 
   const { session } = await requireCustomerSession(c);
   if (!session.customerId) {
