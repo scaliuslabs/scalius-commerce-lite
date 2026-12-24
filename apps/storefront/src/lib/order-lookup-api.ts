@@ -15,6 +15,7 @@ import {
   type OrderCodeFailure,
 } from "@/lib/order-lookup";
 import { FORM_REQUEST_MAX_BYTES, readBoundedForm, readBoundedJson } from "@/lib/bounded-body";
+import { isRecord } from "@/lib/is-record";
 
 const ORDER_CODE_TIMEOUT_MS = 8_000;
 
@@ -25,10 +26,6 @@ export interface VerifiedOrderReceipt {
   orderId: string;
   receiptToken: string;
   redirectUrl: string;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function trimmedString(value: unknown): string {

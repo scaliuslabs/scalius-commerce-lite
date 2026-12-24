@@ -23,6 +23,7 @@ import { isOneClickJson } from "@/lib/newsletter-one-click";
 import { readBoundedForm, readBoundedText } from "@/lib/bounded-body";
 import { buyerIpHeaders } from "@/lib/order-lookup-api";
 import { positiveSeconds } from "@/lib/rate-limit-wait";
+import { isRecord } from "@/lib/is-record";
 
 const API_TIMEOUT_MS = 8_000;
 /** A signup or link form is a few hundred bytes; anything larger is not one. */
@@ -45,10 +46,6 @@ export function isNewsletterConfirmToken(value: unknown): value is string {
 /** A signed unsubscribe token's shape (the API checks the signature). */
 export function isNewsletterUnsubscribeToken(value: unknown): value is string {
   return typeof value === "string" && value.length <= 400 && UNSUBSCRIBE_TOKEN.test(value);
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function contentTypeOf(request: Request): string {

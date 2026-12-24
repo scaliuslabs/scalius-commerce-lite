@@ -7,6 +7,7 @@
 import { MAX_LINE_QUANTITY } from "@scalius/shared/order-limits";
 import type { CartLineProperty } from "@/store/cart";
 import { cartLinePurchaseOptionIds } from "./purchase-option";
+import { isRecord } from "@/lib/is-record";
 
 const STORAGE_KEY = "scalius_cart_line_edit";
 /** An edit left unfinished this long ago no longer applies. */
@@ -21,10 +22,6 @@ export interface CartLineEdit {
   /** The line's purchase options (`<app id>.<key>`, one per app, sorted), chosen again when the line is updated. */
   purchaseOptions?: string[];
   createdAt: number;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 export function writeCartLineEdit(edit: Omit<CartLineEdit, "createdAt">): boolean {

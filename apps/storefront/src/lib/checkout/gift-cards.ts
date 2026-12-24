@@ -29,10 +29,7 @@ export {
   type AddGiftCardResult,
 } from "./gift-card-storage";
 import { readStoredGiftCard, type StoredGiftCard } from "./gift-card-storage";
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
+import { isRecord } from "@/lib/is-record";
 
 export interface GiftCardQuoteIssue {
   handle: string | null;

@@ -11,28 +11,8 @@ import { LINE_PROPERTY_INPUT_LIMITS, linePropertyInputOf, normalizeLinePurchaseO
 import { APP_SCOPED_KEY_MAX_LENGTH, isAppScopedKey } from "@scalius/shared/plugins/ids";
 import { normalizeCartLinePurchaseOptions, type CartLinePurchaseOption } from "../cart/purchase-option";
 import { GIFT_CARD_HANDLE_PATTERN, MAX_GIFT_CARDS_PER_ORDER } from "./gift-card-storage";
-import {
-  MAX_CODE_LENGTH,
-  MAX_DISCOUNT_CODES,
-  MAX_ID_LENGTH,
-  MAX_NAME_LENGTH,
-  MAX_SHIPPING_METHOD_NAME_LENGTH,
-  TAX_QUOTE_MAX_ITEMS,
-  assertAmountMatchesMinor,
-  bundleDiscountLine,
-  fail,
-  isRecord,
-  nonNegativeAmount,
-  nonNegativeSafeInteger,
-  parseDiscountFacts,
-  parseQuotedShippingRate,
-  positiveQuantity,
-  requiredString,
-  withoutLaterShippingRates,
-  type CheckoutDiscountFacts,
-  type CheckoutDiscountLine,
-  type QuotedShippingRate,
-} from "./quote-facts";
+import { MAX_CODE_LENGTH, MAX_DISCOUNT_CODES, MAX_ID_LENGTH, MAX_NAME_LENGTH, MAX_SHIPPING_METHOD_NAME_LENGTH, TAX_QUOTE_MAX_ITEMS, assertAmountMatchesMinor, bundleDiscountLine, fail, nonNegativeAmount, nonNegativeSafeInteger, parseDiscountFacts, parseQuotedShippingRate, positiveQuantity, requiredString, withoutLaterShippingRates, type CheckoutDiscountFacts, type CheckoutDiscountLine, type QuotedShippingRate } from "./quote-facts";
+import { isRecord } from "@/lib/is-record";
 
 export {
   BUNDLE_DISCOUNT_LINE_ID,

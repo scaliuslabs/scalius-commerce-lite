@@ -1,3 +1,4 @@
+import { isRecord } from "@/lib/is-record";
 export type CartItemOption = {
   name: string;
   label: string;
@@ -10,10 +11,6 @@ export const MAX_CART_ITEM_OPTIONS = 5;
 const MAX_OPTION_NAME_LENGTH = 80;
 const MAX_OPTION_LABEL_LENGTH = 160;
 const MAX_VARIANT_LABEL_LENGTH = 200;
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 function truncateUtf16(value: string, maxLength: number): string {
   const truncated = value.slice(0, maxLength);

@@ -37,6 +37,7 @@ import {
   normalizeCartItemOptions,
   type CartItemOption,
 } from "./item-options";
+import { isRecord } from "@/lib/is-record";
 
 type ProcessOrderOptions = {
   /**
@@ -181,10 +182,6 @@ function parseCartItems(raw: unknown): ValidatedCartItem[] {
 
 function displayVariantLabel(item: ValidatedCartItem): string | null {
   return cartItemVariantLabel(item.options);
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function isCartValidationIssue(value: unknown): value is CartValidationIssue {

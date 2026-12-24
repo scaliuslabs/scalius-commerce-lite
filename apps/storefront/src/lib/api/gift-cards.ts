@@ -12,6 +12,7 @@ import { normalizeGiftCardCode } from "@scalius/shared/gift-card-code";
 import { apiFetch } from "@/lib/api/transport";
 import { buyerHeaders, buyerProofHeaders } from "@/lib/buyer-api";
 import { refusalWaitSeconds } from "@/lib/rate-limit-wait";
+import { isRecord } from "@/lib/is-record";
 
 const GIFT_CARD_TIMEOUT_MS = 8_000;
 const LAST4_PATTERN = /^[0-9A-Z]{4}$/;
@@ -84,10 +85,6 @@ export interface AccountGiftCard {
 }
 
 // ── Parsing ──────────────────────────────────────────────────────────────────
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 function str(value: unknown, max = 200): string | null {
   return typeof value === "string" && value.trim() && value.length <= max ? value.trim() : null;

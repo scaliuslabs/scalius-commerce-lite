@@ -6,6 +6,7 @@
  */
 import type { CartRuleError } from "../api/orders";
 import type { CartItem } from "../../store/cart";
+import { escapeHtml } from "@scalius/shared/html-escape";
 
 const MAX_CART_RULE_ERRORS = 50;
 const MAX_CART_RULE_MESSAGE_LENGTH = 300;
@@ -85,15 +86,6 @@ export function groupCartRuleErrors(
     else groups.cart.push(error);
   }
   return groups;
-}
-
-function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#039;");
 }
 
 /** The element a line's controls name with `aria-describedby`. */

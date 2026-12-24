@@ -71,6 +71,7 @@ import { cartRuleRefusal } from "@/lib/checkout/tax-quote-error-contract";
 import { checkoutLanguageBaseCode } from "@scalius/shared/checkout-language-format";
 import { ENGLISH_CHECKOUT_LANGUAGE_DATA } from "@scalius/shared/checkout-language";
 import { CART_REQUEST_MAX_BYTES, readBoundedForm } from "@/lib/bounded-body";
+import { isRecord } from "@/lib/is-record";
 
 // The GET render is a buyer-agnostic shell that the edge caches like any
 // public page, validated by the dependencies of its reads
@@ -189,10 +190,6 @@ let codCartRepairState: {
   ruleErrors?: CartRuleError[];
   createdAt: number;
 } | null = null;
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 function isCartValidationIssue(value: unknown): value is CartValidationIssue {
   return (

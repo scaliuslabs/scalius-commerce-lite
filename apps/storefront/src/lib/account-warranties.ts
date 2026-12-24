@@ -13,6 +13,7 @@ import { formatCount } from "@/lib/store-time-zone";
 import { BUYER_REFUSAL_WORDS } from "./buyer-refusal-words";
 import { storefrontLanguage } from "./storefront-language";
 import { pageLanguage } from "./store-time-zone";
+import { isRecord } from "@/lib/is-record";
 
 export const WARRANTY_COPY_KEYS = [
   "warrantyBrandText",
@@ -283,10 +284,6 @@ export interface BuyerWarranty extends WarrantyTerms {
   replacementUntil: string | null;
   state: "active" | "expired" | "voided";
   claim: WarrantyClaimRef | null;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function text(value: unknown, max: number): string | null {

@@ -16,6 +16,7 @@ import { giftCardRequestFields } from "./gift-card-storage";
 import { parseCheckoutAttributes } from "./tax-quote-contract";
 import { marketingConsentOrderField } from "./marketing-consent";
 import { termsAcceptedOrderField } from "./terms-text";
+import { isRecord } from "@/lib/is-record";
 
 /**
  * The order body the storefront sends: the generated request plus the
@@ -106,10 +107,6 @@ function readString(value: unknown): string {
 function readOptionalString(value: unknown): string | null {
   const str = readString(value).trim();
   return str ? str : null;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function variantLabelForCartLine(item: CheckoutCartLine): string | null {
