@@ -1,24 +1,4 @@
-import {
-  columnSizingFeature,
-  columnVisibilityFeature,
-  flexRender,
-  rowPaginationFeature,
-  rowSelectionFeature,
-  rowSortingFeature,
-  tableFeatures,
-  useTable,
-  type Cell as TanStackCell,
-  type Column as TanStackColumn,
-  type ColumnDef as TanStackColumnDef,
-  type ColumnVisibilityState,
-  type Header as TanStackHeader,
-  type PaginationState,
-  type ReactTable,
-  type Row as TanStackRow,
-  type RowData,
-  type RowSelectionState,
-  type SortingState,
-} from "@tanstack/react-table";
+import { createElement, useState, type ComponentType, type ReactNode } from "react";
 
 /**
  * Per-column hints. `mobile` places the cell in the automatic phone card:
@@ -65,49 +45,198 @@ export interface ServerColumnMeta {
   maxWidth?: number;
 }
 
+// Rows are records of any shape; each list names its own.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export type TableRowData = Record<string, any> | unknown[];
+
+export interface PaginationState { pageIndex: number; pageSize: number }
+export type SortingState = { id: string; desc: boolean }[];
+export type RowSelectionState = Record<string, boolean>;
+
+export interface HeaderContext<TData extends TableRowData> { table: Table<TData>; column: Column<TData> }
+export interface CellContext<TData extends TableRowData, TValue = unknown> extends HeaderContext<TData> {
+  row: Row<TData>;
+  cell: Cell<TData, TValue>;
+  getValue: () => TValue;
+}
+// A header or cell is a component (it may use hooks) or, for a header, plain text.
+type Template<TContext extends object> = ReactNode | ComponentType<TContext> | ((context: TContext) => ReactNode);
+
+/** `id` defaults to the accessor key; a column with neither accessor cannot sort. */
+export interface ColumnDef<TData extends TableRowData, TValue = unknown> {
+  id?: string;
+  accessorKey?: string;
+  accessorFn?: (row: TData, index: number) => TValue;
+  header?: Template<HeaderContext<TData>>;
+  cell?: Template<CellContext<TData, TValue>>;
+  enableSorting?: boolean;
+  /** Pixels; a column without one takes its natural width. */
+  size?: number;
+  meta?: ServerColumnMeta;
+}
+
+export interface TableOptions<TData extends TableRowData> {
+  data: TData[];
+  columns: ColumnDef<TData, unknown>[];
+  getRowId?: (row: TData, index: number) => string;
+  /** State the caller keeps; what it leaves out has no value. */
+  state?: { pagination?: PaginationState; sorting?: SortingState; rowSelection?: RowSelectionState };
+  /** Pages in all; -1 when unknown. Default: from `rowCount`. */
+  pageCount?: number;
+  rowCount?: number;
+  onPaginationChange?: (next: PaginationState) => void;
+  onSortingChange?: (next: SortingState) => void;
+  onRowSelectionChange?: (change: (current: RowSelectionState) => RowSelectionState) => void;
+  enableRowSelection?: boolean | ((row: Row<TData>) => boolean);
+  enableSorting?: boolean;
+}
+
+const FIRST_PAGE: PaginationState = { pageIndex: 0, pageSize: 10 };
+
+/** One column of a table: its definition, and how the list sorts by it. */
+export class Column<TData extends TableRowData, TValue = unknown> {
+  readonly id: string;
+  readonly columnDef: ColumnDef<TData, TValue>;
+  constructor(readonly table: Table<TData>, definition: ColumnDef<TData, TValue>) {
+    this.columnDef = { cell: ({ getValue }: CellContext<TData, TValue>) => String(getValue() ?? ""), ...definition };
+    this.id = definition.id ?? definition.accessorKey ?? (typeof definition.header === "string" ? definition.header : "");
+  }
+  getCanSort(): boolean {
+    const { accessorFn, accessorKey, enableSorting } = this.columnDef;
+    return Boolean(accessorFn ?? accessorKey) && (enableSorting ?? true) && (this.table.options.enableSorting ?? true);
+  }
+  getIsSorted(): false | "asc" | "desc" {
+    const sort = this.table.state.sorting.find((entry) => entry.id === this.id);
+    return sort ? (sort.desc ? "desc" : "asc") : false;
+  }
+  toggleSorting(desc: boolean): void {
+    this.table.setSorting([{ id: this.id, desc }]);
+  }
+}
+
+export class Cell<TData extends TableRowData, TValue = unknown> {
+  readonly id: string;
+  constructor(readonly row: Row<TData>, readonly column: Column<TData, TValue>) {
+    this.id = `${row.id}_${column.id}`;
+  }
+  getContext(): CellContext<TData, TValue> {
+    const { row, column } = this;
+    const { accessorFn, accessorKey } = column.columnDef;
+    const getValue = () => (accessorFn ? accessorFn(row.original, row.index) : (row.original as Record<string, TValue>)[accessorKey ?? ""]!);
+    return { table: row.table, row, column: column as Column<TData>, cell: this, getValue };
+  }
+}
+
+export class Row<TData extends TableRowData> {
+  #cells?: Cell<TData>[];
+  constructor(readonly table: Table<TData>, readonly id: string, readonly index: number, readonly original: TData) {}
+  /** The same cells for as long as the row holds, so an unchanged row does not render again. */
+  getAllCells(): Cell<TData>[] {
+    return (this.#cells ??= this.table.getAllLeafColumns().map((column) => new Cell(this, column)));
+  }
+  getIsSelected(): boolean {
+    return this.table.state.rowSelection[this.id] === true;
+  }
+  getCanSelect(): boolean {
+    const can = this.table.options.enableRowSelection ?? true;
+    return typeof can === "function" ? can(this) : can;
+  }
+  toggleSelected(selected = !this.getIsSelected()): void {
+    this.table.select([this], selected);
+  }
+}
+
 /**
- * The dashboard tables page, sort, and filter on the server. Register only the
- * client capabilities the shared renderer actually invokes so Table v9 can
- * tree-shake the unused client row-model and interaction machinery.
+ * One page of a list whose server pages, sorts and filters: its columns, its
+ * rows, and which of them are selected. The instance lives as long as its
+ * list, and its rows and columns as long as `data` and `columns` do, so rows
+ * read the current selection when asked instead of being rebuilt for it.
  */
-export const serverTableFeatures = tableFeatures({
-  rowPaginationFeature,
-  rowSelectionFeature,
-  rowSortingFeature,
-  columnVisibilityFeature,
-  columnSizingFeature,
-  columnMeta: {} as ServerColumnMeta,
-});
+export class Table<TData extends TableRowData> {
+  options!: TableOptions<TData>;
+  state!: Required<NonNullable<TableOptions<TData>["state"]>>;
+  #columns: Column<TData>[] = [];
+  #rows: Row<TData>[] = [];
 
-export type ServerTableFeatures = typeof serverTableFeatures;
-export type TableRowData = RowData;
-export type Table<TData extends RowData> = ReactTable<ServerTableFeatures, TData>;
-export type Row<TData extends RowData> = TanStackRow<ServerTableFeatures, TData>;
-export type Cell<TData extends RowData, TValue = unknown> = TanStackCell<
-  ServerTableFeatures,
-  TData,
-  TValue
->;
-export type Column<TData extends RowData, TValue = unknown> = TanStackColumn<
-  ServerTableFeatures,
-  TData,
-  TValue
->;
-export type Header<TData extends RowData, TValue = unknown> = TanStackHeader<
-  ServerTableFeatures,
-  TData,
-  TValue
->;
-export type ColumnDef<TData extends RowData, TValue = unknown> = TanStackColumnDef<
-  ServerTableFeatures,
-  TData,
-  TValue
->;
+  update(options: TableOptions<TData>): this {
+    const last = this.options as TableOptions<TData> | undefined;
+    this.options = options;
+    this.state = { pagination: FIRST_PAGE, sorting: [], rowSelection: {}, ...options.state };
+    const sameColumns = last?.columns === options.columns;
+    if (!sameColumns) this.#columns = options.columns.map((column) => new Column(this, column));
+    if (!sameColumns || last?.data !== options.data) {
+      this.#rows = options.data.map((row, index) => new Row(this, options.getRowId?.(row, index) ?? String(index), index, row));
+    }
+    return this;
+  }
 
-export type VisibilityState = ColumnVisibilityState;
-export type {
-  PaginationState,
-  RowSelectionState,
-  SortingState,
-};
-export { flexRender, useTable };
+  getAllLeafColumns(): Column<TData>[] {
+    return this.#columns;
+  }
+  getRowModel(): { rows: Row<TData>[] } {
+    return { rows: this.#rows };
+  }
+
+  setSorting(sorting: SortingState): void {
+    this.options.onSortingChange?.(sorting);
+  }
+
+  select(rows: Row<TData>[], selected: boolean): void {
+    this.options.onRowSelectionChange?.((previous) => {
+      const next = { ...previous };
+      for (const row of rows) {
+        if (!selected) delete next[row.id];
+        else if (row.getCanSelect()) next[row.id] = true;
+      }
+      return next;
+    });
+  }
+  getSelectedRows(): Row<TData>[] {
+    return this.#rows.filter((row) => row.getIsSelected());
+  }
+  toggleAllPageRowsSelected(selected: boolean): void {
+    this.select(this.#rows.filter((row) => row.getCanSelect()), selected);
+  }
+  getIsAllPageRowsSelected(): boolean {
+    const selectable = this.#rows.filter((row) => row.getCanSelect());
+    return selectable.length > 0 && selectable.every((row) => row.getIsSelected());
+  }
+  getIsSomePageRowsSelected(): boolean {
+    return this.#rows.some((row) => row.getCanSelect() && row.getIsSelected());
+  }
+
+  getRowCount(): number {
+    return this.options.rowCount ?? this.#rows.length;
+  }
+  getPageCount(): number {
+    return this.options.pageCount ?? Math.ceil(this.getRowCount() / this.state.pagination.pageSize);
+  }
+  getCanPreviousPage(): boolean {
+    return this.state.pagination.pageIndex > 0;
+  }
+  getCanNextPage(): boolean {
+    const pages = this.getPageCount();
+    return pages === -1 || this.state.pagination.pageIndex < pages - 1;
+  }
+  nextPage(): void {
+    this.options.onPaginationChange?.({ ...this.state.pagination, pageIndex: this.state.pagination.pageIndex + 1 });
+  }
+  previousPage(): void {
+    this.options.onPaginationChange?.({ ...this.state.pagination, pageIndex: Math.max(0, this.state.pagination.pageIndex - 1) });
+  }
+  /** Keeps the first row shown on the page shown. */
+  setPageSize(pageSize: number): void {
+    const { pagination } = this.state;
+    this.options.onPaginationChange?.({ pageSize, pageIndex: Math.floor((pagination.pageIndex * pagination.pageSize) / pageSize) });
+  }
+}
+
+export function useTable<TData extends TableRowData>(options: TableOptions<TData>): Table<TData> {
+  const [table] = useState(() => new Table<TData>());
+  return table.update(options);
+}
+
+/** Draws a column's header or cell: a component with its context, or the text itself. */
+export function flexRender<TContext extends object>(template: Template<TContext>, context: TContext): ReactNode {
+  return typeof template === "function" ? createElement(template as ComponentType<TContext>, context) : (template as ReactNode);
+}
