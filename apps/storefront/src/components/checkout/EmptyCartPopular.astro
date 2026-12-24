@@ -47,7 +47,7 @@ const slot = { width: 240, sizes: capPhoneSizesDensity("(max-width: 639px) 44vw,
                 decoding="async"
                 class="aspect-square w-full rounded-md bg-muted object-cover"
               />
-              <span class="mt-2 line-clamp-2 text-sm font-medium leading-snug break-words text-foreground">{product.name}</span>
+              <span class="mt-2 line-clamp-2 text-sm font-medium leading-snug text-foreground">{product.name}</span>
               <span class="mt-auto pt-1 text-sm font-semibold tabular-nums text-foreground">
                 {formatMoney(product.discountedPrice, { symbol: currencySymbol, code: currencyCode })}
               </span>
