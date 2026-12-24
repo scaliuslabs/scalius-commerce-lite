@@ -275,19 +275,6 @@ function platformCheck(env: Env): CheckResult {
   );
 }
 
-/** The store's capacity and any of its own limits that were refused. It never degrades the store: a refused limit runs on its normal value. */
-function limitsCheck(): CheckResult {
-  const refused = refusedLimits();
-  return {
-    name: "limits",
-    required: false,
-    check: {
-      status: refused.length === 0 ? "ok" : "error",
-      detail: refused.length === 0 ? `capacity ${deployedCapacity()}` : refused.map(({ name, reason }) => `${name} ${reason}`).join("; "),
-    },
-  };
-}
-
 function flattenChecks(checks: CheckResult[]): Record<string, ReadinessCheck> {
   return Object.fromEntries(checks.map((result) => [result.name, result.check]));
 }
@@ -358,7 +345,6 @@ app.get("/readyz", async (c) => {
     bindingMethodsCheck("rl_standard", env.RL_STANDARD, ["limit"], "rate limit"),
     configCheck(env),
     platformCheck(env),
-    limitsCheck(),
   ];
   const ready = allChecksReady(checks);
   const durationMs = nowMs() - started;
@@ -391,6 +377,8 @@ app.get("/readyz", async (c) => {
     timestamp: new Date().toISOString(),
     durationMs,
     checks: flattenChecks(checks),
+    // Not a check: a refused limit runs on its normal value, so the store is as ready as without it.
+    limits: { capacity: deployedCapacity(), refused: refusedLimits() },
   }, ready ? 200 : 503);
 });
 
