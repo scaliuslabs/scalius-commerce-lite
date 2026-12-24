@@ -3,7 +3,6 @@
 // indented beneath it (no fly-outs, so every level is one pointer move and
 // a few tab stops away).
 import type { NavigationItem } from "@/lib/api";
-import { getStorefrontPrefetchAttribute } from "@/lib/prefetch-policy";
 import {
   ariaCurrent,
   navigationChildren,
@@ -31,7 +30,6 @@ const { items = [], depth = 0 } = Astro.props;
               href={item.href}
               class:list={linkClass}
               aria-current={ariaCurrent(navigationCurrent(item, Astro.url))}
-              data-astro-prefetch={getStorefrontPrefetchAttribute(item.href, Astro.url)}
               {...navigationLinkAttributes(item)}
             >
               {item.title}

@@ -98,7 +98,6 @@ export const PERMISSIONS = {
   CUSTOMERS_EDIT: "customers.edit",
   CUSTOMERS_DELETE: "customers.delete",
   CUSTOMERS_VIEW_HISTORY: "customers.view_history",
-  CUSTOMERS_SYNC: "customers.sync",
   CUSTOMERS_RESET_SIGN_IN: "customers.reset_sign_in",
 
   // Sending marketing messages is separate from managing customer records.
@@ -170,7 +169,6 @@ export const PERMISSIONS = {
   // with the menus (header) or with the SEO settings (an app: write_seo).
   // =============================================
   SETTINGS_HEADER_EDIT: "settings.header.edit",
-  SETTINGS_FOOTER_EDIT: "settings.footer.edit",
   SETTINGS_SEO_EDIT: "settings.seo.edit",
 
   // =============================================
@@ -223,7 +221,6 @@ export const PERMISSIONS = {
   // =============================================
   // Settings - Cache (2 permissions)
   // =============================================
-  SETTINGS_CACHE_VIEW: "settings.cache.view",
   SETTINGS_CACHE_MANAGE: "settings.cache.manage",
 
   // =============================================

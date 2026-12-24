@@ -1,5 +1,4 @@
 import {
-  normalizePhoneCountryPolicy,
   validateAndFormatPhone,
   type PhoneCountryPolicy,
 } from "@scalius/shared/customer-utils";
@@ -9,12 +8,6 @@ export interface StorefrontPhoneValidationResult {
   ok: boolean;
   value: string;
   message?: string;
-}
-
-export function hasActivePhoneCountryPolicy(
-  policy: PhoneCountryPolicy | undefined,
-): boolean {
-  return normalizePhoneCountryPolicy(policy).countries.length > 0;
 }
 
 export function validateStorefrontPhone(

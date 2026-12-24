@@ -465,8 +465,8 @@ export interface StorefrontListingFilterSpec {
 }
 
 /**
- * Measured facet UI per style (fidelity AUDIT.md section 0, facet column
- * compactness; storefront-study sites/*.md). A null is a value no
+ * Facet UI per style, measured on the reference stores in September 2026.
+ * A null is a value no
  * reference measured: the renderer uses the density token for it.
  */
 export const STOREFRONT_LISTING_FILTER_SPECS = {

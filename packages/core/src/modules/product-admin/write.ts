@@ -25,11 +25,12 @@ import {
     type CreateProductInput,
     type UpdateProductInput,
 } from "./validation";
+import { identityKey } from "@scalius/shared/identity-key";
 import { DEFAULT_PRODUCT_CONDITION } from "@scalius/shared/product-condition";
 import { createFreeShippingProfileStatement, resolveProductShippingProfile } from "./shipping-profile";
 import { nanoid } from "nanoid";
 import { AppError, NotFoundError, ConflictError, ValidationError } from "@scalius/core/errors";
-import { buildBatchGuard, isBatchGuardError, safeBatch, isDatabaseError, type Database } from "@scalius/database/client";
+import { buildBatchGuard, chunkForD1, isBatchGuardError, safeBatch, isDatabaseError, type Database } from "@scalius/database/client";
 import type { BatchItem } from "drizzle-orm/batch";
 import {
   assertDigitalStockInput,
@@ -57,7 +58,7 @@ import {
   skuWarrantyColumns,
   productPath,
 } from "../products";
-import { storeCurrencyCodeSql, toStoreMinor } from "../settings";
+import { storeCurrencyCodeSql, toStoreMinor, type StoreCurrency } from "../settings";
 import { readStoreCurrency, storeCurrencyFromSql, storePriceIncrementSql } from "../markets";
 import { percentToBps } from "@scalius/shared/money";
 import {
@@ -102,6 +103,7 @@ import { getProductDetails } from "./read";
 import { COLLECTION_CONFIG_ID_LIMIT, normalizeCollectionConfig, stringifyCollectionConfig } from "../collections/browser";
 import { qualifiedColumn } from "../../utils/qualified-column";
 import { sanitizeRichText } from "../../utils/rich-text";
+import { filterNull } from "../../utils/in-json-array";
 
 export type SQLiteBatchItem = BatchItem<"sqlite">;
 
@@ -365,7 +367,7 @@ async function assertRemovedSkuImagesAcknowledged(
         .from(productVariants)
         .where(and(
             eq(productVariants.productId, productId),
-            isNull(productVariants.deletedAt),
+            filterNull(productVariants.deletedAt),
             sql`${productVariants.imageId} IN (
                 SELECT CAST(value AS TEXT) FROM json_each(${removedJson})
             )`,
@@ -413,7 +415,7 @@ function buildProductMediaUpdateStatements(
             updatedAt: sql`unixepoch()`,
         }).where(and(
             eq(productVariants.productId, productId),
-            isNull(productVariants.deletedAt),
+            filterNull(productVariants.deletedAt),
             sql`${productVariants.imageId} IN (
                 SELECT CAST(value AS TEXT) FROM json_each(${JSON.stringify(clearSkuImageIds)})
             )`,
@@ -509,7 +511,7 @@ async function collectionJoinStatements(db: Database, productId: string, collect
         .from(collections)
         .where(and(
             sql`${collections.id} IN (SELECT CAST(value AS TEXT) FROM json_each(${JSON.stringify(collectionIds)}))`,
-            isNull(collections.deletedAt),
+            filterNull(collections.deletedAt),
         ));
     const byId = new Map(rows.map((row) => [row.id, row]));
     const statements: SQLiteBatchItem[] = [];
@@ -537,6 +539,15 @@ async function collectionJoinStatements(db: Database, productId: string, collect
     return statements;
 }
 
+/** The values of checks and reads that ran together, or the first refusal in list order. */
+async function firstRefusal<T extends readonly unknown[]>(tasks: readonly [...T]): Promise<{ [K in keyof T]: Awaited<T[K]> }> {
+    const settled = await Promise.allSettled(tasks);
+    return settled.map((result) => {
+        if (result.status === "rejected") throw result.reason;
+        return result.value;
+    }) as { [K in keyof T]: Awaited<T[K]> };
+}
+
 export async function createProduct(
     db: Database,
     data: CreateProductInput,
@@ -550,43 +561,43 @@ export async function createProduct(
          * nothing. Only the checks of the media themselves come after it.
          */
         media?: () => Promise<CreateProductInput["media"]>;
+        /** The store currency, when the caller has read it (an import creates many products). */
+        currency?: StoreCurrency;
     } = {},
-): Promise<{ id: string; aggregateRevision: number }> {
+): Promise<{ id: string; slug: string; aggregateRevision: number }> {
     const sanitized = await withSanitizedProductHtml(db, data);
     data = sanitized.data;
     // A digital SKU's stock is its licence keys (the schema refuses this too).
     assertDigitalStockInput(data);
-    if (data.slug) {
-        const existingProduct = await db
-            .select({ id: products.id })
-            .from(products)
-            .where(eq(products.slug, data.slug))
-            .get();
-        if (existingProduct) throw new ConflictError("A product with this slug already exists");
-    }
+    const assertSlugFree = async (slug: string) => {
+        const taken = await db.select({ id: products.id }).from(products).where(eq(products.slug, slug)).get();
+        if (taken) throw new ConflictError("A product with this slug already exists");
+    };
 
     const productId = options.id ?? "prod_" + nanoid();
-    // Typed attribute value rows, validated before any other read (unknown enum values are created first).
-    const attributeRows = await prepareProductAttributeValueRows(db, productId, data.attributes ?? []);
-    await assertLiveCatalogRefs(db, { categoryId: data.categoryId, brandId: data.brandId });
     data = withoutGiftCardWarranty(data, data.isGiftCard === true);
-    await assertLiveWarrantyPolicy(db, data.warrantyPolicyId);
     (data.optionMatrix?.variants ?? []).forEach((variant, index) => assertSkuWarrantyAllowed(variant, {
         isDefault: false,
         isGiftCard: data.isGiftCard === true,
         field: `optionMatrix.variants.${index}.warrantyMode`,
     }));
-    await assertLiveSkuWarrantyPolicies(db, (data.optionMatrix?.variants ?? []).map((variant, index) => ({
-        policyId: variant.warrantyPolicyId,
-        field: `optionMatrix.variants.${index}.warrantyPolicyId`,
-    })));
-
-    await assertSkusFree(db, data.optionMatrix
-        ? data.optionMatrix.variants.map((variant, index) => ({ sku: variant.sku, field: `optionMatrix.variants.${index}.sku` }))
-        : data.defaultSku?.sku ? [{ sku: data.defaultSku.sku, field: "defaultSku.sku" }] : []);
-
     assertNoProductDiscountWithOptions(data, Boolean(data.optionMatrix));
-    const currency = await readStoreCurrency(db);
+    // Independent reads go together; the first refusal in this order is the one reported.
+    const [currency] = await firstRefusal([
+        options.currency ?? readStoreCurrency(db),
+        data.slug ? assertSlugFree(data.slug) : undefined,
+        assertLiveCatalogRefs(db, { categoryId: data.categoryId, brandId: data.brandId }),
+        assertLiveWarrantyPolicy(db, data.warrantyPolicyId),
+        assertLiveSkuWarrantyPolicies(db, (data.optionMatrix?.variants ?? []).map((variant, index) => ({
+            policyId: variant.warrantyPolicyId,
+            field: `optionMatrix.variants.${index}.warrantyPolicyId`,
+        }))),
+        assertSkusFree(db, data.optionMatrix
+            ? data.optionMatrix.variants.map((variant, index) => ({ sku: variant.sku, field: `optionMatrix.variants.${index}.sku` }))
+            : data.defaultSku?.sku ? [{ sku: data.defaultSku.sku, field: "defaultSku.sku" }] : []),
+    ]);
+    // Typed attribute value rows; unknown enum values are created here, so only for a product no check above refused.
+    const attributeRows = await prepareProductAttributeValueRows(db, productId, data.attributes ?? []);
     const productPrice = catalogPriceColumns(data, currency);
     // With options, the product price is its lowest variant price (productPriceMinorSql).
     const priceMinor = data.optionMatrix?.variants.length
@@ -807,7 +818,7 @@ export async function createProduct(
 
     batchOps.push(...attributeRows.statements);
 
-    const insertWithSlug = async (slug: string) => {
+    const insertWithSlug = async (slug: string): Promise<string> => {
         await db.batch([
             ...(shippingProfile.createFreeProfile ? [createFreeShippingProfileStatement(db)] : []),
             productInsert(slug),
@@ -819,11 +830,13 @@ export async function createProduct(
             ...productRuleGuards(db, productId),
             ...catalogProjectionRefreshStatements(db, [productId]),
         ] as never);
+        return slug;
     };
+    let slug: string;
     try {
-        if (data.slug) await insertWithSlug(data.slug);
+        if (data.slug) slug = await insertWithSlug(data.slug);
         else {
-            await insertWithDerivedHandle(
+            slug = await insertWithDerivedHandle(
                 { db, table: products, column: products.slug, isHandleConflict: isProductSlugConstraintError },
                 data.name,
                 "product",
@@ -838,9 +851,9 @@ export async function createProduct(
         const swatchConflict = optionMatrixBatchConflict(error);
         if (swatchConflict) throw swatchConflict;
         rethrowProductRuleViolation(error);
-        rethrowProductVariantIdentityConstraint(error);
+        return rethrowProductVariantIdentityConstraint(error);
     }
-    return { id: productId, aggregateRevision: 1 };
+    return { id: productId, slug, aggregateRevision: 1 };
 }
 
 type ProductSavePlan = {
@@ -1578,18 +1591,18 @@ export async function productMediaFromMediaIds(
 async function freeCopySkus(db: Database, skus: string[]): Promise<string[]> {
     const stems = skus.map((sku) => `${sku.trim().slice(0, 90)}-COPY`);
     const taken = new Set<string>();
-    for (let index = 0; index < stems.length; index += 40) {
-        const chunk = stems.slice(index, index + 40);
+    // Three values a stem, within D1's 100 a statement.
+    for (const chunk of chunkForD1(stems, 30)) {
         const rows = await db
             .select({ sku: productVariants.sku })
             .from(productVariants)
-            .where(or(...chunk.map((stem) => handleOrNumberedCopy(sql`lower(trim(${productVariants.sku}))`, stem.toLowerCase()))));
-        rows.forEach((row) => taken.add(row.sku.trim().toLowerCase()));
+            .where(or(...chunk.map((stem) => handleOrNumberedCopy(sql`lower(trim(${productVariants.sku}))`, identityKey(stem)))));
+        rows.forEach((row) => taken.add(identityKey(row.sku)));
     }
     return stems.map((stem) => {
         let candidate = stem;
-        for (let suffix = 2; taken.has(candidate.toLowerCase()); suffix += 1) candidate = `${stem}-${suffix}`;
-        taken.add(candidate.toLowerCase());
+        for (let suffix = 2; taken.has(identityKey(candidate)); suffix += 1) candidate = `${stem}-${suffix}`;
+        taken.add(identityKey(candidate));
         return candidate;
     });
 }
@@ -1767,9 +1780,9 @@ export async function duplicateProduct(
             .where(and(eq(productVariants.productId, copy.id), isNull(productVariants.deletedAt))),
     ]);
     // Each source SKU's copy, by the copy's new SKU code.
-    const copyIdBySku = new Map(copyVariants.map((variant) => [variant.sku.trim().toLowerCase(), variant.id]));
+    const copyIdBySku = new Map(copyVariants.map((variant) => [identityKey(variant.sku), variant.id]));
     const copyIdOf = new Map(liveVariants.flatMap((variant) => {
-        const copyId = copyIdBySku.get(skuOf.get(variant.id)!.trim().toLowerCase());
+        const copyId = copyIdBySku.get(identityKey(skuOf.get(variant.id)!));
         return copyId ? [[variant.id, copyId] as const] : [];
     }));
     const statements: BatchItem<"sqlite">[] = [
@@ -1785,7 +1798,7 @@ export async function duplicateProduct(
         ...await buildSkuSettingsCopyStatements(db, copyIdOf),
         ...await buildCustomFieldValueCopyStatements(db, id, copy.id, copyIdOf),
     ];
-    if (statements.length === 0) return copy;
+    if (statements.length === 0) return { id: copy.id, aggregateRevision: copy.aggregateRevision };
     const result = await executeProductAggregateMutationBatch(db, copy.id, copy.aggregateRevision, statements);
     return { id: copy.id, aggregateRevision: result.aggregateRevision };
 }

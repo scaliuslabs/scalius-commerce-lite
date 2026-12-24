@@ -60,6 +60,18 @@ export function requireStaffId(c: RequestContext, signInMessage: string): string
 }
 
 /**
+ * What only the store owner may do, whatever a role holds: decide who can sign
+ * in as whom, and where staff links go. An app is refused (its run carries the
+ * owner who approved it); the owner's agent gets here only with the owner's own
+ * approval of the change.
+ */
+export function requireStoreOwner(c: RequestContext, message: string): { id: string } {
+  const user = requestStaffUser(c);
+  if (user?.isSuperAdmin !== true) throw new ForbiddenError(message);
+  return user;
+}
+
+/**
  * The staff account an app's conversation line stands on (a staff line needs
  * one): the Super Admin who approved the app, while the line names the app
  * itself (`author_app_id`). Null for staff, agents or no app. Never use it to

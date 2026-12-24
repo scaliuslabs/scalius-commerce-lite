@@ -64,12 +64,6 @@ const counted = <T>(value: T, orders: boolean): T | null => (orders ? value : nu
 // ─── Response schemas ──
 
 const dashboardStatsSchema = z.object({
-    /** Counted up to the plan's list cap (`totalProductsIsCapped`: at least this many). */
-    totalProducts: z.number(),
-    totalProductsIsCapped: z.boolean(),
-    /** Counted up to the plan's list cap (`totalCustomersIsCapped`: at least this many). */
-    totalCustomers: z.number(),
-    totalCustomersIsCapped: z.boolean(),
     currentMonth: z.object({
         /** Null without the "View orders" permission. */
         orders: z.number().nullable(),
@@ -125,7 +119,7 @@ const dashboardHomeSummaryRoute = createRoute({
     path: "/home-summary",
     tags: ["Admin - Dashboard"],
     summary: "Get dashboard home metrics and recent orders",
-    description: "Answer current-month order-count, customer and recent-order questions. Revenue values are null unless the caller may view sales numbers; order counts are null and recent orders empty unless the caller may view orders.",
+    description: "Answer current-month order-count and recent-order questions. Revenue values are null unless the caller may view sales numbers; order counts are null and recent orders empty unless the caller may view orders.",
     operationId: "dashboard.home.summary",
     responses: {
         200: {

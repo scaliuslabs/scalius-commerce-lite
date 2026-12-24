@@ -141,9 +141,9 @@ export const CACHE_DEP_LATER_TRIGGERS: Readonly<Record<string, string>> = {
   cdep_markets_upd: "0123_market_currencies",
   cdep_shipping_methods_upd: "0155_v2_beta_contract",
   // A redemption advances its promotion only when it exhausts it (or a removed one un-exhausts it),
-  // its spend counted in the budget's currency (0236).
-  cdep_promotion_redemptions_ins: "0236_promotion_budget_currency",
-  cdep_promotion_redemptions_del: "0236_promotion_budget_currency",
+  // its spend counted in the budget's currency (0237).
+  cdep_promotion_redemptions_ins: "0237_promotion_budget_currency",
+  cdep_promotion_redemptions_del: "0237_promotion_budget_currency",
   // The band guard reads the store's default low-stock level once per update.
   cdep_product_variants_band: "0169_fk_indexes_and_trigger_guards",
   cdep_product_variants_band_old: "0169_fk_indexes_and_trigger_guards",

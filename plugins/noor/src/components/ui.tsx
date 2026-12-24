@@ -282,14 +282,15 @@ export function Products({ products, context, layout = "grid", columns = 4, card
   label?: string | null;
 }) {
   const cols = Math.max(2, Math.min(6, Math.round(columns)));
-  // A list that shows before the first scroll loads its first row eagerly; a
-  // phone's first row (two cards, either of which may be the largest photo)
-  // keeps high priority, the rest of the row loads at normal priority.
+  // A list that shows before the first scroll loads its first row eagerly; its
+  // first two photos (a phone's first row, or the ones below cards without a
+  // photo) keep high priority, the rest of the row loads at normal priority.
+  const first = new Set(products.slice(0, cols).filter((product) => product.image).slice(0, EAGER_HIGH_PRIORITY_CARDS));
   const cards = products.map((product, index) => (
     <li class="noor-products-item" data-slide><ProductCard product={product} context={context} options={{
       ...card,
       eager: card?.eager === true && index < cols,
-      normalPriority: index >= EAGER_HIGH_PRIORITY_CARDS,
+      normalPriority: !first.has(product),
     }} /></li>
   ));
   if (layout !== "row") return <ul class="noor-products is-grid" style={{ "--noor-cols": cols }}>{cards}</ul>;

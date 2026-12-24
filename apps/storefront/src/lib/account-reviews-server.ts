@@ -7,10 +7,8 @@
 // guest order's receipt proof is read from its httpOnly cookie and sent only
 // as the X-Receipt-Token header, never in a URL. Nothing here logs review
 // text, a proof or a cookie: failures log an error name at most.
-import { resolveBackendTarget } from "@/lib/api/transport";
-import { readOrderReceiptCookie } from "@/lib/order-receipt-cookie";
 import { refusalWaitSeconds } from "@/lib/rate-limit-wait";
-import { sessionCookieOf } from "@/lib/account-inbox-server";
+import { READ_TIMEOUT_MS, WRITE_TIMEOUT_MS, buyerProofHeaders, callBuyerApi, privateJson, privateRedirect, readPostedForm } from "@/lib/buyer-api";
 import {
   defaultReviewReturnPath,
   isReviewId,
@@ -27,40 +25,13 @@ import {
   type ReviewNoticeFlag,
 } from "@/lib/account-reviews";
 import { REVIEW_LIMITS } from "@scalius/shared/reviews";
-import { readBoundedForm } from "@/lib/bounded-body";
 
-const READ_TIMEOUT_MS = 6_000;
-const WRITE_TIMEOUT_MS = 10_000;
 /** Title, text and name at their limits in Bangla, percent-encoded, plus the ids. */
 const MAX_FORM_BYTES = 96 * 1024;
-
-export const PRIVATE_HEADERS = {
-  "Cache-Control": "private, no-store",
-  Pragma: "no-cache",
-  "X-Content-Type-Options": "nosniff",
-  "Referrer-Policy": "same-origin",
-} as const;
 
 export type ReviewReadResult =
   | { ok: true; data: BuyerReviews }
   | { ok: false; reason: "signed_out" | "no_access" | "unavailable" };
-
-/** API headers proving the buyer for this access, or null when this browser has no such proof. */
-function reviewProofHeaders(request: Request, access: ReviewAccess): Headers | null {
-  const headers = new Headers({ Accept: "application/json" });
-  const connectingIp = request.headers.get("cf-connecting-ip");
-  if (connectingIp) headers.set("cf-connecting-ip", connectingIp);
-  if (access.kind === "receipt") {
-    const proof = readOrderReceiptCookie(request.headers.get("cookie"), access.orderId);
-    if (!proof) return null;
-    headers.set("X-Receipt-Token", proof);
-    return headers;
-  }
-  const session = sessionCookieOf(request);
-  if (!session) return null;
-  headers.set("Cookie", session);
-  return headers;
-}
 
 /** API paths per access. Ids only; the proof is never part of a path or query. */
 function reviewApiPaths(access: ReviewAccess) {
@@ -68,17 +39,6 @@ function reviewApiPaths(access: ReviewAccess) {
     ? "/api/v1/customer-auth/reviews"
     : `/api/v1/orders/receipt/${encodeURIComponent(access.orderId)}/reviews`;
   return { list: base, review: (reviewId: string) => `${base}/${encodeURIComponent(reviewId)}` };
-}
-
-async function callApi(path: string, init: RequestInit, timeoutMs: number): Promise<Response | null> {
-  const target = resolveBackendTarget(path);
-  if (!target) return null;
-  try {
-    return await target.fetch(target.url, { ...init, signal: AbortSignal.timeout(timeoutMs) });
-  } catch (error) {
-    console.warn("[reviews] API call failed:", error instanceof Error ? error.name : "unknown");
-    return null;
-  }
 }
 
 interface ApiEnvelope {
@@ -121,9 +81,9 @@ function existingReviewId(envelope: ApiEnvelope): string | null {
 
 /** The buyer's lines to review and reviews, for this access (account session or one receipt). */
 export async function readBuyerReviewsForRequest(request: Request, access: ReviewAccess): Promise<ReviewReadResult> {
-  const headers = reviewProofHeaders(request, access);
+  const headers = buyerProofHeaders(request, access);
   if (!headers) return { ok: false, reason: access.kind === "account" ? "signed_out" : "no_access" };
-  const response = await callApi(reviewApiPaths(access).list, { method: "GET", headers }, READ_TIMEOUT_MS);
+  const response = await callBuyerApi("reviews", reviewApiPaths(access).list, { method: "GET", headers }, READ_TIMEOUT_MS);
   if (!response?.ok) {
     await response?.body?.cancel().catch(() => undefined);
     if (response?.status === 401) return { ok: false, reason: access.kind === "account" ? "signed_out" : "no_access" };
@@ -140,9 +100,9 @@ export async function readBuyerReviewsForRequest(request: Request, access: Revie
  * product id travels in a URL, and the answer is private and never cached.
  */
 export async function readProductReviewStateForRequest(request: Request, productId: string): Promise<ProductReviewState> {
-  const headers = reviewProofHeaders(request, { kind: "account" });
+  const headers = buyerProofHeaders(request, { kind: "account" });
   if (!headers) return { state: "signed_out" };
-  const response = await callApi(
+  const response = await callBuyerApi("reviews", 
     `/api/v1/customer-auth/reviews/products/${encodeURIComponent(productId)}`,
     { method: "GET", headers },
     READ_TIMEOUT_MS,
@@ -157,16 +117,6 @@ export async function readProductReviewStateForRequest(request: Request, product
 // ---------------------------------------------------------------------------
 // The form post
 // ---------------------------------------------------------------------------
-
-/** The posted fields of the review form (urlencoded or multipart), or null. */
-async function readReviewForm(request: Request): Promise<FormData | null> {
-  const declared = Number(request.headers.get("content-length") ?? "0");
-  if (Number.isFinite(declared) && declared > MAX_FORM_BYTES) return null;
-  const type = request.headers.get("content-type")?.toLowerCase() ?? "";
-  if (!type.startsWith("multipart/form-data") && !type.startsWith("application/x-www-form-urlencoded")) return null;
-  const read = await readBoundedForm(request, MAX_FORM_BYTES);
-  return read.ok ? read.value : null;
-}
 
 /** A form's access: a valid `orderId` field means a receipt page, none means the account. Null for a bad id. */
 function reviewFormAccess(form: FormData | null): ReviewAccess | null {
@@ -250,10 +200,10 @@ async function submitReviewForm(request: Request, form: FormData | null): Promis
     return outcome("invalid");
   }
 
-  const headers = reviewProofHeaders(request, access);
+  const headers = buyerProofHeaders(request, access);
   if (!headers) return outcome(access.kind === "account" ? "signin" : "receipt");
   headers.set("Content-Type", "application/json");
-  const response = await callApi(path, { method, headers, body: JSON.stringify(body) }, WRITE_TIMEOUT_MS);
+  const response = await callBuyerApi("reviews", path, { method, headers, body: JSON.stringify(body) }, WRITE_TIMEOUT_MS);
   if (!response) return outcome("unavailable");
   const envelope = await readEnvelope(response);
   if (!response.ok) {
@@ -265,17 +215,6 @@ async function submitReviewForm(request: Request, form: FormData | null): Promis
   const published = (envelope.data as { published?: unknown } | null)?.published === true;
   if (intent === "edit") return outcome(published ? "updated" : "pending");
   return outcome(published ? "published" : "pending");
-}
-
-export function privateRedirect(location: string): Response {
-  return new Response(null, { status: 303, headers: { Location: location, ...PRIVATE_HEADERS } });
-}
-
-export function privateJson(status: number, body: unknown): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { "Content-Type": "application/json; charset=utf-8", ...PRIVATE_HEADERS },
-  });
 }
 
 /** Where "Edit your review" leads for an existing review (the account page; a guest can't reach another order's review). */
@@ -292,14 +231,15 @@ export async function handleReviewFormPost(
   request: Request,
   copyFor: (access: ReviewAccess) => Promise<ReviewFormCopy>,
 ): Promise<Response> {
-  const form = await readReviewForm(request);
+  const read = await readPostedForm(request, MAX_FORM_BYTES);
+  const form = read.ok ? read.value : null;
   const outcome = await submitReviewForm(request, form);
   const location = withReviewStatus(outcome.returnTo, outcome.flag, outcome.lineId, outcome.reviewRef, outcome.retryAfterSeconds);
   const wantsJson = (request.headers.get("accept") ?? "").includes("application/json");
   if (!wantsJson) return privateRedirect(location);
   const success = ["published", "pending", "updated", "withdrawn"].includes(outcome.flag);
   const copy = await copyFor(outcome.access);
-  return privateJson(200, {
+  return privateJson({
     ok: success,
     flag: outcome.flag,
     location,
@@ -307,5 +247,5 @@ export async function handleReviewFormPost(
     ...(outcome.flag === "exists" && outcome.reviewRef
       ? { editHref: existingReviewHref(outcome.access, outcome.reviewRef), editText: copy.reviewEditExistingText }
       : {}),
-  });
+  }, 200);
 }

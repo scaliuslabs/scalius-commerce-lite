@@ -9,7 +9,6 @@
 // are small, lazy and fetched only once the panel opens.
 import type { NavigationItem } from "@/lib/api";
 import { mediaImageUrl } from "@/lib/media-url";
-import { getStorefrontPrefetchAttribute } from "@/lib/prefetch-policy";
 import { currentRequestTheme } from "@/lib/storefront-theme-context";
 import { storefrontCopy } from "@/lib/storefront-copy";
 import {
@@ -38,7 +37,6 @@ const children = navigationChildren(item);
 const link = (target: NavigationItem) => ({
   href: target.href,
   "aria-current": ariaCurrent(navigationCurrent(target, Astro.url)),
-  "data-astro-prefetch": getStorefrontPrefetchAttribute(target.href, Astro.url),
   ...navigationLinkAttributes(target),
 });
 

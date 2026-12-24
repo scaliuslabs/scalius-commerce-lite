@@ -23,7 +23,7 @@ import { buildBatchGuard, isBatchGuardError, isDatabaseError, safeBatch, type Da
 import { ConflictError, ValidationError } from "@scalius/core/errors";
 import type { BatchItem } from "drizzle-orm/batch";
 import { isInventoryReservationConflictError, prepareStockReservationBatch, type ReservationBatchItem } from "./reserve";
-import { inJsonArray } from "../../utils/in-json-array";
+import { filterEquals, inJsonArray } from "../../utils/in-json-array";
 import { checkAndAlertLowStock, refreshLowStockAlerts } from "./alerts";
 import { INVENTORY_MOVEMENT_ID_UNIQUE, readStockMovementClaims } from "./stock-movement-claims";
 import type { ReservationEntry, StockOperationResult } from "./types";
@@ -632,7 +632,8 @@ async function planDigitalUnitSources(
         .innerJoin(inventoryLocations, eq(inventoryLocations.id, inventoryLevels.locationId))
         .where(and(
             inJsonArray(inventoryLevels.variantId, entries.map((entry) => entry.variantId)),
-            eq(inventoryLocations.status, "active"),
+            // The SKU list drives the read, never a location's whole stock list.
+            filterEquals(inventoryLocations.status, "active"),
         ))
         .all();
     const rank = (level: (typeof levels)[number]) =>

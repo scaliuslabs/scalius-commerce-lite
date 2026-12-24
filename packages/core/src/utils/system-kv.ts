@@ -1,21 +1,17 @@
 // Small store-internal key/value rows (`system_kv`, migration 0147) in the
 // selected relational provider, so a store needs no Workers KV namespace.
 // An expired row reads as absent; `purgeExpiredSystemKv` deletes them.
-// Prefix lists use `substr()`, not LIKE or a range, so every provider and
-// collation matches the same keys.
 
 import type { Database } from "@scalius/database/client";
 import { systemKv } from "@scalius/database/schema";
 import { and, asc, eq, gt, inArray, isNull, lte, or, sql } from "drizzle-orm";
+import { startsWithText } from "./text-match";
 
 export const SYSTEM_KV_LIST_LIMIT = 1000;
 
 const nowSeconds = () => Math.floor(Date.now() / 1000);
 
 const live = (now: number) => or(isNull(systemKv.expiresAt), gt(systemKv.expiresAt, now));
-
-const hasPrefix = (prefix: string) =>
-  prefix ? sql`substr(${systemKv.key}, 1, ${sql.raw(String([...prefix].length))}) = ${prefix}` : undefined;
 
 export async function getSystemKv(db: Database, key: string): Promise<string | null> {
   const row = await db.select({ value: systemKv.value }).from(systemKv)
@@ -78,7 +74,7 @@ export async function listSystemKv(
   const rows = await db.select({ key: systemKv.key }).from(systemKv)
     .where(and(
       live(nowSeconds()),
-      hasPrefix(prefix),
+      startsWithText(systemKv.key, prefix),
       options.cursor ? gt(systemKv.key, options.cursor) : undefined,
     ))
     .orderBy(asc(systemKv.key))

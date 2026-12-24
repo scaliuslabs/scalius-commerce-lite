@@ -560,7 +560,7 @@ async function loadOfferProducts(
             discountType: products.discountType,
             discountBps: products.discountBps,
             discountAmountMinor: products.discountAmountMinor,
-        }).from(products).where(and(idList(products.id, productIds), ...publicProductBaseConditions())),
+        }).from(products).where(and(idList(products.id, productIds), ...publicProductBaseConditions({ named: true }))),
         db.select({
             id: productVariants.id,
             productId: productVariants.productId,

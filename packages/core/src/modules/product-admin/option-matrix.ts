@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { unsellablePriceIndex } from "./sellable-price";
-import { inJsonArray } from "../../utils/in-json-array";
+import { filterEquals, filterNull, inJsonArray } from "../../utils/in-json-array";
+import { identityKey } from "@scalius/shared/identity-key";
 import { percentToBps, toMinor } from "@scalius/shared/money";
 import { toStoreMinor } from "../settings";
 import { readStoreCurrency } from "../markets";
@@ -106,8 +107,8 @@ export async function readySwatchImageIds(db: Database, mediaIds: readonly strin
     if (mediaIds.length === 0) return new Set();
     return new Set((await db.select({ id: media.id }).from(media).where(and(
         sql`${media.id} IN (SELECT value FROM json_each(${JSON.stringify(mediaIds)}))`,
-        eq(media.kind, "image"),
-        eq(media.status, "ready"),
+        filterEquals(media.kind, "image"),
+        filterEquals(media.status, "ready"),
     ))).map((row) => row.id));
 }
 
@@ -116,7 +117,7 @@ export function swatchImagesGuard(db: Database, mediaIds: readonly string[]) {
     return buildBatchGuard(db, sql`NOT EXISTS (
         SELECT 1 FROM ${media}
         WHERE ${media.id} IN (SELECT value FROM json_each(${JSON.stringify(mediaIds)}))
-          AND ${media.status} IN ('deleting', 'deleted')
+          AND +${media.status} IN ('deleting', 'deleted')
     )`, "option_matrix_swatch_media_conflict");
 }
 
@@ -296,13 +297,13 @@ function validateOptionMatrix(
         }
         combinationKeys.add(combinationKey);
 
-        const skuKey = variant.sku.toLocaleLowerCase("en-US");
+        const skuKey = identityKey(variant.sku);
         if (skus.has(skuKey)) {
             ctx.addIssue({ code: "custom", message: "Each SKU must be unique.", path: ["variants", variantIndex, "sku"] });
         }
         skus.add(skuKey);
 
-        const barcodeKey = variant.barcode?.toLocaleLowerCase("en-US");
+        const barcodeKey = getBarcodeIdentityKey(variant.barcode);
         if (barcodeKey) {
             if (barcodes.has(barcodeKey)) {
                 ctx.addIssue({ code: "custom", message: "Each barcode must be unique.", path: ["variants", variantIndex, "barcode"] });
@@ -863,14 +864,14 @@ export async function planProductOptionMatrix(
 
     const finalSkuOwner = new Map(
         normalizedVariants.map((variant) => [
-            variant.sku.trim().toLocaleLowerCase("en-US"),
+            identityKey(variant.sku),
             variant.id,
         ]),
     );
     const finalSkuByVariantId = new Map(
         normalizedVariants.map((variant) => [
             variant.id,
-            variant.sku.trim().toLocaleLowerCase("en-US"),
+            identityKey(variant.sku),
         ]),
     );
     const skuCollisions = await db.select({ id: productVariants.id, sku: productVariants.sku })
@@ -880,7 +881,7 @@ export async function planProductOptionMatrix(
             FROM json_each(${JSON.stringify([...finalSkuOwner.keys()])})
         )`);
     for (const row of skuCollisions) {
-        const currentKey = row.sku.trim().toLocaleLowerCase("en-US");
+        const currentKey = identityKey(row.sku);
         const plannedKey = finalSkuByVariantId.get(row.id);
         if (plannedKey !== undefined && plannedKey !== currentKey) continue;
         if (finalSkuOwner.get(currentKey) !== row.id) {
@@ -916,7 +917,7 @@ export async function planProductOptionMatrix(
             .innerJoin(orders, eq(orders.id, orderItems.orderId))
             .where(and(
                 inJsonArray(orderItems.variantId, variantsRequiringRetirement.map((variant) => variant.id)),
-                isNull(orders.deletedAt),
+                filterNull(orders.deletedAt),
                 not(inArray(orders.status, CLOSED_ORDER_STATUSES)),
             ))
             .get();
@@ -944,10 +945,10 @@ export async function planProductOptionMatrix(
     for (const variant of normalizedVariants) {
         const existing = variantById.get(variant.id);
         if (!existing) continue;
-        const skuChanged = existing.sku.trim().toLocaleLowerCase("en-US")
-            !== variant.sku.trim().toLocaleLowerCase("en-US");
-        const barcodeChanged = (existing.barcode?.trim().toLocaleLowerCase("en-US") ?? null)
-            !== (variant.barcode?.trim().toLocaleLowerCase("en-US") ?? null);
+        const skuChanged = identityKey(existing.sku)
+            !== identityKey(variant.sku);
+        const barcodeChanged = getBarcodeIdentityKey(existing.barcode)
+            !== getBarcodeIdentityKey(variant.barcode);
         if (!skuChanged && !barcodeChanged) continue;
         statements.push(db.update(productVariants)
             .set({
@@ -1095,7 +1096,7 @@ export async function planProductOptionMatrix(
                   AND ${productVariants.isDefault} = 0
                   AND ${productVariants.reservedStock} = 0
                   AND ${productVariants.preorderStock} = 0
-                  AND ${productVariants.deletedAt} IS NULL
+                  AND +${productVariants.deletedAt} IS NULL
             ) = ${retiringVariants.length} AND NOT EXISTS (
                 SELECT 1 FROM ${orderItems}
                 INNER JOIN ${orders}
