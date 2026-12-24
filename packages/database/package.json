@@ -35,6 +35,7 @@
     "prepare:turso-upload": "tsx scripts/prepare-turso-upload.ts",
     "provision-upload:turso": "tsx scripts/provision-and-upload-turso.ts",
     "upload:turso-bundle": "tsx scripts/upload-turso-bundle.ts",
+    "store:backup": "tsx scripts/store-backup.ts",
     "upgrade:schema": "tsx scripts/upgrade-provider-schema.ts",
     "migration-plan": "tsx scripts/print-migration-plan.ts",
     "lint": "oxlint -c ../../.oxlintrc.json src/",
