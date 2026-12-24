@@ -16,8 +16,6 @@ import type { CheckoutLanguageData } from "@scalius/shared/checkout-language";
 export {
   MAX_GIFT_CARDS_PER_ORDER,
   GIFT_CARD_STORAGE_KEY,
-  GIFT_CARD_HANDLE_PATTERN,
-  readStoredGiftCard,
   readStoredGiftCards,
   writeStoredGiftCards,
   clearStoredGiftCards,
@@ -25,8 +23,6 @@ export {
   removeStoredGiftCards,
   giftCardRequestFields,
   type StoredGiftCard,
-  type GiftCardRequestFields,
-  type AddGiftCardResult,
 } from "./gift-card-storage";
 import { readStoredGiftCard, type StoredGiftCard } from "./gift-card-storage";
 import { isRecord } from "@/lib/is-record";

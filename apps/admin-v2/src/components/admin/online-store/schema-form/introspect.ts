@@ -23,9 +23,9 @@ interface Bounded {
 
 type Base = { optional?: boolean; nullable?: boolean };
 
-export type TextSpec = Base & { kind: "text"; min: number; max: number | null };
+type TextSpec = Base & { kind: "text"; min: number; max: number | null };
 export type NumberSpec = Base & { kind: "number"; min: number; max: number; int: boolean };
-export type BooleanSpec = Base & { kind: "boolean" };
+type BooleanSpec = Base & { kind: "boolean" };
 export type ChoiceSpec = Base & { kind: "choice"; values: ReadonlyArray<string | number> };
 export type ObjectSpec = Base & { kind: "object"; fields: ReadonlyArray<SettingField> };
 export type ListSpec = Base & { kind: "list"; item: SettingSpec; min: number; max: number | null };
@@ -37,7 +37,7 @@ export type VariantsSpec = Base & {
 };
 export type SettingSpec = TextSpec | NumberSpec | BooleanSpec | ChoiceSpec | ObjectSpec | ListSpec | VariantsSpec;
 
-export interface SettingField {
+interface SettingField {
   key: string;
   spec: SettingSpec;
 }

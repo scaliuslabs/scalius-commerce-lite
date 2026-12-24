@@ -23,7 +23,7 @@ export const EXPORT_KINDS = {
 } as const satisfies Record<string, { operationId: string; since?: string; until?: string; paged: boolean }>;
 export type ExportKind = keyof typeof EXPORT_KINDS;
 
-export const EXPORT_FORMATS = ["csv", "html"] as const;
+const EXPORT_FORMATS = ["csv", "html"] as const;
 export type ExportFormat = (typeof EXPORT_FORMATS)[number];
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;

@@ -25,7 +25,7 @@ const CONTINUATION_CODE = /^tpc_[A-Za-z0-9_-]{48}$/;
 const MAX_FORM_BYTES = 2_048;
 const FORM_CONTENT_TYPE = "application/x-www-form-urlencoded";
 const FORM_FIELDS = ["continuationCode", "path", "device"] as const;
-export const THEME_PREVIEW_PRIVATE_HEADERS = {
+const THEME_PREVIEW_PRIVATE_HEADERS = {
   "Cache-Control": "private, no-cache, no-store, must-revalidate",
   "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
   "Referrer-Policy": "no-referrer",

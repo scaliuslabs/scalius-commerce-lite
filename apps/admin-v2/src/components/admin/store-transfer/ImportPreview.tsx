@@ -13,9 +13,9 @@ import { importIssueMessages, storeTransferMessages } from "~/i18n/store-transfe
 import { ChoiceField } from "~/components/ui/field";
 
 /** Problems shown inline; the rest are in the downloadable report. */
-export const PREVIEW_ISSUE_LIMIT = 50;
+const PREVIEW_ISSUE_LIMIT = 50;
 
-export interface PreviewStats {
+interface PreviewStats {
   create: number;
   update: number;
   skip: number;
@@ -41,7 +41,7 @@ export interface ImportPreviewProps {
 }
 
 /** One issue in the dashboard language: the file's own wording in English, the explained code in Bangla. */
-export function useIssueText() {
+function useIssueText() {
   const locale = useLocale();
   const explain = useMessages(importIssueMessages);
   return (issue: Pick<ImportIssue, "code" | "message">) => {
@@ -51,7 +51,7 @@ export function useIssueText() {
 }
 
 /** "Product tags (use collections…)" for an unsupported-summary code. */
-export function useUnsupportedLabel() {
+function useUnsupportedLabel() {
   const t = useMessages(storeTransferMessages);
   return (entry: Pick<UnsupportedSummary, "code" | "message">) => {
     const key = `unsupported_${entry.code}`;

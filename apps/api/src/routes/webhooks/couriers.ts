@@ -71,7 +71,7 @@ function accepted(c: Context, reply: CourierWebhookReply | undefined, fallback: 
 }
 
 /** Seconds a courier waits before resending a push whose first delivery is still being applied. */
-export const COURIER_PUSH_IN_FLIGHT_RETRY_SECONDS = 60;
+const COURIER_PUSH_IN_FLIGHT_RETRY_SECONDS = 60;
 
 /**
  * A resend while the first delivery's claim is still being applied: nothing

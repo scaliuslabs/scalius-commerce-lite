@@ -26,7 +26,7 @@ export const AGENT_OPERATION_MANIFEST_PATH = resolve(
   apiSourceDirectory,
   "generated/agent-operations.gen.txt",
 );
-export const AGENT_OPERATION_MANIFEST_LOADER_PATH = resolve(
+const AGENT_OPERATION_MANIFEST_LOADER_PATH = resolve(
   apiSourceDirectory,
   "generated/agent-operations.gen.ts",
 );
@@ -34,26 +34,26 @@ export const AGENT_OPERATION_POLICY_PATH = resolve(
   apiSourceDirectory,
   "generated/agent-operation-policies.gen.txt",
 );
-export const AGENT_OPERATION_POLICY_LOADER_PATH = resolve(
+const AGENT_OPERATION_POLICY_LOADER_PATH = resolve(
   apiSourceDirectory,
   "generated/agent-operation-policies.gen.ts",
 );
-export const OPENAPI_CONTRACT_TEXT_PATH = resolve(
+const OPENAPI_CONTRACT_TEXT_PATH = resolve(
   apiSourceDirectory,
   "generated/openapi-contract.gen.txt",
 );
-export const OPENAPI_CONTRACT_MODULE_PATH = resolve(
+const OPENAPI_CONTRACT_MODULE_PATH = resolve(
   apiSourceDirectory,
   "generated/openapi-contract.gen.ts",
 );
 // The published CLI carries no workspace dependency, so it gets a verbatim copy
 // of the rendition ladder: the API accepts renditions only at the widths
 // `mediaVariantWidths()` derives, and the CLI encodes them locally.
-export const MEDIA_VARIANTS_SOURCE_PATH = resolve(
+const MEDIA_VARIANTS_SOURCE_PATH = resolve(
   apiSourceDirectory,
   "../../../packages/shared/src/media-variants.ts",
 );
-export const CLI_MEDIA_VARIANTS_PATH = resolve(
+const CLI_MEDIA_VARIANTS_PATH = resolve(
   apiSourceDirectory,
   "../../../packages/cli/src/generated/media-variants.gen.ts",
 );
@@ -125,7 +125,7 @@ export function writeAgentOperationManifest(
   return manifest;
 }
 
-export function generateCliMediaVariantsSource(): string {
+function generateCliMediaVariantsSource(): string {
   return `${CLI_MEDIA_VARIANTS_HEADER}${readFileSync(MEDIA_VARIANTS_SOURCE_PATH, "utf8")}`;
 }
 
@@ -141,7 +141,7 @@ export function assertCliMediaVariantsFresh(): void {
 }
 
 /** The contract served at /api/v1/openapi.json: its Text module and the loader with its ETag. */
-export function generateOpenApiContractModuleSource(
+function generateOpenApiContractModuleSource(
   document: AgentOperationOpenApiDocument,
 ): { text: string; module: string } {
   const json = JSON.stringify(document);

@@ -13,7 +13,7 @@ import { customerSegmentMessages } from "~/i18n/customer-segments";
 import { segmentMembersLabel } from "./segment-actions";
 
 /** Waits this long after the last change before counting again. */
-export const SEGMENT_PREVIEW_DEBOUNCE_MS = 400;
+const SEGMENT_PREVIEW_DEBOUNCE_MS = 400;
 
 /**
  * Who the filters match right now: the live count ("100,000+" past the cap)

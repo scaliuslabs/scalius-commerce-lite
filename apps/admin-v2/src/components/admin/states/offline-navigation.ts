@@ -13,7 +13,7 @@ interface RouteNode {
  * Whether a route's page code (and its layouts') is already in this tab. The
  * router marks a route once it has fetched its split component chunks.
  */
-export function routeCodeReady(routesById: object, routeId: string): boolean {
+function routeCodeReady(routesById: object, routeId: string): boolean {
   let route = (routesById as Record<string, RouteNode | undefined>)[routeId];
   if (!route) return true;
   while (route) {

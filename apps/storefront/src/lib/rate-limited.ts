@@ -10,7 +10,7 @@
  */
 import { positiveSeconds, refusalWaitSeconds } from "./rate-limit-wait";
 
-export const RATE_LIMITED_CODE = "rate_limited";
+const RATE_LIMITED_CODE = "rate_limited";
 
 /** The wait an API answer names: its `Retry-After`, else its body's `retryAfterSeconds`. */
 export function apiAnswerWaitSeconds(upstream: Pick<Response, "headers">, body: unknown): number | undefined {

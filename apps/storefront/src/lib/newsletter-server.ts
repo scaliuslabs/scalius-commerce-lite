@@ -27,7 +27,7 @@ import { isRecord } from "@/lib/is-record";
 
 const API_TIMEOUT_MS = 8_000;
 /** A signup or link form is a few hundred bytes; anything larger is not one. */
-export const NEWSLETTER_MAX_BODY_BYTES = 4 * 1024;
+const NEWSLETTER_MAX_BODY_BYTES = 4 * 1024;
 
 /** Headers for pages and answers that carry a token: never cached, never sent on as a referrer. */
 export const NEWSLETTER_TOKEN_PAGE_HEADERS: Readonly<Record<string, string>> = {
@@ -224,7 +224,7 @@ export async function unsubscribeFromNewsletter(request: Request, token: unknown
 // ── Answers ────────────────────────────────────────────────────────────────
 
 /** An enhanced (fetch) post asks for JSON; a plain form post gets a redirect. */
-export function wantsNewsletterJson(request: Request): boolean {
+function wantsNewsletterJson(request: Request): boolean {
   return request.headers.get("Accept")?.toLowerCase().includes("application/json") ?? false;
 }
 
@@ -235,7 +235,7 @@ const JSON_STATUS: Partial<Record<NewsletterStatus, number>> = {
   error: 502,
 };
 
-export function newsletterJson(body: Record<string, unknown>, status: number): Response {
+function newsletterJson(body: Record<string, unknown>, status: number): Response {
   return new Response(JSON.stringify(body), {
     status,
     headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": PRIVATE_NO_STORE_CACHE_CONTROL },

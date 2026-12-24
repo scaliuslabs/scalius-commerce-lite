@@ -28,10 +28,10 @@ export interface DataColumnSpec<TData> {
 }
 
 /** The highest priority an app's column gets: below every list's working set (40 and up). */
-export const DATA_COLUMN_PRIORITY_MAX = 35;
+const DATA_COLUMN_PRIORITY_MAX = 35;
 
 /** Widest each kind's content gets (px); longer text is cut, whole on hover. */
-export const DATA_COLUMN_WIDTH = { text: 160, number: 80, money: 120, date: 168, boolean: 72 } as const;
+const DATA_COLUMN_WIDTH = { text: 160, number: 80, money: 120, date: 168, boolean: 72 } as const;
 
 function MoneyValue({ value }: { value: number }) {
   const { fmt } = useCurrency();

@@ -1,6 +1,6 @@
 import { isRecord } from "@/lib/is-record";
 export const PAYMENT_SESSION_PROXY_TIMEOUT_MS = 15_000;
-export const PAYMENT_SESSION_PROCESSING_MESSAGE = "Payment is still being prepared. Please try again shortly.";
+const PAYMENT_SESSION_PROCESSING_MESSAGE = "Payment is still being prepared. Please try again shortly.";
 
 export function isPaymentSessionProcessingPayload(value: unknown): value is Record<string, unknown> & {
   status: "processing";

@@ -5,7 +5,7 @@ import { trimTrailingCharacter } from "@scalius/shared/text-scan";
  * `/admin/gift-cards`. A not-found state names the record and links back to
  * that list (polish bar R2) without each route repeating it.
  */
-export type RecordNoun =
+type RecordNoun =
   | "order" | "abandonedCheckout" | "product" | "collection" | "category" | "brand"
   | "customer" | "segment" | "discount" | "giftCard" | "purchaseOrder" | "transfer"
   | "priceList" | "page" | "blogPost" | "contentType" | "entry" | "menu"

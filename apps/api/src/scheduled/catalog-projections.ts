@@ -23,14 +23,14 @@ import { commerceCalendarDateKey, commerceWallTimeToEpoch } from "@scalius/share
 import { requestCatalogProjectionRebuild } from "../background/catalog";
 
 /** The store-time hour whose first minute runs the nightly pass. */
-export const NIGHTLY_CATALOG_STORE_HOUR = 2;
+const NIGHTLY_CATALOG_STORE_HOUR = 2;
 /** The cron fires every minute: exactly one tick falls in this window. */
 const NIGHTLY_WINDOW_MINUTES = 1;
 
 /** `system_kv` row: the Worker version whose post-deploy projection check ran. */
 export const PROJECTIONS_REBUILT_FOR_VERSION_KEY = "catalog:projections:rebuilt-for-version";
 /** `system_kv` row: the hash of the projection definition the stored projections were built with. */
-export const PROJECTION_DEFINITION_KEY = "catalog:projections:definition";
+const PROJECTION_DEFINITION_KEY = "catalog:projections:definition";
 
 /** How many runs try a version's private pages compile that throws before it is settled for the version. */
 export const PRIVATE_PAGES_COMPILE_TRIES = 3;
@@ -152,7 +152,7 @@ async function recheckBuyerChromeStage(env: Env, db: Database, version: string):
  * when it differs. Any drift requests a full rebuild lap. Returns the
  * products checked and repaired.
  */
-export async function checkCatalogProjectionsNightly(db: Database): Promise<{ checked: number; repaired: number }> {
+async function checkCatalogProjectionsNightly(db: Database): Promise<{ checked: number; repaired: number }> {
   const { checkCatalogProjectionDrift } = await import("@scalius/core/modules/products");
   const after = (await getSystemKv(db, PROJECTION_DRIFT_CURSOR_KEY)) || null;
   const result = await checkCatalogProjectionDrift(db, { afterProductId: after, limit: planLimits().background.catalogDriftCheckPerNight });

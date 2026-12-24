@@ -22,7 +22,7 @@ import {
 } from "./catalog";
 
 /** Newest first; a 2025-era client negotiates through `initialize`. */
-export const UCP_MCP_PROTOCOL_VERSIONS = ["2026-07-28", "2025-11-25", "2025-06-18", "2025-03-26"] as const;
+const UCP_MCP_PROTOCOL_VERSIONS = ["2026-07-28", "2025-11-25", "2025-06-18", "2025-03-26"] as const;
 const LATEST_INITIALIZE_VERSION = "2025-11-25";
 const PROTOCOL_VERSION_META = "io.modelcontextprotocol/protocolVersion";
 const SERVER_INFO_META = "io.modelcontextprotocol/serverInfo";
@@ -114,7 +114,7 @@ function tool(
 }
 
 /** The binding's tools, in a fixed order (2026-07-28: deterministic for client caching). */
-export const UCP_MCP_TOOLS: readonly UcpMcpTool[] = [
+const UCP_MCP_TOOLS: readonly UcpMcpTool[] = [
   tool(
     "search_catalog",
     "search",

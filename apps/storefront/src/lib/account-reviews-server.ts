@@ -34,7 +34,7 @@ export type ReviewReadResult =
   | { ok: false; reason: "signed_out" | "no_access" | "unavailable" };
 
 /** API paths per access. Ids only; the proof is never part of a path or query. */
-export function reviewApiPaths(access: ReviewAccess) {
+function reviewApiPaths(access: ReviewAccess) {
   const base = access.kind === "account"
     ? "/api/v1/customer-auth/reviews"
     : `/api/v1/orders/receipt/${encodeURIComponent(access.orderId)}/reviews`;
@@ -119,7 +119,7 @@ export async function readProductReviewStateForRequest(request: Request, product
 // ---------------------------------------------------------------------------
 
 /** A form's access: a valid `orderId` field means a receipt page, none means the account. Null for a bad id. */
-export function reviewFormAccess(form: FormData | null): ReviewAccess | null {
+function reviewFormAccess(form: FormData | null): ReviewAccess | null {
   const orderId = form?.get("orderId");
   if (orderId === null || orderId === undefined || orderId === "") return { kind: "account" };
   return isReviewId(orderId) ? { kind: "receipt", orderId } : null;
@@ -133,7 +133,7 @@ function text(form: FormData, name: string, max: number): string | null | undefi
   return value.length > max * 2 ? value.slice(0, max * 2) : value;
 }
 
-export type ReviewPostOutcome = {
+type ReviewPostOutcome = {
   flag: ReviewNoticeFlag;
   /** The order line the notice belongs to (anchor and notice placement). */
   lineId: string | null;
@@ -150,7 +150,7 @@ export type ReviewPostOutcome = {
  * and says how it went. The API decides eligibility, limits and moderation;
  * this only maps its answer to a buyer-facing outcome.
  */
-export async function submitReviewForm(request: Request, form: FormData | null): Promise<ReviewPostOutcome> {
+async function submitReviewForm(request: Request, form: FormData | null): Promise<ReviewPostOutcome> {
   const access = reviewFormAccess(form) ?? { kind: "account" as const };
   const returnTo = safeReviewReturnPath(form?.get("returnTo")) ?? defaultReviewReturnPath(access);
   const lineId = isReviewId(form?.get("orderItemId")) ? form!.get("orderItemId") as string : null;
@@ -218,7 +218,7 @@ export async function submitReviewForm(request: Request, form: FormData | null):
 }
 
 /** Where "Edit your review" leads for an existing review (the account page; a guest can't reach another order's review). */
-export function existingReviewHref(access: ReviewAccess, reviewId: string): string | null {
+function existingReviewHref(access: ReviewAccess, reviewId: string): string | null {
   return access.kind === "account" ? `/account/reviews#written-${reviewId}` : null;
 }
 

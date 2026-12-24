@@ -20,7 +20,7 @@ export interface TryItInputs {
   postalCode: string;
 }
 
-export type TryItProblem = "priceRequired" | "priceInvalid" | "deliveryInvalid" | "cityRequired" | "thanaRequired";
+type TryItProblem = "priceRequired" | "priceInvalid" | "deliveryInvalid" | "cityRequired" | "thanaRequired";
 export type TryItField = "price" | "delivery" | "city" | "zone";
 export type TryItProblems = Partial<Record<TryItField, TryItProblem>>;
 

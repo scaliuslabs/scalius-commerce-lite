@@ -94,11 +94,11 @@ function isForeign(address: DeliveryAddress): boolean {
 }
 
 /** Enough to read a zone's rates: Bangladesh's city and thana, or another country. */
-export function hasDeliveryDestination(address: DeliveryAddress): boolean {
+function hasDeliveryDestination(address: DeliveryAddress): boolean {
   return isForeign(address) || Boolean(address.cityId && address.zoneId);
 }
 
-export interface ShippingMethodsCopy {
+interface ShippingMethodsCopy {
   freeText: string;
   freeOverText: string;
   waivedShippingFeeText: string;
@@ -129,7 +129,7 @@ export interface ShippingMethodsCopy {
   pickupHoursText: string;
 }
 
-export function toDeliveryRate(method: ShippingMethod): DeliveryRate {
+function toDeliveryRate(method: ShippingMethod): DeliveryRate {
   return {
     id: method.id,
     name: method.name,
@@ -144,7 +144,6 @@ export function toDeliveryRate(method: ShippingMethod): DeliveryRate {
 }
 
 /** Waits before repeating a rates read that failed in transit (no connection, a timeout, a 5xx or a 429). */
-export { DELIVERY_RATES_RETRY_DELAYS_MS };
 
 /**
  * The rates offered for an address, or null when they couldn't be read. A
@@ -197,7 +196,7 @@ export async function fetchDeliveryRates(
  * connection only when the browser says it is offline; otherwise the store's
  * side, never the buyer's.
  */
-export function deliveryRatesFailedText(
+function deliveryRatesFailedText(
   copy: Pick<ShippingMethodsCopy, "failedText" | "unavailableText">,
   online: boolean = typeof navigator === "undefined" || navigator.onLine !== false,
 ): string {

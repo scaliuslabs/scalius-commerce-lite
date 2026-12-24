@@ -4,7 +4,7 @@ import { apiClient, apiData } from "~/lib/api";
 import { queryKeys } from "~/lib/query-keys";
 
 /** The dashboard's shipping settings routes (dashboard.shipping_methods.*, shipping_zones.*, shipping_profiles.*). */
-export const SHIPPING_SETTINGS_URL = "/api/v1/admin/settings/shipping-methods";
+const SHIPPING_SETTINGS_URL = "/api/v1/admin/settings/shipping-methods";
 export const PROFILES_URL = `${SHIPPING_SETTINGS_URL}/profiles`;
 
 /** A shipping profile's own price behind one delivery option (amounts in major units). */

@@ -505,7 +505,7 @@ export default function OrderSuccessButtons({
                     </Button>
                     <Button
                       type="button"
-                      onClick={handleSubmitSupportRequest}
+                      onClick={() => void handleSubmitSupportRequest()}
                       disabled={supportSubmitState.status === "submitting"}
                     >
                       {supportSubmitState.status === "submitting" && <Loader2 className="h-4 w-4 animate-spin" />}

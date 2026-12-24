@@ -17,9 +17,9 @@
 import { readBoundedText } from "./bounded-body";
 import { isRecord } from "@/lib/is-record";
 
-export const ONE_CLICK_UNSUBSCRIBE_PATH = "/newsletter/unsubscribe";
-export const ONE_CLICK_FIELD = "List-Unsubscribe";
-export const ONE_CLICK_VALUE = "One-Click";
+const ONE_CLICK_UNSUBSCRIBE_PATH = "/newsletter/unsubscribe";
+const ONE_CLICK_FIELD = "List-Unsubscribe";
+const ONE_CLICK_VALUE = "One-Click";
 /** The one-click body is 26 bytes; a multipart envelope adds a little. */
 const ONE_CLICK_MAX_BODY_BYTES = 1024;
 

@@ -29,11 +29,11 @@ export const MCP_TRACE_META_KEY = "dev.scalius/trace";
 /** The most bytes of a request's arguments or response one log line carries. */
 export const TRACE_VALUE_MAX_BYTES = 4096;
 /** The largest request body read for `params._meta.traceparent`; a larger one keeps only the header's. */
-export const TRACEPARENT_PEEK_MAX_BYTES = 64 * 1024;
+const TRACEPARENT_PEEK_MAX_BYTES = 64 * 1024;
 
 /** The phase groups the metrics, the `Server-Timing` header and the summary report, in this order. */
 export const MCP_PHASE_GROUPS = ["auth", "route", "audit", "approval", "shape"] as const;
-export type McpPhaseGroup = (typeof MCP_PHASE_GROUPS)[number];
+type McpPhaseGroup = (typeof MCP_PHASE_GROUPS)[number];
 export type McpTraceMode = "local" | "metrics";
 
 const LOOPBACK_HOSTNAMES = new Set(["localhost", "127.0.0.1", "[::1]", "::1"]);
@@ -46,7 +46,7 @@ const METRIC_ID = /^[A-Za-z0-9_.:-]{1,128}$/;
 const RISKS = ["read", "write", "destructive", "financial", "security"] as const;
 const GRANT_KINDS = new Set(["oauth", "pat", "cli"]);
 
-export interface McpTracePhase {
+interface McpTracePhase {
   phase: string;
   /** When the phase started, in ms from the request's start: nested and parallel phases read as a timeline. */
   at: number;
@@ -162,7 +162,7 @@ const groupCache = new Map<string, McpPhaseGroup | null>();
  * `write.confirmation`, `write.validate_before_approval`, `answer.*`) counts
  * toward none, so nested time is never counted twice.
  */
-export function mcpPhaseGroup(phase: string): McpPhaseGroup | null {
+function mcpPhaseGroup(phase: string): McpPhaseGroup | null {
   const cached = groupCache.get(phase);
   if (cached !== undefined) return cached;
   let group: McpPhaseGroup | null = null;
@@ -250,7 +250,7 @@ export function withholdMcpTraceResponse(reason: string): void {
 }
 
 /** Names the tool, its operation and its arguments (redacted) on a local trace; a metrics trace keeps only the tool. */
-export function noteMcpTraceTool(tool: string, args: unknown): void {
+function noteMcpTraceTool(tool: string, args: unknown): void {
   const trace = storage.getStore();
   if (!trace) return;
   trace.tool = tool;
@@ -263,7 +263,7 @@ export function noteMcpTraceTool(tool: string, args: unknown): void {
 // ─── Local log values ────────────────────────────────────────────────────────
 
 /** Replaces the value of every secret-looking field, at any depth. */
-export function redactSecrets(value: unknown, depth = 0): unknown {
+function redactSecrets(value: unknown, depth = 0): unknown {
   if (depth > 12) return "[depth]";
   if (Array.isArray(value)) return value.map((item) => redactSecrets(item, depth + 1));
   if (value && typeof value === "object") {
@@ -278,7 +278,7 @@ export function redactSecrets(value: unknown, depth = 0): unknown {
 }
 
 /** A value for the log: itself when it fits `TRACE_VALUE_MAX_BYTES`, else its JSON cut to that size. */
-export function boundedTraceValue(value: unknown): OpsLogMetadata[string] {
+function boundedTraceValue(value: unknown): OpsLogMetadata[string] {
   const json = JSON.stringify(value) ?? "null";
   const bytes = new TextEncoder().encode(json).byteLength;
   if (bytes <= TRACE_VALUE_MAX_BYTES) return JSON.parse(json) as OpsLogMetadata[string];
@@ -325,7 +325,7 @@ function resultBytes(result: unknown): number {
  * phase group's ms, result bytes; index: surface. Every value is a server
  * name or a number: never arguments, responses, record ids or tokens.
  */
-export function mcpMetricsDataPoint(trace: McpTrace, totalMs: number, outcome: string, bytes: number): AnalyticsEngineDataPoint {
+function mcpMetricsDataPoint(trace: McpTrace, totalMs: number, outcome: string, bytes: number): AnalyticsEngineDataPoint {
   return {
     indexes: [trace.surface],
     blobs: [
@@ -358,7 +358,7 @@ function timing(trace: McpTrace): Record<McpPhaseGroup, number> {
 }
 
 /** `Server-Timing` for the request so far: total and each phase group, numbers only. */
-export function mcpServerTiming(trace: McpTrace): string {
+function mcpServerTiming(trace: McpTrace): string {
   return [
     `total;dur=${round(performance.now() - trace.startedAt)}`,
     ...MCP_PHASE_GROUPS.map((group) => `${group};dur=${round(trace.groupMs[group])}`),

@@ -6,7 +6,7 @@ import type { Database } from "@scalius/database/client";
 import { createSqliteD1Database } from "@scalius/database/testing/sqlite-d1";
 import { NO_PHONE } from "@scalius/shared/customer-auth-policy";
 
-export interface FixtureLine {
+interface FixtureLine {
   id: string;
   productId: string;
   variantId?: string | null;

@@ -344,7 +344,7 @@ export async function readConversationForm(
 }
 
 /** Uploads the chosen images (at most three), then posts the message with them. */
-export async function sendConversationMessage(
+async function sendConversationMessage(
   request: Request,
   target: ConversationTarget,
   form: FormData,

@@ -21,7 +21,7 @@ export interface SortField {
   desc?: boolean;
 }
 
-export interface SortValue {
+interface SortValue {
   id: string;
   desc: boolean;
 }

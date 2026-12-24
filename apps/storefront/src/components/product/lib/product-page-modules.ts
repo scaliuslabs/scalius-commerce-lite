@@ -19,10 +19,10 @@ import { specificationText } from "@/lib/specification-text";
 export type RenderedProductModule = StorefrontProductModule;
 
 /** Content-block types the product page renders (the shared list core's store shape counts). */
-export const RENDERED_CONTENT_BLOCK_TYPES = new Set<ProductPageContentBlock["type"]>(STOREFRONT_RENDERED_CONTENT_BLOCK_TYPES);
+const RENDERED_CONTENT_BLOCK_TYPES = new Set<ProductPageContentBlock["type"]>(STOREFRONT_RENDERED_CONTENT_BLOCK_TYPES);
 
 /** Similar products beside this one in the compare module (the compare page takes four). */
-export const COMPARE_SIMILAR_MAX = 3;
+const COMPARE_SIMILAR_MAX = 3;
 
 /** Recommended products of this product's category, for comparing with it (none without a category). */
 export function compareSimilarProducts(

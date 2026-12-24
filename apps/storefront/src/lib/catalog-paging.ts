@@ -57,7 +57,7 @@ export function catalogProgressLabel(
 }
 
 /** Infinite scroll loads this many pages by itself, then hands over to the button so the footer stays reachable. */
-export const CATALOG_INFINITE_AUTO_PAGES = 4;
+const CATALOG_INFINITE_AUTO_PAGES = 4;
 
 const RESULTS = "[data-catalog-results]";
 
@@ -83,7 +83,7 @@ function readPage(root: ParentNode) {
  * card; null when the page could not be used (the caller then follows the
  * link instead).
  */
-export async function loadNextCatalogPage(parts: PagingParts, fetcher: typeof fetch = fetch): Promise<HTMLElement | null> {
+async function loadNextCatalogPage(parts: PagingParts, fetcher: typeof fetch = fetch): Promise<HTMLElement | null> {
   const { grid, link, progress } = parts;
   const href = link.href;
   const response = await fetcher(href, { headers: { Accept: "text/html" }, credentials: "same-origin" });
@@ -171,7 +171,7 @@ export function setupCatalogPaging(): void {
   }
 }
 
-export const CATALOG_VIEW_STORAGE_KEY = "scalius:listing-view";
+const CATALOG_VIEW_STORAGE_KEY = "scalius:listing-view";
 export const catalogViewStorageKey = (kind: "search" | "browse") => `${CATALOG_VIEW_STORAGE_KEY}:${kind}`;
 
 /**

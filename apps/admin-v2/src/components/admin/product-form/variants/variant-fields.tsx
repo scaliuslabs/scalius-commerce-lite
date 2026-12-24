@@ -108,7 +108,7 @@ export function InventoryQuantityInput({ readOnly = false, value, committed, onC
  * photo, as the storefront falls back); none for a mixed group (`undefined`)
  * or a product without a main photo.
  */
-export function inheritedMainPhoto(value: string | null | undefined, images: readonly ProductSkuImageChoice[]): ProductSkuImageChoice | undefined {
+function inheritedMainPhoto(value: string | null | undefined, images: readonly ProductSkuImageChoice[]): ProductSkuImageChoice | undefined {
   return value === null ? images.find((image) => image.isPrimary) : undefined;
 }
 

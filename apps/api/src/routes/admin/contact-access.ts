@@ -51,7 +51,7 @@ export function assertContactFilterAllowed(c: Context, parameter: string, catego
  * written any way, a whole email, or a word of the names, emails and phones
  * in the text index.
  */
-export function contactSearchCategories(term: string): ProtectedCustomerData[] {
+function contactSearchCategories(term: string): ProtectedCustomerData[] {
   const value = term.trim();
   if (!value) return [];
   if (isLikelyPhoneSearch(value)) return ["phone"];

@@ -54,13 +54,13 @@ import {
 
 import { sha256Hex } from "@scalius/shared/hash";
 
-export const IDENTITY_HANDOFF_PLUGIN_ID = "identity-handoff";
-export const IDENTITY_HANDOFF_PATH = "/handoff";
-export const IDENTITY_HANDOFF_REVOKE_PATH = "/handoff/revoke";
+const IDENTITY_HANDOFF_PLUGIN_ID = "identity-handoff";
+const IDENTITY_HANDOFF_PATH = "/handoff";
+const IDENTITY_HANDOFF_REVOKE_PATH = "/handoff/revoke";
 /** Longest lifetime (`exp - iat`) a handoff token may declare. */
 export const IDENTITY_HANDOFF_MAX_TOKEN_LIFETIME_SECONDS = 120;
 /** Clock skew tolerated around `exp`, `nbf`, and `iat`. */
-export const IDENTITY_HANDOFF_CLOCK_TOLERANCE_SECONDS = 30;
+const IDENTITY_HANDOFF_CLOCK_TOLERANCE_SECONDS = 30;
 export const IDENTITY_HANDOFF_OWNER_ROLE = "owner";
 export const IDENTITY_HANDOFF_ACCOUNT_PROVIDER = "identity-handoff";
 /** Audit rows stay at least this long after their token expired. */
@@ -269,12 +269,12 @@ export async function mintIdentityHandoffToken(input: MintIdentityHandoffTokenIn
   return builder.sign(encoder.encode(input.hmacSecret));
 }
 
-export interface IdentityHandoffRequestContext {
+interface IdentityHandoffRequestContext {
   clientIp: string | null;
   userAgent: string | null;
 }
 
-export interface ResolvedRoleMapping {
+interface ResolvedRoleMapping {
   isSuperAdmin: boolean;
   roleId: string | null;
   roleName: string | null;

@@ -13,7 +13,7 @@ import type { CartLineView } from "./line-view";
 import { escapeHtml } from "@scalius/shared/html-escape";
 
 /** The cart page's words on a line, already filled in with the line's name where they name it. */
-export interface CartLineHtmlWords {
+interface CartLineHtmlWords {
   remove: string;
   decrease: string;
   increase: string;

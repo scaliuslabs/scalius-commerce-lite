@@ -27,7 +27,7 @@ export interface EmbedRender {
 }
 
 /** One embed as the markup placed it: its `data-*` values and its place among the markup's embeds. */
-export interface EmbedPlacement {
+interface EmbedPlacement {
   data: Readonly<Record<string, string>>;
   index: number;
 }

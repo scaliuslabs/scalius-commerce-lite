@@ -6,11 +6,7 @@ import { coalesceRead } from "@/lib/api/transport";
 import { unwrapEnvelope } from "./unwrap";
 import { isIdentifierNotFound } from "./identifier-read";
 import type { HomepageSectionData } from "./storefront";
-import {
-  getApiV1StorefrontPagesSlugBySlug,
-  getApiV1StorefrontLandingBySlug,
-  getApiV1StorefrontTemplateByKind,
-} from "@scalius/api-client/sdk";
+import { getApiV1StorefrontPagesSlugBySlug, getApiV1StorefrontLandingBySlug, getApiV1StorefrontTemplateByKind } from "@scalius/api-client/sdk";
 import type { StorefrontPageTemplate } from "@scalius/shared/storefront-theme";
 
 export interface PageRenderData {
@@ -89,13 +85,4 @@ export async function getPageRenderData(
       }
     },
   );
-}
-
-/**
- * Defines the available options for fetching a list of pages.
- */
-export interface PageListOptions {
-  page?: number;
-  limit?: number;
-  sort?: "title" | "createdAt" | "-title" | "-createdAt";
 }

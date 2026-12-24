@@ -352,7 +352,7 @@ interface CacheWaits {
 
 const NO_WAITS: CacheWaits = { frontierMs: null, slowCheckMs: null };
 
-export function cacheStatusWithWaits(lane: string, waits: CacheWaits): string {
+function cacheStatusWithWaits(lane: string, waits: CacheWaits): string {
   const token = (name: string, ms: number | null) => (ms !== null && ms >= 1 ? [`${name}=${Math.round(ms)}ms`] : []);
   return [lane, ...token("frontier-wait", waits.frontierMs), ...token("slow-check", waits.slowCheckMs)].join("; ");
 }
@@ -436,7 +436,7 @@ const isClockHeader = (value: string | null): value is string => value !== null 
 const isSecondsHeader = (value: string | null): value is string => value !== null && /^\d{1,12}(?:\.\d+)?$/.test(value);
 
 /** The proof a stored entry carries, or null when it carries none (never served). */
-export function readStoredPageEntry(headers: Headers): CacheFrontierEntry | null {
+function readStoredPageEntry(headers: Headers): CacheFrontierEntry | null {
   const apiVersion = headers.get(PAGE_DEPENDENCY_HEADERS.apiVersion);
   const s0 = headers.get(PAGE_DEPENDENCY_HEADERS.s0);
   const renderedAt = headers.get(PAGE_DEPENDENCY_HEADERS.renderedAt);
@@ -563,7 +563,7 @@ function refreshFrontierOnce(
  * the buyer shells (cart and checkout stay strict); `CACHE_FRONTIER_STALE_MS`
  * for every other public page and file.
  */
-export function frontierMaxAgeMs(pathname: string, seenSeq: number | null): number {
+function frontierMaxAgeMs(pathname: string, seenSeq: number | null): number {
   return seenSeq !== null || isBuyerShellPathname(pathname) ? CACHE_FRONTIER_DELTA_MS : CACHE_FRONTIER_STALE_MS;
 }
 

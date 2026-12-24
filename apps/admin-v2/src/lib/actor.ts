@@ -42,7 +42,7 @@ const SYSTEM: Actor = { kind: "system" };
 const FORMER: Actor = { kind: "former-staff" };
 
 /** The plugin id of a recorded `app:<id>` actor, or null for anyone else. */
-export function recordedAppId(id: string | null | undefined): string | null {
+function recordedAppId(id: string | null | undefined): string | null {
   return id?.startsWith(APP_PREFIX) && id.length > APP_PREFIX.length ? id.slice(APP_PREFIX.length) : null;
 }
 

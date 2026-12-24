@@ -127,7 +127,7 @@ const openOption = () => new Option("--open", "open the approval link in the def
 
 const surfaceOption = () => new Option("--surface <audience>", "dashboard (merchant) or storefront (buyer) tools").choices(["dashboard", "storefront"]).default("dashboard");
 
-export function createProgram(runtime: Runtime): Command {
+function createProgram(runtime: Runtime): Command {
   const program = new Command();
   const globals = (command: Command): GlobalOptions => command.optsWithGlobals() as GlobalOptions;
   const mode = (command: Command): OutputMode => resolveOutputMode(runtime, globals(command).output);

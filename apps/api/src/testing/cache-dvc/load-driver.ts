@@ -28,7 +28,7 @@ export function postgresDatabase(url: string): Database {
   return createPostgresDatabase(url, { connect: connectPostgres });
 }
 
-export interface PhaseMeter { statements: number; rowsRead: number; rowsWritten: number; ms: number }
+interface PhaseMeter { statements: number; rowsRead: number; rowsWritten: number; ms: number }
 
 export interface LoadContext {
   readonly provider: "d1" | "postgres";

@@ -53,7 +53,7 @@ export interface GiftCardBalance {
   status: GiftCardBalanceStatus;
 }
 
-export type AccountGiftCardTransactionKind = "issue" | "redeem" | "release" | "refund" | "adjust";
+type AccountGiftCardTransactionKind = "issue" | "redeem" | "release" | "refund" | "adjust";
 
 export interface AccountGiftCardTransaction {
   id: string;
@@ -112,7 +112,7 @@ function readCurrency(value: unknown): string | null {
   return typeof value === "string" && CURRENCY_PATTERN.test(value) ? value : null;
 }
 
-export function readAppliedGiftCard(value: unknown): AppliedGiftCard | null {
+function readAppliedGiftCard(value: unknown): AppliedGiftCard | null {
   if (!isRecord(value)) return null;
   const handle = str(value.handle, 200);
   const handleExpiresAt = nullableIso(value.handleExpiresAt);
@@ -327,7 +327,7 @@ export async function saveAccountGiftCard(rawCode: unknown, request: Request): P
 
 const GIFT_CARD_ID_PATTERN = /^gc_[A-Za-z0-9_-]{1,77}$/;
 
-export function isGiftCardId(value: unknown): value is string {
+function isGiftCardId(value: unknown): value is string {
   return typeof value === "string" && GIFT_CARD_ID_PATTERN.test(value);
 }
 

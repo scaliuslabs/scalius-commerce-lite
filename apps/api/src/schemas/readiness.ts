@@ -8,7 +8,7 @@ import { z } from "@hono/zod-openapi";
 import type { ReadinessStatus } from "@scalius/shared/readiness";
 
 /** Kept literal so the generated SDK exposes the union, not a bare string. */
-export const readinessStatusSchema = z.enum(["ready", "incomplete", "error"]);
+const readinessStatusSchema = z.enum(["ready", "incomplete", "error"]);
 
 // Both assignments stop compiling if this schema and the shared union drift.
 const _schemaCoversSharedStatuses: z.infer<typeof readinessStatusSchema> =
@@ -18,7 +18,7 @@ const _sharedCoversSchemaStatuses: ReadinessStatus =
 void _schemaCoversSharedStatuses;
 void _sharedCoversSchemaStatuses;
 
-export const readinessIssueSchema = z.object({
+const readinessIssueSchema = z.object({
   /** Stable machine code, e.g. "missing_shipping_method". */
   code: z.string(),
   /** Merchant-facing sentence describing what is wrong. */

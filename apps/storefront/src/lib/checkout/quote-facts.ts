@@ -60,7 +60,7 @@ export interface QuotedShippingRate {
   amountMinor: number;
 }
 
-export interface CheckoutOfferProduct {
+interface CheckoutOfferProduct {
   id: string;
   slug: string;
   name: string;
@@ -81,7 +81,7 @@ export interface CheckoutDiscountOffer {
   products: CheckoutOfferProduct[];
 }
 
-export type CheckoutRejectedCodeReason =
+type CheckoutRejectedCodeReason =
   | "not_found"
   | "needs_phone"
   | "minimum_subtotal"
@@ -254,7 +254,7 @@ function parseOffer(value: unknown): CheckoutDiscountOffer {
 }
 
 /** Stands in for a promotion id on the quantity-bundle discount line. */
-export const BUNDLE_DISCOUNT_LINE_ID = "bundle";
+const BUNDLE_DISCOUNT_LINE_ID = "bundle";
 
 export function bundleDiscountLine(bundles: unknown, amount: number): CheckoutDiscountLine {
   bundles ??= [];

@@ -16,12 +16,12 @@ export const AGENT_PRODUCT_CONSTRUCTION_RULES = {
   uncertainCreateRecovery: "reread-before-retry",
 } as const;
 
-export type AgentProductConstructionRules =
+type AgentProductConstructionRules =
   typeof AGENT_PRODUCT_CONSTRUCTION_RULES;
 
 export type AgentWorkflowSurface = "dashboard" | "storefront";
-export type AgentWorkflowIntentKind = "read" | "write" | "mixed";
-export type AgentWorkflowDisposition = "execute" | "ask" | "unsupported" | "refuse";
+type AgentWorkflowIntentKind = "read" | "write" | "mixed";
+type AgentWorkflowDisposition = "execute" | "ask" | "unsupported" | "refuse";
 export type AgentWorkflowMutationSemantics =
   | "read"
   | "create"
@@ -30,12 +30,12 @@ export type AgentWorkflowMutationSemantics =
   | "command"
   | "lifecycle";
 
-export type AgentWorkflowOperationFactReference = {
+type AgentWorkflowOperationFactReference = {
   operationId: string;
   responsePointer: string;
 };
 
-export type AgentWorkflowFactSource =
+type AgentWorkflowFactSource =
   | { kind: "merchant" }
   | {
       kind: "operation";
@@ -55,7 +55,7 @@ export type AgentWorkflowRequiredFact = {
   nonInferenceRule: string;
 };
 
-export type AgentWorkflowDependencySource =
+type AgentWorkflowDependencySource =
   | {
       kind: "fact";
       factId: string;
@@ -68,12 +68,12 @@ export type AgentWorkflowDependencySource =
       responsePointer: string;
     };
 
-export type AgentWorkflowInputDependency = {
+type AgentWorkflowInputDependency = {
   templatePointer: string;
   source: AgentWorkflowDependencySource;
 };
 
-export type AgentWorkflowInputDefault = {
+type AgentWorkflowInputDefault = {
   templatePointer: string;
   value: unknown;
 };
@@ -104,7 +104,7 @@ export type AgentWorkflowInputMaterialization = {
   keys: string[];
 };
 
-export type AgentWorkflowRepeatBinding = {
+type AgentWorkflowRepeatBinding = {
   /** Fixed pointer to one operation-input template value. */
   templatePointer: string;
   /** Fixed pointer relative to the item selected by the current ordered key. */
@@ -177,7 +177,7 @@ export type AgentWorkflowStep = {
   policies: AgentWorkflowStepPolicies;
 };
 
-export type AgentWorkflowPhase = {
+type AgentWorkflowPhase = {
   id: string;
   surface: AgentWorkflowSurface;
   title: string;
@@ -187,7 +187,7 @@ export type AgentWorkflowPhase = {
   stopConditions: string[];
 };
 
-export type AgentWorkflowVerificationEvidence = {
+type AgentWorkflowVerificationEvidence = {
   id: string;
   surface: AgentWorkflowSurface;
   operationId: string;
@@ -242,7 +242,7 @@ export type AgentWorkflowControlTriggerBranch = {
 };
 
 /** Base allOf groups are required; when present, at least one anyOf branch must also match. */
-export type AgentWorkflowControlTrigger = {
+type AgentWorkflowControlTrigger = {
   allOf: string[][];
   anyOf?: AgentWorkflowControlTriggerBranch[];
   ignoreWhenNegated: boolean;
@@ -275,7 +275,7 @@ export type AgentWorkflowCoverageEntry = {
   workflowIds: string[];
 };
 
-export type AgentWorkflowFallbackContract = {
+type AgentWorkflowFallbackContract = {
   workflowIdTemplate: "operation.{operationId}";
   operationPointerTemplate: string;
   inputSchemaPointerTemplate: string;

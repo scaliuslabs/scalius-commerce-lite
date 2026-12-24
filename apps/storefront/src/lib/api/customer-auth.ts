@@ -93,7 +93,7 @@ function isCustomerOrderPaymentSession(value: unknown): value is CustomerOrderPa
   );
 }
 
-export type CustomerOtpChannel = "email" | "sms" | "whatsapp";
+type CustomerOtpChannel = "email" | "sms" | "whatsapp";
 
 export interface SendCustomerOtpInput {
   method: "email" | "phone";
@@ -502,7 +502,7 @@ export interface CustomerOrdersPagination {
   nextCursor: string | null;
 }
 
-export interface CustomerOrderDetailPayment {
+interface CustomerOrderDetailPayment {
   id: string;
   amount: number;
   currency: string;
@@ -514,7 +514,7 @@ export interface CustomerOrderDetailPayment {
   updatedAt: string | null;
 }
 
-export interface CustomerOrderDetailPaymentPlan {
+interface CustomerOrderDetailPaymentPlan {
   totalAmount: number;
   depositAmount: number;
   balanceDue: number;
@@ -526,7 +526,7 @@ export interface CustomerOrderDetailPaymentPlan {
   updatedAt: string | null;
 }
 
-export interface CustomerOrderDetailCod {
+interface CustomerOrderDetailCod {
   codStatus: string;
   deliveryAttempts: number;
   failureReason: string | null;
@@ -546,7 +546,7 @@ export interface CustomerOrderTimelineEvent {
   details?: string | null;
 }
 
-export interface CustomerOrderRefundAttempt {
+interface CustomerOrderRefundAttempt {
   id: string;
   orderId: string;
   amount: number;
@@ -566,7 +566,7 @@ export interface CustomerOrderRefundAttempt {
   failedAt: string | null;
 }
 
-export interface CustomerActiveRefundOperation {
+interface CustomerActiveRefundOperation {
   active: true;
   status: string;
   severity: "info" | "success" | "warning" | "danger";
@@ -598,7 +598,7 @@ export interface CustomerPaymentRecovery {
 
 export type CustomerOrderSupportRequestType = "cancel_pre_shipment" | "return" | "refund";
 
-export interface CustomerOrderSupportRequest {
+interface CustomerOrderSupportRequest {
   id: string;
   orderId: string;
   customerId: string;
@@ -615,7 +615,7 @@ export interface CustomerOrderSupportRequest {
   updatedAt: string | null;
 }
 
-export interface CustomerOrderSupportRequestAction {
+interface CustomerOrderSupportRequestAction {
   type: CustomerOrderSupportRequestType;
   label: string;
   description: string;
@@ -647,7 +647,7 @@ export interface CustomerOrderProgress {
   outcome: { key: string; label: string; happenedAt: string | null } | null;
 }
 
-export interface CustomerOrderDetailOrder {
+interface CustomerOrderDetailOrder {
   id: string;
   orderNumber?: number | null;
   invoiceNumber: number | null;
@@ -742,11 +742,6 @@ export interface CustomerOrderDetail {
   timeline: CustomerOrderTimelineEvent[];
   /** Each discount used, as on the receipt: `amount` off the items, `shippingAmount` off delivery. */
   discounts?: OrderReceiptDiscount[];
-}
-
-/** The profile is the name; addresses are in the address book. */
-export interface ProfileUpdateData {
-  name?: string;
 }
 
 /** The account's own phone, still unverified, when the store can text it a code. */

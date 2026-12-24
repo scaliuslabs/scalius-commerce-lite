@@ -21,7 +21,7 @@ const MAX_PURCHASE_OPTION_TITLE_LENGTH = 80;
  * A stored or answered option: undefined for none, null when it is malformed
  * (a line whose identity can't be trusted is dropped, never re-keyed).
  */
-export function normalizeCartLinePurchaseOption(value: unknown): CartLinePurchaseOption | null | undefined {
+function normalizeCartLinePurchaseOption(value: unknown): CartLinePurchaseOption | null | undefined {
   if (value === undefined || value === null) return undefined;
   if (typeof value !== "object" || Array.isArray(value)) return null;
   const { id, title } = value as { id?: unknown; title?: unknown };

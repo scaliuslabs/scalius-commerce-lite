@@ -14,13 +14,13 @@ import {
   postApiV1AdminAppsUpload,
   putApiV1AdminAppsRegistrySettings,
 } from "@scalius/api-client/sdk";
-import type { AppRegistrySettings, RegistryApp, RegistryState, TrustedAppKey } from "@scalius/api-client/types";
+import type { AppRegistrySettings, RegistryApp } from "@scalius/api-client/types";
 import { AdminApiResponseError } from "../admin-api-error";
 import { apiData } from "../api";
 import type { AppDetail } from "./apps";
 import { trimCharacter } from "@scalius/shared/text-scan";
 
-export type { AppRegistrySettings, RegistryApp, RegistryState, TrustedAppKey };
+export type { AppRegistrySettings, RegistryApp };
 
 const REGISTRY_STALE_TIME_MS = 60 * 1000;
 

@@ -6,7 +6,7 @@
 // link carries no contact or cart value; the cart prices every line again.
 import { apiFetch } from "@/lib/api/transport";
 
-export const CHECKOUT_RECOVERY_TOKEN = /^cr1\.ab_ch_[A-Za-z0-9_-]{1,64}\.[0-9a-z]{1,10}\.[A-Za-z0-9_-]{43}$/;
+const CHECKOUT_RECOVERY_TOKEN = /^cr1\.ab_ch_[A-Za-z0-9_-]{1,64}\.[0-9a-z]{1,10}\.[A-Za-z0-9_-]{43}$/;
 
 export interface RecoveredLine {
   productId: string;

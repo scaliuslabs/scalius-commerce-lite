@@ -252,7 +252,7 @@ function AppCourierFields({ app, apiUrl, courierLabel, onTested }: { app: AppPro
  * passed with the current keys. A failed test and an untested setup stay
  * distinct after a reload: the app keeps the outcome.
  */
-export function courierRowState(
+function courierRowState(
   readiness: Pick<DeliveryProviderReadiness, "canCreateShipment" | "connection">,
   isActive: boolean,
 ): "courierReady" | "courierOff" | "courierNeedsSetup" | "courierTestFailed" | "courierUntested" {

@@ -21,11 +21,11 @@ function normalizeHeaderValue(
   return trimmed;
 }
 
-export function normalizeRequestId(value: string | undefined): string | undefined {
+function normalizeRequestId(value: string | undefined): string | undefined {
   return normalizeHeaderValue(value, SAFE_REQUEST_ID);
 }
 
-export function normalizeCfRay(value: string | undefined): string | undefined {
+function normalizeCfRay(value: string | undefined): string | undefined {
   return normalizeHeaderValue(value, SAFE_CF_RAY);
 }
 

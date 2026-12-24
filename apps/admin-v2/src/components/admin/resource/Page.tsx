@@ -6,7 +6,7 @@ import { cn } from "@scalius/shared/utils";
  * width; a record's detail or form page the default width (main ⅔ and side ⅓
  * from 1024px); settings and one-card tasks are narrow.
  */
-export const PAGE_WIDTH = {
+const PAGE_WIDTH = {
   index: "max-w-7xl",
   detail: "max-w-5xl",
   form: "max-w-5xl",

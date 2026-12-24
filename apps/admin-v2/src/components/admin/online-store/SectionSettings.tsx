@@ -167,7 +167,7 @@ function SlideText({ id, label, help, value, max, error, onChange }: {
 }
 
 /** One slide's images, words and link: in the hero's list, or alone when the editor opens the slide as a block. */
-export function HeroSlideFields({ id, index, slide, media, error, onChange }: {
+function HeroSlideFields({ id, index, slide, media, error, onChange }: {
   /** The slides' field id (`theme-section-hero-slides`). */
   id: string;
   index: number;

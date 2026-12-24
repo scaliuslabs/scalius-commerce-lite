@@ -32,7 +32,6 @@ type InboxPage = GetApiV1CustomerAuthConversationsResponses[200]["data"];
 export type BuyerConversationSummary = InboxPage["items"][number];
 export type BuyerConversationThread = GetApiV1CustomerAuthConversationsByIdResponses[200]["data"]["conversation"];
 export type BuyerConversationMessage = BuyerConversationThread["messages"][number];
-
 export type BuyerConversationTopic = InboxPage["topics"][number];
 export interface BuyerInboxPage {
   items: BuyerConversationSummary[];
@@ -260,9 +259,9 @@ const fill = (template: string, values: Record<string, string>) =>
 // ---------------------------------------------------------------------------
 
 /** The query parameter that carries a post's outcome back to the page. */
-export const CONVERSATION_STATUS_PARAM = "conversation";
+const CONVERSATION_STATUS_PARAM = "conversation";
 
-export const STATUS_FLAGS = [
+const STATUS_FLAGS = [
   "sent",
   "started",
   // The buyer closed their conversation.
@@ -616,7 +615,7 @@ export function renderInboxItems(items: readonly BuyerConversationSummary[]): st
   }).join("");
 }
 
-export function unreadLabel(count: number): string {
+function unreadLabel(count: number): string {
   if (count <= 0) return "";
   const shown = count > 99 ? `${formatCount(99)}+` : formatCount(count);
   return fill(conversationCopy().unreadNew, { count: shown });

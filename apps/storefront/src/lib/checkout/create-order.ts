@@ -23,7 +23,7 @@ import { isRecord } from "@/lib/is-record";
  * gift-card tender (apply handles and the amount due the buyer was shown).
  * `paymentMethod` may also be `gift_card` when the cards cover everything.
  */
-export type CheckoutOrderRequest = Omit<CreateOrderPayload, "paymentMethod"> & {
+type CheckoutOrderRequest = Omit<CreateOrderPayload, "paymentMethod"> & {
   paymentMethod: string;
   /** The storefront context revision of the reviewed quote. */
   expectedRevision?: number;
@@ -33,7 +33,7 @@ export type CheckoutOrderRequest = Omit<CreateOrderPayload, "paymentMethod"> & {
 };
 
 /** The tender fields of an order body; none without cards (the old payload). */
-export function giftCardOrderFields(
+function giftCardOrderFields(
   checkoutData: Record<string, unknown>,
 ): Pick<CheckoutOrderRequest, "giftCards" | "expectedAmountDueMinor"> {
   const { giftCards } = giftCardRequestFields(checkoutData.giftCards);

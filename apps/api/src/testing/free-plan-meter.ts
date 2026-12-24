@@ -314,7 +314,7 @@ function trace(call: number, queries: ReadonlyArray<string | undefined>, results
   process.stderr.write(`[d1 #${call}${queries.length > 1 ? ` batch ${queries.length}` : ""}]\n${lines.join("\n")}\n`);
 }
 
-export function meterD1(
+function meterD1(
   inner: D1Database,
   counters: () => FreePlanCounters,
   clock: EngineClock,
@@ -393,7 +393,7 @@ export function meterD1(
 
 // ── R2 ──────────────────────────────────────────────────────────────────────
 
-export function meterR2(counters: () => FreePlanCounters, objects = new Map<string, Uint8Array>()): R2Bucket {
+function meterR2(counters: () => FreePlanCounters, objects = new Map<string, Uint8Array>()): R2Bucket {
   const bump = (): void => { counters().r2Ops += 1; };
   const bucket = {
     head: async (key: string) => { bump(); return objects.has(key) ? { key, size: objects.get(key)!.byteLength } : null; },
@@ -420,14 +420,14 @@ export function meterR2(counters: () => FreePlanCounters, objects = new Map<stri
 
 // ── Cache API ───────────────────────────────────────────────────────────────
 
-export interface MeteredCache {
+interface MeteredCache {
   readonly entries: Map<string, Response>;
   match(key: RequestInfo | URL): Promise<Response | undefined>;
   put(key: RequestInfo | URL, response: Response): Promise<void>;
   delete(key: RequestInfo | URL): Promise<boolean>;
 }
 
-export function meterCache(counters: () => FreePlanCounters): MeteredCache {
+function meterCache(counters: () => FreePlanCounters): MeteredCache {
   const entries = new Map<string, Response>();
   return {
     entries,
@@ -438,7 +438,7 @@ export function meterCache(counters: () => FreePlanCounters): MeteredCache {
 }
 
 /** A service binding whose every method call is one subrequest. */
-export function meterService<T extends object>(binding: T, counters: () => FreePlanCounters): T {
+function meterService<T extends object>(binding: T, counters: () => FreePlanCounters): T {
   return new Proxy(binding, {
     get(target, property, receiver) {
       const value = Reflect.get(target, property, receiver) as unknown;
