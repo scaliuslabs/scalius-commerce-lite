@@ -4,6 +4,7 @@ import {
   type DeliveryMethodKind,
   type FulfillmentType,
 } from "@scalius/shared/fulfilment";
+import { isMarketSubfolder } from "@scalius/shared/markets";
 import { parseCheckoutAttributeValues } from "@/lib/buyer-ui/checkout-attributes";
 import { ADD_ON_ROWS_MAX, ADD_ON_TITLE_MAX, readAddOnDetails, type AddOnTotalRow, type AddOnTotals } from "@scalius/shared/add-on-totals";
 import { LINE_ADD_ONS_MAX } from "@scalius/shared/line-identity";
@@ -86,6 +87,8 @@ export interface TaxQuoteRequestItem {
 }
 
 export interface TaxQuoteRequest {
+  /** The page's presence (`bn`, `en-in`; none at the root): the context keeps it, so the order's market and messages follow it. */
+  presence?: string;
   attributes?: Record<string, string>;
   items: TaxQuoteRequestItem[];
   inventoryPool?: TaxQuoteInventoryPool;
@@ -397,6 +400,7 @@ export function normalizeTaxQuoteRequest(value: unknown): TaxQuoteRequest {
   const attributes = parseCheckoutAttributes(value.attributes);
 
   return {
+    ...(isMarketSubfolder(value.presence) ? { presence: value.presence } : {}),
     items: value.items.map(parseRequestItem),
     ...(inventoryPool ? { inventoryPool } : {}),
     ...(city && zone ? { city, zone } : {}),
