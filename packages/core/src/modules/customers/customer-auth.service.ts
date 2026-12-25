@@ -1,4 +1,3 @@
-import { sweepExpiredRows } from "../../utils/sweep-expired-rows";
 // src/modules/customers/customer-auth.service.ts
 // Customer sign-in: one-time codes, account resolution, sessions.
 // Used by the customer-auth route handler (apps/api/src/routes/customer-auth/).
@@ -12,7 +11,7 @@ import { sweepExpiredRows } from "../../utils/sweep-expired-rows";
 import { isEmailAddress, trimTrailingCharacter } from "@scalius/shared/text-scan";
 import { nanoid } from "nanoid";
 import { customerAddresses, customerIdentities, customers, customerSessions, firstCustomerAddressId, orders } from "@scalius/database/schema";
-import { and, desc, eq, gt, isNotNull, isNull, lte, sql } from "drizzle-orm";
+import { and, desc, eq, gt, isNotNull, isNull, sql } from "drizzle-orm";
 import { buildBatchGuard, isBatchGuardError, safeBatch, isDatabaseError, type Database } from "@scalius/database/client";
 import type { BatchItem } from "drizzle-orm/batch";
 import {
@@ -30,12 +29,10 @@ import {
     codeRefused,
     spendCheckedOtpCode,
     persistCustomerAuthOtpChallenge,
-    cleanupExpiredCustomerAuthOtpChallenges,
     buildCustomerAuthOtpStorageKey,
     extendPendingCustomerAuthOtpChallenge,
 } from "./customer-auth-otp-challenges";
 import {
-    cleanupExpiredCustomerAuthOtpRateLimits,
     gateOtpStoreChannelSend,
     enforceOtpSendRateLimits,
     OtpContactCeilingError,
@@ -79,8 +76,6 @@ export const SESSION_TTL_SECONDS = 60 * 60 * 24 * 30; // 30 days
 export const OTP_TTL_SECONDS = 60 * 5; // 5 minutes
 
 export {
-    cleanupExpiredCustomerAuthOtpChallenges,
-    cleanupExpiredCustomerAuthOtpRateLimits,
 };
 
 // ─────────────────────────────────────────
@@ -178,13 +173,6 @@ export type VerifyOtpResult =
         customer: CustomerAuthProfile;
         isNewUser: boolean;
     };
-
-export interface CleanupExpiredCustomerSessionsResult {
-    scanned: number;
-    deleted: number;
-    limit: number;
-    hasMore: boolean;
-}
 
 export async function deriveCustomerAuthOtpDeliveryCode(input: {
     otpKey: string;
@@ -1531,26 +1519,4 @@ export async function readCustomerProfile(
     }
     const authProfile = buildCustomerAuthProfile(row.customer, row.address);
     return { session: { ...session, ...authProfile }, customer: authProfile };
-}
-
-export async function cleanupExpiredCustomerSessions(
-    db: Database,
-    nowSeconds = Math.floor(Date.now() / 1000),
-    options: { limit?: number; revokedRetentionSeconds?: number } = {},
-): Promise<CleanupExpiredCustomerSessionsResult> {
-    const limit = Math.max(1, Math.min(options.limit ?? 200, 500));
-    const revokedRetentionSeconds = options.revokedRetentionSeconds ?? 7 * 24 * 60 * 60;
-    const revokedCutoff = nowSeconds - revokedRetentionSeconds;
-    // Stale = expired, or revoked longer ago than the retention. One OR across
-    // those plans a SCAN of every session, so the set is split into three
-    // disjoint ranges of customer_sessions_active_expiry_idx (revoked_at, expires_at).
-    const expired = [
-        // never revoked, expired
-        and(isNull(customerSessions.revokedAt), lte(customerSessions.expiresAt, nowSeconds))!,
-        // revoked before the retention cutoff (expired or not)
-        lte(customerSessions.revokedAt, revokedCutoff),
-        // revoked recently, but expired anyway
-        and(gt(customerSessions.revokedAt, revokedCutoff), lte(customerSessions.expiresAt, nowSeconds))!,
-    ];
-    return sweepExpiredRows(db, customerSessions, customerSessions.tokenHash, expired, limit);
 }

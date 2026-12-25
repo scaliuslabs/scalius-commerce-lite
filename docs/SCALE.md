@@ -67,7 +67,7 @@ small capacity. The table is generated from `apps/api/src/testing/capacity-budge
 | `order-refund` | 25 | 45 | 21 | 23 | 2 | - |
 | `order-refund-gift-card` | 24 | 60 | 22 | 41 | 2 | - |
 | `sku-stock-change` | 9 | 17 | 6 | 14 | 2 | - |
-| `cron-idle` | 10 | 15 | 92 | 7,020 | 7 | 0 / 1.39 |
+| `cron-idle` | 10 | 18 | 92 | 7,020 | 7 | 0 / 1.64 |
 | `cron-nightly` | 20 | 45 | 194 | 20,312 | 38 | - |
 | `drain-busy` | 8 | 18 | 13 | 620 | 13 | - |
 | `drain-idle-pages` | 10 | 12 | 2 | 3 | 0 | - |
