@@ -59,7 +59,7 @@ const EN: InvoiceCopy = {
   cash: CASH_PAYMENT_LABELS_EN,
   paymentStatus: { paid: "paid", unpaid: "unpaid", partial: "partly paid", refunded: "refunded", partially_refunded: "partly refunded", failed: "failed" },
   taxExempt: "Tax exempt",
-  terms: (days) => `Terms: Net ${days}`,
+  terms: (days) => `Payment terms: ${days} days`,
   due: (date) => `due ${date}`,
   item: "Item",
   qty: "Qty",

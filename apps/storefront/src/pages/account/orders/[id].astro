@@ -200,7 +200,7 @@ const look = privateRouteLook(Astro, (await resolveRequestTheme(Astro, layoutDat
                 <textarea id="orderSupportMessage" class={`${ui.field} mt-1.5 min-h-20`} maxlength="1000"></textarea>
                 <p id="orderSupportFormError" role="alert" class="mt-2 hidden text-sm text-destructive"></p>
                 <div class="mt-4 flex flex-col gap-2 sm:flex-row sm:justify-end">
-                  <button type="button" id="orderSupportCancel" class={ui.secondaryButton}>{orderWords.cancel}</button>
+                  <button type="button" id="orderSupportCancel" class={ui.secondaryButton}>{orderWords.close}</button>
                   <button type="button" id="orderSupportSubmit" class={ui.primaryButton}>{orderWords.submit}</button>
                 </div>
               </div>

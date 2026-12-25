@@ -138,6 +138,8 @@ function historicalOrderImageUrl(
 export interface CustomerOrderDetailTimelineEvent {
     id: string;
     type: "order" | "payment" | "refund" | "request";
+    /** A request's type (cancel_pre_shipment, return, refund), so a storefront words it in its page's language. */
+    requestType?: string;
     status: string;
     label: string;
     happenedAt: string | null;
@@ -234,6 +236,7 @@ export interface CustomerOrderTrackingInput {
     }>;
     requests: Array<{
         id: string;
+        type: string;
         status: string;
         label: string;
         reason: string;
@@ -334,6 +337,7 @@ export function buildCustomerOrderTracking(input: CustomerOrderTrackingInput): {
         timeline.push({
             id: `request:${request.id}`,
             type: "request",
+            requestType: request.type,
             status: request.status,
             label: request.label,
             happenedAt: decidedAt ?? request.submittedAt ?? request.createdAt,

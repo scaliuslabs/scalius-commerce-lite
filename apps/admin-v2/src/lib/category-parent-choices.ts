@@ -1,4 +1,4 @@
-import { categoryPlacementProblem } from "@scalius/shared/catalog-tree";
+import { categoryPlacementProblem } from "@scalius/shared/category-placement";
 import { categoriesInTreeOrder, subtreeHeight, subtreeIds, type CategoryTreeNode } from "./category-tree";
 
 /**
