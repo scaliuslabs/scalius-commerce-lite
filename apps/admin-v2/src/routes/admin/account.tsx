@@ -1,4 +1,7 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, redirect } from "@tanstack/react-router";
+import { isCameraDocumentPath } from "@scalius/shared/scanner-auth";
+import { firstAppPage } from "~/components/admin/apps/first-app-page";
+import { opensApps } from "~/components/admin/apps/ui/surfaces";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { ProfileHeader } from "~/components/admin/account-settings/ProfileHeader";
 import { ChangePasswordForm } from "~/components/admin/account-settings/ChangePasswordForm";
@@ -13,9 +16,15 @@ import { RouteErrorComponent } from "~/lib/route-error";
 import { useMessages } from "~/i18n";
 import { shellMessages } from "~/i18n/shell";
 import { pageHead } from "~/i18n/page-titles";
+import { withDashboardBasePath } from "~/lib/dashboard-base-path";
 
 export const Route = createFileRoute("/admin/account")({
-  loader: async ({ context: { queryClient } }) => {
+  loader: async ({ context, location }) => {
+    const { queryClient } = context;
+    // Sent here from the dashboard's own address (routes/admin.tsx) because no page of the store's opens for them:
+    // staff whose whole access is an app's (a cashier) start on the first page it gives them, a full screen as its own document.
+    const start = "start" in location.search && opensApps(context) ? await firstAppPage(queryClient) : null;
+    if (start) throw redirect({ href: withDashboardBasePath(start), ...(isCameraDocumentPath(start) ? { reloadDocument: true } : {}) });
     const [security] = await Promise.all([
       queryClient.ensureQueryData(accountSecurityQueryOptions()),
       // "Notifications on this device" appears whole; it shows its own state if this read fails.

@@ -6,7 +6,7 @@ import { AdminNavigationProgress } from "@/components/admin/layout/AdminNavigati
 import { GlobalSearch } from "@/components/admin/layout/GlobalSearch";
 import { ShellProvider } from "@/components/admin/layout/shell";
 import { SETTINGS_ITEM, visibleNav } from "@/components/admin/layout/AdminNav";
-import { useAppNavPages } from "@/components/admin/apps/ui/surfaces";
+import { opensApps, useAppNavPages } from "@/components/admin/apps/ui/surfaces";
 import { PermissionProvider } from "@/contexts/PermissionContext";
 import { DeferredToaster } from "@/components/ui/deferred-toaster";
 import { setCreateDraftAccount } from "~/lib/create-draft-account";
@@ -20,7 +20,6 @@ import {
   ADMIN_ACCOUNT_PATH,
   canAccessAdminPath,
   getDefaultAdminPath,
-  opensApps,
   shouldAllowAdminPath,
 } from "~/lib/admin-access";
 import { withDashboardBasePath } from "~/lib/dashboard-base-path";
@@ -43,20 +42,17 @@ import { useMessages } from "~/i18n";
 import { shellMessages } from "~/i18n/shell";
 
 export const Route = createFileRoute("/admin")({
-  beforeLoad: async ({ location, context }) => {
+  beforeLoad: async ({ location }) => {
     // Auth + RBAC guard: redirects to /auth/setup, /auth/login, or /auth/two-factor as needed
     const authContext = await getAdminRouteContext();
     if (!shouldAllowAdminPath(location.pathname, authContext)) {
       if (location.pathname === "/admin") {
-        const ownPath = getDefaultAdminPath(authContext);
-        // Staff whose whole access is an app's (a cashier) start on the first page it gives them. Loaded for them alone: this guard is in every first download.
-        const defaultPath = ownPath === ADMIN_ACCOUNT_PATH && opensApps(authContext)
-          ? await import("@/components/admin/apps/first-app-page").then(({ firstAppPage }) => firstAppPage(context.queryClient)) ?? ownPath
-          : ownPath;
+        const defaultPath = getDefaultAdminPath(authContext);
         if (defaultPath !== ADMIN_ACCESS_DENIED_PATH) {
           // `href` bypasses the router's base path handling; `to` is typed.
           // The scanner (a scanner-only role's start) loads as its own document, the one allowed the camera.
-          throw redirect({ href: withDashboardBasePath(defaultPath), ...(isCameraDocumentPath(defaultPath) ? { reloadDocument: true } : {}) });
+          // From the account page, staff whose whole access is an app's go on to it: its loader asks, so this guard, in every first download, need not.
+          throw redirect({ href: withDashboardBasePath(defaultPath === ADMIN_ACCOUNT_PATH ? `${defaultPath}?start` : defaultPath), ...(isCameraDocumentPath(defaultPath) ? { reloadDocument: true } : {}) });
         }
       }
       throw redirect({ to: ADMIN_ACCESS_DENIED_PATH });

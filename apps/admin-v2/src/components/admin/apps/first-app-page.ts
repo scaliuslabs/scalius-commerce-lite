@@ -1,5 +1,5 @@
-// Where staff start whose whole access is an app's (a cashier). Loaded by the
-// dashboard's guard for them alone (routes/admin.tsx).
+// What of apps somebody opens in the dashboard who may hold one app's
+// permission and nothing else (a cashier).
 import type { QueryClient } from "@tanstack/react-query";
 import { getLocale } from "~/i18n";
 import { appSurfacesQueryOptions } from "~/lib/api-query-options/apps";

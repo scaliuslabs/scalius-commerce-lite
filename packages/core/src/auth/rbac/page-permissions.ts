@@ -445,11 +445,6 @@ export function hasPageAccess(
   return true;
 }
 
-/** Whether anything apps add to the dashboard is theirs to see: they view every app, or hold a permission of one. */
-export function opensApps(permissions: Set<string>, isSuperAdmin: boolean): boolean {
-  return isSuperAdmin || permissions.has(PERMISSIONS.APPS_VIEW) || holdsAppPermission(permissions, true);
-}
-
 export function getDefaultAdminPage(
   permissions: Set<string>,
   isSuperAdmin: boolean,

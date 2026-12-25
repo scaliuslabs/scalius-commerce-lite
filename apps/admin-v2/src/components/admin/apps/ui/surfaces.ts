@@ -8,7 +8,6 @@ import { useCallback, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { usePermissions } from "~/contexts/PermissionContext";
 import { useLocale, type Locale } from "~/i18n";
-import { opensApps } from "~/lib/admin-access";
 import { ADMIN_PERMISSIONS } from "~/lib/admin-permissions";
 import { holdsAppPermission } from "@scalius/core/auth/rbac/app-rights";
 import { localizedSurfaces } from "../app-text";
@@ -28,6 +27,12 @@ type AppPlacement = AppPage["placement"];
 
 
 const NONE: readonly AppSurfaces[] = [];
+
+/** Whether anything apps add is theirs to see: they view every app, or hold a permission of one. */
+export function opensApps({ isSuperAdmin, permissions }: { isSuperAdmin: boolean; permissions: Iterable<string> }): boolean {
+  const held = [...permissions];
+  return isSuperAdmin || held.includes(ADMIN_PERMISSIONS.APPS_VIEW) || holdsAppPermission(held, true);
+}
 
 /** Whether the app declares this admin route with this method (anything else is never called). */
 export function isAppRouteDeclared(app: Pick<AppSurfaces, "routes">, route: string, method: AppRouteMethod): boolean {
