@@ -4706,6 +4706,13 @@
  {
   "snapshot": "./abi.sdk.snapshot.txt",
   "from": "ca859910ac13dd0d",
+  "change": "sdk.packages/shared/src/events.d.ts#variable:EVENT_TOPICS: an existing signature changed or gained a required member.",
+  "reason": "Pre-release (order.expired, Dec 25, 2026): the catalogue gains `order.expired`, sent when an online checkout ends before its order was placed. Nothing told an app to give back what its function committed with such an order. No topic is removed or renamed; an app that does not listen to it sees no change.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "ca859910ac13dd0d",
   "change": "sdk.packages/shared/src/plugins/providers.d.ts#TypeAliasDeclaration:Operation: an existing signature changed or gained a required member.",
   "reason": "Pre-release (one type for a sentence in several languages, Dec 25, 2026): a provider's message for staff (a `ProviderError`, a connection test, a courier lookup, a refund probe) may be given by language, `{ en, bn }`, and the store shows each reader theirs. A plain string stays valid, so a published app keeps working; only code that reads another app's answer as a string sees a wider type.",
   "type": "break"

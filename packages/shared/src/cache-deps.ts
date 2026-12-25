@@ -1260,6 +1260,7 @@ export const CACHE_DEP_EXEMPT_TABLES: Readonly<Record<string, string>> = {
   // Usage limits belong to code discounts, whose cart prices are never cached; the public offers are automatic
   // discounts, and a countdown shows a promotion's schedule.
   promotion_redemptions: PRIVATE,
+  promotion_redemption_releases: PRIVATE,
   promotion_usage: PRIVATE,
   analytics_order_facts: PRIVATE,
   analytics_sales_buckets: PRIVATE,

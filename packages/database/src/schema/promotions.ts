@@ -381,9 +381,22 @@ export const promotionRedemptions = sqliteTable("promotion_redemptions", {
 ]);
 
 /**
+ * A use given back: the order it was made with ended before it was placed (an
+ * online checkout that was never paid). Written by the trigger on that move of
+ * `orders`, in the same write, once per redemption; the redemption itself is
+ * never changed. A placed order that is cancelled later keeps its use.
+ */
+export const promotionRedemptionReleases = sqliteTable("promotion_redemption_releases", {
+    redemptionId: text("redemption_id")
+        .primaryKey()
+        .references(() => promotionRedemptions.id, { onDelete: "restrict" }),
+    createdAt: integer("created_at", { mode: "timestamp" }).notNull().default(UNIX_NOW),
+});
+
+/**
  * How often each code discount was used, and what it gave, per currency:
- * the count and sum of `promotion_redemptions`, moved by its insert trigger
- * (redemptions are never changed or deleted). Checkout and the limit guards
+ * the count and sum of `promotion_redemptions` less the released ones, moved
+ * by the insert triggers of both. Checkout and the limit guards
  * read these rows, whatever the number of past uses. Application code never
  * writes it; the nightly check of `derived-projections.ts` compares it with
  * the redemptions and rebuilds it.

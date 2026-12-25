@@ -126,6 +126,7 @@ export const CHECKOUT_LANGUAGE_LONG_TEXT_KEYS =/* @__PURE__ */ new Set<CheckoutL
   "orderReceiptMissingProofText",
   "checkoutUnavailableMessage",
   "existingCheckoutMessage",
+  "discountAlreadyUsedText",
   "noScriptText",
   "accountUnavailableText",
   "openingPaymentOptionsMessage",

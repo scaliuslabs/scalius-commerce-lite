@@ -33,6 +33,7 @@ export function changesForEvent(event: Pick<OutboxEvent, "topic" | "resourceId" 
       return [{ topic: "orders", kind: event.topic, id: event.resourceId, ...(status ? { status } : {}) }];
     case "order.updated":
     case "order.cancelled":
+    case "order.expired":
     case "order.fulfilled":
       return [{ topic: "orders", kind: event.topic, id: event.resourceId, ...(status ? { status } : {}) }];
     case "order.paid":

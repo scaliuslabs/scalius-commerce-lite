@@ -80,6 +80,7 @@ import type { AppLineInputDeclaration } from "@scalius/shared/line-properties";
 import type { EventFacts, EventTopic } from "@scalius/shared/events";
 import type { AppErrorCode } from "@scalius/shared/plugins/app-errors";
 import { pluginUiFormInputs, pluginUiFormSubmission, type PluginUiFormSubmission, type PluginUiInputDraft } from "@scalius/shared/plugins/ui-form";
+import { fixtures } from "./fixtures";
 import type { PluginApiCallInput, PluginApiResult, PluginEvent, PluginMessageResult, PluginRouteRequest, PluginStoreInfo } from "./context";
 import {
   invokePluginDefinition,
@@ -1031,6 +1032,14 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
         resource,
         facts: facts as PluginEvent<T>["facts"],
       },
+    }),
+    /**
+     * Ends an online checkout before its order was placed (never paid): the `order.expired` the store sends,
+     * for an app that gives back what its function committed with the order.
+     */
+    expireOrder: (orderId: string) => run({
+      kind: "event",
+      event: fixtures.event("order.expired", { resource: { type: "order", id: orderId }, facts: { orderId } }),
     }),
     /** Delivers a whole event (build one with `fixtures.event`). */
     deliver: (event: PluginEvent) => run({ kind: "event", event }),

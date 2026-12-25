@@ -483,7 +483,8 @@ export const ENGLISH_CHECKOUT_LANGUAGE_DATA = {
   discountLowerSavingsText: "Your cart already gets an equal or better discount.",
   discountLowerSavingsThanText: "{other} gives an equal or bigger discount, so {other} is applied.",
   discountReplacesText: "{code} gives a bigger discount than {other}, so {code} is applied.",
-  discountAlreadyUsedText: "You have already used {code}.",
+  discountAlreadyUsedText:
+    "{code} is already on one of your orders. If that order's payment didn't go through, pay for that order or try again in a few hours.",
   discountOncePerCustomerText: "{code} works once per customer.",
   discountTimesPerCustomerText: "{code} works {count} times per customer.",
   discountUnavailableText: "{code} can't be used on this order.",
@@ -1241,7 +1242,8 @@ export const BANGLA_CHECKOUT_LANGUAGE_DATA: CheckoutLanguageData = {
   discountLowerSavingsText: "আপনার কার্টে এর সমান বা এর চেয়ে বেশি ছাড় আগেই আছে।",
   discountLowerSavingsThanText: "{other}-এ সমান বা বেশি ছাড়, তাই {other} দেওয়া হয়েছে।",
   discountReplacesText: "{code}-এ {other}-এর চেয়ে বেশি ছাড়, তাই {code} দেওয়া হয়েছে।",
-  discountAlreadyUsedText: "আপনি {code} আগেই ব্যবহার করেছেন।",
+  discountAlreadyUsedText:
+    "{code} আপনার একটি অর্ডারে আগেই ব্যবহার হয়েছে। সেই অর্ডারের পেমেন্ট না হয়ে থাকলে অর্ডারটির পেমেন্ট করুন, অথবা কয়েক ঘণ্টা পর আবার চেষ্টা করুন।",
   discountOncePerCustomerText: "একজন ক্রেতা {code} একবার ব্যবহার করতে পারবেন।",
   discountTimesPerCustomerText: "একজন ক্রেতা {code} {count} বার ব্যবহার করতে পারবেন।",
   discountUnavailableText: "{code} এই অর্ডারে ব্যবহার করা যাবে না।",

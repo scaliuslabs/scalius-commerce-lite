@@ -24488,6 +24488,7 @@
    "order.updated": "order",
    "order.paid": "order",
    "order.cancelled": "order",
+   "order.expired": "order",
    "order.fulfilled": "order",
    "order.refunded": "order",
    "return.updated": "return",
@@ -24840,6 +24841,21 @@
     "required": [
      "orderId",
      "previousStatus"
+    ],
+    "additionalProperties": false
+   },
+   "order.expired": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "orderId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+     }
+    },
+    "required": [
+     "orderId"
     ],
     "additionalProperties": false
    },

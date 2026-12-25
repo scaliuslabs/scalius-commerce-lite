@@ -719,9 +719,13 @@ function renderDiscountFacts(facts: CheckoutDiscountFacts | null): void {
   setAcceptedDiscountCodes(facts);
   const summary = document.getElementById("cartSummary");
   if (!summary) return;
+  // The use is this browser's own order, which the notice above leads to: nothing against the code.
+  const shown = facts && pendingCheckoutForThisTab()
+    ? { ...facts, rejectedCodes: facts.rejectedCodes.filter(({ reason }) => reason !== "already_used") }
+    : facts;
   renderDiscountPanel(
     summary,
-    { codes: cartStore.get().discountCodes, facts },
+    { codes: cartStore.get().discountCodes, facts: shown },
     activeCheckoutCopy(),
     {
       removeCode: (code) => {
