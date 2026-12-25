@@ -15,6 +15,7 @@ import {
 } from "../order-kernel";
 import { safeBatch, type Database } from "@scalius/database/client";
 import { PAYMENT_BLOCKED_ORDER_STATUSES, requestSessionCancelStatement } from "../payments";
+import type { PassedState } from "./courier-report";
 import { markShipmentReconciliationRequired } from "./delivery.service";
 
 /** Why a parcel waits for staff: its order or the stock could not follow it. */
@@ -24,10 +25,15 @@ export const ORDER_SYNC_FAILED = "order_status_inventory_reconcile_failed";
  * Holds a parcel whose order or stock refused to follow it: the courier's
  * word is kept, staff read why, and Repair follows it once that is put right.
  */
-export async function holdUnfollowed(db: Database, shipmentId: string, status: string, error: unknown): Promise<void> {
+export async function holdUnfollowed(db: Database, shipmentId: string, status: string, error: unknown, passed: readonly PassedState[] = []): Promise<void> {
+  const row = await db.select({ status: deliveryShipments.status, rawStatus: deliveryShipments.rawStatus }).from(deliveryShipments).where(eq(deliveryShipments.id, shipmentId)).get();
   // No order status with it: the order may move before Repair, which follows the parcel from where the order is then.
   await markShipmentReconciliationRequired(db, shipmentId, ORDER_SYNC_FAILED, {
-    status, metadata: { orderStatusSync: { shipmentStatus: status, failedStep: "order_follow" } },
+    status, metadata: {
+      orderStatusSync: { shipmentStatus: status, failedStep: "order_follow" },
+      // Where the parcel is, in the courier's own words: it goes on from there while its order waits.
+      waitingParcel: { status, ...(row?.status === status && row.rawStatus ? { rawStatus: row.rawStatus } : {}), ...(passed.length > 0 ? { passed } : {}) },
+    },
   }, error);
 }
 

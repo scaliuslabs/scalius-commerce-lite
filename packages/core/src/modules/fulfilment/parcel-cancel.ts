@@ -18,7 +18,7 @@ import type { BatchItem } from "drizzle-orm/batch";
 import { CANCELLABLE_SHIPMENT_STATUSES, isSettledShipment } from "@scalius/shared/shipment-state";
 import { isOrderOver } from "@scalius/shared/order-due";
 import { AppError, ConflictError, NotFoundError, ValidationError } from "@scalius/core/errors";
-import { askCourierToCancel, holdUnfollowed, shipmentMove, updateOrderStatusFromShipment, type CourierProvidersSource } from "../delivery";
+import { askCourierToCancel, holdUnfollowed, shipmentMove, updateOrderStatusFromShipment, type CourierProvidersSource, type PassedState } from "../delivery";
 import { isOrderInventoryConflictError, prepareTakenBackStock } from "../inventory";
 import {
     assertNoActivePaymentSessionAttempt,
@@ -76,6 +76,8 @@ export async function takeBackHandOver(
     db: Database,
     shipmentId: string,
     press?: HandOverPress,
+    /** It was cancelled and has moved on since, before its order followed that. */
+    calledOffBefore = false,
 ): Promise<TakenBack> {
     for (let attempt = 1; ; attempt += 1) {
         const parcel = await db.select({ orderId: deliveryShipments.orderId, status: deliveryShipments.status, pickedUpAt: deliveryShipments.pickedUpAt, returningAt: deliveryShipments.returningAt })
@@ -87,7 +89,7 @@ export async function takeBackHandOver(
         const ends = press && parcel.status !== press.to ? press : null;
         const from = parcel.status;
         if (ends ? !(ends.to === ShipmentStatus.CANCELLED ? canStillBeCancelled(parcel) : isParcelOut(from) || from === ShipmentStatus.CANCELLED)
-            : from !== (press ? press.to : ShipmentStatus.CANCELLED) || (!press && parcel.returningAt !== null)) return nothing;
+            : !calledOffBefore && (from !== (press ? press.to : ShipmentStatus.CANCELLED) || (!press && parcel.returningAt !== null))) return nothing;
 
         const order = await db.select({
             id: orders.id,
@@ -192,29 +194,39 @@ async function readHandOver(db: Database, orderId: string, shipmentId: string) {
  * The order and its stock follow a parcel's new state, whoever reported it.
  * The ledger goes first (the delivered gate reads it); a cancelled parcel is
  * one write of its own, and one the store has again is staff's
- * (`takeParcelBack`).
+ * (`takeParcelBack`). `first`: states it passed while its order waited, which
+ * the order follows before this one.
  */
-export async function followParcel(db: Database, shipmentId: string, status: string) {
+export async function followParcel(db: Database, shipmentId: string, status: string, first: readonly PassedState[] = []) {
     // Staff have it: the press moved everything.
     if (status === ShipmentStatus.RETURNED) return null;
+    let followed = 0;
     try {
+        for (const passed of first) {
+            if (passed === ShipmentStatus.CANCELLED) await takeBackHandOver(db, shipmentId, undefined, true);
+            else {
+                await syncCourierFulfilmentFromShipment(db, shipmentId, passed);
+                await updateOrderStatusFromShipment(db, shipmentId, passed);
+            }
+            followed += 1;
+        }
         if (status === ShipmentStatus.CANCELLED) {
             const taken = await takeBackHandOver(db, shipmentId);
             if (!taken.unitsBack) await askWhereUnitsAre(db, shipmentId);
             return taken;
         }
         await syncCourierFulfilmentFromShipment(db, shipmentId, status);
-        const followed = await updateOrderStatusFromShipment(db, shipmentId, status);
+        const synced = await updateOrderStatusFromShipment(db, shipmentId, status);
         // A late word that it comes back, of a parcel whose units all came in on a return: nobody is asked about it.
         if (status === ShipmentStatus.RETURNING || status === ShipmentStatus.PARTIAL_DELIVERED) {
             const parcel = await db.select({ orderId: deliveryShipments.orderId }).from(deliveryShipments).where(eq(deliveryShipments.id, shipmentId)).get();
             if (parcel) await safeBatch(db, endParcelsWithNothingOut(db, parcel.orderId) as never);
         }
-        return followed;
+        return synced;
     } catch (error) {
         // Its word is true whatever our side of it says (units the shelf no longer has, a refund in flight): that is ours to put right.
         if (!(error instanceof AppError)) throw error;
-        await holdUnfollowed(db, shipmentId, status, error);
+        await holdUnfollowed(db, shipmentId, status, error, first.slice(followed));
         return null;
     }
 }

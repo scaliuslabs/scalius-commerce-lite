@@ -419,7 +419,7 @@ export async function assertDeliveredOutlives(db: Database, open: (sql: string) 
   expect(back > 0 ? report?.reportedStatus : parcel!.status, `seed ${seed}: ${log.join(" | ")}`).toBe("delivered");
 }
 
-/** A booking called off or given up for lost while the order was busy, then the rider has the parcel, then vague words, then Repair: the rider has it, and its units are out. */
+/** A booking called off or given up for lost while the order was busy, then the rider has the parcel, then vague words, then Repair: that he has it stands, and its units are out. */
 export async function assertRiderOutlives(db: Database, open: (sql: string) => unknown, seed: number): Promise<void> {
   const random = randomOf(seed + 49_979_687), id = `h${seed}`;
   await fullShelf(db, id);
@@ -433,8 +433,49 @@ export async function assertRiderOutlives(db: Database, open: (sql: string) => u
   for (let n = random(3); n > 0; n -= 1) { const word = (["pending", "on_hold", "unknown"] as const)[random(3)]!; await push(db, booked, word, `late ${word}`); log.push(word as never); }
   await reconcileOrderShipment(db, id, booked);
   const order = await readOrder(db, id), why = `seed ${seed}: ${log.join(" | ")}`;
-  expect((await askedOfParcels(db, id)).parcels[0]!.status, why).toBe(has);
+  // The last word is where it is, as of a parcel that never waited; that a rider has it stands beside that.
+  expect((await db.select({ since: deliveryShipments.pickedUpAt }).from(deliveryShipments).where(eq(deliveryShipments.id, booked)).get())!.since, why).not.toBeNull();
   expect([order.status, units(order, "left"), (await ledgerOf(db, id)).off], why).toEqual(["shipped", 0, units(order, "sent")]);
+}
+
+/**
+ * A parcel that waits for staff is no other parcel: two orders alike hear the
+ * same words, one of them waits from a random word on, and after its Repair
+ * both stand the same.
+ */
+export async function assertWaitingChangesNothing(db: Database, open: (sql: string) => unknown, seed: number, seen: Set<string>): Promise<void> {
+  const random = randomOf(seed + 86_028_121), kurta = 1 + random(3), start = random(6), cod = random(2) === 0;
+  const words = Array.from({ length: 1 + random(5) }, () => COURIER_SHIPMENT_STATUSES[random(COURIER_SHIPMENT_STATUSES.length)]!), from = random(words.length);
+  const ids = [`w${seed}a`, `w${seed}b`] as const;
+  const log = `seed ${seed}: ${kurta} kurta, start ${start}${cod ? ", in cash" : ""}: ${words.map((word, at) => at === from ? `[waits] ${word}` : word).join(" | ")}`;
+  await fullShelf(db, ids[0]);
+  let waited = false;
+  for (const [index, id] of ids.entries()) {
+    await open(refundedUnitsOrder(id, { kurta }));
+    if (cod) await open(paidInCash(id));
+    if (start === 1 && kurta > 1) await send(db, id, { kurta: 1 });
+    const parcel = await bookParcel(db, id);
+    if (start === 2 || start === 3) await cancelBooking(db, id, parcel);
+    // One paid before is given back first, which cancels it.
+    if (start === 3) await (cod ? updateOrderStatus(db, id, "cancelled") : refund(db, id, {}, { amountMinor: kurta * PRICE + 6_000 }));
+    if (start >= 4 && !cod) await refund(db, id, { kurta: start === 4 ? 1 : kurta });
+    for (const [at, word] of words.entries()) {
+      if (index === 0 || at !== from) { await push(db, parcel, word, `${word} ${at}`); continue; }
+      const applied = await applyCourierReport(db, parcel, { status: word, rawStatus: `${word} ${at}` });
+      if (applied.outcome !== "applied") continue;
+      waited = true;
+      await holdUnfollowed(db, parcel, applied.status, new ConflictError("The order was busy."));
+    }
+    const { repair } = await askedOfParcels(db, id);
+    if (repair) await reconcileOrderShipment(db, id, parcel).catch((error: unknown) => { throw new Error(`${log}, Repair: ${String(error)}`); });
+    await expectAWayOn(db, id, `${log}, ${id}`);
+  }
+  const facts = async (id: string) => ({ ...await wholeOf(db, id), where: (await db.select({ status: deliveryShipments.status, pickedUp: sql<number>`${deliveryShipments.pickedUpAt} IS NOT NULL`.mapWith(Boolean) })
+    .from(deliveryShipments).where(eq(deliveryShipments.orderId, id)).orderBy(deliveryShipments.createdAt, deliveryShipments.id).all()) });
+  const [runs, waits] = [await facts(ids[0]), await facts(ids[1])];
+  const differ = Object.keys(runs).filter((key) => JSON.stringify(runs[key as keyof typeof runs]) !== JSON.stringify(waits[key as keyof typeof waits]));
+  if (differ.length > 0) throw new Error(`${log}: ${differ.map((key) => `${key} ${JSON.stringify(waits[key as keyof typeof waits])}, without the wait ${JSON.stringify(runs[key as keyof typeof runs])}`).join("; ")}`);
+  if (waited) seen.add(`${words.slice(from).length > 1 ? "words while it waits" : "waits at the last word"}`);
 }
 
 /** Staff are asked who has a parcel exactly when the units still paid for are with the buyer already: some parcels, some units refunded, delivered or back in any order. */
@@ -477,6 +518,7 @@ export async function assertPressRaces(db: Database, open: (sql: string) => unkn
   };
   for (const [name, acts] of Object.entries(races)) for (let round = 0; round < rounds; round += 1) {
     const id = `race_${name.replaceAll(" ", "_")}_${round}`;
+    await fullShelf(db, id);
     await open(refundedUnitsOrder(id, { kurta: 3 }));
     await send(db, id, { kurta: 1 });
     const own = (await db.select({ id: deliveryShipments.id }).from(deliveryShipments).where(eq(deliveryShipments.orderId, id)).get())!.id;
