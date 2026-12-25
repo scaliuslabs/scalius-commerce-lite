@@ -6,7 +6,6 @@
 // turns them into merchant-facing errors, keeps the limits and enters every
 // price at the market's price increment.
 import { and, asc, eq, sql } from "drizzle-orm";
-import { leftOutLimitMessage } from "../../utils/list-limits";
 import { containsText } from "../../utils/text-match";
 import type { BatchItem } from "drizzle-orm/batch";
 import { nanoid } from "nanoid";
@@ -602,7 +601,7 @@ export async function setPriceListPrices(db: Database, id: string, update: Price
         )).limit(1).get();
         if (broken) {
             const index = set.findIndex((entry) => entry.variantId === broken.variantId);
-            const message = leftOutLimitMessage("minQuantity", "1");
+            const message = "This product has quantity breaks in the list: say which quantity each price is for (`minQuantity`, 1 for one unit).";
             throw new ValidationError(message, { issues: [{ path: ["set", index, "prices", set[index]!.prices.findIndex((tier) => tier.minQuantity === undefined), "minQuantity"], message }] });
         }
     }
