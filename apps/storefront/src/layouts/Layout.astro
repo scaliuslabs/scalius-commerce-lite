@@ -25,7 +25,7 @@ import { cartDrawerPlan } from "@/lib/private-pages/drawer";
 import { privateAssetUrls } from "@/lib/private-pages/html";
 import { CART_DRAWER_PLAN_ID } from "@/lib/cart/drawer-plan";
 import type { AnalyticsConfig } from "@/lib/api";
-import { getCdnBase, getCdnOrigin, getSameOriginMediaSource, mediaImageUrl } from "@/lib/media-url";
+import { getCdnBase, getCdnOrigin, mediaImageUrl } from "@/lib/media-url";
 import {
   getRuntimeApiUrl,
   getRuntimeDashboardUrl,
@@ -487,11 +487,8 @@ const imageCdnAliases = (mediaSettings?.canonicalHostAliases ?? [])
   .filter(Boolean);
 
 const apiOrigin = publicApiUrl ? new URL(publicApiUrl).origin : null;
-// Media served from the store's own origin (lib/media-url.ts): the page needs
-// no hint for a second host, and client code rewrites media URLs the same way.
-const sameOriginMediaSource = getSameOriginMediaSource();
 // The media origin the page's images use (its scheme included: local media is plain http).
-const mediaOrigin = sameOriginMediaSource ? null : getCdnOrigin() || null;
+const mediaOrigin = getCdnOrigin() || null;
 // Runtime API URL, CDN domain, and currency for client-side JS (the
 // per-request platform context is not available to Vite client bundles).
 // Values only: components/WindowGlobals.astro copies them onto `window`.
@@ -503,7 +500,6 @@ const runtimeGlobals: Record<string, unknown> = {
   __CDN_DOMAIN__: cdnDomainUrl || "",
   __IMAGE_CDN_BASE_URL__: cdnDomainUrl || "",
   __IMAGE_CDN_CANONICAL_HOST_ALIASES__: imageCdnAliases,
-  ...(sameOriginMediaSource ? { __MEDIA_SOURCE_URL__: sameOriginMediaSource } : {}),
   ...(privateImages ? { __PRIVATE_IMAGE_ORIGINS__: privateImages } : {}),
   __CURRENCY_SYMBOL__: currencySymbol,
   __CURRENCY_CODE__: currencyCode,
