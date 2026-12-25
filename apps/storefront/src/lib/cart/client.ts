@@ -1913,7 +1913,8 @@ export async function renderCartItems(reprice = true) {
   const pending = cartLinePending();
   if (pending) await pending;
   paintCartLines();
-  if (reprice) await updateTotals();
+  // Without a new quote the cart still settles with the one on its way.
+  await (reprice ? updateTotals() : cartTotalsInFlight);
   syncCartPagePresentation(true);
 }
 
