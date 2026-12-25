@@ -42,9 +42,28 @@ The SDK is versioned with the platform: Scalius 2.0.0-rc.3 ships `scalius-plugin
 2. Point `package.json` at the new file (`"@scalius/plugin-sdk": "file:vendor/scalius-plugin-sdk-<new version>.tgz"`), delete the old tarball, and run `npm install`. Commit the new tarball, `package.json` and `package-lock.json` together.
 3. Run `npm test`, `npm run typecheck` and `npm run validate`. `validate` warns when the installed SDK is not the one `package.json` names (npm install was skipped), and when it was built from other sources than the tools expect: the checkout's sources for `pnpm plugin`, or the SDK build `scalius-plugin` came with.
 
+### A block on the product page
+
+```sh
+pnpm plugin create acme.fit-tips --product-block --dir ~/code/acme-fit-tips
+```
+
+A whole small app: the merchant writes a tip for a size or a colour, the product page shows the product's tips, and the one the buyer chose is marked. Change it from there:
+
+| File | What it is |
+| --- | --- |
+| `src/index.ts` | The manifest: one record type, the component that reads it, the island. Staff write the records in the dashboard under Content, Objects. |
+| `src/storefront.tsx` | The block, drawn on the server from the product and its records |
+| `src/islands/tips.ts` | Its browser part: follows the buy form |
+| `src/storefront.css` | Its look, on the store's own colours |
+| `src/storefront.test.ts` | Both halves together: `renderComponent` with `fixtureObjects`, then `mountIsland` on that markup |
+| `preview.json` | The records the preview draws with |
+
+`npm run dev` draws it again in `dist/preview.html` after each save (the server's part; `npm test` runs the island). In a store, once the app is active and a record is published, place the block: Online store, Customize, the Products page, Product information, Added by apps, then Publish.
+
 ### What the scaffold holds
 
-The scaffold writes `package.json` (no workspace protocol), its own `tsconfig.json`, `src/index.ts` (manifest and handlers: an event, an object, an admin page and a data update), `src/index.test.ts`, with `--storefront` also `src/storefront.tsx` (a section) and its test, an `AGENTS.md` for AI coding agents (with a `CLAUDE.md` pointing to it) and a `.gitignore` that keeps `*.pem` out of version control. `pnpm plugin create <vendor.name> --theme` writes the theme starter instead: a template, a section, header, footer and card skins, an island, a stylesheet, placeholder art and tests on three fixture stores ([Build a theme](docs/themes.md)). Inside this repository, `--dir plugins/<name>` (the default) makes a workspace package instead.
+The scaffold writes `package.json` (no workspace protocol), its own `tsconfig.json`, `src/index.ts` (manifest and handlers: an event, an object, an admin page and a data update), `src/index.test.ts`, with `--storefront` also `src/storefront.tsx` (a section) and its test, an `AGENTS.md` for AI coding agents (with a `CLAUDE.md` pointing to it) and a `.gitignore` that keeps `*.pem` out of version control. `--product-block` writes the block above instead, and `--theme` the theme starter: a template, a section, header, footer and card skins, an island, a stylesheet, placeholder art and tests on three fixture stores ([Build a theme](docs/themes.md)). Inside this repository, `--dir plugins/<name>` (the default) makes a workspace package instead.
 
 ## Install and activate an app locally
 
@@ -179,7 +198,7 @@ pnpm run deploy --yes           # compile the app into the API Worker
 - `harness.fn(point, input)` is as strict as checkout: it is typed by point, parses the input with the point's schema (a mismatch throws) and checks the answer the way the host does. An invalid answer returns `ok: false` with `function_invalid_output`, which production skips (or, with `onError: "block"`, stops checkout on). Pass `reads` as the host would resolve them. `ctx.messaging` and `ctx.orders` refuse without the scopes the host requires.
 - `build [plugin id ...]` packs the listed bundled apps (all by default) again; given app folders, it packs each into its `dist/` as `scalius-plugin build` does. `list` shows each bundled app and whether it is current. `remove <plugin id>` stops bundling one and deletes its folder in `installed-apps/`. `check` judges the packed apps in `installed-apps/` again, as every build and deploy does. A packed app that 2.0.0-rc.3 or older put into `plugins/` is moved by the next `build`, `add` or `remove`.
 - `live-installs <on|off>` records whether deploys let the store add apps while it runs. On is the default, wherever the host supports it.
-- `preview <path> [--out <html>] [--fixture <json>]` packs the app and writes a static preview using SDK fixtures and the real sanitizer. `dev <path> [--fixture <json>]` watches, repacks and refreshes that preview. A view that renders nothing says so. The fixture fills what the defaults leave out, keyed by view (`section:<type>`, `component:<type>`, `skin:<id>`): `{ "product": { "fields": { "engraving": true } }, "settings": { "component:preview": { "maxLetters": 12 } }, "objects": { "section:lookbook": { "looks": { "records": [], "fields": {} } } }, "context": { … } }`; `product` is merged over the fixture product page (product-slot components and the product_main skin). Core embeds appear as placeholders; this checks component markup and styles, not checkout actions or browser island behavior. Verify the composed journey in a local store before release.
+- `preview <path>` draws the storefront parts into one HTML file, with the values and records of the app's `preview.json`; `dev <path>` draws it again after each save ([Preview](docs/storefront.md#preview)). It checks markup and styles, not checkout actions or islands: test an island with `mountIsland`.
 - `wrangler-config [--local] [--capacity standard]` prints the API Wrangler config path. A generated config is `wrangler.deploy.gen.json` (`wrangler.local.deploy.gen.json` with `--local`); small capacity uses the committed config.
 
 After the deploy, the app shows on the Apps page as not active. A Super Admin reviews its requests and activates it. A first-party app in `plugins/` that is not in `scalius.plugins.json` shows under "Available to install" with its `pnpm plugin add` command.
@@ -291,7 +310,7 @@ Definition keys match the manifest. The host rejects an undeclared handler, and 
 - `lifecycle.install`, `activate`, `deactivate`, `uninstall`, `enable`, `disable`: `(ctx)`. `uninstall` also gets `{ keepData }`; `enable` and `disable` get `{ feature }`. No declaration needed.
 - `migrations["1"]`, `["2"]`: `(ctx)`. One for each `manifest.migrations[].version` (see "Data updates").
 
-**Events.** `EVENT_TOPICS` (`@scalius/plugin-sdk/manifest`; every topic's facts in [the event reference](docs/events.md)) lists the versioned topics, including order, inventory, customer, fulfillment, shipment, payment, discount, review, gift-card and object events. `customer.erased` (`{ customerId }`) means staff erased the customer's personal data: erase your own copies of that customer (keep only what your books need) and expect no further event for it; their orders stay with the contact scrubbed. The catalogue changes only by addition. An event carries ids, states and quantities, never contact data or money. Read the resource with `ctx.api`. Fulfilment and refund events (`order.fulfilled`, `fulfillment.created`, `fulfillment.voided`, `refund.created`, `refund.updated`) also list the order lines they cover, `lines: [{ orderItemId, variantId, quantity }]` (at most 500), so a handler can move units without a read; a refund's status is `pending`, then `refunded`, `failed` or `partial`.
+**Events.** `EVENT_TOPICS` (`@scalius/plugin-sdk/manifest`; every topic's facts in [the event reference](docs/events.md)) lists the versioned topics, including order, inventory, customer, fulfillment, shipment, payment, discount, review, gift-card and object events. `customer.erased` (`{ customerId }`) means staff erased the customer's personal data: erase your own copies of that customer (keep only what your books need) and expect no further event for it; their orders stay with the contact scrubbed. The catalogue changes only by addition. An event carries ids, states and quantities, never contact data or money. Read the resource with `ctx.api`. Fulfilment and refund events (`fulfillment.created`, `fulfillment.voided`, `refund.created`, `refund.updated`) also list the order lines they cover, `lines: [{ orderItemId, variantId, quantity }]` (at most 500), so a handler can move units without a read; a refund's status is `pending`, then `refunded`, `failed` or `partial`.
 
 - Delivery is at least once. `event.id` is stable across attempts: use it as your idempotency key.
 - A handler that throws or times out is retried after 1 min, 5 min, 30 min, 1 h, 3 h, 6 h and 12 h. After 8 attempts the delivery is exhausted and the merchant can retry it from the app's page.

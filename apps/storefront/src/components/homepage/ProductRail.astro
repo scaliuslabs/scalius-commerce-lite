@@ -19,7 +19,6 @@ import SectionHeader from "@/components/ui/SectionHeader.astro";
 import Icon from "@/components/icons/Icon.astro";
 import { currentRequestTheme } from "@/lib/storefront-theme-context";
 import { storefrontCopy } from "@/lib/storefront-copy";
-import { DEFAULT_CURRENCY } from "@scalius/shared/currency";
 
 interface Props {
   title: string;
@@ -27,8 +26,8 @@ interface Props {
   href: string | null;
   hrefLabel?: string;
   products: Product[];
-  currencySymbol?: string;
-  currencyCode?: string;
+  currencySymbol: string;
+  currencyCode: string;
   /** The rail starts in the first viewport (first photos load eagerly). */
   aboveFold?: boolean;
   width?: "collection" | "shelf";
@@ -43,8 +42,8 @@ const {
   href,
   hrefLabel,
   products,
-  currencySymbol = DEFAULT_CURRENCY.symbol,
-  currencyCode = DEFAULT_CURRENCY.code,
+  currencySymbol,
+  currencyCode,
   aboveFold = false,
   width = "shelf",
   headingId,

@@ -34,7 +34,6 @@ export function changesForEvent(event: Pick<OutboxEvent, "topic" | "resourceId" 
     case "order.updated":
     case "order.cancelled":
     case "order.expired":
-    case "order.fulfilled":
       return [{ topic: "orders", kind: event.topic, id: event.resourceId, ...(status ? { status } : {}) }];
     case "order.paid":
     case "order.refunded":
@@ -42,6 +41,9 @@ export function changesForEvent(event: Pick<OutboxEvent, "topic" | "resourceId" 
         { topic: "orders", kind: event.topic, id: event.resourceId },
         { topic: "payments", kind: event.topic, id: event.resourceId },
       ];
+    // The row of the order does not move for a second part: this alone tells the order page.
+    case "fulfillment.created":
+      return typeof facts.orderId === "string" ? [{ topic: "orders", kind: event.topic, id: facts.orderId }] : [];
     case "return.updated": {
       const orderId = typeof facts.orderId === "string" ? facts.orderId : undefined;
       return [

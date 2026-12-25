@@ -8,7 +8,6 @@
 
 import { discountPercentOff } from "@scalius/shared/money";
 import {
-  DEFAULT_CURRENCY,
   formatMoney,
   getCurrencyCode,
   getDecimalPlaces,
@@ -71,7 +70,7 @@ export interface BuyerVariantPricePresentation {
 }
 
 function currencyOf(pricing: ProductPricing): { code: string; places: number; increment: number } {
-  const code = pricing.currencyCode || getCurrencyCode() || DEFAULT_CURRENCY.code;
+  const code = pricing.currencyCode || getCurrencyCode();
   const explicit = pricing.currencyDecimalPlaces;
   const places = Number.isInteger(explicit) && explicit! >= 0 && explicit! <= 3
     ? explicit!

@@ -1,0 +1,28 @@
+// @vitest-environment happy-dom
+import { describe, expect, it } from "vitest";
+import { fixtureObjects, fixtureProductPage, mountIsland, renderComponent, storefrontShown } from "@scalius/plugin-sdk/storefront/testing";
+import { manifest } from "./index";
+import island from "./islands/tips";
+import storefront from "./storefront";
+
+const draw = (tips: Array<Record<string, unknown>>) =>
+  renderComponent(storefront, "tips", "product.buy_box.after", {}, { objects: fixtureObjects(manifest, { tips }) });
+
+describe("the tips block", () => {
+  it("shows the product's tips as text the store keeps whole, and nothing without any", () => {
+    const html = draw([{ product: "p1", choice: "M", tip: "Fits a <38 inch chest" }]);
+    expect(html).toContain("Fits a &lt;38 inch chest");
+    expect(storefrontShown(html, manifest.id).dropped).toBe(0);
+    expect(draw([])).toBe("");
+  });
+
+  it("marks the tip of the choice in the buy form, and follows it", () => {
+    const [first, second] = fixtureProductPage().product.variants;
+    const page = mountIsland(island, draw([first, second].map((variant) => ({ product: "p1", choice: variant!.options[0], tip: "A tip" }))), { product: { variantId: first!.id } });
+    const marked = () => page.element.querySelector<HTMLElement>("[data-chosen]")?.dataset.choice;
+    expect(marked()).toBe(first!.options[0]);
+    page.choose({ variantId: second!.id });
+    expect(marked()).toBe(second!.options[0]);
+    page.unmount();
+  });
+});

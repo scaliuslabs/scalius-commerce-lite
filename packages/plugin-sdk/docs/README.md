@@ -14,6 +14,7 @@ Start with the SDK's [quick start](../README.md). It shows how to scaffold an ap
 | [Event reference](events.md) | Generated from the event catalogue: every topic, the resource it is about, its facts and the stable read for the rest. |
 | [Storefront](storefront.md) | Drawing on the storefront: sections, components, skins, templates, page presets, slots, settings, bindings, islands, `Deferred`, core embeds, testing, the packer and the budgets. |
 | [Build a theme](themes.md) | A theme that works on any store, not only yours: the mental model, the portability rules (store identity, links, merchant fields, empty stores, artwork rights, no-JavaScript controls, languages and logical CSS) with right and wrong examples, testing on three stores, and a release checklist. |
+| [Template reference](theme-template.md) | Generated from the store's own schema: every token and block key a theme template may set, its values, the default theme's value and what it changes. |
 | [What we promise](promise.md) | What stays the same across releases and what does not, the security exception, contract versions and their support window, and how fresh the data an app reads is. |
 | [llms.txt](llms.txt) | A one-page index of these guides and the rules, for AI coding tools. |
 

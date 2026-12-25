@@ -407,7 +407,7 @@ An order can be placed unpaid and paid later (net terms).
 
 Reactions that move units (splitting stock or payouts per seller) need to know which order lines an event covers.
 
-- `order.fulfilled`, `fulfillment.created`, `fulfillment.voided`, `refund.created` and `refund.updated` carry `lines: [{ orderItemId, variantId, quantity }]` (at most 500, sorted by order line). Quantities only; read prices from the representation.
+- `fulfillment.created`, `fulfillment.voided`, `refund.created` and `refund.updated` carry `lines: [{ orderItemId, variantId, quantity }]` (at most 500, sorted by order line). Quantities only; read prices from the representation.
 - A refund is a record. Its status is `pending`, then `refunded`, `failed` or `partial`.
 - `refunds.create` (Sensitive `write_refunds`) takes `amountMinor` and optional `lines: [{ orderItemId, quantity }]`; each line's quantity is at most what earlier refunds that did not fail left. An amount-only refund has no lines. Money goes back through the payments it came from or as store credit, never to a destination the app names.
 - `order.refunded` still fires per completed refund payment, including refunds made at a provider outside Scalius, which have no refund record.

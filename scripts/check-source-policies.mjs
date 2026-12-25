@@ -41,6 +41,31 @@ export function codeFiles(path, extensions = codeExtensions) {
 
 const storefront = "apps/storefront/src";
 
+/** One country's facts as a literal, and the names that hold the launch market's (Bangladesh). */
+const FIXED_PLACE = String.raw`(?:BD|BDT|US|USD|Asia/Dhaka|\+?880|৳|Bangladesh)`;
+const LAUNCH_CONSTANT = String.raw`(?:DEFAULT_STORE_(?:COUNTRY|COUNTRY_NAME|CURRENCY|CURRENCY_SYMBOL|TIME_ZONE|REGION)|DEFAULT_CURRENCY|DELIVERY_HIERARCHY_COUNTRY|PLACE_ADDRESS_COUNTRY|LOCATION_COUNTRY)\b`;
+/** Where a fixed fallback is right, each with why; a new one needs its own reason. */
+const FIXED_FALLBACK_ALLOW = {
+  "packages/shared/src/place-fields.ts": "addressCountry: an address given without a country is a Bangladesh one, by the data's own rule",
+  "packages/shared/src/store-defaults.ts": "the launch market of a store that has not run store setup, in one place",
+  "packages/shared/src/store-country-defaults.ts": "the table of what each country implies",
+  "packages/shared/src/catalog-attributes.ts": "a store with no country yet reads numbers as the launch market does",
+  "packages/core/src/modules/settings/store-money.ts": "a store with no saved currency: the settings document's own default",
+  "packages/core/src/modules/onboarding/store-setup.service.ts": "store setup's own suggestion, which the merchant answers",
+  "packages/core/src/modules/tax/region-match.ts": "an order with no address at a store with no location: the tax setup's own documented last answer",
+  "packages/core/src/modules/checkout/cart-validation.ts": "callers inside core that pass no currency; every request passes the shop's",
+  "packages/core/src/modules/checkout/manual-order-apps.ts": "a branch on the country already read, not a fallback",
+  "packages/core/src/modules/orders/invoices/printable-artifact.ts": "invoices issued before orders held a currency (migration 0111) were all in taka",
+  "packages/core/src/modules/objects/records.ts": "a codec context for a record that holds no money field (one that does is refused without it)",
+  "packages/core/src/modules/analytics/reports/agreement.history.ts": "a test's made-up history, never shipped",
+  "packages/core/src/modules/analytics/reports/reports.fixture.ts": "a test fixture",
+  "apps/storefront/src/lib/currency.ts": "layoutCurrency: a page drawn without its layout",
+  "apps/storefront/src/lib/checkout/shipping-country.ts": "shippingCountryOf and the form's start: a form that posts no country is Bangladesh's own",
+  "apps/storefront/src/lib/checkout/quick-checkout.ts": "a branch on the country already read, not a fallback",
+  "apps/storefront/src/lib/checkout/phone-field.ts": "a field drawn without its country, which CheckoutPhoneField always writes",
+  "apps/storefront/src/components/CheckoutPhoneField.astro": "no country at all is accepted by the merchant's phone rule: the field still draws",
+};
+
 /**
  * paths: files or directories. forbid: no file may match any pattern.
  * require: every file must match every pattern. extensions: optional file filter.
@@ -347,6 +372,19 @@ export const policies = [
     sample: "url.searchParams.set(\"receiptToken\", receiptToken);",
   },
   {
+    rule: "a missing country, currency, time zone or phone code falls back to the page market's or the store's, never to a fixed one",
+    why: "a signed-in buyer in Germany with no saved address was given Bangladesh's address form (`saved?.countryCode || \"BD\"`), and a card drawn without its currency said taka in a euro store: the fixed fallback looks right in every Bangladesh store and is wrong in every other. A form starts in homeCountry, getStoreRegion or defaultShippingCountry; money comes from layoutCurrency or the record; an address somebody gave without a country is addressCountry's",
+    paths: [storefront, "apps/admin-v2/src", "packages/core/src", "packages/shared/src"],
+    allow: FIXED_FALLBACK_ALLOW,
+    forbid: [
+      new RegExp(String.raw`(?:\?\?|\|\|)=?\s*(?:["'\x60]${FIXED_PLACE}["'\x60]|${LAUNCH_CONSTANT})`),
+      // A default parameter or property, and a condition's other branch.
+      new RegExp(String.raw`\w\??(?::\s*\w+)?\s=\s(?:["'\x60]${FIXED_PLACE}["'\x60]|${LAUNCH_CONSTANT})\s*[,)}]`),
+      new RegExp(String.raw`\?[^?:;\n]*:\s*(?:["'\x60]${FIXED_PLACE}["'\x60]|${LAUNCH_CONSTANT})\s*[;,)}]`),
+    ],
+    sample: 'const savedCountry = saved?.countryCode || "BD";',
+  },
+  {
     rule: "every HTML sink takes sanitizeHtml's SafeHtml (renderRichHtml, innerHtml) or is a listed safe source",
     why: "merchant rich text once reached a sink raw and ran a noscript payload as script in a super admin's dashboard; Astro's set:html takes any string, so the SafeHtml type alone guards nothing there. Every set:html (outside script and style), dangerouslySetInnerHTML, innerHTML/outerHTML assignment, insertAdjacentHTML, document.write, TipTap setContent and `as SafeHtml` is refused unless this list says why its file is safe",
     paths: ["apps", "packages", "plugins"],
@@ -359,6 +397,7 @@ export const policies = [
       "packages/plugin-sdk/examples/pos/src/screens/till.ts": "the example till's constant markup, no value in it, in the sealed frame an app's screen has",
       "apps/admin-v2/src/routes/invoices.tsx": "a constant print stylesheet",
       "apps/admin-v2/src/routes/invoice.$orderId.tsx": "a constant print stylesheet",
+      "packages/plugin-sdk/src/storefront/testing.ts": "mountIsland puts an app's own markup into its test's document",
       "apps/admin-v2/test-support/polish.browser.mjs": "a browser test harness page, not shipped",
       "apps/admin-v2/test-support/tiptap.browser.mjs": "a browser test harness page, not shipped",
       "apps/storefront/test-support/buyer-chrome-css.differential.browser.mjs": "a browser test harness page (an empty document), not shipped",

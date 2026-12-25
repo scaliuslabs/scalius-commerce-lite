@@ -30,7 +30,7 @@ import {
   type PluginInstallationSource,
   type PluginInstallationStatus,
 } from "@scalius/database/schema";
-import { isEventTopicFilter } from "@scalius/shared/events";
+import { goneEventSentence, goneEventsOf } from "@scalius/shared/gone";
 import { looksLikePlaceholderCredential } from "@scalius/shared/plugins/placeholder-credentials";
 import { isPluginLinkValue } from "@scalius/shared/plugins/settings-schema";
 import { pluginObjectPatternIssues } from "@scalius/shared/plugins/object-patterns";
@@ -287,15 +287,11 @@ export function parseStoredPluginGrant(value: string | null, installed: PluginMa
  * 1. Before `themeVersion` was required: a template or page preset that does
  *    not state it was written for theme document version 10, as it was read
  *    when it was installed.
- * 2. A topic the platform removed from the event catalogue (the reserved
- *    privacy-request names, rc.1) leaves `events` and each feature's
- *    `events`: an installed app keeps running and loses only a topic nothing
- *    ever sent. An install or update naming one is still refused.
- * 3. A `link` setting default the link rule now refuses (it once took any
+ * 2. A `link` setting default the link rule now refuses (it once took any
  *    `/` path) is left out (`readableLinkDefaults`).
  */
 export function upgradeStoredPluginManifest(manifest: Record<string, unknown>): Record<string, unknown> {
-  return readableLinkDefaults(withoutRemovedEventTopics(statedThemeVersions(manifest)));
+  return readableLinkDefaults(statedThemeVersions(manifest));
 }
 
 /**
@@ -341,22 +337,6 @@ function statedThemeVersions(manifest: Record<string, unknown>): Record<string, 
       ...(Array.isArray(storefront.pagePresets) ? { pagePresets: stated(storefront.pagePresets) } : {}),
     },
   };
-}
-
-function withoutRemovedEventTopics(manifest: Record<string, unknown>): Record<string, unknown> {
-  let changed = false;
-  const prune = (list: unknown[]) => {
-    const kept = list.filter((topic) => typeof topic !== "string" || isEventTopicFilter(topic));
-    if (kept.length !== list.length) changed = true;
-    return kept;
-  };
-  const upgraded: Record<string, unknown> = { ...manifest };
-  if (Array.isArray(manifest.events)) upgraded.events = prune(manifest.events);
-  if (Array.isArray(manifest.features)) {
-    upgraded.features = manifest.features.map((feature) =>
-      (isObject(feature) && Array.isArray(feature.events) ? { ...feature, events: prune(feature.events) } : feature));
-  }
-  return changed ? upgraded : manifest;
 }
 
 function isObject(value: unknown): value is Record<string, unknown> {
@@ -697,6 +677,11 @@ function migratedVersionSql(pluginId: string) {
   return sql`(SELECT COALESCE(MAX(${pluginMigrations.version}), 0) FROM ${pluginMigrations} WHERE ${pluginMigrations.pluginId} = ${pluginId})`;
 }
 
+/** One line in the app's log for each thing its release lists that left the platform. */
+function goneLogStatements(db: Database, manifest: PluginManifest) {
+  return pluginLogStatements(db, manifest.id, goneEventsOf(manifest).map((name) => ({ level: "warn" as const, source: "host", message: goneEventSentence(name) }))).statements;
+}
+
 /** Installs (status `installed`, nothing runs yet) with the manifest's setting defaults. */
 export async function installPlugin(db: Database, input: InstallPluginInput): Promise<PluginInstallation> {
   const manifest = requireInstallableManifest(input.manifest, input.source);
@@ -735,6 +720,7 @@ export async function installPlugin(db: Database, input: InstallPluginInput): Pr
       ...registrationInserts(db, manifest.id, manifest, [], null),
       ...salesChannelStatements(db, manifest.id, manifest.salesChannels, false),
       forgetRetainedAppStatement(db, manifest.id),
+      ...goneLogStatements(db, manifest),
     ] as never);
   } catch (error) {
     if (isPrimaryKeyConflict(error)) throw new PluginError("installation_exists", `Plugin ${manifest.id} is already installed.`);
@@ -1131,6 +1117,7 @@ export async function updatePluginInstallation(
       // A failed app the update resumes receives the events kept while it was off.
       ...(status === "active" ? [releaseHeldPluginDeliveriesStatement(db, pluginId), releaseTimedAppJobsStatement(db, pluginId)] : []),
       ...templateBases,
+      ...goneLogStatements(db, manifest),
     ] as never);
   } catch (error) {
     if (isBatchGuardError(error, REVISION_GUARD)) await requireRevision(db, pluginId, input.expectedRevision, []);

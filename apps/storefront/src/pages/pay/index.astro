@@ -20,7 +20,7 @@ import { FORM_REQUEST_MAX_BYTES, readBoundedForm } from "@/lib/bounded-body";
 import { PRIVATE_NO_STORE_CACHE_CONTROL } from "@/lib/cache-policy";
 import { checkoutText, pageOrderNumber, pageDigits } from "@/lib/checkout-text";
 import { getGatewayPresentation } from "@/lib/checkout/gateway-presentation";
-import { formatMoney } from "@/lib/currency";
+import { formatMoney, layoutCurrency } from "@/lib/currency";
 import { getCustomerSessionTokenFromCookie } from "@/lib/customer-session-cookie";
 import { clearPayLinkCookieHeader, createOrderReceiptCookieHeader, readOrderPaymentProofs, readOrderReceiptCookie } from "@/lib/order-receipt-cookie";
 import { payCopy, type PayMessage } from "@/lib/pay-copy";
@@ -111,7 +111,7 @@ if (isPost && proof && view.link === "active" && state.kind === "form") {
 
 const order = view.link === "active" ? view.order : null;
 const payment = view.link === "active" ? view.payment : null;
-const money = (amount: number) => formatMoney(amount, { code: order?.currencyCode ?? "BDT" });
+const money = (amount: number) => formatMoney(amount, { code: order?.currencyCode ?? layoutCurrency(layoutData).code });
 const message: PayMessage | null = state.kind === "message" ? state.message : null;
 const amountText = payment ? money(payment.amountDue) : "";
 const checkUrl = () => {

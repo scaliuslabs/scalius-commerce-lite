@@ -26,7 +26,7 @@ import {
   type CustomFieldWireValidations,
 } from "@scalius/shared/custom-fields";
 import { sameFormValue } from "~/lib/form-values";
-import { DEFAULT_CURRENCY, getDecimalPlaces } from "@scalius/shared/currency";
+import { getDecimalPlaces } from "@scalius/shared/currency";
 import { ConfirmDialog } from "~/components/admin/shared/ConfirmDialog";
 import { useDirtyDialogClose } from "~/components/admin/shared/use-dirty-dialog-close";
 import { Alert, AlertDescription } from "~/components/ui/alert";
@@ -149,7 +149,7 @@ export function CustomFieldDefinitionDialog({ ownerType, definition, open, onOpe
   onOpenChange: (open: boolean) => void;
 }) {
   const t = useMessages(customFieldMessages);
-  const currencyCode = useCurrency().code ?? DEFAULT_CURRENCY.code;
+  const currencyCode = useCurrency().code;
   const context = useMemo(() => ({ decimalPlaces: getDecimalPlaces(currencyCode), currencyCode }), [currencyCode]);
   const [draft, setDraft] = useState<Draft>(() => draftOf(definition, context));
   // The key follows the name until the merchant types their own (clearing it follows the name again).

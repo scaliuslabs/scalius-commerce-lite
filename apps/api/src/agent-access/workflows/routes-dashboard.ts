@@ -1339,7 +1339,7 @@ export const DASHBOARD_AGENT_WORKFLOW_ROUTES = [
     title: "Manage webhooks",
     summary: "Read, create, edit, test and troubleshoot webhook endpoints, their deliveries and recent store events.",
     examples: [
-      "Send order.paid and order.fulfilled events to https://erp.example.com/hooks, then send a test and show its result.",
+      "Send order.paid and fulfillment.created events to https://erp.example.com/hooks, then send a test and show its result.",
       "Why is my accounting webhook failing? Show its last deliveries and retry the failed one once it is fixed.",
     ],
     tags: ["webhooks", "events", "integrations", "security"],

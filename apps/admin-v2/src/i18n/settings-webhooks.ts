@@ -20,6 +20,8 @@ export const webhooksMessages = defineMessages({
     failedStreak: "Last {count, plural, one {# delivery} other {# deliveries}} failed",
     lastSuccess: "Last delivered {date}",
     neverDelivered: "Nothing delivered yet",
+    goneTopic: "{event} is no longer sent.",
+    goneTopicInstead: "{event} is no longer sent. Choose “{instead}” instead.",
     moreTopics: "+{count}",
 
     actionsFor: "Actions for {url}",
@@ -161,6 +163,8 @@ export const webhooksMessages = defineMessages({
     failedStreak: "শেষ {count}টি ডেলিভারি ব্যর্থ হয়েছে",
     lastSuccess: "শেষ ডেলিভারি {date}",
     neverDelivered: "এখনো কিছু ডেলিভারি হয়নি",
+    goneTopic: "{event} আর পাঠানো হয় না।",
+    goneTopicInstead: "{event} আর পাঠানো হয় না। এর বদলে “{instead}” বেছে নিন।",
     moreTopics: "+{count}",
 
     actionsFor: "{url}-এর অপশন",
@@ -326,7 +330,6 @@ export const webhookTopicMessages = defineMessages<EventTopicFilter>({
     "order.paid": "Order paid",
     "order.cancelled": "Order cancelled",
     "order.expired": "Checkout ended unpaid",
-    "order.fulfilled": "Order fulfilled",
     "order.refunded": "Order refunded",
     "return.updated": "Return updated",
     "product.created": "Product created",
@@ -393,7 +396,6 @@ export const webhookTopicMessages = defineMessages<EventTopicFilter>({
     "order.paid": "অর্ডারের পেমেন্ট হয়েছে",
     "order.cancelled": "অর্ডার বাতিল হয়েছে",
     "order.expired": "পেমেন্ট ছাড়াই চেকআউট শেষ হয়েছে",
-    "order.fulfilled": "অর্ডার পাঠানো হয়েছে",
     "order.refunded": "অর্ডার রিফান্ড হয়েছে",
     "return.updated": "রিটার্ন আপডেট হয়েছে",
     "product.created": "প্রোডাক্ট তৈরি হয়েছে",
