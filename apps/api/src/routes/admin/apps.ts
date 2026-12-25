@@ -64,6 +64,7 @@ import {
   pluginFeatureOwners,
   pluginFeatureRequest,
   pluginGrantAdditions,
+  pluginRequiredQuestions,
   pluginGrantKey,
   pluginGrantRequest,
   pluginHasStorefrontModule,
@@ -106,6 +107,7 @@ import { providerConnections } from "../../plugins/provider-connection";
 
 import { canInstallLive } from "../../plugins/loaders/sandbox-availability";
 import { storeLimits } from "@scalius/shared/capacity";
+import { resolveMediaUrl } from "@scalius/shared/media-url";
 import { storefrontAppThemeProblems } from "@scalius/shared/storefront-theme/app-templates";
 import { STOREFRONT_PAGE_TEMPLATES } from "@scalius/shared/storefront-theme/pages";
 import { STOREFRONT_THEME_APP_PARTS_MAX, storefrontThemeAppParts, storefrontThemeAppReferences } from "@scalius/shared/storefront-theme/app-references";
@@ -167,6 +169,7 @@ const grantSchema = z.object({
   storefrontPixel: z.boolean().openapi({ description: "Runs a pixel that hears buyer events on every page, checkout included, in a sandboxed frame, once the buyer's consent allows it." }),
   storefrontBuyerPages: z.boolean().openapi({ description: "Draws its header or footer on the buyer's account, receipt and order pages, rebuilt inert inside a shadow root: no app code runs there and nothing it draws takes input." }),
   buyerFiles: z.boolean().openapi({ description: "Asks buyers to upload files (a checkout attribute or line input of type file): it receives their files." }),
+  requiredQuestions: z.array(z.string()).openapi({ description: "Buyer questions an order cannot be placed without: attribute.<key> (a required checkout attribute) or line.<key> (a line input that needs a decision). One not granted is asked as an optional question." }),
   features: z.array(z.string()).openapi({ description: "The app's features that are on (empty for apps that declare none)." }),
   messageRecipients: z.array(z.string()).openapi({ description: "Fields of the app's own records (<object>.<field>) whose email addresses or phone numbers it may message." }),
 }).openapi("AppGrant", { description: "What an app may do; the consent screen lists it in plain words." });
@@ -343,6 +346,7 @@ const appDetailSchema = appSummarySchema.extend({
   request: grantSchema,
   granted: grantSchema.nullable(),
   added: grantSchema.openapi({ description: "What the request adds to the approved grant (everything before the first approval)." }),
+  requiredQuestions: z.array(z.object({ id: z.string(), label: z.string() })).openapi({ description: "The questions of `request.requiredQuestions` with the words buyers see." }),
   checkoutContinues: z.array(z.object({
     point: z.enum(PLUGIN_FUNCTION_POINTS),
     at: z.string().openapi({ description: "When the store turned its blocking off (ISO 8601)." }),
@@ -358,6 +362,8 @@ const appDetailSchema = appSummarySchema.extend({
     open: z.boolean().openapi({ description: "Checkout is not calling the function now: it applies its failure policy (refuses checkout when the function is approved as blocking, else goes on without it)." }),
     openUntil: z.string().nullable().openapi({ description: "When checkout tries the function again (ISO 8601); null when closed." }),
     blocking: z.boolean().openapi({ description: "Approved as blocking: while open, checkout refuses orders." }),
+    failure: z.enum(FUNCTION_FAILURES).nullable().openapi({ description: "How it fails: `invalid_answer` when the store cannot use its answers (the app needs an update; checkout goes on without them, or refuses when it is blocking), any other only for a blocking function. Null otherwise." }),
+    since: z.string().nullable().openapi({ description: "With `failure`: since when (ISO 8601)." }),
   })).openapi({ description: "Checkout functions that failed recently (circuit breaker); empty when every function answers." }),
   refusing: z.object({
     refusals: z.number().int().openapi({ description: "Buyers' checkouts the app refused with none accepted between, counted at most once every five minutes." }),
@@ -668,6 +674,7 @@ async function detail(c: Context<{ Bindings: Env }>, installation: PluginInstall
     request,
     granted: installation.grant,
     added: pluginGrantAdditions(installation.grant, request),
+    requiredQuestions: pluginRequiredQuestions(installation.declaredManifest),
     checkoutContinues: installation.checkoutContinues.map((entry) => ({ point: entry.point, at: new Date(entry.at * 1000).toISOString() })),
     scopes,
     features,
@@ -681,6 +688,8 @@ async function detail(c: Context<{ Bindings: Env }>, installation: PluginInstall
       openUntil: circuit.openUntil === null ? null : new Date(circuit.openUntil * 1000).toISOString(),
       blocking: manifest.functions.some((fn) => fn.point === circuit.point && fn.onError === "block")
         && Boolean(installation.grant?.blockingFunctions.some((point) => point === circuit.point)),
+      failure: circuit.failure,
+      since: circuit.since === null ? null : new Date(circuit.since * 1000).toISOString(),
     })),
     refusing: refusing[0]
       ? {
@@ -1006,6 +1015,7 @@ const appAdminSurfacesSchema = z.object({
   routes: z.array(surfaceRouteSchema),
   /** Its providers: dashboard search opens each one's setup where its capability lives. */
   providers: z.array(appProviderEntrySchema),
+  imageHosts: z.array(z.string()).openapi({ description: "Hosts whose images the app's pages may draw: its approved outside hosts and the store's media." }),
   translations: appTranslationsSchema.optional(),
 }).openapi("AppAdminSurfaces");
 
@@ -1025,6 +1035,8 @@ const surfacesRoute = createRoute({
 
 app.openapi(surfacesRoute, async (c) => {
   const installations = await listPluginInstallations(c.get("db"));
+  const media = resolveMediaUrl("image", c.env.CDN_DOMAIN_URL);
+  const mediaHosts = URL.canParse(media) ? [new URL(media).host] : [];
   const apps = installations
     .filter((installation) => installation.status === "active" && installation.grant !== null)
     .map((installation) => {
@@ -1053,6 +1065,7 @@ app.openapi(surfacesRoute, async (c) => {
         })),
         routes: routes.admin.map((route) => ({ name: route.name, methods: [...route.methods] })),
         providers: installation.manifest.providers.map((provider) => providerEntry(installation, provider)),
+        imageHosts: [...installation.manifest.allowedHosts, ...mediaHosts],
         translations: translations ?? null,
       };
     })

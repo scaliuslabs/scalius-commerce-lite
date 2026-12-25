@@ -73,6 +73,17 @@ const JSON_MEMBER_PATH_LITERAL = {
 
 export const policies = [
   {
+    rule: "a dashboard route writes roles, who holds them, and a person's grants and denials only through apps/api/src/routes/admin/access-changes.ts (changeAccess)",
+    why: "it alone works out what everyone may do before and after and refuses a change that moves a right the caller lacks; a write beside it lets a lead give or take what they do not hold",
+    paths: ["apps/api/src"],
+    allow: { "apps/api/src/routes/admin/access-changes.ts": "the one place" },
+    forbid: [
+      /\.(?:insert|update|delete)\(\s*(?:userRoles|userPermissions|rolePermissions|roles)\s*\)/,
+      /\b(?:assignRoleToUser|removeRoleFromUser|setUserPermissionOverride|removeUserPermissionOverride)\(/,
+    ],
+    sample: "await db.delete(userRoles).where(eq(userRoles.userId, id));",
+  },
+  {
     rule: "a database failure is read by its kind, marker or constraint (DatabaseError), never by its message text",
     why: "each engine words its errors differently and an engine bump rewords them: a text match that held on one provider silently stopped matching on another (a PostgreSQL foreign key read as a 500), and a substring matched errors it was never about (any message saying 'conflict' was retried as a write conflict). Each adapter maps its engine's errors once (packages/database/src/errors.ts, its per-engine fixture test proves the mapping)",
     paths: ["apps/api/src", "packages/core/src", "packages/database/src"],

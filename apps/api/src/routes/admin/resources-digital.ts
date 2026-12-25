@@ -37,7 +37,7 @@ import { jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses
 import { isoTimestampSchema } from "../../schemas/timestamps";
 import { nextCursorSchema } from "../../utils/bounded-page";
 import { epochSeconds, resourcePage, resourcePageQuery, updatedOrder } from "../../utils/resource-page";
-import { afterResponse } from "../../background/after-response";
+import { afterResponse, executionContextOf } from "../../background/after-response";
 import { idempotencyKeyHeaderSchema } from "./idempotency";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
@@ -283,7 +283,7 @@ app.openapi(createRoute({
     // The delivery message the handover queued goes out now; the sweep retries what this misses.
     await afterResponse(c, "digital access grant", async () => {
       const { drainNotificationOutbox } = await import("../../background/notifications");
-      await drainNotificationOutbox(db, c.env);
+      await drainNotificationOutbox(db, c.env, executionContextOf(c));
     });
   }
   return ok(c, { entitlement: await readAccessResource(db, result.entitlementId), outcome: result.outcome });

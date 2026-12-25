@@ -89,7 +89,7 @@ export const ui = {
     ({ type: "progress", label, value, max, ...options }),
   table: (options: Options<"table">): PluginUiNode => ({ type: "table", ...options }),
   empty: (title: string, options: Options<"empty-state", "title"> = {}): PluginUiNode => ({ type: "empty-state", title, ...options }),
-  /** An https URL (admin), or `{ media }` / `{ app: "public/…" }` (buyer). */
+  /** An https URL on one of your `allowedHosts` or the store's media (admin), or `{ media }` / `{ app: "public/…" }` (buyer). */
   image: (src: PluginUiImageSource, alt: string, options: Options<"image", "src" | "alt"> = {}): PluginUiNode => ({ type: "image", src, alt, ...options }),
   link: (text: string, to: PluginUiTarget): PluginUiNode => ({ type: "link", text, to }),
   /** A tone's glyph in a circle beside words that say the same (buyer): "!", a tick, "i", "×" or a dot. */

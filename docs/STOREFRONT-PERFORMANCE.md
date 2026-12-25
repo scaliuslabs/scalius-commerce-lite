@@ -127,7 +127,7 @@ The `GET /cart` and `GET /checkout` HTML does not depend on the buyer, so the ga
 | The same page again (all parts validated hits) | same test | exactly 1 statement, 1 wave, identical bodies |
 | A page with app drawings | same test ("gives app component sections their products and images") | relative to the plain page: one app source adds 2 round trips and 1 wave, two sources 3 round trips and 2 waves |
 | Batch safety, and batchable reads only in read-only route families | `storefront-batch*.test.ts`, `runtime/storefront-render-families.test.ts` | exact |
-| API Worker size | `pnpm check:api-bundle` (also in every deploy) | at most 90% of 64 MiB uncompressed, and at most 1.25 MiB of JavaScript in the entry and its static imports (compiled at every isolate start) |
+| API Worker size | `pnpm check:api-bundle` (also in every deploy) | at most 90% of 64 MiB uncompressed, and at most 1 MiB of JavaScript in the entry and its static imports (compiled at every isolate start; a Turso or PostgreSQL store's driver loads with its first query) |
 | CPU of a storefront page on a fresh API isolate | `CAPACITY_WORKERD=1` harness (`capacity-workerd.test.ts`) | under 300 ms for the product and home batches (measured 136 and 124 ms) |
 | Product JSON-LD weight | `commerce-structured-data.product-group.test.ts` | at most 20 KB (`PRODUCT_JSON_LD_MAX_BYTES`) |
 | Dependency cache correctness | `cache-dvc.property.test.ts`, `cache-dvc.race.test.ts` | zero findings |

@@ -51,7 +51,7 @@ import { resolveCanonicalIdempotencyKey } from "../idempotency-key";
 import { createCheckoutAppFunctions } from "../../../plugins/checkout-functions";
 import { getOptionalExecutionContext } from "../../../utils/execution-context";
 import { requestAppProviders } from "../../../plugins/providers/app-providers";
-import { requestActorId, requestStaffId, requireActorId } from "../request-actor";
+import { requestActorId, requestStaffId, requireActorId, requireRecordPayment } from "../request-actor";
 import { handOverOrderLines } from "./fulfilments";
 import { ValidationError } from "../../../utils/api-error";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
@@ -337,6 +337,7 @@ app.openapi(createOrderRoute, async (c) => {
  * `attributes` are checked against the apps' declared checkout fields.
  */
 export async function placeManualOrder(c: Context<{ Bindings: Env }>, data: CreateOrderInput) {
+    if (data.paid || data.pointOfSale) requireRecordPayment(c);
     const db = c.get("db");
     const actor = requireActorId(c, "Sign in again to place the order.");
     const ctx = getOptionalExecutionContext(c) as ExecutionContext | undefined;

@@ -176,7 +176,7 @@ const batchCreateRoute = createRoute({
   when: "Use when an importer or app adds many brands at once (up to the store's bound per call); each item has its own key, so a retry never duplicates.",
   tags: TAGS,
   summary: "Create many brands in one call",
-  description: "Creates up to the store's bound of brands (50 at standard capacity, fewer at small capacity), each the body of `brands.create` plus a `key` of yours. Items run in order and one refusal never stops the others: each result is `created`, `replayed` (that key already created its brand earlier; nothing is created again) or `failed` with the refusal's code. Each result carries the brand as `brands.get` reads it. Send an Idempotency-Key too: a repeat of the whole request returns the first response.",
+  description: "Creates up to the store's bound of brands, at most 50, each the body of `brands.create` plus a `key` of yours. Items run in order and one refusal never stops the others: each result is `created`, `replayed` (that key already created its brand earlier; nothing is created again) or `failed` with the refusal's code. Each result carries the brand as `brands.get` reads it. Send an Idempotency-Key too: a repeat of the whole request returns the first response.",
   request: { headers: idempotencyKeyHeaderSchema, body: jsonBody(batchCreateBody) },
   responses: { 200: jsonResponse("One result per item, in request order", successEnvelope(batchResultSchema("brand", BrandResource))) },
   errors: [409],

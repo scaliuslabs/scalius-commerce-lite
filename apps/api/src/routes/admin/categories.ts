@@ -435,7 +435,7 @@ const batchCreateRoute = createRoute({
     when: "Use when an importer or app adds many product categories at once, parents before children; each item has its own key, so a retry never duplicates.",
     tags: ["Admin - Categories"],
     summary: "Create many categories in one call",
-    description: "Creates up to the store's bound of categories (50 at standard capacity, fewer at small capacity), each the body of `categories.create` plus a `key` of yours. Items run in order (put a parent before its children) and one refusal never stops the others: each result is `created`, `replayed` (that key already created its category earlier; nothing is created again) or `failed` with the refusal's code. Each result carries the category as `categories.get` reads it. Send an Idempotency-Key too: a repeat of the whole request returns the first response.",
+    description: "Creates up to the store's bound of categories, at most 50, each the body of `categories.create` plus a `key` of yours. Items run in order (put a parent before its children) and one refusal never stops the others: each result is `created`, `replayed` (that key already created its category earlier; nothing is created again) or `failed` with the refusal's code. Each result carries the category as `categories.get` reads it. Send an Idempotency-Key too: a repeat of the whole request returns the first response.",
     request: { headers: idempotencyKeyHeaderSchema, body: jsonBody(batchCreateBody) },
     responses: { 200: jsonResponse("One result per item, in request order", successEnvelope(batchResultSchema("category", CategoryResource))) },
     errors: [409],

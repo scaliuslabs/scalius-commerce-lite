@@ -24,13 +24,15 @@ import {
 } from "../agent-access/dispatch";
 import { writeAgentAuditEvent } from "../agent-access/audit";
 import type { PluginPrincipal } from "../agent-access/types";
-import { authorizePluginOperation, pluginTierAllows, pluginWithinRateLimit, resolvePluginPrincipal } from "./authority";
+import { authorizePluginOperation, pluginTierAllows, pluginWithinRate, resolvePluginPrincipal } from "./authority";
 import { projectOperationResponse } from "./protected-response";
 import { MAX_PROJECTION_DEPTH, SchemaProjectionDepthError } from "@scalius/shared/schema-projection";
 import { IDEMPOTENCY_KEY_PATTERN } from "../routes/admin/idempotency";
 import { appOperationName, resolveAppOperation } from "./app-operations";
 import { APP_ERROR_CODES, isAppErrorCode, type AppErrorCode } from "@scalius/shared/plugins/app-errors";
 import { appErrorDetails } from "@scalius/shared/plugins/app-error-details";
+import { storeLimits } from "@scalius/shared/capacity";
+import { RATE_LIMIT_WINDOW_SECONDS } from "../utils/rate-limit";
 
 /**
  * A dispatch refusal as the app sees it: one of the sealed app error codes
@@ -54,8 +56,8 @@ export function dispatchRefusalCode(code: string): AppErrorCode {
   return DISPATCH_REFUSALS[code] ?? (isAppErrorCode(code) ? code : "internal_error");
 }
 
-function refusal(status: number, code: AppErrorCode, message: string): PluginApiResult<never> {
-  return { ok: false, status, data: null, error: { code, message } };
+function refusal(status: number, code: AppErrorCode, message: string, details?: Record<string, unknown>): PluginApiResult<never> {
+  return { ok: false, status, data: null, error: { code, message, ...(details ? { details } : {}) } };
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -111,7 +113,7 @@ function createPluginDispatchAuthority(db: Database): OperationDispatchAuthority
     },
     authorize: async (principal, operation) => authorizePluginOperation(principal, operation),
     surface: () => "dashboard",
-    withinRateLimit: (principal, env) => pluginWithinRateLimit(env, "api", principal.pluginId),
+    withinRateLimit: (principal, env) => pluginWithinRate(env, "api", principal.pluginId, storeLimits().plugins.callsPerMinute),
     inactive: { code: "installation_inactive", message: "The app is not active." },
     auditActor: (principal) => ({
       grantId: null,
@@ -241,6 +243,9 @@ export async function callPluginOperation(options: {
         return refusal(403, "api_operation_not_stable", `${name} is not part of the stable app API.`);
       }
       const code = dispatchRefusalCode(error.code);
+      if (code === "rate_limited") {
+        return refusal(429, code, `Over ${storeLimits().plugins.callsPerMinute} calls a minute; try again in a minute.`, { retryAfterSeconds: RATE_LIMIT_WINDOW_SECONDS });
+      }
       return refusal(APP_ERROR_CODES[code].status, code, error.message);
     }
     if (error instanceof SchemaProjectionDepthError) {
