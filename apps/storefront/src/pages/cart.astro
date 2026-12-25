@@ -1203,13 +1203,16 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
         then shows or hides it as the checked cart says. */}
     <style is:global>
       #cartPageRoot[data-cart-prepaint="items"][data-cart-state="loading"] :is(#checkoutPanel, [data-part="dock"]) { display: block; }
-      /* Under 64rem, where the form stacks under the lines, nothing after the loading lines in the page's flow is drawn
-         (the form, a theme's fold bar, the apps' blocks below the cart; Place order's dock stays): the lines arrive and
-         the rest appears with them, so nothing painted moves down (a layout shift). From 64rem the form stands beside
-         the lines and is drawn at once, as the rule above says. Clear cart's row keeps its room under the loading lines. */
-      @media (max-width: 63.99rem) {
-        #cartPageRoot[data-cart-prepaint="items"][data-cart-state="loading"] :is([data-part="lines"], :has([data-part="lines"])) ~ :is(#checkoutPanel, :not([data-part="dock"])) { display: none; }
-      }
+      /* While the lines load, nothing that follows them or the summary in the page's order is drawn (the form, a
+         theme's fold bar, the apps' blocks; Place order's dock stays): they arrive and the rest appears with them, so
+         nothing painted moves (a layout shift). The store's own form stands before them on a wide screen
+         (CART_COLUMN_PLACE_SCRIPT) and is drawn at once; a theme may stand it under them at any width. */
+      #cartPageRoot[data-cart-prepaint="items"][data-cart-state="loading"] :is([data-part="lines"], [data-part="summary"], :has([data-part="lines"], [data-part="summary"])) ~ :is(#checkoutPanel, :not([data-part="dock"], [data-part="lines"], :has([data-part="lines"]))),
+      #cartPageRoot[data-cart-prepaint="items"][data-cart-state="loading"] :is([data-part="lines"], [data-part="summary"], :has([data-part="lines"], [data-part="summary"])) ~ * #checkoutPanel { display: none; }
+      /* In a form drawn at once, what follows an app's block still to come keeps its room unseen (lib/cart/reveal.ts). */
+      #cartPageRoot[data-app-blocks~="checkout.contact.after"][data-cart-state="loading"] [data-buyer-ui-target="checkout.contact.after"] ~ *,
+      #cartPageRoot[data-app-blocks~="checkout.delivery.after"][data-cart-state="loading"] [data-buyer-ui-target="checkout.delivery.after"] ~ * { visibility: hidden; }
+      /* Clear cart's row keeps its room under the loading lines. */
       #cartPageRoot[data-cart-prepaint="items"][data-cart-state="loading"] [data-part="lines-clear"] { display: block; visibility: hidden; }
       #cartPageRoot:has(#checkoutFormCard.hidden) [data-part="dock"] { display: none; }
       /* Focus moved by keyboard is never left under the docked Place order. */

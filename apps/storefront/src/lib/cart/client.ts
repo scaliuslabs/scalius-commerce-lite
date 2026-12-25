@@ -5,7 +5,7 @@ import { holdFocus, redraw, redrawHtml } from "@/lib/redraw";
 import { buyerApiErrorTextNow, loadBuyerApiErrors } from "../buyer-api-error-text-later";
 import { readBuyerAttributes } from "@/lib/buyer-ui/state";
 import { buyerUiDrawn, prepareBuyerUi, renderBuyerUiWhenNeeded } from "@/lib/buyer-ui/lazy";
-import { FIRST_REVEAL_WAIT_MS, cartColumnHasAppBlocks, cartHasReservedBlocks, keepReservedBlockHeights, reserveKnownBlockHeights, settleBlockHeights } from "./reveal";
+import { FIRST_REVEAL_WAIT_MS, cartHasAppBlocks, keepReservedBlockHeights, reserveKnownBlockHeights, settleBlockHeights } from "./reveal";
 import { storefrontUiSlotsOn } from "@scalius/shared/plugins/storefront-protocol";
 import { buyerUiLocaleHeaders } from "@/lib/buyer-ui/locale";
 import { emitBuyerEvent } from "@/lib/buyer-events/bus";
@@ -2464,12 +2464,12 @@ export async function initCartFunctionality() {
   // answer lands inside each line's fixed status slot and below the totals.
   // Its app blocks are drawn with the lines when it answers within
   // FIRST_REVEAL_WAIT_MS; a slower check never holds the lines longer.
-  // Only a store with an app that draws a block in the cart column holds the lines, and only until the room of each
+  // Only a store with an app that draws a block on the page holds the lines, and only until the room of each
   // block is known (remembered from the last view) or the check's blocks are drawn, at most FIRST_REVEAL_WAIT_MS.
   const pageRoot = document.getElementById("cartPageRoot");
-  const appBlocks = cartHasReservedBlocks(pageRoot);
-  firstRevealHeld = cartColumnHasAppBlocks(pageRoot) && Object.keys(cartStore.get().items).length > 0;
-  if (firstRevealHeld) prepareBuyerUi();
+  const blocksRoot = pageRoot && cartHasAppBlocks(pageRoot) && Object.keys(cartStore.get().items).length > 0 ? pageRoot : null;
+  firstRevealHeld = blocksRoot !== null;
+  if (blocksRoot) prepareBuyerUi();
   let checked: Promise<boolean> | null = null;
   try {
     await renderCartItems();
@@ -2478,18 +2478,17 @@ export async function initCartFunctionality() {
     }
     // The totals may have asked for this check already (the cart's discounts before an address).
     checked = checkCartNow();
-    const known = appBlocks && pageRoot ? reserveKnownBlockHeights(pageRoot) : true;
-    if (firstRevealHeld && !known) {
+    if (blocksRoot && !reserveKnownBlockHeights(blocksRoot)) {
       await Promise.race([checked.then(() => buyerUiDrawn()), new Promise((done) => setTimeout(done, FIRST_REVEAL_WAIT_MS))]).catch(() => undefined);
     }
   } finally {
-    if (firstRevealHeld) {
+    if (blocksRoot) {
       firstRevealHeld = false;
       syncCartPagePresentation(true);
     }
   }
   // The rooms go once the check's and the first quote's blocks are drawn; their heights are remembered for the next view.
-  if (appBlocks && pageRoot) void checked?.then(() => buyerUiDrawn()).then(() => cartTotalsSettled()).then(() => buyerUiDrawn()).then(() => settleBlockHeights(pageRoot), () => undefined);
+  if (blocksRoot) void checked?.then(() => buyerUiDrawn()).then(() => cartTotalsSettled()).then(() => buyerUiDrawn()).then(() => settleBlockHeights(blocksRoot), () => undefined);
   await (checked ?? checkCartNow());
   await recoveryCheck;
   updateCheckoutButtonState();
