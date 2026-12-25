@@ -70119,6 +70119,10 @@ export type PostApiV1AdminSettingsStoreSetupData = {
          * The unit the dashboard shows and accepts weights in: kg or g for metric, lb or oz for imperial. Weights are stored in grams.
          */
         weightUnit?: 'g' | 'kg' | 'oz' | 'lb';
+        /**
+         * Whether the signed-in person gets each new order by email (Settings → Notifications).
+         */
+        emailNewOrders?: boolean;
     };
     path?: never;
     query?: never;
@@ -70917,7 +70921,7 @@ export type PutApiV1AdminSettingsShippingMethodsTemplateData = {
     body: {
         template: 'dhaka_two_zone' | 'dhaka_three_zone';
         /**
-         * The language of the zone names and delivery promises; default the store's default language (English when it is neither).
+         * The language of the zone names; default the store's default language (English when it is neither).
          */
         language?: 'en' | 'bn';
         /**
@@ -70936,6 +70940,14 @@ export type PutApiV1AdminSettingsShippingMethodsTemplateData = {
              * Decimal major units (12.50 means 12.50, not minor units) of the store currency.
              */
             outside?: number;
+        };
+        /**
+         * How long delivery takes, in the merchant's words ("1–2 days"): buyers read it at checkout and in their messages. Left out, nothing is promised.
+         */
+        deliveryTimes?: {
+            inside?: string;
+            near?: string;
+            outside?: string;
         };
     };
     path?: never;
