@@ -608,7 +608,7 @@ async function attemptOrderStatusChange(
             version: newVersion,
             updatedAt: sql`unixepoch()`,
         }).where(casCondition) as SQLiteBatchItem);
-        if (unplaced) statements.push(abandonedCheckoutInsert(db, unplaced) as SQLiteBatchItem);
+        if (unplaced) statements.push(abandonedCheckoutInsert(db, unplaced, { byStaff: true }) as SQLiteBatchItem);
         else if (currentStatus === OrderStatus.INCOMPLETE) statements.push(checkoutPlacedLine(db, orderId) as SQLiteBatchItem);
     }
     statements.push(...inventory.statements);
