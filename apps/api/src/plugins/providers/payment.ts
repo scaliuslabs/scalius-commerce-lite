@@ -234,7 +234,7 @@ export function requestPaymentProviders(c: RequestLike, forId?: string | null): 
  * loader of the gateways, run at most once and only when called (an app
  * gateway is named), so a tick with only built-in work reads nothing.
  */
-export function appPaymentProvidersLoader(env: Env, db: Database, ctx?: ExecutionContext): () => Promise<PaymentProviders> {
+export function appPaymentProvidersLoader(env: Env, db: Database, ctx: ExecutionContext): () => Promise<PaymentProviders> {
   let providers: Promise<PaymentProviders> | null = null;
   return () => {
     providers ??= loadPaymentProviders(createAppProviderRuntime({ env, db, ctx }));

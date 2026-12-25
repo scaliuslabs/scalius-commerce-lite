@@ -104,6 +104,8 @@ export const receiveTransferSchema = z.object({
     lineId: z.string().trim().min(1).max(100),
     quantity: z.number().int().min(1).max(1_000_000),
   })).min(1).max(INVENTORY_TRANSFER_MAX_LINES),
+  /** The revision the units were counted against: another receipt since refuses (409), so two people never book one delivery twice. */
+  expectedRevision: z.number().int().min(1).optional(),
 });
 export type ReceiveTransferInput = z.input<typeof receiveTransferSchema>;
 
@@ -780,6 +782,7 @@ export async function receiveTransfer(db: Database, id: string, input: ReceiveTr
     plan: async () => {
       const header = await readHeader(db, id);
       assertCommand(header, "receive", "received");
+      if (data.expectedRevision !== undefined) assertRevision(header, data.expectedRevision);
       const destination = await resolveActiveInventoryLocation(db, header.destinationLocationId);
       const lines = await readLines(db, id);
       const byId = new Map(lines.map((line) => [line.id, line]));

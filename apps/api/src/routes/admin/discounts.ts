@@ -131,7 +131,7 @@ app.openapi(createRoute({
     description: "One page of discounts, searched (name, title, or a code from its start), filtered by view and sorted on the server. Each row carries its first code only, with `codeCount` for the rest.",
     request: {
         query: z.object({
-            page: z.coerce.number().int().min(1).default(1).openapi({ description: "Page number; reaches the first 1,000 rows (10,000 at standard capacity)." }),
+            page: z.coerce.number().int().min(1).default(1).openapi({ description: "Page number; reaches the first rows only, as many as `total` counts exactly." }),
             limit: z.coerce.number().int().min(1).max(90).default(50),
             search: z.string().trim().max(120).optional().openapi({ description: "Matches the name or title anywhere, or a code from its start." }),
             view: z.enum(PROMOTION_LIST_VIEWS).optional().openapi({ description: "active: on and started; scheduled: on, starts later; expired: its end has passed." }),

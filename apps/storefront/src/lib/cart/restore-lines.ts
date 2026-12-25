@@ -11,7 +11,7 @@
 // ordered as its items: it goes back as the kit (its own SKU, its units, the
 // inputs on its anchor line), never as its items at their full prices.
 import type { OpenCartEventDetail } from "@/components/CartFlyout";
-import { addLinesToCart, type CartLineQuantity } from "@/store/cart";
+import { addDiscountCode, addLinesToCart, type CartLineQuantity } from "@/store/cart";
 import type { OrderLineFulfilmentFacts } from "@/lib/api/types";
 import type { CartValidationRequestItem } from "@/lib/api/orders";
 import { readLinePurchaseOptions } from "@scalius/shared/line-properties";
@@ -25,6 +25,9 @@ const GONE = new Set(["product_unavailable", "variant_required", "variant_unavai
 /** Issues about the line's inputs: the line is checked once more without them. */
 const INPUTS_REFUSED = new Set(["properties_invalid", "properties_required", "confirmation_required"]);
 
+/** An order line's frozen input, or a saved cart's (which keeps no type and no surcharge). */
+type StoredInput = Pick<OrderInput, "key" | "value" | "label"> & Partial<Omit<OrderInput, "key" | "value" | "label">>;
+
 /** A stored line: an order's, or an abandoned checkout's (lib/cart-recovery.ts). */
 export interface StoredCartLine {
   productId: string | null;
@@ -35,8 +38,10 @@ export interface StoredCartLine {
   variantLabel?: string | null;
   /** The unit price the buyer last saw (surcharges included), in the source's currency; absent when the source keeps none. */
   price?: number | null;
-  /** The line's buyer inputs and apps' options, as the order kept them (each with its surcharge). */
-  properties?: OrderLineFulfilmentFacts["properties"];
+  /** The line's buyer inputs and apps' options, as the order kept them (each with its surcharge), or the inputs as a saved cart did. */
+  properties?: ReadonlyArray<StoredInput>;
+  /** The apps' options a saved cart names beside its inputs; an order's are among its `properties`. */
+  purchaseOptions?: readonly string[];
   /** The bundle the line was bought in (an order's line); a kit's lines go back as the kit. */
   bundle?: OrderLineFulfilmentFacts["bundle"];
 }
@@ -53,18 +58,19 @@ export interface RestoredCartLines {
   currencyCode: string | null;
 }
 
-type OrderInput = NonNullable<StoredCartLine["properties"]>[number];
+type OrderInput = NonNullable<OrderLineFulfilmentFacts["properties"]>[number];
 /** An input the buyer chose (keys starting "_" are the platform's: an app bundle, an add-on). */
-const isBuyerInput = (property: OrderInput) => !property.key.startsWith("_");
+const isBuyerInput = (property: StoredInput) => !property.key.startsWith("_");
 /** An upload is bound to the order it was sent with: it never comes back on another. */
-const carriable = (property: OrderInput) => isBuyerInput(property) && property.type !== "file";
+const carriable = (property: StoredInput) => isBuyerInput(property) && property.type !== "file";
 const lineName = (name: string, variantLabel: string | null | undefined) => variantLabel ? `${name} (${variantLabel})` : name;
 
 /**
  * Puts the lines back: `add` grows a line the cart already holds (buy again),
  * `set` gives it the stored quantity (a recovered cart, so opening the link
  * twice changes nothing). `currencyCode` is the stored prices' currency: a
- * price in another currency is never compared. Returns what went in; the
+ * price in another currency is never compared. `discountCodes` come back with
+ * the lines. Returns what went in; the
  * store's refusal of the check in the page's words (two apps' options that
  * both price a line); or null when the store couldn't be reached. Opens the
  * cart drawer once when anything went in.
@@ -106,7 +112,7 @@ function storedKitLines(stored: readonly StoredCartLine[]): StoredCartLine[] {
 
 export async function restoreCartLines(
   stored: readonly StoredCartLine[],
-  options: { quantity: CartLineQuantity; currencyCode?: string | null },
+  options: { quantity: CartLineQuantity; currencyCode?: string | null; discountCodes?: readonly string[] },
 ): Promise<RestoredCartLines | { refused: string } | null> {
   // A kit's lines are one line here: what was bought, and what is counted as missing.
   const bought = storedKitLines(stored);
@@ -116,7 +122,7 @@ export async function restoreCartLines(
   // Lines sent without their inputs (the second check, after the store refused them).
   const bare = new Set<number>();
   const check = (quantities: readonly number[]) => validateCartLinesInBrowser(lines.map((line, index): CartValidationRequestItem => {
-    const purchaseOptions = readLinePurchaseOptions(line.properties ?? null);
+    const purchaseOptions = line.purchaseOptions ?? readLinePurchaseOptions(line.properties ?? null);
     const inputs = bare.has(index) ? [] : (line.properties ?? []).filter(carriable);
     return {
       cartKey: String(index),
@@ -127,7 +133,7 @@ export async function restoreCartLines(
       variantLabel: line.variantLabel ?? null,
       // The same buyer inputs and apps' options again; the store re-checks and re-prices them.
       ...(inputs.length > 0 ? { properties: inputs.map(linePropertyInputOf) } : {}),
-      ...(purchaseOptions.length > 0 ? { purchaseOptions } : {}),
+      ...(purchaseOptions.length > 0 ? { purchaseOptions: [...purchaseOptions] } : {}),
     };
   }));
   const quantities = lines.map((line) => line.quantity);
@@ -202,6 +208,8 @@ export async function restoreCartLines(
   // race the first one's drawer load and reported lines as added that weren't.
   const addedKeys = cartLines.length > 0 ? await addLinesToCart(cartLines, { quantity: options.quantity }) : [];
   if (addedKeys.length > 0) {
+    // The codes the buyer had applied: the cart check says which still count.
+    options.discountCodes?.forEach(addDiscountCode);
     document.dispatchEvent(new CustomEvent<OpenCartEventDetail>("open-cart", { detail: { addedLineKey: addedKeys[0], addedCount: addedKeys.length } }));
   }
   return { added: addedKeys.length, missing: bought.length - addedKeys.length, repriced, uncarried, currencyCode };

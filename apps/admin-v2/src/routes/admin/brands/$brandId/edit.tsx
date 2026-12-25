@@ -21,5 +21,5 @@ export const Route = createFileRoute("/admin/brands/$brandId/edit")({
 function EditBrandPage() {
   const { brandId } = Route.useParams();
   const { data } = useSuspenseQuery(brandQueryOptions(brandId));
-  return <BrandForm key={brandId} defaultValues={brandFormValues(data)} />;
+  return <BrandForm defaultValues={brandFormValues(data)} />;
 }

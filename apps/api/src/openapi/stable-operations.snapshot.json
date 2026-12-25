@@ -24961,6 +24961,10 @@
            "note": {
             "type": "string",
             "maxLength": 500
+           },
+           "sendUnpaid": {
+            "type": "boolean",
+            "description": "Book the courier although the order still owes money the courier will not collect (an online order not paid in full). Without it such an order is refused."
            }
           },
           "additionalProperties": false

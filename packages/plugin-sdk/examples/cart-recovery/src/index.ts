@@ -64,20 +64,22 @@ function reminderEmail(checkout: Checkout & { recoveryUrl: string }) {
   };
 }
 
-/** Reads the checkout again and sends its one reminder, or says why not. */
-async function remind(ctx: PluginContext, checkoutId: string): Promise<ReminderStatus> {
+/** Reads the checkout again and sends its one reminder: when to ask again, how it ended, or null for the next run. */
+async function remind(ctx: PluginContext, checkoutId: string): Promise<Partial<Reminder> | null> {
   const read = await ctx.api.call("abandoned_checkouts.get", { path: { id: checkoutId } });
   // Gone: the buyer placed the order (or the checkout aged out).
-  if (!read.ok || !read.data?.abandonedCheckout) return read.status === 404 ? "recovered" : "waiting";
+  if (!read.ok || !read.data?.abandonedCheckout) return read.status === 404 ? { status: "recovered" } : null;
   const checkout = read.data.abandonedCheckout;
-  if (!checkout.customerId || !checkout.recoveryUrl || checkout.lines.length === 0) return "unreachable";
+  if (!checkout.customerId || !checkout.recoveryUrl || checkout.lines.length === 0) return { status: "unreachable" };
   const sent = await ctx.messaging.email({
     customerId: checkout.customerId,
     marketing: true,
     idempotencyKey: `cart-recovery-${checkoutId}`,
     ...reminderEmail({ ...checkout, recoveryUrl: checkout.recoveryUrl }),
   });
-  return sent.queued ? "sent" : "no_consent";
+  // The buyer's night, the week's limit or a provider that is down: it moves behind the reminders due before then.
+  if (sent.status === "later") return { due_at: Date.parse(sent.at) };
+  return { status: sent.status === "sent" ? "sent" : "no_consent" };
 }
 
 export default definePlugin({
@@ -96,8 +98,8 @@ export default definePlugin({
       for (const record of due.records) {
         const reminder = record.data as Reminder;
         if (reminder.due_at > now) break;
-        const status = await remind(ctx, record.id);
-        if (status !== "waiting") await reminders(ctx).put(record.id, { ...reminder, status } satisfies Reminder);
+        const change = await remind(ctx, record.id);
+        if (change) await reminders(ctx).put(record.id, { ...reminder, ...change } satisfies Reminder);
       }
     },
   },

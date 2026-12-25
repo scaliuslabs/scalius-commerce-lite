@@ -226,7 +226,7 @@ export default class ApiWorker extends WorkerEntrypoint<Env> {
     if (!isApiV1Path(pathname)) {
       const env = await composeApiRuntimeEnv(this.env, { requestUrl: request.url });
       const { dashboardPermissionsPolicy, routeDashboardRequest } = await import("./dashboard/surface");
-      const routed = await routeDashboardRequest(request, env);
+      const routed = await routeDashboardRequest(request, env, this.ctx);
       if (routed instanceof Response) {
         // The shell states its own policy; the scanner's document may use the camera.
         return applyBaselineSecurityHeaders(request, routed, {
