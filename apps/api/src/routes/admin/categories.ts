@@ -520,7 +520,7 @@ const updateCategoryRoute = createRoute({
     operationId: "dashboard.categories.update",
     permission: PERMISSIONS.CATEGORIES_EDIT,
     agent: { revision: "required" },
-    when: "Use when editing a category's name, description, image or SEO fields.",
+    when: "Use when renaming a category, or editing its description, image or SEO fields.",
     tags: ["Admin - Categories"],
     summary: "Update a category",
     request: { params: z.object({ id: categoryIdSchema }), body: jsonBody(updateCategorySchema) },

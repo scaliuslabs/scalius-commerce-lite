@@ -16,7 +16,7 @@ import {
 } from "@scalius/core/modules/settings/browser";
 import {
   getCheckoutLanguagePreset,
-  resolveCheckoutLanguageData,
+  moveCheckoutLanguageData,
 } from "@scalius/shared/checkout-language";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
@@ -444,7 +444,7 @@ function LanguageForm({ language }: { language: Language | null }) {
               setDraft({
                 ...draft,
                 code: event.target.value,
-                languageData: resolveCheckoutLanguageData(event.target.value, draft.languageData),
+                languageData: moveCheckoutLanguageData(draft.code, event.target.value, draft.languageData),
               })}
           />
         </SettingsField>

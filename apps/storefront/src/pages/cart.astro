@@ -10,6 +10,7 @@ import CheckoutShippingMethods from "@/components/checkout/CheckoutShippingMetho
 import CheckoutPhoneField from "@/components/CheckoutPhoneField.astro";
 import CheckoutLoadingOverlay from "@/components/CheckoutLoadingOverlay.astro";
 import CheckoutProgress from "@/components/CheckoutProgress.astro";
+import StartCheckoutOver from "@/components/StartCheckoutOver.astro";
 import MarketingConsentField from "@/components/checkout/MarketingConsentField.astro";
 import ShippingCountryField from "@/components/checkout/ShippingCountryField.astro";
 import ForeignAddressFields from "@/components/checkout/ForeignAddressFields.astro";
@@ -537,6 +538,7 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
           {copy.reviewExistingCheckoutText}
         </a>
       </div>
+      <StartCheckoutOver language={lang.code} checkoutConfig={checkoutConfig} class="mt-3" />
     </aside>
 
       </Fragment>
@@ -1266,6 +1268,7 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
   } from "@/lib/checkout/location-select";
   import {
     checkoutPhoneResult,
+    contactPhoneResult,
     initCheckoutPhoneField,
     loadCheckoutPhoneValidator,
   } from "@/lib/checkout/phone-field";
@@ -1291,8 +1294,9 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
   import { codPaymentStep } from "@/lib/checkout/payment-step";
   import { findNamedCheckoutControl } from "@/lib/checkout/form-controls";
   
-  import { FOREIGN_ADDRESS_FIELDS, FOREIGN_FIELD_RULE, LOCATION_COUNTRY, savedAddressCountry, shippingCountryName, shippingCountryOf } from "@/lib/checkout/shipping-country";
-  import { enhanceShippingCountry } from "@/lib/checkout/country-address";
+  import { countryName } from "@/lib/country-name";
+  import { FOREIGN_ADDRESS_FIELDS, FOREIGN_FIELD_RULE, LOCATION_COUNTRY, savedAddressCountry, shippingCountryOf } from "@/lib/checkout/shipping-country";
+  import { ADDRESS_RULES_EVENT, enhanceShippingCountry, missingAddressRules } from "@/lib/checkout/country-address";
   import { addressAutocompleteService, pageLocale } from "@/lib/app-services";
   import {
     checkoutInformationFields,
@@ -1385,9 +1389,7 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
   const guestCheckoutEnabled = meta?.dataset.guestCheckoutEnabled !== "false"; // default true
   // The frontmatter always serializes a fully resolved language (English
   // fallback included), so the browser never ships the default copy tables.
-  const checkoutCopy = (
-    window.__CHECKOUT_LANGUAGE__ as { languageData: CheckoutLanguageStrings }
-  ).languageData;
+  const { code: checkoutWords, languageData: checkoutCopy } = window.__CHECKOUT_LANGUAGE__ as { code: string; languageData: CheckoutLanguageStrings };
   const checkoutUnavailableMessage =
     meta?.dataset.checkoutUnavailableMessage ||
     checkoutCopy.checkoutUnavailableMessage;
@@ -1435,7 +1437,7 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
       return countryCode === "BD" || !served || served.has(countryCode)
         ? null
         : checkoutText(checkoutCopy.deliveryCountryUnavailableText, {
-            country: shippingCountryName(countryCode, document.documentElement.lang || "en"),
+            country: countryName(countryCode, checkoutWords),
           });
     },
     signal: cartPageSignal,
@@ -1479,7 +1481,7 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
   document.addEventListener("cart-updated", syncDeliveryPath, { signal: cartPageSignal });
   // The billing country's rules (full, or the minimal region and postal code)
   // follow the country and the path.
-  const billingAddress = enhanceBillingAddress(document, {
+  enhanceBillingAddress(document, {
     readMode: () => (requireFullBillingAddress ? "full" : "minimal"),
     signal: cartPageSignal,
   });
@@ -2104,11 +2106,16 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
     }, cartPageSignal);
 
     const fields = enhanceCheckoutFields(
-      checkoutInformationFields(form, checkoutCopy, () => readCheckoutDeliveryMode(), () => billingAddress?.readRules() ?? null),
+      checkoutInformationFields(form, checkoutCopy, () => readCheckoutDeliveryMode()),
       cartPageSignal,
     );
-    // A restored draft never blurred: say now if a typed value (an email) is wrong.
+    // A restored draft never blurred: say now if a typed value (an email, a postal
+    // code of another country once its rules are read) is wrong.
     fields.checkFilled();
+    window.addEventListener(ADDRESS_RULES_EVENT, () => {
+      fields.checkFilled();
+      fields.recheckMarked();
+    }, { signal: cartPageSignal });
     // New delivery options (or none read): a "Choose a delivery option." from an
     // earlier attempt follows them instead of standing beside a load failure.
     window.addEventListener("shippingLocationChange", () => fields.recheckMarked(), { signal: cartPageSignal });
@@ -2199,11 +2206,18 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
         if (!control.reportValidity()) return fail("attributes");
       }
       if (isDiscountValidationPending()) return fail("discount_pending");
-      if (checkoutPhoneResult().pending) {
+      if (checkoutPhoneResult().pending || contactPhoneResult(findNamedCheckoutControl(document, "customerWhatsapp")?.value ?? "").pending) {
         // Numbers outside the Bangladesh-mobile fast path need the full validator first.
         submit.move("step", { step: "phone" });
         await answer(press, loadCheckoutPhoneValidator());
         return true;
+      }
+      // Another country's address and the billing address are checked by its rules
+      // before the buyer types a card number. Unread after this wait: the API's check says it.
+      const addressRules = missingAddressRules(form, readCheckoutDeliveryMode());
+      if (addressRules) {
+        submit.move("step", { step: "address" });
+        await answer(press, addressRules);
       }
       if (checkoutUnavailable) return fail("unavailable", checkoutUnavailableMessage);
 

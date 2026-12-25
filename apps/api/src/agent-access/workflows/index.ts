@@ -3,7 +3,6 @@ export {
   AGENT_WORKFLOW_CATALOG_VERSION,
   type AgentWorkflowCard,
   type AgentWorkflowCatalog,
-  type AgentWorkflowControl,
   type AgentWorkflowIntentRoute,
 } from "./types";
 export {
@@ -20,7 +19,6 @@ export {
   assertAgentWorkflowExtension,
   buildAgentWorkflowCatalog,
   validateAgentWorkflowCards,
-  validateAgentWorkflowControls,
   validateAgentWorkflowCoverage,
   validateAgentWorkflowRoutes,
 } from "./catalog";

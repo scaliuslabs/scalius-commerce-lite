@@ -83,10 +83,10 @@ export interface TransformedCart {
     items: StorefrontCartValidationItem[];
     /**
      * Per buyer line that was expanded: its components' quantity per bundle
-     * unit, by component position in `items`; a store kit's, its items as the
-     * buyer reads them when the read asked (`kitItems`).
+     * unit, by component position in `items`; when the read asked, its own
+     * product as the buyer reads it (`words`) and a store kit's items (`kitItems`).
      */
-    expansions: Array<{ sourceIndex: number; title: string; components: Array<{ position: number; perUnit: number }>; kitItems?: KitItem[] }>;
+    expansions: Array<{ sourceIndex: number; title: string; components: Array<{ position: number; perUnit: number }>; kitItems?: KitItem[]; words?: StorefrontCartValidatedItem["words"] }>;
 }
 
 /**
@@ -233,7 +233,7 @@ export function expandCartKits(
 /** The transformed cart by the rules above (pure); null when no operation applies. */
 export function applyCartTransform(
     items: readonly StorefrontCartValidationItem[],
-    valid: ReadonlyArray<Pick<StorefrontCartValidatedItem, "index" | "isGiftCard" | "productName" | "variantLabel" | "properties"> & Partial<Pick<StorefrontCartValidatedItem, "canonicalProperties" | "propertiesPriceMinor" | "lineInputs">>>,
+    valid: ReadonlyArray<Pick<StorefrontCartValidatedItem, "index" | "isGiftCard" | "productName" | "variantLabel" | "properties"> & Partial<Pick<StorefrontCartValidatedItem, "canonicalProperties" | "propertiesPriceMinor" | "lineInputs" | "words">>>,
     lineIds: readonly string[],
     results: ReadonlyArray<Pick<CheckoutAppFunctionResult<"cart.transform">, "pluginId" | "output">>,
     componentProducts: ReadonlyMap<string, string>,
@@ -352,8 +352,9 @@ export function applyCartTransform(
             transformed.push({ ...item, sourceIndex, ...(bundle ? { bundle } : {}) });
             return;
         }
+        const position = valid.findIndex((line) => line.index === sourceIndex);
         const bundle: CartLineBundle = {
-            id: lineIds[valid.findIndex((line) => line.index === sourceIndex)]!,
+            id: lineIds[position]!,
             title: expansion.title,
             kind: "expand",
             units: item.quantity,
@@ -375,7 +376,8 @@ export function applyCartTransform(
                 ...(item.purchaseOptions !== undefined && item.purchaseOptions !== null ? { purchaseOptions: item.purchaseOptions } : {}),
             });
         }
-        expansions.push({ sourceIndex, title: expansion.title, components, ...(expansion.kitItems ? { kitItems: expansion.kitItems } : {}) });
+        const { words } = valid[position]!;
+        expansions.push({ sourceIndex, title: expansion.title, components, ...(expansion.kitItems ? { kitItems: expansion.kitItems } : {}), ...(words ? { words } : {}) });
     });
     return { items: transformed, expansions };
 }
@@ -526,6 +528,7 @@ export function presentTransformedCartLines(
             variantLabel: null,
             // A store kit's contents, as the buyer reads them (when the check asked).
             ...(expansion.kitItems ? { kitItems: expansion.kitItems } : {}),
+            words: expansion.words,
             availableQuantity: available,
             freeDelivery: components.every((component) => component.item!.freeDelivery),
         });

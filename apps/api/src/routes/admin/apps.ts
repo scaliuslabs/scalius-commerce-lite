@@ -1100,7 +1100,7 @@ const storefrontProblemsRoute = createRoute({
   // pages and the theme editor (where those parts are placed) both show it.
   permission: { anyOf: [PERMISSIONS.APPS_VIEW, PERMISSIONS.SETTINGS_THEME_EDIT] },
   agent: { limits: { response: 65_536 }, stability: "internal" },
-  when: "Use when an app's section, block or design does not show on the storefront: which apps' parts the store drew without in the last day, and why.",
+  when: "Use when an app is slow, or its section or block does not show on the website: which apps' parts the store drew without in the last day, and why.",
   tags: ["Admin - Apps"],
   summary: "List apps whose storefront parts the store recently drew without",
   description: "The newest storefront render problem of each installed app with storefront parts in the last 24 hours: a section, block or skin a page was drawn without (unavailable, late, failed or refused), as written in the app's log. Pages never fail because of it; the store draws its own instead.",

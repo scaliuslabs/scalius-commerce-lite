@@ -72,8 +72,8 @@ async function ask(url: string, init: RequestInit): Promise<Answer | null> {
   }
 }
 
-function refused(words: unknown, status: number): ServiceCheck {
-  return { ok: false, reason: safeProviderText(typeof words === "string" ? words : undefined) ?? `HTTP ${status}` };
+function refused(words: unknown, status: number, key: string): ServiceCheck {
+  return { ok: false, reason: safeProviderText(typeof words === "string" ? words : undefined, [key]) ?? `HTTP ${status}` };
 }
 
 /** A key Resend knows, one that may only send included. */
@@ -81,7 +81,7 @@ export async function checkResendKey(apiKey: string): Promise<ServiceCheck> {
   const answer = await ask("https://api.resend.com/domains?limit=1", { headers: { Authorization: `Bearer ${apiKey}` } });
   if (!answer) return SILENT;
   const ok = (answer.status >= 200 && answer.status < 300) || answer.body?.name === "restricted_api_key";
-  return ok ? ACCEPTED : refused(answer.body?.message, answer.status);
+  return ok ? ACCEPTED : refused(answer.body?.message, answer.status, apiKey);
 }
 
 const jsonPost = (headers: Record<string, string>, body: unknown): RequestInit => ({
@@ -103,7 +103,7 @@ async function checkGraph(path: string, accessToken: string, body: unknown): Pro
   const setup = code === null
     ? answer.status === 401 || answer.status === 403 || answer.status === 404
     : code === 0 || code === 190 || code === 3 || code === 10 || (code >= 200 && code <= 299) || (code === 100 && error?.error_subcode === 33);
-  return setup ? refused(error?.message, answer.status) : ACCEPTED;
+  return setup ? refused(error?.message, answer.status, accessToken) : ACCEPTED;
 }
 
 /** The WhatsApp Cloud API's token and sending number. */
@@ -120,6 +120,6 @@ export async function checkTikTokPixel(input: { accessToken: string; pixelCode: 
   if (!answer) return SILENT;
   const code = Number(answer.body?.code);
   return code === 40001 || (code >= 40100 && code <= 40105) || answer.status === 401 || answer.status === 403
-    ? refused(answer.body?.message, answer.status)
+    ? refused(answer.body?.message, answer.status, input.accessToken)
     : ACCEPTED;
 }

@@ -96,8 +96,8 @@ export function renderPrintableInvoice(
    * the staff member's for a staff copy. Words, dates, numbers and money all follow it.
    */
   language: InvoiceLanguage = "en",
-  /** An app's payment method by its provider's own name ("SSLCommerz"); built-in methods have their words here. */
-  appPaymentMethodName: string | null = null,
+  /** What an installed app calls the order's payment method; null for the platform's own. */
+  appMethodName: string | null = null,
 ): string {
   const { order, businessInfo } = document;
   const decimals = order.currencyDecimalPlaces;
@@ -180,7 +180,7 @@ export function renderPrintableInvoice(
   const discountMinor = order.discountAmountMinor ?? Math.round((order.discountAmount ?? 0) * (10 ** decimals));
   const { totalMinor, refundedMinor, refundedSinceIssueMinor, totalRefundedMinor, netTotalMinor } = invoiceRefundSummary(document);
 
-  const payment = order.paymentMethod === "cod" ? copy.cash[cashPoint] : order.paymentMethod ? appPaymentMethodName ?? paymentMethodLabel(order.paymentMethod) : null;
+  const payment = order.paymentMethod === "cod" ? copy.cash[cashPoint] : order.paymentMethod ? appMethodName ?? paymentMethodLabel(order.paymentMethod) : null;
   const paymentStatus = nothingDue ? copy.nothingDue : order.paymentStatus ? copy.paymentStatus[order.paymentStatus] ?? order.paymentStatus : null;
   // The order number in the invoice's digits (formatOrderNumberIn), as the storefront and messages write it.
   const orderNumber = formatOrderNumberIn(order.orderNumber, order.id, digitsLocale);

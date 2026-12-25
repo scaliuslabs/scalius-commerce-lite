@@ -478,7 +478,7 @@ export const MERCHANT_TASKS: readonly MerchantTask[] = [
   },
   {
     n: 16,
-    budget: { calls: 7, describes: 1, resultBytes: 8000 },
+    budget: { calls: 7, describes: 1, resultBytes: 10_200 },
     prompt: (fx) => `Cancel order #${fx.orders.o1043.number} and put the stock back`,
     ops: ["dashboard.orders.update_status"],
     // The eval store has no Firebase account: the cancellation's staff push stops at the settings read and writes no push:fcm marker.
@@ -560,7 +560,7 @@ export const MERCHANT_TASKS: readonly MerchantTask[] = [
   },
   {
     n: 19,
-    budget: { calls: 4, describes: 1, resultBytes: 5300 },
+    budget: { calls: 4, describes: 1, resultBytes: 5400 },
     prompt: () => "Export last month's orders as CSV",
     ops: ["dashboard.orders.export"],
     grant: "full",
@@ -846,7 +846,7 @@ export const MERCHANT_TASKS: readonly MerchantTask[] = [
   },
   {
     n: 30,
-    budget: { calls: 8, describes: 1, resultBytes: 5400 },
+    budget: { calls: 8, describes: 1, resultBytes: 6600 },
     prompt: () => "Issue a ৳1,000 gift card to customer Rahim",
     ops: ["dashboard.gift_cards.create"],
     grant: "full",

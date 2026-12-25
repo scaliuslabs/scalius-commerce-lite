@@ -112,7 +112,7 @@ export type CartItem = {
   /**
    * The line's app inputs changed: the next cart check sends it without a
    * price and the line takes the store's price and add-ons from that check
-   * (`adoptCheckedLinePrices`), so an edit costs that one check.
+   * (`adoptCheckedLines`), so an edit costs that one check.
    */
   repricing?: true;
   /** What the SKU is. Unknown (older lines) is treated as physical: it needs delivery. */
@@ -182,7 +182,7 @@ type CartLinePatchResult = CartLinePatchFailure | CartLinePatchSuccess;
 export type CartLineRefresh = Partial<
   Pick<
     CartItem,
-    "name" | "price" | "quantity" | "image" | "imageMediaId" | "freeDelivery" | "fulfillmentKind"
+    "name" | "options" | "price" | "quantity" | "image" | "imageMediaId" | "freeDelivery" | "fulfillmentKind"
   >
 > & {
   /** Display labels and surcharges of the same inputs (keys and values must not change). */
@@ -501,12 +501,15 @@ function currencyOf(value: unknown): { currency?: string } {
   return typeof value === "string" && /^[A-Z]{3}$/.test(value) ? { currency: value } : {};
 }
 
+/** A line's name as the cart keeps it. */
+const storedName = (name: string) => name.trim().slice(0, MAX_CART_ID_LENGTH);
+
 function normalizeStoredCartItem(value: unknown): VariantCartItem | null {
   if (!isRecord(value)) return null;
   if (typeof value.id !== "string" || typeof value.name !== "string") return null;
 
   const id = value.id.trim();
-  const name = value.name.trim().slice(0, MAX_CART_ID_LENGTH);
+  const name = storedName(value.name);
   const variantId =
     typeof value.variantId === "string" ? value.variantId.trim() : "";
   if (
@@ -1161,19 +1164,29 @@ export function updateCartItemsByKeyAtomically(
 }
 
 /**
- * The price a line waiting for one (`repricing`) takes from a cart check:
- * the check's unit price and add-ons for that line, by its cart key. True
- * when a line changed.
+ * What each line takes from a cart check, by its cart key: its name and
+ * options in the page's language (a cart filled in another market reads as the
+ * page does), and, while it waits for a price (`repricing`), the check's unit
+ * price and add-ons. True when a line changed.
  */
-export function adoptCheckedLinePrices(
-  checked: ReadonlyArray<{ cartKey?: string | null; unitPrice: number; adjustments?: unknown; bundle?: boolean }>,
+export function adoptCheckedLines(
+  checked: ReadonlyArray<{ cartKey?: string | null; unitPrice: number; adjustments?: unknown; bundle?: boolean; words?: { name: string; options: ReadonlyArray<{ name: string; value: string }> } | null }>,
 ): boolean {
   ensureCartHydrated();
   const { items } = cartStore.get();
   const updates: CartLineItemUpdate[] = checked.flatMap((line) => {
     const item = line.cartKey ? items[line.cartKey] : undefined;
-    if (!item?.repricing || !Number.isFinite(line.unitPrice) || line.unitPrice < 0) return [];
-    return [{ lineKey: line.cartKey!, updates: { price: line.unitPrice, adjustments: normalizeCartLineAdjustments(line.adjustments, line.bundle === true) } }];
+    if (!item) return [];
+    const updates: CartLineRefresh = item.repricing && Number.isFinite(line.unitPrice) && line.unitPrice >= 0
+      ? { price: line.unitPrice, adjustments: normalizeCartLineAdjustments(line.adjustments, line.bundle === true) }
+      : {};
+    if (line.words) {
+      const name = storedName(line.words.name);
+      if (name && name !== item.name) updates.name = name;
+      const options = normalizeCartItemOptions(line.words.options.map((option) => ({ name: option.name, label: option.value })));
+      if (JSON.stringify(options) !== JSON.stringify(item.options)) updates.options = options;
+    }
+    return Object.keys(updates).length > 0 ? [{ lineKey: line.cartKey!, updates }] : [];
   });
   return updates.length > 0 && updateCartItemsByKeyAtomically(updates);
 }
