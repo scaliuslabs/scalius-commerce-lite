@@ -1446,6 +1446,7 @@ export const PRIVATE_TOKEN_MODE_CLASSES: Readonly<Record<string, readonly [decla
   ["hover:text-muted-foreground", ["color:var(--pt-m)", ":hover"]],
   ["hover:text-primary", ["color:var(--pt-l)", ":hover"]],
   ["disabled:text-muted-foreground", ["color:var(--pt-m)", ":disabled"]],
+  ["aria-disabled:text-muted-foreground", ["color:var(--pt-m)", "[aria-disabled=true]"]],
   ["placeholder:text-muted-foreground", ["color:var(--pt-p)", "::placeholder"]],
   ...["border-border", "border-input", "border-muted", "border-primary/20", "border-primary/30", "border-primary/40", "border-success/40", "border-warning/50", "border-destructive/30",
     "hover:border-foreground/30", "sm:border-border"].map((name) => [name, ["border-color:var(--pt-b)"]] as const),
