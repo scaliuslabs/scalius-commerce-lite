@@ -847,7 +847,8 @@ export const MERCHANT_TASKS: readonly MerchantTask[] = [
   },
   {
     n: 30,
-    budget: { calls: 8, describes: 1, resultBytes: 6600 },
+    // The customer the approval names carries the untrusted label: 40 bytes in two answers.
+    budget: { calls: 8, describes: 1, resultBytes: 6700 },
     prompt: () => "Issue a ৳1,000 gift card to customer Rahim",
     ops: ["dashboard.gift_cards.create"],
     grant: "full",

@@ -23839,11 +23839,15 @@ export type GetApiV1LocationsAreasResponse = GetApiV1LocationsAreasResponses[key
 export type GetApiV1LocationsAreasSummariesData = {
     body?: never;
     path?: never;
-    query: {
+    query?: {
         page?: number;
         limit?: number;
         search?: string;
-        zoneId: string;
+        zoneId?: string;
+        /**
+         * Search every zone of this city; each area's `parentId` is its zone. Send it instead of `zoneId`.
+         */
+        cityId?: string;
     };
     url: '/api/v1/locations/areas/summaries';
 };
@@ -64632,6 +64636,10 @@ export type GetApiV1AdminReportsByReportIdResponses = {
                 [key: string]: number | string | null;
             };
             notes: Array<string>;
+            /**
+             * Orders of the range placed in another shop currency: in no row and no total.
+             */
+            otherCurrencyOrders: number;
         };
     };
 };
@@ -69166,6 +69174,10 @@ export type PostApiV1AdminSettingsStripeResponses = {
         data: {
             message: string;
             revision: number;
+            /**
+             * The service that did not answer when its new keys were tried: they are saved, and it stays off until it is turned on again.
+             */
+            notOn?: string;
         };
     };
 };
@@ -69955,6 +69967,10 @@ export type PostApiV1AdminSettingsEmailResponses = {
         data: {
             message: string;
             revision: number;
+            /**
+             * The service that did not answer when its new keys were tried: they are saved, and it stays off until it is turned on again.
+             */
+            notOn?: string;
         };
     };
 };
@@ -73639,6 +73655,10 @@ export type PostApiV1AdminSettingsMetaConversionsResponses = {
             testEventCode: string | null;
             isEnabled: boolean;
             logRetentionDays: number;
+            /**
+             * The service that did not answer when its new keys were tried: they are saved, and it stays off until it is turned on again.
+             */
+            notOn?: string;
             revision: number;
         };
     };
@@ -73653,6 +73673,10 @@ export type PostApiV1AdminSettingsMetaConversionsResponses = {
             testEventCode: string | null;
             isEnabled: boolean;
             logRetentionDays: number;
+            /**
+             * The service that did not answer when its new keys were tried: they are saved, and it stays off until it is turned on again.
+             */
+            notOn?: string;
             revision: number;
         };
     };
@@ -74041,6 +74065,10 @@ export type PostApiV1AdminSettingsTrackingResponses = {
                 testEventCode: string | null;
                 revision: number;
             };
+            /**
+             * The service that did not answer when its new keys were tried: they are saved, and it stays off until it is turned on again.
+             */
+            notOn?: string;
         };
     };
 };
@@ -77602,6 +77630,13 @@ export type GetApiV1AdminOrdersByIdInvoiceResponses = {
                 quantity: number;
             }>;
             /**
+             * Whose numbers, money and dates the buyer's copy writes: the language and country of the page the order was placed on (`de`, `DE`), also where its words are English.
+             */
+            buyerReader: {
+                language: string;
+                region: string | null;
+            };
+            /**
              * The language the buyer's copy prints in: the order's presence's, else the store's (as the buyer's emails speak it). A staff copy prints in the staff member's.
              */
             buyerLanguage: 'en' | 'bn';
@@ -77872,6 +77907,13 @@ export type PostApiV1AdminOrdersByIdInvoiceResponses = {
                 itemId: string;
                 quantity: number;
             }>;
+            /**
+             * Whose numbers, money and dates the buyer's copy writes: the language and country of the page the order was placed on (`de`, `DE`), also where its words are English.
+             */
+            buyerReader: {
+                language: string;
+                region: string | null;
+            };
             /**
              * The language the buyer's copy prints in: the order's presence's, else the store's (as the buyer's emails speak it). A staff copy prints in the staff member's.
              */
@@ -97623,6 +97665,10 @@ export type PutApiV1AdminAppsByIdSettingsResponses = {
         success: true;
         data: {
             app: AppDetail;
+            /**
+             * The service that did not answer when its new keys were tried: they are saved, and it stays off until it is turned on again.
+             */
+            notOn?: string;
         };
     };
 };
