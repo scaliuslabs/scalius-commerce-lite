@@ -31,7 +31,7 @@ import {
 import { commandRefusal, commandSources } from "@scalius/shared/record-commands";
 import { RETURN_LIFECYCLE, returnActions, type ReturnActions, type ReturnCommand } from "@scalius/shared/record-lifecycles";
 import { applyClaimedInventoryEntryBatchWithImpact } from "../../inventory";
-import { markReturnDebt } from "../../order-kernel";
+import { markMoneyOwedBack } from "../../order-kernel";
 import { requestSessionCancelStatement } from "../../payments";
 import { inJsonArray } from "../../../utils/in-json-array";
 import { qualifiedColumn } from "../../../utils/qualified-column";
@@ -1246,7 +1246,7 @@ export async function receiveOrderReturn(
           requestSessionCancelStatement(db, orderId, sql`1 = 1`),
         ]
       : []),
-    markReturnDebt(db, orderId),
+    ...markMoneyOwedBack(db, orderId),
   ];
   let finalizeResults: { id: string }[][];
   try {

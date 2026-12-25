@@ -11,7 +11,7 @@ import { orderEvents, orderRefunds, orders, refundAttempts } from "@scalius/data
 import { fromMinor } from "@scalius/shared/money";
 import { buildBatchGuard, isBatchGuardError, safeBatch, type Database } from "@scalius/database/client";
 import { ConflictError, NotFoundError, ValidationError } from "@scalius/core/errors";
-import { markReturnDebt, returnOwedMinorSql } from "../../order-kernel";
+import { markMoneyOwedBack, returnOwedMinorSql } from "../../order-kernel";
 import { lateReturnDueSql, setAsideHeldSql } from "../../payments";
 import { qualifiedColumn } from "../../../utils/qualified-column";
 import { knownStaffId, orderEventIdForRequest } from "../timeline";
@@ -108,7 +108,7 @@ export async function keepOwedRefund(db: Database, orderId: string, actorId: str
                     actorId: knownStaffId(actorId),
                     createdAt: sql`unixepoch()`,
                 }),
-                markReturnDebt(db, orderId),
+                ...markMoneyOwedBack(db, orderId),
             ] as never);
             return { keptMinor: owedMinor, replayed: false };
         } catch (error) {

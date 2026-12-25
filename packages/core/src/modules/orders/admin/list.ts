@@ -289,9 +289,11 @@ function moneyToReturnCondition(db: Database): SQL {
  * cancelled orders the store holds money on (`orders_money_to_return_idx`),
  * orders paid beyond their total (`orders_overpaid_idx`),
  * late payments and holds not gone back (`order_payments_late_refund_idx`, both
- * 0220), refunds that ended failed or partial (`order_refunds_unsettled_idx`, 0222) and
+ * 0220), refunds that ended failed or partial (`order_refunds_unsettled_idx`, 0222),
+ * refunds that left money owed (`order_refunds_owes_rest_idx`) and
  * returns that may owe money (`order_returns_owes_refund_idx`). The read is proportional to these,
- * never to the order history; the literals match the indexes' predicates.
+ * never to the order history; the literals match the indexes' predicates. The refunds are one
+ * nested part: D1 takes five parts in a compound select.
  */
 function moneyToReturnCandidateIds(): SQL {
     return sql`SELECT ${orders.id} AS order_id FROM ${orders}
@@ -303,8 +305,13 @@ function moneyToReturnCandidateIds(): SQL {
         SELECT ${orderPayments.orderId} AS order_id FROM ${orderPayments}
         WHERE json_extract(${orderPayments.metadata}, '$.latePayment.refund') IN ('manual', 'retry')
         UNION
-        SELECT ${orderRefunds.orderId} AS order_id FROM ${orderRefunds}
-        WHERE ${orderRefunds.status} IN ('failed', 'partial')
+        SELECT refunds.order_id FROM (
+            SELECT ${orderRefunds.orderId} AS order_id FROM ${orderRefunds}
+            WHERE ${orderRefunds.status} IN ('failed', 'partial')
+            UNION
+            SELECT ${orderRefunds.orderId} AS order_id FROM ${orderRefunds}
+            WHERE ${orderRefunds.owesRest} = 1
+        ) AS refunds
         UNION
         SELECT ${orderReturns.orderId} AS order_id FROM ${orderReturns}
         WHERE ${orderReturns.owesRefund} = 1`;
