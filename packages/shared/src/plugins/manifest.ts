@@ -1112,7 +1112,7 @@ export const pluginManifestSchema = z.object({
       objects: manifest.objects,
       customFields: manifest.customFields,
       attributes: (manifest.checkout?.attributes ?? []).map((attribute) => attribute.key),
-    })) context.addIssue({ code: "custom", path: ["functions", index, "reads", ...issue.path], message: issue.message });
+    }, { point: fn.point })) context.addIssue({ code: "custom", path: ["functions", index, "reads", ...issue.path], message: issue.message });
   });
   unique(manifest.providers.map((provider) => provider.id), ["providers"], "Provider ids");
   const settingKeys = new Set(manifest.settings.map((field) => field.key));
@@ -1203,7 +1203,7 @@ export const pluginManifestSchema = z.object({
       objects: manifest.objects,
       customFields: manifest.customFields,
       attributes: (manifest.checkout?.attributes ?? []).map((attribute) => attribute.key),
-    })) context.addIssue({ code: "custom", path: ["storefront", "extensions", index, "reads", ...issue.path], message: issue.message });
+    }, { slot: extension.target })) context.addIssue({ code: "custom", path: ["storefront", "extensions", index, "reads", ...issue.path], message: issue.message });
     extension.reads.forEach((read, readIndex) => {
       const declared = JSON.stringify(read);
       const before = extensionReads.get(read.as);

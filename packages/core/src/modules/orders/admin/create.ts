@@ -350,7 +350,7 @@ export async function createManualOrder(
         } = await priceManualOrder(db, data, paymentMethod, options);
         // The apps' holds (a delivery slot's place) commit with the order, as at checkout.
         const appCommitStatements = appObjectCommits.length > 0 && options.apps?.commitStatements
-            ? options.apps.commitStatements(appObjectCommits) as SQLiteBatchItem[]
+            ? options.apps.commitStatements(appObjectCommits, orderId) as SQLiteBatchItem[]
             : [];
         if (data.expectedTotalMinor !== undefined && data.expectedTotalMinor !== taxQuote.totalMinor) {
             throw new ManualOrderTotalChangedError(taxQuote.totalMinor);
