@@ -18,7 +18,9 @@ import {
   parcelWhereabouts,
   PROVIDER_OUTCOME_UNKNOWN,
   shipmentMove,
-  takeKeptWord,
+  takeKeptWords,
+  waitingParcel,
+  type PassedState,
 } from "../delivery";
 import { courierReportLanding, isCourierShipmentStatus } from "@scalius/shared/shipment-state";
 import { isOrderOver } from "@scalius/shared/order-due";
@@ -66,6 +68,7 @@ function cleanShipmentRecoveryMetadataObject(metadata: Record<string, unknown>):
     const next = { ...metadata };
     delete next.reconciliation;
     delete next.orderStatusSync;
+    delete next.waitingParcel;
     return next;
 }
 
@@ -89,6 +92,7 @@ function safeFinalizedShipmentStatus(
 ): { status: CourierShipmentStatus; hasExplicitProviderState: boolean } {
     const reconciliation = asRecord(metadata.reconciliation);
     const explicitStatus = [
+        stringField(asRecord(metadata.waitingParcel), "status"),
         stringField(reconciliation, "providerStatus"),
         stringField(metadata, "order_status"),
         stringField(metadata, "status"),
@@ -199,8 +203,12 @@ async function persistConfirmedExistingShipment(
     rawProviderStatus: string,
     booking: Pick<BookedParcel, "externalId" | "trackingId" | "trackingUrl" | "courierChargeMinor" | "labelUrl">,
 ): Promise<void> {
+    // The lookup is the courier's newest word: what it said before gives way where a push of it would.
+    const { waitingParcel: parcel, ...facts } = target.metadata;
+    const before = stringField(asRecord(parcel), "status");
     const nextMetadata = {
-        ...target.metadata,
+        ...facts,
+        ...(before && isCourierShipmentStatus(providerStatus) && courierReportLanding(before, providerStatus, false).outcome !== "move" ? { waitingParcel: parcel } : {}),
         reconciliation: {
             required: true,
             reason: "confirmed_existing_shipment",
@@ -632,7 +640,7 @@ async function settleCourierReport(
 async function restoreHeldShipment(db: Database, shipmentId: string, to: CourierShipmentStatus, metadata: Record<string, unknown>, guard?: SQL): Promise<void> {
     const written = await shipmentMove(db, to, "store", and(eq(deliveryShipments.id, shipmentId), guard), {
         ...parcelWhereabouts(ShipmentStatus.RECONCILE_REQUIRED, to, to),
-        rawStatus: to,
+        rawStatus: (asRecord(metadata.waitingParcel)?.status === to && stringField(asRecord(metadata.waitingParcel), "rawStatus")) || to,
         metadata: cleanShipmentRecoveryMetadata(metadata),
     }).returning({ id: deliveryShipments.id });
     if (written.length > 0) return;
@@ -644,10 +652,11 @@ async function restoreHeldShipment(db: Database, shipmentId: string, to: Courier
  * After a booking is finished: a shipment status past "booked" moves the
  * order as the courier's push would (with the fulfilment ledger following
  * the parcel). Returns the order status after, or null when nothing applies.
+ * `passed`: the states it left while its order waited, which the order follows first.
  */
-async function followCourierStatus(db: Database, orderId: string, shipmentId: string, status: string): Promise<string | null> {
-    if (status === ShipmentStatus.PENDING) return null;
-    await followParcel(db, shipmentId, status);
+async function followCourierStatus(db: Database, orderId: string, shipmentId: string, status: string, passed: readonly PassedState[] = []): Promise<string | null> {
+    if (status === ShipmentStatus.PENDING && passed.length === 0) return null;
+    await followParcel(db, shipmentId, status, passed);
     const now = await db.select({ status: orders.status, parcel: deliveryShipments.status, metadata: deliveryShipments.metadata }).from(orders)
         .innerJoin(deliveryShipments, eq(deliveryShipments.id, shipmentId)).where(eq(orders.id, orderId)).get();
     // It is held again: whoever pressed reads what still stands in the way.
@@ -665,11 +674,13 @@ export async function reconcileOrderShipment(
     options: { applyCourierReport?: ResolvedCourierReport } = {},
 ): Promise<OrderShipmentReconciliationResult> {
     const result = await repairShipment(db, orderId, shipmentId, options);
-    // What the courier said while the parcel waited for staff follows now, as its push would have.
-    const kept = result.status === "repaired" ? await takeKeptWord(db, shipmentId) : null;
-    if (!kept) return result;
-    const applied = await applyCourierReport(db, shipmentId, kept);
-    if (applied.outcome === "applied") await followParcel(db, shipmentId, applied.status);
+    // Words staff decide on that came while the parcel waited are asked now, as their pushes would have been.
+    const kept = result.status === "repaired" ? await takeKeptWords(db, shipmentId) : [];
+    if (kept.length === 0) return result;
+    for (const word of kept) {
+        const applied = await applyCourierReport(db, shipmentId, word);
+        if (applied.outcome === "applied") await followParcel(db, shipmentId, applied.status);
+    }
     const now = await db.select({ shipmentStatus: deliveryShipments.status, orderStatus: orders.status }).from(deliveryShipments)
         .innerJoin(orders, eq(orders.id, deliveryShipments.orderId)).where(eq(deliveryShipments.id, shipmentId)).get();
     return now ? { ...result, ...now, orderStatusChanged: result.orderStatusChanged || now.orderStatus !== result.orderStatus } : result;
@@ -778,13 +789,14 @@ async function repairShipment(
     await assertNoActivePaymentSessionAttempt(db, orderId);
 
     const orderStatusSync = asRecord(metadata.orderStatusSync);
-    const syncedStatus = stringField(orderStatusSync, "shipmentStatus");
+    const parcel = waitingParcel(shipment.metadata);
+    const syncedStatus = orderStatusSync && (parcel?.status ?? stringField(orderStatusSync, "shipmentStatus"));
     // The courier state the shipment had when its order or stock update failed; a word that is not one restores `pending`.
     const shipmentStatusForSync = syncedStatus === null ? null : isCourierShipmentStatus(syncedStatus) ? syncedStatus : ShipmentStatus.PENDING;
     if (shipmentStatusForSync && order.unpaidFor && saysBuyerHasIt(shipmentStatusForSync)) {
         // The money went back while the parcel waited: the word is said again over a parcel on its road, and asks who has it.
-        const said = { status: shipmentStatusForSync, rawStatus: stringField(asRecord(metadata.reconciliation), "rawProviderStatus") ?? shipmentStatusForSync };
-        await restoreHeldShipment(db, shipmentId, ShipmentStatus.IN_TRANSIT, { keptWord: said, ...metadata });
+        const said = { status: shipmentStatusForSync, rawStatus: parcel?.rawStatus ?? shipmentStatusForSync };
+        await restoreHeldShipment(db, shipmentId, ShipmentStatus.IN_TRANSIT, { ...metadata, keptWords: [said] });
         return {
             status: "repaired",
             orderId,
@@ -845,7 +857,7 @@ async function repairShipment(
             await clearShipmentClaim(db, orderId, shipmentId);
         }
         // The order may have been refused before it moved: it follows the parcel now.
-        const followed = await followCourierStatus(db, orderId, shipmentId, shipmentStatusForSync) ?? targetOrderStatus;
+        const followed = await followCourierStatus(db, orderId, shipmentId, shipmentStatusForSync, parcel?.passed) ?? targetOrderStatus;
 
         return {
             status: "repaired",
@@ -920,7 +932,7 @@ async function repairShipment(
         booking: {
             status: finalizedShipmentStatus.status,
             // The courier's own words, when it said any.
-            rawStatus: stringField(asRecord(metadata.reconciliation), "rawProviderStatus") ?? finalizedShipmentStatus.status,
+            rawStatus: parcel?.rawStatus ?? stringField(asRecord(metadata.reconciliation), "rawProviderStatus") ?? finalizedShipmentStatus.status,
             metadata: cleanShipmentRecoveryMetadata(metadata),
             ...(shipment.trackingId ? { trackingId: shipment.trackingId } : {}),
         },
@@ -930,7 +942,7 @@ async function repairShipment(
     });
     // A courier status the shipment already moved to (delivered, returned)
     // moves the order the way a courier push would.
-    const followed = await followCourierStatus(db, orderId, shipmentId, finalizedShipmentStatus.status);
+    const followed = await followCourierStatus(db, orderId, shipmentId, finalizedShipmentStatus.status, parcel?.passed);
 
     return {
         status: "repaired",

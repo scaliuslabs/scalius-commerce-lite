@@ -3,10 +3,10 @@
 // say it: a courier cancels a parcel of an order that another one delivered,
 // and its units are out all the same.
 import type { Database } from "@scalius/database/client";
-import { deliveryShipments, orderFulfillmentLines, orderFulfillments, orderItems, orderReturnLines, orderReturns, ShipmentStatus } from "@scalius/database/schema";
+import { deliveryShipments, orderFulfillmentLines, orderFulfillments, orderItems, orderReturnLines, orderReturns, orders, OrderStatus, PaymentStatus, ShipmentStatus } from "@scalius/database/schema";
 import { and, eq, notInArray, sql } from "drizzle-orm";
 import { qualifiedColumn } from "../../utils/qualified-column";
-import { unitsLeftSql, unitsOutSql, type OrderUnits } from "../order-kernel";
+import { orderEndByUnits, unitsKeptBackSql, unitsLeftSql, unitsOutSql, type OrderUnits } from "../order-kernel";
 
 /** The states that say a parcel ended without the buyer: whether its units came back with it, only the units say. */
 export const PARCEL_ENDED: ReadonlySet<string> = new Set([ShipmentStatus.RETURNED, ShipmentStatus.CANCELLED]);
@@ -70,11 +70,48 @@ export async function askWhereUnitsAre(db: Database, shipmentId: string): Promis
     }).where(and(eq(deliveryShipments.id, shipmentId), eq(deliveryShipments.status, ShipmentStatus.CANCELLED)));
 }
 
-/** Where the order's units are once these are back. Received is back: a unit a buyer only asked to return is with him still. */
+/**
+ * How an open order stands once a hand-over that never reached the buyer is
+ * taken back (its booking called off, or voided). It waits to be sent again.
+ * With nothing left to send (the rest was refunded) it ends where the units of
+ * its other parcels are (`orderEndByUnits`). One of which nothing is out and
+ * all the money is back is over, whether the refund named its items or not, as
+ * that refund ends it when it comes second: returned when units of it came
+ * back from the buyer or a courier before, else cancelled.
+ */
+export async function onceTakenBack(
+    db: Database, order: { id: string; status: string; paymentStatus: string }, taken: ReadonlyArray<{ orderItemId: string; quantity: number }>,
+): Promise<{ status: string; leftToSend: number }> {
+    const back = new Map(taken.map((line) => [line.orderItemId, line.quantity]));
+    const items = await db.select({
+        id: orderItems.id,
+        ships: sql<number>`${orderItems.fulfillmentType} = 'ship'`.mapWith(Boolean),
+        quantity: orderItems.quantity,
+        handedOver: orderItems.fulfilledQuantity,
+        keptBack: unitsKeptBackSql(),
+        out: unitsOutSql(),
+    }).from(orderItems).where(eq(orderItems.orderId, order.id)).all();
+    const more = (item: typeof items[number]) => item.handedOver > (back.get(item.id) ?? 0);
+    const sends = items.filter((item) => item.ships || back.has(item.id));
+    const leftToSend = sends.reduce((sum, item) => sum + Math.max(0, item.quantity - item.handedOver + (back.get(item.id) ?? 0) - item.keptBack), 0);
+    // Anything else that is out counts: another parcel, a pickup, a service, a download.
+    if (order.paymentStatus === PaymentStatus.REFUNDED && items.every((item) => item.out <= (back.get(item.id) ?? 0))) {
+        return { status: items.some(more) ? OrderStatus.RETURNED : OrderStatus.CANCELLED, leftToSend };
+    }
+    if (leftToSend > 0 || !sends.some(more)) return { status: OrderStatus.CONFIRMED, leftToSend };
+    return { status: orderEndByUnits(order.status, await unitsOnceBack(db, order.id, taken)), leftToSend };
+}
+
+/**
+ * Where the order's units are once these are back. Received is back: a unit a
+ * buyer only asked to return is with him still. Once all the money is back
+ * nothing is still to send: nobody paid for it, whether a refund named it or not.
+ */
 export async function unitsOnceBack(db: Database, orderId: string, back: ReadonlyArray<{ orderItemId: string; quantity: number }>): Promise<OrderUnits> {
     const now = new Map(back.map((line) => [line.orderItemId, line.quantity]));
     const items = await db.select({
-        id: orderItems.id, left: unitsLeftSql(), out: unitsOutSql(),
+        id: orderItems.id, out: unitsOutSql(),
+        left: sql<number>`CASE WHEN (SELECT sold.payment_status FROM ${orders} AS sold WHERE sold.id = ${orderId}) = ${PaymentStatus.REFUNDED} THEN 0 ELSE ${unitsLeftSql()} END`.mapWith(Number),
         // Of a delivered parcel, over the counter, or given: a service, a download, a gift card.
         given: sql<number>`coalesce((SELECT sum(${qualifiedColumn(orderFulfillmentLines.quantity)}) FROM ${orderFulfillmentLines}
             INNER JOIN ${orderFulfillments} ON ${qualifiedColumn(orderFulfillments.id)} = ${qualifiedColumn(orderFulfillmentLines.fulfillmentId)} AND ${qualifiedColumn(orderFulfillments.status)} = 'active'

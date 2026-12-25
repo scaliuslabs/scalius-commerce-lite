@@ -97,7 +97,9 @@ const sendInBulk = async (db: Database, id: string) => (await bulkFulfillOrders(
 const book = async (db: Database, id: string) => (await bulkShipOrders(db, [id], "prov_1", {}, undefined, couriers))[0]!;
 /** Books what is left, and answers the parcel. */
 export async function bookParcel(db: Database, id: string): Promise<string> {
-  expect(await book(db, id)).toMatchObject({ success: true });
+  const answer = await book(db, id);
+  // A refusal in its own words, not "expected true".
+  expect(answer.success ? "booked" : answer, `the booking of ${id}`).toBe("booked");
   return bookedParcels.at(-1)!;
 }
 /** Staff press Cancel booking. */

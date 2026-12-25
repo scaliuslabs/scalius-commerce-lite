@@ -18,13 +18,17 @@
 //   and the state it was in as `reconciliation.previousStatus`, and writes a
 //   timeline line, in one batch: staff apply it or keep the shipment as it was
 //   (fulfilment/reconcile.ts `resolveCourierReport`);
-// - a shipment held for staff takes no report. One held for a courier's
-//   report keeps the courier's latest settled word (staff resolve the report
-//   they saw, guarded on it); one held for the store's own reason keeps the
-//   newest word, which Repair follows (`takeKeptWord`); one that says less
-//   does not take its place (`takesPlaceOf`). The caller
-//   acknowledges both; only a report a race kept from being stored has the
-//   courier send it again;
+// - a shipment that waits for the store's own reason (its booking, or an order
+//   that could not follow it) goes on along its road all the same: the same
+//   machine says where each word takes it (`waitingParcel` in its facts, with
+//   `picked_up_at` and `returning_at`), and only what its order does with that
+//   waits for Repair. A word the machine holds for staff waits beside it
+//   (`keptWords`) and is asked after the Repair;
+// - one held for a courier's report keeps the courier's latest settled word
+//   (staff resolve the report they saw, guarded on it). One the machine only
+//   records over that word says nothing new. The caller acknowledges all of
+//   these; only a report a race kept from being stored has the courier send
+//   it again;
 // - a report staff kept the shipment against (`dismissedReport`) arriving
 //   again is recorded, not held again; a different one holds anew.
 import { and, eq, inArray, isNotNull, isNull, sql, type SQL } from "drizzle-orm";
@@ -60,7 +64,7 @@ export type CourierReportOutcome =
   | { outcome: "recorded"; status: string }
   /** The settled shipment takes no move to the report: it is held for staff with it now. */
   | { outcome: "held"; previous: string; reported: CourierShipmentStatus }
-  /** The shipment waits for staff: this report is stored with the hold (or, a late open one, needs nothing): acknowledge it. */
+  /** The shipment waits for staff: where it is now, or the report beside the hold, is stored (a late one needs nothing): acknowledge it. */
   | { outcome: "stored" }
   /** This report could not be stored (it lost the race to write it): the courier sends it again. */
   | { outcome: "waiting" };
@@ -127,17 +131,46 @@ const HAS_PARCEL: ReadonlySet<string> = new Set(COURIER_HAS_PARCEL_STATUSES);
 
 /** A word no late or vague one takes the place of: the parcel ended, or it is on its way back. */
 const saysWhereItEnds = (status: string): boolean => isSettledShipment(status) || status === ShipmentStatus.RETURNING;
-const CALLED_OFF: ReadonlySet<string> = new Set([ShipmentStatus.CANCELLED, ShipmentStatus.FAILED]);
 
-/**
- * Whether a word takes the place of one that waits for staff. A vague one
- * (`pending`, `unknown`) takes only a vague one's. "Delivered" and "it comes
- * back" give way only to another end; a parcel called off or given up for
- * lost also to a word only a courier who has it can say.
- */
-const takesPlaceOf = (word: string, standing: string): boolean =>
-  saysWhereItEnds(word) || !(saysWhereItEnds(standing) || HAS_PARCEL.has(standing))
-  || (HAS_PARCEL.has(word) && (CALLED_OFF.has(standing) || !saysWhereItEnds(standing)));
+/** What staff are asked once `word` comes over the report they are asked about; null when it says nothing new. */
+function askedAfter(standing: string, word: CourierShipmentStatus, hasParcel: boolean): CourierShipmentStatus | null {
+  if (!saysWhereItEnds(word)) return null;
+  const landing = courierReportLanding(standing, word, hasParcel || HAS_PARCEL.has(standing));
+  return landing.outcome === "move" ? landing.status : landing.outcome === "hold" ? word : null;
+}
+
+/** Where a shipment is whose order waits, and what of its road the order has still to follow. */
+export interface WaitingParcel {
+  status: CourierShipmentStatus;
+  /** The courier's own words for it. */
+  rawStatus?: string;
+  /** The states it left that its order has not followed: called off, with a rider, with the buyer. In turn, for each changes what the next finds. */
+  passed?: PassedState[];
+}
+/** A state its order follows though the parcel moved on: units come back, leave, or are the buyer's. */
+export type PassedState = typeof ShipmentStatus.CANCELLED | typeof ShipmentStatus.IN_TRANSIT | typeof ShipmentStatus.DELIVERED;
+
+/** What its order has still to follow once a waiting parcel leaves `from`: each kind once, for the first changes everything there is to change. */
+function passedOnceIt(leaves: string, before: readonly PassedState[] = []): PassedState[] {
+  const kind = leaves === ShipmentStatus.CANCELLED ? leaves : leaves === ShipmentStatus.DELIVERED || leaves === ShipmentStatus.PARTIAL_DELIVERED ? ShipmentStatus.DELIVERED
+    : HAS_PARCEL.has(leaves) ? ShipmentStatus.IN_TRANSIT : null;
+  return kind === null || before.includes(kind) ? [...before] : [...before, kind];
+}
+
+/** Where a shipment that waits for staff is, by its facts: what its courier said since, else the state it was held in; null when no courier named one. */
+export function waitingParcel(metadata: string | null): WaitingParcel | null {
+  const facts = parseMetadata(metadata);
+  const parcel = record(facts.waitingParcel);
+  const held = record(facts.reconciliation);
+  const status = [parcel.status, record(facts.orderStatusSync).shipmentStatus, held.reason === COURIER_REPORT_HELD ? held.previousStatus : held.providerStatus]
+    .find((each): each is CourierShipmentStatus => typeof each === "string" && isCourierShipmentStatus(each));
+  if (!status) return null;
+  return {
+    status: status === ShipmentStatus.RETURNED ? ShipmentStatus.RETURNING : status,
+    ...(parcel.status === status && typeof parcel.rawStatus === "string" ? { rawStatus: parcel.rawStatus } : {}),
+    ...(Array.isArray(parcel.passed) ? { passed: parcel.passed as PassedState[] } : {}),
+  };
+}
 
 /** What a courier's word says about where the parcel is, for the write that takes a shipment from `from` to `landed` by it. */
 export function parcelWhereabouts(from: string, reported: CourierShipmentStatus, landed: CourierShipmentStatus): { pickedUpAt?: SQL | null; returningAt?: SQL | null } {
@@ -146,6 +179,18 @@ export function parcelWhereabouts(from: string, reported: CourierShipmentStatus,
     ...(HAS_PARCEL.has(reported) ? { pickedUpAt: since(deliveryShipments.pickedUpAt) } : landed === ShipmentStatus.CANCELLED ? { pickedUpAt: null } : {}),
     // A repeated word changes nothing: the rest of a partly delivered parcel that staff have is not on its way again.
     ...(from === landed ? {} : { returningAt: landed === ShipmentStatus.RETURNING || landed === ShipmentStatus.PARTIAL_DELIVERED ? since(deliveryShipments.returningAt) : null }),
+  };
+}
+
+/** What a parcel waits for: staff's answer to the courier's report, its order that could not follow it, or its booking. */
+export const PARCEL_WAITS_FOR = ["courier_report", "order", "booking"] as const;
+
+/** Both facts of a parcel that waits for staff: where its courier says it is, and what waits. Null for any other. */
+export function whatWaits(row: { status: string; rawStatus: string | null; metadata: string | null }): { parcelStatus: CourierShipmentStatus | null; waitsFor: typeof PARCEL_WAITS_FOR[number] } | null {
+  if (row.status !== ShipmentStatus.RECONCILE_REQUIRED) return null;
+  return {
+    parcelStatus: waitingParcel(row.metadata)?.status ?? null,
+    waitsFor: row.rawStatus === COURIER_REPORT_HELD ? "courier_report" : record(parseMetadata(row.metadata).orderStatusSync).shipmentStatus ? "order" : "booking",
   };
 }
 
@@ -162,15 +207,20 @@ async function orderWaitsForParcel(db: Database, orderId: string, shipmentId: st
   return !gone;
 }
 
-/** The word a courier said while the parcel waited for staff, taken out of its facts: none is lost, none is followed twice. */
-export async function takeKeptWord(db: Database, shipmentId: string): Promise<CourierReport | null> {
+/** The words staff are to be asked about once the parcel no longer waits (`keptWords`: the first, and the last that took its place), taken out of its facts: none is lost, none is asked twice. */
+export async function takeKeptWords(db: Database, shipmentId: string): Promise<CourierReport[]> {
   const row = await db.select({ metadata: deliveryShipments.metadata }).from(deliveryShipments).where(eq(deliveryShipments.id, shipmentId)).get();
-  const { keptWord, ...rest } = parseMetadata(row?.metadata ?? null);
-  const word = record(keptWord);
-  if (typeof word.status !== "string" || !isCourierShipmentStatus(word.status) || typeof word.rawStatus !== "string") return null;
+  const { keptWords, ...rest } = parseMetadata(row?.metadata ?? null);
+  const words = keptWordsOf(keptWords);
+  if (words.length === 0) return [];
   const written = await db.update(deliveryShipments).set({ metadata: JSON.stringify(rest) })
     .where(and(eq(deliveryShipments.id, shipmentId), sql`coalesce(${deliveryShipments.metadata}, '') = ${row?.metadata ?? ""}`)).returning({ id: deliveryShipments.id });
-  return written.length > 0 ? { status: word.status, rawStatus: word.rawStatus } : null;
+  return written.length > 0 ? words : [];
+}
+
+function keptWordsOf(value: unknown): Array<{ status: CourierShipmentStatus; rawStatus: string }> {
+  return (Array.isArray(value) ? value : []).map(record).flatMap(({ status, rawStatus }) =>
+    typeof status === "string" && isCourierShipmentStatus(status) && typeof rawStatus === "string" ? [{ status, rawStatus }] : []);
 }
 
 /** Applies a courier's report to a shipment (see the file's head). */
@@ -186,39 +236,35 @@ export async function applyCourierReport(db: Database, shipmentId: string, repor
     const unchanged = and(eq(deliveryShipments.id, shipmentId), eq(deliveryShipments.status, row.status),
       sql`coalesce(${deliveryShipments.metadata}, '') = ${row.metadata ?? ""}`);
 
-    if (row.status === ShipmentStatus.RECONCILE_REQUIRED) {
-      if (row.rawStatus !== COURIER_REPORT_HELD) {
-        // Held for the store's own reason: the newest word is kept beside it, and Repair follows it (`takeKeptWord`).
-        const standing = record(metadata.keptWord).status ?? record(metadata.orderStatusSync).shipmentStatus;
-        if (typeof standing === "string" && !takesPlaceOf(report.status, standing)) return { outcome: "stored" };
-        const written = await db.update(deliveryShipments).set({
-          lastChecked: report.set?.lastChecked ?? sql`${deliveryShipments.lastChecked}`,
-          metadata: JSON.stringify({ ...metadata, keptWord: { status: report.status, rawStatus: report.rawStatus } }),
-        }).where(unchanged).returning({ id: deliveryShipments.id });
-        if (written.length > 0) return { outcome: "stored" };
-        if (attempt >= ATTEMPTS) return { outcome: "waiting" };
-        continue;
-      }
-      const held = record(metadata.reconciliation);
-      // A late open report changes nothing; the courier's latest settled word, or that the parcel comes back, replaces the held one.
-      const word = report.status === ShipmentStatus.RETURNED ? ShipmentStatus.RETURNING : report.status;
-      const same = held.providerStatus === word && held.rawProviderStatus === report.rawStatus;
-      if (!saysWhereItEnds(word) || same) return { outcome: "stored" };
+    const waits = row.status === ShipmentStatus.RECONCILE_REQUIRED;
+    const held = waits && row.rawStatus === COURIER_REPORT_HELD;
+    const asked = held ? record(metadata.reconciliation) : {};
+    const keptWords = waits && !held ? keptWordsOf(metadata.keptWords) : [];
+    const last = held ? { status: asked.providerStatus, rawStatus: asked.rawProviderStatus } : keptWords.at(-1);
+    if (last) {
+      // Staff are asked about a report already: another that says where the parcel ended takes its place.
+      const next = askedAfter(String(last.status), report.status, row.pickedUpAt !== null);
+      if (!next || (next === last.status && last.rawStatus === report.rawStatus)) return { outcome: "stored" };
       const written = await db.update(deliveryShipments).set({
         lastChecked: report.set?.lastChecked ?? sql`${deliveryShipments.lastChecked}`,
-        metadata: JSON.stringify({ ...metadata, reconciliation: { ...held, providerStatus: word, rawProviderStatus: report.rawStatus, updatedAt: new Date().toISOString() } }),
+        metadata: JSON.stringify({ ...metadata, ...(held
+          ? { reconciliation: { ...asked, providerStatus: next, rawProviderStatus: report.rawStatus, updatedAt: new Date().toISOString() } }
+          : { keptWords: [keptWords[0], { status: next, rawStatus: report.rawStatus }] }) }),
       }).where(unchanged).returning({ id: deliveryShipments.id });
       if (written.length > 0) return { outcome: "stored" };
       if (attempt >= ATTEMPTS) return { outcome: "waiting" };
       continue;
     }
 
-    const landing = courierReportLanding(row.status, report.status, row.pickedUpAt !== null);
+    // One that waits stands where its courier's words took it; the machine judges both alike.
+    const parcel = waits ? waitingParcel(row.metadata) : null;
+    const from = waits ? parcel?.status ?? ShipmentStatus.CREATING : row.status;
+    const landing = courierReportLanding(from, report.status, row.pickedUpAt !== null);
     let { outcome } = landing;
-    if ((row.status === ShipmentStatus.CANCELLED || row.status === ShipmentStatus.FAILED) && landing.outcome === "move" && isSettledShipment(landing.status)
-      && landing.status !== row.status && !await orderWaitsForParcel(db, row.orderId, shipmentId)) outcome = "hold";
+    if ((from === ShipmentStatus.CANCELLED || from === ShipmentStatus.FAILED) && landing.outcome === "move" && isSettledShipment(landing.status)
+      && landing.status !== from && !await orderWaitsForParcel(db, row.orderId, shipmentId)) outcome = "hold";
     // The buyer has goods nobody paid for, the order being over or their money back: staff say what is true.
-    const reachesBuyer = landing.outcome === "move" && landing.status !== row.status
+    const reachesBuyer = landing.outcome === "move" && landing.status !== from
       && (landing.status === ShipmentStatus.DELIVERED || landing.status === ShipmentStatus.PARTIAL_DELIVERED);
     if (reachesBuyer && await db.select({ id: orders.id }).from(orders).where(and(eq(orders.id, row.orderId), sql`${parcelUnpaidForSql(shipmentId)} = 1`)).get()) outcome = "hold";
     // The report staff kept the shipment against, arriving again: recorded, not held again.
@@ -229,27 +275,33 @@ export async function applyCourierReport(db: Database, shipmentId: string, repor
       const { status } = landing;
       if (report.status === ShipmentStatus.RETURNED) metadata.courierSaysBack = true;
       // The machine judges it in the write, from the state read: a report that lost a race reads again.
-      const moved = shipmentMove(db, status, "courier", and(eq(deliveryShipments.id, shipmentId), eq(deliveryShipments.status, row.status),
+      const stands = and(waits ? unchanged : and(eq(deliveryShipments.id, shipmentId), eq(deliveryShipments.status, row.status)),
         row.pickedUpAt === null ? isNull(deliveryShipments.pickedUpAt) : isNotNull(deliveryShipments.pickedUpAt),
         // Over since it was read: read again.
-        reachesBuyer ? sql`NOT EXISTS (SELECT 1 FROM ${orders} WHERE ${orders.id} = ${row.orderId} AND ${parcelUnpaidForSql(shipmentId)} = 1)` : undefined), {
+        reachesBuyer ? sql`NOT EXISTS (SELECT 1 FROM ${orders} WHERE ${orders.id} = ${row.orderId} AND ${parcelUnpaidForSql(shipmentId)} = 1)` : undefined);
+      const facts: { [K in "lastChecked" | "updatedAt" | "pickedUpAt" | "returningAt"]?: ShipmentColumns[K] | SQL } = {
         ...report.set,
-        ...parcelWhereabouts(row.status, report.status, status),
-        rawStatus: report.rawStatus,
-        metadata: JSON.stringify(metadata),
+        ...parcelWhereabouts(from, report.status, status),
         // `updated_at` is since when the courier says it: the same word again is no news.
-        ...(row.status === status && row.rawStatus === report.rawStatus ? { updatedAt: sql`${deliveryShipments.updatedAt}` } : {}),
-      }).returning({ id: deliveryShipments.id });
-      const news = newsOf(row.status, report.status, status);
+        ...(from === status && (waits ? parcel?.rawStatus : row.rawStatus) === report.rawStatus ? { updatedAt: sql`${deliveryShipments.updatedAt}` } : {}),
+      };
+      const passed = status === from ? parcel?.passed ?? [] : passedOnceIt(from, parcel?.passed);
+      const moved = waits
+        ? db.update(deliveryShipments).set({ lastChecked: facts.lastChecked, updatedAt: facts.updatedAt, pickedUpAt: facts.pickedUpAt, returningAt: facts.returningAt,
+          metadata: JSON.stringify({ ...metadata, waitingParcel: { status, rawStatus: report.rawStatus, ...(passed.length > 0 ? { passed } : {}) } satisfies WaitingParcel }) })
+          .where(stands).returning({ id: deliveryShipments.id })
+        : shipmentMove(db, status, "courier", stands, { ...facts, rawStatus: report.rawStatus, metadata: JSON.stringify(metadata) }).returning({ id: deliveryShipments.id });
+      const news = newsOf(from, report.status, status);
       const written = !news ? await moved : (await safeBatch(db, [
         moved,
         courierReportLine(db, {
           orderId: row.orderId, shipmentId, courierName: row.courierName, outcome: news,
-          previousStatus: row.status, reportedStatus: report.status, rawStatus: report.rawStatus,
-        }, sql`EXISTS (SELECT 1 FROM ${deliveryShipments} WHERE ${deliveryShipments.id} = ${shipmentId}
-          AND ${deliveryShipments.status} = ${status} AND ${deliveryShipments.rawStatus} = ${report.rawStatus})`),
+          previousStatus: from, reportedStatus: report.status, rawStatus: report.rawStatus,
+        }, sql`EXISTS (SELECT 1 FROM ${deliveryShipments} WHERE ${deliveryShipments.id} = ${shipmentId} AND ${waits
+          ? sql`json_extract(${deliveryShipments.metadata}, '$.waitingParcel.status') = ${status} AND json_extract(${deliveryShipments.metadata}, '$.waitingParcel.rawStatus') = ${report.rawStatus}`
+          : sql`${deliveryShipments.status} = ${status} AND ${deliveryShipments.rawStatus} = ${report.rawStatus}`})`),
       ] as never) as unknown as [Array<{ id: string }>])[0];
-      if (written.length > 0) return { outcome: "applied", status };
+      if (written.length > 0) return waits ? { outcome: "stored" } : { outcome: "applied", status };
     } else if (outcome === "record") {
       // Late or vague: the courier's words are kept beside the settled state, nothing moves.
       const lastReport = { status: report.status, rawStatus: report.rawStatus, at: new Date().toISOString() };
@@ -263,10 +315,16 @@ export async function applyCourierReport(db: Database, shipmentId: string, repor
         }).where(unchanged).returning({ id: deliveryShipments.id }),
         courierReportLine(db, {
           orderId: row.orderId, shipmentId, courierName: row.courierName, outcome: "recorded",
-          previousStatus: row.status, reportedStatus: report.status, rawStatus: report.rawStatus,
+          previousStatus: from, reportedStatus: report.status, rawStatus: report.rawStatus,
         }, kept),
       ] as never) as unknown as [Array<{ id: string }>, unknown];
-      if (written.length > 0) return { outcome: "recorded", status: row.status };
+      if (written.length > 0) return waits ? { outcome: "stored" } : { outcome: "recorded", status: row.status };
+    } else if (waits) {
+      const written = await db.update(deliveryShipments).set({
+        lastChecked: report.set?.lastChecked ?? sql`${deliveryShipments.lastChecked}`,
+        metadata: JSON.stringify({ ...metadata, keptWords: [{ status: report.status, rawStatus: report.rawStatus }] }),
+      }).where(unchanged).returning({ id: deliveryShipments.id });
+      if (written.length > 0) return { outcome: "stored" };
     } else {
       const reconciliation = {
         required: true,
@@ -277,7 +335,7 @@ export async function applyCourierReport(db: Database, shipmentId: string, repor
         detectedAt: new Date().toISOString(),
       };
       // The line is pinned to this very report holding this shipment: a concurrent duplicate that did not hold writes none.
-      const held = sql`EXISTS (SELECT 1 FROM ${deliveryShipments} WHERE ${deliveryShipments.id} = ${shipmentId}
+      const landed = sql`EXISTS (SELECT 1 FROM ${deliveryShipments} WHERE ${deliveryShipments.id} = ${shipmentId}
         AND ${deliveryShipments.status} = ${ShipmentStatus.RECONCILE_REQUIRED} AND ${deliveryShipments.rawStatus} = ${COURIER_REPORT_HELD}
         AND json_extract(${deliveryShipments.metadata}, '$.reconciliation.providerStatus') = ${report.status}
         AND json_extract(${deliveryShipments.metadata}, '$.reconciliation.rawProviderStatus') = ${report.rawStatus}
@@ -291,10 +349,11 @@ export async function applyCourierReport(db: Database, shipmentId: string, repor
         courierReportLine(db, {
           orderId: row.orderId, shipmentId, courierName: row.courierName, outcome: "held",
           previousStatus: row.status, reportedStatus: report.status, rawStatus: report.rawStatus,
-        }, held),
+        }, landed),
       ] as never) as unknown as [Array<{ id: string }>, unknown];
       if (written.length > 0) return { outcome: "held", previous: row.status, reported: report.status };
     }
+    if (waits && attempt >= ATTEMPTS) return { outcome: "waiting" };
     if (attempt >= ATTEMPTS) throw new Error(`Shipment ${shipmentId} kept changing while a courier report was applied.`);
   }
 }

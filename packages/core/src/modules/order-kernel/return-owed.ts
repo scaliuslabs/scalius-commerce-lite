@@ -89,7 +89,10 @@ export function parcelUnpaidForSql(shipmentId: string): SQL<number> {
   const lines = sql`${orderFulfillmentLines} INNER JOIN ${orderItems} ON ${q(orderItems.id)} = ${q(orderFulfillmentLines.orderItemId)} WHERE ${q(orderFulfillmentLines.fulfillmentId)} = ${held}`;
   // Given over the counter, or in a parcel that was delivered, less what came back of those.
   const reached = (shipment: SQL) => sql`(${shipment} IS NULL OR (${shipment} <> ${shipmentId} AND (SELECT other.status FROM ${deliveryShipments} AS other WHERE other.id = ${shipment}) IN ('delivered', 'partial_delivered')))`;
-  const withBuyer = sql`(SELECT coalesce(sum(given.quantity), 0) FROM ${orderFulfillmentLines} AS given INNER JOIN ${orderFulfillments} AS handed ON handed.id = given.fulfillment_id
+  // Of a partly delivered parcel whose rest nobody counted yet only this is sure: of its one item, one unit.
+  const sure = sql`CASE WHEN EXISTS (SELECT 1 FROM ${deliveryShipments} AS part WHERE part.id = handed.shipment_id AND part.status = 'partial_delivered' AND part.returning_at IS NOT NULL)
+      THEN CASE WHEN (SELECT count(*) FROM ${orderFulfillmentLines} AS beside WHERE beside.fulfillment_id = handed.id) = 1 THEN 1 ELSE 0 END ELSE given.quantity END`;
+  const withBuyer = sql`(SELECT coalesce(sum(${sure}), 0) FROM ${orderFulfillmentLines} AS given INNER JOIN ${orderFulfillments} AS handed ON handed.id = given.fulfillment_id
       WHERE given.order_item_id = ${q(orderItems.id)} AND handed.status = 'active' AND ${reached(sql`handed.shipment_id`)})
     - (SELECT coalesce(sum(back.received_quantity), 0) FROM ${orderReturnLines} AS back INNER JOIN ${orderReturns} AS ret ON ret.id = back.return_id
       WHERE back.order_item_id = ${q(orderItems.id)} AND ret.status NOT IN ('cancelled', 'rejected') AND (ret.source <> 'courier_return' OR ${reached(sql`ret.source_reference_id`)}))`;
