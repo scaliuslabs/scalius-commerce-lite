@@ -7,7 +7,8 @@
 //   attempt's own states and moves are ./refund-attempt-machine);
 // - the one writer of a payment record's status (./payment-record-move);
 // - the immutable facts apps record on an order (`order_events`);
-// - the buyer's rows of an order (./buyer-lines: a split kit item is one row).
+// - the buyer's rows of an order (./buyer-lines: a split kit item is one row);
+// - the private proofs of one order: its receipt and its pay links (./receipts, ./pay-links).
 export * from "./browser";
 export * from "./shipment-claim";
 export * from "./payment-session-guard";
@@ -20,3 +21,5 @@ export * from "./stock-held";
 export * from "./attribute-apps";
 export * from "./buyer-lines";
 export * from "./handed-over";
+export * from "./receipts";
+export * from "./pay-links";

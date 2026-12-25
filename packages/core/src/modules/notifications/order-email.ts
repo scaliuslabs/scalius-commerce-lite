@@ -34,7 +34,7 @@ import { messageLineCopyColumns, messageLineWords } from "./line-words";
 import { checkoutAttributeAppsFromJson, orderAttributeAppsColumn } from "../order-kernel";
 import { readCheckoutAttributes } from "@scalius/shared/plugins/buyer-ui";
 import { checkoutAttributeLines, presentCheckoutAttributes } from "@scalius/shared/plugins/checkout-attribute-text";
-import { isOnlinePaymentMethod } from "../payments/gateways/identity";
+import { isOnlinePaymentMethod } from "@scalius/shared/order-payment-methods";
 import { emailDocument, paymentMethodsDocument } from "../settings";
 import { rememberSettingsDocuments, selectSettingsDocuments, type SettingsDocumentRow } from "../../settings-store";
 

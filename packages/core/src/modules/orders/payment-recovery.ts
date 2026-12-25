@@ -22,8 +22,8 @@ import {
   otpDeliveryOwner,
   type OtpDelivery,
 } from "../customers";
-import { getUnpayableOrderReason } from "../payments/payable-order";
-import { createOrderReceiptToken, recordOrderReceipt } from "./receipts";
+import { getUnpayableOrderReason } from "../payments";
+import { createOrderReceiptToken, recordOrderReceipt } from "../order-kernel";
 import { encryptCredential, otpHmacSha256Hex, type CredentialOwner } from "../../utils/credential-encryption";
 
 const ORDER_PAYMENT_RECOVERY_PURPOSE = "order_payment_recovery";

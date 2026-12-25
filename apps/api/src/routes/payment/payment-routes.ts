@@ -41,7 +41,7 @@ const app = new OpenAPIHono<{ Bindings: Env }>();
 const RECEIPT_TOKEN_HEADER = "X-Receipt-Token";
 const providerParamSchema = z.object({ provider: z.string().min(1).max(160) });
 
-/** The buyer's proof for paying the order: its receipt, or the pay link staff sent (`orders/pay-links.ts`). */
+/** The buyer's proof for paying the order: its receipt, or the pay link staff sent (`order-kernel/pay-links.ts`). */
 async function paymentProof(
   c: { req: { header: (name: string) => string | undefined } },
   db: Database,

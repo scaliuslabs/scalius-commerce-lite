@@ -48,7 +48,7 @@ import {
 } from "./notification-types";
 import { composeOrderEmail, composeOrderSms, composeStaffOrderEmail, readOrderMessageContext, type OrderMessageContext } from "./order-email";
 import { notificationsDocument } from "./documents";
-import { issuePayLink } from "../orders/pay-links";
+import { issuePayLink } from "../order-kernel";
 import { getNotificationChannels, getOrderWhatsAppTemplateSettings } from "./channel-settings";
 import { getNotificationTemplates } from "./notification-templates.service";
 import { deliverWebPush, readPushSubscriptions, sendAppPush, sendWebPushNotification, webPushPayload, webPushSender } from "./web-push";

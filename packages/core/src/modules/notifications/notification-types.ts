@@ -53,7 +53,7 @@ export const RESOLVED_NOTIFICATION_TYPES = [
     "gift_card_issued",
     "gift_card_sent",
     "review_request",
-    /** Staff sent the buyer a link to pay what the order owes (orders/pay-links.ts), by the channel they chose. */
+    /** Staff sent the buyer a link to pay what the order owes (order-kernel/pay-links.ts), by the channel they chose. */
     "payment_request",
 ] as const;
 

@@ -61,6 +61,17 @@ export function createPaymentWalk(input: { store: Awaited<ReturnType<typeof crea
     }
   };
 
+  /** Staff changed what the order asks for: now and then the drain runs before anything else, and no page may still ask for the old amount. */
+  const changed = async (id: string, answer: string) => {
+    if (answer !== "done" || rng.chance(0.5)) return answer;
+    await drain();
+    const { status, due } = await read(id);
+    for (const [ref, page] of pages) {
+      if (page.orderId === id && page.open) expect([ref, status === "cancelled" ? 0 : due], log.join("\n")).toEqual([ref, page.amountMinor]);
+    }
+    return "done, drained";
+  };
+
   const steps: Record<string, (order: { id: string; proof: string }) => Promise<string>> = {
     async press(order) {
       const now = await read(order.id);
@@ -93,15 +104,15 @@ export function createPaymentWalk(input: { store: Awaited<ReturnType<typeof crea
     async edit(order) {
       const now = await read(order.id);
       const units = now.units === 3 ? 1 : now.units + 1;
-      return `to ${units}: ${await refusable(() => store.edit(order.id, now.version, now.item, units))}`;
+      return `to ${units}: ${await changed(order.id, await refusable(() => store.edit(order.id, now.version, now.item, units)))}`;
     },
-    cancel: (order) => refusable(() => store.cancel(order.id)),
+    cancel: async (order) => changed(order.id, await refusable(() => store.cancel(order.id))),
     send: (order) => refusable(() => store.send(order.id)),
     async cash(order) {
       const { due } = await read(order.id);
       const answer = await refusable(() => processCodAction(db, order.id, { action: "collected", collectedBy: "Rider", collectedAmountMinor: due }));
       if (answer === "done") cash.set(order.id, (cash.get(order.id) ?? 0) + due);
-      return `${due}: ${answer}`;
+      return `${due}: ${await changed(order.id, answer)}`;
     },
     async drain() {
       await drain();
