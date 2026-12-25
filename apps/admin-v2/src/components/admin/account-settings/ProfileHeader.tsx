@@ -6,7 +6,7 @@ import { mediaImageUrl } from "@scalius/shared/media-variants";
 import { Button } from "~/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
 import { Input } from "~/components/ui/input";
-import { useSaveBar, useServerFieldError } from "~/components/admin/shared/SaveBar";
+import { useSaveBar, useFieldProblem, problemsAt } from "~/components/admin/shared/SaveBar";
 import { apiData } from "~/lib/api";
 import { refreshAdminRouteContext } from "~/lib/admin-route-context";
 import { useMessages } from "~/i18n";
@@ -39,7 +39,7 @@ export function ProfileHeader({ user }: { user: User }) {
   const [touched, setTouched] = useState(false);
   const [saving, setSaving] = useState(false);
   // Pressing Save with a short name reveals its message even before the field is left.
-  const { revealed } = useServerFieldError("profile-name");
+  const { revealed } = useFieldProblem("profile-name");
 
   const trimmed = name.trim();
   const hasChanges = trimmed !== saved.name || image !== saved.image;
@@ -85,7 +85,7 @@ export function ProfileHeader({ user }: { user: User }) {
     }
   };
 
-  useSaveBar({ dirty: hasChanges, saving, invalid: nameTooShort, label: t("profile"), save, discard });
+  useSaveBar({ dirty: hasChanges, saving, problems: problemsAt({ "profile-name": nameTooShort && t("nameTooShort") }), label: t("profile"), save, discard });
 
   return (
     <Card id="profile" className="scroll-mt-4">

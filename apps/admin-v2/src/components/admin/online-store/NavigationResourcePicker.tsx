@@ -40,6 +40,8 @@ interface NavigationResourcePickerProps {
   fallbackLabel?: string;
   /** Replaces the default combobox button that shows the chosen name. */
   trigger?: ReactNode;
+  /** Save was pressed with nothing chosen: the button says to choose. */
+  invalid?: boolean;
   onValueChange: (option: NavigationResourceOption) => void;
 }
 
@@ -58,6 +60,7 @@ export function NavigationResourcePicker({
   value,
   fallbackLabel,
   trigger,
+  invalid = false,
   onValueChange,
 }: NavigationResourcePickerProps) {
   const t = useMessages(onlineStoreCommonMessages);
@@ -95,7 +98,7 @@ export function NavigationResourcePicker({
     || (resourceQuery.isFetching && options.length === 0);
   const isInitialError = resourceQuery.isError && options.length === 0;
 
-  return (
+  const picker = (
     <Popover
       open={open}
       onOpenChange={(nextOpen) => {
@@ -112,6 +115,8 @@ export function NavigationResourcePicker({
             role="combobox"
             aria-expanded={open}
             aria-label={t(`choose_${type}`)}
+            aria-invalid={invalid || undefined}
+            aria-describedby={invalid ? `${id}-error` : undefined}
             className="w-full justify-between"
           >
             <span className="min-w-0 truncate">
@@ -218,5 +223,11 @@ export function NavigationResourcePicker({
         </Command>
       </PopoverContent>
     </Popover>
+  );
+  return (
+    <>
+      {picker}
+      {invalid ? <p id={`${id}-error`} className="text-body text-destructive">{t(`choose_${type}`)}</p> : null}
+    </>
   );
 }

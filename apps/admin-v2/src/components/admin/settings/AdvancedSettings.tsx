@@ -45,6 +45,7 @@ import { SettingsCard, SettingsDialog, SettingsField, SettingsRow, SettingsCardL
 import { SettingsCheckbox } from "./SettingsCheckbox";
 import { queryKeys } from "~/lib/query-keys";
 import { useCommand } from "~/lib/use-command";
+import { problemsAt, type SaveProblem } from "~/components/admin/shared/SaveBar";
 
 type Platform = Omit<ApiResult<typeof getApiV1AdminSettingsPlatform>, "revision">;
 type Handoff = Platform["identityHandoff"];
@@ -287,7 +288,7 @@ export function ImageDeliveryCard() {
 // ── Sign-in and access (platform document) ──────────────────────────────
 
 /** The platform PUT is a partial update: each form sends only its fields, and only the store owner's save is taken. */
-function usePlatformForm(pick: (draft: Platform) => Partial<Platform>, isValid?: (draft: Platform) => boolean) {
+function usePlatformForm(pick: (draft: Platform) => Partial<Platform>, problems?: (draft: Platform) => SaveProblem[]) {
   const common = useMessages(settingsMessages);
   return useSettingsForm<Platform, Platform>({
     queryKey: platformQuery.queryKey,
@@ -300,7 +301,7 @@ function usePlatformForm(pick: (draft: Platform) => Partial<Platform>, isValid?:
     invalidateQueryKeys: [queryKeys.settings.storeDefaults()],
     errorMessage: common("saveFailed"),
     canEdit: usePermissions().isSuperAdmin,
-    isValid,
+    problems,
   });
 }
 
@@ -331,11 +332,11 @@ function SingleSignOnFields() {
         localLoginDisabled: draft.identityHandoff.enabled && draft.identityHandoff.localLoginDisabled,
       },
     }),
-    (draft) => Object.keys(handoffErrors(draft.identityHandoff)).length === 0,
+    ({ identityHandoff }) => !identityHandoff ? [] : problemsAt(Object.fromEntries(
+      Object.entries(handoffErrors(identityHandoff)).map(([key, error]) => [`sso-${key}`, t(error)]))),
   );
   const handoff = values.identityHandoff;
   if (!handoff) return null;
-  const errors = handoffErrors(handoff);
   const set = <K extends keyof Handoff>(key: K, value: Handoff[K]) =>
     setValues((draft) => ({ ...draft, identityHandoff: { ...draft.identityHandoff, [key]: value } }));
   return (
@@ -343,14 +344,12 @@ function SingleSignOnFields() {
       <SettingsCheckbox id="sso-enabled" label={t("ssoEnabled")} checked={handoff.enabled} onCheckedChange={(enabled) => set("enabled", enabled)} />
       {(["issuer", "audience", "jwksUrl"] as const).map((key) => {
         const label = key === "issuer" ? t("ssoIssuer") : key === "audience" ? t("ssoAudience") : t("ssoKeysUrl");
-        const error = errors[key];
         return (
           <SettingsField
             key={key}
             id={`sso-${key}`}
             label={label}
             help={key === "jwksUrl" ? t("ssoKeysUrlHelp") : undefined}
-            error={error ? t(error) : null}
           >
             <Input
               id={`sso-${key}`}
@@ -358,7 +357,6 @@ function SingleSignOnFields() {
               autoCorrect="off"
               spellCheck={false}
               value={handoff[key]}
-              aria-invalid={Boolean(error)}
               aria-describedby={`sso-${key}-note`}
               onChange={(event) => set(key, event.target.value)}
             />
@@ -379,16 +377,16 @@ function SingleSignOnFields() {
 
 function ConnectedSitesFields() {
   const t = useMessages(advancedSettingsMessages);
-  const cookieError = (value: string) => Boolean(value.trim()) && !normalizeCookieDomain(value.trim());
   const { values, setValue } = usePlatformForm(
     (draft) => ({
       customerAuthCookieDomain: draft.customerAuthCookieDomain.trim(),
       corsAllowedOrigins: draft.corsAllowedOrigins,
     }),
-    (draft) => !cookieError(draft.customerAuthCookieDomain),
+    ({ customerAuthCookieDomain: domain = "" }) => problemsAt({
+      "cookie-domain": domain.trim() && !normalizeCookieDomain(domain.trim()) && t("cookieDomainInvalid"),
+    }),
   );
   if (values.corsAllowedOrigins === undefined) return null;
-  const invalidCookie = cookieError(values.customerAuthCookieDomain);
   return (
     <>
       <p className="text-body text-muted-foreground">{t("connectedDescription")}</p>
@@ -396,7 +394,6 @@ function ConnectedSitesFields() {
         id="cookie-domain"
         label={t("cookieDomain")}
         help={t("cookieDomainHelp")}
-        error={invalidCookie ? t("cookieDomainInvalid") : null}
       >
         <Input
           id="cookie-domain"
@@ -404,7 +401,6 @@ function ConnectedSitesFields() {
           autoCorrect="off"
           spellCheck={false}
           value={values.customerAuthCookieDomain}
-          aria-invalid={invalidCookie}
           aria-describedby="cookie-domain-note"
           onChange={(event) => setValue("customerAuthCookieDomain", event.target.value)}
         />

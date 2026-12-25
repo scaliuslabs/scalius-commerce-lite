@@ -49,7 +49,7 @@ export function SegmentField({
     .map((segment) => ({ value: segment.id, label: segment.name, description: segment.description ?? undefined }));
 
   return (
-    <div className="space-y-3">
+    <div data-slot="field" className="space-y-3">
       <SearchableSelect
         value=""
         options={options}
@@ -66,7 +66,7 @@ export function SegmentField({
         }}
       />
       {query.isError ? <p className="text-body text-destructive">{t("loadFailed")}</p> : null}
-      {error ? <p className="text-body text-destructive">{error}</p> : null}
+      {error ? <p data-slot="field-error" className="text-body text-destructive">{error}</p> : null}
       {ids.length > 0 ? (
         <ul className="flex flex-wrap gap-2">
           {ids.map((id) => {
