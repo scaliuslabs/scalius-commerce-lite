@@ -153,7 +153,7 @@ export interface AccountCopy {
    * language whatever words the API composed.
    */
   tracking: {
-    milestones: Record<"placed" | "confirmed" | "shipped" | "delivered" | "cancelled" | "returned" | "refunded" | "partially_refunded", string>;
+    milestones: Record<"placed" | "confirmed" | "shipped" | "coming_back" | "delivered" | "cancelled" | "returned" | "refunded" | "partially_refunded", string>;
     /** A dated update's title: what happened ("Shipped"), never the tracker step's state ("On its way") it moves the order to. */
     events: Record<"placed" | "confirmed" | "shipped" | "delivered" | "cancelled" | "returned" | "refunded" | "partially_refunded", string>;
     /** An order's status word before it is placed for good: waiting on its payment, or its checkout ran out. */
@@ -163,7 +163,7 @@ export interface AccountCopy {
     confirmedDetails: string;
     shippedDetails: string;
     withCourier: (courier: string) => string;
-    shipments: Record<"picked_up" | "in_transit" | "out_for_delivery" | "delivered" | "partial_delivered" | "delivery_failed" | "pickup_failed" | "on_hold" | "returned" | "cancelled", string>;
+    shipments: Record<"picked_up" | "in_transit" | "out_for_delivery" | "delivered" | "partial_delivered" | "delivery_failed" | "pickup_failed" | "on_hold" | "returning" | "returned" | "cancelled", string>;
     booked: string;
     /** A request's line, "Cancellation request submitted": its type, then its state. */
     requestTypes: Record<"cancel_pre_shipment" | "return" | "refund", string>;
@@ -371,7 +371,7 @@ const EN: AccountCopy = {
   },
   tracking: {
     milestones: {
-      placed: "Order placed", confirmed: "Confirmed", shipped: "On its way", delivered: "Delivered",
+      placed: "Order placed", confirmed: "Confirmed", shipped: "On its way", coming_back: "On its way back to the store", delivered: "Delivered",
       cancelled: "Cancelled", returned: "Returned", refunded: "Refunded", partially_refunded: "Partly refunded",
     },
     events: {
@@ -387,7 +387,7 @@ const EN: AccountCopy = {
     shipments: {
       picked_up: "On its way", in_transit: "On its way", out_for_delivery: "Out for delivery", delivered: "Delivered",
       partial_delivered: "Partly delivered", delivery_failed: "Delivery attempt failed", pickup_failed: "Delayed",
-      on_hold: "Delayed", returned: "Returned to the store", cancelled: "Cancelled",
+      on_hold: "Delayed", returning: "On its way back to the store", returned: "Returned to the store", cancelled: "Cancelled",
     },
     booked: "Booked with courier",
     requestTypes: { cancel_pre_shipment: "Cancellation request", return: "Return request", refund: "Refund request" },
@@ -596,7 +596,7 @@ const BN: AccountCopy = {
   },
   tracking: {
     milestones: {
-      placed: "অর্ডার দেওয়া হয়েছে", confirmed: "নিশ্চিত হয়েছে", shipped: "পথে আছে", delivered: "ডেলিভারি হয়েছে",
+      placed: "অর্ডার দেওয়া হয়েছে", confirmed: "নিশ্চিত হয়েছে", shipped: "পথে আছে", coming_back: "স্টোরে ফেরত যাচ্ছে", delivered: "ডেলিভারি হয়েছে",
       cancelled: "বাতিল হয়েছে", returned: "ফেরত এসেছে", refunded: "রিফান্ড হয়েছে", partially_refunded: "আংশিক রিফান্ড হয়েছে",
     },
     events: {
@@ -612,7 +612,7 @@ const BN: AccountCopy = {
     shipments: {
       picked_up: "পথে আছে", in_transit: "পথে আছে", out_for_delivery: "ডেলিভারির জন্য বের হয়েছে", delivered: "ডেলিভারি হয়েছে",
       partial_delivered: "আংশিক ডেলিভারি হয়েছে", delivery_failed: "ডেলিভারির চেষ্টা ব্যর্থ হয়েছে", pickup_failed: "দেরি হচ্ছে",
-      on_hold: "দেরি হচ্ছে", returned: "স্টোরে ফেরত গেছে", cancelled: "বাতিল হয়েছে",
+      on_hold: "দেরি হচ্ছে", returning: "স্টোরে ফেরত যাচ্ছে", returned: "স্টোরে ফেরত গেছে", cancelled: "বাতিল হয়েছে",
     },
     booked: "কুরিয়ারে বুক করা হয়েছে",
     requestTypes: { cancel_pre_shipment: "বাতিলের অনুরোধ", return: "ফেরতের অনুরোধ", refund: "রিফান্ডের অনুরোধ" },

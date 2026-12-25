@@ -1004,6 +1004,7 @@ const COURIER_HANDED_OVER_STATUSES = new Set<string>([
     ShipmentStatus.PARTIAL_DELIVERED,
     ShipmentStatus.DELIVERY_FAILED,
     ShipmentStatus.ON_HOLD,
+    ShipmentStatus.RETURNING,
 ]);
 
 /** An order past these takes no units back from a courier's parcel here. */

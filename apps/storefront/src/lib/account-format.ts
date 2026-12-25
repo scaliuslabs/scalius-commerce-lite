@@ -125,6 +125,12 @@ function isMilestone(value: unknown): value is Milestone {
   return typeof value === "string" && value in accountCopy("en").tracking.milestones;
 }
 
+type DatedUpdate = keyof ReturnType<typeof accountCopy>["tracking"]["events"];
+
+function isDatedUpdate(value: unknown): value is DatedUpdate {
+  return typeof value === "string" && value in accountCopy("en").tracking.events;
+}
+
 /** A courier status in the page's language; booking and sync states read "Booked with courier". */
 export function accountShipmentStatusText(status: string): string {
   const words = accountCopy().tracking;
@@ -153,7 +159,7 @@ export function wordOrderTracking<P extends { steps: TrackingStep[]; outcome: Tr
   return {
     progress: progress ? { ...progress, steps: progress.steps.map(label), outcome: progress.outcome ? label(progress.outcome) : null } : null,
     timeline: timeline.map((event) => {
-      if (event.type === "order" && isMilestone(event.status)) {
+      if (event.type === "order" && isDatedUpdate(event.status)) {
         // The update says what happened ("Shipped"); the tracker step above it says where the order is ("On its way").
         return { ...event, label: words.events[event.status], details: details[event.status] ?? null };
       }

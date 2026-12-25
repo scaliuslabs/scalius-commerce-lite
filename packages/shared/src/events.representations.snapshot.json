@@ -2188,6 +2188,7 @@
       "partial_delivered",
       "delivery_failed",
       "on_hold",
+      "returning",
       "failed",
       "cancelled",
       "returned",
