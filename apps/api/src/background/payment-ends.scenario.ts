@@ -706,7 +706,10 @@ export async function walkLives(world: EndsWorld, group: number, seen: EndsSeen)
   if (failed.length > 0) throw new Error(failed.join("\n\n"));
 }
 
+/** The cases the walk claims to cover and has not met. */
+export const unmet = (seen: EndsSeen): string[] => Object.entries(seen).filter(([, count]) => count === 0).map(([name]) => name);
+
 /** The walk met every case it claims to cover. */
 export function expectEverythingMet(seen: EndsSeen) {
-  expect(Object.entries(seen).filter(([, count]) => count === 0).map(([name]) => name), `never met, of ${JSON.stringify(seen)}`).toEqual([]);
+  expect(unmet(seen), `never met, of ${JSON.stringify(seen)}`).toEqual([]);
 }
