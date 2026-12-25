@@ -55,7 +55,7 @@ export function extraCostsBody(costs: ExtraCosts, decimals: number) {
 }
 
 export function draftFromOrder(order: PurchaseOrder | null): PurchaseOrderDraft {
-  const decimals = getDecimalPlaces(order?.currency ?? "BDT");
+  const decimals = order ? getDecimalPlaces(order.currency) : 0;
   return {
     supplier: order?.supplier ? { id: order.supplier.id, name: order.supplier.name } : null,
     destinationId: order?.destination.id ?? "",

@@ -7666,7 +7666,7 @@ export type PurchaseOrderDetailResource = {
 };
 
 /**
- * What may be done to the purchase order now, by command (`dashboard.purchase_orders.<command>`): available, or blocked with its reason.
+ * What may be done to the purchase order now, by command (`dashboard.resources.purchase_orders.<command>`; `delete` is `dashboard.purchase_orders.delete`): available, or blocked with its reason.
  */
 export type PurchaseOrderActions = {
     update: StockDocumentActionState;
@@ -7798,7 +7798,7 @@ export type InventoryTransferDetailResource = {
 };
 
 /**
- * What may be done to the transfer now, by command (`dashboard.inventory_transfers.<command>`): available, or blocked with its reason.
+ * What may be done to the transfer now, by command (`dashboard.resources.inventory_transfers.<command>`; `delete` is `dashboard.inventory_transfers.delete`): available, or blocked with its reason.
  */
 export type InventoryTransferActions = {
     update: StockDocumentActionState;
