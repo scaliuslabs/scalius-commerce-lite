@@ -327,7 +327,7 @@ export const notificationTemplateMessages = defineMessages({
     pickup_address: "পিকআপের ঠিকানা",
     pickup_hours: "পিকআপের সময়",
     pending_downloads: "যে ডাউনলোড এখনও প্রস্তুত হচ্ছে",
-    items: "যে প্রোডাক্ট নিয়ে এই মেসেজ",
+    items: "যে পণ্য নিয়ে এই মেসেজ",
     paid_amount: "পরিশোধ করা টাকা",
     download_names: "ফাইলের নাম",
     licence_keys: "লাইসেন্স কী",

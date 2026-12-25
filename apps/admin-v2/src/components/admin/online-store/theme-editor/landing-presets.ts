@@ -4,7 +4,7 @@
  * app sections' `product` settings with the product the merchant picks there,
  * so a campaign page for one product takes a title, a product and one click.
  */
-import type { StorefrontSection } from "@scalius/shared/storefront-theme";
+import type { StorefrontSection, StorefrontThemeDocument } from "@scalius/shared/storefront-theme";
 import type { ThemeApp } from "~/lib/api-query-options/online-store";
 
 export interface LandingPreset {
@@ -13,6 +13,8 @@ export interface LandingPreset {
   description: string | null;
   appName: string;
   sections: StorefrontSection[];
+  /** The sections' words in the store's other languages. */
+  translations: NonNullable<StorefrontThemeDocument["translations"]>;
   /** Whether a section of it shows a picked product (the dialog then asks for one). */
   needsProduct: boolean;
 }
@@ -39,6 +41,7 @@ export function landingPresets(apps: readonly ThemeApp[]): LandingPreset[] {
       description: preset.description,
       appName: app.name,
       sections,
+      translations: preset.translations,
       needsProduct: sections.some((section) => (keys.get(appKey(section) ?? "")?.length ?? 0) > 0),
     };
   }));

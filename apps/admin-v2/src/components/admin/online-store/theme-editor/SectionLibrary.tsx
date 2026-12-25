@@ -127,7 +127,7 @@ function SectionSketch({ type }: { type: StorefrontSectionType | "app" }): React
 /** What merchants call a section that its name does not say, in both languages. */
 const LIBRARY_WORDS: Partial<Record<string, string>> = {
   hero: "slideshow slider carousel slide hero স্লাইডশো স্লাইডার",
-  editorial: "testimonials reviews customer quotes about us story রিভিউ মতামত ক্রেতার কথা আমাদের কথা",
+  editorial: "testimonials reviews customer quotes about us story রিভিউ মতামত কাস্টমারের কথা আমাদের কথা ক্রেতার",
   usp_strip: "trust badges icons features ট্রাস্ট ব্যাজ",
   brand_wall: "logos লোগো",
   newsletter: "email signup subscribe ইমেইল সাবস্ক্রাইব",

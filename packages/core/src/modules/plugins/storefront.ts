@@ -14,7 +14,7 @@ import { purchaseOptionId } from "@scalius/shared/plugins/ids";
 import { PIXEL_EVENT_NAMES, type StorefrontAppPixel } from "@scalius/shared/plugins/buyer-events";
 import { grantedProtectedData } from "@scalius/shared/plugins/protected-data";
 import { STOREFRONT_UI_SLOTS, type StorefrontUiSlot } from "@scalius/shared/plugins/storefront-protocol";
-import { pluginPublicSettingValues, resolvePluginSettingValues } from "@scalius/shared/plugins/settings-schema";
+import { pluginPublicSettingValues, resolvePluginSettingValues, storefrontSettingsIn, type StorefrontSettingsSchema } from "@scalius/shared/plugins/settings-schema";
 import type { AppLineInputs } from "@scalius/shared/line-properties";
 import { withBuyerUploadBounds } from "@scalius/shared/buyer-uploads";
 import { localizedAppName, localizedPurchaseOptions, pluginTextChain, type PluginTextContext } from "@scalius/shared/plugins/manifest-text";
@@ -158,7 +158,8 @@ export function activePluginStorefrontScripts(installations: Iterable<PluginInst
  * sections, components and skins their storefront module
  * draws (with the settings schemas the storefront resolves), islands,
  * stylesheet and browser hosts, and the app settings it declares public in
- * the page's language (`language`; absent: each setting's own value). The
+ * the page's language (`language`; absent: each setting's own value), as the
+ * parts' text defaults are. The
  * settings ride the installation row the layout already reads (`plg:<id>`).
  * An app whose approved grant does not cover storefront code (approved
  * before it asked) is left out until a Super Admin approves the update.
@@ -170,6 +171,7 @@ export function activePluginStorefrontExtensions(installations: Iterable<PluginI
     const ships = pluginHasStorefrontModule(storefront) || storefront.islands.length > 0 || storefront.stylesheet;
     if (!ships || installation.grant?.storefrontCode !== true) continue;
     const granted = new Set(installation.grant.storefrontConnect);
+    const settingsOf = (settings: StorefrontSettingsSchema) => storefrontSettingsIn(settings, [language?.locale, language?.defaultLocale]);
     const resourceSections = storefront.sections.filter((section) => section.reads.some((read) =>
       Object.values(read.where ?? {}).some((filter) => filter !== null && typeof filter === "object" && "key" in filter))).map((section) => section.type);
     extensions.push({
@@ -178,14 +180,14 @@ export function activePluginStorefrontExtensions(installations: Iterable<PluginI
       source: installation.source,
       release: installation.bundleSha256,
       sections: storefront.sections.map((section) => section.type),
-      sectionSettings: Object.fromEntries(storefront.sections.map((section) => [section.type, section.settings])),
+      sectionSettings: Object.fromEntries(storefront.sections.map((section) => [section.type, settingsOf(section.settings)])),
       ...(resourceSections.length > 0 ? { resourceSections } : {}),
       // A skin draws on the buyer's own pages only once a Super Admin approved that (`storefrontBuyerPages`).
       skins: storefront.skins.map((skin) => ({
-        id: skin.id, target: skin.target as StorefrontSkinTarget, settings: skin.settings,
+        id: skin.id, target: skin.target as StorefrontSkinTarget, settings: settingsOf(skin.settings),
         ...(skin.buyerPages === true && installation.grant?.storefrontBuyerPages === true ? { buyerPages: true as const } : {}),
       })),
-      components: storefront.components.map((component) => ({ type: component.type, targets: [...component.targets], settings: component.settings, ...(component.reads.length > 0 ? { reads: true as const } : {}) })),
+      components: storefront.components.map((component) => ({ type: component.type, targets: [...component.targets], settings: settingsOf(component.settings), ...(component.reads.length > 0 ? { reads: true as const } : {}) })),
       islands: storefront.islands.map((island) => island.name),
       stylesheet: storefront.stylesheet,
       connect: storefront.connect.filter((host) => granted.has(host)),

@@ -14,7 +14,9 @@ import {
   resolveStorefrontPagePresetSections,
   storefrontAppTemplateCardFields,
   withStorefrontCardFields,
+  storefrontThemeTranslationsSchema,
   type StorefrontHandleLookup,
+  type StorefrontLanguages,
   type StorefrontThemeDocument,
 } from "@scalius/shared/storefront-theme";
 import {
@@ -102,6 +104,10 @@ import {
   themeStatusSchema,
 } from "./theme-contract";
 import { readStoreShape, readThemeHandleLookup, readThemeMedia } from "@scalius/core/modules/storefront";
+import { readStoreLocales } from "@scalius/core/modules/translations";
+import { wordsIn, type AppWords } from "@scalius/shared/plugins/reader-text";
+import { storefrontSettingsIn, type StorefrontSettingsSchema } from "@scalius/shared/plugins/settings-schema";
+import { staffLanguage } from "../../../plugins/providers/runtime";
 import {
   activePluginInstallationsFromRows,
   activePluginStorefrontExtensions,
@@ -272,6 +278,8 @@ const themeAppSurfacesSchema = z.object({
     name: z.string(),
     description: z.string().nullable(),
     sections: z.array(z.record(z.string(), z.unknown())),
+    /** The sections' words in the store's other languages: a page made from it adds them to the theme's translations. */
+    translations: storefrontThemeTranslationsSchema,
   })),
   /** Components (`storefront.components`): one with a product slot is a product page app block the merchant places. */
   components: z.array(z.object({
@@ -305,9 +313,20 @@ function themeAppCardFields(installations: PluginInstallations): string[] {
 /**
  * Active apps whose approved grant covers storefront surfaces, with what they
  * offer the theme. A template keeps only the card fields in `cardFields`
- * (this store's storefront-visible product fields).
+ * (this store's storefront-visible product fields). What the editor says
+ * about a part comes in the staff member's language (`reader`); a text
+ * default and a template's words in the store's.
  */
-function themeAppSurfaces(installations: PluginInstallations, lookup: StorefrontHandleLookup, cardFields: ReadonlySet<string>) {
+function themeAppSurfaces(
+  installations: PluginInstallations,
+  lookup: StorefrontHandleLookup,
+  cardFields: ReadonlySet<string>,
+  languages: StorefrontLanguages,
+  reader: string | null,
+) {
+  const said = (words: AppWords) => wordsIn(words, reader);
+  const named = (part: { name: AppWords; description?: AppWords | undefined }) => ({ name: said(part.name), description: part.description ? said(part.description) : null });
+  const settingsOf = (settings: StorefrontSettingsSchema) => storefrontSettingsIn(settings, [languages.defaultLocale], reader).map(appSettingField);
   return installations
     .filter((installation) => installation.status === "active" && installation.grant?.storefrontSurfaces === true)
     .map((installation) => {
@@ -320,51 +339,47 @@ function themeAppSurfaces(installations: PluginInstallations, lookup: Storefront
         sections: code ? storefront.sections.map((section) => ({
           key: pluginSurfaceKey(installation.pluginId, section.type),
           type: section.type,
-          name: section.name,
-          description: section.description ?? null,
-          settings: section.settings.map(appSettingField),
+          ...named(section),
+          settings: settingsOf(section.settings),
         })) : [],
         skins: code ? storefront.skins.map((skin) => ({
           key: pluginSurfaceKey(installation.pluginId, skin.id),
           id: skin.id,
           target: skin.target,
-          name: skin.name,
-          description: skin.description ?? null,
-          settings: skin.settings.map(appSettingField),
+          ...named(skin),
+          settings: settingsOf(skin.settings),
         })) : [],
         templates: code ? storefront.templates.flatMap((template) => {
           // Catalogue handles resolve against this store; a section naming one it lacks is left out.
-          const read = resolveStorefrontAppTemplateTheme(template.theme, template.themeVersion, lookup, installation.pluginId, template.id);
+          const read = resolveStorefrontAppTemplateTheme(template.theme, template.themeVersion, lookup, installation.pluginId, template.id, languages);
           if (!read.ok) return [];
           // A card field naming a product field this store lacks is left out; the library says which.
           const { theme, omitted } = withStorefrontCardFields(read.value, (field) => cardFields.has(field));
           return [{
             key: pluginSurfaceKey(installation.pluginId, template.id),
             id: template.id,
-            name: template.name,
-            description: template.description ?? null,
+            ...named(template),
             theme: theme as Record<string, unknown>,
             omittedCardFields: omitted,
           }];
         }) : [],
         pagePresets: code ? storefront.pagePresets.flatMap((preset) => {
-          const read = resolveStorefrontPagePresetSections(preset.sections, preset.themeVersion, lookup);
-          const sections = read.ok ? read.value : null;
-          return sections ? [{
+          const read = resolveStorefrontPagePresetSections(preset.sections, preset.themeVersion, lookup, languages);
+          return read.ok ? [{
             key: pluginSurfaceKey(installation.pluginId, preset.id),
             id: preset.id,
-            name: preset.name,
-            description: preset.description ?? null,
-            sections: sections as unknown as Array<Record<string, unknown>>,
+            ...named(preset),
+            sections: read.value as unknown as Array<Record<string, unknown>>,
+            translations: read.translations,
           }] : [];
         }) : [],
         // A component needs the approved grant to cover storefront code.
         components: code ? storefront.components.map((component) => ({
           key: pluginSurfaceKey(installation.pluginId, component.type),
           type: component.type,
-          name: component.name,
+          name: said(component.name),
           targets: [...component.targets],
-          settings: component.settings.map(appSettingField),
+          settings: settingsOf(component.settings),
         })) : [],
       };
     })
@@ -380,11 +395,12 @@ function themeAppSurfaces(installations: PluginInstallations, lookup: Storefront
  */
 function themeAppMediaIds(theme: StorefrontThemeDocument, installations: PluginInstallations): string[] {
   const sections = new Map<string, PluginSettingsSchema>();
+  const put = (key: string, settings: StorefrontSettingsSchema) => sections.set(key, storefrontSettingsIn(settings, null));
   for (const installation of installations) {
     if (installation.status !== "active") continue;
     const { storefront } = installation.manifest;
-    for (const section of storefront.sections) sections.set(pluginSurfaceKey(installation.pluginId, section.type), section.settings);
-    for (const skin of storefront.skins) sections.set(`skin:${pluginSurfaceKey(installation.pluginId, skin.id)}`, skin.settings);
+    for (const section of storefront.sections) put(pluginSurfaceKey(installation.pluginId, section.type), section.settings);
+    for (const skin of storefront.skins) put(`skin:${pluginSurfaceKey(installation.pluginId, skin.id)}`, skin.settings);
   }
   const placed = [
     ...theme.pages.home,
@@ -455,11 +471,12 @@ app.openapi(getThemeEditorRoute, async (c) => {
       [workspace, await readThemeMedia(db, workspace.draft.theme, themeAppMediaIds(workspace.draft.theme, installed))] as const),
     readStoreShape(db),
     installations.then(async (installed) => {
-      const [lookup, cardFields] = await Promise.all([
+      const [lookup, cardFields, languages] = await Promise.all([
         readThemeHandleLookup(db, themeAppDeclarations(installed)),
         readStorefrontCardFields(db, themeAppCardFields(installed)),
+        readStoreLocales(db),
       ]);
-      return themeAppSurfaces(installed, lookup, cardFields);
+      return themeAppSurfaces(installed, lookup, cardFields, languages, staffLanguage(c.req.raw));
     }),
     listThemeTemplateDesigns(db),
   ]);

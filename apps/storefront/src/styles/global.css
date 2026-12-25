@@ -10,6 +10,13 @@
 @import "./theme-foundation.css";
 @import "./rating-stars.css";
 
+/* A field's hint is secondary text, at 4.5:1 in every theme (contrast.ts); Tailwind's own is half the ink, 3.3:1. */
+@layer base {
+  ::placeholder {
+    color: var(--muted-foreground);
+  }
+}
+
 /* Rich text (Typography's `.prose`) is its own sheet, linked only by pages
    that render it: rich-text.css and components/RichTextStyles.astro. */
 

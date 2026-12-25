@@ -44,7 +44,8 @@ export function PageHeader({ title, backTo, backLabel, backOnlyWithoutPanel = fa
     <div data-slot="page-header" className="mb-4 flex flex-wrap items-start gap-2">
       {backTo ? (
         <Button variant="ghost" size="icon" asChild className={cn(backOnlyWithoutPanel && "nav:hidden")}>
-          <Link to={backTo} aria-label={backLabel ?? t("back")}>
+          {/* The list above this page, never "the current page" (a link to a parent path counts as active). */}
+          <Link to={backTo} activeOptions={{ exact: true }} aria-label={backLabel ?? t("back")}>
             <ArrowLeft className="size-4" />
           </Link>
         </Button>

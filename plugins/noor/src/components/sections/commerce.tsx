@@ -88,7 +88,7 @@ export interface FeaturedSettings {
 
 export function FeaturedProduct({ settings, context }: SectionProps<FeaturedSettings>) {
   const product = settings.product;
-  if (!product) return <Empty context={context} words={{ en: "Choose the product to feature in the section's settings.", bn: "সেকশনের সেটিংসে যে প্রোডাক্টটি দেখাবেন সেটি বাছুন।" }} />;
+  if (!product) return <Empty context={context} words={{ en: "Choose the product to feature in the section's settings.", bn: "সেকশনের সেটিংসে যে পণ্যটি দেখাবেন সেটি বাছুন।" }} />;
   const photo = settings.image ?? product.image;
   const points = settings.points.flatMap((point) => (text(point.text) ? [text(point.text)!] : []));
   return (

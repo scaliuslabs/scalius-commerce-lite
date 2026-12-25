@@ -4840,7 +4840,7 @@ Body:
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
 | `amountMinor` | integer | yes | What goes back, in minor units of the order's `currency`; at most what was paid less what was refunded; 1 to 9000000000000 |
-| `lines` | { orderItemId: string, quantity: integer }[] |  | Which order lines (and how many units of each) the refund is for; each at most its quantity less what earlier refunds named. They set no amount. They say what the refund's documents show, not what the order owes: money for units that have not come back settles no returned goods, any other refund does unless it is marked `goodwill`; 1 to 99 items |
+| `lines` | { orderItemId: string, quantity: integer }[] |  | Which order lines (and how many units of each) the refund is for; each at most its quantity less what earlier refunds took off the order. They set no amount. Units not sent yet stay in the store when the refund gives back what they cost the buyer; when it gives less it only lowers their price, and they are still sent. They say what the refund's documents show, not what the order owes: money for units that have not come back settles no returned goods, any other refund does unless it is marked `goodwill`; 1 to 99 items |
 | `goodwill` | boolean |  | True for money given for no item (a late delivery): items that come back later are still owed in full. Without it, a refund settles what the order owes for returned goods, now or later. Not together with lines |
 | `reason` | string | yes | Why, for the order timeline (staff read it); 1 to 300 characters |
 | `settlement` | "original" \| "store_credit" |  | `original`: back to the payments it came from. `store_credit`: one new gift card for the whole amount, sent to the order contact. An app or agent may give store credit only for money a provider captured (or gift-card value); over a cash-on-delivery or recorded payment it is refused with reason `store_credit_needs_staff`; default `"original"` |
@@ -7726,6 +7726,7 @@ Type: { type: "resource", resourceType: "page" | "category" | "collection" | "pr
 | `currency` | string | yes | 3 to 3 characters |
 | `amountMinor` | integer | yes |  |
 | `settlement` | "original" \| "store_credit" | yes |  |
+| `priceReduction` | boolean |  |  |
 | `lines` | { orderItemId: string, variantId: string \| null, quantity: integer }[] | yes |  |
 | `paymentIds` | string[] | yes |  |
 | `createdAt` | string | yes | 1 to 40 characters; ISO 8601 date-time |

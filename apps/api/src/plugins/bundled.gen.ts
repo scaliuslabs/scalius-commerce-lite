@@ -7,12 +7,12 @@ import type { BundledPluginEntry } from "./loaders/bundled";
 export const BUNDLED_PLUGINS: Readonly<Record<string, BundledPluginEntry>> = {
   "scalius.bangladesh": {
     version: "2.1.7",
-    sha256: "478a17fb4d3eb56d7297d95635f41ea39b46c5259768fc762b2e997306b39816",
+    sha256: "3b764b587f373f578ff17e5800837153b33cdf64a7368f699262f540c3ab5c68",
     load: () => import("../../../../plugins/bangladesh/src/index"),
   },
   "scalius.noor": {
     version: "2.0.6",
-    sha256: "638d0cbabc3036702ded2ff06962ffbf28cacc329178937cb73279dcbed2791b",
+    sha256: "ad50ec2d011676e523306fd9981f340d5b8ed32370e7315fea9591e6557d057a",
     load: () => import("../../../../plugins/noor/src/index"),
   },
 };

@@ -34,7 +34,6 @@ import {
   assertNoRefundLocksOrder,
   assertNoActiveShipmentClaim,
   handOverReturnedSql,
-  keepRefundedUnitsBackStatement,
   noActivePaymentSessionAttemptForOrderIdCondition,
   noRefundLocksOrderForIdCondition,
   noActiveShipmentClaimCondition,
@@ -1066,7 +1065,6 @@ export async function syncCourierFulfilmentFromShipment(
                     FULFILMENT_CLAIM_GUARD),
                     db.update(orderFulfillments).set({ status: "voided", voidedAt: sql`unixepoch()` })
                         .where(eq(orderFulfillments.id, fulfillmentId)) as Statement,
-                    keepRefundedUnitsBackStatement(db, shipment.orderId) as Statement,
                     db.update(orders).set({
                         fulfillmentStatus: orderFulfilmentStatusSql(shipment.orderId),
                         version: order.version + 1,

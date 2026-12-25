@@ -72,10 +72,10 @@ export const homeMessages = defineMessages({
     lowStockOne: "১টি পণ্যের স্টক কম",
     lowStockSkus: "{count}টি পণ্যের স্টক কম ({skus}টি SKU)",
     lowStockAtLeast: "{count}টির বেশি SKU-র স্টক কম",
-    notInFeed: "{count}টি পণ্য প্রোডাক্ট ফিডে নেই",
-    notInFeedOne: "১টি পণ্য প্রোডাক্ট ফিডে নেই",
+    notInFeed: "{count}টি পণ্য পণ্য ফিডে নেই",
+    notInFeedOne: "১টি পণ্য পণ্য ফিডে নেই",
     // The feed check stops at its scan limit: past it the count is a floor.
-    notInFeedAtLeast: "কমপক্ষে {count}টি পণ্য প্রোডাক্ট ফিডে নেই",
+    notInFeedAtLeast: "কমপক্ষে {count}টি পণ্য পণ্য ফিডে নেই",
     newFeedLinks: "Google ও Meta তে যোগ করার জন্য {count}টি নতুন ফিড লিংক",
     addHeaderMenu: "স্টোরের হেডারে একটি মেনু যোগ করুন",
     smsCannotSend: "এসএমএস পাঠানো যাচ্ছে না: {reason}",

@@ -31,20 +31,28 @@ import type { Database } from "@scalius/database/client";
 import { qualifiedColumn } from "../../utils/qualified-column";
 import { setAsideMarkSql, setAsideRowSql } from "./set-aside";
 
-/** The units a refund's line names that had left the store when it was made: only they can be units that came back. */
-export const UNITS_THAT_HAD_LEFT = sql`${qualifiedColumn(orderRefundLines.quantity)} - ${qualifiedColumn(orderRefundLines.unsentQuantity)}`;
-
-/** Units of an order line (`itemId`) that refunds which did not fail already name. */
-export function refundedUnitsSql(itemId: SQL, units: SQL = qualifiedColumn(orderRefundLines.quantity)): SQL<number> {
-  return sql<number>`COALESCE((
-    SELECT CAST(SUM(${units}) AS BIGINT) FROM ${orderRefundLines}
+/** A sum over an order line's (`itemId`) refunds that did not fail. */
+const overRefundLinesSql = (itemId: SQL, amount: SQL) => sql<number>`COALESCE((
+    SELECT CAST(SUM(${amount}) AS BIGINT) FROM ${orderRefundLines}
     INNER JOIN ${orderRefunds} ON ${qualifiedColumn(orderRefunds.id)} = ${qualifiedColumn(orderRefundLines.refundId)}
     WHERE ${qualifiedColumn(orderRefundLines.orderItemId)} = ${itemId} AND ${qualifiedColumn(orderRefunds.status)} <> 'failed'
   ), 0)`.mapWith(Number);
-}
+
+/** Of a refund's line, the units it took off the order: all it names, but of a price reduction only those that were back; the rest are cheaper. */
+const UNITS_TAKEN_OFF = sql`CASE WHEN ${qualifiedColumn(orderRefunds.priceReduction)} = 1 THEN ${qualifiedColumn(orderRefundLines.backQuantity)} ELSE ${qualifiedColumn(orderRefundLines.quantity)} END`;
+
+/** Units of an order line that refunds took off the order. */
+export const refundedUnitsSql = (itemId: SQL) => overRefundLinesSql(itemId, UNITS_TAKEN_OFF);
+
+/** Of them, those that were back when their refund was made: it was for those. */
+export const refundedForBackSql = (itemId: SQL) => overRefundLinesSql(itemId, qualifiedColumn(orderRefundLines.backQuantity));
+
+/** What price reductions took off the `order_items` row's units still on the order, minor units, and how many units they made cheaper. */
+export const loweredMinorSql = () => overRefundLinesSql(qualifiedColumn(orderItems.id), qualifiedColumn(orderRefundLines.loweredMinor));
+export const loweredUnitsSql = () => overRefundLinesSql(qualifiedColumn(orderItems.id), sql`${qualifiedColumn(orderRefundLines.quantity)} - ${UNITS_TAKEN_OFF}`);
 
 /** Units of an order line that came back. */
-function receivedUnitsSql(itemId: SQL): SQL<number> {
+export function receivedUnitsSql(itemId: SQL): SQL<number> {
   return sql<number>`COALESCE((
     SELECT CAST(SUM(${qualifiedColumn(orderReturnLines.receivedQuantity)}) AS BIGINT) FROM ${orderReturnLines}
     INNER JOIN ${orderReturns} ON ${qualifiedColumn(orderReturns.id)} = ${qualifiedColumn(orderReturnLines.returnId)}
@@ -53,11 +61,24 @@ function receivedUnitsSql(itemId: SQL): SQL<number> {
   ), 0)`;
 }
 
-/** Units of an order line that came back and no refund names yet (one made before a unit left is not for one that came back): what a refund of the owed money suggests. */
-export function returnOwedUnitsSql(itemId: SQL): SQL<number> {
-  return sql<number>`(SELECT CASE WHEN back.units > 0 THEN back.units ELSE 0 END
-    FROM (SELECT ${receivedUnitsSql(itemId)} - ${refundedUnitsSql(itemId, UNITS_THAT_HAD_LEFT)} AS units) AS back)`.mapWith(Number);
+/**
+ * Units of the `order_items` row whose money is owed because they came back:
+ * no refund was for them, and the buyer paid for more units than are with
+ * them. What a refund of the owed money suggests. Correlated to the row.
+ */
+export function returnOwedUnitsSql(): SQL<number> {
+  const id = qualifiedColumn(orderItems.id);
+  return sql<number>`(SELECT ${owedOfSql(sql`line.back`, sql`line.for_back`, sql`line.short`)} FROM (SELECT ${receivedUnitsSql(id)} AS back, ${refundedForBackSql(id)} AS for_back,
+    ${qualifiedColumn(orderItems.quantity)} - ${qualifiedColumn(orderItems.fulfilledQuantity)} - ${refundedUnitsSql(id)} AS short) AS line)`.mapWith(Number);
 }
+
+/**
+ * Units owed of those `back`: at most what no refund was for, and at most
+ * what the buyer paid for and does not have (`short`: ordered, less handed
+ * over, less refunded; and those back).
+ */
+const owedOfSql = (back: SQL, forBack: SQL, short: SQL) => sql`CASE WHEN ${back} <= ${forBack} OR ${short} + ${back} <= 0 THEN 0
+    WHEN ${short} + ${back} < ${back} - ${forBack} THEN ${short} + ${back} ELSE ${back} - ${forBack} END`;
 
 /** Refund payments to read as though a write under way had moved them: these completed, this one not. */
 export interface RefundsAsIf { completed?: readonly string[]; not?: string }
@@ -129,16 +150,26 @@ function keptMinorSql(): SQL {
  * `answer` over what the goods that came back are still worth (`goods.worth`,
  * below zero when more than settled), what staff kept of that (`goods.kept`),
  * what refunds let the buyer off (`goods.forgiven`) and how much of that by
- * refunds that said neither what for nor that they were a gift (`goods.by_amount`). That settles goods,
- * but for gifts (all of a goodwill refund; of one that names units still with
- * the buyer, what it gave beyond its units that came back) and the delivery
- * given back beside items, as far as the order charged any. Units come back
- * for the earliest refund that names them, never for one made before they
- * left. The sums are one aggregate row, which SQLite reads once instead of
- * copying into each use: D1 bounds the tables of a statement.
+ * refunds that said neither what for nor that they were a gift
+ * (`goods.by_amount`). That settles goods, but for gifts (all of a goodwill
+ * refund; of one that names units still with the buyer, what it gave beyond
+ * its units that came back) and the delivery given back beside items, as far
+ * as the order charged any. The units back that are not owed (`owedOfSql`) are
+ * those of the refunds made for them, then of the earliest others. Of a price
+ * reduction, the owed units' share is settled; units a refund took off the
+ * order took theirs with them. The sums are one aggregate row, which SQLite
+ * reads once instead of copying into each use: D1 bounds the tables of a
+ * statement.
  */
 const fromGoodsSql = (answer: SQL, asIf?: RefundsAsIf): SQL => {
   const beyond = sql`CASE WHEN refund.back < refund.given THEN refund.given - refund.back ELSE 0 END`;
+  const cancelled = sql`COALESCE(${UNITS_TAKEN_OFF}, 0)`;
+  const lowered = sql`COALESCE(${qualifiedColumn(orderRefundLines.loweredMinor)}, 0)`;
+  const ofLine = sql`PARTITION BY ${qualifiedColumn(orderRefundLines.orderItemId)}`;
+  const before = sql`ORDER BY ${qualifiedColumn(orderRefunds.createdAt)}, ${qualifiedColumn(orderRefunds.id)} ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING`;
+  const unitsWorth = (from: string, units: string) => sql.raw(refundLineValueSql({ net: "split.net", quantity: "split.quantity", refunded: from, units }));
+  /** `units` of those before them, at most `most`. */
+  const within = (units: SQL, most: SQL) => sql`CASE WHEN ${units} <= 0 THEN 0 WHEN ${units} < ${most} THEN ${units} ELSE ${most} END`;
   const named = sql`SELECT ${qualifiedColumn(orderRefunds.id)} AS refund_id, ${qualifiedColumn(orderRefunds.goodwill)} AS goodwill,
       COALESCE((
         SELECT SUM(paid_back.amount_minor - paid_back.not_forgiven_minor) FROM ${refundAttempts}
@@ -146,14 +177,14 @@ const fromGoodsSql = (answer: SQL, asIf?: RefundsAsIf): SQL => {
         INNER JOIN ${orderPayments} AS paid ON paid.id = ${qualifiedColumn(refundAttempts.sourcePaymentId)} AND NOT ${setAsideMarkSql(sql`paid.metadata`)}
         WHERE ${qualifiedColumn(refundAttempts.refundGroupId)} = ${qualifiedColumn(orderRefunds.id)}
       ), 0) AS given,
-      COALESCE(${qualifiedColumn(orderRefundLines.quantity)}, 0) AS units, COALESCE(${UNITS_THAT_HAD_LEFT}, 0) AS had_left, ${lineNetSql()} AS net, ${qualifiedColumn(orderItems.quantity)} AS quantity,
-      COALESCE((
-        SELECT CAST(SUM(earlier_line.quantity - earlier_line.unsent_quantity) AS BIGINT) FROM ${orderRefundLines} AS earlier_line
-        INNER JOIN ${orderRefunds} AS earlier ON earlier.id = earlier_line.refund_id
-        WHERE earlier_line.order_item_id = ${qualifiedColumn(orderRefundLines.orderItemId)} AND earlier.status <> 'failed'
-          AND (earlier.created_at < ${qualifiedColumn(orderRefunds.createdAt)}
-            OR (earlier.created_at = ${qualifiedColumn(orderRefunds.createdAt)} AND earlier.id < ${qualifiedColumn(orderRefunds.id)}))
-      ), 0) AS named_before,
+      COALESCE(${qualifiedColumn(orderRefundLines.quantity)}, 0) AS units, ${cancelled} AS taken_off, COALESCE(${qualifiedColumn(orderRefundLines.backQuantity)}, 0) AS were_back, ${lowered} AS lowered,
+      ${lineNetSql()} AS net, ${qualifiedColumn(orderItems.quantity)} AS quantity,
+      CAST(COALESCE(SUM(${cancelled}) OVER (${ofLine} ${before}), 0) AS BIGINT) AS named_before,
+      CAST(COALESCE(SUM(COALESCE(${qualifiedColumn(orderRefundLines.backQuantity)}, 0)) OVER (${ofLine} ${before}), 0) AS BIGINT) AS back_before,
+      CAST(SUM(COALESCE(${qualifiedColumn(orderRefundLines.quantity)}, 0) - ${cancelled}) OVER (${ofLine}) AS BIGINT) AS lowered_units,
+      CAST(COALESCE(SUM(CASE WHEN ${lowered} > 0 THEN ${lowered} ELSE 0 END) OVER (${ofLine} ${before}), 0) + SUM(CASE WHEN ${lowered} < 0 THEN ${lowered} ELSE 0 END) OVER (${ofLine}) AS BIGINT) AS lowered_still,
+      CAST(SUM(COALESCE(${qualifiedColumn(orderRefundLines.backQuantity)}, 0)) OVER (${ofLine}) AS BIGINT) AS for_back,
+      CAST(SUM(${cancelled}) OVER (${ofLine}) AS BIGINT) AS cancelled, ${qualifiedColumn(orderItems.fulfilledQuantity)} AS handed_over,
       ${receivedUnitsSql(qualifiedColumn(orderItems.id))} AS received
     FROM ${orderRefunds}
     LEFT JOIN ${orderRefundLines} ON ${qualifiedColumn(orderRefundLines.refundId)} = ${qualifiedColumn(orderRefunds.id)}
@@ -167,12 +198,18 @@ const fromGoodsSql = (answer: SQL, asIf?: RefundsAsIf): SQL => {
       COALESCE(SUM(CASE WHEN refund.goodwill = 1 THEN refund.given WHEN refund.kept_by_buyer > 0 THEN ${beyond} ELSE 0 END), 0) AS gifts,
       COALESCE(SUM(CASE WHEN refund.goodwill = 0 AND refund.units > 0 AND refund.kept_by_buyer = 0 THEN ${beyond} ELSE 0 END), 0) AS delivery
     FROM (
-      SELECT MIN(split.goodwill) AS goodwill, MIN(split.given) AS given, SUM(split.units) AS units, SUM(split.units - split.back) AS kept_by_buyer,
-        SUM(CASE WHEN split.back > 0 THEN ${sql.raw(refundLineValueSql({ net: "split.net", quantity: "split.quantity", refunded: "split.named_before", units: "split.back" }))} ELSE 0 END) AS back
+      SELECT MIN(split.goodwill) AS goodwill, SUM(split.units) AS units, SUM(split.units - split.back - split.back_since) AS kept_by_buyer,
+        CASE WHEN MIN(split.given) + SUM(split.of_price) > 0 THEN MIN(split.given) + SUM(split.of_price) ELSE 0 END AS given,
+        SUM(CASE WHEN split.back > 0 THEN ${unitsWorth("split.back_before", "split.back")} ELSE 0 END
+          + CASE WHEN split.back_since > 0 THEN ${unitsWorth("(split.for_back + split.named_before - split.back_before)", "split.back_since")} ELSE 0 END
+          + CASE WHEN split.lowered <= 0 THEN 0 WHEN split.owed_units < split.cheaper_units THEN (split.lowered + split.of_price) * split.owed_units / split.cheaper_units ELSE split.lowered + split.of_price END) AS back
       FROM (
-        SELECT named.*, CASE WHEN named.received <= named.named_before THEN 0
-          WHEN named.received - named.named_before < named.had_left THEN named.received - named.named_before ELSE named.had_left END AS back
-        FROM (${named}) AS named
+        SELECT owing.*,
+          CASE WHEN owing.lowered_units < owing.quantity - owing.cancelled THEN owing.lowered_units ELSE owing.quantity - owing.cancelled END AS cheaper_units,
+          ${within(sql`owing.received - owing.owed_units - owing.back_before`, sql`owing.were_back`)} AS back,
+          ${within(sql`owing.received - owing.owed_units - owing.for_back - owing.named_before + owing.back_before`, sql`(owing.taken_off - owing.were_back)`)} AS back_since,
+          CASE WHEN owing.lowered <= 0 THEN -owing.lowered WHEN owing.lowered_still + owing.lowered <= 0 THEN -owing.lowered WHEN owing.lowered_still < 0 THEN owing.lowered_still ELSE 0 END AS of_price
+        FROM (SELECT named.*, ${owedOfSql(sql`named.received`, sql`named.for_back`, sql`(named.quantity - named.handed_over - named.cancelled)`)} AS owed_units FROM (${named}) AS named) AS owing
       ) AS split
       GROUP BY split.refund_id
     ) AS refund) AS sums) AS goods)`;

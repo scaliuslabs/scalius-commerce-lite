@@ -420,9 +420,12 @@ export interface OrderDetails extends OrderListItem, OrderBillingAddressFields {
         unitPriceMinor: number | null;
         lineSubtotalMinor: number | null;
         discountAmountMinor: number | null;
-        /** Units refunds already name, and units back that none names yet. */
+        /** Units refunds took off the order (one that gave less than they cost only lowered their price), and units back whose money is owed. */
         refundedQuantity: number;
         returnOwedQuantity: number;
+        /** What price reductions took off its units still on the order, and how many units they named. */
+        loweredMinor: number;
+        loweredQuantity: number;
         /** Units left to hand over: never one whose money went back. */
         fulfillableQuantity: number;
         taxableAmountMinor: number | null;
