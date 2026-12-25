@@ -37,8 +37,8 @@ small capacity. The table is generated from `apps/api/src/testing/capacity-budge
 | `account-summary` | 12 | 13 | 0 | 10 | 0 | - |
 | `account-summary-300` | 12 | 13 | 0 | 10 | 0 | - |
 | `checkout-3-commit-signed-in` | 14 | 62 | 46 | 56 | 20 | - |
-| `order-refund-signed-in` | 25 | 45 | 22 | 23 | 2 | - |
-| `order-refund-signed-in-300` | 25 | 45 | 22 | 23 | 2 | - |
+| `order-refund-signed-in` | 24 | 44 | 22 | 22 | 2 | - |
+| `order-refund-signed-in-300` | 24 | 44 | 22 | 22 | 2 | - |
 | `page-home-miss` | 11 | 26 | 0 | 45 | 11 | - |
 | `page-home-hit` | 1 | 1 | 0 | 1 | 0 | - |
 | `page-home-miss-hero-products` | 11 | 30 | 0 | 53 | 13 | - |
@@ -64,8 +64,8 @@ small capacity. The table is generated from `apps/api/src/testing/capacity-budge
 | `order-status-change` | 16 | 30 | 8 | 27 | 0 | - |
 | `bulk-confirm` | 9 | 75 | 83 | 49 | 0 | - |
 | `bulk-confirm-repair` | 18 | 95 | 86 | 71 | 11 | - |
-| `order-refund` | 25 | 45 | 21 | 23 | 2 | - |
-| `order-refund-gift-card` | 24 | 60 | 22 | 41 | 2 | - |
+| `order-refund` | 24 | 44 | 21 | 22 | 2 | - |
+| `order-refund-gift-card` | 23 | 59 | 22 | 40 | 2 | - |
 | `sku-stock-change` | 9 | 17 | 6 | 14 | 2 | - |
 | `cron-idle` | 10 | 18 | 92 | 7,020 | 7 | 0 / 1.64 |
 | `cron-nightly` | 20 | 45 | 194 | 20,312 | 38 | - |
@@ -84,16 +84,16 @@ small capacity. The table is generated from `apps/api/src/testing/capacity-budge
 | `order-3-line-commit-subscribers-3` | 27 | 78 | 72 | 77 | 20 | - |
 | `order-3-line-commit-subscribers-8` | 25 | 77 | 82 | 97 | 20 | - |
 | `order-status-change-subscribers-1` | 24 | 42 | 15 | 37 | 0 | - |
-| `order-refund-subscribers-1` | 37 | 64 | 51 | 52 | 2 | - |
+| `order-refund-subscribers-1` | 36 | 64 | 51 | 52 | 2 | - |
 | `order-status-change-subscribers-3` | 27 | 47 | 20 | 44 | 0 | - |
-| `order-refund-subscribers-3` | 36 | 63 | 63 | 75 | 2 | - |
+| `order-refund-subscribers-3` | 35 | 62 | 63 | 72 | 2 | - |
 | `order-3-line-commit-app-subscriber` | 24 | 74 | 61 | 62 | 20 | - |
 | `order-cancel-stock-subscribers-0` | 22 | 52 | 22 | 45 | 5 | - |
-| `order-full-refund-cancel-subscribers-0` | 27 | 62 | 32 | 47 | 4 | - |
+| `order-full-refund-cancel-subscribers-0` | 26 | 61 | 32 | 46 | 4 | - |
 | `order-cancel-stock-subscribers-1` | 34 | 71 | 36 | 65 | 5 | - |
-| `order-full-refund-cancel-subscribers-1` | 39 | 81 | 66 | 82 | 4 | - |
+| `order-full-refund-cancel-subscribers-1` | 38 | 80 | 66 | 81 | 4 | - |
 | `order-cancel-stock-subscribers-3` | 33 | 69 | 40 | 69 | 5 | - |
-| `order-full-refund-cancel-subscribers-3` | 38 | 78 | 80 | 103 | 4 | - |
+| `order-full-refund-cancel-subscribers-3` | 37 | 77 | 80 | 102 | 4 | - |
 
 <!-- capacity-budgets:end -->
 
