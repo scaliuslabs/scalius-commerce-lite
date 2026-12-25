@@ -82,12 +82,3 @@ export function planPublicStorePolicies(db: Database, policies: StorePolicies, t
     },
   };
 }
-
-/** The linked policies buyers can open right now, in policy order (one batch). */
-export async function resolvePublicStorePolicies(
-  db: Database,
-  policies: StorePolicies,
-): Promise<PublicStorePolicy[]> {
-  const plan = planPublicStorePolicies(db, policies);
-  return plan.resolve(plan.statements.length > 0 ? await safeBatch(db, plan.statements) : [], 0);
-}

@@ -200,7 +200,7 @@ export function MarketEditor({ marketId }: { marketId: string }) {
           </SettingsField>
         </SettingsCard>
         {values.isBackup ? null : (
-          <WebAddressCard values={values} canEdit={canEdit} suffixError={problems.suffix ? t(problems.suffix) : null} setValues={setValues} />
+          <WebAddressCard values={values} savedPath={presencePath(saved.data)} canEdit={canEdit} suffixError={problems.suffix ? t(problems.suffix) : null} setValues={setValues} />
         )}
       </SettingsAdvanced>
 
@@ -337,8 +337,9 @@ function CurrencyCard({ values, savedCurrency, canEdit, rateError, lockError, se
  * sitemaps and product feeds, in one of the store's languages. The language
  * is asked only when the store has more than one.
  */
-function WebAddressCard({ values, canEdit, suffixError, setValues }: {
+function WebAddressCard({ values, savedPath, canEdit, suffixError, setValues }: {
   values: MarketForm;
+  savedPath: string | null;
   canEdit: boolean;
   suffixError: string | null;
   setValues: (update: (draft: MarketForm) => MarketForm) => void;
@@ -389,6 +390,7 @@ function WebAddressCard({ values, canEdit, suffixError, setValues }: {
             />
           </SettingsField>
           {path && !suffixError ? <p className="text-body">{t("address")}: <code>{path}</code></p> : null}
+          {path && !suffixError && savedPath && savedPath !== path ? <p className="text-body text-muted-foreground">{t("oldAddressNote", { path: savedPath })}</p> : null}
         </>
       ) : null}
     </SettingsCard>

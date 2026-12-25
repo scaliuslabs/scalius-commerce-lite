@@ -92,5 +92,7 @@ export function withAppFormTokens(
   }).transform(response);
   // This copy may carry the buyer's tokens: no shared or browser cache keeps it.
   rewritten.headers.set("Cache-Control", "private, no-cache, no-store, must-revalidate");
+  // Nor is it the page the tag names: a browser that kept that one from before the sign-in gets this copy.
+  rewritten.headers.delete("ETag");
   return rewritten;
 }

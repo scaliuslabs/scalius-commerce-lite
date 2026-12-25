@@ -7,8 +7,8 @@
 //
 // Approvals are rows in `agent_browser_handoffs` (operation id
 // `approval:<operation>`, the encrypted payload holds the binding and the
-// summary): pending (`active`) in a 5-minute window that slides while the agent
-// waits on it or the owner has it open, up to 30 minutes from the request;
+// summary): pending (`active`) for 30 minutes, long enough for an owner who is
+// told by a push or an email (approval-notices.ts);
 // then approved (`consumed`, with a fresh 5-minute window to redeem it) or
 // declined (`expired`). Redeeming deletes the row, so a replay finds nothing.
 // One change has one request: its id derives from the grant, credential,
@@ -16,7 +16,7 @@
 // asks at once, meet on one row and get the live request's link instead of a
 // second one, and the owner never approves the same change twice.
 import { sha256Hex } from "@scalius/shared/hash";
-import { and, desc, eq, gt, inArray, isNull, lte, ne, or, sql } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import type { Database } from "@scalius/database/client";
 import { buildBatchGuard, isBatchGuardError, safeBatch } from "@scalius/database/client";
 import { agentBrowserHandoffs } from "@scalius/database/schema";
@@ -45,23 +45,17 @@ import {
   type SummaryValueType,
 } from "./summary-rows";
 import type { AgentPrincipal } from "./types";
-import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 import { afterResponse, type BackgroundCaller } from "../background/after-response";
-import { APPROVAL_VOCABULARY_EN } from "../text-data/approval-vocabulary";
 import { logOpsEvent } from "../utils/ops-log";
 
 /** The REST lane's retry header: `Scalius-Approval: abh_...`. */
 export const APPROVAL_HEADER = "Scalius-Approval";
 export const APPROVAL_ID_PATTERN = /^abh_[A-Za-z0-9_-]{20}$/;
-const APPROVAL_TTL_SECONDS = 5 * 60;
-/** How long a request may wait for its owner in all: its 5-minute window slides up to this while it is in use. */
-export const APPROVAL_PENDING_MAX_SECONDS = 30 * 60;
-/**
- * A pending window slides at most once in this long: an agent waiting on it
- * polls every 1.5 s, and only the first poll after a minute writes.
- */
-const APPROVAL_RENEW_AFTER_SECONDS = 60;
-const isApproval = sql`substr(${agentBrowserHandoffs.operationId}, 1, ${APPROVAL_OPERATION_PREFIX.length}) = ${APPROVAL_OPERATION_PREFIX}`;
+/** How long a request waits for its owner. */
+export const APPROVAL_PENDING_SECONDS = 30 * 60;
+/** How long the agent has to run a change once it is approved. */
+const APPROVAL_REDEEM_SECONDS = 5 * 60;
+export const isApproval = sql`substr(${agentBrowserHandoffs.operationId}, 1, ${APPROVAL_OPERATION_PREFIX.length}) = ${APPROVAL_OPERATION_PREFIX}`;
 
 interface ApprovalPayload {
   kind: "approval";
@@ -69,8 +63,6 @@ interface ApprovalPayload {
   /** What the owner reads, as typed rows (written by mcp/confirm-summary.ts, shaped by ./summary-rows.ts); the page labels each by its kind. */
   rows: SummaryRow[];
   operationIds: string[];
-  /** When the agent first asked (unix seconds): the sliding window never passes `APPROVAL_PENDING_MAX_SECONDS` from it. */
-  requestedAt?: number;
 }
 
 const RECORD_KINDS: ReadonlySet<string> = new Set(APPROVAL_RECORD_KINDS);
@@ -227,33 +219,6 @@ async function approvalIdFor(principal: AgentPrincipal, binding: string): Promis
   return `abh_${digest.slice(0, 20)}`;
 }
 
-/**
- * Tells the owner's own devices that a change waits, so it does not depend on
- * an open dashboard or on the agent passing its link on. One push while
- * anything waits: an agent that asks ten times rings once. It names what the
- * agent wants in the store's own words, never the agent's, and no record.
- */
-async function pushToOwner(db: Database, env: Env, principal: AgentPrincipal, approvalId: string, operationIds: readonly string[]): Promise<void> {
-  const waiting = await db.select({ id: agentBrowserHandoffs.id }).from(agentBrowserHandoffs).where(and(
-    eq(agentBrowserHandoffs.ownerUserId, principal.ownerUserId),
-    eq(agentBrowserHandoffs.status, "active"),
-    gt(agentBrowserHandoffs.expiresAt, new Date()),
-    isApproval,
-    ne(agentBrowserHandoffs.id, approvalId),
-  )).limit(1).get();
-  if (waiting) return;
-  const { sendWebPushNotification, webPushSender } = await import("@scalius/core/modules/notifications");
-  const sender = await webPushSender(env);
-  if (!sender) return;
-  const wants = APPROVAL_VOCABULARY_EN.actions[operationIds[0] ?? ""];
-  await sendWebPushNotification(db, sender, { audience: "staff", userIds: [principal.ownerUserId], requiredPermission: PERMISSIONS.AGENT_ACCESS_VIEW }, {
-    title: "An AI assistant is waiting for you",
-    body: `${wants ? `It wants to ${wants}.` : "It wants to make a change."} Open to approve or decline.`,
-    url: approvalUrlFor(env, approvalId),
-    tag: "agent-approval",
-  });
-}
-
 /** Asks the grant's owner to approve these gated operations; returns the link for them. `caller` carries the request's background work. */
 export async function requestAgentApproval(
   db: Database,
@@ -281,7 +246,6 @@ export async function requestAgentApproval(
     binding: input.binding,
     rows: storedRows(input.rows),
     operationIds: [...input.operationIds].slice(0, 20),
-    requestedAt: now,
   };
   const encryptedAction = await sealPayload(payload, env, approvalId);
   // Asked only for what the owner can approve: the reasons their page would refuse it for are the agent's to fix.
@@ -296,7 +260,7 @@ export async function requestAgentApproval(
     encryptedAction,
     status: "active" as const,
     consumedAt: null,
-    expiresAt: new Date((now + APPROVAL_TTL_SECONDS) * 1000),
+    expiresAt: new Date((now + APPROVAL_PENDING_SECONDS) * 1000),
     createdAt: new Date(now * 1000),
     updatedAt: new Date(now * 1000),
   };
@@ -324,7 +288,7 @@ export async function requestAgentApproval(
     throw new AgentDispatchError("approval_conflict", "Nothing ran: this change's approval request changed at the same moment. Repeat the same call.", 409);
   }
   logOpsEvent("info", "agent_access.approval_requested", { approval: approvalTag(approvalId), operations: payload.operationIds.length });
-  await afterResponse(caller, "agent approval push", () => pushToOwner(db, env, principal, approvalId, payload.operationIds));
+  await afterResponse(caller, "agent approval notice", async () => (await import("./approval-notices")).ringOwner(db, env, principal.ownerUserId));
   return {
     approvalId,
     approvalUrl: approvalUrlFor(env, approvalId),
@@ -383,27 +347,6 @@ async function findLiveApproval(db: Database, env: Env, principal: AgentPrincipa
 export async function findApprovedAgentApproval(db: Database, env: Env, principal: AgentPrincipal, binding: string): Promise<string | null> {
   const live = await findLiveApproval(db, env, principal, await approvalIdFor(principal, binding), binding);
   return live?.status === "consumed" ? live.approvalId : null;
-}
-
-/**
- * Slides a pending request's 5-minute window while it is in use (the agent
- * waiting on it, the owner reading it), never past `APPROVAL_PENDING_MAX_SECONDS`
- * from the request, and at most once in `APPROVAL_RENEW_AFTER_SECONDS`: a
- * window slid less than that ago still holds most of its time. Returns the
- * expiry it now has.
- */
-async function renewPending(db: Database, approvalId: string, payload: ApprovalPayload, current: Date): Promise<Date> {
-  const now = Math.floor(Date.now() / 1000);
-  const requestedAt = payload.requestedAt;
-  if (!requestedAt) return current;
-  if (current.getTime() > (now + APPROVAL_TTL_SECONDS - APPROVAL_RENEW_AFTER_SECONDS) * 1000) return current;
-  const expiresAt = Math.min(now + APPROVAL_TTL_SECONDS, requestedAt + APPROVAL_PENDING_MAX_SECONDS);
-  if (expiresAt <= now || expiresAt * 1000 <= current.getTime()) return current;
-  const renewed = await db.update(agentBrowserHandoffs)
-    .set({ createdAt: new Date(now * 1000), expiresAt: new Date(expiresAt * 1000), updatedAt: new Date(now * 1000) })
-    .where(and(eq(agentBrowserHandoffs.id, approvalId), eq(agentBrowserHandoffs.status, "active"), isApproval))
-    .returning({ id: agentBrowserHandoffs.id });
-  return renewed.length === 1 ? new Date(expiresAt * 1000) : current;
 }
 
 /** Who asks: the connection's name and the client it runs in, from the grant record. */
@@ -548,7 +491,7 @@ function unnamedIds(rows: readonly SummaryRow[], targets: readonly AgentApproval
  * request that fails it is never listed, opened or decided: approving it
  * could not take effect.
  */
-function grantStillAnswerable(ownerUserId: string) {
+export function grantStillAnswerable(ownerUserId: string | typeof agentBrowserHandoffs.ownerUserId) {
   return sql`EXISTS (
     SELECT 1 FROM agent_grants
     WHERE agent_grants.id = ${agentBrowserHandoffs.grantId}
@@ -573,8 +516,7 @@ export interface PendingAgentApproval {
 
 /**
  * The approvals waiting for this owner, so the dashboard can show them
- * without the link the agent sent. Read-only: listing renews no window;
- * opening one (`readAgentApproval`) does.
+ * without the link the agent sent.
  */
 export async function listPendingAgentApprovals(db: Database, env: Env, ownerUserId: string): Promise<PendingAgentApproval[]> {
   const rows = await db.select({
@@ -627,7 +569,7 @@ const OWN_APPROVALS_LISTED = 50;
  * This connection's own approval requests, newest first, optionally only
  * those naming `recordId` (an order, product or any record the change acts
  * on): how an agent finds the approval it raised for an order without the
- * link. Read-only, renews no window. An approval used by its retry is gone:
+ * link. An approval used by its retry is gone:
  * the change ran, and the connection's audit events record it.
  */
 export async function listOwnAgentApprovals(
@@ -701,8 +643,6 @@ export async function readAgentApproval(
   if (!row || (row.status !== "active" && row.status !== "consumed")) return null;
   const payload = await readPayload(approvalId, row.encryptedAction, env);
   if (!payload) return null;
-  // The owner has it open: give them the window to read it.
-  const expiresAt = row.status === "active" ? await renewPending(db, approvalId, payload, row.expiresAt) : row.expiresAt;
   const requester = await readRequester(db, row.grantId);
   const rows = storedRows(payload.rows);
   const targets = await readTargets(db, rows);
@@ -712,7 +652,7 @@ export async function readAgentApproval(
     summary: summaryText(rows, targets),
     rows,
     operationIds: payload.operationIds,
-    expiresAt: expiresAt.toISOString(),
+    expiresAt: row.expiresAt.toISOString(),
     requester,
     targets,
     unreviewable: [...incompleteSummaryReasons(rows), ...unnamedRecordReasons(rows, targets)],
@@ -751,9 +691,9 @@ export async function decideAgentApproval(
     .set({
       status: "consumed",
       consumedAt: new Date(now * 1000),
-      // The redemption window starts at the approval (the table caps a row at 5 minutes).
+      // The redemption window starts at the approval.
       createdAt: new Date(now * 1000),
-      expiresAt: new Date((now + APPROVAL_TTL_SECONDS) * 1000),
+      expiresAt: new Date((now + APPROVAL_REDEEM_SECONDS) * 1000),
       updatedAt: new Date(now * 1000),
     })
     .where(and(pending, grantStillAnswerable(ownerUserId)))
@@ -859,9 +799,8 @@ export async function pendingApprovalError(db: Database, env: Env, pending: Pend
 
 /**
  * Where a retry's approval stands, without using it: `approved` (the owner
- * approved; the retry may now redeem it), `pending` (its window slid as
- * `renewPending` allows), or the refusals redeeming would give (declined,
- * invalid). Reads one row; writes only to slide the window; runs nothing.
+ * approved; the retry may now redeem it), `pending`, or the refusals redeeming
+ * would give (declined, invalid). Reads one row, writes and runs nothing.
  */
 export async function peekAgentApproval(
   db: Database,
@@ -873,7 +812,7 @@ export async function peekAgentApproval(
   const row = await readOwnRequest(db, env, principal, approvalId, binding);
   if (!row) throw invalidApproval();
   if (row.status === "active") {
-    return { status: "pending", approvalId, expiresAt: await renewPending(db, approvalId, row.payload, row.expiresAt), rows: row.payload.rows };
+    return { status: "pending", approvalId, expiresAt: row.expiresAt, rows: row.payload.rows };
   }
   if (row.status === "expired") throw new AgentDispatchError("confirmation_declined", DECLINED_MESSAGE, 403);
   if (row.status !== "consumed") throw invalidApproval();
@@ -898,7 +837,7 @@ export async function redeemAgentApproval(
     throw await pendingApprovalError(db, env, {
       status: "pending",
       approvalId,
-      expiresAt: await renewPending(db, approvalId, row.payload, row.expiresAt),
+      expiresAt: row.expiresAt,
       rows: row.payload.rows,
     });
   }

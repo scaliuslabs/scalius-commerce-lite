@@ -1,7 +1,7 @@
 // /account/orders/[id]: where the order is, what was bought, delivery,
 // payment (with online payment recovery) and order help.
 
-import { checkoutText, pageOrderNumber, pagePhone } from "@/lib/checkout-text";
+import { checkoutText, pageDigits, pageOrderNumber, pagePhone, typedQuantity } from "@/lib/checkout-text";
 import { readAddOnRows } from "@scalius/shared/add-on-totals";
 import { addOnDocumentRows } from "@scalius/shared/add-on-document";
 import { addOnRowHtml } from "@/lib/add-on-row";
@@ -447,7 +447,7 @@ function openSupportForm(type: CustomerOrderSupportRequestType): void {
       <div class="flex min-h-11 items-center gap-3 text-sm text-foreground">
         <input type="checkbox" name="orderSupportItem" value="${escapeHtml(line.orderItemId)}" id="returnItem-${escapeHtml(line.orderItemId)}" class="h-4 w-4 accent-primary" />
         <label for="returnItem-${escapeHtml(line.orderItemId)}" class="min-w-0 flex-1">${escapeHtml(name)}</label>
-        ${line.quantity > 1 ? `<input type="number" inputmode="numeric" min="1" max="${line.quantity}" value="1" data-return-quantity="${escapeHtml(line.orderItemId)}" aria-label="${escapeHtml(words.returnQuantityFor.replace("{name}", name))}" class="${RETURN_QUANTITY_CLASS}" />` : ""}
+        ${line.quantity > 1 ? `<input inputmode="numeric" autocomplete="off" value="${pageDigits("1")}" data-return-max="${line.quantity}" data-return-quantity="${escapeHtml(line.orderItemId)}" aria-label="${escapeHtml(words.returnQuantityFor.replace("{name}", name))}" class="${RETURN_QUANTITY_CLASS}" />` : ""}
       </div>`;
     }).join("");
   }
@@ -465,9 +465,7 @@ function chosenReturnItems(): Array<{ orderItemId: string; quantity: number }> |
   if (!field || field.hidden) return undefined;
   const chosen = [...document.querySelectorAll<HTMLInputElement>('input[name="orderSupportItem"]:checked')].map((box) => {
     const quantityInput = document.querySelector<HTMLInputElement>(`input[data-return-quantity="${CSS.escape(box.value)}"]`);
-    const max = Number(quantityInput?.max ?? 1);
-    const typed = Math.floor(Number(quantityInput?.value ?? 1));
-    return { orderItemId: box.value, quantity: Math.min(Math.max(1, Number.isFinite(typed) ? typed : 1), max) };
+    return { orderItemId: box.value, quantity: quantityInput ? typedQuantity(quantityInput.value, Number(quantityInput.dataset.returnMax)) : 1 };
   });
   return chosen.length > 0 ? chosen : null;
 }

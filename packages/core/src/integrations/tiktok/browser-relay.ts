@@ -45,6 +45,8 @@ export interface TikTokRelayResult {
   success: boolean;
   skipped?: boolean;
   retryable?: boolean;
+  /** The store's own TikTok settings are in the way, whatever the event. */
+  setup?: boolean;
   error?: string;
   matchSignals?: string[];
 }
@@ -78,7 +80,7 @@ export async function sendTikTokBrowserEvent(
   if (!event) return { success: false, skipped: true, retryable: true, error: "not_relayed" };
   const read = await tiktokEventsDocument.readDetailed(db, { encryptionKey: options.encryptionKey });
   if (!tiktokServerEnabled(read) || !read.value.accessToken) {
-    return { success: false, skipped: true, retryable: false, error: "not_configured: TikTok Events API is off or has no readable access token." };
+    return { success: false, skipped: true, retryable: false, setup: true, error: "not_configured: TikTok Events API is off or has no readable access token." };
   }
   const externalId = Array.isArray(input.userData.external_id) ? input.userData.external_id[0] : input.userData.external_id;
   const user = await tiktokUser({
@@ -106,5 +108,5 @@ export async function sendTikTokBrowserEvent(
   }, read.value.accessToken, options.fetcher);
   return sent.ok
     ? { success: true, matchSignals: tiktokMatchSignals(user) }
-    : { success: false, retryable: sent.retryable, error: sent.error };
+    : { success: false, retryable: sent.retryable, ...(sent.setup ? { setup: true } : {}), error: sent.error };
 }

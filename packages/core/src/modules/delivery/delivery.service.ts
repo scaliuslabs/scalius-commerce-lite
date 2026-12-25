@@ -9,10 +9,10 @@ import { takesCashAtDoor } from "@scalius/shared/order-admin-actions";
 import { declaredCourierBookingOptions, providerServesCountry } from "@scalius/shared/plugins/providers";
 import {
   providerErrorOf,
-  type CourierFind,
   type CourierShipment,
   type CourierShipmentInput,
   type CourierShipmentStatus,
+  type ProviderAnswer,
 } from "@scalius/shared/plugins/providers";
 
 import type { Database } from "@scalius/database/client";
@@ -440,7 +440,7 @@ export async function lookupShipmentByMerchantOrderId(
     if (!(error instanceof ServiceUnavailableError)) throw error;
     return { confirmed: false, reason: "unavailable", message: `${error.message} The recovery lock remains active.` };
   }
-  let found: CourierFind;
+  let found: ProviderAnswer<"courier", "findShipment">;
   try {
     found = await courier.findShipment({ orderId: merchantOrderId }, courierCall(settings, db));
   } catch (error) {
@@ -458,14 +458,6 @@ export async function lookupShipmentByMerchantOrderId(
   };
 }
 
-/**
- * Create shipment for an order
- *
- * Uses insert-first pattern: a "creating" record is written before calling
- * the provider API, then updated with the result.  This guarantees a DB
- * record exists even when the provider succeeds but the subsequent DB
- * write fails (e.g. due to a worker timeout).
- */
 /**
  * What a courier is told the parcel holds: the count and "Shark Card x2,
  * Guide x1". It lists the buyer's rows, so a kit's item charged as two lines
@@ -515,6 +507,12 @@ function courierReference(orderId: string, shipmentId: string, first: boolean): 
 }
 export const COURIER_REFERENCE_CODE_LENGTH = 8;
 
+/**
+ * Asks a courier to book an order's parcel. Its "creating" row is written
+ * first, so a booking whose answer is lost is known. A yes comes back as
+ * `booking`, still to be written: its caller commits it with everything it
+ * changes on the order (fulfilment `commitCourierBooking`).
+ */
 export async function createShipment(
   db: Database,
   orderId: string,
@@ -648,40 +646,20 @@ export async function createShipment(
   }
 
   if (booked && shipmentResult.data) {
-    try {
-      const trackingId = shipmentResult.data.trackingId;
-      const trackingUrl = trackingId && courier.trackingUrl ? courier.trackingUrl(trackingId) : null;
-      // The courier's answer to its booking is its first report. A row the
-      // sweep held for staff meanwhile refuses it and keeps waiting for them,
-      // with the booking's ids (below).
-      const written = await shipmentMove(db, booked.status, "courier", eq(deliveryShipments.id, shipmentId), {
+    const { trackingId } = shipmentResult.data;
+    const trackingUrl = trackingId && courier.trackingUrl ? courier.trackingUrl(trackingId) : null;
+    return {
+      ...shipmentResult,
+      shipmentId,
+      booking: {
+        status: booked.status,
+        rawStatus: booked.rawStatus || booked.status,
+        metadata: JSON.stringify(booked.details ?? {}),
         externalId: booked.externalId,
         trackingId,
         ...(trackingUrl ? { trackingUrl } : {}),
-        rawStatus: booked.rawStatus || booked.status,
-        metadata: JSON.stringify(booked.details ?? {}),
-      }).returning({ id: deliveryShipments.id });
-      if (written.length === 0) throw new Error("The shipment left creating before the courier answered.");
-      return { ...shipmentResult, shipmentId };
-    } catch {
-      try {
-        await markShipmentReconciliationRequired(
-          db,
-          shipmentId,
-          "shipment_success_persist_failed",
-          shipmentResult.data,
-          "Provider creation succeeded but local shipment persistence failed.",
-        );
-      } catch {
-        // Never replace a possibly accepted request with a retryable failed row.
-      }
-      return {
-        ...shipmentResult,
-        shipmentId,
-        reconciliationRequired: true,
-        message: "Shipment was created but local shipment reconciliation is required.",
-      };
-    }
+      },
+    };
   }
 
   try {

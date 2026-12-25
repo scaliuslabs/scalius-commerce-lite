@@ -292,7 +292,7 @@ export function PaymentCard({ order, request }: { order: Order; request?: OrderA
   const showCollect = canRecordCodCollection && resolveOrderPrimaryAction(order, orderActions) !== "collectCod";
 
   const refreshButton = (
-    <Button type="button" variant="ghost" size="sm" onClick={refetchPayments} disabled={historyFetching}>
+    <Button type="button" variant="ghost" size="sm" onClick={refetchPayments} loading={historyFetching}>
       {t("refresh")}
     </Button>
   );

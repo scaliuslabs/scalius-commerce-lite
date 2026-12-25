@@ -5,7 +5,6 @@
 // the surface's own root component links its sheet where it draws, when the
 // head did not (a skin that failed, sections), so a drawn surface is never
 // unstyled. `astro dev` and tests keep the styles in the page CSS.
-import { BUILD_ID } from "@/config/build-id";
 
 export type SurfaceSheet = "header" | "footer" | "sections" | "card";
 
@@ -13,9 +12,17 @@ interface SurfaceLocals {
   surfaceSheets?: Set<SurfaceSheet>;
 }
 
+/** Written out in full: the finished build replaces each name by the file's own (integrations/content-names.mjs). */
+const SURFACE_SHEET_HREFS: Record<SurfaceSheet, string> = {
+  header: "/_astro/surface-header.css",
+  footer: "/_astro/surface-footer.css",
+  sections: "/_astro/surface-sections.css",
+  card: "/_astro/surface-card.css",
+};
+
 /** The surface's sheet URL in this build: none outside a production build, whose page CSS keeps the styles. */
 function surfaceSheetHref(surface: SurfaceSheet): string | null {
-  return import.meta.env.PROD ? `/_astro/${BUILD_ID}/surface-${surface}.css` : null;
+  return import.meta.env.PROD ? SURFACE_SHEET_HREFS[surface] : null;
 }
 
 /**

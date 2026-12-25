@@ -21,6 +21,8 @@ export {
 export * from "./late-payment";
 export * from "./webhook-events";
 export {
+  disputesAwaitingResponse,
+  disputesAwaitingResponseQueries,
   applyProviderDispute,
   DISPUTE_FUNDS,
   DISPUTE_STATUSES,

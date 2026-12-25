@@ -3,6 +3,7 @@
     "Directed dependencies between packages/core/src/modules domains (type imports included).",
     "scripts/core-domain-graph.test.mjs fails on any edge not listed here and on any listed edge the code no longer has.",
     "cycles lists the strongly connected domain groups these edges allow. It is empty: the domain graph is a DAG (docs/ARCHITECTURE.md lists its layers), and a dependency that would close a cycle needs a design change, not an allowlist entry.",
+    "navigation -> products: a menu link is ready only when the product's page opens, and that rule is written once, in products (public-eligibility.ts); products does not read menus, so no cycle.",
     "Regenerate with: node scripts/core-boundaries.mjs --write-allowlist"
   ],
   "edges": [
@@ -93,6 +94,7 @@
     "media -> settings",
     "navigation -> catalog",
     "navigation -> categories",
+    "navigation -> products",
     "navigation -> translations",
     "notifications -> gift-cards",
     "notifications -> order-kernel",
@@ -178,7 +180,6 @@
     "storefront -> navigation",
     "storefront -> objects",
     "storefront -> pages",
-    "storefront -> platform",
     "storefront -> plugins",
     "storefront -> price-lists",
     "storefront -> settings",

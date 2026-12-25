@@ -2,6 +2,7 @@
 
 import { OpenAPIHono, z } from "@hono/zod-openapi";
 import { createRoute } from "../openapi/route";
+import { authMiddleware } from "../middleware/auth";
 import { createId } from "@paralleldrive/cuid2";
 import {
   sendCapiEvent,
@@ -18,16 +19,20 @@ import { isMetaCapiBrowserCircuitOpen, openMetaCapiBrowserCircuit } from "../uti
 import { isTikTokBrowserCircuitOpen, openTikTokBrowserCircuit } from "../utils/tiktok-events-circuit";
 import { sendTikTokBrowserEvent, tiktokEventForMetaEvent } from "@scalius/core/integrations/tiktok/browser-relay";
 const app = new OpenAPIHono<{ Bindings: Env }>();
+// Only the storefront's server calls this: it read the buyer's consent and
+// Global Privacy Control from the buyer's own request (pages/api/shop-events.ts).
+// A browser that calls it by itself is refused before anything is read.
+app.use("/events", authMiddleware);
 
 const eventPayloadSchema = z.object({
   eventId: z.string().min(8).max(128).optional(),
+  // No Purchase: anyone can call this, and a sale is the server's to report, from the order itself.
   eventName: z.enum([
     "ViewContent",
     "Search",
     "AddToCart",
     "InitiateCheckout",
     "AddPaymentInfo",
-    "Purchase",
     "Lead",
     "CompleteRegistration",
   ]),
@@ -142,7 +147,8 @@ app.openapi(postEventRoute, async (c) => {
 
   const db = c.get("db");
   // The same event also goes to the TikTok Events API (its own circuit), with
-  // the event id the pixels used. Purchase is the server outboxes' alone.
+  // the event id the pixels used. Only a refusal of the store's own settings
+  // stops the relay: a visitor writes the event, so its faults are its own.
   const [metaOpen, tiktokOpen] = await Promise.all([
     isMetaCapiBrowserCircuitOpen(db, c.env),
     isTikTokBrowserCircuitOpen(db, c.env),
@@ -151,7 +157,7 @@ app.openapi(postEventRoute, async (c) => {
   if (metaOpen && !relayTikTok) {
     return ok(c, {
       message:
-        "Event skipped because Meta CAPI recently failed. Save valid Meta settings to retry sooner.",
+        "Event skipped because Meta recently refused the store's settings. Save valid Meta settings to retry sooner.",
       eventId,
     });
   }
@@ -183,8 +189,8 @@ app.openapi(postEventRoute, async (c) => {
   }, {
     encryptionKey,
   }).then(async (result) => {
-    if (!result.success && result.retryable === false) {
-      await openMetaCapiBrowserCircuit(db, c.env, result.error || "non-retryable Meta CAPI failure", body.eventName);
+    if (result.setup) {
+      await openMetaCapiBrowserCircuit(db, c.env, result.error || "Meta settings refused", body.eventName);
     }
     return result;
   });
@@ -207,8 +213,8 @@ app.openapi(postEventRoute, async (c) => {
       customData: body.customData,
       limitedDataUse: body.limitedDataUse === true,
     }, { encryptionKey }).then(async (result) => {
-      if (!result.success && result.retryable === false) {
-        await openTikTokBrowserCircuit(db, c.env, result.error || "non-retryable TikTok Events API failure");
+      if (result.setup) {
+        await openTikTokBrowserCircuit(db, c.env, result.error || "TikTok settings refused");
       }
       return result;
     })

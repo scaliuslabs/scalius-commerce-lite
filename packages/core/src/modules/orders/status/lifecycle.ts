@@ -473,6 +473,8 @@ export interface OrderStatusChangeOptions {
      * order's money.
      */
     before?: () => Promise<{ statements: SQLiteBatchItem[]; fromVersion: number; nextVersion: number } | null>;
+    /** The courier booking whose claim holds the order: `before` proves and ends it. */
+    endsClaim?: string;
     /** `before` hands over what the status needs handed over (its caller checked the lines). */
     handsOver?: true;
     /** The timeline line of the change. Without a request key its id comes from the new version. */
@@ -540,7 +542,7 @@ async function attemptOrderStatusChange(
         if (!move) throw new ConflictError(ORDER_CHANGED_MESSAGE);
         if (!move.available) await refuseOrderMove(db, orderId, move.reason, existingOrder);
     }
-    assertNoActiveShipmentClaim(existingOrder);
+    if (!options.endsClaim || existingOrder.shipmentClaimId !== options.endsClaim) assertNoActiveShipmentClaim(existingOrder);
     await assertNoRefundLocksOrder(db, orderId);
     await assertNoActivePaymentSessionAttempt(db, orderId);
     const isDeliveredOrCompleted = nextStatus === OrderStatus.DELIVERED || nextStatus === OrderStatus.COMPLETED;

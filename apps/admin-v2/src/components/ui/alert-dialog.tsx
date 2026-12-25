@@ -3,7 +3,7 @@ import * as AlertDialogPrimitive from "@radix-ui/react-alert-dialog";
 import type { VariantProps } from "class-variance-authority";
 
 import { cn } from "@scalius/shared/utils";
-import { buttonVariants } from "./button";
+import { buttonVariants, whileLoading } from "./button";
 import { DialogFooter, modalClassName, overlayClassName, useModalTopAnchor, useReturnFocus } from "./dialog";
 
 const AlertDialog = AlertDialogPrimitive.Root;
@@ -55,11 +55,14 @@ const AlertDialogDescription = React.forwardRef<
 AlertDialogDescription.displayName = AlertDialogPrimitive.Description.displayName;
 
 type AlertDialogActionProps = React.ComponentPropsWithoutRef<typeof AlertDialogPrimitive.Action> &
-  Pick<VariantProps<typeof buttonVariants>, "variant">;
+  Pick<VariantProps<typeof buttonVariants>, "variant"> & {
+    /** The action runs: the button keeps the focus and ignores presses. */
+    loading?: boolean;
+  };
 
 const AlertDialogAction = React.forwardRef<React.ComponentRef<typeof AlertDialogPrimitive.Action>, AlertDialogActionProps>(
-  ({ className, variant, ...props }, ref) => (
-    <AlertDialogPrimitive.Action ref={ref} className={cn(buttonVariants({ variant }), className)} {...props} />
+  ({ className, variant, loading = false, ...props }, ref) => (
+    <AlertDialogPrimitive.Action ref={ref} className={cn(buttonVariants({ variant }), className)} {...whileLoading(loading, props)} />
   ),
 );
 AlertDialogAction.displayName = AlertDialogPrimitive.Action.displayName;

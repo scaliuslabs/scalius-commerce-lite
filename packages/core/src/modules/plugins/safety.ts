@@ -1,5 +1,5 @@
 // The app safety layer (packages/plugin-sdk/docs/apps.md, "Quotas and kill switch",
-// "Data updates"): the emergency stop of one app or of every third-party app,
+// "Data updates"): the emergency stop of one app or of every app,
 // limit breaches that stop an app when they repeat (WordPress's fatal-error
 // recovery), the ledger of data updates, and the measured storage size.
 //
@@ -11,8 +11,7 @@
 
 import type { Database } from "@scalius/database/client";
 import { safeBatch } from "@scalius/database/client";
-import { objectRecords, objectTypes, pluginInstallations, pluginKv, pluginMigrations, salesChannels, type PluginInstallationSource } from "@scalius/database/schema";
-import { FIRST_PARTY_PLUGIN_VENDOR } from "@scalius/shared/plugins";
+import { objectRecords, objectTypes, pluginInstallations, pluginKv, pluginMigrations, salesChannels } from "@scalius/database/schema";
 import { and, asc, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import { writePluginLogs } from "./logs";
 
@@ -32,16 +31,6 @@ const BREACH_LABEL: Record<PluginBreachKind, string> = {
   subrequests: "calls per run",
   storage: "storage size",
 };
-
-/**
- * Whether an app is third-party: anything but a first-party app bundled with
- * the deployment. The id prefix alone is not enough (audit R2 F6): only a
- * bundled app may hold a `scalius.*` id, and a row that holds one from any
- * other source is treated as third-party.
- */
-export function isThirdPartyPlugin(installation: { pluginId: string; source: PluginInstallationSource }): boolean {
-  return !(installation.source === "bundled" && installation.pluginId.startsWith(`${FIRST_PARTY_PLUGIN_VENDOR}.`));
-}
 
 function trimReason(reason: string): string {
   return reason.trim().slice(0, MAX_REASON) || "Stopped.";
@@ -75,11 +64,11 @@ export async function stopPlugin(db: Database, pluginId: string, reason: string)
   return true;
 }
 
-/** The emergency stop of every running third-party app; first-party apps keep running. Returns the ids it stopped. */
-export async function stopThirdPartyPlugins(db: Database, reason: string): Promise<string[]> {
-  const rows = await db.select({ pluginId: pluginInstallations.pluginId, source: pluginInstallations.source }).from(pluginInstallations)
-    .where(eq(pluginInstallations.status, "active")).all();
-  const ids = rows.filter(isThirdPartyPlugin).map((row) => row.pluginId).sort();
+/** The emergency stop of every running app, whoever made it. Returns the ids it stopped. */
+export async function stopAllPlugins(db: Database, reason: string): Promise<string[]> {
+  const rows = await db.select({ pluginId: pluginInstallations.pluginId }).from(pluginInstallations)
+    .where(eq(pluginInstallations.status, "active")).orderBy(asc(pluginInstallations.pluginId)).all();
+  const ids = rows.map((row) => row.pluginId);
   // Plugin ids are short; 40 a statement stays far under D1's 100 bound parameters.
   for (let start = 0; start < ids.length; start += 40) {
     await safeBatch(db, stopStatements(db, ids.slice(start, start + 40), reason) as never);

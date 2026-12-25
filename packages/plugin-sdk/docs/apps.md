@@ -200,7 +200,7 @@ A Super Admin reviews the access and activates the app. Required settings must b
 - An active app loads the new code and runs its data updates at once. If either fails, the previous version comes back and the app's page says why.
 - An update that asks for more access keeps the app `active`; only the new access waits for a Super Admin (the dashboard says how many permissions wait). A store can also let checkout continue when one of the app's blocking functions fails: that point then runs as an optional one until the blocking is approved again.
 - A bundled app follows the deployed code. If the deployed release cannot be installed, the app becomes `failed` with the reason.
-- An update of an installed app must come from the same signing key. An app installed unsigned takes the key of its first signed update. A bundled release is not checked this way.
+- An update of an installed app must come from the same signing key. The first signed update of an app installed unsigned names a new developer: a Super Admin accepts them in the dashboard before the new code runs, and the app keeps their key from then on. A bundled release is not checked this way.
 
 ### Pause and stop
 
@@ -258,7 +258,7 @@ This holds in both loaders, and for the packages your app imports. A deploy load
 
 A store without the sandbox cannot run uploaded apps: their calls fail as `unavailable` (provider calls as `misconfigured`).
 
-Third-party apps call only `stable` app API operations. A bundled first-party app may also call `beta` ones. No app calls `internal` ones.
+Apps call only `stable` app API operations. The apps Scalius ships are held to the same list.
 
 ## Signing and trust
 
@@ -435,6 +435,10 @@ translations: {
 - **Your checkout functions** hear the buyer's language as `input.language` ([Commerce hooks](commerce-hooks.md#the-buyers-language)): answer add-on titles and error messages in it with `textFor(input.language, { en, bn })`.
 - `translationCoverage(manifest, "bn").missing` (`@scalius/plugin-sdk/manifest`) lists every word still English; a first-party app ships with none.
 
+
+### A sentence in several languages
+
+Wherever the contract takes an `AppText`, write one string (English, as the manifest is) or the sentence by language with English among them: `{ en: "Enter the API key.", bn: "এপিআই কী দিন।" }`. The platform shows each reader their exact language (`pt-BR`), else its base language (`pt`), else English.
 
 ### Merchant text in the store's languages
 

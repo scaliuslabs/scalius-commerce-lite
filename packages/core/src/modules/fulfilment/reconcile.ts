@@ -37,7 +37,7 @@ import {
   type UnknownShipmentResolutionResult,
 } from "../orders";
 import { parseShipmentMetadata, clearShipmentClaim } from "./shared";
-import { recordCourierBookingFulfilment, syncCourierFulfilmentFromShipment } from "./ledger";
+import { commitCourierBooking, recordCourierBookingFulfilment, syncCourierFulfilmentFromShipment } from "./ledger";
 import { resolveExpiredShipmentClaim } from "./bulk";
 
 function asRecord(value: unknown): Record<string, unknown> | null {
@@ -653,6 +653,7 @@ export async function reconcileOrderShipment(
             externalId: deliveryShipments.externalId,
             trackingId: deliveryShipments.trackingId,
             metadata: deliveryShipments.metadata,
+            courierName: deliveryShipments.courierName,
         })
         .from(deliveryShipments)
         .where(eq(deliveryShipments.id, shipmentId))
@@ -801,42 +802,21 @@ export async function reconcileOrderShipment(
         order.status === OrderStatus.SHIPPED || order.status === OrderStatus.DELIVERED
             ? order.status
             : OrderStatus.SHIPPED;
-    let orderStatusChanged = false;
-
-    if (order.status !== finalOrderStatus) {
-        validateTransition("order", order.status, finalOrderStatus);
-        const statusResult = await db
-            .update(orders)
-            .set({
-                status: finalOrderStatus,
-                version: order.version + 1,
-                updatedAt: sql`unixepoch()`,
-            })
-            .where(and(
-                eq(orders.id, orderId),
-                eq(orders.version, order.version),
-                eq(orders.shipmentClaimId, shipmentId),
-                noRefundLocksOrderForIdCondition(orderId),
-                noActivePaymentSessionAttemptForOrderIdCondition(orderId),
-            ))
-            .returning({ id: orders.id });
-
-        if (statusResult.length === 0) {
-            throw new ConflictError("Order changed while shipment recovery was being repaired.");
-        }
-        orderStatusChanged = true;
-    }
-
-    await recordCourierBookingFulfilment(db, orderId, shipmentId);
-    const availabilityTransitionVariantIds = await reconcileInventoryForStatus(
-        db,
+    const orderStatusChanged = order.status !== finalOrderStatus;
+    const { availabilityTransitionVariantIds } = await commitCourierBooking(db, {
         orderId,
-        finalOrderStatus,
-    );
-
-    await restoreHeldShipment(db, shipmentId, finalizedShipmentStatus.status, metadata);
-
-    await clearShipmentClaim(db, orderId, shipmentId);
+        shipmentId,
+        from: "reconcile_required",
+        booking: {
+            status: finalizedShipmentStatus.status,
+            rawStatus: finalizedShipmentStatus.status,
+            metadata: cleanShipmentRecoveryMetadata(metadata),
+            ...(shipment.trackingId ? { trackingId: shipment.trackingId } : {}),
+        },
+        courierName: shipment.courierName,
+        actorId: null,
+        orderStatus: finalOrderStatus,
+    });
     // A courier status the shipment already moved to (delivered, returned)
     // moves the order the way a courier push would.
     const followed = await followCourierStatus(db, orderId, shipmentId, finalizedShipmentStatus.status);

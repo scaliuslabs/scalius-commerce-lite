@@ -3,8 +3,8 @@ name: Shadow parity
 # Every node:sqlite test database replays its statements on a second engine and fails a test whose
 # rows, changed-row counts or refusals differ there (packages/database/src/testing/shadow.ts,
 # scripts/test-shadow.mjs). Weekly, one engine a week (PostgreSQL in even weeks of the year, the Turso
-# engine in odd ones), or on demand; never on a push. The files on the pending list are left out: they
-# could not fail the run. `pnpm test:shadow --provider <engine> --update` on a machine shortens that list.
+# engine in odd ones), or on demand; never on a push. The files on the pending list run too: one that
+# fails for a cause its line does not name fails the run, and so does one that passes now (scripts/test-shadow.mjs).
 on:
   schedule:
     - cron: "41 2 * * 3"
@@ -37,7 +37,9 @@ jobs:
           POSTGRES_PASSWORD: postgres
         ports:
           - 5432:5432
+        # Its files stay in memory: each test copies a database, and the runner's disk is slow to flush.
         options: >-
+          --tmpfs /var/lib/postgresql/data
           --health-cmd "pg_isready -U postgres -h 127.0.0.1"
           --health-interval 5s
           --health-timeout 5s

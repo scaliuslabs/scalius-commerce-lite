@@ -4688,5 +4688,54 @@
   "change": "tables.storeWords.shippingText.bn: the value changed from \"ডেলিভারি চার্জ\" to \"ডেলিভারি\": a new refusal.",
   "reason": "Pre-release (one word for delivery, Dec 25, 2026): buyers read \"Delivery\" everywhere now, so that is the store's own word for the amount. An app's row named \"Shipping\" stands again; one named \"Delivery\" is drawn in the store's neutral word.",
   "type": "break"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "c58a0c130a270414",
+  "change": "errors.api_operation_not_stable: the meaning changed.",
+  "reason": "Pre-release (one list for every app, Dec 25, 2026): bundled `scalius.*` apps no longer call beta operations, so the sentence names no third party. The code, its status and when an outside app gets it are unchanged.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "ca859910ac13dd0d",
+  "change": "sdk.packages/shared/src/plugins/providers.d.ts#TypeAliasDeclaration:Operation: an existing signature changed or gained a required member.",
+  "reason": "Pre-release (one type for a sentence in several languages, Dec 25, 2026): a provider's message for staff (a `ProviderError`, a connection test, a courier lookup, a refund probe) may be given by language, `{ en, bn }`, and the store shows each reader theirs. A plain string stays valid, so a published app keeps working; only code that reads another app's answer as a string sees a wider type.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "ca859910ac13dd0d",
+  "change": "sdk.packages/shared/src/plugins/providers.d.ts#TypeAliasDeclaration:Ports: an existing signature changed or gained a required member.",
+  "reason": "Pre-release (one type for a sentence in several languages, Dec 25, 2026): a provider's message for staff (a `ProviderError`, a connection test, a courier lookup, a refund probe) may be given by language, `{ en, bn }`, and the store shows each reader theirs. A plain string stays valid, so a published app keeps working; only code that reads another app's answer as a string sees a wider type.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "ca859910ac13dd0d",
+  "change": "sdk.packages/shared/src/plugins/providers/common.d.ts#TypeAliasDeclaration:ProviderConnection: an existing signature changed or gained a required member.",
+  "reason": "Pre-release (one type for a sentence in several languages, Dec 25, 2026): a provider's message for staff (a `ProviderError`, a connection test, a courier lookup, a refund probe) may be given by language, `{ en, bn }`, and the store shows each reader theirs. A plain string stays valid, so a published app keeps working; only code that reads another app's answer as a string sees a wider type.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "ca859910ac13dd0d",
+  "change": "sdk.packages/shared/src/plugins/providers/courier.d.ts#TypeAliasDeclaration:CourierFind: an existing signature changed or gained a required member.",
+  "reason": "Pre-release (one type for a sentence in several languages, Dec 25, 2026): a provider's message for staff (a `ProviderError`, a connection test, a courier lookup, a refund probe) may be given by language, `{ en, bn }`, and the store shows each reader theirs. A plain string stays valid, so a published app keeps working; only code that reads another app's answer as a string sees a wider type.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "ca859910ac13dd0d",
+  "change": "sdk.packages/shared/src/plugins/providers/kinds.d.ts#ClassDeclaration:ProviderError: an existing signature changed or gained a required member.",
+  "reason": "Pre-release (one type for a sentence in several languages, Dec 25, 2026): a provider's message for staff (a `ProviderError`, a connection test, a courier lookup, a refund probe) may be given by language, `{ en, bn }`, and the store shows each reader theirs. A plain string stays valid, so a published app keeps working; only code that reads another app's answer as a string sees a wider type.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "ca859910ac13dd0d",
+  "change": "sdk.packages/shared/src/plugins/providers/payment.d.ts#TypeAliasDeclaration:PaymentRefundProbe: an existing signature changed or gained a required member.",
+  "reason": "Pre-release (one type for a sentence in several languages, Dec 25, 2026): a provider's message for staff (a `ProviderError`, a connection test, a courier lookup, a refund probe) may be given by language, `{ en, bn }`, and the store shows each reader theirs. A plain string stays valid, so a published app keeps working; only code that reads another app's answer as a string sees a wider type.",
+  "type": "break"
  }
 ]

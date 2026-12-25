@@ -283,6 +283,8 @@ interface RefundAllocation {
     idempotencyKey: string;
     refundReference: string;
     index: number;
+    /** What the source payment already gave back before this refund. */
+    refundedBeforeMinor: number;
     settlementMode?: RefundSettlementMode;
     /** gift_card: the card the tender debited. store_credit: the new card. */
     giftCardId?: string;
@@ -665,7 +667,7 @@ function orderedRefundSources<T extends Pick<OrderPayment, "id" | "amountMinor" 
     capturedPayments: readonly T[],
     refundRows: ReadonlyArray<Pick<OrderPayment, "amountMinor" | "metadata">>,
     disputes: readonly OrderDisputeLedgerRow[],
-): Array<{ payment: T; settlement: RefundSourceSettlement; refundableMinor: number; disputed: boolean }> {
+): Array<{ payment: T; settlement: RefundSourceSettlement; refundedMinor: number; refundableMinor: number; disputed: boolean }> {
     const refundedBySource = computeRefundedBySourcePayment(capturedPayments, refundRows);
     const withdrawnBySource = new Map<string, number>();
     const disputedSources = new Set<string>();
@@ -684,6 +686,7 @@ function orderedRefundSources<T extends Pick<OrderPayment, "id" | "amountMinor" 
             return {
                 payment,
                 settlement: sourceSettlement(payment),
+                refundedMinor: refundedBySource.get(payment.id) ?? 0,
                 refundableMinor: disputed ? 0 : heldMinor,
                 disputed: disputed && heldMinor > 0,
             };
@@ -765,13 +768,14 @@ function buildRefundAllocations(params: {
         throw new NotFoundError("No refundable payment record found for this order");
     }
 
-    return shares.map(({ source: { payment: sourcePayment }, amountMinor }, index) => ({
+    return shares.map(({ source: { payment: sourcePayment, refundedMinor }, amountMinor }, index) => ({
         id: getRefundClaimId(params.orderId, params.claimVersion - 1, index),
         sourcePayment,
         amountMinor,
         idempotencyKey: buildRefundIdempotencyKey(params.orderId, sourcePayment.id, params.claimVersion),
         refundReference: buildRefundReference(params.orderId, sourcePayment.id, params.claimVersion, index),
         index,
+        refundedBeforeMinor: refundedMinor,
     }));
 }
 
@@ -1895,16 +1899,21 @@ async function prepareStoreCredit(
 /**
  * What a refund of `refundMinor` (the order's currency) gives back to the
  * card a gift-card tender debited, in the card's own currency (MARKETS-DESIGN
- * step 6): the same share of the debit (the tender's settlement), rounded
- * down, so all refunds together never credit more than was debited. A card
- * in the order's currency gets the refund as it is.
+ * step 6): the same share of the debit (the tender's settlement). Each refund
+ * credits what all refunds so far are worth less what the earlier ones were
+ * (rounded down), so parts never credit more than was debited, and a tender
+ * refunded in any number of parts gives back all of it. A card in the order's
+ * currency gets the refund as it is.
  */
 export function giftCardRefundCreditMinor(
     tender: Pick<CapturedPayment, "amountMinor" | "currency" | "settlementCurrency" | "settlementAmountMinor">,
     refundMinor: number,
+    /** What earlier refunds gave back of this tender (the order's currency). */
+    refundedBeforeMinor: number,
 ): number {
     if (!tender.settlementCurrency || tender.settlementCurrency === tender.currency || tender.amountMinor <= 0) return refundMinor;
-    const credit = Number((BigInt(refundMinor) * BigInt(tender.settlementAmountMinor)) / BigInt(tender.amountMinor));
+    const worth = (minor: number) => Number((BigInt(minor) * BigInt(tender.settlementAmountMinor)) / BigInt(tender.amountMinor));
+    const credit = worth(refundedBeforeMinor + refundMinor) - worth(refundedBeforeMinor);
     if (credit <= 0) {
         throw new ValidationError("This refund is too small to credit back to the gift card in its currency. Refund more, or issue store credit.");
     }
@@ -2392,7 +2401,7 @@ export async function processRefund(
                     ...(mode === "gift_card" ? [buildGiftCardRefundStatement(db, {
                         giftCardId: allocation.giftCardId!,
                         // The card's own currency: its share of the tender's debit.
-                        amountMinor: giftCardRefundCreditMinor(allocation.sourcePayment, allocation.amountMinor),
+                        amountMinor: giftCardRefundCreditMinor(allocation.sourcePayment, allocation.amountMinor, allocation.refundedBeforeMinor),
                         orderId: params.orderId,
                         orderPaymentId: allocation.id,
                         refundAttemptId: getRefundAttemptId(allocation),

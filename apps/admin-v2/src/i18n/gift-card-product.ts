@@ -22,13 +22,13 @@ export const giftCardProductMessages = defineMessages({
   bn: {
     ...giftCardProductSummaryMessages.bn,
     productSwitch: "এই পণ্যটি একটি গিফট কার্ড",
-    productSwitchHelp: "গ্রাহক একটি কোড কেনেন, যা চেকআউটে খরচ করা যায়।",
+    productSwitchHelp: "কাস্টমার একটি কোড কেনেন, যা চেকআউটে খরচ করা যায়।",
     productRuleDenominations: "প্রতিটি ভ্যারিয়েন্ট একটি মূল্যমান: এর দামই কার্ডের মূল্য।",
     productRuleDelivery: "পেমেন্টের পর কোডটি ইমেইল বা এসএমএসে যায়। কিছু শিপ হয় না।",
     productRuleNoTracking: "পরিমাণ ট্র্যাক হয় না, আর ডিসকাউন্ট ও প্রোমোশন খাটে না।",
     productRuleNoGiftCardTender: "গিফট কার্ড দিয়ে অন্য গিফট কার্ড কেনা যায় না।",
     productSwitchedOn: "ফুলফিলমেন্ট এখন ডিজিটাল, আর পণ্যের ডিসকাউন্ট সরানো হয়েছে।",
-    productSummaryOn: "গিফট কার্ড হিসেবে বিক্রি হয়: গ্রাহক ইমেইল বা এসএমএসে একটি কোড পান।",
+    productSummaryOn: "গিফট কার্ড হিসেবে বিক্রি হয়: কাস্টমার ইমেইল বা এসএমএসে একটি কোড পান।",
     productSummaryOff: "গিফট কার্ড নয়।",
   },
 });

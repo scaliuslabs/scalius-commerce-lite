@@ -10,7 +10,8 @@ import {
   type Database,
 } from "@scalius/database/client";
 import { checkoutLanguages } from "@scalius/database/schema";
-import { eq, and, isNull, or, asc, desc, ne, sql } from "drizzle-orm";
+import { eq, and, isNull, or, asc, desc, sql } from "drizzle-orm";
+import type { BatchItem } from "drizzle-orm/batch";
 import { containsText } from "@scalius/core/utils/text-match";
 import { nanoid } from "nanoid";
 import {
@@ -21,7 +22,7 @@ import {
 } from "@scalius/shared/checkout-language";
 import { SettingsRevisionConflictError } from "@scalius/core/settings-store";
 import { deps } from "@scalius/core/cache-deps";
-import { defaultLanguageFollowsCopyWrites, pageLocaleSql, storeLanguageWriteError } from "@scalius/core/modules/translations";
+import { checkoutCopyInUseWrites, pageLocaleSql } from "@scalius/core/modules/translations";
 import { presenceLocale } from "@scalius/shared/translations";
 import { publicMarketPresence } from "../utils/public-market";
 import { NotFoundError, ConflictError } from "../utils/api-error";
@@ -85,7 +86,7 @@ const checkoutLanguageSchema = z.object({
   code: z.string().max(10),
   languageData: checkoutLanguageDataSchema,
   fieldVisibility: checkoutLanguageFieldVisibilitySchema,
-  isActive: z.boolean(),
+  isActive: z.boolean().openapi({ description: "In use: the default language's text, shown too where a page's language has none. It follows the store's default language; it is never set here." }),
   isDefault: z.boolean(),
   /** Optimistic-concurrency revision; an update sends it back as `expectedRevision`. */
   revision: z.number().int().nonnegative(),
@@ -152,38 +153,28 @@ const createCheckoutLanguageSchema = z.object({
   name: z.string().min(1, "Name is required").max(100).openapi({ description: "Language name" }),
   code: z.string().min(1, "Code is required").max(10).openapi({ description: "Language code" }),
   languageData: checkoutLanguageDataSchema.optional().openapi({ description: "Checkout language overrides" }),
-  fieldVisibility: checkoutLanguageFieldVisibilitySchema.partial().optional().openapi({ description: "Field visibility settings" }),
-  isActive: z.boolean().optional().default(false).openapi({ description: "Whether this language is active" }),
-  isDefault: z.boolean().optional().default(false).openapi({ description: "Whether this is the default language" })
+  fieldVisibility: checkoutLanguageFieldVisibilitySchema.partial().optional().openapi({ description: "Field visibility settings. The text in use (`isActive`) decides them for every language." }),
 });
 
 const updateCheckoutLanguageSchema = createCheckoutLanguageSchema
-  .omit({ isActive: true, isDefault: true })
   .partial()
   .extend({
-    isActive: z.boolean().optional().openapi({ description: "Whether this language is active" }),
-    isDefault: z.boolean().optional().openapi({ description: "Whether this is the default language" }),
     expectedRevision: z.number().int().nonnegative().openapi({
       description: "The revision the editor loaded; a stale one is refused with 409 settings_revision_conflict.",
     }),
   });
 
 function rethrowCheckoutLanguageConstraint(error: unknown): never {
-  error = storeLanguageWriteError(error);
   if (isDatabaseError(error, "unique", ["checkout_languages_code_unique", "checkout_languages.code"])) {
     throw new ConflictError("A checkout language with this code already exists.");
   }
-  if (isDatabaseError(error, "unique", [
-    "checkout_languages_one_active_idx",
-    "checkout_languages_one_default_idx",
-    "checkout_languages.is_active",
-    "checkout_languages.is_default",
-  ])) {
-    throw new ConflictError(
-      "Another checkout language selection was saved at the same time. Reload and try again.",
-    );
-  }
   throw error;
+}
+
+/** One change of a copy, with the copy in use settled in the same batch; false when it named none. */
+async function changeCheckoutLanguage(db: Database, change: BatchItem<"sqlite">): Promise<boolean> {
+  const [changed] = await safeBatch(db, [change, ...checkoutCopyInUseWrites(db)]) as unknown as [Array<{ id: string }>];
+  return changed.length > 0;
 }
 
 // GET /checkout-languages/active — get active checkout language
@@ -242,7 +233,7 @@ async function getActiveCheckoutLanguage(db: Database, presence: string | null =
     .orderBy(sql`${ownLanguage} DESC`, desc(checkoutLanguages.isActive), desc(checkoutLanguages.isDefault), asc(checkoutLanguages.id))
     .limit(3);
   const own = rows.find((row) => Boolean(Number(row.ownLanguage)));
-  const inUse = rows.find((row) => !Number(row.ownLanguage)) ?? rows[0];
+  const inUse = rows.find((row) => row.isActive) ?? rows[0];
   if (!own && locale && hasBuiltInCheckoutCopy(locale)) {
     // A presence's language without a merchant copy: its built-in copy, with
     // the form of the copy in use.
@@ -280,7 +271,7 @@ async function getActiveCheckoutLanguage(db: Database, presence: string | null =
       code: language.code,
       isActive: language.isActive,
       isDefault: language.isDefault,
-      ...publicCheckoutLanguageProjection(language.code, language.languageData, language.fieldVisibility),
+      ...publicCheckoutLanguageProjection(language.code, language.languageData, inUse?.fieldVisibility ?? null),
     },
   };
 }
@@ -392,7 +383,7 @@ const createRoute2 = createRoute({
   operationId: "dashboard.checkout_languages.create",
   permission: PERMISSIONS.SETTINGS_GENERAL_EDIT,
   agent: { limits: { request: 65_536, response: 16_384 } },
-  when: "Use when adding custom checkout page wording (field labels, buttons) in another language.",
+  when: "Use when adding custom checkout page wording (field labels, buttons) in another language. Pages in that language show it; the store's languages and its default stay as they are.",
   tags: ["Checkout Languages"],
   summary: "Create a new checkout language",
   request: { body: jsonBody(createCheckoutLanguageSchema) },
@@ -410,43 +401,22 @@ adminApp.openapi(createRoute2, async (c) => {
   }
 
   const newLanguageId = "cl_" + nanoid();
-  const insertStatement = db.insert(checkoutLanguages).values({
-    id: newLanguageId,
-    name: data.name,
-    code: data.code,
-    languageData: JSON.stringify(resolveCheckoutLanguageData(data.code, data.languageData)),
-    fieldVisibility: JSON.stringify(data.fieldVisibility || defaultFieldVisibility),
-    isActive: data.isActive || false,
-    isDefault: data.isDefault || false,
-    createdAt: sql`(cast(strftime('%s','now') as int))`,
-    updatedAt: sql`(cast(strftime('%s','now') as int))`
-  }).returning();
-
   let insertedLanguage: typeof checkoutLanguages.$inferSelect | undefined;
   try {
-    if (data.isActive || data.isDefault) {
-      const resetValues: Partial<typeof checkoutLanguages.$inferInsert> = {};
-      const resetConditions = [];
-      if (data.isActive) {
-        resetValues.isActive = false;
-        resetConditions.push(eq(checkoutLanguages.isActive, true));
-      }
-      if (data.isDefault) {
-        resetValues.isDefault = false;
-        resetConditions.push(eq(checkoutLanguages.isDefault, true));
-      }
-      const [, insertedRows] = await safeBatch(db, [
-        db.update(checkoutLanguages)
-          .set(resetValues)
-          .where(or(...resetConditions)),
-        insertStatement,
-        // The copy in use is the default language's: its language becomes the default (MARKETS-DESIGN D9).
-        ...(data.isActive ? defaultLanguageFollowsCopyWrites(db, data.code) : []),
-      ] as const);
-      insertedLanguage = insertedRows[0];
-    } else {
-      [insertedLanguage] = await insertStatement;
-    }
+    const results = await safeBatch(db, [
+      db.insert(checkoutLanguages).values({
+        id: newLanguageId,
+        name: data.name,
+        code: data.code,
+        languageData: JSON.stringify(resolveCheckoutLanguageData(data.code, data.languageData)),
+        fieldVisibility: JSON.stringify(data.fieldVisibility || defaultFieldVisibility),
+        createdAt: sql`(cast(strftime('%s','now') as int))`,
+        updatedAt: sql`(cast(strftime('%s','now') as int))`
+      }),
+      ...checkoutCopyInUseWrites(db),
+      db.select().from(checkoutLanguages).where(eq(checkoutLanguages.id, newLanguageId)),
+    ] as never) as unknown as Array<Array<typeof checkoutLanguages.$inferSelect>>;
+    insertedLanguage = results.at(-1)?.[0];
   } catch (error) {
     rethrowCheckoutLanguageConstraint(error);
   }
@@ -547,47 +517,21 @@ adminApp.openapi(updateRoute, async (c) => {
     ));
   }
   if (data.fieldVisibility !== undefined) updateData.fieldVisibility = JSON.stringify(data.fieldVisibility);
-  if (data.isActive !== undefined) updateData.isActive = data.isActive;
-  if (data.isDefault !== undefined) updateData.isDefault = data.isDefault;
 
   // Compare-and-swap: a save based on an older revision never overwrites a newer one.
-  const updateStatement = db.update(checkoutLanguages)
-    .set(updateData)
-    .where(and(eq(checkoutLanguages.id, id), eq(checkoutLanguages.revision, data.expectedRevision)))
-    .returning();
   let updated: typeof checkoutLanguages.$inferSelect | undefined;
   try {
-    if (data.isActive || data.isDefault) {
-      const resetValues: Partial<typeof checkoutLanguages.$inferInsert> = {};
-      const resetConditions = [];
-      if (data.isActive) {
-        resetValues.isActive = false;
-        resetConditions.push(eq(checkoutLanguages.isActive, true));
-      }
-      if (data.isDefault) {
-        resetValues.isDefault = false;
-        resetConditions.push(eq(checkoutLanguages.isDefault, true));
-      }
-      const [, , updatedRows] = await safeBatch(db, [
-        buildBatchGuard(
-          db,
-          sql`EXISTS (SELECT 1 FROM ${checkoutLanguages} WHERE ${checkoutLanguages.id} = ${id} AND ${checkoutLanguages.revision} = ${data.expectedRevision})`,
-          CHECKOUT_LANGUAGE_REVISION_GUARD,
-        ),
-        db.update(checkoutLanguages)
-          .set(resetValues)
-          .where(and(
-            ne(checkoutLanguages.id, id),
-            or(...resetConditions),
-          )),
-        updateStatement,
-        // The copy in use is the default language's: its language becomes the default (MARKETS-DESIGN D9).
-        ...(data.isActive ? defaultLanguageFollowsCopyWrites(db, data.code ?? existing.code) : []),
-      ] as const);
-      updated = updatedRows[0];
-    } else {
-      [updated] = await updateStatement;
-    }
+    const results = await safeBatch(db, [
+      buildBatchGuard(
+        db,
+        sql`EXISTS (SELECT 1 FROM ${checkoutLanguages} WHERE ${checkoutLanguages.id} = ${id} AND ${checkoutLanguages.revision} = ${data.expectedRevision})`,
+        CHECKOUT_LANGUAGE_REVISION_GUARD,
+      ),
+      db.update(checkoutLanguages).set(updateData).where(eq(checkoutLanguages.id, id)),
+      ...checkoutCopyInUseWrites(db),
+      db.select().from(checkoutLanguages).where(eq(checkoutLanguages.id, id)),
+    ] as never) as unknown as Array<Array<typeof checkoutLanguages.$inferSelect>>;
+    updated = results.at(-1)?.[0];
   } catch (error) {
     if (!isBatchGuardError(error, CHECKOUT_LANGUAGE_REVISION_GUARD)) rethrowCheckoutLanguageConstraint(error);
   }
@@ -635,11 +579,10 @@ const softDeleteRoute = createRoute({
 adminApp.openapi(softDeleteRoute, async (c) => {
   const db = c.get("db");
   const { id } = c.req.valid("param");
-  const [trashed] = await db.update(checkoutLanguages)
+  if (!await changeCheckoutLanguage(db, db.update(checkoutLanguages)
     .set({ deletedAt: sql`(cast(strftime('%s','now') as int))` })
     .where(eq(checkoutLanguages.id, id))
-    .returning({ id: checkoutLanguages.id });
-  if (!trashed) throw new NotFoundError("Not found");
+    .returning({ id: checkoutLanguages.id }))) throw new NotFoundError("Not found");
 
   return ok(c, {});
 });
@@ -666,10 +609,9 @@ const hardDeleteRoute = createRoute({
 adminApp.openapi(hardDeleteRoute, async (c) => {
   const db = c.get("db");
   const { id } = c.req.valid("param");
-  const [deleted] = await db.delete(checkoutLanguages)
+  if (!await changeCheckoutLanguage(db, db.delete(checkoutLanguages)
     .where(eq(checkoutLanguages.id, id))
-    .returning({ id: checkoutLanguages.id });
-  if (!deleted) throw new NotFoundError("Not found");
+    .returning({ id: checkoutLanguages.id }))) throw new NotFoundError("Not found");
 
   return noContent(c);
 });
@@ -696,11 +638,10 @@ const restoreRoute = createRoute({
 adminApp.openapi(restoreRoute, async (c) => {
   const db = c.get("db");
   const { id } = c.req.valid("param");
-  const [restored] = await db.update(checkoutLanguages)
+  if (!await changeCheckoutLanguage(db, db.update(checkoutLanguages)
     .set({ deletedAt: null })
     .where(eq(checkoutLanguages.id, id))
-    .returning({ id: checkoutLanguages.id });
-  if (!restored) throw new NotFoundError("Not found");
+    .returning({ id: checkoutLanguages.id }))) throw new NotFoundError("Not found");
 
   return ok(c, {});
 });

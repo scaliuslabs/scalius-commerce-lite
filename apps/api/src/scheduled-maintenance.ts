@@ -15,7 +15,7 @@ import {
   orderHistoryRowsDeleted,
   pruneOrderHistory,
 } from "@scalius/core/modules/orders";
-import { notificationOutboxDueProbes, pruneStaffAlerts } from "@scalius/core/modules/notifications";
+import { notificationOutboxDueProbes, pruneStaffAlerts, sendAdPurchasesHeldNotice } from "@scalius/core/modules/notifications";
 import { sealAnalyticsDays } from "@scalius/core/modules/analytics";
 import { sweepAutoFulfilment, sweepExpiredShipmentClaims } from "@scalius/core/modules/fulfilment";
 import { sweepOrphanConversationAttachments } from "@scalius/core/modules/conversations";
@@ -421,7 +421,7 @@ export const MAINTENANCE_SWEEPS: readonly MaintenanceSweep[] = [
         console.log(
           `[scheduled] Meta Purchase outbox flush: scanned=${metaPurchaseOutbox.scanned}, ` +
             `sent=${metaPurchaseOutbox.sent}, failed=${metaPurchaseOutbox.failed}, ` +
-            `skipped=${metaPurchaseOutbox.skipped}, busy=${metaPurchaseOutbox.busy}`,
+            `skipped=${metaPurchaseOutbox.skipped}, held=${metaPurchaseOutbox.held}, busy=${metaPurchaseOutbox.busy}`,
         );
       }
       const tracking = await timed("tracking_delivery_flush", () =>
@@ -433,6 +433,11 @@ export const MAINTENANCE_SWEEPS: readonly MaintenanceSweep[] = [
             `failed=${tracking.failed}, skipped=${tracking.skipped}, deferred=${tracking.deferred}, ` +
             `signalsPurged=${tracking.signalsPurged}, deliveriesPurged=${tracking.deliveriesPurged}`,
         );
+      }
+      for (const destination of tracking.waitingForSettings) {
+        await sendAdPurchasesHeldNotice(db, env, destination).catch((error: unknown) => {
+          console.error("[scheduled] Staff notice of held ad purchases failed:", error instanceof Error ? error.name : "error");
+        });
       }
     },
   },
@@ -753,7 +758,8 @@ export const MAINTENANCE_SWEEPS: readonly MaintenanceSweep[] = [
         },
         async () => {
           // Per-order history past every window that reads it (checkout replays,
-          // receipts, notification dedupe, courier updates, review requests): one round trip.
+          // receipts, notification dedupe, courier updates, review requests): one round trip
+          // of five statements, whichever tables have their turn.
           // small capacity caps the rows it deletes a day (storeLimits), so a store with a
           // long history catches up without spending its daily writes.
           const cursor = await readMaintenanceCursor(db, "order-history");
@@ -763,22 +769,34 @@ export const MAINTENANCE_SWEEPS: readonly MaintenanceSweep[] = [
             limit: share.scaled(ORDER_HISTORY_RETENTION_LIMIT),
             saved: cursor.value,
           });
-          // The first run of a day saves the database's size, which Home reads its pace from.
-          if (cursor.value.day !== String(allowance.day)) {
-            const { saveDatabaseSize } = await import("./scheduled/database-size");
-            await timed("database_size_save", () => saveDatabaseSize(db, env, nowSeconds * 1000));
+          const today = String(allowance.day);
+          const { checkoutAttempts = null, notificationReceipts = null, courierUpdates = null, walkedOn = null, sizes = null } = cursor.value;
+          // On D1 the first run of a day asks the database's size, which Home reads its pace from, in place of deleting.
+          if (cursor.value.day !== today) {
+            const { databaseSizesToday } = await import("./scheduled/database-size");
+            const todays = await timed("database_size_read", () => databaseSizesToday(db, env, cursor.value, nowSeconds * 1000));
+            if (todays !== null) {
+              await cursor.save({ checkoutAttempts, notificationReceipts, courierUpdates, day: today, spent: "0", walkedOn, lastPass: null, sizes: todays });
+              return;
+            }
           }
           if (allowance.limit === 0) return;
+          // The message and courier walks run until they reach the end of the day's rows, taking turns with the other tables.
+          const walks = walkedOn !== today && cursor.value.lastPass !== "walks";
           const history = await timed("order_history_retention", () => pruneOrderHistory(db, {
             nowSeconds,
             limit: allowance.limit,
             cursors: cursor.value,
+            walks,
           }));
           const deleted = orderHistoryRowsDeleted(history);
           await cursor.save({
             ...history.cursors,
-            day: String(allowance.day),
+            day: today,
             spent: String(allowance.spent + deleted),
+            walkedOn: walks && !history.more ? today : walkedOn,
+            lastPass: walks && history.more ? "walks" : null,
+            sizes,
           });
           if (deleted > 0) {
             console.log(
@@ -957,6 +975,13 @@ export const BACKGROUND_DRAINS: ReadonlyArray<BackgroundDrain> = [
         isolated: share.of("background.isolatedEventsPerDrain"),
       });
     },
+  },
+  {
+    // An owner told that an AI connection's change waits for their approval (agent-access/approval-notices.ts).
+    name: "agent_approval_notice",
+    cost: { own: 20 },
+    due: async (db) => (await import("./agent-access/approval-notices")).agentApprovalNoticeDueProbes(db),
+    run: async ({ db, env, executionCtx }) => (await import("./agent-access/approval-notices")).sendDueAgentApprovalNotices(db, env, executionCtx),
   },
   {
     // Customer erasure's image deletes and saved-method detaches, retried with backoff (background/customer-erasure.ts).
@@ -1166,10 +1191,10 @@ async function runNightlyPass({ db, runContext, timed }: Pick<SweepContext, "db"
   await timed("plugin_storage_measure", () => measurePluginStorage(db));
   // A sampled drift check of the derived projections, repaired in place.
   const projections = await timed("derived_projection_check", () => maintainDerivedProjections(db, { now: tickDate(runContext) }));
-  if (projections.analytics.drift || projections.recommendations.drift || projections.inbox.drift) {
+  if (projections.analytics.drift || projections.recommendations.drift || projections.inbox.drift || projections.discountUses.drift) {
     console.log(
       `[scheduled] Derived projections repaired: analytics=${projections.analytics.drift}, ` +
-        `recommendations=${projections.recommendations.drift}, inbox=${projections.inbox.drift}`,
+        `recommendations=${projections.recommendations.drift}, inbox=${projections.inbox.drift}, discountUses=${projections.discountUses.drift}`,
     );
   }
 }

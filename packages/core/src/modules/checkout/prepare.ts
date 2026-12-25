@@ -51,7 +51,7 @@ import { DELIVERY_HIERARCHY_COUNTRY, isMarketSubfolder } from "@scalius/shared/m
 import { resolveAddressWithLocation, type ResolvedAddress } from "../customers";
 import { checkoutDocument } from "../settings";
 import { assertTermsAccepted } from "./terms-acceptance";
-import { checkoutFlowInCurrency, orderDue } from "./order-payment";
+import { orderDue, orderPaymentFlow } from "./order-payment";
 import { ValidationError } from "@scalius/core/errors";
 import {
   orderBillingAddressColumns,
@@ -945,7 +945,6 @@ export async function createStorefrontOrder(
         delivery: deliveryPreflight,
         discountCodes: data.discountCodes,
         customerId: accountOwnerCustomer?.id,
-        customerPhone: data.customerPhone,
         // The contact the order keeps: cart.validate apps see the fields their scopes reveal (a fraud check).
         contact: {
             name: data.customerName?.trim() || null,
@@ -986,12 +985,15 @@ export async function createStorefrontOrder(
     // ------------------------------------------------------------------
     // PARTIAL PAYMENT SECURITY CHECK
     // ------------------------------------------------------------------
-    // The advance (deposit) is an amount of the shop currency: an order in a
-    // market's own currency is paid in full (MARKETS-DESIGN step 6).
-    const flow = checkoutFlowInCurrency({
+    // Only where the order's currency and country take the advance and its cash rest.
+    const flow = orderPaymentFlow({
         partialPaymentEnabled: checkoutPolicySnapshot?.partialPaymentEnabled ?? fallbackSettings?.partialPaymentEnabled ?? false,
         partialPaymentAmount: checkoutPolicySnapshot?.partialPaymentAmount ?? fallbackSettings?.partialPaymentAmount ?? 0,
-    }, cartValidation.money?.currencyCode ?? taxQuote.currencyCode, cartValidation.money?.shopCurrencyCode ?? taxQuote.currencyCode);
+    }, {
+        currencyCode: cartValidation.money?.currencyCode ?? taxQuote.currencyCode,
+        shopCurrencyCode: cartValidation.money?.shopCurrencyCode ?? taxQuote.currencyCode,
+        paymentCountryCode: paymentCountry,
+    });
     const isPartialEnabled = flow.partialPaymentEnabled;
 
     // ------------------------------------------------------------------

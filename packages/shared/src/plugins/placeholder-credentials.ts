@@ -52,15 +52,3 @@ export function looksLikePlaceholderCredential(value: string | null | undefined)
 
   return false;
 }
-
-/** The first labelled value that is a placeholder, as a merchant-facing error; null when none is. */
-export function firstPlaceholderConfigError(
-  fields: Array<[label: string, value: string | null | undefined]>,
-): string | null {
-  for (const [label, value] of fields) {
-    if (looksLikePlaceholderCredential(value)) {
-      return `${label} looks like a placeholder. Save a real provider value first.`;
-    }
-  }
-  return null;
-}

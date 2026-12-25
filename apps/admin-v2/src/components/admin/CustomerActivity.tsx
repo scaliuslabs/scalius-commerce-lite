@@ -277,7 +277,7 @@ export function CustomerActivity({ customerId }: { customerId: string }) {
           )}
           {orders.hasNextPage ? (
             <div className="border-t p-3 text-center">
-              <Button variant="ghost" size="sm" disabled={orders.isFetchingNextPage} onClick={() => void orders.fetchNextPage()}>
+              <Button variant="ghost" size="sm" loading={orders.isFetchingNextPage} onClick={() => void orders.fetchNextPage()}>
                 {t("loadMore")}
               </Button>
             </div>
@@ -323,7 +323,7 @@ export function CustomerActivity({ customerId }: { customerId: string }) {
             })}
           </ol>
           {hasOlderChanges ? (
-            <Button variant="ghost" size="sm" disabled={history.isFetchingNextPage} onClick={() => void history.fetchNextPage()}>
+            <Button variant="ghost" size="sm" loading={history.isFetchingNextPage} onClick={() => void history.fetchNextPage()}>
               {t("loadMore")}
             </Button>
           ) : null}

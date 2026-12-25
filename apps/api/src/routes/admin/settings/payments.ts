@@ -89,8 +89,8 @@ async function assertDisablingGatewayKeepsCheckoutFlow(
  * Whether a saved method still has an installed app behind it. An app's
  * method stays saved while its app is installed (deactivated, or its feature
  * off: checkout skips it and it comes back with the app). Once the app is
- * removed, or no longer declares that provider (bKash moved from
- * `scalius.bkash` into the Bangladesh pack), the id is an orphan: it is left
+ * removed, or no longer declares that provider (it moved into
+ * another app), the id is an orphan: it is left
  * out of what the dashboard reads and of the next save, so it never shows as
  * on or blocks a save. The installations are read only when an app method is
  * saved; an app whose manifest this release can't read keeps its methods.

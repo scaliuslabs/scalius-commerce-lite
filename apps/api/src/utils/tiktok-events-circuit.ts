@@ -1,7 +1,7 @@
 // The TikTok Events API browser-event circuit, the same rule as Meta's
-// (meta-capi-circuit.ts): a non-retryable provider or config failure opens it
-// for 15 minutes, while open browser events skip TikTok, and a tracking
-// settings save closes it. The `system_kv` row is the authority; a 60-second
+// (meta-capi-circuit.ts): a failure of the store's own settings opens it for 15
+// minutes, while open browser events skip TikTok, and a tracking settings save
+// closes it. The `system_kv` row is the authority; a 60-second
 // per-colo Cache API hint keeps the hot path off the database.
 import type { Database } from "@scalius/database/client";
 import { deleteSystemKv, getSystemKv, putSystemKv } from "@scalius/core/utils/system-kv";

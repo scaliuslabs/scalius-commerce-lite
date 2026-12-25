@@ -1273,9 +1273,8 @@ async function runWrite(deps: McpServerDependencies, args: WriteArgs, ctx: ToolC
 /**
  * Waits for the owner's answer to the approval a retry names, polling its row
  * (a read, nothing runs) up to `approvalWaitMs`. The wait is one call: it is
- * rate-charged once before it starts, each poll reads one row (the window
- * slides at most once a minute), and the summary is read only for the
- * pending answer it returns. Returns that answer when they have not decided;
+ * rate-charged once before it starts, each poll reads one row, and the
+ * summary is read only for the pending answer it returns. Returns that answer when they have not decided;
  * null when they approved, so the write proceeds and redeems it. A decline
  * or an approval for another change throws as redeeming would.
  */
