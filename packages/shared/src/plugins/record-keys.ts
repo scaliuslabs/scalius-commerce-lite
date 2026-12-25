@@ -54,9 +54,16 @@ export function recordKeyFieldTypes(key: OneRecordKey): string[] {
 /** Where a declared read runs: a checkout function's point, or a buyer page's slot. */
 export type RecordKeyPlace = { point: PluginFunctionPoint } | { slot: StorefrontUiSlot };
 
-/** Why `key` can never name a record at `place`, or null when it can. */
-export function recordKeyMisplaced(key: unknown, place: RecordKeyPlace): string | null {
+/** The points whose `commit` is written with the order: there `key: "order"` names the record the order will create. */
+const ORDER_CREATING_POINTS: readonly string[] = ["cart.validate", "checkout.discounts"] satisfies PluginFunctionPoint[];
+
+/** Why `key` can never name a record at `place`, or null when it can. `inList`: it is a value of a list's `where`. */
+export function recordKeyMisplaced(key: unknown, place: RecordKeyPlace, inList: boolean): string | null {
   if (key !== "order") return null;
-  if ("point" in place) return `\`order\` names no record at ${place.point}: there is no order yet.`;
+  if ("point" in place) {
+    if (inList) return `\`order\` lists no record at ${place.point}: there is no order yet.`;
+    return ORDER_CREATING_POINTS.includes(place.point) ? null
+      : `\`order\` names no record at ${place.point}: there is no order yet, and only ${ORDER_CREATING_POINTS.join(" and ")} can create one.`;
+  }
   return STOREFRONT_UI_SLOT_PAGES[place.slot] === "order" ? null : `\`order\` names no record on ${place.slot}: that page shows no order.`;
 }

@@ -883,7 +883,7 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
   // As the host sends it: the cart's customer carries this app's roles, and
   // `cart.attributes` only this app's own answers (`<app id>.<key>`).
   /** Where a single-key read's record is (`object`, `id`) and the revision checkout read, for a commit. */
-  type CommitTarget = { object: string; id: string; revision: number | null };
+  type CommitTarget = { object: string; id: string | null; revision: number | null };
   /** Results of `fn` whose answer may commit holds, with the records their reads named. */
   const commitTargets = new WeakMap<object, { point: PluginFunctionPoint; targets: Record<string, CommitTarget> }>();
   /**
@@ -960,7 +960,8 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
         reads[read.as] = Object.fromEntries(ids.flatMap((id) => { const record = recordOf(read.object, id); return record ? [[id, record]] : []; }));
       } else {
         reads[read.as] = ids[0] ? recordOf(read.object, ids[0]) : null;
-        if (ids[0]) targets[read.as] = { object: read.object, id: ids[0], revision: null };
+        // A record of the order itself (`key: "order"`): created with it, under the id `harness.commit` gives it.
+        if (ids[0] || (read.key === "order" && !facts.orderId)) targets[read.as] = { object: read.object, id: ids[0] ?? null, revision: null };
       }
     }
     const used = given ?? reads;
@@ -1109,8 +1110,10 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
      * changed since, or exists where the read found none, refuses the order
      * with `app_offer_changed` and writes nothing: run the function twice on
      * the same records, commit both, and the second loses the last place.
+     * A record of the order itself (`key: "order"`) is created under the
+     * `orderId` you pass: use the same id in the events that follow.
      */
-    commit: async (result: PluginFunctionTestResult<PluginFunctionPoint>): Promise<{ ok: true; written: number } | { ok: false; code: "app_offer_changed" }> => {
+    commit: async (result: PluginFunctionTestResult<PluginFunctionPoint>, order: { orderId?: string } = {}): Promise<{ ok: true; written: number } | { ok: false; code: "app_offer_changed" }> => {
       const entry = commitTargets.get(result);
       if (!entry) throw new Error("harness.commit takes a result harness.fn returned.");
       const value = result.value as { commit?: Array<{ as: string; record: Record<string, unknown> }>; discounts?: unknown[] } | null;
@@ -1119,7 +1122,9 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
       const operations = holds.map(({ as, record }) => {
         const target = entry.targets[as];
         if (!target) throw new Error(`commit names ${as}, which is not a single-key read that found an id.`);
-        return { op: "put", object: target.object, id: target.id, record, expectedRevision: target.revision };
+        const id = target.id ?? order.orderId;
+        if (!id) throw new Error(`commit writes ${as}, a record of the order itself: name the order, harness.commit(result, { orderId: "order_1" }).`);
+        return { op: "put", object: target.object, id, record, expectedRevision: target.revision };
       });
       try {
         await bridge.objectsWrite(operations as never);

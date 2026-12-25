@@ -122,11 +122,13 @@ A key names a record; your app never passes the name itself. The store fills it 
 | Key | Names | In a list's `where` | Where it exists |
 |---|---|---|---|
 | `customer` | the signed-in buyer; nothing for a guest, or on a receipt opened by its link | yes | every function and slot |
-| `order` | the order the page shows | yes | order slots only |
+| `order` | the order the page shows. At checkout there is none yet: the read is `null`, and what you [commit](#commits) for it is created with the order, under the order's id | yes, in order slots | order slots, `cart.validate`, `checkout.discounts` |
 | `line.variantId`, `line.productId` | one record per SKU or product of the cart or order, and of the bundles they were bought as; at most `max` | no, it names several | where there are lines |
 | `attribute.<key>` | the buyer's answer to your checkout attribute | yes | checkout, and the answers an order keeps |
 | `{ join: ["attribute.day", "attribute.window"] }` | 2 to 4 of your attributes' answers, joined with `:`; nothing while one is empty | yes | as `attribute.<key>` |
 | `{ from: "<as>.<field>" }` | the id in a `single_line_text` or `object_reference` field of an earlier read of one record (one hop) | no | where that read names a record |
+
+**An answer names a record; it does not prove who typed it.** A slot that reads by a typed phone or number (`attribute.<key>`) shows that record to anybody who types it. Show points, names and orders by `customer` or `order`, which the store has checked.
 
 `plugin validate` refuses a key where it can never name a record, such as `order` on `account.overview`.
 
@@ -147,7 +149,8 @@ A `checkout.discounts` or `cart.validate` answer may carry `commit: [{ as, recor
 - A discount's commit is written only when one of your discounts applied.
 - A `cart.validate` commit is a hold: it is written with every order placed (an order is placed only when no rule error remains) and never on a quote, a cart check or an order that fails. Use it for capacity: a delivery slot the buyer picked (`key: "attribute.slot"`), a seat, a per-buyer limit (`key: "customer"`). Refuse a full slot with an error; answer one more place taken with `commit`. Release a place yourself, in handlers for `order.cancelled` (a placed order) and `order.expired` (an online checkout that was never paid: no `order.created` came before it).
 - A commit the platform cannot take (an undeclared, per-line or empty read, an invalid record) is a failed answer: your `onError` applies. A hold that must never be skipped registers `onError: "block"`.
-- Committing one record from both your hold and your discount is refused (`checkout_app_unavailable`).
+- A record of the order itself: read it with `key: "order"` and commit it. It is created in the order's own write, so what an order took (points, a code, a place) stands under its id, ready to give back when `order.cancelled` or `order.expired` names that order. In a test, `harness.commit(result, { orderId })` says which order it is.
+- Committing one record, the order's own included, from both your hold and your discount is refused (`checkout_app_unavailable`).
 
 ```ts fragment
 "cart.validate": ({ cart, reads }) => {

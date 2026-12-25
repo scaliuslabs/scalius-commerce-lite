@@ -4475,7 +4475,9 @@ export declare function createPluginTestHarness(module: unknown, options?: Plugi
     deliver: (event: PluginEvent) => Promise<PluginInvocationResult>;
     lineInputs: (language?: string) => AppLineInputDeclaration[];
     fn: <P extends PluginFunctionPoint>(point: P, input: PluginFunctionInputDraft<P>) => Promise<PluginFunctionTestResult<P>>;
-    commit: (result: PluginFunctionTestResult<PluginFunctionPoint>) => Promise<{
+    commit: (result: PluginFunctionTestResult<PluginFunctionPoint>, order?: {
+        orderId?: string;
+    }) => Promise<{
         ok: true;
         written: number;
     } | {

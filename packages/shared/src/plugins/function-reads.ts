@@ -58,7 +58,9 @@ const CUSTOM_FIELD_NAME = /^(product|variant|customer):([a-z][a-z0-9_]{0,63})$/;
 /**
  * What a read is keyed by:
  * - `customer`: the signed-in buyer's id (no record for a guest);
- * - `order`: the order a buyer's page shows (order slots only);
+ * - `order`: the order a buyer's page shows; at `cart.validate` and
+ *   `checkout.discounts` always null, and what the answer commits for it is
+ *   created with the order, under the order's own id;
  * - `line.variantId` / `line.productId`: one record per distinct SKU or
  *   product in the cart, the ones its bundles were bought as
  *   (`bundle.parent`) included, at most `max`;
@@ -236,7 +238,7 @@ export function functionReadIssues(
         if (!manifest.attributes.includes(attribute)) issue(path, `Checkout attribute ${attribute} is not declared in checkout.attributes.`);
       }
       if (new Set(names).size !== names.length) issue([...path, "join"], "Join each attribute once.");
-      const misplaced = recordKeyMisplaced(key, place);
+      const misplaced = recordKeyMisplaced(key, place, path[0] === "list");
       if (misplaced) issue(path, misplaced);
     };
     if (isListRead(read)) {

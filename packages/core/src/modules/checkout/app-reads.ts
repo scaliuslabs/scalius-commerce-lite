@@ -77,10 +77,11 @@ export interface AppFunctionReadContext {
   now?: string;
 }
 
-/** A single-key object read a `checkout.discounts` answer may commit: the record it names and the revision seen. */
+/** A single-key object read an answer may commit: the record it names and the revision seen. */
 export interface AppReadCommitTarget {
   object: string;
-  id: string;
+  /** Null: the new order's own id (`key: "order"`), known when the order is written. */
+  id: string | null;
   /** Null: the record did not exist (the commit creates it). */
   revision: number | null;
 }
@@ -137,7 +138,7 @@ export function appReadContextOfInput(input: unknown): AppFunctionReadContext {
 }
 
 type PlannedRead =
-  | { as: string; kind: "object"; typeId: string; object: string; ids: string[]; perLine: boolean; single: string | null }
+  | { as: string; kind: "object"; typeId: string; object: string; ids: string[]; perLine: boolean; single: string | null; ofOrder?: boolean }
   | { as: string; kind: "hop"; spec: Hop; hop: number; object: string }
   | { as: string; kind: "fields"; group: string; ownerIds: string[]; perLine: boolean; keys: string[] }
   | { as: string; kind: "list"; list: number; object: string; spec: PlannedList | null };
@@ -214,7 +215,7 @@ export function planAppFunctionReads(requests: readonly AppFunctionReadRequest[]
         }
         continue;
       }
-      reads.push({ as: read.as, kind: "object", typeId, object: read.object, ids, perLine, single: perLine ? null : ids[0] ?? null });
+      reads.push({ as: read.as, kind: "object", typeId, object: read.object, ids, perLine, single: perLine ? null : ids[0] ?? null, ofOrder: read.key === "order" });
       if (!perLine) single.set(read.as, { typeId, id: ids[0] ?? null });
     }
     // Over a bound: nothing of this function is read.
@@ -380,7 +381,7 @@ export function planAppFunctionReads(requests: readonly AppFunctionReadRequest[]
           }
           const row = read.single ? stored.get(`${read.typeId}\u0000${read.single}`) : undefined;
           reads[read.as] = row ? decode(read.object, row) : null;
-          if (read.single) targets[read.as] = { object: read.object, id: read.single, revision: row?.revision ?? null };
+          if (read.single || read.ofOrder) targets[read.as] = { object: read.object, id: read.single, revision: row?.revision ?? null };
         }
         const bytes = new TextEncoder().encode(JSON.stringify(reads)).byteLength;
         results.set(fn.key, bytes > FUNCTION_READ_BYTES_MAX
