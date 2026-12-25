@@ -100,6 +100,8 @@ Every name in the manifest follows one rule, and a refusal names the rule (`Use 
 | --- | --- | --- |
 | `id`, `name`, `version`, `apiVersion`, `description`, `author` | | Identity. `version` is semver. `apiVersion` is `PLUGIN_API_VERSION`. |
 | `scopes` | | Access scopes (see [Access](#access-and-consent)). |
+| `rights` | 20 | `{ id, name, description?, lends? }`: what a merchant lets a person do in your app ([Rights](#rights)). |
+| `readAppObjects` | 10 | Full names of other apps' object types you read ([Another app's records](#another-apps-records)). |
 | `allowedHosts` | 20 | Hosts `ctx.http` may reach and an admin page may load an image from: exact, or `*.example.com`. `host:port` names one non-default port. No IP literals, no localhost. Empty means no network. |
 | `events` | 40 | Topics, `<resource>.*` or `*`. |
 | `functions` | one per point | `{ point, priority (0 to 1000, default 100), onError, reads }`. |
@@ -107,10 +109,10 @@ Every name in the manifest follows one rule, and a refusal names the rule (`Use 
 | `checkout.purchaseOptions` | 10 | `{ key, title, description? }`. Needs a checkout function, a storefront extension or a payment provider. |
 | `checkout.lineInputs` | 10 | `{ key, label, labelSetting?, help?, helpSetting?, type, maxLength?, digits?, options?, accept?, maxBytes?, maxFiles?, products?, variants?, bulk?, decision?, surfaces? }`: per-line buyer inputs under `<app id>.<key>` (`surfaces`: where the store draws it, the buy form and/or the cart) (`file` takes [buyer uploads](commerce-hooks.md#buyer-uploads)), never required; `products` and `variants` name your own storefront-visible boolean product and variant fields that show it, a SKU's value over its product's ([Line inputs](commerce-hooks.md#line-inputs)). Needs a checkout function, a storefront extension or a payment provider. |
 | `providers` | 24 in all | Grouped by port. |
-| `routes.admin`, `routes.public`, `routes.webhooks` | 40, 20, 10 | `{ name, methods?, description? }`. An admin route also takes `scope?` and `external?` ([Devices outside the dashboard](#devices-outside-the-dashboard)). |
+| `routes.admin`, `routes.public`, `routes.webhooks` | 40, 20, 10 | `{ name, methods?, description? }`. An admin route also takes `scope?`, `rights?` ([Rights](#rights)) and `external?` ([Devices outside the dashboard](#devices-outside-the-dashboard)). |
 | `cron` | 10 | `{ name, schedule }`. |
 | `jobs` | 10 | `{ name, title }`. Declaring a job asks for no access. |
-| `objects` | 20 types | Typed records in your namespace. |
+| `objects` | 20 types | Typed records in your namespace, each type with up to 4 `indexes`, 2 `unique` sets and 4 `totals`. |
 | `customFields` | 50 | Your fields on core resources. |
 | `messaging.recipients` | 4 | `{ object, field }`: fields of your objects that may be emailed or texted. |
 | `migrations` | 200 | `{ version, description }`, versions increasing. |
@@ -140,7 +142,7 @@ Your manifest asks; a Super Admin approves. Every `ctx.api` call, timeline write
 | --- | --- | --- |
 | Access | `read_products`, `write_products`, `read_inventory`, `write_inventory`, `read_orders`, `write_orders`, `write_payments`, `write_payment_methods`, `write_refunds`, `write_fulfillments`, `write_digital_access`, `write_warranties`, `read_customers`, `write_customers`, `write_marketing`, `read_discounts`, `write_discounts`, `read_content`, `write_content`, `read_objects`, `write_objects`, `read_files`, `write_files`, `read_gift_cards`, `write_gift_cards`, `read_conversations`, `write_conversations`, `write_payouts`, `write_webhooks`, `read_settings`, `write_taxes`, `write_markets`, `write_themes`, `write_navigation`, `write_places`, `write_shipping`, `read_staff`, `read_reviews`, `write_reviews`, `read_analytics`, `read_translations`, `write_translations`, `write_seo`, `write_notification_templates` | Each grants a fixed set of store permissions. A `write_*` scope includes its `read_*` scope. |
 | Contact data | `read_customer_names`, `read_customer_emails`, `read_customer_phones`, `read_customer_addresses` | Grant no permission alone. Each reveals one kind of buyer contact data in what your other scopes return. |
-| Cost data | `read_product_costs` | Grants only `products.view_costs` and reaches nothing alone: purchase orders carry their costs, so `purchase_orders.*` and an app's webhook subscription to a purchase order topic (`*` included) need it beside `read_inventory` (reads) or `write_inventory` (writes); without it a subscription is refused with 403 `cost_scope_required`, and deliveries stop once the grant loses it. |
+| Cost data | `read_product_costs` | Grants only `products.view_costs` and reaches nothing alone: purchase orders carry their costs, so `purchase_orders.*` and an app's webhook endpoint for a purchase order topic need it beside `read_inventory` (reads) or `write_inventory` (writes). |
 | Capability | `send_messages_any` | Grants no permission. Lets `ctx.messaging` reach any address. |
 
 The consent screen marks these as **Sensitive**: every contact data scope, `read_product_costs`, `send_messages_any`, `write_payments`, `write_payment_methods`, `write_refunds`, `write_gift_cards`, `read_conversations`, `write_conversations`, `write_payouts`, `write_webhooks`, `write_themes`, `write_navigation`, `write_shipping`, `write_taxes`, `write_markets`, `write_translations` and `write_notification_templates`.
@@ -153,7 +155,7 @@ Rules worth knowing:
 - `write_gift_cards` issues, adjusts and disables cards. The code never reaches the app, `notify` reaches only the owning customer's own contact, the owner of a card with a balance never changes, and what one app issues and tops up in a day stays within the merchant's limit (403 `app_gift_card_limit`).
 - `write_digital_access` gives a paid line's buyer their download or licence keys (`digital_access.grant`) and takes them away (`digital_access.revoke`, which has no undo: the consent screen shows it as destructive). `write_orders` reaches neither.
 - `write_payments` records money received: against an invoice, as a counter sale's tenders (`orders.create` with `pointOfSale`, beside `write_orders`) or as cash taken at a hand-over (`fulfillments.create` with `cashReceivedMinor`, beside `write_fulfillments`). Without it these are refused with 403 `app_scope_required`. An order your app marks paid keeps its gift cards and downloads on a staff review hold, which only staff release. `write_payment_methods` charges, captures and voids, and lists and removes saved methods, only for your own purchase options. `write_refunds` gives money back.
-- `read_conversations` reads the inbox (`conversations.*`): order, store and chat-channel threads and their lines, staff notes included. A chat thread's contact name and address read null without `read_customer_names` / `read_customer_phones`. An app's own webhook endpoint gets `conversation.*` topics (`*` included) only with it; otherwise the subscription is refused with 403 `conversation_scope_required`.
+- `read_conversations` reads the inbox (`conversations.*`): order, store and chat-channel threads and their lines, staff notes included. A chat thread's contact name and address read null without `read_customer_names` / `read_customer_phones`.
 - `write_conversations` replies in a thread or adds a staff note (`conversations.create_message`, Idempotency-Key required). The line names your app. A reply reaches the buyer by the thread's own way: email for storefront threads, the chat channel for channel threads.
 - `write_payouts` sends money to payees through an installed payout provider (`payouts.create`) and reads the payouts your app sent, never another app's. `payout.*` events reach only the app that sent the payout.
 - `write_shipping` sets up delivery: zones and their rates, local pickup points, shipping profiles and which profile a product ships under. Buyers pay the new charges at once.
@@ -173,6 +175,27 @@ Buyer contact data is protected field by field. `address` means the street: addr
 - Filtering or searching by a contact field without its scope is refused with 403 `contact_scope_required`. So is setting one: an app never writes what it may not read (`orders.update`: a contact's name, email or phone, and the shipping and billing addresses).
 - A provider port declares the contact data it carries. A courier needs names, phones and addresses. SMS, courier history and messaging need phones. Email needs emails. Address needs addresses. A payment provider receives in `buyer` only the fields its scopes reveal. A manifest that declares a provider without its required scopes is refused.
 - Checkout function inputs and event facts carry no contact data, except `cart.validate`'s `contact`, whose fields read `null` without their scopes, as above ([Commerce hooks](commerce-hooks.md#points)).
+
+### Rights
+
+> Not yet in this version: `validate` and every store refuse a manifest with `rights`. Until then, gate a route or a screen with its `scope`.
+
+A right is something in your app a merchant lets a person do. It is ticked by name for a role or a person, so a shop can give its cashier the till and nothing else:
+
+```ts fragment
+rights: [
+  { id: "sell", name: "Sell at the till", lends: ["read_products", "write_orders", "write_payments"] },
+  { id: "discount", name: "Give a discount" },
+],
+routes: { admin: [{ name: "sell", methods: ["POST"], rights: ["sell"] }] },
+admin: { screens: [{ id: "till", title: "Till", rights: ["sell"] }] },
+```
+
+- `rights` on a route or a screen names the rights that open it: any one of them. Pages, cards, actions and widgets follow their route. A route without `rights` is open to whoever may use the app.
+- `request.rights` and `screen.rights` list the rights the person has. Ask your route for what no route of its own guards: `if (discount && !request.rights.includes("discount")) return { status: 403 }`. What a screen hides, its route still has to refuse.
+- `lends` names scopes of yours. For a person given that right by name, your admin routes may use them also where the person may not in the dashboard: the cashier's sale is placed, and the dashboard's orders stay closed to them. The merchant reads each beside the right and a Super Admin approves it; an update that lends more waits for that approval. Without `lends`, a route never does more than its person may.
+- Staff who may use every app have every right, and are lent nothing: they do what they may do themselves.
+- Cron, events and jobs have no person, so no rights.
 
 ### Consent and approvals
 
@@ -407,6 +430,47 @@ await ctx.objects.balances.put(customerId, next, { expectedRevision: current?.re
 // A write landed since (or the record exists when null was expected): `object_conflict`, nothing changed.
 ```
 
+### Ranges and totals
+
+> Not yet in this version. `validate` and every store refuse a type with `totals`, or a money field whose `min` is below zero; a range in `where` and a call of `totals` fail with `object_unindexed_query`. Until then, order by an index and stop where you need to, and keep a sum in a record of its own.
+
+A `where` takes values for an index's leading fields and then at most one range, on its next field: `gte`, `gt`, `lte`, `lt`. A record without a value there never matches. December, for the index `["account", "day"]`:
+
+```ts fragment
+await ctx.objects.expenses.query({ where: { account: "rent", day: { gte: "2026-12-01", lt: "2027-01-01" } } });
+```
+
+A total is a count and sums the store keeps with the records, in the same write, so reading a year costs the same as reading a day. Declare what you group `by` (1 to 4 fields, the one you will give a value for first) and what you `sum` (up to 4 integer or money fields):
+
+```ts fragment
+totals: { by_month: { by: ["month", "account"], sum: ["amount"] } },
+```
+
+```ts fragment
+const { rows } = await ctx.objects.expenses.totals("by_month", { where: { month: "2026-12" }, groupBy: ["account"] });
+// [{ key: { account: "rent" }, count: 1, sums: { amount: { amountMinor: 4500000, currency: "BDT" } } }, …]
+```
+
+- Without `groupBy` there is always exactly one row, of zeros when nothing matches.
+- `by` takes no contact field, no `json` and no `list.*`. A type a `cart.validate` or `checkout.discounts` function reads by key has no totals: every buyer would wait for the same row.
+- A money field takes amounts below zero when its declaration says so: `validations: { min: -9000000000000 }`.
+
+### Another app's records
+
+> Not yet in this version: `validate` and every store refuse a manifest with `readAppObjects`.
+
+Name the types you read by their full names, and read them as you read your own: `get`, `getVersion`, `getByHandle`, `query`, `count` and `totals`, never a write.
+
+```ts fragment
+readAppObjects: ["acme.pos.sessions"],
+```
+
+```ts fragment
+const { records } = await ctx.objects["acme.pos.sessions"]!.query({ where: { closed_day: "2026-12-26" } });
+```
+
+The merchant agrees to each type by name; the other app need not. Its developer may change the type in any release, so read the fields you know and expect none. A type its app keeps from staff (`admin: "none"`) stays closed, and an app that is not installed answers `object_not_found`: work without it. The merchant's own types (`custom.*`) are the `read_objects` scope and `ctx.api.call("objects.list")`.
+
 ### Contacts in your records
 
 Say which field holds a person's email or phone, and what goes when the store erases that person:
@@ -468,6 +532,20 @@ A write refuses (`object_invalid`) a decimal, a bare number, another currency, a
 ### Key/value cache
 
 `ctx.kv` is a private cache with TTLs, never a content API. Values are at most 64 KiB, keys 256 characters, TTLs at most one year, `list(prefix)` at most 1,000 keys. `getVersion` and `compareAndSet(key, expectedRevision | null, value)` give a compare-and-set (`kv_conflict`).
+
+A credential an outside service gives your app (an access token, a refresh token) is written with `secret: true`: the platform encrypts it at rest, as it does your secret settings, and reads answer it opened. A secret value is at most 32 KiB. After the store's encryption key was replaced it reads as null, so fall back to what the merchant saved. The log masks your secret settings, not these: never log one.
+
+A refresh token that works once is lost if two runs spend it, or if a run stops before it saved the new pair. Claim the renewal first, then ask:
+
+```ts fragment
+const kept = await ctx.kv.getVersion<Pair>(key);
+// Another run claimed it (`kv_conflict`): keep the token that still works, or read again in a moment.
+const claim = await ctx.kv.compareAndSet(key, kept?.revision ?? null, { ...pair, renewingSince: Date.now() }, { secret: true });
+const next = await renewAt(service, pair.refreshToken);
+await ctx.kv.compareAndSet(key, claim.revision, next, { secret: true });
+```
+
+Put a hash of the saved credentials in the key, so credentials the merchant saves later start afresh. When the service refuses the pair, say so in the operation's error and with `ctx.messaging.notifyStaff` from a scheduled job. The Bangladesh pack's [`pathao-client.ts`](https://github.com/scaliuslabs/scalius-commerce-lite/blob/mono-repo/plugins/bangladesh/src/pathao-client.ts) is a complete example.
 
 ### Data updates
 
@@ -578,7 +656,7 @@ export default defineScreen(async (screen) => {
 });
 ```
 
-- Up to 5, at most 1 MiB of script and 256 KiB of style (`src/screens/<id>.css`) each. Any library that draws in an element works; `pack` bundles it. Helpers go in folders below `src/screens`. `scope` on a screen also asks the staff member for that scope's permission, as on a route.
+- Up to 5, at most 1 MiB of script and 256 KiB of style (`src/screens/<id>.css`) each. Any library that draws in an element works; `pack` bundles it. Helpers go in folders below `src/screens`. `scope` on a screen also asks the staff member for that scope's permission, as on a route; `rights` names the [rights](#rights) that open it, and `screen.rights` lists the person's.
 - It appears in the navigation under its `placement` and opens at an address of its own, under a bar the dashboard draws: your app's name, who is signed in, Close.
 - It runs in a sealed frame: no cookies, no storage, no network, no pop-ups, no form posts (a form's `submit` event fires and nothing is sent: read the form and use `screen.call`), pictures only as `data:`, `blob:` or from the store's media. Installing the app asks for it on a line of its own. What it may do is the `screen` it is given:
 - `screen.call(route, { method?, subpath?, query?, body?, id? })` calls one of your own `routes.admin` as the signed-in person, within their permissions. `subpath` is plain parts such as `orders/17` (letters, digits, `.`, `_`, `~`, `-`, none starting with a dot); anything else is refused. It resolves with `{ status, ok, body }`, your route's answer whatever its status, and rejects with an error whose `code` says why when your app did not answer: `offline`, `not_declared`, `app_timeout`.
@@ -754,7 +832,8 @@ A schedule has five fields and runs in the store's time zone. The platform check
 SQL triggers write event facts in the same transaction as the change, so a committed change is never lost. A store writes no event rows for topics nobody subscribes to.
 
 - An event is `{ id, topic, apiVersion, occurredAt, resource: { type, id }, facts }`. Facts carry ids, states and quantities, never contact data, credentials or money. Read the resource with `ctx.api`.
-- The catalogue (`EVENT_TOPICS` in `@scalius/plugin-sdk/manifest`; every topic's facts in [the event reference](events.md)) is versioned and grows only by addition. It covers orders, returns, products and publications, variant inventory, purchase orders, transfers, customers and consent, fulfillments, refunds, shipments, payments, abandoned checkouts, discounts and redemptions, reviews, gift cards and their transactions, object events, buyer messages in the inbox (`conversation.message_received`) and payouts (`payout.created`, `payout.updated`, delivered only to the app that sent the payout). Every topic has an emitter: the catalogue names nothing the platform does not send.
+- The catalogue (`EVENT_TOPICS` in `@scalius/plugin-sdk/manifest`; every topic's facts in [the event reference](events.md)) is versioned and grows only by addition. It covers orders, returns, products and publications, variant inventory, purchase orders, transfers, customers and consent, fulfillments, refunds, shipments, payments, abandoned checkouts, discounts and redemptions, reviews, gift cards and their transactions, object records, buyer messages in the inbox (`conversation.message_received`) and payouts (`payout.created`, `payout.updated`, delivered only to the app that sent the payout). Every topic has an emitter: the catalogue names nothing the platform does not send.
+- A handler hears of every topic the merchant approved, without the scope that reads the record: it gets ids and states only. `object.*` events tell you of records you may read: your own types (declared with `events: true`), and the merchant's (`custom.*`) while you hold `read_objects`. You never hear of another app's records.
 - Fulfilment and refund events list the order lines they cover (see [Line facts and refunds](commerce-hooks.md#5-line-facts-and-refunds)).
 - `customer.erased` (`{ customerId }`) means staff erased the customer's personal data: erase your own copies of that customer (keep only what your books need) and expect no further event for it; their orders stay with the contact scrubbed. The event cannot tell you their phone or email, so mark a field of your records that holds one ([contacts in your records](#contacts-in-your-records)).
 - `order.created` fires when an order is placed, before it is paid (cash on delivery, an invoice, a payment still under way): an app that delivers on it delivers before payment. Deliver a key, a download or anything else sent once paid on `order.paid`.
@@ -788,11 +867,12 @@ An order is read as it stands now, never as it was bought. Build for these from 
 
 With the Sensitive `write_webhooks` scope, an app keeps up to 5 webhook endpoints of its own (`webhook_subscriptions.*`). Each stays on the app's approved hosts, topics and customer data. The signing secret is returned once.
 
+- An endpoint gets a whole record, so only what you may read through the API: `order.*` needs `read_orders`, as `orders.get` does (the event reference names each topic's read), and `*` needs every one. A subscription to anything else is refused with 403 `app_scope_required`. `object.*` needs no scope: it brings your own records, and the merchant's while you hold `read_objects`. `customer.erased` needs any one scope that shows you customers or their contact data.
 - Deliveries are the store's own: the body is `{ id, topic, apiVersion, occurredAt, resource: { type, id }, facts, data }`, where `data` is the resource's sealed representation, projected through the endpoint's customer data.
 - Headers: `Scalius-Event-Id` (your idempotency key), `Scalius-Topic`, `Scalius-Api-Version` and `Scalius-Signature: t=<unix seconds>,v1=<hex>`, where the hex is HMAC-SHA256 keyed by the whole secret (`whsec_…`) over `<t>.<raw body>`. Reject signatures older than 5 minutes. `signWebhookPayload` and `verifyWebhookSignature` in `@scalius/plugin-sdk/manifest` compute and check it.
 - 10 s timeout, https only, no redirects followed. 8 attempts over about 23 hours. An endpoint with 8 or more failures over a day is disabled and staff are told.
 - A body above 512 KiB carries `data: { truncated: true, id, fetch: { appOperation, method: "GET", path } }`: a stable read whose answer carries the same representation, the resource itself (`gift_cards.get` answers `giftCard`) or the list it is in, by `id` (`refunds.list`, a card's `transactions`, `discounts.list?ids=<id>`). `data: null` only means the resource no longer exists.
-- Every delivery re-checks the app's live grant: a narrowed grant or an inactive app sends nothing. Uninstalling deletes the endpoints.
+- The app's live access is checked for each event and again when it is sent. A right taken away can take 15 seconds to stop new deliveries: a round already going out keeps what it read when it began. From then on nothing of that topic is queued for the endpoint, and what waited is cancelled. An app that is off, or whose approver no longer works at the store, sends nothing. `webhook_subscriptions.list` names the topics an endpoint lists and does not get, each with why (`silentTopics`). Uninstalling deletes the endpoints. When the right is back, new events are heard again without a new subscription; those in between do not come later, so catch up with a list's `updatedSince`.
 
 ## Failure behaviour
 

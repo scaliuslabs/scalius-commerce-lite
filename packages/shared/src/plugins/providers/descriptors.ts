@@ -23,7 +23,7 @@ import { providerAmountCodecsSchema } from "./amount";
 import { providerCountriesSchema, providerCurrencySchema } from "./common";
 import { PROVIDER_KINDS, PROVIDER_OPERATIONS, type ProviderKind } from "./kinds";
 import { PAYMENT_CAPABILITIES, PAYMENT_CAPABILITY_OPERATIONS, paymentAmountLimitsSchema, type PaymentCapability } from "./payment";
-import { courierBookingOptionKeySchema, type CourierBookingOptionValue } from "./courier";
+import { COURIER_CUSTOMS_FACTS, courierBookingOptionKeySchema, type CourierBookingOptionValue } from "./courier";
 import { CUSTOM_MESSAGING_CHANNELS_MAX, customMessagingChannelSchema, MESSAGING_CHANNELS } from "./channels";
 import { appWordsSchema } from "../reader-text-schema";
 import { pluginKeySchema, pluginUrlNameSchema } from "../manifest-patterns";
@@ -243,6 +243,17 @@ export const courierProviderDescriptorSchema = z.object({
       .refine((levels) => new Set(levels).size === levels.length, "List each level once.")
       .default([]),
     numeric: z.boolean().default(false),
+  }).strict().optional(),
+  /**
+   * It books parcels abroad with their customs facts: `createShipment` then
+   * gets `customs` for a parcel that leaves the country it is sent from. The
+   * platform refuses a booking whose SKUs lack a `required` fact before
+   * anything is written, and names those SKUs.
+   */
+  customs: z.object({
+    required: z.array(z.enum(COURIER_CUSTOMS_FACTS)).max(COURIER_CUSTOMS_FACTS.length)
+      .refine((facts) => new Set(facts).size === facts.length, "List each fact once.")
+      .default([]),
   }).strict().optional(),
   /**
    * What the courier's own status codes (`rawStatus`) say to staff, by

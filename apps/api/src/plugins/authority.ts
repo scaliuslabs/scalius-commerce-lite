@@ -107,23 +107,33 @@ export async function operatorPermissions(db: Database, userId: string): Promise
 }
 
 /**
- * The live principal of an active installation, or null: not installed, not
- * active, no approved grant, or its approving Super Admin no longer exists or
- * is banned (background writes are recorded as that user, so a Super Admin
- * must approve the plugin again).
- *
- * With an operator (the staff member whose admin-route request runs the app)
- * the principal can never exceed that person: its permissions are the grant's
- * ∩ the operator's current ones, and its writes are recorded as theirs.
+ * What an app runs under now, or null: not installed, not active, no approved
+ * grant, or its approving Super Admin no longer exists or is banned
+ * (background writes are recorded as that user, so a Super Admin must approve
+ * the plugin again).
  */
-export async function resolvePluginPrincipal(db: Database, pluginId: string, operator?: { userId: string }): Promise<PluginPrincipal | null> {
+export async function readLiveApproval(db: Database, pluginId: string) {
   const installation = await getActivePluginInstallation(db, pluginId);
   if (!installation?.grant || !installation.activatedBy) return null;
   const actor = await db.select({ id: user.id, banned: user.banned, banExpires: user.banExpires })
     .from(user).where(eq(user.id, installation.activatedBy)).get();
   if (!actor) return null;
   if (actor.banned && !(actor.banExpires && actor.banExpires.getTime() <= Date.now())) return null;
-  const granted = effectivePluginPermissions(installation.grant);
+  return { installation, grant: installation.grant, actorUserId: actor.id };
+}
+
+/**
+ * The live principal of an app, or null (`readLiveApproval`).
+ *
+ * With an operator (the staff member whose admin-route request runs the app)
+ * the principal can never exceed that person: its permissions are the grant's
+ * ∩ the operator's current ones, and its writes are recorded as theirs.
+ */
+export async function resolvePluginPrincipal(db: Database, pluginId: string, operator?: { userId: string }): Promise<PluginPrincipal | null> {
+  const live = await readLiveApproval(db, pluginId);
+  if (!live) return null;
+  const { installation, grant, actorUserId } = live;
+  const granted = effectivePluginPermissions(grant);
   const staff = operator ? await operatorPermissions(db, operator.userId) : null;
   const permissions = staff ? new Set([...granted].filter((permission) => staff.has(permission))) : granted;
   return {
@@ -131,14 +141,14 @@ export async function resolvePluginPrincipal(db: Database, pluginId: string, ope
     pluginId: installation.pluginId,
     version: installation.version,
     pluginName: installation.manifest.name,
-    actorUserId: actor.id,
+    actorUserId,
     permissions,
-    protectedData: grantedProtectedData(installation.grant.scopes),
+    protectedData: grantedProtectedData(grant.scopes),
     riskCeiling: derivePluginRiskCeiling(permissions),
     messaging: {
-      anyAddress: installation.grant.scopes.includes(PLUGIN_MESSAGE_ANY_SCOPE),
+      anyAddress: grant.scopes.includes(PLUGIN_MESSAGE_ANY_SCOPE),
       recipients: installation.manifest.messaging.recipients
-        .filter((recipient) => installation.grant!.messageRecipients.includes(pluginMessageRecipientKey(recipient))),
+        .filter((recipient) => grant.messageRecipients.includes(pluginMessageRecipientKey(recipient))),
     },
     ...(operator ? { operator: { userId: operator.userId } } : {}),
   };

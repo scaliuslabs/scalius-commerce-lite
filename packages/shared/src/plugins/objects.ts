@@ -72,6 +72,21 @@ const indexSchema = z.union([
   z.array(fieldKey).min(1).max(4).refine((keys) => new Set(keys).size === keys.length, "An index names each field once.")
     .transform((keys) => (keys.length === 1 ? keys[0]! : keys)),
 ]);
+/** Totals one type declares, the fields one groups by and the fields it adds up. */
+export const OBJECT_TOTALS_MAX = 4;
+const OBJECT_TOTAL_FIELDS_MAX = 4;
+const totalFields = (what: string) => z.array(fieldKey, { error: (issue) => issue.code === "invalid_type" ? `List the fields ${what}: ["…"].` : undefined })
+  .min(1, "Name a field.").max(OBJECT_TOTAL_FIELDS_MAX, `At most ${OBJECT_TOTAL_FIELDS_MAX} fields.`)
+  .refine((keys) => new Set(keys).size === keys.length, "Name each field once.");
+/**
+ * A total the store keeps with the records, in the same write: how many there
+ * are and what their `sum` fields add up to, for each combination of values
+ * of the `by` fields. Read with `ctx.objects.<type>.totals(name)`, filtered
+ * like a query on an index of the same fields: put the field you give a
+ * value for first, the one you give a range for next.
+ */
+const totalSchema = z.object({ by: totalFields("to group by"), sum: totalFields("to add up").optional() }).strict();
+
 const declarationShape = {
   name: z.string().trim().min(1).max(80),
   description: z.string().trim().max(300).optional(),
@@ -104,7 +119,26 @@ function checkDeclaration(value: { fields: ObjectField[]; display?: string; inde
     });
   }
 }
-export const objectTypeDeclarationSchema = z.object(declarationShape).strict().superRefine(checkDeclaration);
+/** Totals are kept under the values of their `by` fields, so those are single values, and never a person's contact. */
+function checkTotals(value: { fields: ObjectField[]; totals?: Record<string, { by: string[]; sum?: string[] }> | undefined }, context: z.RefinementCtx) {
+  for (const [name, total] of Object.entries(value.totals ?? {})) {
+    for (const kind of ["by", "sum"] as const) {
+      total[kind]?.forEach((key, position) => {
+        const field = value.fields.find((entry) => entry.key === key);
+        const message = !field ? `"${key}" is not a field of this type. Its fields: ${value.fields.map((entry) => entry.key).join(", ")}.`
+          : kind === "sum" ? (field.type === "integer" || field.type === "money" ? null : `"${key}" is a ${field.type} field: a total adds up integer and money fields.`)
+            : field.contact ? `"${key}" is a person's contact, which a total would keep after that person is erased: group by an id instead.`
+              : field.type === "json" || field.type.startsWith("list.") ? `"${key}" is a ${field.type} field: group by a field that holds one value.` : null;
+        if (message) context.addIssue({ code: "custom", path: ["totals", name, kind, position], message });
+      });
+    }
+  }
+}
+/** An app's object type. Totals are an app's: a type the merchant makes has none. */
+export const objectTypeDeclarationSchema = z.object({
+  ...declarationShape,
+  totals: z.record(fieldKey, totalSchema).refine((totals) => Object.keys(totals).length <= OBJECT_TOTALS_MAX, `At most ${OBJECT_TOTALS_MAX} totals.`).optional(),
+}).strict().superRefine(checkDeclaration).superRefine(checkTotals);
 export const objectTypeInputSchema = z.object({ type: z.string().regex(OBJECT_TYPE_PATTERN, PLUGIN_OBJECT_TYPE_RULE), ...declarationShape }).strict().superRefine(checkDeclaration);
 export type ObjectTypeDeclaration = z.output<typeof objectTypeDeclarationSchema>;
 export type ObjectTypeInput = z.input<typeof objectTypeInputSchema>;

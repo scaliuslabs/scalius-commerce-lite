@@ -21,6 +21,7 @@
 
 import { AsyncLocalStorage } from "node:async_hooks";
 import { BUNDLED_PLUGINS } from "../bundled.gen";
+import type { StorefrontSectionWordKey } from "@scalius/shared/storefront-theme";
 import { PluginBridgeHost, type PluginBridgeApi, type PluginBridgeEnvironment } from "../bridge";
 import { invokePluginDefinition, type PluginRuntimeBridge } from "@scalius/plugin-sdk/runtime";
 import { PluginLoadError, type PluginLoader, type PluginLoadTarget } from "./types";
@@ -30,6 +31,8 @@ export interface BundledPluginEntry {
   version: string;
   /** SHA-256 of the plugin's packed bundle (`pnpm plugin build`), matched against the installation. */
   sha256: string;
+  /** What each of its section designs draws of the store's own words, as the build found it (`skins[].draws` of a packed app). */
+  draws?: Readonly<Record<string, readonly StorefrontSectionWordKey[]>>;
   load: () => Promise<unknown>;
 }
 
@@ -40,6 +43,7 @@ const BRIDGE_METHODS = [
   "objectsWrite",
   "objectsQuery",
   "objectsCount",
+  "objectsTotals",
   "kvGet",
   "kvSet",
   "kvDelete",

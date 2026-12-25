@@ -94,6 +94,7 @@ export function createScreenTestHarness(app: PluginTestHarness, id: string, scre
     appId: app.manifest.id,
     screenId: id,
     person: Object.freeze({ ...person }),
+    rights: Object.freeze([]),
     locale,
     online: () => connected,
     call: ask("call"),

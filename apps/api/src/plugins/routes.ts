@@ -319,6 +319,8 @@ export async function handlePluginRoute(c: Context<{ Bindings: Env }>, deps: Plu
     body: proxied ? withoutFormToken(parsed.body) : parsed.body,
     rawBody: target.surface === "webhooks" ? raw ?? "" : null,
     staffId: user?.id ?? null,
+    // No installed app declares rights yet (not-yet.ts).
+    rights: [],
     customer: proxied ? await proxiedCustomer(c, db, target.pluginId) : null,
     routes: target.surface === "public" ? STOREFRONT_CORE_ROUTES : null,
   };

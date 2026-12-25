@@ -45,6 +45,7 @@ export {
   type DefinedManifest,
   type ObjectFieldValue,
   type ObjectRecordOf,
+  type ObjectTotalsOf,
   type PluginContextOf,
   type PluginObjectsOf,
   type PluginSettingsOf,
@@ -68,6 +69,7 @@ export { PLUGIN_SCOPES, PLUGIN_SCOPE_NAMES, isPluginScope, type PluginScope } fr
 /** The platform's state machines (orders, cash on delivery, shipments, payments, warranty claims, object records, reviews), `defineMachine`, and `moveRecordStatus` for an app's own records. */
 export * from "./machines";
 export type {
+  CourierCustoms,
   CourierFind,
   CourierRecipient,
   CourierShipment,

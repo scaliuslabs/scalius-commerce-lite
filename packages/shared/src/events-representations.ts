@@ -1052,6 +1052,11 @@ const FETCH_HINTS: Record<EventRepresentationType, ((resourceId: string, facts: 
   warranty: (resource) => ({ appOperation: "warranties.get", path: `/api/v1/admin/resources/warranties/${segment(resource)}` }),
 };
 
+/** The stable read that answers a resource's representation, by its app name: who may call it may receive the representation. Null where none exists. */
+export function eventReadOperation(type: EventRepresentationType): StableAppOperationName | null {
+  return FETCH_HINTS[type]?.("", {}).appOperation ?? null;
+}
+
 /** The `data` of a delivery too large to carry its representation. */
 export function eventDataTruncation(type: EventRepresentationType, resourceId: string, facts: Record<string, unknown>): EventDataTruncation {
   const hint = FETCH_HINTS[type]?.(resourceId, facts) ?? null;

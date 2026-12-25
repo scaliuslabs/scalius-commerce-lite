@@ -36,6 +36,7 @@ import {
   type UnreadablePluginInstallation,
 } from "@scalius/core/modules/plugins";
 import { pluginDefinitionOf } from "@scalius/shared/plugins/handlers";
+import type { PluginManifestInput } from "@scalius/shared/plugins/manifest";
 import { BUNDLED_PLUGINS } from "./bundled.gen";
 import type { BundledPluginEntry } from "./loaders/bundled";
 
@@ -59,7 +60,10 @@ export interface BundledSyncResult {
 async function bundledManifest(pluginId: string, entry: BundledPluginEntry): Promise<unknown> {
   const { loadBundledPlugin } = await import("./loaders/bundled");
   const definition = pluginDefinitionOf(await loadBundledPlugin(pluginId, entry));
-  return definition?.manifest;
+  // A bundled app's manifest is its source: what only its build knows stands in the list of bundled apps.
+  const manifest = definition?.manifest as PluginManifestInput | undefined;
+  if (!manifest?.storefront?.skins || !entry.draws) return manifest;
+  return { ...manifest, storefront: { ...manifest.storefront, skins: manifest.storefront.skins.map((skin) => entry.draws![skin.id] ? { ...skin, draws: entry.draws![skin.id] } : skin) } };
 }
 
 /** An installation row as the sync sees it: readable, or one whose stored manifest no longer reads. */

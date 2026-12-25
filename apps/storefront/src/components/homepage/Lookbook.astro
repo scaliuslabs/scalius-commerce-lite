@@ -10,6 +10,7 @@ import type { StorefrontSectionOf } from "@scalius/shared/storefront-theme";
 import { mediaImageSrcSet, mediaImageUrl } from "@/lib/media-url";
 import { coverSizes } from "@scalius/shared/responsive-sizes";
 import ProductCard from "@/components/cards/ProductCard.astro";
+import SectionWords from "./SectionWords.astro";
 import SectionHeader from "@/components/ui/SectionHeader.astro";
 import { currentRequestTheme } from "@/lib/storefront-theme-context";
 import { storefrontCopy } from "@/lib/storefront-copy";
@@ -27,12 +28,14 @@ interface Props {
   aboveFold: boolean;
 }
 
-const { section, title, href, products, photo, currencySymbol, currencyCode, aboveFold } = Astro.props;
+const { section, title, products, photo, currencySymbol, currencyCode, aboveFold } = Astro.props;
 const { language } = await currentRequestTheme(Astro.locals);
 const copy = storefrontCopy(language).home;
 const headingId = `home-${section.id}-title`;
 // `photo: square` is Fabrilife's square photo in a 1:2 split; `tall` fills the grid's height.
 const fashionPhoto = Boolean(photo) && section.settings.photo === "square";
+// "No link" is none at all: the last tile is one too.
+const href = section.settings.cta === null ? null : Astro.props.href;
 // Eight tiles at most: with more to see, the eighth is "View more".
 const viewMore = Boolean(href) && products.length >= 8;
 const shown = products.slice(0, viewMore ? 7 : 8);
@@ -57,13 +60,13 @@ const shown = products.slice(0, viewMore ? 7 : 8);
           <figcaption class="absolute inset-x-0 bottom-0">
             <div class="h-10 bg-linear-to-t from-black/70 to-transparent md:h-14" aria-hidden="true" />
             <div class="bg-black/70 px-4 pb-4 md:px-6 md:pb-6">
-              <h2 id={headingId} class="section-heading text-white [overflow-wrap:anywhere]">{title}</h2>
+              <SectionWords settings={section.settings} onPhoto><h2 id={headingId} class="section-heading text-white [overflow-wrap:anywhere]">{title}</h2></SectionWords>
             </div>
           </figcaption>
         </figure>
       )}
       <div class="min-w-0">
-        {!photo && <SectionHeader id={headingId} title={title} href={href} />}
+        {!photo && <SectionHeader id={headingId} title={title} words={section.settings} href={href} />}
         <ul class="grid grid-cols-2 gap-2 sm:grid-cols-4 md:gap-3">
           {shown.map((product, index) => (
             <li class="min-w-0">

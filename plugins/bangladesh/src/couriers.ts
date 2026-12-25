@@ -6,7 +6,7 @@ import { trimTrailingCharacter } from "@scalius/plugin-sdk";
 // webhook authentication. The transport is the app's `ctx.http` (the hosts
 // in the manifest's `allowedHosts`).
 //
-// - Pathao: an OAuth password-grant token per call, the store's places
+// - Pathao: API V2.0 (its key: pathao-client.ts), the store's places
 //   mapped to Pathao's numeric city/zone/area ids (the platform reads them
 //   from `externalIds.pathao` and refuses a booking without city and zone
 //   before anything is written: the manifest's `locations`), whole-taka
@@ -32,13 +32,14 @@ import {
   type CourierTracking,
   type CourierWebhook,
   type CourierWebhookReply,
+  type AppText,
   type PluginContext,
   type ProviderHttpRequest,
 } from "@scalius/plugin-sdk";
-import { SETTING_MISSING_CODE, optionalText, requireText } from "./common";
+import { SETTING_MISSING_CODE, ServiceHttpError, UnexpectedAnswer, isObject, optionalText, parseJsonObject, platformErrorCode, requireText } from "./common";
 import { toLocalPhone } from "./fraud";
+import { PATHAO_KEY_REFUSED, pathaoClient } from "./pathao-client";
 
-export const PATHAO_HOSTS = ["api-hermes.pathao.com", "courier-api-sandbox.pathao.com"];
 export const STEADFAST_HOSTS = ["portal.packzy.com"];
 
 type Details = NonNullable<CourierTracking["details"]>;
@@ -52,7 +53,9 @@ const PATHAO_SERVICES: Record<string, number> = { regular: 48, express: 12 };
 type Told = readonly [state: CourierShipmentStatus, en: string, bn: string];
 
 // Pathao: webhook event names ("order.pickup-cancelled") and the order info
-// endpoint's `order_status` ("Pickup Cancel", "Pickup_Cancelled") share one table.
+// endpoint's `order_status_slug` and `order_status` ("Pickup Cancel",
+// "Pickup_Cancelled") share one table. `incomplete` is ours, for a booking
+// Pathao marks `is_incomplete`.
 // None of these words is in a public Pathao document: Pathao lists them behind
 // the merchant login (merchant.pathao.com/courier/developer-api). Add one only
 // from there or from a real answer. Any other is `unknown`, and staff are told
@@ -61,6 +64,7 @@ const PATHAO_STATUS: Record<string, Told> = {
   created: ["pending", "Booked", "বুকিং হয়েছে"],
   updated: ["pending", "Booking changed", "বুকিং বদলানো হয়েছে"],
   pending: ["pending", "Waiting", "অপেক্ষমাণ"],
+  incomplete: ["pending", "Booked, but the city and zone were not found. Correct the address in Pathao's panel", "বুকিং হয়েছে, কিন্তু শহর ও জোন পাওয়া যায়নি। Pathao-র প্যানেলে ঠিকানা ঠিক করুন"],
   pickup_requested: ["pending", "Pickup requested", "পিকআপের অনুরোধ গেছে"],
   assigned_for_pickup: ["pickup_assigned", "A rider will pick it up", "পিকআপের রাইডার ঠিক হয়েছে"],
   picked: ["picked_up", "Picked up", "পিকআপ হয়েছে"],
@@ -123,13 +127,10 @@ export function mapSteadfastStatus(raw: string): CourierShipmentStatus {
 
 // ── Shared pieces ─────────────────────────────────────────────────────────
 
-const OBJECT = (value: unknown): value is Record<string, unknown> =>
-  Boolean(value) && typeof value === "object" && !Array.isArray(value);
-
 /** A courier's own facts as the port keeps them: flat values, no contact data. */
 function flatDetails(value: unknown, omit: readonly string[] = []): Details {
   const details: Details = {};
-  if (!OBJECT(value)) return details;
+  if (!isObject(value)) return details;
   for (const [key, field] of Object.entries(value)) {
     if (key.length > 64 || omit.includes(key) || key.startsWith("recipient")) continue;
     if (typeof field === "string") details[key] = field.slice(0, 500);
@@ -154,15 +155,6 @@ function sameSecret(presented: string, expected: string): boolean {
   return difference === 0;
 }
 
-function parseJsonObject(text: string): Record<string, unknown> | null {
-  try {
-    const parsed = JSON.parse(text) as unknown;
-    return OBJECT(parsed) ? parsed : null;
-  } catch {
-    return null;
-  }
-}
-
 const now = () => new Date().toISOString();
 
 /**
@@ -181,87 +173,63 @@ const rejected = (reason: string, rejectStatus = 400): CourierWebhook => ({ stat
 
 // ── Pathao ────────────────────────────────────────────────────────────────
 
-interface PathaoAccount {
-  baseUrl: string;
-  clientId: string;
-  clientSecret: string;
-  username: string;
-  password: string;
-}
-
-function pathaoAccount(ctx: PluginContext): PathaoAccount {
-  return {
-    baseUrl: trimTrailingCharacter(requireText(ctx, "pathao_base_url", "Pathao: API address"), "/"),
-    clientId: requireText(ctx, "pathao_client_id", "Pathao: client ID"),
-    clientSecret: requireText(ctx, "pathao_client_secret", "Pathao: client secret"),
-    username: requireText(ctx, "pathao_username", "Pathao: username"),
-    password: requireText(ctx, "pathao_password", "Pathao: password"),
-  };
-}
-
 const PATHAO_UNKNOWN = "Pathao shipment outcome is unknown. Check the courier account for confirmation before another shipment is created.";
 // ponytail: Bound store-list setup calls; prefer provider-side lookup before raising this ceiling.
 const MAX_PATHAO_STORE_PAGES = 10;
 
-async function pathaoToken(ctx: PluginContext, account: PathaoAccount): Promise<string> {
-  const response = await ctx.http.fetch(`${account.baseUrl}/aladdin/api/v1/issue-token`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      client_id: account.clientId,
-      client_secret: account.clientSecret,
-      grant_type: "password",
-      username: account.username,
-      password: account.password,
-    }),
-  });
-  if (!response.ok) throw new CourierHttpError(response.status, `Failed to get access token: HTTP ${response.status}`);
-  const data = await response.json<{ access_token?: unknown }>();
-  if (typeof data.access_token !== "string" || !data.access_token) throw new UnexpectedAnswer("Failed to get access token");
-  return data.access_token;
+/**
+ * An accepted answer's `data`, else null. V1 also gave the HTTP status in a
+ * body `code`; where one stands it must agree.
+ */
+function pathaoData(ok: boolean, answer: unknown): Record<string, unknown> | null {
+  if (!ok || !isObject(answer) || !isObject(answer.data)) return null;
+  return answer.code === undefined || (typeof answer.code === "number" && answer.code >= 200 && answer.code < 300) ? answer.data : null;
 }
 
-/** A courier answered a setup call with an HTTP error: its status is the diagnosis. */
-class CourierHttpError extends Error {
-  constructor(readonly status: number, message = `HTTP ${status}`) {
-    super(message);
-  }
-}
+/** Pathao's word for a parcel, or ours while it waits with a city and zone Pathao did not find. */
+const pathaoWord = (word: string, facts: Record<string, unknown>) =>
+  facts.is_incomplete === true && mapPathaoStatus(word) === "pending" ? "incomplete" : word;
+
+/** Inside a run's 10 s at small capacity, so a slow courier is named by our words and not cut off with the run. */
+const TEST_TIMEOUT_MS = 8_000;
 
 /**
  * A failed connection test the merchant can act on, never naming a value.
  * The courier refusing the saved credentials is told apart from the courier
  * not answering: an outage is never reported as wrong credentials, and
- * nothing the merchant saved changes either way.
+ * nothing the merchant saved changes either way. No answer (a time limit, a
+ * fault or limit on the courier's side) is thrown as `retryable`, which the
+ * platform reads as silence: it never takes a working courier away.
  */
-export function connectionTestFailure(courier: string, credentials: string, failure: unknown): { ok: false; message: string } {
+export function connectionTestFailure(courier: string, credentials: string, failure: unknown): { ok: false; message: AppText } {
   const unchanged = "Your saved settings are unchanged.";
-  // A setting is wrong or missing: say which, never "couldn't be reached". Only a
-  // missing setting is one to save; any other misconfiguration names its own fix.
-  if (failure instanceof ProviderError && failure.category === "misconfigured") {
+  const silent = (message: string) => new ProviderError("retryable", message, { code: "courier_no_answer" });
+  // Our own sentence says what to do, never "couldn't be reached". Only a
+  // missing setting is one to save; any other names its own fix.
+  if (failure instanceof ProviderError) {
+    if (failure.category === "retryable") throw failure;
     return {
       ok: false,
-      message: failure.code === SETTING_MISSING_CODE ? `${failure.message} Save it in ${courier}'s settings, then test again.` : failure.message,
+      message: failure.code === SETTING_MISSING_CODE ? `${failure.message} Save it in ${courier}'s settings, then test again.` : failure.text,
     };
   }
-  if (failure instanceof CourierHttpError) {
+  if (failure instanceof ServiceHttpError) {
     const { status } = failure;
     if (status === 400 || status === 401 || status === 403 || status === 422) {
       return { ok: false, message: `${courier} refused the saved ${credentials} (HTTP ${status}). Check them, and that the API address is the same environment (sandbox or live) as the account, then test again.` };
     }
-    if (status === 429) return { ok: false, message: `${courier} is limiting requests (HTTP 429). ${unchanged} Test again in a few minutes.` };
-    if (status >= 500) return { ok: false, message: `${courier} didn't answer (HTTP ${status}). This is on ${courier}'s side. ${unchanged} Test again later.` };
+    if (status === 429) throw silent(`${courier} is limiting requests (HTTP 429). ${unchanged} Test again in a few minutes.`);
+    if (status >= 500) throw silent(`${courier} didn't answer (HTTP ${status}). This is on ${courier}'s side. ${unchanged} Test again later.`);
     return { ok: false, message: `${courier} answered HTTP ${status} at the saved API address. Check the API address setting, then test again.` };
   }
   // An answer that isn't the JSON the API documents (a parking page, an HTML error).
   if (failure instanceof UnexpectedAnswer || failure instanceof SyntaxError) {
     return { ok: false, message: `${courier} answered in a form the app doesn't recognise. Check that the API address points at ${courier}'s API, then test again.` };
   }
+  // The address answers, or would have: a time limit says nothing about it.
+  if (platformErrorCode(failure) === "http_timeout") throw silent(`${courier} took too long to answer. ${unchanged} Test again later.`);
   return { ok: false, message: `${courier} couldn't be reached at the saved API address. Check the API address, or test again later if ${courier} is down. ${unchanged}` };
 }
-
-/** A courier answered a setup call successfully but not in the shape its API documents. */
-class UnexpectedAnswer extends Error {}
 
 /** The note the rider reads, led by the number the buyer knows the order by: the courier's own order field holds the reference it is looked up by. */
 function riderNote(input: CourierShipmentInput): string | undefined {
@@ -311,65 +279,59 @@ const pathao = defineCourierProvider({
     }
     if (weight === null) return { rates: [] };
     try {
-      const account = pathaoAccount(ctx);
-      const token = await pathaoToken(ctx, account);
-      const response = await ctx.http.fetch(`${account.baseUrl}/aladdin/api/v1/merchant/price-plan`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ store_id: storeId, item_type: itemType, delivery_type: deliveryType, item_weight: weight, recipient_city: city, recipient_zone: zone }),
+      const response = await pathaoClient(ctx).send("/v2/merchant/price-plan", {
+        store_id: storeId, item_type: itemType, delivery_type: deliveryType, item_weight: weight, recipient_city: city, recipient_zone: zone,
       });
-      const answer = await response.json();
-      const data = OBJECT(answer) && OBJECT(answer.data) ? answer.data : null;
+      const data = pathaoData(response.ok, await response.json());
       const amountMinor = feeMinor(data?.final_price, input.decimalPlaces);
-      if (!response.ok || !OBJECT(answer) || answer.code !== 200 || !data || amountMinor === null) throw new Error("Invalid Pathao price plan");
-      if (input.cod && data.cod_enabled !== 1) return { rates: [] };
+      if (!data || amountMinor === null) throw new Error("Invalid Pathao price plan");
+      if (input.cod && Number(data.cod_enabled) !== 1) return { rates: [] };
       // This is transport only: COD settlement fees depend on the eventual collection amount, not cart line totals.
       return { rates: [{ service: Object.keys(PATHAO_SERVICES).find((service) => PATHAO_SERVICES[service] === deliveryType)!, name: deliveryType === 12 ? "Pathao Express" : "Pathao Regular", amountMinor, estimatedDays: null }] };
-    } catch {
+    } catch (error) {
+      if (error instanceof ProviderError) throw error;
       throw new ProviderError("retryable", "Pathao could not quote delivery. Try again or choose another delivery method.", { code: "pathao_rates_failed" });
     }
   },
 
   async testConnection(_input, ctx) {
-    const credentials = "client ID, client secret, username or password";
     try {
-      const account = pathaoAccount(ctx);
+      const pathao = pathaoClient(ctx, { timeoutMs: TEST_TIMEOUT_MS, askNow: true });
       const storeId = optionalText(ctx, "pathao_store_id");
-      const token = await pathaoToken(ctx, account);
-      if (!storeId) return { ok: true, message: "Connection successful" };
-      let expectedLastPage: number | null = null;
       for (let page = 1; page <= MAX_PATHAO_STORE_PAGES; page += 1) {
-        const response = await ctx.http.fetch(`${account.baseUrl}/aladdin/api/v1/stores${page > 1 ? `?page=${page}` : ""}`, {
-          method: "GET",
-          headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-        });
-        if (!response.ok) throw new CourierHttpError(response.status);
-        const data = await response.json();
-        if (!OBJECT(data) || !OBJECT(data.data)) throw new UnexpectedAnswer();
-        const { current_page: currentPage, last_page: lastPage, data: stores } = data.data;
-        if (
-          typeof currentPage !== "number" || !Number.isInteger(currentPage) || currentPage !== page
-          || typeof lastPage !== "number" || !Number.isInteger(lastPage) || lastPage < page
-          || !Array.isArray(stores) || !stores.every(OBJECT)
-        ) {
-          throw new UnexpectedAnswer();
+        const answer = await pathao.get<unknown>(`/v2/stores${page > 1 ? `?page=${page}` : ""}`);
+        const { data: stores, last_page: lastPage } = isObject(answer) && isObject(answer.data) ? answer.data : {};
+        if (!Array.isArray(stores) || !stores.every(isObject) || typeof lastPage !== "number") throw new UnexpectedAnswer();
+        const configured = stores.find((store) => String(store.store_id) === storeId);
+        if (configured && Number(configured.is_active ?? 1) === 0) {
+          return { ok: false, message: "Selected Pathao store is inactive. Choose an active store and test again." };
         }
-        if (expectedLastPage === null) expectedLastPage = lastPage;
-        else if (lastPage !== expectedLastPage) throw new UnexpectedAnswer();
-        const configured = stores.find((store) =>
-          (typeof store.store_id === "string" || typeof store.store_id === "number") && String(store.store_id) === storeId);
-        if (configured) {
-          if (configured.is_active === 1) return { ok: true, message: "Connection successful" };
-          if (configured.is_active === 0) return { ok: false, message: "Selected Pathao store is inactive. Choose an active store and test again." };
-          throw new UnexpectedAnswer();
+        if (configured && pathao.live && !pathao.renewable) {
+          return {
+            ok: false,
+            message: {
+              en: "The API token works, but without the refresh token it stops within about an hour. Save the refresh token Pathao showed with this key, then test again.",
+              bn: "এপিআই টোকেনটি কাজ করছে, কিন্তু রিফ্রেশ টোকেন ছাড়া প্রায় এক ঘণ্টার মধ্যে বন্ধ হয়ে যাবে। এই কী-র সাথে Pathao যে রিফ্রেশ টোকেন দেখিয়েছিল সেটি সেভ করে আবার টেস্ট করুন।",
+            },
+          };
         }
-        if (page === lastPage) {
-          return { ok: false, message: "The credentials work, but the saved store ID isn't one of this Pathao account's stores. Copy the store ID from the Pathao merchant panel, then test again." };
+        if (configured || !storeId) return { ok: true, message: "Connection successful" };
+        if (page >= lastPage) {
+          return { ok: false, message: "The key works, but the saved store ID isn't one of this Pathao account's stores. Copy the store ID from the Pathao merchant panel, then test again." };
         }
       }
-      return { ok: false, message: `The credentials work, but the saved store ID wasn't in the first ${MAX_PATHAO_STORE_PAGES} pages of this account's Pathao stores. Check the store ID in the Pathao merchant panel.` };
+      return { ok: false, message: `The key works, but the saved store ID wasn't in the first ${MAX_PATHAO_STORE_PAGES} pages of this account's Pathao stores. Check the store ID in the Pathao merchant panel.` };
     } catch (error) {
-      return connectionTestFailure("Pathao", credentials, error);
+      if (error instanceof ProviderError && error.code === PATHAO_KEY_REFUSED) {
+        return {
+          ok: false,
+          message: {
+            en: "Pathao refused the saved key. Check that the API address is the same environment (sandbox or live) as the account the key was made in. If it is, the key has ended: make a new one in Developer's API, API V2.0, API Keys, save it and test again.",
+            bn: "সেভ করা কী Pathao নেয়নি। দেখুন এপিআই ঠিকানা আর যে অ্যাকাউন্টে কী বানিয়েছেন দুটোই একই (স্যান্ডবক্স বা লাইভ) কি না। একই হলে কী-র মেয়াদ শেষ: Developer's API, API V2.0, API Keys থেকে নতুন কী বানিয়ে সেভ করে আবার টেস্ট করুন।",
+          },
+        };
+      }
+      return connectionTestFailure("Pathao", "API token or its permissions", error);
     }
   },
 
@@ -388,33 +350,31 @@ const pathao = defineCourierProvider({
     if (!ids?.city || !ids.zone) {
       throw new ProviderError("declined", "Pathao requires precisely mapped numeric location IDs. Missing mapping for: city, zone. Please configure these in the Delivery Locations settings.", { code: "pathao_locations" });
     }
-    let request: { token: string; body: string; baseUrl: string };
+    let pathao: ReturnType<typeof pathaoClient>;
+    let body: Record<string, unknown>;
     try {
-      const account = pathaoAccount(ctx);
+      pathao = pathaoClient(ctx);
       // The staff's booking choices (the declared `bookingOptions`), else the store's defaults.
       const deliveryType = Number(input.options.deliveryType ?? PATHAO_SERVICES[input.service ?? ""] ?? ctx.settings.pathao_delivery_type ?? 48);
       const itemType = Number(input.options.itemType ?? ctx.settings.pathao_item_type ?? 2);
       if (Number.isNaN(weight)) throw new Error("Unusable Pathao weight");
-      request = {
-        baseUrl: account.baseUrl,
-        token: await pathaoToken(ctx, account),
-        body: JSON.stringify({
-          store_id: Number.parseInt(requireText(ctx, "pathao_store_id", "Pathao: store ID"), 10),
-          merchant_order_id: input.orderId,
-          recipient_name: input.recipient.name,
-          recipient_phone: toLocalPhone(input.recipient.phone),
-          recipient_address: [input.recipient.line1, input.recipient.line2].filter(Boolean).join(", ") || null,
-          recipient_city: Number(ids.city),
-          recipient_zone: Number(ids.zone),
-          recipient_area: ids.area ? Number(ids.area) : null,
-          delivery_type: deliveryType,
-          item_type: itemType,
-          special_instruction: riderNote(input),
-          item_quantity: input.itemCount || 1,
-          item_weight: weight,
-          item_description: input.itemDescription || undefined,
-          amount_to_collect: amountToCollect,
-        }),
+      // Pathao takes no null: what is not known is left out.
+      body = {
+        store_id: Number.parseInt(requireText(ctx, "pathao_store_id", "Pathao: store ID"), 10),
+        merchant_order_id: input.orderId,
+        recipient_name: input.recipient.name,
+        recipient_phone: toLocalPhone(input.recipient.phone),
+        recipient_address: [input.recipient.line1, input.recipient.line2].filter(Boolean).join(", ") || undefined,
+        recipient_city: Number(ids.city),
+        recipient_zone: Number(ids.zone),
+        recipient_area: ids.area ? Number(ids.area) : undefined,
+        delivery_type: deliveryType,
+        item_type: itemType,
+        special_instruction: riderNote(input),
+        item_quantity: input.itemCount || 1,
+        item_weight: weight,
+        item_description: input.itemDescription || undefined,
+        amount_to_collect: amountToCollect,
       };
     } catch {
       // Nothing was sent: correcting the setup and booking again is safe.
@@ -429,31 +389,30 @@ const pathao = defineCourierProvider({
     let ok: boolean;
     let answer: Record<string, unknown>;
     try {
-      const response = await ctx.http.fetch(`${request.baseUrl}/aladdin/api/v1/orders`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${request.token}` },
-        body: request.body,
-      });
+      const response = await pathao.send("/v2/orders", body, { order: true });
       status = response.status;
       ok = response.ok;
       answer = (await response.json<Record<string, unknown>>()) ?? {};
-    } catch {
+    } catch (error) {
+      // No usable key: Pathao booked nothing (its 401 is an answer too).
+      if (error instanceof ProviderError) throw error;
       throw new ProviderError("retryable", PATHAO_UNKNOWN, { uncertain: true, code: "pathao_outcome_unknown" });
     }
-    const data = OBJECT(answer.data) ? answer.data : null;
-    if (ok && answer.code === 200 && typeof data?.consignment_id === "string" && data.consignment_id.trim() && typeof data.order_status === "string") {
+    const data = pathaoData(ok, answer);
+    if (typeof data?.consignment_id === "string" && data.consignment_id.trim() && typeof data.order_status === "string") {
+      const said = pathaoWord(data.order_status || "pending", data);
       return {
         externalId: data.consignment_id,
         trackingId: data.consignment_id,
-        status: mapPathaoStatus(data.order_status),
-        rawStatus: clip(data.order_status || (typeof data.status === "string" ? data.status : "") || "pending", 100),
+        status: mapPathaoStatus(said),
+        rawStatus: clip(said, 100),
         chargeMinor: feeMinor(data.delivery_fee, input.decimalPlaces),
         label: null,
         details: flatDetails(data),
       };
     }
     // Only an explicit rejection proves that creating a corrected shipment is safe.
-    const code = answer.code;
+    const code = answer.code ?? status;
     if (typeof code === "number" && [400, 401, 403, 404, 422].includes(code) && (ok || status === code)) {
       throw new ProviderError(
         "declined",
@@ -466,12 +425,7 @@ const pathao = defineCourierProvider({
 
   async trackShipment({ externalId }, ctx) {
     try {
-      const account = pathaoAccount(ctx);
-      const token = await pathaoToken(ctx, account);
-      const response = await ctx.http.fetch(`${account.baseUrl}/aladdin/api/v1/orders/${encodeURIComponent(externalId)}/info`, {
-        method: "GET",
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      const response = await pathaoClient(ctx).send(`/v2/orders/${encodeURIComponent(externalId)}/info`);
       const text = await response.text();
       const answer = parseJsonObject(text);
       if (!answer) {
@@ -481,12 +435,14 @@ const pathao = defineCourierProvider({
           ? `Pathao server error: ${clip(title, 120)}`
           : `Pathao API returned non-JSON (status ${response.status})`);
       }
-      const data = OBJECT(answer.data) ? answer.data : null;
-      if (!response.ok || answer.code !== 200 || typeof data?.order_status !== "string") {
-        throw new Error(`Failed to check status: HTTP ${response.status}`);
-      }
-      return { status: mapPathaoStatus(data.order_status), rawStatus: clip(data.order_status, 100), updatedAt: now(), details: flatDetails(data) };
+      const data = pathaoData(response.ok, answer);
+      // The slug is Pathao's fixed key for the status; the words beside it may be reworded.
+      const said = [data?.order_status_slug, data?.order_status].filter((word): word is string => typeof word === "string" && word !== "");
+      const status = said.find((word) => mapPathaoStatus(word) !== "unknown") ?? said[0];
+      if (!data || !status) throw new Error(`Failed to check status: HTTP ${response.status}`);
+      return { status: mapPathaoStatus(status), rawStatus: clip(status, 100), updatedAt: now(), details: flatDetails(data) };
     } catch (error) {
+      if (error instanceof ProviderError) throw error;
       throw new ProviderError("retryable", error instanceof Error ? clip(error.message, 300) : "Pathao tracking failed.", { code: "pathao_tracking_failed" });
     }
   },
@@ -518,7 +474,8 @@ const pathao = defineCourierProvider({
     if (!consignmentId) return rejected("Missing consignment_id");
 
     const orderId = echoedOrderId(payload.merchant_order_id);
-    const status = mapPathaoStatus(event);
+    const said = pathaoWord(event, payload);
+    const status = mapPathaoStatus(said);
     const details: Details = {};
     if (typeof payload.collected_amount === "number" && Number.isFinite(payload.collected_amount)) details.collectedAmount = payload.collected_amount;
     if (typeof payload.delivery_fee === "number" && Number.isFinite(payload.delivery_fee)) details.deliveryFee = payload.delivery_fee;
@@ -528,7 +485,7 @@ const pathao = defineCourierProvider({
       ...pushEventId(event, payload.timestamp, payload.updated_at),
       externalId: clip(consignmentId, 256),
       ...(orderId ? { orderId } : {}),
-      tracking: { status, rawStatus: clip(event, 100), updatedAt: now(), details },
+      tracking: { status, rawStatus: clip(said, 100), updatedAt: now(), details },
       reply: reply({ success: true, status }),
     };
   },
@@ -565,13 +522,13 @@ const steadfast = defineCourierProvider({
   async testConnection(_input, ctx) {
     try {
       const { baseUrl, headers } = steadfastHeaders(ctx);
-      const response = await ctx.http.fetch(`${baseUrl}/get_balance`, { method: "GET", headers });
-      if (!response.ok) throw new CourierHttpError(response.status);
+      const response = await ctx.http.fetch(`${baseUrl}/get_balance`, { method: "GET", headers, timeoutMs: TEST_TIMEOUT_MS });
+      if (!response.ok) throw new ServiceHttpError(response.status);
       const data = await response.json();
-      if (!OBJECT(data)) throw new UnexpectedAnswer();
+      if (!isObject(data)) throw new UnexpectedAnswer();
       if (data.status === 200) return { ok: true, message: "Connection successful" };
       // Steadfast reports a refused key in the body's status.
-      throw typeof data.status === "number" && data.status >= 400 ? new CourierHttpError(data.status) : new UnexpectedAnswer();
+      throw typeof data.status === "number" && data.status >= 400 ? new ServiceHttpError(data.status) : new UnexpectedAnswer();
     } catch (error) {
       return connectionTestFailure("Steadfast", "API key or secret key", error);
     }
@@ -611,7 +568,7 @@ const steadfast = defineCourierProvider({
     } catch {
       throw new ProviderError("retryable", STEADFAST_UNKNOWN, { uncertain: true, code: "steadfast_outcome_unknown" });
     }
-    const consignment = OBJECT(answer.consignment) ? answer.consignment : null;
+    const consignment = isObject(answer.consignment) ? answer.consignment : null;
     const consignmentId = consignment?.consignment_id;
     if (ok && answer.status === 200 && Number.isSafeInteger(consignmentId) && Number(consignmentId) > 0 && typeof consignment?.status === "string") {
       return {

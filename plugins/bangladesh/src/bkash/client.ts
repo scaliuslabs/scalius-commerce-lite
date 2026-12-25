@@ -235,7 +235,7 @@ export function createBkashClient(ctx: PluginContext, timeBudgetMs: number): Bka
     const token = field(reply.answer, "id_token");
     if (!token) throw new ProviderError("retryable", "bKash's answer could not be read.", { code: "bkash_unreadable" });
     const ttlSeconds = Math.floor(Number(field(reply.answer, "expires_in"))) - TOKEN_MARGIN_SECONDS;
-    if (Number.isSafeInteger(ttlSeconds) && ttlSeconds >= 60) await ctx.kv.set(await tokenKey(), token, { ttlSeconds });
+    if (Number.isSafeInteger(ttlSeconds) && ttlSeconds >= 60) await ctx.kv.set(await tokenKey(), token, { ttlSeconds, secret: true });
     return token;
   }
 

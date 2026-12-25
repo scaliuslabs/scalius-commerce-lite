@@ -10,7 +10,7 @@ import type { GONE_EVENTS, GoneEvent } from "@scalius/shared/gone";
 import type { PluginManifestInput, PluginSettingValue } from "@scalius/shared/plugins";
 import type { StorefrontAppSectionsDeclaration, StorefrontAppTemplateDeclaration } from "@scalius/shared/storefront-theme/app-templates";
 import type { StorefrontImage, StorefrontProductCard, StorefrontResolvedSettings } from "@scalius/shared/plugins/storefront-protocol";
-import type { PluginContext, PluginMoney, PluginObjectCollection, PluginObjects } from "./context";
+import type { PluginContext, PluginMoney, PluginObjectCollection, PluginObjects, PluginTotalsRow } from "./context";
 
 type LooseStorefront = NonNullable<PluginManifestInput["storefront"]>;
 type LooseTemplate = NonNullable<LooseStorefront["templates"]>[number];
@@ -55,13 +55,22 @@ export type ObjectRecordOf<O> =
     ? { [K in RequiredKeys<FieldOf<O>>]: FieldType<FieldOf<O>, K> } & { [K in OptionalKeys<FieldOf<O>>]?: FieldType<FieldOf<O>, K> | null }
     : Record<string, unknown>;
 
+/** What each declared total of an object type answers: its `by` fields' values and its `sum` fields added up. */
+export type ObjectTotalsOf<O> = O extends { totals: infer Totals }
+  ? { [Name in keyof Totals]: {
+    key: { [By in Values<Totals[Name] extends { by: infer Fields } ? Fields : never> & string]?: FieldType<FieldOf<O>, By> | null };
+    count: number;
+    sums: { [Sum in Values<Totals[Name] extends { sum: infer Fields } ? Fields : never> & string]: FieldType<FieldOf<O>, Sum> };
+  } }
+  : Record<never, PluginTotalsRow>;
+
 type ObjectsOf<M> = M extends { objects?: infer O } ? NonNullable<O> : never;
 
 /** `ctx.objects` for a manifest: each declared object by name with its record type, then the loose map (`batch`, other names). */
 export type PluginObjectsOf<M> =
   [ObjectsOf<M>] extends [never] ? PluginObjects
     : string extends keyof ObjectsOf<M> ? PluginObjects
-      : { readonly [Name in keyof ObjectsOf<M>]: PluginObjectCollection<ObjectRecordOf<ObjectsOf<M>[Name]>> } & PluginObjects;
+      : { readonly [Name in keyof ObjectsOf<M>]: PluginObjectCollection<ObjectRecordOf<ObjectsOf<M>[Name]>, ObjectTotalsOf<ObjectsOf<M>[Name]>> } & PluginObjects;
 
 // ── Settings ─────────────────────────────────────────────────────────────
 

@@ -38,7 +38,7 @@ import { installedAppsMessages } from "~/i18n/apps";
 import { settingsNavMessages } from "~/i18n/settings";
 import { APP_FUNCTION_POINTS, type AppDetail, type AppFeature } from "~/lib/api-query-options/apps";
 import { disableAppFeature, enableAppFeature } from "~/lib/api-mutations/apps";
-import { topicLabel } from "../settings/webhooks/webhook-format";
+import { appEventLabel } from "./app-events";
 import { PROVIDER_CAPABILITY, isAppProviderKind } from "./app-capabilities";
 import {
   featureGroup,
@@ -111,7 +111,12 @@ export function FeatureAccess({ feature }: { feature: AppFeature }) {
     })),
     ...kinds.map((kind) => ({ key: `kind:${kind}`, content: apps(`provider_${kind}`) })),
     ...request.functions.map((point) => ({ key: `fn:${point}`, content: isFunctionPoint(point) ? apps(`function_${point}`) : point })),
-    ...(request.events.length > 0 ? [{ key: "events", content: t("access_events", { topics: formatList(request.events.map(topicLabel), getLocale()) }) }] : []),
+    ...(request.events.length > 0 ? [{ key: "events", content: (
+      <span className="flex flex-col gap-0.5">
+        <span>{t("access_events", { topics: formatList(request.events.map(appEventLabel), getLocale()) })}</span>
+        <span className="text-muted-foreground">{apps("access_events_help")}</span>
+      </span>
+    ) }] : []),
     ...(request.publicRoutes ? [{ key: "public", content: t("access_publicRoutes") }] : []),
     ...(request.cron.length > 0 ? [{ key: "cron", content: t("access_jobs") }] : []),
     ...(request.admin ? [{ key: "admin", content: t("access_admin") }] : []),

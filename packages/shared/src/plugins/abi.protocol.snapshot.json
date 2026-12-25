@@ -16045,6 +16045,147 @@
        ],
        "additionalProperties": false
       },
+      "customs": {
+       "type": "object",
+       "properties": {
+        "origin": {
+         "type": "object",
+         "properties": {
+          "locationId": {
+           "type": "string",
+           "maxLength": 128
+          },
+          "country": {
+           "type": "string",
+           "pattern": "^[A-Z]{2}$"
+          },
+          "postalCode": {
+           "anyOf": [
+            {
+             "type": "string",
+             "maxLength": 40
+            },
+            {
+             "type": "null"
+            }
+           ]
+          }
+         },
+         "required": [
+          "locationId",
+          "country",
+          "postalCode"
+         ],
+         "additionalProperties": false
+        },
+        "lines": {
+         "maxItems": 500,
+         "type": "array",
+         "items": {
+          "type": "object",
+          "properties": {
+           "orderItemId": {
+            "type": "string",
+            "maxLength": 128
+           },
+           "sku": {
+            "anyOf": [
+             {
+              "type": "string",
+              "maxLength": 200
+             },
+             {
+              "type": "null"
+             }
+            ]
+           },
+           "title": {
+            "type": "string",
+            "maxLength": 500
+           },
+           "description": {
+            "anyOf": [
+             {
+              "type": "string",
+              "maxLength": 100
+             },
+             {
+              "type": "null"
+             }
+            ]
+           },
+           "code": {
+            "anyOf": [
+             {
+              "type": "string",
+              "pattern": "^\\d{6,14}$"
+             },
+             {
+              "type": "null"
+             }
+            ]
+           },
+           "originCountry": {
+            "anyOf": [
+             {
+              "type": "string",
+              "pattern": "^[A-Z]{2}$"
+             },
+             {
+              "type": "null"
+             }
+            ]
+           },
+           "quantity": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000000
+           },
+           "weightGrams": {
+            "anyOf": [
+             {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 10000000
+             },
+             {
+              "type": "null"
+             }
+            ]
+           },
+           "valueMinor": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+           }
+          },
+          "required": [
+           "orderItemId",
+           "sku",
+           "title",
+           "description",
+           "code",
+           "originCountry",
+           "quantity",
+           "weightGrams",
+           "valueMinor"
+          ],
+          "additionalProperties": false
+         }
+        },
+        "shippingMinor": {
+         "type": "integer",
+         "minimum": 0,
+         "maximum": 9007199254740991
+        }
+       },
+       "required": [
+        "origin",
+        "lines",
+        "shippingMinor"
+       ],
+       "additionalProperties": false
+      },
       "service": {
        "anyOf": [
         {
@@ -24188,14 +24329,6 @@
    "status": 409,
    "meaning": "Purchase orders are still expected from the supplier; receive or cancel them first."
   },
-  "cost_scope_required": {
-   "status": 403,
-   "meaning": "Purchase order events carry costs: the app's endpoint needs read_product_costs to receive them."
-  },
-  "conversation_scope_required": {
-   "status": 403,
-   "meaning": "Conversation events carry buyers' messages: the app's endpoint needs read_conversations to receive them."
-  },
   "menu_in_trash": {
    "status": 409,
    "meaning": "The menu is in the trash."
@@ -26895,7 +27028,10 @@
    "product.below",
    "footer.columns",
    "product_card.badges",
-   "product_card.meta"
+   "product_card.meta",
+   "float.button",
+   "float.bar",
+   "float.dialog"
   ],
   "STOREFRONT_PRODUCT_SLOTS": [
    "product.buy_box.before",
@@ -26906,7 +27042,13 @@
    "product_card.badges",
    "product_card.meta"
   ],
+  "STOREFRONT_FLOAT_SLOTS": [
+   "float.button",
+   "float.bar",
+   "float.dialog"
+  ],
   "STOREFRONT_COMPONENT_TARGETS": [
+   "page",
    "header.actions",
    "product.buy_box.before",
    "product.buy_box.after",
@@ -26914,7 +27056,9 @@
    "footer.columns",
    "product_card.badges",
    "product_card.meta",
-   "page"
+   "float.button",
+   "float.bar",
+   "float.dialog"
   ],
   "STOREFRONT_UI_SLOT_PAGES": {
    "checkout.contact.after": "checkout",

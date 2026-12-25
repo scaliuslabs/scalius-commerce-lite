@@ -5,6 +5,7 @@
 // refuse: an error of its own, with the code and words given here.
 import { trimTrailingCharacter } from "../text-scan";
 import type { AppErrorCode, ObjectErrorCode } from "./app-errors";
+import { RANGES_NOT_YET } from "./not-yet";
 import { OBJECT_RECORD_MAX_BYTES, type ObjectTypeDeclaration } from "./objects";
 
 /** Operations in one atomic `objects.batch`. */
@@ -20,6 +21,8 @@ export const OBJECT_UNIQUE_COLUMNS = ["u1", "u2"] as const;
 
 const PLUGIN_KV_KEY_MAX_LENGTH = 256;
 const PLUGIN_KV_VALUE_MAX_BYTES = 64 * 1024;
+/** Encrypted text is longer than what it holds, and must fit the same row. */
+const PLUGIN_KV_SECRET_MAX_BYTES = 32 * 1024;
 const PLUGIN_KV_MAX_TTL_SECONDS = 365 * 24 * 60 * 60;
 /** Keys one `kv.list` answers. */
 export const PLUGIN_KV_LIST_LIMIT = 1000;
@@ -96,6 +99,13 @@ export function objectStorageRules(refuse: RefuseStorage<ObjectErrorCode>) {
       "object_invalid_index_value",
       `Indexed field "${field}" must be a string, number, boolean or null.`,
     );
+  }
+
+  /** A query matches values. A range, which `ctx`'s types already name, is refused in words and never read as a value. */
+  function requireNoRange(where: Readonly<Record<string, unknown>>): void {
+    for (const value of Object.values(where)) {
+      if (typeof value === "object" && value !== null && ["gte", "gt", "lte", "lt"].some((bound) => bound in value)) refuse("object_unindexed_query", RANGES_NOT_YET);
+    }
   }
 
   function pushComponent(value: IndexScalar, field: string, out: number[]): void {
@@ -180,7 +190,7 @@ export function objectStorageRules(refuse: RefuseStorage<ObjectErrorCode>) {
     return columns;
   }
 
-  return { requireRecordId, requireRecord, indexScalar, indexedValue, encodeIndexTuple, recordIndexColumns };
+  return { requireRecordId, requireRecord, requireNoRange, indexScalar, indexedValue, encodeIndexTuple, recordIndexColumns };
 }
 
 /** The checks of the key/value store (`ctx.kv`). */
@@ -206,7 +216,7 @@ export function kvStorageRules(refuse: RefuseStorage<Extract<AppErrorCode, `kv_$
       return revision;
     },
     /** The JSON a value is kept as. */
-    requireKvValue(value: unknown): string {
+    requireKvValue(value: unknown, secret = false): string {
       let json: string | undefined;
       try {
         json = JSON.stringify(value);
@@ -214,8 +224,9 @@ export function kvStorageRules(refuse: RefuseStorage<Extract<AppErrorCode, `kv_$
         json = undefined;
       }
       if (json === undefined) refuse("kv_value_too_large", "KV values must be JSON-serializable.");
-      if (new TextEncoder().encode(json).byteLength > PLUGIN_KV_VALUE_MAX_BYTES) {
-        refuse("kv_value_too_large", `KV values are at most ${PLUGIN_KV_VALUE_MAX_BYTES} bytes of JSON.`);
+      const most = secret ? PLUGIN_KV_SECRET_MAX_BYTES : PLUGIN_KV_VALUE_MAX_BYTES;
+      if (new TextEncoder().encode(json).byteLength > most) {
+        refuse("kv_value_too_large", `${secret ? "Secret KV" : "KV"} values are at most ${most} bytes of JSON.`);
       }
       return json;
     },

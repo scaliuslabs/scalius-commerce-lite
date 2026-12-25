@@ -13,9 +13,12 @@ import type { Database } from "@scalius/database/client";
 import type {
   PluginApiResult,
   PluginObjectQuery,
+  PluginTotalsQuery,
+  PluginTotalsRow,
 } from "@scalius/plugin-sdk";
 import { PluginError } from "@scalius/core/modules/plugins";
 import { ObjectError, type ObjectRecordVersion, type ObjectOperation, type ObjectQueryResult } from "@scalius/core/modules/objects";
+import { TOTALS_NOT_YET } from "@scalius/shared/plugins/not-yet";
 import type { ObjectTypeDeclaration } from "@scalius/shared/plugins/objects";
 import { checkOutboundUrl, describeOutboundUrlIssue } from "@scalius/shared/outbound-url";
 import { MAX_IN_REQUEST_TIMEOUT_MS, ProviderTimeoutError, providerFetch } from "@scalius/core/integrations/provider-fetch";
@@ -73,6 +76,7 @@ export interface PluginHttpResult {
 
 export interface PluginKvSetOptions {
   ttlSeconds?: number;
+  secret?: boolean;
   expectedRevision?: number | null;
 }
 
@@ -96,6 +100,7 @@ export interface PluginBridgeApi {
   objectsWrite(operations: ObjectOperation[]): Promise<Array<number | null>>;
   objectsQuery(object: string, query?: PluginObjectQuery): Promise<ObjectQueryResult>;
   objectsCount(object: string, where?: PluginObjectQuery["where"]): Promise<number>;
+  objectsTotals(object: string, name: string, query?: PluginTotalsQuery): Promise<{ rows: PluginTotalsRow[] }>;
   kvGet(key: string): Promise<{ value: unknown; revision: number } | null>;
   /** With `expectedRevision` only while the live entry is still at it (null: absent). */
   kvSet(key: string, value: unknown, options?: PluginKvSetOptions): Promise<{ revision: number }>;
@@ -293,26 +298,36 @@ export class PluginBridgeHost implements PluginBridgeApi {
     });
   }
 
+  async objectsTotals(object: string, _name: string, _query?: PluginTotalsQuery): Promise<{ rows: PluginTotalsRow[] }> {
+    return this.guard("objectsTotals", async () => {
+      this.object(object);
+      return fail("object_unindexed_query", TOTALS_NOT_YET);
+    });
+  }
+
   // ── kv ─────────────────────────────────────────────────────────────────
 
   async kvGet(key: string): Promise<{ value: unknown; revision: number } | null> {
     return this.guard("kvGet", async () => {
       const { getPluginKvVersion } = await import("@scalius/core/modules/plugins");
-      return getPluginKvVersion(this.runtime.db(), this.pluginId, key);
+      return getPluginKvVersion(this.runtime.db(), this.pluginId, key, this.runtime.env.CREDENTIAL_ENCRYPTION_KEY);
     });
   }
 
   async kvSet(key: string, value: unknown, options: PluginKvSetOptions = {}): Promise<{ revision: number }> {
     return this.guard("kvSet", async () => {
       const { compareAndSetPluginKv, setPluginKv } = await import("@scalius/core/modules/plugins");
-      const { ttlSeconds, expectedRevision }: PluginKvSetOptions = isRecord(options) ? options : {};
+      const { ttlSeconds, secret, expectedRevision }: PluginKvSetOptions = isRecord(options) ? options : {};
       if (this.props.limits?.storageFull) {
         await this.overQuota("storage", "quota_storage", `The app's storage is full (${formatBytes(this.props.limits.storageBytes)}); delete keys or records to make room.`);
       }
-      const ttl = ttlSeconds === undefined ? {} : { ttlSeconds };
+      const write = {
+        ...(ttlSeconds === undefined ? {} : { ttlSeconds }),
+        ...(secret === true ? { secret, credentialEncryptionKey: this.runtime.env.CREDENTIAL_ENCRYPTION_KEY } : {}),
+      };
       return expectedRevision === undefined
-        ? setPluginKv(this.runtime.db(), this.pluginId, key, value, ttl)
-        : compareAndSetPluginKv(this.runtime.db(), this.pluginId, key, expectedRevision, value, ttl);
+        ? setPluginKv(this.runtime.db(), this.pluginId, key, value, write)
+        : compareAndSetPluginKv(this.runtime.db(), this.pluginId, key, expectedRevision, value, write);
     });
   }
 

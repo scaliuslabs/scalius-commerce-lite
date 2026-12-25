@@ -22,6 +22,8 @@ import { storefrontCopy } from "@/lib/storefront-copy";
 
 interface Props {
   title: string;
+  /** The section's settings, for the merchant's words around the heading. */
+  words?: object;
   /** Where the whole list lives ("View all"); none for lists no listing shows. */
   href: string | null;
   hrefLabel?: string;
@@ -39,6 +41,7 @@ interface Props {
 
 const {
   title,
+  words,
   href,
   hrefLabel,
   products,
@@ -72,7 +75,7 @@ const itemClass = shelf
 {!bare && staticGrid && (
   <section class="home-section w-full" aria-labelledby={headingId}>
     <Container>
-      <SectionHeader id={headingId} title={title} href={href} linkLabel={hrefLabel} />
+      <SectionHeader id={headingId} title={title} words={words} href={href} linkLabel={hrefLabel} />
       <ProductGrid sparse={products.length <= 2}>
         {products.map((product, index) => (
           <ProductCard product={product} currencySymbol={currencySymbol} currencyCode={currencyCode} index={index} aboveFold={aboveFold} />
@@ -86,7 +89,7 @@ const itemClass = shelf
   !bare && products.length > 0 && !staticGrid && (
     <section class="home-section w-full overflow-hidden" aria-labelledby={headingId} data-product-rail>
       <Container>
-        <SectionHeader id={headingId} title={title} href={href} linkLabel={hrefLabel}>
+        <SectionHeader id={headingId} title={title} words={words} href={href} linkLabel={hrefLabel}>
           <Fragment slot="actions">
             {products.length > 1 && (
               <div class="home-rail-arrows items-center gap-2" data-fits-lg={products.length <= 4 ? "" : undefined} data-fits-xl={products.length <= 5 ? "" : undefined}>

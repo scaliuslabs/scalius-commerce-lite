@@ -16,6 +16,7 @@
 import { z } from "zod";
 import {
   STOREFRONT_COMPONENT_TARGETS,
+  STOREFRONT_FLOAT_SLOTS,
   STOREFRONT_PRODUCT_SLOTS,
   type StorefrontComponentTarget,
   type StorefrontImage,
@@ -37,6 +38,7 @@ import {
 } from "./settings-schema";
 import { appWordsSchema } from "./reader-text-schema";
 import { PAGE_RECORD_KEYS, pageRecordKeySchema } from "./record-keys";
+import { STOREFRONT_SECTION_WORD_KEYS } from "../storefront-theme/sections";
 import { isStorefrontSkinTarget } from "../storefront-theme/skins";
 import { safeParseLeavingOutUnknownKeys } from "../unknown-keys";
 import { STOREFRONT_THEME_DOCUMENT_VERSION } from "../storefront-theme/version";
@@ -85,6 +87,14 @@ export const storefrontSkinDeclarationSchema = z.object({
    */
   // Only a header or footer skin draws there: install-time policy (manifest-policy.ts), never a stored read's.
   buyerPages: z.literal(true).optional(),
+  /**
+   * Written by the build, never by hand: which of the store's own words
+   * around a section's heading this design draws, found by rendering it
+   * (scripts/plugin-words.mjs). The theme editor offers a merchant no word
+   * his design does not draw. Absent on a release from before those words
+   * existed, which draws none.
+   */
+  draws: z.array(z.enum(STOREFRONT_SECTION_WORD_KEYS)).max(STOREFRONT_SECTION_WORD_KEYS.length).optional(),
 }).strict();
 export type StorefrontSkinDeclaration = z.infer<typeof storefrontSkinDeclarationSchema> & { target: StorefrontSkinTarget };
 
@@ -178,6 +188,7 @@ export type StorefrontObjectRead = z.infer<typeof storefrontObjectReadSchema>;
 export type StorefrontObjectReadFilter = NonNullable<StorefrontObjectRead["where"]>[string];
 
 const PRODUCT_SLOTS = new Set<string>(STOREFRONT_PRODUCT_SLOTS);
+const FLOAT_SLOTS = new Set<string>(STOREFRONT_FLOAT_SLOTS);
 
 /**
  * A component the app's storefront module draws (`storefront.components`):
@@ -196,7 +207,8 @@ export const storefrontComponentDeclarationSchema = z.object({
   description: description.optional(),
   targets: z.array(z.enum(STOREFRONT_COMPONENT_TARGETS)).min(1).max(STOREFRONT_COMPONENT_TARGETS.length)
     .refine((targets) => new Set(targets).size === targets.length, "Each target appears once.")
-    .refine((targets) => targets.filter((target) => PRODUCT_SLOTS.has(target)).length <= 1, "A component has at most one product slot."),
+    .refine((targets) => targets.filter((target) => PRODUCT_SLOTS.has(target)).length <= 1, "A component has at most one product slot.")
+    .refine((targets) => targets.filter((target) => FLOAT_SLOTS.has(target)).length <= 1, "A component floats in one way: name one of float.button, float.bar and float.dialog."),
   settings: storefrontSettingsSchemaSchema.default([]),
   /**
    * Public object reads, for a component whose one target is a product

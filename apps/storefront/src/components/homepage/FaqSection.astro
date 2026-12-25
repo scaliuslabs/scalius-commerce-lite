@@ -9,6 +9,7 @@ import Icon from "@/components/icons/Icon.astro";
 import { currentRequestTheme } from "@/lib/storefront-theme-context";
 import { storefrontCopy } from "@/lib/storefront-copy";
 import Container from "@/components/ui/Container.astro";
+import SectionWords from "./SectionWords.astro";
 
 interface Props {
   section: StorefrontSectionOf<"faq">;
@@ -19,12 +20,13 @@ const { section, previewMarks = false } = Astro.props;
 const { language } = await currentRequestTheme(Astro.locals);
 const copy = storefrontCopy(language).home;
 const heading = section.settings.heading.trim() || copy.questions;
+const { eyebrow, text, cta } = section.settings;
 const headingId = `home-${section.id}-title`;
 ---
 
 <section class="home-section w-full" aria-labelledby={headingId}>
   <Container width="text">
-    <h2 data-theme-field={previewMarks ? "heading" : undefined} id={headingId} class="section-heading mb-3 text-foreground md:mb-5">{heading}</h2>
+    <SectionWords settings={{ eyebrow, text }}><h2 data-theme-field={previewMarks ? "heading" : undefined} id={headingId} class="section-heading mb-3 text-foreground md:mb-5">{heading}</h2></SectionWords>
     <div class="divide-y divide-border rounded-xl border border-border bg-card">
       {section.settings.items.map((item) => (
         <details class="group">
@@ -36,5 +38,6 @@ const headingId = `home-${section.id}-title`;
         </details>
       ))}
     </div>
+    <SectionWords settings={{ cta }} />
   </Container>
 </section>
