@@ -233,6 +233,9 @@ export const cartValidationResponseSchema = z.object({
               kitItems: z.array(kitItemSchema).max(KIT_ITEMS_MAX).nullable().openapi({
                 description: "A kit line's items, in the kit's order: each one's name and option values in the page's language, its units in one kit and its picture. Null on any other line.",
               }),
+              words: z.object({ name: z.string(), options: kitItemSchema.shape.options }).nullable().openapi({
+                description: "The line's own product and its chosen options in the page's language: what a stored cart shows from now on. An expanded bundle's are its bundle SKU's, whatever title its app gave it (`productName`).",
+              }),
               bundle: z.boolean().openapi({
                 description: "A kit or an app's bundle sold as one line: its quantity is bundle units and its `adjustments` are each once per bundle unit.",
               }),
