@@ -6,7 +6,8 @@
 // card or muted surface. One icon set, one gap, one order everywhere:
 // menu, logo, search, apps (the `header.actions` slot), account, cart.
 //
-// Sticky: the whole header, or only the menu row when it has one of its own
+// Sticky: the whole header (the centred logo's top row condenses on
+// computers), or only the menu row when it has one of its own
 // (`stickyMenuRow`): the top row scrolls away and the category bar stays;
 // then #main-header is `display: contents` on computers and the menu row is
 // the sticky part (HeaderLayout measures it).
@@ -555,10 +556,13 @@ const style = `--hdr-main: ${spec.mainHeight}rem; --hdr-menu: ${spec.menuHeight 
   }
 
   @media (min-width: 64rem) {
-    .hdr-bar,
-    .hdr.is-scrolled .hdr-bar {
+    .hdr-bar {
       height: var(--hdr-main);
       gap: 1.5rem;
+    }
+
+    .hdr.is-scrolled .hdr-bar {
+      height: var(--hdr-main-condensed, var(--hdr-main));
     }
 
     .hdr-logo,
@@ -608,7 +612,11 @@ const style = `--hdr-main: ${spec.mainHeight}rem; --hdr-menu: ${spec.menuHeight 
       margin-inline-end: 0;
     }
 
-    /* The centred logo: search at the start, the icons at the end. */
+    /* The centred logo: search at the start, the icons at the end; the whole header stays, so its top row condenses. */
+    .hdr[data-header-variant="centered-logo"] {
+      --hdr-main-condensed: 3.5rem;
+    }
+
     .hdr[data-header-variant="centered-logo"] .hdr-bar {
       display: grid;
       grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);

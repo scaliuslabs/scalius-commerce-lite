@@ -187,7 +187,7 @@ export const CACHE_DEP_LATER_TRIGGERS: Readonly<Record<string, string>> = {
   cdep_categories_srch: "0219_search_plain_text_and_unicode_fold",
   cdep_pages_srch: "0219_search_plain_text_and_unicode_fold",
   // What a custom script is for (0246) is a visible column of its row.
-  cdep_analytics_upd: "0277_script_consent_type",
+  cdep_analytics_upd: "0278_script_consent_type",
 };
 
 /**

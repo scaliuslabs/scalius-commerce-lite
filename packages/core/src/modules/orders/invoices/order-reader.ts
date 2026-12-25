@@ -120,6 +120,7 @@ export async function readInvoiceOrderSource(
       quantity: orderItems.quantity,
       productName: orderItems.productName,
       variantLabel: orderItems.variantLabel,
+      buyerText: orderItems.buyerText,
       unitPriceMinor: orderItems.unitPriceMinor,
       lineSubtotalMinor: orderItems.lineSubtotalMinor,
       discountAmountMinor: orderItems.discountAmountMinor,
@@ -188,8 +189,9 @@ export async function readInvoiceOrderSource(
     items: foldBuyerOrderLines(
       items.map((item) => ({ ...item, returnedQuantity: returnedByItem.get(item.id) ?? 0 })),
       { sum: ["lineSubtotalMinor", "discountAmountMinor", "taxableAmountMinor", "taxAmountMinor", "returnedQuantity"] },
-    ).map(({ properties, lineIds: _lineIds, bundle: _bundle, addOns, unitsTotalMinor, ...item }) => ({
+    ).map(({ properties, lineIds: _lineIds, bundle: _bundle, addOns, unitsTotalMinor, buyerText, ...item }) => ({
       ...item,
+      ...(buyerText ? { buyerText } : {}),
       // The frozen buyer inputs, labels as the buyer saw them.
       properties: readOrderLineProperties(properties),
       // What the apps charged on the row, exactly: its one place (`buyerLineAddOnText` prints it).

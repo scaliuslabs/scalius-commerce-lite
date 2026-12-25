@@ -502,6 +502,14 @@ export const orderItems = sqliteTable("order_items", {
     productName: text("product_name"),
     variantLabel: text("variant_label"),
     /**
+     * The line's names as its buyer read them where the order was placed, when
+     * they are not the merchant's above: `{name, label, kit}` (JSON, `kit` the
+     * title of the kit it was sold in; a long name is cut, `orderLineBuyerText`). Written with the names it stands
+     * beside, by the read that priced the line. Every buyer surface reads it
+     * through `buyerLineNames`; staff, reports and apps read `product_name`.
+     */
+    buyerText: text("buyer_text"),
+    /**
      * The SKU code when this line was created (migration 0179), so an ERP
      * posts the sale by the code it was sold under even after the SKU is
      * renamed. Written by the `order_items_line_snapshot` trigger on every

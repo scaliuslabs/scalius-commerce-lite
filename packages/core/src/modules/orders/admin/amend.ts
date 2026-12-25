@@ -33,7 +33,7 @@ import {
 } from "../../inventory";
 import { sql, eq, inArray, isNull, and } from "drizzle-orm";
 import { customerAddressColumns, guestRecordForContact, insertCustomer, trustOrderPhones, type ResolvedAddress } from "../../customers";
-import { nothingHandedOverCondition, orderWriteConflict } from "../../order-kernel";
+import { orderLineBuyerText, readOrderLineBuyerText, nothingHandedOverCondition, orderWriteConflict } from "../../order-kernel";
 import { orderShippingAddressColumns, resolveOrderAddress } from "../shipping-address";
 import {
     orderBillingAddressColumns,
@@ -298,7 +298,7 @@ export async function previewManualOrderAmendment(
         amended,
         resolveOrderCurrencySnapshot(order),
         await loadRetainedUnitPrices(db, orderId),
-        { fixedDeliveryMethodKind: amendmentDeliveryMethodKind(order), appProviders: options.appProviders, taxCustomer: await amendmentTaxCustomer(db, orderId, order.customerId) },
+        { fixedDeliveryMethodKind: amendmentDeliveryMethodKind(order), presence: order.presence, appProviders: options.appProviders, taxCustomer: await amendmentTaxCustomer(db, orderId, order.customerId) },
     );
     requireAmendmentAddress(data, prepared);
     resolveStaffBillingAddress(amended, { ships: prepared.requiresShipping, skipValidation: data.skipAddressValidation === true });
@@ -407,7 +407,7 @@ export async function confirmManualOrderAmendment(
         amended,
         resolveOrderCurrencySnapshot(order),
         await loadRetainedUnitPrices(db, orderId),
-        { fixedDeliveryMethodKind: amendmentDeliveryMethodKind(order), appProviders: options.appProviders, taxCustomer: await amendmentTaxCustomer(db, orderId, order.customerId) },
+        { fixedDeliveryMethodKind: amendmentDeliveryMethodKind(order), presence: order.presence, appProviders: options.appProviders, taxCustomer: await amendmentTaxCustomer(db, orderId, order.customerId) },
     );
     const shippingAddress = requireAmendmentAddress(data, prepared);
     const billing = resolveStaffBillingAddress(amended, {
@@ -459,7 +459,11 @@ export async function confirmManualOrderAmendment(
             (line) => line.lineId === prepared.allocationLineIds[index],
         );
         if (!lineTax) throw new ValidationError("Authoritative tax quote is missing an amendment line.");
-        return { id, item, lineTax, retained: Boolean(existing) };
+        // Its buyer's names come with its own, from the read that priced it; a kept kit line keeps its kit's title.
+        const buyerText = orderLineBuyerText(item, item.words, item.bundle
+            ? { title: item.bundle.title, buyerTitle: item.kitBuyerTitle ?? null }
+            : { title: "", buyerTitle: readOrderLineBuyerText(existing?.buyerText)?.kit ?? null });
+        return { id, item, lineTax, buyerText, retained: Boolean(existing) };
     });
 
     const pool = (order.inventoryPool as NonNullable<ReservationEntry["pool"]>) ?? "regular";
@@ -640,6 +644,7 @@ export async function confirmManualOrderAmendment(
             quantity: preparedItem.item.quantity,
             productName: preparedItem.item.productName,
             variantLabel: preparedItem.item.variantLabel,
+            buyerText: preparedItem.buyerText,
             inventoryTracked: preparedItem.item.inventoryTracked,
             unitPriceMinor: preparedItem.lineTax.unitPriceMinor,
             lineSubtotalMinor: preparedItem.lineTax.grossAmountMinor,

@@ -29,7 +29,7 @@ import { POINT_DECIMAL } from "@scalius/shared/number-text";
 import { normalizeProductOptionIdentity } from "@scalius/shared/product-options";
 import { ValidationError } from "@scalius/core/errors";
 import type { Database } from "@scalius/database/client";
-import type { CatalogFacetFilter } from "../products";
+import { skuInStockSql, type CatalogFacetFilter } from "../products";
 import { publicCategorySubtreeCondition } from "../categories";
 import { buyerState, publicBuyerStateCondition } from "./buyer-state";
 import { buildStorefrontBuyerStateConditions, productMinRatingCondition, reviewStats } from "./shared";
@@ -446,12 +446,25 @@ function skuMatchesOptionFilters(skuOwner: SQL, filters: readonly CatalogFacetFi
     )`;
 }
 
+/** The SKU (`skuOwner`) can be bought now: the same test as the price filter's (`skuInStockSql`), by its primary key. */
+function skuIsBuyable(skuOwner: SQL): SQL {
+    // A SKU's own stock moves without its product's buyer state changing.
+    deps.table("product_variants");
+    deps.table("inventory_levels");
+    return sql`EXISTS (
+        SELECT 1 FROM product_variants AS option_stock
+        WHERE option_stock.id = ${skuOwner} AND ${skuInStockSql("option_stock")}
+    )`;
+}
+
 /**
  * One live SKU of the product carries a selected value on every selected
- * axis (Shopify's variant filtering). Driven by the first axis's rows on the
- * product (`product_facet_values_product_idx`).
+ * axis (Shopify's variant filtering), and with "Exclude out of stock"
+ * (`inStock`) that SKU can be bought: a colour sold out in every size does
+ * not bring its product in on another colour's stock. Driven by the first
+ * axis's rows on the product (`product_facet_values_product_idx`).
  */
-function productMatchesOptionFilters(product: SQL, filters: readonly CatalogFacetFilter[]): SQL | undefined {
+function productMatchesOptionFilters(product: SQL, filters: readonly CatalogFacetFilter[], inStock: boolean): SQL | undefined {
     const [first] = filters;
     if (!first) return undefined;
     return sql`EXISTS (
@@ -460,6 +473,7 @@ function productMatchesOptionFilters(product: SQL, filters: readonly CatalogFace
           AND option_sku.facet_key = ${first.id}
           AND option_sku.value_key IN ${jsonTextSet(first.keys)}
           ${filters.length > 1 ? sql`AND ${skuMatchesOptionFilters(sql.raw("option_sku.owner_id"), filters)}` : sql``}
+          ${inStock ? sql`AND ${skuIsBuyable(sql.raw("option_sku.owner_id"))}` : sql``}
     )`;
 }
 
@@ -472,12 +486,12 @@ function brandMatches(brandColumn: SQL, filter: CatalogFacetFilter | undefined):
  * state alone (no `products` join): selected attribute values and ranges,
  * option axes on one SKU, and brands.
  */
-export function catalogFacetFilterConditions(filters: readonly CatalogFacetFilter[] | undefined): SQL[] {
+export function catalogFacetFilterConditions(filters: readonly CatalogFacetFilter[] | undefined, inStock: boolean): SQL[] {
     const sets = splitFacetFilters(filters);
     const product = sql`${buyerState.productId}`;
     return [
         brandMatches(sql`${buyerState.brandId}`, sets.brand),
-        productMatchesOptionFilters(product, sets.options),
+        productMatchesOptionFilters(product, sets.options, inStock),
         productMatchesAttributeFilters(product, sets.attributes),
     ].filter((condition): condition is SQL => Boolean(condition));
 }
@@ -538,6 +552,8 @@ export interface CatalogFacetCountInput {
      * read from `product_review_stats` by primary key per scoped product (R9).
      */
     ratingFacet?: boolean;
+    /** "Exclude out of stock": a selected option counts only through a SKU that can be bought. */
+    inStock?: boolean;
     /** The selected "N★ & up" (whole stars 1-4): every other facet counts only products it keeps. */
     minRating?: number;
     /**
@@ -775,7 +791,7 @@ function liveCatalogFacetRows(db: Database, input: CatalogFacetCountInput, summa
         SELECT ${buyerState.productId} AS product_id, ${buyerState.brandId} AS brand_id,
             ${buyerState.categoryId} AS category_id,
             ${productAttributeMissSql(scopeProduct, sets.attributes)} AS attribute_miss,
-            CASE WHEN ${truth(productMatchesOptionFilters(scopeProduct, sets.options))} THEN 1 ELSE 0 END AS option_match,
+            CASE WHEN ${truth(productMatchesOptionFilters(scopeProduct, sets.options, input.inStock === true))} THEN 1 ELSE 0 END AS option_match,
             CASE WHEN ${truth(brandMatches(sql`${buyerState.brandId}`, sets.brand))} THEN 1 ELSE 0 END AS brand_match,
             ${readsRating ? sql`facet_rating.rating_avg_centi` : sql`NULL`} AS rating_centi,
             ${minRatingCenti === undefined
@@ -864,7 +880,10 @@ function liveCatalogFacetRows(db: Database, input: CatalogFacetCountInput, summa
     const categoryKey = sql`facet_scope.category_key`;
     const firstRow = sql`facet_scope.first_product = facet_scope.scope_first`;
     const products = sql`facet_scope.products`;
-    const skuMatch = skuMatchesOptionFilters(sql.raw("facet_row.variant_id"), sets.options, sql.raw("facet_row.facet_key"));
+    const skuMatch = allOf([
+        skuMatchesOptionFilters(sql.raw("facet_row.variant_id"), sets.options, sql.raw("facet_row.facet_key")),
+        input.inStock && sets.options.length > 0 ? skuIsBuyable(sql.raw("facet_row.variant_id")) : undefined,
+    ]);
     const fanOut = sql`
         SELECT ${part} AS part,
             CASE ${part}
@@ -1095,7 +1114,7 @@ function catalogFacetCountRows(db: Database, input: CatalogFacetCountInput, summ
         SELECT ${buyerState.productId} AS product_id, ${buyerState.brandId} AS brand_id,
             ${buyerState.categoryId} AS category_id,
             ${productAttributeMissSql(scopeProduct, sets.attributes)} AS attribute_miss,
-            CASE WHEN ${truth(productMatchesOptionFilters(scopeProduct, sets.options))} THEN 1 ELSE 0 END AS option_match,
+            CASE WHEN ${truth(productMatchesOptionFilters(scopeProduct, sets.options, false))} THEN 1 ELSE 0 END AS option_match,
             CASE WHEN ${truth(brandMatches(sql`${buyerState.brandId}`, sets.brand))} THEN 1 ELSE 0 END AS brand_match,
             ${readsRating ? sql`facet_rating.rating_avg_centi` : sql`NULL`} AS rating_centi,
             ${minRatingCenti === undefined

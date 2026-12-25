@@ -360,6 +360,11 @@ export function marketListSkuInPriceRangeSql(
     return sql`substr(${lists}, 1 + 2 * (CASE WHEN ${baseAtLeast} THEN 1 ELSE 0 END) + (CASE WHEN ${baseAtMost} THEN 1 ELSE 0 END), 1) = '1'`;
 }
 
+/** An aliased `product_variants` row the online store can sell now: untracked, or units left at the locations it sells from. */
+export function skuInStockSql(alias: string): SQL {
+    return sql`(${sql.raw(alias)}.track_inventory = 0 OR ${channelAvailableStockSql(skuStockRefs(alias))} > 0)`;
+}
+
 /**
  * True when at least one SKU in the same buyer pool used for card pricing is
  * inside the requested effective-price range (minor units). This avoids the
@@ -411,7 +416,7 @@ export function buyerCatalogHasSkuInPriceRange(
         SELECT 1
         FROM (
             SELECT buyer_filter_pool.id, ${effectivePrice} AS price,
-                CASE WHEN buyer_filter_pool.track_inventory = 0 OR ${channelAvailableStockSql(skuStockRefs("buyer_filter_pool"))} > 0 THEN 1 ELSE 0 END AS in_stock
+                CASE WHEN ${skuInStockSql("buyer_filter_pool")} THEN 1 ELSE 0 END AS in_stock
             FROM product_variants AS buyer_filter_pool
             WHERE buyer_filter_pool.product_id = ${products.id}
               AND buyer_filter_pool.deleted_at IS NULL

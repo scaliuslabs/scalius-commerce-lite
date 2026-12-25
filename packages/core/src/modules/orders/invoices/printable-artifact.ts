@@ -1,3 +1,4 @@
+import { asBuyerReads } from "../../order-kernel";
 import { countryDisplayName } from "@scalius/shared/address";
 import { formatOrderShippingAddress } from "../shipping-address";
 import { formatOrderBillingAddress } from "../billing-display";
@@ -82,7 +83,10 @@ export function renderPrintableInvoice(
    * the staff member's for a staff copy.
    */
   language: InvoiceLanguage = "en",
-  /** Whose numbers, money and dates it writes (`readerFormat`): the order's page's, also where its words fall back. */
+  /**
+   * The buyer's copy: whose numbers, money and dates it writes (`readerFormat`), the order's page's, also where
+   * its words fall back; its items are named as that page named them. Absent: a staff copy, by the merchant's names.
+   */
   buyer?: ReaderLocale,
   /** What an installed app calls the order's payment method; null for the platform's own. */
   appMethodName: string | null = null,
@@ -93,6 +97,7 @@ export function renderPrintableInvoice(
   // Issued as `invoice-v1`, it is the same paper as then (`INVOICE_RENDER_VERSION`).
   const first = document.renderVersion === "invoice-v1";
   const reader = first || !buyer ? { language, region: null } : buyer;
+  const items = buyer ? order.items.map(asBuyerReads) : order.items;
   const format = readerFormat(reader);
   const dates = first && language === "en" ? readerFormat({ language, region: "GB" }) : format;
   const money = (minor: number) => html(format.codedMoney(fromMinor(minor, decimals), order.currencyCode?.trim().toUpperCase() || "BDT", decimals));
@@ -143,11 +148,11 @@ export function renderPrintableInvoice(
   const addOns = addOnDocumentRows(subtotalMinor, order.addOnRows, {
     money,
     language,
-    lines: order.items.map((item) => ({ grossSubtotalMinor: itemTotal(item, decimals), addOns: item.addOns })),
+    lines: items.map((item) => ({ grossSubtotalMinor: itemTotal(item, decimals), addOns: item.addOns })),
   });
   const addOnsInSummary = addOns.rows.length > 0;
   const addOnRows = addOns.rows.map((row) => `<div><span>${html(row.title)}${row.details.map((line) => `<small>${html(line)}</small>`).join("")}</span><span>${row.amount}</span></div>`).join("");
-  const rows = order.items.map((item) => {
+  const rows = items.map((item) => {
     const own = rowItemsOnly({
       unitPriceMinor: item.unitPriceMinor ?? Math.round(item.price * (10 ** decimals)),
       grossSubtotalMinor: itemTotal(item, decimals),

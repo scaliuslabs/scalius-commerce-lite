@@ -21,7 +21,7 @@ export const customers = sqliteTable("customers", {
      */
     phone: contactPhone("phone").notNull(),
     /**
-     * The number may be somebody else's (0279_unconfirmed_phone_numbers: a foreign number once
+     * The number may be somebody else's (0280_unconfirmed_phone_numbers: a foreign number once
      * read as a Bangladeshi one). Until staff confirm or change it, proving it
      * joins this record to no account (`joiningRecords`).
      */

@@ -515,6 +515,7 @@ export const orderItemSchema = z.object({
   productName: z.string().nullable(),
   productImage: z.string().nullable(),
   variantLabel: z.string().nullable(),
+  buyerName: z.string().nullable().openapi({ description: "The line as its buyer read it (\"Blaue Decke (Blau / L)\"), when the order was placed in another language; null where that is the merchant's name." }),
   inventoryTracked: z.boolean(),
   unitPriceMinor: z.number().int().nullable(),
   lineSubtotalMinor: z.number().int().nullable(),
