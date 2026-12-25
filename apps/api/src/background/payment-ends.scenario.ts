@@ -5,7 +5,10 @@
 // held; staff edit, cancel, take cash and refund meanwhile; the provider
 // answers a refund now, later, never or with a refusal. After every step and
 // at the end, every amount the provider holds of the buyer's is on the order,
-// on its way back, or on a list staff see. Shared by the D1 and PostgreSQL
+// on its way back, or on a list staff see. The database fails too, at any
+// call and most of all at each one after the provider answered: before it
+// ran, or after it committed with its answer lost, once or until the run
+// ends. No refund the provider has is ever recorded as failed. Shared by the D1 and PostgreSQL
 // tests (the notification sender, the event flush and the app gateways are
 // mocked there: `vi.mock` binds to its own test file).
 import { and, eq, inArray, isNotNull, sql } from "drizzle-orm";
@@ -26,6 +29,7 @@ import {
 } from "@scalius/core/modules/payments";
 import { createFakeGateway, FAKE_GATEWAY_ID } from "@scalius/core/testing";
 import type { Database } from "@scalius/database/client";
+import type { Faults } from "@scalius/database/testing/faults";
 import { orderPayments, orders, paymentPlans, paymentSessionAttempts, refundAttempts, webhookEvents } from "@scalius/database/schema";
 import { ProviderError } from "@scalius/shared/plugins/providers/kinds";
 import { claimAndApplyPaymentEventNow } from "../routes/payment/payment-events";
@@ -43,6 +47,12 @@ export function createEndsProvider() {
   const refunds = new Map<string, { id: string; txn: string; amountMinor: number; state: "done" | "processing" | "refused" }>();
   const next = { refund: "done" as RefundAnswer, void: "done" as VoidAnswer };
   const calls = { refunds: 0, voids: 0 };
+  /** Reports the store has not taken: the provider sends each again. */
+  const unanswered = new Map<string, PaymentEvent>();
+  /** Refunds (by key) turned back after they completed, which the store has not taken yet. */
+  const turnedBack = new Set<string>();
+  /** Runs as the provider answers a call. */
+  const on = { answered: () => {} };
   const settle = (refund: { txn: string; amountMinor: number; state: string }, state: "done" | "refused") => {
     if (refund.state === "done") return;
     refund.state = state;
@@ -56,6 +66,7 @@ export function createEndsProvider() {
       calls.refunds += 1;
       let refund = refunds.get(input.idempotencyKey);
       if (!refund) {
+        on.answered();
         if (next.refund === "refused") throw new ProviderError("declined", "Refund refused");
         if (next.refund === "lost_undone") throw new ProviderError("retryable", "timed out", { uncertain: true });
         refund = { id: `re_${refunds.size + 1}`, txn: input.secondaryRef!.replace(/^txn_/, ""), amountMinor: input.amountMinor, state: "processing" };
@@ -78,6 +89,7 @@ export function createEndsProvider() {
     async capture() { throw new Error("not used"); },
     async void(input) {
       calls.voids += 1;
+      on.answered();
       const hold = holds.get(input.providerRef);
       if (next.void === "refused") return { status: "declined", reason: "The hold cannot be released" };
       if (next.void === "lost") throw new ProviderError("retryable", "timed out", { uncertain: true });
@@ -87,7 +99,7 @@ export function createEndsProvider() {
     },
   };
   return {
-    captures, holds, refunds, next, calls, gateway,
+    captures, holds, refunds, next, calls, unanswered, turnedBack, on, gateway,
     state: fake.state,
     providers: createPaymentProviders([gateway]),
     /** The provider ends its open refunds and answers from now on. */
@@ -104,6 +116,8 @@ export interface EndsWorld {
   ctx: ExecutionContext;
   settle(): Promise<void>;
   setProviders(providers: PaymentProviders): void;
+  /** The database's failures; without them it never fails. */
+  faults?: Faults;
 }
 
 export interface EndsOrder {
@@ -149,13 +163,27 @@ export async function providerPays(world: EndsWorld, provider: EndsProvider, inp
     kind, eventType: `payment.${kind}`, eventId: input.eventId ?? `evt_${kind}_${ref}`, orderId, providerRef: ref, secondaryRef: `txn_${ref}`,
     amountMinor, currency: "BDT", ...(input.paymentType ? { paymentType: input.paymentType } : {}), ...(input.heldUntil ? { heldUntil: input.heldUntil } : {}),
   };
+  return sendReport(world, provider, event);
+}
+
+/** One report of the provider: it sends it again until the store takes it. */
+async function sendReport(world: EndsWorld, provider: EndsProvider, event: PaymentEvent) {
+  provider.unanswered.set(event.eventId, event);
   const outcome = await claimAndApplyPaymentEventNow({ db: world.db, env: ENDS_ENV, ctx: world.ctx, provider: FAKE_GATEWAY_ID, event, source: "webhook" });
   await world.settle();
+  provider.unanswered.delete(event.eventId);
   return outcome;
 }
 
-/** Every waiting event is due and drained once, whatever it waited for. */
+export async function resendReports(world: EndsWorld, provider: EndsProvider) {
+  for (const event of [...provider.unanswered.values()]) await sendReport(world, provider, event);
+  for (const key of [...provider.turnedBack]) await turnRefundBack(world, provider, key);
+}
+
+/** Every waiting event is due, every run that died has lost its lease, and the drain runs once. */
 export async function drainEnds(world: EndsWorld) {
+  await world.db.update(webhookEvents).set({ processedAt: sql`unixepoch() - 3600` }).where(eq(webhookEvents.status, "processing"));
+  await world.db.update(paymentSessionAttempts).set({ claimExpiresAt: sql`unixepoch() - 1` }).where(inArray(paymentSessionAttempts.status, ["uncertain", "pending"]));
   await world.db.update(webhookEvents).set({ nextAttemptAt: sql`unixepoch() - 1` }).where(eq(webhookEvents.status, "retrying"));
   await drainPaymentEvents(world.db, ENDS_ENV, world.ctx);
   await world.settle();
@@ -169,13 +197,15 @@ export async function reconcileEnds(world: EndsWorld, provider: EndsProvider, ho
 /** A refund the provider completed fails after all (the buyer's bank returned it), and it says so. */
 export async function turnRefundBack(world: EndsWorld, provider: EndsProvider, key: string) {
   const refund = provider.refunds.get(key)!;
+  if (refund.state === "done") provider.captures.get(refund.txn)!.returnedMinor -= refund.amountMinor;
   refund.state = "refused";
-  provider.captures.get(refund.txn)!.returnedMinor -= refund.amountMinor;
+  provider.turnedBack.add(key);
   const sourceRef = `txn_${refund.txn}`;
   await applyProviderRefundChanges(world.db, { provider: FAKE_GATEWAY_ID, secondaryRef: sourceRef }, {
     providers: provider.providers,
     listed: [{ id: refund.id, succeeded: false, status: "failed", sourceRef, amountMinor: refund.amountMinor, currency: "BDT" }],
   });
+  provider.turnedBack.delete(key);
 }
 
 export const listedToReturn = async (db: Database, orderId: string) =>
@@ -191,19 +221,20 @@ export async function readEndsOrder(db: Database, orderId: string) {
 
 const FINAL_REFUNDS = ["refunded", "failed", "cancelled"];
 /** What each run of the walk met, so a test can prove it went through the cases it claims. */
-export interface EndsSeen { late: number; aside: number; parked: number; asked: number; heldLate: number; released: number; recordedTwice: number; returned: number }
-export const nothingSeen = (): EndsSeen => ({ late: 0, aside: 0, parked: 0, asked: 0, heldLate: 0, released: 0, recordedTwice: 0, returned: 0 });
+export interface EndsSeen { late: number; aside: number; parked: number; asked: number; heldLate: number; released: number; recordedTwice: number; returned: number; faults: number; faultsAfterAnswer: number }
+export const nothingSeen = (): EndsSeen => ({ late: 0, aside: 0, parked: 0, asked: 0, heldLate: 0, released: 0, recordedTwice: 0, returned: 0, faults: 0, faultsAfterAnswer: 0 });
 
 /** Every amount the provider holds of the buyer's is on the order, on its way back, or on a list staff see. */
 export async function assertPaymentEnds(world: EndsWorld, provider: EndsProvider, orderId: string, step: string, seen?: EndsSeen) {
   const { db } = world;
   const order = await readEndsOrder(db, orderId);
   const rows = await db.select().from(orderPayments).where(eq(orderPayments.orderId, orderId)).all();
-  const active = (await db.select().from(refundAttempts).where(eq(refundAttempts.orderId, orderId)).all()).filter((attempt) => !FINAL_REFUNDS.includes(attempt.status));
+  const attempts = await db.select().from(refundAttempts).where(eq(refundAttempts.orderId, orderId)).all();
+  const active = attempts.filter((attempt) => !FINAL_REFUNDS.includes(attempt.status));
   const events = await db.select({ status: webhookEvents.status, payload: webhookEvents.payload, result: webhookEvents.result, attempts: webhookEvents.attempts })
     .from(webhookEvents).where(and(eq(webhookEvents.orderId, orderId), isNotNull(webhookEvents.payload))).all();
   const eventsOf = (ref: string) => events.filter((event) => (JSON.parse(event.payload!) as { event: PaymentEvent }).event.providerRef === ref);
-  const waits = (ref: string) => eventsOf(ref).some((event) => event.status === "retrying" || event.status === "processing");
+  const waits = (ref: string) => [...provider.unanswered.values()].some((event) => event.providerRef === ref) || eventsOf(ref).some((event) => event.status === "retrying" || event.status === "processing");
   const listed = await listedToReturn(db, orderId);
   const attention = async () => (await listOrders(db, { paymentRecovery: "needs_attention", limit: 100 })).orders.some((row) => row.id === orderId);
 
@@ -224,6 +255,12 @@ export async function assertPaymentEnds(world: EndsWorld, provider: EndsProvider
   // An order that owes, owes the rest of its total: nothing late ever pays, forgives or cancels it.
   if (!closed && returnedMinor === 0) expect(order.due, step).toBe(Math.max(0, order.total - order.paid));
 
+  // A refund the provider has, done or on its way, never reads as failed: staff would send the money again.
+  for (const [key, refund] of provider.refunds) {
+    if (refund.state === "refused") continue;
+    expect(attempts.find((attempt) => attempt.providerIdempotencyKey === key)?.status, `${step}: refund ${refund.id} is ${refund.state} at the provider`).not.toBe("failed");
+  }
+
   for (const [ref, capture] of provider.captures) {
     expect(capture.returnedMinor, `${step}: ${ref} never gives back more than it took`).toBeLessThanOrEqual(capture.amountMinor);
     const row = charges.find((charge) => charge.providerRef === ref && charge.status === "succeeded");
@@ -235,7 +272,7 @@ export async function assertPaymentEnds(world: EndsWorld, provider: EndsProvider
     expect(row.amountMinor, `${step}: ${ref}`).toBe(capture.amountMinor);
     const recordedHeld = row.amountMinor - wentBack(row.id);
     const actualHeld = capture.amountMinor - capture.returnedMinor;
-    const onItsWay = active.some((attempt) => attempt.sourcePaymentId === row.id);
+    const onItsWay = active.some((attempt) => attempt.sourcePaymentId === row.id) || [...provider.turnedBack].some((key) => provider.refunds.get(key)!.txn === ref);
     if (recordedHeld !== actualHeld) expect(onItsWay, `${step}: ${ref} holds ${actualHeld}, recorded ${recordedHeld}`).toBe(true);
     const late = latePaymentOf(row.metadata);
     if (late && recordedHeld > 0) {
@@ -285,8 +322,33 @@ function mulberry32(seed: number) {
   };
 }
 
+/** The order's rows, for a failed walk to say what it left behind. */
+async function describeEnds(db: Database, orderId: string) {
+  const rows = {
+    order: await readEndsOrder(db, orderId),
+    payments: await db.select({ ref: orderPayments.providerRef, type: orderPayments.paymentType, status: orderPayments.status, amount: orderPayments.amountMinor, metadata: orderPayments.metadata })
+      .from(orderPayments).where(eq(orderPayments.orderId, orderId)).all(),
+    refunds: await db.select({ status: refundAttempts.status, amount: refundAttempts.amountMinor, provider: refundAttempts.providerStatus, error: refundAttempts.lastError })
+      .from(refundAttempts).where(eq(refundAttempts.orderId, orderId)).all(),
+    events: await db.select({ status: webhookEvents.status, attempts: webhookEvents.attempts, result: webhookEvents.result, payload: webhookEvents.payload })
+      .from(webhookEvents).where(eq(webhookEvents.orderId, orderId)).all(),
+    sessions: await db.select({ key: paymentSessionAttempts.attemptKey, status: paymentSessionAttempts.status, error: paymentSessionAttempts.lastError })
+      .from(paymentSessionAttempts).where(eq(paymentSessionAttempts.orderId, orderId)).all(),
+  };
+  return Object.entries(rows).map(([name, value]) => `${name}: ${(Array.isArray(value) ? value : [value]).map((row) => `\n  ${JSON.stringify(row)}`).join("")}`).join("\n");
+}
+
 /** One seeded life of one order. Every refusal the store words (an AppError) is a legal answer; anything else fails the walk. */
 export async function walkPaymentEnds(world: EndsWorld, seed: number, steps: number, seen: EndsSeen) {
+  try {
+    await liveOneOrder(world, seed, steps, seen);
+  } catch (error) {
+    world.faults?.calm();
+    throw new Error(`${error instanceof Error ? error.message : String(error)}\n${await describeEnds(world.db, `walk_${seed}`)}`, { cause: error });
+  }
+}
+
+async function liveOneOrder(world: EndsWorld, seed: number, steps: number, seen: EndsSeen) {
   const { db } = world;
   const random = mulberry32(seed);
   const pick = <T>(values: readonly T[]): T => values[Math.floor(random() * values.length)]!;
@@ -358,36 +420,62 @@ export async function walkPaymentEnds(world: EndsWorld, seed: number, steps: num
     }],
     ["refunds are reconciled", 2, () => reconcileEnds(world, provider)],
     ["events are drained", 3, () => drainEnds(world)],
+    ["the provider sends again what was not taken", 2, () => resendReports(world, provider)],
   ];
   const weight = actions.reduce((sum, [, each]) => sum + each, 0);
   const history: string[] = [];
   await open();
+  const { faults } = world;
   for (let step = 0; step < steps; step += 1) {
     provider.next.refund = pick(steady.refund);
     provider.next.void = pick(steady.void);
     let at = random() * weight;
     const [name, , run] = actions.find(([, each]) => (at -= each) < 0) ?? actions[0]!;
-    history.push(`${name} (${provider.next.refund}, ${provider.next.void})`);
+    // The database fails in every third step or so: from the provider's answer on, or anywhere.
+    const breaks = faults ? pick(["never", "never", "never", "answered", "answered", "anywhere"] as const) : "never";
+    const fault = { after: Math.floor(random() * (breaks === "anywhere" ? 40 : 14)), answerLost: random() < 0.4, down: random() < 0.4 };
+    provider.on.answered = () => { if (breaks === "answered") faults!.arm(fault); };
+    if (breaks === "anywhere") faults!.arm(fault);
+    history.push(`${name} (${provider.next.refund}, ${provider.next.void}${breaks === "never" ? "" : `, database fails ${breaks} +${fault.after}${fault.answerLost ? " after commit" : ""}${fault.down ? " and stays down" : ""}`})`);
     const where = `seed ${seed} (${shape}), step ${step}: ${history.slice(-8).join(" > ")}`;
-    await run().catch((error: unknown) => { throw new Error(`${where}: ${error instanceof Error ? error.stack : String(error)}`); });
-    await world.settle();
+    try {
+      await run();
+      await world.settle();
+    } catch (error) {
+      // A run the database failed under may end anyhow: only what it left behind counts.
+      if (!faults?.hits) throw new Error(`${where}: ${error instanceof Error ? error.stack : String(error)}`, { cause: error });
+      await world.settle().catch(() => undefined);
+    }
+    if (faults) {
+      seen.faults += faults.hits;
+      if (breaks === "answered") seen.faultsAfterAnswer += faults.hits;
+      faults.calm();
+    }
     await assertPaymentEnds(world, provider, id, where, seen);
   }
 
-  // The provider answers everything now, and time passes: nothing stays on its way.
+  // The provider and the database answer everything now, and time passes until nothing is on its way.
+  provider.on.answered = () => {};
   provider.next.refund = "done";
   provider.next.void = "done";
   provider.settleRefunds("done");
-  for (let round = 0; round < 8; round += 1) {
-    await reconcileEnds(world, provider, 100 * (round + 1));
+  const waiting = async () => ({
+    refunds: (await db.select({
+      status: refundAttempts.status, error: refundAttempts.lastError, nextProbeAt: refundAttempts.nextProbeAt, providerStatus: refundAttempts.providerStatus, gateway: refundAttempts.gateway,
+    }).from(refundAttempts).where(eq(refundAttempts.orderId, id)).all()).filter((row) => !FINAL_REFUNDS.includes(row.status)),
+    events: await db.select({ status: webhookEvents.status, attempts: webhookEvents.attempts, result: webhookEvents.result }).from(webhookEvents)
+      .where(and(eq(webhookEvents.orderId, id), inArray(webhookEvents.status, ["retrying", "processing"]))).all(),
+  });
+  for (let round = 1; round <= 40; round += 1) {
+    await resendReports(world, provider);
+    await reconcileEnds(world, provider, 100 * round);
     await drainEnds(world);
+    const { refunds, events } = await waiting();
+    if (refunds.length === 0 && events.length === 0) break;
   }
   const end = `seed ${seed} (${shape}), the end: ${history.join(" > ")}`;
+  expect(await waiting(), end).toEqual({ refunds: [], events: [] });
   await assertPaymentEnds(world, provider, id, end);
-  const open_ = (await db.select({ status: refundAttempts.status, error: refundAttempts.lastError, probe: refundAttempts.nextProbeAt, providerStatus: refundAttempts.providerStatus }).from(refundAttempts).where(eq(refundAttempts.orderId, id)).all()).filter((row) => !FINAL_REFUNDS.includes(row.status));
-  expect(open_, end).toEqual([]);
-  expect((await db.select({ status: webhookEvents.status, result: webhookEvents.result }).from(webhookEvents)
-    .where(and(eq(webhookEvents.orderId, id), inArray(webhookEvents.status, ["retrying", "processing"]))).all()), end).toEqual([]);
   const charges = await db.select().from(orderPayments).where(and(eq(orderPayments.orderId, id), eq(orderPayments.status, "succeeded"))).all();
   for (const row of charges) {
     const mark = latePaymentOf(row.metadata);

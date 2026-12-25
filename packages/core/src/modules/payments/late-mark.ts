@@ -116,10 +116,9 @@ const asideMark = (metadata: SQL) => sql`coalesce(json_extract(${metadata}, '$.l
  * or a refund of one. The row must be named by its table's own name.
  */
 export function setAsideRowSql(): SQL {
-  return sql`(CASE WHEN ${qualifiedColumn(orderPayments.paymentType)} = 'refund'
-    THEN EXISTS (SELECT 1 FROM ${orderPayments} AS aside_source
-      WHERE aside_source.id = json_extract(${qualifiedColumn(orderPayments.metadata)}, '$.sourcePaymentId') AND ${asideMark(sql`aside_source.metadata`)})
-    ELSE ${asideMark(qualifiedColumn(orderPayments.metadata))} END)`;
+  return sql`((${qualifiedColumn(orderPayments.paymentType)} <> 'refund' AND ${asideMark(qualifiedColumn(orderPayments.metadata))})
+    OR (${qualifiedColumn(orderPayments.paymentType)} = 'refund' AND EXISTS (SELECT 1 FROM ${orderPayments} AS aside_source
+      WHERE aside_source.id = json_extract(${qualifiedColumn(orderPayments.metadata)}, '$.sourcePaymentId') AND ${asideMark(sql`aside_source.metadata`)})))`;
 }
 
 /** The payment a dispute row names is set aside: what a bank took of it is not the order's loss. */
