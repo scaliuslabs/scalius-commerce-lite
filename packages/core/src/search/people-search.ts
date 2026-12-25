@@ -56,7 +56,7 @@ export function readPeopleQuery(typed: string): PeopleQuery {
 }
 
 /** What a search reads of a record to test it: its searched columns, and the two it is identified by. */
-export interface PersonText {
+interface PersonText {
   text: ReadonlyArray<string | null>;
   phone: string | null;
   email: string | null;
