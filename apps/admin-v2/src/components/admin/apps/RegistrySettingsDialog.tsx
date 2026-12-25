@@ -22,7 +22,7 @@ import {
   type AppRegistrySettings,
 } from "~/lib/api-query-options/apps-lifecycle";
 import { toast } from "~/lib/toast";
-import { pluginKeyFingerprint } from "~/lib/plugin-key-fingerprint";
+import { pluginKeyFingerprint } from "@scalius/shared/plugins/key-fingerprint";
 import { useCommand } from "~/lib/use-command";
 
 interface RegistryRow {
