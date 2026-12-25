@@ -6088,7 +6088,7 @@ export const getApiV1AdminDashboardHomeOrders = <ThrowOnError extends boolean = 
 /**
  * Get dashboard daily activity chart data
  *
- * Answer daily or today's sales, revenue, order-count, and new-customer questions. Request days=1 for a minimal current-day result; the dashboard defaults to 90 days. Revenue is null unless the caller may view sales numbers; order counts are null unless the caller may view orders.
+ * Answer daily or today's sales, revenue, order-count, and new-customer questions. Request days=1 for today alone, which reads the least; without it the answer covers 90 days. Revenue is null unless the caller may view sales numbers; order counts are null unless the caller may view orders.
  */
 export const getApiV1AdminDashboardActivity = <ThrowOnError extends boolean = false>(options?: Options<GetApiV1AdminDashboardActivityData, ThrowOnError>): RequestResult<GetApiV1AdminDashboardActivityResponses, unknown, ThrowOnError> => (options?.client ?? client).get<GetApiV1AdminDashboardActivityResponses, unknown, ThrowOnError>({ url: '/api/v1/admin/dashboard/activity', ...options });
 
