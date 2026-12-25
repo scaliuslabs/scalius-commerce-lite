@@ -92,12 +92,15 @@ export function pluginManifestPolicyIssues(manifest: PluginManifest): PluginMani
 }
 
 /**
- * What a NEW build may no longer list (gone.ts), for `validate`, `pack` and
+ * What a NEW build may no longer list (gone.ts) or leave unsaid, for `validate`, `pack` and
  * the test harness. Never asked of a release that is built already: a store
  * installs and runs it, and what is gone never reaches it.
  */
-export function pluginManifestGoneIssues(manifest: Pick<PluginManifest, "events" | "features" | "providers">): PluginManifestPolicyIssue[] {
+export function pluginManifestGoneIssues(manifest: Pick<PluginManifest, "events" | "features" | "messaging" | "objects" | "providers">): PluginManifestPolicyIssue[] {
   return [
+    // A release built before the mark keeps running; its records are its own to erase, as they were.
+    ...manifest.messaging.recipients.filter(({ object, field }) => !manifest.objects[object]?.fields.find((entry) => entry.key === field)?.contact)
+      .map(({ object, field }) => ({ path: `objects.${object}.fields.${field}`, message: `Say what happens to ${field} when its person is erased: contact: { onErase: "delete" }, or "clear".` })),
     ...goneEventsOf(manifest).map((name) => ({ path: "events", message: goneEventSentence(name) })),
     ...manifest.providers.flatMap(({ kind, id, operations }) => operations.filter((operation) => goneProviderOperations(kind).includes(operation))
       .map((operation) => ({ path: `providers.${id}.operations`, message: goneProviderOperationSentence(kind, operation) }))),

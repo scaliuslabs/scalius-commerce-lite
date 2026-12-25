@@ -148,7 +148,7 @@ export function objectStorageRules(refuse: RefuseStorage<ObjectErrorCode>) {
   }
 
   /** Decimal text sorts exactly, including fractions too precise for a JS number. */
-  function indexedValue(declaration: ObjectTypeDeclaration, field: string, value: unknown): IndexScalar {
+  function indexedValue(declaration: Pick<ObjectTypeDeclaration, "fields">, field: string, value: unknown): IndexScalar {
     const type = declaration.fields.find((entry) => entry.key === field)?.type;
     if (type !== "decimal" || value === undefined || value === null) return indexScalar(value, field);
     const text = String(value);
@@ -165,7 +165,7 @@ export function objectStorageRules(refuse: RefuseStorage<ObjectErrorCode>) {
   }
 
   /** The generic index and unique columns of one record under a declaration. */
-  function recordIndexColumns(declaration: ObjectTypeDeclaration, data: Record<string, unknown>) {
+  function recordIndexColumns(declaration: Pick<ObjectTypeDeclaration, "fields" | "indexes" | "unique">, data: Record<string, unknown>) {
     const columns: Record<string, string | null> = { k1: null, k2: null, k3: null, k4: null, u1: null, u2: null };
     declaration.indexes.forEach((entry, index) => {
       const fields = fieldsOf(entry);

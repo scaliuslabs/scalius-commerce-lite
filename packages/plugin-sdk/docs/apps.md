@@ -407,6 +407,16 @@ await ctx.objects.balances.put(customerId, next, { expectedRevision: current?.re
 // A write landed since (or the record exists when null was expected): `object_conflict`, nothing changed.
 ```
 
+### Contacts in your records
+
+Say which field holds a person's email or phone, and what goes when the store erases that person:
+
+```ts fragment
+fields: [{ key: "phone", name: "Phone", type: "single_line_text", contact: { onErase: "delete" } }, …]
+```
+
+`"delete"` removes the record. `"clear"` empties only the field and is for a record whose other fields say nothing about the person, such as a seller's shop: the store cannot see a name or an address standing beside it. The store finds the person however they typed it (`01711-111111`, `+880 1711 111111`), also after your app was removed with its data kept. The field holds the contact alone, no words around it. A field in `messaging.recipients` must have the mark. Fields without it, `ctx.kv` and what you keep elsewhere are yours to erase on `customer.erased`.
+
 ### Custom fields
 
 Typed fields on core resources, owned by your namespace: `product`, `variant`, `customer`, `order`, `category`, `collection`, `brand`, `page`. `ctx.customFields.get(ownerType, ownerId)` and `set(...)` read and write only your own fields. The merchant's `custom` namespace is reached through `custom_fields.*` operations, which never show you another app's fields.
@@ -729,7 +739,7 @@ SQL triggers write event facts in the same transaction as the change, so a commi
 - An event is `{ id, topic, apiVersion, occurredAt, resource: { type, id }, facts }`. Facts carry ids, states and quantities, never contact data, credentials or money. Read the resource with `ctx.api`.
 - The catalogue (`EVENT_TOPICS` in `@scalius/plugin-sdk/manifest`; every topic's facts in [the event reference](events.md)) is versioned and grows only by addition. It covers orders, returns, products and publications, variant inventory, purchase orders, transfers, customers and consent, fulfillments, refunds, shipments, payments, abandoned checkouts, discounts and redemptions, reviews, gift cards and their transactions, object events, buyer messages in the inbox (`conversation.message_received`) and payouts (`payout.created`, `payout.updated`, delivered only to the app that sent the payout). Every topic has an emitter: the catalogue names nothing the platform does not send.
 - Fulfilment and refund events list the order lines they cover (see [Line facts and refunds](commerce-hooks.md#5-line-facts-and-refunds)).
-- `customer.erased` (`{ customerId }`) means staff erased the customer's personal data: erase your own copies of that customer (keep only what your books need) and expect no further event for it; their orders stay with the contact scrubbed.
+- `customer.erased` (`{ customerId }`) means staff erased the customer's personal data: erase your own copies of that customer (keep only what your books need) and expect no further event for it; their orders stay with the contact scrubbed. The event cannot tell you their phone or email, so mark a field of your records that holds one ([contacts in your records](#contacts-in-your-records)).
 - `order.created` fires when an order is placed, before it is paid (cash on delivery, an invoice, a payment still under way): an app that delivers on it delivers before payment. Deliver a key, a download or anything else sent once paid on `order.paid`.
 
 ### An order after it is placed

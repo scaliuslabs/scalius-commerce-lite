@@ -42,7 +42,9 @@
 //   orders' email or phone: deleted, found by the keyed hash both keep (so
 //   erasure needs the credential key, as sending a code does);
 // - how many messages each app sent to those contacts today (`app-message-limit.ts`):
-//   deleted, found the same way.
+//   deleted, found the same way;
+// - records of apps, and the merchant's own, whose type says that a field holds a
+//   contact (customer-erasure-records.ts): deleted, or that field emptied.
 //
 // Outside the database (migration 0186, `customer_erasure_tasks`): the batch
 // also records one task a buyer image to delete from storage and one a saved
@@ -107,6 +109,7 @@ import { NotFoundError, ValidationError } from "@scalius/core/errors";
 import { filterNull, inJsonArray } from "../../utils/in-json-array";
 import { forgetAppMessageDays } from "./app-message-limit";
 import { buyerContacts } from "./buyer-contacts";
+import { contactTypesOf, contactTypesSql, eraseRecordContacts } from "./customer-erasure-records";
 import { hashCustomerAuthOtpIdentifier } from "./customer-auth-otp-challenges";
 import { foundByAny, scrubOrderText, scrubStorefrontCarts } from "./customer-erasure-text";
 import { eraseOptOutContacts } from "./marketing-opt-outs";
@@ -156,7 +159,7 @@ export interface ErasureKeys {
 /** The records erasure covers: the customer and every guest record merged into it. */
 async function erasureScope(db: Database, subjectId: string, { encryptionKey, env }: ErasureKeys) {
   const records = await db
-    .select({ id: customers.id, phone: customers.phone, email: customers.email })
+    .select({ id: customers.id, phone: customers.phone, email: customers.email, contactTypes: contactTypesSql() })
     .from(customers)
     .where(or(eq(customers.id, subjectId), eq(customers.mergedIntoCustomerId, subjectId)))
     .all();
@@ -181,7 +184,8 @@ async function erasureScope(db: Database, subjectId: string, { encryptionKey, en
   const otpReceiptHashes = encryptionKey?.trim() ? await Promise.all(contacts.map((contact) => hashCustomerAuthOtpIdentifier(contact, encryptionKey))) : [];
   const appMessageDays = await forgetAppMessageDays(db, encryptionKey, contacts);
   const optOuts = await eraseOptOutContacts(db, env ?? {}, contacts);
-  return { records, inIds, theirOrders, orderIdSet, inTheirConversations, blockingOrder, otpReceiptHashes, appMessageDays, optOuts };
+  const recordContacts = await eraseRecordContacts(db, contactTypesOf(records[0]?.contactTypes), contacts);
+  return { records, inIds, theirOrders, orderIdSet, inTheirConversations, blockingOrder, otpReceiptHashes, appMessageDays, optOuts, recordContacts };
 }
 
 type ErasureScope = Awaited<ReturnType<typeof erasureScope>>;
@@ -417,6 +421,7 @@ function scrubStatements(db: Database, subjectId: string, scope: ErasureScope): 
       updatedAt: now,
     }).where(and(theirOrders, orderStillNamesBuyer())),
     ...scrubOrderText(db, scope),
+    ...scope.recordContacts,
     db.delete(orderTrackingSignals).where(orderIdSet(orderTrackingSignals.orderId)),
     // A courier's label prints the buyer's name, phone and address.
     db.update(deliveryShipments).set({ labelUrl: null }).where(and(orderIdSet(deliveryShipments.orderId), isNotNull(deliveryShipments.labelUrl))),

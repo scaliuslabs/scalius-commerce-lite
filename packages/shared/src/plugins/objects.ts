@@ -49,9 +49,17 @@ export const objectFieldSchema = z.object({
   required: z.boolean().default(false),
   description: z.string().trim().max(300).optional(),
   validations: validationsSchema.default({}),
+  /**
+   * The field holds a person's e-mail address or phone number. When the store
+   * erases that person, `delete` removes the record and `clear` empties the
+   * field: `clear` is for a record whose other fields say nothing about them.
+   */
+  contact: z.object({ onErase: z.enum(["delete", "clear"]) }).strict().optional(),
 }).strict().superRefine((field, context) => {
   const reference = field.type === "object_reference" || field.type === "list.object_reference";
   if (reference !== Boolean(field.to)) context.addIssue({ code: "custom", path: ["to"], message: reference ? "Choose the referenced object type." : "Only object references declare a target type." });
+  if (field.contact && field.type !== "single_line_text") context.addIssue({ code: "custom", path: ["contact"], message: "A contact is a single_line_text field." });
+  if (field.contact?.onErase === "clear" && field.required) context.addIssue({ code: "custom", path: ["contact", "onErase"], message: "A required field cannot be emptied: use onErase: \"delete\", or leave required out." });
 });
 export type ObjectField = z.output<typeof objectFieldSchema>;
 const fieldKey = z.string().regex(OBJECT_FIELD_KEY_PATTERN, PLUGIN_FIELD_KEY_RULE);
