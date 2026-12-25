@@ -223,6 +223,12 @@ function stepRows(step: ConfirmStep, currencies: SummaryCurrencies): SummaryRow[
     rows.push(row("money", label, text, { amount: majorText(total, marker.unit, code), currency: code, count: numbers.length }));
   }
 
+  // A buyer checkout names its quote, not its amount: the total that quote comes to.
+  if (step.orderTotal) {
+    const { amountMinor, currency } = step.orderTotal;
+    rows.push(row("money", "expectedTotalMinor", "", { amount: majorText(amountMinor, "minor", currency), currency }));
+  }
+
   // A money change is never silent about money: its amounts above, or that it names none.
   if ((operation.risk === "financial" || operation.impact === "money") && !rows.some((item) => item.kind === "money")) rows.push(noteRow(operationId, "no_amount"));
 
@@ -250,7 +256,8 @@ function stepRows(step: ConfirmStep, currencies: SummaryCurrencies): SummaryRow[
       settings.push(row("setting", `path.${key}`, text, { values: [text], type: "text" }));
       continue;
     }
-    rows.push(row("target", `path.${key}`, text, { values: [text], type: "id", ...recordOf(role) }));
+    const id = role.role === "record" && role.kind === "object" ? cleanSummaryText(`${String(input.path?.type)}/${String(value)}`) : text;
+    rows.push(row("target", `path.${key}`, id, { values: [id], type: "id", ...recordOf(role) }));
   }
   const byPath = new Map<string, Leaf[]>();
   for (const leaf of all) {
@@ -295,12 +302,16 @@ function stepRows(step: ConfirmStep, currencies: SummaryCurrencies): SummaryRow[
  * The approval summary of the gated steps as rows: per step its operation,
  * money, the records it names, its settings and the agent's words, every
  * value of every field. What the stored approval cannot hold is counted in a
- * note (approvals.ts), and then the change cannot be approved.
+ * note (approvals.ts), and then the change cannot be approved. Several
+ * changes in one approval number their rows (`step`), so the page shows each
+ * change's facts under it and never mixes two changes' lists.
  */
 export function confirmSummaryRows(steps: readonly ConfirmStep[], currencies: SummaryCurrencies = {}): SummaryRow[] {
-  return steps
-    .filter((step) => isConfirmGated(step.operation, step.changedMoneyFields))
-    .flatMap((step) => stepRows(step, currencies));
+  const gated = steps.filter((step) => isConfirmGated(step.operation, step.changedMoneyFields));
+  return gated.flatMap((step, index) => {
+    const rows = stepRows(step, currencies);
+    return gated.length > 1 ? rows.map((row) => ({ ...row, step: index })) : rows;
+  });
 }
 
 /** The summary text of the gated steps (rows rendered as lines). */

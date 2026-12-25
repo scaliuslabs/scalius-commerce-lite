@@ -284,7 +284,8 @@ app.openapi(bulkConfirmRoute, async (c) => {
 const bulkFulfillRoute = createRoute({
     operationId: "dashboard.orders.bulk_fulfill",
     permission: PERMISSIONS.ORDERS_MANAGE_SHIPMENTS,
-    agent: { openWorld: true, batch: "forbidden" },
+    // Handing goods over is approved for one order (orders.fulfillment_create), so it is for many.
+    agent: { impact: "money", openWorld: true, batch: "forbidden" },
     when: "Use when marking several confirmed orders as sent with your own rider at once.",
     method: "post",
     path: "/bulk-fulfill",

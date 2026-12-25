@@ -59,7 +59,7 @@ export function parseMcpBody(text: string, contentType: string | null): unknown[
   }
 }
 
-function retryAfterMs(response: Response): number | undefined {
+export function retryAfterMs(response: Response): number | undefined {
   const header = response.headers.get("Retry-After");
   if (!header) return undefined;
   const seconds = Number(header);

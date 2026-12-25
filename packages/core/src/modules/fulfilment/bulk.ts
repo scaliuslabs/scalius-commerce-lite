@@ -385,6 +385,18 @@ export interface BulkFulfilledParcel {
 }
 
 /**
+ * Refuses a selection of which no order can be sent, so nobody approves a
+ * change that would do nothing. An order the selection cannot send among
+ * others it can is still answered for itself when it runs. Writes nothing.
+ */
+export async function prepareBulkFulfillOrders(db: Database, orderIds: readonly string[]): Promise<void> {
+    const ready = await db.select({ id: orders.id }).from(orders)
+        .where(and(sql`${orders.id} IN (SELECT value FROM json_each(${JSON.stringify(orderIds)}))`, eq(orders.status, OrderStatus.CONFIRMED)))
+        .limit(1).get();
+    if (!ready) throw new ValidationError("None of these orders can be sent: confirm them first, or they were already sent.");
+}
+
+/**
  * Own-courier "Mark as sent" for whole confirmed orders. With a request key,
  * running the same selection again reports the orders it already sent as done.
  */

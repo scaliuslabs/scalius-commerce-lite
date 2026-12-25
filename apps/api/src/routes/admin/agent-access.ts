@@ -868,6 +868,8 @@ const approvalSchema = z.object({
     record: z.union([z.enum(CONFIRM_TARGET_KINDS), z.literal("part")]).optional(),
     /** A list's rows (an order's items): each value's entry, so the page shows one row per entry. */
     entries: z.array(z.number().int().min(0)).optional(),
+    /** Several changes in one approval: which change the row belongs to, from 0. */
+    step: z.number().int().min(0).optional(),
   })),
   operationIds: z.array(z.string()),
   expiresAt: z.string(),

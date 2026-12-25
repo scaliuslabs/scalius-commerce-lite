@@ -195,7 +195,7 @@ export const APPROVAL_RECORD_KINDS = [
   "tax_region", "tax_rate", "webhook", "gift_card", "warranty_policy", "app", "agent_connection", "supplier",
   "purchase_order", "transfer", "media", "analytics_tag", "checkout_language", "custom_field", "digital_asset",
   "delivery_provider", "attribute", "attribute_group", "media_folder", "url_redirect", "order_return",
-  "shopping_session",
+  "shopping_session", "object",
 ] as const;
 export type ApprovalRecordKind = (typeof APPROVAL_RECORD_KINDS)[number];
 
@@ -273,6 +273,8 @@ const RECORD_KEYS_BY_OPERATION: Readonly<Record<string, ApprovalRecordKind>> = {
   "shipping_zones.create:locationIds": "place", "shipping_zones.update:locationIds": "place",
   // A buyer checkout's shopping session: the page shows its lines and subtotal.
   "checkout.submit:path.contextId": "shopping_session",
+  // A custom object's entry is its own only within its type: the row names it `type/id`.
+  "objects.delete:path.id": "object",
   // An order line's delivery message names the order line (`path.itemId`), not a menu item.
   "orders.line_message_set:path.itemId": "order_item", "orders.line_message_reveal:path.itemId": "order_item",
 };

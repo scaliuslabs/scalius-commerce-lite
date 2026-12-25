@@ -84,8 +84,18 @@ export const updatePriceListSchema = z.object({
 }).strict();
 
 /** A schedule instant from the wire: undefined keeps, null clears. */
-export function scheduleInstant(value: string | null | undefined): Date | null | undefined {
+function scheduleInstant(value: string | null | undefined): Date | null | undefined {
   return value === undefined ? undefined : value === null ? null : new Date(value);
+}
+
+/** A new price list as the service takes it (its route, the app API's and their prepare). */
+export function newPriceListInput({ startsAt, endsAt, ...input }: z.infer<typeof createPriceListSchema>) {
+  return { ...input, startsAt: scheduleInstant(startsAt) ?? null, endsAt: scheduleInstant(endsAt) ?? null };
+}
+
+/** A price list edit as the service takes it: a field left out keeps its value. */
+export function priceListEditInput({ startsAt, endsAt, ...update }: z.infer<typeof updatePriceListSchema>) {
+  return { ...update, startsAt: scheduleInstant(startsAt), endsAt: scheduleInstant(endsAt) };
 }
 
 const tierSchema = z.object({

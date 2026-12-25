@@ -1,4 +1,4 @@
-import { objectOperationResponseLimit } from "../openapi/operation-registry";
+import { operationResponseLimit } from "../openapi/operation-registry";
 import { isWithinRateLimit } from "../utils/rate-limit";
 
 export const AGENT_MAX_REQUEST_BODY_BYTES = 1024 * 1024;
@@ -36,7 +36,7 @@ export function utf8ByteLength(value: string): number {
 
 export function clampAgentResultBytes(requested: number, operationId?: string): number {
   if (!Number.isFinite(requested) || requested <= 0) return AGENT_MAX_RESULT_BYTES;
-  return Math.min(Math.floor(requested), objectOperationResponseLimit(operationId));
+  return Math.min(Math.floor(requested), operationResponseLimit(operationId));
 }
 
 export async function bufferBoundedAgentRequest(
@@ -95,12 +95,31 @@ export async function bufferBoundedAgentRequest(
   return new Request(request, { body, headers });
 }
 
+/**
+ * Calls a minute one agent connection makes: an agent reads and checks as it
+ * works, and each step of a batch counts, so a person's 60 stops it mid-task.
+ */
+export const AGENT_GRANT_CALLS_PER_MINUTE = 300;
+/**
+ * Calls a minute one address makes to MCP with a credential, before it is
+ * checked: several connections may share an office's or an agent platform's
+ * address, and each connection's own budget still paces it. A request without
+ * a credential, and the OAuth endpoints, keep the standard 60.
+ */
+export const AGENT_ADDRESS_CALLS_PER_MINUTE = 1_200;
+
 export async function checkAgentRateLimit(
   env: Env,
   key: string,
+  perMinute?: number,
 ): Promise<boolean> {
   if (!env.RL_STANDARD) return false;
-  return isWithinRateLimit(env, "RL_STANDARD", "agent", key);
+  return isWithinRateLimit(env, "RL_STANDARD", "agent", key, perMinute);
+}
+
+/** One more call within the connection's own budget. */
+export function checkAgentGrantRateLimit(env: Env, grantId: string): Promise<boolean> {
+  return checkAgentRateLimit(env, `grant:${grantId}`, AGENT_GRANT_CALLS_PER_MINUTE);
 }
 
 export function agentNoStoreResponse(

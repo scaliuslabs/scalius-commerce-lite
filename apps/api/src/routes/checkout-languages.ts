@@ -1,5 +1,6 @@
 import { OpenAPIHono, z } from "@hono/zod-openapi";
 import { createRoute } from "../openapi/route";
+import { CHECKOUT_LANGUAGE_RESPONSE_MAX_BYTES } from "../openapi/operation-registry";
 import { adminRouter } from "./admin/admin-router";
 
 import {
@@ -217,7 +218,7 @@ const publicGetActiveRoute = createRoute({
   method: "get",
   path: "/active",
   operationId: "storefront.checkout_language.get_active",
-  agent: { limits: { request: 16_384, response: 16_384 } },
+  agent: { limits: { request: 16_384, response: CHECKOUT_LANGUAGE_RESPONSE_MAX_BYTES } },
   when: "Use when reading the checkout page's wording.",
   tags: ["Checkout Languages"],
   summary: "Get active checkout language",
@@ -232,6 +233,7 @@ const adminGetActiveRoute = createRoute({
   path: "/active",
   operationId: "dashboard.checkout_languages.active_get",
   permission: PERMISSIONS.SETTINGS_GENERAL_VIEW,
+  agent: { limits: { response: CHECKOUT_LANGUAGE_RESPONSE_MAX_BYTES } },
   when: "Use when asked which checkout language (labels and text of the checkout page) is active.",
   tags: ["Checkout Languages"],
   summary: "Get active checkout language",
@@ -330,7 +332,7 @@ const listRoute = createRoute({
   path: "/",
   operationId: "dashboard.checkout_languages.list",
   permission: PERMISSIONS.SETTINGS_GENERAL_VIEW,
-  agent: { limits: { request: 16_384 } },
+  agent: { limits: { request: 16_384, response: CHECKOUT_LANGUAGE_RESPONSE_MAX_BYTES } },
   when: "Use when listing the checkout page wording sets.",
   tags: ["Checkout Languages"],
   summary: "List all checkout languages with pagination",
@@ -421,7 +423,7 @@ const createRoute2 = createRoute({
   path: "/",
   operationId: "dashboard.checkout_languages.create",
   permission: PERMISSIONS.SETTINGS_GENERAL_EDIT,
-  agent: { limits: { request: 65_536, response: 16_384 } },
+  agent: { limits: { request: 65_536, response: CHECKOUT_LANGUAGE_RESPONSE_MAX_BYTES } },
   when: "Use when adding custom checkout page wording (field labels, buttons) in another language.",
   tags: ["Checkout Languages"],
   summary: "Create a new checkout language",
@@ -503,7 +505,7 @@ const getByIdRoute = createRoute({
   path: "/{id}",
   operationId: "dashboard.checkout_languages.get",
   permission: PERMISSIONS.SETTINGS_GENERAL_VIEW,
-  agent: { limits: { request: 16_384, response: 16_384 } },
+  agent: { limits: { request: 16_384, response: CHECKOUT_LANGUAGE_RESPONSE_MAX_BYTES } },
   when: "Use when reading one checkout wording set.",
   tags: ["Checkout Languages"],
   summary: "Get checkout language by ID",
@@ -536,7 +538,7 @@ const updateRoute = createRoute({
   path: "/{id}",
   operationId: "dashboard.checkout_languages.update",
   permission: PERMISSIONS.SETTINGS_GENERAL_EDIT,
-  agent: { revision: "required", limits: { request: 65_536, response: 16_384 } },
+  agent: { revision: "required", limits: { request: 65_536, response: CHECKOUT_LANGUAGE_RESPONSE_MAX_BYTES } },
   when: "Use when changing checkout page labels, placeholders or button text.",
   tags: ["Checkout Languages"],
   summary: "Update a checkout language",

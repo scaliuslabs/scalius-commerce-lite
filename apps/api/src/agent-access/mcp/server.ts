@@ -23,7 +23,7 @@ import {
   AGENT_MAX_BATCH_STEPS,
   AGENT_MAX_PARALLEL_READ_STEPS,
   AGENT_MAX_RESULT_BYTES,
-  checkAgentRateLimit,
+  checkAgentGrantRateLimit,
 } from "../limits";
 import type { AgentOAuthProps, AgentPrincipal, AgentResource } from "../types";
 import { isAgentOAuthProps } from "./auth";
@@ -248,7 +248,7 @@ async function principalOrThrow(deps: McpServerDependencies): Promise<AgentPrinc
 }
 
 async function chargeRateLimit(deps: McpServerDependencies, principal: AgentPrincipal): Promise<void> {
-  if (!(await tracePhase("auth.rate_limit", () => checkAgentRateLimit(deps.env, `grant:${principal.grantId}`)))) {
+  if (!(await tracePhase("auth.rate_limit", () => checkAgentGrantRateLimit(deps.env, principal.grantId)))) {
     throw new AgentDispatchError("rate_limited", "Agent request rate limit exceeded", 429);
   }
 }
@@ -350,7 +350,7 @@ interface ShapedStep {
   ok: boolean;
   data?: unknown;
   error?: AgentToolError;
-  meta: ShapedMeta & { operationId: string; requestId?: string; status?: number; replayed?: true; idempotencyKey?: string };
+  meta: ShapedMeta & { operationId: string; requestId?: string; status?: number; replayed?: true; answerOmitted?: true; note?: string; idempotencyKey?: string };
 }
 
 /** The operations a refusal could name next that this grant can run, so a hint never sends the agent to one it cannot. */
@@ -405,6 +405,7 @@ async function shapeOperationResult(
     requestId: result.requestId,
     status: result.status,
     ...(result.replayed ? { replayed: true as const } : {}),
+    ...(result.answerOmitted ? { answerOmitted: true as const, note: "The change was saved. Its answer is too long to show: read the record instead of sending the change again." } : {}),
   };
   if (result.oneTimeSecret) return { ok: true, data: unwrapRouteBody(result.data), meta };
   let data = unwrapRouteBody(result.data);
@@ -468,6 +469,9 @@ async function withIdempotencyKey(
   seed?: string,
 ): Promise<AgentOperationInput> {
   if (operation.idempotency === "none" || input.idempotencyKey) return input;
+  // A key the body itself declares (a checkout's) is the call's key: a second one beside it is refused, after the approval.
+  const own = (input.body as { idempotencyKey?: unknown } | undefined)?.idempotencyKey;
+  if (typeof own === "string" && own) return { ...input, idempotencyKey: own };
   if (!seed) return { ...input, idempotencyKey: `agk_${crypto.randomUUID()}` };
   const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(seed)));
   const hex = Array.from(digest.slice(0, 16), (byte) => byte.toString(16).padStart(2, "0")).join("");
@@ -481,6 +485,8 @@ interface PreparedStep {
   /** For a `money_fields` write: the money fields this request changes. */
   changedMoneyFields?: string[];
   storedMoney?: Record<string, unknown>;
+  /** A buyer checkout: what its order comes to at the quote it names. */
+  orderTotal?: { amountMinor: number; currency: string };
 }
 
 /** Whether this step needs a person's approval (the operation's class, or a money field it changes). */
@@ -719,6 +725,48 @@ async function validateBeforeApproval(
       if (!result.ok) return agentErrorResult((await shapeOperationResult(operation, result, options, principal)).error!);
     } catch (error) {
       return agentErrorResult(errorFromUnknown(error, operation.operationId));
+    }
+  }
+  return null;
+}
+
+const CHECKOUT_SUBMIT = "storefront.checkout.submit";
+const CHECKOUT_QUOTE = "storefront.checkout.quote";
+/** The submit's fields a quote prices by. */
+const QUOTED_CHECKOUT_FIELDS = [
+  "attributes", "shippingRateToken", "billingCountryCode", "billingAdminArea", "billingPostalCode", "customerPhone", "giftCards", "expectedRevision",
+] as const;
+
+/**
+ * Prices a buyer checkout before its approval is asked, through the buyer's
+ * own quote: a cart that cannot be ordered, or that moved since the quote, is
+ * refused before anyone is asked, and the owner reads the order's total with
+ * delivery and tax. A total is shown only for the very quote the submit names;
+ * any other is left out (the submit itself decides whether that quote stands).
+ */
+async function priceCheckouts(
+  deps: McpServerDependencies,
+  principal: AgentPrincipal,
+  prepared: readonly PreparedStep[],
+  options: ShapeOptions,
+): Promise<ReturnType<typeof agentErrorResult> | null> {
+  for (const step of prepared) {
+    if (step.operation.operationId !== CHECKOUT_SUBMIT || containsStepReference(step.input)) continue;
+    const quote = AGENT_OPERATIONS_BY_ID[CHECKOUT_QUOTE];
+    const body = step.input.body as Record<string, unknown> | undefined;
+    if (!quote || !body) continue;
+    const quoted = Object.fromEntries(QUOTED_CHECKOUT_FIELDS.flatMap((field) => body[field] === undefined ? [] : [[field, body[field]]]));
+    try {
+      const result = await dispatchAgentOperation({
+        operation: quote, input: { path: step.input.path, body: quoted }, principal, env: deps.env, ctx: deps.ctx,
+      });
+      if (!result.ok) return agentErrorResult((await shapeOperationResult(quote, result, options, principal)).error!);
+      const priced = unwrapRouteBody(result.data) as { quoteFingerprint?: unknown; totalMinor?: unknown; currencyCode?: unknown } | null;
+      if (priced?.quoteFingerprint === body.expectedQuoteFingerprint && typeof priced?.totalMinor === "number" && typeof priced.currencyCode === "string") {
+        step.orderTotal = { amountMinor: priced.totalMinor, currency: priced.currencyCode };
+      }
+    } catch (error) {
+      return agentErrorResult(errorFromUnknown(error, CHECKOUT_SUBMIT));
     }
   }
   return null;
@@ -1170,11 +1218,16 @@ async function runWrite(deps: McpServerDependencies, args: WriteArgs, ctx: ToolC
       return agentErrorResult(errorFromUnknown(filterSelectionRefusal(filtered.operation.operationId, filterSelectionOf(filtered.input)!), filtered.operation.operationId));
     }
   }
-  const confirmSteps: ConfirmStep[] = prepared.map(({ operation, input, changedMoneyFields: changed, storedMoney }) => ({
+  if (!waived && !args.approvalId) {
+    const unpriced = await tracePhase("write.price_checkout", () => priceCheckouts(deps, principal, prepared, options));
+    if (unpriced) return unpriced;
+  }
+  const confirmSteps: ConfirmStep[] = prepared.map(({ operation, input, changedMoneyFields: changed, storedMoney, orderTotal }) => ({
     operation,
     input,
     ...(changed ? { changedMoneyFields: changed } : {}),
     ...(storedMoney ? { storedMoney } : {}),
+    ...(orderTotal ? { orderTotal } : {}),
   }));
 
   if (args.dryRun) {

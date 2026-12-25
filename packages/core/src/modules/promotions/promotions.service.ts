@@ -327,14 +327,20 @@ async function assertPromotionAmountsOnIncrement(db: Database, rule: PromotionRu
     if (issues.length > 0) throw new ValidationError(issues[0]!.message, { issues });
 }
 
-export async function createPromotionDraft(
-    db: Database,
-    rawInput: CreatePromotionDraftInput,
-): Promise<{ id: string; revision: number; status: "draft" }> {
+/** Every check a new discount makes, and its checked rule; writes nothing. */
+export async function prepareCreatePromotion(db: Database, rawInput: CreatePromotionDraftInput) {
     const input = createPromotionDraftSchema.parse(rawInput);
     await assertPromotionAmountsOnIncrement(db, input);
     await assertCodeIdentitiesAvailable(db, input.codes.map(({ code }) => code));
     await assertCustomerSegmentsUsable(db, input.customerSegmentIds);
+    return input;
+}
+
+export async function createPromotionDraft(
+    db: Database,
+    rawInput: CreatePromotionDraftInput,
+): Promise<{ id: string; revision: number; status: "draft" }> {
+    const input = await prepareCreatePromotion(db, rawInput);
 
     const id = `promo_${nanoid()}`;
     const parentInsert = db.insert(promotions).values({
@@ -571,11 +577,8 @@ export async function getPromotionOrderUsage(
     };
 }
 
-export async function updatePromotionDraft(
-    db: Database,
-    promotionId: string,
-    rawInput: UpdatePromotionDraftInput,
-): Promise<{ id: string; revision: number; status: PromotionStatus }> {
+/** Every check a discount edit makes, its checked rule and the discount as stored; writes nothing. */
+export async function prepareUpdatePromotion(db: Database, promotionId: string, rawInput: UpdatePromotionDraftInput) {
     const input = updatePromotionDraftSchema.parse(rawInput);
     await assertPromotionAmountsOnIncrement(db, input);
     const current = await getPromotionAggregate(db, promotionId);
@@ -589,6 +592,15 @@ export async function updatePromotionDraft(
         promotionId,
     );
     await assertCustomerSegmentsUsable(db, input.customerSegmentIds);
+    return { input, current };
+}
+
+export async function updatePromotionDraft(
+    db: Database,
+    promotionId: string,
+    rawInput: UpdatePromotionDraftInput,
+): Promise<{ id: string; revision: number; status: PromotionStatus }> {
+    const { input, current } = await prepareUpdatePromotion(db, promotionId, rawInput);
 
     const allEffectRows = await db.select({
         id: promotionEffects.id,

@@ -45,11 +45,14 @@ export interface ChangeRow {
   record?: string;
   /** A list's rows (an order's items): each value's entry, so the page shows one line per entry. */
   entries?: number[];
+  /** Several changes in one approval: which change the row belongs to, from 0. */
+  step?: number;
 }
 
 /** One fact the page shows: its label and its value, in words. */
 interface ApprovalLine {
-  kind: "money" | "setting" | "words" | "target" | "note" | "entry";
+  /** `change` heads one of several changes: its facts follow it, up to the next. */
+  kind: "change" | "money" | "setting" | "words" | "target" | "note" | "entry";
   label: string;
   value: string;
 }
@@ -206,6 +209,7 @@ export function describeApproval(rows: readonly ChangeRow[], locale: Locale, tar
         const action = APPROVAL_ACTIONS[locale][row.operationId];
         if (action) actions.push(action);
         else cannot(`operation ${row.operationId}`, "changeWhyNoWords");
+        if (row.step !== undefined) lines.push({ kind: "change", label: t("changeStep", { n: number(row.step + 1) }), value: action ?? t("changeFieldUnknown") });
         break;
       }
       case "money": {
@@ -244,7 +248,8 @@ export function describeApproval(rows: readonly ChangeRow[], locale: Locale, tar
         // the change cannot be approved as named (the approve call refuses it too).
         if (unnamed.length > 0 && !TYPED_WHEN_UNKNOWN.has(row.record ?? "")) cannot(`records ${row.field ?? ""}`, "changeWhyUnnamed");
         // Every id named in "Affects" below: shown there, once (a list's entries show in their lines).
-        if (row.record !== "part" && unnamed.length === 0 && !row.entries) break;
+        // One of several changes names its records itself: "Affects" does not say which change acts on which.
+        if (row.record !== "part" && unnamed.length === 0 && !row.entries && row.step === undefined) break;
         lines.push({ kind: "target", label: label(row.field), value: list(ids.map((id) => idWords(row, id))) });
         break;
       }
@@ -263,13 +268,33 @@ export function describeApproval(rows: readonly ChangeRow[], locale: Locale, tar
   /**
    * A list's rows (an order's items: product, SKU, quantity, price) as one
    * line per entry, never parallel lists joined with "and": the lines made
-   * from rows with `entries` give way to an entry's line, in the first one's place.
+   * from rows with `entries` give way to an entry's line, in the first one's
+   * place. Each list keeps to itself: two orders' items, or one change's two
+   * lists, are never read as one.
    */
   function withEntryLines(source: readonly ChangeRow[], made: ApprovalLine[]): ApprovalLine[] {
-    const grouped = source.filter((row) => row.entries && row.entries.length === (row.kind === "money" ? 1 : (row.values ?? []).length));
-    if (grouped.length === 0) return made;
+    const lists = new Map<string, ChangeRow[]>();
+    const listOf = new Map<ChangeRow, string>();
+    for (const row of source) {
+      if (!row.entries || row.entries.length !== (row.kind === "money" ? 1 : (row.values ?? []).length)) continue;
+      const key = `${row.step ?? ""}:${(row.field ?? "").split(".*")[0]}`;
+      lists.set(key, [...(lists.get(key) ?? []), row]);
+      listOf.set(row, key);
+    }
+    const shown = new Set<string>();
+    return made.flatMap((line, index) => {
+      const key = listOf.get(madeFrom[index]!);
+      if (key === undefined) return [line];
+      if (shown.has(key)) return [];
+      shown.add(key);
+      return entryLines(lists.get(key)!);
+    });
+  }
+
+  /** One line per entry of one list: every field the list's rows carry for it. */
+  function entryLines(grouped: readonly ChangeRow[]): ApprovalLine[] {
     const entryNumbers = [...new Set(grouped.flatMap((row) => row.entries!))].sort((a, b) => a - b);
-    const entryLines: ApprovalLine[] = entryNumbers.map((entry) => ({
+    return entryNumbers.map((entry) => ({
       kind: "entry",
       label: t("changeEntry", { n: number(entry + 1) }),
       value: grouped.flatMap((row) => {
@@ -288,13 +313,6 @@ export function describeApproval(rows: readonly ChangeRow[], locale: Locale, tar
         return [`${fieldLabel}: ${list(shown)}`];
       }).join(" · "),
     }));
-    // The lines the grouped rows made give way to the entries' lines, where the first of them stood.
-    const fromGroup = new Set(grouped);
-    const isGroupedLine = (_line: ApprovalLine, index: number) => fromGroup.has(madeFrom[index]!);
-    const first = made.findIndex(isGroupedLine);
-    const kept = made.filter((line, index) => !isGroupedLine(line, index));
-    const at = first < 0 ? kept.length : made.slice(0, first).length;
-    return [...kept.slice(0, at), ...entryLines, ...kept.slice(at)];
   }
 
   function oneValue(field: string, value: unknown, type: ChangeRow["type"]): string {

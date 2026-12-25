@@ -410,7 +410,8 @@ function revisionGuard(db: Database, id: string, expectedRevision: number): SQLi
 // Writes
 // ─────────────────────────────────────────
 
-export async function createPriceList(db: Database, input: PriceListInput): Promise<PriceListRecord> {
+/** Every check a new price list makes and the values it stores; writes nothing. */
+export async function prepareCreatePriceList(db: Database, input: PriceListInput) {
     if (!isPriceListKind(input.kind)) throw new ValidationError("Choose what the price list is for.");
     const name = cleanName(input.name);
     const description = cleanDescription(input.description);
@@ -418,8 +419,13 @@ export async function createPriceList(db: Database, input: PriceListInput): Prom
     const startsAt = toSeconds(input.startsAt);
     const endsAt = toSeconds(input.endsAt);
     cleanSchedule(startsAt, endsAt);
-    const segmentId = input.kind === "segment" ? input.segmentId ?? null : input.segmentId ?? null;
+    const segmentId = input.segmentId ?? null;
     await assertMarketAndSegment(db, input.kind, input.marketId, segmentId);
+    return { name, description, priority, startsAt, endsAt, segmentId };
+}
+
+export async function createPriceList(db: Database, input: PriceListInput): Promise<PriceListRecord> {
+    const { name, description, priority, startsAt, endsAt, segmentId } = await prepareCreatePriceList(db, input);
     const id = `pl_${nanoid(16)}`;
     try {
         await safeBatch(db, [
@@ -444,7 +450,8 @@ export async function createPriceList(db: Database, input: PriceListInput): Prom
     return getPriceList(db, id);
 }
 
-export async function updatePriceList(db: Database, id: string, update: PriceListUpdate): Promise<PriceListRecord> {
+/** Every check a price list edit makes and the values it stores; writes nothing. */
+export async function prepareUpdatePriceList(db: Database, id: string, update: PriceListUpdate) {
     const current = await getPriceList(db, id);
     if (current.revision !== update.expectedRevision) {
         throw new ConflictError("This price list changed in another session. Reload it, then save again.");
@@ -461,6 +468,11 @@ export async function updatePriceList(db: Database, id: string, update: PriceLis
     if (kind !== current.kind || marketId !== current.marketId || segmentId !== current.segmentId) {
         await assertMarketAndSegment(db, kind, marketId, segmentId);
     }
+    return { current, kind, marketId, segmentId, startsAt, endsAt };
+}
+
+export async function updatePriceList(db: Database, id: string, update: PriceListUpdate): Promise<PriceListRecord> {
+    const { current, kind, marketId, segmentId, startsAt, endsAt } = await prepareUpdatePriceList(db, id, update);
     try {
         await safeBatch(db, [
             revisionGuard(db, id, update.expectedRevision),

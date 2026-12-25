@@ -535,22 +535,21 @@ const resetSignInRoute = createRoute({
     },
 });
 
+/** The one recovery contact a reset names (the route and its prepare). */
+export function signInResetContact(body: { phone?: string; email?: string }): SignInRecoveryContact {
+    if (body.phone === undefined) return { email: body.email! };
+    const parsed = parseContactPhone(body.phone);
+    if (!parsed.ok) throw new ValidationError(parsed.message, { field: "phone", reason: parsed.reason });
+    return { phone: parsed.value };
+}
+
 app.openapi(resetSignInRoute, async (c) => {
     if (requestAppId(c)) throw new ForbiddenError("An app cannot change how a customer signs in.");
     const staff = requestStaffUser(c);
     if (!staff?.id) throw new ForbiddenError("Sign in again to reset a customer's sign-in.");
     const agent = c.get("agentPrincipal") as { grantId?: string; ownerUserId?: string } | undefined;
     const actorId = agent?.grantId ? `agent:${agent.grantId}:${agent.ownerUserId ?? staff.id}` : staff.id;
-    const body = c.req.valid("json") as { phone?: string; email?: string };
-    let contact: SignInRecoveryContact;
-    if (body.phone !== undefined) {
-        const parsed = parseContactPhone(body.phone);
-        if (!parsed.ok) throw new ValidationError(parsed.message, { field: "phone", reason: parsed.reason });
-        contact = { phone: parsed.value };
-    } else {
-        contact = { email: body.email! };
-    }
-    const result = await resetCustomerSignIn(c.get("db"), c.req.valid("param").id, { contact, actorId });
+    const result = await resetCustomerSignIn(c.get("db"), c.req.valid("param").id, { contact: signInResetContact(c.req.valid("json")), actorId });
     return ok(c, { ...result, recoveryDays: SIGN_IN_RECOVERY_DAYS });
 });
 
@@ -608,11 +607,12 @@ const updateAddressRoute = createRoute({
     operationId: "dashboard.customers.addresses_update",
     permission: PERMISSIONS.CUSTOMERS_EDIT,
     agent: { moneyFields: { fields: {}, references: { customerAttributes: { fields: ["city", "zone"] } } } },
-    when: "Use when correcting one address in a customer's address book.",
+    when: "Use when correcting one address in a customer's address book. It replaces the whole address: send every field, not only the changed one.",
     method: "put",
     path: "/{id}/addresses/{addressId}",
     tags: ["Admin - Customers"],
     summary: "Replace an address in a customer's address book",
+    description: "The address sent becomes the stored one: a field left out is cleared, and the country's required fields (a city and thana in Bangladesh) are required again.",
     request: { params: addressParams, body: jsonBody(customerAddressInputSchema) },
     responses: { 200: jsonResponse("Address updated", successEnvelope(customerAddressSchema)), ...errorResponses },
 });

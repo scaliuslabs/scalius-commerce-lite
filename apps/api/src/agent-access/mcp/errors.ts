@@ -251,8 +251,16 @@ function recoveryOf(input: RecoveryInput): Recovery {
       ...(status === 409 ? { current: null } : {}),
     };
   }
+  // The buyer, not the connection: a storefront route's own 401 (an inactive connection has its own code).
+  if (code === "unauthorized" && operation?.surface === "storefront") {
+    return { retry: "no", hint: "The buyer has not signed in to this shopping session. Start storefront.customer_auth.begin, let them finish in the browser, then retry." };
+  }
   if (status === 401 || code === AGENT_GRANT_INACTIVE) {
     return { retry: "no", hint: "The connection is inactive or expired. Reconnect (scalius auth login, or the client's OAuth sign-in)." };
+  }
+  // The route's own refusal: the grant was already allowed to run it, so widening the grant changes nothing.
+  if (code === "forbidden") {
+    return { retry: "no", hint: "The store refused this request for the reason in message. This connection may run the operation; change the input or ask the merchant." };
   }
   if (status === 403 || code === "operation_forbidden" || code === "wrong_resource") {
     const permission = permissionOf(operation);

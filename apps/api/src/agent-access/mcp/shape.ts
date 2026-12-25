@@ -274,8 +274,16 @@ function rowSelectHint(slot: ArraySlot, paged: boolean): string | null {
   return `Over the result budget: ${slot.length} rows, first ones kept. For every row, read again with select [${pointers}]${paged ? ", or page with the cursor" : ""}.`;
 }
 
-/** The keys of an over-budget payload, each with its type and size, when no row cut fits. */
+/**
+ * The keys of an over-budget payload, each with its type and size, when no
+ * row cut fits. One wrapped record (`{ language: {…} }`) is outlined itself,
+ * so a create's answer still names the record it made.
+ */
 function outline(data: unknown): unknown {
+  if (isRecord(data)) {
+    const [only, ...rest] = Object.entries(data);
+    if (only && rest.length === 0 && isRecord(only[1])) return { [only[0]]: outline(only[1]) };
+  }
   if (Array.isArray(data)) return { type: "array", length: data.length, bytes: jsonBytes(data) };
   if (!isRecord(data)) return { type: typeof data, bytes: jsonBytes(data) };
   return Object.fromEntries(Object.entries(data).slice(0, 40).map(([key, value]) => {

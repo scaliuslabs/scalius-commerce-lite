@@ -2,6 +2,7 @@ import {
   AgentPayloadTooLargeError,
   agentNoStoreResponse,
   bufferBoundedAgentRequest,
+  AGENT_ADDRESS_CALLS_PER_MINUTE,
   checkAgentRateLimit,
   withAgentNoStoreHeaders,
 } from "./limits";
@@ -112,6 +113,10 @@ function corsPreflightResponse(request: Request, pathname: string): Response {
   });
 }
 
+function isMcpPath(pathname: string): boolean {
+  return pathname === DASHBOARD_MCP_PATH || pathname === STOREFRONT_MCP_PATH;
+}
+
 function preAuthRateLimitClass(pathname: string): string {
   const artifact = getMcpArtifactPath(pathname);
   if (artifact) return `artifact.${artifact.resource}`;
@@ -144,10 +149,14 @@ export async function handleAgentAccessRequest(
   }
 
   if (isUnauthenticatedAgentEndpoint(url.pathname)) {
-    const key = `unauth:${preAuthRateLimitClass(url.pathname)}:${getTrustedClientIpFromRequest(request, env)}`;
+    const address = `${preAuthRateLimitClass(url.pathname)}:${getTrustedClientIpFromRequest(request, env)}`;
+    // A credential is not checked yet, so its calls have a wider budget of their own, never none.
+    const presentsCredential = isMcpPath(url.pathname) && /^Bearer \S/i.test(request.headers.get("Authorization") ?? "");
     let allowed: boolean;
     try {
-      allowed = await checkAgentRateLimit(env, key);
+      allowed = presentsCredential
+        ? await checkAgentRateLimit(env, `bearer:${address}`, AGENT_ADDRESS_CALLS_PER_MINUTE)
+        : await checkAgentRateLimit(env, `unauth:${address}`);
     } catch {
       return agentNoStoreResponse("Agent access is temporarily unavailable", {
         status: 503,

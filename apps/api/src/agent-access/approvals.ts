@@ -122,6 +122,7 @@ function storedRows(value: unknown): SummaryRow[] {
       ...(typeof row.count === "number" && Number.isSafeInteger(row.count) && row.count >= 0 ? { count: row.count } : {}),
       ...(row.kind === "target" && (row.record === "part" || RECORD_KINDS.has(String(row.record))) ? { record: row.record } : {}),
       ...(Array.isArray(row.entries) && row.entries.every((entry) => Number.isSafeInteger(entry) && entry >= 0) ? { entries: row.entries } : {}),
+      ...(Number.isSafeInteger(row.step) && row.step! >= 0 ? { step: row.step } : {}),
     });
   }
   return rows;

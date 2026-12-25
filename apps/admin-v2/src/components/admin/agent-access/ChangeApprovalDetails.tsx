@@ -59,7 +59,7 @@ export function ChangeApprovalSummary({
       {description.lines.length > 0 ? (
         <dl className="flex flex-col gap-2">
           {description.lines.map((line, index) => (
-            <div key={`${index}-${line.kind}`} className="flex flex-col gap-0.5" data-row-kind={line.kind}>
+            <div key={`${index}-${line.kind}`} className={cn("flex flex-col gap-0.5", line.kind === "change" && index > 0 && "border-t border-border pt-3")} data-row-kind={line.kind}>
               <dt className="text-body font-medium">{line.label}</dt>
               <dd className="text-body break-words text-muted-foreground">
                 {line.kind === "words" ? (

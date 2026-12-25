@@ -20,10 +20,29 @@ export type { OperationRegistryEntry } from "./entry";
 const DEFAULT_MAX_REQUEST_BYTES = 1024 * 1024;
 const DEFAULT_MAX_RESPONSE_BYTES = 65_536;
 
-/** The most bytes an operation may answer an agent with: 64 KiB, and more for object records. */
-export function objectOperationResponseLimit(operationId?: string): number {
-  return operationId === "objects.list" || operationId === "objects.get" || operationId === "objects.upsert"
-    ? OBJECT_OPERATION_RESPONSE_MAX_BYTES : DEFAULT_MAX_RESPONSE_BYTES;
+/**
+ * One checkout language is every checkout wording: about 90 KiB in Bangla,
+ * whose letters take three bytes. What reaches the agent is still cut to its
+ * own budget (agent-access/mcp/shape.ts); this only lets the answer be read.
+ */
+export const CHECKOUT_LANGUAGE_RESPONSE_MAX_BYTES = 128 * 1024;
+
+/** The reviewed operations whose one record may be longer than 64 KiB. */
+const WIDE_ANSWERS: Readonly<Record<string, number>> = {
+  "objects.list": OBJECT_OPERATION_RESPONSE_MAX_BYTES,
+  "objects.get": OBJECT_OPERATION_RESPONSE_MAX_BYTES,
+  "objects.upsert": OBJECT_OPERATION_RESPONSE_MAX_BYTES,
+  "dashboard.checkout_languages.list": CHECKOUT_LANGUAGE_RESPONSE_MAX_BYTES,
+  "dashboard.checkout_languages.active_get": CHECKOUT_LANGUAGE_RESPONSE_MAX_BYTES,
+  "dashboard.checkout_languages.get": CHECKOUT_LANGUAGE_RESPONSE_MAX_BYTES,
+  "dashboard.checkout_languages.create": CHECKOUT_LANGUAGE_RESPONSE_MAX_BYTES,
+  "dashboard.checkout_languages.update": CHECKOUT_LANGUAGE_RESPONSE_MAX_BYTES,
+  "storefront.checkout_language.get_active": CHECKOUT_LANGUAGE_RESPONSE_MAX_BYTES,
+};
+
+/** The most bytes an operation may answer an agent with: 64 KiB, and more for the reviewed ones. */
+export function operationResponseLimit(operationId?: string): number {
+  return operationId !== undefined && Object.hasOwn(WIDE_ANSWERS, operationId) ? WIDE_ANSWERS[operationId]! : DEFAULT_MAX_RESPONSE_BYTES;
 }
 
 const DEFAULT_PRINCIPALS: Readonly<
