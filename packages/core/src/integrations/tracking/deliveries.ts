@@ -27,7 +27,6 @@ import {
   ga4MatchSignals,
   sendGa4Payload,
   type Ga4Identity,
-  type Ga4OrderFacts,
 } from "../ga4/measurement-protocol";
 import {
   buildTikTokPurchaseEvent,
@@ -38,7 +37,6 @@ import {
 import {
   ga4MeasurementDocument,
   tiktokEventsDocument,
-  trackingConsentDocument,
 } from "./settings";
 import { AD_PURCHASE_MAX_AGE_SECONDS, heldForSettings, heldPurchaseError, type AdDestination } from "./held-purchases";
 import { expiredTrackingSignalsDelete, orderConsent, TRACKING_SIGNALS_RETENTION_SECONDS, type OrderTrackingSignalsRow } from "./signals";
@@ -280,9 +278,9 @@ async function settle(db: Database, row: DeliveryRow, claimId: string, attempt: 
 function factReads(db: Database, ref: DeliveryRef) {
   return [
     db.select().from(orders).where(eq(orders.id, ref.orderId)).limit(1),
-    db.select().from(orderItems).where(and(eq(orderItems.orderId, ref.orderId), sql`${ref.eventName === "purchase" ? 1 : 0} = 1`)),
+    db.select().from(orderItems).where(eq(orderItems.orderId, ref.orderId)),
     db.select().from(orderTrackingSignals).where(eq(orderTrackingSignals.orderId, ref.orderId)).limit(1),
-    selectSettingsDocuments(db, [trackingConsentDocument, ref.destination === "ga4" ? ga4MeasurementDocument : tiktokEventsDocument]),
+    selectSettingsDocuments(db, [ref.destination === "ga4" ? ga4MeasurementDocument : tiktokEventsDocument]),
     db.select({
       amountMinor: orderPayments.amountMinor, status: orderPayments.status, paymentType: orderPayments.paymentType,
       setAside: sql<number>`CASE WHEN ${setAsideRowSql()} THEN 1 ELSE 0 END`.mapWith(Number),
@@ -333,9 +331,10 @@ async function attemptDelivery(db: Database, row: DeliveryRow, runtime: Tracking
     return delaySeconds > 0 ? { outcome: "deferred", error: heldPurchaseError(reason), delaySeconds } : { outcome: "skipped", error: reason };
   };
 
-  const consentSettings = await trackingConsentDocument.fromRows(settingRows);
-  const consent = orderConsent(signals, order.shippingCountryCode ?? order.billingCountryCode ?? null, consentSettings.value);
-  const facts: Ga4OrderFacts = {
+  // A purchase without a snapshot is no sale of the storefront: nobody asked its buyer.
+  const consent = signals ? orderConsent(signals) : null;
+  if (row.eventName === "purchase" && !consent) return { outcome: "skipped", error: "not_a_store_visit: the order was not placed on the storefront." };
+  const facts = {
     id: order.id,
     customerId: order.customerId,
     currencyCode: order.currencyCode,
@@ -343,14 +342,15 @@ async function attemptDelivery(db: Database, row: DeliveryRow, runtime: Tracking
     totalAmountMinor: order.totalAmountMinor,
     taxAmountMinor: order.taxAmountMinor,
     shippingAmountMinor: order.shippingAmountMinor,
+    pricesIncludeTax: order.pricesIncludeTax,
     committedAt,
   };
 
   if (row.destination === "ga4") {
     // A refund is queued only after its purchase was sent under analytics
     // consent (the trigger), and it can come after the snapshot is purged:
-    // it follows the purchase, never a later default.
-    if (row.eventName === "purchase" && !consent.analytics) return { outcome: "skipped", error: `${CONSENT_DENIED}: the buyer did not grant analytics consent.` };
+    // it follows the purchase, and without the snapshot grants Google Ads nothing.
+    if (row.eventName === "purchase" && !consent?.analytics) return { outcome: "skipped", error: `${CONSENT_DENIED}: the buyer did not grant analytics consent.` };
     const read = await ga4MeasurementDocument.fromRows(settingRows, { encryptionKey: runtime.encryptionKey });
     const settings = read.value;
     if (!settings.isEnabled) return { outcome: "skipped", error: "not_configured: GA4 Measurement Protocol is off." };
@@ -360,14 +360,14 @@ async function attemptDelivery(db: Database, row: DeliveryRow, runtime: Tracking
     const identity = ga4Identity(signals, consent);
     const payload = row.eventName === "purchase"
       ? await buildGa4PurchasePayload(facts, lines, identity, now)
-      : await buildGa4RefundPayload(facts, refund!.amountMinor, identity, now);
+      : await buildGa4RefundPayload(facts, lines, refund!.amountMinor, identity, now);
     const sent = await sendGa4Payload(payload, settings, runtime.fetcher);
     if (sent.setup) return heldUntilSaved(`Google Analytics refused the saved settings (${sent.error}).`);
     if (sent.ok) return { outcome: "sent", matchSignals: ga4MatchSignals(identity, order.customerId) };
     return sent.retryable ? { outcome: "failed", error: sent.error ?? "GA4 send failed." } : { outcome: "skipped", error: sent.error ?? "GA4 refused the event." };
   }
 
-  if (!consent.marketing) return { outcome: "skipped", error: `${CONSENT_DENIED}: the buyer did not grant marketing consent.` };
+  if (!consent?.marketing) return { outcome: "skipped", error: `${CONSENT_DENIED}: the buyer did not grant marketing consent.` };
   const read = await tiktokEventsDocument.fromRows(settingRows, { encryptionKey: runtime.encryptionKey });
   const settings = read.value;
   if (!settings.isEnabled) return { outcome: "skipped", error: "not_configured: TikTok Events API is off." };
@@ -405,11 +405,11 @@ async function attemptDelivery(db: Database, row: DeliveryRow, runtime: Tracking
   return sent.retryable ? { outcome: "failed", error: sent.error ?? "TikTok send failed." } : { outcome: "skipped", error: sent.error ?? "TikTok refused the event." };
 }
 
-function ga4Identity(signals: OrderTrackingSignalsRow | undefined, consent: ConsentState): Ga4Identity {
+function ga4Identity(signals: OrderTrackingSignalsRow | undefined, consent: ConsentState | null): Ga4Identity {
   return {
     clientId: signals?.gaClientId ?? null,
     sessionId: signals?.gaSessionId ?? null,
-    adsConsent: consent.marketing,
+    adsConsent: consent?.marketing === true,
   };
 }
 
