@@ -436,6 +436,10 @@ translations: {
 - `translationCoverage(manifest, "bn").missing` (`@scalius/plugin-sdk/manifest`) lists every word still English; a first-party app ships with none.
 
 
+### A sentence in several languages
+
+Wherever the contract takes an `AppText`, write one string (English, as the manifest is) or the sentence by language with English among them: `{ en: "Enter the API key.", bn: "এপিআই কী দিন।" }`. The platform shows each reader their exact language (`pt-BR`), else its base language (`pt`), else English.
+
 ### Merchant text in the store's languages
 
 A `text` or `textarea` setting with `translatable: true` is buyer-facing text the merchant enters per store language: the settings form shows one more box for each of the store's other languages. Your functions read it in the buyer's language (`input.language`), then the store's default language, then the setting's own value; an empty box falls back. Name such a setting from a line input (`labelSetting`, `helpSetting`) to let the merchant write its words ([Line inputs](commerce-hooks.md#line-inputs)). The harness takes the merchant's other languages as `settingTranslations` (`{ bn: { decline_text: "…" } }`) and the store's as `defaultLanguage`.

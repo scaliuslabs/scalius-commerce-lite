@@ -473,6 +473,7 @@ export * from "./machines";
 export type { CourierFind, CourierRecipient, CourierShipment, CourierShipmentInput, CourierRatesInput, CourierRates, CourierShipmentStatus, CourierTracking, CourierWebhook, CourierWebhookReply, EmailSend, EmailSendInput, CourierHistory, CourierHistoryInput, MessageStatus, PaymentCapability, PaymentCapture, PaymentCaptureInput, PaymentCharge, PaymentChargeInput, PaymentDeleteSavedMethod, PaymentDeleteSavedMethodInput, PaymentEvent, PaymentVoid, PaymentVoidInput, SavedPaymentMethod, PaymentQuery, PaymentQueryInput, PaymentRefund, PaymentRefundInput, PaymentRefundProbe, PaymentRefundProbeInput, PaymentSession, PaymentSessionInput, PaymentSettlement, PaymentVerification, ProviderConnection, ProviderHttpRequest, ProviderImplementation, ProviderKind, ProviderOperationInput, ProviderOperationOutput, ProviderWireAmount, SmsSend, SmsSendInput, TaxAddress, TaxCalculateInput, TaxCalculation, TaxCalculationLine, } from "@scalius/shared/plugins/providers";
 export type { PluginFeature, PluginFeatureInput, PluginManifest, PluginManifestInput, PluginUiAction, PluginUiActionResult, PluginUiChartSeries, PluginUiCondition, PluginUiDocument, PluginUiNode, PluginUiPickerResource, PluginUiRichBlock, PluginUiRichPiece, PluginUiSpan, PluginUiSurface, PluginUiTarget, } from "@scalius/shared/plugins";
 export { adminContext, adminLocale, adminNumber, ui, wantsPage, type PluginAdminContext, type PluginAdminLocale } from "./ui";
+export type { AppText } from "@scalius/shared/plugins/reader-text";
 export { moneyFor, textFor } from "./text";
 export type { BuyerUiLine, BuyerUiOrderLine, FunctionCart, FunctionCartLine, FunctionLineOffer, FunctionLinePriceFacts, LineAddOn, LineInputChange } from "@scalius/shared/plugins";
 export type { EventRepresentation, EventRepresentationType } from "@scalius/shared/events";
@@ -9613,6 +9614,9 @@ export type TaxAddress = { country: string; adminArea: string | null; city: stri
 export type TaxCalculateInput = { idempotencyKey: string; currency: string; pricesIncludeTax: boolean; destination: { country: string; adminArea: string | null; city: string | null; postalCode: string | null; locationIds?: string[] | undefined; }; origin: { country: string; adminArea: string | null; city: string | null; postalCode: string | null; locationIds?: string[] | undefined; } | null; lines: { lineId: string; taxCode: string | null; quantity: number; amountMinor: number; }[]; shippingMinor: number; customer: { id: string; exempt: boolean; exemptionId?: string | undefined; } | null; shippingTaxCode?: string | null | undefined; };
 export type TaxCalculation = { calculationId: string; lines: { lineId: string; taxes: { taxMinor: number; rateBps: number; jurisdiction: string; name?: string | undefined; rateRef?: string | undefined; }[]; }[]; shipping: { taxMinor: number; rateBps: number; jurisdiction: string; name?: string | undefined; rateRef?: string | undefined; }[]; };
 export type TaxCalculationLine = { taxMinor: number; rateBps: number; jurisdiction: string; name?: string | undefined; rateRef?: string | undefined; };
+
+// packages/shared/src/plugins/reader-text.d.ts
+export type AppText = string | { readonly [locale: string]: string; readonly en: string; };
 
 // packages/shared/src/plugins/scopes.d.ts
 export declare function isPluginScope(value: string): value is PluginScope;
