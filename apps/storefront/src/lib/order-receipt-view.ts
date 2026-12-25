@@ -7,8 +7,7 @@ import { checkoutText, pageOrderNumber, pagePhone } from "@/lib/checkout-text";
 import { formatOrderPlaces } from "@/lib/account-format";
 import type { CheckoutLanguageData, getOrderReceipt } from "@/lib/api";
 import { formatMoney } from "@/lib/currency";
-import { orderDeliveryRow } from "@/lib/order-delivery-row";
-import { summarizeOrderDiscounts } from "@/lib/order-discount-summary";
+import { placedOrderRows } from "@/lib/placed-order-rows";
 import { orderShowsLineDiscounts } from "@/lib/order-line-discounts";
 import {
   groupOrderLines,
@@ -47,11 +46,10 @@ export function orderReceiptView({ order, copy, languageCode, configuredCurrency
   const orderLineGroups = groupOrderLines(order.items || [], order, copy);
   const showOrderLineGroupHeadings = showsOrderLineGroupHeadings(orderLineGroups);
   const deliveryBlock = resolveOrderDeliveryBlock(order, copy);
-  // Gift cards that paid part of the order, and the words for what is left.
+  // How the order is paid, and the words for what is left.
   const receiptPayment = getOrderPaymentPresentation(order, copy);
   // The API sends only a balance the buyer owes (none on a closed order).
   const visibleBalanceDue = receiptPayment.balanceDue;
-  const receiptGiftCardTenders = receiptPayment?.giftCardTenders ?? [];
   const savedMoneySummary = resolveSavedOrderMoneySummary(order);
   const receiptCurrencyCode = savedMoneySummary?.currencyCode ?? configuredCurrencyCode;
   const formatReceiptAmount = (amount: number) => formatMoney(amount, { code: receiptCurrencyCode });
@@ -85,30 +83,17 @@ export function orderReceiptView({ order, copy, languageCode, configuredCurrency
   }) : null;
   const receiptAddOnRows = receiptAddOns?.rows ?? [];
   const receiptItemsSubtotal = receiptAddOns && receiptAddOnRows.length > 0 ? toMajor(receiptAddOns.itemsSubtotalMinor) : receiptMoney.subtotal;
-  const receiptDiscounts = summarizeOrderDiscounts({
+  const decimalPlaces = savedMoneySummary?.decimalPlaces ?? 2;
+  const receiptRows = placedOrderRows(order, {
+    shippingMinor: savedMoneySummary?.shippingMinor ?? Math.round(receiptMoney.shipping * 10 ** decimalPlaces),
+    discountMinor: savedMoneySummary?.discountMinor ?? Math.round(receiptMoney.discount * 10 ** decimalPlaces),
     discounts: order.discounts,
-    shipping: receiptMoney.shipping,
-    deliveryFee: savedMoneySummary && order.shippingMethodBaseAmountMinor != null
-      ? toMajor(order.shippingMethodBaseAmountMinor)
-      : null,
-    discount: receiptMoney.discount,
-    decimalPlaces: savedMoneySummary?.decimalPlaces,
-    discountText: copy.discountText,
-  });
-  const receiptDeliveryRow = deliveryBlock
-    ? orderDeliveryRow({
-        mode: deliveryBlock.mode,
-        methodName: order.shippingMethodName,
-        ...receiptDiscounts.delivery,
-      }, copy, formatReceiptAmount)
-    : null;
+    decimalPlaces,
+  }, copy, (amountMinor) => formatReceiptAmount(fromMinor(amountMinor, decimalPlaces)));
   // An order-level promotion is one line in the totals, never an "Item discount" on each line.
   const showsLineDiscounts = orderShowsLineDiscounts(order.discounts);
   // Nothing to deliver and nothing charged: no delivery row and no "method not recorded" note.
-  const showsReceiptDeliveryRow = !(deliveryBlock?.mode === "none"
-    && !order.shippingMethodName
-    && receiptMoney.shipping === 0);
-  const receiptDeliveryDetails = !showsReceiptDeliveryRow
+  const receiptDeliveryDetails = !receiptRows.delivery
     ? ""
     : order.shippingMethodName
     ? [
@@ -129,7 +114,7 @@ export function orderReceiptView({ order, copy, languageCode, configuredCurrency
         .join(", ")
     : "";
   const orderPlacedAt = formatOrderReceiptDate(order.createdAt, languageCode);
-  // An invoice still owed: "Payment due by 19 November 2026 (net 30)", or that it was due.
+  // An invoice still owed: "Payment due by 19 November 2026 (30 days to pay)", or that it was due.
   const receiptPaymentTerms = order.paymentTerms && order.balanceDue > 0
     ? checkoutText(order.paymentTerms.overdue ? copy.invoiceOverdueText : copy.invoiceDueText, {
         date: formatOrderReceiptDay(order.paymentTerms.dueAt, languageCode) ?? "",
@@ -155,7 +140,6 @@ export function orderReceiptView({ order, copy, languageCode, configuredCurrency
     deliveryBlock,
     visibleBalanceDue,
     receiptPayment,
-    receiptGiftCardTenders,
     savedMoneySummary,
     receiptCurrencyCode,
     formatReceiptAmount,
@@ -163,10 +147,8 @@ export function orderReceiptView({ order, copy, languageCode, configuredCurrency
     receiptMoney,
     receiptAddOnRows,
     receiptItemsSubtotal,
-    receiptDiscounts,
-    receiptDeliveryRow,
+    receiptRows,
     showsLineDiscounts,
-    showsReceiptDeliveryRow,
     receiptDeliveryDetails,
     deliveryLocality,
     orderPlacedAt,

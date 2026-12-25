@@ -43,7 +43,7 @@ export const notificationsMessages = defineMessages({
 
     smsProvider: "SMS service",
     chooseSmsProvider: "Choose a service",
-    smsNoApps: "SMS services come from apps. Install one in Apps, such as the Bangladesh pack.",
+    smsNoApps: "No SMS service is on yet.",
     smsBlocked: "SMS can't send: {reason}",
     smsOpenApp: "Open the app",
     secretSaved: "Saved. Type a new value to replace it.",
@@ -132,7 +132,7 @@ export const notificationsMessages = defineMessages({
 
     smsProvider: "এসএমএস সার্ভিস",
     chooseSmsProvider: "একটি সার্ভিস বাছুন",
-    smsNoApps: "এসএমএস সার্ভিস আসে অ্যাপ থেকে। Apps-এ একটি ইনস্টল করুন, যেমন বাংলাদেশ প্যাক।",
+    smsNoApps: "এখনো কোনো এসএমএস সার্ভিস চালু নেই।",
     smsBlocked: "এসএমএস পাঠানো যাচ্ছে না: {reason}",
     smsOpenApp: "অ্যাপটি খুলুন",
     secretSaved: "সেভ করা আছে। বদলাতে নতুন মান লিখুন।",

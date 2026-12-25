@@ -351,6 +351,8 @@ export interface ProductCustomizationField {
   help: string | null;
   /** text/textarea only. */
   maxLength: number | null;
+  /** text only: numbers and nothing else. */
+  digits?: true;
   /** `file` only: the types, largest file and most files it takes (bounded by the store). */
   accept?: BuyerUploadType[];
   maxBytes?: number;

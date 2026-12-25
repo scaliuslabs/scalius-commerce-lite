@@ -64,7 +64,7 @@ function properties(customData: Record<string, unknown> | undefined): Record<str
   if (typeof customData.search_string === "string") props.query = customData.search_string.slice(0, 200);
   if (contents?.length) {
     props.contents = contents;
-    props.content_type = "product";
+    props.content_type = customData.content_type === "product" ? "product" : "product_group";
   }
   return Object.keys(props).length > 0 ? props : undefined;
 }

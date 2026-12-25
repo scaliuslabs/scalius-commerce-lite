@@ -4,6 +4,7 @@ import { X } from "lucide-react";
 
 import { cn } from "@scalius/shared/utils";
 // Only through ./dialog, as before: new direct edges split shared chunks out of every route's download.
+import { useToastsClearOfFooter } from "~/lib/toast-lift";
 import { CloseLabel, ModalInertBackground, useReturnFocus } from "./dialog";
 
 const Sheet = SheetPrimitive.Root;
@@ -94,13 +95,18 @@ SheetHeader.displayName = "SheetHeader";
  * actions never scroll away. Put the body in a `min-h-0 flex-1 overflow-y-auto`
  * box inside a `flex flex-col` SheetContent.
  */
-const SheetFooter = ({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) => (
-  <div
-    data-slot="sheet-footer"
-    className={cn("flex shrink-0 flex-col-reverse gap-2 border-t bg-card p-4 max-sm:pb-safe sm:flex-row sm:justify-end", className)}
-    {...props}
-  />
-);
+const SheetFooter = ({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) => {
+  const ref = React.useRef<HTMLDivElement>(null);
+  useToastsClearOfFooter(ref);
+  return (
+    <div
+      ref={ref}
+      data-slot="sheet-footer"
+      className={cn("flex shrink-0 flex-col-reverse gap-2 border-t bg-card p-4 max-sm:pb-safe sm:flex-row sm:justify-end", className)}
+      {...props}
+    />
+  );
+};
 SheetFooter.displayName = "SheetFooter";
 
 const SheetTitle = React.forwardRef<

@@ -42,7 +42,8 @@ import {
 import { presencePath as presencePathOf } from "@scalius/shared/markets";
 import { PLUGIN_HOME_SECTIONS_MAX } from "@scalius/shared/plugins/storefront";
 import { cn } from "@scalius/shared/utils";
-import { toast, useToastsAboveBar } from "~/lib/toast";
+import { toast } from "~/lib/toast";
+import { useToastsAboveBar } from "~/lib/toast-lift";
 import { Alert, AlertDescription } from "~/components/ui/alert";
 import { Button } from "~/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "~/components/ui/tabs";

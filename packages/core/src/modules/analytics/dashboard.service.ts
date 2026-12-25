@@ -2,21 +2,15 @@
 // Dashboard statistics and activity data queries.
 // Extracted from src/lib/admin.ts.
 
-import { safeBatch, type Database } from "@scalius/database/client";
-import { customers, orders } from "@scalius/database/schema";
-import { and, sql, desc } from "drizzle-orm";
+import type { Database } from "@scalius/database/client";
+import { orders } from "@scalius/database/schema";
+import { sql, desc } from "drizzle-orm";
 import { fromMinor } from "@scalius/shared/money";
 import { DEFAULT_CURRENCY, getDecimalPlaces } from "@scalius/shared/currency";
-import {
-    commerceCalendarDateKey,
-    commerceDayStart,
-    commerceMonthBounds,
-    shiftCommerceCalendarDateKey,
-    zoneOffsetSchedule,
-} from "@scalius/shared/commerce-time";
-import { analyticsEpochDay } from "@scalius/shared/analytics-period";
-import { merchantDaySql } from "./reports/sales-sql";
-import { createAnalyticsContext, num } from "./reports/context";
+import { commerceCalendarDateKey, shiftCommerceCalendarDateKey } from "@scalius/shared/commerce-time";
+import { analyticsEpochDay, type AnalyticsRange } from "@scalius/shared/analytics-period";
+import { createAnalyticsContext, num, type AnalyticsContext } from "./reports/context";
+import { readCustomersByBucket } from "./reports/definitions";
 import { salesOverTimeSql } from "./reports/sales-over-time-sql";
 import { retryTransientD1 } from "../../utils/transient-d1";
 
@@ -72,97 +66,38 @@ async function runDashboardQuery<T>(
     }
 }
 
-type CurrentMonthRow = {
-    count: number;
-    delivered: number;
-    processing: number;
-    shipping: number;
-    cancelled: number;
-};
-type MonthComparisonRow = { count: number };
-type DailyOrderRow = {
-    day: number;
-    orderCount: number;
-};
-type DailyCustomerRow = {
-    day: number;
-    customerCount: number;
-};
-type RecentOrderRow = {
-    id: string;
-    orderNumber: number | null;
-    customerName: string;
-    totalAmountMinor: number;
-    currencyDecimalPlaces: number;
-    status: string;
-    createdAt: Date | string;
-};
+interface PeriodSales {
+    /** Sales orders. */
+    orders: number;
+    /** Total sales in major units. */
+    revenue: number;
+}
+
+const NO_SALES: PeriodSales = { orders: 0, revenue: 0 };
 
 /**
- * Revenue is the Analytics overview's total sales, read through the same
- * primitive (sealed buckets, else the order facts): in the store currency,
- * net of refunds and returns, nothing for an unfinished, cancelled or
- * reversed order, and the gift cards sold left out (a liability, not a
- * sale). `granularity` buckets the merchant days from `from` to `to`
- * (inclusive date keys); the result maps each bucket's first day to its
- * total in major units.
+ * Orders and revenue are the Analytics overview's sales orders and total
+ * sales, read through the same primitive (sealed buckets, else the order
+ * facts): in the store currency, net of refunds and returns, nothing for an
+ * unfinished or cancelled order, and the gift cards sold left out (a
+ * liability, not a sale). `granularity` buckets the merchant days from `from`
+ * to `to` (inclusive date keys); the result maps each bucket's first day.
  */
-async function readTotalSales(
-    db: Database,
-    timeZone: string,
-    range: { from: string; to: string },
+async function readSales(
+    ctx: AnalyticsContext,
+    range: AnalyticsRange,
     granularity: "day" | "month",
-    now: Date,
-): Promise<Map<number, number>> {
-    const ctx = await createAnalyticsContext(db, timeZone, now);
-    const rows = await db.all<{ bucket: unknown; total_sales: unknown }>(await salesOverTimeSql(ctx, range, granularity));
+): Promise<(firstDay: string) => PeriodSales> {
+    const rows = await ctx.db.all<{ bucket: unknown; orders: unknown; total_sales: unknown }>(await salesOverTimeSql(ctx, range, granularity));
     const places = getDecimalPlaces(ctx.currency.code ?? DEFAULT_CURRENCY.code);
-    return new Map(rows.map((row) => [num(row.bucket), fromMinor(num(row.total_sales), places)]));
+    const found = new Map(rows.map((row) => [num(row.bucket), { orders: num(row.orders), revenue: fromMinor(num(row.total_sales), places) }]));
+    return (firstDay) => found.get(analyticsEpochDay(firstDay)) ?? NO_SALES;
 }
 
 function calculateGrowth(current: number, previous: number): number | null {
     if (previous === 0) return current === 0 ? 0 : null;
 
     return ((current - previous) / previous) * 100;
-}
-
-function getDashboardMonthBounds(timeZone: string, now: Date) {
-    const bounds = commerceMonthBounds(timeZone, now);
-    const firstDayOfMonthTs = bounds.currentMonthStart;
-    const firstDayOfLastMonthTs = bounds.previousMonthStart;
-
-    return { firstDayOfMonthTs, firstDayOfLastMonthTs };
-}
-
-function getDashboardSummaryQueries(
-    db: Database,
-    {
-        firstDayOfMonthTs,
-        firstDayOfLastMonthTs,
-    }: ReturnType<typeof getDashboardMonthBounds>,
-) {
-    return [
-        db
-            .select({
-                count: sql<number>`count(*)`,
-                delivered: sql<number>`count(case when status = 'delivered' then 1 end)`,
-                processing: sql<number>`count(case when status in ('pending', 'processing', 'confirmed') then 1 end)`,
-                shipping: sql<number>`count(case when status = 'shipped' then 1 end)`,
-                cancelled: sql<number>`count(case when status in ('cancelled', 'returned') then 1 end)`,
-            })
-            .from(orders)
-            .where(
-                sql`${orders.deletedAt} is null AND ${orders.createdAt} >= ${firstDayOfMonthTs}`,
-            ),
-        db
-            .select({
-                count: sql<number>`count(*)`,
-            })
-            .from(orders)
-            .where(
-                sql`${orders.deletedAt} is null AND ${orders.createdAt} >= ${firstDayOfLastMonthTs} AND ${orders.createdAt} < ${firstDayOfMonthTs}`,
-            ),
-    ] as const;
 }
 
 function getRecentOrdersQuery(db: Database, limit: number) {
@@ -182,160 +117,49 @@ function getRecentOrdersQuery(db: Database, limit: number) {
         .limit(limit);
 }
 
-function mapRecentOrders(recentOrders: RecentOrderRow[]) {
-    return recentOrders.map(({ totalAmountMinor, currencyDecimalPlaces, ...order }) => ({
-        ...order,
-        totalAmount: fromMinor(totalAmountMinor, currencyDecimalPlaces),
-        createdAt: new Date(order.createdAt),
-    }));
-}
-
-function mapDashboardSummaryStats([
-    currentMonthArr,
-    lastMonthArr,
-]: [CurrentMonthRow[], MonthComparisonRow[]], currentRevenue: number, lastRevenue: number) {
-    const currentMonthStats = currentMonthArr[0];
-    const lastMonthStats = lastMonthArr[0];
-
-    const orderGrowth = calculateGrowth(
-        currentMonthStats?.count ?? 0,
-        lastMonthStats?.count ?? 0,
-    );
-    const revenueGrowth = calculateGrowth(currentRevenue, lastRevenue);
-
-    return {
-        currentMonth: {
-            orders: currentMonthStats?.count ?? 0,
-            revenue: currentRevenue,
-            orderGrowth,
-            revenueGrowth,
-            orderStatus: {
-                delivered: currentMonthStats?.delivered ?? 0,
-                processing: currentMonthStats?.processing ?? 0,
-                shipping: currentMonthStats?.shipping ?? 0,
-                cancelled: currentMonthStats?.cancelled ?? 0,
-            },
-        },
-        lastMonth: {
-            orders: lastMonthStats?.count ?? 0,
-            revenue: lastRevenue,
-        },
-    };
-}
-
 /**
- * Dashboard home projection in one provider batch. D1 executes batch statements
- * sequentially in a single call, avoiding a second connection and round trip;
- * the same provider-neutral batch contract is used by TursoDB and PostgreSQL.
- * `recentOrderLimit` 0 skips the order feed (and its customer names) entirely.
+ * This month and the last one, and the newest orders. `recentOrderLimit` 0
+ * skips the order feed (and its customer names) entirely.
  */
 export async function getDashboardHomeSummary(db: Database, recentOrderLimit: number, timeZone: string, now: Date = new Date()) {
-    const monthBounds = getDashboardMonthBounds(timeZone, now);
     const today = commerceCalendarDateKey(timeZone, now);
     const currentMonthKey = `${today.slice(0, 7)}-01`;
     const lastMonthKey = `${shiftCommerceCalendarDateKey(currentMonthKey, -1).slice(0, 7)}-01`;
-    const revenue = await runDashboardQuery("home_revenue", () =>
-        readTotalSales(db, timeZone, { from: lastMonthKey, to: today }, "month", now));
-    const queries = getDashboardSummaryQueries(db, monthBounds);
-    const [
-        currentMonthArr,
-        lastMonthArr,
-        recentOrders = [],
-    ] = await runDashboardQuery("home_summary", () =>
-        safeBatch(db, recentOrderLimit > 0
-            ? [...queries, getRecentOrdersQuery(db, recentOrderLimit)]
-            : queries) as unknown as Promise<[
-            CurrentMonthRow[],
-            MonthComparisonRow[],
-            RecentOrderRow[]?,
-        ]>,
-    );
-
+    const [sales, recentOrders] = await runDashboardQuery("home_summary", () => Promise.all([
+        createAnalyticsContext(db, timeZone, now).then((ctx) => readSales(ctx, { from: lastMonthKey, to: today }, "month")),
+        recentOrderLimit > 0 ? getRecentOrdersQuery(db, recentOrderLimit) : [],
+    ]));
+    const currentMonth = sales(currentMonthKey);
+    const lastMonth = sales(lastMonthKey);
     return {
-        stats: mapDashboardSummaryStats([
-            currentMonthArr,
-            lastMonthArr,
-        ], revenue.get(analyticsEpochDay(currentMonthKey)) ?? 0, revenue.get(analyticsEpochDay(lastMonthKey)) ?? 0),
-        recentOrders: mapRecentOrders(recentOrders),
+        stats: {
+            currentMonth: {
+                ...currentMonth,
+                orderGrowth: calculateGrowth(currentMonth.orders, lastMonth.orders),
+                revenueGrowth: calculateGrowth(currentMonth.revenue, lastMonth.revenue),
+            },
+            lastMonth,
+        },
+        recentOrders: recentOrders.map(({ totalAmountMinor, currencyDecimalPlaces, ...order }) => ({
+            ...order,
+            totalAmount: fromMinor(totalAmountMinor, currencyDecimalPlaces),
+        })),
     };
 }
 
-/**
- * Returns per-day order counts, order value, and new customer counts for the
- * last N days (filling in zero-rows for days with no data).
- */
+/** Orders, revenue and new customers of each of the last N store days (zero-filled), as Analytics counts them. */
 export async function getDailyActivityData(db: Database, days: number, timeZone: string, now: Date = new Date()) {
     if (!Number.isInteger(days) || days < 1 || days > 90) {
         throw new RangeError("Dashboard activity days must be between 1 and 90.");
     }
-
-    const endDateKey = commerceCalendarDateKey(timeZone, now);
-    const startDateKey = shiftCommerceCalendarDateKey(endDateKey, -(days - 1));
-    const startDateTs = commerceDayStart(timeZone, startDateKey);
-    const endExclusive = commerceDayStart(timeZone, shiftCommerceCalendarDateKey(endDateKey, 1));
-    // Integer epoch-day bucketing in the store's zone (each daylight saving
-    // change a literal): identical on SQLite/Turso and PostgreSQL, never a
-    // database session timezone.
-    const offsets = zoneOffsetSchedule(timeZone, startDateTs, endExclusive);
-    const orderDay = sql<number>`${merchantDaySql(`"orders"."created_at"`, offsets)}`;
-    const customerDay = sql<number>`${merchantDaySql(`"customers"."created_at"`, offsets)}`;
-
-    const revenue = await runDashboardQuery(`daily_revenue_${days}d`, () =>
-        readTotalSales(db, timeZone, { from: startDateKey, to: endDateKey }, "day", now));
-    const [dailyOrderData, dailyCustomerData] = await runDashboardQuery(
-        `daily_activity_${days}d`,
-        () => safeBatch(db, [
-            db
-                .select({
-                    day: orderDay.mapWith(Number),
-                    orderCount: sql<number>`count(*)`.mapWith(Number),
-                })
-                .from(orders)
-                .where(
-                    and(
-                        sql`${orders.deletedAt} is null`,
-                        sql`${orders.createdAt} >= ${startDateTs}`,
-                    ),
-                )
-                .groupBy(orderDay)
-                .orderBy(sql`${orderDay} asc`),
-            db
-                .select({
-                    day: customerDay.mapWith(Number),
-                    customerCount: sql<number>`count(*)`.mapWith(Number),
-                })
-                .from(customers)
-                .where(
-                    and(
-                        sql`${customers.deletedAt} is null`,
-                        sql`${customers.createdAt} >= ${startDateTs}`,
-                    ),
-                )
-                .groupBy(customerDay)
-                .orderBy(sql`${customerDay} asc`),
-        ]) as Promise<[DailyOrderRow[], DailyCustomerRow[]]>,
-    );
-
-    const result = [];
-
-    const dayKey = (day: number) =>
-        new Date(day * 86_400_000).toISOString().slice(0, 10);
-    const orderMap = new Map(dailyOrderData.map((item) => [dayKey(item.day), item]));
-    const customerMap = new Map(
-        dailyCustomerData.map((item) => [dayKey(item.day), item]),
-    );
-
-    for (let index = 0; index < days; index += 1) {
-        const dateStr = shiftCommerceCalendarDateKey(startDateKey, index);
-        const orderEntry = orderMap.get(dateStr);
-        const customerEntry = customerMap.get(dateStr);
-        result.push({
-            date: dateStr,
-            orders: orderEntry ? orderEntry.orderCount : 0,
-            revenue: revenue.get(analyticsEpochDay(dateStr)) ?? 0,
-            newCustomers: customerEntry ? customerEntry.customerCount : 0,
-        });
-    }
-
-    return result;
+    const to = commerceCalendarDateKey(timeZone, now);
+    const range = { from: shiftCommerceCalendarDateKey(to, -(days - 1)), to };
+    const [sales, customers] = await runDashboardQuery(`daily_activity_${days}d`, async () => {
+        const ctx = await createAnalyticsContext(db, timeZone, now);
+        return Promise.all([readSales(ctx, range, "day"), readCustomersByBucket(ctx, range, "day")]);
+    });
+    return Array.from({ length: days }, (_, index) => {
+        const date = shiftCommerceCalendarDateKey(range.from, index);
+        return { date, ...sales(date), newCustomers: customers.get(date)?.new_customers ?? 0 };
+    });
 }

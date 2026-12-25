@@ -104,7 +104,8 @@ export function getStaffStatus(user: StaffStatusInput): StaffStatus {
   if (user.invitation?.status === "expired") return "invite_expired";
   if (user.invitation?.status === "pending") return "invite_pending";
   if (user.mustChangePassword) return "password_setup";
-  if (user.mustEnrollTwoFactor || !user.twoFactorEnabled) return "two_factor_setup";
+  // Without it only where the store requires it; anyone else may turn it on in My account.
+  if (user.mustEnrollTwoFactor) return "two_factor_setup";
   return "ready";
 }
 
