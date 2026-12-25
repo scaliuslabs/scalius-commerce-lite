@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Input } from "~/components/ui/input";
+import { NumberTextInput } from "~/components/ui/number-input";
 import { FieldSet } from "~/components/ui/field";
 import { SearchableSelect } from "~/components/ui/searchable-select";
 import { useMessages } from "~/i18n";
@@ -65,6 +66,15 @@ export function AppListFilter({ resource, value, onChange, labelled = false }: A
     if (text !== null) onChange(`${column.key}:${text}`);
   };
 
+  const field = {
+    disabled: !column,
+    "aria-label": t("filterValue"),
+    "aria-invalid": invalid || undefined,
+    placeholder: t("filterValuePlaceholder"),
+    className: "w-full sm:w-44",
+    onBlur: () => { if (draft !== urlText) commit(draft); },
+    onKeyDown: (event: { key: string }) => { if (event.key === "Enter") commit(draft); },
+  };
   const controls = (
     <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
       <SearchableSelect
@@ -94,21 +104,10 @@ export function AppListFilter({ resource, value, onChange, labelled = false }: A
           clearable
           triggerClassName="w-full shrink-0 sm:w-auto sm:min-w-28"
         />
+      ) : column?.type === "number" || column?.type === "money" ? (
+        <NumberTextInput {...field} value={draft} onValueChange={setDraft} />
       ) : (
-        <Input
-          value={draft}
-          disabled={!column}
-          aria-label={t("filterValue")}
-          aria-invalid={invalid || undefined}
-          placeholder={t("filterValuePlaceholder")}
-          inputMode={column?.type === "number" || column?.type === "money" ? "decimal" : undefined}
-          className="w-full sm:w-44"
-          onChange={(event) => setDraft(event.target.value)}
-          onBlur={() => draft !== urlText && commit(draft)}
-          onKeyDown={(event) => {
-            if (event.key === "Enter") commit(draft);
-          }}
-        />
+        <Input {...field} value={draft} onChange={(event) => setDraft(event.target.value)} />
       )}
     </div>
   );

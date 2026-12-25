@@ -14,6 +14,7 @@ import {
   putApiV1AdminFraudChecker,
 } from "@scalius/api-client/sdk";
 import { SCANNER_TOKEN_TTL_SECONDS } from "@scalius/shared/scanner-auth";
+import { toLatinDigits } from "@scalius/shared/phone-input";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
@@ -335,7 +336,7 @@ export function MetaConnectionFields({ canEdit, tagPixelId }: { canEdit: boolean
             value={draft.pixelId}
             disabled={!canEdit}
             aria-describedby="meta-pixel-note"
-            onChange={(event) => set("pixelId", event.target.value)}
+            onChange={(event) => set("pixelId", toLatinDigits(event.target.value))}
           />
         </SettingsField>
       )}
