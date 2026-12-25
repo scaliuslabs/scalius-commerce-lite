@@ -55,6 +55,7 @@ import { discountLineKey, type CheckoutTaxQuote } from "./tax-quote-contract";
 import { normalizeCheckoutRedirectUrl } from "./redirect-url";
 import {
   getGatewayPresentation,
+  appGatewayName,
   isAppGatewayId,
   type GatewayPresentation,
 } from "./gateway-presentation";
@@ -107,8 +108,7 @@ function isHostedMethod(methodId: string): boolean {
 
 function providerLabelFor(methodId: string): string {
   const gateway = gateways.find((candidate) => candidate.id === methodId);
-  const presentation = getGatewayPresentation(methodId, gateway, checkoutCopy);
-  return presentation.providerLabel ?? (isAppGatewayId(methodId) ? presentation.buyerLabel : typeof gateway?.name === "string" ? gateway.name : methodId);
+  return getGatewayPresentation(methodId, gateway, checkoutCopy).providerLabel ?? appGatewayName(methodId, gateways) ?? gateway?.name ?? methodId;
 }
 
 function isDeferredMethod(methodId: string): boolean {

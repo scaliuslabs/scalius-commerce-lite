@@ -41,6 +41,12 @@ export function formatOrderReceiptDay(
   return formatStoreDateTime(date, { dateStyle: "long" }, timeZone);
 }
 
+function appMethodName(id: string, gateways?: readonly ServedGateway[] | null): string | null {
+  const name = appGatewayName(id, gateways);
+  const provider = gateways?.find((gateway) => gateway.id === id)?.provider;
+  return name && provider ? `${name} (${provider})` : name;
+}
+
 /**
  * The order's payment method in the buyer's words. Cash is named for where it
  * is paid: on delivery, at pickup, or on service (nothing is delivered).
@@ -67,8 +73,8 @@ export function formatOrderSuccessPaymentMethod(
     case RECORDED_PAYMENT_METHOD:
       return copy.orderReceiptPaymentMethodPaidToStoreText;
     default:
-      // An app's wallet (`<plugin id>:<provider id>`) by its checkout name.
-      return appGatewayName(normalize(value), gateways)
+      // An app's method by its checkout name, with the provider where the name does not say it ("Pay online (SSLCommerz)").
+      return appMethodName(normalize(value), gateways)
         // A gateway the platform itself once had: the order was paid online.
         ?? (orderPaymentKind(normalize(value)) === "online" ? copy.onlinePaymentText : copy.orderReceiptStatusNotAvailableText);
   }

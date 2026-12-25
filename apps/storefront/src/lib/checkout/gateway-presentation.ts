@@ -1,6 +1,4 @@
 import type { CheckoutLanguageData } from "@scalius/shared/checkout-language";
-import { pageLanguage } from "../store-time-zone";
-import { textByLanguage } from "@scalius/shared/plugins/reader-text";
 import { isQualifiedProviderId, parseQualifiedProviderId } from "@scalius/shared/plugins/providers/kinds";
 
 export type GatewayPresentation = {
@@ -97,47 +95,31 @@ export function isAppGatewayId(gatewayId: string): boolean {
   return isQualifiedProviderId(gatewayId);
 }
 
-/** A method as the store's checkout config serves it: an app's comes with its own words and mark. */
+/** A method as the page reads it: an app's with its own words and mark (`gatewayInPageLanguage`, lib/api/checkout.ts). */
 export interface ServedGateway {
   id: string;
-  name?: unknown;
-  description?: unknown;
+  name?: string;
+  /** Its name in the page's language, where the app speaks it. */
+  label?: string;
+  description?: string;
   /** The provider the buyer goes to, where the method's name does not say it. */
-  provider?: unknown;
-  /** The name and description in the languages the app speaks beside English. */
-  words?: unknown;
-  mark?: unknown;
-}
-
-const textOf = (value: unknown): string => (typeof value === "string" ? value.trim() : "");
-
-/** The app's words for its method in the page's language: the exact tag, its language, else as served. */
-function ownWords(gateway: ServedGateway): { name: string; description: string } {
-  const words = (typeof gateway.words === "object" && gateway.words !== null ? gateway.words : {}) as Record<string, { name?: unknown; description?: unknown }>;
-  const own = textByLanguage(pageLanguage(), words);
-  return { name: textOf(own?.name) || textOf(gateway.name), description: textOf(own?.description) || textOf(gateway.description) };
+  provider?: string;
+  mark?: string | null;
 }
 
 /**
- * The name buyers read for an app's method: its own word for the page's language (`GET /checkout/config`), with the
- * provider it goes through where the name does not say it ("Pay online (SSLCommerz)"); else the provider id in words
- * ("Easy pay" for `acme.wallets:easy-pay`); never the stored id. Null for other methods.
+ * The name buyers read for an app's method: its own, else the provider id in words ("Easy pay" for
+ * `acme.wallets:easy-pay`); never the stored id. Null for other methods.
  */
 export function appGatewayName(gatewayId: string, gateways?: readonly ServedGateway[] | null): string | null {
   const app = parseQualifiedProviderId(gatewayId);
   if (!app) return null;
   const configured = gateways?.find((gateway) => gateway.id === gatewayId);
-  const name = configured ? ownWords(configured).name : "";
-  if (name) return textOf(configured!.provider) ? `${name} (${textOf(configured!.provider)})` : name;
+  const name = (configured?.label ?? configured?.name)?.trim();
+  if (name && name !== gatewayId) return name;
   const words = app.providerId.replace(/-/g, " ");
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
-
-/** The store's own path only: a mark never makes a buyer fetch another host. */
-const markOf = (gateway: ServedGateway | undefined): string | null => {
-  const mark = textOf(gateway?.mark);
-  return mark.startsWith("/_x/") ? mark : null;
-};
 
 /**
  * How a method reads to the buyer: a built-in one in the page's checkout
@@ -149,15 +131,13 @@ export function getGatewayPresentation(gatewayId: string, gateway: ServedGateway
     const { label, description, ...rest } = known;
     return { ...rest, buyerLabel: copy[label], description: description ? copy[description] : "" };
   }
-  const { name, description } = gateway ? ownWords(gateway) : { name: "", description: "" };
-  const mark = markOf(gateway);
   return {
     // The name doubles as the provider in "Continue to …" copy.
-    buyerLabel: name && name !== gatewayId ? name : appGatewayName(gatewayId) ?? gatewayId,
-    description,
-    providerLabel: textOf(gateway?.provider) || null,
-    markSrc: mark ?? APP_GATEWAY_MARK_SRC,
-    markKind: mark ? "wordmark" : "icon",
+    buyerLabel: appGatewayName(gatewayId, gateway && [gateway]) ?? gateway?.name ?? gatewayId,
+    description: gateway?.description ?? "",
+    providerLabel: gateway?.provider ?? null,
+    markSrc: gateway?.mark ?? APP_GATEWAY_MARK_SRC,
+    markKind: gateway?.mark ? "wordmark" : "icon",
     hosted: true,
   };
 }

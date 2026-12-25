@@ -86,6 +86,10 @@ export interface CheckoutConfig {
   };
 }
 
+type PageGateway = Omit<GatewayConfig, "words"> & { label?: string };
+/** What `pageCheckoutConfig` leaves for the page's scripts. */
+export type PageCheckoutConfig = Omit<CheckoutConfig, "gateways" | "storeGateways"> & { gateways: PageGateway[]; storeGateways?: PageGateway[] };
+
 const CHECKOUT_UNAVAILABLE: CheckoutConfig = {
   gateways: [],
   guestCheckoutEnabled: false,
@@ -120,20 +124,30 @@ export async function getCheckoutConfig(): Promise<CheckoutConfig> {
 }
 
 /**
- * The config a page carries for its scripts. What an app's methods look like (their line, provider, mark and words, in
+ * A method as the page reads it (`ServedGateway`): an app's own words in the page's language alone, and its mark only
+ * from the store's own address, so it never makes a buyer fetch another host.
+ */
+export function gatewayInPageLanguage({ words, mark, ...gateway }: GatewayConfig): PageGateway {
+  const own = textByLanguage(pageLanguage(), words ?? {});
+  return {
+    ...gateway,
+    ...(own?.name ? { label: own.name } : {}),
+    ...(own?.description ? { description: own.description } : {}),
+    ...(mark?.startsWith("/_x/") ? { mark } : {}),
+  };
+}
+
+/**
+ * The config a page carries for its scripts. What an app's methods look like (their label, line, provider and mark, in
  * the page's language alone) goes with the list the checkout draws, once, and nowhere else: `drawn` says the page draws it.
  */
-export function pageCheckoutConfig(config: CheckoutConfig, { drawn }: { drawn: boolean }): CheckoutConfig {
-  const language = pageLanguage();
-  const plain = ({ provider: _provider, description: _description, words: _words, mark: _mark, ...gateway }: GatewayConfig): GatewayConfig => gateway;
-  const inLanguage = ({ words, ...gateway }: GatewayConfig): GatewayConfig => {
-    const own = words && textByLanguage(language, words);
-    return own ? { ...gateway, words: { [language]: own } } : gateway;
-  };
+export function pageCheckoutConfig(config: CheckoutConfig, { drawn }: { drawn: boolean }): PageCheckoutConfig {
+  const plain = ({ provider: _provider, description: _description, words: _words, mark: _mark, ...gateway }: GatewayConfig) => gateway;
+  const list = (gateways: GatewayConfig[]) => (drawn ? gateways.map(gatewayInPageLanguage) : gateways.map(plain));
   const { gateways, storeGateways } = config;
   return storeGateways
-    ? { ...config, gateways: gateways.map(plain), storeGateways: storeGateways.map(drawn ? inLanguage : plain) }
-    : { ...config, gateways: gateways.map(drawn ? inLanguage : plain) };
+    ? { ...config, gateways: gateways.map(plain), storeGateways: list(storeGateways) }
+    : { ...config, gateways: list(gateways) };
 }
 
 /**

@@ -11,6 +11,7 @@ import type { CheckoutTaxQuote } from "./checkout/tax-quote-contract";
 import type { CustomerOrder } from "./api/customer-auth";
 import type { AccountSummary } from "./account-tabs";
 import type { ReceiptOrder } from "./order-receipt-view";
+import { storeMethods } from "./checkout/what-can-pay";
 import { storefrontLanguage, type StorefrontLanguage } from "./storefront-language";
 import { fromMinor } from "@scalius/shared/money";
 import { STORE_ACTION_AND_AMOUNT_WORDS } from "@scalius/shared/store-words";
@@ -91,8 +92,8 @@ function sampleAmounts(currency: SampleCurrency) {
  * checkout settings every checkout reads), or, with fewer than two, cash on
  * delivery and a hosted gateway, so the theme's payment layout shows.
  */
-function sampleGateways(config: { gateways: CheckoutPageConfig["gateways"] }, language: StorefrontLanguage): CheckoutPageConfig["gateways"] {
-  const own = config.gateways.filter((gateway) => gateway.id !== "gift_card");
+function sampleGateways(config: Pick<CheckoutPageConfig, "gateways" | "storeGateways">, language: StorefrontLanguage): CheckoutPageConfig["gateways"] {
+  const own = storeMethods(config).filter((gateway) => gateway.id !== "gift_card");
   return own.length >= 2
     ? own.map((gateway) => ({ ...gateway, testMode: false }))
     : [
