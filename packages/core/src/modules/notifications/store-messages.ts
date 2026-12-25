@@ -207,6 +207,16 @@ export async function readStoreIdentity(db: Database): Promise<StoreIdentity> {
   return resolveStoreIdentity(statements.length > 0 ? await safeBatch(db, statements) : [], db);
 }
 
+/** What an app is told of the store: its name and message language, not its logo or colours. One round trip. */
+export async function readStoreNameAndLanguage(db: Database): Promise<Pick<StoreIdentity, "name" | "language">> {
+  const [rows, languageRows] = await safeBatch(db, [
+    selectSettingsDocuments(db, [businessDocument, platformDocument]),
+    selectStoreLanguage(db),
+  ]) as [Awaited<ReturnType<typeof selectSettingsDocuments>>, Array<{ locale: string | null }>];
+  const [business, platform] = await Promise.all([businessDocument.fromRows(rows), platformDocument.fromRows(rows)]);
+  return { name: storeDisplayName(business.value, platform.value.storefrontUrl), language: languageOf(languageRows) };
+}
+
 function absoluteHttpUrl(value: string): string | null {
   try {
     const url = new URL(value);

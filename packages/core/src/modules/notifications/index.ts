@@ -97,7 +97,7 @@ export {
   recordSkippedDelivery,
   type OrderNotificationDispatchResult,
 } from "./notifications.service";
-export { buyerMessageScope, buyerStorefrontLink, messageLanguageOf, readOrderMessageScope, readStoreLocales, composeAuthOtpMessage, readStoreIdentity, readStoreName, withRunStoreIdentity, type BuyerMessageScope } from "./store-messages";
+export { buyerMessageScope, buyerStorefrontLink, messageLanguageOf, readOrderMessageScope, readStoreLocales, composeAuthOtpMessage, readStoreIdentity, readStoreName, readStoreNameAndLanguage, withRunStoreIdentity, type BuyerMessageScope } from "./store-messages";
 export { describeNotificationProviderBlock } from "./notification-provider-health";
 export {
   getNotificationTemplates,
