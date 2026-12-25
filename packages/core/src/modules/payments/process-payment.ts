@@ -451,14 +451,16 @@ async function landLatePayment(
 
 /**
  * The settlement of a payment counted already, reported with its fee by a
- * later event: a first report only, so a replay writes nothing. What the order
- * was paid and owes stays; it reads as changed, for what it earned did.
+ * later event: a first report only, so a replay, or a second event at the same
+ * moment, writes nothing. What the order was paid and owes stays; it reads as
+ * changed, for what it earned did. The order comes first: it asks for the
+ * payment's fee before the payment's own write fills it.
  */
 async function recordLateFee(db: Database, orderId: string, paymentId: string, settlement: ReturnType<typeof paymentSettlement>): Promise<void> {
+  const unsaid = and(eq(orderPayments.id, paymentId), isNull(orderPayments.settlementFeeMinor));
   await safeBatch(db, [
-    db.update(orderPayments).set({ ...settlement, updatedAt: sql`unixepoch()` })
-      .where(and(eq(orderPayments.id, paymentId), isNull(orderPayments.settlementFeeMinor))),
-    db.update(orders).set({ updatedAt: sql`unixepoch()` }).where(eq(orders.id, orderId)),
+    db.update(orders).set({ updatedAt: sql`unixepoch()` }).where(and(eq(orders.id, orderId), sql`EXISTS (SELECT 1 FROM ${orderPayments} WHERE ${unsaid})`)),
+    db.update(orderPayments).set({ ...settlement, updatedAt: sql`unixepoch()` }).where(unsaid),
   ]);
 }
 

@@ -218,7 +218,8 @@ export interface ReportedSettlement {
  * The settlement columns of a captured payment. Without a report (or with an
  * unusable one) it is assumed to have settled as presented, explicitly marked
  * `assumed`; only a usable settlement report is marked `reported`. A report in another currency keeps
- * its rate (else the rate between the two amounts); when it settled in the
+ * its rate (else the rate between the two amounts: the payment is what reached
+ * the merchant and the fee kept of it); when it settled in the
  * order's shop currency, `exchangeAdjustmentMinor` is the gain or loss
  * against the order's locked rate (Shopify's currencyExchangeAdjustment),
  * else 0.
@@ -253,7 +254,7 @@ export function paymentSettlement(input: {
   const settlementRate = isFxRate(reported.exchangeRate)
     ? reported.exchangeRate
     : input.amountMinor > 0
-      ? rateBetweenMinor(input.amountMinor, from, reported.amountMinor, to)
+      ? rateBetweenMinor(input.amountMinor, from, reported.amountMinor + (settlementFeeMinor ?? 0), to)
       : SAME_CURRENCY_FX_RATE;
   const order = input.order;
   const exchangeAdjustmentMinor = order && isFxRate(order.fxRate) && order.shopCurrency.toUpperCase() === settlementCurrency

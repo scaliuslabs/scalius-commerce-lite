@@ -1257,7 +1257,8 @@ export async function receiveOrderReturn(
           }).where(orderStillReturnable),
           requestSessionCancelStatement(db, orderId, sql`1 = 1`),
         ]
-      : []),
+      // Units that came back cost the store nothing any more: the order reads as changed.
+      : [db.update(orders).set({ updatedAt: sql`unixepoch()` }).where(eq(orders.id, orderId))]),
     // What came back is not part of what the buyer pays for: a page open for the amount before is closed.
     requestSessionCancelStatement(db, orderId, sql`EXISTS (SELECT 1 FROM ${orders} WHERE ${orders.id} = ${orderId} AND ${orders.balanceDueMinor} > 0)`),
     owesLessForReturnedGoods(db, orderId),

@@ -1723,7 +1723,7 @@ async function markRefundAllocationsFailed(
         }),
         ]),
         ...(params.settlement?.statements ?? []),
-        fulfilmentStatusAgain(db, params.request.orderId),
+        fulfilmentStatusAgain(db, params.request.orderId, params.groupId),
     // eslint-disable-next-line @typescript-eslint/no-explicit-any -- Drizzle D1 batch typing limitation
     ] as any);
     } catch (error: unknown) {

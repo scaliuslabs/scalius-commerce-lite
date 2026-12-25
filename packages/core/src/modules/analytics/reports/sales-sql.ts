@@ -12,8 +12,9 @@
 // two-argument min/max, `= 1` on boolean columns (bigint on PostgreSQL),
 // lowercase snake_case aliases (PostgreSQL folds unquoted identifiers).
 import { sql, type SQL } from "drizzle-orm";
+import { orderItems } from "@scalius/database/schema";
 import { analyticsFactMeasureSql, factFxMultiplierSql, factItemReturnsSql } from "@scalius/database/analytics-rollup";
-import { fxMultiplierText, NON_SALES_STATUSES, salesLinesCtesText, type SalesLineOptions } from "@scalius/database/analytics-sales-sql";
+import { fxMultiplierText, NON_SALES_STATUSES, salesLinesCtesText } from "@scalius/database/analytics-sales-sql";
 import { getDecimalPlaces } from "@scalius/shared/currency";
 import { zoneOffsetSchedule, type ZoneOffsetSchedule } from "@scalius/shared/commerce-time";
 import {
@@ -25,6 +26,7 @@ import {
   type AnalyticsRange,
 } from "@scalius/shared/analytics-period";
 import type { WeekDay } from "@scalius/shared/week-start";
+import { unitsCostedSql } from "../../order-kernel";
 
 export { NON_SALES_STATUSES, shopMinorSql } from "@scalius/database/analytics-sales-sql";
 export type { SalesLineOptions } from "@scalius/database/analytics-sales-sql";
@@ -105,14 +107,18 @@ const ORDER_MEASURES = ["gross", "disc", "returns", "shipping", "taxes", "net_un
  * restocking fee kept): it belongs to the order, not to one of its lines, as
  * does `beside_tax`, what it took off the taxes once goods and delivery were gone.
  */
-export function salesOrdersCte(scope: SalesScope): SQL {
+export function salesOrdersCte(scope: SalesScope, options: { costs?: boolean } = {}): SQL {
   return salesOrdersOfCte(sql`analytics_order_facts f
     where f.shop_currency = ${scope.currency} and f.order_count = 1
-      and f.created_at >= ${scope.start} and f.created_at < ${scope.endExclusive}`);
+      and f.created_at >= ${scope.start} and f.created_at < ${scope.endExclusive}`, options);
 }
 
-/** `so` of any sales facts: `facts` is its FROM and WHERE, the facts named `f`, counted ones only (`f.order_count = 1`). */
-export function salesOrdersOfCte(facts: SQL): SQL {
+/** Whether a return, a refund or a withheld unit names a line of the order, or all its money went back: what `costedLinesCtes` asks of. */
+const TOUCHED = `, case when (f.reversed = 1 and f.given_sum <> 0) or ${["order_return_lines", "order_refund_lines", "order_withheld_units"]
+  .map((table) => `exists (select 1 from ${table} t where t.order_id = f.order_id)`).join(" or ")} then 1 else 0 end as touched`;
+
+/** `so` of any sales facts: `facts` is its FROM and WHERE, the facts named `f`, counted ones only (`f.order_count = 1`). `costs`: for `costedLinesCtes`. */
+export function salesOrdersOfCte(facts: SQL, options: { costs?: boolean } = {}): SQL {
   const measure = analyticsFactMeasureSql("f");
   return sql`so as materialized (
     select f.order_id as id, f.created_at, f.identity, f.reversed, f.incl,
@@ -120,14 +126,29 @@ export function salesOrdersOfCte(facts: SQL): SQL {
       f.order_discount, case when f.reversed = 1 then 0 else f.order_tax - f.line_tax_all end as shipping_tax,
       ${sql.raw(ORDER_MEASURES.map((name) => `${measure[name]} as ${name}`).join(", "))},
       ${sql.raw(measure.returns)} - ${sql.raw(factItemReturnsSql("f"))} as beside,
-      ${sql.raw(measure.taxes)} - (case when f.reversed = 1 then f.line_rev_kept_tax else f.line_kept_tax + f.order_tax - f.line_tax_all end) as beside_tax
+      ${sql.raw(measure.taxes)} - (case when f.reversed = 1 then f.line_rev_kept_tax else f.line_kept_tax + f.order_tax - f.line_tax_all end) as beside_tax${sql.raw(options.costs ? TOUCHED : "")}
     from ${facts}
   )`;
 }
 
 /** `rq` → `lv`: the lines of `so` with their measures (`salesLinesCtesText`). */
-export function salesLinesCtes(options: SalesLineOptions = {}): SQL {
-  return sql.raw(salesLinesCtesText(options));
+export function salesLinesCtes(): SQL {
+  return sql.raw(salesLinesCtesText());
+}
+
+/** Where the lines' SQL text takes the kernel's words for the units that cost something. */
+const UNITS_COSTED = "/* units costed */";
+
+/**
+ * The same lines with the cost of a unit when it was sold (`unit_cost`) and
+ * `kept`, the units that cost the store something (`unitsCostedSql`,
+ * order-kernel). What the sale is net of and what the goods cost are two
+ * questions: a refund takes back money, and only a unit that came back, or never
+ * left, is on the shelf again. Its `so` is asked for `costs`.
+ */
+export function costedLinesCtes(): SQL {
+  const [before, after] = salesLinesCtesText({ unitsCosted: UNITS_COSTED }).split(UNITS_COSTED) as [string, string];
+  return sql`${sql.raw(before)}(select ${unitsCostedSql()} from ${orderItems} where ${sql.raw('"order_items"."id" = oi.id')})${sql.raw(after)}`;
 }
 
 /** Measures over per-order rows, or dimension groups carrying `order_count`. */

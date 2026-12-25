@@ -7561,11 +7561,11 @@ Type: { type: "resource", resourceType: "page" | "category" | "collection" | "pr
 | `shippingMinor` | integer | yes | The delivery charge the buyer paid, less what was given back of it; without tax |
 | `taxMinor` | integer | yes | The tax of what was kept |
 | `costMinor` | integer | yes | What the kept units cost, as each item's cost stood when it was sold: only the units with a known cost (`unitsCosted`) |
-| `unitsKept` | integer | yes | Units sold and not returned |
+| `unitsKept` | integer | yes | What was sold, less what came back and what was refunded before it was sent. A unit refunded but never sent back still counts, for its cost is gone |
 | `unitsCosted` | integer | yes | Those of `unitsKept` whose cost was known when they were sold. Fewer than `unitsKept`: `costMinor` is not the whole cost |
 | `courierChargeMinor` | integer \| null | yes | What couriers charged for the order's parcels, as they answered the bookings, with what they keep for collecting cash when they say so. Null: some parcel left whose charge nobody said (the store's own rider, a courier that names none). 0: no parcel left, or they were free. A booking that was refused or cancelled counts as no parcel |
 | `paymentFeesMinor` | integer \| null | yes | What payment providers kept of the order's payments. Null: a provider took money and has not said its fee, or said it in a currency with no known rate. 0: nothing went through a provider (cash, a payment recorded by hand, a gift card, nothing paid yet), or it was free. The fee of a disputed payment is not in it, as it is not in the store's own profit report |
-| `lines` | { orderItemId: string, productId: string, variantId: string \| null, quantity: integer, returnedQuantity: integer, netSalesMinor: integer, unitCostMinor: integer \| null }[] | yes | The goods and services sold. A gift card is no sale until it is spent, so its line is not here |
+| `lines` | { orderItemId: string, productId: string, variantId: string \| null, quantity: integer, returnedQuantity: integer, unitsKept: integer, netSalesMinor: integer, unitCostMinor: integer \| null }[] | yes | The goods and services sold. A gift card is no sale until it is spent, so its line is not here |
 
 ### OrderQuoteResource
 

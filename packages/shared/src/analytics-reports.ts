@@ -362,7 +362,7 @@ export const ANALYTICS_REPORTS = [
     period: "range",
     columns: [
       text("product"),
-      count("net_items_sold"),
+      count("items_kept"),
       count("costed_items"),
       money("net_sales"),
       money("cost_of_goods"),

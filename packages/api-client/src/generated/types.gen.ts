@@ -5704,7 +5704,7 @@ export type OrderMarginResource = {
      */
     costMinor: number;
     /**
-     * Units sold and not returned.
+     * What was sold, less what came back and what was refunded before it was sent. A unit refunded but never sent back still counts, for its cost is gone.
      */
     unitsKept: number;
     /**
@@ -5728,9 +5728,13 @@ export type OrderMarginResource = {
         variantId: string | null;
         quantity: number;
         /**
-         * Units of accepted returns; all of them once the whole order was returned or refunded.
+         * Units whose sale was taken back: those of accepted returns; all of them once the whole order was returned or refunded.
          */
         returnedQuantity: number;
+        /**
+         * The line's part of the order's `unitsKept`: what was sold, less what came back and what was refunded before it was sent. The line cost `unitCostMinor` times this.
+         */
+        unitsKept: number;
         /**
          * The line after its discount and its returned units; without tax.
          */

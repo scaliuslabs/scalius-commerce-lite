@@ -39223,7 +39223,7 @@
     },
     "unitsKept": {
      "type": "integer",
-     "description": "Units sold and not returned."
+     "description": "What was sold, less what came back and what was refunded before it was sent. A unit refunded but never sent back still counts, for its cost is gone."
     },
     "unitsCosted": {
      "type": "integer",
@@ -39259,7 +39259,11 @@
        },
        "returnedQuantity": {
         "type": "integer",
-        "description": "Units of accepted returns; all of them once the whole order was returned or refunded."
+        "description": "Units whose sale was taken back: those of accepted returns; all of them once the whole order was returned or refunded."
+       },
+       "unitsKept": {
+        "type": "integer",
+        "description": "The line's part of the order's `unitsKept`: what was sold, less what came back and what was refunded before it was sent. The line cost `unitCostMinor` times this."
        },
        "netSalesMinor": {
         "type": "integer",
@@ -39277,6 +39281,7 @@
        "variantId",
        "quantity",
        "returnedQuantity",
+       "unitsKept",
        "netSalesMinor",
        "unitCostMinor"
       ]

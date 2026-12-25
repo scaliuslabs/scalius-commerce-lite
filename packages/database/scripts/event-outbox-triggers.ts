@@ -671,7 +671,7 @@ const BETA_EVENT_TRIGGER_SPECS: EventTriggerSpec[] = [
   },
   ...(["insert", "update"] as const).map((event): EventTriggerSpec => ({
     name: `payments_${event}`, table: "order_payments", event,
-    ...(event === "update" ? { when: changed("status") } : {}),
+    ...(event === "update" ? { when: changed("status", "settlement_fee_minor") } : {}),
     topic: "payment.updated", resourceId: NEW("id"),
     facts: [["paymentId", NEW("id")], ["orderId", NEW("order_id")], ["provider", NEW("payment_method")], ["previousStatus", event === "insert" ? NULL : OLD("status")], ["status", NEW("status")]],
   })),
@@ -1108,10 +1108,15 @@ const LINE_AMENDMENTS_BEFORE_0263: readonly EventAmendmentSpec[] = EVENT_AMENDME
   .filter((spec) => INSTALLED_IN_0263.has(spec.name))
   .map((spec) => ({ ...spec, topics: ["order.fulfilled", ...spec.topics], resourceIds: [NEW("order_id"), ...spec.resourceIds] }));
 
+/** `payment.updated` also says that the provider told its fee after the payment landed; the guard before it. */
+export const PAYMENT_FEE_MIGRATION = "0285_payment_settlement_fee";
+const EVENT_WHEN_BEFORE_PAYMENT_FEE: Readonly<Record<string, EventCondition>> = { payments_update: changed("status") };
+
 const current = (spec: EventTriggerSpec): RenderedSpec => ({ ...spec, resourceType: EVENT_TOPIC_RESOURCE[spec.topic] });
-/** A spec as the migrations before 0179 (and before 0254) installed it: with its earlier guard. */
+const earlierWhen = (name: string) => EVENT_WHEN_BEFORE_0179[name] ?? EVENT_WHEN_BEFORE_0254[name] ?? EVENT_WHEN_BEFORE_PAYMENT_FEE[name];
+/** A spec as the migrations before its guard changed installed it: with its earlier guard. */
 const before0179 = (spec: EventTriggerSpec): EventTriggerSpec => {
-  const when = EVENT_WHEN_BEFORE_0179[spec.name] ?? EVENT_WHEN_BEFORE_0254[spec.name];
+  const when = earlierWhen(spec.name);
   return when ? { ...spec, when } : spec;
 };
 /** A spec as the migrations before 0172 installed it: without the facts 0172 added. */
@@ -1131,6 +1136,7 @@ export const EVENT_TRIGGER_MIGRATIONS: Readonly<Record<string, string>> = Object
 
 /** The migration file name (without `.sql`) that installs the current trigger. */
 export function eventTriggerMigration(spec: Pick<EventTriggerSpec, "name">): string {
+  if (EVENT_WHEN_BEFORE_PAYMENT_FEE[spec.name]) return PAYMENT_FEE_MIGRATION;
   if (INSTALLED_IN_0263.has(spec.name)) return ONE_HANDOVER_EVENT_MIGRATION;
   if (INSTALLED_IN_0255.has(spec.name)) return ORDER_EXPIRED_MIGRATION;
   if (EVENT_WHEN_BEFORE_0254[spec.name]) return ORDER_PAID_MIGRATION;
@@ -1487,8 +1493,8 @@ const superseded = [
     spec: current(before0172(spec)),
     demandGated: true,
   })),
-  // The demand-gated forms 0155 installed for the triggers 0179 and 0254 re-created.
-  ...EVENT_TRIGGER_SPECS.filter((spec) => (EVENT_WHEN_BEFORE_0179[spec.name] ?? EVENT_WHEN_BEFORE_0254[spec.name]) !== undefined).map((spec) => ({
+  // The demand-gated forms 0155 installed for the triggers a later migration gave another guard.
+  ...EVENT_TRIGGER_SPECS.filter((spec) => earlierWhen(spec.name) !== undefined).map((spec) => ({
     migration: EVENT_DEMAND_MIGRATION,
     spec: current(before0179(spec)),
     demandGated: true,

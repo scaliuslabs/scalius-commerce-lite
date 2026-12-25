@@ -29,11 +29,11 @@ export async function compareMargins(db: Database, raw: Pick<HistoryStore, "run"
       netSalesMinor: sold ? order.gross - order.disc - order.returns : 0,
       shippingMinor: sold ? order.shipping : 0,
       taxMinor: sold ? order.taxes : 0,
-      costMinor: sold ? sum(costed, (line) => line.cost! * line.units) : 0,
-      unitsKept: sold ? order.units : 0,
-      unitsCosted: sold ? sum(costed, (line) => line.units) : 0,
+      costMinor: sold ? sum(costed, (line) => line.cost! * line.kept) : 0,
+      unitsKept: sold ? sum(order.lines, (line) => line.kept) : 0,
+      unitsCosted: sold ? sum(costed, (line) => line.kept) : 0,
       lines: sold ? order.lines.map((line) => ({
-        orderItemId: line.id, productId: line.product, variantId: line.variant, quantity: line.quantity, returnedQuantity: line.quantity - line.units,
+        orderItemId: line.id, productId: line.product, variantId: line.variant, quantity: line.quantity, returnedQuantity: line.quantity - line.units, unitsKept: line.kept,
         netSalesMinor: line.gross - line.disc - line.returns, unitCostMinor: line.cost,
       })) : [],
     });
@@ -55,12 +55,12 @@ export async function compareMargins(db: Database, raw: Pick<HistoryStore, "run"
   const report = await getAnalyticsReportPage(ctx, "profit_by_product", { from: "2026-01-20", to: "2026-06-17", page: 1, pageSize: 50 }, { customers: true, costs: true });
   const counted = margins.filter((margin) => margin.counted && margin.currency === ctx.currency.code);
   expect({
-    net_items_sold: sum(counted, (margin) => margin.unitsKept),
+    items_kept: sum(counted, (margin) => margin.unitsKept),
     costed_items: sum(counted, (margin) => margin.unitsCosted),
     net_sales: sum(counted, (margin) => margin.netSalesMinor),
     cost_of_goods: sum(counted, (margin) => margin.costMinor),
   }, seed).toEqual({
-    net_items_sold: report.totals.net_items_sold, costed_items: report.totals.costed_items,
+    items_kept: report.totals.items_kept, costed_items: report.totals.costed_items,
     net_sales: report.totals.net_sales, cost_of_goods: report.totals.cost_of_goods,
   });
 }
@@ -116,4 +116,83 @@ export async function compareCharges(db: Database, run: (statement: string) => P
   const margins = await readOrderMargins(db, undefined, 100);
   expect(Object.fromEntries(margins.map((margin) => [margin.orderId, [margin.courierChargeMinor, margin.paymentFeesMinor]])))
     .toEqual(Object.fromEntries(CASES.map((entry) => [entry.id, [entry.courier, entry.fees]])));
+}
+
+/**
+ * What a unit costs the store, in the report and order by order: two shirts at
+ * ৳500 and a scarf at ৳100 in every order, and `kept`, how many of each cost it
+ * something. Counted by hand.
+ */
+export async function compareUnitsKept(db: Database, run: (statement: string) => Promise<void>): Promise<void> {
+  type Named = Array<[item: "shirt" | "scarf", units: number, back?: number]>;
+  const refunded = (lines: Named, more: { status?: string; cheaper?: true } = {}) => ({ lines, ...more });
+  const back = (item: "shirt" | "scarf", approved: number, received: number, status = "completed") => ({ item, approved, received, status });
+  const CASES: Array<{
+    id: string; why: string; status?: string; allBack?: true; sent?: [shirts: number, scarf: number]; parcelBack?: true;
+    refunds?: Array<ReturnType<typeof refunded>>; returns?: Array<ReturnType<typeof back>>; withheld?: number; kept: [shirts: number, scarf: number];
+  }> = [
+    { id: "to_send", why: "nothing left yet: all of it is still to send", status: "confirmed", kept: [2, 1] },
+    { id: "refunded_unsent", why: "one shirt refunded before it left is on the shelf", status: "confirmed", refunds: [refunded([["shirt", 1]])], kept: [1, 1] },
+    { id: "half_sent", why: "one shirt left, the other was refunded instead", status: "confirmed", sent: [1, 0], refunds: [refunded([["shirt", 1]])], kept: [1, 1] },
+    { id: "refund_on_its_way", why: "a refund not settled holds its unit back too", status: "confirmed", refunds: [refunded([["shirt", 1]], { status: "pending" })], kept: [1, 1] },
+    { id: "refund_failed", why: "its unit is to send again", status: "confirmed", refunds: [refunded([["shirt", 1]], { status: "failed" })], kept: [2, 1] },
+    { id: "cheaper", why: "a price reduction: both shirts are still sent", status: "confirmed", refunds: [refunded([["shirt", 2]], { cheaper: true })], kept: [2, 1] },
+    { id: "withheld", why: "a gift card's settlement withheld one shirt", status: "confirmed", withheld: 1, kept: [1, 1] },
+    { id: "sent_refunded", why: "one shirt refunded and never sent back is lost all the same", sent: [2, 1], refunds: [refunded([["shirt", 1]])], kept: [2, 1] },
+    { id: "sent_all_refunded", why: "all the money back, nothing came back", status: "refunded", allBack: true, sent: [2, 1], refunds: [refunded([["shirt", 2], ["scarf", 1]])], kept: [2, 1] },
+    { id: "sent_all_refunded_unnamed", why: "the same, the refund named nothing", status: "refunded", allBack: true, sent: [2, 1], kept: [2, 1] },
+    { id: "part_sent_all_refunded", why: "one shirt had left; the rest will not", status: "refunded", allBack: true, sent: [1, 0], kept: [1, 0] },
+    { id: "came_back", why: "one shirt came back and was refunded", sent: [2, 1], returns: [back("shirt", 1, 1)], refunds: [refunded([["shirt", 1, 1]])], kept: [1, 1] },
+    { id: "on_its_way_back", why: "a return accepted and not here yet", sent: [2, 1], returns: [back("shirt", 1, 0, "approved")], kept: [2, 1] },
+    { id: "return_called_off", why: "a return that never happened", sent: [2, 1], returns: [back("shirt", 1, 0, "cancelled")], kept: [2, 1] },
+    { id: "all_back_refunded", why: "all of it came back, then the money", status: "refunded", allBack: true, sent: [2, 1], returns: [back("shirt", 2, 2), back("scarf", 1, 1)], kept: [0, 0] },
+    { id: "returned", why: "the courier brought it back", status: "returned", sent: [2, 1], kept: [0, 0] },
+    { id: "returned_refunded", why: "the courier brought it back, then the money went", status: "refunded", allBack: true, parcelBack: true, kept: [0, 0] },
+  ];
+  await run(`INSERT INTO products (id, name, slug, price_minor, is_active) VALUES ('shirt', 'Shirt', 'shirt', 80000, 1), ('scarf', 'Scarf', 'scarf', 20000, 1)`);
+  const LINES = [["shirt", 2, 80_000, 50_000], ["scarf", 1, 20_000, 10_000]] as const;
+  for (const { id, status = "delivered", allBack, sent = [0, 0], parcelBack, refunds = [], returns = [], withheld } of CASES) {
+    await run(`INSERT INTO orders (id, customer_name, customer_phone, requires_shipping, subtotal_amount_minor, total_amount_minor, balance_due_minor, status, payment_method, created_at, updated_at)
+      VALUES ('${id}', 'Buyer', '+8801712345678', 0, 180000, 180000, 180000, 'confirmed', 'cod', 1780000000, 1780000000)`);
+    for (const [index, [item, quantity, price, cost]] of LINES.entries()) {
+      await run(`INSERT INTO order_items (id, order_id, product_id, quantity, unit_price_minor, line_subtotal_minor, fulfillment_type, fulfilled_quantity) VALUES ('${id}_${item}', '${id}', '${item}', ${quantity}, ${price}, ${price * quantity}, 'ship', ${parcelBack ? 0 : sent[index]})`);
+      await run(`UPDATE order_items SET unit_cost_minor = ${cost} WHERE id = '${id}_${item}'`);
+    }
+    if (parcelBack) {
+      await run(`INSERT INTO delivery_shipments (id, order_id, provider_type, status, external_id) VALUES ('${id}_s', '${id}', 'pathao', 'returned', 'EXT')`);
+      await run(`INSERT INTO order_fulfillments (id, order_id, kind, status, request_key, actor_type, shipment_id) VALUES ('${id}_f', '${id}', 'ship', 'active', '${id}', 'system', '${id}_s')`);
+      for (const [item, quantity] of LINES) await run(`INSERT INTO order_fulfillment_lines (id, fulfillment_id, order_id, order_item_id, quantity) VALUES ('${id}_f_${item}', '${id}_f', '${id}', '${id}_${item}', ${quantity})`);
+    }
+    for (const [index, entry] of returns.entries()) {
+      await run(`INSERT INTO order_returns (id, order_id, status, reason, actor_type, source) VALUES ('${id}_r${index}', '${id}', 'requested', 'Size', 'admin', 'admin')`);
+      await run(`INSERT INTO order_return_lines (id, return_id, order_id, order_item_id, inventory_tracked, requested_quantity, approved_quantity) VALUES ('${id}_r${index}_l', '${id}_r${index}', '${id}', '${id}_${entry.item}', 0, ${entry.approved}, 0)`);
+      if (entry.status !== "cancelled") {
+        await run(`UPDATE order_return_lines SET approved_quantity = ${entry.approved} WHERE id = '${id}_r${index}_l'`);
+        await run(`UPDATE order_returns SET status = 'approved' WHERE id = '${id}_r${index}'`);
+        await run(`UPDATE order_return_lines SET received_quantity = ${entry.received}, untracked_quantity = ${entry.received} WHERE id = '${id}_r${index}_l'`);
+      }
+      if (entry.status !== "approved") await run(`UPDATE order_returns SET status = '${entry.status}' WHERE id = '${id}_r${index}'`);
+    }
+    for (const [index, entry] of refunds.entries()) {
+      await run(`INSERT INTO order_refunds (id, order_id, status, currency, amount_minor, price_reduction) VALUES ('${id}_m${index}', '${id}', '${entry.status ?? "refunded"}', 'BDT', 1000, ${entry.cheaper ? 1 : 0})`);
+      for (const [item, units, wereBack = 0] of entry.lines) await run(`INSERT INTO order_refund_lines (id, refund_id, order_id, order_item_id, quantity, back_quantity) VALUES ('${id}_m${index}_${item}', '${id}_m${index}', '${id}', '${id}_${item}', ${units}, ${wereBack})`);
+    }
+    if (withheld) await run(`INSERT INTO order_withheld_units (id, refund_group_id, order_id, order_item_id, quantity) VALUES ('${id}_w', '${id}_g', '${id}', '${id}_shirt', ${withheld})`);
+    await run(`UPDATE orders SET status = '${status}'${allBack ? ", payment_status = 'refunded', balance_due_minor = 0" : ""} WHERE id = '${id}'`);
+  }
+  const margins = new Map((await readOrderMargins(db, undefined, 100)).map((margin) => [margin.orderId, margin]));
+  const of = (id: string) => {
+    const margin = margins.get(id)!;
+    const units = Object.fromEntries(margin.lines.map((line) => [line.productId, line.unitsKept]));
+    return { kept: [units.shirt, units.scarf], unitsKept: margin.unitsKept, unitsCosted: margin.unitsCosted, costMinor: margin.costMinor };
+  };
+  for (const { id, why, kept: [shirts, scarf] } of CASES) {
+    expect(of(id), `${id}: ${why}`).toEqual({ kept: [shirts, scarf], unitsKept: shirts + scarf, unitsCosted: shirts + scarf, costMinor: shirts * 50_000 + scarf * 10_000 });
+  }
+  const ctx = await createAnalyticsContext(db, "UTC", new Date(1_780_000_000_000));
+  const report = await getAnalyticsReportPage(ctx, "profit_by_product", { from: "2026-05-01", to: "2026-06-17", page: 1, pageSize: 50 }, { customers: true, costs: true });
+  const total = (index: 0 | 1) => CASES.reduce((sum, entry) => sum + entry.kept[index], 0);
+  expect(Object.fromEntries(report.rows.filter((row) => !row.id.startsWith("__")).map((row) => [row.id, [row.values.items_kept, row.values.costed_items, row.values.cost_of_goods, row.values.cost_coverage]]))).toEqual({
+    shirt: [total(0), total(0), total(0) * 50_000, 100], scarf: [total(1), total(1), total(1) * 10_000, 100],
+  });
 }

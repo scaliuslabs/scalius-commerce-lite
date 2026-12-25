@@ -12,7 +12,7 @@
 // owed money (./return-owed), never another unit. Together the units left and
 // the units owed are exactly those the buyer paid for and has not got.
 import type { Database } from "@scalius/database/client";
-import { orderFulfillmentLines, orderItems, orderRefundLines, orderRefunds, orderReturnLines, orderReturns, orders, orderWithheldUnits } from "@scalius/database/schema";
+import { deliveryShipments, orderFulfillmentLines, orderFulfillments, orderItems, orderRefundLines, orderRefunds, orderReturnLines, orderReturns, orders, orderWithheldUnits } from "@scalius/database/schema";
 import { and, eq, or, sql, type SQL } from "drizzle-orm";
 import type { SQLiteColumn } from "drizzle-orm/sqlite-core";
 import { qualifiedColumn } from "../../utils/qualified-column";
@@ -104,22 +104,47 @@ export function statusWithNothingLeftSql(orderId: string, allMoneyBack = false):
 }
 
 /**
- * The order's row once a refund (or a part of one) ended without its money
- * going back: the units it named are left to send again. Writes nothing when
- * the status already says so, unless the refund ended `partial` and names a
- * gift card: what went back of it for the card is no sale's from now on
- * (`salesMoneyBackSql`), so what the order earned changed with no money moving.
+ * Units of the `order_items` row whose cost is the store's: those that left and
+ * did not come back, whatever was refunded, and those still to send. A unit
+ * refunded before it left costs nothing: it is on the shelf. Correlated to it.
+ *
+ * An order that came back whole (`returned`) has none. One whose money all went
+ * back after that (`refunded`) sends nothing more, and says what came back by
+ * its returns or, where it was never opened as one, by its parcels.
  */
-export function fulfilmentStatusAgain(db: Database, orderId: string) {
+export function unitsCostedSql(): SQL<number> {
+  const id = qualifiedColumn(orderItems.id);
+  const left = qualifiedColumn(orderItems.fulfilledQuantity);
+  return sql<number>`(SELECT CASE WHEN unit.status = 'returned' THEN 0 ELSE CASE WHEN ${left} > unit.back THEN ${left} - unit.back ELSE 0 END
+      + CASE WHEN unit.status = 'refunded' THEN 0 ELSE ${unitsLeftSql()} END END
+    FROM (SELECT came.status, CASE WHEN came.status = 'refunded' AND came.parcels > came.returns THEN came.parcels ELSE came.returns END AS back
+      FROM (SELECT ${receivedUnitsSql(id)} AS returns, COALESCE((
+          SELECT CAST(SUM(${qualifiedColumn(orderFulfillmentLines.quantity)}) AS BIGINT) FROM ${orderFulfillmentLines}
+          INNER JOIN ${orderFulfillments} ON ${qualifiedColumn(orderFulfillments.id)} = ${qualifiedColumn(orderFulfillmentLines.fulfillmentId)}
+          INNER JOIN ${deliveryShipments} ON ${qualifiedColumn(deliveryShipments.id)} = ${qualifiedColumn(orderFulfillments.shipmentId)}
+          WHERE ${qualifiedColumn(orderFulfillmentLines.orderItemId)} = ${id} AND ${qualifiedColumn(orderFulfillments.status)} = 'active'
+            AND ${qualifiedColumn(deliveryShipments.status)} = 'returned'
+        ), 0) AS parcels, (SELECT sold.status FROM ${orders} AS sold WHERE sold.id = ${qualifiedColumn(orderItems.orderId)}) AS status) AS came) AS unit)`.mapWith(Number);
+}
+
+/**
+ * The order's row once a refund (or a part of one) ended without its money
+ * going back: the units it named are left to send again. `refundGroupId` names
+ * the refund that may have ended here. What the order earned then changes even
+ * where the status does not, and the order reads as changed (its version stays,
+ * for staff see the same order): a failed refund gives up the unsent units it
+ * held back, and what went back of a `partial` one for a gift card is no sale's
+ * (`salesMoneyBackSql`).
+ */
+export function fulfilmentStatusAgain(db: Database, orderId: string, refundGroupId?: string) {
+  const moved = sql`${orders.fulfillmentStatus} <> ${orderFulfilmentStatusSql(orderId)}`;
   return db.update(orders).set({
     fulfillmentStatus: orderFulfilmentStatusSql(orderId),
-    version: sql`${orders.version} + 1`,
+    version: sql`CASE WHEN ${moved} THEN ${orders.version} + 1 ELSE ${orders.version} END`,
     updatedAt: sql`unixepoch()`,
-  }).where(and(eq(orders.id, orderId), or(
-    sql`${orders.fulfillmentStatus} <> ${orderFulfilmentStatusSql(orderId)}`,
-    sql`EXISTS (SELECT 1 FROM ${orderRefunds} AS ended
-      JOIN ${orderRefundLines} AS named ON named.order_id = ended.order_id AND named.refund_id = ended.id
-      JOIN ${orderItems} AS card ON card.id = named.order_item_id
-      WHERE ended.order_id = ${orderId} AND ended.status = 'partial' AND card.fulfillment_type = 'gift_card')`,
-  )));
+  }).where(and(eq(orders.id, orderId), or(moved, refundGroupId === undefined ? undefined : sql`EXISTS (SELECT 1 FROM ${orderRefunds} AS ended
+    JOIN ${orderRefundLines} AS named ON named.refund_id = ended.id
+    JOIN ${orderItems} AS item ON item.id = named.order_item_id
+    WHERE ended.id = ${refundGroupId}
+      AND CASE ended.status WHEN 'failed' THEN item.fulfilled_quantity < item.quantity WHEN 'partial' THEN item.fulfillment_type = 'gift_card' ELSE 1 = 0 END)`)));
 }

@@ -327,7 +327,10 @@ export async function writeHistory(store: HistoryStore, seed: string, options: {
       await store.run(`UPDATE order_return_lines SET approved_quantity = ${units} WHERE return_id = ${q(key)}`);
       await store.run(`UPDATE order_returns SET status = 'approved' WHERE id = ${q(key)}`);
       line.accepted += units;
-      if (dice.chance(0.6)) await store.run(`UPDATE order_returns SET status = 'completed' WHERE id = ${q(key)}`);
+      if (dice.chance(0.6)) {
+        await store.run(`UPDATE order_return_lines SET received_quantity = ${units}, untracked_quantity = ${units} WHERE return_id = ${q(key)}`);
+        await store.run(`UPDATE order_returns SET status = 'completed' WHERE id = ${q(key)}`);
+      }
     },
     async dispute(order) {
       const left = order.paid - order.given - order.disputed;
