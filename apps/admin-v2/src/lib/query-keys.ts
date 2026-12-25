@@ -53,7 +53,6 @@ export const queryKeys = {
       params !== undefined
         ? (["products", "collection-options", params] as const)
         : (["products", "collection-options"] as const),
-    stats: () => ["products", "stats"] as const,
     variants: (productId: string) =>
       ["products", "variants", productId] as const,
   },

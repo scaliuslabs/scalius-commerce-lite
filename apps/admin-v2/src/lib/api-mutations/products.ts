@@ -11,7 +11,6 @@ import {
   getServerFnError,
   invalidateDashboardQueries,
   invalidateProductLookupQueries,
-  invalidateProductStatsQueries,
   queryKeys,
 } from "./shared";
 import { readProductRevisionConflict } from "../admin-api-conflicts";
@@ -40,7 +39,6 @@ export function useTrashProduct() {
     onSuccess: (_data, variables) => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.products.list() });
       invalidateProductLookupQueries(queryClient);
-      invalidateProductStatsQueries(queryClient);
       invalidateDashboardQueries(queryClient);
       queryClient.removeQueries({ queryKey: queryKeys.products.detail(variables.id) });
       toast.success(t("movedToTrash"));
@@ -63,7 +61,6 @@ export function useDuplicateProduct() {
       })),
     onSuccess: (copy) => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.products.list() });
-      invalidateProductStatsQueries(queryClient);
       toast.success(t("duplicated"));
       void navigate({ to: "/admin/products/$productId/edit", params: { productId: copy.id } });
     },
