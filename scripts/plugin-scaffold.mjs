@@ -385,6 +385,7 @@ Then \`${scalius} pack ${target} --key <folder>\`. Verify the composed pages in 
 ## Docs
 
 - Build a theme (the portability rules, with examples): ${docs}/themes.md
+- Every token and block of a theme template, with its values: ${docs}/theme-template.md
 - Apps (manifest, lifecycle, storage, routes): ${docs}/apps.md
 - Storefront reference (sections, skins, islands, budgets): ${docs}/storefront.md
 - Commerce hooks (scopes, events, checkout functions, the stable API): ${docs}/commerce-hooks.md

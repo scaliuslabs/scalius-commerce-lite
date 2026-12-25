@@ -4891,5 +4891,12 @@
   "change": "sdk.packages/shared/src/plugins/providers/messaging.d.ts#TypeAliasDeclaration:SmsSend: the declaration was removed.",
   "reason": "Pre-release (one answer for every sender, Dec 25, 2026): `MessageSent` replaces it.",
   "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "c68b95648c5713c8",
+  "change": "sdk.packages/plugin-sdk/src/manifest-types.d.ts#TypeAliasDeclaration:Manifest: an existing signature changed or gained a required member.",
+  "reason": "Pre-release (typed theme templates, Dec 25, 2026): `defineManifest` types a template's `theme` and a page preset's `sections`, which were open records, by the keys and values every store already checked (docs/theme-template.md lists them). Fix the key or value the error points at; a theme written for an older `themeVersion` uses `satisfies PluginManifestInput` instead. A theme that validates needs no other change.",
+  "type": "break"
  }
 ]

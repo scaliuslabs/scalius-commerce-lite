@@ -7,10 +7,20 @@
 // loose types, so every existing app compiles unchanged.
 
 import type { PluginManifestInput, PluginSettingValue } from "@scalius/shared/plugins";
+import type { StorefrontAppSectionsDeclaration, StorefrontAppTemplateDeclaration } from "@scalius/shared/storefront-theme/app-templates";
 import type { StorefrontImage, StorefrontProductCard, StorefrontResolvedSettings } from "@scalius/shared/plugins/storefront-protocol";
 import type { PluginContext, PluginMoney, PluginObjectCollection, PluginObjects } from "./context";
 
-type Manifest = PluginManifestInput;
+type LooseStorefront = NonNullable<PluginManifestInput["storefront"]>;
+type LooseTemplate = NonNullable<LooseStorefront["templates"]>[number];
+type LoosePreset = NonNullable<LooseStorefront["pagePresets"]>[number];
+/** The manifest `defineManifest` takes: a template's theme and a preset's sections by their own keys, which the manifest schema leaves open. */
+type Manifest = Omit<PluginManifestInput, "storefront"> & {
+  storefront?: Omit<LooseStorefront, "templates" | "pagePresets"> & {
+    templates?: Array<Omit<LooseTemplate, "theme"> & { theme: StorefrontAppTemplateDeclaration }>;
+    pagePresets?: Array<Omit<LoosePreset, "sections"> & { sections: StorefrontAppSectionsDeclaration }>;
+  };
+};
 
 /** Marks a manifest from `defineManifest` (type only: no such property exists at runtime). */
 declare const DEFINED_MANIFEST: unique symbol;
@@ -121,7 +131,7 @@ export type StorefrontSettingsOf<M, Kind extends "section" | "component" | "skin
 
 /** Not a key of the manifest here: `Allowed` lists the ones there are. */
 export interface UnknownManifestKey<Allowed> { readonly theKeysHere: Allowed }
-type KeysOf<Shape> = Shape extends unknown ? keyof Shape : never;
+type KeysOf<Shape> = Shape extends unknown ? keyof Shape & string : never;
 type ValueAt<Shape, Key> = Shape extends unknown ? (Key extends keyof Shape ? NonNullable<Shape[Key]> : never) : never;
 /** `T`, with every key its shape does not have marked as unknown (a generic parameter takes extra keys silently). */
 type OnlyKnownKeys<T, Shape> =
