@@ -66,34 +66,7 @@ export interface AgentRequiredClientActionResult {
   };
 }
 
-export interface DispatchAgentOperationOptions {
-  operation: AgentOperationManifestEntry;
-  input: AgentOperationInput;
-  principal: AgentPrincipal;
-  env: Env;
-  ctx: ExecutionContext;
-  /** Recorded on the audit row when the call passed a confirmation step. */
-  confirmedBy?: AgentConfirmation;
-  /**
-   * A native dry run: the route receives `dryRun: true` (in the JSON body, or
-   * the query for body-less methods) and must validate, price and check its
-   * guards without writing. Only for operations whose registry entry declares
-   * native dry-run support.
-   */
-  dryRun?: "native";
-  /**
-   * Only ask the route whether it would take this input (its own validation,
-   * answered by the admin boundary); nothing runs, and the check is neither
-   * rate-limited nor audited (the call it precedes is). Dashboard operations only.
-   */
-  validateOnly?: true;
-  /** For a `money_fields` write: the money fields this call changes, as the dispatcher found them. */
-  moneyFieldsChanged?: readonly string[];
-  /** The dashboard approval this call redeemed, recorded on the write's audit row and order timeline. */
-  approvalId?: string;
-  /** A read asked for its file's text in the result (`inline: true`); only operations with an inline cap take it. */
-  inlineArtifact?: true;
-}
+export type DispatchAgentOperationOptions = DispatchOperationOptions<AgentPrincipal>;
 
 function manifestAuthorizationInput(operation: AgentOperationManifestEntry) {
   return {
@@ -662,12 +635,26 @@ export interface DispatchOperationOptions<P extends OperationPrincipal> {
   principal: P;
   env: Env;
   ctx: ExecutionContext;
+  /** Recorded on the audit row when the call passed a confirmation step. */
   confirmedBy?: AgentConfirmation;
+  /**
+   * A native dry run: the route receives `dryRun: true` (in the JSON body, or
+   * the query for body-less methods) and must validate, price and check its
+   * guards without writing. Only for operations whose registry entry declares
+   * native dry-run support.
+   */
   dryRun?: "native";
+  /**
+   * Only ask the route whether it would take this input (its own validation,
+   * answered by the admin boundary); nothing runs, and the check is neither
+   * rate-limited nor audited (the call it precedes is). Dashboard operations only.
+   */
   validateOnly?: true;
+  /** For a `money_fields` write: the money fields this call changes, as the dispatcher found them. */
   moneyFieldsChanged?: readonly string[];
   /** The dashboard approval this call redeemed, recorded on the write's audit row and order timeline. */
   approvalId?: string;
+  /** A read asked for its file's text in the result (`inline: true`); only operations with an inline cap take it. */
   inlineArtifact?: true;
   /** The call that runs this charged the rate limit for it already. */
   prepaid?: true;

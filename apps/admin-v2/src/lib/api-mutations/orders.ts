@@ -11,6 +11,7 @@ import {
   postApiV1AdminOrdersByIdMarkDelivered,
   postApiV1AdminOrdersByIdNotificationsByOutboxIdResend,
   postApiV1AdminOrdersByIdNotificationsByOutboxIdRetry,
+  postApiV1AdminOrdersByIdPaymentIssuesByIssueIdSettle,
   deleteApiV1AdminOrdersByIdPaymentLink,
   postApiV1AdminOrdersByIdPaymentLink,
   postApiV1AdminOrdersByIdPickupReady,

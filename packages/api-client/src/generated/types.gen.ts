@@ -76132,6 +76132,68 @@ export type PostApiV1AdminOrdersByIdRefundKeptResponses = {
 
 export type PostApiV1AdminOrdersByIdRefundKeptResponse = PostApiV1AdminOrdersByIdRefundKeptResponses[keyof PostApiV1AdminOrdersByIdRefundKeptResponses];
 
+export type PostApiV1AdminOrdersByIdPaymentIssuesByIssueIdSettleData = {
+    body: {
+        reason: string;
+    };
+    path: {
+        id: string;
+        issueId: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/orders/{id}/payment-issues/{issueId}/settle';
+};
+
+export type PostApiV1AdminOrdersByIdPaymentIssuesByIssueIdSettleErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Conflict
+     */
+    409: ErrorResponse;
+    /**
+     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
+     */
+    413: {
+        success: false;
+        error: {
+            code: string;
+            message: string;
+            details?: unknown;
+        };
+    };
+};
+
+export type PostApiV1AdminOrdersByIdPaymentIssuesByIssueIdSettleError = PostApiV1AdminOrdersByIdPaymentIssuesByIssueIdSettleErrors[keyof PostApiV1AdminOrdersByIdPaymentIssuesByIssueIdSettleErrors];
+
+export type PostApiV1AdminOrdersByIdPaymentIssuesByIssueIdSettleResponses = {
+    /**
+     * Whether it was settled before
+     */
+    200: {
+        success: true;
+        data: {
+            replayed: boolean;
+        };
+    };
+};
+
+export type PostApiV1AdminOrdersByIdPaymentIssuesByIssueIdSettleResponse = PostApiV1AdminOrdersByIdPaymentIssuesByIssueIdSettleResponses[keyof PostApiV1AdminOrdersByIdPaymentIssuesByIssueIdSettleResponses];
+
 export type PostApiV1AdminOrdersByIdMarkDeliveredData = {
     body: {
         /**
@@ -80538,7 +80600,7 @@ export type GetApiV1AdminOrdersByIdTimelineResponses = {
         data: {
             events: Array<{
                 id: string;
-                kind: 'placed' | 'comment' | 'status_changed' | 'details_edited' | 'items_edited' | 'shipment_created' | 'cod_started' | 'cod_collected' | 'cod_failed' | 'cod_returned' | 'payment_recorded' | 'payment_shared' | 'refund_recorded' | 'refund_kept' | 'return_created' | 'return_approved' | 'return_received' | 'parcel_returned' | 'request_submitted' | 'request_resolved' | 'archived' | 'unarchived' | 'invoice_issued' | 'fulfillment_location_changed' | 'prices_set' | 'pos_sale' | 'app_event' | 'stock_held' | 'late_payment' | 'payment_link' | 'payment_dispute' | 'delivery_message' | 'terms_accepted' | 'courier_report';
+                kind: 'placed' | 'comment' | 'status_changed' | 'details_edited' | 'items_edited' | 'shipment_created' | 'cod_started' | 'cod_collected' | 'cod_failed' | 'cod_returned' | 'payment_recorded' | 'payment_shared' | 'refund_recorded' | 'refund_kept' | 'payment_issue_settled' | 'return_created' | 'return_approved' | 'return_received' | 'parcel_returned' | 'request_submitted' | 'request_resolved' | 'archived' | 'unarchived' | 'invoice_issued' | 'fulfillment_location_changed' | 'prices_set' | 'pos_sale' | 'app_event' | 'stock_held' | 'late_payment' | 'payment_link' | 'payment_dispute' | 'delivery_message' | 'terms_accepted' | 'courier_report';
                 /**
                  * The line's words. On `request_submitted` they are the buyer's own: an app without `read_conversations` gets null, here and in `data.reason`.
                  */
@@ -80625,7 +80687,7 @@ export type PostApiV1AdminOrdersByIdTimelineResponses = {
         success: true;
         data: {
             id: string;
-            kind: 'placed' | 'comment' | 'status_changed' | 'details_edited' | 'items_edited' | 'shipment_created' | 'cod_started' | 'cod_collected' | 'cod_failed' | 'cod_returned' | 'payment_recorded' | 'payment_shared' | 'refund_recorded' | 'refund_kept' | 'return_created' | 'return_approved' | 'return_received' | 'parcel_returned' | 'request_submitted' | 'request_resolved' | 'archived' | 'unarchived' | 'invoice_issued' | 'fulfillment_location_changed' | 'prices_set' | 'pos_sale' | 'app_event' | 'stock_held' | 'late_payment' | 'payment_link' | 'payment_dispute' | 'delivery_message' | 'terms_accepted' | 'courier_report';
+            kind: 'placed' | 'comment' | 'status_changed' | 'details_edited' | 'items_edited' | 'shipment_created' | 'cod_started' | 'cod_collected' | 'cod_failed' | 'cod_returned' | 'payment_recorded' | 'payment_shared' | 'refund_recorded' | 'refund_kept' | 'payment_issue_settled' | 'return_created' | 'return_approved' | 'return_received' | 'parcel_returned' | 'request_submitted' | 'request_resolved' | 'archived' | 'unarchived' | 'invoice_issued' | 'fulfillment_location_changed' | 'prices_set' | 'pos_sale' | 'app_event' | 'stock_held' | 'late_payment' | 'payment_link' | 'payment_dispute' | 'delivery_message' | 'terms_accepted' | 'courier_report';
             /**
              * The line's words. On `request_submitted` they are the buyer's own: an app without `read_conversations` gets null, here and in `data.reason`.
              */

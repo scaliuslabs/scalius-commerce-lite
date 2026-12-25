@@ -111,9 +111,9 @@ export async function checkAgentRateLimit(
   return isWithinRateLimit(env, "RL_STANDARD", "agent", key, perMinute, calls);
 }
 
-/** One more call within the connection's own budget. */
-export function checkAgentGrantRateLimit(env: Env, grantId: string): Promise<boolean> {
-  return checkAgentRateLimit(env, `grant:${grantId}`, AGENT_GRANT_CALLS_PER_MINUTE);
+/** `calls` more within the connection's own budget: all of them, or none. */
+export function checkAgentGrantRateLimit(env: Env, grantId: string, calls = 1): Promise<boolean> {
+  return checkAgentRateLimit(env, `grant:${grantId}`, AGENT_GRANT_CALLS_PER_MINUTE, calls);
 }
 
 export function agentNoStoreResponse(

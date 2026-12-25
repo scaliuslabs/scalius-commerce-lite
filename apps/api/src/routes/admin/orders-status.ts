@@ -288,7 +288,7 @@ const settlePaymentIssueRoute = createRoute({
     operationId: "dashboard.orders.payment_issue_settle",
     permission: PERMISSIONS.ORDERS_REFUND,
     agent: { impact: "money", batch: "forbidden" },
-    when: "Use when staff checked a payment update the store could not apply (paymentWebhookIssues of dashboard.orders.payments) with the provider, and the order needs no more work for it.",
+    when: "Use when staff checked a payment update the store could not apply (listed as payment issues by dashboard.orders.payments) with the provider, and the order needs no more work for it.",
     method: "post",
     path: "/{id}/payment-issues/{issueId}/settle",
     tags: ["Admin - Orders"],

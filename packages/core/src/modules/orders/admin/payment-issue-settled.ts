@@ -28,13 +28,13 @@ export async function settlePaymentIssue(db: Database, input: SettlePaymentIssue
     const id = await orderEventIdForRequest(input.orderId, "payment_issue_settled", input.issueId);
     const open = and(issue, unappliedPaymentEventCondition())!;
     // One transaction: the line is written only while the update is still open, and the update ends with it.
-    const [, settled] = await safeBatch(db, [
+    const results = await safeBatch(db, [
         buildOrderEventInsert(db, {
             id, orderId: input.orderId, kind: "payment_issue_settled", body: reason, data: { provider: event.provider }, actorId: input.actorId,
         }, sql`EXISTS (SELECT 1 FROM ${webhookEvents} WHERE ${open})`),
         webhookEventMove(db, "settle", open).returning({ id: webhookEvents.id }),
     ]);
-    if (settled.length > 0) return { replayed: false };
+    if ((results[1] as Array<{ id: string }>).length > 0) return { replayed: false };
     if (await db.select({ id: orderEvents.id }).from(orderEvents).where(eq(orderEvents.id, id)).get()) return { replayed: true };
     // Applied on its own meanwhile, waiting for something else to finish, or no payment update at all.
     throw new ValidationError("This payment update does not wait for anyone.");
