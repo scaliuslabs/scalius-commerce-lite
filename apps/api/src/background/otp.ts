@@ -47,7 +47,7 @@ import {
 import { readStoredCredentialStrict } from "@scalius/core/utils/credential-encryption";
 import { withScopedReads } from "@scalius/core/settings-store";
 import { retryIdempotentWrite, wait as waitFor } from "@scalius/core/utils/transient-d1";
-import { detachedAppProviders } from "../plugins/providers/app-providers";
+import { backgroundAppProviders } from "../plugins/providers/app-providers";
 import { getCredentialEncryptionKey } from "../utils/encryption-key";
 
 /** Attempts one request makes: the first at once, then after each receipt's short backoff (2 s, 6 s). */
@@ -57,10 +57,11 @@ export async function deliverAuthOtpWithRetries(
   delivery: OtpDelivery,
   db: ReturnType<typeof getDb>,
   env: Env,
+  ctx: ExecutionContext,
   wait: (ms: number) => Promise<void> = waitFor,
 ): Promise<void> {
   for (let attempt = 1; attempt <= OTP_INLINE_ATTEMPTS; attempt += 1) {
-    const outcome = await deliverAuthOtp(delivery, db, env);
+    const outcome = await deliverAuthOtp(delivery, db, env, ctx);
     if (outcome.status === "done" || outcome.status === "busy" || attempt === OTP_INLINE_ATTEMPTS) return;
     await wait(outcome.retryAfterSeconds * 1_000);
   }
@@ -222,6 +223,7 @@ export async function deliverAuthOtp(
   delivery: OtpDelivery,
   db: ReturnType<typeof getDb>,
   env: Env,
+  ctx: ExecutionContext,
 ): Promise<AuthOtpAttemptOutcome> {
   const { resolved, resolutionError } = await resolveAuthOtp(delivery, db, env);
   const target = await createAuthOtpDeliveryTarget({
@@ -263,7 +265,7 @@ export async function deliverAuthOtp(
     });
     // One attempt reads each provider's block once.
     const scoped = withScopedReads(db);
-    const result = await sendAuthOtpByChannel(resolved, code, target, scoped, env);
+    const result = await sendAuthOtpByChannel(resolved, code, target, scoped, env, ctx);
     await resumeAuthOtpProvider(scoped, target.channel, result.provider ?? target.provider);
     await retryIdempotentWrite(() => markAuthOtpDeliveryReceiptAccepted(db, claim.receipt, result)).catch((markError: unknown) => {
       // The provider took the code but the receipt could not say so: it stays
@@ -299,9 +301,10 @@ async function sendAuthOtpByChannel(
   target: { deliveryKey: string; channel: AuthOtpDeliveryChannel; identifierHash: string },
   db: ReturnType<typeof getDb>,
   env: Env,
+  ctx: ExecutionContext,
 ): Promise<AuthOtpDeliveryReceiptResult> {
   if (payload.channel === "whatsapp") {
-    return sendAuthOtpWhatsApp(payload, code, target, db, env);
+    return sendAuthOtpWhatsApp(payload, code, target, db, env, ctx);
   }
 
   const store = await readOtpStoreIdentity(db);
@@ -314,8 +317,8 @@ async function sendAuthOtpByChannel(
     maskedPhone: payload.maskedPhone,
   });
   return payload.channel === "email"
-    ? sendAuthOtpEmail(payload, message, target, db, env)
-    : sendAuthOtpSms(payload, message, target, db, env);
+    ? sendAuthOtpEmail(payload, message, target, db, env, ctx)
+    : sendAuthOtpSms(payload, message, target, db, env, ctx);
 }
 
 /**
@@ -342,6 +345,7 @@ async function sendAuthOtpEmail(
   target: { deliveryKey: string; identifierHash: string },
   db: ReturnType<typeof getDb>,
   env: Env,
+  ctx: ExecutionContext,
 ): Promise<AuthOtpDeliveryReceiptResult> {
   const block = await notificationProviderPause(db, {
     channel: "email",
@@ -372,7 +376,7 @@ async function sendAuthOtpEmail(
     env: env as unknown as Record<string, unknown>,
     encryptionKey,
     // An app sender runs on a detached context: background work has no request.
-    appProviders: detachedAppProviders(env, db, encryptionKey),
+    appProviders: backgroundAppProviders(env, db, ctx, encryptionKey),
   });
 
   const receiptResult: AuthOtpDeliveryReceiptResult = {
@@ -408,13 +412,14 @@ async function sendAuthOtpWhatsApp(
   target: { deliveryKey: string; channel: AuthOtpDeliveryChannel; identifierHash: string },
   db: ReturnType<typeof getDb>,
   env: Env,
+  ctx: ExecutionContext,
 ): Promise<AuthOtpDeliveryReceiptResult> {
   // The built-in Meta Cloud API, or the app messaging provider the merchant
-  // chose. An app runs on a detached context: background work has no request.
+  // chose.
   const encryptionKey = getCredentialEncryptionKey(env as unknown as Record<string, unknown>);
   const sender = await resolveWhatsAppSender(db, {
     encryptionKey,
-    appProviders: detachedAppProviders(env, db, encryptionKey),
+    appProviders: backgroundAppProviders(env, db, ctx, encryptionKey),
   });
   const block = await notificationProviderPause(db, {
     channel: "whatsapp",
@@ -495,10 +500,10 @@ async function sendAuthOtpSms(
   target: { deliveryKey: string; channel: AuthOtpDeliveryChannel; identifierHash: string },
   db: ReturnType<typeof getDb>,
   env: Env,
+  ctx: ExecutionContext,
 ): Promise<AuthOtpDeliveryReceiptResult> {
   const encryptionKey = getCredentialEncryptionKey(env as unknown as Record<string, unknown>);
-  // An app SMS provider runs on a detached context: background work has no request.
-  const smsProvider = await getActiveSmsProvider(db, encryptionKey, detachedAppProviders(env, db, encryptionKey));
+  const smsProvider = await getActiveSmsProvider(db, encryptionKey, backgroundAppProviders(env, db, ctx, encryptionKey));
   if (!smsProvider) {
     throw createAuthOtpDeliveryError(
       "SMS OTP requested but no SMS provider is configured. Configure an SMS provider in Auth & Access settings.",
