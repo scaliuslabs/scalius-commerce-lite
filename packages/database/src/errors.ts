@@ -19,7 +19,7 @@ export type DatabaseErrorKind =
   | "check"
   /** The write lost a race (serialization failure, deadlock, busy or locked writer) and ran nothing: retry it. */
   | "write_conflict"
-  /** The database could not be reached or is overloaded; the statement may not have run. */
+  /** The database could not be reached, was restarted or is overloaded: worth trying again. Whether the statement ran is `ranNothing`. */
   | "unavailable"
   | "unknown";
 
@@ -41,6 +41,8 @@ export class DatabaseError extends Error {
   readonly constraint?: string;
   /** The engine's own code (a SQLSTATE, a SQLite code), for diagnostics. */
   readonly code?: string;
+  /** Kind `unavailable`: true when the statement never started. Otherwise a write may have been saved although no answer came. */
+  readonly ranNothing?: true;
 
   constructor(init: {
     kind: DatabaseErrorKind;
@@ -49,6 +51,7 @@ export class DatabaseError extends Error {
     marker?: string;
     constraint?: string;
     code?: string;
+    ranNothing?: true;
     cause?: unknown;
   }) {
     super(init.message, { cause: init.cause });
@@ -58,6 +61,7 @@ export class DatabaseError extends Error {
     if (init.marker !== undefined) this.marker = init.marker;
     if (init.constraint !== undefined) this.constraint = init.constraint;
     if (init.code !== undefined) this.code = init.code;
+    if (init.ranNothing) this.ranNothing = true;
   }
 }
 
@@ -180,8 +184,13 @@ const SQLITE_CONSTRAINT_TRIGGER = 1811;
 const SQLITE_BUSY = 5;
 const SQLITE_LOCKED = 6;
 
-/** D1's overload and internal-error refusals: nothing ran, a short retry may succeed. */
-const D1_UNAVAILABLE = /D1 DB is overloaded|Requests queued for too long|code: 7429|^internal error;\s*reference\s*=/i;
+/**
+ * What a database that cannot be reached says, in Cloudflare's words for D1
+ * (developers.cloudflare.com/d1/observability/debug-d1, read 2026-12-25) and
+ * the runtime's for a lost connection. The first never started the statement.
+ */
+const NEVER_STARTED = /D1 DB is overloaded|Requests queued for too long|Too many requests queued|code: 7429|^Internal error while starting up D1 DB storage|^Cannot resolve D1 DB due to transient issue/i;
+const LOST_ON_THE_WAY = /^(?:Network connection lost|Replica disconnected from primary|D1 DB reset because its code was updated|Internal error in D1 DB storage caused object to be reset|D1 DB storage operation exceeded timeout which caused object to be reset|internal error;\s*reference\s*=)/i;
 
 function classifySqliteOne(error: unknown, provider: DatabaseErrorProvider): Omit<ConstructorParameters<typeof DatabaseError>[0], "provider" | "cause"> | null {
   const rawMessage = messageOf(error);
@@ -199,8 +208,8 @@ function classifySqliteOne(error: unknown, provider: DatabaseErrorProvider): Omi
   ) {
     return { ...base, kind: "write_conflict" };
   }
-  if (provider === "d1" && D1_UNAVAILABLE.test(text)) return { ...base, kind: "unavailable" };
-  if (own(error, "name") === "TimeoutError" || /^HTTP error! status: (?:429|5\d\d)\b/.test(text)) {
+  if (NEVER_STARTED.test(text) || /^HTTP error! status: 429\b/.test(text)) return { ...base, kind: "unavailable", ranNothing: true };
+  if (LOST_ON_THE_WAY.test(text) || own(error, "name") === "TimeoutError" || /^HTTP error! status: 5\d\d\b/.test(text)) {
     return { ...base, kind: "unavailable" };
   }
 
@@ -297,8 +306,12 @@ export function withConstraint(error: DatabaseError, constraint: string): Databa
   });
 }
 
-const POSTGRES_UNAVAILABLE_CODES = new Set(["57P01", "57P02", "57P03", "53300", "53400"]);
-const NETWORK_ERROR_CODES = new Set(["ECONNREFUSED", "ECONNRESET", "ETIMEDOUT", "EPIPE", "ENOTFOUND", "EAI_AGAIN"]);
+/** The server or the network refused the connection itself: no statement ran. */
+const POSTGRES_NEVER_STARTED = new Set(["57P03", "53300", "53400", "08001", "08004", "ECONNREFUSED", "ENOTFOUND", "EAI_AGAIN"]);
+/** The server went away, or the connection broke with a statement under way. */
+const POSTGRES_LOST_ON_THE_WAY = new Set(["57P01", "57P02", "ECONNRESET", "ETIMEDOUT", "EPIPE"]);
+/** The same in the driver's or the runtime's words, which carry no code. */
+const POSTGRES_LOST_TEXT = /^(?:Connection terminated|Network connection lost|Client has encountered a connection error)/i;
 
 /** An error from PostgreSQL (pg or Neon) as a DatabaseError, by SQLSTATE; one already mapped is returned as it is. */
 export function postgresDatabaseError(error: unknown): DatabaseError {
@@ -335,7 +348,8 @@ export function postgresDatabaseError(error: unknown): DatabaseError {
     const column = ownString(source, "column");
     return new DatabaseError({ ...base, kind: "check", constraint: table && column ? `${table}.${column}` : constraint });
   }
-  if (code && (code.startsWith("08") || POSTGRES_UNAVAILABLE_CODES.has(code) || NETWORK_ERROR_CODES.has(code))) {
+  if (code && POSTGRES_NEVER_STARTED.has(code)) return new DatabaseError({ ...base, kind: "unavailable", ranNothing: true });
+  if (code ? code.startsWith("08") || POSTGRES_LOST_ON_THE_WAY.has(code) : POSTGRES_LOST_TEXT.test(messageOf(error)) || POSTGRES_LOST_TEXT.test(messageOf(own(error, "cause")))) {
     return new DatabaseError({ ...base, kind: "unavailable" });
   }
   return new DatabaseError({ ...base, kind: "unknown" });

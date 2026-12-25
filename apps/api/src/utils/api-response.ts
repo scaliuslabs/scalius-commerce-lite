@@ -1,6 +1,6 @@
 import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
-import { isDatabaseError, NUL_CHARACTER } from "@scalius/database/errors";
+import { databaseError, isDatabaseError, NUL_CHARACTER } from "@scalius/database/errors";
 import { AppError, ServiceUnavailableError, ValidationError } from "./api-error";
 import { logOpsEvent } from "./ops-log";
 
@@ -50,17 +50,30 @@ function safeUnexpectedErrorMetadata(err: unknown): {
 
 const toErrorStatusCode = (status: number): ErrorStatusCode => ERROR_STATUSES.find((allowed) => allowed === status) ?? 500;
 
-const busy = () => new ServiceUnavailableError("The store is busy. Try again in a moment.");
+/**
+ * A database that is busy or cannot be reached, as the caller's answer.
+ *
+ * A write that still lost its write-conflict retries (any provider) is
+ * contention, not a fault: every such write is a whole transaction that left
+ * nothing behind, so the caller may send it again. The same holds when the
+ * database never started, and for any read. A write whose answer got lost may
+ * have been saved: "try again" could save it twice, so it says what to check.
+ */
+function databaseAnswer(err: unknown, method: string | undefined): AppError | null {
+  const found = databaseError(err);
+  if (found?.kind !== "write_conflict" && found?.kind !== "unavailable") return null;
+  if (found.kind === "write_conflict" || found.ranNothing || method === "GET" || method === "HEAD") {
+    return new ServiceUnavailableError("The store is busy. Try again in a moment.");
+  }
+  return new AppError(500, "internal_error", "The store could not confirm this change. Check whether it was saved before you send it again.");
+}
 
-export function errorResponseFromError(err: unknown): {
+/** `method`: the request's, so a read whose connection broke is told to try again. Without it the request counts as a write. */
+export function errorResponseFromError(err: unknown, method?: string): {
   body: ApiErrorResponse;
   status: ErrorStatusCode;
 } {
-  // A write that still lost its write-conflict retries (any provider) is
-  // contention, not a fault: every such write is a whole transaction that
-  // left nothing behind, so the caller may send it again (checkout is
-  // idempotent by its request id).
-  if (isDatabaseError(err, "write_conflict")) err = busy();
+  err = databaseAnswer(err, method) ?? err;
   // A text no provider stores, from a form, an import or an app: the caller's to fix.
   if (isDatabaseError(err, "check", [NUL_CHARACTER])) err = new ValidationError(NUL_MESSAGE);
   if (err instanceof AppError) {
@@ -108,8 +121,10 @@ export function logApiError(
   err: unknown,
   request?: { method?: string; path?: string; requestId?: string; cfRay?: string },
 ): void {
-  if (isDatabaseError(err, "write_conflict")) err = busy();
   if (isDatabaseError(err, "check", [NUL_CHARACTER])) return;
+  const database = databaseError(err);
+  const answer = databaseAnswer(err, request?.method);
+  err = answer ?? err;
   if (err instanceof AppError) {
     if (err.status < 500) return;
 
@@ -117,6 +132,8 @@ export function logApiError(
       status: err.status,
       code: err.code,
       message: err.message,
+      // What the database said (never a bound value, errors.ts): the answer above is the same for every cause.
+      ...(answer && database ? { database: `${database.kind}: ${database.code ?? database.message.slice(0, 160)}` } : {}),
       method: request?.method,
       path: request?.path,
       requestId: request?.requestId,
