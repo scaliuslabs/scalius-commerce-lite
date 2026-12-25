@@ -396,7 +396,6 @@ export async function prepareCODCollection(
         reason: "Cash above what the order owed",
         ...(countsAbove ? {} : { counts: "no" as const }),
         refund: "manual",
-        asked: true,
       })),
       (await latePaymentEventStatement(db, {
         orderId: params.orderId,

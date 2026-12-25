@@ -75,7 +75,7 @@ export async function letHoldGoStatements(
   });
   return [
     db.update(orderPayments).set({
-      metadata: withLateMark(hold.metadata, { reason: input.reason, counts: "no", refund: "retry" }),
+      metadata: withLateMark(hold.metadata, { reason: input.reason, counts: "no", refund: "retry", sending: true }),
       updatedAt: sql`unixepoch()`,
     }).where(and(eq(orderPayments.id, input.heldPaymentId), eq(orderPayments.status, PaymentRecordStatus.AUTHORIZED))) as unknown as SQLiteBatchItem,
     line,
@@ -94,8 +94,7 @@ export function dueHoldReleases(db: Database, limit: number) {
   return db.select({ id: orderPayments.id, orderId: orderPayments.orderId, markedAt: sql<number>`${orderPayments.updatedAt}`.mapWith(Number) })
     .from(orderPayments)
     .where(sql`json_extract(${orderPayments.metadata}, '$.latePayment.refund') IN ('manual', 'retry')
-      AND json_extract(${orderPayments.metadata}, '$.latePayment.refund') = 'retry'
-      AND json_extract(${orderPayments.metadata}, '$.latePayment.asked') IS NULL
+      AND json_extract(${orderPayments.metadata}, '$.latePayment.sending') IS NOT NULL
       AND ${heldNowSql(orderPayments)}
       AND NOT EXISTS (SELECT 1 FROM ${paymentSessionAttempts}
         WHERE ${paymentSessionAttempts.attemptKey} = 'void:' || ${qualifiedColumn(orderPayments.id)}

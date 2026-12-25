@@ -116,19 +116,14 @@ export default function RefundDialog({ order, open, onOpenChange, paid: ownPaid,
   const g = useMessages(giftCardOrderMessages);
   const why = useMessages(refundRefusalMessages);
   const owed = initialRefundAmount(order);
-  // Money that came late is not the order's: it can go back whatever the order owes, and it goes back first.
+  // Money that came late is not the order's: it can go back whatever the order owes, and it goes back first when no units are named.
   const setAside = refundSources.reduce((sum, source) => source.setAside ? sum + source.refundable : sum, 0);
-  const paid = Number((ownPaid + setAside).toFixed(6));
   const [amount, setAmount] = useState<number | null>(owed ?? (setAside > 0 ? setAside : null));
   const [amountError, setAmountError] = useState<string | null>(null);
   const [reason, setReason] = useState<string>(owed === null ? "requested_by_customer" : "returned_items");
   const [settlement, setSettlement] = useState<RefundSettlement>("original");
   // A late payment its provider could not refund: staff may decide to pay it back by hand instead.
   const [byHand, setByHand] = useState(false);
-  const canReturnByHand = settlement === "original" && refundSources.some((source) => source.returnableByHand);
-  const previewSources = byHand && canReturnByHand
-    ? refundSources.map((source) => source.returnableByHand ? { ...source, settlement: "manual" as const } : source)
-    : refundSources;
   // The manual share (minor units) the merchant confirmed paying back: a changed share asks again.
   const [confirmedManualMinor, setConfirmedManualMinor] = useState<number | null>(null);
   const queryClient = useQueryClient();
@@ -150,6 +145,13 @@ export default function RefundDialog({ order, open, onOpenChange, paid: ownPaid,
   // The true maximum from the start (the payments read, for a refund naming no lines), then what
   // the server said for the lines named: naming gift-card units not issued yet can raise it.
   const namesLines = Object.values(lineQuantities).some((quantity) => quantity > 0);
+  // A refund that names units gives back the order's own money only, as the server allocates it.
+  const paid = namesLines ? ownPaid : Number((ownPaid + setAside).toFixed(6));
+  const sources = namesLines ? refundSources.filter((source) => !source.setAside) : refundSources;
+  const canReturnByHand = settlement === "original" && sources.some((source) => source.returnableByHand);
+  const previewSources = byHand && canReturnByHand
+    ? sources.map((source) => source.returnableByHand ? { ...source, settlement: "manual" as const } : source)
+    : sources;
   const preview = namesLines ? null : refundLimit;
   const limit = refusal ? Math.min(paid, refusal.max) : Math.min(paid, preview ?? paid);
   const boundByGiftCards = !refusal && preview !== null && preview < paid;

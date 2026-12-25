@@ -450,7 +450,7 @@ async function landLatePayment(
           currency: input.currency,
           ...input.settlement,
           providerSecondaryRef: sql`coalesce(${params.secondaryRef ?? null}, ${orderPayments.providerSecondaryRef})`,
-          metadata: withLateMark(paymentMetadataJson(params), { reason: input.reason, ...(setAside ? { counts: "no" as const } : {}), refund: "retry" }),
+          metadata: withLateMark(paymentMetadataJson(params), { reason: input.reason, ...(setAside ? { counts: "no" as const } : {}), refund: "retry", sending: true }),
         }),
         line,
         // The session this payment names is paid (it holds nothing any more).
@@ -1195,7 +1195,7 @@ export async function releaseAuthorization(
   const [released] = await safeBatch(db, [
     // Only the authorization is released here: a pending charge is not.
     paymentMove(db, "cancelled", and(eq(orderPayments.id, row.id), eq(orderPayments.status, PaymentRecordStatus.AUTHORIZED)), {
-      metadata: sql`json_remove(${orderPayments.metadata}, '$.latePayment.refund')`,
+      metadata: sql`json_remove(${orderPayments.metadata}, '$.latePayment.refund', '$.latePayment.sending')`,
     })
       .returning({ id: orderPayments.id }),
     db.update(orders)
@@ -1223,7 +1223,7 @@ async function landLateHold(
     currency: input.currency.code,
     ...presentedSettlement(params.amountMinor, input.currency.code),
     providerSecondaryRef: params.secondaryRef ?? null,
-    metadata: withLateMark(input.metadata, { reason: input.reason, counts: "no", refund: "retry" }),
+    metadata: withLateMark(input.metadata, { reason: input.reason, counts: "no", refund: "retry", sending: true }),
   };
   const { statement: line } = await latePaymentEventStatement(db, {
     orderId: params.orderId,
