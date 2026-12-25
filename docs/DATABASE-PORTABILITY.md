@@ -36,7 +36,7 @@ It exits with 0 when all is well, 1 when the shop is open but has not moved, and
 
 ### How long
 
-The shop is closed for the whole copy, reading included. The command computes the time from your store's rows and size and from the speed of your line. Measured on 25 December 2026, on a busy 32-core server with PostgreSQL 15 on it, and no Cloudflare in between:
+Nobody can order for the whole copy, and staff cannot work. Buyers go on seeing the pages that Cloudflare holds near them, with a sentence that ordering is paused and their cart is kept; any other page says only that. The command computes the time from your store's rows and size and from the speed of your line. Measured on 25 December 2026, on a busy 32-core server with PostgreSQL 15 on it, and no Cloudflare in between:
 
 | Seconds | 100 orders, 200 products | 100,000 orders, 20,000 SKUs |
 |---|---|---|
