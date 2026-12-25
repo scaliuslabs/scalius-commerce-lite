@@ -2,7 +2,7 @@
 
 import { BUILT_IN_ROLE_NAMES } from "@scalius/shared/built-in-roles";
 import { workerCacheHint, type WorkerCacheHint } from "@scalius/shared/worker-cache-hint";
-import { eq, count, inArray } from "drizzle-orm";
+import { eq, count, inArray, sql } from "drizzle-orm";
 import { chunkForD1, type Database } from "@scalius/database/client";
 import {
   permissions,
@@ -354,7 +354,8 @@ async function isRbacSeedCurrent(db: Database): Promise<boolean> {
     db.select({ name: roles.name })
       .from(roles)
       .where(inArray(roles.name, systemRoleNames)),
-    db.select({ roleName: roles.name, permissionName: permissions.name })
+    // D1 answers a batch with objects keyed by column name: two columns called `name` would arrive as one.
+    db.select({ roleName: roles.name, permissionName: sql<string>`${permissions.name}`.as("permission_name") })
       .from(roles)
       .innerJoin(rolePermissions, eq(roles.id, rolePermissions.roleId))
       .innerJoin(permissions, eq(rolePermissions.permissionId, permissions.id))
