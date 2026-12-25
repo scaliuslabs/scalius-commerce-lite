@@ -85,7 +85,7 @@ export const RUNTIME_DENIED = [
   { pattern: /(^|\/)node_modules\/(esbuild|typescript)\//, what: "a build tool" },
   { pattern: /packages\/shared\/src\/storefront-theme\//, what: "the theme document and its compiler" },
   { pattern: /packages\/shared\/src\/plugins\/manifest\.ts$/, what: "the manifest parser" },
-  { pattern: /packages\/plugin-sdk\/src\/(testing|fixtures|pixel-testing|screen-testing|storefront\/testing)/, what: "the testing harness" },
+  { pattern: /packages\/plugin-sdk\/src\/(testing|fixtures|pixel-testing|screen-testing|device-testing|storefront\/testing)/, what: "the testing harness" },
 ];
 
 /**

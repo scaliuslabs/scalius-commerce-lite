@@ -118,6 +118,7 @@ export {
   type PluginUiInputProblem,
 } from "@scalius/shared/plugins/ui-form";
 export { fixtures } from "./fixtures";
+export { createDeviceTestHarness, type DeviceTestCall } from "./device-testing";
 export { createPixelTestHarness, type PixelTestHarnessOptions, type PixelTestRequest } from "./pixel-testing";
 export { createScreenTestHarness, type ScreenTestCall, type ScreenTestHarnessOptions } from "./screen-testing";
 export {

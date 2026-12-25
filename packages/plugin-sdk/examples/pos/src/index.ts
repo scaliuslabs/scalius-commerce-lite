@@ -22,6 +22,10 @@
 //   `item` (GET) finds what a scanned code sells, and `sell` answers with the
 //   store's own status, so the till's queue waits on a busy store and sets a
 //   refused sale aside.
+// - A seller away from the counter uses the app's own phone app
+//   (`src/device/phone.ts`): a device outside the dashboard, which a staff
+//   member allows once by a code and which reaches the routes marked
+//   `external` as that person. The merchant approves those routes by name.
 
 import { definePlugin, PLUGIN_API_VERSION, type OperationData, type PluginContext, type PluginManifestInput, type StableSchemas } from "@scalius/plugin-sdk";
 
@@ -38,10 +42,10 @@ export const manifest = {
   routes: {
     admin: [
       { name: "cashiers", methods: ["GET"], description: "Who can ring up a sale." },
-      { name: "counters", methods: ["GET"], description: "The shops this till sells from." },
-      { name: "item", methods: ["GET"], description: "What a scanned barcode sells." },
+      { name: "counters", methods: ["GET"], external: true, description: "The shops this till sells from." },
+      { name: "item", methods: ["GET"], external: true, description: "What a scanned barcode sells." },
       { name: "quote", methods: ["POST"], description: "Price a basket before taking money." },
-      { name: "sell", methods: ["POST"], description: "Ring up an in-person sale and print its receipt." },
+      { name: "sell", methods: ["POST"], external: true, description: "Ring up an in-person sale and print its receipt." },
     ],
   },
 } satisfies PluginManifestInput;
@@ -54,6 +58,7 @@ export type SaleInput = {
   /** The till's own id for this sale: retrying it rings up nothing twice. */
   saleId: string;
   locationId: string;
+  /** Whose sale it is; without one, the person signed in to the till or the phone. */
   cashierId?: string;
   buyer: { name: string; phone: string };
   items: Array<{ productId: string; variantId: string; quantity: number }>;
@@ -111,14 +116,14 @@ async function quote(ctx: PluginContext, basket: QuoteInput) {
   return { error: null, quote: priced.data.quote };
 }
 
-async function sell(ctx: PluginContext, sale: SaleInput) {
+async function sell(ctx: PluginContext, sale: SaleInput, staffId: string | null) {
   const placed = await ctx.api.call("orders.create", {
     body: {
       contact: sale.buyer,
       items: sale.items,
       shippingMinor: 0,
       salesChannelId: POS_SALES_CHANNEL_ID,
-      pointOfSale: { locationId: sale.locationId, staffMemberId: sale.cashierId ?? null, tenders: sale.tenders },
+      pointOfSale: { locationId: sale.locationId, staffMemberId: sale.cashierId ?? staffId, tenders: sale.tenders },
       ...(sale.expectedTotalMinor !== undefined ? { expectedTotalMinor: sale.expectedTotalMinor } : {}),
     },
     idempotencyKey: `acme-pos-sale-${sale.saleId}`,
@@ -160,7 +165,7 @@ export default definePlugin({
         if (!body.saleId || !body.locationId || !body.buyer || !body.items?.length || !body.tenders?.length) {
           return { status: 400, body: { error: "saleId, locationId, buyer, items and tenders are required" } };
         }
-        return sell(ctx, body as SaleInput);
+        return sell(ctx, body as SaleInput, request.staffId);
       },
     },
   },

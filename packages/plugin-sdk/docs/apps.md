@@ -408,6 +408,7 @@ if (answer.status === 200) save((await answer.json()).token);
 - It ends after 90 days without use, after a year in any case, when the person or whoever manages apps signs the device out, when the person changes their password, signs out everywhere, is suspended or removed, and with the app. Your routes then answer 401: ask for a new code. 403 means the person may not do this.
 - `POST /api/v1/app-sign-in/end` with the token signs the device out: call it from your app's own "Sign out".
 - Codes are limited to 10 a minute per address and 60 per store, and calls with a token to 600 a minute per address; past it the answer is 429 with `Retry-After`.
+- Test the device's own code with `createDeviceTestHarness(app)` from `@scalius/plugin-sdk/testing`: its `fetch` answers as a store does, `allow(code)` and `refuse(code)` decide as a staff member, `endSignIns()` makes the next call 401, `offline()` and `online()` cut and restore the line. The [`pos` example](../examples/pos)'s `src/device/phone.ts` is a seller's phone: it signs in, sells as the person who allowed it, and sells once when an answer is lost.
 
 ## Admin UI
 
