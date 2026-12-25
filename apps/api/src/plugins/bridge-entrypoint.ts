@@ -176,7 +176,7 @@ export class PluginBridge extends WorkerEntrypoint<Env, PluginBridgeProps> imple
     return (await this.#host()).customerRolesList(customerId);
   }
 
-  async jobsStart(name: string, options?: { input?: unknown; key?: string }): Promise<{ id: string; status: PluginJob["status"] }> {
+  async jobsStart(name: string, options?: { input?: unknown; key?: string; at?: string }): Promise<{ id: string; status: PluginJob["status"] }> {
     return (await this.#host()).jobsStart(name, options);
   }
 
@@ -188,8 +188,8 @@ export class PluginBridge extends WorkerEntrypoint<Env, PluginBridgeProps> imple
     return (await this.#host()).jobsList(options);
   }
 
-  async jobsCancel(id: string): Promise<PluginJob> {
-    return (await this.#host()).jobsCancel(id);
+  async jobsCancel(job: string | { name: string; key: string }): Promise<PluginJob | null> {
+    return (await this.#host()).jobsCancel(job);
   }
 
   async uploadsGet(id: string): Promise<PluginUpload | null> {
