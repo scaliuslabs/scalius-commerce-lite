@@ -11,7 +11,7 @@ import { LINE_PROPERTY_INPUT_LIMITS, linePropertyInputOf, normalizeLinePurchaseO
 import { APP_SCOPED_KEY_MAX_LENGTH, isAppScopedKey } from "@scalius/shared/plugins/ids";
 import { normalizeCartLinePurchaseOptions, type CartLinePurchaseOption } from "../cart/purchase-option";
 import { GIFT_CARD_HANDLE_PATTERN, MAX_GIFT_CARDS_PER_ORDER } from "./gift-card-storage";
-import { MAX_CODE_LENGTH, MAX_DISCOUNT_CODES, MAX_ID_LENGTH, MAX_NAME_LENGTH, MAX_SHIPPING_METHOD_NAME_LENGTH, TAX_QUOTE_MAX_ITEMS, assertAmountMatchesMinor, bundleDiscountLine, fail, nonNegativeAmount, nonNegativeSafeInteger, parseDiscountFacts, parseQuotedShippingRate, positiveQuantity, requiredString, withoutLaterShippingRates, type CheckoutDiscountFacts, type CheckoutDiscountLine, type QuotedShippingRate } from "./quote-facts";
+import { MAX_CODE_LENGTH, MAX_DISCOUNT_CODES, MAX_ID_LENGTH, MAX_NAME_LENGTH, MAX_SHIPPING_METHOD_NAME_LENGTH, TAX_QUOTE_MAX_ITEMS, assertAmountMatchesMinor, bundleDiscountLine, displayText, fail, nonNegativeAmount, nonNegativeSafeInteger, parseDiscountFacts, parseQuotedShippingRate, positiveQuantity, requiredString, withoutLaterShippingRates, type CheckoutDiscountFacts, type CheckoutDiscountLine, type QuotedShippingRate } from "./quote-facts";
 import { isRecord } from "@/lib/is-record";
 
 export {
@@ -237,11 +237,6 @@ function optionalString(value: unknown, maxLength: number): string | undefined {
   return requiredString(value, maxLength);
 }
 
-function nullableString(value: unknown, maxLength: number): string | null {
-  if (value === null) return null;
-  return requiredString(value, maxLength);
-}
-
 function nullableDescription(value: unknown, maxLength: number): string | null {
   if (value === null) return null;
   if (typeof value !== "string") fail();
@@ -292,8 +287,8 @@ export function parseRequestPurchaseOptions(value: unknown): string[] | undefine
 function parseRequestItem(value: unknown): TaxQuoteRequestItem {
   if (!isRecord(value)) fail();
   const cartKey = optionalString(value.cartKey, MAX_CART_KEY_LENGTH);
-  const productName = optionalString(value.productName, MAX_NAME_LENGTH);
-  const variantLabel = optionalString(value.variantLabel, MAX_LABEL_LENGTH);
+  const productName = value.productName == null ? "" : displayText(value.productName, MAX_NAME_LENGTH);
+  const variantLabel = value.variantLabel == null ? "" : displayText(value.variantLabel, MAX_LABEL_LENGTH);
   const variantId = requiredString(value.variantId, MAX_ID_LENGTH);
   if (variantId === "default") fail();
   const properties = parseRequestProperties(value.properties);
@@ -409,9 +404,9 @@ function parseQuoteAdjustments(value: unknown): TaxQuoteItemProperty[] {
     if (!isRecord(entry)) fail();
     return {
       key: requiredString(entry.key, 40),
-      label: requiredString(entry.label, 120),
+      label: displayText(entry.label, 120),
       value: requiredString(entry.value, 120),
-      displayValue: requiredString(entry.displayValue, 120),
+      displayValue: displayText(entry.displayValue, 120),
       priceMinor: nonNegativeSafeInteger(entry.priceMinor),
       ...entryApp(entry),
     };
@@ -443,14 +438,14 @@ function parseQuoteItem(value: unknown): TaxQuoteItem {
     variantId,
     quantity: positiveQuantity(value.quantity),
     unitPrice: nonNegativeAmount(value.unitPrice),
-    productName: requiredString(value.productName, MAX_NAME_LENGTH),
-    variantLabel: nullableString(value.variantLabel, MAX_LABEL_LENGTH),
+    productName: displayText(value.productName, MAX_NAME_LENGTH),
+    variantLabel: value.variantLabel === null ? null : displayText(value.variantLabel, MAX_LABEL_LENGTH),
     fulfillmentType: isFulfillmentType(value.fulfillmentType) ? value.fulfillmentType : null,
     properties: properties.map((property) => {
       if (!isRecord(property)) fail();
       return {
         key: requiredString(property.key, APP_SCOPED_KEY_MAX_LENGTH),
-        label: requiredString(property.label, 120),
+        label: displayText(property.label, 120),
         value: nullableDescription(property.value, LINE_PROPERTY_INPUT_LIMITS.valueLength) ?? fail(),
         displayValue: nullableDescription(property.displayValue, LINE_PROPERTY_INPUT_LIMITS.valueLength) ?? fail(),
         priceMinor: nonNegativeSafeInteger(property.priceMinor),
@@ -490,7 +485,7 @@ export function parseTaxQuoteEnvelope(value: unknown): CheckoutTaxQuote {
   );
   if (!FINGERPRINT_PATTERN.test(quoteFingerprint)) fail();
 
-  const displayLabel = requiredString(data.displayLabel, MAX_DISPLAY_LABEL_LENGTH);
+  const displayLabel = displayText(data.displayLabel, MAX_DISPLAY_LABEL_LENGTH);
   const currencyCode = requiredString(data.currencyCode, 3);
   if (!CURRENCY_CODE_PATTERN.test(currencyCode)) fail();
   if (
@@ -522,14 +517,13 @@ export function parseTaxQuoteEnvelope(value: unknown): CheckoutTaxQuote {
     if (typeof data.shippingMethod.feeWaived !== "boolean") fail();
     shippingMethod = {
       id: requiredString(data.shippingMethod.id, MAX_ID_LENGTH),
-      name: requiredString(
+      name: displayText(
         data.shippingMethod.name,
         MAX_SHIPPING_METHOD_NAME_LENGTH,
       ),
-      description: nullableDescription(
-        data.shippingMethod.description,
-        MAX_SHIPPING_METHOD_DESCRIPTION_LENGTH,
-      ),
+      description: data.shippingMethod.description === null
+        ? null
+        : displayText(data.shippingMethod.description, MAX_SHIPPING_METHOD_DESCRIPTION_LENGTH),
       baseAmountMinor: nonNegativeSafeInteger(
         data.shippingMethod.baseAmountMinor,
       ),
@@ -662,7 +656,7 @@ function parseQuotedPaymentMethods(value: unknown): QuotedPaymentMethod[] | null
     if (!isRecord(method)) fail();
     return {
       id: requiredString(method.id, MAX_PAYMENT_METHOD_ID_LENGTH),
-      name: requiredString(method.name, MAX_PAYMENT_METHOD_NAME_LENGTH),
+      name: displayText(method.name, MAX_PAYMENT_METHOD_NAME_LENGTH),
     };
   });
   if (new Set(methods.map(({ id }) => id)).size !== methods.length) fail();
@@ -719,7 +713,7 @@ function parseGiftCardQuoteFacts(
         ? null
         : requiredString(issue.handle, 200),
       code: requiredString(issue.code, 64),
-      message: requiredString(issue.message, 300),
+      message: displayText(issue.message, 300),
     };
   });
 
@@ -785,7 +779,7 @@ function parseAddOnTotals(value: unknown, subtotalMinor: number): AddOnTotals {
     const appId = row.appId === null ? null : requiredString(row.appId, MAX_ID_LENGTH);
     // The app's detail lines the row opens to, in order: absent is none.
     const details = readAddOnDetails(row.details) ?? fail();
-    return { appId, title: requiredString(row.title, ADD_ON_TITLE_MAX), amountMinor: nonNegativeSafeInteger(row.amountMinor), ...(details.length > 0 ? { details } : {}) };
+    return { appId, title: displayText(row.title, ADD_ON_TITLE_MAX), amountMinor: nonNegativeSafeInteger(row.amountMinor), ...(details.length > 0 ? { details } : {}) };
   });
   const rowsMinor = rows.reduce((sum, row) => sum + row.amountMinor, 0);
   if (!Number.isSafeInteger(rowsMinor) || rowsMinor > subtotalMinor) fail();

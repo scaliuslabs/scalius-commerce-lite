@@ -383,7 +383,7 @@ if (decisionMessage && !errorMessage) errorMessage = decisionMessage;
 const phoneCountry = quickCheckoutPhoneCountry(form, mode);
 const phoneWords = phoneHints(phoneCountry, phoneHintCopy(copy), phoneCountry === "BD" ? null : phoneCountryMeta(phoneCountry));
 const fieldMessage: Record<QuickCheckoutFieldError, string> = {
-  customerName: copy.nameTooShortText,
+  customerName: copy.nameRequiredText,
   customerPhone: phoneCountry === "BD" ? copy.phoneInvalidText : copy.phoneIntlInvalidText,
   customerEmail: copy.emailInvalidText,
   customerEmailRequired: copy.emailRequiredText,
