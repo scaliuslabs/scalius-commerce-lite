@@ -2557,7 +2557,6 @@ export declare function Recommendations(): Html;
 export declare function Gallery(): Html;
 export interface ProductModuleProps {
     name: StorefrontProductModuleEmbed;
-    description?: boolean;
 }
 export declare function ProductModule(props: ProductModuleProps): Html;
 export declare function Filters(): Html;

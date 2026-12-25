@@ -301,10 +301,10 @@ const orderListActiveRefundOperationSchema = z.object({
   lastProbeAt: nullableTimestampSchema,
   providerStatus: z.string().nullable(),
   providerProcessing: z.boolean().optional().openapi({
-    description: "The provider took the refund and is completing it: the money is on its way, and only another refund of it or a dispute's settling waits for it.",
+    description: "The provider took the refund and is completing it; only another refund or a dispute's settling waits for it.",
   }),
   locksOrder: z.boolean().optional().openapi({
-    description: "A refund holds the order's status, fulfilment, courier booking and archive: its outcome is still open, or its money is being recorded.",
+    description: "Holds the order's status, fulfilment, booking and archive: its outcome is open or being recorded.",
   }),
 });
 
@@ -367,10 +367,10 @@ const orderListFactsShape = {
   orderNumber: z.number().int().nullable().openapi({ description: "Sequential store order number, shown as #1001." }),
   archivedAt: nullableTimestampSchema,
   channel: z.enum(ORDER_CHANNELS).openapi({
-    description: "Where the order came from, set once when it was created: online_store (storefront checkout), admin (staff in the dashboard), pos, agent (a buyer's AI agent) or app.",
+    description: "Where the order came from: online_store, admin (staff), pos, agent (a buyer's AI agent) or app.",
   }),
   channelSource: z.string().max(ORDER_CHANNEL_SOURCE_MAX_LENGTH).nullable().openapi({
-    description: "Where it came in within the channel, as a lowercase slug: facebook, instagram, whatsapp, phone, walk_in, the merchant's own label, or an app id.",
+    description: "Where in the channel, a lowercase slug: facebook, whatsapp, phone, walk_in, the merchant's own label, or an app id.",
   }),
   salesChannelId: z.string().openapi({
     description: "The sales channel the order sold from: sc_online_store, sc_agents, or a channel staff picked.",
@@ -462,7 +462,7 @@ export const customerAddressSchema = z.object({
  * buyer saw it: on delivery, at pickup, or on service (`cashCollectionPoint`).
  */
 const orderPaymentMethodSchema = z.string().nullable().openapi({
-  description: "How the buyer pays: `cod` is cash paid where the order is handed over (\"Cash on delivery\"; \"Pay at pickup\" when `shippingMethodKind` is `pickup`; \"Pay on service\" when nothing ships), `net_terms` an invoice paid later, `manual` paid to the store, `gift_card`, `stripe`, or an app's method `<plugin id>:<provider id>`.",
+  description: "How the buyer pays: `cod`, cash where the order is handed over (at the door, at pickup, on service); `net_terms`, an invoice paid later; `manual`, paid to the store; `gift_card`; `stripe`; or an app's `<plugin id>:<provider id>`.",
 });
 
 /** Order summary — returned by listOrders (admin). */
@@ -547,10 +547,10 @@ export const orderRefundAttemptSchema = z.object({
   refundedAt: nullableTimestampSchema,
   failedAt: nullableTimestampSchema,
   providerProcessing: z.boolean().optional().openapi({
-    description: "The provider took the refund and is completing it: the money is on its way, and only another refund of it or a dispute's settling waits for it.",
+    description: "The provider took the refund and is completing it; only another refund or a dispute's settling waits for it.",
   }),
   locksOrder: z.boolean().optional().openapi({
-    description: "A refund holds the order's status, fulfilment, courier booking and archive: its outcome is still open, or its money is being recorded.",
+    description: "Holds the order's status, fulfilment, booking and archive: its outcome is open or being recorded.",
   }),
   reason: z.string().optional(),
   /** The order lines the refund was for, on its first payment; none for a refund that names no lines. */
@@ -581,10 +581,10 @@ export const activeRefundOperationSchema = z.object({
   lastProbeAt: nullableTimestampSchema,
   providerStatus: z.string().nullable(),
   providerProcessing: z.boolean().optional().openapi({
-    description: "The provider took the refund and is completing it: the money is on its way, and only another refund of it or a dispute's settling waits for it.",
+    description: "The provider took the refund and is completing it; only another refund or a dispute's settling waits for it.",
   }),
   locksOrder: z.boolean().optional().openapi({
-    description: "A refund holds the order's status, fulfilment, courier booking and archive: its outcome is still open, or its money is being recorded.",
+    description: "Holds the order's status, fulfilment, booking and archive: its outcome is open or being recorded.",
   }),
   reason: z.string().nullable().optional(),
   sourceTransactionId: z.string().nullable().optional(),

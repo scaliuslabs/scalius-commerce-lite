@@ -13,6 +13,7 @@
     "agent-storefront -> customers",
     "agent-storefront -> markets",
     "agent-storefront -> media-references",
+    "agent-storefront -> order-kernel",
     "agent-storefront -> orders",
     "agent-storefront -> payments",
     "agent-storefront -> promotions",
@@ -51,6 +52,7 @@
     "checkout -> markets",
     "checkout -> notifications",
     "checkout -> objects",
+    "checkout -> order-kernel",
     "checkout -> orders",
     "checkout -> payments",
     "checkout -> plugins",
@@ -75,6 +77,7 @@
     "delivery -> payments",
     "delivery -> settings",
     "digital -> inventory",
+    "digital -> order-kernel",
     "digital -> products",
     "fulfilment -> delivery",
     "fulfilment -> digital",
@@ -153,6 +156,7 @@
     "product-admin -> settings",
     "products -> markets",
     "products -> settings",
+    "products -> translations",
     "promotions -> collections",
     "promotions -> customers",
     "promotions -> markets",
@@ -162,6 +166,7 @@
     "promotions -> tax",
     "reviews -> media-references",
     "reviews -> notifications",
+    "reviews -> order-kernel",
     "reviews -> settings",
     "sales-channels -> products",
     "settings -> media-references",
@@ -189,7 +194,8 @@
     "storefront -> translations",
     "tax -> markets",
     "warranty -> conversations",
-    "warranty -> media-references"
+    "warranty -> media-references",
+    "warranty -> order-kernel"
   ],
   "cycles": []
 }
