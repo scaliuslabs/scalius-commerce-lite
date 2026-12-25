@@ -19,8 +19,11 @@ import {
   applyProviderRefundChanges,
   createPaymentProviders,
   deriveOrderPaymentState,
+  lateMoneyOnItsWay,
   latePaymentOf,
-  paymentLedgerTotalsSql,
+  listLateMoney,
+  isSetAside,
+  orderDisputeLedgerRead,
   processRefund,
   reconcileDueRefundAttempts,
   recordOrderPayment,
@@ -218,6 +221,12 @@ export async function turnRefundBack(world: EndsWorld, provider: EndsProvider, k
   provider.turnedBack.delete(key);
 }
 
+/** What the order's page says of money that came late: `asked` is staff's to return, the rest goes back by itself. */
+export async function lateOnThePage(db: Database, orderId: string) {
+  const payments = await db.select().from(orderPayments).where(eq(orderPayments.orderId, orderId)).all();
+  return listLateMoney(payments, await orderDisputeLedgerRead(db, orderId), await lateMoneyOnItsWay(db, orderId, payments));
+}
+
 export const listedToReturn = async (db: Database, orderId: string) =>
   (await listOrders(db, { view: "money_to_return", limit: 100 })).orders.some((row) => row.id === orderId);
 
@@ -246,6 +255,7 @@ async function assertPaymentEnds(world: EndsWorld, provider: EndsProvider, order
   const eventsOf = (ref: string) => events.filter((event) => (JSON.parse(event.payload!) as { event: PaymentEvent }).event.providerRef === ref);
   const waits = (ref: string) => [...provider.unanswered.values()].some((event) => event.providerRef === ref) || eventsOf(ref).some((event) => event.status === "retrying" || event.status === "processing");
   const listed = await listedToReturn(db, orderId);
+  const page = await lateOnThePage(db, orderId);
   const attention = async () => (await listOrders(db, { paymentRecovery: "needs_attention", limit: 100 })).orders.some((row) => row.id === orderId);
 
   const charges = rows.filter((row) => row.paymentType !== "refund");
@@ -287,11 +297,13 @@ async function assertPaymentEnds(world: EndsWorld, provider: EndsProvider, order
     const late = latePaymentOf(row.metadata);
     if (late && recordedHeld > 0) {
       expect(active.length > 0 || waits(ref) || listed, `${step}: late ${ref} (${late.reason}) is on its way back or listed`).toBe(true);
+      // The page says it goes back by itself only while something still sends it.
+      if (page.some((money) => money.paymentId === row.id && !money.asked)) expect(active.length > 0 || waits(ref), `${step}: late ${ref} is said to go back by itself`).toBe(true);
     }
     if (late && seen) {
       seen.late += 1;
       if (late.counts === "no") seen.aside += 1;
-      if (late.asked) seen.asked += 1;
+      if (late.refund && !late.sending) seen.asked += 1;
       if (eventsOf(ref).some((event) => event.status === "retrying" && event.result?.includes("refund_in_flight"))) seen.parked += 1;
       if (recordedHeld === 0) seen.returned += 1;
       if (eventsOf(ref).length > 1) seen.recordedTwice += 1;
@@ -357,9 +369,15 @@ export const sendOneUnit = (db: Database, orderId: string, requestKey: string) =
 async function readEndsUnits(db: Database, orderId: string) {
   const shelf = (await db.select({ stock: productVariants.stock, held: productVariants.reservedStock }).from(productVariants).where(eq(productVariants.id, `var_${orderId}`)).get())!;
   const item = (await db.select({ sent: orderItems.fulfilledQuantity }).from(orderItems).where(eq(orderItems.id, `item_${orderId}`)).get())!;
-  const order = (await db.select({ status: orders.status, paymentStatus: orders.paymentStatus, returnedMinor: paymentLedgerTotalsSql(orderId).returnedMinor })
-    .from(orders).where(eq(orders.id, orderId)).get())!;
-  return { ...shelf, ...item, ...order, onSale: shelf.stock - shelf.held };
+  const order = (await db.select({ status: orders.status, paymentStatus: orders.paymentStatus }).from(orders).where(eq(orders.id, orderId)).get())!;
+  const rows = await db.select().from(orderPayments).where(eq(orderPayments.orderId, orderId)).all();
+  const aside = new Set(rows.filter((row) => isSetAside(row.metadata)).map((row) => row.id));
+  // Every refund of the order's own money that was ever made, those the provider turned back later included.
+  const refundsMade = rows.filter((row) => row.paymentType === "refund" && (row.status === "refunded" || (row.status === "failed" && row.metadata?.includes('"refundedAt"'))) && !aside.has(JSON.parse(row.metadata!).sourcePaymentId));
+  return {
+    ...shelf, ...item, ...order, onSale: shelf.stock - shelf.held,
+    refundsMade: refundsMade.length, turnedBack: refundsMade.filter((row) => row.status === "failed").length,
+  };
 }
 type EndsUnits = Awaited<ReturnType<typeof readEndsUnits>>;
 
@@ -373,7 +391,9 @@ function assertUnitsMoved(before: EndsUnits, after: EndsUnits, step: string) {
   expect(after.held, `${step}: no more is held than is still to be sent`).toBeLessThanOrEqual(UNITS - after.sent);
   if (after.onSale > before.onSale) {
     const cancelled = after.status === "cancelled" && before.status !== "cancelled";
-    const lastMoneyBack = after.paymentStatus === "refunded" && before.paymentStatus !== "refunded" && after.returnedMinor > before.returnedMinor;
+    // A refund made and turned back within one step gave the units back all the same.
+    const lastMoneyBack = before.paymentStatus !== "refunded" && after.refundsMade > before.refundsMade
+      && (after.paymentStatus === "refunded" || after.turnedBack > before.turnedBack);
     expect(cancelled || lastMoneyBack, `${step}: ${after.onSale - before.onSale} on sale again, the order ${before.status}/${before.paymentStatus} to ${after.status}/${after.paymentStatus}`).toBe(true);
   }
   if (after.onSale < before.onSale) expect(after.sent, `${step}: fewer on sale`).toBeGreaterThan(before.sent);
@@ -417,11 +437,12 @@ async function liveOneOrder(world: EndsWorld, seed: number, steps: number, seen:
   const shape = pick(["online", "online", "cash", "deposit", "deposit"] as const);
   const total = 100_000 + Math.floor(random() * 10) * 5_000;
   const deposit = shape === "deposit" ? 30_000 : undefined;
-  const partSent = random() < 0.5;
+  // Half the lives begin with two of the three units sent, and half of those with the money given back and one parcel home again.
+  const begins = pick(["whole", "whole", "part sent", "came back"] as const);
+  const partSent = begins !== "whole";
   await seedEndsOrder(db, { id, total, deposit, method: shape === "cash" ? "cod" : FAKE_GATEWAY_ID, status: partSent ? "confirmed" : pick(["pending", "incomplete", "confirmed"]) });
   await seedEndsUnits(world, id, Math.floor(total / UNITS));
   const parcels: string[] = [];
-  // Half the lives begin with two of the three units sent.
   if (partSent) for (const parcel of ["first", "second"]) parcels.push((await sendOneUnit(db, id, `parcel-${seed}-${parcel}`)).fulfillmentId);
   const asked: Array<{ ref: string; amountMinor: number; type: "full" | "deposit" | "balance" }> = [];
   let keys = 0;
@@ -457,7 +478,12 @@ async function liveOneOrder(world: EndsWorld, seed: number, steps: number, seen:
     ["open a session", 3, open],
     ["a payment arrives", 5, async () => { if (asked.length) await deliver("confirmed"); }],
     ["it is reported again", 2, async () => { if (asked.length) await deliver("confirmed", { again: true }); }],
-    ["two reports at once", 2, async () => { if (asked.length) await Promise.all([deliver("confirmed", { again: true }), deliver("confirmed", { again: true })]); }],
+    ["two reports at once", 2, async () => {
+      if (!asked.length) return;
+      // Both end before the next step, whatever became of the first.
+      const both = await Promise.allSettled([deliver("confirmed", { again: true }), deliver("confirmed", { again: true })]);
+      for (const one of both) if (one.status === "rejected") throw one.reason;
+    }],
     ["a part of it arrives", 1, async () => { if (asked.length) await deliver("confirmed", { part: true }); }],
     ["a hold arrives", 2, async () => { if (asked.length) await deliver("authorized"); }],
     ["staff edit the order", 2, async () => {
@@ -502,6 +528,11 @@ async function liveOneOrder(world: EndsWorld, seed: number, steps: number, seen:
   const weight = actions.reduce((sum, [, each]) => sum + each, 0);
   const history: string[] = [];
   await open();
+  if (begins === "came back") {
+    await deliver("confirmed");
+    await actions.find(([name]) => name === "the buyer refuses a parcel and gets the money back")![2]();
+    await open();
+  }
   const { faults } = world;
   for (let step = 0; step < steps; step += 1) {
     provider.next.refund = pick(steady.refund);
@@ -567,7 +598,8 @@ async function liveOneOrder(world: EndsWorld, seed: number, steps: number, seen:
     const capture = provider.captures.get(row.providerRef ?? "");
     // Every late payment went back in full, unless its provider refused and staff were asked.
     if (mark && capture && capture.returnedMinor < capture.amountMinor) {
-      expect({ asked: mark.asked === true, listed: await listedToReturn(db, id) }, `${end}: late ${row.providerRef}`).toEqual({ asked: true, listed: true });
+      const page = await lateOnThePage(db, id);
+      expect({ asked: page.find((money) => money.paymentId === row.id)?.asked, listed: await listedToReturn(db, id) }, `${end}: late ${row.providerRef}`).toEqual({ asked: true, listed: true });
     }
   }
   for (const [ref, hold] of provider.holds) if (hold.released) seen.released += ref ? 1 : 0;

@@ -540,7 +540,7 @@ async function landLatePayment(
           currency: input.currency,
           ...input.settlement,
           providerSecondaryRef: sql`coalesce(${params.secondaryRef ?? null}, ${orderPayments.providerSecondaryRef})`,
-          metadata: withLateMark(paymentMetadataJson(params), { reason: input.reason, ...(setAside ? { counts: "no" as const } : {}), refund: "retry" }),
+          metadata: withLateMark(paymentMetadataJson(params), { reason: input.reason, ...(setAside ? { counts: "no" as const } : {}), refund: "retry", sending: true }),
         }),
         line,
         // The session this payment names is paid (it holds nothing any more).
@@ -1314,7 +1314,7 @@ async function landLateHold(
     currency: input.currency.code,
     ...presentedSettlement(params.amountMinor, input.currency.code),
     providerSecondaryRef: params.secondaryRef ?? null,
-    metadata: withLateMark(input.metadata, { reason: input.reason, counts: "no", refund: "retry" }),
+    metadata: withLateMark(input.metadata, { reason: input.reason, counts: "no", refund: "retry", sending: true }),
   };
   const { statement: line } = await latePaymentEventStatement(db, {
     orderId: params.orderId,

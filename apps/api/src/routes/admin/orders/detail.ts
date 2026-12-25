@@ -85,6 +85,7 @@ import {
     orderLinePropertySchema,
 } from "../../../schemas/order-lines";
 import {
+    lateMoneyOnItsWay,
     listLateMoney,
     listOrderPaymentSessionAttempts,
     listOrderRefundAttempts,
@@ -719,7 +720,7 @@ const lateMoneySchema = z.object({
     amount: z.number(),
     /** Held at the provider, not taken: it is let go there, never refunded. */
     held: z.boolean(),
-    /** Its automatic return is over without the money going back: staff return it. False: it still goes back by itself. */
+    /** Nothing sends it back by itself any more: staff return it. False: the store or its provider is still at it. */
     asked: z.boolean(),
     /** A hold: when its provider lets it go if nobody does, when it said. */
     heldUntil: timestampSchema.nullable(),
@@ -791,6 +792,7 @@ app.openapi(getPaymentsRoute, (async (c: AdminRouteContext<typeof getPaymentsRou
     // After the parallel reads, so the handler never holds more than six D1 connections.
     const giftCardLinks = await listGiftCardPaymentLinks(db, orderId, payments);
     const disputeLedger = disputes;
+    const onItsWay = await lateMoneyOnItsWay(db, orderId, payments);
     const refundLimitMinor = await previewGiftCardRefundLimitMinor(db, orderId, payments, disputeLedger);
     return ok(c, {
         payments: payments.map(({ amountMinor, metadata, ...payment }) => ({
@@ -811,11 +813,11 @@ app.openapi(getPaymentsRoute, (async (c: AdminRouteContext<typeof getPaymentsRou
         activeRefundOperation: summarizeActiveRefundOperation(refundAttemptViews, "admin"),
         paymentWebhookIssues,
         paymentSessionAttempts: paymentSessionAttemptViews,
-        refundSources: listRefundSources(payments, disputeLedger).map(({ refundableMinor, ...source }) => ({
+        refundSources: listRefundSources(payments, disputeLedger, onItsWay).map(({ refundableMinor, ...source }) => ({
             ...source,
             refundable: amount(refundableMinor),
         })),
-        lateMoney: listLateMoney(payments, disputeLedger).map(({ amountMinor, heldUntil, ...late }) => ({
+        lateMoney: listLateMoney(payments, disputeLedger, onItsWay).map(({ amountMinor, heldUntil, ...late }) => ({
             ...late,
             amount: amount(amountMinor),
             heldUntil: heldUntil === null ? null : new Date(heldUntil * 1000),
