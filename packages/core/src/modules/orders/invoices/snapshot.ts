@@ -208,6 +208,8 @@ export interface InvoiceDocument {
   deliveryNote?: string;
   /** Units refunded that never came back, by line (live): the packing slip leaves them out. */
   refundedUnits?: Array<{ itemId: string; quantity: number }>;
+  /** Units an earlier parcel took, by line, while others are left to pack (live): the packing slip leaves them out. */
+  sentUnits?: Array<{ itemId: string; quantity: number }>;
 }
 
 export function formatInvoiceNumber(prefix: string, number: number): string {

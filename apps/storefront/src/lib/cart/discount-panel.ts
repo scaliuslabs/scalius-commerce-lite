@@ -17,6 +17,7 @@ import {
   type CheckoutRejectedCode,
 } from "../checkout/quote-facts";
 import { pagePath } from "@/lib/presence-url";
+import { redraw } from "@/lib/redraw";
 
 export interface DiscountPanelActions {
   removeCode(code: string): void;
@@ -134,6 +135,7 @@ function offerActions(
   const list = element("ul", "mt-2 divide-y divide-primary/15");
   offer.products.forEach((product, index) => {
     const row = element("li", "flex min-w-0 items-center gap-2 py-1.5 first:pt-0 last:pb-0");
+    row.dataset.itemKey = product.variantId ?? product.slug;
     const name = element("span", "min-w-0 flex-1 truncate", product.name);
     name.title = product.name;
     row.append(name);
@@ -180,7 +182,7 @@ export function renderDiscountPanel(
 
   // Delivery savings show on the delivery line, so only savings on the items are
   // listed here (a store app's discount too, keyed by its app and position).
-  lines?.replaceChildren(...(facts?.discounts ?? []).flatMap((line, position) => {
+  if (lines) redraw(lines, (facts?.discounts ?? []).flatMap((line, position) => {
     if (line.amount <= 0) return [];
     const row = element("div", "flex justify-between gap-3 text-sm text-primary");
     row.dataset.discountLine = discountLineKey(line, position);
@@ -195,6 +197,7 @@ export function renderDiscountPanel(
       "li",
       `inline-flex min-h-9 items-center gap-1 rounded-full border ps-3 text-sm ${rejection ? "border-dashed border-border text-muted-foreground" : "border-primary/40 bg-primary/5 font-medium text-foreground"}`,
     );
+    chip.dataset.itemKey = code;
     chip.append(element("span", "font-mono", code));
     const remove = element("button", "inline-flex h-9 min-w-9 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring");
     remove.type = "button";
@@ -222,11 +225,11 @@ export function renderDiscountPanel(
     }
     return [item];
   });
-  applied?.replaceChildren(...chips, ...notes);
+  if (applied) redraw(applied, [...chips, ...notes]);
   applied?.classList.toggle("hidden", state.codes.length === 0);
 
   // An earned offer: what it gives, the discount's title, then the items to choose from.
-  offers?.replaceChildren(...(facts?.offers ?? []).map((offer) => {
+  if (offers) redraw(offers, (facts?.offers ?? []).map((offer) => {
     const item = element("li", "min-w-0 rounded-lg border border-primary/30 bg-primary/5 px-3 py-2.5 text-sm text-foreground");
     item.append(element("p", "font-medium", offerHeadline(offer, copy)));
     if (offer.title.trim()) {

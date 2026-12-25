@@ -1,0 +1,53 @@
+-- See ../0269_refunded_units_stay.sql.
+ALTER TABLE "order_refund_lines" ADD COLUMN "unsent_quantity" bigint DEFAULT 0 NOT NULL;
+--> statement-breakpoint
+ALTER TABLE "order_refund_lines" DISABLE TRIGGER "order_refund_lines_update_blocked";
+--> statement-breakpoint
+-- rewrites order_refund_lines: only lines of refunds that named an item not handed over whole, bounded by the store's part-sent or unsent orders with a refund
+UPDATE "order_refund_lines" SET "unsent_quantity" = placed."unsent"
+FROM (
+  SELECT named."id" AS "id",
+    least(named."through", named."back" + item."quantity" - item."fulfilled_quantity") - greatest(named."through" - named."quantity", named."back") AS "unsent"
+  FROM (
+    SELECT line."id", line."order_item_id", line."quantity",
+      sum(line."quantity") OVER (PARTITION BY line."order_item_id" ORDER BY refund."created_at", refund."id") AS "through",
+      (
+        SELECT coalesce(sum(received."received_quantity"), 0) FROM "order_return_lines" AS received
+        INNER JOIN "order_returns" AS ret ON ret."id" = received."return_id"
+        WHERE received."order_item_id" = line."order_item_id" AND ret."status" NOT IN ('cancelled', 'rejected')
+      ) AS "back"
+    FROM "order_refund_lines" AS line
+    INNER JOIN "order_refunds" AS refund ON refund."id" = line."refund_id"
+    WHERE refund."status" <> 'failed'
+  ) AS named
+  INNER JOIN "order_items" AS item ON item."id" = named."order_item_id"
+  WHERE item."fulfilled_quantity" < item."quantity"
+) AS placed
+WHERE placed."id" = "order_refund_lines"."id" AND placed."unsent" > 0;
+--> statement-breakpoint
+ALTER TABLE "order_refund_lines" ENABLE TRIGGER "order_refund_lines_update_blocked";
+--> statement-breakpoint
+CREATE OR REPLACE FUNCTION scalius_compat."order_fulfillment_lines_bounds_insert_fn"()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $trigger_function$
+BEGIN
+  IF NOT coalesce((NOT EXISTS (
+  SELECT 1 FROM "order_items" AS oi
+  WHERE oi."id" = NEW."order_item_id"
+    AND oi."fulfilled_quantity" + NEW."quantity" + (
+      SELECT coalesce(sum(w."quantity"), 0) FROM "order_withheld_units" AS w WHERE w."order_item_id" = NEW."order_item_id"
+    ) + (
+      SELECT coalesce(sum(rl."unsent_quantity"), 0) + greatest(coalesce(sum(rl."quantity" - rl."unsent_quantity"), 0) - oi."fulfilled_quantity", 0)
+      FROM "order_refund_lines" AS rl INNER JOIN "order_refunds" AS r ON r."id" = rl."refund_id"
+      WHERE rl."order_item_id" = NEW."order_item_id" AND r."status" <> 'failed'
+    ) <= oi."quantity"
+)), false) THEN
+    RETURN NEW;
+  END IF;
+  RAISE EXCEPTION USING ERRCODE = '23514', MESSAGE = 'fulfilment exceeds the unfulfilled line quantity';
+  RETURN NEW;
+END
+$trigger_function$;
+--> statement-breakpoint
+INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (269, '0269_refunded_units_stay', 'bca6b50aaa533c867214e7a5db4189e4af683a55e5ab9d2cc9ae77f5bca0c950');

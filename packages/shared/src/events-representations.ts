@@ -101,6 +101,13 @@ const orderLineSchema = z.object({
   quantity: z.number().int(),
   fulfilledQuantity: z.number().int(),
   /**
+   * Units left to hand over: ordered, less handed over, less those a refund
+   * gave the money back for. Ask for at most this many when you send or book;
+   * `quantity - fulfilledQuantity` counts units nobody may send any more.
+   * Always sent; optional only so an older fixture still reads.
+   */
+  fulfillableQuantity: z.number().int().optional(),
+  /**
    * When the line joined the order: the order's `createdAt` for a line it was
    * placed with, the change's time for one added later. A kept line keeps it,
    * also when its quantity goes up. Judge terms that run from the sale (cover,

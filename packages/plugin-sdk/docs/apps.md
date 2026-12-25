@@ -335,6 +335,8 @@ Typed fields on core resources, owned by your namespace: `product`, `variant`, `
 
 Types: `single_line_text`, `multi_line_text`, `integer`, `decimal`, `boolean`, `date`, `date_time`, `url`, `color`, `json`, `money`, `product_reference`, `variant_reference`, `collection_reference`, `media_reference`, `object_reference`. Every type except `boolean` and `json` also has a `list.` form. `object_reference` needs `to`, a qualified object type.
 
+A value reads the same in `ctx.objects`, `ctx.customFields` and a storefront part's records: an `integer` is a number, a `boolean` true or false, `money` `{ amountMinor, currency }`, `json` what you wrote, a list an array of these, and every other type text. A `decimal` is text too (`"27.5"`, never rounded): `Number(value)` before you reckon with it.
+
 #### Text patterns
 
 Text field `validations.regex` matches the whole canonical value, after trimming and newline normalization. The same matcher validates custom fields and object fields, including each item of a text list. It uses Unicode code points and supports:

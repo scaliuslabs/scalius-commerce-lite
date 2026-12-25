@@ -541,6 +541,7 @@ const bandTools = {
   import { setupCatalogFilterDialog } from "@/lib/catalog-filter-dialog";
   import { setupCatalogFilters } from "@/lib/catalog-filters";
   import { setupCatalogSorts } from "@/lib/catalog-sort";
+  import { returnListingFocus } from "@/lib/listing-focus";
   import { setupCatalogPaging, setupCatalogViewToggle } from "@/lib/catalog-paging";
 
   let railCleanup: (() => void) | undefined;
@@ -593,6 +594,7 @@ const bandTools = {
     setupCatalogSorts();
     setupCatalogPaging();
     setupCatalogViewToggle();
+    returnListingFocus();
   };
   document.addEventListener("DOMContentLoaded", setupCatalog);
   document.addEventListener("astro:page-load", setupCatalog);

@@ -2,6 +2,7 @@ import {
   buildProductListHref,
   type ProductListFilterState,
 } from "./product-list-query";
+import { noteListingFocus } from "./listing-focus";
 import { normalizeSearchQuery } from "./search-query";
 
 function readCanonicalFilters(
@@ -44,6 +45,7 @@ export function setupCatalogSorts(): void {
         if (query) currentFilters.q = query;
         else delete currentFilters.q;
 
+        noteListingFocus();
         window.location.href = buildProductListHref({
           pathname: sortSelect.dataset.listPathname || window.location.pathname,
           currentFilters,

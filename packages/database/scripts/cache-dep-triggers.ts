@@ -187,7 +187,7 @@ export const CACHE_DEP_LATER_TRIGGERS: Readonly<Record<string, string>> = {
   cdep_categories_srch: "0219_search_plain_text_and_unicode_fold",
   cdep_pages_srch: "0219_search_plain_text_and_unicode_fold",
   // What a custom script is for (0246) is a visible column of its row.
-  cdep_analytics_upd: "0267_script_consent_type",
+  cdep_analytics_upd: "0271_script_consent_type",
 };
 
 /**
@@ -476,8 +476,13 @@ const BREAKPOINT = "--> statement-breakpoint";
 
 /** Trigger name prefix of every generated per-table trigger. */
 export const CACHE_DEP_TRIGGER_PREFIX = "cdep_";
-/** The two SQLite triggers that raise the clock (PostgreSQL raises it in the bump function). */
-export const CACHE_DEP_CLOCK_TRIGGERS = ["cache_dep_clock_ins", "cache_dep_clock_upd"] as const;
+/**
+ * The SQLite triggers on `cache_dep` itself: two raise the clock, unless a
+ * batch holds it, and one leaves a key alone that already has the batch's
+ * value (`CACHE_DEP_HELD_CLOCK_SQLITE`). PostgreSQL's bump function gives a
+ * transaction one value.
+ */
+export const CACHE_DEP_CLOCK_TRIGGERS = ["cache_dep_clock_ins", "cache_dep_clock_upd", "cache_dep_same_seq"] as const;
 
 const HEADER = `-- Dependency-validated cache, phase P0 (audit/rewrite-2026-09-23/CACHE-DESIGN.md
 -- §6.2-6.4): a commit-ordered clock (cache_clock) and the clock value of each
@@ -516,6 +521,19 @@ END`,
 WHEN NEW.\`seq\` > COALESCE((SELECT \`seq\` FROM \`cache_clock\` WHERE \`id\` = 1), 0)
 BEGIN
   INSERT INTO \`cache_clock\` (\`id\`, \`seq\`) VALUES (1, NEW.\`seq\`) ON CONFLICT (\`id\`) DO UPDATE SET \`seq\` = excluded.\`seq\`;
+END`,
+];
+
+/** `CLOCK_TRIGGERS_SQLITE` as 0262 replaces them, for a batch that holds the clock (`holdCacheClock`). */
+export const CACHE_DEP_HELD_CLOCK_SQLITE: readonly string[] = [
+  ...CLOCK_TRIGGERS_SQLITE.map((trigger) => trigger.replace(
+    "\nBEGIN\n",
+    "\n  AND COALESCE((SELECT `held` FROM `cache_clock` WHERE `id` = 1), 0) = 0\nBEGIN\n",
+  )),
+  `CREATE TRIGGER \`cache_dep_same_seq\` BEFORE UPDATE OF \`seq\` ON \`cache_dep\`
+WHEN NEW.\`seq\` = OLD.\`seq\`
+BEGIN
+  SELECT RAISE(IGNORE);
 END`,
 ];
 

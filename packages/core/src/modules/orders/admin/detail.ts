@@ -16,7 +16,7 @@ import {
     orderEvents,
 } from "@scalius/database/schema";
 import { listOrderDiscountLines } from "../../promotions";
-import { beyondTotalMinorSql, type OrderAppFactRow, refundedUnitsSql, resolveOrderAppFacts, returnOwedUnitsSql, selectOrderAppFactRows, STOCK_HELD_REASONS, type StockHeldReason } from "../../order-kernel";
+import { beyondTotalMinorSql, type OrderAppFactRow, refundedUnitsSql, resolveOrderAppFacts, returnOwedUnitsSql, selectOrderAppFactRows, STOCK_HELD_REASONS, type StockHeldReason, unitsLeftSql } from "../../order-kernel";
 import { qualifiedColumn } from "../../../utils/qualified-column";
 import { listOrderHolds } from "../holds";
 import { sql, desc, eq, type SQL } from "drizzle-orm";
@@ -163,6 +163,7 @@ async function getOrderDetailsOnce(
                 baseUnitPriceMinor: orderItems.baseUnitPriceMinor,
                 refundedQuantity: refundedUnitsSql(qualifiedColumn(orderItems.id)),
                 returnOwedQuantity: returnOwedUnitsSql(qualifiedColumn(orderItems.id)),
+                fulfillableQuantity: unitsLeftSql(),
             })
             .from(orderItems)
             .leftJoin(media, eq(media.id, orderItems.productImageMediaId))
@@ -304,6 +305,7 @@ async function getOrderDetailsOnce(
         taxAmountMinor: item.taxAmountMinor,
         refundedQuantity: item.refundedQuantity,
         returnOwedQuantity: item.returnOwedQuantity,
+        fulfillableQuantity: item.fulfillableQuantity,
         ...presentOrderLineFulfilment(item, order.currencyDecimalPlaces),
     }));
 

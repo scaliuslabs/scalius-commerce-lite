@@ -2,7 +2,6 @@ import { and, asc, eq, getTableColumns, gt, inArray, isNull, sql, type SQL } fro
 import { PAYMENT_HOLDING_STATUSES } from "@scalius/shared/payment-record-state";
 import { buildBatchGuard, isBatchGuardError, safeBatch, type Database } from "@scalius/database/client";
 import {
-    abandonedCheckouts,
     orderPayments,
     paymentPlans,
     orders,
@@ -16,7 +15,6 @@ import { isShipmentClaimHeld, isShipmentClaimLeaseLive, noActiveShipmentClaimCon
 import {
     deriveOrderPaymentState,
     isOnlinePaymentMethod,
-    lateMoneyToReturnSql,
     onlinePaymentMethodCondition,
     openProviderSessionCondition,
     PAYMENT_HOLD_MAX_SECONDS,
@@ -31,6 +29,7 @@ import {
 } from "../gift-cards";
 import { giftCardOnlyTenders, releaseCancelledOrderGiftCards } from "./status/lifecycle";
 import { qualifiedColumn } from "../../utils/qualified-column";
+import { abandonedCheckoutInsert, putAwaySql } from "./unplaced";
 
 export const DEFAULT_STALE_INCOMPLETE_ORDER_CLEANUP_LIMIT = 25;
 export const MAX_STALE_INCOMPLETE_ORDER_CLEANUP_LIMIT = 100;
@@ -291,8 +290,7 @@ export async function archiveStaleIncompleteOrders(
                     db.update(orders)
                         .set({
                             status: OrderStatus.CANCELLED,
-                            // Money that came late and staff must return (its automatic refund failed) keeps the order in view.
-                            deletedAt: sql`CASE WHEN ${lateMoneyToReturnSql(sweptOrderId)} THEN NULL ELSE unixepoch() END`,
+                            deletedAt: putAwaySql(),
                             // The stock's own statements move it from the action they read.
                             ...(inventory ? {} : { inventoryAction: "restored" }),
                             ...(released
@@ -339,14 +337,7 @@ export async function archiveStaleIncompleteOrders(
                         SELECT 1 FROM ${orders} WHERE ${orders.id} = ${order.id}
                           AND ${orders.version} = ${archivedVersion} AND ${orders.status} = ${OrderStatus.CANCELLED}
                     )`)] : []),
-                    db.insert(abandonedCheckouts).values({
-                        id: `ab_ch_sys_${order.id}`,
-                        checkoutId: order.id,
-                        customerPhone: order.customerPhone,
-                        checkoutData: JSON.stringify(order),
-                        createdAt: order.createdAt || new Date(),
-                        updatedAt: order.updatedAt || new Date(),
-                    }).onConflictDoNothing(),
+                    abandonedCheckoutInsert(db, order),
                 ] as never);
             } catch (error: unknown) {
                 // The order moved since the read (another sweep, a payment): leave it.

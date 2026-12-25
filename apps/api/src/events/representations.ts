@@ -63,7 +63,7 @@ import { isLineInputEntry, readLinePurchaseOptions, readOrderLineBundle, readOrd
 import { buyerLineAddOns } from "@scalius/shared/add-on-folding";
 import { appScopedKeyAppId } from "@scalius/shared/plugins/ids";
 import { readCheckoutAttributes } from "@scalius/shared/plugins/buyer-ui";
-import { resolveOrderAppFacts, type OrderAppFactRow } from "@scalius/core/modules/order-kernel";
+import { resolveOrderAppFacts, unitsLeftSql, type OrderAppFactRow } from "@scalius/core/modules/order-kernel";
 import { qualifiedColumn } from "@scalius/core/utils/qualified-column";
 import { POINT_OF_SALE_TENDER_VIAS } from "@scalius/shared/payment-terms";
 
@@ -187,6 +187,7 @@ export async function readOrderRepresentations(db: Database, ids: readonly strin
       sku: sql<string | null>`coalesce(${orderItems.sku}, (SELECT ${productVariants.sku} FROM ${productVariants} WHERE ${productVariants.id} = ${qualifiedColumn(orderItems.variantId)}))`,
       quantity: orderItems.quantity,
       fulfilledQuantity: orderItems.fulfilledQuantity,
+      fulfillableQuantity: unitsLeftSql(),
       addedAt: orderItems.createdAt,
       unitPriceMinor: orderItems.unitPriceMinor,
       subtotalMinor: orderItems.lineSubtotalMinor,
@@ -341,6 +342,7 @@ type OrderLineRow = {
   sku: string | null;
   quantity: number;
   fulfilledQuantity: number | null;
+  fulfillableQuantity: number;
   addedAt: Date;
   unitPriceMinor: number | null;
   subtotalMinor: number | null;
