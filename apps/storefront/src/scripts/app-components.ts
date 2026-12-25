@@ -27,9 +27,9 @@ import { BUYER_EVENT_LIMITS, projectBuyerEvent } from "@scalius/shared/plugins/b
 import { emitBuyerEvent, onBuyerEvents } from "@/lib/buyer-events/bus";
 import { visitorId } from "@/lib/buyer-events/visitor";
 
-/** An amount in integer minor units of the page's currency as protocol money. */
-function pageMoney(amountMinor: number): StorefrontMoney {
-  const money = { amountMinor, currency: getCurrencyCode() };
+/** An amount in integer minor units as protocol money. */
+function protocolMoney(amountMinor: number, currency: string): StorefrontMoney {
+  const money = { amountMinor, currency };
   return { ...money, formatted: formatMinorMoney(money) };
 }
 
@@ -37,8 +37,8 @@ function pageMoney(amountMinor: number): StorefrontMoney {
 // no namespace object holding every export of the store.
 function cartStoreModule() {
   return loadLazyScript(async () => {
-    const { cartStore, cartItemsSubtotalMinor, hydrateCartFromStorage } = await import("@/store/cart");
-    return { cartStore, cartItemsSubtotalMinor, hydrateCartFromStorage };
+    const { cartCurrencyCode, cartStore, cartItemsSubtotalMinor, hydrateCartFromStorage } = await import("@/store/cart");
+    return { cartCurrencyCode, cartStore, cartItemsSubtotalMinor, hydrateCartFromStorage };
   });
 }
 
@@ -51,14 +51,14 @@ function onCart(listener: (cart: StorefrontCartSummary) => void): () => void {
     unsubscribe = null;
     stop?.();
   };
-  void cartStoreModule().then(({ cartStore, cartItemsSubtotalMinor, hydrateCartFromStorage }) => {
+  void cartStoreModule().then(({ cartCurrencyCode, cartStore, cartItemsSubtotalMinor, hydrateCartFromStorage }) => {
     if (stopped) return;
     hydrateCartFromStorage();
     const stop = cartStore.subscribe((state) => {
       if (stopped) return;
       // The store's figure is read outside the app's listener: a store fault never unsubscribes the app.
       let summary: StorefrontCartSummary;
-      try { summary = { count: state.totalItems, subtotal: pageMoney(cartItemsSubtotalMinor(state.items)) }; }
+      try { summary = { count: state.totalItems, subtotal: protocolMoney(cartItemsSubtotalMinor(state.items), cartCurrencyCode()) }; }
       catch (error) {
         console.warn("The cart's subtotal could not be read for an app", error);
         return;

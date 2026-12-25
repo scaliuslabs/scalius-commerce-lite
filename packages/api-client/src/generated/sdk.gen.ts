@@ -1495,7 +1495,7 @@ export const getApiV1AddressRulesByCountryCode = <ThrowOnError extends boolean =
 /**
  * List the delivery rates offered for a destination
  *
- * With a destination, returns the rates of the shipping zone it belongs to plus every local pickup rate (`kind: "pickup"`); no delivery rate means the store doesn't deliver there. A destination is Bangladesh's cityId (plus zoneId/areaId when chosen), or another country's countryCode with its adminArea and postalCode when known. Its zone is the most specific match: Bangladesh location, then postal-code prefix, then admin area, then the whole country. Without a destination, returns every active rate. `fee` is the rate's charge; checkout charges nothing once the items subtotal (before discounts) reaches `freeOver`. `countries` are the countries the rate's zone serves, `entire` when every address there gets this zone.
+ * With a destination, returns the rates of the shipping zone it belongs to plus every local pickup rate (`kind: "pickup"`); no delivery rate means the store doesn't deliver there. A destination is Bangladesh's cityId (plus zoneId/areaId when chosen), or another country's countryCode with its adminArea and postalCode when known. Its zone is the most specific match: Bangladesh location, then postal-code prefix, then admin area, then the whole country. Without a destination, returns every active rate. `fee` is the rate's charge; checkout charges nothing once the items subtotal (before discounts) reaches `freeOver`. `countries` are the countries the rate's zone serves, `entire` when every address there gets this zone. Amounts are in `currencyCode`, as checkout charges them: delivery in the currency of the market selling to the destination (without one, the presence's market's), pickup in the store's own.
  */
 export const getApiV1ShippingMethods = <ThrowOnError extends boolean = false>(options?: Options<GetApiV1ShippingMethodsData, ThrowOnError>): RequestResult<GetApiV1ShippingMethodsResponses, GetApiV1ShippingMethodsErrors, ThrowOnError> => (options?.client ?? client).get<GetApiV1ShippingMethodsResponses, GetApiV1ShippingMethodsErrors, ThrowOnError>({ url: '/api/v1/shipping-methods', ...options });
 
@@ -2402,7 +2402,7 @@ export const postApiV1AdminResourcesGiftCardsByIdAdjust = <ThrowOnError extends 
 /**
  * Create many products in one call
  *
- * Creates up to the plan's bound of products (20 on Paid, fewer on Free), each the body of `products.create` plus a `key` of yours. Items run in order and one refusal never stops the others: each result is `created`, `replayed` (that key already created its product earlier; nothing is created again) or `failed` with the refusal's code. Results carry `{ id, slug, revision }`; read a full product with `products.get`. Send an Idempotency-Key too: a repeat of the whole request returns the first response.
+ * Creates up to the store's bound of products (20 at standard capacity, fewer at small capacity), each the body of `products.create` plus a `key` of yours. Items run in order and one refusal never stops the others: each result is `created`, `replayed` (that key already created its product earlier; nothing is created again) or `failed` with the refusal's code. Results carry `{ id, slug, revision }`; read a full product with `products.get`. Send an Idempotency-Key too: a repeat of the whole request returns the first response.
  */
 export const postApiV1AdminResourcesProductsBatch = <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminResourcesProductsBatchData, ThrowOnError>): RequestResult<PostApiV1AdminResourcesProductsBatchResponses, PostApiV1AdminResourcesProductsBatchErrors, ThrowOnError> => (options.client ?? client).post<PostApiV1AdminResourcesProductsBatchResponses, PostApiV1AdminResourcesProductsBatchErrors, ThrowOnError>({
     url: '/api/v1/admin/resources/products/batch',
@@ -3380,7 +3380,7 @@ export const putApiV1AdminCategoriesById = <ThrowOnError extends boolean = false
 /**
  * Create many categories in one call
  *
- * Creates up to the plan's bound of categories (50 on Paid, fewer on Free), each the body of `categories.create` plus a `key` of yours. Items run in order (put a parent before its children) and one refusal never stops the others: each result is `created`, `replayed` (that key already created its category earlier; nothing is created again) or `failed` with the refusal's code. Each result carries the category as `categories.get` reads it. Send an Idempotency-Key too: a repeat of the whole request returns the first response.
+ * Creates up to the store's bound of categories (50 at standard capacity, fewer at small capacity), each the body of `categories.create` plus a `key` of yours. Items run in order (put a parent before its children) and one refusal never stops the others: each result is `created`, `replayed` (that key already created its category earlier; nothing is created again) or `failed` with the refusal's code. Each result carries the category as `categories.get` reads it. Send an Idempotency-Key too: a repeat of the whole request returns the first response.
  */
 export const postApiV1AdminCategoriesBatch = <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminCategoriesBatchData, ThrowOnError>): RequestResult<PostApiV1AdminCategoriesBatchResponses, PostApiV1AdminCategoriesBatchErrors, ThrowOnError> => (options.client ?? client).post<PostApiV1AdminCategoriesBatchResponses, PostApiV1AdminCategoriesBatchErrors, ThrowOnError>({
     url: '/api/v1/admin/categories/batch',
@@ -3495,7 +3495,7 @@ export const putApiV1AdminBrandsById = <ThrowOnError extends boolean = false>(op
 /**
  * Create many brands in one call
  *
- * Creates up to the plan's bound of brands (50 on Paid, fewer on Free), each the body of `brands.create` plus a `key` of yours. Items run in order and one refusal never stops the others: each result is `created`, `replayed` (that key already created its brand earlier; nothing is created again) or `failed` with the refusal's code. Each result carries the brand as `brands.get` reads it. Send an Idempotency-Key too: a repeat of the whole request returns the first response.
+ * Creates up to the store's bound of brands (50 at standard capacity, fewer at small capacity), each the body of `brands.create` plus a `key` of yours. Items run in order and one refusal never stops the others: each result is `created`, `replayed` (that key already created its brand earlier; nothing is created again) or `failed` with the refusal's code. Each result carries the brand as `brands.get` reads it. Send an Idempotency-Key too: a repeat of the whole request returns the first response.
  */
 export const postApiV1AdminBrandsBatch = <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminBrandsBatchData, ThrowOnError>): RequestResult<PostApiV1AdminBrandsBatchResponses, PostApiV1AdminBrandsBatchErrors, ThrowOnError> => (options.client ?? client).post<PostApiV1AdminBrandsBatchResponses, PostApiV1AdminBrandsBatchErrors, ThrowOnError>({
     url: '/api/v1/admin/brands/batch',
@@ -7747,7 +7747,7 @@ export const postApiV1AdminOrdersArchive = <ThrowOnError extends boolean = false
 /**
  * Bulk ship orders
  *
- * Books a courier for each listed order. One request handles the plan's number of orders (fewer on Free); the rest come back in `remaining`.
+ * Books a courier for each listed order. One request handles the store's number of orders (fewer at small capacity); the rest come back in `remaining`.
  */
 export const postApiV1AdminOrdersBulkShip = <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminOrdersBulkShipData, ThrowOnError>): RequestResult<PostApiV1AdminOrdersBulkShipResponses, PostApiV1AdminOrdersBulkShipErrors, ThrowOnError> => (options.client ?? client).post<PostApiV1AdminOrdersBulkShipResponses, PostApiV1AdminOrdersBulkShipErrors, ThrowOnError>({
     url: '/api/v1/admin/orders/bulk-ship',
@@ -7761,7 +7761,7 @@ export const postApiV1AdminOrdersBulkShip = <ThrowOnError extends boolean = fals
 /**
  * Confirm several new orders
  *
- * Confirms each listed new order; each order's status, timeline line and customer message commit together, and a repeat with the same `requestKey` reports the orders it already confirmed as done. One request handles the plan's number of orders; the rest come back in `remaining`.
+ * Confirms each listed new order; each order's status, timeline line and customer message commit together, and a repeat with the same `requestKey` reports the orders it already confirmed as done. One request handles the store's number of orders; the rest come back in `remaining`.
  */
 export const postApiV1AdminOrdersBulkConfirm = <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminOrdersBulkConfirmData, ThrowOnError>): RequestResult<PostApiV1AdminOrdersBulkConfirmResponses, PostApiV1AdminOrdersBulkConfirmErrors, ThrowOnError> => (options.client ?? client).post<PostApiV1AdminOrdersBulkConfirmResponses, PostApiV1AdminOrdersBulkConfirmErrors, ThrowOnError>({
     url: '/api/v1/admin/orders/bulk-confirm',
@@ -7775,7 +7775,7 @@ export const postApiV1AdminOrdersBulkConfirm = <ThrowOnError extends boolean = f
 /**
  * Mark several confirmed orders as sent with your own courier
  *
- * One request handles the plan's number of orders (fewer on Free); the rest come back in `remaining`.
+ * One request handles the store's number of orders (fewer at small capacity); the rest come back in `remaining`.
  */
 export const postApiV1AdminOrdersBulkFulfill = <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminOrdersBulkFulfillData, ThrowOnError>): RequestResult<PostApiV1AdminOrdersBulkFulfillResponses, PostApiV1AdminOrdersBulkFulfillErrors, ThrowOnError> => (options.client ?? client).post<PostApiV1AdminOrdersBulkFulfillResponses, PostApiV1AdminOrdersBulkFulfillErrors, ThrowOnError>({
     url: '/api/v1/admin/orders/bulk-fulfill',
@@ -9458,7 +9458,7 @@ export const getApiV1AdminAppsStorefrontProblems = <ThrowOnError extends boolean
 /**
  * Browse the app registries this store uses
  *
- * Reads each configured registry's signed index on the server. Signatures are verified when an app is installed; a listing only says whether its key is trusted. On Workers Free each app shows its install command.
+ * Reads each configured registry's signed index on the server. Signatures are verified when an app is installed; a listing only says whether its key is trusted. Where live installs are off, each app shows its install command.
  */
 export const getApiV1AdminAppsRegistry = <ThrowOnError extends boolean = false>(options?: Options<GetApiV1AdminAppsRegistryData, ThrowOnError>): RequestResult<GetApiV1AdminAppsRegistryResponses, GetApiV1AdminAppsRegistryErrors, ThrowOnError> => (options?.client ?? client).get<GetApiV1AdminAppsRegistryResponses, GetApiV1AdminAppsRegistryErrors, ThrowOnError>({ url: '/api/v1/admin/apps/registry', ...options });
 
@@ -9482,7 +9482,7 @@ export const putApiV1AdminAppsRegistrySettings = <ThrowOnError extends boolean =
 });
 
 /**
- * Install an app from a registry (Workers Paid)
+ * Install an app from a registry
  *
  * Downloads the release, verifies its SHA-256, its compatibility and its signature against the trusted keys, stores it, and installs it. Nothing runs until a Super Admin approves its access (dashboard.apps.activate).
  */
@@ -9496,7 +9496,7 @@ export const postApiV1AdminAppsRegistryInstall = <ThrowOnError extends boolean =
 });
 
 /**
- * Update an app from its registry (Workers Paid)
+ * Update an app from its registry
  *
  * Verifies and stores the new release, then replaces the code. An update runs with the access already approved; new access it asks for stays off until a Super Admin approves it (needsApproval). An active app loads the new code and runs its data updates at once; when either fails, the previous version comes back (rolledBack) and the reason is reported.
  */
@@ -9510,7 +9510,7 @@ export const postApiV1AdminAppsByIdUpdate = <ThrowOnError extends boolean = fals
 });
 
 /**
- * Install or update an app from a package file (Workers Paid)
+ * Install or update an app from a package file
  *
  * A ZIP of what `pnpm plugin pack` writes (manifest.json, plugin.js, assets/, signature.json when signed). It goes through the registry's checks. An unsigned package (allowUnsigned) or one signed by a developer the store does not trust yet (trustDeveloper) needs a Super Admin's explicit choice.
  */

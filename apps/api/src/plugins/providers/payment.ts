@@ -1,8 +1,8 @@
 // App payment providers as gateways. The payment kernel calls every gateway
 // through one interface (core payments/gateways/port.ts); this adapter is
 // the only place an app's payment port is reached: each operation the app
-// declares runs through the plugin host (bundled on Workers Free, the
-// sandbox on Workers Paid) with the port's input and output validated there.
+// declares runs through the plugin host (bundled at small capacity, the
+// sandbox at standard capacity) with the port's input and output validated there.
 //
 // Failures keep the kernel's vocabulary: a session or status query that
 // fails is a `PaymentProviderError` (timeouts retryable), a webhook or

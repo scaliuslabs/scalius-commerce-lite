@@ -44,6 +44,8 @@ export interface ReadObserver {
    * `prepare`, so this arrives at `bind` time, once per binding.
    */
   observeBoundStatement?(tables: readonly string[], sql: string, params: readonly unknown[]): void;
+  /** One database call as the host counts it, a retry included: a statement, or a whole batch. */
+  observeCall?(): void;
 }
 
 const observerStorage = new AsyncLocalStorage<ReadObserver>();
@@ -56,6 +58,11 @@ export function runWithReadObserver<T>(observer: ReadObserver, callback: () => T
 /** The observer of the current async context, if any. */
 export function currentReadObserver(): ReadObserver | undefined {
   return observerStorage.getStore();
+}
+
+/** Transport hook: a call is about to leave for the database. */
+export function reportDatabaseCall(): void {
+  observerStorage.getStore()?.observeCall?.();
 }
 
 /** The observer and tables of a statement the observer wants bound values for. */

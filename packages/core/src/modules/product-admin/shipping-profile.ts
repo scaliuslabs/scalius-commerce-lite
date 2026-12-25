@@ -65,7 +65,7 @@ export function createFreeShippingProfileStatement(db: Database) {
 
 // ── The app API: a product's shipping profile as a resource ──────────────
 
-/** Products one `setProductShippingProfiles` call moves: one aggregate batch each, within the Free plan's 50 D1 calls. */
+/** Products one `setProductShippingProfiles` call moves: one aggregate batch each, within small capacity's 50 D1 calls. */
 export const MAX_PRODUCT_SHIPPING_PROFILE_TARGETS = 25;
 
 const PROFILE_GONE_GUARD = "PRODUCT_SHIPPING_PROFILE_GONE";

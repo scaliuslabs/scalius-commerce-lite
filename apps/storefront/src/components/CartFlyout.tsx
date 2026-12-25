@@ -10,6 +10,7 @@ import {
   restoreCart,
   cartLinePropertyInputs,
   adoptCheckedLinePrices,
+  repriceCartForCurrency,
   cartLineCheckPrice,
   type CartStore,
 } from "@/store/cart";
@@ -19,7 +20,7 @@ import { useStore } from "@nanostores/react";
 import { atom } from "nanostores";
 import { ArrowRight, Check, ChevronDown, Minus, Plus, ShoppingBag, Trash2, X } from "@/components/icons/lucide-svg";
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
-import { formatMoney, getCurrencyCode, getDecimalPlaces } from "@/lib/currency";
+import { cartCurrencyCode, formatMoney, getDecimalPlaces } from "@/lib/cart/money";
 import { fromMinor, toMinor } from "@scalius/shared/money";
 import { addOnRowsOver, readAddOnRows, type AddOnTotalRow } from "@scalius/shared/add-on-totals";
 import type { AddOnRowsShown } from "@/lib/add-on-row";
@@ -224,9 +225,11 @@ function useDrawerCartFacts(cart: CartStore, isOpen: boolean) {
           if (addOnRows.length > 0) await addOnRowMarkup();
           else addOnRowsShown.keys = new Set();
           if (!current) return;
+          // The page's market prices the cart: one last priced in another currency moves to this check's.
+          const { issues: found, revalidate } = repriceCartForCurrency(json?.data, json?.data?.issues ?? json?.details?.itemIssues ?? []);
+          if (revalidate) return recheck();
           // An edited line takes the store's price from this check.
           if (json?.data?.items) adoptCheckedLinePrices(json.data.items);
-          const found = json?.data?.issues ?? json?.details?.itemIssues ?? [];
           setLineInputs(json?.data ? cartLineInputFacts(json.data, found) : NO_LINE_INPUTS);
           setLimits(Object.fromEntries((json?.data?.items ?? []).flatMap((line) => {
             const key = line.cartKey ?? items[line.index]?.[0];
@@ -430,7 +433,7 @@ export default function CartFlyout({ onReady }: Props) {
   // the discounts listed above, and the total net of them.
   const discountTotal = discounts?.totalDiscount ?? 0;
   const estimate = cartEstimate(cart.items, issueLists, discountTotal);
-  const moneyPlaces = getDecimalPlaces(getCurrencyCode());
+  const moneyPlaces = getDecimalPlaces(cartCurrencyCode());
   // The check's add-on rows over the estimate's subtotal: Subtotal is what they leave of it.
   const addOns = addOnRowsOver(toMinor(estimate.subtotal, moneyPlaces), addOnRows);
   const [undo, setUndo] = useState<{ message: string; snapshot: CartStore } | null>(null);
@@ -970,6 +973,7 @@ export default function CartFlyout({ onReady }: Props) {
                   slug: product.slug,
                   name: product.name,
                   price: product.price!,
+                  currency: cartCurrencyCode(),
                   variantId: product.variantId!,
                   quantity: Math.max(1, offer.quantity),
                 });
@@ -998,7 +1002,7 @@ export default function CartFlyout({ onReady }: Props) {
           {/* The add-on rows, drawn into their box on every render by lib/add-on-row.ts (the one row markup): a row
               the buyer opened stays open as the drawer redraws, and one the buyer just added opens by itself. */}
           {addOns.rows.length > 0 && <div className="space-y-1" data-add-on-rows ref={(root) => {
-            if (root) void addOnRowMarkup().then((rows) => rows.drawAddOnRows(root, addOns.rows, moneyPlaces, "drawer", addOnRowsShown, true));
+            if (root) void addOnRowMarkup().then((rows) => rows.drawAddOnRows(root, addOns.rows, cartCurrencyCode(), "drawer", addOnRowsShown, true));
           }} />}
           {discounts?.discounts.map((line, position) => ({ line, key: discountLineKey(line, position) })).filter(({ line }) => line.amount > 0).map(({ line, key }) => (
             <div key={key} className="flex justify-between gap-3 text-primary" data-discount-line={key} data-summary-row="discount">

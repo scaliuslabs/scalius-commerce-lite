@@ -18,7 +18,7 @@ import {
 } from "@scalius/shared/buyer-uploads";
 import { ERASURE_BLOCKING_ORDER_STATUSES } from "@scalius/shared/customer-erasure";
 import { sha256Hex } from "@scalius/shared/hash";
-import { planLimits } from "@scalius/shared/plan-limits";
+import { storeLimits } from "@scalius/shared/capacity";
 import { and, asc, eq, gt, isNotNull, isNull, lt, notInArray, sql, type SQL } from "drizzle-orm";
 import { AppError, NotFoundError } from "../../errors";
 
@@ -61,7 +61,7 @@ function refuse(code: "upload_type_not_accepted" | "upload_too_large", message: 
 /**
  * Stores the bytes (sniffed: never the name or the declared type) and records
  * the unattached row. The object is written first; a failed insert deletes
- * it again. A visitor holds at most the plan's `stagedPerVisitor` unattached
+ * it again. A visitor holds at most the store's `stagedPerVisitor` unattached
  * uploads at once.
  */
 export async function stageBuyerUpload(
@@ -77,7 +77,7 @@ export async function stageBuyerUpload(
     if (!mediaType || !input.bounds.accept.includes(mediaType)) {
         refuse("upload_type_not_accepted", "This file type is not accepted here.", { accept: input.bounds.accept });
     }
-    const cap = planLimits().uploads.stagedPerVisitor;
+    const cap = storeLimits().uploads.stagedPerVisitor;
     const staged = await db.select({ id: buyerUploads.id }).from(buyerUploads)
         .where(and(isNull(buyerUploads.orderId), eq(buyerUploads.uploaderKey, input.uploaderKey)))
         .limit(cap)
@@ -260,7 +260,7 @@ export async function sweepBuyerUploads(
 ): Promise<{ orphans: number; retained: number }> {
     if (!bucket) return { orphans: 0, retained: 0 };
     const now = options.now ?? Math.floor(Date.now() / 1000);
-    const limit = Math.max(1, options.limit ?? planLimits().uploads.sweepPerRun);
+    const limit = Math.max(1, options.limit ?? storeLimits().uploads.sweepPerRun);
     const orphanCutoff = now - BUYER_UPLOAD_ORPHAN_SECONDS;
     const orphanRows = await db.select({ id: buyerUploads.id, r2Key: buyerUploads.r2Key }).from(buyerUploads)
         .where(and(isNull(buyerUploads.orderId), lt(buyerUploads.createdAt, orphanCutoff)))

@@ -21,14 +21,19 @@ import type { ConfirmStep } from "./confirm";
 import { countedNoun, isConfirmGated } from "./confirm";
 import { containsStepReference } from "./references";
 import { cleanSummaryText, summaryText, type SummaryNoteCode, type SummaryRow, type SummaryRowKind, type SummaryValueType } from "../summary-rows";
-import { approvalFieldDisposition, approvalIdRole, approvalInputFields, isApprovalIdField, secretTail, type ApprovalIdRole, type ApprovalInputField } from "@scalius/shared/agent-approval";
+import { APPROVAL_LEFT_OUT_MEANS_ALL, approvalFieldDisposition, approvalIdRole, approvalInputFields, isApprovalIdField, secretTail, type ApprovalIdRole, type ApprovalInputField } from "@scalius/shared/agent-approval";
 
 /** The currencies an approval needs that the input alone does not name. */
 export interface SummaryCurrencies {
   store?: string;
   /** Keyed by operation id: the order's or market's currency the change is in. */
   byOperation?: Readonly<Record<string, string>>;
+  /** Keyed by operation id: what the order it changes still has paid, less what was refunded, in minor units. */
+  paidMinor?: Readonly<Record<string, number>>;
 }
+
+/** The writes that give an order's money back: the page says whether it is all of it. */
+const ORDER_REFUNDS: ReadonlySet<string> = new Set(["dashboard.orders.refund", "dashboard.resources.refunds.create"]);
 
 const LIST_SHOWN = 6;
 const CURRENCY_KEY = /^(?:currency|currencyCode|[a-z]+Currency|[a-z]+CurrencyCode)$/;
@@ -147,6 +152,10 @@ function noteText(code: SummaryNoteCode, field: string | null, count?: number): 
   switch (code) {
     case "money_field": return `Changes money fields: ${field}`;
     case "step_reference": return "Some values come from earlier steps and are not known yet";
+    case "refund_all": return "This is everything the customer has paid on the order and not been refunded";
+    case "refund_part": return "This is part of what the customer has paid on the order";
+    case "no_amount": return "The request names no amount of money, so this page cannot say how much it comes to";
+    case "left_out_all": return `${field}: not named, so this covers all of them`;
     case "body_not_shown": return `The request carries a ${count}-byte body this page cannot show`;
   }
 }
@@ -212,6 +221,23 @@ function stepRows(step: ConfirmStep, currencies: SummaryCurrencies): SummaryRow[
     const total = numbers.reduce((sum, value) => sum + value, 0);
     const text = `${numbers.length} amounts, lowest ${majorText(Math.min(...numbers), marker.unit, code)}, highest ${majorText(Math.max(...numbers), marker.unit, code)}`;
     rows.push(row("money", label, text, { amount: majorText(total, marker.unit, code), currency: code, count: numbers.length }));
+  }
+
+  // A money change is never silent about money: its amounts above, or that it names none.
+  if ((operation.risk === "financial" || operation.impact === "money") && !rows.some((item) => item.kind === "money")) rows.push(noteRow(operationId, "no_amount"));
+
+  // Whether a refund is part of what was paid or all of it: the amount alone does not say.
+  const paid = ORDER_REFUNDS.has(operationId) ? currencies.paidMinor?.[operationId] : undefined;
+  const refund = all.find((leaf) => leaf.path === "body.amountMinor")?.value;
+  if (paid !== undefined && typeof refund === "number") {
+    const code = currencies.byOperation?.[operationId] ?? null;
+    rows.push({ ...noteRow(operationId, refund >= paid ? "refund_all" : "refund_part"), amount: majorText(paid, "minor", code), currency: code });
+  }
+  // What the request leaves out and so covers whole: nothing it carries would show it.
+  for (const group of APPROVAL_LEFT_OUT_MEANS_ALL[operationId] ?? []) {
+    const named = all.some((leaf) => group.some((field) => leaf.path === `body.${field}` || leaf.path.startsWith(`body.${field}.`)) &&
+      leaf.value !== null && leaf.value !== undefined && !(Array.isArray(leaf.value) && leaf.value.length === 0));
+    if (!named) rows.push(noteRow(operationId, "left_out_all", group[0]!));
   }
 
   // The records the change names: every id, the path's first, each with the kind of record it names.

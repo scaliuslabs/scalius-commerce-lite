@@ -11,12 +11,12 @@ import { importSampleProducts } from "@scalius/core/modules/onboarding";
 import { rebuildCatalogProjections } from "@scalius/core/modules/products";
 import { sampleImportItem } from "@scalius/shared/store-transfer/sample-catalog";
 
-import { createFreePlanStore, STORE, type FreePlanStore } from "./free-plan-store";
+import { createCapacityStore, STORE, type CapacityStore } from "./capacity-store";
 
 export { STORE as FRESH_STORE };
 
 export interface FreshStore {
-  store: FreePlanStore;
+  store: CapacityStore;
   /** Every request the storefront makes, answered by the Worker (Cache API included). */
   fetch(request: Request): Promise<Response>;
   /** One public read's JSON body (`data` of the envelope) and status. */
@@ -37,7 +37,7 @@ export const FRESH_STORE_SAMPLE = [
 ] as const;
 
 export async function createFreshStore(): Promise<FreshStore> {
-  const store = await createFreePlanStore();
+  const store = await createCapacityStore();
   // The Worker's Cache API for every invocation; the meter's `measure` would also swap `fetch`.
   // Installed while any call runs (a page's reads may overlap), then put back.
   const global = globalThis as { caches?: unknown };

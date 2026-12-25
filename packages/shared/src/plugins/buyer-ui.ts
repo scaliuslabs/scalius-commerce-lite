@@ -20,7 +20,7 @@ const label = appTextSchema(120);
 /**
  * What a `file` input (a line input or a checkout attribute) takes: the
  * accepted types (default every one of `BUYER_UPLOAD_TYPES`), the largest
- * file and the most files of one answer (default 1). The deployment's plan
+ * file and the most files of one answer (default 1). The store's capacity
  * bounds both again (`buyerUploadBounds`); the platform takes the lower value.
  */
 const fileDeclaration = {
