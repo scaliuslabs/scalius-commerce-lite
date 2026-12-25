@@ -44,8 +44,6 @@ export interface ReadObserver {
    * `prepare`, so this arrives at `bind` time, once per binding.
    */
   observeBoundStatement?(tables: readonly string[], sql: string, params: readonly unknown[]): void;
-  /** One database call as the host counts it, a retry included: a statement, or a whole batch. */
-  observeCall?(): void;
 }
 
 const observerStorage = new AsyncLocalStorage<ReadObserver>();
@@ -60,9 +58,33 @@ export function currentReadObserver(): ReadObserver | undefined {
   return observerStorage.getStore();
 }
 
-/** Transport hook: a call is about to leave for the database. */
-export function reportDatabaseCall(): void {
-  observerStorage.getStore()?.observeCall?.();
+/** Calls counted for one piece of work. */
+export interface DatabaseCalls {
+  /** To the database. */
+  made: number;
+  /** To services outside the host (`providerFetch`). */
+  outside?: number;
+}
+
+const callStorage = new AsyncLocalStorage<readonly DatabaseCalls[]>();
+
+/**
+ * Run `callback` with `calls` counting each trip to the database its async
+ * context makes: a statement or a whole batch is one, a retry another. A
+ * scope inside counts for this one too (an observer inside replaces the outer).
+ */
+export function runCountingDatabaseCalls<T>(calls: DatabaseCalls, callback: () => T): T {
+  return callStorage.run([...(callStorage.getStore() ?? []), calls], callback);
+}
+
+/** Transport hook, once a trip. */
+export function countDatabaseCall(): void {
+  for (const calls of callStorage.getStore() ?? []) calls.made += 1;
+}
+
+/** `providerFetch` calls it once a request. */
+export function countOutsideRequest(): void {
+  for (const calls of callStorage.getStore() ?? []) calls.outside = (calls.outside ?? 0) + 1;
 }
 
 /** The observer and tables of a statement the observer wants bound values for. */

@@ -27,7 +27,7 @@ export async function runOrderAutoFulfil(db: Database, env: Env, ctx: ExecutionC
       credentialEncryptionKey: getCredentialEncryptionKey(env as unknown as Record<string, unknown>),
     });
   } finally {
-    await drainNotificationOutbox(db, env);
+    await drainNotificationOutbox(db, env, ctx);
     await flushEventsAfterWrite(db, env, ctx);
   }
 }

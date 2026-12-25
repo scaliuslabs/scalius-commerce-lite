@@ -15,7 +15,7 @@
 //   one review as the merchant decided, or every pending one by the app's
 //   rule (spam phrases rejected as spam, the rest published).
 
-import { definePlugin, PLUGIN_API_VERSION, ui, type PluginApiResult, type PluginContext, type PluginManifestInput } from "@scalius/plugin-sdk";
+import { definePlugin, PLUGIN_API_VERSION, ui, type OperationData, type OperationInput, type PluginApiResult, type PluginContext, type PluginManifestInput, type StableSchemas } from "@scalius/plugin-sdk";
 
 export const manifest = {
   id: "acme.reviews",
@@ -50,21 +50,11 @@ export type ImportedReview = {
   verified?: boolean;
 };
 
-/** A review as the app reads it (`ReviewResource`). */
-export type AppReview = {
-  id: string;
-  productId: string;
-  status: string;
-  rating: number;
-  title: string | null;
-  body: string | null;
-  authorDisplayName: string | null;
-  verified: boolean;
-  appId: string | null;
-  revision: number;
-};
+/** A review as the app reads it. */
+export type AppReview = StableSchemas["ReviewResource"];
 
-type ReviewPage = { reviews: AppReview[]; nextCursor: string | null };
+/** Why a review is taken down. */
+type RejectReason = OperationInput<"reviews.set_status">["body"]["reason"];
 
 /** Phrases the app rejects as spam. */
 const SPAM = /\b(free money|click here|cheap pills)\b/iu;
@@ -76,7 +66,7 @@ async function pending(ctx: PluginContext): Promise<AppReview[]> {
   const reviews: AppReview[] = [];
   let cursor: string | null = null;
   do {
-    const page: PluginApiResult<ReviewPage> = await ctx.api.call<ReviewPage>("reviews.list", {
+    const page: PluginApiResult<OperationData<"reviews.list">> = await ctx.api.call("reviews.list", {
       query: { status: "pending", limit: 50, ...(cursor ? { cursor } : {}) },
     });
     if (!page.ok || !page.data) throw new Error(`reviews.list: ${page.error?.code ?? page.status}`);
@@ -86,8 +76,8 @@ async function pending(ctx: PluginContext): Promise<AppReview[]> {
   return reviews;
 }
 
-async function moderate(ctx: PluginContext, review: Pick<AppReview, "id" | "revision">, status: "published" | "rejected", reason?: string) {
-  const result = await ctx.api.call<{ review: AppReview }>("reviews.set_status", {
+async function moderate(ctx: PluginContext, review: Pick<AppReview, "id" | "revision">, status: "published" | "rejected", reason?: RejectReason) {
+  const result = await ctx.api.call("reviews.set_status", {
     path: { id: review.id },
     body: { status, ...(reason ? { reason } : {}), expectedRevision: review.revision },
     idempotencyKey: `acme-reviews-moderate-${review.id}-${review.revision}-${status}`,
@@ -103,14 +93,14 @@ export default definePlugin({
         const items = ((request.body ?? {}) as { reviews?: ImportedReview[] }).reviews ?? [];
         const results = [];
         for (const { key, ...review } of items) {
-          const written = await ctx.api.call<{ review: AppReview }>("reviews.create", { body: review, idempotencyKey: importKey(key) });
+          const written = await ctx.api.call("reviews.create", { body: review, idempotencyKey: importKey(key) });
           results.push({ key, reviewId: written.data?.review.id ?? null, verified: written.data?.review.verified ?? null, code: written.error?.code ?? null });
         }
         return { body: { results } };
       },
       queue: async (request, ctx) => {
         if (request.method === "POST") {
-          const body = (request.body ?? {}) as { reviewId?: string; status?: "published" | "rejected"; reason?: string; expectedRevision?: number };
+          const body = (request.body ?? {}) as { reviewId?: string; status?: "published" | "rejected"; reason?: RejectReason; expectedRevision?: number };
           if (body.reviewId && body.status && typeof body.expectedRevision === "number") {
             return { body: { moderated: [await moderate(ctx, { id: body.reviewId, revision: body.expectedRevision }, body.status, body.reason)] } };
           }
@@ -124,7 +114,7 @@ export default definePlugin({
         const reviews = await pending(ctx);
         const names = new Map<string, string>();
         for (const productId of new Set(reviews.map((review) => review.productId))) {
-          const product = await ctx.api.call<{ product: { name: string } }>("products.get", { path: { id: productId } });
+          const product = await ctx.api.call("products.get", { path: { id: productId } });
           names.set(productId, product.data?.product.name ?? productId);
         }
         return {

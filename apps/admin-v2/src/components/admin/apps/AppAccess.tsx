@@ -123,7 +123,7 @@ export function AppAccess({ app, consent }: { app: AppDetail; consent?: ReactNod
       </Section>,
     );
   }
-  if (request.functions.length > 0) {
+  if (request.functions.length > 0 || app.requiredQuestions.length > 0) {
     const pointLabel = (point: string) => (known(APP_FUNCTION_POINTS, point) ? t(`function_${point}`) : point);
     sections.push(
       <Section key="checkout" title={t("access_checkout")}>
@@ -132,6 +132,9 @@ export function AppAccess({ app, consent }: { app: AppDetail; consent?: ReactNod
         )}
         {request.blockingFunctions.map((point) =>
           row(`block:${point}`, t("checkoutBlocking", { point: pointLabel(point) }), isNew("blockingFunctions", point)),
+        )}
+        {app.requiredQuestions.map((question) =>
+          row(`question:${question.id}`, t("checkoutQuestion", { question: question.label }), isNew("requiredQuestions", question.id)),
         )}
         {app.functions.flatMap((fn) => fn.reads.flatMap((read) => (read.object
           ? [row(`reads:${fn.point}:${read.as}`, t(fn.point === "checkout.discounts" ? "checkoutReadsUpdate" : "checkoutReads", { collection: read.object }), false)]
