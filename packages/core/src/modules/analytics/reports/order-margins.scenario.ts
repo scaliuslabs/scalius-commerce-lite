@@ -1,13 +1,13 @@
-// Test-only: what each order earned (margins.ts) over one random store history,
+// Test-only: what each order earned (order-margins.ts) over one random store history,
 // against the plain recount of its rows and against the Profit by product
 // report. The D1 and PostgreSQL tests run it with their own database.
 import { expect } from "vitest";
 import type { Database } from "@scalius/database/client";
-import { writeHistory, type HistoryStore } from "../analytics/reports/agreement.history";
-import { readSourceRows, Recount } from "../analytics/reports/agreement.recount";
-import { createAnalyticsContext } from "../analytics/reports/context";
-import { getAnalyticsReportPage } from "../analytics/reports/service";
-import { readOrderMargins } from "./margins";
+import { writeHistory, type HistoryStore } from "./agreement.history";
+import { readSourceRows, Recount } from "./agreement.recount";
+import { createAnalyticsContext } from "./context";
+import { getAnalyticsReportPage } from "./service";
+import { readOrderMargins } from "./order-margins";
 
 const NOW = Date.UTC(2026, 5, 17, 9, 30) / 1000;
 const FROM = Date.UTC(2026, 0, 20) / 1000;
@@ -67,6 +67,7 @@ export async function compareMargins(db: Database, raw: Pick<HistoryStore, "run"
 
 /** Parcels and payments in every state that changes what was charged; the expected answer beside each. */
 export async function compareCharges(db: Database, run: (statement: string) => Promise<void>): Promise<void> {
+  const SHOP = "BDT";
   const parcel = (charge: number | null, status = "delivered", externalId: string | null = "EXT") => ({ charge, status, externalId });
   const paid = (method: string, fee: number | null = null, more: { currency?: string; rate?: string; status?: string; type?: string } = {}) => ({ method, fee, ...more });
   const CASES: Array<{
@@ -100,10 +101,10 @@ export async function compareCharges(db: Database, run: (statement: string) => P
     { id: "settled_at_no_rate", payments: [paid("stripe", 25, { currency: "USD", rate: "0" })], courier: 0, fees: null },
   ];
   const text = (value: string | null) => value === null ? "NULL" : `'${value}'`;
-  for (const { id, status = "confirmed", currency = "BDT", fx = "1", parcels = [], payments = [] } of CASES) {
+  for (const { id, status = "confirmed", currency = SHOP, fx = "1", parcels = [], payments = [] } of CASES) {
     await run(`INSERT INTO orders (id, customer_name, customer_phone, requires_shipping, currency_code, currency_decimal_places, shop_currency, fx_rate, fx_source,
         subtotal_amount_minor, total_amount_minor, balance_due_minor, status, payment_method, created_at, updated_at)
-      VALUES ('${id}', 'Buyer', '+8801712345678', 0, '${currency}', 2, 'BDT', '${fx}', '${currency === "BDT" ? "same_currency" : "manual"}', 10000, 10000, 10000, '${status}', 'cod', 1780000000, 1780000000)`);
+      VALUES ('${id}', 'Buyer', '+8801712345678', 0, '${currency}', 2, '${SHOP}', '${fx}', '${currency === SHOP ? "same_currency" : "manual"}', 10000, 10000, 10000, '${status}', 'cod', 1780000000, 1780000000)`);
     for (const [index, { charge, status: state, externalId }] of parcels.entries()) {
       await run(`INSERT INTO delivery_shipments (id, order_id, provider_type, status, external_id, courier_charge_minor) VALUES ('${id}_s${index}', '${id}', 'pathao', '${state}', ${text(externalId)}, ${charge ?? "NULL"})`);
     }

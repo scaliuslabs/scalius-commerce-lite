@@ -1,12 +1,12 @@
 // What each order earned, in the stable app API (`order_margins.list`,
 // operation-registry/README.md), mounted at /admin/resources: for an accounts
-// app. The figures are the Profit by product report's (core orders/margins.ts).
+// app. The figures are the Profit by product report's (core analytics/reports/order-margins.ts).
 // Costs are the merchant's: it needs "View product costs" beside the orders
 // (an app: read_orders and read_product_costs), and no event carries them.
 import { z } from "@hono/zod-openapi";
-import { gte, sql, type SQL } from "drizzle-orm";
+import { gte, isNull, sql, type SQL } from "drizzle-orm";
 import { orders } from "@scalius/database/schema";
-import { ORDER_MARGINS_ORDER, orderMarginsSettled, readOrderMargins } from "@scalius/core/modules/orders";
+import { ORDER_MARGINS_ORDER, orderMarginsSettled, readOrderMargins } from "@scalius/core/modules/analytics";
 import { keysetCondition } from "@scalius/core/utils/keyset";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 import { createRoute } from "../../openapi/route";
@@ -70,10 +70,10 @@ app.openapi(createRoute({
   responses: { 200: jsonResponse("A page of order margins", successEnvelope(z.object({ margins: z.array(OrderMarginResource), nextCursor: nextCursorSchema }))) },
 }), async (c) => {
   const query = c.req.valid("query");
+  const where: SQL[] = [];
+  if (query.ids === undefined) where.push(isNull(orders.deletedAt), orderMarginsSettled());
   // Beside named rows `+deleted_at` keeps the planner on the ids (resources.ts trashFilter).
-  const where: SQL[] = query.ids
-    ? [inJsonArray(orders.id, idsOf(query.ids)), sql`+${orders.deletedAt} IS NULL`]
-    : [sql`${orders.deletedAt} IS NULL`, orderMarginsSettled()];
+  else where.push(inJsonArray(orders.id, idsOf(query.ids)), sql`+${orders.deletedAt} IS NULL`);
   if (query.updatedSince) where.push(gte(sql`${orders.updatedAt}`, epochSeconds(query.updatedSince)));
   const page = await keysetRowsPage({
     shape: { sort: "updatedAt", direction: "asc", kinds: ["number"] },

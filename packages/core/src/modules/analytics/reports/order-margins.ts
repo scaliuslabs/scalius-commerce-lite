@@ -11,12 +11,12 @@ import { deliveryShipments, orderPayments, orders, PaymentRecordStatus, Shipment
 import type { Database } from "@scalius/database/client";
 import { getDecimalPlaces } from "@scalius/shared/currency";
 import { convertMinorAtRate, convertMinorBackAtRate, isFxRate } from "@scalius/shared/money-chain";
-import { keysetOrderBy, type KeysetOrder } from "../../utils/keyset";
-import { salesLinesCtes, salesOrdersOfCte } from "../analytics/reports/sales-sql";
-import { placedAtSql } from "../order-kernel";
-import { onlinePaymentMethodCondition } from "../payments";
+import { keysetOrderBy, type KeysetOrder } from "../../../utils/keyset";
+import { placedAtSql } from "../../order-kernel";
+import { onlinePaymentMethodCondition } from "../../payments";
+import { salesLinesCtes, salesOrdersOfCte } from "./sales-sql";
 
-export interface OrderMarginLine {
+interface OrderMarginLine {
   orderItemId: string;
   productId: string;
   variantId: string | null;
