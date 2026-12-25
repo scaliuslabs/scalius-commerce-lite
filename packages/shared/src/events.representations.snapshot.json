@@ -2088,6 +2088,9 @@
       "store_credit"
      ]
     },
+    "priceReduction": {
+     "type": "boolean"
+    },
     "lines": {
      "type": "array",
      "items": {

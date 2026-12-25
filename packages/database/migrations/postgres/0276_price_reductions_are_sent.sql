@@ -1,4 +1,4 @@
--- See ../0277_price_reductions_are_sent.sql.
+-- See ../0276_price_reductions_are_sent.sql.
 -- rewrites order_refunds: only refunds that name items and gave less than their price, bounded by the refunds that name items
 -- rewrites order_refund_lines: the lines of price reductions and of refunds made after a return, bounded by the refunds that name items
 ALTER TABLE "order_refunds" ADD COLUMN "price_reduction" bigint DEFAULT 0 NOT NULL;
@@ -120,4 +120,4 @@ BEGIN
 END
 $trigger_function$;
 --> statement-breakpoint
-INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (277, '0277_price_reductions_are_sent', '2aa37e079885d4975988e80ab523993f57fea6d92ebed18dc05ab601471b114b');
+INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (276, '0276_price_reductions_are_sent', '2aa37e079885d4975988e80ab523993f57fea6d92ebed18dc05ab601471b114b');
