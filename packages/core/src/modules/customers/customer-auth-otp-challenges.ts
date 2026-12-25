@@ -3,6 +3,7 @@ import { customerAuthOtpChallenges } from "@scalius/database/schema";
 import type { Database } from "@scalius/database/client";
 import { and, eq, gt, lte, ne, or, sql, type SQL } from "drizzle-orm";
 import { RateLimitError, ServiceUnavailableError, ValidationError } from "@scalius/core/errors";
+import { toLatinDigits } from "@scalius/shared/phone-input";
 import { maskOtpIdentifier } from "./otp-delivery-receipts";
 import { OTP_RESEND_COOLDOWN_REASON } from "./customer-auth-rate-limit";
 import {
@@ -316,7 +317,7 @@ export function expiredCustomerAuthOtpChallenges(nowSeconds: number): SQL {
 }
 
 async function hashOtpCode(code: string, otpKey: string, encryptionKey: string | undefined): Promise<string> {
-    return otpHmacSha256Hex(requireOtpHashKey(encryptionKey), `${otpKey}:${code.trim()}`);
+    return otpHmacSha256Hex(requireOtpHashKey(encryptionKey), `${otpKey}:${toLatinDigits(code.trim())}`);
 }
 
 export async function buildCustomerAuthOtpStorageKey(

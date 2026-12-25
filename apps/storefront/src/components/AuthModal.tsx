@@ -21,6 +21,7 @@ import type { CheckoutConfig } from "@/lib/api/checkout";
 import { browserApiUrl } from "@/lib/api/browser-url";
 import type { CustomerAuthOtpChannel, CustomerIdentitySettings } from "@scalius/shared/customer-auth-policy";
 
+import { toLatinDigits } from "@scalius/shared/phone-input";
 import type { PhoneCountryPolicy } from "@scalius/shared/customer-utils";
 import {
   checkContact,
@@ -560,7 +561,7 @@ export default function AuthModal() {
                     value={code}
                     aria-invalid={Boolean(errorFor("code"))}
                     aria-describedby={errorFor("code") ? "auth-code-error" : undefined}
-                    onChange={(event) => { setCode(event.target.value.replace(/\D/g, "").slice(0, 6)); clearError("code"); }}
+                    onChange={(event) => { setCode(toLatinDigits(event.target.value).replace(/\D/g, "").slice(0, 6)); clearError("code"); }}
                     className={`${inputClass} tracking-[0.3em]`}
                   />
                   {errorFor("code") && <p id="auth-code-error" className="text-sm text-destructive">{errorFor("code")}</p>}

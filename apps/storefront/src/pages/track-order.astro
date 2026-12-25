@@ -299,7 +299,7 @@ const invalid = (field: "reference" | "contact" | "code", errorId: string) => fi
             <p aria-live="polite" class={`text-sm ${failed ? "text-destructive" : "text-muted-foreground"}`}>{message}</p>
             <div class="grid gap-2">
               <label for="trackOrderCode" class="text-sm font-medium text-foreground">{copy.paymentRecoveryVerificationCodeText}</label>
-              <input id="trackOrderCode" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]*" maxlength="6" autofocus class={`${fieldClass} font-mono tracking-[0.3em]`} {...invalid("code", "trackOrderCodeError")} />
+              <input id="trackOrderCode" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9০-৯]*" maxlength="6" autofocus class={`${fieldClass} font-mono tracking-[0.3em]`} {...invalid("code", "trackOrderCodeError")} />
               <p id="trackOrderCodeError" class="text-sm text-destructive" hidden={!fieldErrors.code}>{fieldErrors.code}</p>
             </div>
             <StoreContact layoutData={layoutData} hidden={!needsStoreContact} label={copy.storeContactLabelText} />
