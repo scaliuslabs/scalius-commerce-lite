@@ -67,6 +67,7 @@ import { readCheckoutAttributes } from "@scalius/shared/plugins/buyer-ui";
 import { readOrderLineBuyerText, type OrderAppFactRow, placedAtSql, resolveOrderAppFacts, unitsLeftSql } from "@scalius/core/modules/order-kernel";
 import { qualifiedColumn } from "@scalius/core/utils/qualified-column";
 import { POINT_OF_SALE_TENDER_VIAS } from "@scalius/shared/payment-terms";
+import { orderDueMinor } from "@scalius/shared/order-due";
 
 /** The most lines a representation lists (an order's, a return's, a purchase order's): a bigger one is truncated as a whole. */
 const MAX_LINES = 500;
@@ -382,7 +383,7 @@ function orderFrom(
     taxMinor: order.taxAmountMinor,
     totalMinor: order.totalAmountMinor,
     paidMinor: order.paidAmountMinor,
-    balanceDueMinor: order.balanceDueMinor,
+    balanceDueMinor: orderDueMinor(order),
     pricesIncludeTax: Boolean(order.pricesIncludeTax),
     paymentMethod: order.paymentMethod ?? null,
     paymentTerms: order.paymentTermsDays !== null && order.paymentDueAt

@@ -14,11 +14,10 @@ import {
     codTracking,
     inventoryLocations,
     orderEvents,
-    orderPayments,
     orderSupportRequests,
 } from "@scalius/database/schema";
 import { listOrderDiscountLines } from "../../promotions";
-import { orderLineBuyerName, loweredMinorSql, loweredUnitsSql, type OrderAppFactRow, refundedUnitsSql, resolveOrderAppFacts, returnedNotChargedMinorSql, returnOwedUnitsSql, selectOrderAppFactRows, STOCK_HELD_REASONS, type StockHeldReason, unitsLeftSql } from "../../order-kernel";
+import { beyondTotalMinorSql, orderLineBuyerName, loweredMinorSql, loweredUnitsSql, type OrderAppFactRow, refundedUnitsSql, resolveOrderAppFacts, returnedNotChargedMinorSql, returnOwedUnitsSql, selectOrderAppFactRows, STOCK_HELD_REASONS, type StockHeldReason, unitsLeftSql } from "../../order-kernel";
 import { qualifiedColumn } from "../../../utils/qualified-column";
 import { listOrderHolds } from "../holds";
 import { sql, desc, eq, type SQL } from "drizzle-orm";
@@ -29,7 +28,7 @@ import { refundLineValueMinor } from "@scalius/shared/refund-line-value";
 import { unixToDate } from "@scalius/shared/utils";
 import type { OrderDetails, OrderShipmentSummary } from "../types";
 import { orderMoneyAmounts, orderMoneySelection } from "../money";
-import { readMoneyToReturn } from "./money-to-return";
+import { moneyDecidedSelection, moneyToReturnOf } from "./money-to-return";
 import { returnedDeliveryShareMinor } from "./return-delivery-share";
 import {
   listOrderPaymentSessionAttempts,
@@ -243,7 +242,9 @@ async function getOrderDetailsOnce(
                 recordAccountClaimedAt: customers.accountClaimedAt,
                 recordOrigin: customers.origin,
                 inventoryAction: orders.inventoryAction,
-                hasPayments: sql<number>`EXISTS (SELECT 1 FROM ${orderPayments} AS came WHERE came.order_id = ${qualifiedColumn(orders.id)})`.mapWith(Boolean),
+                beyondMinor: beyondTotalMinorSql(),
+                notChargedMinor: returnedNotChargedMinorSql(),
+                ...moneyDecidedSelection(),
                 // Moves with every line of the timeline (a note has no other mark on the order), so an open page knows to re-read.
                 latestEventId: sql<string | null>`(
                     SELECT latest.id FROM ${orderEvents} AS latest WHERE latest.order_id = ${qualifiedColumn(orders.id)}
@@ -276,8 +277,7 @@ async function getOrderDetailsOnce(
         listOrderHolds(db, [id]),
     ]);
     if (!orderExtras) return null;
-    // An order without a payment holds nothing of the buyer's.
-    const toReturn = orderExtras.hasPayments ? (await readMoneyToReturn(db, [id])).get(id) : undefined;
+    const toReturn = moneyToReturnOf({ ...order, ...orderExtras });
     const {
         recordId,
         recordName,
@@ -357,10 +357,6 @@ async function getOrderDetailsOnce(
     const returnDeliveryShareMinor = order.returnOwedMinor > 0 && order.returnOwedMinor >= owedPriceMinor
         ? await returnedDeliveryShareMinor(db, order, items)
         : 0;
-    // Its own read, for this page's is at D1's column limit, and only when part of the total is neither paid nor due.
-    const notCharged = order.totalAmountMinor > order.paidAmountMinor + order.balanceDueMinor
-        ? await db.select({ minor: returnedNotChargedMinorSql() }).from(orders).where(eq(orders.id, id)).get()
-        : null;
     const {
         paymentRecoveryApplicable: _paymentRecoveryApplicable,
         codStatus: _codStatus,
@@ -399,10 +395,10 @@ async function getOrderDetailsOnce(
             }
             : null,
         ...presentOrderListFacts(order),
-        overpaid: fromMinor(toReturn?.beyondMinor ?? 0, order.currencyDecimalPlaces),
-        failedRefund: fromMinor(toReturn?.triedMinor ?? 0, order.currencyDecimalPlaces),
-        moneyToReturn: fromMinor(toReturn?.minor ?? 0, order.currencyDecimalPlaces),
-        returnedNotCharged: fromMinor(notCharged?.minor ?? 0, order.currencyDecimalPlaces),
+        overpaid: fromMinor(toReturn.beyondMinor, order.currencyDecimalPlaces),
+        failedRefund: fromMinor(toReturn.triedMinor, order.currencyDecimalPlaces),
+        moneyToReturn: fromMinor(toReturn.minor, order.currencyDecimalPlaces),
+        returnedNotCharged: fromMinor(orderExtras.notChargedMinor, order.currencyDecimalPlaces),
         returnDeliveryShare: fromMinor(returnDeliveryShareMinor, order.currencyDecimalPlaces),
         pickup: presentOrderPickup({
             shippingMethodKind: order.shippingMethodKind,

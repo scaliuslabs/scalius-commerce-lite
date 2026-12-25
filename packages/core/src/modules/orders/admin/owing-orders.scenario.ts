@@ -5,6 +5,8 @@ import { expect } from "vitest";
 import type { Database } from "@scalius/database/client";
 import { AppError } from "@scalius/core/errors";
 import { ProviderError } from "@scalius/shared/plugins/providers";
+import { isOrderOver } from "@scalius/shared/order-due";
+import { refundedOfTotalMinor } from "@scalius/shared/order-summary-rows";
 import { FAKE_GATEWAY_ID } from "../../payments/gateways/testing";
 import { recordOrderPayment } from "../../payments/recorded-payment";
 import { processRefund } from "../../payments/refund-service";
@@ -213,7 +215,11 @@ export async function assertOwingOrdersWalk(db: Database, open: (sql: string) =>
       const says = { due: Math.round(after.balanceDue * 100), owed: Math.round(after.refundDue * 100), beyond: Math.round((after.overpaid ?? 0) * 100), paid: Math.round(after.paidAmount * 100), toReturn: Math.round(after.moneyToReturn! * 100) };
       // All its money back ends an order: nothing is asked any more.
       const ended = after.paymentStatus === "refunded";
-      expect(says, `${id}: ${at}`).toEqual({ due: ended ? 0 : account.due, owed: account.owed, beyond: 0, paid: account.paid, toReturn: account.toReturn });
+      const over = isOrderOver(after);
+      expect(says, `${id}: ${at}`).toEqual({ due: over ? 0 : account.due, owed: account.owed, beyond: 0, paid: account.paid, toReturn: account.toReturn });
+      // The rows under the total add up to it, on an order that is over too.
+      const refundedMinor = refundedOfTotalMinor({ status: after.status, paymentStatus: after.paymentStatus, totalAmountMinor: Math.round(after.totalAmount * 100), paidAmountMinor: says.paid, balanceDueMinor: says.due, returnedMinor: Math.round(after.returnedNotCharged! * 100), refundedMinor: Math.round(after.refundedAmount * 100) });
+      if (says.paid <= after.totalAmount * 100) expect(says.paid + says.due + Math.round(after.returnedNotCharged! * 100) + refundedMinor, `rows, ${id}: ${at}`).toBe(Math.round(after.totalAmount * 100));
       const [listed] = (await listOrders(db, { ids: [id], view: "money_to_return" })).orders;
       expect(Math.round((listed?.moneyToReturn ?? 0) * 100), `listed, ${id}: ${at}`).toBe(account.toReturn);
       if (ended) break;

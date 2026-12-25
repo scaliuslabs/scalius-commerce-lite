@@ -28,6 +28,7 @@ import {
   refundAttempts,
 } from "@scalius/database/schema";
 import { refundLineValueSql } from "@scalius/shared/refund-line-value";
+import { CLOSED_ORDER_STATUSES } from "@scalius/shared/order-due";
 import type { Database } from "@scalius/database/client";
 import { qualifiedColumn } from "../../utils/qualified-column";
 import { setAsideMarkSql, setAsideRowSql } from "./set-aside";
@@ -117,8 +118,11 @@ const overRefundsSql = (amount: SQL, asIf?: RefundsAsIf) => sql<number>`COALESCE
       AND ${completedRefundSql(sql`${orderPayments}`, asIf)} AND NOT ${setAsideRowSql()}
   ), 0)`.mapWith(Number);
 
-/** The order's own money refunded so far, minor units. */
-export const refundedMinorSql = (): SQL<number> => overRefundsSql(qualifiedColumn(orderPayments.amountMinor));
+/** The order's own money given back so far, minor units: by refunds, and a gift card's when the order was cancelled (its payment itself reads refunded). */
+export const refundedMinorSql = (): SQL<number> => sql<number>`CAST(COALESCE((
+    SELECT SUM(${qualifiedColumn(orderPayments.amountMinor)}) FROM ${orderPayments}
+    WHERE ${qualifiedColumn(orderPayments.orderId)} = ${qualifiedColumn(orders.id)} AND ${qualifiedColumn(orderPayments.status)} = ${PaymentRecordStatus.REFUNDED} AND NOT ${setAsideRowSql()}
+  ), 0) AS BIGINT)`.mapWith(Number);
 
 /** Of it, what let the buyer off. */
 const forgivenMinorSql = (asIf?: RefundsAsIf) => overRefundsSql(sql`${qualifiedColumn(orderPayments.amountMinor)} - ${qualifiedColumn(orderPayments.notForgivenMinor)}`, asIf);
@@ -267,15 +271,18 @@ export function unsettledGoodsMinorSql(asIf?: RefundsAsIf): SQL<number> {
 }
 
 /**
- * The line every breakdown of a placed order's total shows after it: what the
- * items that came back before they were paid for were worth, minor units. It
- * is the part of the total neither refunded, nor paid, nor due. A column of
- * the read that has the order: an order with nothing back costs one probe,
+ * The line every breakdown of a placed order's total shows after it: the part
+ * of the total neither refunded, nor paid, nor due (`orderDueMinor`), minor
+ * units. While the order is open that is what the items that came back before
+ * they were paid for were worth; once it is over, all that is left. A column
+ * of the read that has the order: an order with nothing back costs one probe,
  * never a trip. Correlated to the outer select's `orders` row.
  */
 export function returnedNotChargedMinorSql(): SQL<number> {
-  const open = sql`${total()} - ${paid()} - ${qualifiedColumn(orders.balanceDueMinor)} - ${refundedMinorSql()}`;
-  return sql<number>`(CASE WHEN ${cameBackSql()} THEN ${orZero(lowerSql(open, unsettledGoodsMinorSql()))} ELSE 0 END)`.mapWith(Number);
+  const left = sql`${total()} - ${paid()} - ${refundedMinorSql()}`;
+  const over = sql`(${qualifiedColumn(orders.status)} IN (${sql.raw(CLOSED_ORDER_STATUSES.map((status) => `'${status}'`).join(", "))}) OR ${qualifiedColumn(orders.paymentStatus)} = 'refunded')`;
+  return sql<number>`(CASE WHEN ${over} THEN ${orZero(left)}
+    WHEN ${cameBackSql()} THEN ${orZero(lowerSql(sql`${left} - ${qualifiedColumn(orders.balanceDueMinor)}`, unsettledGoodsMinorSql()))} ELSE 0 END)`.mapWith(Number);
 }
 
 /**

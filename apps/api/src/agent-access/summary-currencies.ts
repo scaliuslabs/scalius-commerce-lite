@@ -9,6 +9,7 @@ import { agentStorefrontContexts, markets, orders, priceLists } from "@scalius/d
 import { setAsideHeldSql } from "@scalius/core/modules/payments";
 import type { ConfirmStep } from "./mcp/confirm";
 import type { StepMoney, SummaryCurrencies } from "./mcp/confirm-summary";
+import { orderDueMinor } from "@scalius/shared/order-due";
 
 function idFor(step: ConfirmStep, segment: RegExp): string | null {
   const parts = step.operation.pathTemplate.split("/").filter(Boolean);
@@ -39,9 +40,9 @@ export async function summaryCurrencies(env: Env, steps: readonly ConfirmStep[])
       if (orderId) {
         // What a refund could give back: paid, and money that came late and is no part of it.
         const order = await db.select({
-          code: orders.currencyCode, paidMinor: orders.paidAmountMinor, balanceMinor: orders.balanceDueMinor, setAsideMinor: setAsideHeldSql(orderId),
+          code: orders.currencyCode, paidMinor: orders.paidAmountMinor, balanceDueMinor: orders.balanceDueMinor, status: orders.status, paymentStatus: orders.paymentStatus, setAsideMinor: setAsideHeldSql(orderId),
         }).from(orders).where(eq(orders.id, orderId)).get();
-        if (order) byStep.set(step, { currency: order.code, paidMinor: order.paidMinor + order.setAsideMinor, balanceMinor: order.balanceMinor });
+        if (order) byStep.set(step, { currency: order.code, paidMinor: order.paidMinor + order.setAsideMinor, balanceMinor: orderDueMinor(order) });
         continue;
       }
       // A buyer checkout: the order it places takes its cart's currency (its market's).

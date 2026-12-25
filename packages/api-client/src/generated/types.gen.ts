@@ -78150,7 +78150,7 @@ export type GetApiV1AdminOrdersResponses = {
                  */
                 refundDue: number;
                 /**
-                 * What is to go back to the buyer, for whatever reason (view=money_to_return only).
+                 * All to give back; in lists, on view=money_to_return only.
                  */
                 moneyToReturn?: number;
                 refundedAmount: number;
@@ -78709,7 +78709,7 @@ export type GetApiV1AdminOrdersPaymentRecoveryResponses = {
                  */
                 refundDue: number;
                 /**
-                 * What is to go back to the buyer, for whatever reason (view=money_to_return only).
+                 * All to give back; in lists, on view=money_to_return only.
                  */
                 moneyToReturn?: number;
                 refundedAmount: number;
@@ -80511,7 +80511,7 @@ export type GetApiV1AdminOrdersByIdResponses = {
              */
             refundDue: number;
             /**
-             * What is to go back to the buyer, for whatever reason (view=money_to_return only).
+             * All to give back; in lists, on view=money_to_return only.
              */
             moneyToReturn?: number;
             refundedAmount: number;
@@ -80538,11 +80538,15 @@ export type GetApiV1AdminOrdersByIdResponses = {
              */
             returnDeliveryShare?: number;
             /**
-             * To give back beside `refundDue`: held beyond the total.
+             * Of `moneyToReturn`: paid beyond the total.
              */
             overpaid?: number;
             /**
-             * Worth of items back unpaid for: `balanceDue` is that much less.
+             * Of it, a failed refund.
+             */
+            failedRefund?: number;
+            /**
+             * Worth of items back unpaid for.
              */
             returnedNotCharged?: number;
             editReadiness: {
