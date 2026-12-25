@@ -2,7 +2,11 @@ import { isDatabaseError } from "@scalius/database/errors";
 
 export const DEFAULT_D1_RETRY_DELAYS_MS = [150, 350, 750] as const;
 
-/** The database was overloaded or unreachable (the adapter's `unavailable`): worth a short retry. */
+/**
+ * The database was overloaded, restarted or cut off (the adapter's
+ * `unavailable`): worth a short retry of a read, or of a write that ends the
+ * same when it runs twice, since a lost answer may belong to a saved write.
+ */
 export function isTransientD1Error(error: unknown): boolean {
   return isDatabaseError(error, "unavailable");
 }
