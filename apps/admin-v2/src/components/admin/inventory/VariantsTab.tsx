@@ -68,17 +68,19 @@ function VariantCell({ variant }: { variant: InventoryVariant }) {
 }
 
 /** The Available number opens its breakdown (on hand, committed) by click, tap or keyboard. */
-function AvailableBreakdown({ variant, storeLevel, summary, children }: {
+function AvailableBreakdown({ variant, storeLevel, canSetLevel, summary, children }: {
   variant: InventoryVariant;
   storeLevel: number | null;
+  canSetLevel: boolean;
   /** The button's spoken name: begins with its visible text as whole words (WCAG 2.5.3), then says what it is. */
   summary: string;
   children: ReactNode;
 }) {
   const t = useMessages(inventoryMessages);
   const ownLevel = variant.lowStockThreshold;
+  const [open, setOpen] = useState(false);
   return (
-    <Popover>
+    <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <Button
           type="button"
@@ -90,7 +92,7 @@ function AvailableBreakdown({ variant, storeLevel, summary, children }: {
           {children}
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-64">
+      <PopoverContent align="end" className="w-72">
         <dl className="space-y-2 text-body">
           {([
             ["onHand", variant.stock],
@@ -104,14 +106,30 @@ function AvailableBreakdown({ variant, storeLevel, summary, children }: {
           ))}
         </dl>
         <p className="pt-3 text-body text-muted-foreground">{t("availableHelp")}</p>
-        <p className="flex justify-between gap-4 border-t pt-2 mt-3 text-body">
-          <span className="text-muted-foreground">{t("alertLevelShort")}</span>
-          <span className="font-medium tabular-nums">
-            {ownLevel === null
-              ? storeLevel ? t("alertStoreLevel", { level: storeLevel }) : t("alertOff")
-              : ownLevel === 0 ? t("alertOff") : formatNumber(ownLevel)}
-          </span>
-        </p>
+        {canSetLevel ? (
+          <div className="mt-3 border-t pt-3">
+            <AlertLevelForm
+              id={`alert-level-${variant.id}`}
+              label={t("alertLevel")}
+              help={storeLevel ? t("alertLevelDefaultHelp", { level: storeLevel }) : t("alertLevelHelp")}
+              level={ownLevel}
+              fallback={storeLevel}
+              write={(lowStockThreshold) => apiData(putApiV1AdminInventoryByVariantIdAlertLevel({ path: { variantId: variant.id }, body: { lowStockThreshold } }))}
+              savedText={t("alertLevelSaved")}
+              failedText={t("alertLevelFailed")}
+              onClose={() => setOpen(false)}
+            />
+          </div>
+        ) : (
+          <p className="flex justify-between gap-4 border-t pt-2 mt-3 text-body">
+            <span className="text-muted-foreground">{t("alertLevelShort")}</span>
+            <span className="font-medium tabular-nums">
+              {ownLevel === null
+                ? storeLevel ? t("alertStoreLevel", { level: storeLevel }) : t("alertOff")
+                : ownLevel === 0 ? t("alertOff") : formatNumber(ownLevel)}
+            </span>
+          </p>
+        )}
       </PopoverContent>
     </Popover>
   );
@@ -274,7 +292,7 @@ export function VariantsTab({ filters, onFiltersChange, onSelectionChange }: Var
       header: sortHeader(t("available")),
       meta: { numeric: true, priority: 95, minWidth: 100 },
       cell: ({ row }) => (
-        <AvailableBreakdown variant={row.original} storeLevel={storeLevel} summary={t("availableSummary", { count: row.original.available })}>
+        <AvailableBreakdown variant={row.original} storeLevel={storeLevel} canSetLevel={permissions.canSetAlertLevels} summary={t("availableSummary", { count: row.original.available })}>
           {formatNumber(row.original.available)}
         </AvailableBreakdown>
       ),
@@ -358,7 +376,7 @@ export function VariantsTab({ filters, onFiltersChange, onSelectionChange }: Var
           <IdText value={variant.sku} copy className="text-muted-foreground" />
           <div className="flex min-w-0 items-center gap-2">
             <StockBadge variant={variant} storeLevel={storeLevel} />
-            <AvailableBreakdown variant={variant} storeLevel={storeLevel} summary={t("availableCount", { count: variant.available })}>
+            <AvailableBreakdown variant={variant} storeLevel={storeLevel} canSetLevel={permissions.canSetAlertLevels} summary={t("availableCount", { count: variant.available })}>
               {t("availableCount", { count: variant.available })}
             </AvailableBreakdown>
           </div>
@@ -454,7 +472,6 @@ export function VariantsTab({ filters, onFiltersChange, onSelectionChange }: Var
           <AdjustStockDialog
             key={adjustSession}
             variant={adjusting}
-            storeLevel={storeLevel}
             locations={activeLocations}
             levels={levels}
             initialLocationId={locationId || null}

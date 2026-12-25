@@ -24,6 +24,7 @@ import {
     resolveProductMediaProjectionRows,
     resolveSkuImageRepresentation,
     selectSkuMediaProjectionRows,
+    variantOptionRankSql,
     variantOptionValuesSql,
     type KitComponentProblem,
     type KitRefusalReason,
@@ -353,8 +354,8 @@ function skuOptionMatches(db: Database, search: string): SQL | undefined {
  * Live SKUs of any product for the bundle and page-offer pickers, searched by
  * product name, SKU code, barcode or option value (`skuOptionMatches`); drafts
  * and untracked SKUs included (the editor shows their state), never a deleted
- * SKU or a SKU of a deleted product. Ordered by product name, product and SKU
- * id: the empty search walks the products' name index and stops after its
+ * SKU or a SKU of a deleted product. Ordered by product name, then by the
+ * product's own option order (S, M, L): the empty search walks the products' name index and stops after its
  * page; a search sorts only its matches. Each with its picture, options, price
  * in the store's currency, available units (null when it tracks none) and
  * whether it is a bundle (kit) or a gift card, which a bundle can't hold. Two
@@ -369,7 +370,7 @@ export async function searchProductSkuOptions(
     const page = Math.min(Math.max(1, Math.trunc(input.page)), SKU_OPTIONS_PAGE_MAX);
     const term = input.search?.trim() ?? "";
     const matches = term === "" ? undefined : skuOptionMatches(db, term);
-    const order = [products.name, products.id, productVariants.id];
+    const order = [products.name, products.id, variantOptionRankSql(productVariants.id), productVariants.id];
     // A search drives from its matches: the unary `+` keeps SQLite off the
     // name index (`deleted_at` first), which would walk every product in order.
     const pageKeys = db.select({ id: productVariants.id }).from(productVariants)

@@ -152,7 +152,7 @@ async function runSearch(
       declareRequestedProducts(options!.productIds!.slice(0, 50));
       productConditions.push(sql`${products.id} IN (SELECT CAST(value AS TEXT) FROM json_each(${ranked}))`);
     } else if (hasValidQuery) {
-      const cond = or(searchMatch(db, "products", query), productCategoryNameMatch(db, query));
+      const cond = or(searchMatch(db, "products", query), productCategoryNameMatch(db, query, translation?.locale));
       if (cond) productConditions.push(cond);
     }
     if (options?.categoryId) {
@@ -226,7 +226,7 @@ async function runSearch(
       .where(and(...productConditions))
       .orderBy(...(ranked
         ? [sql`(SELECT CAST(ranked_id.key AS INTEGER) FROM json_each(${ranked}) AS ranked_id WHERE CAST(ranked_id.value AS TEXT) = ${products.id})`]
-        : hasValidQuery ? productSearchRelevanceOrder(db, query) : [products.name]),
+        : hasValidQuery ? productSearchRelevanceOrder(db, query, translation?.locale) : [products.name]),
         // Equal ranks read newest first, then by id, as on a listing.
         desc(buyerState.productCreatedAt), buyerState.productId)
       .limit(limit);
