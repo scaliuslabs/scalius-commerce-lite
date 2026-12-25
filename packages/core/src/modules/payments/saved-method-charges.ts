@@ -52,6 +52,7 @@ import {
   type PaymentGateway,
 } from "./gateways/port";
 import { getGatewayAmountIssue, paymentProvidersFor, type PaymentProviders, type PaymentProvidersSource } from "./gateways/registry";
+import { setAsideRowSql } from "./late-mark";
 import { getUnpayableOrderReason } from "./payable-order";
 import { acceptsProviderPayment, inferPaymentType, releaseAuthorization, validateIncomingPaymentState } from "./process-payment";
 import { readCustomerPaymentMethod, savedMethodVisibleTo, type SavedMethodActor } from "./saved-payment-methods";
@@ -528,6 +529,7 @@ export async function chargeSavedPaymentMethod(
           SELECT 1 FROM ${orderPayments}
           WHERE ${orderPayments.orderId} = ${input.orderId}
             AND ${inArray(orderPayments.status, [...PAYMENT_IN_FLIGHT_STATUSES])}
+            AND NOT ${setAsideRowSql()}
         )
         AND NOT EXISTS (
           SELECT 1 FROM ${paymentSessionAttempts}

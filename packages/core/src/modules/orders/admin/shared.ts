@@ -31,6 +31,7 @@ import {
   isOnlinePaymentMethod,
   onlinePaymentMethodCondition,
   PAYMENT_BLOCKED_ORDER_STATUSES,
+  setAsideRowSql,
 } from "../../payments";
 import { sql, eq, inArray, isNull, and, type SQL } from "drizzle-orm";
 import { PAYMENT_IN_FLIGHT_STATUSES } from "@scalius/shared/payment-record-state";
@@ -172,14 +173,15 @@ export function paymentRecoveryLifecycleCondition() {
     // Open, unsettled orders retain their existing recovery policy. Closed or
     // settled (paid/refunded) orders surface only current provider/money work,
     // never an old failed attempt the buyer already paid past.
-    // 2 (still applicable) when a provider's payment event waits for staff: money the store could not apply on its own.
+    // 2 (still applicable) when a provider's payment event waits for staff, or failed every try: money the store
+    // could not apply on its own.
     return sql<number>`CASE
         WHEN EXISTS (
             SELECT 1 FROM ${webhookEvents}
             WHERE ${webhookEvents.orderId} = ${orderIdSql}
               AND ${onlinePaymentMethodCondition(webhookEvents.provider)}
               AND ${webhookEvents.eventType} NOT LIKE 'courier.%'
-              AND ${webhookEvents.status} = 'manual_reconciliation'
+              AND ${webhookEvents.status} IN ('failed', 'manual_reconciliation')
         ) THEN 2
         WHEN NOT ${inArray(orders.status, [...PAYMENT_BLOCKED_ORDER_STATUSES])}
             AND NOT ${inArray(orders.paymentStatus, [...SETTLED_PAYMENT_STATUSES])} THEN 1
@@ -201,7 +203,7 @@ export function paymentRecoveryLifecycleCondition() {
             WHERE ${webhookEvents.orderId} = ${orderIdSql}
               AND ${onlinePaymentMethodCondition(webhookEvents.provider)}
               AND ${webhookEvents.eventType} NOT LIKE 'courier.%'
-              AND ${webhookEvents.status} IN ('processing', 'retrying', 'failed', 'manual_reconciliation')
+              AND ${webhookEvents.status} IN ('processing', 'retrying')
         ) THEN 1
         ELSE 0
     END`;
@@ -587,6 +589,7 @@ export function orderListFactsSelection() {
             WHERE ${orderPayments.orderId} = ${outerOrderId}
               AND ${orderPayments.paymentType} = 'refund'
               AND ${orderPayments.status} = ${PaymentRecordStatus.REFUNDED}
+              AND NOT ${setAsideRowSql()}
         ), 0)`,
         // Through order_events(order_id, created_at): an order has few entries.
         keptMinor: sql<number>`COALESCE((

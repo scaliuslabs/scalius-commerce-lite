@@ -10,8 +10,8 @@ import {
     PaymentRecordStatus,
     PaymentStatus,
 } from "@scalius/database/schema";
-import { type PaymentProviders, paymentProvidersFor, type PaymentProvidersSource } from "../../payments";
-import { eq } from "drizzle-orm";
+import { type PaymentProviders, paymentProvidersFor, type PaymentProvidersSource, setAsideRowSql } from "../../payments";
+import { and, eq, sql } from "drizzle-orm";
 import { PAYMENT_HOLDING_STATUSES } from "@scalius/shared/payment-record-state";
 import { fromMinor } from "@scalius/shared/money";
 import { NotFoundError, ValidationError, ConflictError } from "@scalius/core/errors";
@@ -132,7 +132,7 @@ async function resolveOrderPaymentRecoveryPreview(
                 status: orderPayments.status,
             })
             .from(orderPayments)
-            .where(eq(orderPayments.orderId, orderId))
+            .where(and(eq(orderPayments.orderId, orderId), sql`NOT ${setAsideRowSql()}`))
             .all(),
         db
             .select({

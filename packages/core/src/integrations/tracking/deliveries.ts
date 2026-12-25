@@ -17,6 +17,7 @@ import type { BatchItem } from "drizzle-orm/batch";
 
 type SQLiteBatchItem = BatchItem<"sqlite">;
 import type { ConsentState } from "@scalius/shared/tracking-consent";
+import { setAsideRowSql } from "../../modules/payments/late-mark";
 import { selectSettingsDocuments } from "../../settings-store";
 import { createMetaPurchaseEventId, isOrderEligibleForMetaPurchase } from "../meta/purchase-outbox";
 import {
@@ -244,7 +245,10 @@ function factReads(db: Database, ref: DeliveryRef) {
     db.select().from(orderItems).where(and(eq(orderItems.orderId, ref.orderId), sql`${ref.eventName === "purchase" ? 1 : 0} = 1`)),
     db.select().from(orderTrackingSignals).where(eq(orderTrackingSignals.orderId, ref.orderId)).limit(1),
     selectSettingsDocuments(db, [trackingConsentDocument, ref.destination === "ga4" ? ga4MeasurementDocument : tiktokEventsDocument]),
-    db.select({ amountMinor: orderPayments.amountMinor, status: orderPayments.status, paymentType: orderPayments.paymentType })
+    db.select({
+      amountMinor: orderPayments.amountMinor, status: orderPayments.status, paymentType: orderPayments.paymentType,
+      setAside: sql<number>`CASE WHEN ${setAsideRowSql()} THEN 1 ELSE 0 END`.mapWith(Number),
+    })
       .from(orderPayments).where(eq(orderPayments.id, ref.paymentId ?? "")).limit(1),
   ] as const;
 }
@@ -280,6 +284,8 @@ async function attemptDelivery(db: Database, row: DeliveryRow, runtime: Tracking
     if (lines.length === 0) return { outcome: "skipped", error: "not_eligible: the order has no lines." };
   } else if (!refund || refund.paymentType !== "refund" || refund.status !== "refunded" || refund.amountMinor <= 0) {
     return { outcome: "skipped", error: "not_eligible: the refund is not confirmed." };
+  } else if (refund.setAside === 1) {
+    return { outcome: "skipped", error: "not_eligible: the money was never part of the purchase." };
   }
 
   const consentSettings = await trackingConsentDocument.fromRows(settingRows);

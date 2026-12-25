@@ -316,7 +316,7 @@ async function handleUnsuccessfulReturn(c: ReturnContext, result: HostedPaymentR
 /**
  * Gateways without an unsigned correlation id (app providers) answer every
  * return, whatever its path or method, by authenticating it with the
- * provider: a confirmed payment is claimed once like a webhook; a failed or
+ * provider: a confirmed or authorized payment is claimed once like a webhook; a failed or
  * cancelled one releases the attempt its authenticated merchant reference
  * names, so the buyer can try again. Query values stay redirect context.
  */
@@ -332,7 +332,7 @@ async function handleAuthenticatedReturn(c: ReturnContext, gateway: PaymentGatew
     if (verification?.status === "event") {
       const event = verification.event;
       orderId = event.orderId;
-      if (event.kind === "confirmed") {
+      if (event.kind === "confirmed" || event.kind === "authorized") {
         await claimAndApplyPaymentEvent({ db, caller: c, provider: gateway.id, event, source: "buyer_return" });
       } else if ((event.kind === "failed" || event.kind === "cancelled") && event.correlationId) {
         const parsed = parsePaymentCorrelationId(event.correlationId);

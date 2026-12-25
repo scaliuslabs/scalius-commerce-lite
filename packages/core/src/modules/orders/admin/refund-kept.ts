@@ -10,6 +10,7 @@ import { codTracking, orderEvents, orderRefunds, orders, refundAttempts } from "
 import type { Database } from "@scalius/database/client";
 import { fromMinor } from "@scalius/shared/money";
 import { NotFoundError, ValidationError } from "@scalius/core/errors";
+import { setAsideHeldSql } from "../../payments";
 import { knownStaffId, orderEventIdForRequest } from "../timeline";
 import { orderListFactsSelection, presentOrderListFacts } from "./shared";
 
@@ -65,6 +66,7 @@ export async function keepOwedRefund(db: Database, orderId: string, actorId: str
         currencyDecimalPlaces: orders.currencyDecimalPlaces,
         deletedAt: orders.deletedAt,
         failedRefundOwedMinor: failedRefundOwedSql(sql`${orders.id}`),
+        setAsideHeldMinor: setAsideHeldSql(sql`${orders.id}`),
     }).from(orders)
         .leftJoin(codTracking, eq(codTracking.orderId, orders.id))
         .where(eq(orders.id, orderId))
@@ -73,7 +75,7 @@ export async function keepOwedRefund(db: Database, orderId: string, actorId: str
     const facts = presentOrderListFacts(order);
     const returnOwedMinor = Math.round(facts.refundDue * 10 ** order.currencyDecimalPlaces);
     // A refund that failed is owed only while the store still holds that money.
-    const failedOwedMinor = Math.min(Math.max(0, Number(order.failedRefundOwedMinor) || 0), Math.max(0, order.paidAmountMinor - order.disputedMinor));
+    const failedOwedMinor = Math.min(Math.max(0, Number(order.failedRefundOwedMinor) || 0), Math.max(0, order.paidAmountMinor - order.disputedMinor + order.setAsideHeldMinor));
     const owedMinor = Math.max(returnOwedMinor, failedOwedMinor);
     // The same state (refunded and kept so far) names the same entry: a retry keeps nothing twice.
     const key = `refund-kept:${Number(order.refundedMinor) || 0}:${Number(order.keptMinor) || 0}`;

@@ -29,6 +29,7 @@ import {
 } from "./gateways/registry";
 import { providerErrorOf } from "@scalius/shared/plugins/providers/kinds";
 import { webhookEventMove } from "./webhook-events";
+import { setAsideRowSql } from "./late-mark";
 import { deriveOrderPaymentState, ledgerTotalsCondition, paymentLedgerTotalsSql } from "./payment-state";
 import { canOperateExistingPayments, type GatewayProviderRefund, type GatewayRefundProbe } from "./gateways/port";
 import { finalizeAcceptedRefundAttemptIds, isInternalRefundProviderStatus, refundNotificationOutboxId } from "./refund-service";
@@ -1070,8 +1071,9 @@ async function readMoneyWithout(db: Database, attempt: { id: string; orderId: st
     paymentTermsDays: orders.paymentTermsDays,
     version: orders.version,
     ...paymentLedgerTotalsSql(attempt.orderId),
+    // Money set aside is no part of the order's totals, nor is its refund.
     refundRowMinor: sql<number | null>`(SELECT ${orderPayments.amountMinor} FROM ${orderPayments}
-      WHERE ${orderPayments.id} = ${attempt.refundPaymentId} AND ${orderPayments.status} = ${PaymentRecordStatus.REFUNDED})`,
+      WHERE ${orderPayments.id} = ${attempt.refundPaymentId} AND ${orderPayments.status} = ${PaymentRecordStatus.REFUNDED} AND NOT ${setAsideRowSql()})`,
   }).from(orders).where(eq(orders.id, attempt.orderId)).get();
   if (!order) return null;
   const totals = { receivedMinor: Number(order.receivedMinor), returnedMinor: Number(order.returnedMinor), withdrawnMinor: Number(order.withdrawnMinor) };
