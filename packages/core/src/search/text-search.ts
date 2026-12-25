@@ -17,7 +17,7 @@ import {
   type SearchSource,
 } from "@scalius/database/search-index";
 import { sql, type SQL } from "drizzle-orm";
-import { startsWithText } from "../utils/text-match";
+import { prefixEnd, startsWithText } from "../utils/text-match";
 import { searchQueryTokens } from "@scalius/shared/search-query";
 
 export type { SearchSource };
@@ -77,6 +77,14 @@ interface IndexTerm {
  */
 type IndexQuery = IndexTerm[][];
 
+/** The other forms a query word is searched under as well (a name's spellings, a phone's): each one a beginning. */
+export type WordForms = (word: string) => readonly string[];
+
+/** A token's forms as the index reads them, the typed one first. */
+function wordForms(token: string, forms: WordForms | undefined): string[] {
+  return forms ? [...new Set([token, ...forms(token).flatMap(sanitizeSearchTokens)])] : [token];
+}
+
 /** A searchable column of a source, by its own name (D1's FTS5 table may declare it otherwise: `fts5ColumnNames`). */
 export type SearchColumn<S extends SearchSource> = (typeof SEARCH_SOURCES)[S][number][1];
 
@@ -126,22 +134,31 @@ function termRows(columns: SQL, source: SearchSource, term: IndexTerm, col: numb
  * keeps every planner on index ranges, where an OR of ranges may scan the
  * whole source.
  */
-function indexKeys(source: SearchSource, query: IndexQuery, col: number | undefined): SQL {
+function indexKeys(source: SearchSource, query: IndexQuery, col: number | undefined, forms: ReadonlyArray<readonly string[]>): SQL {
   if (query.length === 0) return sql`SELECT doc_id FROM ${INDEX} WHERE 0 = 1`;
-  return sql.join(query.map((terms) => terms.length === 1
-    ? termRows(sql`doc_id`, source, terms[0]!, col)
-    : sql`SELECT doc_id FROM (${sql.join(terms.map((term) => termRows(sql`doc_id, col`, source, term, col)), sql` INTERSECT `)}) AS phrase`), sql` INTERSECT `);
+  return sql.join(query.map((terms, position) => {
+    const typed = terms.length === 1
+      ? termRows(sql`doc_id`, source, terms[0]!, col)
+      : sql`SELECT doc_id FROM (${sql.join(terms.map((term) => termRows(sql`doc_id, col`, source, term, col)), sql` INTERSECT `)}) AS phrase`;
+    // The word's other forms are one list, each entry its own index range: a SELECT per form passes D1's five and SQLite's compound limit.
+    const others = (forms[position] ?? []).slice(1).flatMap(searchTerms).map((from) => ({ from, to: prefixEnd(from) }));
+    return others.length === 0 ? typed : sql`SELECT doc_id FROM (${typed} UNION ALL SELECT t.doc_id FROM json_each(${JSON.stringify(others)}) AS form CROSS JOIN ${BY_TERM}
+      WHERE t.source = ${source}${col === undefined ? sql`` : sql` AND t.col = ${col}`} AND t.term >= json_extract(form.value, '$.from') AND t.term < json_extract(form.value, '$.to')) AS alternatives`;
+  }), sql` INTERSECT `);
 }
 
 /**
  * The keys (`searchKeyColumn`) of the rows of `source` whose text (or one
- * column) has every word of `query`. Undefined when the query has no word.
+ * column) has every word of `query`, each in any of its `forms`. Undefined
+ * when the query has no word.
  */
-export function searchKeys<S extends SearchSource>(db: Database, source: S, query: string, options: { column?: SearchColumn<S> } = {}): SQL | undefined {
+export function searchKeys<S extends SearchSource>(db: Database, source: S, query: string, options: { column?: SearchColumn<S>; forms?: WordForms } = {}): SQL | undefined {
   const col = columnIndex(source, options.column);
+  const forms = sanitizeSearchTokens(query).map((token) => wordForms(token, options.forms));
   if (isFts5SearchEnabled(db)) {
-    const sanitized = sanitizeFtsQuery(query);
-    if (!sanitized) return undefined;
+    const typed = sanitizeFtsQuery(query);
+    if (!typed) return undefined;
+    const sanitized = forms.some((words) => words.length > 1) ? forms.map((words) => `(${words.map((word) => `${word}*`).join(" OR ")})`).join(" AND ") : typed;
     const scoped = (expression: string) => col !== undefined ? `${fts5ColumnNames(source)[col]} : (${expression})` : expression;
     const fts = sql.raw(`${source}_fts`);
     const keys = sql`SELECT rowid FROM ${fts} WHERE ${fts} MATCH ${scoped(sanitized)}`;
@@ -149,26 +166,11 @@ export function searchKeys<S extends SearchSource>(db: Database, source: S, quer
     // there the query also reads as it did before 0219. The boundary's settings row drives the
     // join (CROSS JOIN keeps it outer), so without one (a small store, or the fill done) the raw
     // MATCH never runs.
-    const raw = rawFormFtsQuery(query, sanitized);
+    const raw = rawFormFtsQuery(query, typed);
     return raw === null ? keys : sql`${keys} UNION SELECT f.rowid FROM settings AS b CROSS JOIN ${fts} AS f WHERE b.key = ${fts5OldThroughKey(source)} AND b.category = 'maintenance' AND f.${fts} MATCH ${scoped(raw)} AND f.rowid <= CAST(b.value AS INTEGER)`;
   }
   const terms = indexQuery(query);
-  return terms ? indexKeys(source, terms, col) : undefined;
-}
-
-/**
- * The keys of the rows of `source` whose `column` has a token that starts
- * with one of `prefixes` (digits only: a phone in any of its forms, so the
- * FTS5 query needs no escaping). A stored "+880 1712-345678" is several
- * tokens, so it matches from its first group only.
- */
-export function searchPrefixKeys<S extends SearchSource>(db: Database, source: S, column: SearchColumn<S>, prefixes: readonly string[]): SQL {
-  const col = columnIndex(source, column);
-  if (isFts5SearchEnabled(db)) {
-    const match = `${fts5ColumnNames(source)[col!]} : (${prefixes.map((digits) => `${digits}*`).join(" OR ")})`;
-    return sql`SELECT rowid FROM ${sql.raw(`${source}_fts`)} WHERE ${sql.raw(`${source}_fts`)} MATCH ${match}`;
-  }
-  return sql`SELECT doc_id FROM (${sql.join(prefixes.map((term) => termRows(sql`doc_id`, source, { term, prefix: true }, col)), sql` UNION ALL `)}) AS alternatives`;
+  return terms ? indexKeys(source, terms, col, forms) : undefined;
 }
 
 /**

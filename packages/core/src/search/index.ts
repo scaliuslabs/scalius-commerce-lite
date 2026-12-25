@@ -8,10 +8,10 @@ export {
   searchKeyColumn,
   searchKeys,
   searchMatch,
-  searchPrefixKeys,
   searchRank,
   type SearchSource,
 } from "./text-search";
+export { peopleKeys, type PeopleSource } from "./people-search";
 export { isNamedResource, removedNamesStatements, searchTextWithNames, translatedNamesStatement, translationSearchName } from "./translated-names";
 export { backfillSearchText, searchTextBackfillDueProbes } from "./search-text-backfill";
 export { indexWritesDay, readIndexWriteBudget, SEARCH_TEXT_FILLED_ROW_WRITES, type IndexWriteBudget } from "./index-write-budget";

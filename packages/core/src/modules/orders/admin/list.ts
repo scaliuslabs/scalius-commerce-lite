@@ -38,14 +38,13 @@ import {
     planKeysetPage,
     resolveReferencedBoundary,
 } from "../../../utils/keyset";
-import { searchKeyColumn, searchKeys, searchPrefixKeys } from "../../../search";
+import { peopleKeys, searchKeyColumn } from "../../../search";
 import { fromMinor } from "@scalius/shared/money";
 import { unixToDate } from "@scalius/shared/utils";
 import type { OrderChannel } from "@scalius/shared/order-channel";
 import type { OrderBillingAddressFields, OrderPaymentRecoveryFilter, OrderShipmentSummary } from "../types";
 import { orderBillingAddressFields, orderBillingAddressSelection } from "../billing-address";
 import { orderNumberSearchCondition } from "../number";
-import { buildPhoneSearchTerms, isEmailSearch, isLikelyPhoneSearch } from "../../../utils/phone-search";
 import { orderMoneyAmounts, orderMoneySelection } from "../money";
 import { failedRefundOwedSql } from "./refund-kept";
 import { formatOrderCsvLineProperties } from "../csv-export";
@@ -391,12 +390,10 @@ function normalizeListPositiveInteger(value: number | undefined, fallback: numbe
 }
 
 /**
- * The orders a search finds: the order number, a word of the buyer's name,
- * phone or email (the text index), a whole email, a phone written any way,
- * or the courier's consignment or tracking id. Every source is an index
- * lookup, so a search reads its matches only, never every order (a
- * million-order store); a phone matches from its start (with or without the
- * country code), as Shopify's search does.
+ * The orders a search finds: the order number, its buyer (`peopleKeys`: the
+ * name in either script, the phone or its last digits, the e-mail), a
+ * discount code, or the courier's consignment or tracking id. Every source
+ * is an index lookup, so a search reads its matches only, never every order.
  */
 function orderSearchCondition(db: Database, term: string): SQL {
     return sql`orders.${sql.raw(searchKeyColumn(db))} IN (${orderSearchKeys(db, term)})`;
@@ -405,22 +402,11 @@ function orderSearchCondition(db: Database, term: string): SQL {
 /** The search's matching keys (`searchKeyColumn`): one union of index lookups. */
 function orderSearchKeys(db: Database, term: string): SQL {
     const key = sql.raw(searchKeyColumn(db));
-    // A full email finds that address only: "rahim@x.com" must not also
-    // find "rahima@x.com" through word matching (R2-ORD-14).
-    const emailCondition = isEmailSearch(term)
-        ? sql`lower(trim(${orders.customerEmail})) = lower(trim(${term}))`
-        : undefined;
     const orderNumberCondition = orderNumberSearchCondition(term);
-    const phoneTerms = isLikelyPhoneSearch(term) ? buildPhoneSearchTerms(term) : [];
-    const sources: SQL[] = [];
-    if (orderNumberCondition) sources.push(sql`SELECT ${key} FROM ${orders} WHERE ${orderNumberCondition}`);
-    if (emailCondition) {
-        sources.push(sql`SELECT ${key} FROM ${orders} WHERE ${emailCondition}`);
-    } else {
-        const words = searchKeys(db, "orders", term);
-        if (words) sources.push(words);
-    }
-    if (phoneTerms.length > 0) sources.push(searchPrefixKeys(db, "orders", "customer_phone", phoneTerms));
+    const byNumber = orderNumberCondition && sql`SELECT ${key} FROM ${orders} WHERE ${orderNumberCondition}`;
+    // "#1516" is an order and nothing else; "1516" may also end a phone.
+    if (byNumber && term.trim().startsWith("#")) return byNumber;
+    const sources = [byNumber, peopleKeys(db, "orders", term)].filter((source) => source !== undefined);
     // A discount code finds the orders that redeemed it, typed in any case.
     if (looksLikeDiscountCode(term)) sources.push(sql`SELECT ${key} FROM ${orders} WHERE ${orders.id} IN (${redeemedCodeOrderIds(term)})`);
     // Merchants also look orders up by the courier's consignment or tracking id.

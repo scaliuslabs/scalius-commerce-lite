@@ -7,11 +7,31 @@ import { useNavigate } from "@tanstack/react-router";
  * name ("products", "customers", …), and each tab by its own key
  * (`listSearchKey`), so a term typed in one tab never filters another. To
  * open a list already searched, write the term first and then navigate:
- * `writeListSearch("customers", term)`.
+ * `writeListSearch("customers", term)`. A term outlives opening a record,
+ * Back and a reload, never the way in: the menu and a typed address open
+ * every list whole (`clearListSearches`), or new orders seem missing.
  */
 const PREFIX = "admin.listSearch.";
 const memory = new Map<string, string>();
 const listeners = new Set<() => void>();
+
+/** Every list opens whole again. */
+export function clearListSearches(): void {
+  memory.clear();
+  try {
+    for (const key of Object.keys(sessionStorage)) if (key.startsWith(PREFIX)) sessionStorage.removeItem(key);
+  } catch {
+    // Storage blocked: the terms lived in memory only.
+  }
+  for (const listener of listeners) listener();
+}
+
+/** How the browser opened this document: "navigate" is an address typed or a link followed, not a reload or Back. */
+export function openedFresh(entries: ReadonlyArray<{ type?: string }>): boolean {
+  return entries[0]?.type === "navigate";
+}
+
+if (typeof window !== "undefined" && openedFresh((globalThis.performance?.getEntriesByType?.("navigation") ?? []) as Array<{ type?: string }>)) clearListSearches();
 
 export function readListSearch(list: string): string {
   if (memory.has(list)) return memory.get(list)!;

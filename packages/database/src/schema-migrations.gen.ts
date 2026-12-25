@@ -216,4 +216,5 @@ export const SCHEMA_MIGRATIONS = [
   { version: 263, name: "0263_discount_guards_trust_revision", sourceSha256: "a1faf6895c9ba1b549e2e54410b61b7c7e4a4cc8cda836b1ddc8e1a11a705ffd" },
   { version: 264, name: "0264_one_handover_event", sourceSha256: "fe3b853f08611652f94c98e5b2a98bbc7cc773efa88ad1ad8e41f10865ea197b" },
   { version: 265, name: "0265_refund_beyond_cost", sourceSha256: "95841b18c3cf4be529136ed5ef1c8e6c54f1dab3638946df2a33dc142fe2d4b2" },
+  { version: 266, name: "0266_phone_found_by_its_end", sourceSha256: "8e5d14e515c9099647d915663281c6174c9829664517b5342e1264c5204978fc" },
 ] as const;

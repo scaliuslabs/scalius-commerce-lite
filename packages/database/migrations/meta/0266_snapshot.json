@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "0819686c-13e6-4269-8939-5cf65c9393d1",
-  "prevId": "48b264e6-3625-474c-8d97-d6ee37422392",
+  "id": "18e8ee73-8fc6-415c-81d7-1ee800818ce3",
+  "prevId": "0819686c-13e6-4269-8939-5cf65c9393d1",
   "tables": {
     "account": {
       "name": "account",
@@ -7928,6 +7928,13 @@
           ],
           "isUnique": false
         },
+        "customers_phone_end_idx": {
+          "name": "customers_phone_end_idx",
+          "columns": [
+            "substr(\"phone\", length(\"phone\") - 3)"
+          ],
+          "isUnique": false
+        },
         "customers_email_norm_idx": {
           "name": "customers_email_norm_idx",
           "columns": [
@@ -14124,6 +14131,13 @@
             "deleted_at",
             "created_at",
             "id"
+          ],
+          "isUnique": false
+        },
+        "orders_phone_end_idx": {
+          "name": "orders_phone_end_idx",
+          "columns": [
+            "substr(\"customer_phone\", length(\"customer_phone\") - 3)"
           ],
           "isUnique": false
         },
@@ -36769,6 +36783,13 @@
           }
         }
       },
+      "customers_phone_end_idx": {
+        "columns": {
+          "substr(\"phone\", length(\"phone\") - 3)": {
+            "isExpression": true
+          }
+        }
+      },
       "customers_email_norm_idx": {
         "columns": {
           "lower(trim(\"email\"))": {
@@ -36800,6 +36821,13 @@
       "customer_segments_name_unique": {
         "columns": {
           "lower(\"name\")": {
+            "isExpression": true
+          }
+        }
+      },
+      "orders_phone_end_idx": {
+        "columns": {
+          "substr(\"customer_phone\", length(\"customer_phone\") - 3)": {
             "isExpression": true
           }
         }
