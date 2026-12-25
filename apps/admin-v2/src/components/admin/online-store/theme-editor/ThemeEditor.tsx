@@ -66,7 +66,7 @@ import { marketsQueryOptions } from "~/lib/api-query-options/markets";
 import { themeWorkspaceQueryOptions, type ThemeWorkspaceDocument } from "~/lib/api-query-options/online-store";
 import { languageName } from "../../translations/translation-form";
 import { appSectionFieldPrefix, appSettingDefaults, appSettingFieldId, appSettingFixes } from "../schema-form/app-settings";
-import { useMediaPreviews, type MediaPreviews } from "../schema-form/media-previews";
+import { useMediaPreviews } from "../schema-form/media-previews";
 import { LandingPageLinks } from "../NavigationResourcePicker";
 import { StarterLanguage, useSectionSamples } from "./use-section-samples";
 import { settingErrors } from "../schema-form/errors";
