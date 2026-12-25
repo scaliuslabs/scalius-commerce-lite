@@ -12,7 +12,7 @@ import {
 } from "~/components/ui/dialog";
 import { Field } from "~/components/ui/field";
 import { Input } from "~/components/ui/input";
-import { MoneyInput } from "../shared/MoneyInput";
+import { MoneyInput, useUnreadAmount } from "../shared/MoneyInput";
 import { SearchableSelect } from "~/components/ui/searchable-select";
 import { Textarea } from "~/components/ui/textarea";
 import { useMessages } from "~/i18n";
@@ -87,8 +87,9 @@ export function CodDialogs({
   const above = amount !== null && Number.isFinite(amount) && amountDue > 0
     ? fromMinor(typedMinor(amount, currencyCode) - typedMinor(amountDue, currencyCode), getDecimalPlaces(currencyCode))
     : 0;
+  const unread = useUnreadAmount(currencyCode, true);
   function amountProblem(value: number | null): string | null {
-    if (value === null || !Number.isFinite(value) || value <= 0) return t("cod.amountRequired");
+    if (value === null || !Number.isFinite(value) || value <= 0) return unread(value) ?? t("cod.amountRequired");
     return value < amountDue ? t("cod.amountTooLow", { amount: money(amountDue) }) : null;
   }
 

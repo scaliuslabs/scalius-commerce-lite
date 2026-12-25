@@ -97,3 +97,18 @@ export function useWholeUnitPrices(): boolean {
   const { code } = useCurrency();
   return useWholeUnits(code);
 }
+
+/**
+ * What a form says of an amount its field could not read (`NaN`): how the
+ * store writes one, so "1.250,50" typed where a point marks the decimals is
+ * not answered with "Enter the amount". Null for any number, and for none.
+ */
+export function useUnreadAmount(currencyCode: string, cashOnDelivery = false): (value: number | null) => string | null {
+  const t = useMessages(formMessages);
+  const code = currencyCode.trim().toUpperCase();
+  const priced = useWholeUnits(code);
+  const digits = (cashOnDelivery ? isWholeUnitIncrement(code, cashOnDeliveryIncrementMinor(code)) : priced) ? 0 : getDecimalPlaces(code);
+  return (value) => value !== null && Number.isNaN(value)
+    ? t("amountUnread", { example: formatNumber(digits > 0 ? 1250.5 : 1250, { minimumFractionDigits: digits }) })
+    : null;
+}

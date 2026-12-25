@@ -50,7 +50,7 @@ import { taxesMessages } from "~/i18n/settings-taxes";
 import { appProvidersMessages } from "~/i18n/settings-app-providers";
 import { AppProviderStatus, appProviderOption } from "../settings/AppProviderStatus";
 import { ConfirmDialog } from "../shared/ConfirmDialog";
-import { useSaveBar, problemsAt } from "../shared/SaveBar";
+import { useSaveBar, useSaveScope, problemsAt } from "../shared/SaveBar";
 import { SettingsLoadFailure } from "../settings/SettingsLoadFailure";
 import { SettingsCard, SettingsCardLoading, SettingsDialog, SettingsField, SettingsRow } from "../settings/SettingsPage";
 import { taxSettingsIssue } from "./tax-form";
@@ -409,7 +409,7 @@ export function TaxGroupsCard() {
 // ── Regions ─────────────────────────────────────────────────────────────
 
 /** Add a country: the store starts collecting tax there, then sets its rates on its page. */
-function AddCountryForm({ taken }: { taken: ReadonlySet<string> }) {
+function AddCountryForm({ taken, pageEdited }: { taken: ReadonlySet<string>; /** The page under the dialog has unsaved changes. */ pageEdited: boolean }) {
   const t = useMessages(taxesMessages);
   const navigate = useNavigate();
   const refresh = useRefreshTaxes();
@@ -420,8 +420,9 @@ function AddCountryForm({ taken }: { taken: ReadonlySet<string> }) {
     mutationFn: () => apiData(postApiV1AdminTaxesRegions({ body: { countryCode: country } })),
     onSuccess: async ({ region }) => {
       await refresh();
-      // Never awaited: with changes on the page the guard asks first, and "Stay" would leave this dialog saving for good.
-      void navigate({ to: "/admin/settings/taxes", search: { region: region.id } });
+      // Its page opens for the rates, unless the settings under this dialog were edited: then the country stands in their
+      // list, and nobody is asked to give those edits up right after a save.
+      if (!pageEdited) void navigate({ to: "/admin/settings/taxes", search: { region: region.id } });
     },
   });
   useSaveBar({
@@ -470,6 +471,7 @@ export function TaxRegionsCard() {
   const t = useMessages(taxesMessages);
   const canEdit = useCanManageTaxes();
   const services = useTaxServices();
+  const page = useSaveScope();
   const { data: config, isError, refetch } = useQuery(configurationQuery);
   if (isError) return <SettingsLoadFailure title={t("loadRegions")} onRetry={refetch} />;
   if (!config) return <SettingsCardLoading />;
@@ -488,7 +490,7 @@ export function TaxRegionsCard() {
           title={t("addCountry")}
           trigger={<Button type="button" variant="outline" size="sm" disabled={!canEdit}>{t("addCountry")}</Button>}
         >
-          <AddCountryForm taken={new Set(countries.map((region) => region.countryCode))} />
+          <AddCountryForm taken={new Set(countries.map((region) => region.countryCode))} pageEdited={page?.navigationDirty === true} />
         </SettingsDialog>
       }
       rows={
