@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { seededName } from "~/lib/seeded-names";
 import { Link } from "@tanstack/react-router";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { downloadExport } from "~/lib/download-export";
 import { toast } from "~/lib/toast";
 import { Calendar as CalendarIcon, Download } from "lucide-react";
 import type { DateRange } from "react-day-picker";
@@ -19,7 +20,6 @@ import { SearchableSelect } from "~/components/ui/searchable-select";
 import { inventoryQueryOptions, type InventoryMovement } from "~/lib/api-query-options/inventory";
 import { hasSeveralLocations, inventoryLocationsQueryOptions } from "~/lib/api-query-options/inventory-locations";
 import { adminCalendarDateKey } from "~/lib/admin-time";
-import { withDashboardBasePath } from "~/lib/dashboard-base-path";
 import { formatDateOnly, parseDateOnly } from "~/lib/date-only";
 import { cn } from "@scalius/shared/utils";
 import { IdText } from "~/components/admin/data-table/cells";
@@ -279,7 +279,7 @@ export function HistoryTab({ filters, onFiltersChange }: HistoryTabProps) {
     if (exporting) return;
     setExporting(true);
     try {
-      const response = await fetch(withDashboardBasePath("/api/v1/admin/inventory/movements/export"), {
+      const { rowCount, limited } = await downloadExport("/api/v1/admin/inventory/movements/export", `inventory-movements-${adminCalendarDateKey()}.csv`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -288,18 +288,9 @@ export function HistoryTab({ filters, onFiltersChange }: HistoryTabProps) {
           movementLocationId: locationId || undefined,
           movementStartDate: startDate || undefined,
           movementEndDate: endDate || undefined,
-          maxRows: 5_000,
         }),
       });
-      if (!response.ok) throw new Error("export failed");
-      const url = URL.createObjectURL(await response.blob());
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = `inventory-movements-${adminCalendarDateKey()}.csv`;
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      URL.revokeObjectURL(url);
+      toast.success(t("exported"), limited && rowCount !== null ? { description: t("exportCapped", { count: rowCount }) } : undefined);
     } catch {
       toast.error(t("exportFailed"));
     } finally {
