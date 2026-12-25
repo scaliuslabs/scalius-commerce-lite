@@ -4,7 +4,7 @@ import { ValidationError } from "@scalius/core/errors";
 import { acceptedPhoneCountryPolicy, PHONE_COUNTRY_MISSING_MESSAGE, validateAndFormatPhone, type PhoneReading } from "@scalius/shared/customer-utils";
 import { sql } from "drizzle-orm";
 import { settingsDocumentsJoin, type SettingsDocumentRow } from "../../settings-store";
-import { sellingCountriesFromSql, sellingCountriesSql } from "../../utils/selling-countries";
+import { marketCurrenciesFromSql, sellingCountriesFromSql, sellingCountriesSql } from "../../utils/selling-countries";
 import { phoneCountrySql } from "../../utils/store-country";
 import { customerCountriesDocument, type CustomerCountries } from "./documents";
 
@@ -28,14 +28,16 @@ export function acceptedCustomerCountries(
 }
 
 /**
- * Settings documents beside the countries the active markets sell to and the one a
- * phone typed without its code is read in (`phoneCountrySql`), in ONE statement (a one-row source joined with the documents), so a read that needs
+ * Settings documents beside the countries the active markets sell to, the
+ * markets' currencies, and the one country a phone typed without its code is
+ * read in (`phoneCountrySql`), in ONE
+ * statement (a one-row source joined with the documents), so a read that needs
  * both costs the call it already made. Declares `mk:selling`.
  */
 export async function selectDocumentsWithSellingCountries(
     db: Database,
     documents: readonly { key: string }[],
-): Promise<{ rows: SettingsDocumentRow[]; sellingCountries: string[]; phoneCountry: string | null }> {
+): Promise<{ rows: SettingsDocumentRow[]; sellingCountries: string[]; marketCurrencies: string[]; phoneCountry: string | null }> {
     const found = await db.select({
         selling: sellingCountriesSql(),
         phoneCountry: phoneCountrySql(),
@@ -51,6 +53,7 @@ export async function selectDocumentsWithSellingCountries(
             ? []
             : [{ category: row.category, value: row.value, revision: row.revision ?? 0 }]),
         sellingCountries: sellingCountriesFromSql(list[0]?.selling),
+        marketCurrencies: marketCurrenciesFromSql(list[0]?.selling),
         phoneCountry: list[0]?.phoneCountry ?? null,
     };
 }

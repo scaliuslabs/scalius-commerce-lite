@@ -105,6 +105,10 @@ export const CACHE_DEP_LATER_TRIGGERS: Readonly<Record<string, string>> = {
   // The set of countries the active markets sell to (`mk:selling`).
   cdep_markets_selling_upd: "0115_selling_countries_dependency",
   cdep_markets_selling_del: "0115_selling_countries_dependency",
+  // A currency a market starts or stops selling in: whether a live gift card can pay (`gc`).
+  cdep_markets_card_currency_ins: "0244_card_currencies_dependency",
+  cdep_markets_card_currency_del: "0244_card_currencies_dependency",
+  cdep_markets_card_currency_upd: "0244_card_currencies_dependency",
   cdep_market_countries_selling_ins: "0115_selling_countries_dependency",
   cdep_market_countries_selling_del: "0115_selling_countries_dependency",
   cdep_market_countries_selling_upd: "0115_selling_countries_dependency",
@@ -182,8 +186,8 @@ export const CACHE_DEP_LATER_TRIGGERS: Readonly<Record<string, string>> = {
   cdep_products_srch: "0219_search_plain_text_and_unicode_fold",
   cdep_categories_srch: "0219_search_plain_text_and_unicode_fold",
   cdep_pages_srch: "0219_search_plain_text_and_unicode_fold",
-  // What a custom script is for (0245) is a visible column of its row.
-  cdep_analytics_upd: "0245_script_consent_type",
+  // What a custom script is for (0246) is a visible column of its row.
+  cdep_analytics_upd: "0246_script_consent_type",
 };
 
 /**

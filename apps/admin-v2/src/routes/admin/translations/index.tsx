@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { TranslationsWorkspace } from "~/components/admin/translations/TranslationsWorkspace";
 import type { TranslationsSearch } from "~/lib/translation-types";
-import { storeLanguagesQueryOptions } from "~/lib/api-query-options/translations";
+import { storeLanguagesQueryOptions } from "~/lib/api-query-options/store-languages";
 import { RouteErrorComponent } from "~/lib/route-error";
 import { warmRouteQuery } from "~/lib/route-query-warming";
 import { pageHead } from "~/i18n/page-titles";

@@ -5,7 +5,6 @@ import { keepPreviousData, queryOptions, useQueryClient } from "@tanstack/react-
 import {
   deleteApiV1AdminSettingsLanguagesByLocale,
   deleteApiV1AdminTranslationsByTypeById,
-  getApiV1AdminSettingsLanguages,
   getApiV1AdminTranslationsByTypeById,
   getApiV1AdminTranslationsProviders,
   getApiV1AdminTranslationsResources,
@@ -16,7 +15,6 @@ import {
 } from "@scalius/api-client/sdk";
 import { apiData, type ApiBody, type ApiResult } from "../api";
 
-export type StoreLanguage = ApiResult<typeof getApiV1AdminSettingsLanguages>["languages"][number];
 export type TranslatableResource = ApiResult<typeof getApiV1AdminTranslationsByTypeById>["resource"];
 export type ResourceTranslationsView = ApiResult<typeof getApiV1AdminTranslationsByTypeById>;
 export type SaveTranslationBody = ApiBody<typeof putApiV1AdminTranslationsByTypeById>;
@@ -35,14 +33,6 @@ export const translationKeys = {
   resource: (type: string, id: string, locale: string, marketId: string | null) =>
     [...translationKeys.all, "resource", type, id, locale, marketId] as const,
 };
-
-/** The store's languages, the default first. */
-export const storeLanguagesQueryOptions = () =>
-  queryOptions({
-    queryKey: translationKeys.languages(),
-    queryFn: async () => (await apiData(getApiV1AdminSettingsLanguages())).languages,
-    staleTime: 30_000,
-  });
 
 /** Machine translation providers of active apps, and the source (default) language. */
 export const translationProvidersQueryOptions = () =>

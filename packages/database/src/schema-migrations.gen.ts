@@ -194,8 +194,9 @@ export const SCHEMA_MIGRATIONS = [
   { version: 241, name: "0241_payment_attempt_app", sourceSha256: "969ff98a3d37654105b780df7f67c8361b78d2b51ee9bebee9c09bef19f33e8f" },
   { version: 242, name: "0242_order_list_shop_total", sourceSha256: "576d1246c032a338f6c499fcaa7ed8552a98f318cb7cf4daf4074201eb29224d" },
   { version: 243, name: "0243_message_outcomes", sourceSha256: "41e6808fd39b5e6dc289cdfec34cae8e3fc0a4bb638c91f28b16c43d1af52f77" },
-  { version: 244, name: "0244_erasure_clears_line_words", sourceSha256: "a3f934568030242fcf0bc5fa08aeeaa590e392df1949b6bc9f03286d567e3676" },
-  { version: 245, name: "0245_script_consent_type", sourceSha256: "0d759853f8d42d2fc60efe26320535d7ae2b82ed545a15d9aca6b8831dbe03d8" },
-  { version: 246, name: "0246_opt_outs_by_contact", sourceSha256: "320501bb664b24eb87601df1cc0467617e73d0c65b695b08f60d85ab739cff8c" },
-  { version: 247, name: "0247_unconfirmed_phone_numbers", sourceSha256: "5224da1497f7c89e09e91cbf024a43d81d65b7dd7d7a17b7cd97807f8ecf6a83" },
+  { version: 244, name: "0244_card_currencies_dependency", sourceSha256: "25fb69779b569f6a7ea13a55a4bbd41158154a01e591d06b0f43a71e802eedc7" },
+  { version: 245, name: "0245_erasure_clears_line_words", sourceSha256: "a3f934568030242fcf0bc5fa08aeeaa590e392df1949b6bc9f03286d567e3676" },
+  { version: 246, name: "0246_script_consent_type", sourceSha256: "0d759853f8d42d2fc60efe26320535d7ae2b82ed545a15d9aca6b8831dbe03d8" },
+  { version: 247, name: "0247_opt_outs_by_contact", sourceSha256: "320501bb664b24eb87601df1cc0467617e73d0c65b695b08f60d85ab739cff8c" },
+  { version: 248, name: "0248_unconfirmed_phone_numbers", sourceSha256: "5224da1497f7c89e09e91cbf024a43d81d65b7dd7d7a17b7cd97807f8ecf6a83" },
 ] as const;
