@@ -1571,7 +1571,7 @@ export function createAgentMcpServer(deps: McpServerDependencies, options: Agent
 
   const areas = areaNames(deps.surface);
   server.registerTool("scalius_search", {
-    description: `Find how to do a goal. query: the goal in plain English (translate it first). Best first: operations this connection can run, and reviewed workflows with their steps; confirm: the owner approves. area: every operation of one area, when no hit fits. Areas: ${areas.join(", ")}.`,
+    description: `Find how to do a goal. query: the goal in plain English (translate it first). Best first: operations this connection can run, and reviewed workflows with their steps; write: changes data; confirm: owner approves. area: every operation of one area, when no hit fits. Areas: ${areas.join(", ")}.`,
     inputSchema: listed(only("scalius_search", {
       query: z.string().trim().min(1).max(500).optional(),
       area: z.string().trim().min(1).max(60).optional(),

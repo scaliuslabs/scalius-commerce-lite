@@ -179,7 +179,9 @@ const CANCEL_LIMIT_MS = 10_000;
 
 /**
  * Asks a courier to cancel a booking of its own. Changes nothing here: the
- * caller applies a "cancelled". A certain refusal is the courier's no; any
+ * caller applies a "cancelled". A courier that refuses is asked where the
+ * parcel is: one it cancelled already (staff ask again, its first answer was
+ * lost) is its yes, whatever words it refuses with. Any other certain refusal is its no; any
  * other failure leaves open whether it heard the request (`no_answer`). The
  * key is the booking's, so asking again is the same request.
  */
@@ -193,17 +195,18 @@ export async function askCourierToCancel(
   if (!provider) throw new NotFoundError("This parcel's courier is no longer connected. Cancel it in your courier account.");
   const { courier, settings } = await requireCourierSettings(provider, encryptionKey, couriers);
   if (!courier.cancelShipment) throw new ValidationError(`${courier.label} can't be asked from here. Cancel the parcel in your ${courier.label} account.`);
-  try {
-    const answer = await courier.cancelShipment(
-      { externalId: shipment.externalId, idempotencyKey: `cancel:${shipment.id}`, reason: null },
-      { ...courierCall(settings, db), signal: AbortSignal.timeout(CANCEL_LIMIT_MS) },
-    );
-    return { outcome: answer.outcome, message: answer.message?.trim() || null, courierName: courier.label };
-  } catch (error) {
-    const failure = providerErrorOf(error);
-    if (!failure) console.error("[delivery] a courier's cancel failed", { shipmentId: shipment.id, courier: courier.id, error: error instanceof Error ? error.name : typeof error });
-    return { outcome: failure?.category === "declined" ? "refused" : "no_answer", message: failure?.message ?? null, courierName: courier.label };
-  }
+  // One limit for both questions: staff wait this long at most.
+  const call = { ...courierCall(settings, db), signal: AbortSignal.timeout(CANCEL_LIMIT_MS) };
+  const answer = await courier.cancelShipment({ externalId: shipment.externalId, idempotencyKey: `cancel:${shipment.id}`, reason: null }, call)
+    .then(({ outcome, message }) => ({ outcome, message: message?.trim() || null }), (error: unknown) => {
+      const failure = providerErrorOf(error);
+      if (!failure) console.error("[delivery] a courier's cancel failed", { shipmentId: shipment.id, courier: courier.id, error: error instanceof Error ? error.name : typeof error });
+      return { outcome: failure?.category === "declined" ? "refused" as const : "no_answer" as const, message: failure?.message ?? null };
+    });
+  const now = answer.outcome === "refused" ? await courier.trackShipment({ externalId: shipment.externalId }, call).catch(() => null) : null;
+  return now?.status === ShipmentStatus.CANCELLED
+    ? { outcome: "cancelled", message: now.rawStatus, courierName: courier.label }
+    : { ...answer, courierName: courier.label };
 }
 
 /** Whether a setup may be switched on: the courier's own blockers, thrown as one validation error. */

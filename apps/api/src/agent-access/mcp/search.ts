@@ -31,6 +31,8 @@ export interface SearchHit {
   kind: "workflow" | "operation";
   title: string;
   summary?: string;
+  /** It changes something: scalius_write runs it, and only a hit without this mark scalius_read. */
+  write?: true;
   confirm?: true;
   /** A workflow's steps, in order. */
   operationIds?: string[];
@@ -244,6 +246,7 @@ function hitOf(entry: Entry, position: number): SearchHit {
     kind: operation ? "operation" : "workflow",
     title: operation?.summary ?? workflow!.title,
     ...(position < HITS_WITH_USE ? { summary: operation ? operation.when ?? operation.summary : workflow!.summary } : {}),
+    ...(steps.some((step) => step.risk !== "read") ? { write: true as const } : {}),
     ...(steps.some((step) => isConfirmGated(step)) ? { confirm: true as const } : {}),
     ...(workflow ? { operationIds } : {}),
     ...(workflow && position === 0 ? { rules: workflow.rules, ...stepInputs(operationIds) } : {}),
