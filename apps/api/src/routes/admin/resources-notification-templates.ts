@@ -14,7 +14,8 @@
 //   - Sending a draft as a test stays the dashboard's
 //     (`dashboard.notifications.template_test_send`, beta): it messages a
 //     person.
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
+import { createRoute } from "../../openapi/route";
 import { adminRouter } from "./admin-router";
 import {
   TEMPLATED_NOTIFICATION_TYPES,
@@ -25,15 +26,15 @@ import {
 } from "@scalius/core/modules/notifications";
 import { MARKET_LOCALE_PATTERN } from "@scalius/shared/markets";
 import { ok } from "../../utils/api-response";
-import { conflictResponse, errorResponses, successEnvelope } from "../../schemas/responses";
+import { conflictResponse, errorResponses, jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
 import { boundedPage, boundedPageQuery, nextCursorSchema } from "../../utils/bounded-page";
 import { idempotencyKeyHeaderSchema } from "./idempotency";
+import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
 const app = adminRouter();
 
 app.use("*", async (c, next) => {
   await next();
-  c.header("Cache-Control", "private, no-store");
 });
 
 const TAGS = ["App API - Notifications"];
@@ -69,6 +70,14 @@ const templateEnvelope = successEnvelope(z.object({ notificationTemplate: Notifi
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.notification_templates.list",
+  // The stable app API's notification templates (resources-notification-templates.ts):
+  // read with the store settings (read_settings), written with the wording
+  // permission (write_notification_templates); never the sending setup.
+  permission: { anyOf: [PERMISSIONS.SETTINGS_GENERAL_VIEW, PERMISSIONS.SETTINGS_NOTIFICATIONS_EDIT, PERMISSIONS.SETTINGS_NOTIFICATION_TEMPLATES_EDIT] },
+  // Customer message wording (routes/admin/resources-notification-templates.ts,
+  // write_notification_templates): what the store sends buyers from its own
+  // address, so approval treats a change as security (as the dashboard's).
+  when: "Use when an app reads the wording of customer emails and SMS in each store language.",
   method: "get",
   path: "/notification-templates",
   tags: TAGS,
@@ -76,7 +85,7 @@ app.openapi(createRoute({
   description: "Every message's email and SMS wording in each of the store's languages (or `locale`'s), by language then message.",
   request: { query: z.object({ locale: localeSchema.optional(), ...boundedPageQuery(PAGE_BOUND) }) },
   responses: {
-    200: { description: "A page of templates", content: { "application/json": { schema: successEnvelope(z.object({ notificationTemplates: z.array(NotificationTemplateResource), nextCursor: nextCursorSchema })) } } },
+    200: jsonResponse("A page of templates", successEnvelope(z.object({ notificationTemplates: z.array(NotificationTemplateResource), nextCursor: nextCursorSchema }))),
     ...readResponses,
   },
 }), async (c) => {
@@ -95,15 +104,14 @@ app.openapi(createRoute({
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.notification_templates.get",
+  permission: { anyOf: [PERMISSIONS.SETTINGS_GENERAL_VIEW, PERMISSIONS.SETTINGS_NOTIFICATIONS_EDIT, PERMISSIONS.SETTINGS_NOTIFICATION_TEMPLATES_EDIT] },
+  when: "Use when an app reads one customer message's email and SMS wording in a language.",
   method: "get",
   path: "/notification-templates/{event}",
   tags: TAGS,
   summary: "Get one customer message's template in a language",
   request: { params: z.object({ event: eventSchema }), query: z.object({ locale: localeSchema.optional() }) },
-  responses: {
-    200: { description: "The template", content: { "application/json": { schema: templateEnvelope } } },
-    ...readResponses,
-  },
+  responses: { 200: jsonResponse("The template", templateEnvelope), ...readResponses },
 }), async (c) => {
   const view = await getNotificationTemplateView(c.get("db"), c.req.valid("param").event, c.req.valid("query").locale);
   return ok(c, { notificationTemplate: { ...view, variables: [...view.variables] } });
@@ -111,6 +119,9 @@ app.openapi(createRoute({
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.notification_templates.update",
+  permission: { anyOf: [PERMISSIONS.SETTINGS_NOTIFICATIONS_EDIT, PERMISSIONS.SETTINGS_NOTIFICATION_TEMPLATES_EDIT] },
+  agent: { impact: "security", revision: "required", batch: "forbidden" },
+  when: "Use when an app changes the wording of one customer email or SMS in a store language.",
   method: "patch",
   path: "/notification-templates/{event}",
   tags: TAGS,
@@ -119,27 +130,17 @@ app.openapi(createRoute({
   request: {
     params: z.object({ event: eventSchema }),
     headers: idempotencyKeyHeaderSchema,
-    body: {
-      required: true,
-      content: {
-        "application/json": {
-          schema: z.object({
-            expectedRevision: z.number().int().nonnegative().openapi({ description: "The `revision` you read; a template change since is refused with 409 and nothing is saved." }),
-            locale: localeSchema.optional(),
-            email: z.object({
-              subject: z.string().max(TEMPLATE_LIMITS.subject).optional(),
-              body: z.string().max(TEMPLATE_LIMITS.emailBody).optional(),
-            }).strict().optional(),
-            sms: z.object({ body: z.string().max(TEMPLATE_LIMITS.smsBody).optional() }).strict().optional(),
-          }).strict().refine((value) => value.email !== undefined || value.sms !== undefined, "Send email, sms or both."),
-        },
-      },
-    },
+    body: jsonBody(z.object({
+      expectedRevision: z.number().int().nonnegative().openapi({ description: "The `revision` you read; a template change since is refused with 409 and nothing is saved." }),
+      locale: localeSchema.optional(),
+      email: z.object({
+        subject: z.string().max(TEMPLATE_LIMITS.subject).optional(),
+        body: z.string().max(TEMPLATE_LIMITS.emailBody).optional(),
+      }).strict().optional(),
+      sms: z.object({ body: z.string().max(TEMPLATE_LIMITS.smsBody).optional() }).strict().optional(),
+    }).strict().refine((value) => value.email !== undefined || value.sms !== undefined, "Send email, sms or both.")),
   },
-  responses: {
-    200: { description: "The template", content: { "application/json": { schema: templateEnvelope } } },
-    ...writeResponses,
-  },
+  responses: { 200: jsonResponse("The template", templateEnvelope), ...writeResponses },
 }), async (c) => {
   const { event } = c.req.valid("param");
   const { expectedRevision, ...input } = c.req.valid("json");

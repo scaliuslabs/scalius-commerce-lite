@@ -11448,6 +11448,10 @@ export type GetApiV1SearchResponses = {
                 id: string;
                 title: string;
                 slug: string;
+                /**
+                 * An article's address is /blog/<slug>, a page's /<slug>.
+                 */
+                contentType: 'page' | 'article';
             }>;
             categories: Array<{
                 id: string;
@@ -12352,7 +12356,7 @@ export type GetApiV1AnalyticsConfigurationsResponses = {
 export type GetApiV1AnalyticsConfigurationsResponse = GetApiV1AnalyticsConfigurationsResponses[keyof GetApiV1AnalyticsConfigurationsResponses];
 
 export type PostApiV1MetaEventsData = {
-    body?: {
+    body: {
         eventId?: string;
         eventName: 'ViewContent' | 'Search' | 'AddToCart' | 'InitiateCheckout' | 'AddPaymentInfo' | 'Purchase' | 'Lead' | 'CompleteRegistration';
         eventSourceUrl: string;
@@ -13176,7 +13180,7 @@ export type GetApiV1StorefrontBatchResponses = {
 export type GetApiV1StorefrontBatchResponse = GetApiV1StorefrontBatchResponses[keyof GetApiV1StorefrontBatchResponses];
 
 export type PostApiV1StorefrontThemePreviewResolveData = {
-    body?: {
+    body: {
         token: string;
     };
     path?: never;
@@ -13233,7 +13237,7 @@ export type PostApiV1StorefrontThemePreviewResolveResponses = {
 export type PostApiV1StorefrontThemePreviewResolveResponse = PostApiV1StorefrontThemePreviewResolveResponses[keyof PostApiV1StorefrontThemePreviewResolveResponses];
 
 export type PostApiV1StorefrontThemePreviewHomepageData = {
-    body?: {
+    body: {
         token: string;
         pageSlug?: string;
         template?: 'product' | 'collection' | 'page';
@@ -16514,7 +16518,7 @@ export type PostApiV1CheckoutGiftCardsBalanceResponses = {
 export type PostApiV1CheckoutGiftCardsBalanceResponse = PostApiV1CheckoutGiftCardsBalanceResponses[keyof PostApiV1CheckoutGiftCardsBalanceResponses];
 
 export type PostApiV1CustomerAuthSendOtpData = {
-    body?: {
+    body: {
         method?: 'email' | 'phone';
         channel?: 'email' | 'sms' | 'whatsapp';
         /**
@@ -16587,7 +16591,7 @@ export type PostApiV1CustomerAuthSendOtpResponses = {
 export type PostApiV1CustomerAuthSendOtpResponse = PostApiV1CustomerAuthSendOtpResponses[keyof PostApiV1CustomerAuthSendOtpResponses];
 
 export type PostApiV1CustomerAuthVerifyOtpData = {
-    body?: {
+    body: {
         method?: 'email' | 'phone';
         channel?: 'email' | 'sms' | 'whatsapp';
         /**
@@ -16858,7 +16862,7 @@ export type PostApiV1CustomerAuthLogoutResponses = {
 export type PostApiV1CustomerAuthLogoutResponse = PostApiV1CustomerAuthLogoutResponses[keyof PostApiV1CustomerAuthLogoutResponses];
 
 export type PutApiV1CustomerAuthProfileData = {
-    body?: {
+    body: {
         name?: string;
         phone?: string | null;
         whatsapp?: string | null;
@@ -17224,7 +17228,7 @@ export type PostApiV1CustomerAuthPhoneSendCodeResponses = {
 export type PostApiV1CustomerAuthPhoneSendCodeResponse = PostApiV1CustomerAuthPhoneSendCodeResponses[keyof PostApiV1CustomerAuthPhoneSendCodeResponses];
 
 export type PostApiV1CustomerAuthPhoneVerifyData = {
-    body?: {
+    body: {
         code: string;
         /**
          * The number the codes were sent for (absent: the account's own phone); `code` is the one sent to it.
@@ -17300,7 +17304,7 @@ export type PostApiV1CustomerAuthPhoneVerifyResponses = {
 export type PostApiV1CustomerAuthPhoneVerifyResponse = PostApiV1CustomerAuthPhoneVerifyResponses[keyof PostApiV1CustomerAuthPhoneVerifyResponses];
 
 export type PostApiV1CustomerAuthOrdersByIdClaimReceiptData = {
-    body?: {
+    body: {
         [key: string]: never;
     };
     headers?: {
@@ -18645,7 +18649,7 @@ export type GetApiV1CustomerAuthOrdersByIdResponses = {
 export type GetApiV1CustomerAuthOrdersByIdResponse = GetApiV1CustomerAuthOrdersByIdResponses[keyof GetApiV1CustomerAuthOrdersByIdResponses];
 
 export type PostApiV1CustomerAuthOrdersByIdSupportRequestsData = {
-    body?: {
+    body: {
         type: 'cancel_pre_shipment' | 'return' | 'refund';
         reason: string;
         message?: string | null;
@@ -18770,7 +18774,7 @@ export type PostApiV1CustomerAuthOrdersByIdSupportRequestsResponses = {
 export type PostApiV1CustomerAuthOrdersByIdSupportRequestsResponse = PostApiV1CustomerAuthOrdersByIdSupportRequestsResponses[keyof PostApiV1CustomerAuthOrdersByIdSupportRequestsResponses];
 
 export type PostApiV1CustomerAuthOrdersByIdPaymentSessionData = {
-    body?: {
+    body: {
         gateway?: string;
         replaceExistingAttempt?: boolean;
     };
@@ -19577,6 +19581,184 @@ export type PostApiV1CustomerAuthConversationsByIdMessagesResponses = {
 
 export type PostApiV1CustomerAuthConversationsByIdMessagesResponse = PostApiV1CustomerAuthConversationsByIdMessagesResponses[keyof PostApiV1CustomerAuthConversationsByIdMessagesResponses];
 
+export type PostApiV1CustomerAuthConversationAttachmentsData = {
+    body: {
+        file?: Blob | File;
+        conversationId?: string;
+        orderId?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/customer-auth/conversation-attachments';
+};
+
+export type PostApiV1CustomerAuthConversationAttachmentsErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Conflict
+     */
+    409: ErrorResponse;
+    /**
+     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
+     */
+    413: {
+        success: false;
+        error: {
+            code: string;
+            message: string;
+            details?: unknown;
+        };
+    };
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+    /**
+     * Service unavailable
+     */
+    503: ErrorResponse;
+};
+
+export type PostApiV1CustomerAuthConversationAttachmentsError = PostApiV1CustomerAuthConversationAttachmentsErrors[keyof PostApiV1CustomerAuthConversationAttachmentsErrors];
+
+export type PostApiV1CustomerAuthConversationAttachmentsResponses = {
+    /**
+     * Staged attachment
+     */
+    201: {
+        success: true;
+        data: {
+            attachmentId: string;
+            conversationId: string;
+            mediaType: string;
+            sizeBytes: number;
+            width: number | null;
+            height: number | null;
+        };
+    };
+};
+
+export type PostApiV1CustomerAuthConversationAttachmentsResponse = PostApiV1CustomerAuthConversationAttachmentsResponses[keyof PostApiV1CustomerAuthConversationAttachmentsResponses];
+
+export type DeleteApiV1CustomerAuthConversationAttachmentsByAttachmentIdData = {
+    body?: never;
+    path: {
+        attachmentId: string;
+    };
+    query?: never;
+    url: '/api/v1/customer-auth/conversation-attachments/{attachmentId}';
+};
+
+export type DeleteApiV1CustomerAuthConversationAttachmentsByAttachmentIdErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type DeleteApiV1CustomerAuthConversationAttachmentsByAttachmentIdError = DeleteApiV1CustomerAuthConversationAttachmentsByAttachmentIdErrors[keyof DeleteApiV1CustomerAuthConversationAttachmentsByAttachmentIdErrors];
+
+export type DeleteApiV1CustomerAuthConversationAttachmentsByAttachmentIdResponses = {
+    /**
+     * Released
+     */
+    200: {
+        success: true;
+        data: {
+            released: true;
+        };
+    };
+};
+
+export type DeleteApiV1CustomerAuthConversationAttachmentsByAttachmentIdResponse = DeleteApiV1CustomerAuthConversationAttachmentsByAttachmentIdResponses[keyof DeleteApiV1CustomerAuthConversationAttachmentsByAttachmentIdResponses];
+
+export type GetApiV1CustomerAuthConversationsByIdAttachmentsByAttachmentIdData = {
+    body?: never;
+    path: {
+        id: string;
+        attachmentId: string;
+    };
+    query?: never;
+    url: '/api/v1/customer-auth/conversations/{id}/attachments/{attachmentId}';
+};
+
+export type GetApiV1CustomerAuthConversationsByIdAttachmentsByAttachmentIdErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type GetApiV1CustomerAuthConversationsByIdAttachmentsByAttachmentIdError = GetApiV1CustomerAuthConversationsByIdAttachmentsByAttachmentIdErrors[keyof GetApiV1CustomerAuthConversationsByIdAttachmentsByAttachmentIdErrors];
+
+export type GetApiV1CustomerAuthConversationsByIdAttachmentsByAttachmentIdResponses = {
+    /**
+     * The re-encoded image
+     */
+    200: Blob | File;
+};
+
+export type GetApiV1CustomerAuthConversationsByIdAttachmentsByAttachmentIdResponse = GetApiV1CustomerAuthConversationsByIdAttachmentsByAttachmentIdResponses[keyof GetApiV1CustomerAuthConversationsByIdAttachmentsByAttachmentIdResponses];
+
 export type PostApiV1CustomerAuthConversationsByIdReadData = {
     body: {
         seq: number;
@@ -19641,6 +19823,609 @@ export type PostApiV1CustomerAuthConversationsByIdReadResponses = {
 };
 
 export type PostApiV1CustomerAuthConversationsByIdReadResponse = PostApiV1CustomerAuthConversationsByIdReadResponses[keyof PostApiV1CustomerAuthConversationsByIdReadResponses];
+
+export type DeleteApiV1CustomerAuthConversationsByIdCartShareData = {
+    body: {
+        expectedVersion: number;
+    };
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/customer-auth/conversations/{id}/cart-share';
+};
+
+export type DeleteApiV1CustomerAuthConversationsByIdCartShareErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Conflict
+     */
+    409: ErrorResponse;
+    /**
+     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
+     */
+    413: {
+        success: false;
+        error: {
+            code: string;
+            message: string;
+            details?: unknown;
+        };
+    };
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+    /**
+     * Service unavailable
+     */
+    503: ErrorResponse;
+};
+
+export type DeleteApiV1CustomerAuthConversationsByIdCartShareError = DeleteApiV1CustomerAuthConversationsByIdCartShareErrors[keyof DeleteApiV1CustomerAuthConversationsByIdCartShareErrors];
+
+export type DeleteApiV1CustomerAuthConversationsByIdCartShareResponses = {
+    /**
+     * The withdrawn cart
+     */
+    200: {
+        success: true;
+        data: {
+            cartShare: {
+                lines: Array<{
+                    productId: string;
+                    skuId: string;
+                    quantity: number;
+                }>;
+                sharedAt: number;
+                withdrawnAt: number | null;
+                version: number;
+                products?: Array<{
+                    productId: string;
+                    skuId: string;
+                    title: string;
+                    variantLabel: string | null;
+                    status: 'available' | 'sold_out' | 'unavailable';
+                    price: {
+                        amount: number;
+                        currency: string;
+                    } | null;
+                    imageUrl: string | null;
+                    pdpUrl: string | null;
+                }>;
+            };
+        };
+    };
+};
+
+export type DeleteApiV1CustomerAuthConversationsByIdCartShareResponse = DeleteApiV1CustomerAuthConversationsByIdCartShareResponses[keyof DeleteApiV1CustomerAuthConversationsByIdCartShareResponses];
+
+export type GetApiV1CustomerAuthConversationsByIdCartShareData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/customer-auth/conversations/{id}/cart-share';
+};
+
+export type GetApiV1CustomerAuthConversationsByIdCartShareErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type GetApiV1CustomerAuthConversationsByIdCartShareError = GetApiV1CustomerAuthConversationsByIdCartShareErrors[keyof GetApiV1CustomerAuthConversationsByIdCartShareErrors];
+
+export type GetApiV1CustomerAuthConversationsByIdCartShareResponses = {
+    /**
+     * Shared cart or null
+     */
+    200: {
+        success: true;
+        data: {
+            cartShare: {
+                lines: Array<{
+                    productId: string;
+                    skuId: string;
+                    quantity: number;
+                }>;
+                sharedAt: number;
+                withdrawnAt: number | null;
+                version: number;
+                products?: Array<{
+                    productId: string;
+                    skuId: string;
+                    title: string;
+                    variantLabel: string | null;
+                    status: 'available' | 'sold_out' | 'unavailable';
+                    price: {
+                        amount: number;
+                        currency: string;
+                    } | null;
+                    imageUrl: string | null;
+                    pdpUrl: string | null;
+                }>;
+            } | null;
+        };
+    };
+};
+
+export type GetApiV1CustomerAuthConversationsByIdCartShareResponse = GetApiV1CustomerAuthConversationsByIdCartShareResponses[keyof GetApiV1CustomerAuthConversationsByIdCartShareResponses];
+
+export type PutApiV1CustomerAuthConversationsByIdCartShareData = {
+    body: {
+        lines: Array<{
+            productId: string;
+            skuId: string;
+            quantity: number;
+        }>;
+        expectedVersion: number;
+    };
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/customer-auth/conversations/{id}/cart-share';
+};
+
+export type PutApiV1CustomerAuthConversationsByIdCartShareErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Conflict
+     */
+    409: ErrorResponse;
+    /**
+     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
+     */
+    413: {
+        success: false;
+        error: {
+            code: string;
+            message: string;
+            details?: unknown;
+        };
+    };
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+    /**
+     * Service unavailable
+     */
+    503: ErrorResponse;
+};
+
+export type PutApiV1CustomerAuthConversationsByIdCartShareError = PutApiV1CustomerAuthConversationsByIdCartShareErrors[keyof PutApiV1CustomerAuthConversationsByIdCartShareErrors];
+
+export type PutApiV1CustomerAuthConversationsByIdCartShareResponses = {
+    /**
+     * The shared cart
+     */
+    200: {
+        success: true;
+        data: {
+            cartShare: {
+                lines: Array<{
+                    productId: string;
+                    skuId: string;
+                    quantity: number;
+                }>;
+                sharedAt: number;
+                withdrawnAt: number | null;
+                version: number;
+                products?: Array<{
+                    productId: string;
+                    skuId: string;
+                    title: string;
+                    variantLabel: string | null;
+                    status: 'available' | 'sold_out' | 'unavailable';
+                    price: {
+                        amount: number;
+                        currency: string;
+                    } | null;
+                    imageUrl: string | null;
+                    pdpUrl: string | null;
+                }>;
+            };
+        };
+    };
+};
+
+export type PutApiV1CustomerAuthConversationsByIdCartShareResponse = PutApiV1CustomerAuthConversationsByIdCartShareResponses[keyof PutApiV1CustomerAuthConversationsByIdCartShareResponses];
+
+export type PostApiV1CustomerAuthOrdersByIdConversationReadData = {
+    body: {
+        seq: number;
+    };
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/customer-auth/orders/{id}/conversation/read';
+};
+
+export type PostApiV1CustomerAuthOrdersByIdConversationReadErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
+     */
+    413: {
+        success: false;
+        error: {
+            code: string;
+            message: string;
+            details?: unknown;
+        };
+    };
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type PostApiV1CustomerAuthOrdersByIdConversationReadError = PostApiV1CustomerAuthOrdersByIdConversationReadErrors[keyof PostApiV1CustomerAuthOrdersByIdConversationReadErrors];
+
+export type PostApiV1CustomerAuthOrdersByIdConversationReadResponses = {
+    /**
+     * Read marker
+     */
+    200: {
+        success: true;
+        data: {
+            readSeq: number;
+        };
+    };
+};
+
+export type PostApiV1CustomerAuthOrdersByIdConversationReadResponse = PostApiV1CustomerAuthOrdersByIdConversationReadResponses[keyof PostApiV1CustomerAuthOrdersByIdConversationReadResponses];
+
+export type DeleteApiV1CustomerAuthOrdersByIdConversationCartShareData = {
+    body: {
+        expectedVersion: number;
+    };
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/customer-auth/orders/{id}/conversation/cart-share';
+};
+
+export type DeleteApiV1CustomerAuthOrdersByIdConversationCartShareErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Conflict
+     */
+    409: ErrorResponse;
+    /**
+     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
+     */
+    413: {
+        success: false;
+        error: {
+            code: string;
+            message: string;
+            details?: unknown;
+        };
+    };
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+    /**
+     * Service unavailable
+     */
+    503: ErrorResponse;
+};
+
+export type DeleteApiV1CustomerAuthOrdersByIdConversationCartShareError = DeleteApiV1CustomerAuthOrdersByIdConversationCartShareErrors[keyof DeleteApiV1CustomerAuthOrdersByIdConversationCartShareErrors];
+
+export type DeleteApiV1CustomerAuthOrdersByIdConversationCartShareResponses = {
+    /**
+     * The withdrawn cart
+     */
+    200: {
+        success: true;
+        data: {
+            cartShare: {
+                lines: Array<{
+                    productId: string;
+                    skuId: string;
+                    quantity: number;
+                }>;
+                sharedAt: number;
+                withdrawnAt: number | null;
+                version: number;
+                products?: Array<{
+                    productId: string;
+                    skuId: string;
+                    title: string;
+                    variantLabel: string | null;
+                    status: 'available' | 'sold_out' | 'unavailable';
+                    price: {
+                        amount: number;
+                        currency: string;
+                    } | null;
+                    imageUrl: string | null;
+                    pdpUrl: string | null;
+                }>;
+            };
+        };
+    };
+};
+
+export type DeleteApiV1CustomerAuthOrdersByIdConversationCartShareResponse = DeleteApiV1CustomerAuthOrdersByIdConversationCartShareResponses[keyof DeleteApiV1CustomerAuthOrdersByIdConversationCartShareResponses];
+
+export type GetApiV1CustomerAuthOrdersByIdConversationCartShareData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/customer-auth/orders/{id}/conversation/cart-share';
+};
+
+export type GetApiV1CustomerAuthOrdersByIdConversationCartShareErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type GetApiV1CustomerAuthOrdersByIdConversationCartShareError = GetApiV1CustomerAuthOrdersByIdConversationCartShareErrors[keyof GetApiV1CustomerAuthOrdersByIdConversationCartShareErrors];
+
+export type GetApiV1CustomerAuthOrdersByIdConversationCartShareResponses = {
+    /**
+     * Shared cart or null
+     */
+    200: {
+        success: true;
+        data: {
+            cartShare: {
+                lines: Array<{
+                    productId: string;
+                    skuId: string;
+                    quantity: number;
+                }>;
+                sharedAt: number;
+                withdrawnAt: number | null;
+                version: number;
+                products?: Array<{
+                    productId: string;
+                    skuId: string;
+                    title: string;
+                    variantLabel: string | null;
+                    status: 'available' | 'sold_out' | 'unavailable';
+                    price: {
+                        amount: number;
+                        currency: string;
+                    } | null;
+                    imageUrl: string | null;
+                    pdpUrl: string | null;
+                }>;
+            } | null;
+        };
+    };
+};
+
+export type GetApiV1CustomerAuthOrdersByIdConversationCartShareResponse = GetApiV1CustomerAuthOrdersByIdConversationCartShareResponses[keyof GetApiV1CustomerAuthOrdersByIdConversationCartShareResponses];
+
+export type PutApiV1CustomerAuthOrdersByIdConversationCartShareData = {
+    body: {
+        lines: Array<{
+            productId: string;
+            skuId: string;
+            quantity: number;
+        }>;
+        expectedVersion: number;
+    };
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/customer-auth/orders/{id}/conversation/cart-share';
+};
+
+export type PutApiV1CustomerAuthOrdersByIdConversationCartShareErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Conflict
+     */
+    409: ErrorResponse;
+    /**
+     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
+     */
+    413: {
+        success: false;
+        error: {
+            code: string;
+            message: string;
+            details?: unknown;
+        };
+    };
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+    /**
+     * Service unavailable
+     */
+    503: ErrorResponse;
+};
+
+export type PutApiV1CustomerAuthOrdersByIdConversationCartShareError = PutApiV1CustomerAuthOrdersByIdConversationCartShareErrors[keyof PutApiV1CustomerAuthOrdersByIdConversationCartShareErrors];
+
+export type PutApiV1CustomerAuthOrdersByIdConversationCartShareResponses = {
+    /**
+     * The shared cart
+     */
+    200: {
+        success: true;
+        data: {
+            cartShare: {
+                lines: Array<{
+                    productId: string;
+                    skuId: string;
+                    quantity: number;
+                }>;
+                sharedAt: number;
+                withdrawnAt: number | null;
+                version: number;
+                products?: Array<{
+                    productId: string;
+                    skuId: string;
+                    title: string;
+                    variantLabel: string | null;
+                    status: 'available' | 'sold_out' | 'unavailable';
+                    price: {
+                        amount: number;
+                        currency: string;
+                    } | null;
+                    imageUrl: string | null;
+                    pdpUrl: string | null;
+                }>;
+            };
+        };
+    };
+};
+
+export type PutApiV1CustomerAuthOrdersByIdConversationCartShareResponse = PutApiV1CustomerAuthOrdersByIdConversationCartShareResponses[keyof PutApiV1CustomerAuthOrdersByIdConversationCartShareResponses];
 
 export type GetApiV1CustomerAuthOrdersByIdConversationData = {
     body?: never;
@@ -19929,787 +20714,6 @@ export type PostApiV1CustomerAuthOrdersByIdConversationResponses = {
 };
 
 export type PostApiV1CustomerAuthOrdersByIdConversationResponse = PostApiV1CustomerAuthOrdersByIdConversationResponses[keyof PostApiV1CustomerAuthOrdersByIdConversationResponses];
-
-export type PostApiV1CustomerAuthOrdersByIdConversationReadData = {
-    body: {
-        seq: number;
-    };
-    path: {
-        id: string;
-    };
-    query?: never;
-    url: '/api/v1/customer-auth/orders/{id}/conversation/read';
-};
-
-export type PostApiV1CustomerAuthOrdersByIdConversationReadErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-    /**
-     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
-     */
-    413: {
-        success: false;
-        error: {
-            code: string;
-            message: string;
-            details?: unknown;
-        };
-    };
-    /**
-     * Rate limit exceeded
-     */
-    429: ErrorResponse;
-    /**
-     * Server error
-     */
-    500: ErrorResponse;
-};
-
-export type PostApiV1CustomerAuthOrdersByIdConversationReadError = PostApiV1CustomerAuthOrdersByIdConversationReadErrors[keyof PostApiV1CustomerAuthOrdersByIdConversationReadErrors];
-
-export type PostApiV1CustomerAuthOrdersByIdConversationReadResponses = {
-    /**
-     * Read marker
-     */
-    200: {
-        success: true;
-        data: {
-            readSeq: number;
-        };
-    };
-};
-
-export type PostApiV1CustomerAuthOrdersByIdConversationReadResponse = PostApiV1CustomerAuthOrdersByIdConversationReadResponses[keyof PostApiV1CustomerAuthOrdersByIdConversationReadResponses];
-
-export type PostApiV1CustomerAuthConversationAttachmentsData = {
-    body: {
-        file?: Blob | File;
-        conversationId?: string;
-        orderId?: string;
-    };
-    path?: never;
-    query?: never;
-    url: '/api/v1/customer-auth/conversation-attachments';
-};
-
-export type PostApiV1CustomerAuthConversationAttachmentsErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-    /**
-     * Conflict
-     */
-    409: ErrorResponse;
-    /**
-     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
-     */
-    413: {
-        success: false;
-        error: {
-            code: string;
-            message: string;
-            details?: unknown;
-        };
-    };
-    /**
-     * Rate limit exceeded
-     */
-    429: ErrorResponse;
-    /**
-     * Server error
-     */
-    500: ErrorResponse;
-    /**
-     * Service unavailable
-     */
-    503: ErrorResponse;
-};
-
-export type PostApiV1CustomerAuthConversationAttachmentsError = PostApiV1CustomerAuthConversationAttachmentsErrors[keyof PostApiV1CustomerAuthConversationAttachmentsErrors];
-
-export type PostApiV1CustomerAuthConversationAttachmentsResponses = {
-    /**
-     * Staged attachment
-     */
-    201: {
-        success: true;
-        data: {
-            attachmentId: string;
-            conversationId: string;
-            mediaType: string;
-            sizeBytes: number;
-            width: number | null;
-            height: number | null;
-        };
-    };
-};
-
-export type PostApiV1CustomerAuthConversationAttachmentsResponse = PostApiV1CustomerAuthConversationAttachmentsResponses[keyof PostApiV1CustomerAuthConversationAttachmentsResponses];
-
-export type DeleteApiV1CustomerAuthConversationAttachmentsByAttachmentIdData = {
-    body?: never;
-    path: {
-        attachmentId: string;
-    };
-    query?: never;
-    url: '/api/v1/customer-auth/conversation-attachments/{attachmentId}';
-};
-
-export type DeleteApiV1CustomerAuthConversationAttachmentsByAttachmentIdErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-    /**
-     * Rate limit exceeded
-     */
-    429: ErrorResponse;
-    /**
-     * Server error
-     */
-    500: ErrorResponse;
-};
-
-export type DeleteApiV1CustomerAuthConversationAttachmentsByAttachmentIdError = DeleteApiV1CustomerAuthConversationAttachmentsByAttachmentIdErrors[keyof DeleteApiV1CustomerAuthConversationAttachmentsByAttachmentIdErrors];
-
-export type DeleteApiV1CustomerAuthConversationAttachmentsByAttachmentIdResponses = {
-    /**
-     * Released
-     */
-    200: {
-        success: true;
-        data: {
-            released: true;
-        };
-    };
-};
-
-export type DeleteApiV1CustomerAuthConversationAttachmentsByAttachmentIdResponse = DeleteApiV1CustomerAuthConversationAttachmentsByAttachmentIdResponses[keyof DeleteApiV1CustomerAuthConversationAttachmentsByAttachmentIdResponses];
-
-export type GetApiV1CustomerAuthConversationsByIdAttachmentsByAttachmentIdData = {
-    body?: never;
-    path: {
-        id: string;
-        attachmentId: string;
-    };
-    query?: never;
-    url: '/api/v1/customer-auth/conversations/{id}/attachments/{attachmentId}';
-};
-
-export type GetApiV1CustomerAuthConversationsByIdAttachmentsByAttachmentIdErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-    /**
-     * Rate limit exceeded
-     */
-    429: ErrorResponse;
-    /**
-     * Server error
-     */
-    500: ErrorResponse;
-};
-
-export type GetApiV1CustomerAuthConversationsByIdAttachmentsByAttachmentIdError = GetApiV1CustomerAuthConversationsByIdAttachmentsByAttachmentIdErrors[keyof GetApiV1CustomerAuthConversationsByIdAttachmentsByAttachmentIdErrors];
-
-export type GetApiV1CustomerAuthConversationsByIdAttachmentsByAttachmentIdResponses = {
-    /**
-     * The re-encoded image
-     */
-    200: Blob | File;
-};
-
-export type GetApiV1CustomerAuthConversationsByIdAttachmentsByAttachmentIdResponse = GetApiV1CustomerAuthConversationsByIdAttachmentsByAttachmentIdResponses[keyof GetApiV1CustomerAuthConversationsByIdAttachmentsByAttachmentIdResponses];
-
-export type DeleteApiV1CustomerAuthConversationsByIdCartShareData = {
-    body: {
-        expectedVersion: number;
-    };
-    path: {
-        id: string;
-    };
-    query?: never;
-    url: '/api/v1/customer-auth/conversations/{id}/cart-share';
-};
-
-export type DeleteApiV1CustomerAuthConversationsByIdCartShareErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-    /**
-     * Conflict
-     */
-    409: ErrorResponse;
-    /**
-     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
-     */
-    413: {
-        success: false;
-        error: {
-            code: string;
-            message: string;
-            details?: unknown;
-        };
-    };
-    /**
-     * Rate limit exceeded
-     */
-    429: ErrorResponse;
-    /**
-     * Server error
-     */
-    500: ErrorResponse;
-    /**
-     * Service unavailable
-     */
-    503: ErrorResponse;
-};
-
-export type DeleteApiV1CustomerAuthConversationsByIdCartShareError = DeleteApiV1CustomerAuthConversationsByIdCartShareErrors[keyof DeleteApiV1CustomerAuthConversationsByIdCartShareErrors];
-
-export type DeleteApiV1CustomerAuthConversationsByIdCartShareResponses = {
-    /**
-     * The withdrawn cart
-     */
-    200: {
-        success: true;
-        data: {
-            cartShare: {
-                lines: Array<{
-                    productId: string;
-                    skuId: string;
-                    quantity: number;
-                }>;
-                sharedAt: number;
-                withdrawnAt: number | null;
-                version: number;
-                products?: Array<{
-                    productId: string;
-                    skuId: string;
-                    title: string;
-                    variantLabel: string | null;
-                    status: 'available' | 'sold_out' | 'unavailable';
-                    price: {
-                        amount: number;
-                        currency: string;
-                    } | null;
-                    imageUrl: string | null;
-                    pdpUrl: string | null;
-                }>;
-            };
-        };
-    };
-};
-
-export type DeleteApiV1CustomerAuthConversationsByIdCartShareResponse = DeleteApiV1CustomerAuthConversationsByIdCartShareResponses[keyof DeleteApiV1CustomerAuthConversationsByIdCartShareResponses];
-
-export type GetApiV1CustomerAuthConversationsByIdCartShareData = {
-    body?: never;
-    path: {
-        id: string;
-    };
-    query?: never;
-    url: '/api/v1/customer-auth/conversations/{id}/cart-share';
-};
-
-export type GetApiV1CustomerAuthConversationsByIdCartShareErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-    /**
-     * Rate limit exceeded
-     */
-    429: ErrorResponse;
-    /**
-     * Server error
-     */
-    500: ErrorResponse;
-};
-
-export type GetApiV1CustomerAuthConversationsByIdCartShareError = GetApiV1CustomerAuthConversationsByIdCartShareErrors[keyof GetApiV1CustomerAuthConversationsByIdCartShareErrors];
-
-export type GetApiV1CustomerAuthConversationsByIdCartShareResponses = {
-    /**
-     * Shared cart or null
-     */
-    200: {
-        success: true;
-        data: {
-            cartShare: {
-                lines: Array<{
-                    productId: string;
-                    skuId: string;
-                    quantity: number;
-                }>;
-                sharedAt: number;
-                withdrawnAt: number | null;
-                version: number;
-                products?: Array<{
-                    productId: string;
-                    skuId: string;
-                    title: string;
-                    variantLabel: string | null;
-                    status: 'available' | 'sold_out' | 'unavailable';
-                    price: {
-                        amount: number;
-                        currency: string;
-                    } | null;
-                    imageUrl: string | null;
-                    pdpUrl: string | null;
-                }>;
-            } | null;
-        };
-    };
-};
-
-export type GetApiV1CustomerAuthConversationsByIdCartShareResponse = GetApiV1CustomerAuthConversationsByIdCartShareResponses[keyof GetApiV1CustomerAuthConversationsByIdCartShareResponses];
-
-export type PutApiV1CustomerAuthConversationsByIdCartShareData = {
-    body: {
-        lines: Array<{
-            productId: string;
-            skuId: string;
-            quantity: number;
-        }>;
-        expectedVersion: number;
-    };
-    path: {
-        id: string;
-    };
-    query?: never;
-    url: '/api/v1/customer-auth/conversations/{id}/cart-share';
-};
-
-export type PutApiV1CustomerAuthConversationsByIdCartShareErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-    /**
-     * Conflict
-     */
-    409: ErrorResponse;
-    /**
-     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
-     */
-    413: {
-        success: false;
-        error: {
-            code: string;
-            message: string;
-            details?: unknown;
-        };
-    };
-    /**
-     * Rate limit exceeded
-     */
-    429: ErrorResponse;
-    /**
-     * Server error
-     */
-    500: ErrorResponse;
-    /**
-     * Service unavailable
-     */
-    503: ErrorResponse;
-};
-
-export type PutApiV1CustomerAuthConversationsByIdCartShareError = PutApiV1CustomerAuthConversationsByIdCartShareErrors[keyof PutApiV1CustomerAuthConversationsByIdCartShareErrors];
-
-export type PutApiV1CustomerAuthConversationsByIdCartShareResponses = {
-    /**
-     * The shared cart
-     */
-    200: {
-        success: true;
-        data: {
-            cartShare: {
-                lines: Array<{
-                    productId: string;
-                    skuId: string;
-                    quantity: number;
-                }>;
-                sharedAt: number;
-                withdrawnAt: number | null;
-                version: number;
-                products?: Array<{
-                    productId: string;
-                    skuId: string;
-                    title: string;
-                    variantLabel: string | null;
-                    status: 'available' | 'sold_out' | 'unavailable';
-                    price: {
-                        amount: number;
-                        currency: string;
-                    } | null;
-                    imageUrl: string | null;
-                    pdpUrl: string | null;
-                }>;
-            };
-        };
-    };
-};
-
-export type PutApiV1CustomerAuthConversationsByIdCartShareResponse = PutApiV1CustomerAuthConversationsByIdCartShareResponses[keyof PutApiV1CustomerAuthConversationsByIdCartShareResponses];
-
-export type DeleteApiV1CustomerAuthOrdersByIdConversationCartShareData = {
-    body: {
-        expectedVersion: number;
-    };
-    path: {
-        id: string;
-    };
-    query?: never;
-    url: '/api/v1/customer-auth/orders/{id}/conversation/cart-share';
-};
-
-export type DeleteApiV1CustomerAuthOrdersByIdConversationCartShareErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-    /**
-     * Conflict
-     */
-    409: ErrorResponse;
-    /**
-     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
-     */
-    413: {
-        success: false;
-        error: {
-            code: string;
-            message: string;
-            details?: unknown;
-        };
-    };
-    /**
-     * Rate limit exceeded
-     */
-    429: ErrorResponse;
-    /**
-     * Server error
-     */
-    500: ErrorResponse;
-    /**
-     * Service unavailable
-     */
-    503: ErrorResponse;
-};
-
-export type DeleteApiV1CustomerAuthOrdersByIdConversationCartShareError = DeleteApiV1CustomerAuthOrdersByIdConversationCartShareErrors[keyof DeleteApiV1CustomerAuthOrdersByIdConversationCartShareErrors];
-
-export type DeleteApiV1CustomerAuthOrdersByIdConversationCartShareResponses = {
-    /**
-     * The withdrawn cart
-     */
-    200: {
-        success: true;
-        data: {
-            cartShare: {
-                lines: Array<{
-                    productId: string;
-                    skuId: string;
-                    quantity: number;
-                }>;
-                sharedAt: number;
-                withdrawnAt: number | null;
-                version: number;
-                products?: Array<{
-                    productId: string;
-                    skuId: string;
-                    title: string;
-                    variantLabel: string | null;
-                    status: 'available' | 'sold_out' | 'unavailable';
-                    price: {
-                        amount: number;
-                        currency: string;
-                    } | null;
-                    imageUrl: string | null;
-                    pdpUrl: string | null;
-                }>;
-            };
-        };
-    };
-};
-
-export type DeleteApiV1CustomerAuthOrdersByIdConversationCartShareResponse = DeleteApiV1CustomerAuthOrdersByIdConversationCartShareResponses[keyof DeleteApiV1CustomerAuthOrdersByIdConversationCartShareResponses];
-
-export type GetApiV1CustomerAuthOrdersByIdConversationCartShareData = {
-    body?: never;
-    path: {
-        id: string;
-    };
-    query?: never;
-    url: '/api/v1/customer-auth/orders/{id}/conversation/cart-share';
-};
-
-export type GetApiV1CustomerAuthOrdersByIdConversationCartShareErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-    /**
-     * Rate limit exceeded
-     */
-    429: ErrorResponse;
-    /**
-     * Server error
-     */
-    500: ErrorResponse;
-};
-
-export type GetApiV1CustomerAuthOrdersByIdConversationCartShareError = GetApiV1CustomerAuthOrdersByIdConversationCartShareErrors[keyof GetApiV1CustomerAuthOrdersByIdConversationCartShareErrors];
-
-export type GetApiV1CustomerAuthOrdersByIdConversationCartShareResponses = {
-    /**
-     * Shared cart or null
-     */
-    200: {
-        success: true;
-        data: {
-            cartShare: {
-                lines: Array<{
-                    productId: string;
-                    skuId: string;
-                    quantity: number;
-                }>;
-                sharedAt: number;
-                withdrawnAt: number | null;
-                version: number;
-                products?: Array<{
-                    productId: string;
-                    skuId: string;
-                    title: string;
-                    variantLabel: string | null;
-                    status: 'available' | 'sold_out' | 'unavailable';
-                    price: {
-                        amount: number;
-                        currency: string;
-                    } | null;
-                    imageUrl: string | null;
-                    pdpUrl: string | null;
-                }>;
-            } | null;
-        };
-    };
-};
-
-export type GetApiV1CustomerAuthOrdersByIdConversationCartShareResponse = GetApiV1CustomerAuthOrdersByIdConversationCartShareResponses[keyof GetApiV1CustomerAuthOrdersByIdConversationCartShareResponses];
-
-export type PutApiV1CustomerAuthOrdersByIdConversationCartShareData = {
-    body: {
-        lines: Array<{
-            productId: string;
-            skuId: string;
-            quantity: number;
-        }>;
-        expectedVersion: number;
-    };
-    path: {
-        id: string;
-    };
-    query?: never;
-    url: '/api/v1/customer-auth/orders/{id}/conversation/cart-share';
-};
-
-export type PutApiV1CustomerAuthOrdersByIdConversationCartShareErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-    /**
-     * Conflict
-     */
-    409: ErrorResponse;
-    /**
-     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
-     */
-    413: {
-        success: false;
-        error: {
-            code: string;
-            message: string;
-            details?: unknown;
-        };
-    };
-    /**
-     * Rate limit exceeded
-     */
-    429: ErrorResponse;
-    /**
-     * Server error
-     */
-    500: ErrorResponse;
-    /**
-     * Service unavailable
-     */
-    503: ErrorResponse;
-};
-
-export type PutApiV1CustomerAuthOrdersByIdConversationCartShareError = PutApiV1CustomerAuthOrdersByIdConversationCartShareErrors[keyof PutApiV1CustomerAuthOrdersByIdConversationCartShareErrors];
-
-export type PutApiV1CustomerAuthOrdersByIdConversationCartShareResponses = {
-    /**
-     * The shared cart
-     */
-    200: {
-        success: true;
-        data: {
-            cartShare: {
-                lines: Array<{
-                    productId: string;
-                    skuId: string;
-                    quantity: number;
-                }>;
-                sharedAt: number;
-                withdrawnAt: number | null;
-                version: number;
-                products?: Array<{
-                    productId: string;
-                    skuId: string;
-                    title: string;
-                    variantLabel: string | null;
-                    status: 'available' | 'sold_out' | 'unavailable';
-                    price: {
-                        amount: number;
-                        currency: string;
-                    } | null;
-                    imageUrl: string | null;
-                    pdpUrl: string | null;
-                }>;
-            };
-        };
-    };
-};
-
-export type PutApiV1CustomerAuthOrdersByIdConversationCartShareResponse = PutApiV1CustomerAuthOrdersByIdConversationCartShareResponses[keyof PutApiV1CustomerAuthOrdersByIdConversationCartShareResponses];
 
 export type GetApiV1CustomerAuthAccountSummaryData = {
     body?: never;
@@ -22654,7 +22658,7 @@ export type GetApiV1CheckoutLanguagesActiveResponses = {
 export type GetApiV1CheckoutLanguagesActiveResponse = GetApiV1CheckoutLanguagesActiveResponses[keyof GetApiV1CheckoutLanguagesActiveResponses];
 
 export type PostApiV1AbandonedCheckoutsData = {
-    body?: {
+    body: {
         checkoutId: string;
         customerPhone?: string;
         /**
@@ -22724,7 +22728,7 @@ export type PostApiV1AbandonedCheckoutsResponses = {
 export type PostApiV1AbandonedCheckoutsResponse = PostApiV1AbandonedCheckoutsResponses[keyof PostApiV1AbandonedCheckoutsResponses];
 
 export type PostApiV1AbandonedCheckoutsRecoverData = {
-    body?: {
+    body: {
         token: string;
     };
     path?: never;
@@ -22794,7 +22798,7 @@ export type PostApiV1AbandonedCheckoutsRecoverResponses = {
 export type PostApiV1AbandonedCheckoutsRecoverResponse = PostApiV1AbandonedCheckoutsRecoverResponses[keyof PostApiV1AbandonedCheckoutsRecoverResponses];
 
 export type PostApiV1AbandonedCheckoutsCleanupData = {
-    body?: {
+    body: {
         checkoutId: string;
     };
     path?: never;
@@ -28113,366 +28117,6 @@ export type PostApiV1OrdersReceiptByIdSupportRequestsResponses = {
 
 export type PostApiV1OrdersReceiptByIdSupportRequestsResponse = PostApiV1OrdersReceiptByIdSupportRequestsResponses[keyof PostApiV1OrdersReceiptByIdSupportRequestsResponses];
 
-export type GetApiV1OrdersReceiptByIdConversationData = {
-    body?: never;
-    headers?: {
-        'x-receipt-token'?: string;
-    };
-    path: {
-        id: string;
-    };
-    query?: {
-        beforeSeq?: number;
-        afterSeq?: number | null;
-        /**
-         * The page's presence (`bn-bd`): the topic is named in its language.
-         */
-        presence?: string;
-    };
-    url: '/api/v1/orders/receipt/{id}/conversation';
-};
-
-export type GetApiV1OrdersReceiptByIdConversationErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-    /**
-     * Rate limit exceeded
-     */
-    429: ErrorResponse;
-    /**
-     * Server error
-     */
-    500: ErrorResponse;
-};
-
-export type GetApiV1OrdersReceiptByIdConversationError = GetApiV1OrdersReceiptByIdConversationErrors[keyof GetApiV1OrdersReceiptByIdConversationErrors];
-
-export type GetApiV1OrdersReceiptByIdConversationResponses = {
-    /**
-     * The order thread, or null before anyone wrote
-     */
-    200: {
-        success: true;
-        data: {
-            conversation: {
-                id: string;
-                subjectType: 'order' | 'store' | 'warranty_claim' | 'review';
-                subject: string | null;
-                topic: {
-                    key: string;
-                    label: string | null;
-                } | null;
-                orderId: string | null;
-                /**
-                 * The order's number, unformatted: the reader writes it (#1001, #১০০১ in Bangla).
-                 */
-                orderNumber: number | null;
-                status: 'open' | 'pending' | 'closed';
-                lastMessageAt: number | null;
-                unread: number;
-                lastSeq: number;
-                readSeq: number;
-                messages: Array<{
-                    products?: Array<{
-                        productId: string;
-                        skuId: string;
-                        title: string;
-                        variantLabel: string | null;
-                        status: 'available' | 'sold_out' | 'unavailable';
-                        price: {
-                            amount: number;
-                            currency: string;
-                        } | null;
-                        imageUrl: string | null;
-                        pdpUrl: string | null;
-                    }>;
-                    id: string;
-                    seq: number;
-                    kind: 'message' | 'event';
-                    from: 'buyer' | 'store' | 'system';
-                    body: string | null;
-                    eventKind: string | null;
-                    eventData: {
-                        [key: string]: unknown;
-                    } | null;
-                    createdAt: number;
-                    attachments: Array<{
-                        id: string;
-                        mediaType: string;
-                        sizeBytes: number;
-                        width: number | null;
-                        height: number | null;
-                    }>;
-                }>;
-                hasMore: boolean;
-                hasNewer?: boolean;
-                cartShare?: {
-                    lines: Array<{
-                        productId: string;
-                        skuId: string;
-                        quantity: number;
-                    }>;
-                    sharedAt: number;
-                    withdrawnAt: number | null;
-                    version: number;
-                    products?: Array<{
-                        productId: string;
-                        skuId: string;
-                        title: string;
-                        variantLabel: string | null;
-                        status: 'available' | 'sold_out' | 'unavailable';
-                        price: {
-                            amount: number;
-                            currency: string;
-                        } | null;
-                        imageUrl: string | null;
-                        pdpUrl: string | null;
-                    }>;
-                } | null;
-            } | null;
-        };
-    };
-};
-
-export type GetApiV1OrdersReceiptByIdConversationResponse = GetApiV1OrdersReceiptByIdConversationResponses[keyof GetApiV1OrdersReceiptByIdConversationResponses];
-
-export type PostApiV1OrdersReceiptByIdConversationData = {
-    body: {
-        body: string;
-        /**
-         * One of the store's topic keys (`topics` on the conversation list). Set once: a conversation that has a topic keeps it.
-         */
-        topic?: string | null;
-        clientMessageKey: string;
-        attachmentIds?: Array<string>;
-        token?: string;
-    };
-    headers?: {
-        'x-receipt-token'?: string;
-    };
-    path: {
-        id: string;
-    };
-    query?: never;
-    url: '/api/v1/orders/receipt/{id}/conversation';
-};
-
-export type PostApiV1OrdersReceiptByIdConversationErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-    /**
-     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
-     */
-    413: {
-        success: false;
-        error: {
-            code: string;
-            message: string;
-            details?: unknown;
-        };
-    };
-    /**
-     * Rate limit exceeded
-     */
-    429: ErrorResponse;
-    /**
-     * Server error
-     */
-    500: ErrorResponse;
-    /**
-     * Service unavailable
-     */
-    503: ErrorResponse;
-};
-
-export type PostApiV1OrdersReceiptByIdConversationError = PostApiV1OrdersReceiptByIdConversationErrors[keyof PostApiV1OrdersReceiptByIdConversationErrors];
-
-export type PostApiV1OrdersReceiptByIdConversationResponses = {
-    /**
-     * Posted; the thread after the post
-     */
-    201: {
-        success: true;
-        data: {
-            conversation: {
-                id: string;
-                subjectType: 'order' | 'store' | 'warranty_claim' | 'review';
-                subject: string | null;
-                topic: {
-                    key: string;
-                    label: string | null;
-                } | null;
-                orderId: string | null;
-                /**
-                 * The order's number, unformatted: the reader writes it (#1001, #১০০১ in Bangla).
-                 */
-                orderNumber: number | null;
-                status: 'open' | 'pending' | 'closed';
-                lastMessageAt: number | null;
-                unread: number;
-                lastSeq: number;
-                readSeq: number;
-                messages: Array<{
-                    products?: Array<{
-                        productId: string;
-                        skuId: string;
-                        title: string;
-                        variantLabel: string | null;
-                        status: 'available' | 'sold_out' | 'unavailable';
-                        price: {
-                            amount: number;
-                            currency: string;
-                        } | null;
-                        imageUrl: string | null;
-                        pdpUrl: string | null;
-                    }>;
-                    id: string;
-                    seq: number;
-                    kind: 'message' | 'event';
-                    from: 'buyer' | 'store' | 'system';
-                    body: string | null;
-                    eventKind: string | null;
-                    eventData: {
-                        [key: string]: unknown;
-                    } | null;
-                    createdAt: number;
-                    attachments: Array<{
-                        id: string;
-                        mediaType: string;
-                        sizeBytes: number;
-                        width: number | null;
-                        height: number | null;
-                    }>;
-                }>;
-                hasMore: boolean;
-                hasNewer?: boolean;
-                cartShare?: {
-                    lines: Array<{
-                        productId: string;
-                        skuId: string;
-                        quantity: number;
-                    }>;
-                    sharedAt: number;
-                    withdrawnAt: number | null;
-                    version: number;
-                    products?: Array<{
-                        productId: string;
-                        skuId: string;
-                        title: string;
-                        variantLabel: string | null;
-                        status: 'available' | 'sold_out' | 'unavailable';
-                        price: {
-                            amount: number;
-                            currency: string;
-                        } | null;
-                        imageUrl: string | null;
-                        pdpUrl: string | null;
-                    }>;
-                } | null;
-            } | null;
-        };
-    };
-};
-
-export type PostApiV1OrdersReceiptByIdConversationResponse = PostApiV1OrdersReceiptByIdConversationResponses[keyof PostApiV1OrdersReceiptByIdConversationResponses];
-
-export type PostApiV1OrdersReceiptByIdConversationReadData = {
-    body: {
-        seq: number;
-        token?: string;
-    };
-    headers?: {
-        'x-receipt-token'?: string;
-    };
-    path: {
-        id: string;
-    };
-    query?: never;
-    url: '/api/v1/orders/receipt/{id}/conversation/read';
-};
-
-export type PostApiV1OrdersReceiptByIdConversationReadErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-    /**
-     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
-     */
-    413: {
-        success: false;
-        error: {
-            code: string;
-            message: string;
-            details?: unknown;
-        };
-    };
-    /**
-     * Rate limit exceeded
-     */
-    429: ErrorResponse;
-    /**
-     * Server error
-     */
-    500: ErrorResponse;
-};
-
-export type PostApiV1OrdersReceiptByIdConversationReadError = PostApiV1OrdersReceiptByIdConversationReadErrors[keyof PostApiV1OrdersReceiptByIdConversationReadErrors];
-
-export type PostApiV1OrdersReceiptByIdConversationReadResponses = {
-    /**
-     * Read marker
-     */
-    200: {
-        success: true;
-        data: {
-            readSeq: number;
-        };
-    };
-};
-
-export type PostApiV1OrdersReceiptByIdConversationReadResponse = PostApiV1OrdersReceiptByIdConversationReadResponses[keyof PostApiV1OrdersReceiptByIdConversationReadResponses];
-
 export type PostApiV1OrdersReceiptByIdConversationAttachmentsData = {
     body: {
         file?: Blob | File;
@@ -28670,6 +28314,75 @@ export type GetApiV1OrdersReceiptByIdConversationAttachmentsByAttachmentIdRespon
 
 export type GetApiV1OrdersReceiptByIdConversationAttachmentsByAttachmentIdResponse = GetApiV1OrdersReceiptByIdConversationAttachmentsByAttachmentIdResponses[keyof GetApiV1OrdersReceiptByIdConversationAttachmentsByAttachmentIdResponses];
 
+export type PostApiV1OrdersReceiptByIdConversationReadData = {
+    body: {
+        seq: number;
+        token?: string;
+    };
+    headers?: {
+        'x-receipt-token'?: string;
+    };
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/orders/receipt/{id}/conversation/read';
+};
+
+export type PostApiV1OrdersReceiptByIdConversationReadErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
+     */
+    413: {
+        success: false;
+        error: {
+            code: string;
+            message: string;
+            details?: unknown;
+        };
+    };
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type PostApiV1OrdersReceiptByIdConversationReadError = PostApiV1OrdersReceiptByIdConversationReadErrors[keyof PostApiV1OrdersReceiptByIdConversationReadErrors];
+
+export type PostApiV1OrdersReceiptByIdConversationReadResponses = {
+    /**
+     * Read marker
+     */
+    200: {
+        success: true;
+        data: {
+            readSeq: number;
+        };
+    };
+};
+
+export type PostApiV1OrdersReceiptByIdConversationReadResponse = PostApiV1OrdersReceiptByIdConversationReadResponses[keyof PostApiV1OrdersReceiptByIdConversationReadResponses];
+
 export type DeleteApiV1OrdersReceiptByIdConversationCartShareData = {
     body: {
         expectedVersion: number;
@@ -28734,7 +28447,7 @@ export type DeleteApiV1OrdersReceiptByIdConversationCartShareError = DeleteApiV1
 
 export type DeleteApiV1OrdersReceiptByIdConversationCartShareResponses = {
     /**
-     * Shared cart
+     * The withdrawn cart
      */
     200: {
         success: true;
@@ -28811,7 +28524,7 @@ export type GetApiV1OrdersReceiptByIdConversationCartShareError = GetApiV1Orders
 
 export type GetApiV1OrdersReceiptByIdConversationCartShareResponses = {
     /**
-     * Shared cart
+     * Shared cart or null
      */
     200: {
         success: true;
@@ -28914,7 +28627,7 @@ export type PutApiV1OrdersReceiptByIdConversationCartShareError = PutApiV1Orders
 
 export type PutApiV1OrdersReceiptByIdConversationCartShareResponses = {
     /**
-     * Shared cart
+     * The shared cart
      */
     200: {
         success: true;
@@ -28947,6 +28660,301 @@ export type PutApiV1OrdersReceiptByIdConversationCartShareResponses = {
 };
 
 export type PutApiV1OrdersReceiptByIdConversationCartShareResponse = PutApiV1OrdersReceiptByIdConversationCartShareResponses[keyof PutApiV1OrdersReceiptByIdConversationCartShareResponses];
+
+export type GetApiV1OrdersReceiptByIdConversationData = {
+    body?: never;
+    headers?: {
+        'x-receipt-token'?: string;
+    };
+    path: {
+        id: string;
+    };
+    query?: {
+        beforeSeq?: number;
+        afterSeq?: number | null;
+        /**
+         * The page's presence (`bn-bd`): the topic is named in its language.
+         */
+        presence?: string;
+    };
+    url: '/api/v1/orders/receipt/{id}/conversation';
+};
+
+export type GetApiV1OrdersReceiptByIdConversationErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type GetApiV1OrdersReceiptByIdConversationError = GetApiV1OrdersReceiptByIdConversationErrors[keyof GetApiV1OrdersReceiptByIdConversationErrors];
+
+export type GetApiV1OrdersReceiptByIdConversationResponses = {
+    /**
+     * The order thread
+     */
+    200: {
+        success: true;
+        data: {
+            conversation: {
+                id: string;
+                subjectType: 'order' | 'store' | 'warranty_claim' | 'review';
+                subject: string | null;
+                topic: {
+                    key: string;
+                    label: string | null;
+                } | null;
+                orderId: string | null;
+                /**
+                 * The order's number, unformatted: the reader writes it (#1001, #১০০১ in Bangla).
+                 */
+                orderNumber: number | null;
+                status: 'open' | 'pending' | 'closed';
+                lastMessageAt: number | null;
+                unread: number;
+                lastSeq: number;
+                readSeq: number;
+                messages: Array<{
+                    products?: Array<{
+                        productId: string;
+                        skuId: string;
+                        title: string;
+                        variantLabel: string | null;
+                        status: 'available' | 'sold_out' | 'unavailable';
+                        price: {
+                            amount: number;
+                            currency: string;
+                        } | null;
+                        imageUrl: string | null;
+                        pdpUrl: string | null;
+                    }>;
+                    id: string;
+                    seq: number;
+                    kind: 'message' | 'event';
+                    from: 'buyer' | 'store' | 'system';
+                    body: string | null;
+                    eventKind: string | null;
+                    eventData: {
+                        [key: string]: unknown;
+                    } | null;
+                    createdAt: number;
+                    attachments: Array<{
+                        id: string;
+                        mediaType: string;
+                        sizeBytes: number;
+                        width: number | null;
+                        height: number | null;
+                    }>;
+                }>;
+                hasMore: boolean;
+                hasNewer?: boolean;
+                cartShare?: {
+                    lines: Array<{
+                        productId: string;
+                        skuId: string;
+                        quantity: number;
+                    }>;
+                    sharedAt: number;
+                    withdrawnAt: number | null;
+                    version: number;
+                    products?: Array<{
+                        productId: string;
+                        skuId: string;
+                        title: string;
+                        variantLabel: string | null;
+                        status: 'available' | 'sold_out' | 'unavailable';
+                        price: {
+                            amount: number;
+                            currency: string;
+                        } | null;
+                        imageUrl: string | null;
+                        pdpUrl: string | null;
+                    }>;
+                } | null;
+            } | null;
+        };
+    };
+};
+
+export type GetApiV1OrdersReceiptByIdConversationResponse = GetApiV1OrdersReceiptByIdConversationResponses[keyof GetApiV1OrdersReceiptByIdConversationResponses];
+
+export type PostApiV1OrdersReceiptByIdConversationData = {
+    body: {
+        body: string;
+        /**
+         * One of the store's topic keys (`topics` on the conversation list). Set once: a conversation that has a topic keeps it.
+         */
+        topic?: string | null;
+        clientMessageKey: string;
+        attachmentIds?: Array<string>;
+        token?: string;
+    };
+    headers?: {
+        'x-receipt-token'?: string;
+    };
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/orders/receipt/{id}/conversation';
+};
+
+export type PostApiV1OrdersReceiptByIdConversationErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Conflict
+     */
+    409: ErrorResponse;
+    /**
+     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
+     */
+    413: {
+        success: false;
+        error: {
+            code: string;
+            message: string;
+            details?: unknown;
+        };
+    };
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+    /**
+     * Service unavailable
+     */
+    503: ErrorResponse;
+};
+
+export type PostApiV1OrdersReceiptByIdConversationError = PostApiV1OrdersReceiptByIdConversationErrors[keyof PostApiV1OrdersReceiptByIdConversationErrors];
+
+export type PostApiV1OrdersReceiptByIdConversationResponses = {
+    /**
+     * Posted; the thread after the post
+     */
+    201: {
+        success: true;
+        data: {
+            conversation: {
+                id: string;
+                subjectType: 'order' | 'store' | 'warranty_claim' | 'review';
+                subject: string | null;
+                topic: {
+                    key: string;
+                    label: string | null;
+                } | null;
+                orderId: string | null;
+                /**
+                 * The order's number, unformatted: the reader writes it (#1001, #১০০১ in Bangla).
+                 */
+                orderNumber: number | null;
+                status: 'open' | 'pending' | 'closed';
+                lastMessageAt: number | null;
+                unread: number;
+                lastSeq: number;
+                readSeq: number;
+                messages: Array<{
+                    products?: Array<{
+                        productId: string;
+                        skuId: string;
+                        title: string;
+                        variantLabel: string | null;
+                        status: 'available' | 'sold_out' | 'unavailable';
+                        price: {
+                            amount: number;
+                            currency: string;
+                        } | null;
+                        imageUrl: string | null;
+                        pdpUrl: string | null;
+                    }>;
+                    id: string;
+                    seq: number;
+                    kind: 'message' | 'event';
+                    from: 'buyer' | 'store' | 'system';
+                    body: string | null;
+                    eventKind: string | null;
+                    eventData: {
+                        [key: string]: unknown;
+                    } | null;
+                    createdAt: number;
+                    attachments: Array<{
+                        id: string;
+                        mediaType: string;
+                        sizeBytes: number;
+                        width: number | null;
+                        height: number | null;
+                    }>;
+                }>;
+                hasMore: boolean;
+                hasNewer?: boolean;
+                cartShare?: {
+                    lines: Array<{
+                        productId: string;
+                        skuId: string;
+                        quantity: number;
+                    }>;
+                    sharedAt: number;
+                    withdrawnAt: number | null;
+                    version: number;
+                    products?: Array<{
+                        productId: string;
+                        skuId: string;
+                        title: string;
+                        variantLabel: string | null;
+                        status: 'available' | 'sold_out' | 'unavailable';
+                        price: {
+                            amount: number;
+                            currency: string;
+                        } | null;
+                        imageUrl: string | null;
+                        pdpUrl: string | null;
+                    }>;
+                } | null;
+            };
+        };
+    };
+};
+
+export type PostApiV1OrdersReceiptByIdConversationResponse = PostApiV1OrdersReceiptByIdConversationResponses[keyof PostApiV1OrdersReceiptByIdConversationResponses];
 
 export type GetApiV1OrdersReceiptByIdReviewsData = {
     body?: never;
@@ -56547,7 +56555,7 @@ export type GetApiV1AdminInventoryResponses = {
 export type GetApiV1AdminInventoryResponse = GetApiV1AdminInventoryResponses[keyof GetApiV1AdminInventoryResponses];
 
 export type PostApiV1AdminInventoryMovementsExportData = {
-    body?: {
+    body: {
         search?: string;
         movementType?: 'all' | 'reserved' | 'deducted' | 'released' | 'adjusted' | 'restored' | 'preorder_reserved' | 'preorder_deducted' | 'received' | 'transfer_out' | 'transfer_in';
         movementOrderId?: string;
@@ -56712,7 +56720,7 @@ export type PatchApiV1AdminInventoryAlertsResponses = {
 export type PatchApiV1AdminInventoryAlertsResponse = PatchApiV1AdminInventoryAlertsResponses[keyof PatchApiV1AdminInventoryAlertsResponses];
 
 export type PostApiV1AdminInventoryLabelsPreviewData = {
-    body?: {
+    body: {
         variantIds: Array<string>;
     };
     path?: never;
@@ -56766,7 +56774,7 @@ export type PostApiV1AdminInventoryLabelsPreviewResponses = {
 export type PostApiV1AdminInventoryLabelsPreviewResponse = PostApiV1AdminInventoryLabelsPreviewResponses[keyof PostApiV1AdminInventoryLabelsPreviewResponses];
 
 export type PostApiV1AdminInventoryLabelsArtifactData = {
-    body?: {
+    body: {
         format: 'csv' | 'html' | 'pdf';
         mode?: 'job' | 'test';
         /**
@@ -63134,10 +63142,6 @@ export type GetApiV1AdminDashboardHomeSummaryResponses = {
         success: true;
         data: {
             stats: {
-                totalProducts: number;
-                totalProductsIsCapped: boolean;
-                totalCustomers: number;
-                totalCustomersIsCapped: boolean;
                 currentMonth: {
                     orders: number | null;
                     revenue: number | null;
@@ -64293,7 +64297,7 @@ export type PostApiV1AdminFraudCheckerByIdTestResponses = {
 export type PostApiV1AdminFraudCheckerByIdTestResponse = PostApiV1AdminFraudCheckerByIdTestResponses[keyof PostApiV1AdminFraudCheckerByIdTestResponses];
 
 export type PostApiV1AdminFraudCheckerLookupData = {
-    body?: {
+    body: {
         phone: string;
         countryCode?: string | null;
     };
@@ -66061,7 +66065,7 @@ export type PostApiV1AdminSettingsThemeDiscardResponses = {
 export type PostApiV1AdminSettingsThemeDiscardResponse = PostApiV1AdminSettingsThemeDiscardResponses[keyof PostApiV1AdminSettingsThemeDiscardResponses];
 
 export type PostApiV1AdminSettingsThemePreviewSessionData = {
-    body?: {
+    body: {
         expectedDraftRevision: number;
         sourceRevision?: number;
         path?: string;
@@ -78760,7 +78764,7 @@ export type GetApiV1AdminOrdersPaymentRecoveryExportResponses = {
 export type GetApiV1AdminOrdersPaymentRecoveryExportResponse = GetApiV1AdminOrdersPaymentRecoveryExportResponses[keyof GetApiV1AdminOrdersPaymentRecoveryExportResponses];
 
 export type PostApiV1AdminOrdersQuoteData = {
-    body?: {
+    body: {
         shippingCountryCode?: string | null;
         city?: string | null;
         zone?: string | null;
@@ -78919,7 +78923,7 @@ export type PostApiV1AdminOrdersQuoteResponses = {
 export type PostApiV1AdminOrdersQuoteResponse = PostApiV1AdminOrdersQuoteResponses[keyof PostApiV1AdminOrdersQuoteResponses];
 
 export type PostApiV1AdminOrdersAppFieldsData = {
-    body?: {
+    body: {
         /**
          * The answers so far (`<app id>.<key>`): a later question's choices may follow an earlier answer.
          */
@@ -79010,7 +79014,7 @@ export type PostApiV1AdminOrdersAppFieldsResponses = {
 export type PostApiV1AdminOrdersAppFieldsResponse = PostApiV1AdminOrdersAppFieldsResponses[keyof PostApiV1AdminOrdersAppFieldsResponses];
 
 export type PostApiV1AdminOrdersByIdAmendmentsPreviewData = {
-    body?: {
+    body: {
         customerName: string;
         customerPhone: string;
         customerEmail: string | null;
@@ -87948,7 +87952,7 @@ export type PostApiV1AdminAuthUsersByIdRemoveResponses = {
 export type PostApiV1AdminAuthUsersByIdRemoveResponse = PostApiV1AdminAuthUsersByIdRemoveResponses[keyof PostApiV1AdminAuthUsersByIdRemoveResponses];
 
 export type PostApiV1AdminAuthChangePasswordData = {
-    body?: {
+    body: {
         currentPassword: string;
         newPassword: string;
     };
@@ -88423,7 +88427,7 @@ export type GetApiV1AdminAuth2FaInfoResponses = {
 export type GetApiV1AdminAuth2FaInfoResponse = GetApiV1AdminAuth2FaInfoResponses[keyof GetApiV1AdminAuth2FaInfoResponses];
 
 export type PostApiV1AdminAuth2FaMethodChallengeData = {
-    body?: {
+    body: {
         method: 'totp' | 'email';
         password: string;
     };
@@ -88489,7 +88493,7 @@ export type PostApiV1AdminAuth2FaMethodChallengeResponses = {
 export type PostApiV1AdminAuth2FaMethodChallengeResponse = PostApiV1AdminAuth2FaMethodChallengeResponses[keyof PostApiV1AdminAuth2FaMethodChallengeResponses];
 
 export type PostApiV1AdminAuth2FaMethodData = {
-    body?: {
+    body: {
         method: 'totp';
         challengeId: string;
         code: string;
@@ -88561,7 +88565,7 @@ export type PostApiV1AdminAuth2FaMethodResponses = {
 export type PostApiV1AdminAuth2FaMethodResponse = PostApiV1AdminAuth2FaMethodResponses[keyof PostApiV1AdminAuth2FaMethodResponses];
 
 export type PostApiV1AdminAuth2FaDisableData = {
-    body?: {
+    body: {
         password: string;
         code: string;
     };
@@ -88625,7 +88629,7 @@ export type PostApiV1AdminAuth2FaDisableResponses = {
 export type PostApiV1AdminAuth2FaDisableResponse = PostApiV1AdminAuth2FaDisableResponses[keyof PostApiV1AdminAuth2FaDisableResponses];
 
 export type PostApiV1AdminAuth2FaVerifyData = {
-    body?: {
+    body: {
         code: string;
         trustDevice?: boolean;
         type?: 'totp' | 'email' | 'backup';
@@ -93764,7 +93768,7 @@ export type GetApiV1AdminAgentAccessApprovalsByApprovalIdResponses = {
 export type GetApiV1AdminAgentAccessApprovalsByApprovalIdResponse = GetApiV1AdminAgentAccessApprovalsByApprovalIdResponses[keyof GetApiV1AdminAgentAccessApprovalsByApprovalIdResponses];
 
 export type PostApiV1AdminAgentAccessApprovalsByApprovalIdData = {
-    body?: {
+    body: {
         decision: 'approve' | 'decline';
         recordsDigest?: string;
     };
@@ -103134,7 +103138,7 @@ export type GetApiV1SetupResponses = {
 export type GetApiV1SetupResponse = GetApiV1SetupResponses[keyof GetApiV1SetupResponses];
 
 export type PostApiV1SetupData = {
-    body?: {
+    body: {
         name: string;
         email: string;
         password: string;

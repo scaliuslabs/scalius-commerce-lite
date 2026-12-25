@@ -1,5 +1,6 @@
 import { BUILT_IN_ROLE_KEYS } from "@scalius/shared/built-in-roles";
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
+import { createRoute } from "../../openapi/route";
 import { CONFIRM_TARGET_KINDS, SUMMARY_NOTE_CODES, SUMMARY_ROW_KINDS, SUMMARY_VALUE_TYPES } from "../../agent-access/summary-rows";
 import { adminRouter } from "./admin-router";
 import { nanoid } from "nanoid";
@@ -33,7 +34,7 @@ import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from ".
 import { AppError } from "@scalius/core/errors";
 import { created, ok } from "../../utils/api-response";
 import { logOpsEvent } from "../../utils/ops-log";
-import { errorResponses, successEnvelope } from "../../schemas/responses";
+import { errorResponses, jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
 import { deviceCompanionHmac, hmacAgentOpaqueValue, issueAgentCredential } from "../../agent-access/pat";
 import type { AgentPrincipal } from "../../agent-access/types";
 import { getOAuthCompletionUrl } from "../../agent-access/paths";
@@ -43,15 +44,10 @@ import {
   getAgentConnectionListScope,
 } from "../../agent-access/management-authority";
 import { cleanAgentLabelOrNull } from "@scalius/shared/agent-label";
+import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
+import { ANY_STAFF } from "@scalius/core/auth/rbac/route-permissions/shared";
 
 const app = adminRouter();
-app.use("*", async (c, next) => {
-  try {
-    await next();
-  } finally {
-    c.header("Cache-Control", "private, no-store");
-  }
-});
 const resourceSchema = z.enum(["dashboard", "storefront"]);
 const presetSchema = z.enum(["read", "operator", "full", "custom"]);
 const riskSchema = z.enum(["read", "write", "destructive", "financial", "security"]);
@@ -117,10 +113,6 @@ function requireEncryptionKey(env: Env): string {
   const key = env.CREDENTIAL_ENCRYPTION_KEY?.trim();
   if (!key) throw new ValidationError("Agent pairing service is not configured");
   return key;
-}
-
-function noStore(c: { header(name: string, value: string): void }) {
-  c.header("Cache-Control", "private, no-store");
 }
 
 function assertBrowserHandoffSession(c: {
@@ -207,6 +199,12 @@ export function browserHandoffPage(): Response {
 const listConnectionsRoute = createRoute({
   method: "get", path: "/connections", tags: ["Admin - Agent Access"],
   operationId: "dashboard.agent_access.connections.list",
+  // =============================================
+  // Agent Access API
+  // =============================================
+  permission: PERMISSIONS.AGENT_ACCESS_VIEW,
+  agent: { batch: "forbidden", stability: "internal" },
+  when: "Use when listing the agent, CLI and token connections to this store, current, revoked or expired.",
   summary: "List agent connections",
   description: "Lists bounded agent grants and credentials visible to the current administrator or agent principal. `status=current` returns pending and active grants that have not expired; `revoked` and `expired` together are exactly what the purge ceremony deletes; `attention` returns connections the platform revoked because one of their refresh tokens was used twice (a stolen copy), kept until staff dismiss them. `canManage` says whether this caller may create, change or revoke access (a Super Admin with two-step verification done), so the dashboard asks for two-step verification before offering those forms.",
   request: { query: pageQuerySchema.extend({
@@ -214,7 +212,7 @@ const listConnectionsRoute = createRoute({
     resource: resourceSchema.optional(),
     kind: z.enum(["oauth", "pat", "cli"]).optional(),
   }) },
-  responses: { 200: { description: "Agent connections", content: { "application/json": { schema: passthroughResponse } } }, ...errorResponses },
+  responses: { 200: jsonResponse("Agent connections", passthroughResponse), ...errorResponses },
 });
 app.openapi(listConnectionsRoute, async (c) => {
   const principal = c.get("agentPrincipal");
@@ -228,10 +226,13 @@ app.openapi(listConnectionsRoute, async (c) => {
 const getConnectionRoute = createRoute({
   method: "get", path: "/connections/{grantId}", tags: ["Admin - Agent Access"],
   operationId: "dashboard.agent_access.connections.get",
+  permission: PERMISSIONS.AGENT_ACCESS_VIEW,
+  agent: { batch: "forbidden", stability: "internal" },
+  when: "Use when inspecting one agent connection: its preset, permissions, risk ceiling, expiry and last use.",
   summary: "Get an agent connection",
   description: "Returns one safe agent grant projection without exposing bearer credentials.",
   request: { params: z.object({ grantId: z.string() }) },
-  responses: { 200: { description: "Agent connection", content: { "application/json": { schema: passthroughResponse } } }, ...errorResponses },
+  responses: { 200: jsonResponse("Agent connection", passthroughResponse), ...errorResponses },
 });
 app.openapi(getConnectionRoute, async (c) => {
   const connection = await getAgentConnection(c.get("db"), c.req.valid("param").grantId);
@@ -242,10 +243,13 @@ app.openapi(getConnectionRoute, async (c) => {
 const listEventsRoute = createRoute({
   method: "get", path: "/connections/{grantId}/events", tags: ["Admin - Agent Access"],
   operationId: "dashboard.agent_access.connections.events_list",
+  permission: PERMISSIONS.AGENT_ACCESS_VIEW,
+  agent: { batch: "forbidden", stability: "internal" },
+  when: "Use when auditing what one agent connection (OAuth, PAT or CLI) did: its redacted operation history.",
   summary: "List agent connection audit events",
   description: "Lists bounded, redacted audit events for one agent grant.",
   request: { params: z.object({ grantId: z.string() }), query: pageQuerySchema },
-  responses: { 200: { description: "Safe agent audit events", content: { "application/json": { schema: passthroughResponse } } }, ...errorResponses },
+  responses: { 200: jsonResponse("Safe agent audit events", passthroughResponse), ...errorResponses },
 });
 app.openapi(listEventsRoute, async (c) => {
   const query = c.req.valid("query");
@@ -258,6 +262,10 @@ app.openapi(listEventsRoute, async (c) => {
 const ownApprovalsRoute = createRoute({
   method: "get", path: "/my-approvals", tags: ["Admin - Agent Access"],
   operationId: "dashboard.agent_access.own_approvals.list",
+  // An agent connection's own approval requests: any connection reads its own.
+  permission: { anyOf: ANY_STAFF },
+  agent: { batch: "forbidden", limits: { response: 65_536 }, stability: "internal" },
+  when: "Use when finding the approval you raised for an order or record (no link at hand), or checking whether the owner approved, declined or let it expire.",
   summary: "Find the approvals this agent connection asked for, by order or record",
   description: "An agent connection's own approval requests, newest first: each with its state (pending, approved, declined, expired), what it does, the records it names and, while pending, its approval link. Filter by `recordId` (an order, product or any record the change acts on) to find the approval raised for it. An approval its retry used is gone: the change ran (see the connection's events).",
   request: {
@@ -266,7 +274,7 @@ const ownApprovalsRoute = createRoute({
       state: z.enum(["pending", "approved", "declined", "expired"]).optional(),
     }).strict(),
   },
-  responses: { 200: { description: "This connection's approvals", content: { "application/json": { schema: passthroughResponse } } }, ...errorResponses },
+  responses: { 200: jsonResponse("This connection's approvals", passthroughResponse), ...errorResponses },
 });
 app.openapi(ownApprovalsRoute, async (c) => {
   const principal = c.get("agentPrincipal") as AgentPrincipal | undefined;
@@ -275,17 +283,19 @@ app.openapi(ownApprovalsRoute, async (c) => {
   }
   const query = c.req.valid("query");
   const { listOwnAgentApprovals } = await import("../../agent-access/approvals");
-  noStore(c);
   return ok(c, { approvals: await listOwnAgentApprovals(c.get("db"), c.env, principal, query) });
 });
 
 const createTokenRoute = createRoute({
   method: "post", path: "/tokens", tags: ["Admin - Agent Access"],
   operationId: "dashboard.agent_access.tokens.create",
+  permission: PERMISSIONS.AGENT_ACCESS_MANAGE,
+  agent: { risk: "security", batch: "forbidden", limits: { response: 16_384 }, sensitive: true, oneTimeSecret: true, stability: "internal" },
+  when: "Use when the merchant wants a new personal access token for CI or another agent; returns the bearer token once.",
   summary: "Create an agent personal access token",
   description: "Creates a scoped subordinate grant and returns its bearer token exactly once.",
-  request: { body: { required: true, content: { "application/json": { schema: tokenBodySchema } } } },
-  responses: { 201: { description: "PAT created; token is shown once", content: { "application/json": { schema: passthroughResponse } } }, ...errorResponses },
+  request: { body: jsonBody(tokenBodySchema) },
+  responses: { 201: jsonResponse("PAT created; token is shown once", passthroughResponse), ...errorResponses },
 });
 app.openapi(createTokenRoute, async (c) => {
   const principal = c.get("agentPrincipal");
@@ -325,7 +335,6 @@ app.openapi(createTokenRoute, async (c) => {
     const { writeAgentConfirmPolicy } = await import("../../agent-access/mcp/confirm");
     await writeAgentConfirmPolicy(c.env, result.grantId, "none");
   }
-  noStore(c);
   return created(c, {
     connection: await getAgentConnection(c.get("db"), result.grantId),
     token: issued.token,
@@ -335,13 +344,16 @@ app.openapi(createTokenRoute, async (c) => {
 const rotateRoute = createRoute({
   method: "post", path: "/tokens/{credentialId}/rotate", tags: ["Admin - Agent Access"],
   operationId: "dashboard.agent_access.tokens.rotate",
+  permission: PERMISSIONS.AGENT_ACCESS_MANAGE,
+  agent: { risk: "security", batch: "forbidden", limits: { response: 16_384 }, sensitive: true, oneTimeSecret: true, stability: "internal" },
+  when: "Use when an agent token may have leaked or is due for rotation: replaces it and returns the new token once.",
   summary: "Rotate an agent credential",
   description: "Atomically replaces an active credential and returns the replacement bearer token exactly once.",
   request: {
     params: z.object({ credentialId: z.string() }),
-    body: { required: true, content: { "application/json": { schema: z.object({ expiresInDays: z.number().int().min(1).max(365).optional() }).strict() } } },
+    body: jsonBody(z.object({ expiresInDays: z.number().int().min(1).max(365).optional() }).strict()),
   },
-  responses: { 200: { description: "Credential rotated; token is shown once", content: { "application/json": { schema: passthroughResponse } } }, ...errorResponses },
+  responses: { 200: jsonResponse("Credential rotated; token is shown once", passthroughResponse), ...errorResponses },
 });
 app.openapi(rotateRoute, async (c) => {
   const principal = c.get("agentPrincipal");
@@ -374,7 +386,6 @@ app.openapi(rotateRoute, async (c) => {
     tokenHint: issued.tokenHint,
     expiresAt,
   });
-  noStore(c);
   return ok(c, {
     connection: await getAgentConnection(c.get("db"), result.grantId),
     credentialId,
@@ -385,18 +396,21 @@ app.openapi(rotateRoute, async (c) => {
 const updateGrantRoute = createRoute({
   method: "patch", path: "/grants/{grantId}", tags: ["Admin - Agent Access"],
   operationId: "dashboard.agent_access.grants.update",
+  permission: PERMISSIONS.AGENT_ACCESS_MANAGE,
+  agent: { risk: "security", batch: "forbidden", stability: "internal" },
+  when: "Use when narrowing an agent connection: fewer permissions, a lower risk ceiling, a shorter expiry or a new label (widening needs a new approval).",
   summary: "Narrow an agent grant",
   description: "Narrows a grant's label, permissions, risk ceiling, or expiry; widening requires new approval.",
   request: {
     params: z.object({ grantId: z.string() }),
-    body: { required: true, content: { "application/json": { schema: z.object({
+    body: jsonBody(z.object({
       label: z.string().trim().min(1).max(120).optional(),
       permissions: z.array(z.string().min(1).max(160)).max(256).optional(),
       riskCeiling: riskSchema.optional(),
       expiresAt: z.string().datetime().optional(),
-    }).strict() } } },
+    }).strict()),
   },
-  responses: { 200: { description: "Connection narrowed", content: { "application/json": { schema: passthroughResponse } } }, ...errorResponses, 409: { description: "Widening requires new approval" } },
+  responses: { 200: jsonResponse("Connection narrowed", passthroughResponse), ...errorResponses, 409: { description: "Widening requires new approval" } },
 });
 app.openapi(updateGrantRoute, async (c) => {
   const principal = c.get("agentPrincipal");
@@ -417,13 +431,13 @@ app.openapi(updateGrantRoute, async (c) => {
 const revokeGrantRoute = createRoute({
   method: "delete", path: "/grants/{grantId}", tags: ["Admin - Agent Access"],
   operationId: "dashboard.agent_access.grants.revoke",
+  permission: PERMISSIONS.AGENT_ACCESS_MANAGE,
+  agent: { risk: "security", batch: "forbidden", stability: "internal" },
+  when: "Use when the merchant wants an agent connection or token cut off now: revokes the grant and its credentials.",
   summary: "Revoke an agent grant",
   description: "Revokes one active agent grant and its effective credentials.",
-  request: {
-    params: z.object({ grantId: z.string() }),
-    body: { required: true, content: { "application/json": { schema: z.object({ reason: z.string().trim().max(240).optional() }).strict() } } },
-  },
-  responses: { 200: { description: "Connection revoked", content: { "application/json": { schema: passthroughResponse } } }, ...errorResponses },
+  request: { params: z.object({ grantId: z.string() }), body: jsonBody(z.object({ reason: z.string().trim().max(240).optional() }).strict()) },
+  responses: { 200: jsonResponse("Connection revoked", passthroughResponse), ...errorResponses },
 });
 app.openapi(revokeGrantRoute, async (c) => {
   const principal = c.get("agentPrincipal");
@@ -437,11 +451,19 @@ app.openapi(revokeGrantRoute, async (c) => {
 });
 
 const revokeAllRoute = createRoute({
+  permission: PERMISSIONS.AGENT_ACCESS_MANAGE,
+  agent: {
+    exposure: "excluded",
+    risk: "security",
+    limits: { request: 16_384, response: 16_384 },
+    reason: "Emergency tenant-wide credential kill switch; only a live 2FA-verified Super Admin browser session may invoke it.",
+    stability: "internal",
+  },
   method: "post", path: "/revoke-all", tags: ["Admin - Agent Access"],
   summary: "Revoke all agent grants",
   description: "Emergency browser-only ceremony that revokes all matching agent grants.",
-  request: { body: { required: true, content: { "application/json": { schema: z.object({ resource: resourceSchema.optional(), reason: z.string().trim().max(240).optional() }).strict() } } } },
-  responses: { 200: { description: "Connections revoked", content: { "application/json": { schema: passthroughResponse } } }, ...errorResponses },
+  request: { body: jsonBody(z.object({ resource: resourceSchema.optional(), reason: z.string().trim().max(240).optional() }).strict()) },
+  responses: { 200: jsonResponse("Connections revoked", passthroughResponse), ...errorResponses },
 });
 app.openapi(revokeAllRoute, async (c) => {
   const user = assertSuperAdmin(c);
@@ -452,11 +474,19 @@ app.openapi(revokeAllRoute, async (c) => {
 const dismissSecurityRevocationRoute = createRoute({
   method: "post", path: "/connections/{grantId}/dismiss-security-notice", tags: ["Admin - Agent Access"],
   operationId: "dashboard.agent_access.connections.dismiss_security_notice",
+  permission: PERMISSIONS.AGENT_ACCESS_MANAGE,
+  agent: {
+    exposure: "excluded",
+    risk: "security",
+    limits: { request: 16_384, response: 16_384 },
+    reason: "Acknowledging that an agent connection was revoked for a stolen refresh token is a staff decision in the dashboard; an agent never clears a security notice about agents.",
+    stability: "internal",
+  },
   summary: "Dismiss a connection's security revocation notice",
   description: "Marks a connection the platform revoked for a reused refresh token as read: it leaves the agent access screen's attention list and becomes an ordinary revoked connection that the purge ceremony may delete.",
-  request: { params: z.object({ grantId: z.string() }), body: { required: true, content: { "application/json": { schema: z.object({}).strict() } } } },
+  request: { params: z.object({ grantId: z.string() }), body: jsonBody(z.object({}).strict()) },
   responses: {
-    200: { description: "Notice dismissed", content: { "application/json": { schema: successEnvelope(z.object({ status: z.literal("dismissed"), grantId: z.string() })) } } },
+    200: jsonResponse("Notice dismissed", successEnvelope(z.object({ status: z.literal("dismissed"), grantId: z.string() }))),
     ...errorResponses,
   },
 });
@@ -468,19 +498,24 @@ app.openapi(dismissSecurityRevocationRoute, async (c) => {
 const purgeRevokedRoute = createRoute({
   method: "delete", path: "/connections/revoked", tags: ["Admin - Agent Access"],
   operationId: "dashboard.agent_access.connections.purge_revoked",
+  permission: PERMISSIONS.AGENT_ACCESS_MANAGE,
+  agent: {
+    exposure: "excluded",
+    risk: "security",
+    limits: { request: 16_384, response: 16_384 },
+    reason: "Irreversible purge of revoked and expired grants plus their audit history; only a live 2FA-verified Super Admin browser session may invoke it.",
+    stability: "internal",
+  },
   summary: "Permanently delete revoked and expired agent connections",
   description: "Browser-only ceremony that permanently deletes every revoked grant and every grant whose expiry has passed, together with their credentials, artifact handles, browser handoffs, pairing records, storefront contexts, and audit history. Active and pending connections are never touched.",
   request: { query: z.object({ resource: resourceSchema.optional() }) },
   responses: {
-    200: {
-      description: "Revoked and expired connections purged",
-      content: { "application/json": { schema: successEnvelope(z.object({
-        status: z.literal("purged"),
-        count: z.number().int().nonnegative(),
-        credentials: z.number().int().nonnegative(),
-        artifacts: z.number().int().nonnegative(),
-      })) } },
-    },
+    200: jsonResponse("Revoked and expired connections purged", successEnvelope(z.object({
+      status: z.literal("purged"),
+      count: z.number().int().nonnegative(),
+      credentials: z.number().int().nonnegative(),
+      artifacts: z.number().int().nonnegative(),
+    }))),
     ...errorResponses,
   },
 });
@@ -505,25 +540,40 @@ app.openapi(purgeRevokedRoute, async (c) => {
     artifacts: result.artifacts,
     artifactObjectFailures,
   });
-  noStore(c);
   return ok(c, result);
 });
 
 const getAuthorizationRoute = createRoute({
+  permission: PERMISSIONS.AGENT_ACCESS_VIEW,
+  agent: {
+    exposure: "excluded",
+    limits: { request: 16_384, response: 16_384 },
+    reason: "Human OAuth consent display; unconsumed third-party client metadata is available only in the interactive dashboard consent flow.",
+    stability: "internal",
+  },
   method: "get", path: "/authorization-requests/{requestId}", tags: ["Admin - Agent Access"],
   summary: "Review an OAuth authorization request",
   description: "Returns the bounded safe details needed for a human OAuth consent decision.",
   request: { params: z.object({ requestId: z.string() }) },
-  responses: { 200: { description: "Safe OAuth request", content: { "application/json": { schema: passthroughResponse } } }, ...errorResponses },
+  responses: { 200: jsonResponse("Safe OAuth request", passthroughResponse), ...errorResponses },
 });
 app.openapi(getAuthorizationRoute, async (c) => ok(c, { authorizationRequest: await getAuthorizationRequest(c.get("db"), c.req.valid("param").requestId) }));
 
 const approveAuthorizationRoute = createRoute({
+  permission: PERMISSIONS.AGENT_ACCESS_MANAGE,
+  agent: {
+    exposure: "excluded",
+    risk: "security",
+    limits: { request: 65_536, response: 16_384 },
+    sensitive: true,
+    reason: "Human OAuth approval and protocol continuation require a live 2FA-verified Super Admin browser session.",
+    stability: "internal",
+  },
   method: "post", path: "/authorization-requests/{requestId}/approve", tags: ["Admin - Agent Access"],
   summary: "Approve an OAuth authorization request",
   description: "Human-only consent ceremony that creates the selected grant and completes OAuth authorization.",
-  request: { params: z.object({ requestId: z.string() }), body: { required: true, content: { "application/json": { schema: selectionBodySchema } } } },
-  responses: { 200: { description: "OAuth request approved", content: { "application/json": { schema: passthroughResponse } } }, ...errorResponses },
+  request: { params: z.object({ requestId: z.string() }), body: jsonBody(selectionBodySchema) },
+  responses: { 200: jsonResponse("OAuth request approved", passthroughResponse), ...errorResponses },
 });
 app.openapi(approveAuthorizationRoute, async (c) => {
   const user = assertSuperAdmin(c);
@@ -538,11 +588,20 @@ app.openapi(approveAuthorizationRoute, async (c) => {
 });
 
 const denyAuthorizationRoute = createRoute({
+  permission: PERMISSIONS.AGENT_ACCESS_MANAGE,
+  agent: {
+    exposure: "excluded",
+    risk: "security",
+    limits: { request: 16_384, response: 16_384 },
+    sensitive: true,
+    reason: "Human OAuth denial and protocol continuation require a live 2FA-verified Super Admin browser session.",
+    stability: "internal",
+  },
   method: "post", path: "/authorization-requests/{requestId}/deny", tags: ["Admin - Agent Access"],
   summary: "Deny an OAuth authorization request",
   description: "Human-only consent ceremony that denies a pending OAuth authorization request.",
-  request: { params: z.object({ requestId: z.string() }), body: { required: true, content: { "application/json": { schema: z.object({ reason: z.string().max(240).optional() }).strict() } } } },
-  responses: { 200: { description: "OAuth request denied", content: { "application/json": { schema: passthroughResponse } } }, ...errorResponses },
+  request: { params: z.object({ requestId: z.string() }), body: jsonBody(z.object({ reason: z.string().max(240).optional() }).strict()) },
+  responses: { 200: jsonResponse("OAuth request denied", passthroughResponse), ...errorResponses },
 });
 app.openapi(denyAuthorizationRoute, async (c) => {
   const user = assertSuperAdmin(c);
@@ -554,11 +613,19 @@ app.openapi(denyAuthorizationRoute, async (c) => {
 });
 
 const lookupDeviceRoute = createRoute({
+  permission: PERMISSIONS.AGENT_ACCESS_MANAGE,
+  agent: {
+    exposure: "excluded",
+    risk: "security",
+    limits: { request: 4096, response: 16_384 },
+    reason: "Human device-pairing verification accepts the short-lived user code only in the interactive dashboard pairing flow.",
+    stability: "internal",
+  },
   method: "post", path: "/device-authorizations/lookup", tags: ["Admin - Agent Access"],
   summary: "Look up a CLI device pairing",
   description: "Looks up a short-lived pairing request by the human-entered user code without exposing its device credential. `alsoStorefront` says that approving it also approves a separate storefront connection the tool asked for with it.",
-  request: { body: { required: true, content: { "application/json": { schema: z.object({ userCode: z.string().trim().min(8).max(12) }).strict() } } } },
-  responses: { 200: { description: "Safe device authorization", content: { "application/json": { schema: passthroughResponse } } }, ...errorResponses },
+  request: { body: jsonBody(z.object({ userCode: z.string().trim().min(8).max(12) }).strict()) },
+  responses: { 200: jsonResponse("Safe device authorization", passthroughResponse), ...errorResponses },
 });
 app.openapi(lookupDeviceRoute, async (c) => {
   assertSuperAdmin(c);
@@ -585,11 +652,19 @@ app.openapi(lookupDeviceRoute, async (c) => {
 });
 
 const approveDeviceRoute = createRoute({
+  permission: PERMISSIONS.AGENT_ACCESS_MANAGE,
+  agent: {
+    exposure: "excluded",
+    risk: "security",
+    limits: { request: 65_536, response: 16_384 },
+    reason: "Human device-pairing approval mints a CLI credential for encrypted one-time delivery and requires live 2FA-verified Super Admin consent.",
+    stability: "internal",
+  },
   method: "post", path: "/device-authorizations/{deviceId}/approve", tags: ["Admin - Agent Access"],
   summary: "Approve a CLI device pairing",
   description: "Human-only ceremony that approves a scoped CLI grant and prepares one-time credential delivery. A dashboard pairing started with `alsoStorefront` approves its storefront companion in the same step, with the same access choices, as a second, separate connection (`companion` in the result).",
-  request: { params: z.object({ deviceId: z.string() }), body: { required: true, content: { "application/json": { schema: selectionBodySchema } } } },
-  responses: { 200: { description: "Device approved", content: { "application/json": { schema: passthroughResponse } } }, ...errorResponses },
+  request: { params: z.object({ deviceId: z.string() }), body: jsonBody(selectionBodySchema) },
+  responses: { 200: jsonResponse("Device approved", passthroughResponse), ...errorResponses },
 });
 app.openapi(approveDeviceRoute, async (c) => {
   const user = assertSuperAdmin(c);
@@ -623,11 +698,19 @@ app.openapi(approveDeviceRoute, async (c) => {
 });
 
 const denyDeviceRoute = createRoute({
+  permission: PERMISSIONS.AGENT_ACCESS_MANAGE,
+  agent: {
+    exposure: "excluded",
+    risk: "security",
+    limits: { request: 16_384, response: 16_384 },
+    reason: "Human device-pairing denial requires live 2FA-verified Super Admin consent.",
+    stability: "internal",
+  },
   method: "post", path: "/device-authorizations/{deviceId}/deny", tags: ["Admin - Agent Access"],
   summary: "Deny a CLI device pairing",
   description: "Human-only ceremony that denies a pending CLI pairing request.",
-  request: { params: z.object({ deviceId: z.string() }), body: { required: true, content: { "application/json": { schema: z.object({ reason: z.string().max(240).optional() }).strict() } } } },
-  responses: { 200: { description: "Device denied", content: { "application/json": { schema: passthroughResponse } } }, ...errorResponses },
+  request: { params: z.object({ deviceId: z.string() }), body: jsonBody(z.object({ reason: z.string().max(240).optional() }).strict()) },
+  responses: { 200: jsonResponse("Device denied", passthroughResponse), ...errorResponses },
 });
 app.openapi(denyDeviceRoute, async (c) => {
   const user = assertSuperAdmin(c);
@@ -670,14 +753,21 @@ const openBrowserHandoffRoute = createRoute({
   method: "get",
   path: "/browser-handoffs/{handoffId}",
   operationId: "dashboard.agent_access.browser_handoff.open",
+  // Browser-only ceremonies for the grant's owner (2FA-verified human session,
+  // never an agent): a secure continuation and the approval of a gated change.
+  permission: PERMISSIONS.AGENT_ACCESS_MANAGE,
+  agent: {
+    exposure: "excluded",
+    risk: "security",
+    limits: { request: 16_384, response: 16_384 },
+    reason: "Browser-only handoff page bound to the same 2FA-verified administrator; agents receive only its non-secret resource link.",
+    stability: "internal",
+  },
   tags: ["Admin - Agent Access"],
   summary: "Open a secure agent browser handoff",
   description: "Browser-only page for a one-use continuation bound to the same 2FA-verified administrator.",
   request: { params: browserHandoffParams },
-  responses: {
-    200: { description: "Private browser handoff page", content: { "text/html": { schema: z.string() } } },
-    ...errorResponses,
-  },
+  responses: { 200: { description: "Private browser handoff page", content: { "text/html": { schema: z.string() } } }, ...errorResponses },
 });
 app.openapi(openBrowserHandoffRoute, async (c) => {
   assertBrowserHandoffSession(c);
@@ -688,21 +778,27 @@ const claimBrowserHandoffRoute = createRoute({
   method: "post",
   path: "/browser-handoffs/{handoffId}",
   operationId: "dashboard.agent_access.browser_handoff.claim",
+  permission: PERMISSIONS.AGENT_ACCESS_MANAGE,
+  agent: {
+    exposure: "excluded",
+    risk: "security",
+    limits: { request: 16_384, response: 8192 },
+    sensitive: true,
+    reason: "Browser-only one-use claim returns sensitive continuation fields solely inside the authenticated browser session.",
+    stability: "internal",
+  },
   tags: ["Admin - Agent Access"],
   summary: "Claim a secure agent browser handoff",
   description: "Browser-only one-use claim; sensitive POST fields remain inside the authenticated browser.",
   request: { params: browserHandoffParams },
   responses: {
-    200: {
-      description: "Private browser action",
-      content: { "application/json": { schema: successEnvelope(z.object({
-        action: z.object({
-          url: z.url().max(512),
-          method: z.literal("POST"),
-          fields: z.record(z.string(), z.string().max(512)),
-        }),
-      })) } },
-    },
+    200: jsonResponse("Private browser action", successEnvelope(z.object({
+      action: z.object({
+        url: z.url().max(512),
+        method: z.literal("POST"),
+        fields: z.record(z.string(), z.string().max(512)),
+      }),
+    }))),
     ...errorResponses,
   },
 });
@@ -734,7 +830,6 @@ app.openapi(claimBrowserHandoffRoute, async (c) => {
   ) {
     throw new ForbiddenError("This secure browser handoff is no longer authorized");
   }
-  noStore(c);
   return ok(c, { action: claimed.action });
 });
 
@@ -810,19 +905,24 @@ const listApprovalsRoute = createRoute({
   method: "get",
   path: "/approvals",
   operationId: "dashboard.agent_access.approval.list",
+  // The owner's list of changes waiting for them (opened from it, answered above).
+  permission: PERMISSIONS.AGENT_ACCESS_MANAGE,
+  agent: {
+    exposure: "excluded",
+    risk: "security",
+    limits: { request: 4096, response: 65_536 },
+    reason: "Browser-only list of the signed-in owner's pending agent changes, so they can be approved without the agent's link; agents never read it.",
+    stability: "internal",
+  },
   tags: ["Admin - Agent Access"],
   summary: "List the changes agents wait for you to approve",
   description: "Browser-only: the signed-in owner's pending agent changes, newest first, each with what it does and who asks; open one to approve or decline it.",
-  responses: {
-    200: { description: "The pending changes", content: { "application/json": { schema: successEnvelope(pendingApprovalsSchema) } } },
-    ...errorResponses,
-  },
+  responses: { 200: jsonResponse("The pending changes", successEnvelope(pendingApprovalsSchema)), ...errorResponses },
 });
 app.openapi(listApprovalsRoute, async (c) => {
   const ownerUserId = assertBrowserHandoffSession(c);
   const { listPendingAgentApprovals } = await import("../../agent-access/approvals");
   const approvals = await listPendingAgentApprovals(c.get("db"), c.env, ownerUserId);
-  noStore(c);
   return ok(c, { approvals });
 });
 
@@ -830,21 +930,25 @@ const getApprovalRoute = createRoute({
   method: "get",
   path: "/approvals/{approvalId}",
   operationId: "dashboard.agent_access.approval.get",
+  permission: PERMISSIONS.AGENT_ACCESS_MANAGE,
+  agent: {
+    exposure: "excluded",
+    risk: "security",
+    limits: { request: 4096, response: 65_536 },
+    reason: "Browser-only view of a gated agent change waiting for its owner's approval; agents receive only the approval link.",
+    stability: "internal",
+  },
   tags: ["Admin - Agent Access"],
   summary: "Read a change an agent asks to make",
   description: "Browser-only: the summary of one gated agent change waiting for (or given) its owner's approval.",
   request: { params: approvalParams },
-  responses: {
-    200: { description: "The change to approve", content: { "application/json": { schema: successEnvelope(approvalSchema) } } },
-    ...errorResponses,
-  },
+  responses: { 200: jsonResponse("The change to approve", successEnvelope(approvalSchema)), ...errorResponses },
 });
 app.openapi(getApprovalRoute, async (c) => {
   const ownerUserId = assertBrowserHandoffSession(c);
   const { readAgentApproval } = await import("../../agent-access/approvals");
   const approval = await readAgentApproval(c.get("db"), c.env, c.req.valid("param").approvalId, ownerUserId);
   if (!approval) throw new NotFoundError("This approval request is unavailable or expired");
-  noStore(c);
   return ok(c, approval);
 });
 
@@ -852,22 +956,27 @@ const decideApprovalRoute = createRoute({
   method: "post",
   path: "/approvals/{approvalId}",
   operationId: "dashboard.agent_access.approval.decide",
+  permission: PERMISSIONS.AGENT_ACCESS_MANAGE,
+  agent: {
+    exposure: "excluded",
+    risk: "security",
+    limits: { request: 4096, response: 4096 },
+    reason: "The grant owner's approval of a gated agent change; only that owner's 2FA-verified browser session may answer it, never an agent.",
+    stability: "internal",
+  },
   tags: ["Admin - Agent Access"],
   summary: "Approve or decline a change an agent asks to make",
   description: "Browser-only: the grant's owner approves (the agent's retry then runs once) or declines one gated agent change.",
   request: {
     params: approvalParams,
-    body: { content: { "application/json": { schema: z.object({
+    body: jsonBody(z.object({
       decision: z.enum(["approve", "decline"]),
       /** The `recordsDigest` of the view the person approved. */
       recordsDigest: z.string().regex(/^[0-9a-f]{64}$/).optional(),
-    }) } } },
+    })),
   },
   responses: {
-    200: {
-      description: "The answer was recorded",
-      content: { "application/json": { schema: successEnvelope(z.object({ decision: z.enum(["approve", "decline"]) })) } },
-    },
+    200: jsonResponse("The answer was recorded", successEnvelope(z.object({ decision: z.enum(["approve", "decline"]) }))),
     ...errorResponses,
   },
 });
@@ -893,7 +1002,6 @@ app.openapi(decideApprovalRoute, async (c) => {
   }
   if (!applied) throw new NotFoundError("This approval request is unavailable, already answered, or expired");
   logOpsEvent("info", "agent_access.approval_decided", { decision, approval: approvalId.slice(0, 10) });
-  noStore(c);
   return ok(c, { decision });
 });
 

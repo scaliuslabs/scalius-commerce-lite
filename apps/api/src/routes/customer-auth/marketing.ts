@@ -1,11 +1,12 @@
 // The signed-in buyer's marketing preferences (Customers & marketing).
-import { OpenAPIHono, createRoute, z } from "@hono/zod-openapi";
+import { OpenAPIHono, z } from "@hono/zod-openapi";
+import { createRoute } from "../../openapi/route";
 import {
     getAccountMarketingPreferences,
     updateAccountMarketingPreferences,
 } from "@scalius/core/modules/customer-marketing";
 import { MARKETING_CHANNELS, MARKETING_CONSENT_STATUSES } from "@scalius/shared/customer-marketing";
-import { errorResponses, successEnvelope } from "../../schemas/responses";
+import { errorResponses, jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
 import { ok } from "../../utils/api-response";
 import { UnauthorizedError } from "../../utils/api-error";
 import { requireCustomerSession } from "./shared";
@@ -32,12 +33,14 @@ const getRoute = createRoute({
     method: "get",
     path: "/marketing",
     operationId: "storefront.customer_auth_marketing.get",
+    agent: {
+      exposure: "excluded",
+      principals: ["customer"],
+      reason: "Customer-cookie marketing preferences for the hosted account page; consent must be given by the buyer there.",
+    },
     tags: ["Customer Auth"],
     summary: "Get the account's marketing preferences",
-    responses: {
-        200: { description: "Marketing preferences", content: { "application/json": { schema: successEnvelope(preferencesSchema) } } },
-        ...errorResponses,
-    },
+    responses: { 200: jsonResponse("Marketing preferences", successEnvelope(preferencesSchema)), ...errorResponses },
 });
 
 app.openapi(getRoute, async (c) => {
@@ -48,31 +51,26 @@ const updateRoute = createRoute({
     method: "put",
     path: "/marketing",
     operationId: "storefront.customer_auth_marketing.update",
+    agent: {
+      exposure: "excluded",
+      principals: ["customer"],
+      reason: "Marketing consent is the buyer's own choice, made in the hosted account page; agents never change it for them.",
+    },
     tags: ["Customer Auth"],
     summary: "Change the account's marketing preferences",
     description: "Turns channels on or off. An unverified e-mail waits for its confirmation link when double opt-in is on.",
     request: {
-        body: {
-            required: true,
-            content: {
-                "application/json": {
-                    schema: z.object({
-                        email: z.boolean().optional(),
-                        sms: z.boolean().optional(),
-                        whatsapp: z.boolean().optional(),
-                        push: z.boolean().optional(),
-                        /** Storefront language, for the consent text recorded. */
-                        language: z.string().max(16).optional(),
-                    }).strict(),
-                },
-            },
-        },
+        body: jsonBody(z.object({
+            email: z.boolean().optional(),
+            sms: z.boolean().optional(),
+            whatsapp: z.boolean().optional(),
+            push: z.boolean().optional(),
+            /** Storefront language, for the consent text recorded. */
+            language: z.string().max(16).optional(),
+        }).strict()),
     },
     responses: {
-        200: {
-            description: "Preferences saved",
-            content: { "application/json": { schema: successEnvelope(preferencesSchema.extend({ confirmationRequested: z.boolean() })) } },
-        },
+        200: jsonResponse("Preferences saved", successEnvelope(preferencesSchema.extend({ confirmationRequested: z.boolean() }))),
         ...errorResponses,
     },
 });

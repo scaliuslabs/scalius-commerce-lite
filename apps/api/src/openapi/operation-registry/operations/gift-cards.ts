@@ -81,7 +81,6 @@ const adjustBody = z.object({
 }).strict();
 
 export const GIFT_CARD_ADJUST = defineOperation({
-  mount: "/admin/gift-cards",
   route: {
     operationId: "dashboard.gift_cards.adjust",
     method: "post",
