@@ -1,3 +1,4 @@
+import { MAX_ORDER_LINES } from "@scalius/shared/order-limits";
 import { allocateMinorAmount } from "./money";
 import type { TaxDiscountAllocationInput } from "./types";
 
@@ -12,7 +13,7 @@ export interface StorefrontDiscountAllocationLine {
  * keys stay random, while quote and create retries use the same tie-break key.
  */
 export function buildStorefrontTaxAllocationLineId(index: number, variantId: string): string {
-    if (!Number.isInteger(index) || index < 0 || index > 98) {
+    if (!Number.isInteger(index) || index < 0 || index >= MAX_ORDER_LINES) {
         throw new RangeError("Tax allocation line index is invalid.");
     }
     const normalizedVariantId = variantId.trim();

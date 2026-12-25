@@ -13931,12 +13931,12 @@
           ],
           "isUnique": false
         },
-        "orders_list_total_idx": {
-          "name": "orders_list_total_idx",
+        "orders_list_shop_total_idx": {
+          "name": "orders_list_shop_total_idx",
           "columns": [
             "deleted_at",
             "archived_at",
-            "total_amount_minor",
+            "total_shop_minor",
             "id"
           ],
           "isUnique": false

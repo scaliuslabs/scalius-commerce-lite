@@ -28,6 +28,7 @@ import {
 import { shouldRejectCrossOriginCookieRequest } from "@scalius/shared/request-origin-guard";
 import { checkoutLanguageBaseCode } from "@scalius/shared/checkout-language-format";
 import { ENGLISH_CHECKOUT_LANGUAGE_DATA } from "@scalius/shared/checkout-language";
+import { pageWords } from "@/lib/checkout/page-words";
 
 const isPost = Astro.request.method === "POST";
 if (isPost && shouldRejectCrossOriginCookieRequest(Astro.request)) {
@@ -166,7 +167,7 @@ markPaymentPage(Astro.locals);
     </div>
   </section>
 
-  <WindowGlobals values={{ __CHECKOUT_LANGUAGE__: { languageData: copy } }} />
+  <WindowGlobals values={{ __CHECKOUT_LANGUAGE__: pageWords("payment-recovery", { languageData: copy }) }} />
 </Layout>
 
 <script>

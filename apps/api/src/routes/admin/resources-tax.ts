@@ -368,7 +368,7 @@ app.openapi(createRoute({
     cursor: query.cursor,
     limit: query.limit,
     where,
-    ids: (condition, limit) => db.select({ id: taxClasses.id }).from(taxClasses).where(condition).orderBy(...keysetOrderBy(order)).limit(limit).all(),
+    ids: (fields, condition, limit) => db.select(fields).from(taxClasses).where(condition).orderBy(...keysetOrderBy(order)).limit(limit).all(),
     load: async (ids) => (await getTaxClassesByIds(db, ids)).map(classResource),
   });
   return ok(c, { taxClasses: page.items, nextCursor: page.nextCursor });
@@ -511,7 +511,7 @@ app.openapi(createRoute({
         ...(query.taxClassId ? [eq(products.taxClassId, query.taxClassId)] : []),
         ...(since ? [gte(products.updatedAt, since)] : []),
       ],
-      ids: (condition, limit) => db.select({ id: products.id }).from(products).where(condition)
+      ids: (fields, condition, limit) => db.select(fields).from(products).where(condition)
         .orderBy(...keysetOrderBy(updatedOrder(products.updatedAt, products.id))).limit(limit).all(),
       load: async (ids) => (await readTaxClassifications(db, "product", ids)).map(classificationResource),
     })
@@ -526,7 +526,7 @@ app.openapi(createRoute({
         ...(query.taxClassId ? [eq(productVariants.taxClassId, query.taxClassId)] : []),
         ...(since ? [gte(productVariants.updatedAt, since)] : []),
       ],
-      ids: (condition, limit) => db.select({ id: productVariants.id }).from(productVariants)
+      ids: (fields, condition, limit) => db.select(fields).from(productVariants)
         .innerJoin(products, eq(products.id, productVariants.productId)).where(condition)
         .orderBy(...keysetOrderBy(updatedOrder(productVariants.updatedAt, productVariants.id))).limit(limit).all(),
       load: async (ids) => (await readTaxClassifications(db, "variant", ids)).map(classificationResource),

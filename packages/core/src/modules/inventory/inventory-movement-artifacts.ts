@@ -87,6 +87,8 @@ export async function buildInventoryMovementCsvArtifact(
   let byteLength = appendBounded(chunks, HEADER, 0);
   let cursor: string | undefined;
   let rowCount = 0;
+  /** Rows past `maxRows` were left out. */
+  let limited = false;
 
   while (rowCount < input.maxRows) {
     const result = await listInventoryMovements(db, {
@@ -105,6 +107,7 @@ export async function buildInventoryMovementCsvArtifact(
       rowCount += 1;
       if (rowCount >= input.maxRows) break;
     }
+    limited = result.pageInfo.hasMore;
     if (!result.pageInfo.hasMore || !result.pageInfo.nextCursor || rowCount >= input.maxRows) break;
     cursor = result.pageInfo.nextCursor;
   }
@@ -113,6 +116,7 @@ export async function buildInventoryMovementCsvArtifact(
     body: chunks.join(""),
     byteLength,
     rowCount,
+    limited,
     contentType: "text/csv; charset=utf-8" as const,
     extension: "csv" as const,
   };

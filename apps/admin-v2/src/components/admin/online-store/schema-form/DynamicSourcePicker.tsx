@@ -1,5 +1,6 @@
 import { BindingContext, DynamicSourceResource } from "./binding-context";
 import { useContext, useState } from "react";
+import { Database } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import type { BindingSettingType } from "@scalius/shared/storefront-theme/bindings";
 import { Button } from "~/components/ui/button";
@@ -23,9 +24,10 @@ export function DynamicSourcePicker({ id, path, type, label }: { id: string; pat
   return (
     <div className="space-y-2" data-setting-source={path}>
       <div className="flex flex-wrap items-center gap-2">
-        <Button type="button" variant="ghost" size="sm" className="-ms-3 sm:-ms-2.5" aria-label={t("connectSetting", { name: label })} aria-expanded={open} aria-controls={`${id}-sources`} disabled={full} onClick={() => setOpen((value) => !value)}>
+        <button type="button" className="inline-flex min-h-11 items-center gap-1.5 text-body text-muted-foreground underline-offset-2 hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 sm:pointer-fine:min-h-6" aria-label={t("connectSetting", { name: label })} aria-expanded={open} aria-controls={`${id}-sources`} disabled={full} onClick={() => setOpen((value) => !value)}>
+          <Database className="size-3.5 shrink-0" aria-hidden="true" />
           {t(open ? "close" : source ? "connected" : "connect")}
-        </Button>
+        </button>
         {source ? <Button type="button" variant="ghost" size="sm" onClick={() => scope.onChange(withSettingBinding(scope.bindings, path, null))}>{t("disconnect")}</Button> : null}
       </div>
       {source ? <p className="break-words text-body text-muted-foreground"><code>{source}</code></p> : null}

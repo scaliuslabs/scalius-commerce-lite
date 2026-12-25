@@ -413,7 +413,7 @@ function EmailFields() {
           ))}
         </RadioGroup>
       </SettingsField>
-      <SwitchedOffServices kind="email" />
+      <SwitchedOffServices kind="email" onTurnedOn={(id) => setValue("provider", id as EmailSettings["provider"])} />
       {app ? <AppProviderStatus provider={app} /> : null}
       {values.provider === "resend" ? (
         <SecretField

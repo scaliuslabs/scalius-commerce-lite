@@ -92,12 +92,15 @@ export function storefrontInlineScripts(development = import.meta.env.DEV): stri
   ].filter(Boolean);
 }
 
-let hashes: Promise<ReadonlyMap<string, string>> | null = null;
+let hashes: ReadonlyMap<string, string> | null = null;
 
-/** Every listed inline script by its hash source, computed once per isolate. */
-function scriptsByHash(): Promise<ReadonlyMap<string, string>> {
-  hashes ??= Promise.all(storefrontInlineScripts().map(async (code) => [await cspHashSource(code), code] as const)).then((entries) => new Map(entries));
-  return hashes;
+/**
+ * Every listed inline script by its hash source, kept per isolate. The map is
+ * kept, never the promise: a promise belongs to the request that made it and
+ * may never settle once that request is gone.
+ */
+async function scriptsByHash(): Promise<ReadonlyMap<string, string>> {
+  return hashes ??= new Map(await Promise.all(storefrontInlineScripts().map(async (code) => [await cspHashSource(code), code] as const)));
 }
 
 /** The hash sources of every listed inline script. */
