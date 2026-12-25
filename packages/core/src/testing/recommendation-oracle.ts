@@ -1,6 +1,9 @@
 // Test-only: the recommendation ranking as one statement, before it was split
 // into two round trips (SQLite 3.54.1 refused it: CTE expansion). Frozen as the
 // oracle of recommendations-ranking.oracle.d1.test.ts; never call it elsewhere.
+// Two rules were tightened with the ranking: a category gives exactly its 100
+// newest products (then by id), not every tie of the hundredth; and the pool's
+// cap counts products only (a manual list's NULL category took one place).
 import { sql, type SQL } from "drizzle-orm";
 import type { Database } from "@scalius/database/client";
 import { effectivePriceMinorSql, operationalSkuRowPredicate } from "../modules/products";
@@ -169,20 +172,19 @@ export async function oracleRankRecommendationRows(
             UNION SELECT product_id FROM rec_collection_links WHERE product_id IS NOT NULL
             -- The small source sets drive (a LEFT JOIN keeps them outer; a NULL
             -- id joins no candidate): each category's newest public products
-            -- and their created-time ties, then each value's first products,
-            -- one covering index range each (buyability is checked when scored).
+            -- (then by id), then each value's first products, one covering
+            -- index range each (buyability is checked when scored).
             UNION SELECT peer.product_id FROM (
                 SELECT id FROM rec_categories UNION SELECT category_id FROM rec_collection_links
             ) AS peer_category
             LEFT JOIN product_buyer_state AS peer
                 ON peer.is_public = 1 AND peer.category_id = peer_category.id
-               AND peer.product_id NOT IN (SELECT product_id FROM rec_source)
-               AND peer.product_created_at >= (SELECT MIN(newest.product_created_at) FROM (
-                   SELECT cutoff.product_created_at FROM product_buyer_state AS cutoff
-                   WHERE cutoff.is_public = 1 AND cutoff.category_id = peer_category.id
-                     AND cutoff.product_id NOT IN (SELECT product_id FROM rec_source)
-                   ORDER BY cutoff.product_created_at DESC LIMIT ${n(RELATED_CANDIDATES_PER_SIGNAL)}
-               ) AS newest)
+               AND peer.product_id IN (
+                   SELECT newest.product_id FROM product_buyer_state AS newest
+                   WHERE newest.is_public = 1 AND newest.category_id = peer_category.id
+                     AND newest.product_id NOT IN (SELECT product_id FROM rec_source)
+                   ORDER BY newest.product_created_at DESC, newest.product_id LIMIT ${n(RELATED_CANDIDATES_PER_SIGNAL)}
+               )
             UNION SELECT product_id FROM (
                 SELECT peer_value.product_id FROM rec_values AS source_value
                 LEFT JOIN product_attribute_values AS peer_value
@@ -212,7 +214,7 @@ export async function oracleRankRecommendationRows(
             FROM (
                 -- The related pool is capped as a whole too.
                 SELECT product_id, 1 AS pooled, 0 AS co_buyers, 0 AS popular_buyers FROM (
-                    SELECT product_id FROM rec_pool ORDER BY product_id LIMIT ${n(RELATED_CANDIDATE_LIMIT)}
+                    SELECT product_id FROM rec_pool WHERE product_id IS NOT NULL ORDER BY product_id LIMIT ${n(RELATED_CANDIDATE_LIMIT)}
                 ) AS related
                 UNION ALL SELECT product_id, 1, 0, 0 FROM rec_tail
                 UNION ALL SELECT product_id, 0, buyers, 0 FROM rec_co

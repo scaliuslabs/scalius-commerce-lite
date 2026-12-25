@@ -371,7 +371,6 @@ export const productVariants = sqliteTable("product_variants", {
         .where(sql`${table.deletedAt} IS NULL AND ${table.isDefault} = false`),
     index("product_variants_default_idx").on(table.productId, table.isDefault, table.deletedAt),
     index("product_variants_image_idx").on(table.imageId),
-    index("product_variants_track_inventory_idx").on(table.trackInventory, table.deletedAt),
     // Store shape (`hasDigitalLines`) and digital readiness read only live digital SKUs.
     index("product_variants_digital_live_idx")
         .on(table.productId)
