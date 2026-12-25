@@ -21,7 +21,7 @@ import {
 } from "@scalius/core/auth/rbac/helpers";
 import type { Database } from "@scalius/database/client";
 import { rolePermissions, roles, user, userRoles } from "@scalius/database/schema";
-import { assertMayChangeStaff, assertPermissionSubset, callerPermissionsNow, delegatingUser } from "./delegation";
+import { assertMayChangeStaff, assertPermissionSubset, callerPermissionsNow, delegatingUser, withAppPermissions } from "./delegation";
 
 interface PermissionRow { id: string; name: string }
 
@@ -90,14 +90,15 @@ async function assertMayChange(c: Context, db: Database, change: AccessChange): 
     if (delegator.isSuperAdmin) return;
     const held = await callerPermissionsNow(c);
     const named = await namedPermissions(db, change);
-    assertPermissionSubset(delegator, held, named, REFUSED[change.kind]);
+    assertPermissionSubset(delegator, await withAppPermissions(db, held, named), named, REFUSED[change.kind]);
     // Nobody holds a role that is new or about to go.
     if (change.kind === "create_role" || change.kind === "delete_role" || (change.kind === "edit_role" && !change.permissions)) return;
     const before = await readStoredAccess(db, change.kind === "edit_role" ? { roleId: change.roleId } : { userId: change.userId });
+    const moved = movedPermissions(before, changed(before, change, named));
     assertPermissionSubset(
         delegator,
-        held,
-        movedPermissions(before, changed(before, change, named)),
+        await withAppPermissions(db, held, moved),
+        moved,
         "This would also give or take away permissions you do not have",
     );
 }
@@ -134,7 +135,8 @@ export async function inviteWithRole<T>(c: Context, roleId: string, write: (step
     return await inAccessStep(db, async (step) => {
         const delegator = delegatingUser(c);
         if (!delegator.isSuperAdmin) {
-            assertPermissionSubset(delegator, await callerPermissionsNow(c), await getRolePermissions(db, roleId), "You cannot assign a role with permissions you do not have");
+            const brought = await getRolePermissions(db, roleId);
+            assertPermissionSubset(delegator, await withAppPermissions(db, await callerPermissionsNow(c), brought), brought, "You cannot assign a role with permissions you do not have");
         }
         return await write(step);
     });

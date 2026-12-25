@@ -11,6 +11,7 @@
 
 import { isAppRouteSubpath } from "@scalius/shared/plugins/route-path";
 import { APP_DEVICE_SIGN_IN } from "@scalius/shared/plugins/device-sign-in";
+import { appRouteOpens } from "./screen-testing";
 import type { PluginTestHarness } from "./testing";
 
 /** One call a signed-in device made of the app. */
@@ -41,7 +42,7 @@ export function createDeviceTestHarness(app: PluginTestHarness) {
   const { start, token, end, call } = APP_DEVICE_SIGN_IN;
   const { id: appId, routes } = app.manifest;
   const codes = new Map<string, { userCode: string; state: "waiting" | "over" | { token: string } }>();
-  const signedIn = new Map<string, string>();
+  const signedIn = new Map<string, { id: string; rights: readonly string[] }>();
   const calls: DeviceTestCall[] = [];
   let connected = true;
   let made = 0;
@@ -90,16 +91,18 @@ export function createDeviceTestHarness(app: PluginTestHarness) {
 
     const [, calledApp, name, subpath = ""] = /^\/api\/v1\/plugins\/([^/]+)\/admin\/([^/]+)(?:\/(.*))?$/.exec(url.pathname) ?? [];
     if (!name) return refused(404, "not_found", "Not found.");
-    const staffId = calledApp === appId ? signedIn.get(bearer) : undefined;
-    if (!staffId) return refused(call.signedOut, "unauthorized", "This device is not signed in to this app. Sign it in again.");
+    const person = calledApp === appId ? signedIn.get(bearer) : undefined;
+    if (!person) return refused(call.signedOut, "unauthorized", "This device is not signed in to this app. Sign it in again.");
     const route = routes.admin.find((entry) => entry.name === name);
     if (!route || !isAppRouteSubpath(subpath)) return refused(404, "not_found", "Not found.");
     const methods: readonly string[] = route.methods;
     if (!methods.includes(request.method)) return refused(405, "method_not_allowed", `Use ${methods.join(", ")}.`);
     if (!route.external) return refused(403, "forbidden", "This route answers only in the dashboard.");
+    if (!appRouteOpens(app.manifest, name, person.rights)) return refused(403, "forbidden", "You do not have permission to perform this action.");
     if (malformed) return refused(400, "invalid_json", "The request body is not valid JSON.");
+    const { id: staffId, rights } = person;
     const headers = Object.fromEntries([...request.headers].filter(([header]) => header !== "authorization"));
-    const run = await app.route("admin", name, { method: request.method, subpath, query: Object.fromEntries(url.searchParams), headers, body, staffId });
+    const run = await app.route("admin", name, { method: request.method, subpath, query: Object.fromEntries(url.searchParams), headers, body, staffId, rights });
     const value = (run.value ?? {}) as { status?: number; body?: unknown };
     const response = run.ok
       ? json(value.status ?? 200, value.body ?? null)
@@ -116,12 +119,12 @@ export function createDeviceTestHarness(app: PluginTestHarness) {
       if (!connected) throw new TypeError("fetch failed");
       return answer(new Request(input, init));
     },
-    /** A staff member types the code on their dashboard and allows the device. */
-    allow(userCode: string, person: { id: string } = { id: "staff_test" }): void {
+    /** A staff member types the code on their dashboard and allows the device. `rights`: the app's rights they have (default: every one). */
+    allow(userCode: string, person: { id: string; rights?: readonly string[] } = { id: "staff_test" }): void {
       const code = typed(userCode);
       const issued = `device-token-${code.userCode}`;
       code.state = { token: issued };
-      signedIn.set(issued, person.id);
+      signedIn.set(issued, { id: person.id, rights: person.rights ?? (app.manifest.rights ?? []).map((right) => right.id) });
     },
     /** They refuse it, or its ten minutes are over. */
     refuse(userCode: string): void {

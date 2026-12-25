@@ -18,7 +18,6 @@ type Issue = { path: string; message: string };
 export function pluginNotYetIssues(manifest: PluginManifest): Issue[] {
   const objects = Object.entries(manifest.objects);
   return [
-    ...(manifest.rights ? [{ path: "rights", message: notYet("An app's own rights are", "Leave rights out, and gate a route or screen with its scope.") }] : []),
     ...(manifest.readAppObjects ? [{ path: "readAppObjects", message: notYet("Reading another app's records is", "Leave readAppObjects out: an app reads its own types, and the merchant's with read_objects.") }] : []),
     ...objects.flatMap(([type, { totals }]) => totals ? [{ path: `objects.${type}.totals`, message: TOTALS_NOT_YET }] : []),
     ...objects.flatMap(([type, { fields }]) => fields.flatMap((field, index) => field.type === "money" && Number(field.validations.min ?? 0) < 0

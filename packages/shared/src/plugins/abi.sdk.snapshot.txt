@@ -443,6 +443,7 @@ export declare function createDeviceTestHarness(app: PluginTestHarness): {
     fetch: (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
     allow(userCode: string, person?: {
         id: string;
+        rights?: readonly string[];
     }): void;
     refuse(userCode: string): void;
     endSignIns: () => void;
@@ -2526,12 +2527,14 @@ export declare function invokePluginDefinition(module: unknown, invocation: Plug
 // packages/plugin-sdk/src/screen-testing.d.ts
 import type { ScreenAnswer, ScreenCallOptions, ScreenModule, ScreenQueuedCall } from "@scalius/shared/plugins/screens";
 import type { PluginTestHarness } from "./testing";
+export declare function appRouteOpens(manifest: PluginTestHarness["manifest"], name: string, rights: readonly string[]): boolean;
 export interface ScreenTestHarnessOptions {
     root?: HTMLElement;
     person?: {
         id: string;
         name: string;
     };
+    rights?: readonly string[];
     locale?: string;
 }
 export interface ScreenTestCall {

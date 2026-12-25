@@ -23,10 +23,14 @@ import { ok, created } from "../../utils/api-response";
 import { UnauthorizedError, ForbiddenError, NotFoundError, ValidationError, ConflictError } from "../../utils/api-error";
 import { jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
 import { changeAccess } from "./access-changes";
-import { delegatingUser } from "./delegation";
+import { delegatingUser, mayGiveAppPermission } from "./delegation";
+import { appPermission } from "@scalius/core/auth/rbac/app-rights";
+import { listPluginInstallations } from "@scalius/core/modules/plugins";
+import { scopeRowSchema, scopeRows } from "../../plugins/scope-rows";
 const app = adminRouter();
 const ROLE_LIST_PAGE_LIMIT = 1;
-const ROLE_PERMISSION_LIMIT = 200;
+/** The platform's permissions and those of the installed apps. */
+const ROLE_PERMISSION_LIMIT = 400;
 const ACCOUNT_ROLE_LIMIT = 10;
 const ACCOUNT_OVERRIDE_LIMIT = 100;
 
@@ -93,13 +97,13 @@ const createRoleSchema = z.object({
     name: z.string().min(1).max(50).regex(/^[a-z0-9_]+$/, "Name must be lowercase alphanumeric with underscores"),
     displayName: z.string().min(1).max(100),
     description: z.string().max(500).optional(),
-    permissions: z.array(z.string().max(150)).max(200).default([])
+    permissions: z.array(z.string().max(150)).max(ROLE_PERMISSION_LIMIT).default([])
 });
 
 const updateRoleSchema = z.object({
     displayName: z.string().min(1).max(100).optional(),
     description: z.string().max(500).optional(),
-    permissions: z.array(z.string().max(150)).max(200).optional()
+    permissions: z.array(z.string().max(150)).max(ROLE_PERMISSION_LIMIT).optional()
 });
 
 const userRoleSchema = z.object({
@@ -603,6 +607,7 @@ const listPermissionsRoute = createRoute({
     when: "Use when listing every permission a role can hold.",
     tags: ["Admin - RBAC"],
     summary: "List all available permissions",
+    description: "The platform's own by area, and under `apps` what each approved app adds: its use, and its own rights with the access each lends inside that app alone.",
     responses: {
         200: jsonResponse("Permissions list", successEnvelope(z.object({
             permissions: z.array(z.object({
@@ -620,6 +625,23 @@ const listPermissionsRoute = createRoute({
                 category: z.string().max(100),
                 isSensitive: z.boolean(),
             })).max(100)),
+            apps: z.array(z.object({
+                id: z.string(),
+                name: z.string(),
+                translations: z.record(z.string(), z.object({
+                    name: z.string().optional(),
+                    rights: z.record(z.string(), z.object({ name: z.string().optional(), description: z.string().optional() })).optional(),
+                })).nullable(),
+                use: z.object({ permission: z.string(), mayGive: z.boolean() }).openapi({ description: "The use of this app: every page of it that asks for no right." }),
+                rights: z.array(z.object({
+                    id: z.string(),
+                    permission: z.string(),
+                    name: z.string(),
+                    description: z.string().nullable(),
+                    lends: z.array(scopeRowSchema).openapi({ description: "Access the app may use for a person given this right, in the app only, also where that person may not in the dashboard." }),
+                    mayGive: z.boolean().openapi({ description: "Whether you may give it: you hold it, or use every app and hold all it lends." }),
+                })),
+            })).openapi({ description: "Approved apps, paused ones included (what a person holds of them waits with the app)." }),
         }))),
     },
 });
@@ -651,9 +673,36 @@ app.openapi(listPermissionsRoute, async (c) => {
         ]),
     );
 
+    const held: ReadonlySet<string> = c.get("adminPermissions");
+    const { isSuperAdmin } = delegatingUser(c);
+    const approved = (await listPluginInstallations(db)).filter((app) => app.grant !== null);
+    const apps = await Promise.all(approved.map(async (app) => {
+        const giving = (right?: string) => {
+            const permission = appPermission(app.pluginId, right);
+            return { permission, mayGive: isSuperAdmin || mayGiveAppPermission(app, permission, held) };
+        };
+        const { name, translations, rights = [] } = app.manifest;
+        return {
+            id: app.pluginId,
+            name,
+            translations: translations
+                ? Object.fromEntries(Object.entries(translations).map(([tag, words]) => [tag, { name: words.name, rights: words.rights }]))
+                : null,
+            use: giving(),
+            rights: await Promise.all(rights.map(async (right) => ({
+                id: right.id,
+                ...giving(right.id),
+                name: right.name,
+                description: right.description ?? null,
+                lends: await scopeRows(right.lends ?? []),
+            }))),
+        };
+    }));
+
     return ok(c, {
         permissions: allPermissions,
-        grouped: groupedPermissions
+        grouped: groupedPermissions,
+        apps,
     });
 });
 

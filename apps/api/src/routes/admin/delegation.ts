@@ -3,7 +3,11 @@ import type { Context } from "hono";
 import { eq } from "drizzle-orm";
 import { getUserPermissions, isSuperAdmin } from "@scalius/core/auth/rbac/helpers";
 import { user } from "@scalius/database/schema";
-import { getAllPermissionNames } from "@scalius/core/auth/rbac/permissions";
+import type { Database } from "@scalius/database/client";
+import { appOfPermission, appPermission } from "@scalius/core/auth/rbac/app-rights";
+import { effectivePluginPermissions, getPluginInstallation, type PluginInstallation } from "@scalius/core/modules/plugins";
+import { PLUGIN_SCOPES } from "@scalius/shared/plugins";
+import { PERMISSIONS, getAllPermissionNames } from "@scalius/core/auth/rbac/permissions";
 import { ForbiddenError } from "../../utils/api-error";
 
 /**
@@ -17,7 +21,12 @@ export function delegatingUser(c: Context): { isSuperAdmin: boolean } {
     return { isSuperAdmin: c.get("user")?.isSuperAdmin === true && !actingForOwner };
 }
 
-/** Refuses any permission the caller lacks. A retired name an old role still carries gives nothing, so it is not counted. */
+/**
+ * Refuses any permission the caller lacks. A retired name an old role still
+ * carries gives nothing, so it is not counted; an app's permission is always
+ * counted, since the catalogue does not list it (`withAppPermissions` adds
+ * those the caller may give).
+ */
 export function assertPermissionSubset(
     sessionUser: { isSuperAdmin?: boolean },
     callerPermissions: ReadonlySet<string> | undefined,
@@ -27,10 +36,39 @@ export function assertPermissionSubset(
     if (sessionUser.isSuperAdmin === true) return;
     const live = new Set(getAllPermissionNames());
     for (const permission of requestedPermissions) {
-        if (live.has(permission) && !callerPermissions?.has(permission)) {
+        if ((live.has(permission) || appOfPermission(permission) !== null) && !callerPermissions?.has(permission)) {
             throw new ForbiddenError(message);
         }
     }
+}
+
+/**
+ * Whether somebody may give (or take) a permission of this app. Holding it by
+ * name is enough, as for every permission. So is the use of every app, with
+ * all that the right lends: such a person gives nothing they could not do
+ * themselves. An app nobody approved, or a right it does not declare, gives
+ * nothing anyone could judge, so only the store owner touches it.
+ */
+export function mayGiveAppPermission(app: Pick<PluginInstallation, "pluginId" | "grant" | "manifest"> | null, permission: string, held: ReadonlySet<string>): boolean {
+    if (held.has(permission)) return true;
+    if (!app?.grant || !held.has(PERMISSIONS.APPS_VIEW) || !held.has(PERMISSIONS.APPS_USE)) return false;
+    if (permission === appPermission(app.pluginId)) return true;
+    const right = app.manifest.rights?.find((entry) => appPermission(app.pluginId, entry.id) === permission);
+    return right !== undefined && (right.lends ?? []).every((scope) =>
+        held.has(PLUGIN_SCOPES[scope].staff) && [...effectivePluginPermissions({ scopes: [scope] })].every((needed) => held.has(needed)));
+}
+
+/** What the caller holds, with those of the asked apps' permissions they may give. Reads nothing when none is an app's. */
+export async function withAppPermissions(db: Database, held: ReadonlySet<string>, asked: Iterable<string>): Promise<ReadonlySet<string>> {
+    const missing = [...new Set(asked)].filter((permission) => appOfPermission(permission) !== null && !held.has(permission));
+    const all = new Set(held);
+    for (const pluginId of new Set(missing.map((permission) => appOfPermission(permission)!))) {
+        const app = await getPluginInstallation(db, pluginId);
+        for (const permission of missing) {
+            if (appOfPermission(permission) === pluginId && mayGiveAppPermission(app, permission, held)) all.add(permission);
+        }
+    }
+    return all;
 }
 
 /**
@@ -56,10 +94,11 @@ export async function assertMayChangeStaff(c: Context, userId: string): Promise<
     if (delegator.isSuperAdmin) return;
     const db = c.get("db");
     if (await isSuperAdmin(db, userId)) return;
+    const theirs = await getUserPermissions(db, userId);
     assertPermissionSubset(
         delegator,
-        await callerPermissionsNow(c),
-        await getUserPermissions(db, userId),
+        await withAppPermissions(db, await callerPermissionsNow(c), theirs),
+        theirs,
         "You cannot change the access of someone with permissions you do not have",
     );
 }

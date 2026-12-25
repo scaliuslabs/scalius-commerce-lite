@@ -50,6 +50,8 @@ const SAFE_METADATA_KEYS = new Set([
 ]);
 /** Names a person gave (the connection's label, its client's name): kept as text, cleaned and bounded. */
 const TEXT_METADATA_KEYS = new Set(["client", "connection"]);
+/** The app's rights that lent the call access, by id. */
+const APP_RIGHTS = /^[a-z][a-z0-9_]*(?:,[a-z][a-z0-9_]*)*$/;
 const UNSAFE_TEXT = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu;
 
 function clampText(value: string | null | undefined, maximum: number): string | null {
@@ -70,6 +72,7 @@ function sanitizeMetadata(
       }
       continue;
     }
+    if (rawKey === "appRights" && typeof rawValue === "string" && APP_RIGHTS.test(rawValue)) sanitized[rawKey] = rawValue;
     if (!SAFE_METADATA_KEYS.has(rawKey)) continue;
     if (typeof rawValue === "string") {
       if (!/^[A-Za-z0-9_.:-]{1,40}$/.test(rawValue)) continue;
