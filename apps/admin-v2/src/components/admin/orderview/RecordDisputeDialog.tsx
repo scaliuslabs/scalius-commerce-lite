@@ -5,6 +5,7 @@ import { Alert, AlertDescription } from "~/components/ui/alert";
 import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
 import { DateInput } from "~/components/ui/date-input";
+import { storeDayEnd } from "~/lib/store-wall-time";
 import {
   Dialog,
   DialogContent,
@@ -114,7 +115,7 @@ export function RecordDisputeDialog({
       reason: reason.trim(),
       fundsWithdrawn: withdrawn || lost,
       ...(lost ? { lost: true } : {}),
-      ...(dueDate ? { evidenceDueAt: new Date(`${dueDate}T23:59:59`).toISOString() } : {}),
+      ...(dueDate ? { evidenceDueAt: storeDayEnd(dueDate).toISOString() } : {}),
     }, { onSuccess: onClose });
   }
 

@@ -21,6 +21,7 @@ import {
     PAYMENT_HOLD_MAX_SECONDS,
     paymentHoldLiveCondition,
     requestSessionCancelStatement,
+    setAsideRowSql,
 } from "../payments";
 import {
     GIFT_CARD_PAYMENT_METHOD,
@@ -58,6 +59,7 @@ const noActivePaymentClaimCondition = sql`NOT EXISTS (
     WHERE ${orderPayments.orderId} = ${orders.id}
       AND ${inArray(orderPayments.status, [...PAYMENT_HOLDING_STATUSES])}
       AND ${orderPayments.paymentMethod} <> ${GIFT_CARD_PAYMENT_METHOD}
+      AND NOT ${setAsideRowSql()}
 )`;
 
 /**

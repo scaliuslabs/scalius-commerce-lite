@@ -34,4 +34,4 @@ BEGIN
   SELECT RAISE(ABORT, 'attachment attaches once to a message of its conversation, at most three per message');
 END;
 --> statement-breakpoint
-INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (244, '0244_jpeg_photos', '9385a6f9e7237f0320d44229c82f047da3ae105272292e45750642b3f4888d5b');
+INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (250, '0250_jpeg_photos', '9385a6f9e7237f0320d44229c82f047da3ae105272292e45750642b3f4888d5b');

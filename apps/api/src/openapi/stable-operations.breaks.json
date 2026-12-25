@@ -4734,15 +4734,50 @@
  {
   "snapshot": "stable-operations.snapshot.json",
   "from": "3b7a2f6349b88cde",
-  "change": "behaviour: bulk_runs.get and bulk_runs.list answer only the runs over what the app may read; any other run is 404 and on no list.",
-  "reason": "Pre-release (what a run shows, Dec 25, 2026): a run's sample and refusals name the products, stock or customers it changed, so reading it needs the right to read them: `read_products` for price, status and publish runs, `read_inventory` for stock runs, `read_customers` for tag runs. Declare the scope beside the write scope that starts the run.",
+  "change": "tax_rates.create output data.taxRate.rateBps: type changed from integer to number.",
+  "reason": "Pre-release (tax rates, Dec 25, 2026): a rate had two decimals of a percent, so 9.975% (Quebec) and 8.875% (New York City) could not be entered. `rateBps` is still basis points, now with up to two decimals: 997.5 is 9.975%. Read it as a number, never as an integer, and round the tax, not the rate.",
   "type": "break"
  },
  {
   "snapshot": "stable-operations.snapshot.json",
   "from": "3b7a2f6349b88cde",
-  "change": "behaviour: order_timeline.list answers `body` and `data.reason` of a `request_submitted` event as null to an app without read_conversations.",
-  "reason": "Pre-release (a buyer's own words, Dec 25, 2026): what a buyer writes with a request is what they write in a conversation, which an app reads only with `read_conversations`. The event, its time and its kind stay for every app that reads the order's timeline.",
+  "change": "tax_rates.get output data.taxRate.rateBps: type changed from integer to number.",
+  "reason": "Pre-release (tax rates, Dec 25, 2026): a rate had two decimals of a percent, so 9.975% (Quebec) and 8.875% (New York City) could not be entered. `rateBps` is still basis points, now with up to two decimals: 997.5 is 9.975%. Read it as a number, never as an integer, and round the tax, not the rate.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "tax_rates.update output data.taxRate.rateBps: type changed from integer to number.",
+  "reason": "Pre-release (tax rates, Dec 25, 2026): a rate had two decimals of a percent, so 9.975% (Quebec) and 8.875% (New York City) could not be entered. `rateBps` is still basis points, now with up to two decimals: 997.5 is 9.975%. Read it as a number, never as an integer, and round the tax, not the rate.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "tax_regions.create output data.taxRegion.rates[].rateBps: type changed from integer to number.",
+  "reason": "Pre-release (tax rates, Dec 25, 2026): a rate had two decimals of a percent, so 9.975% (Quebec) and 8.875% (New York City) could not be entered. `rateBps` is still basis points, now with up to two decimals: 997.5 is 9.975%. Read it as a number, never as an integer, and round the tax, not the rate.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "tax_regions.get output data.taxRegion.rates[].rateBps: type changed from integer to number.",
+  "reason": "Pre-release (tax rates, Dec 25, 2026): a rate had two decimals of a percent, so 9.975% (Quebec) and 8.875% (New York City) could not be entered. `rateBps` is still basis points, now with up to two decimals: 997.5 is 9.975%. Read it as a number, never as an integer, and round the tax, not the rate.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "tax_regions.list output data.taxRegions[].rates[].rateBps: type changed from integer to number.",
+  "reason": "Pre-release (tax rates, Dec 25, 2026): a rate had two decimals of a percent, so 9.975% (Quebec) and 8.875% (New York City) could not be entered. `rateBps` is still basis points, now with up to two decimals: 997.5 is 9.975%. Read it as a number, never as an integer, and round the tax, not the rate.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "tax_regions.update output data.taxRegion.rates[].rateBps: type changed from integer to number.",
+  "reason": "Pre-release (tax rates, Dec 25, 2026): a rate had two decimals of a percent, so 9.975% (Quebec) and 8.875% (New York City) could not be entered. `rateBps` is still basis points, now with up to two decimals: 997.5 is 9.975%. Read it as a number, never as an integer, and round the tax, not the rate.",
   "type": "break"
  }
 ]

@@ -314,7 +314,8 @@ export async function parkPaymentEventForShipmentClaim(
 
 /**
  * Records an attempt refused only because a refund on the order is still in
- * flight (what the disputed payment holds is not known until it settles):
+ * flight (what the disputed payment holds is not known until it settles, and
+ * an order gives back one payment at a time):
  * the event waits as `retrying` without spending the attempt, naming its
  * payment (`paymentId`), so refunds on that payment wait for the dispute
  * (core `orderDisputeLedgerRead`) and the order shows it waiting. It never
@@ -328,14 +329,14 @@ export async function parkPaymentEventForRefund(
   claim: WebhookEventClaimToken,
   attempts: number,
   error: string,
-  /** The disputed payment (refunds on it wait for the dispute); null for an event that holds no payment back. */
-  paymentId: string | null,
+  /** The disputed payment (refunds on it wait for the dispute); or a late payment waiting to be refunded itself. */
+  about: { paymentId?: string; late?: boolean },
 ): Promise<void> {
   const counted = Math.max(0, attempts - 1);
   await webhookEventMove(db, "wait", heldWebhookEvent(claim), {
     attempts: counted,
     nextAttemptAt: sql`CASE WHEN ${refundInFlightOnEventOrder()} THEN unixepoch() + ${PAYMENT_EVENT_PARKED_RECHECK_SECONDS} ELSE unixepoch() END`,
-    result: JSON.stringify({ reason: REFUND_IN_FLIGHT_PARKED_PAYMENT_EVENT, ...(paymentId ? { paymentId } : {}), attempts: counted, error }),
+    result: JSON.stringify({ reason: REFUND_IN_FLIGHT_PARKED_PAYMENT_EVENT, ...(about.paymentId ? { paymentId: about.paymentId } : {}), ...(about.late ? { late: true } : {}), attempts: counted, error }),
     processedAt: sql`unixepoch()`,
   });
 }

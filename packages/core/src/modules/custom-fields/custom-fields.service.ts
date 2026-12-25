@@ -658,59 +658,6 @@ export async function readCustomFieldValues(
     return { ownerType, ownerId, fields: presentEntries(rows, context) };
 }
 
-export interface CustomFieldStoredValue {
-    definitionId: string;
-    namespace: string;
-    key: string;
-    name: string;
-    type: CustomFieldType;
-    storefrontVisible: boolean;
-    /** Canonical stored text (`customFieldWireValue` turns it into the wire form). */
-    value: string;
-}
-
-/**
- * The values of many owners of one type, in definition order. Owners are read
- * 90 per statement, every statement in one round trip.
- */
-export async function readCustomFieldValuesForOwners(
-    db: Database,
-    ownerType: CustomFieldOwnerType,
-    ownerIds: readonly string[],
-    options: { storefrontOnly?: boolean } = {},
-): Promise<Map<string, CustomFieldStoredValue[]>> {
-    const unique = [...new Set(ownerIds.filter(Boolean))];
-    const result = new Map<string, CustomFieldStoredValue[]>();
-    if (unique.length === 0) return result;
-    const statements = chunkForD1(unique).map((chunk) => db.select({
-            ownerId: customFieldValues.ownerId,
-            definitionId: customFieldDefinitions.id,
-            namespace: customFieldDefinitions.namespace,
-            key: customFieldDefinitions.key,
-            name: customFieldDefinitions.name,
-            type: customFieldDefinitions.type,
-            storefrontVisible: customFieldDefinitions.storefrontVisible,
-            value: customFieldValues.value,
-        })
-            .from(customFieldValues)
-            .innerJoin(customFieldDefinitions, eq(customFieldDefinitions.id, customFieldValues.definitionId))
-            .where(and(
-                eq(customFieldValues.ownerType, ownerType),
-                inArray(customFieldValues.ownerId, chunk),
-                ...(options.storefrontOnly ? [eq(customFieldDefinitions.storefrontVisible, true)] : []),
-            ))
-            .orderBy(asc(customFieldDefinitions.position), asc(customFieldDefinitions.id)));
-    const results = await db.batch(statements as never) as unknown as Array<Array<CustomFieldStoredValue & { ownerId: string }>>;
-    for (const rows of results) {
-        for (const { ownerId, ...row } of rows) {
-            const list = result.get(ownerId) ?? [];
-            list.push({ ...row, storefrontVisible: Boolean(row.storefrontVisible) });
-            result.set(ownerId, list);
-        }
-    }
-    return result;
-}
-
 /**
  * Sets and clears an owner's values in one guarded batch: the owner is live,
  * every definition is still at the revision the values were validated

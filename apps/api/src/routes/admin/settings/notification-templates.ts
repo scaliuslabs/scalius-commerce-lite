@@ -71,6 +71,7 @@ const templatesInLanguageSchema = templatesSchema.extend({
 const previewStoreSchema = z.object({
     name: z.string().nullable(),
     logoUrl: z.string().nullable(),
+    accent: z.string().nullable().openapi({ description: "The live theme's button colour (#rrggbb), which the emails' buttons and links take; null without one." }),
     storefrontUrl: z.string().nullable(),
     /** No business name is set, so `name` is the Store URL host. */
     nameFromAddress: z.boolean(),
@@ -96,6 +97,7 @@ app.openapi(createRoute({
         store: {
             name: store.name,
             logoUrl: store.logoUrl,
+            accent: store.accent,
             storefrontUrl: c.env.STOREFRONT_URL || null,
             nameFromAddress: store.nameFromAddress,
         },

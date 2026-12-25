@@ -1,16 +1,22 @@
 // Staff notices about the store itself rather than an order: pushed to every
 // admin device, best effort, with no outbox row (the fact they announce is
-// durable elsewhere, e.g. a webhook's `disabled_reason`).
+// durable elsewhere, e.g. a webhook's `disabled_reason`). The approval notice
+// goes to one person, who alone can answer it.
 
 import type { Database } from "@scalius/database/client";
-import { paymentSessionAttempts } from "@scalius/database/schema";
+import { paymentSessionAttempts, user } from "@scalius/database/schema";
 import { numberLocale } from "@scalius/shared/locale-format";
 import { formatOrderNumberIn } from "@scalius/shared/order-utils";
-import { eq } from "drizzle-orm";
-import { SAVED_KEY_UNREADABLE } from "../../integrations/provider-port";
+import { staffPermissionSql } from "@scalius/core/auth/rbac/helpers";
+import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
+import { and, eq } from "drizzle-orm";
+import { AD_PURCHASE_MAX_AGE_SECONDS, type AdDestination } from "../../integrations/tracking/held-purchases";
+import { SAVED_KEY_UNREADABLE, type AppProviders } from "../../integrations/provider-port";
 import { claimSystemKv } from "../../utils/system-kv";
+import { getAdminNotificationChannels } from "./channel-settings";
 import { MESSAGE_COPY } from "./message-copy";
 import { takeNotificationProviderBlockNotice, type NotificationProviderHealthChannel } from "./notification-provider-health";
+import { renderMessageEmail } from "./notification-templates";
 import { readStoreIdentity } from "./store-messages";
 import { resolveDashboardLink, sendAdminPushNotice } from "./notifications.service";
 
@@ -104,6 +110,23 @@ export async function sendPaymentCallbacksRefusedNotice(
 }
 
 /**
+ * An ad platform refused the store's saved settings, so its purchases wait
+ * and are lost once too old. Once a day per platform while it lasts.
+ */
+export async function sendAdPurchasesHeldNotice(db: Database, env: Env, destination: AdDestination): Promise<void> {
+  if (!(await claimSystemKv(db, `notice:ad-purchases-held:${destination}`, new Date().toISOString().slice(0, 10)))) return;
+  const store = await readStoreIdentity(db);
+  const copy = MESSAGE_COPY[store.language].adPurchasesHeld;
+  const platform = { meta: "Meta", ga4: "Google Analytics", tiktok: "TikTok" }[destination];
+  await sendAdminPushNotice(db, env, {
+    title: copy.title(platform),
+    body: copy.body(platform, AD_PURCHASE_MAX_AGE_SECONDS[destination] / 86_400),
+    link: resolveDashboardLink(env, "/admin/settings/integrations"),
+    data: { destination, notificationType: "ad_purchases_held" },
+  });
+}
+
+/**
  * The platform revoked an AI connection because one of its refresh tokens was
  * presented twice (a stolen copy). The revocation and its audit row are the
  * durable record; this tells staff at once.
@@ -121,4 +144,55 @@ export async function sendAgentRefreshTokenReusedNotice(
     link: resolveDashboardLink(env, "/admin/settings/integrations?part=aiApps"),
     data: { grantId: input.grantId, notificationType: "agent_refresh_token_reused" },
   });
+}
+
+/**
+ * Changes an AI connection asked for wait for `ownerUserId`, the only person
+ * who can approve them: a push to their own devices, or an email to them when
+ * no device took it (never with `pushOnly`), each only while the staff
+ * notification settings leave it on. It names who asks and, in the store's
+ * own words, what for; never a record or an amount, which the page shows to a
+ * signed-in owner. Returns the channel that took it.
+ */
+export async function sendAgentApprovalWaitingNotice(
+  db: Database,
+  env: Env,
+  input: { ownerUserId: string; connection: string | null; wants: string | null; count: number; path: string },
+  runtime: { pushOnly?: boolean; encryptionKey?: string; appProviders?: AppProviders } = {},
+): Promise<"push" | "email" | null> {
+  const channels = (await getAdminNotificationChannels(db)).agent_approval_waiting ?? [];
+  if (channels.length === 0) return null;
+  const store = await readStoreIdentity(db);
+  const copy = MESSAGE_COPY[store.language].agentApprovalWaiting;
+  const body = copy.body(input.connection, input.count, input.wants);
+  const link = resolveDashboardLink(env, input.path);
+  if (channels.includes("push")) {
+    const reached = await sendAdminPushNotice(db, env, {
+      title: copy.title,
+      body,
+      link,
+      data: { notificationType: "agent_approval_waiting" },
+      userId: input.ownerUserId,
+      tag: "agent-approval",
+    });
+    if (reached > 0) return "push";
+  }
+  if (runtime.pushOnly || !channels.includes("email")) return null;
+  const owner = await db.select({ email: user.email }).from(user)
+    .where(and(eq(user.id, input.ownerUserId), staffPermissionSql(user.id, PERMISSIONS.AGENT_ACCESS_MANAGE)))
+    .get();
+  if (!owner) return null;
+  const { sendEmail } = await import("../../integrations/email");
+  const delivery = await sendEmail({
+    ...renderMessageEmail({
+      language: store.language,
+      store,
+      subject: MESSAGE_COPY[store.language].staffAlert.emailSubject(store.name, copy.title),
+      body,
+      action: link ? { label: copy.action, href: link } : null,
+    }),
+    to: owner.email,
+    fromName: store.name ?? undefined,
+  }, { db, env: env as unknown as Record<string, unknown>, encryptionKey: runtime.encryptionKey, appProviders: runtime.appProviders });
+  return delivery.success ? "email" : null;
 }

@@ -431,10 +431,9 @@ function AttributeDefinitionCombobox({
                   variant="ghost"
                   size="sm"
                   className="w-full"
-                  disabled={loading}
+                  loading={loading}
                   onClick={() => void loadDefinitions(page + 1, false)}
                 >
-                  {loading ? <Loader2 className="me-2 h-4 w-4 animate-spin" /> : null}
                   {t("loadMore")}
                 </Button>
               </div>
@@ -626,10 +625,9 @@ function AttributeValueSelector({
                   variant="ghost"
                   size="sm"
                   className="w-full"
-                  disabled={loading}
+                  loading={loading}
                   onClick={() => void loadValues(page + 1, false)}
                 >
-                  {loading ? <Loader2 className="me-2 h-4 w-4 animate-spin" /> : null}
                   {t("loadMore")}
                 </Button>
               </div>

@@ -132,7 +132,9 @@ export const CACHE_DEP_KINDS = [
    * `gc`: whether the store holds a live gift card (active, unexpired, with
    * a balance): checkout configuration's `giftCardsLive`. Only a card's
    * issue, removal, status, expiry, or balance reaching or leaving zero
-   * advances it; a partial redemption does not.
+   * advances it, and a currency a market starts or stops selling in (a card
+   * in it pays from then on); a partial redemption does not, nor does any
+   * other edit of a market.
    */
   "gc",
   /** `t:<table>`: coarse fallback, any buyer-visible change of the table. */
@@ -372,19 +374,6 @@ export interface CacheDepTableSpec {
 }
 
 const p = (column: string): CacheDepKeyTemplate => ({ prefix: "p:", columns: [column] });
-/**
- * A redemption row's promotion, when it has a redemption or spend limit
- * (deployed 0100's whole guard on every redemption rule). The exhaustion
- * guards add to it; both totals read the table after the write, the spend
- * in the budget's currency only (as the spend limit guard, 0237).
- */
-export const LIMITED_PROMOTION_OF_ROW =
-  "SELECT 1 FROM promotions WHERE promotions.id = R.promotion_id AND (promotions.max_redemptions IS NOT NULL OR promotions.max_discount_spend_minor IS NOT NULL)";
-const PROMOTION_REDEMPTION_COUNT =
-  "(SELECT count(*) FROM promotion_redemptions AS limit_rows WHERE limit_rows.promotion_id = R.promotion_id)";
-const PROMOTION_REDEMPTION_SPEND =
-  "(SELECT coalesce(sum(limit_rows.discount_amount_minor), 0) FROM promotion_redemptions AS limit_rows WHERE limit_rows.promotion_id = R.promotion_id AND limit_rows.currency_code = promotions.budget_currency_code)";
-
 const own = (kind: string, column = "id"): CacheDepKeyTemplate[] => [
   { prefix: `${kind}:`, columns: [column] },
   { dep: `${kind}:${CACHE_DEP_ANY}` },
@@ -453,6 +442,9 @@ const PUBLIC_PRICE_LIST = "SELECT 1 WHERE R.kind <> 'segment' AND R.status = 'ac
 
 /** A country row whose market is active (`R.market_id`): only such a country is one the store sells to. */
 const SELLS_ACTIVE_MARKET = "SELECT 1 FROM markets WHERE markets.id = R.market_id AND markets.status = 'active'";
+
+/** A market with a currency of its own: a gift card in it pays here (`gc`). */
+const HAS_OWN_CURRENCY = "SELECT 1 WHERE R.currency_code IS NOT NULL";
 
 const TIMESTAMPS = ["created_at", "updated_at"] as const;
 
@@ -885,39 +877,6 @@ const CACHE_DEP_TABLE_RULES = {
     noise: [],
     rules: everyChange([{ prefix: "promo:", columns: ["promotion_id"] }, { dep: "promo:*" }]),
   },
-  promotion_redemptions: {
-    kinds: ["promo"],
-    noise: [],
-    note: "A redemption changes what a buyer can see of a promotion only when it exhausts it (its redemption count reaches the limit, or its discount spend reaches the budget, the evaluator's rule) or a removed one un-exhausts it; every other redemption, and every one of an unlimited promotion, advances nothing, so a flash sale's pages stay cached through checkout. Redemptions are immutable (PROMOTION_REDEMPTION_IMMUTABLE), so the update rules never fire; they keep the conservative limited-promotion guard.",
-    rules: [
-      {
-        name: "ins",
-        event: "insert",
-        image: "new",
-        // After the insert: the count now equals the limit (it was one below),
-        // or the spend now reaches the budget and was below it without this row.
-        where: { exists: `${LIMITED_PROMOTION_OF_ROW} AND ((promotions.max_redemptions IS NOT NULL AND ${PROMOTION_REDEMPTION_COUNT} = promotions.max_redemptions) OR (promotions.max_discount_spend_minor IS NOT NULL AND ${PROMOTION_REDEMPTION_SPEND} >= promotions.max_discount_spend_minor AND ${PROMOTION_REDEMPTION_SPEND} - R.discount_amount_minor < promotions.max_discount_spend_minor))` },
-        keys: [{ prefix: "promo:", columns: ["promotion_id"] }],
-      },
-      {
-        name: "upd",
-        event: "update",
-        image: "new",
-        changed: "visible",
-        where: { exists: LIMITED_PROMOTION_OF_ROW },
-        keys: [{ prefix: "promo:", columns: ["promotion_id"] }],
-      },
-      {
-        name: "del",
-        event: "delete",
-        image: "old",
-        // After the delete: the count is one below the limit (it was at it),
-        // or the spend is below the budget and reached it with this row.
-        where: { exists: `${LIMITED_PROMOTION_OF_ROW} AND ((promotions.max_redemptions IS NOT NULL AND ${PROMOTION_REDEMPTION_COUNT} + 1 = promotions.max_redemptions) OR (promotions.max_discount_spend_minor IS NOT NULL AND ${PROMOTION_REDEMPTION_SPEND} < promotions.max_discount_spend_minor AND ${PROMOTION_REDEMPTION_SPEND} + R.discount_amount_minor >= promotions.max_discount_spend_minor))` },
-        keys: [{ prefix: "promo:", columns: ["promotion_id"] }],
-      },
-    ],
-  },
   promotion_customer_segments: {
     kinds: ["promo"],
     noise: ["created_at"],
@@ -1019,7 +978,7 @@ const CACHE_DEP_TABLE_RULES = {
 
   // --- Markets (docs/MARKETS-DESIGN.md D4) -----------------------------------------
   markets: {
-    kinds: ["mk", "pl"],
+    kinds: ["mk", "pl", "gc"],
     // `prices_include_tax` (0116) is output only by the live tax quote and the
     // order, which read it under the checkout fence; no cached read shows it.
     // The pricing columns (0120) advance only the market's `pl:` key (rule
@@ -1041,6 +1000,10 @@ const CACHE_DEP_TABLE_RULES = {
       // The countries active markets sell to: a status change moves them, a rename or handle edit does not.
       { name: "selling_upd", event: "update", image: "new", changed: ["status"], keys: [{ dep: "mk:selling" }] },
       { name: "selling_del", event: "delete", image: "old", where: { equals: { status: "active" } }, keys: [{ dep: "mk:selling" }] },
+      // Whether a live gift card can pay here: only the set of the markets' currencies decides it, not their status.
+      { name: "card_currency_ins", event: "insert", image: "new", where: { exists: HAS_OWN_CURRENCY }, keys: [{ dep: "gc" }] },
+      { name: "card_currency_del", event: "delete", image: "old", where: { exists: HAS_OWN_CURRENCY }, keys: [{ dep: "gc" }] },
+      { name: "card_currency_upd", event: "update", image: "new", changed: ["currency_code"], keys: [{ dep: "gc" }] },
     ],
   },
   market_countries: {
@@ -1294,6 +1257,10 @@ export const CACHE_DEP_EXEMPT_TABLES: Readonly<Record<string, string>> = {
   customer_order_stats: PRIVATE,
   // A buyer account's orders and spend per currency (0225): the signed-in account summary only.
   account_order_totals: PRIVATE,
+  // Usage limits belong to code discounts, whose cart prices are never cached; the public offers are automatic
+  // discounts, and a countdown shows a promotion's schedule.
+  promotion_redemptions: PRIVATE,
+  promotion_usage: PRIVATE,
   analytics_order_facts: PRIVATE,
   analytics_sales_buckets: PRIVATE,
   analytics_sealed_days: PRIVATE,

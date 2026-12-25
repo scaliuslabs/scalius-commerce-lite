@@ -10,9 +10,10 @@
 
 import type { Database } from "@scalius/database/client";
 import { metaCapiPurchaseOutbox, metaConversionsLogs, orderTrackingSignals, orders, trackingDeliveries } from "@scalius/database/schema";
-import { and, desc, eq, gte, inArray, SQL, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, or, SQL, sql } from "drizzle-orm";
 import { NO_PHONE } from "@scalius/shared/customer-auth-policy";
 import { metaConversionsDocument } from "../settings";
+import { heldForSettings, withoutHeldMark } from "../../integrations/tracking/held-purchases";
 import { capiSuccessWeightSql } from "../../integrations/meta/capi-settings";
 import { selectSettingsDocuments, type SettingsDocumentRow } from "../../settings-store";
 import {
@@ -135,8 +136,8 @@ export async function getTrackingHealth(
       skipped: counted("skipped", metaCapiPurchaseOutbox.status),
       pending: sql<number>`sum(case when ${metaCapiPurchaseOutbox.status} in ('pending', 'processing') then 1 else 0 end)`,
       consentSkipped: sql<number>`sum(case when ${metaCapiPurchaseOutbox.status} = 'skipped' and substr(${metaCapiPurchaseOutbox.lastError}, 1, 14) = 'consent_denied' then 1 else 0 end)`,
-      lastError: sql<string | null>`(select ${metaCapiPurchaseOutbox.lastError} from ${metaCapiPurchaseOutbox} where ${metaCapiPurchaseOutbox.status} in ('failed', 'skipped') and ${metaCapiPurchaseOutbox.createdAt} >= ${since} order by ${metaCapiPurchaseOutbox.updatedAt} desc limit 1)`,
-      lastErrorAt: sql<number | null>`(select ${metaCapiPurchaseOutbox.updatedAt} from ${metaCapiPurchaseOutbox} where ${metaCapiPurchaseOutbox.status} in ('failed', 'skipped') and ${metaCapiPurchaseOutbox.createdAt} >= ${since} order by ${metaCapiPurchaseOutbox.updatedAt} desc limit 1)`,
+      lastError: sql<string | null>`(select ${metaCapiPurchaseOutbox.lastError} from ${metaCapiPurchaseOutbox} where (${metaCapiPurchaseOutbox.status} in ('failed', 'skipped') or ${heldForSettings(metaCapiPurchaseOutbox)}) and ${metaCapiPurchaseOutbox.createdAt} >= ${since} order by ${metaCapiPurchaseOutbox.updatedAt} desc limit 1)`,
+      lastErrorAt: sql<number | null>`(select ${metaCapiPurchaseOutbox.updatedAt} from ${metaCapiPurchaseOutbox} where (${metaCapiPurchaseOutbox.status} in ('failed', 'skipped') or ${heldForSettings(metaCapiPurchaseOutbox)}) and ${metaCapiPurchaseOutbox.createdAt} >= ${since} order by ${metaCapiPurchaseOutbox.updatedAt} desc limit 1)`,
     })).from(metaCapiPurchaseOutbox).where(gte(metaCapiPurchaseOutbox.createdAt, since)),
     db.select(aliased({
       event: metaConversionsLogs.eventName,
@@ -151,7 +152,7 @@ export async function getTrackingHealth(
       lastError: trackingDeliveries.lastError,
       updatedAt: trackingDeliveries.updatedAt,
     })).from(trackingDeliveries)
-      .where(and(gte(trackingDeliveries.createdAt, since), inArray(trackingDeliveries.status, ["failed", "skipped"])))
+      .where(and(gte(trackingDeliveries.createdAt, since), or(inArray(trackingDeliveries.status, ["failed", "skipped"]), heldForSettings(trackingDeliveries))))
       .orderBy(desc(trackingDeliveries.updatedAt))
       .limit(20),
   ] as const);
@@ -188,7 +189,7 @@ export async function getTrackingHealth(
       events: own.map((row) => ({ event: String(row.event), sent: n(row.sent), failed: n(row.failed), skipped: n(row.skipped), pending: n(row.pending) })),
       skippedByConsent: consentDenied + own.reduce((sum, row) => sum + n(row.consentSkipped), 0),
       matchSignals,
-      lastError: error?.lastError ? { at: iso(Number(error.updatedAt)), message: error.lastError } : null,
+      lastError: error?.lastError ? { at: iso(Number(error.updatedAt)), message: withoutHeldMark(error.lastError) } : null,
     };
   };
 
@@ -211,7 +212,7 @@ export async function getTrackingHealth(
       } : {}),
     },
     lastError: typeof metaRow.lastError === "string" && metaRow.lastError
-      ? { at: iso(n(metaRow.lastErrorAt)), message: metaRow.lastError }
+      ? { at: iso(n(metaRow.lastErrorAt)), message: withoutHeldMark(metaRow.lastError) }
       : null,
   };
 

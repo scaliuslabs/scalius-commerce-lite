@@ -391,8 +391,6 @@ function customerStatements(db: Database, od: OrderFacts, customer: OrderCustome
             name: od.customerName,
             email: od.customerEmail,
             phone: storedPhone(od.customerPhone),
-            totalOrders: 1,
-            lastOrderAt: sql`unixepoch()`,
             createdAt: sql`unixepoch()`,
             updatedAt: sql`unixepoch()`,
         }));
@@ -416,10 +414,9 @@ function customerStatements(db: Database, od: OrderFacts, customer: OrderCustome
           AND ${customers.deletedAt} IS NULL
           AND ${customers.erasedAt} IS NULL
     )`, ORDER_CUSTOMER_RETIRED) as SQLiteBatchItem);
-    // Counters only: the order's contact never rewrites the customer.
+    // Only when it last changed (the list's order): the order's contact never rewrites the customer,
+    // and its count and spend are the database's own (`customer_order_stats`).
     writes.push(db.update(customers).set({
-        totalOrders: sql`${customers.totalOrders} + 1`,
-        lastOrderAt: sql`unixepoch()`,
         updatedAt: sql`unixepoch()`,
     }).where(eq(customers.id, customer.id)));
     if (customer.linkedBy && customer.accountOwnerCustomerId) {

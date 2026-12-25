@@ -113,8 +113,8 @@ export function isAppGatewayId(gatewayId: string): boolean {
 
 /**
  * The name buyers read for an app's method: the checkout name the store
- * serves (`GET /checkout/config`), else the provider id in words ("Bkash"
- * for `scalius.bangladesh:bkash`); never the stored id. Null for other methods.
+ * serves (`GET /checkout/config`), else the provider id in words ("Easy pay"
+ * for `acme.wallets:easy-pay`); never the stored id. Null for other methods.
  */
 export function appGatewayName(
   gatewayId: string,

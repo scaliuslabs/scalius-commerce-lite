@@ -52,9 +52,15 @@ export const removeCustomerPaymentMethod = (id: string, methodId: string) =>
 export const createCustomerSegment = (body: CustomerSegmentBody) =>
   apiData(postApiV1AdminCustomersSegments({ body }));
 
-/** Saves a segment at the revision it was loaded at (409 when someone saved first). */
-export const updateCustomerSegment = (segmentId: string, expectedRevision: number, body: CustomerSegmentBody) =>
-  apiData(putApiV1AdminCustomersSegmentsBySegmentId({ path: { segmentId }, body: { expectedRevision, ...body } }));
+/**
+ * Saves a segment at the revision it was loaded at (409 when someone saved first). The rules sent
+ * replace the saved ones, so an end of a range the draft leaves open is sent as null: taken off.
+ */
+export const updateCustomerSegment = (segmentId: string, expectedRevision: number, body: CustomerSegmentBody) => {
+  const conditions = body.definition.conditions.map((condition) =>
+    condition.field === "amount_spent" || condition.field === "orders_count" ? { min: null, max: null, ...condition } : condition);
+  return apiData(putApiV1AdminCustomersSegmentsBySegmentId({ path: { segmentId }, body: { expectedRevision, ...body, definition: { ...body.definition, conditions } } }));
+};
 
 /** Refused (409) while a discount is limited to the segment. */
 export const deleteCustomerSegment = (segmentId: string) =>

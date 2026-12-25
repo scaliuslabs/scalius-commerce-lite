@@ -20,19 +20,9 @@ import {
   type CustomFieldWireValue,
 } from "@scalius/shared/custom-fields";
 
-import { parseDateOnly } from "~/lib/date-only";
+import { storeInstant, storeWallTime } from "~/lib/store-wall-time";
 
 export type CustomFieldDraft = string | string[];
-
-const pad = (value: number) => String(value).padStart(2, "0");
-
-/** A UTC instant as a date/time draft in the browser's time zone. */
-export function localDateTime(iso: string): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return iso;
-  const base = `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
-  return date.getSeconds() === 0 ? base : `${base}:${pad(date.getSeconds())}`;
-}
 
 function itemDraft(type: CustomFieldType, value: unknown): string {
   if (value === null || value === undefined) return "";
@@ -42,7 +32,7 @@ function itemDraft(type: CustomFieldType, value: unknown): string {
     case "boolean":
       return value === true ? "true" : value === false ? "false" : "";
     case "date_time":
-      return typeof value === "string" ? localDateTime(value) : "";
+      return typeof value === "string" ? storeWallTime(new Date(value)) : "";
     case "money":
       // The amount carries its currency, so it reads without the store's.
       return isCustomFieldMoney(value)
@@ -93,12 +83,9 @@ function itemValue(type: CustomFieldType, draft: string, context: CustomFieldCod
       return { ok: true, value: text === "" ? null : text === "true" };
     case "date_time": {
       if (!text) return { ok: true, value: null };
-      // The two controls can hold a partial draft; never coerce a date alone to midnight.
-      const parts = /^(\d{4}-\d{2}-\d{2})T(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d{1,3})?)?$/.exec(text);
-      if (!parts || !parseDateOnly(parts[1])) return { ok: false };
-      // No offset in the draft: retain the browser's existing local-time conversion.
-      const date = new Date(text);
-      return Number.isNaN(date.getTime()) ? { ok: false } : { ok: true, value: date.toISOString() };
+      // A day without its time is not a value: never coerced to midnight.
+      const instant = storeInstant(text);
+      return instant ? { ok: true, value: instant.toISOString() } : { ok: false };
     }
     case "multi_line_text":
       return { ok: true, value: draft.replace(/\r\n?/g, "\n") };

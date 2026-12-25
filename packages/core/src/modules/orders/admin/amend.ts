@@ -62,7 +62,7 @@ import { sha256Hex } from "@scalius/shared/hash";
 import { requireAttemptPrincipal, stableStringify } from "./create-attempts";
 import { type ManualOrderQuote, type PreparedManualOrderQuote, prepareManualOrderQuote } from "./quote";
 import { getOrderEditReadiness, orderEditLockMessage } from "./readiness";
-import { type SQLiteBatchItem, updateCustomerStatsService } from "./shared";
+import { type SQLiteBatchItem } from "./shared";
 
 const ORDER_AMENDMENT_GUARD_MARKER = "order_amendment_conflict";
 
@@ -521,8 +521,6 @@ export async function confirmManualOrderAmendment(
             name: data.customerName,
             email: data.customerEmail,
             phone: data.customerPhone,
-            totalOrders: 1,
-            lastOrderAt: sql`unixepoch()`,
             createdAt: sql`unixepoch()`,
             updatedAt: sql`unixepoch()`,
         }));
@@ -725,10 +723,6 @@ export async function confirmManualOrderAmendment(
             total: fromMinor(totalMinor, order.currencyDecimalPlaces),
         },
     });
-    if (order.customerId) await updateCustomerStatsService(db, order.customerId);
-    if (customerId && customerId !== order.customerId) {
-        await updateCustomerStatsService(db, customerId);
-    }
     return response;
 }
 
