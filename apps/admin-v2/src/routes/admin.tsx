@@ -6,7 +6,7 @@ import { AdminNavigationProgress } from "@/components/admin/layout/AdminNavigati
 import { GlobalSearch } from "@/components/admin/layout/GlobalSearch";
 import { ShellProvider } from "@/components/admin/layout/shell";
 import { SETTINGS_ITEM, visibleNav } from "@/components/admin/layout/AdminNav";
-import { useAppNavPages } from "@/components/admin/apps/ui/surfaces";
+import { appNavPages, useAppNavPages } from "@/components/admin/apps/ui/surfaces";
 import { PermissionProvider } from "@/contexts/PermissionContext";
 import { DeferredToaster } from "@/components/ui/deferred-toaster";
 import { setCreateDraftAccount } from "~/lib/create-draft-account";
@@ -17,14 +17,17 @@ import {
 } from "~/lib/admin-route-context";
 import {
   ADMIN_ACCESS_DENIED_PATH,
+  ADMIN_ACCOUNT_PATH,
   canAccessAdminPath,
   getDefaultAdminPath,
+  opensApps,
   shouldAllowAdminPath,
 } from "~/lib/admin-access";
 import { withDashboardBasePath } from "~/lib/dashboard-base-path";
 import { isCameraDocumentPath } from "@scalius/shared/scanner-auth";
 import { storefrontUrlQueryOptions } from "~/lib/api-query-options/storefront-url";
 import { storeDefaultsQueryOptions } from "~/lib/api-query-options/store-defaults";
+import { appSurfacesQueryOptions } from "~/lib/api-query-options/apps";
 import { useWarmEverydayRouteCode } from "~/lib/use-warm-route-code";
 import { useStoreReach, withoutUnusedPages } from "~/lib/store-reach";
 
@@ -37,16 +40,20 @@ import { RealtimeLoader } from "@/components/admin/realtime/RealtimeLoader";
 // Renders the WebP renditions of images uploaded without them (agent and
 // URL-import uploads) in idle time while the dashboard is open.
 import { PendingRenditionsLoader } from "@/components/admin/media-manager/PendingRenditionsLoader";
-import { useMessages } from "~/i18n";
+import { getLocale, useMessages } from "~/i18n";
 import { shellMessages } from "~/i18n/shell";
 
 export const Route = createFileRoute("/admin")({
-  beforeLoad: async ({ location }) => {
+  beforeLoad: async ({ location, context }) => {
     // Auth + RBAC guard: redirects to /auth/setup, /auth/login, or /auth/two-factor as needed
     const authContext = await getAdminRouteContext();
     if (!shouldAllowAdminPath(location.pathname, authContext)) {
       if (location.pathname === "/admin") {
-        const defaultPath = getDefaultAdminPath(authContext);
+        const ownPath = getDefaultAdminPath(authContext);
+        // Staff whose whole access is an app's (a cashier) start on the first page it gives them.
+        const defaultPath = ownPath === ADMIN_ACCOUNT_PATH && opensApps(authContext)
+          ? appNavPages(await context.queryClient.ensureQueryData(appSurfacesQueryOptions()).catch(() => []), getLocale())[0]?.to ?? ownPath
+          : ownPath;
         if (defaultPath !== ADMIN_ACCESS_DENIED_PATH) {
           // `href` bypasses the router's base path handling; `to` is typed.
           // The scanner (a scanner-only role's start) loads as its own document, the one allowed the camera.
@@ -85,8 +92,8 @@ function AdminLayout() {
     (to: string) => canAccessAdminPath(to, { permissions, isSuperAdmin }),
     [permissions, isSuperAdmin],
   );
-  // Active apps' pages join the section their placement names (apps.view only).
-  const appPages = useAppNavPages(canOpen("/admin/apps"));
+  // Active apps' pages join the section their placement names.
+  const appPages = useAppNavPages(opensApps(authContext));
   const nav = useMemo(() => visibleNav(canOpen, appPages), [canOpen, appPages]);
   // Search finds every page; the sidebar lists the advanced ones (Price lists,
   // Translate & adapt) once the store uses them.

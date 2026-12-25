@@ -1,14 +1,16 @@
 // Where active apps appear in the dashboard (packages/plugin-sdk/docs/apps.md,
 // "Admin surfaces"): their pages in the navigation, cards on resource detail
 // pages, actions on detail pages and bulk bars, and widgets on Home. One
-// cached read (`GET /api/v1/admin/apps/surfaces`) serves them all, and only
-// for staff who may view apps. This module stays light (no UI schema, no
+// cached read (`GET /api/v1/admin/apps/surfaces`) serves them all, each person
+// what they may open, and only for staff who may open an app. This module stays light (no UI schema, no
 // renderer) because the shell and every list page import it.
-import { useMemo } from "react";
+import { useCallback, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { usePermissions } from "~/contexts/PermissionContext";
-import { useLocale } from "~/i18n";
+import { useLocale, type Locale } from "~/i18n";
+import { opensApps } from "~/lib/admin-access";
 import { ADMIN_PERMISSIONS } from "~/lib/admin-permissions";
+import { holdsAppPermission } from "@scalius/core/auth/rbac/app-rights";
 import { localizedSurfaces } from "../app-text";
 import { appSurfacesQueryOptions, type AppAdminSurfaces } from "~/lib/api-query-options/apps";
 import type { AppRouteMethod } from "~/lib/app-route";
@@ -96,11 +98,10 @@ export function targetLocation(app: Pick<AppSurfaces, "id">, target: PluginUiTar
 
 /**
  * Every active app's surfaces, titled in the dashboard's language; empty
- * without apps.view, while loading, or when the read failed.
+ * for staff who open no app, while loading, or when the read failed.
  */
 function useAppSurfaces(): readonly AppSurfaces[] {
-  const { hasPermission } = usePermissions();
-  const canView = hasPermission(ADMIN_PERMISSIONS.APPS_VIEW);
+  const canView = opensApps(usePermissions());
   const locale = useLocale();
   const { data } = useQuery({ ...appSurfacesQueryOptions(), enabled: canView });
   return useMemo(
@@ -109,10 +110,15 @@ function useAppSurfaces(): readonly AppSurfaces[] {
   );
 }
 
-/** Staff may run apps' actions (buttons, forms, detail and bulk actions). */
-export function useCanUseApps(): boolean {
-  const { hasPermission } = usePermissions();
-  return hasPermission(ADMIN_PERMISSIONS.APPS_VIEW) && hasPermission(ADMIN_PERMISSIONS.APPS_USE);
+/**
+ * Whether staff may run an app's actions (buttons, forms, detail and bulk
+ * actions): they use every app, or hold a permission of this one. Which of
+ * them the API answers per route.
+ */
+export function useCanUseApp(): (pluginId: string) => boolean {
+  const { hasPermission, permissions } = usePermissions();
+  const every = hasPermission(ADMIN_PERMISSIONS.APPS_VIEW) && hasPermission(ADMIN_PERMISSIONS.APPS_USE);
+  return useCallback((pluginId) => every || holdsAppPermission(permissions, pluginId), [every, permissions]);
 }
 
 /** The cards apps show on one resource's detail page, in app order. */
@@ -129,17 +135,15 @@ export function useAppCards(target: AppTarget): Array<{ app: AppSurfaces; card: 
 /**
  * The actions staff can run on a resource: `bulk: false` ones on its detail
  * page, `bulk: true` ones on its list's bulk bar (the manifest's "detail page
- * or bulk bar"). Empty without apps.use.
+ * or bulk bar"). None of an app they may only look at.
  */
 export function useAppActions(target: AppTarget, bulk: boolean): Array<{ app: AppSurfaces; action: AppAction }> {
   const apps = useAppSurfaces();
-  const canUse = useCanUseApps();
+  const canUse = useCanUseApp();
   return useMemo(
-    () => (canUse
-      ? apps.flatMap((app) => app.actions
-        .filter((action) => action.target === target && action.bulk === bulk && isAppRouteDeclared(app, action.route, "POST"))
-        .map((action) => ({ app, action })))
-      : []),
+    () => apps.filter((app) => canUse(app.id)).flatMap((app) => app.actions
+      .filter((action) => action.target === target && action.bulk === bulk && isAppRouteDeclared(app, action.route, "POST"))
+      .map((action) => ({ app, action }))),
     [apps, bulk, canUse, target],
   );
 }
@@ -162,22 +166,17 @@ export interface AppNavPage {
   to: string;
 }
 
-/**
- * Active apps' pages and full screens for the navigation. The shell calls it above the
- * permission context, so it takes the apps.view decision itself.
- */
+/** Active apps' pages and full screens in the dashboard's language, as every other app surface is. */
+export function appNavPages(apps: readonly AppSurfaces[], locale: Locale): AppNavPage[] {
+  return apps.map((app) => localizedSurfaces(app, locale)).flatMap((app) => [
+    ...app.screens.map((screen) => ({ placement: screen.placement, title: screen.title, to: appScreenPath(app.id, screen.id) })),
+    ...app.pages.map((page) => ({ placement: page.placement, title: page.title, to: appPagePath(app.id, page.id) })),
+  ]);
+}
+
+/** `appNavPages` for the shell, which calls it above the permission context and so decides `canView` itself (`opensApps`). */
 export function useAppNavPages(canView: boolean): readonly AppNavPage[] {
   const locale = useLocale();
   const { data } = useQuery({ ...appSurfacesQueryOptions(), enabled: canView });
-  // Titled in the dashboard's language, as every other app surface is (the app's own translations).
-  return useMemo(
-    () => (canView && data
-      ? data.map((app) => localizedSurfaces(app, locale))
-        .flatMap((app) => [
-          ...app.screens.map((screen) => ({ placement: screen.placement, title: screen.title, to: appScreenPath(app.id, screen.id) })),
-          ...app.pages.map((page) => ({ placement: page.placement, title: page.title, to: appPagePath(app.id, page.id) })),
-        ])
-      : []),
-    [canView, data, locale],
-  );
+  return useMemo(() => (canView && data ? appNavPages(data, locale) : []), [canView, data, locale]);
 }

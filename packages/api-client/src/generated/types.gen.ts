@@ -10224,9 +10224,15 @@ export type AppFeature = {
             sensitive: boolean;
         }>;
         /**
-         * Scopes of this feature the app's rights lend (<right>.<scope>), approved with it.
+         * Scopes of this feature that rights of the app lend, approved with it.
          */
-        lentScopes: Array<string>;
+        lentScopes: Array<{
+            right: {
+                id: string;
+                name: string;
+            };
+            scope: 'read_products' | 'write_products' | 'read_inventory' | 'write_inventory' | 'read_orders' | 'write_orders' | 'write_payments' | 'write_payment_methods' | 'write_refunds' | 'write_fulfillments' | 'write_digital_access' | 'write_warranties' | 'read_customers' | 'write_customers' | 'write_marketing' | 'send_messages_any' | 'read_customer_names' | 'read_customer_emails' | 'read_customer_phones' | 'read_customer_addresses' | 'read_discounts' | 'write_discounts' | 'read_content' | 'write_content' | 'read_objects' | 'write_objects' | 'read_files' | 'write_files' | 'read_gift_cards' | 'write_gift_cards' | 'write_webhooks' | 'read_settings' | 'write_taxes' | 'write_markets' | 'write_themes' | 'write_navigation' | 'write_places' | 'write_shipping' | 'read_product_costs' | 'read_conversations' | 'write_conversations' | 'write_payouts' | 'read_staff' | 'read_reviews' | 'write_reviews' | 'read_analytics' | 'read_translations' | 'write_translations' | 'write_seo' | 'write_notification_templates';
+        }>;
         /**
          * Outside services this feature talks to.
          */

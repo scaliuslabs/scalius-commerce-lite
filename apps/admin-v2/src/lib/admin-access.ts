@@ -6,7 +6,12 @@ import {
   type PagePermissionConfig,
 } from "@scalius/core/auth/rbac/page-permissions";
 
+import { holdsAppPermission } from "@scalius/core/auth/rbac/app-rights";
+import { ADMIN_PERMISSIONS } from "./admin-permissions";
+
 export const ADMIN_ACCESS_DENIED_PATH = "/admin/access-denied";
+/** Where staff start who may open no page of the store's own: a cashier's is their app's (routes/admin.tsx). */
+export const ADMIN_ACCOUNT_PATH = "/admin/account";
 
 /**
  * Where an owner-only page sends anyone else: connecting a developer tool or
@@ -77,6 +82,11 @@ export function hasAdminPermission(
   permission: string,
 ): boolean {
   return context.isSuperAdmin || toPermissionSet(context.permissions).has(permission);
+}
+
+/** Whether anything apps add is theirs to see: they view every app, or hold a permission of one. */
+export function opensApps(context: Pick<AdminAccessContext, "isSuperAdmin" | "permissions">): boolean {
+  return hasAdminPermission(context, ADMIN_PERMISSIONS.APPS_VIEW) || holdsAppPermission(context.permissions, true);
 }
 
 export function canAccessAdminPath(

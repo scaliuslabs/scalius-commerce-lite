@@ -34,14 +34,15 @@ function subscribeConnection(changed: () => void) {
   };
 }
 
-/** Back to the dashboard page that opened the screen, else Home. */
-function leaveScreen() {
+/** Back to the dashboard page that opened the screen, else Home; or to the one page named. */
+function leaveScreen(closeTo?: string) {
+  if (closeTo) return window.location.assign(withDashboardBasePath(closeTo));
   const opener = document.referrer;
   if (window.history.length > 1 && opener && new URL(opener).origin === window.location.origin) window.history.back();
   else window.location.assign(withDashboardBasePath("/admin"));
 }
 
-export function AppScreenPage({ appId, screenId, person }: { appId: string; screenId: string; person: ScreenPerson }) {
+export function AppScreenPage({ appId, screenId, person, closeTo }: { appId: string; screenId: string; person: ScreenPerson; closeTo?: string }) {
   const t = useMessages(appScreenMessages);
   const locale = useLocale();
   const { data, isPending } = useQuery(appSurfacesQueryOptions());
@@ -50,7 +51,7 @@ export function AppScreenPage({ appId, screenId, person }: { appId: string; scre
     return found && localizedSurfaces(found, locale);
   }, [appId, data, locale]);
   const screen = app?.screens.find((entry) => entry.id === screenId);
-  if (app && screen) return <OpenScreen app={app} screen={screen} person={person} />;
+  if (app && screen) return <OpenScreen app={app} screen={screen} person={person} onClose={() => leaveScreen(closeTo)} />;
   return (
     <main className="flex h-svh items-center justify-center bg-background p-4 text-foreground">
       {isPending ? null : (
@@ -66,11 +67,11 @@ export function AppScreenPage({ appId, screenId, person }: { appId: string; scre
   );
 }
 
-function OpenScreen({ app, screen, person }: { app: AppAdminSurfaces; screen: AppAdminSurfaces["screens"][number]; person: ScreenPerson }) {
+function OpenScreen({ app, screen, person, onClose }: { app: AppAdminSurfaces; screen: AppAdminSurfaces["screens"][number]; person: ScreenPerson; onClose: () => void }) {
   const t = useMessages(appScreenMessages);
   const online = useSyncExternalStore(subscribeConnection, () => navigator.onLine);
   const [signedOut, setSignedOut] = useState(false);
-  const view = useScreenFrame({ app, screenId: screen.id, person, onClose: leaveScreen });
+  const view = useScreenFrame({ app, screenId: screen.id, person, onClose });
   const names = { screen: screen.title, app: app.name };
 
   useEffect(() => {
@@ -95,7 +96,7 @@ function OpenScreen({ app, screen, person }: { app: AppAdminSurfaces; screen: Ap
           ) : null}
         </div>
         <span className="hidden max-w-48 truncate text-body text-sidebar-muted-foreground sm:inline" title={t("signedInAs", { name: person.name })}>{person.name}</span>
-        <Button type="button" variant="ghost" size="sm" onClick={leaveScreen}>
+        <Button type="button" variant="ghost" size="sm" onClick={onClose}>
           <X aria-hidden />
           {t("close")}
         </Button>

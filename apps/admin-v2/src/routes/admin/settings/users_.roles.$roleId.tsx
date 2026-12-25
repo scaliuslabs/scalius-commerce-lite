@@ -25,6 +25,7 @@ import { useSaveBar, problemsAt } from "~/components/admin/shared/SaveBar";
 import { SettingsLoadFailure } from "~/components/admin/settings/SettingsLoadFailure";
 import { SettingsCard, SettingsCardLoading, SettingsField, SettingsPage } from "~/components/admin/settings/SettingsPage";
 import {
+  AppPermissionChecklist,
   PermissionChecklist,
   failure,
   saveFailure,
@@ -147,6 +148,12 @@ function RoleForm({ role, initial, readOnly = false }: {
   });
   const checked = new Set(draft.permissions);
   const canGrant = (permission: string) => viewer.isOwner || viewer.permissions.has(permission);
+  const boxes = {
+    id: `role-${role?.id ?? "new"}`,
+    checked,
+    disabled: readOnly,
+    onChange: (next: Set<string>) => setDraft({ ...draft, permissions: [...next].sort() }),
+  };
   return (
     <>
       <Card>
@@ -167,13 +174,11 @@ function RoleForm({ role, initial, readOnly = false }: {
       <SettingsCard
         title={t("permissions")}
         rows={
-          <PermissionChecklist
-            id={`role-${role?.id ?? "new"}`}
-            checked={checked}
-            disabled={readOnly}
-            canGrant={canGrant}
-            onChange={(next) => setDraft({ ...draft, permissions: [...next].sort() })}
-          />
+          <>
+            <PermissionChecklist {...boxes} canGrant={canGrant} />
+            {/* A built-in role holds no app's permission, so there is nothing to show. */}
+            {readOnly ? null : <AppPermissionChecklist {...boxes} />}
+          </>
         }
       />
       {role && !readOnly ? <DeleteRole role={role} /> : null}

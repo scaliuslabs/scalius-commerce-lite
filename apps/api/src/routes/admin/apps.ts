@@ -65,6 +65,7 @@ import {
   pluginGrantKey,
   pluginGrantRequest,
   pluginHasStorefrontModule,
+  pluginLentScopeKey,
   appSettingsSections,
   providerOwnSettingKeys,
   providerSettingKeys,
@@ -314,7 +315,8 @@ const appFeatureSchema = z.object({
   recommended: z.boolean().openapi({ description: "Suggested during setup; it still starts off." }),
   request: z.object({
     scopes: z.array(scopeRowSchema).openapi({ description: "Store access this feature adds, for its consent dialog." }),
-    lentScopes: z.array(z.string()).openapi({ description: "Scopes of this feature the app's rights lend (<right>.<scope>), approved with it." }),
+    lentScopes: z.array(z.object({ right: z.object({ id: z.string(), name: z.string() }), scope: z.enum(PLUGIN_SCOPE_NAMES) }))
+      .openapi({ description: "Scopes of this feature that rights of the app lend, approved with it." }),
     allowedHosts: z.array(z.string()).openapi({ description: "Outside services this feature talks to." }),
     providers: z.array(z.object({ id: z.string(), kind: z.enum(PROVIDER_KINDS), name: z.string(), icon: z.string().nullable() })),
     events: z.array(z.string()),
@@ -600,11 +602,13 @@ async function featureRows(installation: PluginInstallation) {
   const owned = (map: Map<string, string>, id: string) => [...map].filter(([, owner]) => owner === id).map(([key]) => key);
   const pageIds = new Set(declared.admin.pages.map((page) => page.id));
   // A right may lend a scope only this feature brings: that is approved with it, so its dialog lists it.
-  const others = installation.features;
-  const lentWith = (id: string) => pluginGrantAdditions(
-    pluginGrantRequest(declared, others.filter((feature) => feature !== id)),
-    pluginGrantRequest(declared, [...others, id]),
-  ).lentScopes;
+  const lentWith = (id: string) => {
+    const without = pluginGrantRequest(declared, installation.features.filter((feature) => feature !== id)).lentScopes;
+    const lent = pluginGrantRequest(declared, [...installation.features, id]).lentScopes;
+    return (declared.rights ?? []).flatMap(({ id: right, name, lends = [] }) => lends
+      .filter((scope) => lent.includes(pluginLentScopeKey(right, scope)) && !without.includes(pluginLentScopeKey(right, scope)))
+      .map((scope) => ({ right: { id: right, name }, scope })));
+  };
   return Promise.all(declared.features.map(async (feature) => {
     const enabled = installation.features.includes(feature.id);
     const request = pluginFeatureRequest(declared, feature.id)!;

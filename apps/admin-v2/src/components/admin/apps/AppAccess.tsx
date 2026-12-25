@@ -227,6 +227,27 @@ export function AppAccess({ app, consent }: { app: AppDetail; consent?: ReactNod
     );
   }
 
+  if (request.lentScopes.length > 0) {
+    sections.push(
+      <Section key="rights" title={t("access_rights")}>
+        {request.lentScopes.map((lent) => {
+          const [right, scope] = lent.split(".") as [string, string];
+          const asked = app.scopes.find((each) => each.name === scope);
+          return (
+            <li key={lent} className="flex items-start justify-between gap-3 text-body">
+              <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                {t("lentScope", { right: app.rights.find((each) => each.id === right)?.name ?? right, access: asked ? scopeText(`scope_${asked.name}`) : scope })}
+                {newBadge(isNew("lentScopes", lent))}
+              </span>
+              {asked?.sensitive ? <Badge variant="attention">{t("sensitive")}</Badge> : null}
+            </li>
+          );
+        })}
+        <li className="text-caption text-muted-foreground">{t("access_rights_help")}</li>
+      </Section>,
+    );
+  }
+
   const recipients = request.messageRecipients ?? [];
   if (recipients.length > 0) {
     sections.push(

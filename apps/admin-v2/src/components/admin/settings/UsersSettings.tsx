@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { lazy, Suspense, useMemo, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { Link, useRouteContext, useRouter } from "@tanstack/react-router";
 import { ChevronDown, ChevronRight } from "lucide-react";
@@ -17,7 +17,8 @@ import { AdminApiResponseError } from "~/lib/admin-api-error";
 import { readApiFieldIssues } from "~/lib/api-field-errors";
 import { refreshAdminRouteContext } from "~/lib/admin-route-context";
 import { apiData } from "~/lib/api";
-import type { AdminUser, RbacRole } from "~/lib/api-query-options/rbac";
+import { appPermissionsQueryOptions, type AdminUser, type AppPermissions, type RbacRole } from "~/lib/api-query-options/rbac";
+import { appOfPermission } from "@scalius/core/auth/rbac/app-rights";
 import { rolesQuery, staffQuery } from "~/lib/api-query-options/settings-screens";
 import { queryKeys } from "~/lib/query-keys";
 import { useMessages } from "~/i18n";
@@ -55,6 +56,19 @@ export function useViewer() {
   };
 }
 type Viewer = ReturnType<typeof useViewer>;
+
+/** An app's permissions the viewer may give: the API says which (`mayGive`). */
+function givable(apps: readonly AppPermissions[]): string[] {
+  return apps.flatMap((app) => [app.use, ...app.rights]).filter((entry) => entry.mayGive).map((entry) => entry.permission);
+}
+
+/** The viewer, whose permissions here are all they may give in these roles; asks about apps' only when a role has one they do not hold. */
+export function useGiver(roles: readonly Pick<RbacRole, "permissions">[] | undefined): Viewer {
+  const viewer = useViewer();
+  const asks = !viewer.isOwner && (roles ?? []).some((role) => role.permissions.some((name) => appOfPermission(name) !== null && !viewer.permissions.has(name)));
+  const { data } = useQuery({ ...appPermissionsQueryOptions(), enabled: asks });
+  return useMemo(() => (asks && data ? { ...viewer, permissions: new Set([...viewer.permissions, ...givable(data)]) } : viewer), [asks, data, viewer]);
+}
 
 /** Built-in roles in the merchant's language; custom roles as typed. */
 export function useRoleName() {
@@ -111,68 +125,87 @@ export function saveFailure(error: unknown, t: UsersMessages, fallback: string, 
  * action ticks what it needs; unticking a view unticks what depends on it.
  * Permissions the viewer can't hand out are shown but disabled.
  */
-export function PermissionChecklist({
-  id,
-  checked,
-  disabled,
-  canGrant = () => true,
-  onChange,
-}: {
-  id: string;
+export function PermissionChecklist({ id, ...boxes }: PermissionBoxes & { id: string }) {
+  const group = useMessages(permissionGroupMessages);
+  const label = useMessages(permissionMessages);
+  return PERMISSION_GROUPS.map(({ group: key, permissions }) => (
+    <PermissionSection key={key} id={`${id}-${key}`} title={group(key)} {...boxes} permissions={permissions.map((name) => ({ name, content: label(name) }))} />
+  ));
+}
+
+export interface PermissionBoxes {
   checked: ReadonlySet<string>;
   disabled: boolean;
   canGrant?: (permission: string) => boolean;
   onChange: (next: Set<string>) => void;
+}
+
+/** One collapsible section of the checklist. */
+export function PermissionSection({ id, title, permissions, checked, disabled, canGrant = () => true, onChange }: PermissionBoxes & {
+  id: string;
+  title: string;
+  permissions: ReadonlyArray<{ name: string; content: ReactNode }>;
 }) {
   const t = useMessages(usersMessages);
-  const group = useMessages(permissionGroupMessages);
-  const label = useMessages(permissionMessages);
-  return PERMISSION_GROUPS.map(({ group: key, permissions }) => {
-    const on = permissions.filter((permission) => checked.has(permission)).length;
-    const changeable = permissions.filter(canGrant);
-    return (
-      <div key={key} className="border-t border-border first:border-t-0">
-        <Collapsible>
-          <div className="flex min-h-12 items-center gap-3 px-4">
-            <Checkbox
-              aria-label={t("allIn", { group: group(key) })}
-              checked={on === permissions.length ? true : on > 0 ? "indeterminate" : false}
-              disabled={disabled || changeable.length === 0}
-              onCheckedChange={(value) => onChange(togglePermissions(checked, changeable, value === true))}
-            />
-            <CollapsibleTrigger asChild>
-              <button type="button" className="group flex min-h-12 flex-1 items-center gap-2 text-start text-body">
-                <span id={`${id}-${key}`} className="flex-1 font-medium">{group(key)}</span>
-                <span className="text-muted-foreground tabular-nums">
-                  {t("selectedCount", { count: on, total: permissions.length })}
+  const on = permissions.filter(({ name }) => checked.has(name)).length;
+  const changeable = permissions.map(({ name }) => name).filter(canGrant);
+  return (
+    <div className="border-t border-border first:border-t-0">
+      <Collapsible>
+        <div className="flex min-h-12 items-center gap-3 px-4">
+          <Checkbox
+            aria-label={t("allIn", { group: title })}
+            checked={on === permissions.length ? true : on > 0 ? "indeterminate" : false}
+            disabled={disabled || changeable.length === 0}
+            onCheckedChange={(value) => onChange(togglePermissions(checked, changeable, value === true))}
+          />
+          <CollapsibleTrigger asChild>
+            <button type="button" className="group flex min-h-12 flex-1 items-center gap-2 text-start text-body">
+              <span id={id} className="flex-1 font-medium">{title}</span>
+              <span className="text-muted-foreground tabular-nums">
+                {t("selectedCount", { count: on, total: permissions.length })}
+              </span>
+              <ChevronDown className="size-4 text-muted-foreground transition-transform group-data-[state=open]:rotate-180" aria-hidden="true" />
+            </button>
+          </CollapsibleTrigger>
+        </div>
+        <CollapsibleContent>
+          <div role="group" aria-labelledby={id} className="pb-2 ps-11 pe-4">
+            {permissions.map(({ name, content }) => (
+              <label
+                key={name}
+                className={cn("flex min-h-11 items-start gap-3 py-2.5 text-body", isDependentPermission(name) && "ps-7")}
+              >
+                <span className="flex h-lh items-center">
+                  <Checkbox
+                    checked={checked.has(name)}
+                    disabled={disabled || !canGrant(name)}
+                    onCheckedChange={(value) => onChange(togglePermissions(checked, [name], value === true))}
+                  />
                 </span>
-                <ChevronDown className="size-4 text-muted-foreground transition-transform group-data-[state=open]:rotate-180" aria-hidden="true" />
-              </button>
-            </CollapsibleTrigger>
+                {content}
+              </label>
+            ))}
           </div>
-          <CollapsibleContent>
-            <div role="group" aria-labelledby={`${id}-${key}`} className="pb-2 ps-11 pe-4">
-              {permissions.map((permission) => (
-                <label
-                  key={permission}
-                  className={cn("flex min-h-11 items-start gap-3 py-2.5 text-body", isDependentPermission(permission) && "ps-7")}
-                >
-                  <span className="flex h-lh items-center">
-                    <Checkbox
-                      checked={checked.has(permission)}
-                      disabled={disabled || !canGrant(permission)}
-                      onCheckedChange={(value) => onChange(togglePermissions(checked, [permission], value === true))}
-                    />
-                  </span>
-                  {label(permission)}
-                </label>
-              ))}
-            </div>
-          </CollapsibleContent>
-        </Collapsible>
-      </div>
-    );
-  });
+        </CollapsibleContent>
+      </Collapsible>
+    </div>
+  );
+}
+
+// Their words and what each right lends: only for a store with an approved app.
+const AppPermissionSections = lazy(() => import("./AppPermissionSections"));
+
+/** The checklist's sections of apps, one each: what a role or person may hold of it. */
+export function AppPermissionChecklist({ id, ...boxes }: Omit<PermissionBoxes, "canGrant"> & { id: string }) {
+  const { data: apps } = useQuery(appPermissionsQueryOptions());
+  if (!apps || apps.length === 0) return null;
+  const mayGive = new Set(givable(apps));
+  return (
+    <Suspense fallback={null}>
+      <AppPermissionSections id={id} apps={apps} {...boxes} canGrant={(permission) => mayGive.has(permission)} />
+    </Suspense>
+  );
 }
 
 /** A list row: a link when it opens something, otherwise plain text with no chevron. */
@@ -206,9 +239,9 @@ function AddStaffForm() {
   const t = useMessages(usersMessages);
   const common = useMessages(settingsMessages);
   const roleName = useRoleName();
-  const viewer = useViewer();
   const queryClient = useQueryClient();
   const roles = useQuery(rolesQuery);
+  const viewer = useGiver(roles.data);
   const empty = { name: "", email: "", roleId: "" };
   const [draft, setDraft] = useState(empty);
   useSaveBar({

@@ -20,11 +20,13 @@ import { useSaveBar, problemsAt } from "~/components/admin/shared/SaveBar";
 import { SettingsLoadFailure } from "~/components/admin/settings/SettingsLoadFailure";
 import { SettingsCard, SettingsCardLoading, SettingsPage } from "~/components/admin/settings/SettingsPage";
 import {
+  AppPermissionChecklist,
   PermissionChecklist,
   failure,
   saveFailure,
   useAccessRefresh,
   useRoleName,
+  useGiver,
   useViewer,
 } from "~/components/admin/settings/UsersSettings";
 import {
@@ -145,9 +147,9 @@ function StaffAccessForm({ member }: { member: AdminUser }) {
   const t = useMessages(usersMessages);
   const common = useMessages(settingsMessages);
   const roleName = useRoleName();
-  const viewer = useViewer();
   const refresh = useAccessRefresh();
   const { data: roles, isError, refetch } = useQuery(rolesQuery);
+  const viewer = useGiver(roles);
   const saved = useMemo(
     () => normalizeAccess({ roleIds: member.roles.map((role) => role.id), ...member.overrides }),
     [member],
@@ -186,6 +188,12 @@ function StaffAccessForm({ member }: { member: AdminUser }) {
   if (!roles) return <SettingsCardLoading />;
   const effective = effectivePermissions(draft, roles);
   const canGrant = (permission: string) => viewer.isOwner || viewer.permissions.has(permission);
+  const boxes = {
+    id: `staff-${member.id}`,
+    checked: effective,
+    disabled: locked,
+    onChange: (next: Set<string>) => setDraft(setAccessPermissions(draft, roles, next)),
+  };
   return (
     <>
       <SettingsCard title={t("roles")} description={roles.some((role) => !canGrantRole(role, viewer)) ? t("onlyYourAccess") : undefined}>
@@ -217,13 +225,10 @@ function StaffAccessForm({ member }: { member: AdminUser }) {
         title={t("permissions")}
         description={member.rolesTruncated || member.overridesTruncated ? t("accessTooLarge") : t("personalHelp")}
         rows={
-          <PermissionChecklist
-            id={`staff-${member.id}`}
-            checked={effective}
-            disabled={locked}
-            canGrant={canGrant}
-            onChange={(next) => setDraft(setAccessPermissions(draft, roles, next))}
-          />
+          <>
+            <PermissionChecklist {...boxes} canGrant={canGrant} />
+            <AppPermissionChecklist {...boxes} />
+          </>
         }
       />
     </>

@@ -3,14 +3,14 @@ import { createFileRoute, redirect } from "@tanstack/react-router";
 import { DeviceSignInPage } from "~/components/admin/app-devices/DeviceSignInPage";
 import { ThemeProvider } from "~/components/admin/layout/ThemeProvider";
 import { DeferredToaster } from "~/components/ui/deferred-toaster";
-import { ADMIN_PERMISSIONS } from "~/lib/admin-permissions";
+import { opensApps } from "~/lib/admin-access";
 import { getFreshAdminRouteContext } from "~/lib/admin-route-context";
 import { RouteErrorComponent } from "~/lib/route-error";
 
 export const Route = createFileRoute("/device")({
   beforeLoad: async () => {
     const context = await getFreshAdminRouteContext();
-    if (!context.isSuperAdmin && !context.permissions.includes(ADMIN_PERMISSIONS.APPS_VIEW)) throw redirect({ to: "/admin" });
+    if (!opensApps(context)) throw redirect({ to: "/admin" });
     return context;
   },
   head: () => ({
