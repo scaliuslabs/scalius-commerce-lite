@@ -1,6 +1,8 @@
 import { OBJECT_HANDLE_PATTERN, prepareObjectData, objectDataWire } from "@scalius/shared/plugins/objects";
 import { customFieldsReadFields, FUNCTION_READ_JOIN_SEPARATOR, functionClock, functionReadHop, functionReadJoin, functionReadKey, isCustomFieldsRead, isListRead, isPerLineRead, type FunctionReadDeclaration, type FunctionReadRecord, type FunctionReads } from "@scalius/shared/plugins/function-reads";
+import { kvStorageRules, OBJECT_BATCH_MAX_OPS, objectStorageRules, PLUGIN_KV_LIST_LIMIT } from "@scalius/shared/plugins/app-storage";
 import { pluginManifestPolicyIssues } from "@scalius/shared/plugins/manifest-policy";
+import { PLUGIN_MARKETING_KEY_SECONDS, PLUGIN_MESSAGE_KEY_SECONDS } from "@scalius/shared/plugins/messaging";
 import { customFieldWireValue, isCustomFieldMoney, parseCustomFieldValidations, parseCustomFieldValue, type CustomFieldType } from "@scalius/shared/custom-fields";
 // `@scalius/plugin-sdk/testing`: run a plugin's handlers in a unit test with
 // the same runtime the platform uses (./runtime), over an in-memory bridge.
@@ -242,6 +244,10 @@ function refuse(code: AppErrorCode, message: string): never {
   throw new Error(`[${code}] ${message}`);
 }
 
+// What the platform's own stores check, told to refuse in this kit's way.
+const { requireRecordId, requireRecord, recordIndexColumns } = objectStorageRules(refuse);
+const { requireKvKey, requireKvPrefix, requireKvRevision, requireKvValue, requireKvTtl } = kvStorageRules(refuse);
+
 function rank(value: Scalar): [number, Scalar] {
   if (value === null) return [0, 0];
   if (typeof value === "boolean") return [value ? 2 : 1, 0];
@@ -285,13 +291,21 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
   // Revisions, as the platform keeps them: every write advances one.
   const revisions = new Map<string, number>();
   const kvRevisions = new Map<string, number>();
+  /** When an entry set with `ttlSeconds` ends, in whole seconds as the platform keeps it. */
+  const kvExpiry = new Map<string, number>();
+  /** The live entry's revision, or null; an expired entry goes, as the platform reads it. */
+  const kvLive = (key: string): number | null => {
+    if ((kvExpiry.get(key) ?? Infinity) <= Math.floor(clock() / 1000)) dropKv(key);
+    return kv.has(key) ? kvRevisions.get(key) ?? 1 : null;
+  };
+  const dropKv = (key: string) => {
+    for (const map of [kv, kvRevisions, kvExpiry]) map.delete(key);
+  };
   const revisionKey = (name: string, id: string) => `${name}\u0000${id}`;
   const customFields = new Map<string, Record<string, unknown>>();
   const logs: PluginLogRecord[] = [];
-  /** Email idempotency keys and whether their first send went (the platform keeps them 24 hours). */
-  const emailKeys = new Map<string, boolean>();
-  /** SMS idempotency keys, the same way. */
-  const smsKeys = new Map<string, boolean>();
+  /** When each message's idempotency key ends, by channel and key. */
+  const messageKeys = new Map<string, number>();
   const sent = { emails: [] as unknown[], sms: [] as unknown[], notices: [] as unknown[], pushes: [] as unknown[], timeline: [] as unknown[], holds: [] as unknown[], releases: [] as unknown[], risks: [] as unknown[] };
   /** Customer roles the app granted, by customer id then role (the platform keeps them per app). */
   const roles = new Map<string, Map<string, { ref: string | null; grantedAt: string }>>();
@@ -442,18 +456,19 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
   };
 
   /** One email or SMS as the platform answers it: once per key, to a subscriber when it is marketing, unless the test refuses it. */
-  const sendMessage = (input: unknown, channel: "email" | "sms", keys: Map<string, boolean>, outbox: unknown[]): PluginMessageResult => {
+  const sendMessage = (channel: "email" | "sms", input: unknown, outbox: unknown[]): PluginMessageResult => {
     checkMessage(input, channel);
-    const key = (input as { idempotencyKey?: unknown }).idempotencyKey;
+    const { idempotencyKey: key, marketing } = input as { idempotencyKey?: unknown; marketing?: unknown };
+    const kept = `${channel}:${key}`;
     if (key !== undefined) {
       if (typeof key !== "string" || !/^[\x20-\x7E]{8,200}$/u.test(key)) refuse("messaging_invalid", "idempotencyKey is 8 to 200 printable characters.");
       // A repeat answers the first outcome and sends nothing.
-      if (keys.has(key)) return { status: "sent", duplicate: true };
+      if ((messageKeys.get(kept) ?? 0) > clock()) return { status: "sent", duplicate: true };
     }
     if (!consented(input, channel)) return { status: "refused", reason: "no_consent" };
     const refused = options.refuseMessage?.(channel, copy(input) as { customerId?: string });
     if (refused) return refused;
-    if (typeof key === "string") keys.set(key, true);
+    if (key !== undefined) messageKeys.set(kept, clock() + (marketing === true ? PLUGIN_MARKETING_KEY_SECONDS : PLUGIN_MESSAGE_KEY_SECONDS) * 1000);
     outbox.push(copy(input));
     return { status: "sent" };
   };
@@ -471,7 +486,7 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
       ? await options.api(operation, input as PluginApiCallInput | undefined, { scopes: [...manifest.scopes] })
       : { ok: false, status: 404, data: null, error: { code: "api_unknown_operation", message: `Unknown operation ${operation}.` } }),
     objectsGet: async (name, id) => {
-      const data = object(name).get(id);
+      const data = object(name).get(requireRecordId(id));
       return data ? copy({ data, revision: revisions.get(revisionKey(name, id)) ?? 1, ...(metadata.get(revisionKey(name, id)) ?? { handle: null, status: defaultStatus(name) }) }) : null;
     },
     objectsGetByHandle: async (name, handle) => {
@@ -485,7 +500,7 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
     // All-or-nothing, as one platform batch: every condition and unique index
     // is checked against the state the whole batch leaves before anything changes.
     objectsWrite: async (operations) => {
-      if (!Array.isArray(operations) || operations.length < 1 || operations.length > 25) refuse("object_invalid_batch", "A batch has 1 to 25 operations.");
+      if (!Array.isArray(operations) || operations.length < 1 || operations.length > OBJECT_BATCH_MAX_OPS) refuse("object_invalid_batch", `A batch has 1 to ${OBJECT_BATCH_MAX_OPS} operations.`);
       const staged = new Map([...records].map(([name, store]) => [name, new Map(store)]));
       const stagedMetadata = new Map(metadata);
       const seen = new Set<string>();
@@ -495,7 +510,7 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
         const { op, object: name, id, expectedRevision } = operation as { op?: unknown; object: string; id: string; expectedRevision?: unknown };
         if (op !== "put" && op !== "delete" && op !== "check") refuse("object_invalid_batch", "Each operation is a put, delete or check.");
         const store = staged.get(name) ?? refuse("object_undeclared_type", `Object type "${name}" is not declared in the manifest.`);
-        if (typeof id !== "string" || id.length < 1 || id.length > 128) refuse("object_invalid_id", "Record ids are 1 to 128 printable characters.");
+        requireRecordId(id);
         if (seen.has(revisionKey(name, id))) refuse("object_invalid_batch", "A batch writes each record once.");
         seen.add(revisionKey(name, id));
         if (expectedRevision !== undefined || op === "check") {
@@ -512,8 +527,7 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
           stagedMetadata.delete(revisionKey(name, id));
           touched.push({ name, id, written: false, existed: records.get(name)!.has(id) });
         } else {
-          const record = operation.record;
-          if (typeof record !== "object" || record === null || Array.isArray(record)) refuse("object_invalid", "A record is a plain JSON object.");
+          const record = requireRecord(operation.record).data;
           const previous = stagedMetadata.get(revisionKey(name, id));
           const handle = operation.handle === undefined ? previous?.handle ?? null : operation.handle;
           const status = operation.status === undefined ? previous?.status ?? defaultStatus(name) : operation.status;
@@ -521,8 +535,9 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
           if (status !== "active" && status !== "draft" && status !== "published") refuse("object_invalid", "Status is active, draft or published.");
           if (manifest.objects[name]!.storefront ? status === "active" : status !== "active") refuse("object_invalid", "Only storefront objects have draft or published status.");
           stagedMetadata.set(revisionKey(name, id), { handle, status } as { handle: string | null; status: "active" | "draft" | "published" });
-          const checked = prepareObjectData(manifest.objects[name]!, record as Record<string, unknown>, codec, status as "active" | "draft" | "published");
+          const checked = prepareObjectData(manifest.objects[name]!, record, codec, status as "active" | "draft" | "published");
           if (!checked.ok) refuse("object_invalid", checked.issues.map((issue) => `${issue.key}: ${issue.message}`).join("; "));
+          recordIndexColumns(manifest.objects[name]!, requireRecord(checked.data).data);
           store.set(id, wire(name, checked.data));
           touched.push({ name, id, written: true, existed: records.get(name)!.has(id) });
         }
@@ -581,22 +596,33 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
       if (!indexFor(name, filter, undefined)) refuse("object_unindexed_query", "Count by the leading fields of a declared index.");
       return [...object(name).values()].filter((data) => Object.entries(filter).every(([key, value]) => compare(scalar(data[key]), scalar(value)) === 0)).length;
     },
-    kvGet: async (key) => (kv.has(key) ? copy({ value: kv.get(key), revision: kvRevisions.get(key) ?? 1 }) : null),
+    kvGet: async (key) => {
+      const revision = kvLive(requireKvKey(key));
+      return revision === null ? null : copy({ value: kv.get(key), revision });
+    },
     kvSet: async (key, value, options) => {
-      const expected = options?.expectedRevision;
-      if (expected !== undefined && (kv.has(key) ? kvRevisions.get(key) ?? 1 : null) !== expected) {
+      const expected = options?.expectedRevision === undefined ? undefined : requireKvRevision(options.expectedRevision);
+      requireKvKey(key);
+      const stored = JSON.parse(requireKvValue(value)) as unknown;
+      const ttl = requireKvTtl(options?.ttlSeconds);
+      const current = kvLive(key);
+      if (expected !== undefined && current !== expected) {
         refuse("kv_conflict", `${key} changed since it was read: read it again and retry.`);
       }
-      const revision = (kv.has(key) ? kvRevisions.get(key) ?? 1 : 0) + 1;
-      kv.set(key, copy(value));
+      const revision = (current ?? 0) + 1;
+      kv.set(key, stored);
       kvRevisions.set(key, revision);
+      if (ttl === null) kvExpiry.delete(key);
+      else kvExpiry.set(key, Math.floor(clock() / 1000) + ttl);
       return { revision };
     },
     kvDelete: async (key) => {
-      kv.delete(key);
-      kvRevisions.delete(key);
+      dropKv(requireKvKey(key));
     },
-    kvList: async (prefix) => [...kv.keys()].filter((key) => key.startsWith(prefix ?? "")).sort(),
+    kvList: async (prefix = "") => {
+      const wanted = requireKvPrefix(prefix);
+      return [...kv.keys()].filter((key) => key.startsWith(wanted) && kvLive(key) !== null).sort().slice(0, PLUGIN_KV_LIST_LIMIT);
+    },
     httpFetch: async (url, init) => {
       let host = "";
       let port = "";
@@ -643,9 +669,9 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
     // customer needs read_customers; `to` a staff email, a declared recipient
     // field's value or send_messages_any; a marketing one write_marketing and
     // a customerId (consent is per customer); otherwise exactly one recipient.
-    // An idempotency key sends once (the platform keeps it 24 hours).
-    messagingEmail: async (input) => sendMessage(input, "email", emailKeys, sent.emails),
-    messagingSms: async (input) => sendMessage(input, "sms", smsKeys, sent.sms),
+    // An idempotency key sends once in 24 hours, a marketing message's in 90 days.
+    messagingEmail: async (input) => sendMessage("email", input, sent.emails),
+    messagingSms: async (input) => sendMessage("sms", input, sent.sms),
     messagingNotifyStaff: async (input) => void sent.notices.push(copy(input)),
     messagingPush: async (input) => {
       if (!pluginScopePermissions(manifest.scopes).has("customers.view")) refuse("messaging_not_allowed", "Sending to customers needs the read_customers scope.");
