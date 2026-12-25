@@ -47,7 +47,6 @@ export interface AuthOtpDeliveryReceiptResult {
     provider?: string;
     providerMessageId?: string | null;
     providerStatus?: string | null;
-    rawResponse?: string | null;
 }
 
 type AuthOtpDeliveryReceiptRow = typeof authOtpDeliveryReceipts.$inferSelect;
@@ -55,7 +54,7 @@ type AuthOtpDeliveryReceiptInsert = typeof authOtpDeliveryReceipts.$inferInsert;
 
 const PROCESSING_LEASE_SECONDS = 5 * 60;
 const MAX_ERROR_LENGTH = 500;
-const MAX_RAW_RESPONSE_LENGTH = 1000;
+const MAX_STATUS_LENGTH = 1000;
 const TERMINAL_STATUSES = new Set<AuthOtpDeliveryReceiptStatus>(["accepted", "skipped", "expired"]);
 /** A receipt whose code's expiry is not known ends this long after it is made (a code lives five minutes). */
 const UNKNOWN_EXPIRY_SECONDS = 10 * 60;
@@ -179,8 +178,7 @@ export async function markAuthOtpDeliveryReceiptAccepted(
             status: "accepted",
             provider: result.provider ?? undefined,
             providerMessageId: result.providerMessageId ?? null,
-            providerStatus: normalizeRawResponse(result.providerStatus ?? "accepted"),
-            rawResponse: normalizeRawResponse(result.rawResponse),
+            providerStatus: normalizeStatus(result.providerStatus ?? "accepted"),
             claimId: null,
             claimExpiresAt: null,
             lastError: null,
@@ -205,8 +203,7 @@ export async function markAuthOtpDeliveryReceiptFailed(
             status: "failed",
             provider: result.provider ?? undefined,
             providerMessageId: result.providerMessageId ?? null,
-            providerStatus: normalizeRawResponse(result.providerStatus),
-            rawResponse: normalizeRawResponse(result.rawResponse),
+            providerStatus: normalizeStatus(result.providerStatus),
             claimId: null,
             claimExpiresAt: null,
             lastError: normalizeError(error),
@@ -232,8 +229,7 @@ export async function markAuthOtpDeliveryReceiptSkipped(
             status: "skipped",
             provider: result.provider ?? undefined,
             providerMessageId: result.providerMessageId ?? null,
-            providerStatus: normalizeRawResponse(result.providerStatus ?? reason),
-            rawResponse: normalizeRawResponse(result.rawResponse),
+            providerStatus: normalizeStatus(result.providerStatus ?? reason),
             claimId: null,
             claimExpiresAt: null,
             lastError: normalizeError(reason),
@@ -391,9 +387,9 @@ function normalizeError(error: unknown): string {
     return message.slice(0, MAX_ERROR_LENGTH);
 }
 
-function normalizeRawResponse(value: string | null | undefined): string | null {
+function normalizeStatus(value: string | null | undefined): string | null {
     if (value == null) return null;
-    return String(value).slice(0, MAX_RAW_RESPONSE_LENGTH);
+    return String(value).slice(0, MAX_STATUS_LENGTH);
 }
 
 /**
