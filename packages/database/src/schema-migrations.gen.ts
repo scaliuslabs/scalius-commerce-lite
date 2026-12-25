@@ -235,5 +235,5 @@ export const SCHEMA_MIGRATIONS = [
   { version: 282, name: "0282_market_language_order", sourceSha256: "c299cdb892596cc4985f6fb31e1637bbddc9dbc56b656cf544f3cdcbea4cc491" },
   { version: 283, name: "0283_feed_walks_one_index", sourceSha256: "454612f24057748d3f2c741f74855fedb206361d410488cca68ffb314a8fc567" },
   { version: 284, name: "0284_all_money_back_all_units_off", sourceSha256: "46ffa896a35114929032e4be5cbfda164ea9bc334f808ffa6482a54ddcfd4b44" },
-  { version: 285, name: "0285_parcels_come_back", sourceSha256: "8242c80661968dc7eb74bbcfa664023df1009fc34a2c671916acd16b1e35fccd" },
+  { version: 285, name: "0285_parcels_come_back", sourceSha256: "b3084104cfc4691c43fe65fd643ff3f6e466bccb198ba6615d8c071e1f530235" },
 ] as const;

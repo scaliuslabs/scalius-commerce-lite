@@ -25,6 +25,7 @@ import CheckoutProgress from "@/components/CheckoutProgress.astro";
 import LocationFields from "@/components/checkout/LocationFields.astro";
 import ShippingCountryField from "@/components/checkout/ShippingCountryField.astro";
 import ForeignAddressFields from "@/components/checkout/ForeignAddressFields.astro";
+import { readMarketSelectionCookie } from "@scalius/shared/market-selection";
 import BillingAddressFields from "@/components/checkout/BillingAddressFields.astro";
 import {
   defaultShippingCountry,
@@ -71,6 +72,7 @@ import {
   quickCheckoutPhoneCountry,
   QUICK_CHECKOUT_PATH,
   quickCheckoutChoiceKey,
+  quickCheckoutCountry,
   quickCheckoutQuoteInput,
   readQuickCheckoutForm,
   readQuickCheckoutLines,
@@ -171,9 +173,8 @@ const codAvailable = Boolean(codGateway);
 // The countries the store sells to (its active markets): a store that sells
 // only to Bangladesh shows no country field, as before.
 const shippingCountries = storeShippingCountries(layoutData?.markets);
-if (!shippingCountries.includes(form.shippingCountryCode)) {
-  form.shippingCountryCode = defaultShippingCountry(layoutData?.markets, getRuntimePresence(), shippingCountries);
-}
+form.shippingCountryCode = quickCheckoutCountry(posted, shippingCountries, () =>
+  defaultShippingCountry(layoutData?.markets, getRuntimePresence(), shippingCountries, readMarketSelectionCookie(Astro.request.headers.get("Cookie"))));
 const abroad = isQuickCheckoutAbroad(form);
 const offersPickup = allRates.some((rate) => rate.kind === "pickup");
 // Another country gets delivery when some shipping zone serves it (MARKETS-DESIGN step 3b).
@@ -850,7 +851,10 @@ if (pendingContextCookie) Astro.response.headers.append("Set-Cookie", pendingCon
   const root = document.querySelector<HTMLElement>("[data-location-fields]");
   const form = root?.closest("form");
   if (root && form) {
-    const shownZone = root.querySelector<HTMLSelectElement>('select[name="zone"]')?.value ?? "";
+    const zone = () => root.querySelector<HTMLSelectElement>('select[name="zone"]')?.value ?? "";
+    let shownZone = zone();
+    // Back: a thana the browser puts back is no choice of a new one, and sends nothing.
+    window.addEventListener("pageshow", () => { shownZone = zone(); });
     enhanceLocationSelects(root, {
       load: (level, parentId) => fetchLocationOptions(browserApiUrl(""), level, parentId),
       // This page prices delivery on the server: a new thana's options come

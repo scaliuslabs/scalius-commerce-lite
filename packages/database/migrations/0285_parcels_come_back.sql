@@ -4,6 +4,9 @@
 -- A parcel also had one hand-over for good, voided or not, so a booking cancelled too late and carried after all
 -- could not hand its units over again. Units a courier has are out whatever was refunded: a hand-over made again
 -- takes what the same parcel carried, and only one made first is bound by what is left to send.
+-- What an order earned is read beside its parcels' charges, and apps follow orders by `updated_at`: whatever changes
+-- a parcel's charge, or whether the parcel counts (one called off does not, nor a booking the courier refused), moves
+-- its order in the same write, whoever writes it.
 -- rewrites delivery_shipments: no row, and no index entry until a parcel comes back
 -- rewrites order_fulfillments: two index entries per parcel the store ever handed over, no row
 ALTER TABLE `delivery_shipments` ADD `picked_up_at` integer;
@@ -47,4 +50,19 @@ BEGIN
   SELECT RAISE(ABORT, 'fulfilment exceeds the unfulfilled line quantity');
 END;
 --> statement-breakpoint
-INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (285, '0285_parcels_come_back', '8242c80661968dc7eb74bbcfa664023df1009fc34a2c671916acd16b1e35fccd');
+CREATE TRIGGER `delivery_shipments_cost_moves_order`
+AFTER UPDATE OF `status`, `external_id`, `courier_charge_minor` ON `delivery_shipments`
+WHEN (NEW.`status` <> 'cancelled' AND NOT (NEW.`status` = 'failed' AND NEW.`external_id` IS NULL)) <> (OLD.`status` <> 'cancelled' AND NOT (OLD.`status` = 'failed' AND OLD.`external_id` IS NULL))
+  OR (NEW.`courier_charge_minor` IS NOT OLD.`courier_charge_minor` AND (NEW.`status` <> 'cancelled' AND NOT (NEW.`status` = 'failed' AND NEW.`external_id` IS NULL)))
+BEGIN
+  UPDATE `orders` SET `updated_at` = unixepoch() WHERE `id` = NEW.`order_id` AND `updated_at` < unixepoch();
+END;
+--> statement-breakpoint
+CREATE TRIGGER `delivery_shipments_gone_moves_order`
+AFTER DELETE ON `delivery_shipments`
+WHEN (OLD.`status` <> 'cancelled' AND NOT (OLD.`status` = 'failed' AND OLD.`external_id` IS NULL))
+BEGIN
+  UPDATE `orders` SET `updated_at` = unixepoch() WHERE `id` = OLD.`order_id` AND `updated_at` < unixepoch();
+END;
+--> statement-breakpoint
+INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (285, '0285_parcels_come_back', 'b3084104cfc4691c43fe65fd643ff3f6e466bccb198ba6615d8c071e1f530235');

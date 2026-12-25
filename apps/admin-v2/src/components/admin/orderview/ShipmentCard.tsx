@@ -64,6 +64,7 @@ import { courierStatusKey, isSettledShipment } from "@scalius/shared/shipment-st
 const CourierCheckDialog = lazy(() => import("./CourierCheckDialog").then((module) => ({ default: module.CourierCheckDialog })));
 // What a parcel asks, with its words: only for one that does.
 const ParcelBack = lazy(() => import("./parcel-parts").then((module) => ({ default: module.ParcelBack })));
+const ParcelWaits = lazy(() => import("./parcel-parts").then((module) => ({ default: module.ParcelWaits })));
 const CourierReportDecision = lazy(() => import("./parcel-parts").then((module) => ({ default: module.CourierReportDecision })));
 
 /** The room of a question and its buttons while they load, so what stands below stays where it is. */
@@ -282,9 +283,9 @@ function ShipmentRow({
         </span>
       </div>
       {waiting ? (
-        <ParcelPart waiting={<div aria-hidden="true" className="h-10 sm:h-5" />}>{({ ParcelWaits }) => (
+        <Suspense fallback={<div aria-hidden="true" className="h-10 sm:h-5" />}>
           <ParcelWaits waiting={waiting} press={press} />
-        )}</ParcelPart>
+        </Suspense>
       ) : null}
       {failureNote ? <p className="whitespace-pre-wrap text-muted-foreground">{failureNote}</p> : null}
       {words ? <p className="break-words text-muted-foreground">{t("shipments.courierSays", { courier: provider ?? t("fulfill.defaultCourier"), words })}</p> : null}

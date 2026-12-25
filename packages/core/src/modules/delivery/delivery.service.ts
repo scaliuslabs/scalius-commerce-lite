@@ -26,7 +26,7 @@ import {
   type ShipmentOptions,
   type ShipmentResult,
 } from "./types";
-import { and, eq, desc, getTableColumns, sql } from "drizzle-orm";
+import { and, eq, desc, getTableColumns, isNull, sql } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import { NotFoundError, ValidationError, ServiceUnavailableError, ConflictError } from "@scalius/core/errors";
 import {
@@ -981,6 +981,7 @@ export async function deleteShipmentRecord(db: Database, id: string) {
       id: deliveryShipments.id,
       orderId: deliveryShipments.orderId,
       status: deliveryShipments.status,
+      externalId: deliveryShipments.externalId,
     })
     .from(deliveryShipments)
     .where(eq(deliveryShipments.id, id))
@@ -995,6 +996,10 @@ export async function deleteShipmentRecord(db: Database, id: string) {
   }
   if (shipment.status === ShipmentStatus.RECONCILE_REQUIRED) {
     throw new ConflictError("Cannot delete a shipment that requires reconciliation");
+  }
+  // One the courier took and then gave up: it may still turn up, and what the courier charged for it stays on the order.
+  if (shipment.status === ShipmentStatus.FAILED && shipment.externalId) {
+    throw new ConflictError("The courier took this parcel, so it stays on the order: the courier may still find it, and its charge is part of what the order cost.", { reason: "courier_took_parcel" });
   }
   const orderClaim = await db
     .select({
@@ -1038,7 +1043,7 @@ export async function deleteShipmentRecord(db: Database, id: string) {
     );
   }
 
-  await db.delete(deliveryShipments).where(eq(deliveryShipments.id, id));
+  await db.delete(deliveryShipments).where(and(eq(deliveryShipments.id, id), eq(deliveryShipments.status, ShipmentStatus.FAILED), isNull(deliveryShipments.externalId)));
 
   return true;
 }

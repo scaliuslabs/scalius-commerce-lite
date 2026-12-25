@@ -21,7 +21,7 @@ import {
 import { FOREIGN_FIELD_RULE, isLocationCountry, shippingCountryOf } from "./shipping-country";
 import type { AddressFieldProblem } from "./address-problems";
 import { BILLING_FIELD_RULE, formBillingAsked } from "./billing-address";
-import { knownAddressCheck, type AddressCheck } from "./country-address";
+import { knownAddressCheck, type AddressCheck } from "./address-checks";
 import { contactPhoneResult, type CheckoutPhoneResult } from "./phone-field";
 import { onTextEdit } from "@/lib/text-edits";
 
@@ -38,6 +38,10 @@ function value(root: ParentNode, name: string): string {
   return root.querySelector<HTMLInputElement>(`[name="${name}"]`)?.value.trim() ?? "";
 }
 
+/** The country a contact number without its code is of: the address's, else the page's market's one; "" where it has several. */
+export const contactCountry = (root: ParentNode, mode: CheckoutDeliveryMode): string =>
+  (mode === "delivery" && value(root, "shippingCountryCode")) || (document.documentElement.dataset.phoneCountries ? "" : storeRegion());
+
 /**
  * The WhatsApp number typed, as the API reads it: one without its country code
  * is of the address's country, else of the page's market's one country. A page
@@ -45,8 +49,7 @@ function value(root: ParentNode, name: string): string {
  */
 export function typedWhatsapp(root: ParentNode, mode: CheckoutDeliveryMode): CheckoutPhoneResult {
   const typed = value(root, "customerWhatsapp");
-  const country = (mode === "delivery" && value(root, "shippingCountryCode"))
-    || (document.documentElement.dataset.phoneCountries ? "" : storeRegion());
+  const country = contactCountry(root, mode);
   if (typed && !country && !compactPhone(typed).startsWith("+")) return { ok: false, value: "", message: "country" };
   return contactPhoneResult(typed, country);
 }
