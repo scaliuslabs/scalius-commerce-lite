@@ -8,6 +8,7 @@
 // without that cookie downloads nothing. Resuming within the window is free.
 //
 // Licence keys are revealed only by a POST, for the buyer who owns the line.
+import { buyerLineNames } from "../order-kernel";
 import { D1_ID_CHUNK_SIZE, type Database } from "@scalius/database/client";
 import {
     digitalAssets,
@@ -109,8 +110,7 @@ export async function listBuyerDownloads(
         hasObject: sql<number>`${digitalAssets.currentR2Key} IS NOT NULL`,
         orderNumber: orders.orderNumber,
         accessEnded: accessEndedSql,
-        productName: orderItems.productName,
-        variantLabel: orderItems.variantLabel,
+        ...buyerLineNames(),
     }).from(digitalEntitlements)
         .innerJoin(orders, eq(orders.id, digitalEntitlements.orderId))
         .innerJoin(orderItems, eq(orderItems.id, digitalEntitlements.orderItemId))

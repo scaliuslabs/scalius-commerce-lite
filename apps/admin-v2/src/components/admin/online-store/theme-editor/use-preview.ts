@@ -168,6 +168,8 @@ export function usePreview({ draftRevision, sourceRevision, path, inspector, onS
   }, [visuals]);
   const [fieldsEnabled, setFieldsEnabled] = useState(false);
   const [marks, setMarks] = useState<readonly string[]>([]);
+  /** Banner sections with no shade: the contrast their words reach on the photo, at the shown size. */
+  const [wordsContrast, setWordsContrast] = useState<Readonly<Record<string, number>>>({});
   /** Where the shown frame is now (a link the merchant followed moves it). */
   const [shownPath, setShownPath] = useState<string | null>(null);
   const elements = useRef(new Map<number, HTMLIFrameElement>());
@@ -367,6 +369,7 @@ export function usePreview({ draftRevision, sourceRevision, path, inspector, onS
           }
           setShownPath(message.path);
           setMarks(message.marks);
+          setWordsContrast({});
           setFieldsEnabled(message.fields === 1);
           setPhase("ready");
           setFailed(false);
@@ -393,6 +396,9 @@ export function usePreview({ draftRevision, sourceRevision, path, inspector, onS
         }
         case "layout":
           if (id === active || active === null) setLayout({ rects: message.rects, scrollY: message.scrollY, height: message.height, field: message.field });
+          break;
+        case "words":
+          if (id === active) setWordsContrast(message.ratios);
           break;
         case "hover":
           if (id === active) visuals.setHovered(message.id);
@@ -476,6 +482,7 @@ export function usePreview({ draftRevision, sourceRevision, path, inspector, onS
     fieldTarget,
     fieldsEnabled,
     marks,
+    wordsContrast,
     shownPath,
     behind,
     failed,

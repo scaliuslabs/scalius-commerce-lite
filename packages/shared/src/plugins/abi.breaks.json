@@ -5087,5 +5087,12 @@
   "change": "sdk.packages/shared/src/plugins/storefront-protocol.d.ts#InterfaceDeclaration:StorefrontProductCard: an existing signature changed or gained a required member.",
   "reason": "Pre-release (one card shape, Dec 25, 2026): the text list `facts` left the type. Read `keySpecs` (now with the attribute's `key`) and `cardFacts`, which say the same, typed. A released theme is still handed the list.",
   "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "c68b95648c5713c8",
+  "change": "sdk.packages/plugin-sdk/src/storefront/components.d.ts#InterfaceDeclaration:ProductModuleProps: an existing signature changed or gained a required member.",
+  "reason": "Pre-release (one way to place the description, Dec 25, 2026): `description={false}` is gone. A skin that draws `descriptionHtml` itself places no `description` module; the store draws the other tabs below.",
+  "type": "break"
  }
 ]

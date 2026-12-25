@@ -176,12 +176,13 @@ const noScriptFit = inlineRowPx !== null && plan.allCategories
   : undefined;
 
 const flyouts = desktopSettings.flyouts === "cascading" ? "cascading" : "dropdown";
-const departments = tree.filter((item) => item.href).slice(0, navigation.maxTopItems);
+const departments = tree.filter((item) => item.href?.startsWith("/categories/")).slice(0, navigation.maxTopItems);
 const phoneDrop = phoneDrops(tabs);
 const drawerTitle = treeSourced ? copy.nav.shopByDepartment : copy.nav.menu;
 
-// A menu row of its own stays when the top row scrolls away.
-const stickyMenuRow = desktopMenu && menuPlacement === "row";
+// A menu row of its own stays when the top row scrolls away; a centred header
+// stays whole (its logo, search and cart), its top row condensed.
+const stickyMenuRow = desktopMenu && menuPlacement === "row" && spec.layout !== "centered-logo";
 // Heights and the scroll reserve, from the layout data (HeaderLayout's CSS).
 const geometryStyle = headerGeometryStyle(headerCondense(spec));
 ---

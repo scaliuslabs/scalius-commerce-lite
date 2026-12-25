@@ -61,7 +61,7 @@ The schema is `document.ts` (`STOREFRONT_THEME_DOCUMENT_VERSION`); a new shape m
 
 `blocks.navigation` is shared by every header surface.
 
-- `source` is `menu`, `category-tree` (published roots with public products and their published descendants, 4 levels at most) or `tree+menu` (the roots in tree order, then the menu's other top items). In `tree+menu`, an item whose target is already present merges into it and keeps the first position and the menu's label.
+- `source` is `menu`, `category-tree` (published roots with public products and their published descendants, 4 levels at most), `menu+tree` (the menu's top items, then the tree's other roots; what every preset that shows the tree uses) or `tree+menu` (the roots in tree order, then the menu's other top items). In the last two, an item whose target is already present merges into it and keeps the first position and the menu's label.
 - `maxTopItems` (1 to 18) caps the top entries of a row, rail or drawer root. The rest go behind "More" or "All categories". `linkBudget` (20 to 150) caps the anchors of all header surfaces together, clones included.
 - A tree source on a store without a public root renders the menu. A menu source without a menu renders the tree (`resolved.blocks.navigation`, with a `navigation` fallback).
 

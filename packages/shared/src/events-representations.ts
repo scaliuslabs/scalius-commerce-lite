@@ -88,6 +88,12 @@ const orderLineSchema = z.object({
   title: text.nullable(),
   variantLabel: text.nullable(),
   /**
+   * The names the buyer read, when the order was placed in another language than
+   * the store's: name the line so in what you write to them. Absent where they
+   * are `title` and `variantLabel`, which stay the record of the sale.
+   */
+  buyer: z.object({ title: z.string(), variantLabel: text.nullable() }).optional(),
+  /**
    * The SKU code the line was sold under, frozen when the line was created
    * (0179); for lines created before 0179, the SKU's current code. Null for a
    * line without a SKU.
