@@ -84,11 +84,11 @@ const shellState = inbox.ok ? "ok" : inbox.reason === "signed_out" ? "signed_out
                 )}
                 <div>
                   <label for="storeThreadSubject" class={ui.label}>{copy.subjectLabel}</label>
-                  <input id="storeThreadSubject" name="subject" type="text" required maxlength={CONVERSATION_LIMITS.subjectLength} autocomplete="off" class={ui.field} />
+                  <input id="storeThreadSubject" name="subject" type="text" required data-invalid-text={copy.subjectRequired} maxlength={CONVERSATION_LIMITS.subjectLength} autocomplete="off" class={ui.field} />
                 </div>
                 <div>
                   <label for="storeThreadBody" class={ui.label}>{copy.messageLabel}</label>
-                  <textarea id="storeThreadBody" name="body" required rows="4" maxlength={CONVERSATION_LIMITS.bodyLength} class={`${ui.field} min-h-28`}></textarea>
+                  <textarea id="storeThreadBody" name="body" required data-invalid-text={copy.messageRequired} rows="4" maxlength={CONVERSATION_LIMITS.bodyLength} class={`${ui.field} min-h-28`}></textarea>
                 </div>
                 <div class="flex justify-end">
                   <button type="submit" class="inline-flex min-h-11 items-center justify-center rounded-lg bg-primary px-5 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary-hover">{copy.startSubmit}</button>
@@ -119,6 +119,8 @@ const shellState = inbox.ok ? "ok" : inbox.reason === "signed_out" ? "signed_out
 
 <script>
   import { bindBuyerInbox, stopBuyerInbox } from "@/components/conversation/inbox-live";
+  import { sayInvalidInPageWords } from "@/lib/invalid-in-page-words";
+  sayInvalidInPageWords();
   bindBuyerInbox();
   document.addEventListener("astro:page-load", bindBuyerInbox);
   document.addEventListener("astro:before-swap", stopBuyerInbox);

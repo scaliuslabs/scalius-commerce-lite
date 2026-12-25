@@ -1,4 +1,4 @@
-import type { ProductRevisionConflict } from "~/lib/admin-api-conflicts";
+import type { RevisionConflict } from "~/lib/admin-api-conflicts";
 
 /** One of the product's saved, live SKUs, as the bundle card lists it. */
 export interface ProductSkuSummary {
@@ -19,7 +19,7 @@ export interface ProductSkuSummary {
 export interface ProductRevisionHandle {
   current: () => number | undefined;
   saved: (revision: number) => void;
-  conflict: (conflict: ProductRevisionConflict) => void;
+  conflict: (conflict: RevisionConflict) => void;
   /** A section's write is on its way (true) or settled (false): the page's Save waits for it. */
   writing: (on: boolean) => void;
   /** A SKU became a bundle, or an ordinary SKU again: the variant editor and the card's summary follow. */

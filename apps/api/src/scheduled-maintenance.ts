@@ -322,7 +322,7 @@ export const MAINTENANCE_SWEEPS: readonly MaintenanceSweep[] = [
     },
   },
   {
-    // Due review requests become outbox rows before the next notification flush sends them.
+    // Due review requests become outbox rows; the next notification flush sends them.
     name: "review_request_sweep",
     cost: { own: 8 },
     async run({ db, timed, share }) {
@@ -463,7 +463,7 @@ export const MAINTENANCE_SWEEPS: readonly MaintenanceSweep[] = [
     // confirmation on the order, an empty one is released.
     name: "refund_attempt_reconciliation",
     cost: { own: 5, limits: ["maintenance.bookedClaimsPerRun"], scaled: { database: 25, outside: 10 } },
-    async run({ db, env, timed, share }) {
+    async run({ db, env, executionCtx, timed, share }) {
       // Money first. A refund this pass finalized (which can cancel its order
       // and release its stock) or failed costs what finishing a booking does,
       // so it takes one of the run's bookings: at small capacity (one a run) such a run
@@ -480,7 +480,7 @@ export const MAINTENANCE_SWEEPS: readonly MaintenanceSweep[] = [
           reconcileDueRefundAttempts(db, {
             encryptionKey: getCredentialEncryptionKey(env as unknown as Record<string, unknown>),
             limit: refundLimit,
-            providers: appPaymentProvidersLoader(env, db),
+            providers: appPaymentProvidersLoader(env, db, executionCtx),
           }),
         );
         refundsWorked = refundReconciliation.finalized + refundReconciliation.failed;
@@ -544,12 +544,12 @@ export const MAINTENANCE_SWEEPS: readonly MaintenanceSweep[] = [
   {
     name: "external_refund_reconciliation",
     cost: { own: 4, scaled: { database: 100, outside: 15 } },
-    async run({ db, env, timed, share }) {
+    async run({ db, env, executionCtx, timed, share }) {
       const externalRefunds = await timed("external_refund_reconciliation", () =>
         reconcileExternalRefundWebhooks(db, {
           encryptionKey: getCredentialEncryptionKey(env as unknown as Record<string, unknown>),
           limit: share.scaled(EXTERNAL_REFUND_RECONCILIATION_LIMIT),
-          providers: appPaymentProvidersLoader(env, db),
+          providers: appPaymentProvidersLoader(env, db, executionCtx),
         }),
       );
       if (externalRefunds.refundNotifications.length > 0) {
@@ -576,8 +576,8 @@ export const MAINTENANCE_SWEEPS: readonly MaintenanceSweep[] = [
       // provider-side half of orders and refunds, with backoff. One indexed
       // read when none is due.
       const { drainTaxDocumentCommands } = await import("@scalius/core/modules/tax");
-      const { detachedAppProviders } = await import("./plugins/providers/app-providers");
-      const apps = detachedAppProviders(env, db, getCredentialEncryptionKey(env as unknown as Record<string, unknown>));
+      const { backgroundAppProviders } = await import("./plugins/providers/app-providers");
+      const apps = backgroundAppProviders(env, db, executionCtx, getCredentialEncryptionKey(env as unknown as Record<string, unknown>));
       const taxDocuments = await timed("tax_document_drain", () =>
         drainTaxDocumentCommands(db, apps, { limit: share.scaled(TAX_DOCUMENT_DRAIN_LIMIT) }),
       );
@@ -945,11 +945,14 @@ export const BACKGROUND_DRAINS: ReadonlyArray<BackgroundDrain> = [
   },
   {
     name: "notification_drain",
-    cost: { own: 4, limits: ["background.notificationsPerDrain"] },
+    // Up to 12 of its own are for messages that waited for a blocked channel (none on a store without any).
+    cost: { own: 16, limits: ["background.notificationsPerDrain"] },
     due: (db) => notificationOutboxDueProbes(db),
-    async run({ db, env, share }) {
-      const { drainNotificationOutbox } = await import("./background/notifications");
-      return drainNotificationOutbox(db, env, share.of("background.notificationsPerDrain"));
+    async run({ db, env, executionCtx, share }) {
+      const { drainNotificationOutbox, releaseWaitingNotifications } = await import("./background/notifications");
+      const limit = share.of("background.notificationsPerDrain");
+      await releaseWaitingNotifications(db, env, limit);
+      return drainNotificationOutbox(db, env, executionCtx, limit);
     },
   },
   {

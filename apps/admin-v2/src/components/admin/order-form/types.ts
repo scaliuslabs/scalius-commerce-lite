@@ -126,7 +126,7 @@ const msg = (key: OrderFormMessageKey) => ({
 export const orderFormSchema = z.object({
   id: z.string().optional(),
   version: z.number().int().min(1).optional(),
-  customerName: z.string().trim().min(1, msg("nameRequired")).min(3, msg("nameTooShort")).max(100, msg("nameTooLong")),
+  customerName: z.string().trim().min(1, msg("nameRequired")).max(100, msg("nameTooLong")),
   customerPhone: adminPhoneSchema(),
   customerEmail: z.email(msg("emailInvalid")).nullable(),
   /**

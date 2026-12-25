@@ -18,7 +18,7 @@ import { ConfirmDialog } from "~/components/admin/shared/ConfirmDialog";
 import { UnsavedChangesGuard } from "~/components/admin/shared/UnsavedChangesGuard";
 import { Upload } from "lucide-react";
 import { Button } from "~/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogTrigger, DialogTitle } from "~/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogTrigger, DialogTitle, useReturnFocus } from "~/components/ui/dialog";
 import { useMessages } from "~/i18n";
 import { mediaPickerMessages } from "~/i18n/media-picker";
 import { chooseKey, type MediaManagerProps } from "./types";
@@ -27,6 +27,7 @@ type MediaManagerInternalProps = MediaManagerProps & {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onPendingUploadsChange?: (count: number) => void;
+  onOpenAutoFocus?: (event: Event) => void;
 };
 
 const loadMediaManager = () => import("./MediaManager");
@@ -41,11 +42,11 @@ const MediaManagerImpl = lazy(() =>
  * What the dialog shows while its code arrives: the first click on a freshly
  * loaded page is acknowledged at once, never silent.
  */
-function MediaManagerLoading({ capability, dialogClassName, onCloseAutoFocus }: Pick<MediaManagerProps, "capability" | "dialogClassName" | "onCloseAutoFocus">) {
+function MediaManagerLoading({ capability, dialogClassName, onOpenAutoFocus, onCloseAutoFocus }: Pick<MediaManagerInternalProps, "capability" | "dialogClassName" | "onOpenAutoFocus" | "onCloseAutoFocus">) {
   const t = useMessages(mediaPickerMessages);
   return (
     // eslint-disable-next-line shadcn/require-static-classes -- same caller-supplied fullscreen stacking as the loaded picker
-    <DialogContent className={dialogClassName} onCloseAutoFocus={onCloseAutoFocus}>
+    <DialogContent className={dialogClassName} onOpenAutoFocus={onOpenAutoFocus} onCloseAutoFocus={onCloseAutoFocus}>
       <DialogTitle>{t(chooseKey(capability ?? "image"))}</DialogTitle>
       <DialogDescription className="sr-only">{t("pickerLoading")}</DialogDescription>
       <p role="status" className="py-6 text-center text-body text-muted-foreground">{t("pickerLoading")}</p>
@@ -114,6 +115,8 @@ export function MediaManager(props: MediaManagerProps) {
   const onOpenChange = props.onOpenChange;
   const openRef = useRef(open);
   openRef.current = open;
+  // Held here, over both panels: the loaded picker opens after the loading one took focus from the button.
+  const focus = useReturnFocus(undefined, props.onCloseAutoFocus);
 
   const handleOpen = useCallback(() => {
     setOpen(true);
@@ -153,17 +156,19 @@ export function MediaManager(props: MediaManagerProps) {
           onOpen={handleOpen}
         />
       )}
-      {open ? <Suspense fallback={<MediaManagerLoading capability={props.capability} dialogClassName={props.dialogClassName} onCloseAutoFocus={(event) => {
+      {open ? <Suspense fallback={<MediaManagerLoading capability={props.capability} dialogClassName={props.dialogClassName} onOpenAutoFocus={focus.onOpenAutoFocus} onCloseAutoFocus={(event) => {
         // Resolving Suspense replaces the loading focus scope while the picker
         // stays open. Only a real close returns focus to the caller.
         if (openRef.current) event.preventDefault();
-        else props.onCloseAutoFocus?.(event);
+        else focus.onCloseAutoFocus(event);
       }} />}>
         <MediaManagerImpl
           {...props}
           open={open}
           onOpenChange={handleOpenChange}
           onPendingUploadsChange={setPendingUploads}
+          onOpenAutoFocus={focus.onOpenAutoFocus}
+          onCloseAutoFocus={focus.onCloseAutoFocus}
           onSelect={props.onSelect ? (file) => requestClose(() => props.onSelect?.(file)) : undefined}
           onSelectMultiple={props.onSelectMultiple ? (files) => requestClose(() => props.onSelectMultiple?.(files)) : undefined}
         />

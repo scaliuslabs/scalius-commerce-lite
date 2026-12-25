@@ -89,7 +89,7 @@ export function tiktokMatchSignals(user: TikTokUser): string[] {
 
 export function buildTikTokPurchaseEvent(input: {
   order: { id: string; currencyCode: string; currencyDecimalPlaces: number; totalAmountMinor: number; committedAt: number };
-  lines: ReadonlyArray<{ productId: string; variantId: string | null; productName: string | null; quantity: number; unitPriceMinor: number }>;
+  lines: ReadonlyArray<{ productId: string; productName: string | null; quantity: number; unitPriceMinor: number }>;
   user: TikTokUser;
   pageUrl: string;
   eventId: string;
@@ -105,10 +105,10 @@ export function buildTikTokPurchaseEvent(input: {
     properties: {
       currency: input.order.currencyCode,
       value: amount(input.order.totalAmountMinor),
-      content_type: "product",
+      content_type: "product_group",
       order_id: input.order.id,
       contents: input.lines.map((line) => ({
-        content_id: line.variantId || line.productId,
+        content_id: line.productId,
         ...(line.productName ? { content_name: line.productName.slice(0, 100) } : {}),
         quantity: line.quantity,
         price: amount(line.unitPriceMinor),

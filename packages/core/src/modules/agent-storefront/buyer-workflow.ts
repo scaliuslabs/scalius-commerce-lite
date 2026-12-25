@@ -10,13 +10,11 @@ import {
 import { and, eq, gt, isNull } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import {
-  ConflictError,
-  ForbiddenError,
-  NotFoundError,
   ServiceUnavailableError,
   UnauthorizedError,
 } from "../../errors";
 import { createAgentStorefrontBootstrap } from "./bootstrap";
+import { loadActiveOwnedContext } from "./service";
 
 type ContextRow = typeof agentStorefrontContexts.$inferSelect;
 
@@ -24,19 +22,6 @@ const PAYMENT_CONTINUATION_TTL_MS = 30 * 60 * 1_000;
 
 function toEpochSeconds(date: Date): number {
   return Math.floor(date.getTime() / 1_000);
-}
-
-async function loadOwnedContext(
-  db: Database,
-  grantId: string,
-  contextId: string,
-): Promise<ContextRow> {
-  const row = await db.select().from(agentStorefrontContexts)
-    .where(eq(agentStorefrontContexts.id, contextId))
-    .get();
-  if (!row) throw new NotFoundError("Storefront context not found.");
-  if (row.grantId !== grantId) throw new ForbiddenError("This connection does not own the storefront context.");
-  return row;
 }
 
 async function liveContextCustomer(
@@ -78,10 +63,7 @@ export async function createAgentStorefrontContinuation(
   bootstrapCode: string;
 }> {
   const now = input.now ?? new Date();
-  const context = await loadOwnedContext(db, grantId, contextId);
-  if (context.status !== "active" || context.closedAt || context.expiresAt <= now) {
-    throw new ConflictError("This storefront context is not active.");
-  }
+  const context = await loadActiveOwnedContext(db, grantId, contextId, now);
   if (input.kind === "payment" && input.orderId) {
     const grant = await db.select({ orderId: agentStorefrontOrderGrants.orderId })
       .from(agentStorefrontOrderGrants)

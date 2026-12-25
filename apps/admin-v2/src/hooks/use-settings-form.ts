@@ -108,7 +108,7 @@ export interface SettingsDraft<T, R> {
   baseRevision: R | undefined;
 }
 
-function freshDraft<T, R>(values: T, revision: R | undefined): SettingsDraft<T, R> {
+export function freshDraft<T, R>(values: T, revision: R | undefined): SettingsDraft<T, R> {
   return { values, savedValues: values, savedRevision: revision, base: values, baseRevision: revision };
 }
 
@@ -120,7 +120,7 @@ function freshDraft<T, R>(values: T, revision: R | undefined): SettingsDraft<T, 
  * the version they were made against, so the save is refused and the merchant
  * chooses field by field, never a silent overwrite of the other save.
  */
-function rebaseSettingsDraft<T extends object, R>(
+export function rebaseSettingsDraft<T extends object, R>(
   draft: SettingsDraft<T, R>,
   incoming: T,
   revision: R | undefined,
@@ -128,6 +128,11 @@ function rebaseSettingsDraft<T extends object, R>(
 ): SettingsDraft<T, R> {
   if (sameFormValue(draft.values, draft.savedValues)) return freshDraft(incoming, revision);
   const values = mergeUneditedFields(draft.values, draft.savedValues, incoming);
+  // A group that changes together stays whole: an edit to part of it is never shown inside the other save's version.
+  for (const group of Object.values(coupled ?? {}) as (keyof T)[][]) {
+    if (group.every((key) => sameFormValue(draft.values[key], draft.savedValues[key]))) continue;
+    for (const key of group) values[key] = draft.values[key];
+  }
   const clean = threeWayMerge(draft.base, incoming, draft.values, { coupled }).clashes.length === 0;
   return clean
     ? { values, savedValues: incoming, savedRevision: revision, base: incoming, baseRevision: revision }
@@ -178,30 +183,44 @@ export function useSettingsForm<
   toDraftRef.current = toDraft;
   // Route loaders prefetch settings: seed from the cache so navigation never
   // flashes default values.
-  const [draftState, setDraft] = useState<SettingsDraft<T, R>>(() => {
+  const cachedDraft = () => {
     const cached = queryClient.getQueryData<Partial<T>>(queryKey as unknown[]);
     return freshDraft(formValues(defaultValues, cached, toDraft), readRevision(cached) as R | undefined);
-  });
+  };
+  const [storedDraft, setDraft] = useState<SettingsDraft<T, R>>(cachedDraft);
+  // Another document under the same form (a message in another language) starts from its own values:
+  // text of the one before is never shown, or saved, as this one's.
+  const documentKey = JSON.stringify(queryKey);
+  const [draftOf, setDraftOf] = useState(documentKey);
+  let draftState = storedDraft;
+  if (draftOf !== documentKey) {
+    draftState = cachedDraft();
+    setDraftOf(documentKey);
+    setDraft(draftState);
+  }
+  const openDocument = useRef(documentKey);
+  openDocument.current = documentKey;
   const { values, savedValues } = draftState;
   const coupledRef = useRef(coupled);
   coupledRef.current = coupled;
   const inSaveBarRef = useRef(false);
-  const ignoredReadUpdates = useRef(-1);
+  const ignoredReads = useRef({ document: documentKey, updates: -1 });
 
   // A refresh may acknowledge normalization even when structural sharing keeps
   // the same data object. Preserve local edits against the prior saved snapshot.
   useEffect(() => {
-    if (data && dataUpdateCount > ignoredReadUpdates.current) {
+    const ignored = ignoredReads.current;
+    if (data && (ignored.document !== documentKey || dataUpdateCount > ignored.updates)) {
       const nextValues = formValues(defaultValuesRef.current, data, toDraftRef.current);
       setDraft((current) => rebaseSettingsDraft(current, nextValues, readRevision(data) as R | undefined, coupledRef.current));
     }
-  }, [data, dataUpdatedAt, dataUpdateCount]);
+  }, [data, dataUpdatedAt, dataUpdateCount, documentKey]);
 
   /** Loads the latest saved version under the draft, keeping edited fields. */
   const reloadLatest = useCallback(
     () => queryClient.invalidateQueries({ queryKey: queryKey as unknown[] }),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the key's content, not its identity
-    [queryClient, JSON.stringify(queryKey)],
+    [queryClient, documentKey],
   );
 
   // The version the draft was edited from: the merge's base and the revision a save asserts.
@@ -229,7 +248,8 @@ export function useSettingsForm<
     // rebase onto the cached one at save time (another card's save just moved
     // it), so one save bar never conflicts with itself; a field both changed
     // keeps the old revision and the server refuses it.
-    mutationFn: async (typed: T): Promise<{ result: SaveResult; submitted: T; merged: boolean }> => {
+    mutationFn: async (typed: T): Promise<{ result: SaveResult; submitted: T; merged: boolean; savedKey: readonly unknown[] }> => {
+      const savedKey = queryKey;
       const cached = queryClient.getQueryData<Partial<T>>(queryKey as unknown[]);
       const pinned = { ...draftRef.current, values: typed };
       const cachedRevision = readRevision(cached) as R | undefined;
@@ -239,7 +259,7 @@ export function useSettingsForm<
       const draft = current.values;
       try {
         const result = await saveFn(draft, current.baseRevision as R);
-        return { result, submitted: draft, merged: false };
+        return { result, submitted: draft, merged: false, savedKey };
       } catch (error) {
         if (!readSettingsRevisionConflict(error)) throw error;
         const merged = await mergeAfterConflict(draft).catch(() => null);
@@ -253,10 +273,10 @@ export function useSettingsForm<
           baseRevision: merged.revision,
         }));
         const result = await saveFn(merged.values, merged.revision);
-        return { result, submitted: merged.values, merged: true };
+        return { result, submitted: merged.values, merged: true, savedKey };
       }
     },
-    onSuccess: async ({ result, submitted: submittedValues, merged }) => {
+    onSuccess: async ({ result, submitted: submittedValues, merged, savedKey }) => {
       if (merged) void import("~/lib/merge-document").then(({ mergedMessage }) => toast.success(mergedMessage()));
       if (scopeKey) {
         // The fields this save changed (names, never values), so other viewers can say what merged.
@@ -268,20 +288,23 @@ export function useSettingsForm<
       const resolved = resolveSavedValues?.(result, submittedValues);
       const canonicalValues = resolved && withoutRevision(resolved);
       if (canonicalValues || savedRevision !== undefined) {
-        await queryClient.cancelQueries({ queryKey: queryKey as unknown[] });
-        queryClient.setQueryData<Partial<T>>(queryKey as unknown[], (cached) => ({
+        await queryClient.cancelQueries({ queryKey: savedKey as unknown[] });
+        queryClient.setQueryData<Partial<T>>(savedKey as unknown[], (cached) => ({
           ...(canonicalValues ?? cached),
           ...(savedRevision === undefined ? {} : { revision: savedRevision }),
         }) as Partial<T>);
       }
       // Ignore reads published before this write was acknowledged, even if
       // their React effects are still queued.
-      ignoredReadUpdates.current =
-        queryClient.getQueryState(queryKey as unknown[])?.dataUpdateCount ?? 0;
+      const savedDocument = JSON.stringify(savedKey);
+      const stillOpen = openDocument.current === savedDocument;
+      if (stillOpen) {
+        ignoredReads.current = { document: savedDocument, updates: queryClient.getQueryState(savedKey as unknown[])?.dataUpdateCount ?? 0 };
+      }
       const nextValues = formValues(defaultValuesRef.current, canonicalValues ?? submittedValues, toDraftRef.current);
       // Compare with what this request submitted, including edits that revert
       // to the previous saved value while the request is in flight.
-      setDraft((current) => {
+      if (stillOpen) setDraft((current) => {
         const revision = (savedRevision ?? current.savedRevision) as R | undefined;
         return {
           values: mergeUneditedFields(current.values, submittedValues, nextValues),
@@ -297,7 +320,7 @@ export function useSettingsForm<
       );
       if (!canonicalValues) {
         invalidations.push(
-          queryClient.invalidateQueries({ queryKey: queryKey as unknown[] }),
+          queryClient.invalidateQueries({ queryKey: savedKey as unknown[] }),
         );
       }
       await Promise.all(invalidations);

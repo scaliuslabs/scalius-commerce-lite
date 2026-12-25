@@ -120,7 +120,7 @@ export function AccountSessions() {
                       {session.impersonated ? <Badge variant="attention">{t("openedByAdmin")}</Badge> : null}
                     </span>
                     <span className="text-body text-muted-foreground">
-                      {t("lastActive", { time: when(session.lastActiveAt) })}
+                      {session.current ? t("activeNow") : t("lastActive", { time: when(session.lastActiveAt) })}
                       {networkOf(session) ? ` · ${networkOf(session)}` : ""}
                     </span>
                   </div>

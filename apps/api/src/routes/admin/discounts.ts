@@ -81,8 +81,8 @@ const discountShape = {
         allocation: z.enum(["across", "once"]),
         config: z.record(z.string(), z.unknown()).openapi({ description: "As `discounts.create` takes it: an amount beside its `currency`." }),
     })),
-    customerSegmentIds: z.array(z.string()).openapi({
-        description: "Only signed-in customers in any of these customer segments get this discount; empty means every customer.",
+    customerSegmentIds: z.union([z.literal("all"), z.array(z.string())]).openapi({
+        description: "Only signed-in customers in any of these customer segments get this discount, or `all`: every customer.",
     }),
 };
 
@@ -94,7 +94,7 @@ type StoredDiscount = Awaited<ReturnType<typeof getPromotionAggregate>> & object
 const isoOf = (seconds: number | null | undefined) => (typeof seconds === "number" && Number.isFinite(seconds) ? new Date(seconds * 1_000).toISOString() : null);
 
 /** A stored discount as the HTTP contract carries it: every instant ISO 8601, one spelling per field (discount-wire.ts). */
-function discountWire<T extends Pick<StoredDiscount, "startsAtEpochSeconds" | "endsAtEpochSeconds" | "createdAtEpochSeconds" | "updatedAtEpochSeconds" | "deletedAtEpochSeconds" | "timezone" | "budgetCurrencyCode" | "conditions" | "effects">>(discount: T) {
+function discountWire<T extends Pick<StoredDiscount, "startsAtEpochSeconds" | "endsAtEpochSeconds" | "createdAtEpochSeconds" | "updatedAtEpochSeconds" | "deletedAtEpochSeconds" | "timezone" | "budgetCurrencyCode" | "conditions" | "effects" | "customerSegmentIds">>(discount: T) {
     const { startsAtEpochSeconds, endsAtEpochSeconds, createdAtEpochSeconds, updatedAtEpochSeconds, deletedAtEpochSeconds, ...rest } = discount;
     return {
         ...wireRule(rest),

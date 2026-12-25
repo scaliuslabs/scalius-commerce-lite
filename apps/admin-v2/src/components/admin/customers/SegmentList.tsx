@@ -15,7 +15,7 @@ import {
 import { DataTable } from "~/components/admin/data-table/DataTable";
 import { DataTableToolbar } from "~/components/admin/data-table/DataTableToolbar";
 import { localeWidth } from "~/components/admin/data-table/column-layout";
-import { serverTableFeatures, useTable, type ColumnDef, type PaginationState } from "~/components/admin/data-table/table-config";
+import { useTable, type ColumnDef, type PaginationState } from "~/components/admin/data-table/table-config";
 import { EmptyState, FilteredEmptyState } from "~/components/admin/states";
 import { PageHeader } from "~/components/admin/resource/PageHeader";
 import { usePermissions } from "~/contexts/PermissionContext";
@@ -122,16 +122,13 @@ export function SegmentList() {
   ], [canEdit, exporter.busy, t]);
   const page = { ...pagination, pageIndex };
   const table = useTable({
-    features: serverTableFeatures,
     data: filtered.slice(pageIndex * page.pageSize, (pageIndex + 1) * page.pageSize),
     columns,
     getRowId: (row) => row.id,
-    manualPagination: true,
-    manualSorting: true,
     enableRowSelection: false,
     rowCount: filtered.length,
     state: { pagination: page, sorting: [], rowSelection: {} },
-    onPaginationChange: (updater) => setPagination(typeof updater === "function" ? updater(page) : updater),
+    onPaginationChange: setPagination,
   });
   const nothingYet = !segments.isPending && !segments.isError && rows.length === 0;
 

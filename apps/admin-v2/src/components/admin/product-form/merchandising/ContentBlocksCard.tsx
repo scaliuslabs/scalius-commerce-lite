@@ -216,7 +216,7 @@ export default function ContentBlocksCard({ productId, readOnly, onTabsMoved }: 
           {groups.length === 0 ? <p className="text-body text-muted-foreground">{t("noBlocks")}</p> : null}
           {groups.map((group) => (
             <section key={group.placement} className="space-y-2" aria-label={t(`placement_${group.placement}`)}>
-              <h3 className="text-heading-sm font-semibold">{t(`placement_${group.placement}`)}</h3>
+              <h2 className="text-heading-sm font-semibold">{t(`placement_${group.placement}`)}</h2>
               <ul className="divide-y rounded-lg border">
                 {group.items.map((block, index) => {
                   const expanded = open === block.key;

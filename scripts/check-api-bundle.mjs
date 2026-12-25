@@ -13,31 +13,33 @@
 // for it, and the dynamic imports in apps/api/src/worker.ts keep route graphs
 // out of that scope.
 //
-// workerd compiles every JavaScript module of the Worker when an isolate
-// starts, whatever runs, so the gate also budgets the JavaScript alone. Large
-// data ships as Text modules (generated *.txt, the places dataset), which are
-// strings: 14.6 MiB of JavaScript compiled at a cold start became 7.7 MiB
-// (2026-10-14), about 80 ms less per new isolate. The budget rose from 9 MiB
-// to 9.25 MiB on 2026-12-13 for code only: the stable app API for shipping,
-// tax, markets, attributes, translations and SEO added 194 KiB of route
-// modules, after the approval vocabulary and the operation routing lines
-// (257 KiB of literals) left the script.
+// workerd compiles a JavaScript module when something first imports it, and the
+// bundle is chunks (scripts/split-api-bundle.mjs), so what every isolate pays
+// for is the entry and the chunks it imports statically. The gate budgets that
+// share: a static import that pulls a route family into the entry fails here.
+// Large data ships as Text modules (generated *.txt, the places dataset),
+// which are strings and never compiled.
 
-import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { join, relative, resolve } from "node:path";
+import { basename, join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { gzipSync } from "node:zlib";
+import { splitApiBundle } from "./split-api-bundle.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 
 export const WORKER_SIZE_LIMIT_BYTES = 64 * 1024 * 1024;
 export const API_BUNDLE_MARGIN = 0.1;
 export const API_BUNDLE_BUDGET_BYTES = Math.floor(WORKER_SIZE_LIMIT_BYTES * (1 - API_BUNDLE_MARGIN));
-/** JavaScript compiled at every isolate start; data belongs in a Text module. */
-export const API_SCRIPT_BUDGET_BYTES = 9.25 * 1024 * 1024;
+/**
+ * Modules one upload may carry. Cloudflare documents no number; uploads were
+ * measured to fail above 4,999 (nitrojs/nitro issue 5149, with code 10021).
+ */
+export const API_MODULE_BUDGET = 4_000;
+/** JavaScript the entry imports statically, compiled at every isolate start; load the rest with `import()`. */
+export const API_START_SCRIPT_BUDGET_BYTES = 1024 * 1024;
 
 /**
  * Every uploaded module of a Wrangler `--outdir` build (source maps, notes and
@@ -127,7 +129,7 @@ export function literalDataByModule(script) {
   };
   const totals = new Map();
   const add = (source, key, bytes) => {
-    const name = source < 0 ? "(no source)" : map.sources[source].replace(/^(?:\.\.\/)+/, "").replace(/^node_modules\/\.pnpm\/[^/]+\/node_modules\//, "");
+    const name = source < 0 ? "(no source)" : map.sources[source].replace(/^(?:\.\.\/)+/, "").replace(`${root.slice(1)}/`, "").replace(/^node_modules\/\.pnpm\/[^/]+\/node_modules\//, "");
     const entry = totals.get(name) ?? { module: name, bytes: 0, literalBytes: 0 };
     entry[key] += bytes;
     totals.set(name, entry);
@@ -205,24 +207,63 @@ function mib(bytes) {
   return `${(bytes / 1024 / 1024).toFixed(2)} MiB`;
 }
 
-function build(outdir) {
-  execFileSync(process.env.SCALIUS_PNPM_BIN ?? "pnpm", ["exec", "wrangler", "deploy", "--dry-run", "--outdir", outdir], {
-    cwd: join(root, "apps/api"),
-    stdio: ["ignore", "ignore", "inherit"],
-  });
+/**
+ * The scripts an isolate compiles before its first request, from esbuild's
+ * metafile (bundle-meta.json): the entry and every chunk it imports
+ * statically, directly or through another. A script reached only by `import()`
+ * is compiled when a request first needs it.
+ */
+export function startScripts(metafile, entry = "worker.js") {
+  const outputs = new Map(Object.entries(metafile.outputs).map(([path, output]) => [basename(path), output]));
+  const reached = new Set();
+  const pending = [entry];
+  while (pending.length > 0) {
+    const name = pending.pop();
+    if (reached.has(name) || !outputs.has(name)) continue;
+    reached.add(name);
+    for (const { path, kind } of outputs.get(name).imports) if (kind === "import-statement") pending.push(basename(path));
+  }
+  return [...reached];
 }
 
-/** Names the modules whose string literals weigh most: what to move into a Text module first. */
-function explainLiteralData(directory, print) {
-  const scripts = readdirSync(directory).filter((name) => /\.m?js$/.test(name) && existsSync(join(directory, `${name}.map`)));
-  if (scripts.length === 0) {
-    print("  (no source map beside the bundle, so no module breakdown)");
-    return;
+/** The npm packages every isolate may compile at its start: routing, validation and queries. */
+const START_PACKAGES = new Set([
+  "@asteasolutions/zod-to-openapi", "@cloudflare/unenv-preset", "@hono/zod-openapi", "@hono/zod-validator", "drizzle-orm", "hono", "unenv", "wrangler", "zod",
+]);
+
+/** Our own code only some isolates need: routers, every core module but the platform settings the entry reads, and the drivers of a Turso or PostgreSQL store. */
+const FAMILY_SOURCE = /(?:^|\/)src\/(?:routes\/|runtime\/[\w-]+-app\.ts$(?<!fetch-runtime-app\.ts)|modules\/(?!platform\/)|(?:turso|postgres)-)/;
+
+/**
+ * The modules in the start scripts that only some requests need, nearest to
+ * the entry first, each with the static imports that brought it there. The byte budget
+ * alone lets a module smaller than its headroom in, and names no culprit.
+ */
+export function startIntruders(metafile, entry = "worker.js") {
+  const outputs = new Map(Object.entries(metafile.outputs).map(([path, output]) => [basename(path), output]));
+  const importer = new Map([[outputs.get(entry)?.entryPoint, null]]);
+  for (const path of importer.keys()) {
+    for (const next of metafile.inputs[path]?.imports ?? []) {
+      if (next.kind !== "dynamic-import" && !importer.has(next.path)) importer.set(next.path, path);
+    }
   }
-  for (const name of scripts) {
-    const largest = literalDataByModule(join(directory, name)).slice(0, 12);
-    print(`  Largest string-literal data in ${name} (literal / module JavaScript), the first candidates for a Text module:`);
-    for (const entry of largest) print(`    ${kib(entry.literalBytes).padStart(10)} / ${kib(entry.bytes).padStart(10)}  ${entry.module}`);
+  const chain = (path) => (path ? [...chain(importer.get(path)), path.replace(/^(?:\.\.\/)+/, "")] : []);
+  return startScripts(metafile, entry)
+    .flatMap((name) => Object.entries(outputs.get(name).inputs))
+    .filter(([path, { bytesInOutput }]) => {
+      const packaged = path.split("node_modules/").at(-1).match(/^(?:@[^/]+\/)?[^/]+/)[0];
+      return bytesInOutput > 0 && (path.includes("node_modules/") ? !START_PACKAGES.has(packaged) : FAMILY_SOURCE.test(path));
+    })
+    .map(([module, { bytesInOutput }]) => ({ module, bytes: bytesInOutput, chain: chain(module) }))
+    .sort((left, right) => left.chain.length - right.chain.length || right.bytes - left.bytes);
+}
+
+/** Names the start scripts' modules, largest first, with their string literals: what to load later or move into a Text module. */
+function explainStartScripts(directory, scripts, print) {
+  const modules = scripts.flatMap((name) => literalDataByModule(join(directory, name)));
+  print("  Largest modules compiled at isolate start (JavaScript, of it string literals):");
+  for (const entry of modules.sort((left, right) => right.bytes - left.bytes).slice(0, 20)) {
+    print(`    ${kib(entry.bytes).padStart(10)} ${kib(entry.literalBytes).padStart(10)}  ${entry.module}`);
   }
 }
 
@@ -233,13 +274,13 @@ function main(args) {
   if (!directory) {
     temporary = mkdtempSync(join(tmpdir(), "scalius-api-bundle-"));
     directory = temporary;
-    build(directory);
+    splitApiBundle({ outdir: directory });
   } else if (!statSync(directory, { throwIfNoEntry: false })?.isDirectory()) {
     console.error(`✗ ${relative(root, directory)} does not exist; build the API first.`);
     process.exit(1);
   }
   try {
-    const { files, raw, gzip, script } = measureWorkerOutput(directory);
+    const { files, raw, gzip } = measureWorkerOutput(directory);
     if (files.length === 0) {
       console.error("✗ The API build produced no Worker modules.");
       process.exit(1);
@@ -250,13 +291,27 @@ function main(args) {
       console.error(`✗ ${summary}: ${mib(-verdict.headroom)} over. Remove a bundled plugin (pnpm plugin remove) or sandbox it.`);
       process.exit(1);
     }
-    console.log(`✓ ${summary}: ${mib(verdict.headroom)} headroom.`);
-    const scriptSummary = `API JavaScript compiled at isolate start: ${mib(script)}, budget ${mib(API_SCRIPT_BUDGET_BYTES)}`;
-    if (script > API_SCRIPT_BUDGET_BYTES) {
-      console.error(`✗ ${scriptSummary}. Ship large data as a Text module (a generated *.txt import) instead of a JavaScript literal.`);
-      explainLiteralData(directory, console.error);
+    if (files.length > API_MODULE_BUDGET) {
+      console.error(`✗ API Worker: ${files.length} modules, budget ${API_MODULE_BUDGET}; Cloudflare refuses an upload of 5,000. Import more of them statically, so esbuild makes fewer chunks.`);
       process.exit(1);
     }
+    console.log(`✓ ${summary}: ${mib(verdict.headroom)} headroom, ${files.length} modules of ${API_MODULE_BUDGET}.`);
+    const scripts = files.filter((name) => name.endsWith(".js"));
+    const metafile = JSON.parse(readFileSync(join(directory, "bundle-meta.json"), "utf8"));
+    const started = startScripts(metafile);
+    const startBytes = started.reduce((sum, name) => sum + statSync(join(directory, name)).size, 0);
+    const scriptSummary = `API JavaScript compiled at isolate start: ${kib(startBytes)} in ${started.length} of ${scripts.length} scripts, budget ${kib(API_START_SCRIPT_BUDGET_BYTES)}`;
+    const intruders = startIntruders(metafile);
+    if (intruders.length > 0) {
+      console.error(`✗ Every isolate start compiles ${intruders.length} modules only some requests need. Load them with import(), or add a package every request needs to START_PACKAGES. The nearest to the entry:`);
+      for (const { module, bytes, chain } of intruders.slice(0, 10)) console.error(`  ${kib(bytes)}  ${module}\n    ${chain.join(" -> ")}`);
+    }
+    if (startBytes > API_START_SCRIPT_BUDGET_BYTES) {
+      console.error(`✗ ${scriptSummary}. Load what only some requests need with import(), and ship large data as a Text module (a generated *.txt import).`);
+      explainStartScripts(directory, started, console.error);
+      process.exit(1);
+    }
+    if (intruders.length > 0) process.exit(1);
     console.log(`✓ ${scriptSummary}.`);
     const aliasProblems = readdirSync(directory)
       .filter((name) => /\.m?js$/.test(name) && existsSync(join(directory, `${name}.map`)))
@@ -266,7 +321,7 @@ function main(args) {
       process.exit(1);
     }
     console.log("✓ zod ships only its English locale, and only zod imports the aliased locale catalogue.");
-    if (args.includes("--explain")) explainLiteralData(directory, console.log);
+    if (args.includes("--explain")) explainStartScripts(directory, started, console.log);
   } finally {
     if (temporary) rmSync(temporary, { recursive: true, force: true });
   }

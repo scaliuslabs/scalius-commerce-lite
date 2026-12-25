@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { LINE_ENTRY_WORD_KEYS } from "@scalius/shared/line-entry-words";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "~/lib/toast";
 import {
@@ -25,6 +25,7 @@ import { Input } from "~/components/ui/input";
 import { Textarea } from "~/components/ui/textarea";
 import { RadioGroup, RadioGroupItem } from "~/components/ui/radio-group";
 import { useHasPermission } from "~/contexts/PermissionContext";
+import { useRecordDraft } from "~/hooks/use-record-draft";
 import { useSettingsForm } from "~/hooks/use-settings-form";
 import { ADMIN_PERMISSIONS } from "~/lib/admin-permissions";
 import { apiData, type ApiResult } from "~/lib/api";
@@ -38,7 +39,7 @@ import { useMessages } from "~/i18n";
 import { settingsMessages } from "~/i18n/settings";
 import { checkoutMessages } from "~/i18n/settings-checkout";
 import { ConfirmDialog } from "../shared/ConfirmDialog";
-import { useDocumentDraft } from "../online-store/shared";
+import { useSaveBar } from "../shared/SaveBar";
 import { useCheckoutFlowForm } from "./PaymentsSettings";
 import { SettingsLoadFailure } from "./SettingsLoadFailure";
 import { SettingsCard, SettingsDialog, SettingsField, SettingsRow, SettingsCardLoading } from "./SettingsPage";
@@ -209,10 +210,15 @@ function visibility(language: Language | undefined, key: FieldKey): boolean {
 
 // ── Customer contact: guest checkout + form fields ──────────────────────
 
-/** Loads the latest languages; after a revision conflict the merchant's edits stay on top. */
-function useReloadLanguages() {
+function useRefreshLanguages() {
   const queryClient = useQueryClient();
   return () => queryClient.invalidateQueries({ queryKey: queryKeys.settings.checkoutLanguages() });
+}
+
+/** Reads one language again after a refused save. */
+function useLatestLanguage(id: string | undefined) {
+  const queryClient = useQueryClient();
+  return async () => (await queryClient.fetchQuery({ ...languagesQuery, staleTime: 0 })).languages.find((language) => language.id === id);
 }
 
 /**
@@ -222,21 +228,18 @@ function useReloadLanguages() {
  */
 function FormFields({ language, disabled }: { language: Language | undefined; disabled: boolean }) {
   const t = useMessages(checkoutMessages);
-  const reload = useReloadLanguages();
-  const saved = useMemo(
-    () => Object.fromEntries(FORM_FIELDS.map(([key]) => [key, visibility(language, key)])) as Record<FieldKey, boolean>,
-    [language],
-  );
-  const { draft, setDraft } = useDocumentDraft({
-    label: t("contactTitle"),
-    saved,
-    invalid: () => disabled,
-    reload,
-    save: async (fieldVisibility) => {
-      await (language
+  const refresh = useRefreshLanguages();
+  const latest = useLatestLanguage(language?.id);
+  const { draft, setDraft, entry } = useRecordDraft(language ?? null, {
+    toDraft: (from) =>
+      Object.fromEntries(FORM_FIELDS.map(([key]) => [key, visibility(from ?? undefined, key)])) as Record<FieldKey, boolean>,
+    revisionOf: (from) => from.revision,
+    latest,
+    send: async (fieldVisibility, from) => {
+      await (from
         ? apiData(putApiV1AdminSettingsCheckoutLanguagesById({
-            path: { id: language.id },
-            body: { fieldVisibility, expectedRevision: language.revision },
+            path: { id: from.id },
+            body: { fieldVisibility, expectedRevision: from.revision },
           }))
         : apiData(postApiV1AdminSettingsCheckoutLanguages({
             body: {
@@ -248,9 +251,11 @@ function FormFields({ language, disabled }: { language: Language | undefined; di
               fieldVisibility,
             },
           })));
-      await reload();
+      await refresh();
     },
+    fields: (path) => `checkout-field-${path}`,
   });
+  useSaveBar({ ...entry, label: t("contactTitle"), invalid: disabled });
   return FORM_FIELDS.map(([key, label, help]) => (
     <SettingsCheckbox
       key={key}
@@ -384,24 +389,22 @@ function toDraft(language: Language | null): LanguageDraft {
 function LanguageForm({ language }: { language: Language | null }) {
   const t = useMessages(checkoutMessages);
   const common = useMessages(settingsMessages);
-  const refresh = useReloadLanguages();
-  const saved = useMemo(() => toDraft(language), [language]);
+  const refresh = useRefreshLanguages();
+  const latest = useLatestLanguage(language?.id);
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const { draft, setDraft } = useDocumentDraft({
-    saved,
-    fields: (path) => ({ name: "language-name", code: "language-code" } as Record<string, string>)[path],
-    invalid: (next) => !next.name.trim() || !next.code.trim() || !termsTextKeepsLinks(next.languageData),
-    reload: refresh,
-    save: async (next) => {
-      await (language
-        ? apiData(putApiV1AdminSettingsCheckoutLanguagesById({
-            path: { id: language.id },
-            body: { ...next, expectedRevision: language.revision },
-          }))
+  const { draft, setDraft, entry } = useRecordDraft(language, {
+    toDraft,
+    revisionOf: (from) => from.revision,
+    latest,
+    send: async (next, from) => {
+      await (from
+        ? apiData(putApiV1AdminSettingsCheckoutLanguagesById({ path: { id: from.id }, body: { ...next, expectedRevision: from.revision } }))
         : apiData(postApiV1AdminSettingsCheckoutLanguages({ body: next })));
       await refresh();
     },
+    fields: (path) => ({ name: "language-name", code: "language-code", isActive: "language-isActive", isDefault: "language-isDefault" } as Record<string, string>)[path],
   });
+  useSaveBar({ ...entry, invalid: !draft.name.trim() || !draft.code.trim() || !termsTextKeepsLinks(draft.languageData) });
   const remove = useCommand({
     mutationFn: () => apiData(deleteApiV1AdminSettingsCheckoutLanguagesById({ path: { id: language!.id } })),
     onSuccess: async () => {

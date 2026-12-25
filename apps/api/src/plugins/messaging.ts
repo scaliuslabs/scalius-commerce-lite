@@ -25,7 +25,7 @@ import { PLUGIN_MESSAGE_LIMITS, PLUGIN_MESSAGE_RECIPIENT_RULE, pluginMessageText
 import type { ObjectTypeDeclaration } from "@scalius/shared/plugins/objects";
 import { PluginError } from "@scalius/core/modules/plugins";
 import { and, eq, lte, sql } from "drizzle-orm";
-import { pluginWithinMessageRate } from "./authority";
+import { pluginWithinRate } from "./authority";
 import type { PluginBridgeEnvironment } from "./bridge";
 import { createAppProviders } from "./providers/app-providers";
 import { createAppProviderRuntime } from "./providers/runtime";
@@ -51,7 +51,7 @@ function requireContactAccess(context: PluginMessagingContext): void {
 
 async function requireRate(context: PluginMessagingContext): Promise<void> {
   const perMinute = storeLimits().plugins.messagesPerMinute;
-  if (!(await pluginWithinMessageRate(context.runtime.env, context.pluginId, perMinute))) {
+  if (!(await pluginWithinRate(context.runtime.env, "messaging", context.pluginId, perMinute))) {
     throw new PluginError("rate_limited", `Over ${perMinute} messages a minute; try again in a minute.`);
   }
 }
@@ -216,8 +216,8 @@ async function sendOnce(
   }
   let result: { queued: boolean };
   try {
-    // The provider gets a key of its own, scoped to the app, so a gateway that dedupes never mixes two apps' messages.
-    result = await send(`app-${channel}-${digest.slice(0, 48)}`);
+    // The provider gets a key of its own, made with the app's id, so one that dedupes never mixes two apps' messages.
+    result = await send(`app-${channel}-${(await sha256Hex(storeKey)).slice(0, 48)}`);
   } catch (error) {
     await db.delete(systemKv).where(eq(systemKv.key, storeKey)).run().catch(() => undefined);
     throw error;
@@ -244,11 +244,11 @@ export async function sendPluginEmail(
     const unsubscribe = permission.unsubscribeUrl!;
     html = `${html}<p style="margin:24px 0 0;font-size:12px;line-height:1.5;color:#5f6368;">${escapeHtml(permission.footer.text)} <a href="${escapeHtml(unsubscribe)}">${escapeHtml(permission.footer.unsubscribeLabel)}</a></p>`;
     plain = `${plain ?? ""}\n\n${permission.footer.text}\n${permission.footer.unsubscribeLabel}: ${unsubscribe}`.trim();
-    return sendOnce(context, input.idempotencyKey, () => withinConsentLimit(context, input.customerId, "email", permission, async () => {
+    return sendOnce(context, input.idempotencyKey, (providerKey) => withinConsentLimit(context, input.customerId, "email", permission, async () => {
       const { env, db, encryptionKey, appProviders } = await messagingRuntime(context);
       const { sendEmail } = await import("@scalius/core/integrations/email");
       const result = await sendEmail(
-        { to: permission.contact!, subject, html, text: plain, headers: permission.headers },
+        { to: permission.contact!, subject, html, text: plain, headers: permission.headers, ...(providerKey ? { idempotencyKey: providerKey } : {}) },
         { env: env as never, db, encryptionKey, appProviders },
       );
       return { queued: result.success };
@@ -267,11 +267,11 @@ export async function sendPluginEmail(
     await requireRecipient(context, "email", to);
   }
   await requireRate(context);
-  return sendOnce(context, input.idempotencyKey, async () => {
+  return sendOnce(context, input.idempotencyKey, async (providerKey) => {
     const { env, db, encryptionKey, appProviders } = await messagingRuntime(context);
     const { sendEmail } = await import("@scalius/core/integrations/email");
     const result = await sendEmail(
-      { to, subject, html, ...(plain ? { text: plain } : {}) },
+      { to, subject, html, ...(plain ? { text: plain } : {}), ...(providerKey ? { idempotencyKey: providerKey } : {}) },
       { env: env as never, db, encryptionKey, appProviders },
     );
     return { queued: result.success };

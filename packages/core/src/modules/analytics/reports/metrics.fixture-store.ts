@@ -39,8 +39,8 @@ export function seedKnownAnswerStore(f: AnalyticsFixture): void {
   // O3: prepaid, tax-exclusive, c1's second order, one Tee returned, ৳200 refunded.
   // Lines: A 1×50000 tax 5000; C 3×20000 disc 6000 tax 5400. Shipping 6000 with a
   // 2000 discount and 600 tax: order discount 8000, order tax 11000.
-  // gross 110000, disc 6000, returns (60000−6000)×1/3 = 18000, net 86000;
-  // shipping 6000 − 2000 = 4000; taxes 5000 + (5400 − 1800) + 600 = 9200; total 99200.
+  // gross 110000, disc 6000; returns: the 20000 refunded less the 1800 tax the returned Tee took out = 18200, net 85800;
+  // shipping 6000 − 2000 = 4000; taxes 5000 + (5400 − 1800) + 600 = 9200; total 99000 = 119000 charged − 20000 back.
   f.order({
     id: "o3", createdAt: "2026-08-10T15:00:00+06:00", status: "delivered", paymentMethod: "sslcommerz",
     customerId: "c1", customerPhone: "+8801711000001", shippingMinor: 6_000, discountMinor: 8_000, taxMinor: 11_000,

@@ -72,7 +72,7 @@ export async function runScheduledPluginMaintenance(
   // Exchange rates from apps (markets.fx_rate_source), hourly (the caller
   // says when), only while an exchange rate app is active.
   const fx = bundled.fxApps && options.fxDue
-    ? await (await import("./providers/fx")).refreshAppFxRates(db, env)
+    ? await (await import("./providers/fx")).refreshAppFxRates(db, env, ctx)
     : null;
   return { bundled, cron, prunedCronRuns: (await prunePluginCronRunsStatement(db)).length, fx };
 }

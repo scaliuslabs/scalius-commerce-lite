@@ -112,6 +112,8 @@ export const receivePurchaseOrderSchema = z.object({
   })).min(1).max(PURCHASE_ORDER_MAX_LINES),
   /** Move each received SKU's cost to the weighted average of its on-hand units and these. */
   updateCost: z.boolean().optional().default(false),
+  /** The revision the units were counted against: another receipt since refuses (409), so two people never book one delivery twice. */
+  expectedRevision: z.number().int().min(1).optional(),
 });
 export type ReceivePurchaseOrderInput = z.input<typeof receivePurchaseOrderSchema>;
 
@@ -847,6 +849,7 @@ export async function receivePurchaseOrder(
     plan: async () => {
       const header = await readHeader(db, id);
       assertCommand(header, "receive", "received");
+      if (data.expectedRevision !== undefined && header.revision !== data.expectedRevision) throw staleOrder();
       const location = await resolveActiveInventoryLocation(db, header.destinationLocationId);
       const lines = await db.select({
         id: purchaseOrderLines.id,

@@ -10,6 +10,8 @@ export type NotificationIssue =
   | "stopped"
   | "noChannel"
   | "turnedOff"
+  /** The channel was blocked until the message was out of date. */
+  | "outdated"
   | "other";
 
 /** Missing a recipient or a channel setup: sending again can't help. */
@@ -25,6 +27,9 @@ export function notificationIssue(value: string | null | undefined): Notificatio
   if (!text) return null;
   // Turned off in Notifications: the fix is turning it on, not sending again.
   if (text.includes("notification_turned_off")) return "turnedOff";
+  if (text === "held_too_long" || text === "no_longer_true") return "outdated";
+  // Waiting for a blocked channel (the outbox row's own word for it).
+  if (text.startsWith("held: ")) return "providerSetup";
   if (text.includes("missing_email_recipient") || text.includes("missing email")) return "noEmail";
   if (/missing_(sms|whatsapp)_recipient|invalid_whatsapp_recipient|missing sms recipient/.test(text)) return "noPhone";
   if (text.includes("missing_sms_provider")) return "smsNotSetUp";

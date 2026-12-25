@@ -4,10 +4,8 @@ import {
   type Config as TursoConnectionConfig,
 } from "@tursodatabase/serverless";
 import type { AsyncBatchRemoteCallback, AsyncRemoteCallback } from "drizzle-orm/sqlite-proxy";
-import { drizzleRemote } from "./drizzle-clients";
-import { registerDatabaseProvider } from "./provider";
 import { countDatabaseCall, observeStatement } from "./read-observer";
-import { withNamedRawRows } from "./remote-raw-rows";
+import { remoteDatabase, type RemoteDatabaseCallbacks } from "./remote-raw-rows";
 import type { Database } from "./types";
 import { databaseError, type DatabaseError, expressionIndexKey, indexNamed, sqliteDatabaseError, withConstraint } from "./errors";
 
@@ -180,10 +178,10 @@ function isReadOnlyBatchStatement(sqlText: string): boolean {
  * load proof. Both modes retry only write conflicts: the engine's busy,
  * locked or MVCC conflict refusals, mapped to a `DatabaseError` here (errors.ts).
  */
-export function createTursoDatabase(
+export function tursoCallbacks(
   config: TursoConnectionConfig,
   options: TursoAdapterOptions = {},
-): Database {
+): RemoteDatabaseCallbacks {
   const connectToTurso: (config: TursoConnectionConfig) => TursoConnection =
     options.connect ?? connect;
   const connection: TursoConnection = connectToTurso({
@@ -316,10 +314,13 @@ export function createTursoDatabase(
     }));
   };
 
-  // Database intentionally exposes the common SQLite query surface currently
-  // shaped by the D1 type. This is the only transport cast in the application.
-  return registerDatabaseProvider(
-    withNamedRawRows(drizzleRemote(executeOne, executeBatch), executeOne),
-    "turso",
-  ) as unknown as Database;
+  return { executeOne, executeBatch };
+}
+
+/** A client whose driver is loaded already; `getDb` loads it with the first query. */
+export function createTursoDatabase(
+  config: TursoConnectionConfig,
+  options: TursoAdapterOptions = {},
+): Database {
+  return remoteDatabase("turso", tursoCallbacks(config, options));
 }

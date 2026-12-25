@@ -800,7 +800,6 @@ function mapProduct(
   const resolution = resolveBuyerVariants(product.variants ?? []);
   if (resolution.variants.length === 0) return null;
   const media = primaryMedia(product, context.baseUrl);
-  if (!media) return null;
 
   const pricedVariants = resolution.variants.filter((variant) =>
     hasPositiveVariantPricing(product, variant, context)
@@ -839,7 +838,7 @@ function mapProduct(
     ...(product.category?.name
       ? { categories: [{ value: product.category.name, taxonomy: "merchant" as const }] }
       : {}),
-    media,
+    ...(media ? { media } : {}),
     ...(rating ? { rating } : {}),
     ...(tags ? { tags } : {}),
     metadata: {
