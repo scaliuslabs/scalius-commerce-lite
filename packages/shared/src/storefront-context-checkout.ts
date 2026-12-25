@@ -106,12 +106,19 @@ async function createContext(fetchApi: StorefrontContextFetch, headers: Record<s
   return session;
 }
 
+/** The API's one code for a context that takes no more requests: missing, not this browser's, closed or expired. */
+export const STOREFRONT_CONTEXT_UNAVAILABLE_CODE = "storefront_context_unavailable";
 const REVISION_CONFLICT_CODE = "agent_storefront_context_revision_conflict";
 
-async function isRevisionConflict(response: Response): Promise<boolean> {
-  if (response.status !== 409) return false;
+async function refusedWith(response: Response, code: string): Promise<boolean> {
+  if (response.ok) return false;
   const body = await response.clone().json().catch(() => null) as { error?: { code?: unknown } } | null;
-  return body?.error?.code === REVISION_CONFLICT_CODE;
+  return body?.error?.code === code;
+}
+
+async function revisionOf(response: Response): Promise<number> {
+  const body = await response.json() as { data?: { revision?: unknown } };
+  return typeof body.data?.revision === "number" ? body.data.revision : 0;
 }
 
 /**
@@ -128,7 +135,8 @@ async function isRevisionConflict(response: Response): Promise<boolean> {
  * - `submit` places the order the reviewed quote priced: the context's cart
  *   at the quote's revision (`expectedRevision`; else the context's current
  *   one). A context another request changed since is refused (409), never
- *   ordered; the buyer reviews a new quote.
+ *   ordered; the buyer reviews a new quote. A context started for the order
+ *   gets the request's cart first, never an order on an empty one.
  */
 export async function runStorefrontContextCheckout(
   fetchApi: StorefrontContextFetch,
@@ -156,11 +164,15 @@ export async function runStorefrontContextCheckout(
       const { trackingSignals, ...facts } = input;
       const submitHeaders = trackingSignals ? { ...headers, [STOREFRONT_TRACKING_SIGNALS_HEADER]: JSON.stringify(trackingSignals) } : headers;
       let expectedRevision = options.expectedRevision;
-      if (expectedRevision === undefined) {
+      if (created) {
+        // A new context holds no cart yet: the order's own goes in first (the reviewed quote's fingerprint fences the price).
+        const synced = await fetchApi(`${CONTEXTS_PATH}/${active.contextId}/state`, { method: "PUT", headers, body: JSON.stringify(state) });
+        if (!synced.ok) return synced;
+        expectedRevision = await revisionOf(synced);
+      } else if (expectedRevision === undefined) {
         const read = await fetchApi(`${CONTEXTS_PATH}/${active.contextId}`, { method: "GET", headers });
         if (!read.ok) return read;
-        const body = await read.json() as { data?: { revision?: unknown } };
-        expectedRevision = typeof body.data?.revision === "number" ? body.data.revision : 0;
+        expectedRevision = await revisionOf(read);
       }
       return fetchApi(stepPath, { method: "POST", headers: submitHeaders, body: JSON.stringify({ ...facts, expectedRevision }) });
     }
@@ -172,18 +184,17 @@ export async function runStorefrontContextCheckout(
       });
       // Two requests of this browser put their carts at once: the later one tries again.
       if (!synced.ok) {
-        if (attempt < 2 && await isRevisionConflict(synced)) continue;
+        if (attempt < 2 && await refusedWith(synced, REVISION_CONFLICT_CODE)) continue;
         return synced;
       }
-      const body = await synced.json() as { data?: { revision?: unknown } };
-      const revision = typeof body.data?.revision === "number" ? body.data.revision : 0;
+      const revision = await revisionOf(synced);
       const answer = await fetchApi(stepPath, {
         method: "POST",
         headers,
         body: JSON.stringify({ ...input, expectedRevision: revision }),
       });
       // Another request of this browser moved the context between the two: put this cart back.
-      if (attempt < 2 && await isRevisionConflict(answer)) continue;
+      if (attempt < 2 && await refusedWith(answer, REVISION_CONFLICT_CODE)) continue;
       return answer;
     }
   };
@@ -195,20 +206,11 @@ export async function runStorefrontContextCheckout(
       created = true;
     }
     const response = await run(session);
-    // A context gone, not this browser's, closed or expired: a new one takes the request.
-    if (created || !(await isContextRefusal(response))) {
+    // Only the context's own refusal starts a new one: any other (a sign-in the store asks for) is the buyer's to read.
+    if (created || !(await refusedWith(response, STOREFRONT_CONTEXT_UNAVAILABLE_CODE))) {
       return { response, session, created };
     }
     session = null;
   }
   throw new Error("The storefront context could not be started.");
-}
-
-/** A refusal about the context itself (missing, not this browser's, closed or expired), not about the cart. */
-async function isContextRefusal(response: Response): Promise<boolean> {
-  if (response.status === 401 || response.status === 403 || response.status === 404) return true;
-  if (response.status !== 409) return false;
-  const body = await response.clone().json().catch(() => null) as { error?: { message?: unknown } } | null;
-  const message = typeof body?.error?.message === "string" ? body.error.message : "";
-  return /storefront context (is closed|expired|is not active)/iu.test(message);
 }

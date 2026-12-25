@@ -265,9 +265,10 @@ function CheckoutSheet({
                         <p className="text-muted-foreground">
                           {[
                             ...(item.options?.length
-                              ? item.options.map((option) => `${option.name}: ${option.value}`)
+                              ? item.options.map((option) => `${option.name}: ${option.label}`)
                               // A line saved without its option labels: its SKU's, as the order form reads them.
                               : [variantLabels[index]].filter((label): label is string => Boolean(label))),
+                            ...(item.properties ?? []).map((input) => `${input.label}: ${input.value}`),
                             tl("qtyTimesPrice", { qty: item.quantity, price: fmt(item.price) }),
                           ].join(" · ")}
                         </p>
@@ -275,6 +276,12 @@ function CheckoutSheet({
                       <p className="shrink-0 font-medium tabular-nums">{fmt(item.price * item.quantity)}</p>
                     </li>
                   ))}
+                  {display.discountCodes.length > 0 ? (
+                    <li className="flex justify-between gap-3 py-3">
+                      <span>{t("discountCodes")}</span>
+                      <span className="min-w-0 break-words text-end">{display.discountCodes.join(", ")}</span>
+                    </li>
+                  ) : null}
                   <li className="flex justify-between py-3 font-medium">
                     <span>{t("cartTotal")}</span>
                     <span className="tabular-nums">{fmt(display.total)}</span>
