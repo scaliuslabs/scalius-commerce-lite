@@ -4,6 +4,7 @@ import { DEFAULT_STORE_TIME_ZONE } from "@scalius/shared/commerce-time";
 import { storeRegion, storeTimeZone } from "@/lib/store-time-zone";
 import { DEFAULT_STORE_REGION, textDirection } from "@scalius/shared/locale-format";
 import "../styles/global.css";
+import { BUILD_ID } from "@/config/build-id";
 import Header from "../components/header/header.astro";
 import Footer from "../components/Footer.astro";
 import CheckoutHeader from "../components/CheckoutHeader.astro";
@@ -532,6 +533,7 @@ const pageStoreTimeZone = storeTimeZone();
   data-store-region={pageRegion === DEFAULT_STORE_REGION ? undefined : pageRegion}
   data-store-time-zone={pageStoreTimeZone === DEFAULT_STORE_TIME_ZONE ? undefined : pageStoreTimeZone}
   data-theme-preview={isThemePreview ? "true" : undefined}
+  data-build={import.meta.env.PROD ? BUILD_ID : undefined}
   data-mobile-nav={showMobileTabs ? "tabs" : undefined}
   data-rum-page={libraryPreview || isThemePreview ? undefined : rumPageType(stripPresencePath(Astro.url.pathname, marketPresence))}
 >
