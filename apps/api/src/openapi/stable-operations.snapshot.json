@@ -8803,6 +8803,7 @@
             "details_edited",
             "items_edited",
             "shipment_created",
+            "cod_started",
             "cod_collected",
             "cod_failed",
             "cod_returned",
