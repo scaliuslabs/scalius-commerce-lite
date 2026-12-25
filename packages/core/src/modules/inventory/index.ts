@@ -25,7 +25,6 @@ export type {
 } from "./release";
 export { checkAndAlertLowStock, refreshLowStockAlerts, setLowStockThreshold } from "./alerts";
 export type { LowStockAlertResult } from "./alerts";
-export { releaseExpiredReservations, sweepExpiredReservationHistory } from "./expiry";
 export {
   foldInventoryLedgerV2,
   buildInventoryLedgerV2Edge,
@@ -42,7 +41,6 @@ export type {
   InventoryLedgerV2EdgeFields,
   ReservationGenerationBalance,
 } from "./ledger-v2";
-export type { ExpiryResult } from "./expiry";
 export {
   validatePositiveQuantity,
   validateSignedStockAdjustment,

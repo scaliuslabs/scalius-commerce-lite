@@ -7,7 +7,7 @@ import { adminRouter } from "./admin-router";
 import { getRoutePermission, routeRuleAllows } from "@scalius/core/auth/rbac/route-permissions";
 import { ok } from "../../utils/api-response";
 import { GLOBAL_SEARCH_KINDS, GLOBAL_SEARCH_LIMIT, globalSearch, type GlobalSearchKind } from "./global-search";
-import { errorResponses, jsonResponse, successEnvelope } from "../../schemas/responses";
+import { jsonResponse, successEnvelope } from "../../schemas/responses";
 import { protectedField as pii } from "../../schemas/protected";
 const app = adminRouter();
 
@@ -70,7 +70,6 @@ const globalSearchRoute = createRoute({
             categories: z.array(z.object({ id: z.string(), name: z.string() })).max(GLOBAL_SEARCH_LIMIT),
             pages: z.array(z.object({ id: z.string(), title: z.string(), contentType: z.string() })).max(GLOBAL_SEARCH_LIMIT),
         }))),
-        ...errorResponses,
     },
 });
 

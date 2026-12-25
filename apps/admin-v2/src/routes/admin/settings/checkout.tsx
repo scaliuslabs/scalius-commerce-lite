@@ -10,8 +10,8 @@ import { SettingsPage } from "~/components/admin/settings/SettingsPage";
 import { settingsHead } from "~/components/admin/settings/settings-nav";
 import { useHasPermission } from "~/contexts/PermissionContext";
 import { ADMIN_PERMISSIONS } from "~/lib/admin-permissions";
+import { appProvidersQuery } from "~/lib/api-query-options/app-providers";
 import {
-  appProvidersQuery,
   checkoutFlowQuery,
   checkoutReadinessQuery,
   customerRequestsQuery,

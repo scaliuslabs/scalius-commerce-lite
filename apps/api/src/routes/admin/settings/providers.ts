@@ -24,7 +24,7 @@ import { getCredentialEncryptionKey } from "../../../utils/encryption-key";
 import { canUseProviderPort } from "@scalius/core/auth/rbac/provider-permissions";
 import { ForbiddenError, NotFoundError, ValidationError } from "../../../utils/api-error";
 import { ok } from "../../../utils/api-response";
-import { errorResponses, jsonResponse, successEnvelope } from "../../../schemas/responses";
+import { jsonResponse, successEnvelope } from "../../../schemas/responses";
 import { readAppProviderSettings, requestProviderRuntime } from "../../../plugins/providers/runtime";
 import { pluginAssetUrl, providerIconUrl } from "../../../plugins/listing";
 import { providerConnectionSchema } from "../../../schemas/app-settings";
@@ -118,7 +118,6 @@ const listRoute = createRoute({
       providers: z.array(appProviderSchema),
       switchedOff: z.array(switchedOffServiceSchema).openapi({ description: "The port's services in installed apps whose feature is off (turned on with dashboard.apps.feature_enable)." }),
     }))),
-    ...errorResponses,
   },
 });
 
@@ -181,7 +180,6 @@ const testRoute = createRoute({
       message: z.string(),
       timedOut: z.boolean().optional().openapi({ description: "True when the provider gave no answer in time (nothing in the answer to fix)." }),
     }))),
-    ...errorResponses,
   },
 });
 

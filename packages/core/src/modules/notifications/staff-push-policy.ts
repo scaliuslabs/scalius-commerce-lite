@@ -1,25 +1,34 @@
 import type { StaffPermissionRequirement } from "@scalius/core/auth/rbac/helpers";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
-import { ORDER_NOTIFICATION_TYPES } from "./notification-types";
+import { ORDER_NOTIFICATION_TYPES, type OrderNotificationType } from "./notification-types";
 
-// Closed payload-to-resource policy, shared by both delivery transports. A new
-// event must declare its audience here; a saved device is not an access grant.
-const STAFF_PUSH_PERMISSIONS = new Map<string, StaffPermissionRequirement>([
-  ...ORDER_NOTIFICATION_TYPES.map((type) => [type, PERMISSIONS.ORDERS_VIEW] as const),
-  ["review_pending", PERMISSIONS.ORDERS_VIEW],
-  ["digital_keys_exhausted", PERMISSIONS.ORDERS_VIEW],
-  ["payment_disputed", PERMISSIONS.ORDERS_VIEW],
-  ["conversation_message", PERMISSIONS.CONVERSATIONS_VIEW],
-  ["webhook_disabled", PERMISSIONS.WEBHOOKS_VIEW],
-  ["plugin_stopped", PERMISSIONS.APPS_VIEW],
-  ["plugin_function_circuit", PERMISSIONS.APPS_VIEW],
-  ["plugin_function_failing", PERMISSIONS.APPS_VIEW],
-  ["agent_refresh_token_reused", PERMISSIONS.AGENT_ACCESS_VIEW],
+// Who each staff push goes to, shared by both delivery transports. A push
+// names its type from this table, so one without an audience does not compile;
+// a saved device is not an access grant.
+const STAFF_PUSH_PERMISSIONS = {
+  ...Object.fromEntries(ORDER_NOTIFICATION_TYPES.map((type) => [type, PERMISSIONS.ORDERS_VIEW])) as Record<OrderNotificationType, "orders.view">,
+  review_pending: PERMISSIONS.ORDERS_VIEW,
+  digital_keys_exhausted: PERMISSIONS.ORDERS_VIEW,
+  payment_disputed: PERMISSIONS.ORDERS_VIEW,
+  goods_not_sent: PERMISSIONS.ORDERS_VIEW,
+  conversation_message: PERMISSIONS.CONVERSATIONS_VIEW,
+  message_channel_blocked: PERMISSIONS.SETTINGS_NOTIFICATIONS_EDIT,
+  // Who can correct the keys, and who acts on the orders that stay unpaid meanwhile.
+  payment_callbacks_refused: [PERMISSIONS.SETTINGS_PAYMENT_KEYS_EDIT, PERMISSIONS.ORDERS_RECORD_PAYMENT, PERMISSIONS.ORDERS_REFUND],
+  webhook_disabled: PERMISSIONS.WEBHOOKS_VIEW,
+  plugin_stopped: PERMISSIONS.APPS_VIEW,
+  plugin_function_circuit: PERMISSIONS.APPS_VIEW,
+  plugin_function_failing: PERMISSIONS.APPS_VIEW,
+  agent_refresh_token_reused: PERMISSIONS.AGENT_ACCESS_VIEW,
   // App-authored text/links may describe any resource, not just the Apps page.
-  ["plugin_notice", "super_admin"],
-]);
+  plugin_notice: "super_admin",
+} satisfies Record<string, StaffPermissionRequirement>;
 
+export type StaffPushType = keyof typeof STAFF_PUSH_PERMISSIONS;
 
-export function staffPushPermission(type: string | undefined): StaffPermissionRequirement | undefined {
-  return type === undefined ? undefined : STAFF_PUSH_PERMISSIONS.get(type);
+/** A staff push's data: string values, and a type with an audience. */
+export type StaffPushData = Record<string, string> & { notificationType: StaffPushType };
+
+export function staffPushPermission(type: StaffPushType): StaffPermissionRequirement {
+  return STAFF_PUSH_PERMISSIONS[type];
 }

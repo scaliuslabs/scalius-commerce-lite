@@ -10,7 +10,7 @@ import { revealBuyerOrderLineMessage } from "@scalius/core/modules/fulfilment";
 import { ok } from "../../utils/api-response";
 import { UnauthorizedError } from "../../utils/api-error";
 import { getCredentialEncryptionKey } from "../../utils/encryption-key";
-import { errorResponses, jsonResponse, serviceUnavailableResponse, successEnvelope } from "../../schemas/responses";
+import { jsonResponse, successEnvelope } from "../../schemas/responses";
 import { buyerDigitalLineSchema, downloadTicketResponses, presentBuyerDigitalLines, presentDownloadTicket, revealResponses } from "../storefront-orders/downloads";
 import { requireCustomerSession } from "./shared";
 
@@ -32,7 +32,7 @@ app.openapi(createRoute({
     path: "/downloads",
     tags: ["Customer Auth"],
     summary: "Downloads and licence keys from the account's orders, newest first",
-    responses: { 200: jsonResponse("Delivered items", successEnvelope(z.object({ lines: z.array(buyerDigitalLineSchema) }))), ...errorResponses },
+    responses: { 200: jsonResponse("Delivered items", successEnvelope(z.object({ lines: z.array(buyerDigitalLineSchema) }))) },
 }), async (c) => {
     const { access } = await customerAccess(c);
     return ok(c, { lines: presentBuyerDigitalLines(await listBuyerDownloads(c.get("db"), access)) });
@@ -50,6 +50,7 @@ app.openapi(createRoute({
     summary: "Count one download of a file and get its short-lived, cookie-bound link",
     request: { params: z.object({ entitlementId: z.string().min(1).max(80) }) },
     responses: downloadTicketResponses,
+    errors: [503],
 }), async (c) => {
     const { access, proof } = await customerAccess(c);
     const ticket = await mintDownloadTicket(c.get("db"), c.env, { entitlementId: c.req.valid("param").entitlementId, access, proof });
@@ -70,6 +71,7 @@ app.openapi(createRoute({
     summary: "Show one licence key from the account's orders",
     request: { params: z.object({ keyId: z.string().min(1).max(80) }) },
     responses: revealResponses,
+    errors: [503],
 }), async (c) => {
     const { access } = await customerAccess(c);
     return ok(c, await revealLicenceKey(c.get("db"), getCredentialEncryptionKey(c.env as unknown as Record<string, unknown>), {
@@ -98,11 +100,8 @@ app.openapi(createRoute({
     summary: "Show a delivery message the store wrote on one of the account's order lines",
     description: "Only for the signed-in account that owns the order, once it is paid, while it is not cancelled, refunded, returned or on hold. Anything else is the same 404.",
     request: { params: z.object({ messageId: z.string().min(1).max(80) }) },
-    responses: {
-        200: jsonResponse("The message", successEnvelope(revealedDeliveryMessageSchema)),
-        ...errorResponses,
-        503: serviceUnavailableResponse,
-    },
+    responses: { 200: jsonResponse("The message", successEnvelope(revealedDeliveryMessageSchema)) },
+    errors: [503],
 }), async (c) => {
     const { access } = await customerAccess(c);
     return ok(c, await revealBuyerOrderLineMessage(c.get("db"), getCredentialEncryptionKey(c.env as unknown as Record<string, unknown>), {

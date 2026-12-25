@@ -6,6 +6,7 @@ import {
 } from "@scalius/shared/openapi-schema-refs";
 import { loadAgentAccessBackend } from "../backend";
 import type { AgentResource, AgentPrincipal } from "../types";
+import { isRecord } from "@scalius/shared/record";
 
 export function isMcpOperationExposure(operation: AgentOperationManifestEntry): boolean {
   // A multipart operation is the CLI's (it sends local files); an MCP tool
@@ -94,10 +95,6 @@ function summarizeOperation(operation: AgentOperationManifestEntry) {
     batch: operation.batch,
     transport: operation.transport,
   };
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
 const MAX_COMPACT_SCHEMA_DEPTH = 7;
