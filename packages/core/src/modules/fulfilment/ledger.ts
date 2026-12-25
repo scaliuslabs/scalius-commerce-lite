@@ -112,7 +112,7 @@ async function waitsForMoney(
     complete: boolean,
 ): Promise<boolean> {
     return complete && kind !== "ship" && order.status === OrderStatus.CONFIRMED
-        && await orderMoneyRefusal(db, order.id, order, OrderStatus.DELIVERED) !== null;
+        && orderMoneyRefusal(order, OrderStatus.DELIVERED) !== null;
 }
 
 const KIND_WORDING: Record<ManualFulfilmentKind, { verb: string; noun: string }> = {

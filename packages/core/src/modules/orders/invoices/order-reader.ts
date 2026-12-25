@@ -20,7 +20,7 @@ import { orderMoneyAmounts, orderMoneySelection } from "../money";
 import { readOrderLineProperties } from "@scalius/shared/line-properties";
 import { buyerOrderAddOnTotals } from "@scalius/shared/add-on-folding";
 import { capAddOnDetails } from "@scalius/shared/add-on-document";
-import { buyerLineUnitPrice, foldBuyerOrderLines, readCheckoutAttributeApps } from "../../order-kernel";
+import { buyerLineUnitPrice, foldBuyerOrderLines, readCheckoutAttributeApps, returnOwedMinorSql } from "../../order-kernel";
 import { readCheckoutAttributes } from "@scalius/shared/plugins/buyer-ui";
 
 /**
@@ -48,9 +48,10 @@ export async function readInvoiceOrderToday(db: Database, orderId: string) {
       refundedMinor: sql<number>`CAST(COALESCE((
         SELECT SUM(${orderPayments.amountMinor}) FROM ${orderPayments} WHERE ${completedRefundCondition(orderId)}
       ), 0) AS BIGINT)`,
-      totalMinor: orders.totalAmountMinor,
-      paidMinor: orders.paidAmountMinor,
-      dueMinor: orders.balanceDueMinor,
+      totalAmountMinor: orders.totalAmountMinor,
+      paidAmountMinor: orders.paidAmountMinor,
+      balanceDueMinor: orders.balanceDueMinor,
+      returnOwedMinor: returnOwedMinorSql(),
       status: orders.status,
       notes: orders.notes,
     })

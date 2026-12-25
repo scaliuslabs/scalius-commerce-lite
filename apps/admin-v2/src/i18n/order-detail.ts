@@ -1,3 +1,4 @@
+import { RETURNED_NOT_CHARGED_TEXT } from "@scalius/shared/order-summary-rows";
 import { catalogLabel, defineMessages, hasMessage } from "./index";
 
 /** Order page, its cards and dialogs, order toasts, and the printable invoice. */
@@ -94,7 +95,7 @@ export const orderDetailMessages = defineMessages({
     "payment.bangladeshPack": "Bangladesh pack",
     "payment.paidWith": "Paid · {method}",
     "payment.refunded": "Refunded",
-    "payment.returnedNotCharged": "Returned items, not charged",
+    "payment.returnedNotCharged": RETURNED_NOT_CHARGED_TEXT.en,
     "payment.net": "Net payment",
     "payment.lostToDisputes": "Lost to disputes",
     "payment.storeHolds": "The store holds",
@@ -472,7 +473,7 @@ export const orderDetailMessages = defineMessages({
     "payment.bangladeshPack": "বাংলাদেশ প্যাক",
     "payment.paidWith": "পরিশোধ · {method}",
     "payment.refunded": "রিফান্ড",
-    "payment.returnedNotCharged": "ফেরত আসা পণ্য, দাম ধরা হয়নি",
+    "payment.returnedNotCharged": RETURNED_NOT_CHARGED_TEXT.bn,
     "payment.net": "নিট পেমেন্ট",
     "payment.lostToDisputes": "বিরোধে হারানো",
     "payment.storeHolds": "স্টোরের কাছে আছে",

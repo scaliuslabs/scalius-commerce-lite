@@ -8,6 +8,7 @@
 // account-copy.test.ts fails when a language lacks a key. Counts, amounts and
 // dates arrive already formatted in the page's digits; these functions only
 // place them in words.
+import { RETURNED_NOT_CHARGED_TEXT } from "@scalius/shared/order-summary-rows";
 import { storefrontLanguage, type StorefrontLanguage } from "./storefront-language";
 import { pageLanguage } from "./store-time-zone";
 
@@ -360,7 +361,7 @@ const EN: AccountCopy = {
     tax: "Tax",
     taxIncluded: (label) => `${label} (included)`,
     total: "Total",
-    returnedNotCharged: "Returned items, not charged",
+    returnedNotCharged: RETURNED_NOT_CHARGED_TEXT.en,
     deliveryMethod: (name) => `Delivery method: ${name}`,
     updated: (date) => `Updated ${date}`,
     paid: (amount) => `${amount} paid`,
@@ -585,7 +586,7 @@ const BN: AccountCopy = {
     tax: "ট্যাক্স",
     taxIncluded: (label) => `${label} (দামে ধরা আছে)`,
     total: "মোট",
-    returnedNotCharged: "ফেরত আসা পণ্য, দাম ধরা হয়নি",
+    returnedNotCharged: RETURNED_NOT_CHARGED_TEXT.bn,
     deliveryMethod: (name) => `ডেলিভারির ধরন: ${name}`,
     updated: (date) => `আপডেট ${date}`,
     paid: (amount) => `${amount} পরিশোধিত`,

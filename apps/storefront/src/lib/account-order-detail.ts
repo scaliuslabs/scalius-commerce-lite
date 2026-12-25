@@ -462,7 +462,7 @@ function renderItemsAndSummary(detail: AccountOrderDetail): void {
     const money = (value: number) => accountMoney(value, order.currencyCode);
     const tax = order.taxAmountMinor ?? 0;
     const paymentLine = orderPaymentLine(paymentFacts(detail), copy);
-    const { delivery, discounts, giftCards } = placedOrderRows(paymentFacts(detail), {
+    const { delivery, discounts, giftCards, returned } = placedOrderRows(paymentFacts(detail), {
       shippingMinor: order.shippingAmountMinor ?? 0,
       discountMinor: order.discountAmountMinor ?? 0,
       discounts: detail.discounts,
@@ -483,7 +483,7 @@ function renderItemsAndSummary(detail: AccountOrderDetail): void {
       ...discounts.map((line) => row(line.label, cell(line.value, "text-foreground"), "discount")),
       tax > 0 ? row(order.pricesIncludeTax ? words.taxIncluded(order.taxLabel || words.tax) : order.taxLabel || words.tax, cell(minor(tax)), "tax") : "",
       row(words.total, cell(minor(order.totalAmountMinor ?? 0)), "total"),
-      (order.returnedNotCharged ?? 0) > 0 ? row(words.returnedNotCharged, cell(`-${money(order.returnedNotCharged!)}`), "returned") : "",
+      returned ? row(returned.label, cell(returned.value, "text-foreground"), "returned") : "",
       // Gift cards are payment: one row per card after the total, then what is left.
       ...giftCards.map((card) => row(card.label, cell(card.value, "text-foreground"), "paid")),
       giftCards.length > 0 && paymentLine.balanceDue > 0

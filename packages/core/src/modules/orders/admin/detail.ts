@@ -16,7 +16,7 @@ import {
     orderEvents,
 } from "@scalius/database/schema";
 import { listOrderDiscountLines } from "../../promotions";
-import { beyondTotalMinorSql, type OrderAppFactRow, refundedUnitsSql, resolveOrderAppFacts, returnOwedUnitsSql, selectOrderAppFactRows, STOCK_HELD_REASONS, type StockHeldReason, unitsLeftSql } from "../../order-kernel";
+import { beyondTotalMinorSql, type OrderAppFactRow, refundedUnitsSql, resolveOrderAppFacts, returnedNotChargedMinor, returnOwedUnitsSql, selectOrderAppFactRows, STOCK_HELD_REASONS, type StockHeldReason, unitsLeftSql } from "../../order-kernel";
 import { qualifiedColumn } from "../../../utils/qualified-column";
 import { listOrderHolds } from "../holds";
 import { sql, desc, eq, type SQL } from "drizzle-orm";
@@ -26,7 +26,6 @@ import { getDecimalPlaces } from "@scalius/shared/currency";
 import { unixToDate } from "@scalius/shared/utils";
 import type { OrderDetails, OrderShipmentSummary } from "../types";
 import { orderMoneyAmounts, orderMoneySelection } from "../money";
-import { returnedNotChargedMinor } from "../returned-not-charged";
 import { returnedDeliveryShareMinor } from "./return-delivery-share";
 import {
   listOrderPaymentSessionAttempts,
@@ -336,9 +335,7 @@ async function getOrderDetailsOnce(
     const beyondTotal = order.paidAmountMinor + (Number(order.refundedMinor) || 0) > order.totalAmountMinor
         ? await db.select({ minor: beyondTotalMinorSql() }).from(orders).where(eq(orders.id, id)).get()
         : null;
-    const notChargedMinor = await returnedNotChargedMinor(db, id, {
-        totalMinor: order.totalAmountMinor, refundedMinor: Number(order.refundedMinor) || 0, paidMinor: order.paidAmountMinor, dueMinor: order.balanceDueMinor,
-    });
+    const notChargedMinor = await returnedNotChargedMinor(db, id, order);
     const {
         paymentRecoveryApplicable: _paymentRecoveryApplicable,
         codStatus: _codStatus,

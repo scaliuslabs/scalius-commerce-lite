@@ -220,5 +220,5 @@ export const SCHEMA_MIGRATIONS = [
   { version: 267, name: "0267_held_cache_clock", sourceSha256: "1f4fc177b32581e18d8d5ce7af83d1bd7a13a11eab0de0002d95441bc4274988" },
   { version: 268, name: "0268_bulk_runs_staff_status", sourceSha256: "090c22d452c4dfcaef74431f73dc172b6ceb977cafcdbe5be4c4d879abd72cc7" },
   { version: 269, name: "0269_refunded_units_stay", sourceSha256: "bca6b50aaa533c867214e7a5db4189e4af683a55e5ab9d2cc9ae77f5bca0c950" },
-  { version: 270, name: "0270_returned_goods_not_due", sourceSha256: "9f040409d57b5bd158115c06be995d16cf21cd20b5d98cf4877b2e263443b538" },
+  { version: 270, name: "0270_returned_goods_not_due", sourceSha256: "fd8ed6f38589d44264a7305e5e02f40e502b4beb108cb30bc2103db4f48e1f3d" },
 ] as const;

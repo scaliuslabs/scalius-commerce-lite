@@ -304,19 +304,12 @@ export async function getRecordedCodCollection(
 
 /**
  * Why the order's money keeps it from being delivered or completed yet, in
- * the merchant's words, or null: money still due, or a cash order whose cash
- * is not recorded. An invoice (net terms) is delivered before it is paid and
- * completes once paid; only recorded terms open this.
+ * the merchant's words, or null once nothing is due (`orderMoneyDue`, the rule
+ * the dashboard shows both by). An invoice (net terms) is delivered before it
+ * is paid and completes once paid; only recorded terms open this.
  */
-export async function orderMoneyRefusal(
-    db: Database,
-    orderId: string,
-    order: OrderMoneyFactsRow & { currencyCode: string; currencyDecimalPlaces: number },
-    nextStatus: string,
-): Promise<string | null> {
+export function orderMoneyRefusal(order: OrderMoneyFactsRow, nextStatus: string): string | null {
     if (nextStatus === OrderStatus.DELIVERED && typeof order.paymentTermsDays === "number") return null;
-    const currency = resolveOrderCurrencySnapshot(order);
-    // The dashboard shows Mark delivered and Completed by the same rule.
     const due = orderMoneyDue({
         paymentStatus: order.paymentStatus,
         paid: order.paidAmountMinor,
@@ -325,11 +318,7 @@ export async function orderMoneyRefusal(
         paymentMethod: order.paymentMethod,
         paymentTermsDays: order.paymentTermsDays,
     });
-    if (due) return MONEY_DUE_MESSAGES[due];
-    if (order.paymentMethod !== PaymentMethod.COD) return null;
-    return order.paidAmountMinor > 0 && await getRecordedCodCollection(db, orderId, currency)
-        ? null
-        : "Mark the cash as collected first.";
+    return due ? MONEY_DUE_MESSAGES[due] : null;
 }
 
 // Statuses that warrant a customer notification email
@@ -553,7 +542,7 @@ async function attemptOrderStatusChange(
         await assertOrderLinesHandedOver(db, orderId, existingOrder.requiresShipping);
     }
     if (isDeliveredOrCompleted && !deliveredBeforeCash) {
-        const refusal = await orderMoneyRefusal(db, orderId, existingOrder, nextStatus);
+        const refusal = orderMoneyRefusal(existingOrder, nextStatus);
         if (refusal) throw new ValidationError(refusal);
     }
 

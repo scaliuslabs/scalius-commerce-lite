@@ -185,6 +185,19 @@ export function unsettledGoodsMinorSql(asIf?: RefundsAsIf): SQL<number> {
 }
 
 /**
+ * The line every breakdown of a placed order's total shows after it: what the
+ * items that came back before they were paid for were worth, minor units. It
+ * is the part of the total neither refunded, nor paid, nor due; an order that
+ * is paid or owes all of its total costs no read.
+ */
+export async function returnedNotChargedMinor(db: Database, orderId: string, order: { totalAmountMinor: number; paidAmountMinor: number; balanceDueMinor: number }): Promise<number> {
+  const open = order.totalAmountMinor - order.paidAmountMinor - order.balanceDueMinor;
+  if (open <= 0) return 0;
+  const row = await db.select({ goods: unsettledGoodsMinorSql(), refunded: refundedMinorSql() }).from(orders).where(eq(orders.id, orderId)).get();
+  return row ? Math.max(0, Math.min(open - row.refunded, row.goods)) : 0;
+}
+
+/**
  * What the goods are owed before a bank's share, below zero when nothing:
  * their worth, less what the buyer still owes, never more than was paid.
  */

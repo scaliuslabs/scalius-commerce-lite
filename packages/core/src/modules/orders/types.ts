@@ -246,6 +246,7 @@ export interface OrderListItem {
     status: string;
     paymentStatus: string;
     paidAmount: number;
+    balanceDue: number;
     paymentMethod: string;
     fulfillmentStatus: string;
     createdAt: Date;

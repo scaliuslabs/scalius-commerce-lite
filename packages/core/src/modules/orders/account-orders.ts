@@ -34,7 +34,7 @@ import {
 import { and, desc, eq, inArray, isNotNull, isNull, sql, type SQL } from "drizzle-orm";
 import type { Database } from "@scalius/database/client";
 import { fromMinor } from "@scalius/shared/money";
-import { buyerLineUnitPrice, foldBuyerOrderLines, parcelItemsSql, readParcelItems } from "../order-kernel";
+import { buyerLineUnitPrice, foldBuyerOrderLines, parcelItemsSql, readParcelItems, returnedNotChargedMinor } from "../order-kernel";
 import { presentBuyerPaymentTerms } from "./payment-terms-columns";
 import { NotFoundError, ValidationError } from "@scalius/core/errors";
 import { storedObjectKeyUrl } from "../../integrations/storage";
@@ -46,7 +46,6 @@ import type { OrderShippingAddressFields } from "./types";
 import { listOrderRefundAttempts, summarizeActiveRefundOperation } from "../payments";
 import { CUSTOMER_REQUEST_ACTION_COPY, getCustomerRequestPolicy } from "../settings";
 import { orderMoneyAmounts, orderMoneySelection } from "./money";
-import { returnedNotChargedMinor } from "./returned-not-charged";
 import {
     presentBuyerLineAddOns,
     presentOrderLineFulfilment,
@@ -1260,9 +1259,7 @@ export async function getCustomerOrderDetailForOrder(
             statusLabel: customerOrderStatusLabel(buyerOrderView(buyerOrderFacts(order), "account").status),
             ...orderMoneyAmounts(order),
             balanceDue: amount(getCustomerVisibleBalanceDueMinor(order)),
-            returnedNotCharged: amount(await returnedNotChargedMinor(db, order.id, {
-                totalMinor: order.totalAmountMinor, refundedMinor: Number(order.refundedMinor) || 0, paidMinor: order.paidAmountMinor, dueMinor: order.balanceDueMinor,
-            })),
+            returnedNotCharged: amount(await returnedNotChargedMinor(db, order.id, order)),
             currencyCode: order.currencyCode,
             currencyDecimalPlaces: order.currencyDecimalPlaces,
             subtotalAmountMinor: order.subtotalAmountMinor,

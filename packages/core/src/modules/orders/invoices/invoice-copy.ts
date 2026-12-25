@@ -2,6 +2,7 @@
 // Bangla: a buyer's copy prints in the order's language, a staff copy in the
 // staff member's. The dashboard's invoice sheet speaks the same words from its
 // own catalogue (apps/admin-v2 i18n/order-invoice.ts).
+import { RETURNED_NOT_CHARGED_TEXT } from "@scalius/shared/order-summary-rows";
 import { CASH_PAYMENT_LABELS_EN, type CashCollectionPoint } from "@scalius/shared/order-payment-methods";
 
 export type InvoiceLanguage = "en" | "bn";
@@ -43,6 +44,7 @@ export interface InvoiceCopy {
   refunded: string;
   refundedSinceIssue: string;
   returnedNotCharged: string;
+  returnedToRefund: string;
   totalAfterRefunds: string;
   noSignature: string;
 }
@@ -81,7 +83,8 @@ const EN: InvoiceCopy = {
   total: "Total",
   refunded: "Refunded",
   refundedSinceIssue: "Refunded since issue",
-  returnedNotCharged: "Returned items, not charged",
+  returnedNotCharged: RETURNED_NOT_CHARGED_TEXT.en,
+  returnedToRefund: "Returned items, to be refunded",
   totalAfterRefunds: "Total after returns and refunds",
   noSignature: "This is a computer-generated invoice and does not require a signature.",
 };
@@ -120,7 +123,8 @@ const BN: InvoiceCopy = {
   total: "মোট",
   refunded: "ফেরত দেওয়া হয়েছে",
   refundedSinceIssue: "ইস্যুর পর ফেরত",
-  returnedNotCharged: "ফেরত আসা পণ্য, দাম ধরা হয়নি",
+  returnedNotCharged: RETURNED_NOT_CHARGED_TEXT.bn,
+  returnedToRefund: "ফেরত আসা পণ্য, টাকা ফেরত দেওয়া হবে",
   totalAfterRefunds: "পণ্য ও টাকা ফেরতের পর মোট",
   noSignature: "এটি কম্পিউটারে তৈরি ইনভয়েস, স্বাক্ষরের প্রয়োজন নেই।",
 };

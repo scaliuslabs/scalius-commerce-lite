@@ -9,6 +9,7 @@
 // posts: it works the same without JavaScript, and the order number, contact
 // and code only ever travel in POST bodies.
 import { checkoutText, pageDigits, pageOrderNumber } from "@/lib/checkout-text";
+import { accountCopy } from "@/lib/account-copy";
 import { presentOrderTracking } from "@/lib/account-format";
 import Layout from "@/layouts/Layout.astro";
 import StoreContact from "@/components/StoreContact.astro";
@@ -133,6 +134,7 @@ if (isPost) {
 
 // A typed order number reads in the page's digits too ("অর্ডার #১১১২").
 const orderNumberText = status ? pageOrderNumber(status.orderNumber, reference) : /^\d+$/.test(reference) ? pageDigits(`#${reference}`) : `#${reference}`;
+const returned = status?.returnedNotCharged ?? 0;
 const money = (amount: number) => formatMoney(amount, { code: status?.currencyCode ?? layoutCurrency(layoutData).code });
 const trackingText: OrderTrackingText = {
   done: copy.orderTrackingStepDoneText,
@@ -247,22 +249,25 @@ const invalid = (field: "reference" | "contact" | "code", errorId: string) => fi
               ))}
             </ul>
             <dl class="mt-3 space-y-2 border-t border-border pt-3 text-sm">
-              <div class="flex justify-between gap-4"><dt class="text-muted-foreground">{copy.subtotalText}</dt><dd>{money(status.subtotal)}</dd></div>
+              <div class="flex justify-between gap-4" data-summary-row="subtotal"><dt class="text-muted-foreground">{copy.subtotalText}</dt><dd>{money(status.subtotal)}</dd></div>
               {status.requiresShipping || status.shipping > 0 ? (
-                <div class="flex justify-between gap-4"><dt class="text-muted-foreground">{deliveryLabel}</dt><dd>{status.shipping > 0 ? money(status.shipping) : copy.freeText}</dd></div>
+                <div class="flex justify-between gap-4" data-summary-row="delivery"><dt class="text-muted-foreground">{deliveryLabel}</dt><dd>{status.shipping > 0 ? money(status.shipping) : copy.freeText}</dd></div>
               ) : null}
               {status.discount > 0 && (
-                <div class="flex justify-between gap-4"><dt class="text-muted-foreground">{copy.discountText}</dt><dd>−{money(status.discount)}</dd></div>
+                <div class="flex justify-between gap-4" data-summary-row="discount"><dt class="text-muted-foreground">{copy.discountText}</dt><dd>−{money(status.discount)}</dd></div>
               )}
               {status.tax > 0 && (
-                <div class="flex justify-between gap-4"><dt class="text-muted-foreground">{copy.taxText}</dt><dd>{money(status.tax)}</dd></div>
+                <div class="flex justify-between gap-4" data-summary-row="tax"><dt class="text-muted-foreground">{copy.taxText}</dt><dd>{money(status.tax)}</dd></div>
               )}
-              <div class="flex justify-between gap-4 text-base font-semibold"><dt>{copy.totalText}</dt><dd>{money(status.total)}</dd></div>
+              <div class="flex justify-between gap-4 text-base font-semibold" data-summary-row="total"><dt>{copy.totalText}</dt><dd>{money(status.total)}</dd></div>
+              {returned > 0 && (
+                <div class="flex justify-between gap-4" data-summary-row="returned"><dt class="text-muted-foreground">{accountCopy().order.returnedNotCharged}</dt><dd>−{money(returned)}</dd></div>
+              )}
               {status.paid > 0 && (
-                <div class="flex justify-between gap-4"><dt class="text-muted-foreground">{copy.orderReceiptPaidText}</dt><dd>{money(status.paid)}</dd></div>
+                <div class="flex justify-between gap-4" data-summary-row="paid"><dt class="text-muted-foreground">{copy.orderReceiptPaidText}</dt><dd>{money(status.paid)}</dd></div>
               )}
-              {status.balanceDue > 0 && status.paid > 0 && (
-                <div class="flex justify-between gap-4"><dt class="text-muted-foreground">{copy.orderReceiptBalanceDueText}</dt><dd>{money(status.balanceDue)}</dd></div>
+              {status.balanceDue > 0 && (
+                <div class="flex justify-between gap-4" data-summary-row="due"><dt class="text-muted-foreground">{copy.orderReceiptBalanceDueText}</dt><dd>{money(status.balanceDue)}</dd></div>
               )}
             </dl>
           </section>

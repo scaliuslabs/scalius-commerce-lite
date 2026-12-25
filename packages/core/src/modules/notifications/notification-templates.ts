@@ -369,6 +369,7 @@ export interface OrderEmailFacts {
     discounts: readonly OrderSummaryRow[];
     tax: { label: string | null; amount: string; included: boolean } | null;
     total: string;
+    returned: OrderSummaryRow | null;
     giftCards: readonly OrderSummaryRow[];
     /** What is left after the gift cards; null when nothing is, or when no card paid. */
     due: string | null;
@@ -434,8 +435,8 @@ function bodyHtml(body: string, linkColor: string): string {
 
 /** The receipt's row words in the message's language (`orderSummaryRows`). */
 export function orderSummaryRowWords(language: MessageLanguage): OrderSummaryRowWords {
-  const { discount, delivery, pickup, free, giftCard } = MESSAGE_COPY[language];
-  return { discount, delivery, deliveryWith: (method) => `${delivery} · ${method}`, pickup, free, giftCard };
+  const { discount, delivery, pickup, free, giftCard, returned } = MESSAGE_COPY[language];
+  return { discount, delivery, deliveryWith: (method) => `${delivery} · ${method}`, pickup, free, giftCard, returned };
 }
 
 function paymentLine(language: MessageLanguage, payment: EmailPayment): string {
@@ -489,7 +490,7 @@ export function renderOrderEmail(input: {
         value: amounts.tax.amount,
       });
     }
-    summary.push({ label: copy.total, value: amounts.total, strong: true }, ...amounts.giftCards);
+    summary.push({ label: copy.total, value: amounts.total, strong: true }, ...(amounts.returned ? [amounts.returned] : []), ...amounts.giftCards);
     if (amounts.due) summary.push({ label: copy.amountDue, value: amounts.due });
   }
   const payment = paymentLine(language, facts.payment);
@@ -663,7 +664,7 @@ export function sampleOrderEmail(options: {
         subtotal: money(1350),
         ...orderSummaryRows({
           mode: "ship", methodName: "Inside Dhaka", shippingMinor: 0, methodFeeMinor: 60, discountMinor: 100,
-          discounts: [{ title: "Eid sale", code: "EID10", amountMinor: 100, shippingAmountMinor: 0 }], giftCards: [],
+          discounts: [{ title: "Eid sale", code: "EID10", amountMinor: 100, shippingAmountMinor: 0 }], giftCards: [], returnedMinor: 0,
         }, orderSummaryRowWords(options.language), money),
         tax: null,
         total: money(1250),

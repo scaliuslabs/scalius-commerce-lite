@@ -295,8 +295,10 @@ export async function prepareCODCollection(
     deferred: order.paymentTermsDays !== null,
     ledger: withReceived(order, receivedMinor),
   });
+  // Goods that came back can leave a rest cash cannot pay exactly: less than one step above it is rounding, not money to return.
+  const rounding = aboveMinor < cashOnDeliveryIncrementMinor(currency.code);
   // What is above counts as received, like any money that comes late, unless the order was given money back.
-  const countsAbove = countsLateMoney({ status: order.status, paymentStatus: stateAfter(paysMinor).paymentStatus });
+  const countsAbove = !rounding && countsLateMoney({ status: order.status, paymentStatus: stateAfter(paysMinor).paymentStatus });
   const next = stateAfter(countsAbove ? collection.collectedAmountMinor : paysMinor);
   const isBalanceCollection = paymentPlan != null && paysMinor > 0 && paymentPlan.status !== PaymentPlanStatus.COMPLETED;
   if (isBalanceCollection) {
@@ -378,11 +380,11 @@ export async function prepareCODCollection(
 
     ...(paysMinor > 0 ? [cashRow(paymentId, paysMinor, paymentType, null)] : []),
     ...(aboveMinor > 0 ? [
-      cashRow(aboveId, aboveMinor, paymentType, withLateMark(null, {
-        reason: "Cash above what the order owed",
-        ...(countsAbove ? {} : { counts: "no" as const }),
-        refund: "manual",
-      })),
+      cashRow(aboveId, aboveMinor, paymentType, withLateMark(null, rounding
+        ? { reason: "Cash rounded up", counts: "no" }
+        : { reason: "Cash above what the order owed", ...(countsAbove ? {} : { counts: "no" as const }), refund: "manual" })),
+    ] : []),
+    ...(aboveMinor > 0 && !rounding ? [
       (await latePaymentEventStatement(db, {
         orderId: params.orderId,
         paymentId: aboveId,

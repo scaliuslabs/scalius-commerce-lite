@@ -17,10 +17,9 @@ import {
   ServiceUnavailableError,
   ValidationError,
 } from "@scalius/core/errors";
-import { foldBuyerOrderLines, unitsKeptBackSql, unitsLeftSql } from "../../order-kernel";
+import { foldBuyerOrderLines, returnedNotChargedMinor, unitsKeptBackSql, unitsLeftSql } from "../../order-kernel";
 import { getBusinessSettings } from "../../settings";
 import { readInvoiceOrderSource, readInvoiceOrderToday } from "./order-reader";
-import { returnedNotChargedMinor } from "../returned-not-charged";
 import {
   INVOICE_RENDER_VERSION,
   INVOICE_SNAPSHOT_SCHEMA_VERSION,
@@ -143,11 +142,12 @@ async function consumeOperationForIssuedInvoice(params: {
 }
 
 /** The order's own state beside its invoice: nothing is due on a cancelled or returned order, nor for items that came back unpaid, whatever the invoice froze. */
-async function orderToday(db: Database, orderId: string, order: Awaited<ReturnType<typeof readInvoiceOrderToday>>, decimalPlaces: number): Promise<Pick<InvoiceDocument, "orderClosedAs" | "deliveryNote" | "returnedNotCharged">> {
+async function orderToday(db: Database, orderId: string, order: Awaited<ReturnType<typeof readInvoiceOrderToday>>, decimalPlaces: number): Promise<Pick<InvoiceDocument, "orderClosedAs" | "deliveryNote" | "returnedNotCharged" | "returnedToRefund">> {
   const closed = order?.status === "cancelled" || order?.status === "returned" ? order.status : null;
-  const returnedMinor = order && !closed ? await returnedNotChargedMinor(db, orderId, { ...order, refundedMinor: Number(order.refundedMinor) || 0 }) : 0;
+  const returnedMinor = order && !closed ? await returnedNotChargedMinor(db, orderId, order) : 0;
   return {
     ...(returnedMinor > 0 ? { returnedNotCharged: fromMinor(returnedMinor, decimalPlaces) } : {}),
+    ...(order && !closed && order.returnOwedMinor > 0 ? { returnedToRefund: fromMinor(order.returnOwedMinor, decimalPlaces) } : {}),
     ...(closed ? { orderClosedAs: closed } : {}),
     ...(order?.notes?.trim() ? { deliveryNote: order.notes.trim() } : {}),
   };

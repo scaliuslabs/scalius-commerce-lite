@@ -5075,6 +5075,10 @@ export type PaymentLinkOrder = {
     total: number;
     paid: number;
     balanceDue: number;
+    /**
+     * What the items that came back before they were paid for were worth: no part of what the buyer pays.
+     */
+    returnedNotCharged: number;
     items: Array<{
         productName: string | null;
         variantLabel: string | null;
@@ -26882,6 +26886,10 @@ export type PostApiV1OrdersLookupStatusResponses = {
                 total: number;
                 paid: number;
                 balanceDue: number;
+                /**
+                 * What the items that came back before they were paid for were worth: no part of what the buyer pays.
+                 */
+                returnedNotCharged: number;
                 items: Array<{
                     productName: string | null;
                     variantLabel: string | null;
@@ -28184,6 +28192,10 @@ export type GetApiV1OrdersReceiptByIdResponses = {
                 paymentStatus: string;
                 paidAmount: number;
                 balanceDue: number;
+                /**
+                 * What the items that came back before they were paid for were worth: no part of what the buyer pays.
+                 */
+                returnedNotCharged: number;
                 paymentTerms: {
                     kind: 'net';
                     days: number;

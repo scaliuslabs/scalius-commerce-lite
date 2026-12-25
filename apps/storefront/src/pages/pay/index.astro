@@ -25,6 +25,7 @@ import { getCustomerSessionTokenFromCookie } from "@/lib/customer-session-cookie
 import { clearPayLinkCookieHeader, createOrderReceiptCookieHeader, readOrderPaymentProofs, readOrderReceiptCookie } from "@/lib/order-receipt-cookie";
 import { payCopy, type PayMessage } from "@/lib/pay-copy";
 import { askProvider, openPayView, PAY_ORDER_ID, payPageState, readPayReturn, readShownAmount, startHostedPayment, type PayPageState, type PayView } from "@/lib/pay-page";
+import { accountCopy } from "@/lib/account-copy";
 import { serverPagePath } from "@/lib/server-presence";
 import { checkoutLanguageBaseCode } from "@scalius/shared/checkout-language-format";
 import { ENGLISH_CHECKOUT_LANGUAGE_DATA } from "@scalius/shared/checkout-language";
@@ -235,12 +236,13 @@ const row = "flex justify-between gap-4";
             ))}
           </ul>
           <dl class="mt-2 space-y-2 border-t border-border pt-3">
-            <div class={row}><dt class="text-muted-foreground">{copy.subtotalText}</dt><dd>{money(order.subtotal)}</dd></div>
-            {order.shipping > 0 && <div class={row}><dt class="text-muted-foreground">{copy.shippingText}</dt><dd>{money(order.shipping)}</dd></div>}
-            {order.discount > 0 && <div class={row}><dt class="text-muted-foreground">{copy.discountText}</dt><dd>−{money(order.discount)}</dd></div>}
-            {order.tax > 0 && <div class={row}><dt class="text-muted-foreground">{copy.taxText}</dt><dd>{money(order.tax)}</dd></div>}
-            <div class={`${row} text-base font-semibold`}><dt>{copy.totalText}</dt><dd>{money(order.total)}</dd></div>
-            {order.paid > 0 && <div class={row}><dt class="text-muted-foreground">{copy.orderReceiptPaidText}</dt><dd data-pay-paid>{money(order.paid)}</dd></div>}
+            <div class={row} data-summary-row="subtotal"><dt class="text-muted-foreground">{copy.subtotalText}</dt><dd>{money(order.subtotal)}</dd></div>
+            {order.shipping > 0 && <div class={row} data-summary-row="delivery"><dt class="text-muted-foreground">{copy.shippingText}</dt><dd>{money(order.shipping)}</dd></div>}
+            {order.discount > 0 && <div class={row} data-summary-row="discount"><dt class="text-muted-foreground">{copy.discountText}</dt><dd>−{money(order.discount)}</dd></div>}
+            {order.tax > 0 && <div class={row} data-summary-row="tax"><dt class="text-muted-foreground">{copy.taxText}</dt><dd>{money(order.tax)}</dd></div>}
+            <div class={`${row} text-base font-semibold`} data-summary-row="total"><dt>{copy.totalText}</dt><dd>{money(order.total)}</dd></div>
+            {(order.returnedNotCharged ?? 0) > 0 && <div class={row} data-summary-row="returned"><dt class="text-muted-foreground">{accountCopy(languageCode).order.returnedNotCharged}</dt><dd>−{money(order.returnedNotCharged!)}</dd></div>}
+            {order.paid > 0 && <div class={row} data-summary-row="paid"><dt class="text-muted-foreground">{copy.orderReceiptPaidText}</dt><dd data-pay-paid>{money(order.paid)}</dd></div>}
             {order.address && <div class={row}><dt class="text-muted-foreground">{words.deliveryTo}</dt><dd class="text-end">{order.address}</dd></div>}
             {order.phone && <div class={row}><dt class="text-muted-foreground">{words.phone}</dt><dd>{pageDigits(order.phone, languageCode)}</dd></div>}
           </dl>

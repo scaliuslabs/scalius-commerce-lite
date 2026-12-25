@@ -170,6 +170,12 @@ export function cashIncrementMinor(code: string): number {
   return normalized === "BDT" ? 10 ** currencyExponent("BDT") : currencyPolicy(normalized).cashIncrementMinor;
 }
 
+/** What cash is asked for a due amount: goods that came back can leave one off the increment, and the buyer hands over the next step. */
+export function cashForDueMinor(dueMinor: number, code: string): number {
+  const increment = cashIncrementMinor(code);
+  return Math.ceil(dueMinor / increment) * increment;
+}
+
 /** Cash on delivery's increment: the currency's cash increment (`cashIncrementMinor`). */
 export function cashOnDeliveryIncrementMinor(code: string): number {
   return cashIncrementMinor(code);

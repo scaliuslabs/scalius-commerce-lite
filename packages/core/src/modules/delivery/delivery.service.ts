@@ -2,6 +2,7 @@
 // through the one courier port (./couriers/port.ts): a provider row's `type`
 // names the courier, the request's couriers resolve it, and nothing here
 // branches on which courier it is.
+import { cashForDueMinor } from "@scalius/shared/currency-policy";
 import { DEFAULT_SHIPPING_PROFILE_ID, deliveryProviders, deliveryShipments, orders, orderItems, products, productVariants, shippingProfiles, ShipmentStatus, type Order } from "@scalius/database/schema";
 import { fromMinor } from "@scalius/shared/money";
 import { DELIVERY_HIERARCHY_COUNTRY } from "@scalius/shared/markets";
@@ -608,7 +609,7 @@ export async function createShipment(
     recipient,
     // The rider collects what is due only where the store can record it as cash:
     // never on an invoice, nor on an order paid online (its buyer may hold a payment link).
-    codAmountMinor: !order.paymentTermsDays && takesCashAtDoor(order) ? Math.max(0, order.balanceDueMinor) : 0,
+    codAmountMinor: !order.paymentTermsDays && takesCashAtDoor(order) ? cashForDueMinor(Math.max(0, order.balanceDueMinor), order.currencyCode) : 0,
     currency: order.currencyCode,
     decimalPlaces: order.currencyDecimalPlaces,
     note: options?.note || order.notes || null,

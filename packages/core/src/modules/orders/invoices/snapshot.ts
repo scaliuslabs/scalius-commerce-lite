@@ -204,6 +204,8 @@ export interface InvoiceDocument {
   refundedSinceIssue?: number;
   /** Items that came back before they were paid for (major units, live): no part of what the buyer pays. */
   returnedNotCharged?: number;
+  /** What items that came back were paid for and is not given back yet. */
+  returnedToRefund?: number;
   /** The order was cancelled or came back (live state, never frozen): the document says so, and that nothing is due. */
   orderClosedAs?: "cancelled" | "returned";
   /** The buyer's note on the order, for the packing slip (live; an invoice does not print it). */

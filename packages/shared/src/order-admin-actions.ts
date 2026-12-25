@@ -246,11 +246,8 @@ function moveState(facts: OrderActionFacts, target: GenericAdminOrderStatusTarge
   }
   if (target === "completed") {
     const due = orderMoneyDue(facts);
-    // A cash order completes once its collection is recorded, whatever the amounts say.
-    if (due === "cash_not_collected" || (facts.paymentMethod === "cod" && facts.codStatus !== "collected")) {
-      return blocked("cash_not_collected");
-    }
-    if (due) return blocked("money_due");
+    // Cash is asked for only while something is due: an advance may have covered all the buyer kept.
+    if (due) return blocked(due === "cash_not_collected" ? due : "money_due");
   }
   return OK;
 }

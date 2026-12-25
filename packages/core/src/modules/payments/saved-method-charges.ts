@@ -56,7 +56,7 @@ import {
   type PaymentGateway,
 } from "./gateways/port";
 import { getGatewayAmountIssue, isOnlinePaymentMethod, NET_TERMS_PAYMENT_METHOD, paymentProvidersFor, type PaymentProviders, type PaymentProvidersSource } from "./gateways/registry";
-import { setAsideRowSql } from "./late-mark";
+import { isSetAside, setAsideRowSql } from "./late-mark";
 import { getUnpayableOrderReason } from "./payable-order";
 import { inferPaymentType, releaseAuthorization, validateIncomingPaymentState } from "./process-payment";
 import { readCustomerPaymentMethod, savedMethodVisibleTo, type SavedMethodActor } from "./saved-payment-methods";
@@ -301,6 +301,7 @@ async function claimAttempt(
           claimId,
           claimExpiresAt: lease,
           attempts: sql`${paymentSessionAttempts.attempts} + 1`,
+          amountMinor: input.amountMinor,
           lastError: null,
           updatedAt: sql`unixepoch()`,
         }).where(and(
@@ -697,7 +698,9 @@ async function readAuthorization(db: Database, paymentId: string, actor: Payment
     paymentType: orderPayments.paymentType,
     amountMinor: orderPayments.amountMinor,
     currency: orderPayments.currency,
-  }).from(orderPayments).where(eq(orderPayments.id, paymentId)).get();
+    metadata: orderPayments.metadata,
+    order: { status: orders.status, paymentStatus: orders.paymentStatus, deletedAt: orders.deletedAt, balanceDueMinor: orders.balanceDueMinor },
+  }).from(orderPayments).innerJoin(orders, eq(orders.id, orderPayments.orderId)).where(eq(orderPayments.id, paymentId)).get();
   if (!row || row.paymentType === "refund" || (actor.kind === "app" && !(await chargedByApp(db, row, actor.pluginId)))) {
     throw new NotFoundError("Payment not found");
   }
@@ -705,17 +708,23 @@ async function readAuthorization(db: Database, paymentId: string, actor: Payment
 }
 
 /** A capture or void already decided by an earlier call (a `pending` one due another look asks again). */
-async function settledAuthorization(
-  db: Database,
-  attemptKey: string,
-): Promise<SavedMethodPaymentOutcome | null> {
-  const attempt = await readAttempt(db, attemptKey);
-  if (attempt) {
-    const replayed = await replay(db, attempt);
-    if (replayed && !replayed.recheck) return replayed.outcome;
-    if (!replayed && isFreshProcessing(attempt)) throw inProgress();
-  }
+async function settledAuthorization(db: Database, attempt: AttemptRow): Promise<SavedMethodPaymentOutcome | null> {
+  const replayed = await replay(db, attempt);
+  if (replayed && !replayed.recheck) return replayed.outcome;
+  if (!replayed && isFreshProcessing(attempt)) throw inProgress();
   return null;
+}
+
+/**
+ * What a capture takes: what the order owes now, at most what is held (goods
+ * may have come back since). Nothing once the order takes no payment or the
+ * hold was let go: the capture releases it. One whose answer is not known is
+ * asked again for what it was sent with.
+ */
+function captureAmount(row: Awaited<ReturnType<typeof readAuthorization>>, attempt: AttemptRow | undefined): number {
+  if (attempt && attempt.status !== "failed") return attempt.amountMinor;
+  if (isSetAside(row.metadata) || getUnpayableOrderReason(row.order)) return 0;
+  return Math.min(row.amountMinor, row.order.balanceDueMinor);
 }
 
 /**
@@ -726,7 +735,8 @@ async function settledAuthorization(
 export async function prepareAuthorizationCommand(db: Database, command: "capture" | "void", input: Pick<AuthorizationCommandInput, "paymentId" | "actor">) {
   const row = await readAuthorization(db, input.paymentId, input.actor);
   const attemptKey = `${command}:${row.id}`;
-  const settled = await settledAuthorization(db, attemptKey);
+  const attempt = await readAttempt(db, attemptKey);
+  const settled = attempt ? await settledAuthorization(db, attempt) : null;
   if (settled) return { kind: "settled" as const, outcome: settled };
   const base = { orderId: row.orderId, providerId: row.provider, amountMinor: row.amountMinor, currency: row.currency, declineReason: null, declineCode: null };
   const done = command === "capture" ? PaymentRecordStatus.SUCCEEDED : PaymentRecordStatus.CANCELLED;
@@ -739,11 +749,14 @@ export async function prepareAuthorizationCommand(db: Database, command: "captur
       ? "Only an authorized payment can be captured."
       : "Only an authorized payment can be voided; refund a captured one.");
   }
+  if (command === "capture") base.amountMinor = captureAmount(row, attempt);
   return { kind: "run" as const, row: { ...row, providerRef: row.providerRef }, attemptKey, base };
 }
 
 /**
- * Capture an authorization in full: the provider's confirmed event goes
+ * Capture an authorization for what its order still owes (`captureAmount`),
+ * or release it when that is nothing. The provider's confirmed event, which
+ * says what it took (the whole hold, from one that captures no less), goes
  * through the kernel (`processPaymentConfirmed`), which promotes the
  * authorized row to `succeeded` and credits the order (version CAS,
  * `payment.updated`, `order.paid` when nothing is left due).
@@ -751,15 +764,18 @@ export async function prepareAuthorizationCommand(db: Database, command: "captur
 export async function captureAuthorizedPayment(db: Database, input: AuthorizationCommandInput): Promise<SavedMethodPaymentOutcome> {
   const plan = await prepareAuthorizationCommand(db, "capture", input);
   if (plan.kind === "settled") return plan.outcome;
+  if (plan.base.amountMinor === 0) return voidAuthorizedPayment(db, input);
   const { row, attemptKey, base } = plan;
   const { gateway, providers, settings } = await commandGateway(db, input, row.provider, "manualCapture", "existingPayment");
+  // An amount the provider cannot take is captured whole, and the rest goes back.
+  if (providers.amountIssue(gateway.id, base.amountMinor, row.currency)) base.amountMinor = row.amountMinor;
   const attempt = await claimAttempt(db, {
     attemptKey,
     requestHash: await sha256Hex(attemptKey),
     orderId: row.orderId,
     gateway: gateway.id,
     paymentType: row.paymentType as PaymentType,
-    amountMinor: row.amountMinor,
+    amountMinor: base.amountMinor,
     currency: row.currency,
     correlationId: buildPaymentCorrelationId(row.orderId, row.paymentType as PaymentType, row.id.replace(/-/g, "").slice(-8)),
     guard: sql`EXISTS (SELECT 1 FROM ${orderPayments} WHERE ${orderPayments.id} = ${row.id} AND ${orderPayments.status} = ${PaymentRecordStatus.AUTHORIZED})`,
@@ -770,10 +786,11 @@ export async function captureAuthorizedPayment(db: Database, input: Authorizatio
     answer = await withProviderDeadline((signal) => gateway.capture!({
       providerRef: row.providerRef!,
       orderId: row.orderId,
-      amountMinor: row.amountMinor,
+      amountMinor: base.amountMinor,
       currency: row.currency,
-      wireAmount: providers.encodeAmount(gateway.id, row.amountMinor, row.currency).wire,
-      idempotencyKey: attemptKey,
+      wireAmount: providers.encodeAmount(gateway.id, base.amountMinor, row.currency).wire,
+      // A key stands for one request: a capture declined whole and asked again for less is another.
+      idempotencyKey: base.amountMinor === row.amountMinor ? attemptKey : `${attemptKey}:${base.amountMinor}`,
     }, { settings, signal }));
   } catch (error) {
     const failure = providerErrorOf(error);
@@ -800,7 +817,7 @@ export async function captureAuthorizedPayment(db: Database, input: Authorizatio
   }
   let applied: StoredOutcome;
   try {
-    applied = await applyOutcome(db, input, { gateway, event: answer.event, orderId: row.orderId, source: "authorization_capture", base: { ...base, amountMinor: answer.event.amountMinor ?? row.amountMinor } });
+    applied = await applyOutcome(db, input, { gateway, event: answer.event, orderId: row.orderId, source: "authorization_capture", base: { ...base, amountMinor: answer.event.amountMinor ?? base.amountMinor } });
   } catch (error) {
     await finishAttempt(db, attempt, "uncertain", { error: error instanceof Error ? error.message : "apply failed" });
     throw error;
@@ -987,7 +1004,7 @@ async function expireCommand(db: Database, row: AttemptRow): Promise<boolean> {
   if (kind !== "charge") {
     return closeCommandAttempt(db, row, "failed", { error: "The provider did not settle this request within three days; send it again to ask." });
   }
-  const landed = await db.select({ id: orderPayments.id, status: orderPayments.status, providerRef: orderPayments.providerRef })
+  const landed = await db.select({ id: orderPayments.id, status: orderPayments.status, amountMinor: orderPayments.amountMinor, providerRef: orderPayments.providerRef })
     .from(orderPayments)
     .where(and(
       eq(orderPayments.orderId, row.orderId),

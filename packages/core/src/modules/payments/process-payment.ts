@@ -48,6 +48,7 @@ import {
   validateTransition,
   shipmentClaimShipmentStatusSql,
   paymentMove,
+  unsettledGoodsMinorSql,
 } from "../order-kernel";
 import { chargeKind, PAYMENT_MACHINE } from "@scalius/shared/payment-record-state";
 import { buildPaidOrderMetaPurchaseInsert, isOrderEligibleForMetaPurchase } from "../../integrations/meta/purchase-outbox";
@@ -233,11 +234,35 @@ export async function inferPaymentType(
   const plan = await db
     .select({ depositAmountMinor: paymentPlans.depositAmountMinor })
     .from(paymentPlans)
-    .where(and(eq(paymentPlans.orderId, order.id), ne(paymentPlans.status, PaymentPlanStatus.COMPLETED)))
+    .where(and(eq(paymentPlans.orderId, order.id), eq(paymentPlans.status, PaymentPlanStatus.PENDING)))
     .get();
   if (plan && amountMinor === plan.depositAmountMinor) return "deposit";
   if (order.balanceDueMinor <= 0 || amountMinor !== order.balanceDueMinor) return null;
   return order.paidAmountMinor > 0 ? "balance" : "full";
+}
+
+/**
+ * What a payment pays on the order as read, or why it may not. One asked for
+ * while the order owed more pays it all the same while anything is due: its
+ * own hold, whatever the provider captured of it, or a payment (or hold) of at
+ * most what was due before goods came back. What is beyond the cost is then
+ * money to return; the buyer is never sent all of it back and asked again.
+ */
+async function paymentTerms(
+  db: Database,
+  order: PayableOrderMoney & { unsettledGoodsMinor: number; heldPaymentId?: string | null },
+  input: { paymentType?: PaymentType; amountMinor: number; paymentId: string | undefined; label: string },
+): Promise<{ paymentType: PaymentType; refusal: null } | { paymentType: null; refusal: string }> {
+  const { amountMinor, paymentId } = input;
+  const paymentType = input.paymentType ?? await inferPaymentType(db, order, amountMinor);
+  const refusal = paymentType
+    ? await validateIncomingPaymentState(db, order, paymentType, amountMinor)
+    : `${input.label} amount does not match any payable amount on the order`;
+  if (paymentType && !refusal) return { paymentType, refusal: null };
+  const due = order.balanceDueMinor;
+  const askedBefore = due > 0 && ((paymentId !== undefined && order.heldPaymentId === paymentId)
+    || (amountMinor > due && amountMinor <= due + order.unsettledGoodsMinor));
+  return askedBefore ? { paymentType: order.paidAmountMinor > 0 ? "balance" : "full", refusal: null } : { paymentType: null, refusal: refusal! };
 }
 
 /**
@@ -588,10 +613,8 @@ export async function processPaymentConfirmed(
 
     const refusedByProvider = getUnpayableOrderReason(initialOrder)
       ?? await providerPaymentRefusal(db, initialOrder, params.provider, "Confirmed");
-    const paymentType = params.paymentType ?? await inferPaymentType(db, initialOrder, incomingAmountMinor);
-    const initialRefusal = refusedByProvider ?? (paymentType
-      ? await validateIncomingPaymentState(db, initialOrder, paymentType, incomingAmountMinor)
-      : "Confirmed payment amount does not match any payable amount on the order");
+    const asked = { paymentType: params.paymentType, amountMinor: incomingAmountMinor, paymentId, label: "Confirmed payment" };
+    const terms = refusedByProvider ? { paymentType: null, refusal: refusedByProvider } : await paymentTerms(db, initialOrder, asked);
     // Money this store asked for is always recorded: what the order cannot take (it is closed or paid, or owes
     // another amount) lands late and goes back (late-payment.ts), from any provider the store opened a payment
     // with for this order, one the buyer switched away from included. A payment it never opened is refused.
@@ -611,7 +634,8 @@ export async function processPaymentConfirmed(
         reason,
       });
     };
-    if (initialRefusal || !paymentType) return await recordLate(initialRefusal!);
+    if (terms.refusal !== null) return await recordLate(terms.refusal);
+    const { paymentType } = terms;
     // A balance with no open plan has none to complete; the CAS re-proves there is still none.
     const balancePlanExists = paymentType === "balance"
       ? Boolean(await db
@@ -693,7 +717,7 @@ export async function processPaymentConfirmed(
         // or staff, or another payment took its place).
         const refusal = getUnpayableOrderReason(order)
           ?? await providerPaymentRefusal(db, order, params.provider, "Confirmed")
-          ?? await validateIncomingPaymentState(db, order, paymentType, incomingAmountMinor);
+          ?? (await paymentTerms(db, order, { ...asked, paymentType, paymentId })).refusal;
         if (refusal) return await recordLate(refusal);
       }
 
@@ -713,7 +737,6 @@ export async function processPaymentConfirmed(
             WHERE order_id = ${params.orderId}
               AND status = ${PaymentPlanStatus.PENDING}
               AND deposit_amount_minor = ${incomingAmountMinor}
-              AND balance_due_minor = ${newBalanceDueMinor}
           )`
         : paymentType === "balance" && balancePlanExists
           ? sql`EXISTS (
@@ -1287,6 +1310,7 @@ export async function processPaymentAuthorized(
         shipmentClaimExpiresAt: orders.shipmentClaimExpiresAt,
         // The claim's own attempt row: an expired claim with none (or a failed one) does not lock.
         shipmentClaimShipmentStatus: shipmentClaimShipmentStatusSql(),
+        unsettledGoodsMinor: unsettledGoodsMinorSql(),
         currencyCode: orders.currencyCode,
         currencyDecimalPlaces: orders.currencyDecimalPlaces,
       })
@@ -1326,7 +1350,10 @@ export async function processPaymentAuthorized(
     }
 
     const paymentId = existing?.id ?? crypto.randomUUID();
-    const paymentType = params.paymentType ?? await inferPaymentType(db, order, amountMinor);
+    const refusedByProvider = getUnpayableOrderReason(order) ?? await providerPaymentRefusal(db, order, params.provider, "Authorized");
+    const terms = refusedByProvider
+      ? { paymentType: null, refusal: refusedByProvider }
+      : await paymentTerms(db, order, { paymentType: params.paymentType, amountMinor, paymentId, label: "Authorized" });
     // One authorization in flight per order, and nothing captured meanwhile for this payment type.
     const alreadyTaken = sql`EXISTS (
       SELECT 1 FROM order_payments
@@ -1334,13 +1361,9 @@ export async function processPaymentAuthorized(
         AND id <> ${paymentId}
         AND NOT ${setAsideRowSql()}
         AND (status = ${PaymentRecordStatus.AUTHORIZED}
-          OR (status = ${PaymentRecordStatus.SUCCEEDED} AND payment_type = ${paymentType ?? "full"}))
+          OR (status = ${PaymentRecordStatus.SUCCEEDED} AND payment_type = ${terms.paymentType ?? "full"}))
     )`;
-    const refusal = getUnpayableOrderReason(order)
-      ?? await providerPaymentRefusal(db, order, params.provider, "Authorized")
-      ?? (paymentType
-        ? await validateIncomingPaymentState(db, order, paymentType, amountMinor)
-        : "Authorized amount does not match any payable amount on the order")
+    const refusal = terms.refusal
       ?? (await db.select({ id: orders.id }).from(orders).where(and(eq(orders.id, params.orderId), alreadyTaken)).get()
         ? "The order already has a payment held or taken for this"
         : null);
@@ -1348,6 +1371,7 @@ export async function processPaymentAuthorized(
       ...params,
       metadata: { currency: currency.code, ...(params.heldUntil ? { heldUntil: params.heldUntil } : {}), ...(params.metadata ?? {}) },
     });
+    const { paymentType } = terms;
     if (refusal || !paymentType) {
       return await storeOpenedPaymentWith(db, order, params.provider)
         ? await landLateHold(db, params, { paymentId, existing: Boolean(existing), currency, reason: refusal!, metadata })
