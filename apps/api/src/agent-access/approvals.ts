@@ -63,6 +63,8 @@ interface ApprovalPayload {
   /** What the owner reads, as typed rows (written by mcp/confirm-summary.ts, shaped by ./summary-rows.ts); the page labels each by its kind. */
   rows: SummaryRow[];
   operationIds: string[];
+  /** A digest of all of it as it read when it was asked for: the rows and every record they name. */
+  shown: string;
 }
 
 const RECORD_KINDS: ReadonlySet<string> = new Set(APPROVAL_RECORD_KINDS);
@@ -202,7 +204,7 @@ async function readPayload(approvalId: string, encrypted: string, env: Env): Pro
       requireEncryptionKey(env),
       handoffActionOwner(approvalId),
     ))) as Partial<ApprovalPayload>;
-    if (value.kind !== "approval" || typeof value.binding !== "string" || !Array.isArray(value.rows) || !Array.isArray(value.operationIds)) return null;
+    if (value.kind !== "approval" || typeof value.binding !== "string" || !Array.isArray(value.rows) || !Array.isArray(value.operationIds) || typeof value.shown !== "string") return null;
     return value as ApprovalPayload;
   } catch {
     return null;
@@ -238,14 +240,19 @@ export async function requestAgentApproval(
       reused: true as const,
     };
   };
+  const rows = storedRows(input.rows);
   const live = await findLiveApproval(db, env, principal, approvalId, input.binding);
-  if (live) return reused(live);
+  const shown = await shownDigest(db, rows);
+  if (live?.payload.shown === shown) return reused(live);
+  // The store moved since that one was asked for: the owner reads the change as it is now.
+  if (live) await endApproval(db, approvalId, live.expiresAt);
   const now = Math.floor(Date.now() / 1000);
   const payload: ApprovalPayload = {
     kind: "approval",
     binding: input.binding,
-    rows: storedRows(input.rows),
+    rows,
     operationIds: [...input.operationIds].slice(0, 20),
+    shown,
   };
   const encryptedAction = await sealPayload(payload, env, approvalId);
   // Asked only for what the owner can approve: the reasons their page would refuse it for are the agent's to fix.
@@ -295,6 +302,20 @@ export async function requestAgentApproval(
     expiresAt: request.expiresAt.toISOString(),
     summary,
   };
+}
+
+/**
+ * Everything a person reads of a change, as it reads now: its rows, and each
+ * record they name with its name, code and amount. An approval holds while
+ * this is what it was; the same request meaning something else is another change.
+ */
+async function shownDigest(db: Database, rows: readonly SummaryRow[]): Promise<string> {
+  return sha256Hex(JSON.stringify([rows, largestList(rows) > APPROVAL_MAX_RECORDS ? null : await recordsDigest(await readTargets(db, rows))]));
+}
+
+/** Takes an approval's row away, answered or not, as it was read. */
+async function endApproval(db: Database, approvalId: string, expiresAt: Date): Promise<void> {
+  await db.delete(agentBrowserHandoffs).where(and(eq(agentBrowserHandoffs.id, approvalId), eq(agentBrowserHandoffs.expiresAt, expiresAt), isApproval));
 }
 
 /** An approval id as logs carry it: enough to follow one request, never the whole id. */
@@ -736,6 +757,13 @@ export async function approveAgentChange(db: Database, env: Env, approvalId: str
   return decideAgentApproval(db, approvalId, ownerUserId, "approve");
 }
 
+/** What the owner approved no longer reads as it did: nothing runs on it, and they are asked again. */
+export class AgentApprovalOutdatedError extends AgentDispatchError {
+  constructor() {
+    super("approval_outdated", "Nothing ran: what the owner approved has changed since (a name, a code, a price or a balance). They are asked again, with how it reads now.", 409);
+  }
+}
+
 /** A record the approval names changed since the owner opened it. */
 export class AgentApprovalChangedError extends AgentDispatchError {
   constructor() {
@@ -830,6 +858,7 @@ export async function redeemAgentApproval(
   principal: AgentPrincipal,
   approvalId: string,
   binding: string,
+  rows: readonly SummaryRow[],
 ): Promise<void> {
   const row = await readOwnRequest(db, env, principal, approvalId, binding);
   if (!row) throw invalidApproval();
@@ -845,6 +874,11 @@ export async function redeemAgentApproval(
   // a row in it that the read above still found is a decline: say stop.
   if (row.status === "expired") throw new AgentDispatchError("confirmation_declined", DECLINED_MESSAGE, 403);
   if (row.status !== "consumed") throw invalidApproval();
+  if (row.payload.shown !== await shownDigest(db, storedRows(rows))) {
+    await endApproval(db, approvalId, row.expiresAt);
+    logOpsEvent("info", "agent_access.approval_outdated", { approval: approvalTag(approvalId) });
+    throw new AgentApprovalOutdatedError();
+  }
   const used = await db.delete(agentBrowserHandoffs).where(and(
     eq(agentBrowserHandoffs.id, approvalId),
     eq(agentBrowserHandoffs.status, "consumed"),

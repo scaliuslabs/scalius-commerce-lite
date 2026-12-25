@@ -196,6 +196,15 @@ async function readMatches(db: Database, items: readonly ProductImportItem[]): P
   };
 }
 
+/** What the SKUs with these codes cost now, in minor units, by the code as given. */
+export async function priceOfSkuCodes(db: Database, codes: readonly string[]): Promise<Map<string, number>> {
+  if (codes.length === 0) return new Map();
+  const rows = await db.select({ sku: productVariants.sku, priceMinor: productVariants.priceMinor }).from(productVariants)
+    .where(and(sql`lower(trim(${productVariants.sku})) IN (SELECT value FROM json_each(${JSON.stringify([...new Set(codes.map(identityKey))])}))`, isNull(productVariants.deletedAt)));
+  const byKey = new Map(rows.map((row) => [identityKey(row.sku), row.priceMinor]));
+  return new Map(codes.flatMap((code) => byKey.has(identityKey(code)) ? [[code, byKey.get(identityKey(code))!] as const] : []));
+}
+
 type Resolution =
   | { kind: "new" }
   | { kind: "match"; match: ProductMatch }
@@ -803,7 +812,8 @@ export async function importProducts(
           if (!details || details.deletedAt) throw new ItemError({ code: "product_in_trash", message: "This product is in trash. Restore or delete it, then import again." });
           result.slug = details.slug;
           result.aggregateRevision = details.aggregateRevision;
-          if (item.expected && item.expected.productId === details.id && item.expected.aggregateRevision !== details.aggregateRevision) {
+          // A handle or a SKU code that names another product by now is a change too.
+          if (item.expected && (item.expected.productId !== details.id || item.expected.aggregateRevision !== details.aggregateRevision)) {
             throw new ItemError({ code: "changed_since_preview", message: "This product changed after the preview. Preview the file again." });
           }
           const scope = batch.mode === "price" ? "price" : "all";

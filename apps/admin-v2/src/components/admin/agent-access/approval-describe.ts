@@ -282,7 +282,7 @@ export function describeApproval(rows: readonly ChangeRow[], locale: Locale, tar
    * from rows with `entries` give way to an entry's line, in the first one's place.
    */
   function withEntryLines(source: readonly ChangeRow[], made: ApprovalLine[]): ApprovalLine[] {
-    const grouped = source.filter((row) => row.entries && row.entries.length === (row.kind === "money" ? 1 : (row.values ?? []).length));
+    const grouped = source.filter((row) => row.entries && row.entries.length === (row.kind === "money" && !row.values ? 1 : (row.values ?? []).length));
     if (grouped.length === 0) return made;
     const entryNumbers = [...new Set(grouped.flatMap((row) => row.entries!))].sort((a, b) => a - b);
     const entryLines: ApprovalLine[] = entryNumbers.map((entry) => ({
@@ -293,8 +293,9 @@ export function describeApproval(rows: readonly ChangeRow[], locale: Locale, tar
         if (at.length === 0) return [];
         const fieldLabel = row.field ? approvalFieldLabel(row.field, locale) ?? t("changeFieldUnknown") : t("changeRowNote");
         if (row.kind === "money") {
-          const amount = Number(row.amount);
+          const amount = Number(row.values ? row.values[at[0]!] : row.amount);
           const code = row.currency ?? null;
+          if (row.values && code) return [`${fieldLabel}: ${list(at.map((index) => savedMoney(String(row.values![index]), code)))}`];
           return [`${fieldLabel}: ${code && Number.isFinite(amount) ? exactAmount(amount, code, number) : t("changeFieldUnknown")}`];
         }
         const values = at.map((index) => (row.values ?? [])[index]);

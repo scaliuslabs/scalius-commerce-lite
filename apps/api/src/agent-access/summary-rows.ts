@@ -130,6 +130,7 @@ export function summaryText(rows: readonly SummaryRow[], targets: ReadonlyArray<
         return `Wants to: ${APPROVAL_VOCABULARY_EN.actions[row.operationId] ?? row.text} (${row.operationId})`;
       case "money": {
         const amount = `${row.amount ?? ""} ${row.currency ?? "(currency unknown)"}`.trim();
+        if (row.values) return `${fieldWords(row.field)}: ${row.values.join(", ")} ${row.currency ?? "(currency unknown)"}`;
         const from = row.before !== undefined && !row.count ? `${row.before} → ` : "";
         return `${fieldWords(row.field)}: ${from}${row.count ? `${amount} in all, across ${row.count} amounts` : amount}${row.text && !row.count ? ` (${row.text})` : ""}`;
       }

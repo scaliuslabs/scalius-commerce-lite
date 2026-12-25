@@ -229,9 +229,22 @@ function stepRows(step: ConfirmStep, currencies: SummaryCurrencies): SummaryRow[
       return;
     }
     const total = numbers.reduce((sum, value) => sum + value, 0);
+    if (found.every((leaf) => leaf.entry !== undefined)) {
+      // Each entry's own amount: a total would hide the one that is wrong.
+      rows.push(row("money", label, "", { amount: majorText(total, marker.unit, code), currency: code, count: numbers.length, values: numbers.map((value) => majorText(value, marker.unit, code)), entries: found.map((leaf) => leaf.entry!) }));
+      return;
+    }
     const text = `${numbers.length} amounts, lowest ${majorText(Math.min(...numbers), marker.unit, code)}, highest ${majorText(Math.max(...numbers), marker.unit, code)}`;
     rows.push(row("money", label, text, { amount: majorText(total, marker.unit, code), currency: code, count: numbers.length }));
   };
+  /** Prices the store has now (minor units, the store's currency), one per entry. */
+  const pricesNow = (label: string, minor: readonly number[], entries: number[]): SummaryRow => row("money", label, "", {
+    amount: majorText(minor.reduce((sum, value) => sum + value, 0), "minor", currencies.store ?? null),
+    currency: currencies.store ?? null,
+    count: minor.length,
+    values: minor.map((value) => majorText(value, "minor", currencies.store ?? null)),
+    entries,
+  });
   // Money first, every field the schema declares, whoever ordered the body.
   const shown = new Set<Leaf>();
   const seen = new Set<string>();
@@ -260,6 +273,17 @@ function stepRows(step: ConfirmStep, currencies: SummaryCurrencies): SummaryRow[
       byCurrency.set(code, [...(byCurrency.get(code) ?? []), leaf]);
     }
     for (const [code, leavesIn] of byCurrency) moneyRows(field.path, label, marker, code, leavesIn, found.length === 1);
+  }
+
+  // What each named record costs now, beside what it is to cost.
+  const nowPaths = [...new Set(all.map((leaf) => leaf.path))].filter((path) => keyOf(path) === "expectedPriceMinor");
+  for (const path of nowPaths) {
+    const found = all.filter((leaf) => leaf.path === path && typeof leaf.value === "number" && leaf.entry !== undefined);
+    found.forEach((leaf) => shown.add(leaf));
+    if (found.length > 0) rows.push(pricesNow(fieldLabel(path), found.map((leaf) => leaf.value as number), found.map((leaf) => leaf.entry!)));
+  }
+  for (const late of step.lateRows ?? []) {
+    rows.push(late.kind === "money" ? pricesNow(late.field!, late.values as number[], late.entries!) : { ...late, operationId });
   }
 
   // A money change is never silent about money: its amounts above, or that it names none.

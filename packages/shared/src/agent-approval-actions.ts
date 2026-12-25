@@ -13,6 +13,7 @@ import type { ApprovalLocale } from "./agent-approval";
  */
 export const APPROVAL_ACTIONS: Readonly<Record<ApprovalLocale, Readonly<Record<string, string>>>> = {
   en: {
+    "dashboard.settings.media_delivery_update": "change the site every picture of the shop comes from",
     "dashboard.abandoned_checkouts.delete": "delete abandoned checkouts",
     "dashboard.account.profile_update": "change your profile",
     "dashboard.account.sessions.revoke": "sign out one of your other sessions",
@@ -294,6 +295,7 @@ export const APPROVAL_ACTIONS: Readonly<Record<ApprovalLocale, Readonly<Record<s
     "storefront.payment_recovery.begin": "start a payment recovery for an order",
   },
   bn: {
+    "dashboard.settings.media_delivery_update": "দোকানের সব ছবি যে সাইট থেকে আসে তা বদলাতে",
     "dashboard.abandoned_checkouts.delete": "অসম্পূর্ণ চেকআউট মুছতে",
     "dashboard.account.profile_update": "আপনার প্রোফাইল বদলাতে",
     "dashboard.account.sessions.revoke": "আপনার অন্য একটি সেশন থেকে সাইন আউট করতে",

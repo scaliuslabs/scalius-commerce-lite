@@ -171,6 +171,14 @@ function isNativeDryRun(operation: AgentOperationPolicy, method: string, input: 
   return typeof body === "object" && body !== null && !Array.isArray(body) && (body as Record<string, unknown>).dryRun === true;
 }
 
+/** Hands the route the settled request: what runs is what the owner read, whatever its names mean by then. */
+function runSettled(c: Context, input: AgentOperationInput): void {
+  const headers = new Headers(c.req.raw.headers);
+  headers.delete("Content-Length");
+  c.req.raw = new Request(c.req.raw.url, { method: c.req.raw.method, headers, body: JSON.stringify(input.body), signal: c.req.raw.signal });
+  c.req.bodyCache = {};
+}
+
 /**
  * Refuses a confirmation-gated agent request that nobody approved. `clearance`
  * is the in-process dispatcher's (MCP); null on the direct REST lane. Returns
@@ -219,8 +227,16 @@ export async function enforceAgentConfirmation(
     throw new AppError(refusal.status, refusal.code, refusal.message);
   }
 
-  const approvals = await import("./approvals");
-  const steps = [{ operation, input, changedMoneyFields, ...(Object.keys(storedMoney).length > 0 ? { storedMoney } : {}) }];
+  const [approvals, { settleLateNames }] = await Promise.all([import("./approvals"), import("./late-names")]);
+  const db = getDb(env);
+  // What the request names by a code, "all" or "the balance" is settled first: the owner reads, and the route runs, what it means now.
+  const settled = await settleLateNames(db, operation.operationId, input);
+  const steps = [{
+    operation, input: settled.input, changedMoneyFields,
+    ...(settled.input === input ? {} : { asked: input }),
+    ...(settled.rows ? { lateRows: settled.rows } : {}),
+    ...(Object.keys(storedMoney).length > 0 ? { storedMoney } : {}),
+  }];
   const reason = confirm.approvalReason(principal, steps);
   const binding = await sha256Hex(JSON.stringify([
     await confirm.confirmBinding(steps),
@@ -228,26 +244,6 @@ export async function enforceAgentConfirmation(
     raw.contentType,
     raw.bodySha256,
   ]));
-  const db = getDb(env);
-  const approvalId = c.req.header(approvals.APPROVAL_HEADER)?.trim();
-  if (approvalId) {
-    try {
-      await approvals.redeemAgentApproval(db, env, principal, approvalId, binding);
-      // Only the grant's owner approves (approvals.ts decideAgentApproval): the write names them as approver.
-      c.set("agentApproval", { approvalId, approvedBy: principal.ownerUserId });
-    } catch (error) {
-      if (error instanceof approvals.AgentApprovalPendingError) {
-        throw new AppError(428, "confirmation_required", error.message, {
-          confirmation: { ...error.confirmation, ...reason, header: approvals.APPROVAL_HEADER },
-        });
-      }
-      const status = (error as { status?: number }).status;
-      const code = (error as { code?: string }).code ?? "approval_invalid";
-      // 403: the owner declined; 409: used up; anything else does not match.
-      throw new AppError(status === 403 || status === 409 ? status : 400, code, error instanceof Error ? error.message : "The approval is not valid");
-    }
-    return null;
-  }
   // A body the dashboard cannot show is still bound; the owner is told it is there.
   const [{ confirmSummaryRows, noteRow }, { summaryCurrencies }] = await Promise.all([
     import("./mcp/confirm-summary"),
@@ -256,6 +252,28 @@ export async function enforceAgentConfirmation(
   const rows = confirmSummaryRows(steps, await summaryCurrencies(env, steps));
   if (raw.bodySha256 && input.body === undefined) {
     rows.push(noteRow(operation.operationId, "body_not_shown", null, raw.bodyBytes));
+  }
+  const approvalId = c.req.header(approvals.APPROVAL_HEADER)?.trim();
+  let outdated = false;
+  if (approvalId) {
+    try {
+      await approvals.redeemAgentApproval(db, env, principal, approvalId, binding, rows);
+      // Only the grant's owner approves (approvals.ts decideAgentApproval): the write names them as approver.
+      c.set("agentApproval", { approvalId, approvedBy: principal.ownerUserId });
+      if (settled.input !== input) runSettled(c, settled.input);
+      return null;
+    } catch (error) {
+      if (error instanceof approvals.AgentApprovalPendingError) {
+        throw new AppError(428, "confirmation_required", error.message, {
+          confirmation: { ...error.confirmation, ...reason, header: approvals.APPROVAL_HEADER },
+        });
+      }
+      outdated = error instanceof approvals.AgentApprovalOutdatedError;
+      const status = (error as { status?: number }).status;
+      const code = (error as { code?: string }).code ?? "approval_invalid";
+      // 403: the owner declined; 409: used up; anything else does not match.
+      if (!outdated) throw new AppError(status === 403 || status === 409 ? status : 400, code, error instanceof Error ? error.message : "The approval is not valid");
+    }
   }
   let link: Awaited<ReturnType<typeof approvals.requestAgentApproval>>;
   try {
@@ -271,7 +289,7 @@ export async function enforceAgentConfirmation(
   throw new AppError(
     428,
     "confirmation_required",
-    `This change needs the merchant's approval. Ask them to open confirmation.approvalUrl and approve it, then repeat the same request with the ${approvals.APPROVAL_HEADER} header set to confirmation.approvalId.`,
+    `${outdated ? `${new approvals.AgentApprovalOutdatedError().message} ` : ""}This change needs the merchant's approval. Ask them to open confirmation.approvalUrl and approve it, then repeat the same request with the ${approvals.APPROVAL_HEADER} header set to confirmation.approvalId.`,
     { confirmation: { ...link, ...reason, header: approvals.APPROVAL_HEADER } },
   );
 }
