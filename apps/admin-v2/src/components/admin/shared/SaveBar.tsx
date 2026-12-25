@@ -265,11 +265,14 @@ const NO_FAILURE: SaveFailure = { errors: [], focus: {}, fieldErrors: {}, confli
 /** Kept apart from the registry so a failed save re-renders only the banner and marked fields. */
 export interface SaveFailureState extends SaveFailure {
   clearField: (id: string) => void;
+  /** A control that shows its own refusal says so while it is on the page; any other is named in the banner. */
+  mark: (id: string) => () => void;
   reloadConflicts: () => Promise<void>;
 }
 const SaveErrorsContext = createContext<SaveFailureState>({
   ...NO_FAILURE,
   clearField: () => {},
+  mark: () => () => {},
   reloadConflicts: async () => {},
 });
 /** Control id → what must be fixed there before Save, from every entry's `problems`. */
@@ -311,14 +314,14 @@ function problemLines(entries: Iterable<SaveBarEntry>, all: boolean): SaveProble
     })));
 }
 
-/** The on-screen control (and its label) that shows an API body path. */
-function findField(entry: SaveBarEntry, path: string): { id: string; label: string } | null {
+/** The on-screen control (and its label) that shows an API body path, one of those that show their refusal (`marks`). */
+function findField(entry: SaveBarEntry, path: string, marks: ReadonlyMap<string, number>): { id: string; label: string } | null {
   if (!entry.fields || typeof document === "undefined") return null;
   const resolve = (key: string) =>
     typeof entry.fields === "function" ? entry.fields(key) : entry.fields?.[key];
   for (const key of [path, path.split(".")[0]!]) {
     const id = resolve(key);
-    if (!id || !document.getElementById(id)) continue;
+    if (!id || !marks.has(id) || !document.getElementById(id)) continue;
     const label = document.querySelector(`label[for="${CSS.escape(id)}"]`)?.textContent?.trim();
     return { id, label: label || "" };
   }
@@ -329,13 +332,13 @@ function findField(entry: SaveBarEntry, path: string): { id: string; label: stri
  * Banner lines for one failed entry. A problem shown next to its field is
  * marked there only (one indicator per field); the rest are listed.
  */
-function readFailure(entry: SaveBarEntry, error: unknown, fieldErrors: Record<string, string>): string[] {
+function readFailure(entry: SaveBarEntry, error: unknown, fieldErrors: Record<string, string>, marks: ReadonlyMap<string, number>): string[] {
   const prefix = entry.label ? `${entry.label}: ` : "";
   if (error instanceof SaveNotCompleted) return error.lines.map((line) => prefix + line);
   const issues = readApiFieldIssues(error);
   if (!issues) return [prefix + describeSaveError(error)];
   const lines = issues.flatMap((issue) => {
-    const field = findField(entry, issue.path);
+    const field = findField(entry, issue.path, marks);
     // Listed away from its field: named by its path, so two fields never read as one line.
     if (!field) return [prefix + issueLine(issue)];
     fieldErrors[field.id] ??= issue.message;
@@ -369,6 +372,15 @@ export function SaveScope({
     listen: (listener) => { draftListeners.current.push(listener); },
     setOffer: setDraftOffer,
   }), []);
+  const marks = useRef(new Map<string, number>());
+  const mark = useCallback((id: string) => {
+    marks.current.set(id, (marks.current.get(id) ?? 0) + 1);
+    return () => {
+      const left = (marks.current.get(id) ?? 1) - 1;
+      if (left > 0) marks.current.set(id, left);
+      else marks.current.delete(id);
+    };
+  }, []);
   const clearField = useCallback((id: string) => {
     setFailure((previous) => {
       if (!(id in previous.fieldErrors)) return previous;
@@ -393,8 +405,8 @@ export function SaveScope({
     }));
   }, [failure.conflicts]);
   const errorsValue = useMemo(
-    () => ({ ...failure, clearField, reloadConflicts }),
-    [failure, clearField, reloadConflicts],
+    () => ({ ...failure, clearField, mark, reloadConflicts }),
+    [failure, clearField, mark, reloadConflicts],
   );
 
   const registry = useMemo<SaveRegistry>(() => ({
@@ -471,7 +483,7 @@ export function SaveScope({
               needsFixes = true;
               continue;
             }
-            const lines = readFailure(entry, error, fieldErrors);
+            const lines = readFailure(entry, error, fieldErrors, marks.current);
             errors.push(...lines);
             if (error instanceof SaveNotCompleted) {
               const prefix = entry.label ? `${entry.label}: ` : "";
@@ -542,7 +554,8 @@ export function SaveScope({
  * edits it. `SettingsField` does this for its `id`.
  */
 export function useFieldProblem(id: string): { problem: string | undefined; error: string | undefined; clear: () => void; revealed: boolean } {
-  const { fieldErrors, clearField, reveal } = useContext(SaveErrorsContext);
+  const { fieldErrors, clearField, mark, reveal } = useContext(SaveErrorsContext);
+  useEffect(() => mark(id), [mark, id]);
   const problem = useContext(SaveProblemsContext)[id];
   return { problem, error: fieldErrors[id], clear: () => clearField(id), revealed: reveal > 0 };
 }
