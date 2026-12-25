@@ -105,7 +105,7 @@ flowchart LR
 
 - Node.js 24.21 or later in 24 (pinned in `.nvmrc`; run `nvm use`).
 - pnpm, at the version pinned in `package.json` `packageManager` (run `corepack enable`).
-- Mailpit, the local inbox for email and OTP (`brew install mailpit`). `pnpm dev` starts it and fails when it is missing.
+- Mailpit, the local inbox for email and OTP (`brew install mailpit`). `pnpm dev` starts it; without it the stack runs and its emails are lost.
 - A Cloudflare account, only to deploy.
 
 ### Setup

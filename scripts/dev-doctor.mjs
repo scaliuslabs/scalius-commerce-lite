@@ -213,11 +213,11 @@ function checkTooling(checks) {
   if (mailpitVersion) {
     pass(checks, "Local mailbox tooling", `${mailpitVersion} is available.`);
   } else {
-    fail(
+    warn(
       checks,
       "Local mailbox tooling",
-      "Mailpit is not available on PATH.",
-      "Install it with 'brew install mailpit' on macOS or follow https://mailpit.axllent.org/docs/install/.",
+      "Mailpit is not available on PATH: pnpm dev starts without a mailbox, and the emails it sends are lost.",
+      "To read them, install it with 'brew install mailpit' on macOS or follow https://mailpit.axllent.org/docs/install/.",
     );
   }
 
