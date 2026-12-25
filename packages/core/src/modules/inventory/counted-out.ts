@@ -11,7 +11,7 @@
 // less those that parcels put back whose own orders last moved theirs since.
 import type { Database } from "@scalius/database/client";
 import { inventoryMovements, inventoryOperations, productVariants } from "@scalius/database/schema";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { ConflictError, StockVersionConflictError } from "@scalius/core/errors";
 import { inJsonArray } from "../../utils/in-json-array";
 import { executeInventoryOperation } from "./inventory-operations";
@@ -33,29 +33,45 @@ const putBackOf = (key: string) => { const [, since, , shipmentId] = key.split("
 
 /**
  * Of the units this parcel takes along, those that a stock count took off the
- * shelf after the order last moved its own. Only a count says what stood
+ * shelf after the order last moved its own (a unit held or let go moves nothing). Only a count says what stood
  * there: a unit written off as damaged or lost says nothing of the parcel's.
  */
 export async function unitsCountedOut(db: Database, { orderId, shipmentId, leaving, locationId }: LeavingParcel): Promise<CountedUnits[]> {
     const units = new Map<string, number>();
     for (const line of leaving) units.set(line.variantId, (units.get(line.variantId) ?? 0) + line.quantity);
     if (units.size === 0) return [];
-    const counts = (variantIds: string[]) => sql`${inJsonArray(inventoryMovements.variantId, variantIds)}
-        AND ${inventoryMovements.type} = 'adjusted' AND ${inventoryMovements.pool} = 'regular' AND ${inventoryMovements.ledgerVersion} = 2
+    const adjusted = sql`${inventoryMovements.type} = 'adjusted' AND ${inventoryMovements.pool} = 'regular' AND ${inventoryMovements.ledgerVersion} = 2
         ${locationId ? sql`AND ${inventoryMovements.locationId} = ${locationId}` : sql``}`;
     const own = sql<number>`(SELECT max(own.stock_version_after) FROM ${inventoryMovements} AS own
-        WHERE own.variant_id = "inventory_movements"."variant_id" AND own.order_id = ${orderId} AND own.ledger_version = 2)`;
+        WHERE own.variant_id = "inventory_movements"."variant_id" AND own.order_id = ${orderId} AND own.ledger_version = 2 AND own.stock_delta <> 0)`;
     const counted = await db.select({ variantId: inventoryMovements.variantId, since: sql<number>`max(${own})`.mapWith(Number),
         // Read before the units: what moves them later refuses the write.
         version: sql<number>`max((SELECT sku.stock_version FROM ${productVariants} AS sku WHERE sku.id = "inventory_movements"."variant_id"))`.mapWith(Number) }).from(inventoryMovements)
         .innerJoin(inventoryOperations, and(eq(inventoryOperations.movementId, inventoryMovements.id), eq(inventoryOperations.operationType, "stocktake")))
-        .where(sql`${counts([...units.keys()])} AND ${inventoryMovements.stockVersionAfter} > ${own}`)
+        .where(sql`${inJsonArray(inventoryMovements.variantId, [...units.keys()])} AND ${adjusted} AND ${inventoryMovements.stockVersionAfter} > ${own}`)
         .groupBy(inventoryMovements.variantId).all();
     // Rare: only a unit counted since is looked at any closer.
     if (counted.length === 0) return [];
-    const rows = await db.select({ variantId: inventoryMovements.variantId, at: sql<number>`${inventoryMovements.stockVersionAfter}`.mapWith(Number), delta: sql<number>`${inventoryMovements.stockDelta}`.mapWith(Number), type: inventoryOperations.operationType, key: inventoryOperations.operationKey })
-        .from(inventoryMovements).innerJoin(inventoryOperations, eq(inventoryOperations.movementId, inventoryMovements.id))
-        .where(sql`${counts(counted.map((row) => row.variantId))} AND (${inventoryOperations.operationType} = 'stocktake' OR ${inventoryOperations.operationKey} LIKE ${`${PUT_BACK}%`})`).all();
+    // From where each SKU is read: as far back as a parcel whose units were put back since then had left them alone, and
+    // on from there until none names an older place. A seek by (variant, version) each time, never the SKU's history.
+    const from = new Map(counted.map((row) => [row.variantId, row.since]));
+    const read = () => db.select({ variantId: inventoryMovements.variantId, at: sql<number>`${inventoryMovements.stockVersionAfter}`.mapWith(Number), delta: sql<number>`${inventoryMovements.stockDelta}`.mapWith(Number), type: inventoryOperations.operationType, key: inventoryOperations.operationKey })
+        .from(inventoryMovements)
+        .innerJoin(sql`(SELECT CAST(json_extract(sku.value, '$.v') AS TEXT) AS variant, CAST(json_extract(sku.value, '$.s') AS INTEGER) AS since FROM json_each(${JSON.stringify([...from].map(([v, s]) => ({ v, s })))}) AS sku) AS asked`,
+            sql`"inventory_movements"."variant_id" = asked.variant AND "inventory_movements"."stock_version_after" > asked.since`)
+        .innerJoin(inventoryOperations, eq(inventoryOperations.movementId, inventoryMovements.id))
+        .where(sql`${adjusted} AND ${inArray(inventoryOperations.operationType, ["stocktake", "manual_adjustment"])}`).all()
+        .then((all) => all.filter((row) => row.type === "stocktake" || row.key.startsWith(PUT_BACK)));
+    let rows = await read();
+    for (let older = true; older;) {
+        older = false;
+        for (const row of rows) {
+            if (row.type === "stocktake") continue;
+            const { since } = putBackOf(row.key);
+            if (since < from.get(row.variantId)!) { from.set(row.variantId, since); older = true; }
+        }
+        if (older) rows = await read();
+    }
     const sum = (of: Array<{ delta: number }>) => of.reduce((total, row) => total + row.delta, 0);
     return counted.flatMap(({ variantId, since, version }) => {
         const moves = rows.filter((row) => row.variantId === variantId);

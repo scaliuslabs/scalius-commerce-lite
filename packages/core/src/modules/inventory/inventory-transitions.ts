@@ -41,6 +41,7 @@ import {
 import { restockedUnitsSql, unitsKeptBackSql } from "../order-kernel";
 import { mapWithBoundedConcurrency } from "../../utils/bounded-concurrency";
 import { resolveTrackedBuyerAvailabilityBand } from "@scalius/shared/buyer-availability";
+import { isOrderOver } from "@scalius/shared/order-due";
 import { ONLINE_STORE_CHANNEL_ID } from "@scalius/shared/sales-channels";
 import {
     assertInventoryLocationCovers,
@@ -992,8 +993,8 @@ export async function prepareHandOverStock(
 ): Promise<OpenOrderStock> {
     const snapshot = await readTransitionSnapshot(db, orderId);
     const action = snapshot?.order.inventoryAction;
-    // A cancelled order's units are the store's again, until its courier has them after all.
-    if (!snapshot || (action !== "reserved" && action !== "deducted" && !(action === "restored" && snapshot.order.status === "cancelled"))) return unchangedInventory("none");
+    // The units of an order that is over are the store's again, until its courier has them after all.
+    if (!snapshot || (action !== "reserved" && action !== "deducted" && !(action === "restored" && isOrderOver(snapshot.order)))) return unchangedInventory("none");
     const leaving = new Map(handOver.map((line) => [line.orderItemId, line.quantity]));
     const physical = snapshot.lines.filter((line) => !line.digital);
     const skus = new Set(physical.filter((line) => leaving.has(line.id)).map((line) => line.entry.variantId));

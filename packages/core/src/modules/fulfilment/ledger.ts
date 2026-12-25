@@ -89,6 +89,8 @@ interface LedgerItemRow {
     id: string;
     /** Units that may still leave (`unitsLeftSql`). */
     left: number;
+    /** Units that went in no hand-over yet, refunded ones included. */
+    unsent: number;
     fulfillmentType: string;
     variantId: string | null;
     inventoryTracked: boolean;
@@ -241,6 +243,7 @@ async function selectLedgerItems(db: Database, orderId: string): Promise<LedgerI
     return db.select({
         id: orderItems.id,
         left: unitsLeftSql(),
+        unsent: sql<number>`${orderItems.quantity} - ${orderItems.fulfilledQuantity}`.mapWith(Number),
         fulfillmentType: orderItems.fulfillmentType,
         variantId: orderItems.variantId,
         inventoryTracked: orderItems.inventoryTracked,
@@ -833,11 +836,11 @@ export async function assertShipmentDeletable(db: Database, shipmentId: string):
 // ─────────────────────────────────────────
 
 /**
- * The orders a parcel hands nothing over for: their goods came back. A
- * cancelled one hands over again only what a courier has after all: the units
- * are not in the store, whatever became of the order.
+ * The orders a parcel is not handed over for at first: they are over. What a
+ * courier has after all is handed over again whatever became of the order or
+ * was refunded: the units are not in the store.
  */
-const ORDER_HANDS_NOTHING_OVER = [OrderStatus.RETURNED, OrderStatus.REFUNDED] as const;
+const ORDER_HANDS_NOTHING_OVER = [OrderStatus.CANCELLED, OrderStatus.RETURNED, OrderStatus.REFUNDED] as const;
 
 /** Every hand-over a parcel had, oldest first, with what each carried by order line. */
 async function readParcelHandOvers(db: Database, shipmentId: string) {
@@ -868,8 +871,9 @@ async function readParcelHandOvers(db: Database, shipmentId: string) {
  * (and a no-op once every ship line is handed over), so booking retries,
  * repairs and webhooks can all call it. A parcel whose hand-over was taken
  * back and that the courier has after all (a booking cancelled too late)
- * hands over again what it carried and is still unsent, a cancelled order's
- * too. A closed order hands nothing else over.
+ * hands over again what it carried and went in no other, whatever became of
+ * the order or was refunded meanwhile. An order that is over hands nothing
+ * else over.
  */
 export async function recordCourierBookingFulfilment(
     db: Database,
@@ -887,7 +891,7 @@ export async function recordCourierBookingFulfilment(
     const items = await selectLedgerItems(db, orderId);
     const lines = items
         .filter((item) => lineType(item) === "ship")
-        .map((item) => ({ orderItemId: item.id, quantity: carried ? Math.min(item.left, carried.get(item.id) ?? 0) : item.left }))
+        .map((item) => ({ orderItemId: item.id, quantity: carried ? Math.min(item.unsent, carried.get(item.id) ?? 0) : item.left }))
         .filter((line) => line.quantity > 0);
     if (lines.length === 0) return { fulfillmentId: null, lines: [], recorded: false };
     if (carried && shipmentId) {
@@ -898,7 +902,7 @@ export async function recordCourierBookingFulfilment(
         await putCountedUnitsBack(db, { orderId, shipmentId, leaving, locationId });
     }
     const fulfillmentId = createFulfilmentId();
-    const open = and(eq(orders.id, orderId), notInArray(orders.status, [...ORDER_HANDS_NOTHING_OVER, ...(carried ? [] : [OrderStatus.CANCELLED])]))!;
+    const open = and(eq(orders.id, orderId), carried ? undefined : notInArray(orders.status, [...ORDER_HANDS_NOTHING_OVER]))!;
     try {
         await commitWithStock(db, [
             buildBatchGuard(db, sql`EXISTS (SELECT 1 FROM ${orders} WHERE ${open})`, FULFILMENT_CLAIM_GUARD),

@@ -1,7 +1,6 @@
 import { deliveryShipments, orderFulfillments, orderItems, orders, OrderStatus, ShipmentStatus } from "@scalius/database/schema";
 import { eq, and, inArray, sql } from "drizzle-orm";
 import { ConflictError } from "@scalius/core/errors";
-import { isOrderOver } from "@scalius/shared/order-due";
 import { applyInventoryForStatusChangeWithImpact } from "../inventory";
 import {
   assertNoActivePaymentSessionAttempt,
@@ -10,6 +9,7 @@ import {
   canTransitionTo,
   noActivePaymentSessionAttemptForOrderIdCondition,
   noRefundLocksOrderForIdCondition,
+  parcelUnpaidForSql,
   shipmentClaimShipmentStatusSql,
   unitsLeftSql,
 } from "../order-kernel";
@@ -128,7 +128,7 @@ async function syncOrderOnce(db: Database, shipmentId: string, newStatus: string
       .select({
         id: orders.id,
         status: orders.status,
-        paymentStatus: orders.paymentStatus,
+        unpaidFor: parcelUnpaidForSql(shipmentId),
         version: orders.version,
         customerPhone: orders.customerPhone,
         carries: sql<number>`EXISTS (SELECT 1 FROM ${orderFulfillments} WHERE ${orderFulfillments.shipmentId} = ${shipmentId} AND ${orderFulfillments.status} = 'active')`,
@@ -170,8 +170,8 @@ async function syncOrderOnce(db: Database, shipmentId: string, newStatus: string
         break;
       case "partial_delivered":
       case "delivered":
-        // An order that is over lives again only by staff's answer (`giveOrderItsLifeBack`).
-        if (!restWaits && !isOrderOver(order)) newOrderStatus = "delivered";
+        // Goods nobody paid for are the buyer's only by staff's answer (`giveOrderItsLifeBack`).
+        if (!restWaits && !order.unpaidFor) newOrderStatus = "delivered";
         break;
       // The first a courier says of a parcel whose booking was cancelled: it has it after all, and nothing is left to send.
       case "delivery_failed":

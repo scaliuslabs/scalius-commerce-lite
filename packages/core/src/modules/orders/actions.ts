@@ -52,6 +52,8 @@ export interface OrderActionReads {
     units: ReturnType<typeof summarizeHandOverUnits>;
     /** Units that left and are not back (`unitsOutSql`). */
     unitsOut: number;
+    /** Refunds took every item off the order. */
+    goodsRefunded?: boolean;
     latestShipment: { status: string } | null;
     /** A refund locks the order (`locksOrder`): its outcome is open or its money is being recorded. */
     refundLocksOrder: boolean;
@@ -78,6 +80,7 @@ export function presentOrderActions(order: OrderActionRow, reads: OrderActionRea
         fulfillmentStatus: order.fulfillmentStatus,
         ...reads.units,
         unitsOut: reads.unitsOut,
+        goodsRefunded: reads.goodsRefunded,
         pickupOrder: order.shippingMethodKind === "pickup",
         pickupReady: order.pickupReadyAt !== null && order.pickupReadyAt !== undefined,
         courierBooked: reads.latestShipment !== null && !CLOSED_SHIPMENT_STATUSES.has(reads.latestShipment.status.toLowerCase()),

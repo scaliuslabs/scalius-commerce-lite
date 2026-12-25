@@ -27,6 +27,7 @@ import {
     noRefundLocksOrderForColumnCondition,
     orderPaymentPlanStatusSql,
     shipmentClaimShipmentStatusSql,
+    refundedUnitsSql,
     unitsLeftSql,
     unitsOutSql,
 } from "../../order-kernel";
@@ -161,6 +162,8 @@ export function orderActionFactsSelection() {
         shipSent: units("ship", "handedOver").as("action_ship_sent"),
         handedOver: units(null, "handedOver").as("action_handed_over"),
         out: units(null, "out").as("action_units_out"),
+        goodsRefunded: sql<number>`CASE WHEN ${orders.paymentStatus} = ${PaymentStatus.PARTIALLY_REFUNDED} AND NOT EXISTS (SELECT 1 FROM ${orderItems}
+            WHERE ${orderItems.orderId} = ${OUTER} AND ${orderItems.quantity} > ${refundedUnitsSql()}) THEN 1 ELSE 0 END`.mapWith(Number).as("action_goods_refunded"),
         autoLines: sql<number>`EXISTS (SELECT 1 FROM ${orderItems} WHERE ${orderItems.orderId} = ${OUTER}
             AND ${orderItems.fulfillmentType} IN ('digital', 'gift_card'))`.mapWith(Number).as("action_auto_lines"),
         latestShipmentStatus: sql<string | null>`(SELECT ${deliveryShipments.status} FROM ${deliveryShipments}
@@ -216,6 +219,7 @@ export interface OrderActionFactsRow {
     shipSent: number;
     handedOver: number;
     out: number;
+    goodsRefunded: number;
     /** Some line is sent once paid (a download, a gift card). */
     autoLines: number;
     latestShipmentStatus: string | null;
@@ -266,6 +270,7 @@ export function orderActionsFromFacts(facts: OrderActionFactsRow, nowSeconds = M
             ...(facts.autoLines ? [{ fulfillmentType: "digital", left: 0, handedOver: 0 }] : []),
         ]),
         unitsOut: facts.out,
+        goodsRefunded: Boolean(facts.goodsRefunded),
         latestShipment: latestShipment && { status: latestShipment.status },
         refundLocksOrder: Boolean(facts.refundLocksOrder),
         refundInFlight: Boolean(facts.refundInFlight),

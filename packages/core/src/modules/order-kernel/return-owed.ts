@@ -18,6 +18,8 @@ import { eq, sql, type SQL } from "drizzle-orm";
 import type { SQLiteColumn } from "drizzle-orm/sqlite-core";
 import {
   orderEvents,
+  orderFulfillmentLines,
+  orderFulfillments,
   orderItems,
   orderPayments,
   orderRefundLines,
@@ -72,6 +74,23 @@ export const refundedForBackSql = (itemId: SQL) => overRefundLinesSql(itemId, qu
 /** What price reductions took off the `order_items` row's units still on the order, minor units, and how many units they made cheaper. */
 export const loweredMinorSql = () => overRefundLinesSql(qualifiedColumn(orderItems.id), sql`CASE WHEN ${allMoneyBackSql()} THEN 0 ELSE ${qualifiedColumn(orderRefundLines.loweredMinor)} END`);
 export const loweredUnitsSql = () => overRefundLinesSql(qualifiedColumn(orderItems.id), sql`CASE WHEN ${allMoneyBackSql()} THEN 0 ELSE ${qualifiedColumn(orderRefundLines.quantity)} - ${UNITS_TAKEN_OFF} END`);
+
+/**
+ * Nobody paid for what this parcel holds: its order is over, or refunds took
+ * every unit of it off the order, with or without the delivery's money. That
+ * is so when no unit still paid for is without a place elsewhere (with the
+ * buyer or on the way in another parcel). Correlated to the outer select's `orders` row.
+ */
+export function parcelUnpaidForSql(shipmentId: string): SQL<number> {
+  const q = qualifiedColumn;
+  const held = sql`(SELECT handed.id FROM ${orderFulfillments} AS handed WHERE handed.shipment_id = ${shipmentId} ORDER BY handed.created_at DESC, handed.id DESC LIMIT 1)`;
+  const lines = sql`${orderFulfillmentLines} INNER JOIN ${orderFulfillments} ON ${q(orderFulfillments.id)} = ${q(orderFulfillmentLines.fulfillmentId)} INNER JOIN ${orderItems} ON ${q(orderItems.id)} = ${q(orderFulfillmentLines.orderItemId)}
+    WHERE ${q(orderFulfillmentLines.fulfillmentId)} = ${held}`;
+  const elsewhere = sql`(${q(orderItems.fulfilledQuantity)} - ${receivedUnitsSql(q(orderItems.id))} - CASE WHEN ${q(orderFulfillments.status)} = 'active' THEN ${q(orderFulfillmentLines.quantity)} ELSE 0 END)`;
+  const paidFor = sql`(${q(orderItems.quantity)} - ${refundedUnitsSql()})`;
+  return sql<number>`CASE WHEN ${orderIsOverSql()} THEN 1
+    WHEN ${q(orders.paymentStatus)} = 'partially_refunded' AND EXISTS (SELECT 1 FROM ${lines}) AND NOT EXISTS (SELECT 1 FROM ${lines} AND ${paidFor} > 0 AND ${paidFor} > ${elsewhere}) THEN 1 ELSE 0 END`.mapWith(Number);
+}
 
 /** Units of an order line that came back. */
 export const receivedUnitsSql = (itemId: SQL) => overReturnLinesSql(itemId, orderReturnLines.receivedQuantity);

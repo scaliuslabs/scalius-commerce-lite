@@ -31,6 +31,7 @@ import {
   isShipmentClaimLeaseLive,
   noActivePaymentSessionAttemptForOrderIdCondition,
   noRefundLocksOrderForIdCondition,
+  parcelUnpaidForSql,
   requeueShipmentClaimParkedPaymentEvents,
   validateTransition,
 } from "../order-kernel";
@@ -757,6 +758,7 @@ async function repairShipment(
             id: orders.id,
             status: orders.status,
             paymentStatus: orders.paymentStatus,
+            unpaidFor: parcelUnpaidForSql(shipmentId),
             version: orders.version,
             fulfillmentStatus: orders.fulfillmentStatus,
             shipmentClaimId: orders.shipmentClaimId,
@@ -779,8 +781,8 @@ async function repairShipment(
     const syncedStatus = stringField(orderStatusSync, "shipmentStatus");
     // The courier state the shipment had when its order or stock update failed; a word that is not one restores `pending`.
     const shipmentStatusForSync = syncedStatus === null ? null : isCourierShipmentStatus(syncedStatus) ? syncedStatus : ShipmentStatus.PENDING;
-    if (shipmentStatusForSync && isOrderOver(order) && saysBuyerHasIt(shipmentStatusForSync)) {
-        // The order ended while its parcel waited: the word is said again over a parcel on its road, and asks who has it.
+    if (shipmentStatusForSync && order.unpaidFor && saysBuyerHasIt(shipmentStatusForSync)) {
+        // The money went back while the parcel waited: the word is said again over a parcel on its road, and asks who has it.
         const said = { status: shipmentStatusForSync, rawStatus: stringField(asRecord(metadata.reconciliation), "rawProviderStatus") ?? shipmentStatusForSync };
         await restoreHeldShipment(db, shipmentId, ShipmentStatus.IN_TRANSIT, { keptWord: said, ...metadata });
         return {
@@ -793,7 +795,7 @@ async function repairShipment(
             inventoryReconciled: false,
             claimCleared: false,
             trackingId: shipment.trackingId,
-            message: "The order ended meanwhile: say on the order who has the parcel.",
+            message: "The money of this parcel went back meanwhile: say on the order who has it.",
             availabilityTransitionVariantIds: [],
         };
     }

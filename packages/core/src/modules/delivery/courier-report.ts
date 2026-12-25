@@ -21,7 +21,8 @@
 // - a shipment held for staff takes no report. One held for a courier's
 //   report keeps the courier's latest settled word (staff resolve the report
 //   they saw, guarded on it); one held for the store's own reason keeps the
-//   newest word, which Repair follows (`takeKeptWord`). The caller
+//   newest word, which Repair follows (`takeKeptWord`); an ended or returning one
+//   outlives a late or vague one. The caller
 //   acknowledges both; only a report a race kept from being stored has the
 //   courier send it again;
 // - a report staff kept the shipment against (`dismissedReport`) arriving
@@ -34,7 +35,7 @@ import type { CourierShipmentStatus } from "@scalius/shared/plugins/providers";
 import { COURIER_HAS_PARCEL_STATUSES, courierReportLanding, isCourierShipmentStatus, isSettledShipment } from "@scalius/shared/shipment-state";
 import { NotFoundError } from "@scalius/core/errors";
 import { orderEventData } from "../../utils/agent-attribution";
-import { orderIsOverSql, unitsLeftSql } from "../order-kernel";
+import { parcelUnpaidForSql, unitsLeftSql } from "../order-kernel";
 import { shipmentMove } from "./shipment-move";
 import { COURIER_REPORT_HELD } from "./types";
 import { timeId } from "../../utils/time-id";
@@ -124,6 +125,9 @@ function newsOf(from: string, reported: CourierShipmentStatus, landed: CourierSh
 
 const HAS_PARCEL: ReadonlySet<string> = new Set(COURIER_HAS_PARCEL_STATUSES);
 
+/** A word no late or vague one takes the place of: the parcel ended, or it is on its way back. */
+const saysWhereItEnds = (status: string): boolean => isSettledShipment(status) || status === ShipmentStatus.RETURNING;
+
 /** What a courier's word says about where the parcel is, for the write that takes a shipment from `from` to `landed` by it. */
 export function parcelWhereabouts(from: string, reported: CourierShipmentStatus, landed: CourierShipmentStatus): { pickedUpAt?: SQL | null; returningAt?: SQL | null } {
   const since = (column: typeof deliveryShipments.pickedUpAt | typeof deliveryShipments.returningAt) => sql`COALESCE(${column}, unixepoch())`;
@@ -174,6 +178,9 @@ export async function applyCourierReport(db: Database, shipmentId: string, repor
     if (row.status === ShipmentStatus.RECONCILE_REQUIRED) {
       if (row.rawStatus !== COURIER_REPORT_HELD) {
         // Held for the store's own reason: the newest word is kept beside it, and Repair follows it (`takeKeptWord`).
+        // One that says where the parcel ended, or that it comes back, outlives a late or vague one.
+        const standing = record(metadata.keptWord).status ?? record(metadata.orderStatusSync).shipmentStatus;
+        if (typeof standing === "string" && saysWhereItEnds(standing) && !saysWhereItEnds(report.status)) return { outcome: "stored" };
         const written = await db.update(deliveryShipments).set({
           lastChecked: report.set?.lastChecked ?? sql`${deliveryShipments.lastChecked}`,
           metadata: JSON.stringify({ ...metadata, keptWord: { status: report.status, rawStatus: report.rawStatus } }),
@@ -186,7 +193,7 @@ export async function applyCourierReport(db: Database, shipmentId: string, repor
       // A late open report changes nothing; the courier's latest settled word, or that the parcel comes back, replaces the held one.
       const word = report.status === ShipmentStatus.RETURNED ? ShipmentStatus.RETURNING : report.status;
       const same = held.providerStatus === word && held.rawProviderStatus === report.rawStatus;
-      if (!(isSettledShipment(word) || word === ShipmentStatus.RETURNING) || same) return { outcome: "stored" };
+      if (!saysWhereItEnds(word) || same) return { outcome: "stored" };
       const written = await db.update(deliveryShipments).set({
         lastChecked: report.set?.lastChecked ?? sql`${deliveryShipments.lastChecked}`,
         metadata: JSON.stringify({ ...metadata, reconciliation: { ...held, providerStatus: word, rawProviderStatus: report.rawStatus, updatedAt: new Date().toISOString() } }),
@@ -200,10 +207,10 @@ export async function applyCourierReport(db: Database, shipmentId: string, repor
     let { outcome } = landing;
     if ((row.status === ShipmentStatus.CANCELLED || row.status === ShipmentStatus.FAILED) && landing.outcome === "move" && isSettledShipment(landing.status)
       && landing.status !== row.status && !await orderWaitsForParcel(db, row.orderId, shipmentId)) outcome = "hold";
-    // The buyer has goods of an order that is over: nothing of the order would follow, so staff say what is true.
+    // The buyer has goods nobody paid for, the order being over or their money back: staff say what is true.
     const reachesBuyer = landing.outcome === "move" && landing.status !== row.status
       && (landing.status === ShipmentStatus.DELIVERED || landing.status === ShipmentStatus.PARTIAL_DELIVERED);
-    if (reachesBuyer && await db.select({ id: orders.id }).from(orders).where(and(eq(orders.id, row.orderId), orderIsOverSql())).get()) outcome = "hold";
+    if (reachesBuyer && await db.select({ id: orders.id }).from(orders).where(and(eq(orders.id, row.orderId), sql`${parcelUnpaidForSql(shipmentId)} = 1`)).get()) outcome = "hold";
     // The report staff kept the shipment against, arriving again: recorded, not held again.
     const dismissed = record(metadata.dismissedReport);
     if (outcome === "hold" && dismissed.status === report.status && dismissed.rawStatus === report.rawStatus) outcome = "record";
@@ -215,7 +222,7 @@ export async function applyCourierReport(db: Database, shipmentId: string, repor
       const moved = shipmentMove(db, status, "courier", and(eq(deliveryShipments.id, shipmentId), eq(deliveryShipments.status, row.status),
         row.pickedUpAt === null ? isNull(deliveryShipments.pickedUpAt) : isNotNull(deliveryShipments.pickedUpAt),
         // Over since it was read: read again.
-        reachesBuyer ? sql`NOT EXISTS (SELECT 1 FROM ${orders} WHERE ${orders.id} = ${row.orderId} AND ${orderIsOverSql()})` : undefined), {
+        reachesBuyer ? sql`NOT EXISTS (SELECT 1 FROM ${orders} WHERE ${orders.id} = ${row.orderId} AND ${parcelUnpaidForSql(shipmentId)} = 1)` : undefined), {
         ...report.set,
         ...parcelWhereabouts(row.status, report.status, status),
         rawStatus: report.rawStatus,

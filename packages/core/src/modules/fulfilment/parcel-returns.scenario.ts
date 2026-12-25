@@ -5,19 +5,21 @@
 import { and, eq, sql } from "drizzle-orm";
 import { expect } from "vitest";
 import { safeBatch, type Database } from "@scalius/database/client";
-import { deliveryShipments, inventoryMovements, orderEvents, orderPayments, orderReturns, orders } from "@scalius/database/schema";
-import { AppError } from "@scalius/core/errors";
+import { deliveryShipments, inventoryMovements, orderEvents, orderPayments, orderReturns, orders, productVariants } from "@scalius/database/schema";
+import { AppError, ConflictError } from "@scalius/core/errors";
 import { isOrderOver } from "@scalius/shared/order-due";
 import { COURIER_SHIPMENT_STATUSES } from "@scalius/shared/shipment-state";
+import { applyCourierReport, holdUnfollowed } from "../delivery";
 import { deriveGiftCardKeys } from "../gift-cards/crypto";
 import { buildGiftCardIssueStatements } from "../gift-cards/issue";
 import { buildGiftCardRedemptionStatements } from "../gift-cards/ledger";
+import { setStock } from "../inventory";
 import { approveOrderReturn, cancelOrderReturn, createOrderReturn, getOrderDetails, getOrderReturn, receiveOrderReturn, updateOrderStatus } from "../orders";
 import { processCodAction } from "./delivery-outcomes";
 import { askedOfParcels, expectAWayOn } from "./parcel-asks.scenario";
 import { canBeBack, sendParcelAgain, takeParcelBack } from "./parcel-back";
 import { readCarried } from "./parcel-units";
-import { resolveCourierReport } from "./reconcile";
+import { reconcileOrderShipment, resolveCourierReport } from "./reconcile";
 import { FAKE_GATEWAY_ID } from "../payments/gateways/testing";
 import { bookParcel, cancelBooking, push, readOrder, refund, refundedUnitsOrder, send } from "./refunded-units.scenario";
 
@@ -171,7 +173,6 @@ export async function walkOrder(db: Database, id: string, seed: number, steps: n
     for (const parcel of await parcels()) {
       if (parcel.returningAt === null) continue;
       const { lines } = await readCarried(db, id, parcel.id);
-      // No line: its order was over and its money back when the courier turned out to have it, so by the books nothing left. It comes back all the same, and one press ends it.
       expect(lines.length === 0 || lines.some((line) => line.carried > 0), `a parcel with no unit out is shown as coming back: ${why}`).toBe(true);
       if (lines.length === 0) expect(canBeBack(parcel), why).toBe(true);
     }
@@ -256,6 +257,7 @@ const EITHER_WAY: Record<string, Click> = {
     await refund(db, id, Object.fromEntries(Object.entries(lines).map(([line, { quantity, refunded }]) => [line, quantity - refunded])), { amountMinor: heldMinor });
   },
   "all the money goes back, no item named": async (db, id) => refund(db, id, {}, { amountMinor: (await readOrder(db, id)).heldMinor }),
+  "the goods' money goes back, the delivery kept": async (db, id) => refund(db, id, Object.fromEntries(Object.entries((await readOrder(db, id)).lines).map(([line, { quantity, refunded }]) => [line, quantity - refunded]))),
   "one unit is refunded": (db, id) => refund(db, id, { kurta: 1 }),
   "our cancel of the booking": async (db, id) => cancelBooking(db, id, await parcelOf(db, id, true)),
   "the courier's cancel": async (db, id) => push(db, await parcelOf(db, id, true), "cancelled"),
@@ -270,7 +272,9 @@ async function wholeOf(db: Database, id: string) {
   const [details, { lines, badge }, { off, held }, asked, accounts] = [(await getOrderDetails(db, id))!, await readOrder(db, id), await ledgerOf(db, id), await askedOfParcels(db, id), await wallet(db, id)];
   return {
     // Both the goods and the money are back: the later of the two names the order, and nothing else tells the names apart.
-    status: details.status === "returned" && details.paymentStatus === "refunded" ? "refunded" : details.status, payment: details.paymentStatus, total: details.totalAmount, due: details.balanceDue, paid: details.paidAmount, toReturn: details.refundDue, badge, lines, off, held, accounts,
+    status: details.status === "returned" && details.paymentStatus === "refunded" ? "refunded" : details.status, payment: details.paymentStatus, total: details.totalAmount, due: details.balanceDue, paid: details.paidAmount, toReturn: details.refundDue, badge, off,
+    // How many units a refund was for says when it was made; what it settled is in the sums.
+    lines: Object.fromEntries(Object.entries(lines).map(([line, { refunded: _refunded, ...units }]) => [line, units])), held, accounts,
     parcels: asked.parcels.map(({ status, returningAt }) => `${status}${returningAt === null ? "" : " (asked)"}`), report: asked.report?.reportedStatus ?? null, pressable: asked.pressable.length,
   };
 }
@@ -328,6 +332,62 @@ export async function assertEitherWay(db: Database, open: (sql: string) => unkno
     said.push(answer);
     if ((await same(`then ${said.join(", ")}`)).status === "delivered" && answer === "apply") seen.add("lives again either way");
   }
+}
+
+/**
+ * However orders end and whenever the shelf is counted, a parcel's units leave
+ * it once: some bookings called off, a count that finds some of those units
+ * gone, each order cancelled, refunded or left open before it or after, and
+ * then every courier turns out to have its parcel.
+ */
+export async function assertCountOnce(db: Database, open: (sql: string) => unknown, seed: number, seen: Set<string>): Promise<void> {
+  const random = randomOf(seed + 15_485_863);
+  const shelf = async () => (await db.select({ stock: productVariants.stock }).from(productVariants).where(eq(productVariants.id, "v_kurta")).get())!.stock;
+  const before = await shelf(), log: string[] = [], parcels: Array<{ id: string; booked: string; units: number; end: string }> = [];
+  for (let n = 0; n < 1 + random(3); n += 1) {
+    const id = `c${seed}_${n}`, units = 1 + random(3), end = (["cancelled", "all money back", "goods' money back", "left open"] as const)[random(4)]!;
+    await open(refundedUnitsOrder(id, { kurta: units }));
+    if (end === "cancelled") await open(paidInCash(id));
+    const booked = await bookParcel(db, id);
+    await cancelBooking(db, id, booked);
+    parcels.push({ id, booked, units, end });
+  }
+  const ends = async (one: typeof parcels[number]) => {
+    log.push(`${one.id} ${one.end}`);
+    if (one.end === "cancelled") await updateOrderStatus(db, one.id, "cancelled");
+    else if (one.end !== "left open") await refund(db, one.id, { kurta: one.units }, one.end === "all money back" ? { amountMinor: one.units * PRICE + 6_000 } : {});
+  };
+  const all = parcels.reduce((sum, one) => sum + one.units, 0), gone = random(all + 1), early = parcels.filter(() => random(2) === 0);
+  for (const one of early) await ends(one);
+  if (gone > 0) await setStock(db, "v_kurta", before - gone, `stocktake-count-${seed}-0123456789`);
+  log.push(`counted, ${gone} of ${all} gone`);
+  for (const one of parcels) if (!early.includes(one)) await ends(one);
+  for (const { id, booked } of parcels.sort(() => random(3) - 1)) {
+    const words = ([["in_transit", "delivered"], ["delivered"], ["returning", "delivered"]] as const)[random(3)]!;
+    for (const word of words) if (await push(db, booked, word) === "held") await resolveCourierReport(db, id, booked, "apply", { status: word, rawStatus: word });
+    log.push(`${id} ${words.join(", ")}`);
+  }
+  expect(await shelf() - before, `seed ${seed}: ${log.join(" | ")}`).toBe(-all);
+  if (gone > 0 && early.length < parcels.length) seen.add("counted before the end");
+}
+
+/** "Delivered" is never lost: held while the order was busy, then lesser words, then the money or none of it back, then Repair. */
+export async function assertDeliveredOutlives(db: Database, open: (sql: string) => unknown, seed: number): Promise<void> {
+  const random = randomOf(seed + 32_452_843), id = `d${seed}`;
+  await open(refundedUnitsOrder(id, { kurta: 2 }));
+  const booked = await bookParcel(db, id);
+  await push(db, booked, "in_transit");
+  const held = random(2) === 0 ? "delivered" : "in_transit";
+  if (held === "delivered") await applyCourierReport(db, booked, { status: "delivered", rawStatus: "delivered" });
+  await holdUnfollowed(db, booked, held, new ConflictError("The order was busy."));
+  if (held !== "delivered") await push(db, booked, "delivered");
+  const back = random(3), log = [`held at ${held}`];
+  for (let n = random(4); n > 0; n -= 1) { const word = (["pending", "picked_up", "in_transit", "out_for_delivery", "on_hold", "unknown"] as const)[random(6)]!; await push(db, booked, word, `late ${word}`); log.push(word); }
+  if (back > 0) await refund(db, id, { kurta: 2 }, back === 1 ? {} : { amountMinor: 2 * PRICE + 6_000 });
+  log.push(["no money back", "the goods' money back", "all the money back"][back]!);
+  await reconcileOrderShipment(db, id, booked);
+  const { report, parcels: [parcel] } = await askedOfParcels(db, id);
+  expect(back > 0 ? report?.reportedStatus : parcel!.status, `seed ${seed}: ${log.join(" | ")}`).toBe("delivered");
 }
 
 /** Both ends of the press, and the press beside whatever else moves the order at that moment. */

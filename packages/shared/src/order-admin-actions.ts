@@ -135,6 +135,8 @@ export interface OrderActionFacts extends OrderMoneyFacts {
   shipUnitsSent: number;
   /** Units that left, of every kind, and are not back: those of a parcel on its way back are out too. */
   unitsOut: number;
+  /** Refunds took every item off the order, the delivery's money kept or not. */
+  goodsRefunded?: boolean;
   /** The buyer collects the order at a pickup point. */
   pickupOrder: boolean;
   /** Staff said the pickup order is ready to collect. */
@@ -393,8 +395,8 @@ function nextStep(
   if (orderLock(facts)) return null;
   if (facts.cancellationRequested) return "review_cancellation";
   if (facts.onHold) return null;
-  // Everything went back to the buyer: staff may still send the rest, but it is not the next thing to do.
-  if ((facts.paymentStatus ?? "").trim().toLowerCase() === "refunded") return deliver.available ? "mark_delivered" : null;
+  // Everything went back to the buyer: staff may still send the rest, or say that he has it, but it is not the next thing to do.
+  if ((facts.paymentStatus ?? "").trim().toLowerCase() === "refunded") return null;
   const left = facts.unitsLeft;
   if (handOver.available && facts.shipUnitsSent > 0 && left.ship > 0) return "send_rest";
   if (status === "pending" || status === "processing") {
@@ -409,5 +411,5 @@ function nextStep(
     if (left.service > 0) return "mark_service_done";
   }
   if (facts.paymentMethod === "cod" && (facts.balanceDue ?? 0) > 0 && collect.available) return "collect_cash";
-  return deliver.available ? "mark_delivered" : null;
+  return deliver.available && !facts.goodsRefunded ? "mark_delivered" : null;
 }
