@@ -16,7 +16,7 @@
 // asks at once, meet on one row and get the live request's link instead of a
 // second one, and the owner never approves the same change twice.
 import { sha256Hex } from "@scalius/shared/hash";
-import { and, desc, eq, gt, inArray, isNull, lte, or, sql } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNull, lte, ne, or, sql } from "drizzle-orm";
 import type { Database } from "@scalius/database/client";
 import { buildBatchGuard, isBatchGuardError, safeBatch } from "@scalius/database/client";
 import { agentBrowserHandoffs } from "@scalius/database/schema";
@@ -45,6 +45,9 @@ import {
   type SummaryValueType,
 } from "./summary-rows";
 import type { AgentPrincipal } from "./types";
+import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
+import { afterResponse, type BackgroundCaller } from "../background/after-response";
+import { APPROVAL_VOCABULARY_EN } from "../text-data/approval-vocabulary";
 import { logOpsEvent } from "../utils/ops-log";
 
 /** The REST lane's retry header: `Scalius-Approval: abh_...`. */
@@ -224,12 +227,40 @@ async function approvalIdFor(principal: AgentPrincipal, binding: string): Promis
   return `abh_${digest.slice(0, 20)}`;
 }
 
-/** Asks the grant's owner to approve these gated operations; returns the link for them. */
+/**
+ * Tells the owner's own devices that a change waits, so it does not depend on
+ * an open dashboard or on the agent passing its link on. One push while
+ * anything waits: an agent that asks ten times rings once. It names what the
+ * agent wants in the store's own words, never the agent's, and no record.
+ */
+async function pushToOwner(db: Database, env: Env, principal: AgentPrincipal, approvalId: string, operationIds: readonly string[]): Promise<void> {
+  const waiting = await db.select({ id: agentBrowserHandoffs.id }).from(agentBrowserHandoffs).where(and(
+    eq(agentBrowserHandoffs.ownerUserId, principal.ownerUserId),
+    eq(agentBrowserHandoffs.status, "active"),
+    gt(agentBrowserHandoffs.expiresAt, new Date()),
+    isApproval,
+    ne(agentBrowserHandoffs.id, approvalId),
+  )).limit(1).get();
+  if (waiting) return;
+  const { sendWebPushNotification, webPushSender } = await import("@scalius/core/modules/notifications");
+  const sender = await webPushSender(env);
+  if (!sender) return;
+  const wants = APPROVAL_VOCABULARY_EN.actions[operationIds[0] ?? ""];
+  await sendWebPushNotification(db, sender, { audience: "staff", userIds: [principal.ownerUserId], requiredPermission: PERMISSIONS.AGENT_ACCESS_VIEW }, {
+    title: "An AI assistant is waiting for you",
+    body: `${wants ? `It wants to ${wants}.` : "It wants to make a change."} Open to approve or decline.`,
+    url: approvalUrlFor(env, approvalId),
+    tag: "agent-approval",
+  });
+}
+
+/** Asks the grant's owner to approve these gated operations; returns the link for them. `caller` carries the request's background work. */
 export async function requestAgentApproval(
   db: Database,
   env: Env,
   principal: AgentPrincipal,
   input: { binding: string; rows: readonly SummaryRow[]; operationIds: readonly string[] },
+  caller?: BackgroundCaller,
 ): Promise<AgentApprovalLink & { summary: string; reused?: true }> {
   const approvalId = await approvalIdFor(principal, input.binding);
   const reused = async (live: LiveApproval) => {
@@ -291,6 +322,7 @@ export async function requestAgentApproval(
     throw new AgentDispatchError("approval_conflict", "Nothing ran: this change's approval request changed at the same moment. Repeat the same call.", 409);
   }
   logOpsEvent("info", "agent_access.approval_requested", { approval: approvalTag(approvalId), operations: payload.operationIds.length });
+  await afterResponse(caller, "agent approval push", () => pushToOwner(db, env, principal, approvalId, payload.operationIds));
   return {
     approvalId,
     approvalUrl: approvalUrlFor(env, approvalId),
