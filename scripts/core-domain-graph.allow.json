@@ -69,6 +69,7 @@
     "custom-fields -> settings",
     "customer-marketing -> customers",
     "customer-marketing -> notifications",
+    "customer-marketing -> order-kernel",
     "customer-marketing -> settings",
     "customers -> markets",
     "customers -> settings",

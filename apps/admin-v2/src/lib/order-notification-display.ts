@@ -37,7 +37,7 @@ export function notificationIssue(value: string | null | undefined): Notificatio
   if (text.includes("notification_turned_off")) return "turnedOff";
   if (text === "held_too_long" || text === "no_longer_true") return "outdated";
   if (text.startsWith("overtaken:")) return text.replace(":", "_") as NotificationIssue;
-  if (text.startsWith("after an earlier message: ")) return "afterEarlier";
+  if (text.startsWith("waits its turn: ")) return "afterEarlier";
   // Waiting for a blocked channel (the outbox row's own word for it).
   if (text.startsWith("held: ")) return "providerSetup";
   if (text.includes("missing_email_recipient") || text.includes("missing email")) return "noEmail";

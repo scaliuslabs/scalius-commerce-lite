@@ -413,9 +413,9 @@ export async function markNotificationOutboxProcessingFailed(
 
 /**
  * A claimed row cannot go on these channels yet: it waits, its attempt given
- * back. A blocked one waits until `releaseHeldNotifications`; one whose
- * earlier message on the channel is still tried, until `after`, when that one
- * is tried again.
+ * back. A blocked one waits until `releaseHeldNotifications`; one that waits
+ * for something else (an earlier message on the channel, its order's payment),
+ * until `after`, when that is looked at again.
  */
 export async function holdNotificationOutbox(
     db: Database,
@@ -424,7 +424,7 @@ export async function holdNotificationOutbox(
     after: number | null = null,
 ): Promise<void> {
     const held = [...new Set(channels)];
-    await NOTIFICATION_QUEUE.release(db, eq(notificationOutbox.id, claim.outboxId), NOTIFICATION_QUEUE.heldBy(claim.claimId), `${after === null ? "held" : "after an earlier message"}: ${held.join(" ")}`, {
+    await NOTIFICATION_QUEUE.release(db, eq(notificationOutbox.id, claim.outboxId), NOTIFICATION_QUEUE.heldBy(claim.claimId), `${after === null ? "held" : "waits its turn"}: ${held.join(" ")}`, {
         delaySeconds: after === null ? null : after - Math.floor(Date.now() / 1000),
         waiting: true,
         set: { heldAt: sql`COALESCE(${notificationOutbox.heldAt}, unixepoch())`, payload: serializeNotificationPayload(claim, held) },

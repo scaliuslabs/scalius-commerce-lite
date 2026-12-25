@@ -34,7 +34,7 @@ export const PLUGIN_ID = /^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?\.[a-z0-9](?:[a-z
 /** The authoring commands, as `--help` lists them (`<app>` defaults to the current folder). */
 export const AUTHORING_USAGE = [
   ["create <vendor.name> [--product-block | --storefront | --theme] [--dir <folder>]", "scaffold an app: a block on the product page, a general app (with a homepage section), or a theme"],
-  ["validate [app] [--previous <release.zip>]", "check an app the way a store loads it (and, against the release stores have, what it does to their template updates)"],
+  ["validate [app] [--previous <release.zip>]", "check an app the way a store loads it (and, against the release stores have, what it takes from them and does to their template updates)"],
   ["build [app]", "pack an app into its dist/ folder"],
   ["preview [app] [--store sample|empty|other] [--out <html>] [--fixture <json>]", "render storefront parts on three fixture stores (or one) to a static HTML file"],
   ["dev [app] [--store sample|empty|other] [--fixture <json>]", "rebuild and preview fixtures as sources change"],

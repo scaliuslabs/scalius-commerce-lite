@@ -1198,6 +1198,14 @@ function hasCartRuleErrors(): boolean {
   return validationRuleErrors.length > 0 || quoteRuleErrors.length > 0;
 }
 
+/**
+ * What is wrong with the cart is known and stands there to be fixed (a line, a rule, a payment, or a check that
+ * did not answer, with its Try again). A refusal of the whole cart that names nothing to fix leaves the button
+ * on: the next press asks again, instead of a grey button only a reload gets past.
+ */
+const cartHoldsButton = (): boolean =>
+  cartIssueCount() > 0 || hasCartRuleErrors() || paymentRefusedForCart() || (Boolean(cartValidationGlobalError) && cartValidationRetryable);
+
 function hasBlockingCartIssues(): boolean {
   return Boolean(cartValidationGlobalError) || cartIssueCount() > 0 || hasCartRuleErrors() || paymentRefusedForCart();
 }
@@ -2043,13 +2051,14 @@ export function updateCheckoutButtonState() {
     document.getElementById("cartPageRoot")?.dataset.cartReady !== "false";
   const isEmpty = Object.keys(cartStore.get().items).length === 0;
   const copy = activeCheckoutCopy();
-  const cartBlocked = hasBlockingCartIssues();
+  const cartBlocked = cartHoldsButton();
   applyCheckoutButtonState(submitButton, {
     checkoutUnavailable,
     unavailableMessage,
     isEmpty: isEmpty || !cartReady,
     emptyMessage: copy.cartEmptyErrorText,
     cartBlocked,
+    openMessage: cartValidationGlobalError,
     cartBlockedMessage: cartBlockedMessage(),
     cartAttentionMessage: copy.cartAttentionText,
     cartRulesBlocked: hasCartRuleErrors(),

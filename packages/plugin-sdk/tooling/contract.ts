@@ -6,6 +6,7 @@ export * from "@scalius/shared/plugins";
 export { pluginManifestGoneIssues, pluginManifestPolicyIssues } from "@scalius/shared/plugins/manifest-policy";
 export { checkPaymentMark, checkPluginAsset, checkStorefrontPublicFile, pluginAssetFiles } from "@scalius/shared/plugins/assets";
 export { screenScriptFile, screenStyleFile } from "@scalius/shared/plugins/screens";
+export { storefrontReleasePartNotes } from "@scalius/shared/plugins/release-parts";
 export { storefrontTemplateCardFieldNotes } from "@scalius/shared/plugins/storefront-template-fields";
 // The store's own template check (install, library, apply): each template applied and run through the save checker.
 export { storefrontAppThemeProblems } from "@scalius/shared/storefront-theme/app-templates";

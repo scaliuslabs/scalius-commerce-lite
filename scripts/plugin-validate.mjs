@@ -157,11 +157,14 @@ export async function validatePlugin(directory, options = {}) {
     for (const problem of contract.storefrontTemplateIconFileProblems(manifest, publicFiles)) add("fail", "Theme templates", problem);
   }
 
-  // Against the release stores have now (`--previous`): what this one does to their template updates.
+  // Against the release stores have now (`--previous`): what this one takes from them, and what it does to their template updates.
   if (options.previous) {
     const previous = previousManifest(options.previous);
-    if (!previous) add("warn", "Template updates", `${options.previous} holds no manifest.json to compare with.`);
+    if (!previous) add("warn", "Previous release", `${options.previous} holds no manifest.json to compare with.`);
     else {
+      const gone = contract.storefrontReleasePartNotes(previous, manifest);
+      for (const note of gone) add("warn", "Taken from stores", note);
+      if (gone.length === 0) add("pass", "Taken from stores", `nothing: every storefront part and setting of ${previous.version ?? "the previous release"} is still there`);
       const notes = contract.storefrontTemplateReleaseNotes({ templates: previous.storefront?.templates ?? [] }, manifest.storefront);
       for (const note of notes) add(note.level, "Template updates", note.message);
       if (notes.length === 0) add("pass", "Template updates", `stores on ${previous.version ?? "the previous release"} take this release's template changes in place`);
