@@ -335,7 +335,7 @@ export const ROUTE_PERMISSIONS: RoutePermissionTable = {
   "/api/v1/admin/orders/*/disputes": { GET: "orders.view" },
   "/api/v1/admin/orders/*/disputes/*/outcome": { POST: "orders.refund" },
   "/api/v1/admin/orders/*/form-data": { GET: "orders.view" },
-  "/api/v1/admin/orders/*/fulfillment-location": { PUT: "orders.edit" },
+  "/api/v1/admin/orders/*/fulfillment-location": { GET: "orders.view", PUT: "orders.edit" },
   "/api/v1/admin/orders/*/fulfillments": { POST: "orders.manage_shipments" },
   "/api/v1/admin/orders/*/fulfillments/*/void": { POST: "orders.manage_shipments" },
   "/api/v1/admin/orders/*/holds/*/release": { POST: "orders.change_status" },
