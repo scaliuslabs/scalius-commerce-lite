@@ -1211,6 +1211,8 @@ export class DvcHarness {
         this.stats.mutations += 1;
         this.stats.writes += 1;
         this.remember(`sweep ${mutation.description}`);
+        // As after any write: a kit's state is served right once the drain has run.
+        await this.settleAfterResponseWork();
         if (this.clock.name === "triggers") await this.crossCheckTriggers(this.rowLog.since(before), triggerBefore, (mutation.statements ?? 1) === 1);
         this.now += 250;
         await this.verifyParts(false);
@@ -1247,6 +1249,7 @@ export class DvcHarness {
         this.stats.mutations += 1;
         this.stats.writes += 1;
         this.remember(`sweep ${mutation.description}`);
+        await this.settleAfterResponseWork();
         this.now += 250;
         await this.verifyParts(false);
         this.absorbCoverage();
