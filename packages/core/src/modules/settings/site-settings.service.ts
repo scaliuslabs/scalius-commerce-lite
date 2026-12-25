@@ -987,14 +987,14 @@ export async function discardThemeDraft(
   };
 }
 
-function publishedThemeWriteStatement(db: Database, serialized: string, expectedRevision: number) {
+function publishedThemeWriteStatement(db: Database, serialized: string, expectedRevision: number, revision: number) {
   if (expectedRevision === 0) {
     return db.insert(themeSettings).values({
-      id: THEME_SETTINGS_ID, colors: serialized, revision: 1, createdAt: sql`unixepoch()`, updatedAt: sql`unixepoch()`,
+      id: THEME_SETTINGS_ID, colors: serialized, revision, createdAt: sql`unixepoch()`, updatedAt: sql`unixepoch()`,
     });
   }
   return db.update(themeSettings)
-    .set({ colors: serialized, revision: sql`${themeSettings.revision} + 1`, updatedAt: sql`unixepoch()` })
+    .set({ colors: serialized, revision, updatedAt: sql`unixepoch()` })
     .where(and(eq(themeSettings.id, THEME_SETTINGS_ID), eq(themeSettings.revision, expectedRevision)));
 }
 
@@ -1003,7 +1003,9 @@ function publishedThemeWriteStatement(db: Database, serialized: string, expected
  * its version row (with what changed since the previous live document and
  * the merchant's note), prunes history to THEME_VERSION_HISTORY_LIMIT and
  * moves the draft onto the new live revision, so the draft is always based
- * on what is live and nothing is half-published. A draft drawing with an app
+ * on what is live and nothing is half-published. A live look without a
+ * version row is kept as one first (source `migration`): the look a store
+ * starts with, before its first publish, becomes version 1. A draft drawing with an app
  * that is not active, or no longer declares the part, is refused
  * (`theme_apps_unavailable`); without `apps`, no app is active.
  */
@@ -1041,7 +1043,11 @@ export async function publishThemeDraft(
     note: trimmedNote,
   };
   const versionId = `themev_${nanoid()}`;
-  const publishedRevision = expectedPublishedRevision + 1;
+  // The look being replaced always stays restorable, also the one nothing published.
+  const outgoing = workspace.published.unreadable || (expectedPublishedRevision > 0 && workspace.lastPublished?.revision === expectedPublishedRevision)
+    ? null
+    : Math.max(1, expectedPublishedRevision);
+  const publishedRevision = (outgoing ?? expectedPublishedRevision) + 1;
   let latestRows: ThemeVersionSummaryRow[];
   let draftRows: Array<{ updatedAt: Date }>;
   try {
@@ -1049,7 +1055,16 @@ export async function publishThemeDraft(
       buildPublishedThemeRevisionGuard(db, expectedPublishedRevision),
       buildThemeDraftRevisionGuard(db, expectedDraftRevision, expectedPublishedRevision),
       buildThemeAppsGuard(db, normalized.theme, apps),
-      publishedThemeWriteStatement(db, normalized.serialized, expectedPublishedRevision) as never,
+      publishedThemeWriteStatement(db, normalized.serialized, expectedPublishedRevision, publishedRevision) as never,
+      ...(outgoing === null ? [] : [db.insert(themeSettingsVersions).values({
+        id: `themev_${nanoid()}`,
+        publishedRevision: outgoing,
+        theme: JSON.stringify({ meta: { changes: [], moreChanges: 0, note: null } satisfies ThemeVersionMeta, theme: workspace.published.theme }),
+        source: "migration",
+        sourceRevision: null,
+        publishedBy: null,
+        createdAt: sql`unixepoch()`,
+      })]),
       db.insert(themeSettingsVersions).values({
         id: versionId,
         publishedRevision,
@@ -1068,8 +1083,7 @@ export async function publishThemeDraft(
       selectThemeVersionSummaries(db).where(eq(themeSettingsVersions.id, versionId)).limit(1),
       selectThemeDraftRows(db),
     ]);
-    latestRows = results[7] as ThemeVersionSummaryRow[];
-    draftRows = results[8] as Array<{ updatedAt: Date }>;
+    [latestRows, draftRows] = results.slice(-2) as [ThemeVersionSummaryRow[], Array<{ updatedAt: Date }>];
   } catch (error) {
     if (isBatchGuardError(error, THEME_APPS_UNAVAILABLE)) {
       throw new AppError(409, THEME_APPS_UNAVAILABLE, "Apps used by this theme changed while publishing. Review the theme and publish again.");
