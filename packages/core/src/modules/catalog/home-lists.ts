@@ -210,12 +210,13 @@ export function planHomeProductLists(
             // The candidate window itself, shown or not: what the list depends on.
             db.select({ id: products.id }).from(products).where(candidates));
         } else if (source.kind === "products") {
-            // The products sections name by id (hero slides), each read only while it is
-            // public, by the buyer-state projection's primary key: no catalogue walk.
-            // At most HOME_MAX_PICKED_PRODUCTS bound ids: primary-key lookups, no table walk.
+            // The products sections name by id (hero slides, hand-picked lists), each read only
+            // while it is public, by the buyer-state projection's primary key: a few bound ids, no
+            // table walk. All of them are read and `resolve` cuts: a limit here would keep the
+            // first in the index, not the first the merchant picked.
             const named = inArray(productBuyerState.productId, source.productIds);
             const ids = db.select({ id: productBuyerState.productId }).from(productBuyerState)
-                .where(and(named, sql`${productBuyerState.isPublic} = 1`)).limit(limit);
+                .where(and(named, sql`${productBuyerState.isPublic} = 1`));
             const pricing = buildBuyerCatalogPricingProjection(db, { productScope: inArray(products.id, ids) });
             add(list.key, db.select(buildCollectionProductSelect(pricing, translation)).from(products)
                 .innerJoin(pricing, eq(products.id, pricing.productId))
@@ -267,7 +268,11 @@ export function planHomeProductLists(
                 : translateRows(translation, "category", results[offset + categorySlot] as NonNullable<HomeProductList["category"]>[], NAME_FIELDS);
             const categoryById = new Map(categoryRows.map((row) => [row.id, row]));
             return slots.map(({ key, rows, media, facts, members }) => {
-                const productRows = results[offset + rows] as RawProduct[];
+                const { source, limit } = lists.find((list) => list.key === key)!;
+                const read = results[offset + rows] as RawProduct[];
+                const productRows = source.kind === "products"
+                    ? source.productIds.flatMap((id) => read.find((row) => row.id === id) ?? []).slice(0, limit)
+                    : read;
                 const mediaByProduct = resolveProductMediaProjectionRows(results[offset + media] as ProductMediaProjectionRow[]);
                 // Every media row read is resolved (a storage key that stops
                 // being valid fails the read), shown or not: its card keys.
@@ -284,7 +289,6 @@ export function planHomeProductLists(
                     translation,
                     fields,
                 );
-                const source = lists.find((list) => list.key === key)!.source;
                 const memberIds = members === null ? [] : (results[offset + members] as Array<{ id: string }>).map((row) => row.id);
                 declareHomeProductList(source, productRows.map((row) => row.id), mediaByProduct, memberIds);
                 const category = source.kind === "category" ? categoryById.get(source.categoryId) ?? null : null;

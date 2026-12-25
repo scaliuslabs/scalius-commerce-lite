@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import type { StorefrontSampleRecords } from "@scalius/shared/storefront-theme";
 import { Button } from "~/components/ui/button";
 import { useMessages } from "~/i18n";
 import { themeEditorFull } from "~/i18n/theme-editor-panes";
@@ -11,10 +12,21 @@ export interface LibraryPreviewContext {
   retry: () => void;
 }
 
+/** The samples as the storefront's library page reads them (theme-preview-library.ts). */
+export function librarySampleParams(samples: StorefrontSampleRecords): Array<[string, string]> {
+  return ([
+    ["lang", samples.language],
+    ["images", samples.images.join(",")],
+    ["categories", samples.categoryIds.join(",")],
+    ["collections", samples.collectionIds.join(",")],
+  ] as Array<[string, string]>).filter(([, value]) => value !== "");
+}
+
 /** One disposable document, never the editor's canvas or an editable draft. */
-export function SectionLibraryPreview({ selection, name, preview }: {
+export function SectionLibraryPreview({ selection, name, samples, preview }: {
   selection: string;
   name: string;
+  samples: StorefrontSampleRecords;
   preview: LibraryPreviewContext;
 }) {
   const t = useMessages(themeEditorFull);
@@ -22,7 +34,7 @@ export function SectionLibraryPreview({ selection, name, preview }: {
   const [attempt, setAttempt] = useState(0);
   const [document, setDocument] = useState<{ key: string; url: string; nonce: string } | null>(null);
   const [result, setResult] = useState<{ nonce: string; state: "ready" | "empty" | "failed" } | null>(null);
-  const key = JSON.stringify([selection, preview.origin, preview.path, preview.revision, attempt]);
+  const key = JSON.stringify([selection, samples, preview.origin, preview.path, preview.revision, attempt]);
   const available = preview.ready && !!preview.origin && !!preview.path
     && typeof window !== "undefined" && preview.origin !== window.location.origin;
   const current = available && document?.key === key ? document : null;
@@ -36,10 +48,11 @@ export function SectionLibraryPreview({ selection, name, preview }: {
       url.searchParams.set("section", selection);
       url.searchParams.set("page", preview.path!);
       url.searchParams.set("v", nonce);
+      for (const [name, value] of librarySampleParams(samples)) url.searchParams.set(name, value);
       setDocument({ key, url: url.href, nonce });
     }, 150);
     return () => window.clearTimeout(timer);
-  }, [available, key, preview.origin, preview.path, selection]);
+  }, [available, key, preview.origin, preview.path, selection, samples]);
 
   useEffect(() => {
     if (!current) return;

@@ -82,8 +82,13 @@ function needsWholePage(before: Theme, after: Theme, page: EditorPage): boolean 
     || !sameFormValue(before.blocks, after.blocks)
     || !sameFormValue(before.brand, after.brand)
     || !sameFormValue(before.apps, after.apps)
+    || !sameFormValue(before.translations, after.translations)
     || (page.kind === "home" && !sameFormValue(before.pages.homeMode, after.pages.homeMode));
 }
+
+/** What a section draws from: its settings, the style around them, the app's design that draws it and the store data in it. */
+const drawingOf = ({ settings, style, bindings, ...rest }: StorefrontSection) => ({ settings, style, bindings, skin: "skin" in rest ? rest.skin : undefined });
+const sameDrawing = (left: StorefrontSection, right: StorefrontSection) => sameFormValue(drawingOf(left), drawingOf(right));
 
 /** A changed text's canvas field: the setting path, or an app section's setting key (`values.<key>`). */
 function textFieldOf(section: StorefrontSection, path: string): string | null {
@@ -188,7 +193,7 @@ export function usePreviewSync({ send, reload, connectedAt, working, sendable, s
     const grouped = (section: StorefrontSection) => section.type === "banner" && section.settings.layout !== "full";
     const settingsChanged = now.filter((section) => {
       const old = was.find((each) => each.id === section.id);
-      return !section.hidden && old && !sameFormValue(old.settings, section.settings);
+      return !section.hidden && old && !sameDrawing(old, section);
     });
     // Grouped banners are one render unit. DOM moves cannot edit one sibling.
     const groupChanged = (shapeChanged && [...was, ...now].some(grouped))
@@ -232,7 +237,7 @@ export function usePreviewSync({ send, reload, connectedAt, working, sendable, s
           const document = latest.current.sendable;
           if (!document) return;
           const valid = pageSections(document, latest.current.page)?.find((each) => each.id === section.id);
-          if (!valid || !sameFormValue(valid.settings, section.settings)) return;
+          if (!valid || !sameDrawing(valid, section)) return;
           const currentScope = pageScope(document, latest.current.page);
           const region = currentScope && storefrontScopeRegions(document.pages, currentScope)
             .find((each) => each.sections.some((item) => item.id === section.id));
@@ -286,7 +291,8 @@ export function usePreviewSync({ send, reload, connectedAt, working, sendable, s
   // The saved draft caught up with a change only a whole page shows: load it again (in a hidden frame).
   useEffect(() => {
     if (!enabled || !reloadAfterSave.current) return;
-    if (!sendable || !sameFormValue(sendable.blocks, savedTheme.blocks) || !sameFormValue(sendable.brand, savedTheme.brand) || !sameFormValue(sendable.apps, savedTheme.apps)) return;
+    if (!sendable || !sameFormValue(sendable.blocks, savedTheme.blocks) || !sameFormValue(sendable.brand, savedTheme.brand) || !sameFormValue(sendable.apps, savedTheme.apps)
+      || !sameFormValue(sendable.translations, savedTheme.translations)) return;
     reloadAfterSave.current = false;
     reload();
   }, [savedTheme]); // eslint-disable-line react-hooks/exhaustive-deps -- once per save

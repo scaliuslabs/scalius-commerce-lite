@@ -16,6 +16,7 @@
  *   saved (use-preview-sync.ts).
  */
 import { seededName } from "~/lib/seeded-names";
+import { storeLanguagesQueryOptions } from "~/lib/api-query-options/translations";
 import { DynamicSourceResource, SettingBindingScope } from "../schema-form/binding-context";
 import { PresenceSlot } from "~/lib/realtime/store";
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
@@ -30,6 +31,8 @@ import {
   isStorefrontAppSection,
   storefrontSectionBlockLists,
   storefrontSettingAt,
+  storefrontThemeShowsDarkColors,
+  storefrontThemeWords,
   type StorefrontPageTemplate,
   type StorefrontPlatformSection,
   type StorefrontSection,
@@ -65,7 +68,9 @@ import { marketsQueryOptions } from "~/lib/api-query-options/markets";
 import { themeWorkspaceQueryOptions, type ThemeWorkspaceDocument } from "~/lib/api-query-options/online-store";
 import { languageName } from "../../translations/translation-form";
 import { appSectionFieldPrefix, appSettingDefaults, appSettingFieldId, appSettingFixes } from "../schema-form/app-settings";
-import { useMediaPreviews, type MediaPreviews } from "../schema-form/media-previews";
+import { useMediaPreviews } from "../schema-form/media-previews";
+import { LandingPageLinks } from "../NavigationResourcePicker";
+import { StarterLanguage, useSectionSamples } from "./use-section-samples";
 import { settingErrors } from "../schema-form/errors";
 import { useFitReason } from "../use-fit-reason";
 import { appBlocksByKey, appSkinsByKey, resolveThemeForStore, toggleProductModule, withSectionSkin } from "../theme-settings";
@@ -112,6 +117,7 @@ import {
   removeSection,
   toggleBlockHidden,
   unopenedAiSections,
+  withSectionStyle,
   type PageItem,
 } from "./editor-state";
 import { EditorTopBar, MarketSwitcher, TopBarButton } from "./EditorTopBar";
@@ -144,6 +150,8 @@ const SectionPane = lazyNamed(() => loadPanes().then((module) => module.SectionP
 const BlockPane = lazyNamed(() => loadPanes().then((module) => module.BlockPane));
 const PartSettings = lazyNamed(() => loadPanes().then((module) => module.PartSettings as ComponentType<Parameters<typeof module.PartSettings>[0]>));
 const AppSectionSettings = lazyNamed(() => loadPanes().then((module) => module.AppSectionSettings));
+const ThemeTranslations = lazyNamed(() => loadPanes().then((module) => module.ThemeTranslations));
+const SectionStyleSettings = lazyNamed(() => loadPanes().then((module) => module.SectionStyleSettings));
 const ThemeSettingsPanel = lazyNamed(() => loadPanes().then((module) => module.ThemeSettingsPanel));
 const SectionLibrary = lazyNamed(() => import("./SectionLibrary").then((module) => module.SectionLibrary));
 const PublishDialog = lazyNamed(() => import("./PublishDialog").then((module) => module.PublishDialog));
@@ -300,7 +308,9 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
   const defaults = useDefaultResource(resourceKind);
   const resource = resourceKind ? resources[resourceKind] ?? defaults.resource : null;
   const markets = useQuery(marketsQueryOptions());
-  const marketOptions = useMemo(() => (markets.data ?? [])
+  const languages = useQuery(storeLanguagesQueryOptions());
+  const marketOptions = useMemo(() => {
+    const own = (markets.data ?? [])
     .filter((market) => market.status === "active" && market.presence)
     .map((market) => {
       const presence = market.presence!;
@@ -312,7 +322,19 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
         label: `${seededName(market)} · ${languageName(presence.locale, getLocale())}`,
         backup: market.isBackup,
       };
-    }), [markets.data]);
+    });
+    // Each other published language has its own address (`/bn`) on the backup market.
+    const others = (languages.data ?? []).filter((each) => each.published).flatMap((each) => each.presences
+      .filter((address) => !own.some((option) => option.value === address))
+      .map((address) => ({
+        value: address,
+        locale: each.locale,
+        short: address.toUpperCase(),
+        label: languageName(each.locale, getLocale()),
+        backup: false,
+      })));
+    return [...own, ...others];
+  }, [markets.data, languages.data]);
   const [presence, setPresence] = useState("");
   const defaultLocale = marketOptions.find((option) => option.backup)?.locale ?? null;
   const previewLocale = marketOptions.find((option) => option.value === presence)?.locale ?? defaultLocale;
@@ -417,9 +439,19 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
   });
   // Selecting from the tree brings the part into view only when it is outside it (P8).
   const mark = selectionMark(selected);
+  // A section just added is not drawn yet: it is brought into view once it is.
+  const slide = block?.path === "slides" ? block.index : undefined;
+  const markShown = mark !== null && preview.marks.includes(mark);
+  const unseen = useRef<string | null>(null);
   useEffect(() => {
-    if (mark) preview.send({ type: "reveal", id: mark });
-  }, [mark]); // eslint-disable-line react-hooks/exhaustive-deps -- once per selection
+    unseen.current = markShown ? null : mark;
+    if (mark) preview.send({ type: "reveal", id: mark, ...(slide === undefined ? {} : { slide }) });
+  }, [mark, slide]); // eslint-disable-line react-hooks/exhaustive-deps -- once per selection
+  useEffect(() => {
+    if (!markShown || unseen.current !== mark) return;
+    unseen.current = null;
+    preview.send({ type: "reveal", id: mark!, ...(slide === undefined ? {} : { slide }) });
+  }, [markShown]); // eslint-disable-line react-hooks/exhaustive-deps -- once the new section is drawn
 
   const canStartText = canEdit && previewRevision === null && !draft.busy && !draft.conflict
     && inspector && preview.fieldsEnabled && preview.phase === "ready" && preview.shownPath === path;
@@ -530,7 +562,7 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
         select(sectionId, "tree");
         return;
       }
-      const next = addBlock(section, path);
+      const next = addBlock(section, path, samples);
       if (!next) return;
       editSection(sectionId, () => next);
       select(`${sectionId}/${path}/${(storefrontSettingAt(next.settings, path) as unknown[]).length - 1}`, "tree");
@@ -551,6 +583,9 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
 
   // ── Library and AI ───────────────────────────────────────────────────────
   const [libraryAnchor, setLibraryAnchor] = useState<{ before: PageItem | null } | null>(null);
+  const landingPages = useMemo(() => Object.entries(theme.pages.landing).map(([slug, page]) => ({ slug, title: page.title })), [theme.pages.landing]);
+  // What a new section or block starts with: the store's own pictures and records, words in its language.
+  const { samples, pictures } = useSectionSamples(defaultLocale, libraryAnchor !== null || selectedSection !== null);
   const setLibraryAt = (at: number | null) => setLibraryAnchor(at === null ? null : { before: items[at] ?? null });
   // Undo or a refreshed draft can move the insertion point while the library is open.
   const libraryAt = libraryAnchor === null ? null : (() => {
@@ -586,9 +621,11 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
   const addFromLibrary = (choice: LibraryChoice) => {
     const current = sections ?? [];
     const section = "type" in choice
-      ? newSection(choice.type, current)
+      ? newSection(choice.type, current, samples)
       : newAppSection(choice.app, appSettingDefaults(appSections.get(choice.app)?.section.settings ?? []), current);
     const at = libraryAt ?? items.length;
+    // Its sample pictures show in its settings at once.
+    pictures.forEach((picture) => media.remember(picture));
     editItems((now) => insertItem(now, section, at));
     setLibraryAt(null);
     select(section.id, "other");
@@ -785,7 +822,8 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
     : block && selectedSection ? blockName(selectedSection, block.path, block.index, (storefrontSettingAt(selectedSection.settings, block.path) as unknown[] | undefined)?.[block.index])
       : selectedSection ? sectionName(selectedSection)
         : partTitle(selected, page) ?? "";
-  const translatable = previewLocale !== null && defaultLocale !== null && previewLocale !== defaultLocale && (selectedSection !== null || sharedSelected);
+  const landingSelected = selected === EDITOR_PARTS.page && page.kind === "landing";
+  const translatable = previewLocale !== null && defaultLocale !== null && previewLocale !== defaultLocale && (selectedSection !== null || sharedSelected || landingSelected);
   const leftOut = homeSectionsLeftOut(sections ?? []);
   const notices: ReactNode = (
     <>
@@ -801,7 +839,7 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
       {translatable ? (
         <Alert variant="info">
           <AlertDescription>
-            {t("translationNotice", { language: languageName(defaultLocale!, getLocale()) })}{" "}
+            {t("translationNotice", { language: languageName(defaultLocale!, getLocale()), shown: languageName(previewLocale!, getLocale()) })}{" "}
             <a href="/admin/settings/languages" className="text-link underline">{t("manageLanguages")}</a>
           </AlertDescription>
         </Alert>
@@ -846,6 +884,7 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
         canEdit={editable}
         reveal={revealErrors}
         onSelectBlock={(id) => select(id, "tree")}
+        onAddBlock={(path) => handlers.addBlock(selectedSection.id, path)}
         onChange={(settings) => editSection(selectedSection.id, (section) => ({ ...section, settings } as Section))}
         onSkinChange={(update) => editSection(selectedSection.id, (section) => withSectionSkin(section, update))}
       />
@@ -873,6 +912,27 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
   }
   if (selectedSection && !block && paneContent) {
     paneContent = <SettingBindingScope bindings={selectedSection.bindings} onChange={(bindings) => editSection(selectedSection.id, (section) => ({ ...section, bindings }))}>{paneContent}</SettingBindingScope>;
+    paneContent = (
+      <div key={selectedSection.id}>
+        <SectionStyleSettings section={selectedSection} media={media} onChange={(style) => editSection(selectedSection.id, (section) => withSectionStyle(section, style))} />
+        {paneContent}
+      </div>
+    );
+  }
+  // The preview shows another language: its words for this part come first.
+  if (translatable && paneContent && !(selectedSection && isStorefrontAppSection(selectedSection))) {
+    const words = selectedSection
+      ? storefrontThemeWords(theme, { section: selectedSection })
+      : landingSelected ? storefrontThemeWords(theme, { landing: page.slug })
+      : selected === EDITOR_PARTS.announcement ? storefrontThemeWords(theme, { block: "topBar" })
+        : selected === EDITOR_PARTS.footer ? storefrontThemeWords(theme, { block: "footer" })
+          : storefrontThemeWords(theme, { block: "mobileNav" });
+    paneContent = (
+      <>
+        <ThemeTranslations key={`${selectionMark(selected)}-${previewLocale}`} theme={theme} words={words} locale={previewLocale!} language={languageName(previewLocale!, getLocale())} setDraft={setDraft} />
+        {paneContent}
+      </>
+    );
   }
   const pane = selected && paneContent !== null ? (
     <SettingsPane
@@ -884,7 +944,11 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
       actions={paneActions}
       readOnly={!editable}
     >
-      <DynamicSourceResource.Provider value={resourceKind}><Suspense fallback={null}>{paneContent}</Suspense></DynamicSourceResource.Provider>
+      <StarterLanguage.Provider value={samples.language}>
+        <LandingPageLinks.Provider value={landingPages}>
+          <DynamicSourceResource.Provider value={resourceKind}><Suspense fallback={null}>{paneContent}</Suspense></DynamicSourceResource.Provider>
+        </LandingPageLinks.Provider>
+      </StarterLanguage.Provider>
     </SettingsPane>
   ) : null;
 
@@ -930,16 +994,17 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
 
   // Hover from the tree outlines the part in the preview; the preview's own hover too.
   const outlined = hovered ? selectionMark(hovered) : null;
+  const settleConflict = () => void draft.settleConflict(async (clashes) => (await import("./settle-clashes"))
+    .settleClashes(clashes, [theme, ...(draft.conflict?.theirs ? [draft.conflict.theirs] : [])], sectionName));
   const notice: PreviewNotice | null = draft.conflict ? {
     id: JSON.stringify(["conflict", draft.conflict]), tone: "warning", content: (
       <Alert variant="warning">
         <AlertDescription className="me-6">
-          {draft.conflict.by
+          {!draft.conflict.theirs ? t("conflictUnread") : draft.conflict.by
             ? t("conflictNamed", { name: conflictActorText(draft.conflict.by), time: draft.conflict.at ? formatDateTime(new Date(draft.conflict.at), { timeStyle: "short" }) : "" })
-            : t("statusConflict")}
-          <span className="mt-2 flex flex-wrap gap-2">
-            <Button type="button" variant="outline" size="sm" loading={draft.busy} onClick={() => void draft.reload()}>{t("reloadDraft")}</Button>
-            <Button type="button" variant="outline" size="sm" disabled={draft.busy} onClick={() => void draft.reload(true)}>{t("overwriteDraft")}</Button>
+            : t("conflictSomeone")}
+          <span className="mt-2 flex">
+            <Button type="button" variant="outline" size="sm" loading={draft.busy} onClick={settleConflict}>{t(draft.conflict.theirs ? "conflictChoose" : "conflictRetry")}</Button>
           </span>
         </AlertDescription>
       </Alert>
@@ -1007,6 +1072,8 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
         onRetry={() => void draft.save()}
         live={!draft.differsFromLive}
         canEdit={canEdit}
+        darkPreview={storefrontThemeShowsDarkColors(theme.tokens) ? previewColorSet === "darkColors" : null}
+        onDarkPreview={(dark) => setPreviewColorSet(dark ? "darkColors" : "colors")}
         sidebarOpen={sidebarShown}
         onToggleSidebar={toggleSidebar}
         pagePicker={(
@@ -1030,7 +1097,7 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
                   // Another person's save loads at once while this editor has nothing unsaved (with
                   // unsaved edits, the next autosave meets their revision and the conflict names them).
                   onRemoteSave={() => {
-                    if (!draft.unsavedEdits && !textSession && !draft.busy) void draft.reload(false);
+                    if (!draft.unsavedEdits && !textSession && !draft.busy) void draft.reload();
                   }}
                 />
               </div>
@@ -1183,13 +1250,14 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
         </PhoneBottomBar>
       ) : <span />}
 
-      <UnsavedChangesGuard isDirty={draft.unsavedEdits || textDirty} isSubmitting={false} />
+      <UnsavedChangesGuard isDirty={draft.unsavedEdits || textDirty} isSubmitting={false} description={t("leaveHint")} />
       {libraryMounted ? (
         <Suspense fallback={null}>
           <SectionLibrary
             open={libraryAt !== null}
             onOpenChange={(open) => { if (!open) setLibraryAt(null); }}
             theme={theme}
+            samples={samples}
             options={libraryOptions}
             preview={{ origin: preview.origin, ready: preview.phase === "ready", path, revision: draft.saved.revision, retry: preview.retry }}
             apps={workspace.apps}

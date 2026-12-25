@@ -6,6 +6,7 @@ import {
   getApiV1AdminUrlRedirects,
   postApiV1AdminUrlRedirects,
 } from "@scalius/api-client/sdk";
+import { trimTrailingCharacter } from "@scalius/shared/text-scan";
 import { toast } from "~/lib/toast";
 import { Alert, AlertDescription } from "~/components/ui/alert";
 import { Button } from "~/components/ui/button";
@@ -138,6 +139,8 @@ function CreateRedirectDialog({ open, onOpenChange }: { open: boolean; onOpenCha
       onOpenChange(false);
     },
   });
+  const plain = (path: string) => trimTrailingCharacter(path.trim().split(/[?#]/)[0]!, "/").toLowerCase();
+  const same = plain(fromPath) !== "" && plain(fromPath) === plain(toPath);
   const submit = (event: FormEvent) => {
     event.preventDefault();
     create.mutate();
@@ -157,12 +160,12 @@ function CreateRedirectDialog({ open, onOpenChange }: { open: boolean; onOpenCha
             <Field id="redirect-to" label={t("redirectTo")}>
               <Input id="redirect-to" value={toPath} required autoComplete="off" autoCapitalize="none" placeholder="/products/new-name" onChange={(event) => setToPath(event.target.value)} />
             </Field>
-            {create.isError ? <p role="alert" className="text-body text-destructive">{getServerFnError(create.error, t("redirectCreateFailed"))}</p> : null}
+            {same ? <p role="alert" className="text-body text-destructive">{t("redirectSame")}</p> : create.isError ? <p role="alert" className="text-body text-destructive">{getServerFnError(create.error, t("redirectCreateFailed"))}</p> : null}
           </FieldGroup>
         </form>
         <DialogFooter>
           <Button variant="outline" disabled={create.isPending} onClick={() => onOpenChange(false)}>{r("cancel")}</Button>
-          <Button type="submit" form="create-url-redirect" loading={create.isPending} disabled={!fromPath.trim() || !toPath.trim()}>{t("redirectSave")}</Button>
+          <Button type="submit" form="create-url-redirect" loading={create.isPending} disabled={!fromPath.trim() || !toPath.trim() || same}>{t("redirectSave")}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

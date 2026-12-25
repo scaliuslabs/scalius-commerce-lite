@@ -5,10 +5,13 @@
 import { z } from "zod";
 import { storefrontAppKeySchema, storefrontAppValuesSchema, storefrontSkinRefSchema } from "./apps";
 import { atLeast, type FitCondition } from "./fit";
+import { storefrontBannerLookSchema } from "./banner-look";
+import { storefrontSectionStyleSchema } from "./section-style";
 import { STOREFRONT_INVALID_LINK, isStorefrontThemeLinkPath, storefrontLinkSchema } from "./links";
 import { storefrontSettingBindingsSchema } from "./bindings";
 import { isCustomFieldKey, isCustomFieldNamespace } from "../custom-field-keys";
 import { parseNavigationHref } from "../navigation-href";
+import { normalizeVideoEmbedUrl } from "../video-embed";
 
 const sectionIdSchema = z.string().regex(/^[a-z0-9][a-z0-9_-]{0,39}$/);
 
@@ -30,6 +33,8 @@ const aiDraft = z.literal(true).optional();
  * the editor says where it came from until the merchant shows it.
  */
 const keptFrom = z.union([z.string().regex(/^[a-z][a-z0-9-]{0,39}$/), storefrontAppKeySchema]).optional();
+/** The style every section takes, a platform's and an app's alike (section-style.ts). */
+const style = storefrontSectionStyleSchema.optional();
 
 /** How `category_tiles` draws the categories (see the section's comment). */
 export const STOREFRONT_CATEGORY_TILE_STYLES = ["photo", "photo-grid", "round", "round-small", "round-row", "icons", "quad", "square"] as const;
@@ -88,7 +93,8 @@ export const STOREFRONT_DEFAULT_FOCAL_POINT: Readonly<StorefrontFocalPoint> = Ob
 /**
  * One hero slide: its computer image (also the phone image unless
  * `phoneImage` names one), each with its own focal point, the alt text
- * (what the image shows; never drawn over it), optional words over the
+ * (what the image shows; never drawn over it; the editor asks for it, and a
+ * slide without it still shows), optional words over the
  * image and a link (a navigation-safe href; null: the slide is not a link).
  * The button shows only with a link. `product` names a product the slide
  * shows: its card (title, photo, price and old price, availability) is read
@@ -100,7 +106,7 @@ export const storefrontHeroSlideSchema = z.object({
   phoneImage: recordId.optional(),
   focalPoint: storefrontFocalPointSchema,
   phoneFocalPoint: storefrontFocalPointSchema.optional(),
-  alt: z.string().trim().min(1).max(STOREFRONT_HERO_SLIDE_TEXT_LIMITS.alt),
+  alt: z.string().trim().max(STOREFRONT_HERO_SLIDE_TEXT_LIMITS.alt),
   heading: z.string().trim().max(STOREFRONT_HERO_SLIDE_TEXT_LIMITS.heading).optional(),
   text: z.string().trim().max(STOREFRONT_HERO_SLIDE_TEXT_LIMITS.text).optional(),
   buttonLabel: z.string().trim().max(STOREFRONT_HERO_SLIDE_TEXT_LIMITS.buttonLabel).optional(),
@@ -110,13 +116,17 @@ export const storefrontHeroSlideSchema = z.object({
 }).strict();
 export type StorefrontHeroSlide = z.infer<typeof storefrontHeroSlideSchema>;
 
-/** Where a product rail, grid or deal takes its products from. */
+/** Products one section names by hand. */
+export const STOREFRONT_PICKED_PRODUCTS_LIMIT = 12;
+
+/** Where a product rail, grid or deal takes its products from; `products`: the ones the merchant picks, in their order. */
 export const storefrontProductSourceSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("newest") }).strict(),
   z.object({ kind: z.literal("on-sale") }).strict(),
   z.object({ kind: z.literal("popular") }).strict(),
   z.object({ kind: z.literal("collection"), collectionId: recordId }).strict(),
   z.object({ kind: z.literal("category"), categoryId: recordId }).strict(),
+  z.object({ kind: z.literal("products"), productIds: idList(STOREFRONT_PICKED_PRODUCTS_LIMIT, "product") }).strict(),
 ]);
 export type StorefrontProductSource = z.infer<typeof storefrontProductSourceSchema>;
 
@@ -161,6 +171,7 @@ function storefrontSectionRegistryOf(
         hidden: z.boolean().optional(),
         aiDraft,
         keptFrom,
+        style,
         settings: spec.settings,
         bindings: bindings.optional(),
         /** An app skin draws this section from its projection; core draws it while the skin cannot. */
@@ -199,6 +210,8 @@ function storefrontSectionRegistryOf(
          * no words, so a photo-only banner does not take the whole screen.
          */
         phoneHeight: z.enum(["screen", "compact"]).optional(),
+        /** Where every slide's words stand, their colours and the banner's height. */
+        look: storefrontBannerLookSchema.optional(),
       }).strict(),
       defaults: { layout: "full-bleed", slides: [] },
     }),
@@ -360,6 +373,7 @@ function storefrontSectionRegistryOf(
         text: z.string().trim().max(300),
         mediaId,
         cta: z.object({ label: z.string().trim().min(1).max(40), href }).strict().nullable(),
+        look: storefrontBannerLookSchema.optional(),
       }).strict(),
       defaults: { layout: "full", heading: "", text: "", mediaId: null, cta: null },
     }),
@@ -430,6 +444,20 @@ function storefrontSectionRegistryOf(
       settings: z.object({ title, pageSize: z.union([z.literal(12), z.literal(24), z.literal(36)]) }).strict(),
       defaults: { title: "", pageSize: 24 },
       requires: [atLeast("productCount", 40)],
+    }),
+    /**
+     * A YouTube or Vimeo video: its cover first, the player only when the
+     * buyer presses play (the product page's facade), so the page loads no
+     * player and no third-party code. Nothing shows without a link.
+     */
+    video: section({
+      type: "video",
+      settings: z.object({
+        title,
+        video: z.string().trim().max(300).refine((value) => value === "" || normalizeVideoEmbedUrl(value) !== null, "Use a YouTube or Vimeo link."),
+        mediaId,
+      }).strict(),
+      defaults: { title: "", video: "", mediaId: null },
     }),
     // Long copy below everything (Star Tech, Apple Gadgets).
     "seo_text": section({
@@ -509,6 +537,7 @@ function storefrontAppSectionSchemaOf(
     hidden: z.boolean().optional(),
     aiDraft,
     keptFrom,
+    style,
     settings: z.object({ app: storefrontAppKeySchema, values }).strict(),
     bindings: bindings.optional(),
   }).strict();
@@ -629,6 +658,7 @@ export const STOREFRONT_SECTION_RENDERERS = [
   "specifications",
   "utility_cards",
   "endless_grid",
+  "video",
   "seo_text",
   "recently_viewed",
   "objects",
@@ -663,6 +693,12 @@ export function storefrontSectionNeedsContent(section: StorefrontSection): boole
       return each.settings.categoryIds.length < storefrontCategoryTilesMinimum(each.settings.style);
     case "usp_strip":
       return each.settings.source.kind === "custom" && each.settings.source.items.length === 0;
+    // Hand-picked products, with none picked yet.
+    case "product_rail":
+    case "product_grid":
+    case "deal_block":
+    case "lookbook":
+      return each.settings.source.kind === "products" && each.settings.source.productIds.length === 0;
     case "banner":
       return each.settings.mediaId === null && !filled(each.settings.heading, each.settings.text);
     case "shop_by":
@@ -688,6 +724,8 @@ export function storefrontSectionNeedsContent(section: StorefrontSection): boole
       return !filled(each.settings.objectField) && !each.settings.rows.some((row) => filled(row.label) && filled(row.value));
     case "utility_cards":
       return each.settings.cards.length === 0;
+    case "video":
+      return each.settings.video === "";
     case "seo_text":
       return !filled(each.settings.body);
     // Nothing to show until a content type is picked; its entries are store data.

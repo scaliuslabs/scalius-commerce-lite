@@ -6,6 +6,7 @@ import type { StorefrontSectionOf } from "@scalius/shared/storefront-theme";
 import type { HomepageMediaAsset } from "@/lib/api/storefront";
 import { richTextParagraphs } from "@/lib/homepage-sections";
 import { mediaImageSrcSet, mediaImageUrl } from "@/lib/media-url";
+import { coverSizes } from "@scalius/shared/responsive-sizes";
 import RichTextSection from "./RichTextSection.astro";
 
 import { currentRequestTheme } from "@/lib/storefront-theme-context";
@@ -43,7 +44,7 @@ const columnClass = ["", "", "sm:grid-cols-2", "sm:grid-cols-3", "sm:grid-cols-2
             <img
               src={mediaImageUrl(photo.url, 960)}
               srcset={mediaImageSrcSet(photo.url)}
-              sizes="(max-width: 767px) calc(100vw - 2rem), 50vw"
+              sizes={coverSizes("(max-width: 767px) calc(100vw - 2rem), 50vw", 4 / 3, photo)}
               alt={photo.alt}
               width={photo.width ?? 1200}
               height={photo.height ?? 900}

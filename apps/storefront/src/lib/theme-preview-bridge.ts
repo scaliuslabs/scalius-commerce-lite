@@ -154,15 +154,27 @@ export const THEME_PREVIEW_BRIDGE_SCRIPT = `(() => {
     sizes.observe(document.body);
     for (const element of document.querySelectorAll("[" + MARK + "]")) sizes.observe(element);
   };
+  // The slide being edited stays on show, also after a render draws its carousel again.
+  let slide = null;
+  let showing = false;
+  const showSlide = () => {
+    const element = slide && find(slide.id);
+    if (!element) return;
+    showing = true;
+    for (const dot of element.querySelectorAll('[data-carousel-type] [data-nav-index="' + slide.index + '"]')) dot.click();
+    showing = false;
+  };
   const reveal = (id) => {
     const element = find(id);
     if (!element) return;
     const rect = box(element);
     const margin = 24;
+    // The page's own scroll padding: what its sticky header covers.
+    const covered = margin + (parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0);
     const view = window.innerHeight;
-    if (rect.top >= margin && rect.bottom <= view - margin) return;
-    const top = rect.top < margin || rect.height > view - 2 * margin
-      ? window.scrollY + rect.top - margin
+    if (rect.top >= covered && rect.bottom <= view - margin) return;
+    const top = rect.top < covered || rect.height > view - covered - margin
+      ? window.scrollY + rect.top - covered
       : window.scrollY + rect.bottom - view + margin;
     window.scrollTo({ top, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
   };
@@ -212,6 +224,7 @@ export const THEME_PREVIEW_BRIDGE_SCRIPT = `(() => {
       old.replaceWith(script);
     }
     document.dispatchEvent(new Event("astro:page-load"));
+    showSlide();
   };
   const send = async (route, body, accept) => {
     const text = JSON.stringify(body);
@@ -359,7 +372,10 @@ export const THEME_PREVIEW_BRIDGE_SCRIPT = `(() => {
         if (!inspector) { selectedField = null; post({ type: "hover", id: null }); report(); }
         break;
       case "reveal":
-        if (valid(message.id)) reveal(message.id);
+        if (!valid(message.id)) break;
+        slide = Number.isInteger(message.slide) ? { id: message.id, index: message.slide } : null;
+        reveal(message.id);
+        showSlide();
         break;
       case "field":
         // Checked against its section when measured (the section may draw later).
@@ -405,7 +421,7 @@ export const THEME_PREVIEW_BRIDGE_SCRIPT = `(() => {
   });
   // With the inspector on, a click selects its part and does nothing else.
   document.addEventListener("click", (event) => {
-    if (!connected || !inspector) return;
+    if (!connected || !inspector || showing) return;
     const element = owner(event.target);
     const id = element && valid(element.getAttribute(MARK));
     if (!id) return;
