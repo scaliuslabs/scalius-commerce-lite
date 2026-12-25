@@ -29,6 +29,7 @@ import {
 import { created, ok } from "../../utils/api-response";
 import { successEnvelope } from "../../schemas/responses";
 import {
+  attachmentPhotoContent,
   attachmentUploadRequest,
   attachmentUploadResponseSchema,
   buyerMessagePageQuerySchema,
@@ -100,12 +101,12 @@ app.openapi(createRoute({
   const actor = await receiptActor(c, id);
   const form = await readAttachmentForm(c);
   await enforceBuyerWriteLimits(c, "upload", { orderId: id });
-  const image = await readAttachmentImage(form);
+  const photo = await readAttachmentImage(form);
   const staged = await stageWarrantyClaimAttachment(c.get("db"), c.env.BUCKET, {
     warrantyId,
     clientKey: formText(form, "clientKey") ?? "",
     actor,
-    ...image,
+    photo,
   });
   return created(c, {
     attachmentId: staged.id,
@@ -241,8 +242,8 @@ app.openapi(createRoute({
   const { thread } = await readBuyerClaimThread(db, actor, claimId);
   const form = await readAttachmentForm(c);
   await enforceBuyerWriteLimits(c, "upload", { orderId: id });
-  const image = await readAttachmentImage(form);
-  const staged = await stageConversationAttachment(db, c.env.BUCKET, { conversationId: thread.id, actor, ...image });
+  const photo = await readAttachmentImage(form);
+  const staged = await stageConversationAttachment(db, c.env.BUCKET, { conversationId: thread.id, actor, photo });
   return created(c, { attachmentId: staged.id, ...staged });
 });
 
@@ -257,7 +258,7 @@ app.openapi(createRoute({
     headers: receiptHeaders,
   },
   responses: {
-    200: { description: "The re-encoded image", content: { "image/webp": { schema: z.string().openapi({ format: "binary" }) } } },
+    200: { description: "The photo", content: attachmentPhotoContent },
   },
 }), async (c) => {
   const { id, claimId, attachmentId } = c.req.valid("param");

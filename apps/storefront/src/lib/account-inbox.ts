@@ -138,7 +138,7 @@ const CONVERSATION_COPY_EN = {
   statusSent: "Message sent.",
   statusStarted: "Message sent. We'll reply here.",
   statusInvalid: "Write a message of up to 5,000 characters, then send it again.",
-  statusImage: "Those images couldn't be attached. Use up to 3 JPEG, PNG or WebP images of 5 MB or less.",
+  statusImage: "A photo couldn't be added. Use up to 3 JPEG, PNG or WebP photos of 5 MB or less. If it still fails, take a screenshot of the photo and add that.",
   statusRate: "You're sending too quickly. Please wait a moment and try again.",
   statusRateWait: "You're sending too quickly. Try again in {time}.",
   statusLimit: "You already have 5 open conversations. Reply in one of them, or wait for the store to close one.",
@@ -240,7 +240,7 @@ const CONVERSATION_COPY_BN: ConversationCopy = {
   statusSent: "মেসেজ পাঠানো হয়েছে।",
   statusStarted: "মেসেজ পাঠানো হয়েছে। আমরা এখানেই উত্তর দেব।",
   statusInvalid: "সর্বোচ্চ ৫,০০০ অক্ষরের মেসেজ লিখে আবার পাঠান।",
-  statusImage: "ছবিগুলো যোগ করা যায়নি। সর্বোচ্চ ৩টি জেপিইজি, পিএনজি বা ওয়েবপি ছবি দিন, প্রতিটি ৫ মেগাবাইট বা তার কম।",
+  statusImage: "একটি ছবি যোগ করা যায়নি। সর্বোচ্চ ৩টি জেপিইজি, পিএনজি বা ওয়েবপি ছবি দিন, প্রতিটি ৫ মেগাবাইট বা তার কম। তবুও না হলে ছবিটির স্ক্রিনশট নিয়ে সেটি দিন।",
   statusRate: "আপনি খুব দ্রুত পাঠাচ্ছেন। একটু অপেক্ষা করে আবার চেষ্টা করুন।",
   statusRateWait: "আপনি খুব দ্রুত পাঠাচ্ছেন। {time} পরে আবার চেষ্টা করুন।",
   statusLimit: "আপনার ইতিমধ্যে ৫টি খোলা কথোপকথন আছে। সেগুলোর একটিতে উত্তর দিন, অথবা স্টোর একটি বন্ধ করা পর্যন্ত অপেক্ষা করুন।",
@@ -428,12 +428,13 @@ const UPLOAD_TYPES = new Set<string>(CONVERSATION_ATTACHMENT_UPLOAD_TYPES);
 /**
  * The chosen images, or why they can't be sent. An empty file part (no file
  * chosen in a no-JS form) is ignored. The API re-checks by content.
+ * `maxBytes`: the browser's form takes a phone's larger file, since it shrinks each photo before it sends it.
  */
-export function checkAttachmentFiles(entries: Iterable<FormDataEntryValue>): AttachmentCheck {
+export function checkAttachmentFiles(entries: Iterable<FormDataEntryValue>, maxBytes: number = CONVERSATION_LIMITS.attachmentBytes): AttachmentCheck {
   const files = [...entries].filter((entry): entry is File => typeof entry !== "string" && entry.size > 0);
   if (files.length > CONVERSATION_LIMITS.attachmentsPerMessage) return { ok: false, reason: "too_many" };
   for (const file of files) {
-    if (file.size > CONVERSATION_LIMITS.attachmentBytes) return { ok: false, reason: "too_large" };
+    if (file.size > maxBytes) return { ok: false, reason: "too_large" };
     if (file.type && !UPLOAD_TYPES.has(file.type)) return { ok: false, reason: "wrong_type" };
   }
   return { ok: true, files };

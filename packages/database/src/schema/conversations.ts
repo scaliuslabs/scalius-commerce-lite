@@ -169,13 +169,16 @@ export const conversationAttachments = sqliteTable("conversation_attachments", {
     uploaderRef: text("uploader_ref").notNull(),
     /** `private/conversations/<cnv>/<att>`: never served publicly. */
     r2Key: text("r2_key").notNull(),
-    mediaType: text("media_type").notNull().default("image/webp"),
+    /** What the type was called while every photo was WebP; its CHECK cannot change in place. Never read; goes when the table is next rebuilt. */
+    oldMediaType: text("_old_media_type").notNull().default("image/webp"),
     sizeBytes: integer("size_bytes").notNull(),
     width: integer("width"),
     height: integer("height"),
     sha256: text("sha256").notNull(),
     createdAt: integer("created_at").notNull().default(UNIX_NOW),
     attachedAt: integer("attached_at"),
+    /** Read from the photo's bytes: WebP, or the JPEG of a browser that cannot make WebP (every iPhone's). */
+    mediaType: text("media_type", { enum: ["image/webp", "image/jpeg"] }).notNull().default("image/webp"),
 }, (table) => [
     uniqueIndex("conversation_attachments_r2_key_unique").on(table.r2Key),
     index("conversation_attachments_message_idx").on(table.messageId),
@@ -187,7 +190,8 @@ export const conversationAttachments = sqliteTable("conversation_attachments", {
     check("conversation_attachments_uploader_type_check", sql`${table.uploaderType} IN ('customer', 'guest_receipt', 'staff')`),
     check("conversation_attachments_uploader_ref_length", sql`length(${table.uploaderRef}) BETWEEN 1 AND 200`),
     check("conversation_attachments_r2_key_private", sql`substr(${table.r2Key}, 1, 22) = 'private/conversations/' AND length(${table.r2Key}) <= 200`),
-    check("conversation_attachments_media_type_check", sql`${table.mediaType} = 'image/webp'`),
+    check("conversation_attachments_media_type_check", sql`${table.oldMediaType} = 'image/webp'`),
+    check("conversation_attachments_photo_type_check", sql`${table.mediaType} IN ('image/webp', 'image/jpeg')`),
     check("conversation_attachments_size_bounds", sql`${table.sizeBytes} BETWEEN 1 AND 5242880`),
     check("conversation_attachments_dimensions_positive", sql`(${table.width} IS NULL OR ${table.width} > 0) AND (${table.height} IS NULL OR ${table.height} > 0)`),
     check("conversation_attachments_sha256_shape", sql`length(${table.sha256}) = 64`),
