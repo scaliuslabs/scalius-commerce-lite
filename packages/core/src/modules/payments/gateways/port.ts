@@ -89,6 +89,16 @@ export interface PaymentGateway<S extends GatewaySettings = GatewaySettings> ext
   readonly label: string;
   /** Buyer-facing default method name shown by checkout. */
   readonly checkoutName: string;
+  /** An app method's own words and mark at checkout; a built-in one has the page's. */
+  readonly buyer?: {
+    /** The provider the buyer goes to, where the method's name does not say it ("Continue to SSLCommerz"). */
+    provider?: string;
+    description?: string;
+    /** `name` and `description` in the languages the app speaks beside English. */
+    words?: Readonly<Record<string, { name?: string; description?: string }>>;
+    /** Its picture, an address on the store's own origin. */
+    mark: string | null;
+  };
   readonly flow: GatewayCheckoutFlow;
   /** A `deferred` provider's terms in days (its descriptor's `dueInDays`). */
   readonly dueInDays?: number;

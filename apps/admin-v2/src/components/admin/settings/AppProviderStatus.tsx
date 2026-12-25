@@ -19,7 +19,6 @@ import { apiData } from "~/lib/api";
 import type { AppProvider } from "~/lib/api-query-options/app-providers";
 import { formatDateTime, useMessages } from "~/i18n";
 import { appProvidersMessages } from "~/i18n/settings-app-providers";
-import { providerLabel, providerSetupReason } from "~/i18n/provider-copy";
 import { queryKeys } from "~/lib/query-keys";
 import { useCommand } from "~/lib/use-command";
 
@@ -29,7 +28,7 @@ type AppProvidersMessage = keyof (typeof appProvidersMessages)["en"];
 
 /** An app provider as a choice beside the built-in ones, under an "Apps" heading. */
 export function appProviderOption(provider: AppProvider, t: (key: AppProvidersMessage, vars?: Record<string, string>) => string) {
-  return { value: provider.id, label: providerLabel(provider.name), description: t("byApp", { app: providerLabel(provider.appName) }), group: t("apps") };
+  return { value: provider.id, label: provider.name, description: t("byApp", { app: provider.appName }), group: t("apps") };
 }
 
 /**
@@ -44,7 +43,7 @@ function AppProviderSetupButton({ provider, size = "default" }: { provider: AppP
   const configured = provider.readiness.configured;
   return (
     <Button asChild variant={configured ? "outline" : "default"} size={size}>
-      <Link to={appProviderSetupPath(provider.id)}>{t(configured ? "editSettings" : "setUp", { name: providerLabel(provider.name) })}</Link>
+      <Link to={appProviderSetupPath(provider.id)}>{t(configured ? "editSettings" : "setUp", { name: provider.name })}</Link>
     </Button>
   );
 }
@@ -87,7 +86,7 @@ export function AppProviderStatus({ provider, onTested }: { provider: AppProvide
       <div className="flex items-start gap-3">
         <AppIcon src={provider.icon} size="sm" />
         <div className="min-w-0 flex-1 space-y-1">
-          <p className="text-body font-medium">{providerLabel(provider.name)}</p>
+          <p className="text-body font-medium">{provider.name}</p>
           <div className="flex flex-wrap items-center gap-2">
             {/* A test can take the provider's whole deadline: say it is running, not the stale state. */}
             {test.isPending ? <Badge variant="info">{t("testing")}</Badge> : <Badge variant={STATE_VARIANT[state]}>{t(STATE_LABEL[state])}</Badge>}
@@ -95,7 +94,7 @@ export function AppProviderStatus({ provider, onTested }: { provider: AppProvide
           </div>
         </div>
       </div>
-      {!usable && provider.readiness.blockedReason ? <Alert variant="warning">{providerSetupReason(provider.readiness.blockedReason)}</Alert> : null}
+      {!usable && provider.readiness.blockedReason ? <Alert variant="warning">{provider.readiness.blockedReason}</Alert> : null}
       <div className="flex flex-wrap items-center gap-2">
         <AppProviderSetupButton provider={provider} />
         {provider.canTestConnection && canManage ? (
@@ -133,7 +132,7 @@ export function AppProviderConnectionNote({ provider, answer, testing = false }:
 }) {
   const t = useMessages(appProvidersMessages);
   const state = appProviderState(provider);
-  if (testing) return <p role="status" className="text-body text-muted-foreground">{t("testingHelp", { name: providerLabel(provider.name) })}</p>;
+  if (testing) return <p role="status" className="text-body text-muted-foreground">{t("testingHelp", { name: provider.name })}</p>;
   // The answer just given decides, else the stored one.
   const timedOut = answer && answer !== "error" ? !answer.ok && answer.timedOut === true : provider.connection.timedOut === true;
   const testedAt = provider.connection.testedAt
@@ -150,7 +149,7 @@ export function AppProviderConnectionNote({ provider, answer, testing = false }:
       ) : state === "testFailed" ? (
         <p className="text-body text-destructive wrap-anywhere">{provider.connection.message ?? t("connectionFailed")}</p>
       ) : null}
-      {state === "testFailed" ? <p className="text-body text-muted-foreground">{t(timedOut ? "timedOutHelp" : "testFailedHelp", { name: providerLabel(provider.name) })}</p> : null}
+      {state === "testFailed" ? <p className="text-body text-muted-foreground">{t(timedOut ? "timedOutHelp" : "testFailedHelp", { name: provider.name })}</p> : null}
       {testedAt && (state === "ready" || state === "testFailed") ? (
         <p className="text-body text-muted-foreground">{t("lastTested", { time: testedAt })}</p>
       ) : null}

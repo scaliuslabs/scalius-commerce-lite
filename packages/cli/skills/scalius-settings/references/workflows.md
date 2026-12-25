@@ -55,9 +55,9 @@ ops: dashboard.checkout.flow_get -> dashboard.checkout.flow_update[approval] -> 
 ops: dashboard.checkout.flow_get -> dashboard.checkout.readiness_get -> dashboard.payments.methods_get -> dashboard.shipping_methods.list -> dashboard.checkout.flow_update[approval] -> storefront.checkout.get_config
 - Read the complete versioned checkout flow and authoritative readiness before editing.
 
-### Bangladesh checkout setup (`dashboard.bangladesh-checkout-supported-setup`)
+### Country checkout setup (`dashboard.country-checkout-setup`)
 ops: dashboard.settings.currency_get -> dashboard.payments.methods_get -> dashboard.shipping_methods.list -> dashboard.checkout.flow_get -> dashboard.settings.currency_update[approval] -> dashboard.settings_providers.list -> dashboard.payments.methods_update[approval] -> dashboard.shipping_zones.create[approval] -> dashboard.shipping_zones.update[approval] -> dashboard.checkout.readiness_get -> dashboard.checkout.flow_update[approval] -> storefront.checkout.get_config -> storefront.shipping_methods.list
-- Dhaka time and mandatory phone stay fixed.
+- Time zone and phone rule stay fixed.
 
 ### Update customer notification rules (`dashboard.notification-rules`)
 ops: dashboard.notifications.customer_rules_get -> dashboard.notifications.customer_rules_update[approval]

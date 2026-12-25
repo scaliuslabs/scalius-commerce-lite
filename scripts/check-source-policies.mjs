@@ -1761,22 +1761,6 @@ function collectBuyerEnglishViolations() {
     .flatMap((file) => buyerEnglishViolations([{ name: relative(root, file), text: readFileSync(file, "utf8") }]));
 }
 
-/**
- * The files outside `plugins/` that still name an app of ours, with how many
- * times and why. The list only shrinks: a count that no longer matches fails,
- * so a removed place leaves the list with it, and a new one needs an answer to
- * "why can an outside app not have this?" first.
- */
-const OUR_APP_ALLOW = {
-  "packages/core/src/modules/payments/gateways/testing.ts": [1, "a payment fixture of the tests"],
-  "apps/api/src/agent-access/eval/seed.ts": [1, "the agents' test store installs a real app"],
-  "apps/storefront/src/gallery/entries.ts": [7, "the developer's gallery draws every surface of a real theme"],
-  "apps/storefront/src/gallery/noor.ts": [8, "the developer's gallery draws every surface of a real theme"],
-  "apps/api/src/agent-access/workflows/routes-dashboard.ts": [2, "the agents' setup route names one payment app; it should read the store's payment providers"],
-  "apps/storefront/src/lib/theme-preview-samples.ts": [1, "the theme preview's sample payment method"],
-  "apps/storefront/src/lib/checkout/gateway-presentation.ts": [3, "a table of payment marks; the checkout should draw the app's own icon"],
-};
-
 /** The ids of our apps: `scalius.<folder>` for every folder of `plugins/`. */
 function ourAppIds() {
   const folder = resolve(root, "plugins");
@@ -1784,21 +1768,17 @@ function ourAppIds() {
   return readdirSync(folder, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => `scalius.${entry.name}`);
 }
 
-/** Core, the API, the dashboard and the storefront that treat an app of ours by its id: no other app can get that treatment. */
-export function ourAppIdViolations(files, ids, allow = OUR_APP_ALLOW) {
+/**
+ * Core, the API, the dashboard and the storefront that treat an app of ours by its id: no other app can get that
+ * treatment. There is no list of exceptions: a test store or a gallery reads the id from the app's own manifest.
+ */
+export function ourAppIdViolations(files, ids) {
   if (ids.length === 0) return [];
   const pattern = new RegExp(`\\b(?:${ids.map(escapeRegExp).join("|")})(?![\\w-])`, "g");
-  const violations = [];
-  const seen = new Set();
-  for (const { name, text } of files) {
+  return files.flatMap(({ name, text }) => {
     const count = [...text.matchAll(pattern)].length;
-    const [allowed, why] = allow[name] ?? [0];
-    seen.add(name);
-    if (count > allowed) violations.push(`${name}: names an app of ours ${count} times${why ? `, ${allowed} are listed` : ""}`);
-    else if (count < allowed) violations.push(`${name}: names an app of ours ${count} times, ${allowed} are listed: ${count === 0 ? "take it off the list" : "lower the number"} (OUR_APP_ALLOW)`);
-  }
-  for (const name of Object.keys(allow)) if (!seen.has(name)) violations.push(`${name}: is listed and does not exist: take it off the list (OUR_APP_ALLOW)`);
-  return violations;
+    return count === 0 ? [] : [`${name}: names an app of ours${count > 1 ? ` ${count} times` : ""}`];
+  });
 }
 
 function collectOurAppIdViolations() {

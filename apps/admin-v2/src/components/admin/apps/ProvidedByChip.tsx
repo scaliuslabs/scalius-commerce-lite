@@ -5,7 +5,6 @@ import { Link } from "@tanstack/react-router";
 import { usePermissions } from "~/contexts/PermissionContext";
 import { useMessages } from "~/i18n";
 import { appProvidersMessages } from "~/i18n/settings-app-providers";
-import { providerLabel } from "~/i18n/provider-copy";
 import { ADMIN_PERMISSIONS } from "~/lib/admin-permissions";
 
 const CHIP = "inline-flex max-w-full items-center rounded-lg bg-secondary px-2 py-0.5 text-caption font-medium text-secondary-foreground";
@@ -14,7 +13,7 @@ const CHIP = "inline-flex max-w-full items-center rounded-lg bg-secondary px-2 p
 export function ProvidedByChip({ pluginId, appName }: { pluginId: string; appName: string }) {
   const t = useMessages(appProvidersMessages);
   const canSeeApps = usePermissions().hasPermission(ADMIN_PERMISSIONS.APPS_VIEW);
-  const text = t("providedBy", { app: providerLabel(appName) });
+  const text = t("providedBy", { app: appName });
   const label = <span title={text} className="truncate">{text}</span>;
   return canSeeApps ? (
     <Link

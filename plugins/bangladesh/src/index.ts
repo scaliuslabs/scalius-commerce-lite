@@ -361,7 +361,8 @@ export const manifest = {
         name: "SSLCommerz",
         icon: "assets/sslcommerz.png",
         // SSLCommerz's page offers cards, wallets and banking.
-        checkoutName: "Online Payment",
+        checkoutName: "Pay online",
+        checkoutDescription: "bKash, Nagad, cards and more",
         flow: "hosted",
         chargeCurrencies: ["BDT"],
         amountLimits: SSLCOMMERZ_AMOUNT_LIMITS,
@@ -439,6 +440,12 @@ export const manifest = {
       description: "বাংলাদেশের দোকানের যা দরকার, এক অ্যাপে, প্রতিটি সেবা আলাদা করে চালু হয়: বিকাশ, নগদ বা SSLCommerz দিয়ে পেমেন্ট নিন (কার্ড, ওয়ালেট ও ইন্টারনেট ব্যাংকিং); Pathao আর Steadfast দিয়ে ডেলিভারি বুক করুন ও ট্র্যাক করুন; SMS.net.bd, BDBulkSMS, MIM SMS বা GenNet দিয়ে অর্ডারের মেসেজ আর সাইন-ইন কোড পাঠান; অর্ডার পেজ থেকে FraudBD, FraudGuard, eCourier বা FraudChecker দিয়ে ক্রেতার কুরিয়ার ইতিহাস দেখুন; আর ঠিকানা ও শিপিং জোনের জন্য শহর, থানা ও এলাকার তালিকা লোড করুন।",
       pages: { places: "বাংলাদেশের এলাকা" },
       jobs: { load_places: "বাংলাদেশের এলাকা লোড করুন" },
+      providers: {
+        ...Object.fromEntries(Object.entries(FEATURES).filter(([id]) => id !== "places").map(([id, copy]) => [id, { name: copy.bn.name }])),
+        bkash: { name: "বিকাশ", checkoutName: "বিকাশ" },
+        nagad: { name: "নগদ (যাচাই করা হয়নি)", checkoutName: "নগদ" },
+        sslcommerz: { name: "SSLCommerz", checkoutName: "অনলাইনে পেমেন্ট করুন", checkoutDescription: "বিকাশ, নগদ, কার্ড ও আরও অনেক পদ্ধতি" },
+      },
       features: Object.fromEntries(Object.entries(FEATURES).map(([id, copy]) => [id, copy.bn])),
       settings: {
         ...Object.fromEntries(SETTINGS.flatMap((field) => {

@@ -25,6 +25,11 @@ interface GatewayConfig {
   /** A deferred method's terms: the order is due this many days after it is placed. */
   dueInDays?: number;
   publishableKey?: string;   // Stripe only
+  /** An app's method: its own words and mark (lib/checkout/gateway-presentation.ts). */
+  provider?: string;
+  description?: string;
+  words?: Record<string, { name?: string; description?: string }>;
+  mark?: string | null;
   currencies?: string[];
   /** The delivery countries it serves, when not every country (cash on delivery: ["BD"]). */
   countries?: string[];

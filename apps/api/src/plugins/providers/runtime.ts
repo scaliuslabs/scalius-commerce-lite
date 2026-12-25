@@ -11,6 +11,8 @@ import {
   type PluginInstallation,
 } from "@scalius/core/modules/plugins";
 import { looksLikePlaceholderCredential } from "@scalius/shared/plugins/placeholder-credentials";
+import { localizedPluginManifest } from "@scalius/shared/plugins/manifest-translation";
+import { appTextIn, type AppText } from "@scalius/shared/plugins/reader-text";
 import { qualifiedSettingLabel } from "@scalius/shared/plugins/settings-layout";
 import { validatePluginSettingValues } from "@scalius/shared/plugins/settings-schema";
 import type { PluginProviderDeclaration } from "@scalius/shared/plugins/providers";
@@ -104,16 +106,20 @@ export interface AppProviderSettings {
 export async function readAppProviderSettings(
   runtime: AppProviderRuntime,
   installation: PluginInstallation,
-  provider: Pick<PluginProviderDeclaration, "kind" | "settings" | "environmentSetting"> & { name?: string },
+  provider: Pick<PluginProviderDeclaration, "kind" | "settings" | "environmentSetting"> & { id?: string; name?: string },
   encryptionKey: string | undefined,
 ): Promise<AppProviderSettings> {
-  const name = installation.manifest.name;
+  // Staff read the app's own words in their language; anyone else reads English.
+  const manifest = localizedPluginManifest(installation.manifest, runtime.language);
+  const say = (text: AppText) => appTextIn(text, runtime.language);
+  const name = manifest.name;
+  const providerName = provider.name === undefined ? undefined : manifest.providers.find((entry) => entry.id === provider.id)?.name ?? provider.name;
   const settings = await readPluginRuntimeSettings(installation, encryptionKey);
   const checked = validatePluginSettingValues(installation.manifest.settings, settings.values);
   const own = provider.settings;
-  const labels = new Map(installation.manifest.settings.map((field) => [field.key, field.label]));
+  const labels = new Map(manifest.settings.map((field) => [field.key, field.label]));
   // Outside the provider's own sheet a field reads with its provider ("Pathao: Client ID").
-  const qualified = (key: string) => qualifiedSettingLabel(installation.manifest, key);
+  const qualified = (key: string) => qualifiedSettingLabel(manifest, key);
   const unreadable = own ? settings.unreadableSecrets.filter((key) => own.includes(key)) : settings.unreadableSecrets;
   // The app's required settings: activation itself needs them.
   const required = [...new Set(checked.ok ? [] : checked.errors.map((error) => error.key))];
@@ -128,23 +134,35 @@ export async function readAppProviderSettings(
   }
   const missingFields = [...required, ...ownMissing];
   const credentialErrors = [
-    ...(unreadable.length > 0 ? [`${name} credentials could not be opened. Save them again in the app's settings.`] : []),
-    ...placeholders.map((key) => `${qualified(key)} looks like a placeholder. Save a real provider value in ${name}'s settings.`),
+    ...(unreadable.length > 0 ? [say({
+      en: `${name} credentials could not be opened. Save them again in the app's settings.`,
+      bn: `${name}-এর গোপন তথ্য খোলা যায়নি। অ্যাপের সেটিংসে আবার সংরক্ষণ করুন।`,
+    })] : []),
+    ...placeholders.map((key) => say({
+      en: `${qualified(key)} looks like a placeholder. Save a real provider value in ${name}'s settings.`,
+      bn: `${qualified(key)} নমুনা মান মনে হচ্ছে। ${name}-এর সেটিংসে আসল মান সংরক্ষণ করুন।`,
+    })),
   ];
   const approved = installation.status === "active" && installation.grant?.providers.includes(provider.kind) === true;
   const runnable = runtime.canRun(installation);
   const environmentValue = settings.values[provider.environmentSetting ?? "environment"];
   const environment = environmentValue === "live" ? "live" : environmentValue === "sandbox" ? "test" : "unknown";
-  const complete = (keys: string[]) => `Complete ${name}'s settings: ${keys.map((key) => (own ? qualified(key) : labels.get(key) ?? key)).join(", ")}.`;
+  const listed = (keys: string[]) => keys.map((key) => (own ? qualified(key) : labels.get(key) ?? key)).join(", ");
+  const complete = (keys: string[]) => say({ en: `Complete ${name}'s settings: ${listed(keys)}.`, bn: `${name}-এর সেটিংসে এই তথ্যগুলো দিন: ${listed(keys)}।` });
   // The provider's own fields, named as its setup sheet names them.
-  const setUp = (keys: string[]) => (provider.name
-    ? `Set up ${provider.name}: ${keys.map((key) => labels.get(key) ?? key).join(", ")}.`
-    : complete(keys));
+  const setUp = (keys: string[]) => {
+    if (!providerName) return complete(keys);
+    const fields = keys.map((key) => labels.get(key) ?? key).join(", ");
+    return say({ en: `Set up ${providerName}: ${fields}.`, bn: `${providerName} সেট আপ করুন: ${fields}।` });
+  };
   const blockedReason = credentialErrors[0]
     ?? (required.length > 0 ? complete(required) : undefined)
-    ?? (!approved ? `Activate ${name} in Apps to use it.` : undefined)
+    ?? (!approved ? say({ en: `Activate ${name} in Apps to use it.`, bn: `এটি ব্যবহার করতে অ্যাপে গিয়ে ${name} চালু করুন।` }) : undefined)
     ?? (ownMissing.length > 0 ? setUp(ownMissing) : undefined)
-    ?? (!runnable ? `${name} cannot run here: this store runs only built-in apps, and this one is not built in.` : undefined);
+    ?? (!runnable ? say({
+      en: `${name} cannot run here: this store runs only built-in apps, and this one is not built in.`,
+      bn: `${name} এখানে চলবে না: এই স্টোরে শুধু বিল্ট-ইন অ্যাপ চলে, আর এটি বিল্ট-ইন নয়।`,
+    }) : undefined);
   return { enabled: approved && runnable, missingFields, credentialErrors, unreadableKey: unreadable.length > 0, environment, ...(blockedReason ? { blockedReason } : {}) };
 }
 

@@ -13,6 +13,9 @@ const storefront = parsed.manifest.storefront;
 const bundled = BUNDLED_STOREFRONT_EXTENSIONS[manifest.id];
 if (!bundled) throw new Error("Pack Noor with pnpm plugin before opening its gallery cases.");
 
+/** Noor's id, from its own manifest. */
+export const NOOR_ID = manifest.id;
+
 /** Same public layout shape as an active, approved bundled installation. */
 export const NOOR_EXTENSION: StorefrontExtension = {
   pluginId: manifest.id,
@@ -30,16 +33,16 @@ export const NOOR_EXTENSION: StorefrontExtension = {
 
 /** Apply the actual plugin template through the same shared operation as the merchant builder. */
 export function noorTheme(base: StorefrontThemeDocument): StorefrontThemeDocument {
-  const template = readStorefrontAppTemplateTheme(storefront.templates[0]?.theme, storefront.templates[0]?.themeVersion, "scalius.noor");
+  const template = readStorefrontAppTemplateTheme(storefront.templates[0]?.theme, storefront.templates[0]?.themeVersion, NOOR_ID);
   if (!template) throw new Error("The Noor template no longer fits the theme document.");
-  const theme = applyStorefrontAppTemplate(base, "scalius.noor/noor", template);
+  const theme = applyStorefrontAppTemplate(base, `${NOOR_ID}/noor`, template);
   theme.pages.home = theme.pages.home.map((section) => {
     if (section.type !== "app") return section;
     const values = { ...section.settings.values };
-    if (section.settings.app === "scalius.noor/hero") values.image = "banner-eid";
-    if (section.settings.app === "scalius.noor/featured_product") values.product = "prod_0";
-    if (section.settings.app === "scalius.noor/image_text") values.image = "wide-story";
-    if (section.settings.app === "scalius.noor/collection_tiles") values.tiles = [
+    if (section.settings.app === `${NOOR_ID}/hero`) values.image = "banner-eid";
+    if (section.settings.app === `${NOOR_ID}/featured_product`) values.product = "prod_0";
+    if (section.settings.app === `${NOOR_ID}/image_text`) values.image = "wide-story";
+    if (section.settings.app === `${NOOR_ID}/collection_tiles`) values.tiles = [
       { image: "product-0", title: "Handwoven sarees", link: "/categories/women" },
       { image: "product-3", title: "Everyday essentials", link: "/collections/col-eid" },
     ];
@@ -51,7 +54,7 @@ export function noorTheme(base: StorefrontThemeDocument): StorefrontThemeDocumen
 export function noorLandingSections(): StorefrontSection[] {
   const sections = readStorefrontPagePresetSections(storefront.pagePresets[0]?.sections, storefront.pagePresets[0]?.themeVersion);
   if (!sections) throw new Error("The Noor campaign preset no longer fits the section document.");
-  return sections.map((section) => section.type === "app" && ["scalius.noor/landing_hero", "scalius.noor/landing_order"].includes(section.settings.app)
+  return sections.map((section) => section.type === "app" && [`${NOOR_ID}/landing_hero`, `${NOOR_ID}/landing_order`].includes(section.settings.app)
     ? { ...section, settings: { ...section.settings, values: { ...section.settings.values, product: "prod_0" } } }
     : section);
 }

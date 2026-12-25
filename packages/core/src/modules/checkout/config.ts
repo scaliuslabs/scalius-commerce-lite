@@ -312,6 +312,7 @@ export async function getCheckoutConfig(
         add({
             id: gateway.id,
             name: gateway.checkoutName,
+            ...gateway.buyer,
             flow: gateway.flow,
             paymentKind: providers.paymentKind(gateway.id) ?? "online",
             ...(gateway.flow === "deferred" && gateway.dueInDays ? { dueInDays: gateway.dueInDays } : {}),
@@ -326,7 +327,9 @@ export async function getCheckoutConfig(
     if (translation) {
         const chains = await readTranslationChains(db, translation, "payment_method", storeGateways.map((gateway) => String(gateway.id)));
         for (const list of [gateways, storeGateways]) for (const [index, gateway] of list.entries()) {
-            list[index] = applyTranslation(gateway, chains.get(String(gateway.id)) ?? [], { name: "name" });
+            const translated = applyTranslation(gateway, chains.get(String(gateway.id)) ?? [], { name: "name" });
+            // The merchant's own name for the method stands before the app's words for it.
+            list[index] = translated.name === gateway.name ? translated : { ...translated, words: undefined };
         }
     }
 

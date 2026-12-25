@@ -6,7 +6,7 @@ import type {
 } from "./api/types";
 import type { CheckoutLanguageData } from "@scalius/shared/checkout-language";
 import { NO_PAYMENT_METHOD } from "@scalius/shared/order-payment-methods";
-import { appGatewayName, SSLCOMMERZ_GATEWAY_ID } from "./checkout/gateway-presentation";
+import { appGatewayName, type ServedGateway } from "./checkout/gateway-presentation";
 
 /**
  * `orders.payment_method` of an order paid as it was placed (staff marked it
@@ -49,7 +49,7 @@ export function formatOrderSuccessPaymentMethod(
   copy: CheckoutLanguageData,
   delivery?: { shippingMethodKind?: string | null; requiresShipping?: boolean | null },
   /** The store's checkout gateways, for an app wallet's checkout name. */
-  gateways?: readonly { id: string; name?: unknown }[] | null,
+  gateways?: readonly ServedGateway[] | null,
 ): string {
   switch (normalize(value)) {
     case "cod":
@@ -65,10 +65,6 @@ export function formatOrderSuccessPaymentMethod(
     // Paid as it was placed (staff marked it paid, or it was bought in person): never "pay later".
     case RECORDED_PAYMENT_METHOD:
       return copy.orderReceiptPaymentMethodPaidToStoreText;
-    // SSLCommerz, the Bangladesh pack's (stored as `sslcommerz` before it moved there).
-    case "sslcommerz":
-    case SSLCOMMERZ_GATEWAY_ID:
-      return copy.orderReceiptPaymentMethodSslcommerzText;
     default:
       // An app's wallet (`<plugin id>:<provider id>`) by its checkout name.
       return appGatewayName(normalize(value), gateways) ?? copy.orderReceiptStatusNotAvailableText;

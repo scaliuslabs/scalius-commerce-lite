@@ -107,8 +107,8 @@ function isHostedMethod(methodId: string): boolean {
 
 function providerLabelFor(methodId: string): string {
   const gateway = gateways.find((candidate) => candidate.id === methodId);
-  const name = typeof gateway?.name === "string" ? gateway.name : methodId;
-  return getGatewayPresentation(methodId, name, checkoutCopy).providerLabel ?? name;
+  const presentation = getGatewayPresentation(methodId, gateway, checkoutCopy);
+  return presentation.providerLabel ?? (isAppGatewayId(methodId) ? presentation.buyerLabel : typeof gateway?.name === "string" ? gateway.name : methodId);
 }
 
 function isDeferredMethod(methodId: string): boolean {
@@ -1005,8 +1005,7 @@ function drawPaymentChoices(
     if (gateway) choose(gateway);
   };
   shown.forEach((gw, index) => {
-    const fallbackLabel = (gw as { name?: string }).name || gw.id;
-    const known = getGatewayPresentation(gw.id, fallbackLabel, checkoutCopy);
+    const known = getGatewayPresentation(gw.id, gw, checkoutCopy);
     const localized = gw.flow === "deferred"
       ? deferredPresentation(gw, known)
       : localizedGatewayPresentation(gw.id, known);

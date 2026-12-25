@@ -1,3 +1,4 @@
+import type { ServedGateway } from "./checkout/gateway-presentation";
 import { checkoutText, pageOrderNumber } from "@/lib/checkout-text";
 import type { OrderItem, OrderReceipt } from "./api/types";
 import {
@@ -65,7 +66,7 @@ export function formatOrderSuccessPaymentMethod(
   copy: CheckoutLanguageData,
   order: OrderGiftCardFacts & { shippingMethodKind?: string | null; requiresShipping?: boolean | null } = {},
   /** The store's checkout gateways: an app wallet reads by their checkout name. */
-  gateways?: readonly { id: string; name?: unknown }[] | null,
+  gateways?: readonly ServedGateway[] | null,
 ): string {
   const giftCard = giftCardCheckoutCopy(copy).giftCardTitleText;
   if (normalize(value) === GIFT_CARD_PAYMENT_METHOD) return giftCard;

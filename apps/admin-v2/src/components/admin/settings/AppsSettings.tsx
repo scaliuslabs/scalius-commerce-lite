@@ -1,5 +1,4 @@
 import { lazy, useEffect, useState, type ReactNode } from "react";
-import { providerLabel } from "~/i18n/provider-copy";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "~/lib/toast";
 import { Code2, Loader2, ShieldCheck } from "lucide-react";
@@ -502,7 +501,7 @@ function FraudCardBody() {
       title={t("fraudTitle")}
       description={t("fraudDescription")}
       rows={appRows.length > 0 ? appRows.map(({ appProvider, provider }) => {
-        const name = providerLabel(appProvider?.name ?? provider?.name ?? "");
+        const name = appProvider?.name ?? provider?.name ?? "";
         const providerType = appProvider?.id ?? provider!.providerType;
         const value = !provider
           ? t("notSetUp")
@@ -513,7 +512,7 @@ function FraudCardBody() {
           <SettingsDialog
             key={providerType}
             title={name}
-            description={appProvider ? appT("byApp", { app: providerLabel(appProvider.appName) }) : undefined}
+            description={appProvider ? appT("byApp", { app: appProvider.appName }) : undefined}
             trigger={
               <SettingsRow
                 disabled={!canEdit}

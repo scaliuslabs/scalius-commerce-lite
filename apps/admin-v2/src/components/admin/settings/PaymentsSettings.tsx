@@ -1,5 +1,4 @@
 import { useRef, useState } from "react";
-import { providerLabel, providerSetupReason } from "~/i18n/provider-copy";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ArrowDown, ArrowUp, Banknote, FileText, TriangleAlert, Wallet } from "lucide-react";
@@ -471,7 +470,7 @@ export function PaymentMethodsCard() {
   const methodRows = rowsFor(values);
   // Built-in methods read in the dashboard language; an app's provider by its own name.
   const nameOf = (row: PaymentMethodRow) =>
-    row.kind !== "app" && hasMessage(paymentsMessages, row.id) ? t(row.id as keyof typeof paymentsMessages.en) : providerLabel(row.name);
+    row.kind !== "app" && hasMessage(paymentsMessages, row.id) ? t(row.id as keyof typeof paymentsMessages.en) : row.name;
   const names = new Map(methodRows.map((row) => [row.id, nameOf(row)]));
   const wideMarks = methodRows.some(hasWordmark);
   const currencyText = (currencies: readonly string[]) =>
@@ -528,7 +527,7 @@ export function PaymentMethodsCard() {
         : invoiceRow
           ? [t("netTermsSummary", { days: formatNumber(values.netTerms?.dueInDays ?? DEFAULT_NET_TERMS_SETTINGS.dueInDays) }), t(outcome.state === "needs_setup" ? "netTermsNeedsPeople" : outcome.state)].join(" · ")
         : row.kind === "app" && unusable && status?.blockedReason
-          ? providerSetupReason(status.blockedReason)
+          ? status.blockedReason
           : [
               needsKeys ? t("needsKeys", { fields: keyList(missingKeys) }) : t(outcome.state),
               method !== "cod" && environment === "test" ? t("testMode") : null,
@@ -590,7 +589,7 @@ export function PaymentMethodsCard() {
           {row.kind === "app" && row.appName && row.pluginId ? (
             <ProvidedByChip pluginId={row.pluginId} appName={row.appName} />
           ) : row.kind === "app" && row.appName ? (
-            <p className="text-body text-muted-foreground">{t("fromApp", { app: providerLabel(row.appName) })}</p>
+            <p className="text-body text-muted-foreground">{t("fromApp", { app: row.appName })}</p>
           ) : null}
           <p className="text-body text-muted-foreground">{detail}</p>
           {keyForm !== null && canEdit && !canEditKeys ? (

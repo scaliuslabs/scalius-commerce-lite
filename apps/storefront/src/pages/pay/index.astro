@@ -81,7 +81,7 @@ if (!orderId && (deadLink === "expired" || deadLink === "off" || deadLink === "u
 const methods = view.link !== "active" || state.kind !== "form" ? [] : view.payment.gateways.map((id) => {
   // The order may be in another currency than this page.
   const configured = storeMethods(checkoutConfig).find((gateway) => gateway.id === id);
-  return { id, configured, ...getGatewayPresentation(id, configured?.name ?? id, copy) };
+  return { id, configured, ...getGatewayPresentation(id, configured, copy) };
 });
 const card = methods.find((method) => method.id === "stripe");
 const publishableKey = typeof card?.configured?.publishableKey === "string" ? card.configured.publishableKey : "";

@@ -48,7 +48,7 @@ import { ARABIC_TEXT, BANGLA_LONG, cardProduct, type ProductScenario } from "./f
 import { fixtureProductSoldOut, GALLERY_KIT, galleryCartSeed, galleryCustomerCart, type GalleryCartSeed } from "./cart-seed";
 import { SECTION_CONTENT } from "./section-content";
 import { settingVariants, settingChoices, settingWith, type SettingsSchema } from "./variants";
-import { noorLandingSections, noorTheme } from "./noor";
+import { NOOR_ID, noorLandingSections, noorTheme } from "./noor";
 import { NOOR_SECTION_FIXTURES, NOOR_REPEATED_FIXTURES, repeatedNoorValues } from "./noor-content";
 
 export type GalleryPage =
@@ -764,7 +764,7 @@ function noorSectionEntries(): GalleryEntry[] {
   const add = (type: keyof typeof NOOR_SECTION_FIXTURES, variant: string, values: import("@scalius/shared/plugins/settings-schema").PluginSettingValues, rtl = false) => {
     const id = entryId("noor-section", type, variant);
     const theme = noorTheme(baseTheme());
-    theme.pages.home = [{ id, type: "app", version: 1, settings: { app: `scalius.noor/${type}`, values } }];
+    theme.pages.home = [{ id, type: "app", version: 1, settings: { app: `${NOOR_ID}/${type}`, values } }];
     const scope = `[data-section-id="${id}"]`;
     const entry: GalleryEntry = {
       id, family: `noor-section:${type}`, title: `Noor ${type}: ${variant}`, page: "home", theme,
@@ -793,7 +793,7 @@ function noorEntries(): GalleryEntry[] {
     const theme = clone(base);
     theme.apps ??= {};
     theme.apps.skins ??= {};
-    theme.apps.skins.header = { app: "scalius.noor/noor_header", values: { ...theme.apps.skins.header?.values, ...values } };
+    theme.apps.skins.header = { app: `${NOOR_ID}/noor_header`, values: { ...theme.apps.skins.header?.values, ...values } };
     return { id, family: "integration:noor", title, page: "product", theme, focus: WHOLE_PAGE, scenario: { noor: "active", product: "fashion", productInfo: "tabs", menu: "compact", ...scenario } };
   };
   const quiet = product("noor-product-quiet", "Noor header without an announcement", { announcements: [] });
@@ -849,19 +849,19 @@ function noorEntries(): GalleryEntry[] {
     ["hero", "noor_hero"], ["product_tabs", "noor_products_tabs"], ["product_grid", "noor_products_grid"], ["product_rail", "noor_products_rail"],
     ["category_tiles", "noor_tiles_categories"], ["shop_by", "noor_tiles_cards"], ["banner_mosaic", "noor_promo_tiles"], ["lookbook", "noor_look"],
     ["deal_block", "noor_sale"], ["usp_strip", "noor_promises"], ["editorial", "noor_story"], ["seo_text", "noor_text"], ["faq", "noor_faq"], ["newsletter", "noor_signup"], ["specifications", "noor_specifications"],
-  ] as const).map(([type, skin]) => ({ ...contentSection(type, `skin-${type}`), skin: { app: `scalius.noor/${skin}`, values: {} } }) as StorefrontSection);
+  ] as const).map(([type, skin]) => ({ ...contentSection(type, `skin-${type}`), skin: { app: `${NOOR_ID}/${skin}`, values: {} } }) as StorefrontSection);
   entries.push({ id: "noor-section-skins", family: "integration:noor", title: "Noor skins of the store's own sections", page: "home", theme: skinned, focus: WHOLE_PAGE, scenario: { noor: "active", menu: "compact" } });
   // Noor's lookbook with points at every edge of its photo and long words: each card must show whole, with its link.
   const edgeSpot = (x: number, y: number) => ({ x, y, title: `Handwoven jamdani saree with a long name (${x}, ${y})`, text: "Soft cotton, woven by hand in Narayanganj over three weeks.", link: "/products/jamdani-saree" });
   const edges = clone(base);
-  edges.pages.home = [{ ...contentSection("lookbook", "look-edges"), skin: { app: "scalius.noor/noor_look", values: {
+  edges.pages.home = [{ ...contentSection("lookbook", "look-edges"), skin: { app: `${NOOR_ID}/noor_look`, values: {
     hotspots: [edgeSpot(4, 50), edgeSpot(96, 50), edgeSpot(50, 96), edgeSpot(4, 4), edgeSpot(96, 96)],
   } } } as StorefrontSection];
   for (const locale of [null, "ar"] as const) {
     entries.push({ id: locale ? "noor-look-edges-rtl" : "noor-look-edges", family: "integration:noor", title: `Noor lookbook points at the photo's edges, ${locale ? "RTL" : "LTR"}`, page: "home", theme: edges, focus: { include: [".noor-look-media"] }, scenario: { noor: "active", menu: "compact", ...(locale ? { locale } : {}) } });
   }
   const slideshow = { ...homeEntry, id: "noor-home-slideshow", title: "Noor transparent header over the first slideshow", theme: clone(home) };
-  slideshow.theme.pages.home[0] = { id: "noor-slideshow", type: "hero", version: 1, skin: { app: "scalius.noor/noor_hero", values: { autoplay: false } }, settings: {
+  slideshow.theme.pages.home[0] = { id: "noor-slideshow", type: "hero", version: 1, skin: { app: `${NOOR_ID}/noor_hero`, values: { autoplay: false } }, settings: {
     layout: "full-bleed",
     slides: [
       { image: "banner-eid", focalPoint: { x: 50, y: 50 }, alt: "The Eid edit", heading: "The Eid edit", text: "Handwoven colour for the celebrations ahead.", buttonLabel: "Shop the collection", link: "/collections/col-eid" },
@@ -870,7 +870,7 @@ function noorEntries(): GalleryEntry[] {
   } };
   entries.push({ ...slideshow, id: "noor-home-skin-slideshow", title: "Noor hero skin with multiple slides" });
   slideshow.theme = clone(home);
-  slideshow.theme.pages.home[0] = { id: "noor-slideshow", type: "app", version: 1, settings: { app: "scalius.noor/slideshow", values: {
+  slideshow.theme.pages.home[0] = { id: "noor-slideshow", type: "app", version: 1, settings: { app: `${NOOR_ID}/slideshow`, values: {
     autoplay: false,
     slides: [
       { image: "banner-eid", heading: "The Eid edit", text: "Handwoven colour for the celebrations ahead.", label: "Shop the collection", link: "/collections/col-eid" },
@@ -904,7 +904,7 @@ function noorEntries(): GalleryEntry[] {
     ],
   });
   const unavailableOrder = clone(landing);
-  unavailableOrder.pages.landing!["eid-sale"]!.sections = noorLandingSections().filter((section) => section.type === "app" && section.settings.app === "scalius.noor/landing_order").map((section) => section.type === "app" ? { ...section, settings: { ...section.settings, values: { ...section.settings.values, assurances: [] } } } : section);
+  unavailableOrder.pages.landing!["eid-sale"]!.sections = noorLandingSections().filter((section) => section.type === "app" && section.settings.app === `${NOOR_ID}/landing_order`).map((section) => section.type === "app" ? { ...section, settings: { ...section.settings, values: { ...section.settings.values, assurances: [] } } } : section);
   entries.push({ id: "noor-landing-no-cod", family: "integration:noor", title: "Noor order section when inline checkout is unavailable", page: "landing", theme: unavailableOrder, focus: { include: [".scalius-order-form-unavailable"] }, scenario: { noor: "active", menu: "compact", product: "fashion", checkout: "no-cod" } });
   return entries;
 }

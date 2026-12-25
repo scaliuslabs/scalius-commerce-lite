@@ -3,7 +3,6 @@
 // and section titles. Apart from app-text.ts, which the shell loads, so only
 // the app page and a provider's setup sheet carry it.
 import type { Locale } from "~/i18n";
-import { providerLabel } from "~/i18n/provider-copy";
 import type { AppDetail } from "~/lib/api-query-options/apps";
 import type { AppAdminSurfaces } from "~/lib/api-query-options/apps";
 import { localizedApp, translationFor, type Translation } from "./app-text";
@@ -31,12 +30,14 @@ export function localizedAppPage(app: Pick<AppAdminSurfaces, "translations">, pa
  * answered, the titles of its pages, cards, actions and widgets, and its settings' labels, help and section titles.
  */
 export function localizedAppDetail(app: AppDetail, locale: Locale): AppDetail {
-  app = { ...app, providers: app.providers.map((provider) => ({ ...provider, name: providerLabel(provider.name, locale) })) };
   const text = translationFor(app.translations, locale);
   if (!text) return app;
+  /** `providers[].id` is `<app id>:<provider id>`; the app names its own by the second part. */
+  const named = <T extends { id: string; name: string }>(provider: T): T => ({ ...provider, name: text.providers?.[provider.id.slice(provider.id.indexOf(":") + 1)]?.name ?? provider.name });
   const group = (id: string) => text.settingsGroups?.[id];
   return {
     ...localizedApp(app, locale),
+    providers: app.providers.map(named),
     requiredQuestions: app.requiredQuestions.map((question) => {
       const [kind, key] = question.id.split(".") as [string, string];
       const words = kind === "line" ? text.checkout?.lineInputs?.[key] : text.checkout?.attributes?.[key];
@@ -48,7 +49,7 @@ export function localizedAppDetail(app: AppDetail, locale: Locale): AppDetail {
       description: text.features?.[feature.id]?.description ?? feature.description,
       request: {
         ...feature.request,
-        providers: feature.request.providers.map((provider) => ({ ...provider, name: providerLabel(provider.name, locale) })),
+        providers: feature.request.providers.map(named),
       },
     })),
     admin: {

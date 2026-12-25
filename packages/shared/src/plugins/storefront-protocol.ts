@@ -1734,8 +1734,19 @@ export function storefrontExtensionBase(pluginId: string, release: string): stri
 /** The plugin id, release and file path a `/_x/…` path names; null for anything else. */
 export function parseStorefrontExtensionPath(pathname: string): { pluginId: string; release: string; path: string } | null {
   const match = /^\/_x\/([a-z0-9][a-z0-9-]*\.[a-z0-9][a-z0-9-]*)\/([0-9a-f]{64})\/(.+)$/.exec(pathname);
-  if (!match || !STOREFRONT_FILE_PATH.test(match[3]!)) return null;
+  if (!match || !(STOREFRONT_FILE_PATH.test(match[3]!) || PAYMENT_MARK_PATH.test(match[3]!))) return null;
   return { pluginId: match[1]!, release: match[2]!, path: match[3]! };
+}
+
+/**
+ * A payment provider's mark beside its app's storefront files: `mark/<provider id>.svg` or `.png`. Never a file an
+ * app ships by that name: the store reads the provider's `icon` for it.
+ */
+export const PAYMENT_MARK_PATH = /^mark\/([a-z][a-z0-9_-]{0,47})\.(svg|png)$/;
+
+/** Where the store's own origin serves a payment provider's mark; null when it declares none. */
+export function paymentMarkUrl(pluginId: string, release: string, provider: { id: string; icon?: string }): string | null {
+  return provider.icon ? `/_x/${pluginId}/${release}/mark/${provider.id}.${provider.icon.slice(provider.icon.lastIndexOf(".") + 1)}` : null;
 }
 
 /** The isolate id of one app release's storefront module. */

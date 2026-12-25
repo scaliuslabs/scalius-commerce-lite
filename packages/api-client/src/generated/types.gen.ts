@@ -9175,6 +9175,14 @@ export type AppSummary = {
         total: number;
     };
     /**
+     * The features that load a country's delivery places (regions, cities, areas) into the store when they are turned on.
+     */
+    deliveryPlaces: Array<{
+        feature: string;
+        countries: Array<string>;
+        on: boolean;
+    }>;
+    /**
      * The checkout function points the app implements (cart rules, prices, discounts, delivery options, payment methods).
      */
     functions: Array<{
@@ -9257,6 +9265,13 @@ export type AppTranslations = {
         };
         listColumns?: {
             [key: string]: string;
+        };
+        providers?: {
+            [key: string]: {
+                name?: string;
+                checkoutName?: string;
+                checkoutDescription?: string;
+            };
         };
         timeline?: {
             [key: string]: string;
@@ -16875,6 +16890,15 @@ export type GetApiV1CheckoutConfigResponses = {
                 countries?: Array<string>;
                 testMode?: boolean;
                 publishableKey?: string;
+                provider?: string;
+                description?: string;
+                words?: {
+                    [key: string]: {
+                        name?: string;
+                        description?: string;
+                    };
+                };
+                mark?: string | null;
                 amountLimits?: {
                     currency: string;
                     min: number;
@@ -16893,6 +16917,15 @@ export type GetApiV1CheckoutConfigResponses = {
                 countries?: Array<string>;
                 testMode?: boolean;
                 publishableKey?: string;
+                provider?: string;
+                description?: string;
+                words?: {
+                    [key: string]: {
+                        name?: string;
+                        description?: string;
+                    };
+                };
+                mark?: string | null;
             }>;
             activeDefaultMethod?: string;
             guestCheckoutEnabled: boolean;
@@ -63993,15 +64026,27 @@ export type GetApiV1AdminDashboardSetupGuideResponses = {
              */
             testOrderUrl: string | null;
             /**
-             * A live delivery rate serves Bangladesh but buyers there have no City and Thana to choose: load Bangladesh's places (the Bangladesh pack's places feature).
+             * A live delivery rate serves Bangladesh but buyers there have no City and Thana to choose: load Bangladesh's places.
              */
             shippingNeedsPlaces: boolean;
             /**
-             * The Bangladesh pack, for a Bangladesh store whose deployment includes it; null otherwise.
+             * The apps made for the store's country (`countries` in their manifest), whoever made them; empty when the store has no country.
              */
-            bangladeshPack: {
-                active: boolean;
-            } | null;
+            countryApps: Array<{
+                id: string;
+                name: string;
+                tagline: string | null;
+                translations: {
+                    [key: string]: {
+                        name?: string;
+                        tagline?: string;
+                    };
+                };
+                /**
+                 * off: installed, not turned on (or waiting for approval); available: a deploy adds it.
+                 */
+                status: 'active' | 'off' | 'available';
+            }>;
             /**
              * Whether buyers can pay for the products cash on delivery can't take.
              */
@@ -64110,11 +64155,23 @@ export type GetApiV1AdminDashboardSetupChecklistResponses = {
                 operationId: string;
             }>;
             /**
-             * The Bangladesh pack, for a Bangladesh store whose deployment includes it; null otherwise.
+             * The apps made for the store's country (`countries` in their manifest), whoever made them; empty when the store has no country.
              */
-            bangladeshPack: {
-                active: boolean;
-            } | null;
+            countryApps: Array<{
+                id: string;
+                name: string;
+                tagline: string | null;
+                translations: {
+                    [key: string]: {
+                        name?: string;
+                        tagline?: string;
+                    };
+                };
+                /**
+                 * off: installed, not turned on (or waiting for approval); available: a deploy adds it.
+                 */
+                status: 'active' | 'off' | 'available';
+            }>;
         };
     };
 };
@@ -77595,7 +77652,10 @@ export type GetApiV1AdminOrdersByIdInvoiceResponses = {
             };
             issuedAt: number | null;
             contentHash: string | null;
-            renderVersion: 'invoice-v1';
+            /**
+             * How it prints, as on the day it was issued: `invoice-v1` writes numbers and dates in the language of its words, `invoice-v2` as `buyerReader` does.
+             */
+            renderVersion: 'invoice-v1' | 'invoice-v2';
             orderVersion: number;
             refundedSinceIssue?: number;
             /**
@@ -77873,7 +77933,10 @@ export type PostApiV1AdminOrdersByIdInvoiceResponses = {
             };
             issuedAt: number | null;
             contentHash: string | null;
-            renderVersion: 'invoice-v1';
+            /**
+             * How it prints, as on the day it was issued: `invoice-v1` writes numbers and dates in the language of its words, `invoice-v2` as `buyerReader` does.
+             */
+            renderVersion: 'invoice-v1' | 'invoice-v2';
             orderVersion: number;
             refundedSinceIssue?: number;
             /**
@@ -96622,6 +96685,10 @@ export type PostApiV1AdminAppsStopAllResponses = {
                 id: string;
                 kind: 'payment' | 'courier' | 'sms';
                 name: string;
+                /**
+                 * false: its keys are missing, so it is not working today either.
+                 */
+                ready: boolean;
             }>;
             /**
              * The apps that draw parts of the published theme; the store's own design shows instead.

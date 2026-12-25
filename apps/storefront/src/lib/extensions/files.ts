@@ -10,8 +10,9 @@ import { SVG_FILE_CSP } from "@scalius/shared/http-security";
 import { INTERNAL_SERVICE_ORIGIN } from "@scalius/shared/platform-config";
 import { BUYER_CHROME_CSS_VERSION } from "@scalius/shared/plugins/buyer-chrome-css";
 import { BUYER_CHROME_CHECKER_HEADER } from "@scalius/shared/plugins/buyer-chrome-mark";
-import { STOREFRONT_BUYER_CHROME_FILE, STOREFRONT_FILE_PATH, parseStorefrontExtensionPath, storefrontFileContentType } from "@scalius/shared/plugins/storefront-protocol";
+import { PAYMENT_MARK_PATH, STOREFRONT_BUYER_CHROME_FILE, STOREFRONT_FILE_PATH, parseStorefrontExtensionPath, storefrontFileContentType } from "@scalius/shared/plugins/storefront-protocol";
 import { BUNDLED_STOREFRONT_EXTENSIONS } from "@/extensions/bundled.gen";
+import { APP_GATEWAY_MARK_SRC } from "../checkout/gateway-presentation";
 import { backendFetch } from "./backend";
 import { parsePixelFrameUrl, PIXEL_FILE, pixelFrameDocument } from "../buyer-events/pixel-frame";
 
@@ -46,10 +47,11 @@ export async function readExtensionFile(
   release: string,
   path: string,
 ): Promise<ExtensionFile | null> {
-  const contentType = storefrontFileContentType(path);
+  const contentType = PAYMENT_MARK_PATH.test(path) ? path.endsWith(".svg") ? "image/svg+xml" : "image/png" : storefrontFileContentType(path);
   if (!contentType) return null;
   const bundled = BUNDLED_STOREFRONT_EXTENSIONS[pluginId];
-  if (bundled && bundled.release === release) {
+  // A payment mark is an app's listing image, which only the API holds.
+  if (bundled && bundled.release === release && !PAYMENT_MARK_PATH.test(path)) {
     const file = (await bundled.files()).FILES[path];
     if (!file) return null;
     return { bytes: file.base64 !== undefined ? decodeBase64(file.base64) : new TextEncoder().encode(file.text ?? ""), contentType };
@@ -193,6 +195,10 @@ export async function serveExtensionFile(request: Request, env: { BACKEND_API?: 
   // A pixel's code runs only inside its sandboxed frame, never as a file of the store's origin.
   if (!target || target.path === PIXEL_FILE) return notFound();
   const file = await readExtensionFile(env, url.origin, target.pluginId, target.release, target.path).catch(() => null);
+  // A mark that may not stand at checkout (too large, or unseen on white) leads to the neutral wallet.
+  if (!file && PAYMENT_MARK_PATH.test(target.path)) {
+    return new Response(null, { status: 302, headers: { Location: APP_GATEWAY_MARK_SRC, "Cache-Control": "no-store" } });
+  }
   if (!file) return notFound();
   return new Response(request.method === "HEAD" ? null : file.bytes as Uint8Array<ArrayBuffer>, {
     headers: {
