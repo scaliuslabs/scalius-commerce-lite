@@ -39767,9 +39767,9 @@ export type PutApiV1AdminResourcesTaxClassificationsData = {
         items: Array<{
             productId: string;
             /**
-             * A SKU of the product; omitted or null: the product itself.
+             * A SKU of the product; null: the product itself, and with it every SKU without a class of its own.
              */
-            variantId?: string | null;
+            variantId: string | null;
             /**
              * An active class; null: a product uses the store's default class, a SKU its product's.
              */
