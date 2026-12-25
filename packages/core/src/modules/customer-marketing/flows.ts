@@ -3,7 +3,7 @@
 // independent checkout choices (`checkoutConsentChanges`).
 
 import type { Database } from "@scalius/database/client";
-import { customerHistory, customers } from "@scalius/database/schema";
+import { customerHistory, customerMarketingConsents, customers } from "@scalius/database/schema";
 import {
     MARKETING_CHANNELS,
     accountMarketingConsentText,
@@ -216,7 +216,7 @@ export async function updateAccountMarketingPreferences(
         const consentText: ConsentText | null = wanted
             ? { text, version: await marketingConsentTextVersion("account", text) }
             : null;
-        changes.push(wanted
+        changes.push(wanted && contact
             ? {
                 channel,
                 action: "subscribe",
@@ -227,7 +227,7 @@ export async function updateAccountMarketingPreferences(
                 doubleOptIn: channel === "email" && !customer.emailVerifiedAt,
                 contactProven: provenOn(channel),
             }
-            : { channel, action: "unsubscribe", source: "account", actor: "buyer", contactProven: provenOn(channel) });
+            : { channel, action: "unsubscribe", source: "account", actor: "buyer", contact: provenOn(channel) ? contact : null });
     }
     // The confirmation goes to a mailbox somebody typed: as often as the newsletter form may write to it.
     const typedEmail = changes.some((change) => change.action === "subscribe" && change.doubleOptIn) ? normalizeContactEmail(customer.email) : null;
@@ -253,8 +253,10 @@ export async function setCustomerMarketingConsent(
     author: { actor: "staff" | "plugin"; actorId: string | null },
     runtime: ConsentRuntime,
 ): Promise<{ consents: MarketingConsentView[]; result: ConsentChangeResult }> {
-    const customer = await db.select({ id: customers.id, accountClaimedAt: customers.accountClaimedAt, email: customers.email, phone: customers.phone })
-        .from(customers).where(and(eq(customers.id, customerId), isNull(customers.deletedAt))).get();
+    const customer = await db.select({ accountClaimedAt: customers.accountClaimedAt, id: customers.id, email: customers.email, phone: customers.phone, consented: customerMarketingConsents.contact })
+        .from(customers)
+        .leftJoin(customerMarketingConsents, and(eq(customerMarketingConsents.customerId, customers.id), eq(customerMarketingConsents.channel, input.channel)))
+        .where(and(eq(customers.id, customerId), isNull(customers.deletedAt))).get();
     if (!customer) throw new NotFoundError("Customer not found");
     const contact = marketingConsentContact(input.channel, customer);
     if (input.state === "subscribed" && !contact) throw new ValidationError(input.channel === "push" ? "Marketing push requires a customer account." : input.channel === "email" ? "This customer has no email address." : "This customer has no phone number.", { field: "channel" });
@@ -264,8 +266,9 @@ export async function setCustomerMarketingConsent(
     }
     const source = author.actor === "plugin" ? "plugin" as const : "admin" as const;
     const change: ConsentChange = input.state === "subscribed"
-        ? { channel: input.channel, action: "subscribe", contact, source, actor: author.actor, actorId: author.actorId, note }
-        : { channel: input.channel, action: "unsubscribe", source, actor: author.actor, actorId: author.actorId, note };
+        ? { channel: input.channel, action: "subscribe", contact: contact!, source, actor: author.actor, actorId: author.actorId, note }
+        // Staff write down what the person said; an app stops the record it names.
+        : { channel: input.channel, action: "unsubscribe", source, actor: author.actor, actorId: author.actorId, note, contact: author.actor === "staff" ? contact ?? customer.consented : null };
     const [result] = await applyConsentChanges(db, { customerId, changes: [change], env: runtime.env, send: runtime.send });
     return { consents: await getCustomerMarketingConsents(db, customerId), result: result! };
 }

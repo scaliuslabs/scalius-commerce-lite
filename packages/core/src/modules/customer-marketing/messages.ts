@@ -7,6 +7,7 @@ import type { Database } from "@scalius/database/client";
 import { abandonedCheckouts, customerMarketingConsents, customers, orders } from "@scalius/database/schema";
 import { marketingConsentContact, type MarketingChannel } from "@scalius/shared/customer-marketing";
 import { and, eq, sql, type AnyColumn } from "drizzle-orm";
+import { hasOptedOut } from "../customers";
 import { qualifiedColumn } from "../../utils/qualified-column";
 import { sendEmail, type EmailRuntimeContext } from "../../integrations/email";
 import type { AppProviders } from "../../integrations/provider-port";
@@ -166,7 +167,7 @@ export async function sendMarketingOptInEmail(
 }
 
 export interface MarketingSendPermission {
-    /** The customer is subscribed on this channel for their current address. */
+    /** The customer is subscribed on this channel for their current address, which did not say no. */
     allowed: boolean;
     /** Where the message goes (the subscribed address). */
     contact: string | null;
@@ -225,7 +226,7 @@ export async function marketingSendPermission(
     // An unsubmitted checkout's consent whose one message was sent allows no other.
     const allowed = Boolean(row && !row.deletedAt && contact && row.state === "subscribed" && row.consentContact === contact
         && !(singleUse && row.reminderSentAt !== null));
-    if (!allowed) return { allowed: false, contact: null, unsubscribeUrl: null, headers: {}, footer, language, country, singleUse };
+    if (!allowed || await hasOptedOut(db, runtime.env, input.channel, contact!)) return { allowed: false, contact: null, unsubscribeUrl: null, headers: {}, footer, language, country, singleUse };
     const unsubscribeUrl = marketingUnsubscribeUrl(
         runtime.storefrontUrl,
         await signUnsubscribeToken(runtime.env, { customerId: input.customerId, channel: input.channel, contact: contact! }),

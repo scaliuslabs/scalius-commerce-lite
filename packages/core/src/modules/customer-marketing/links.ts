@@ -20,6 +20,7 @@ import { deriveRuntimeSecret, readMasterSecret } from "@scalius/shared/runtime-s
 import { isMarketingChannel, type MarketingChannel } from "@scalius/shared/customer-marketing";
 import { ServiceUnavailableError } from "@scalius/core/errors";
 import { bytesToHex, sha256Hex } from "@scalius/shared/hash";
+import { contactMark } from "../customers";
 
 export const MARKETING_OPT_IN_LINK_PURPOSE = "marketing-opt-in-link";
 export const MARKETING_UNSUBSCRIBE_LINK_PURPOSE = "marketing-unsubscribe-link";
@@ -79,14 +80,9 @@ export async function signUnsubscribeToken(
     input: { customerId: string; channel: MarketingChannel; contact: string },
 ): Promise<string> {
     const id = textToBase64Url(input.customerId);
-    const mark = await unsubscribeAddressMark(env, input);
+    const mark = await contactMark(env, input.contact);
     const signature = await sign(env, MARKETING_UNSUBSCRIBE_LINK_PURPOSE, `unsubscribe:v2:${input.customerId}:${input.channel}:${mark}`);
     return `u2.${id}.${input.channel}.${mark}.${signature}`;
-}
-
-/** What a link carries of the address it was sent to: enough to know it again, nothing to read it from. */
-export async function unsubscribeAddressMark(env: MarketingLinkEnv, input: { channel: MarketingChannel; contact: string }): Promise<string> {
-    return (await sign(env, MARKETING_UNSUBSCRIBE_LINK_PURPOSE, `address:${input.channel}:${input.contact}`)).slice(0, 22);
 }
 
 /** What a valid unsubscribe link names; `mark` is null on one mailed before links named their address. */
@@ -106,7 +102,7 @@ export async function verifyUnsubscribeToken(
     if (!(parts[0] === "u2" && parts.length === 5) && !(parts[0] === "u1" && parts.length === 4)) return null;
     const [encodedId, channel, signature] = [parts[1]!, parts[2]!, parts.at(-1)!];
     const mark = parts[0] === "u2" ? parts[3]! : null;
-    if (mark !== null && !/^[A-Za-z0-9_-]{22}$/.test(mark)) return null;
+    if (mark !== null && !/^[0-9a-f]{32}$/.test(mark)) return null;
     if (!isMarketingChannel(channel) || !/^[A-Za-z0-9_-]{43}$/.test(signature) || !/^[A-Za-z0-9_-]{1,200}$/.test(encodedId)) return null;
     const customerId = fromBase64Url(encodedId);
     if (!customerId || customerId.length > 128) return null;

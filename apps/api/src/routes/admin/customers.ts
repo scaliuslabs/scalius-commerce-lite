@@ -484,7 +484,7 @@ const eraseCustomerRoute = createRoute({
     path: "/{id}/erase",
     tags: ["Admin - Customers"],
     summary: "Erase a customer's personal data",
-    description: "The right to erasure for a customer who ordered. Scrubs the customer's contact and every guest record merged into it; deletes their addresses, sign-in identities, sessions, saved payment methods, marketing consents, push subscriptions and app roles; scrubs the contact, recipient, street lines, phones and notes on their orders (money, lines and region stay for the books); gives their reviews the fallback name; and erases their words and images in conversations. The record is retired and cannot be restored. Emits `customer.erased` so apps erase their copies. Refused while an order is still in progress, and then nothing changes anywhere. Deleting the images from storage and detaching the saved methods at their provider run after the erasure commits, in the background, retried until done (`pending`); erasing again resumes them. Only a Super Admin may erase (an agent only for a Super Admin owner); it cannot be undone.",
+    description: "The right to erasure for a customer who ordered. Scrubs the customer's contact and every guest record merged into it; deletes their addresses, sign-in identities, sessions, saved payment methods, marketing consents, push subscriptions and app roles (an address that said no to marketing keeps its no, as a keyed digest nobody can read); scrubs the contact, recipient, street lines, phones and notes on their orders (money, lines and region stay for the books); gives their reviews the fallback name; and erases their words and images in conversations. The record is retired and cannot be restored. Emits `customer.erased` so apps erase their copies. Refused while an order is still in progress, and then nothing changes anywhere. Deleting the images from storage and detaching the saved methods at their provider run after the erasure commits, in the background, retried until done (`pending`); erasing again resumes them. Only a Super Admin may erase (an agent only for a Super Admin owner); it cannot be undone.",
     request: { params: z.object({ id: z.string().min(1).max(128) }) },
     responses: { 200: jsonResponse("Erased", successEnvelope(eraseResultSchema)) },
 });
@@ -495,7 +495,7 @@ app.openapi(eraseCustomerRoute, async (c) => {
     const db = c.get("db");
     // The erasure decides and commits first (a refusal touches nothing); its storage and
     // provider work is recorded in that commit and runs after the response, then by the cron.
-    const result = await eraseCustomer(db, { customerId: id, actorId: actor.id, encryptionKey: getCredentialEncryptionKey(c.env as unknown as Record<string, unknown>) });
+    const result = await eraseCustomer(db, { customerId: id, actorId: actor.id, encryptionKey: getCredentialEncryptionKey(c.env as unknown as Record<string, unknown>), env: c.env as never });
     if (!result.complete) await drainCustomerErasureAfterResponse(c, db, result.customerId);
     return ok(c, result);
 });

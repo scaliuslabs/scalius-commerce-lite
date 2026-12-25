@@ -14,6 +14,7 @@ export * from "./customer-tags";
 export * from "./customer-segments";
 export * from "./customer-export";
 export * from "./customer-erasure";
+export * from "./marketing-opt-outs";
 export * from "./erased-guard";
 export * from "./channel-contacts";
 export * from "./sign-in-writes";

@@ -29,6 +29,7 @@ import { CUSTOMER_TAGS_PER_CUSTOMER_MAX, MARKETING_CONTACT_CHANNELS } from "@sca
 import type { CustomerImportBatch, CustomerImportItem } from "@scalius/shared/store-transfer/customers";
 import { readPhoneReading } from "../settings";
 import {
+  readOptOuts,
   chooseOrderCustomer,
   customerAddressColumns,
   insertCustomer,
@@ -104,7 +105,7 @@ type PlannedWrite = {
 
 const lower = (value: string | null | undefined) => value?.trim().toLowerCase() ?? null;
 
-async function readExisting(db: Database, items: readonly CustomerImportItem[]) {
+async function readExisting(db: Database, env: CustomerImportContext["env"], items: readonly CustomerImportItem[]) {
   const phones = [...new Set(items.map((item) => item.phone))];
   const emails = [...new Set(items.flatMap((item) => item.email ? [item.email.toLowerCase()] : []))];
   const columns = {
@@ -119,7 +120,7 @@ async function readExisting(db: Database, items: readonly CustomerImportItem[]) 
     emailVerifiedAt: customers.emailVerifiedAt,
     signInVersion: customers.signInVersion,
   };
-  const [phoneRows, emailRows, optedOut] = await Promise.all([
+  const [phoneRows, emailRows, ownOptOuts, saidNo] = await Promise.all([
     db.select(columns).from(customers).where(and(
       sql`${customers.phone} IN (SELECT value FROM json_each(${JSON.stringify(phones)}))`,
       // `+`: a live-customer filter, never the index (without statistics SQLite
@@ -132,15 +133,11 @@ async function readExisting(db: Database, items: readonly CustomerImportItem[]) 
       sql`+${customers.deletedAt} IS NULL`,
     )),
     // For the report; the write itself refuses them too (`subscribeStatement`).
-    db.select({
-      customerId: customerMarketingConsents.customerId,
-      channel: customerMarketingConsents.channel,
-      contact: customerMarketingConsents.contact,
-      coversAddress: customerMarketingConsents.optOutCoversAddress,
-    }).from(customerMarketingConsents).where(and(
-      sql`${customerMarketingConsents.contact} IN (SELECT value FROM json_each(${JSON.stringify([...phones, ...emails])}))`,
+    db.select({ customerId: customerMarketingConsents.customerId, channel: customerMarketingConsents.channel }).from(customerMarketingConsents).where(and(
+      sql`${customerMarketingConsents.customerId} IN (SELECT holder.id FROM customers AS holder WHERE holder.phone IN (SELECT value FROM json_each(${JSON.stringify(phones)})))`,
       eq(customerMarketingConsents.state, "unsubscribed"),
     )),
+    readOptOuts(db, env, [...phones, ...emails]),
   ]);
   const holders = new Map<string | null, Existing[]>();
   for (const row of phoneRows) holders.set(row.phone, [...(holders.get(row.phone) ?? []), row]);
@@ -157,8 +154,8 @@ async function readExisting(db: Database, items: readonly CustomerImportItem[]) 
     byEmail.set(key, [...(byEmail.get(key) ?? []), row]);
   }
   /** An opt-out that keeps this record from being subscribed there: the address's, or the record's own. */
-  const optedOutOf = (channel: string, contact: string | null | undefined, recordId: string | null) =>
-    optedOut.some((row) => row.channel === channel && row.contact === contact && (row.coversAddress || row.customerId === recordId));
+  const optedOutOf = (channel: string, contact: string, recordId: string | null) =>
+    saidNo(channel, contact) || ownOptOuts.some((row) => row.channel === channel && row.customerId === recordId);
   return { byPhone, byEmail, optedOutOf };
 }
 
@@ -166,7 +163,7 @@ function displayName(item: CustomerImportItem): string {
   return item.name?.trim() || item.phone;
 }
 
-function consentChanges(item: CustomerImportItem, actorId: string | null, recordEmail: string | null, optedOut: (channel: string, contact: string | null | undefined) => boolean): { changes: Array<ConsentChange & { channel: (typeof MARKETING_CONTACT_CHANNELS)[number] }>; skipped: CustomerImportIssue[] } {
+function consentChanges(item: CustomerImportItem, actorId: string | null, recordEmail: string | null, optedOut: (channel: string, contact: string) => boolean): { changes: Array<ConsentChange & { channel: (typeof MARKETING_CONTACT_CHANNELS)[number] }>; skipped: CustomerImportIssue[] } {
   const note = (item.consentEvidence ?? "Marked as subscribed in the imported file").slice(0, 500);
   const author = { source: "import" as const, actor: "staff" as const, actorId, note };
   const changes: Array<ConsentChange & { channel: (typeof MARKETING_CONTACT_CHANNELS)[number] }> = [];
@@ -180,7 +177,7 @@ function consentChanges(item: CustomerImportItem, actorId: string | null, record
   }
   if (item.marketing.sms) changes.push({ ...author, channel: "sms", action: "subscribe", contact: item.phone });
   if (item.marketing.whatsapp) changes.push({ ...author, channel: "whatsapp", action: "subscribe", contact: item.phone });
-  const kept = changes.filter((change) => optedOut(change.channel, change.channel === "email" ? item.email?.toLowerCase() : item.phone));
+  const kept = changes.filter((change) => change.action === "subscribe" && optedOut(change.channel, change.contact));
   if (kept.length === 0) return { changes, skipped };
   skipped.push({ code: "opted_out", message: `Marketing by ${kept.map((change) => change.channel).join(", ")} was not turned on: this customer opted out.` });
   return { changes: changes.filter((change) => !kept.includes(change)), skipped };
@@ -237,7 +234,7 @@ export async function importCustomers(
 ): Promise<CustomerImportResponse> {
   const budget = context.budget ?? new ImportBudget();
   const actorId = context.actorId ?? null;
-  const [existing, phoneReading] = await Promise.all([readExisting(db, batch.items), readPhoneReading(db)]);
+  const [existing, phoneReading] = await Promise.all([readExisting(db, context.env, batch.items), readPhoneReading(db)]);
   const results: CustomerImportResult[] = [];
   const writes: PlannedWrite[] = [];
   let stoppedEarly = false;

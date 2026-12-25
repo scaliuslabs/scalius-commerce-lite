@@ -57,7 +57,8 @@
 // Kept: issued invoices and tax snapshots (legal records, as issued), payment
 // provider records (the provider's copy is the merchant's to remove at the
 // provider), gift cards with their code and balance, published review texts,
-// and ids everywhere. The full list, with a reason each, is
+// that an address said no to marketing (as a keyed digest of the address, so
+// nobody subscribes it again), and ids everywhere. The full list, with a reason each, is
 // customer-erasure-columns.d1.test.ts `KEPT`.
 
 import {
@@ -93,16 +94,18 @@ import {
   trackingDeliveries,
 } from "@scalius/database/schema";
 import { buildBatchGuard, isBatchGuardError, safeBatch, type Database } from "@scalius/database/client";
-import { and, eq, isNotNull, lte, or, sql, type SQL, type SQLWrapper } from "drizzle-orm";
+import { and, eq, isNotNull, lte, ne, or, sql, type SQL, type SQLWrapper } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import { nanoid } from "nanoid";
 import { NO_PHONE } from "@scalius/shared/customer-auth-policy";
 import { ERASED_TEXT, ERASURE_BLOCKING_ORDER_STATUSES } from "@scalius/shared/customer-erasure";
+import type { MasterSecretEnvironment } from "@scalius/shared/runtime-secrets";
 import { REVIEW_FALLBACK_DISPLAY_NAME } from "@scalius/shared/reviews";
 import { NotFoundError, ValidationError } from "@scalius/core/errors";
 import { filterNull, inJsonArray } from "../../utils/in-json-array";
 import { hashCustomerAuthOtpIdentifier } from "./customer-auth-otp-challenges";
 import { foundByAny, scrubOrderText, scrubStorefrontCarts } from "./customer-erasure-text";
+import { eraseOptOutContacts } from "./marketing-opt-outs";
 import { eraseSignIn } from "./sign-in-writes";
 
 type SQLiteBatchItem = BatchItem<"sqlite">;
@@ -138,8 +141,16 @@ const BUYER_AUTHORS = ["customer", "guest_receipt"] as const;
 const ORDER_OPEN_GUARD = "CUSTOMER_ERASURE_ORDER_OPEN";
 const ALREADY_ERASED_GUARD = "CUSTOMER_ERASURE_ALREADY_ERASED";
 
+/** What an erasure finds or leaves a contact by, without the contact. */
+export interface ErasureKeys {
+  /** The sign-in codes and receipts of a contact. */
+  encryptionKey?: string | undefined;
+  /** An opted-out address leaves a digest (`contactMark`); without its key such a person is not erased. */
+  env?: MasterSecretEnvironment;
+}
+
 /** The records erasure covers: the customer and every guest record merged into it. */
-async function erasureScope(db: Database, subjectId: string, encryptionKey: string | undefined) {
+async function erasureScope(db: Database, subjectId: string, { encryptionKey, env }: ErasureKeys) {
   const records = await db
     .select({ id: customers.id, phone: customers.phone, email: customers.email })
     .from(customers)
@@ -161,30 +172,42 @@ async function erasureScope(db: Database, subjectId: string, encryptionKey: stri
     sql`+${orders.status} IN (${sql.join(ERASURE_BLOCKING_ORDER_STATUSES.map((status) => sql`${status}`), sql`, `)})`,
     filterNull(orders.deletedAt),
   )!;
-  const otpReceiptHashes = await otpReceiptHashesOf(db, records, theirOrders, encryptionKey);
-  return { records, inIds, theirOrders, orderIdSet, inTheirConversations, blockingOrder, otpReceiptHashes };
+  const contacts = await buyerContacts(db, records, theirOrders, inIds);
+  // None without the credential key: then no code could have been sent either.
+  const otpReceiptHashes = encryptionKey?.trim() ? await Promise.all(contacts.map((contact) => hashCustomerAuthOtpIdentifier(contact, encryptionKey))) : [];
+  const optOuts = await eraseOptOutContacts(db, env ?? {}, contacts);
+  return { records, inIds, theirOrders, orderIdSet, inTheirConversations, blockingOrder, otpReceiptHashes, optOuts };
 }
 
 /**
- * The keyed hashes a sign-in code receipt keeps for the buyer's contacts: the
- * records' email and phone and their orders' email, phone and WhatsApp. None
- * without the credential key (then no code could have been sent either).
+ * The buyer's own contacts, now and before: the records' email and phone, those
+ * their consents, consent log and history name, and their orders' email, phone
+ * and WhatsApp.
  */
-async function otpReceiptHashesOf(
+async function buyerContacts(
   db: Database,
   records: ReadonlyArray<{ phone: string | null; email: string | null }>,
   theirOrders: SQL,
-  encryptionKey: string | undefined,
+  inIds: (column: SQLWrapper) => SQL,
 ): Promise<string[]> {
-  if (!encryptionKey?.trim()) return [];
-  const orderContacts = await db.selectDistinct({ email: orders.customerEmail, phone: orders.customerPhone, whatsapp: orders.customerWhatsapp })
-    .from(orders).where(theirOrders).all();
+  const [onOrders, consented, logged, earlier] = await Promise.all([
+    db.selectDistinct({ email: orders.customerEmail, phone: orders.customerPhone, whatsapp: orders.customerWhatsapp }).from(orders).where(theirOrders).all(),
+    db.selectDistinct({ contact: customerMarketingConsents.contact }).from(customerMarketingConsents)
+      .where(and(inIds(customerMarketingConsents.customerId), ne(customerMarketingConsents.channel, "push"))).all(),
+    db.selectDistinct({ contact: customerMarketingConsentEvents.contact }).from(customerMarketingConsentEvents)
+      .where(and(inIds(customerMarketingConsentEvents.customerId), ne(customerMarketingConsentEvents.channel, "push"))).all(),
+    db.selectDistinct({ email: customerHistory.email, phone: customerHistory.phone }).from(customerHistory).where(inIds(customerHistory.customerId)).all(),
+  ]);
   const contacts = new Set<string>();
-  for (const value of [...records.flatMap((record) => [record.email, record.phone]), ...orderContacts.flatMap((row) => [row.email, row.phone, row.whatsapp])]) {
+  for (const value of [
+    ...[...records, ...earlier].flatMap((row) => [row.email, row.phone]),
+    ...onOrders.flatMap((row) => [row.email, row.phone, row.whatsapp]),
+    ...[...consented, ...logged].map((row) => row.contact),
+  ]) {
     const contact = value?.trim().toLowerCase();
     if (contact && contact !== NO_PHONE) contacts.add(contact);
   }
-  return Promise.all([...contacts].map((contact) => hashCustomerAuthOtpIdentifier(contact, encryptionKey)));
+  return [...contacts];
 }
 
 type ErasureScope = Awaited<ReturnType<typeof erasureScope>>;
@@ -388,6 +411,8 @@ function scrubStatements(db: Database, subjectId: string, scope: ErasureScope): 
         ]
       : []),
     db.delete(customerPaymentMethods).where(inIds(customerPaymentMethods.customerId)),
+    // Their "no" stays, as a digest of the address: respecting it is what they asked for.
+    ...scope.optOuts,
     db.delete(customerMarketingConsents).where(inIds(customerMarketingConsents.customerId)),
     db.delete(customerMarketingConsentEvents).where(inIds(customerMarketingConsentEvents.customerId)),
     db.delete(pushSubscriptions).where(inIds(pushSubscriptions.customerId)),
@@ -449,8 +474,8 @@ function scrubStatements(db: Database, subjectId: string, scope: ErasureScope): 
  * one that did not), unless an order of the record is in progress: then the
  * scrub is refused like a first erasure.
  */
-async function resumeErasure(db: Database, subjectId: string, encryptionKey: string | undefined): Promise<EraseCustomerResult> {
-  const scope = await erasureScope(db, subjectId, encryptionKey);
+async function resumeErasure(db: Database, subjectId: string, keys: ErasureKeys): Promise<EraseCustomerResult> {
+  const scope = await erasureScope(db, subjectId, keys);
   await safeBatch(db, [
     enqueueFileTasks(db, subjectId, scope, { exceptOpenOrders: true }),
     db.update(customerErasureTasks)
@@ -482,7 +507,7 @@ async function resumeErasure(db: Database, subjectId: string, encryptionKey: str
  */
 export async function eraseCustomer(
   db: Database,
-  input: { customerId: string; actorId: string | null; encryptionKey?: string | undefined },
+  input: { customerId: string; actorId: string | null } & ErasureKeys,
 ): Promise<EraseCustomerResult> {
   const subject = await db
     .select({ id: customers.id, erasedAt: customers.erasedAt })
@@ -490,9 +515,9 @@ export async function eraseCustomer(
     .where(eq(customers.id, input.customerId))
     .get();
   if (!subject) throw new NotFoundError("Customer not found");
-  if (subject.erasedAt) return resumeErasure(db, subject.id, input.encryptionKey);
+  if (subject.erasedAt) return resumeErasure(db, subject.id, input);
 
-  const scope = await erasureScope(db, subject.id, input.encryptionKey);
+  const scope = await erasureScope(db, subject.id, input);
   const [open, orderCount] = await Promise.all([
     readBlockingOrder(db, scope),
     db.select({ count: sql<number>`count(*)` }).from(orders).where(scope.theirOrders).get(),
@@ -523,7 +548,7 @@ export async function eraseCustomer(
     if (!isBatchGuardError(error, ORDER_OPEN_GUARD) && !isBatchGuardError(error, ALREADY_ERASED_GUARD)) throw error;
     // Which guard stopped it: a concurrent erasure committed, or an order opened since the read.
     const current = await db.select({ erasedAt: customers.erasedAt }).from(customers).where(eq(customers.id, subject.id)).get();
-    if (current?.erasedAt) return resumeErasure(db, subject.id, input.encryptionKey);
+    if (current?.erasedAt) return resumeErasure(db, subject.id, input);
     const opened = await readBlockingOrder(db, scope);
     if (opened) throw refusal(opened);
     throw error;

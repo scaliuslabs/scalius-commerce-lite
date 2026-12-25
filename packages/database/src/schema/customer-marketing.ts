@@ -163,12 +163,6 @@ export const customerMarketingConsents = sqliteTable("customer_marketing_consent
      * was claimed (the cart reminder); null while it is still available.
      */
     reminderSentAt: integer("reminder_sent_at"),
-    /**
-     * An opt-out by whoever the address reaches (its signed link, an account
-     * that had proved it) or by staff: it holds for the address on every
-     * record. Any other stops its own record alone.
-     */
-    optOutCoversAddress: integer("opt_out_covers_address", { mode: "boolean" }).notNull().default(false),
 }, (table) => [
     primaryKey({ columns: [table.customerId, table.channel] }),
     index("customer_marketing_consents_checkout_idx").on(table.checkoutSessionId).where(sql`${table.checkoutSessionId} IS NOT NULL`),
@@ -176,7 +170,7 @@ export const customerMarketingConsents = sqliteTable("customer_marketing_consent
         .on(table.confirmationHash)
         .where(sql`${table.confirmationHash} IS NOT NULL`),
     index("customer_marketing_consents_channel_state_idx").on(table.channel, table.state, table.customerId),
-    // An opt-out covers an address: a link's, and the one a form or a file may not undo.
+    // An opt-out stops every record subscribed at its address.
     index("customer_marketing_consents_contact_idx").on(table.contact, table.channel),
     check("customer_marketing_consents_channel_check", sql`${table.channel} IN (${sql.raw(inList(MARKETING_CHANNEL_VALUES))})`),
     check("customer_marketing_consents_state_check", sql`${table.state} IN (${sql.raw(inList(MARKETING_CONSENT_STATE_VALUES))})`),
@@ -198,6 +192,26 @@ export const customerMarketingConsents = sqliteTable("customer_marketing_consent
         "customer_marketing_consents_text_length",
         sql`(${table.consentTextVersion} IS NULL OR length(${table.consentTextVersion}) BETWEEN 3 AND 64) AND (${table.consentText} IS NULL OR length(${table.consentText}) BETWEEN 1 AND 500)`,
     ),
+]);
+
+/**
+ * The addresses that said no: one row per address and channel, whichever
+ * customer record has it or had it. Written by the person (a signed link, an
+ * account that proved the address) or by staff, and taken away only by them;
+ * a merge, an edit or an import of customers never touches it, and an erasure
+ * leaves only a keyed digest of the address (customers/marketing-opt-outs.ts).
+ */
+export const marketingOptOuts = sqliteTable("marketing_opt_outs", {
+    /** The normalised address, or its keyed digest (`contactMark`) once its person was erased. */
+    contact: text("contact").notNull(),
+    channel: text("channel", { enum: MARKETING_CHANNEL_VALUES }).notNull(),
+    source: text("source", { enum: MARKETING_CONSENT_SOURCE_VALUES }).notNull(),
+    createdAt: integer("created_at").notNull().default(UNIX_NOW),
+}, (table) => [
+    primaryKey({ columns: [table.contact, table.channel] }),
+    check("marketing_opt_outs_channel_check", sql`${table.channel} IN (${sql.raw(inList(MARKETING_CHANNEL_VALUES))})`),
+    check("marketing_opt_outs_source_check", sql`${table.source} IN (${sql.raw(inList(MARKETING_CONSENT_SOURCE_VALUES))})`),
+    check("marketing_opt_outs_contact_length", sql`length(${table.contact}) BETWEEN 3 AND 320`),
 ]);
 
 /** One row per consent state change, written only by the 0108 triggers. */

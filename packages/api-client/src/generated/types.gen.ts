@@ -5160,6 +5160,7 @@ export type OrderResource = {
         sku: string | null;
         quantity: number;
         fulfilledQuantity: number;
+        addedAt?: string;
         unitPriceMinor: number;
         subtotalMinor: number;
         discountMinor: number;

@@ -29,7 +29,7 @@ CREATE INDEX `customer_marketing_consents_contact_idx` ON `customer_marketing_co
 --> statement-breakpoint
 INSERT INTO `marketing_opt_outs` (`contact`, `channel`, `source`, `created_at`)
 SELECT `contact`, `channel`, max(`source`), max(coalesce(`unsubscribed_at`, `updated_at`)) FROM `customer_marketing_consents`
-WHERE `state` = 'unsubscribed' AND `channel` <> 'push' AND (`source` IN ('link', 'admin') OR (`source` = 'account' AND EXISTS (SELECT 1 FROM `customers` WHERE `customers`.`id` = `customer_marketing_consents`.`customer_id`
+WHERE `state` = 'unsubscribed' AND (`source` IN ('link', 'admin') OR `channel` = 'push' OR (`source` = 'account' AND EXISTS (SELECT 1 FROM `customers` WHERE `customers`.`id` = `customer_marketing_consents`.`customer_id`
     AND `customers`.`account_claimed_at` IS NOT NULL
     AND CASE WHEN `customer_marketing_consents`.`channel` = 'email' THEN `customers`.`email_verified_at` IS NOT NULL AND lower(trim(`customers`.`email`)) = `customer_marketing_consents`.`contact`
       ELSE `customers`.`phone_verified_at` IS NOT NULL AND `customers`.`phone` = `customer_marketing_consents`.`contact` END)))
@@ -50,4 +50,4 @@ UPDATE `customer_marketing_consents` SET `state` = 'unsubscribed',
   `unsubscribed_at` = unixepoch(), `requested_at` = NULL, `confirmation_hash` = NULL, `updated_at` = unixepoch()
 WHERE `state` <> 'unsubscribed' AND EXISTS (SELECT 1 FROM `marketing_opt_outs` AS `said_no` WHERE `said_no`.`contact` = `customer_marketing_consents`.`contact` AND `said_no`.`channel` = `customer_marketing_consents`.`channel`);
 --> statement-breakpoint
-INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (266, '0266_opt_outs_by_contact', 'd01b1024722e6a3a2178ba4b9be7990e950bfa320b03429f5baae99a9f98588f');
+INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (266, '0266_opt_outs_by_contact', '4da8b9ce508af6594ede5f32a416f17b528b97231c31714a4a0ed482f5248cf8');

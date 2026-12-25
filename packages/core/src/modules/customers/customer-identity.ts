@@ -367,6 +367,9 @@ function carryMergedGuestFacts(db: Database, accountId: string, retiredIds: SQL)
                 WHERE "account_consent"."customer_id" = ${accountId}
                   AND "account_consent"."channel" = ${customerMarketingConsents.channel})`,
         )),
+        // The others gave way: a retired record keeps none, since its log is the account's now.
+        // What an address refused is on its own list (marketing-opt-outs.ts).
+        db.delete(customerMarketingConsents).where(sql`${customerMarketingConsents.customerId} IN (${retiredIds})`),
     ];
 }
 
