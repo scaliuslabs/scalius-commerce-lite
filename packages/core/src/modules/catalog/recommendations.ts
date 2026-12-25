@@ -209,16 +209,13 @@ function popularityReads(db: Database, tail: number) {
         ORDER BY sample.created_at DESC, sample.product_id DESC, sample.buyer DESC
         LIMIT ${n(POPULAR_SAMPLE_PAIRS)}`;
     return [
-        rankingRead(db, ["id", "buyers", "created_at"], sql`
-            SELECT popular.product_id AS id, popular.buyers, buyer_state.product_created_at AS created_at
+        rankingRead(db, ["id", "buyers", "oldest", "created_at"], sql`
+            SELECT popular.product_id AS id, popular.buyers, popular.oldest, buyer_state.product_created_at AS created_at
             FROM (
-                SELECT pair.product_id, COUNT(DISTINCT pair.buyer) AS buyers FROM (${sample}) AS pair GROUP BY pair.product_id
+                SELECT pair.product_id, COUNT(DISTINCT pair.buyer) AS buyers, MIN(pair.created_at) AS oldest FROM (${sample}) AS pair GROUP BY pair.product_id
             ) AS popular
-            CROSS JOIN product_buyer_state AS buyer_state
-            WHERE buyer_state.product_id = popular.product_id
-              AND +buyer_state.is_public = 1 AND buyer_state.available_for_sale = 1`),
-        rankingRead(db, ["exits_at"], sql`
-            SELECT MIN(pair.created_at) + ${n(POPULAR_WINDOW_SECONDS + 1)} AS exits_at FROM (${sample}) AS pair`),
+            LEFT JOIN product_buyer_state AS buyer_state ON buyer_state.product_id = popular.product_id
+                AND +buyer_state.is_public = 1 AND buyer_state.available_for_sale = 1`),
         rankingRead(db, ["id", "created_at"], sql`
             SELECT newest.product_id AS id, newest.product_created_at AS created_at
             FROM product_buyer_state AS newest WHERE newest.is_public = 1 AND newest.available_for_sale = 1
@@ -226,8 +223,10 @@ function popularityReads(db: Database, tail: number) {
     ];
 }
 
-function popularityFrom([popularRows, exitRows, newestRows]: Row[][]): Popularity {
-    const popular = popularRows!
+function popularityFrom([sampled, newestRows]: Row[][]): Popularity {
+    const oldest = sampled!.reduce((least, row) => Math.min(least, count(row.oldest)), Number.POSITIVE_INFINITY);
+    // A sampled product no longer listed has no buyer state here: it dates the window's exit alone.
+    const popular = sampled!.filter((row) => row.created_at !== null)
         .map((row) => ({ id: String(row.id), buyers: count(row.buyers), createdAt: count(row.created_at) }))
         .sort((a, b) => b.buyers - a.buyers || b.createdAt - a.createdAt || binaryOrder(a.id, b.id));
     return {
@@ -235,7 +234,7 @@ function popularityFrom([popularRows, exitRows, newestRows]: Row[][]): Popularit
         buyers: new Map(popular.map((row) => [row.id, row.buyers])),
         newest: newestRows!.map((row) => ({ id: String(row.id), createdAt: count(row.created_at) }))
             .sort((a, b) => b.createdAt - a.createdAt || binaryOrder(a.id, b.id)).map((row) => row.id),
-        exitsAt: exitRows![0]?.exits_at ?? null,
+        exitsAt: Number.isFinite(oldest) ? oldest + POPULAR_WINDOW_SECONDS + 1 : null,
     };
 }
 
