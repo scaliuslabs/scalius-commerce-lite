@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -11,14 +11,24 @@ import { AuthAlert, AuthHeader, PasswordInput, linkClassName } from "./auth-ui";
 import { Field } from "~/components/ui/field";
 import { handOffTwoFactorSetup } from "./two-factor-setup-handoff";
 
-type Step = "checking" | "form" | "expired" | "used" | "cancelled" | "done";
 type Purpose = "invite" | "reset";
 
+/** The server's answer about the link, or `unchecked`: no answer about it arrived. */
 interface LinkCheck {
-  step: "form" | "expired" | "used" | "cancelled";
+  step: "form" | "expired" | "used" | "cancelled" | "missing" | "unchecked";
   purpose: Purpose;
   invite?: InviteDetails;
+  failure?: AuthMessage;
 }
+type Step = "checking" | LinkCheck["step"] | "done";
+
+/** What the server's refusal codes say about the link. Any other failure says nothing about it. */
+const REFUSED_LINK: Readonly<Record<string, LinkCheck["step"]>> = {
+  INVALID_TOKEN: "expired",
+  TOKEN_USED: "used",
+  TOKEN_CANCELLED: "cancelled",
+  LINK_MISSING: "missing",
+};
 
 /** What an invite page tells the person: the store, who invited them and the email being set up. */
 interface InviteDetails { email: string; storeName: string | null; inviterName: string | null }
@@ -36,35 +46,37 @@ function readInviteDetails(value: unknown): InviteDetails | undefined {
 
 /**
  * The reset or invite link carries its one-time proof in the URL fragment,
- * which the browser never sends to a server or in a Referer. It is removed
- * from the address bar at once and exchanged for a short-lived HttpOnly
- * cookie; the server checks the link then, so a used or expired one never
- * shows the form. The new password is then posted on its own.
+ * which the browser never sends to a server or in a Referer. It is exchanged
+ * for a short-lived HttpOnly cookie, and leaves the address bar once the
+ * server has answered, so a page that could not reach the server still holds
+ * its link. A page without a fragment (a reload, a language switch) goes on
+ * with the cookie. Only the server says a link expired. The new password is
+ * then posted on its own.
  */
-function exchangeLinkProof(): Promise<LinkCheck> {
-  const fragment = new URLSearchParams(window.location.hash.slice(1));
+async function exchangeLinkProof(): Promise<LinkCheck> {
+  const hash = window.location.hash;
+  const fragment = new URLSearchParams(hash.slice(1));
   const invite = fragment.get("invite");
   const token = invite ?? fragment.get("token");
-  const fallback: LinkCheck = { step: "expired", purpose: invite ? "invite" : "reset" };
-  window.history.replaceState(null, "", window.location.pathname);
-  if (!token) return Promise.resolve(fallback);
-  return fetch(withDashboardBasePath("/api/auth/reset-session"), {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ token }),
-  })
-    .then(async (response) => {
-      const body = (await response.json().catch(() => null)) as { purpose?: unknown; code?: unknown; invite?: unknown } | null;
-      // A used link: the person already has a password and only needs to sign in.
-      if (!response.ok) {
-        if (body?.code === "TOKEN_USED") return { ...fallback, step: "used" as const };
-        // Only invites are cancelled (the owner revoked it).
-        if (body?.code === "TOKEN_CANCELLED") return { step: "cancelled" as const, purpose: "invite" as const };
-        return fallback;
-      }
-      return { step: "form", purpose: body?.purpose === "invite" ? "invite" : "reset", invite: readInviteDetails(body?.invite) } satisfies LinkCheck;
-    })
-    .catch(() => fallback);
+  const purpose: Purpose = invite ? "invite" : "reset";
+  try {
+    const response = await fetch(withDashboardBasePath("/api/auth/reset-session"), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(token ? { token } : {}),
+    });
+    const body = (await response.json().catch(() => null)) as { purpose?: unknown; code?: unknown; invite?: unknown } | null;
+    const refused = response.ok ? "form" : REFUSED_LINK[String(body?.code)];
+    if (!refused) {
+      return { step: "unchecked", purpose, failure: authFailureMessage({ status: response.status, error: body }, () => null, response.headers.get("X-Retry-After")) };
+    }
+    if (hash && window.location.hash === hash) window.history.replaceState(null, "", window.location.pathname);
+    if (refused === "form") return { step: "form", purpose: body?.purpose === "invite" ? "invite" : "reset", invite: readInviteDetails(body?.invite) };
+    // Only invites are cancelled (the owner revoked it).
+    return { step: refused, purpose: refused === "cancelled" ? "invite" : purpose };
+  } catch (error) {
+    return { step: "unchecked", purpose, failure: authFailureMessage(error, () => null) };
+  }
 }
 
 export function ResetPasswordForm() {
@@ -72,6 +84,7 @@ export function ResetPasswordForm() {
   const navigate = useNavigate();
   const passwordRef = useRef<HTMLInputElement>(null);
   const exchange = useRef<Promise<LinkCheck> | null>(null);
+  const checkedHash = useRef("");
   const [step, setStep] = useState<Step>("checking");
   const [purpose, setPurpose] = useState<Purpose>("reset");
   const [password, setPassword] = useState("");
@@ -86,32 +99,35 @@ export function ResetPasswordForm() {
     document.title = `${t(purpose === "invite" ? "inviteTitle" : "resetTitle")} · Scalius`;
   }, [purpose, t]);
 
+  const check = useCallback(() => {
+    // One exchange per link, even when React mounts the effect twice.
+    checkedHash.current = window.location.hash;
+    const current = (exchange.current ??= exchangeLinkProof());
+    void current.then((result) => {
+      if (exchange.current !== current) return;
+      // Answered: the same link opened again is checked again.
+      checkedHash.current = window.location.hash;
+      setPurpose(result.purpose);
+      setInviteDetails(result.invite);
+      setFailure(result.failure ?? null);
+      setStep(result.step);
+    });
+  }, []);
+  const checkAgain = useCallback(() => {
+    exchange.current = null;
+    setStep("checking");
+    check();
+  }, [check]);
+
   useEffect(() => {
-    let active = true;
-    const check = () => {
-      // One exchange per link, even when React mounts the effect twice.
-      exchange.current ??= exchangeLinkProof();
-      void exchange.current.then((result) => {
-        if (!active) return;
-        setPurpose(result.purpose);
-        setInviteDetails(result.invite);
-        setStep(result.step);
-      });
-    };
     // A new link opened in this same tab only changes the fragment.
     const onHashChange = () => {
-      if (!window.location.hash) return;
-      exchange.current = null;
-      setStep("checking");
-      check();
+      if (window.location.hash && window.location.hash !== checkedHash.current) checkAgain();
     };
     check();
     window.addEventListener("hashchange", onHashChange);
-    return () => {
-      active = false;
-      window.removeEventListener("hashchange", onHashChange);
-    };
-  }, []);
+    return () => window.removeEventListener("hashchange", onHashChange);
+  }, [check, checkAgain]);
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -154,7 +170,8 @@ export function ResetPasswordForm() {
         return;
       }
       const { code } = readAuthFailure({ status: response.status, error: body });
-      if (code === "INVALID_TOKEN" || code === "INVALID_RESET_SESSION") return setStep("expired");
+      const refused = REFUSED_LINK[code];
+      if (refused) return setStep(refused);
       if (code === "PASSWORD_TOO_SHORT" || code === "PASSWORD_TOO_LONG") {
         setFieldError(code === "PASSWORD_TOO_SHORT" ? "passwordTooShort" : "passwordTooLong");
         return passwordRef.current?.focus();
@@ -173,6 +190,29 @@ export function ResetPasswordForm() {
       <div role="status" className="flex items-center gap-2 py-8 text-body text-muted-foreground">
         <Loader2 aria-hidden="true" className="size-4 animate-spin" />
         {t("checkingLink")}
+      </div>
+    );
+  }
+
+  if (step === "unchecked") {
+    return (
+      <div className="flex flex-col gap-6">
+        <AuthHeader title={t("linkUncheckedTitle")} />
+        <AuthAlert message={failure} />
+        <Button type="button" className="w-full" onClick={checkAgain}>
+          {t("tryAgain")}
+        </Button>
+      </div>
+    );
+  }
+
+  if (step === "missing") {
+    return (
+      <div className="flex flex-col gap-6">
+        <AuthHeader title={t("linkMissingTitle")} description={t("linkMissingBody")} />
+        <Link to="/auth/login" className={linkClassName}>
+          {t("backToSignIn")}
+        </Link>
       </div>
     );
   }
