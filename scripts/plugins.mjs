@@ -194,6 +194,7 @@ async function check() {
 }
 
 async function remove(id) {
+  if (!id) throw new Error("Usage: pnpm plugin remove <plugin id>");
   const lockfile = readLockfile();
   const removed = lockfile.plugins.find((plugin) => plugin.id === id);
   // An older remove left the folder: it goes too.
