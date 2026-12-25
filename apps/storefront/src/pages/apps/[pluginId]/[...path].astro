@@ -12,13 +12,16 @@
 //   string), checked by the render host, its forms posting only to the app's
 //   own routes, its islands under the usual island rules. Private and uncached.
 // - `{ redirect }` is a 303 to that path on this store.
-// - Everything else (JSON, errors, other requests) passes through exactly as
-//   the API answered, keeping its Cache-Control.
+// - A page the app got wrong, and a failure of the app (it threw, is off, took
+//   too long), is the store's error page in the page's language.
+// - Everything else (JSON, other requests) passes through exactly as the API
+//   answered, keeping its Cache-Control.
+import ErrorPageState from "@/components/ErrorPageState.astro";
 import Layout from "@/layouts/Layout.astro";
 import AppComponent from "@/components/apps/AppComponent.astro";
 import AppHeadTags from "@/components/apps/AppHeadTags.astro";
 import { getLayoutData } from "@/lib/api";
-import { answerAppProxyRequest } from "@/lib/app-proxy";
+import { answerAppProxyRequest, retryPath } from "@/lib/app-proxy";
 import { markRenderUncacheable } from "@/lib/cache-policy";
 import { appMarkup, requestExtensions, resolveSkinSettings } from "@/lib/extensions";
 import { buildAbsoluteStorefrontSeoUrl } from "@/lib/seo-base-url";
@@ -32,27 +35,28 @@ const pluginId = Astro.params.pluginId ?? "";
 const answer = await answerAppProxyRequest(Astro.request, pluginId, Astro.params.path ?? "");
 if (answer.kind === "response") return answer.response;
 
-const { page } = answer;
 Astro.response.status = answer.status;
 markRenderUncacheable(Astro.response.headers);
-const head = sanitizePluginHead(page.head);
-const indexed = page.index === true;
 const layoutData = await getLayoutData();
+const copy = pagesCopy(pageLanguage());
+const page = answer.kind === "page" ? answer.page : null;
+const head = sanitizePluginHead(page?.head);
+const indexed = page?.index === true;
 const canonicalUrl = indexed ? buildAbsoluteStorefrontSeoUrl(Astro.url.pathname) ?? undefined : undefined;
 // The app's page component draws the body; without one (inactive, not
 // approved for storefront code, no such component) the page says so.
 const { byId, host } = await requestExtensions(Astro.locals, Astro.url);
 const extension = byId.get(pluginId);
-const component = extension?.components.find((entry) => entry.type === page.component && entry.targets.includes("page"));
-const html = extension && component
+const component = extension?.components.find((entry) => entry.type === page?.component && entry.targets.includes("page"));
+const html = page && extension && component
   ? await host.render(extension, { kind: "component", type: component.type, target: "page", settings: resolveSkinSettings(component.settings, {}), props: page.props }, { jsonLd: indexed })
   : null;
 const body = extension ? appMarkup(extension, "component", html) : null;
 ---
 
 <Layout
-  title={page.title}
-  description={page.description ?? ""}
+  title={page?.title ?? copy.unavailable.title}
+  description={page?.description ?? ""}
   layoutData={layoutData}
   canonicalUrl={canonicalUrl}
   noindex={!indexed}
@@ -61,12 +65,24 @@ const body = extension ? appMarkup(extension, "component", html) : null;
     <AppHeadTags heads={[head]} jsonLd={indexed} />
   </Fragment>
 
-  <div class="mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 lg:px-8 lg:py-10" data-app-page={pluginId}>
-    <h1 class="text-2xl font-bold leading-tight text-foreground [overflow-wrap:anywhere] lg:text-3xl">{page.title}</h1>
-    {body
-      ? <div class="mt-4 [overflow-wrap:anywhere]" data-app-page-body><AppComponent markup={body} /></div>
-      : <p class="mt-4 text-base text-muted-foreground" data-app-page-unavailable>{pagesCopy(pageLanguage()).appPage.unavailable}</p>}
-  </div>
+  {page ? (
+    <div class="mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 lg:px-8 lg:py-10" data-app-page={pluginId}>
+      <h1 class="text-2xl font-bold leading-tight text-foreground [overflow-wrap:anywhere] lg:text-3xl">{page.title}</h1>
+      {body
+        ? <div class="mt-4 [overflow-wrap:anywhere]" data-app-page-body><AppComponent markup={body} /></div>
+        : <p class="mt-4 text-base text-muted-foreground" data-app-page-unavailable>{copy.appPage.unavailable}</p>}
+    </div>
+  ) : (
+    <ErrorPageState
+      code={answer.status === 404 ? "404" : "500"}
+      title={copy.unavailable.title}
+      message={copy.unavailable.message}
+      primaryHref={retryPath(Astro.request)}
+      primaryLabel={copy.unavailable.retry}
+      secondaryHref="/"
+      secondaryLabel={copy.unavailable.home}
+    />
+  )}
 </Layout>
 
 <script>

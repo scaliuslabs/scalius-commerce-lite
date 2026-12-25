@@ -231,17 +231,34 @@ async function readTextAtMost(stream: ReadableStream<Uint8Array>, max: number): 
   return read.ok ? read.value : null;
 }
 
+/** The platform's refusal (`{ success: false, error: { code, message } }`, apps/api/src/plugins/routes.ts), not an app's answer. */
+function isPlatformFailure(value: unknown): boolean {
+  const { success, error } = (value ?? {}) as { success?: unknown; error?: { code?: unknown } | null };
+  return success === false && typeof error?.code === "string";
+}
+
+/** Where a buyer tries a failed page again: its own address, or, after a form post, the page of this store the form was on. */
+export function retryPath(request: Request): string {
+  const url = new URL(request.url);
+  if (request.method === "GET") return `${url.pathname}${url.search}`;
+  const from = request.headers.get("referer");
+  return (from?.startsWith(`${url.origin}/`) && sameStoreRedirectPath(from.slice(url.origin.length), url.origin)) || "/";
+}
+
 type AppProxyPage = Extract<PluginPageOutput, { page: unknown }>["page"];
 
-/** What the proxy answers: a page to draw inside the store layout, or a response as it is. */
+/** What the proxy answers: a page to draw inside the store layout, the store's own error page, or a response as it is. */
 export type AppProxyAnswer =
   | { kind: "page"; page: AppProxyPage; status: number }
+  | { kind: "failed"; status: number }
   | { kind: "response"; response: Response };
 
 /**
  * Reads a navigation's answer: an app's `{ page }` becomes a page to draw,
- * `{ redirect }` a 303 to that path on this store. Anything else (JSON,
- * errors, other requests) passes through byte for byte.
+ * `{ redirect }` a 303 to that path on this store. A page or redirect with a
+ * mistake, and the platform's own failure (the app threw, is off, took too
+ * long), are for the store's error page: a buyer never reads their JSON.
+ * Anything else (the app's JSON, other requests) passes through byte for byte.
  */
 export async function resolveAppProxyAnswer(request: Request, response: Response): Promise<AppProxyAnswer> {
   const asIs: AppProxyAnswer = { kind: "response", response };
@@ -260,11 +277,19 @@ export async function resolveAppProxyAnswer(request: Request, response: Response
   } catch {
     return passThrough();
   }
+  const failed = (status: number): AppProxyAnswer => {
+    void rest.cancel().catch(() => undefined);
+    return { kind: "failed", status };
+  };
   const output = parsePluginPageOutput(value);
-  if (!output) return passThrough();
+  if (!output) {
+    if (response.status >= 400 && isPlatformFailure(value)) return failed(response.status);
+    // Meant as a page or a redirect, but none the store can use.
+    return typeof value === "object" && value !== null && ("page" in value || "redirect" in value) ? failed(502) : passThrough();
+  }
   if ("redirect" in output) {
     const location = sameStoreRedirectPath(output.redirect, new URL(request.url).origin);
-    if (!location) return passThrough();
+    if (!location) return failed(502);
     void rest.cancel().catch(() => undefined);
     return {
       kind: "response",

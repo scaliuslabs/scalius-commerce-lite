@@ -250,8 +250,6 @@ function withoutFormToken(body: unknown): unknown {
   return rest;
 }
 
-const FORM_EXPIRED_MESSAGE = "This form has expired. Reload the page and try again.";
-
 export interface PluginRouteDependencies {
   /** Test seam (the host's loader choice). */
   loaderFor?: PluginHostOptions["loaderFor"];
@@ -311,14 +309,7 @@ export async function handlePluginRoute(c: Context<{ Bindings: Env }>, deps: Plu
   const user = target.surface === "admin" ? (c.get("user") as { id?: string } | undefined) : undefined;
   const proxied = target.surface === "public" && Boolean(c.req.header(PLUGIN_APP_PROXY_HEADER)) && installation.manifest.storefront.proxy;
   if (proxied && !(await appFormVerified(c.env as unknown as Record<string, unknown>, target.pluginId, method, c.req.header("cookie"), c.req.header("content-type"), parsed.body))) {
-    // A plain form post (a navigation) reads a page in the store layout; the forms enhancer reads the message.
-    if (!(c.req.header("accept") ?? "").toLowerCase().includes("application/json")) {
-      return new Response(JSON.stringify({ page: { title: "Reload the page", html: `<p>${FORM_EXPIRED_MESSAGE}</p>` } }), {
-        status: 403,
-        headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", "Content-Security-Policy": ANSWER_CSP },
-      });
-    }
-    return jsonError(403, "form_expired", FORM_EXPIRED_MESSAGE);
+    return jsonError(403, "form_expired", "This form has expired. Reload the page and try again.");
   }
   const request: PluginRouteRequest = {
     method,
