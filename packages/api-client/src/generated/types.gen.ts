@@ -78552,9 +78552,13 @@ export type GetApiV1AdminOrdersResponses = {
                     deliveryAttempts: number;
                 } | null;
                 /**
-                 * Owed for returned goods: their value less the money that settled it.
+                 * Owed for returned goods.
                  */
                 refundDue: number;
+                /**
+                 * What is to go back to the buyer, for whatever reason (view=money_to_return only).
+                 */
+                moneyToReturn?: number;
                 refundedAmount: number;
                 /**
                  * Money banks withdrew in disputes and kept: the store's loss, never a balance the buyer owes.
@@ -79107,9 +79111,13 @@ export type GetApiV1AdminOrdersPaymentRecoveryResponses = {
                     deliveryAttempts: number;
                 } | null;
                 /**
-                 * Owed for returned goods: their value less the money that settled it.
+                 * Owed for returned goods.
                  */
                 refundDue: number;
+                /**
+                 * What is to go back to the buyer, for whatever reason (view=money_to_return only).
+                 */
+                moneyToReturn?: number;
                 refundedAmount: number;
                 /**
                  * Money banks withdrew in disputes and kept: the store's loss, never a balance the buyer owes.
@@ -80471,7 +80479,7 @@ export type GetApiV1AdminOrdersByIdResponses = {
             id: string;
             customerName: string;
             /**
-             * E.164; null for an order placed without a phone (only digital or service lines, Customer accounts opt-in).
+             * E.164; null for an order placed without a phone.
              */
             customerPhone: string | null;
             customerEmail: string | null;
@@ -80489,7 +80497,7 @@ export type GetApiV1AdminOrdersByIdResponses = {
             currencyCode: string;
             currencyDecimalPlaces: number;
             /**
-             * Placed to be paid at the door or by a plan: a courier may have been told to collect its balance.
+             * Placed to be paid at the door or by a plan: a courier may collect its balance.
              */
             cashAtDoor?: boolean;
             paymentTerms: {
@@ -80719,9 +80727,13 @@ export type GetApiV1AdminOrdersByIdResponses = {
                 deliveryAttempts: number;
             } | null;
             /**
-             * Owed for returned goods: their value less the money that settled it.
+             * Owed for returned goods.
              */
             refundDue: number;
+            /**
+             * What is to go back to the buyer, for whatever reason (view=money_to_return only).
+             */
+            moneyToReturn?: number;
             refundedAmount: number;
             /**
              * Money banks withdrew in disputes and kept: the store's loss, never a balance the buyer owes.
@@ -80742,7 +80754,7 @@ export type GetApiV1AdminOrdersByIdResponses = {
             pickupReadyAt: NullableTimestamp;
             actions: OrderAdminActions;
             /**
-             * Delivery suggested with refundDue: the returned items' share of what was charged.
+             * The returned items' share of the delivery charge, suggested with refundDue.
              */
             returnDeliveryShare?: number;
             /**
@@ -80750,7 +80762,7 @@ export type GetApiV1AdminOrdersByIdResponses = {
              */
             overpaid?: number;
             /**
-             * What the items that came back before they were paid for were worth: no part of what the buyer pays, so `balanceDue` is that much less.
+             * Worth of items that came back unpaid for: `balanceDue` is that much less.
              */
             returnedNotCharged?: number;
             editReadiness: {
