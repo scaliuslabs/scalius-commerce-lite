@@ -7,3 +7,4 @@ export * from "./consent";
 export * from "./flows";
 export * from "./links";
 export * from "./messages";
+export * from "./sends";

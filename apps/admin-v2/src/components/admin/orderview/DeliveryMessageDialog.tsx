@@ -89,12 +89,16 @@ function MessageForm({ line, revealed, revealFailed, save, onClose, onSaved, onC
   // Reading the current message back: an edit waits for it, an add has nothing to read.
   const state: "loading" | "ready" | "failed" = !editing || revealed ? "ready" : revealFailed ? "failed" : "loading";
   const [errors, setErrors] = useState<{ text?: string; link?: string; form?: string }>({});
+  // The version this text was read at. Once the clash has been said, the next save goes over the newer one.
+  const [opened] = useState(line.message?.revision ?? 0);
+  const [warned, setWarned] = useState(false);
 
   const refusal = (error: Error) => {
     const api = readAdminApiError(error);
     const details = api?.details as { reason?: unknown; field?: unknown } | undefined;
     if (api?.status === 409) {
       onConflict();
+      setWarned(true);
       return { form: t("conflict") };
     }
     if (api?.status === 400 && typeof details?.reason === "string" && REASONS.has(details.reason)) {
@@ -111,7 +115,7 @@ function MessageForm({ line, revealed, revealFailed, save, onClose, onSaved, onC
       return;
     }
     setErrors({});
-    save.mutate({ itemId, message: draft.body, expectedRevision: line.message?.revision ?? 0 }, {
+    save.mutate({ itemId, message: draft.body, expectedRevision: warned ? line.message?.revision ?? 0 : opened }, {
       onSuccess: () => {
         onSaved();
         onClose();

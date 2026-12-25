@@ -9,7 +9,7 @@ import { refreshMarketFxRates, type MarketFxRefreshResult } from "@scalius/core/
 import type { Database } from "@scalius/database/client";
 import type { FxRateSource } from "@scalius/shared/market-pricing";
 import { getCredentialEncryptionKey } from "../../utils/encryption-key";
-import { detachedAppProviders } from "./app-providers";
+import { backgroundAppProviders } from "./app-providers";
 
 /** The app's rates as a rate source, or the merchant-facing reason it cannot answer. */
 export async function appFxRateSource(apps: AppProviders, id: string): Promise<(FxRateSource & { label: string }) | { issue: string }> {
@@ -28,10 +28,10 @@ export async function appFxRateSource(apps: AppProviders, id: string): Promise<(
 }
 
 /** The scheduled refresh of every market whose rate an app sets (one call per market currency). */
-export async function refreshAppFxRates(db: Database, env: Env): Promise<MarketFxRefreshResult> {
+export async function refreshAppFxRates(db: Database, env: Env, ctx: ExecutionContext): Promise<MarketFxRefreshResult> {
   let apps: AppProviders | null = null;
   return refreshMarketFxRates(db, async (id) => {
-    apps ??= detachedAppProviders(env, db, getCredentialEncryptionKey(env as unknown as Record<string, unknown>));
+    apps ??= backgroundAppProviders(env, db, ctx, getCredentialEncryptionKey(env as unknown as Record<string, unknown>));
     const source = await appFxRateSource(apps, id);
     return "issue" in source ? null : source;
   });
