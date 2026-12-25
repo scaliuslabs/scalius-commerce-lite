@@ -215,7 +215,6 @@ export async function prepareOrderPayment(db: Database, input: RecordOrderPaymen
   const currency = resolveOrderCurrencySnapshot(order);
   const next = deriveOrderPaymentState({
     totalAmountMinor: order.totalAmountMinor,
-    deferred: order.paymentTermsDays !== null,
     ledger: withReceived(order, input.amountMinor),
   });
   const nextVersion = order.version + 1;

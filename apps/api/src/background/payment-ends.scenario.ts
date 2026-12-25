@@ -217,7 +217,10 @@ export async function assertPaymentEnds(world: EndsWorld, provider: EndsProvider
   const own = charges.filter((row) => row.status === "succeeded" && !aside.has(row.id));
   const receivedMinor = own.reduce((sum, row) => sum + row.amountMinor, 0);
   const returnedMinor = own.reduce((sum, row) => sum + wentBack(row.id), 0);
-  const state = deriveOrderPaymentState({ totalAmountMinor: order.total, ledger: { receivedMinor, returnedMinor, withdrawnMinor: 0 } });
+  const ownIds = new Set(own.map((row) => row.id));
+  const notForgivenMinor = rows.filter((row) => row.paymentType === "refund" && row.status === "refunded" && ownIds.has(source(row) ?? ""))
+    .reduce((sum, row) => sum + row.notForgivenMinor, 0);
+  const state = deriveOrderPaymentState({ totalAmountMinor: order.total, ledger: { receivedMinor, returnedMinor, notForgivenMinor, withdrawnMinor: 0 } });
   expect({ paid: order.paid, due: order.due }, step).toEqual({ paid: state.paidAmountMinor, due: state.balanceDueMinor });
   if (receivedMinor > 0) expect(order.paymentStatus, step).toBe(state.paymentStatus);
   const closed = ["cancelled", "refunded", "returned"].includes(order.status);

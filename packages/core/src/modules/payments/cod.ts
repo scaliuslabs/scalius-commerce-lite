@@ -104,7 +104,7 @@ export function validateCODCollectionDetails(
 
   assertPositiveMinor(params.collectedAmountMinor);
 
-  const expectedAmountMinor = Math.max(0, order.totalAmountMinor - order.paidAmountMinor);
+  const expectedAmountMinor = order.balanceDueMinor;
   if (expectedAmountMinor <= 0) {
     throw new ValidationError("This order has no outstanding COD balance to collect.");
   }
@@ -178,7 +178,6 @@ export async function prepareCODCollection(
       deletedAt: orders.deletedAt,
       currencyCode: orders.currencyCode,
       currencyDecimalPlaces: orders.currencyDecimalPlaces,
-      paymentTermsDays: orders.paymentTermsDays,
       // The payment ledger, read with the row the write's CAS pins.
       ...paymentLedgerTotalsSql(params.orderId),
     })
@@ -258,7 +257,6 @@ export async function prepareCODCollection(
       tracking.collectedBy === collectedBy &&
       tracking.collectedAmountMinor === collectedAmountMinor &&
       order.paymentStatus === PaymentStatus.PAID &&
-      order.paidAmountMinor === order.totalAmountMinor &&
       order.balanceDueMinor === 0 &&
       (!paymentPlan || paymentPlan.status === PaymentPlanStatus.COMPLETED);
     if (!hasCompleteEvidence) {
@@ -278,7 +276,6 @@ export async function prepareCODCollection(
   const collection = validateCODCollectionDetails(order, params);
   const next = deriveOrderPaymentState({
     totalAmountMinor: order.totalAmountMinor,
-    deferred: order.paymentTermsDays !== null,
     ledger: withReceived(order, collection.collectedAmountMinor),
   });
   const isBalanceCollection = Boolean(paymentPlan);

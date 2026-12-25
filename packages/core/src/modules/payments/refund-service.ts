@@ -56,7 +56,7 @@ import {
 import { fromMinor } from "@scalius/shared/money";
 import { isSetAside, latePaymentOf, mayReturnByHand, refundSourcePaymentId, returnedLatePayments, setAsideHeldSql, setAsideRowIds } from "./late-mark";
 import { latePaymentEventStatement } from "./process-payment";
-import { DISPUTE_FUNDS_WITHDRAWN, heldMinor, deriveOrderPaymentState, ledgerTotalsCondition, paymentLedgerTotals, type DisputeLedgerRow, type PaymentLedgerRow, type PaymentLedgerTotals } from "./payment-state";
+import { DISPUTE_FUNDS_WITHDRAWN, heldMinor, deriveOrderPaymentState, ledgerTotalsCondition, notForgivenOf, paymentLedgerTotals, refundClosesOrder, type DisputeLedgerRow, type PaymentLedgerRow, type PaymentLedgerTotals } from "./payment-state";
 import { OPEN_DISPUTE_STATUSES, PAYMENT_DISPUTED_REASON, PAYMENT_LOST_TO_DISPUTE_REASON, isOpenDispute, orderDisputeLedgerRead, parkedDisputeOnPaymentsSql, type OrderDisputeLedgerRow } from "./disputes";
 import {
     assertOrderPaymentCurrency,
@@ -280,6 +280,8 @@ interface RefundAllocation {
     id: string;
     sourcePayment: CapturedPayment;
     amountMinor: number;
+    /** Its share of the refund's `notForgivenOf`, kept on its refund payment. */
+    notForgivenMinor?: number;
     idempotencyKey: string;
     refundReference: string;
     index: number;
@@ -940,7 +942,6 @@ export async function finalizeAcceptedRefundAttemptIds(
             const { order, currency, paymentRows, disputeRows } = read;
             const paymentState = deriveOrderPaymentState({
                 totalAmountMinor: order.totalAmountMinor,
-                deferred: order.paymentTermsDays !== null,
                 ledger: paymentLedgerTotals(paymentRows, disputeRows),
             });
             // Only money set aside goes back: the order's own, its status and its stock stay as they are.
@@ -1131,7 +1132,6 @@ interface FinalizeOrderRead {
     order: {
         id: string;
         totalAmountMinor: number;
-        paymentTermsDays: number | null;
         status: string;
         version: number;
         currencyCode: string;
@@ -1155,7 +1155,6 @@ async function readFinalizeOrder(db: Database, orderId: string, orderAttempts: r
         .select({
             id: orders.id,
             totalAmountMinor: orders.totalAmountMinor,
-            paymentTermsDays: orders.paymentTermsDays,
             status: orders.status,
             version: orders.version,
             currencyCode: orders.currencyCode,
@@ -1179,6 +1178,7 @@ async function readFinalizeOrder(db: Database, orderId: string, orderAttempts: r
             paymentType: orderPayments.paymentType,
             status: orderPayments.status,
             amountMinor: orderPayments.amountMinor,
+            notForgivenMinor: orderPayments.notForgivenMinor,
             currency: orderPayments.currency,
             metadata: orderPayments.metadata,
         })
@@ -1948,7 +1948,7 @@ export async function previewGiftCardRefundLimitMinor(
         refundedBeforeMinor: totals.returnedMinor,
         refundMinor: held,
         // A refund of everything held, as processRefund reads it.
-        closesOrder: !giftCardHandoverPending(order, !(order.paymentTermsDays !== null && order.paymentStatus === PaymentStatus.PARTIAL)),
+        closesOrder: !giftCardHandoverPending(order, refundClosesOrder(order, held)),
     });
     // Money set aside bought no card: all of it can go back.
     return plan.shortfallMinor > 0 ? Math.max(0, held - plan.shortfallMinor) + Math.max(0, order.setAsideMinor) : null;
@@ -1970,6 +1970,7 @@ export async function prepareRefund(
     const order = await db
         .select({
             id: orders.id,
+            totalAmountMinor: orders.totalAmountMinor,
             paidAmountMinor: orders.paidAmountMinor,
             disputedMinor: orders.disputedMinor,
             paymentStatus: orders.paymentStatus,
@@ -2124,9 +2125,14 @@ export async function prepareRefund(
     const ownRefundMinor = Math.max(0, refundAmount - orderedRefundSources(capturedPayments, priorRefundRows, disputes)
         .filter((source) => isSetAside(source.payment.metadata))
         .reduce((sum, source) => sum + source.refundableMinor, 0));
-    // A partly paid invoice still owes the rest after its payments go back.
-    const isFullRefund = ownRefundMinor > 0 && ownRefundMinor >= ownHeldMinor
-        && !(order.paymentTermsDays !== null && order.paymentStatus === PaymentStatus.PARTIAL);
+    const isFullRefund = refundClosesOrder(order, ownRefundMinor);
+    let notForgivenMinor = notForgivenOf({
+        amountMinor: ownRefundMinor,
+        totalAmountMinor: order.totalAmountMinor,
+        ledger: ledgerTotals,
+        closes: isFullRefund,
+        forgives: refundLines.length > 0,
+    });
 
     // Gift cards the order bought: the refund takes back their unspent value,
     // and never gives back value the buyer already spent from them.
@@ -2200,6 +2206,11 @@ export async function prepareRefund(
         })
         : null;
     await assignAllocationSettlements(db, allocations, storeCredit?.giftCardId ?? null);
+    for (const allocation of allocations) {
+        if (isSetAside(allocation.sourcePayment.metadata)) continue;
+        allocation.notForgivenMinor = Math.min(allocation.amountMinor, notForgivenMinor);
+        notForgivenMinor -= allocation.notForgivenMinor;
+    }
     // Staff decided to return a late payment by hand that the provider could still refund once it heals.
     const returnedByHand = params.returnLatePaymentByHand === true
         ? allocations.filter((allocation) => mayReturnByHand(allocation.sourcePayment.metadata))
@@ -2334,6 +2345,7 @@ export async function processRefund(
                         id: allocation.id,
                         orderId: params.orderId,
                         amountMinor: allocation.amountMinor,
+                        notForgivenMinor: allocation.notForgivenMinor ?? 0,
                         currency: currency.code,
                         // Refunds are made in the presentment currency (D2).
                         ...presentedSettlement(allocation.amountMinor, currency.code),

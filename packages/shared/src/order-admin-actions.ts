@@ -299,7 +299,7 @@ function codState(facts: OrderActionFacts, status: string, action: OrderCodActio
     } else if (facts.paymentMethod !== "cod") {
       return blocked("not_cash_on_delivery");
     }
-    if ((facts.total ?? 0) - (facts.paid ?? 0) <= 0) return blocked("nothing_due");
+    if ((facts.balanceDue ?? 0) <= 0) return blocked("nothing_due");
   } else if (facts.codStatus === null) {
     // A failed attempt and a return to sender move the cash record; without one there is none to move.
     return blocked("not_cash_on_delivery");

@@ -187,7 +187,7 @@ export async function releaseCancelledOrderGiftCards(
     // The gift cards were the order's only money, and all of it goes back.
     const settled = deriveOrderPaymentState({
         totalAmountMinor: expected.totalAmountMinor,
-        ledger: { receivedMinor: release.releasedMinor, returnedMinor: release.releasedMinor, withdrawnMinor: 0 },
+        ledger: { receivedMinor: release.releasedMinor, returnedMinor: release.releasedMinor, notForgivenMinor: 0, withdrawnMinor: 0 },
     });
     const claim = and(
         eq(orders.id, orderId),

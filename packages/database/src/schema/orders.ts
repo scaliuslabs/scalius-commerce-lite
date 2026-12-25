@@ -988,6 +988,12 @@ export const orderPayments = sqliteTable("order_payments", {
         .default(UNIX_NOW),
     /** Whether settlement was reported by the provider or assumed from presentment (0188). */
     settlementProvenance: text("settlement_provenance", { enum: ["reported", "assumed"] }).notNull().default("assumed"),
+    /**
+     * Of a refund: the part that lets the buyer off nothing, decided as it is
+     * claimed (payment-state.ts `notForgivenOf`): money the order did not
+     * cost, or owes again. 0 on every other row.
+     */
+    notForgivenMinor: integer("not_forgiven_minor").notNull().default(0),
 }, (table) => [
     check("order_payments_settlement_provenance_check", sql`${table.settlementProvenance} IN ('reported', 'assumed')`),
     index("order_payments_order_id_idx").on(table.orderId),

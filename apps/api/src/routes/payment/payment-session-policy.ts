@@ -151,9 +151,7 @@ async function paymentOwed(
 
   if (paidAmountMinor > 0) {
     const balanceDueMinor = assertPositiveMinor(order.balanceDueMinor, "Balance due");
-    if (order.paymentStatus !== PaymentStatus.PARTIAL || balanceDueMinor !== orderTotalMinor - paidAmountMinor) {
-      throw new ValidationError("The order balance does not match its payments");
-    }
+    if (order.paymentStatus !== PaymentStatus.PARTIAL) throw new ValidationError("No partial payment has been recorded for this order");
     return { owed: balance(balanceDueMinor), planned: false };
   }
 
