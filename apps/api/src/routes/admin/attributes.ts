@@ -9,6 +9,7 @@ import {
     createAttributeSchema,
     updateAttributeSchema,
     bulkActionSchema,
+    bulkRestoreSchema,
     addValueSchema,
     updateValueSchema,
     deleteValueSchema,
@@ -251,6 +252,7 @@ const bulkDeleteRoute = createRoute({
     path: "/bulk-delete",
     operationId: "dashboard.attributes.bulk_delete",
     permission: PERMISSIONS.ATTRIBUTES_DELETE,
+    optionPermissions: { permanent: PERMISSIONS.ATTRIBUTES_DELETE },
     agent: { risk: "destructive" },
     when: "Use when moving several product attributes to trash at once.",
     tags: ["Admin - Attributes"],
@@ -277,7 +279,7 @@ const bulkRestoreRoute = createRoute({
     when: "Use when restoring several trashed product attributes at once.",
     tags: ["Admin - Attributes"],
     summary: "Bulk restore attributes",
-    request: { body: jsonBody(bulkActionSchema) },
+    request: { body: jsonBody(bulkRestoreSchema) },
     responses: { 204: noContentResponse }
 });
 

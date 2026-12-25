@@ -37,7 +37,7 @@ import {
 } from "@scalius/core/modules/categories/browser";
 import { categories } from "@scalius/database/schema";
 import { asc, inArray, isNull } from "drizzle-orm";
-import { planLimits } from "@scalius/shared/plan-limits";
+import { LIMITS, storeLimits } from "@scalius/shared/capacity";
 import { idempotencyKeyHeaderSchema } from "./idempotency";
 import { batchItemKeySchema, batchRequestSchema, batchResultSchema, runBatchCreate, type BatchCreateData } from "./resources-batch";
 import { CategoryResource, readCategoryResource, readCategoryResources, type CategoryResourceData } from "./resources-catalog-content";
@@ -414,14 +414,14 @@ app.openapi(createCategoryRoute, async (c) => {
 
 // ── Batch create (stable app API, resources-batch.ts) ──
 // Many categories per call, each item the create body plus its `key`,
-// replayed per item (its id derives from the key). Bound: plan value `batchCreates.categories`
-// (Free 12, Paid 50). A call costs 2 D1 calls and each category 2 (3 under a
-// parent): twelve children are 38 D1 calls, 44 of Free's 50 with the platform's
+// replayed per item (its id derives from the key). Bound: store limit `batchCreates.categories`
+// (small capacity 12, standard capacity 50). A call costs 2 D1 calls and each category 2 (3 under a
+// parent): twelve children are 38 D1 calls, 44 of small capacity's 50 with the platform's
 // own (resources-batch.d1.test.ts).
 
 const batchCreateBody = batchRequestSchema(
     createCategorySchema.safeExtend({ key: batchItemKeySchema }),
-    planLimits("paid").batchCreates.categories,
+    LIMITS.batchCreates.categories.ceiling,
 );
 
 const batchCreateRoute = createRoute({
@@ -430,12 +430,12 @@ const batchCreateRoute = createRoute({
     operationId: "dashboard.categories.batch_create",
     // Many creates in one call (stable app API), under the permission of one.
     permission: PERMISSIONS.CATEGORIES_CREATE,
-    // Many creates per call for importers: per-item keys, bounded by plan (resources-batch.ts).
+    // Many creates per call for importers: per-item keys, bounded by capacity (resources-batch.ts).
     agent: { idempotency: "supported", batch: "forbidden" },
     when: "Use when an importer or app adds many product categories at once, parents before children; each item has its own key, so a retry never duplicates.",
     tags: ["Admin - Categories"],
     summary: "Create many categories in one call",
-    description: "Creates up to the plan's bound of categories (50 on Paid, fewer on Free), each the body of `categories.create` plus a `key` of yours. Items run in order (put a parent before its children) and one refusal never stops the others: each result is `created`, `replayed` (that key already created its category earlier; nothing is created again) or `failed` with the refusal's code. Each result carries the category as `categories.get` reads it. Send an Idempotency-Key too: a repeat of the whole request returns the first response.",
+    description: "Creates up to the store's bound of categories (50 at standard capacity, fewer at small capacity), each the body of `categories.create` plus a `key` of yours. Items run in order (put a parent before its children) and one refusal never stops the others: each result is `created`, `replayed` (that key already created its category earlier; nothing is created again) or `failed` with the refusal's code. Each result carries the category as `categories.get` reads it. Send an Idempotency-Key too: a repeat of the whole request returns the first response.",
     request: { headers: idempotencyKeyHeaderSchema, body: jsonBody(batchCreateBody) },
     responses: { 200: jsonResponse("One result per item, in request order", successEnvelope(batchResultSchema("category", CategoryResource))) },
     errors: [409],
@@ -449,7 +449,7 @@ app.openapi(batchCreateRoute, async (c) => {
         noun: "category",
         plural: "categories",
         items,
-        bound: planLimits().batchCreates.categories,
+        bound: storeLimits().batchCreates.categories,
         idPrefix: "cat_",
         create: ({ key: _key, ...body }, id) => createCategory(db, body, { id }),
         existing: async (ids) => new Set((await db.select({ id: categories.id }).from(categories).where(inArray(categories.id, [...ids]))).map((row) => row.id)),
@@ -465,6 +465,7 @@ const bulkDeleteRoute = createRoute({
     path: "/bulk-delete",
     operationId: "dashboard.categories.bulk_delete",
     permission: PERMISSIONS.CATEGORIES_DELETE,
+    optionPermissions: { permanent: PERMISSIONS.CATEGORIES_PERMANENT_DELETE },
     agent: { risk: "destructive", revision: "required" },
     when: "Use when moving several categories to trash at once.",
     tags: ["Admin - Categories"],

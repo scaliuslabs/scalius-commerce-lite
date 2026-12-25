@@ -3,7 +3,7 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { collectCommittedPlanViolations } from "./plan.mjs";
+import { committedCapacityProblems } from "./capacity.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 
@@ -25,7 +25,7 @@ export const ALLOWED_WRANGLER_VARS = Object.freeze({
 // dashboard browser pipeline (or the CLI), never by a Worker.
 // Durable Objects: only the realtime hub (WebSockets on Workers need one;
 // docs/ARCHITECTURE.md, "Realtime hub"). It must be SQLite-backed, which is
-// what Workers Free allows.
+// what small capacity allows.
 export const ALLOWED_RESOURCE_BINDINGS = Object.freeze({
   kv_namespaces: Object.freeze([]),
   r2_buckets: Object.freeze(["BUCKET"]),
@@ -36,7 +36,7 @@ export const ALLOWED_RESOURCE_BINDINGS = Object.freeze({
   images: Object.freeze([]),
 });
 
-/** Durable Object classes a config may create; each must be a SQLite class (Workers Free has no KV-backed objects). */
+/** Durable Object classes a config may create; each must be a SQLite class (small capacity has no KV-backed objects). */
 export const ALLOWED_DURABLE_OBJECT_CLASSES = Object.freeze({ REALTIME_HUB: "RealtimeHub" });
 
 export function collectDurableObjectViolations(configPath, config) {
@@ -47,7 +47,7 @@ export function collectDurableObjectViolations(configPath, config) {
     for (const name of migration.new_sqlite_classes ?? []) sqliteClasses.add(name);
     for (const name of migration.deleted_classes ?? []) deleted.add(name);
     if ((migration.new_classes ?? []).length > 0) {
-      errors.push(`${configPath} migration ${migration.tag} creates KV-backed Durable Object classes; use new_sqlite_classes (Workers Free).`);
+      errors.push(`${configPath} migration ${migration.tag} creates KV-backed Durable Object classes; use new_sqlite_classes (small capacity).`);
     }
   }
   for (const binding of config?.durable_objects?.bindings ?? []) {
@@ -148,6 +148,8 @@ export const apps = [
       // Installed secrets.
       "SCALIUS_SECRET",
       "CREDENTIAL_ENCRYPTION_KEY",
+      // Optional: the store's own limits (packages/shared/src/capacity.ts).
+      "SCALIUS_LIMITS",
       // Optional non-D1 relational provider selection.
       "DATABASE_PROVIDER",
       "TURSO_DATABASE_URL",
@@ -177,10 +179,10 @@ export const apps = [
       "LOCAL_MAILPIT_URL",
     ],
     // Operator-enabled bindings: declared optional in Env, absent from the
-    // committed configs (Workers Free deploys unchanged) and added only to a
+    // committed configs (small capacity deploys unchanged) and added only to a
     // generated deploy/dev config (`pnpm plugin wrangler-config`).
     optionalBindings: [
-      // Dynamic Worker loader for sandboxed plugins (Workers Paid).
+      // The Worker Loader that runs added apps (live installs).
       "LOADER",
     ],
   },
@@ -448,8 +450,8 @@ export function runWorkerEnvCheck({ readTextImpl = readText } = {}) {
       const config = readJsoncWith(configPath);
       errors.push(...collectVersionMetadataViolations(configPath, config));
       errors.push(...collectWorkersCacheViolations(configPath, config));
-      // The committed configs are the Free config; Paid is a deploy-time profile.
-      errors.push(...collectCommittedPlanViolations(configPath, config));
+      // The committed configs are the small capacity config; standard capacity is a deploy-time profile.
+      errors.push(...committedCapacityProblems(configPath, config));
       errors.push(...collectWranglerVarsViolations(configPath, config));
       errors.push(...collectResourceBindingViolations(configPath, config));
       errors.push(...collectDurableObjectViolations(configPath, config));

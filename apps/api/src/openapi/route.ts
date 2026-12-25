@@ -20,6 +20,13 @@ const COMMON = Object.keys(errorResponses).map(Number) as RefusalStatus[];
 export interface OperationPolicy {
   /** The staff permission (required on every dashboard route); an app's scope and an agent's grant reach it through the same rule. */
   permission?: PermissionName | RoutePermission;
+  /**
+   * What a body option asks for beside `permission`: a permission by the name
+   * of the top-level body field. A request that turns the option on (`true`,
+   * or a value that is not empty) is refused without it. The dashboard router
+   * asks (`routes/admin/option-permissions.ts`), so a handler never does.
+   */
+  optionPermissions?: Readonly<Record<string, PermissionName>>;
   /** How an agent may call it: only the reviewed deviations from the defaults (operation-registry/entry.ts). */
   agent?: OperationRegistryEntry;
   /** The "Use when ..." routing line an agent chooses by: at most 240 characters, the merchant's words. */
@@ -43,7 +50,7 @@ export function createRoute<P extends string, R extends Omit<RouteConfig, "path"
 
 /** Takes the policy fields off a generated OpenAPI operation, which spreads every field of its route's config. */
 export function takeOperationPolicy(operation: Record<string, unknown>): OperationPolicy {
-  const { permission, agent, when } = operation as OperationPolicy;
-  for (const field of ["permission", "agent", "when"]) delete operation[field];
-  return { permission, agent, when };
+  const { permission, optionPermissions, agent, when } = operation as OperationPolicy;
+  for (const field of ["permission", "optionPermissions", "agent", "when"]) delete operation[field];
+  return { permission, optionPermissions, agent, when };
 }

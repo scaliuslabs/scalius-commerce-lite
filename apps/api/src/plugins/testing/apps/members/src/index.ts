@@ -7,7 +7,9 @@
 // - Jobs: the dashboard's Import button starts `import_members`
 //   (`ctx.jobs.start`, idempotent by key), which grants the role two
 //   customers per step and reports progress; the page shows it with a live
-//   `ui.progress`. `flaky` fails on purpose (tests of retries and refusals).
+//   `ui.progress`. `flaky` fails on purpose (tests of retries and refusals);
+//   `follow_up` keeps the time each step was set for and waits for the next
+//   of its `then` times (tests of timed jobs).
 // - Uploads: the CSV import page is a form with a file field
 //   (`ui.fileField`); the dashboard uploads the file first and the form
 //   sends its upload id. The route hands the id to `import_csv`
@@ -37,6 +39,7 @@ export const manifest = {
     { name: "import_members", title: "Import members" },
     { name: "import_csv", title: "Import members from a CSV file" },
     { name: "flaky", title: "A step that fails" },
+    { name: "follow_up", title: "Follow up later" },
   ],
 } satisfies PluginManifestInput;
 
@@ -128,11 +131,18 @@ export default definePlugin({
       const done = offset + batch.length;
       return { state: { offset: done }, progress: { done, total: customers.length }, message: `${done} of ${customers.length} imported`, done: done >= customers.length };
     },
-    flaky: async (_ctx, job) => {
+    flaky: async (ctx, job) => {
       const mode = ((job.input ?? {}) as { mode?: string }).mode;
       if (mode === "throw") throw new Error("The step broke.");
       if (mode === "invalid") return { done: "yes" } as never;
+      if (mode === "message") await ctx.messaging.notifyStaff({ title: "Members imported" });
+      if (mode === "messages") for (const title of ["First", "Second"]) await ctx.messaging.notifyStaff({ title });
       return { done: true };
+    },
+    follow_up: async (_ctx, job) => {
+      const next = ((job.input ?? {}) as { then?: string[] }).then?.[job.step - 1];
+      const state = { due: [...((job.state ?? {}) as { due?: Array<string | null> }).due ?? [], job.dueAt] };
+      return next ? { state, at: next } : { state, done: true };
     },
   },
 });

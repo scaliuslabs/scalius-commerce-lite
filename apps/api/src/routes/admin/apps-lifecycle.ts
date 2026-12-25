@@ -1,7 +1,7 @@
 // Admin routes for the app lifecycle beyond the installed list
 // (packages/plugin-sdk/docs/apps.md, "Registry", "Quotas and kill switch"): browse the
-// configured registries, install or update from one (Workers Paid), upload a
-// package (Workers Paid), the emergency stop of one app or of every
+// configured registries, install or update from one (live installs), upload a
+// package (live installs), the emergency stop of one app or of every
 // third-party app, and the registries and developer keys the store trusts.
 // Registered by apps.ts before its `/{id}` routes. RBAC: apps.view reads,
 // apps.manage installs, updates and stops; trusting a developer, accepting an
@@ -35,7 +35,7 @@ import {
   jsonResponse,
   successEnvelope,
 } from "../../schemas/responses";
-import { isPluginSandboxAvailable } from "../../plugins/loaders/sandbox-availability";
+import { canInstallLive } from "../../plugins/loaders/sandbox-availability";
 import { PLUGIN_PACKAGE_MAX_BYTES } from "@scalius/shared/plugins/package-limits";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
@@ -59,17 +59,17 @@ const versionSchema = z.string().min(5).max(80).optional().openapi({ description
 const unverifiable = jsonResponse("The release failed verification", errorResponseSchema);
 const registryUnavailable = jsonResponse("The registry could not be read", errorResponseSchema);
 
-function sandboxAvailable(c: AppContext): boolean {
+function liveInstalls(c: AppContext): boolean {
   try {
-    return isPluginSandboxAvailable(c.env, c.executionCtx as unknown as ExecutionContext);
+    return canInstallLive(c.env, c.executionCtx as unknown as ExecutionContext);
   } catch {
     return false;
   }
 }
 
-function requireSandbox(c: AppContext): void {
-  if (!sandboxAvailable(c)) {
-    throw new PluginError("installation_sandbox_required", "Installing from the dashboard needs Workers Paid with the plugin sandbox. On Workers Free, run the command shown and deploy.");
+function requireLiveInstalls(c: AppContext): void {
+  if (!liveInstalls(c)) {
+    throw new PluginError("live_installs_unavailable", "This store takes apps only through a deploy: run the app's installCommand, then deploy.");
   }
 }
 
@@ -103,7 +103,7 @@ const registryAppSchema = z.object({
   incompatibleReason: z.string().nullable().openapi({ description: "Why this Scalius cannot run it (plugin API version or platform release)." }),
   installed: z.object({ version: z.string(), source: z.enum(["bundled", "registry", "upload"]) }).nullable(),
   updateAvailable: z.boolean().openapi({ description: "Newer than the installed version (a bundled app updates with a deploy)." }),
-  installCommand: z.string().openapi({ description: "The operator's command on Workers Free (bundles the app; then deploy)." }),
+  installCommand: z.string().openapi({ description: "The operator's command where live installs are off: it builds the app in; then deploy." }),
 }).openapi("RegistryApp");
 
 const registryStateSchema = z.object({
@@ -132,11 +132,11 @@ export function registerAppLifecycleRoutes(app: OpenAPIHono<{ Bindings: Env }>, 
     when: "Use when browsing apps available to install from the store's app registries.",
     tags: ["Admin - Apps"],
     summary: "Browse the app registries this store uses",
-    description: "Reads each configured registry's signed index on the server. Signatures are verified when an app is installed; a listing only says whether its key is trusted. On Workers Free each app shows its install command.",
+    description: "Reads each configured registry's signed index on the server. Signatures are verified when an app is installed; a listing only says whether its key is trusted. Where live installs are off, each app shows its install command.",
     responses: {
       200: jsonResponse("Registry apps", successEnvelope(z.object({
         officialConfigured: z.boolean().openapi({ description: "False until the official registry and its key are published." }),
-        installMode: z.enum(["dashboard", "command"]).openapi({ description: "dashboard: one-click install (Workers Paid); command: run installCommand, then deploy." }),
+        liveInstalls: z.boolean().openapi({ description: "True: install and update apps here while the store runs. False: run an app's installCommand, then deploy." }),
         registries: z.array(registryStateSchema),
         apps: z.array(registryAppSchema),
       }))),
@@ -191,7 +191,7 @@ export function registerAppLifecycleRoutes(app: OpenAPIHono<{ Bindings: Env }>, 
     apps.sort((left, right) => left.name.localeCompare(right.name) || left.id.localeCompare(right.id));
     return ok(c, {
       officialConfigured: OFFICIAL_PLUGIN_REGISTRY.indexUrl !== null && OFFICIAL_PLUGIN_REGISTRY.keys.length > 0,
-      installMode: sandboxAvailable(c) ? "dashboard" as const : "command" as const,
+      liveInstalls: liveInstalls(c),
       registries: results.map(({ source, error }) => ({
         id: source.id,
         name: source.name,
@@ -293,9 +293,9 @@ export function registerAppLifecycleRoutes(app: OpenAPIHono<{ Bindings: Env }>, 
     operationId: "dashboard.apps.registry_install",
     permission: PERMISSIONS.APPS_MANAGE,
     agent: { risk: "security", openWorld: true, batch: "forbidden", limits: { request: 16_384, response: 65_536 }, stability: "internal" },
-    when: "Use when installing a new app from the app registry (Workers Paid); activation still needs a Super Admin.",
+    when: "Use when installing a new app from the app registry where live installs are on; activation still needs a Super Admin.",
     tags: ["Admin - Apps"],
-    summary: "Install an app from a registry (Workers Paid)",
+    summary: "Install an app from a registry",
     description: "Downloads the release, verifies its SHA-256, its compatibility and its signature against the trusted keys, stores it, and installs it. Nothing runs until a Super Admin approves its access (dashboard.apps.activate).",
     request: { body: jsonBody(z.object({ registryId: registryIdSchema, id: z.string().regex(PLUGIN_ID_PATTERN), version: versionSchema })) },
     responses: {
@@ -305,7 +305,7 @@ export function registerAppLifecycleRoutes(app: OpenAPIHono<{ Bindings: Env }>, 
     },
     onlyErrors: [400, 401, 403, 404, 409, 503],
   }), async (c) => {
-    requireSandbox(c);
+    requireLiveInstalls(c);
     const db = c.get("db");
     const body = c.req.valid("json");
     if (await getPluginInstallation(db, body.id)) {
@@ -332,9 +332,9 @@ export function registerAppLifecycleRoutes(app: OpenAPIHono<{ Bindings: Env }>, 
       limits: { request: 16_384, response: 65_536 },
       stability: "internal",
     },
-    when: "Use when updating an installed app to its newest registry release (Workers Paid).",
+    when: "Use when updating an installed app to its newest registry release where live installs are on.",
     tags: ["Admin - Apps"],
-    summary: "Update an app from its registry (Workers Paid)",
+    summary: "Update an app from its registry",
     description: "Verifies and stores the new release, then replaces the code. An update runs with the access already approved; new access it asks for stays off until a Super Admin approves it (needsApproval). An active app loads the new code and runs its data updates at once; when either fails, the previous version comes back (rolledBack) and the reason is reported.",
     request: {
       params: idParams,
@@ -347,7 +347,7 @@ export function registerAppLifecycleRoutes(app: OpenAPIHono<{ Bindings: Env }>, 
     },
     onlyErrors: [400, 401, 403, 404, 409, 503],
   }), async (c) => {
-    requireSandbox(c);
+    requireLiveInstalls(c);
     const db = c.get("db");
     const { id } = c.req.valid("param");
     const body = c.req.valid("json");
@@ -385,7 +385,7 @@ export function registerAppLifecycleRoutes(app: OpenAPIHono<{ Bindings: Env }>, 
       stability: "internal",
     },
     tags: ["Admin - Apps"],
-    summary: "Install or update an app from a package file (Workers Paid)",
+    summary: "Install or update an app from a package file",
     description: "A ZIP of what `pnpm plugin pack` writes (manifest.json, plugin.js, assets/, signature.json when signed). It goes through the registry's checks. An unsigned package (allowUnsigned) or one signed by a developer the store does not trust yet (trustDeveloper) needs a Super Admin's explicit choice.",
     request: {
       query: z.object({
@@ -403,7 +403,7 @@ export function registerAppLifecycleRoutes(app: OpenAPIHono<{ Bindings: Env }>, 
     },
     onlyErrors: [400, 401, 403, 404, 409, 503],
   }), async (c) => {
-    requireSandbox(c);
+    requireLiveInstalls(c);
     const query = c.req.valid("query");
     const trust = { allowUnsigned: query.allowUnsigned === "true", trustDeveloper: query.trustDeveloper === "true" };
     if ((trust.allowUnsigned || trust.trustDeveloper) && !isSuperAdminPerson(c)) {

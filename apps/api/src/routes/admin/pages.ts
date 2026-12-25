@@ -207,6 +207,7 @@ const bulkDeleteRoute = createRoute({
   summary: "Bulk delete pages",
   operationId: "dashboard.content.bulk_delete",
   permission: PERMISSIONS.PAGES_DELETE,
+  optionPermissions: { permanent: PERMISSIONS.PAGES_DELETE },
   agent: { risk: "destructive", revision: "required", limits: { response: 16_384 } },
   when: "Use when moving several content pages to trash at once.",
   request: {

@@ -120,10 +120,10 @@ export function createAuth(env: Env, options: CreateAuthOptions = {}) {
       requireEmailVerification: false,
       minPasswordLength: AUTH_PASSWORD_MIN_LENGTH,
       maxPasswordLength: AUTH_PASSWORD_MAX_LENGTH,
-      // Self-describing hashes sized to the plan (auth/password-hash.ts): Free
+      // Self-describing hashes sized to the host (auth/password-hash.ts): Small capacity
       // cannot spend Better Auth's ~80 ms of scrypt inside a 10 ms request. A
       // password that verifies against a hash this deployment would not write
-      // now (another plan's cost, Better Auth's own format) is rewritten.
+      // now (another capacity's cost, Better Auth's own format) is rewritten.
       password: {
         hash: (password: string) => hashPassword(password, { pepperKey: emailRuntimeContext.encryptionKey }),
         verify: async ({ hash, password }: { hash: string; password: string }) => {

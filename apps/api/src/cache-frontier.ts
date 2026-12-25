@@ -177,7 +177,7 @@ export async function readFrontierDelta(
  * change since the entry's s0, whatever the entry depends on (the storefront
  * holds only key hashes, so the rows cannot be looked up by key); a render
  * reads a few hundred rows once and gives the page a fresh proof, while a
- * 20,000-row scan per stale page after a bulk write would burn Workers Free's
+ * 20,000-row scan per stale page after a bulk write would burn small capacity's
  * 5M-rows-read day on a handful of pages.
  */
 export const FRONTIER_CHECK_MAX_ROWS = CACHE_FRONTIER_MAX_CHANGES;

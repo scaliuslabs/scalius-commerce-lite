@@ -460,7 +460,7 @@ app.openapi(createRoute({
 
 // ─── Tax classifications ────────────────────────────────────────────────────
 
-/** The most targets one set changes: each change is its own product write (Workers Free: 50 subrequests). */
+/** The most targets one set changes: each change is its own product write (small capacity: 50 subrequests). */
 const MAX_CLASSIFICATION_TARGETS = 25;
 
 const TaxClassificationResource = z.object({

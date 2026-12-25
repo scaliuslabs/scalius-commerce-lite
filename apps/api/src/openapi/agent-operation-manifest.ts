@@ -184,13 +184,14 @@ export type AgentOperationMetadata = {
   grantScope?: AgentOperationGrantScope;
 };
 
+/** `options`: what a body option needs beside the rule, by its top-level field (`optionPermissions` in createRoute). */
 export type AgentOperationRbac =
   | { type: "public" }
   | { type: "agentGrant" }
   | { type: "allowAnyAdmin" }
-  | { type: "permission"; permission: string }
-  | { type: "anyOf"; permissions: string[] }
-  | { type: "allOf"; permissions: string[] }
+  | { type: "permission"; permission: string; options?: Record<string, string> }
+  | { type: "anyOf"; permissions: string[]; options?: Record<string, string> }
+  | { type: "allOf"; permissions: string[]; options?: Record<string, string> }
   | { type: "unmapped" };
 
 export type AgentOperationManifestEntry = Omit<
@@ -875,17 +876,24 @@ function parseRbac(value: unknown, operationLabel: string): AgentOperationRbac {
     throw new Error(`${operationLabel} is missing x-scalius-rbac metadata.`);
   }
 
+  const options = value.options;
+  if (options !== undefined && (!isRecord(options) || Object.values(options).some((permission) => typeof permission !== "string" || !permission))) {
+    throw new Error(`${operationLabel} has invalid x-scalius-rbac options.`);
+  }
+  const withOptions = options === undefined ? {} : { options: options as Record<string, string> };
+
   switch (value.type) {
     case "public":
     case "agentGrant":
     case "allowAnyAdmin":
     case "unmapped":
+      if (options !== undefined) break;
       return { type: value.type };
     case "permission":
       if (typeof value.permission !== "string" || value.permission.length === 0) {
         break;
       }
-      return { type: "permission", permission: value.permission };
+      return { type: "permission", permission: value.permission, ...withOptions };
     case "anyOf":
     case "allOf": {
       if (
@@ -900,6 +908,7 @@ function parseRbac(value: unknown, operationLabel: string): AgentOperationRbac {
       return {
         type: value.type,
         permissions: Array.from(new Set(value.permissions as string[])).sort(),
+        ...withOptions,
       };
     }
   }

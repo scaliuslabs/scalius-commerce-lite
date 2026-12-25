@@ -121,7 +121,7 @@ const productFilterSchema = z.object({
   presence: marketPresenceQueryField,
   category: z.string().optional().openapi({ description: "Category slug or ID filter" }),
   search: z.string().optional().openapi({ description: "Search query" }),
-  page: z.coerce.number().int().min(1).max(1000).optional().default(1).openapi({ description: "Page number; empty past the first 1,000 products (10,000 on a Paid deployment): use `cursor` to go deeper" }),
+  page: z.coerce.number().int().min(1).max(1000).optional().default(1).openapi({ description: "Page number; empty past the first 1,000 products (10,000 at standard capacity): use `cursor` to go deeper" }),
   limit: z.coerce.number().int().min(1).max(100).optional().default(20).openapi({ description: "Items per page" }),
   ...listingCursorQuerySchema,
   sort: searchSortSchema
@@ -771,7 +771,7 @@ const feedProductsRoute = createRoute({
           total: z.number().int().min(1).openapi({ description: "Feed files in all." }),
           overfull: z.boolean().openapi({ description: "This file holds more products than a file lists until the maintenance splits it (within a minute; a split inside one second waits for that second to pass)." }),
           overfullFiles: z.array(z.number().int().min(1)).openapi({ description: "Every such file, by number." }),
-          checking: z.boolean().openapi({ description: "The maintenance is still splitting files that hold more products than a file lists (after a plan change or on its first run)." }),
+          checking: z.boolean().openapi({ description: "The maintenance is still splitting files that hold more products than a file lists (after the capacity changes or on its first run)." }),
         }).optional().openapi({ description: "With `from`: the feed file this page reads. Pass the same `from` with each later page's `cursor`." }),
       }),
     }))),

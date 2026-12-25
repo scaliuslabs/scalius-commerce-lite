@@ -906,6 +906,17 @@ export const PERMISSION_METADATA: Record<
     isSensitive: true,
   },
 
+  // Settings - Payment keys (SENSITIVE)
+  [PERMISSIONS.SETTINGS_PAYMENT_KEYS_EDIT]: {
+    name: PERMISSIONS.SETTINGS_PAYMENT_KEYS_EDIT,
+    displayName: "Edit Payment Keys",
+    description: "Connect, change or remove the card payment account that receives the store's money",
+    resource: "settings",
+    action: "payment_keys.edit",
+    category: "Settings",
+    isSensitive: true,
+  },
+
   // Settings - Cache
   [PERMISSIONS.SETTINGS_CACHE_MANAGE]: {
     name: PERMISSIONS.SETTINGS_CACHE_MANAGE,

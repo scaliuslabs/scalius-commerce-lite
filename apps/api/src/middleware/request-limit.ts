@@ -7,7 +7,7 @@
 // cache hit is answered before any route group loads, so hits cost nothing.
 import type { Context, MiddlewareHandler } from "hono";
 import { matchedRoutes } from "hono/route";
-import { planLimits } from "@scalius/shared/plan-limits";
+import { storeLimits } from "@scalius/shared/capacity";
 import { RateLimitError } from "../utils/api-error";
 import { getClientNetworkForLog, getTrustedClientAddress, getTrustedClientIp } from "../utils/client-ip";
 import { isWithinRateLimit, RATE_LIMIT_WINDOW_SECONDS, rateLimitKey } from "../utils/rate-limit";
@@ -91,7 +91,7 @@ function refuse(c: LimitContext, message: string): never {
 async function withinReadBudget(env: Env, subject: string): Promise<boolean> {
   if (!env.RL_STANDARD) return true;
   try {
-    return await isWithinRateLimit(env, "RL_STANDARD", "request:read", subject, planLimits().requests.readsPerMinute);
+    return await isWithinRateLimit(env, "RL_STANDARD", "request:read", subject, storeLimits().requests.readsPerMinute);
   } catch {
     return true;
   }
@@ -104,7 +104,7 @@ async function chargeBudget(c: LimitContext, limit: RouteLimit, route: { method:
       return;
     case "read": {
       // Bounds what one address makes the Worker render. It does not protect
-      // a Free store's daily request quota or D1 budget: every request,
+      // a small capacity store's daily request quota or D1 budget: every request,
       // cache hits and 429s included, counts against the daily quota, and an
       // attacker with many addresses meets no cap here. That needs an edge
       // rate-limit rule in front of the Worker.
@@ -152,7 +152,7 @@ function isRefusedCallback(status: number): boolean {
  * bounded body and the provider's own check.
  */
 async function chargeRefusedCallback(c: LimitContext, route: { method: string; path: string }): Promise<void> {
-  const perMinute = planLimits().requests.providerCallbacksPerMinute;
+  const perMinute = storeLimits().requests.providerCallbacksPerMinute;
   if (!(await isWithinRateLimit(c.env, "RL_STANDARD", `request:provider-refused:${route.path}`, getClientNetworkForLog(c), perMinute))) {
     refuse(c, "Too many unverified callbacks from this network. Retry later.");
   }

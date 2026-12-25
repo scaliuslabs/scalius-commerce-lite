@@ -430,7 +430,7 @@ export const manifest = {
     // Continues a Pathao refresh under way (a few dozen Pathao calls a run); otherwise it reads one KV key.
     { name: "pathao_places", schedule: "*/5 * * * *" },
   ],
-  // A fraud service may take its full 10 s (Paid; Free caps every run at 10 s).
+  // A fraud service may take its full 10 s (standard capacity; small capacity caps every run at 10 s).
   limits: { wallMs: 30_000 },
   translations: {
     bn: {
