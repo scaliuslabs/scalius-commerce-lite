@@ -1249,9 +1249,6 @@ export const CACHE_DEP_EXEMPT_TABLES: Readonly<Record<string, string>> = {
   // dashboard/checkout data evaluated live; no public cached read uses them.
   customer_marketing_consents: PRIVATE,
   customer_marketing_consent_events: PRIVATE,
-  marketing_runs: PRIVATE,
-  marketing_run_recipients: PRIVATE,
-  marketing_contact_slots: PRIVATE,
   customer_tag_links: PRIVATE,
   customer_segments: PRIVATE,
   customer_order_stats: PRIVATE,

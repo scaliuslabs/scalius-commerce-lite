@@ -210,11 +210,6 @@ export async function hashPassword(password: string, options: PasswordHashOption
   return `${PASSWORD_HASH_PREFIX}${name}$${text}$${toBase64Url(salt)}$${toBase64Url(hash)}`;
 }
 
-/** Whether `stored` is a hash this module (or Better Auth) wrote, whatever its parameters. */
-export function isPasswordHash(stored: string): boolean {
-  return parseStored(stored) !== null || BETTER_AUTH_HASH.test(stored);
-}
-
 /**
  * Checks `password` against `stored`. Better Auth's own scrypt hashes verify
  * with Better Auth's function; they carry no pepper.

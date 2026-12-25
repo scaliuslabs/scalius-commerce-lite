@@ -32,17 +32,6 @@ export const ORDER_CHANNEL_SOURCE_PRESETS = [
 ] as const;
 export type OrderChannelSourcePreset = (typeof ORDER_CHANNEL_SOURCE_PRESETS)[number];
 
-export function isOrderChannel(value: unknown): value is OrderChannel {
-  return typeof value === "string" && (ORDER_CHANNELS as readonly string[]).includes(value);
-}
-
 export function isOrderChannelSourcePreset(value: unknown): value is OrderChannelSourcePreset {
   return typeof value === "string" && (ORDER_CHANNEL_SOURCE_PRESETS as readonly string[]).includes(value);
-}
-
-/** True when a stored value is already a normalized source slug. */
-export function isNormalizedOrderChannelSource(value: unknown): value is string {
-  return typeof value === "string"
-    && value.length <= ORDER_CHANNEL_SOURCE_MAX_LENGTH
-    && ORDER_CHANNEL_SOURCE_PATTERN.test(value);
 }

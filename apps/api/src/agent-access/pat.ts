@@ -122,10 +122,3 @@ export async function issueAgentCredential(
     tokenHint: `${prefix}_${credentialId}_${secret.slice(0, 4)}…${secret.slice(-4)}`,
   };
 }
-
-export function getAgentTokenSafeHint(token: string): string | null {
-  const parsed = parseAgentCredential(token);
-  if (!parsed) return null;
-  const prefix = parsed.kind === "cli" ? "sc_cli" : "sc_pat";
-  return `${prefix}_${parsed.credentialId}_${parsed.secret.slice(0, 4)}…${parsed.secret.slice(-4)}`;
-}

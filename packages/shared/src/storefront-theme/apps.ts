@@ -64,7 +64,6 @@ export function storefrontProductAppBlocksSchemaOf(
   return z.array(storefrontProductAppBlockSchemaOf(values, bindings)).max(PLUGIN_PRODUCT_BLOCKS_MAX)
     .refine((blocks) => new Set(blocks.map((block) => block.id)).size === blocks.length, "Each block id appears once.");
 }
-export const storefrontProductAppBlocksSchema = storefrontProductAppBlocksSchemaOf();
 
 /**
  * An app's skin of a core-owned unit (`storefront.skins` of its manifest):

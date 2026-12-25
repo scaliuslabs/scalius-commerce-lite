@@ -40,7 +40,7 @@ export { BUILT_IN_EMAIL_PROVIDER_IDS } from "./provider";
 export { cloudflareEmail } from "./cloudflare";
 export { mailpitEmail } from "./mailpit";
 export { resendEmail } from "./resend";
-export { getEmailProviderReadiness, getEmailRuntimeSettings, isEmailProviderChoice } from "./settings";
+export { getEmailProviderReadiness, getEmailRuntimeSettings,  } from "./settings";
 export type { EmailProviderReadiness } from "./settings";
 
 const BUILT_IN_EMAIL_ADAPTERS: Record<BuiltInEmailProviderId, EmailAdapter> = {
