@@ -57,9 +57,7 @@ export interface MigratedSqliteOptions {
 export function createMigratedSqlite(options: MigratedSqliteOptions = {}): DatabaseSync {
   const provider = options.provider ?? "d1";
   const sqlite = new DatabaseSync(":memory:");
-  const image = migratedImage(provider, options.beforeMigration);
-  if (image) restoreMigratedImage(sqlite, image);
-  else sqlite.exec(compiledMigrationSql(provider, options.beforeMigration));
+  restoreMigratedImage(sqlite, migratedImage(provider, options.beforeMigration));
   // Table-rebuild migrations toggle the pragma themselves; set it last.
   sqlite.exec(`PRAGMA foreign_keys = ${options.foreignKeys === false ? "OFF" : "ON"}`);
   applyD1Limits(sqlite);
