@@ -13,7 +13,7 @@ import { buildAbsoluteStorefrontSeoUrl, getAbsoluteStorefrontSeoBaseUrl } from "
 import { serializeJsonForInlineScript } from "@/lib/safe-json";
 import { storefrontDataUnavailableResponse } from "@/lib/storefront-unavailable-response";
 import { navigationFromCategoryTree } from "@/components/header/nav-tree";
-import { navigationChildren } from "@/components/header/navigation-state";
+import CategoryDirectory from "@/components/catalog/CategoryDirectory.astro";
 import { catalogCopy } from "@/lib/catalog-copy";
 import { formatCount, pageLanguage } from "@/lib/store-time-zone";
 
@@ -85,50 +85,7 @@ const anchor = (index: number) => `department-${index + 1}`;
               </ul>
             </nav>
           )}
-          <div class="cat-index-grid">
-            {departments.map((department, index) => {
-              const groups = navigationChildren(department);
-              return (
-                <section class="cat-index-department" id={anchor(index)} aria-labelledby={`${anchor(index)}-title`}>
-                  <h2 id={`${anchor(index)}-title`}>
-                    <a href={department.href}>{department.title}</a>
-                  </h2>
-                  {groups.length > 0 && (
-                    <ul class="cat-index-groups">
-                      {groups.map((group) => {
-                        const leaves = navigationChildren(group);
-                        return (
-                          <li>
-                            <a class="cat-index-group" href={group.href}>
-                              {group.title}
-                            </a>
-                            {leaves.length > 0 && (
-                              <ul class="cat-index-leaves">
-                                {leaves.map((leaf) => (
-                                  <li>
-                                    <a href={leaf.href}>{leaf.title}</a>
-                                    {navigationChildren(leaf).length > 0 && (
-                                      <ul class="cat-index-leaves">
-                                        {navigationChildren(leaf).map((deepest) => (
-                                          <li>
-                                            <a href={deepest.href}>{deepest.title}</a>
-                                          </li>
-                                        ))}
-                                      </ul>
-                                    )}
-                                  </li>
-                                ))}
-                              </ul>
-                            )}
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  )}
-                </section>
-              );
-            })}
-          </div>
+          <CategoryDirectory departments={departments} anchor={anchor} />
           {tree.truncated && (
             <p class="cat-index-note">{copy.directory.truncated}</p>
           )}
@@ -214,83 +171,9 @@ const anchor = (index: number) => `department-${index + 1}`;
     border-color: var(--foreground);
   }
 
-  /* Departments flow in columns (Amazon's directory), each kept whole. */
-  .cat-index-grid {
-    columns: 1;
-    column-gap: 2rem;
-  }
-
-  @media (min-width: 40rem) {
-    .cat-index-grid {
-      columns: 2;
-    }
-  }
-
-  @media (min-width: 64rem) {
-    .cat-index-grid {
-      columns: 4;
-    }
-  }
-
-  .cat-index-department {
-    break-inside: avoid;
-    margin-bottom: 1.75rem;
-    scroll-margin-top: 1rem;
-  }
-
-  .cat-index-department h2 {
-    padding-bottom: 0.5rem;
-    border-bottom: 1px solid var(--border);
-    font-size: 1rem;
-    font-weight: 700;
-    line-height: 1.3;
-    overflow-wrap: anywhere;
-  }
-
-  .cat-index-groups {
-    margin-top: 0.5rem;
-  }
-
-  .cat-index-groups a {
-    display: inline-flex;
-    align-items: center;
-    min-height: 2rem;
-    font-size: 0.875rem;
-    line-height: 1.3;
-    overflow-wrap: anywhere;
-  }
-
-  .cat-index-group {
-    font-weight: 600;
-  }
-
-  .cat-index-leaves {
-    margin: 0 0 0.25rem 0.75rem;
-    padding-inline-start: 0.625rem;
-    border-inline-start: 1px solid var(--border);
-  }
-
-  .cat-index-leaves a {
-    color: var(--muted-foreground);
-  }
-
-  .cat-index-department a:hover,
-  .cat-index-leaves a:hover {
-    color: var(--foreground);
-    text-decoration: underline;
-    text-underline-offset: 0.2em;
-  }
-
-  .cat-index-department a:focus-visible,
   .cat-index-jump a:focus-visible {
     outline: 2px solid var(--foreground);
     outline-offset: 2px;
-  }
-
-  @media (pointer: coarse) {
-    .cat-index-groups a {
-      min-height: 2.75rem;
-    }
   }
 
   .cat-index-note,
