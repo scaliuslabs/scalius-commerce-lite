@@ -67,7 +67,7 @@ At small capacity every app is bundled into the store's Worker, so an app is add
 
 On a store with live installs, skip steps 2 and 3: upload the ZIP that `pnpm plugin pack` wrote on the Apps page. An unsigned upload, or one signed by a developer the store does not trust yet, installs only after a Super Admin chooses to trust the developer or to install the unsigned app.
 
-The developer key an app was installed with stays its signer: a registry or uploaded update signed by another key is refused (an app installed unsigned takes the key of its first signed update). To move an app to another developer, uninstall it keeping its data and install the new release. App ids under `scalius.*` are reserved for apps bundled with Scalius; a registry or upload install of one is refused.
+The developer key an app was installed with stays its signer: a registry or uploaded update signed by another key is refused (an app installed unsigned has no developer yet: its first signed update waits until a Super Admin accepts the developer who signed it). To move an app to another developer, uninstall it keeping its data and install the new release. App ids under `scalius.*` are reserved for apps bundled with Scalius; a registry or upload install of one is refused.
 
 Real apps in the Scalius repository's [`plugins/`](https://github.com/scaliuslabs/scalius-commerce-lite/tree/mono-repo/plugins): `bangladesh` (bKash, Nagad and SSLCommerz payments, SMS, courier history, couriers and place seeding, one feature per service) and `noor` (a theme of skins).
 
@@ -248,7 +248,7 @@ These fields describe the app on the Apps page. They give no access, and a chang
 Paths are relative to the app package, in lower case, without `..`. The packer reads each file and refuses it when:
 
 - its bytes do not match its type, or it is larger than its limit;
-- an SVG has elements other than drawing elements (no `script`, `foreignObject`, `image` or `a`), an `on*` attribute, a reference that is not to its own `#id`, a `url()` to another file, `@import`, a DOCTYPE or an entity.
+- an SVG has elements other than drawing elements (no `script`, `foreignObject`, `image` or `a`), an `on*` attribute, a reference that is not to its own `#id`, a style that loads anything (`url()` to another file, `@import`, `image-set()`, however it is escaped), an element inside `<style>`, `xml:base`, a DOCTYPE, an entity declaration, or an encoding other than UTF-8.
 
 The packer adds the digests of the images to the end of the bundle as a comment. Thus the bundle SHA-256 changes when only an image changes. The API serves the images to the dashboard at `/api/v1/admin/apps/<id>/assets/<icon | screenshot-N>` on the dashboard origin. It checks each image again, and sends it with `nosniff` and `Content-Security-Policy: sandbox`. An address with the current fingerprint (`?v=`) is cached for one year. A bundled app's images are compiled into the Worker (`assets.gen.ts`). A sandboxed app's images are in R2 at `private/plugins/<id>/<version>/<sha256>/assets/<path>`; `pnpm plugin` writes them to `dist/assets/` beside `dist/plugin.js`.
 

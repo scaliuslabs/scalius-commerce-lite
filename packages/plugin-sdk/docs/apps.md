@@ -200,7 +200,7 @@ A Super Admin reviews the access and activates the app. Required settings must b
 - An active app loads the new code and runs its data updates at once. If either fails, the previous version comes back and the app's page says why.
 - An update that asks for more access keeps the app `active`; only the new access waits for a Super Admin (the dashboard says how many permissions wait). A store can also let checkout continue when one of the app's blocking functions fails: that point then runs as an optional one until the blocking is approved again.
 - A bundled app follows the deployed code. If the deployed release cannot be installed, the app becomes `failed` with the reason.
-- An update of an installed app must come from the same signing key. An app installed unsigned takes the key of its first signed update. A bundled release is not checked this way.
+- An update of an installed app must come from the same signing key. The first signed update of an app installed unsigned names a new developer: a Super Admin accepts them in the dashboard before the new code runs, and the app keeps their key from then on. A bundled release is not checked this way.
 
 ### Pause and stop
 

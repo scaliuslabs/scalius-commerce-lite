@@ -25,7 +25,7 @@ import {
   isOfficialPluginKey,
   type PluginInstallation,
 } from "@scalius/core/modules/plugins";
-import { OFFICIAL_PLUGIN_REGISTRY, trustedKeyFrom } from "@scalius/shared/plugins/registry";
+import { OFFICIAL_PLUGIN_REGISTRY, PLUGIN_KEY_ID, trustedKeyFrom } from "@scalius/shared/plugins/registry";
 import { pluginCompatibility, PLUGIN_ID_PATTERN } from "@scalius/shared/plugins";
 import { ForbiddenError, ValidationError } from "../../utils/api-error";
 import { ok } from "../../utils/api-response";
@@ -55,6 +55,11 @@ const idParams = z.object({ id: z.string().regex(PLUGIN_ID_PATTERN).openapi({ de
 const registryIdSchema = z.string().regex(/^[a-z0-9][a-z0-9-]{0,31}$/).openapi({ description: "The registry's id (`official` for the official registry)." });
 const versionSchema = z.string().min(5).max(80).optional().openapi({ description: "A listed version; left out, the newest one." });
 
+/** The new developer key a Super Admin accepts for an app that was installed unsigned (`requirePinnedSigner`). */
+const acceptDeveloperSchema = z.string().regex(PLUGIN_KEY_ID).optional().openapi({
+  description: "A Super Admin's yes to a new developer: the key id a `signature_developer_new` refusal named. Needed once, when an app installed without a signature gets its first signed version.",
+});
+
 /** A release whose hash, signature or package does not check out. */
 const unverifiable = jsonResponse("The release failed verification", errorResponseSchema);
 const registryUnavailable = jsonResponse("The registry could not be read", errorResponseSchema);
@@ -77,6 +82,10 @@ function requireLiveInstalls(c: AppContext): void {
 function isSuperAdminPerson(c: AppContext): boolean {
   const actor = c.get("user") as { id?: string; isSuperAdmin?: boolean } | undefined;
   return Boolean(actor?.id) && actor?.isSuperAdmin === true && !c.get("agentPrincipal") && !c.get("pluginPrincipal");
+}
+
+function requireSuperAdminForDeveloper(c: AppContext): void {
+  if (!isSuperAdminPerson(c)) throw new ForbiddenError("Only the store owner can let a new developer take over an app.");
 }
 
 function actorId(c: AppContext): string | null {
@@ -335,10 +344,10 @@ export function registerAppLifecycleRoutes(app: OpenAPIHono<{ Bindings: Env }>, 
     when: "Use when updating an installed app to its newest registry release where live installs are on.",
     tags: ["Admin - Apps"],
     summary: "Update an app from its registry",
-    description: "Verifies and stores the new release, then replaces the code. An update runs with the access already approved; new access it asks for stays off until a Super Admin approves it (needsApproval). An active app loads the new code and runs its data updates at once; when either fails, the previous version comes back (rolledBack) and the reason is reported.",
+    description: "Verifies and stores the new release, then replaces the code. An update runs with the access already approved; new access it asks for stays off until a Super Admin approves it (needsApproval). The first signed version of an app installed without a signature needs a Super Admin's yes to its developer (acceptDeveloper). An active app loads the new code and runs its data updates at once; when either fails, the previous version comes back (rolledBack) and the reason is reported.",
     request: {
       params: idParams,
-      body: jsonBody(z.object({ expectedRevision: z.number().int().min(1), registryId: registryIdSchema, version: versionSchema })),
+      body: jsonBody(z.object({ expectedRevision: z.number().int().min(1), registryId: registryIdSchema, version: versionSchema, acceptDeveloper: acceptDeveloperSchema })),
     },
     responses: {
       200: jsonResponse("Updated, waiting for approval, or rolled back", detailEnvelope({ rolledBack: z.boolean(), error: z.string().nullable() })),
@@ -351,6 +360,7 @@ export function registerAppLifecycleRoutes(app: OpenAPIHono<{ Bindings: Env }>, 
     const db = c.get("db");
     const { id } = c.req.valid("param");
     const body = c.req.valid("json");
+    if (body.acceptDeveloper) requireSuperAdminForDeveloper(c);
     const current = await requirePluginInstallation(db, id);
     if (current.source === "bundled") {
       throw new PluginError("installation_source_conflict", `${current.manifest.name} is compiled into this deployment: update it with pnpm plugin add, then deploy.`);
@@ -361,14 +371,14 @@ export function registerAppLifecycleRoutes(app: OpenAPIHono<{ Bindings: Env }>, 
       return ok(c, { app: await deps.detail(c, current), rolledBack: false, error: null });
     }
     // Before anything is stored: an update keeps the developer the app was installed with.
-    requirePinnedSigner(current, { source: "registry", signerKeyId: release.signer?.id ?? null });
+    requirePinnedSigner(current, { source: "registry", signerKeyId: release.signer?.id ?? null, signerName: release.signer?.name, acceptedSignerKeyId: body.acceptDeveloper });
     await storeRelease(c.env, release, db);
     const { updatePluginToRelease } = await lifecycle();
     const result = await updatePluginToRelease(
       deps.lifecycleContext(c) as never,
       current,
       { manifest: release.manifest, sha256: release.sha256, signerKeyId: release.signer?.id ?? null, source: "registry" },
-      { expectedRevision: body.expectedRevision },
+      { expectedRevision: body.expectedRevision, acceptedSignerKeyId: body.acceptDeveloper },
     );
     return ok(c, { app: await deps.detail(c, result.installation), rolledBack: result.rolledBack, error: result.error });
   });
@@ -386,11 +396,12 @@ export function registerAppLifecycleRoutes(app: OpenAPIHono<{ Bindings: Env }>, 
     },
     tags: ["Admin - Apps"],
     summary: "Install or update an app from a package file",
-    description: "A ZIP of what `pnpm plugin pack` writes (manifest.json, plugin.js, assets/, signature.json when signed). It goes through the registry's checks. An unsigned package (allowUnsigned) or one signed by a developer the store does not trust yet (trustDeveloper) needs a Super Admin's explicit choice.",
+    description: "A ZIP of what `pnpm plugin pack` writes (manifest.json, plugin.js, assets/, signature.json when signed). It goes through the registry's checks. An unsigned package (allowUnsigned) or one signed by a developer the store does not trust yet (trustDeveloper) needs a Super Admin's explicit choice, and so does the first signed version of an app installed without a signature (acceptDeveloper).",
     request: {
       query: z.object({
         allowUnsigned: z.enum(["true", "false"]).optional().openapi({ description: "true: a Super Admin accepts a package without a signature." }),
         trustDeveloper: z.enum(["true", "false"]).optional().openapi({ description: "true: a Super Admin trusts the package's developer key from now on." }),
+        acceptDeveloper: acceptDeveloperSchema,
       }),
       body: {
         required: true,
@@ -409,6 +420,7 @@ export function registerAppLifecycleRoutes(app: OpenAPIHono<{ Bindings: Env }>, 
     if ((trust.allowUnsigned || trust.trustDeveloper) && !isSuperAdminPerson(c)) {
       throw new ForbiddenError("Only the store owner can install an unsigned app or trust a new developer.");
     }
+    if (query.acceptDeveloper) requireSuperAdminForDeveloper(c);
     const declared = Number(c.req.header("content-length") ?? "0");
     if (declared > PLUGIN_PACKAGE_MAX_BYTES) throw new PluginError("package_invalid", "The package is larger than 20 MiB.");
     const bytes = new Uint8Array(await c.req.arrayBuffer());
@@ -422,7 +434,7 @@ export function registerAppLifecycleRoutes(app: OpenAPIHono<{ Bindings: Env }>, 
       throw new PluginError("installation_source_conflict", `${current.manifest.name} is compiled into this deployment: update it with pnpm plugin add, then deploy.`);
     }
     // Before anything is stored or trusted: an update keeps the developer the app was installed with.
-    if (current) requirePinnedSigner(current, { source: "upload", signerKeyId: release.signer?.id ?? null });
+    if (current) requirePinnedSigner(current, { source: "upload", signerKeyId: release.signer?.id ?? null, signerName: release.signer?.name, acceptedSignerKeyId: query.acceptDeveloper });
     await storeRelease(c.env, release, db);
     if (newKey) await trustDeveloperKey(db, newKey);
     if (!current) {
@@ -434,7 +446,7 @@ export function registerAppLifecycleRoutes(app: OpenAPIHono<{ Bindings: Env }>, 
       deps.lifecycleContext(c) as never,
       current,
       { manifest: release.manifest, sha256: release.sha256, signerKeyId: release.signer?.id ?? null, source: "upload" },
-      { expectedRevision: current.revision },
+      { expectedRevision: current.revision, acceptedSignerKeyId: query.acceptDeveloper },
     );
     return ok(c, { app: await deps.detail(c, result.installation), updated: true, rolledBack: result.rolledBack, error: result.error });
   });
