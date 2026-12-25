@@ -21,7 +21,7 @@ export function OrderAttributesCard({ attributes, apps = [] }: { attributes?: Re
 
   return (
     <Card>
-      <CardHeader><CardTitle>{t("attributes.title")}</CardTitle></CardHeader>
+      <CardHeader><CardTitle as="h2">{t("attributes.title")}</CardTitle></CardHeader>
       <CardContent>
         <div className="space-y-4">
           {groups.map((group) => (

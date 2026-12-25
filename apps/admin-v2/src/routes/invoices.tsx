@@ -13,7 +13,7 @@ import {
 } from "~/components/admin/orderview/InvoiceSheet";
 import { LocaleScope, useLocale, useMessages } from "~/i18n";
 import { InvoiceCopyToggle, invoiceLanguage } from "~/components/admin/invoice-copy-language";
-import { parseInvoiceCopy } from "~/components/admin/invoice-copy-search";
+import { parseInvoiceCopy, type InvoiceCopySearch } from "~/components/admin/invoice-copy-search";
 import { orderInvoiceMessages as orderDetailMessages } from "~/i18n/order-invoice";
 import { apiData } from "~/lib/api";
 import { getAdminRouteContext } from "~/lib/admin-route-context";
@@ -40,8 +40,12 @@ async function loadInvoices(ids: readonly string[]): Promise<InvoiceDocument[]> 
 }
 
 export const Route = createFileRoute("/invoices")({
-  // `?copy=staff`: every sheet in the staff member's language; otherwise each in its order's.
-  validateSearch: (search: Record<string, unknown>) => ({ ids: parseInvoiceIds(search.ids).join(","), ...parseInvoiceCopy(search) }),
+  // `?slip=1`: packing slips (no prices). `?copy=staff`: every sheet in the staff member's language; otherwise each in its order's.
+  validateSearch: (search: Record<string, unknown>): { ids: string; slip?: "1" } & InvoiceCopySearch => ({
+    ids: parseInvoiceIds(search.ids).join(","),
+    ...(search.slip === "1" || search.slip === 1 ? { slip: "1" as const } : {}),
+    ...parseInvoiceCopy(search),
+  }),
   // Same sign-in gates as the admin shell; the invoice API enforces RBAC.
   beforeLoad: async () => {
     await getAdminRouteContext();
@@ -63,6 +67,7 @@ function InvoicesPage() {
   const t = useMessages(orderDetailMessages);
   const documents = Route.useLoaderData();
   const search = Route.useSearch();
+  const packingSlip = search.slip === "1";
   const staffCopy = search.copy === "staff";
   const dashboard = useLocale();
   const businessNameMissing = documents.some((document) => !invoiceBusinessName(document));
@@ -76,8 +81,8 @@ function InvoicesPage() {
             <Link to="/admin/orders">{t("backToOrders")}</Link>
           </Button>
           <div className="flex items-center gap-2">
-            <p className="text-body text-muted-foreground">{t("invoice.count", { count: documents.length })}</p>
-            <InvoiceCopyToggle staffCopy={staffCopy} buyerLanguages={documents.map((document) => document.buyerLanguage)} dashboard={dashboard} search={{ ids: search.ids }} />
+            <p className="text-body text-muted-foreground">{t(packingSlip ? "invoice.slipCount" : "invoice.count", { count: documents.length })}</p>
+            <InvoiceCopyToggle staffCopy={staffCopy} buyerLanguages={documents.map((document) => document.buyerLanguage)} dashboard={dashboard} search={{ ids: search.ids, ...(packingSlip ? { slip: "1" as const } : {}) }} />
             <Button onClick={() => window.print()} disabled={documents.length === 0}>{t("invoice.print")}</Button>
           </div>
           {businessNameMissing ? (
@@ -95,7 +100,7 @@ function InvoicesPage() {
       ) : (
         documents.map((document) => (
           <LocaleScope key={document.order.id} locale={invoiceLanguage(document.buyerLanguage, staffCopy, dashboard)}>
-            <InvoiceSheet document={document} />
+            <InvoiceSheet document={document} packingSlip={packingSlip} />
           </LocaleScope>
         ))
       )}

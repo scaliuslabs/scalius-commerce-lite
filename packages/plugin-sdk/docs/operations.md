@@ -447,7 +447,7 @@ Body:
 
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
-| `name` | string | yes | 2 to 100 characters |
+| `name` | string | yes | 1 to 100 characters |
 | `slug` | string |  | Omit to derive it from the name; a taken one gets a -2, -3… suffix. Storefront query keys (`brand`, `category`, `q`, `sort`…) are refused; 2 to 100 characters; pattern `^[a-z0-9]+(?:-[a-z0-9]+)*$` |
 | `valueType` | "text" \| "number" \| "boolean" \| "enum" |  | default `"text"` |
 | `unit` | string \| null |  | Number attributes only; 1 to 16 characters |
@@ -569,7 +569,7 @@ Body:
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
 | `expectedRevision` | integer | yes | The attribute's `revision` you read; a attribute changed since is refused with 409 and nothing changes; at least 1 |
-| `name` | string |  | 2 to 100 characters |
+| `name` | string |  | 1 to 100 characters |
 | `slug` | string |  | 2 to 100 characters; pattern `^[a-z0-9]+(?:-[a-z0-9]+)*$` |
 | `unit` | string \| null |  | A number attribute's unit; null removes it. A new unit rewrites the text of every product value (`15.6 inch`); 1 to 16 characters |
 | `groupId` | string \| null |  | A live attribute group; null ungroups it; 1 to 180 characters |
@@ -847,7 +847,7 @@ Body:
 
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
-| `name` | string | yes | 3 to 100 characters |
+| `name` | string | yes | 1 to 100 characters |
 | `description` | string \| null |  | at most 100000 characters |
 | `content` | string \| null |  | at most 100000 characters |
 | `slug` | string |  | Omit to derive the web address from the name; a taken one gets a -2, -3… suffix; 3 to 100 characters; pattern `^[a-z0-9]+(?:-[a-z0-9]+)*$` |
@@ -996,7 +996,7 @@ Body:
 
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
-| `name` | string | yes | 3 to 100 characters |
+| `name` | string | yes | 1 to 100 characters |
 | `description` | string \| null | yes | at most 100000 characters |
 | `content` | string \| null |  | at most 100000 characters |
 | `slug` | string | yes | 3 to 100 characters; pattern `^[a-z0-9]+(?:-[a-z0-9]+)*$` |
@@ -1029,7 +1029,7 @@ Body:
 
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
-| `name` | string | yes | 3 to 100 characters |
+| `name` | string | yes | 1 to 100 characters |
 | `slug` | string |  | The collection's handle: lower-case letters, digits and single dashes, unique in the store (trash included). Omit on create to derive it from the name; 3 to 100 characters; pattern `^[a-z0-9]+(?:-[a-z0-9]+)*$` |
 | `description` | string \| null |  | at most 100000 characters |
 | `content` | string \| null |  | at most 100000 characters |
@@ -1151,7 +1151,7 @@ Body:
 
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
-| `name` | string |  | 3 to 100 characters |
+| `name` | string |  | 1 to 100 characters |
 | `slug` | string |  | The collection's handle: lower-case letters, digits and single dashes, unique in the store (trash included). Omit on create to derive it from the name; 3 to 100 characters; pattern `^[a-z0-9]+(?:-[a-z0-9]+)*$` |
 | `description` | string \| null |  | at most 100000 characters |
 | `content` | string \| null |  | at most 100000 characters |
@@ -3159,7 +3159,7 @@ Parameters:
 
 | Name | In | Type | Required | Notes |
 | --- | --- | --- | --- | --- |
-| `event` | path | "order_created" \| "order_confirmed" \| "order_processing" \| "order_shipped" \| "order_ready_for_pickup" \| "order_delivered" \| "order_completed" \| "order_cancelled" \| "order_returned" \| "order_updated" \| "return_approved" \| "return_received" \| "refund_processing" \| "refund_failed" \| "order_refunded" \| "order_partially_refunded" \| "payment_balance_paid" \| "support_request_submitted" \| "support_request_status_updated" \| "order_digital_delivered" \| "gift_card_issued" \| "gift_card_sent" \| "review_request" \| "conversation_reply" | yes | The message: an order event (`order_shipped`, `order_delivered`...), digital delivery, a gift card, a review request or a reply in the inbox. The list may grow |
+| `event` | path | "order_created" \| "order_confirmed" \| "order_processing" \| "order_shipped" \| "order_ready_for_pickup" \| "order_delivered" \| "order_completed" \| "order_cancelled" \| "order_returned" \| "order_updated" \| "return_approved" \| "return_received" \| "refund_processing" \| "refund_failed" \| "order_refunded" \| "order_partially_refunded" \| "payment_balance_paid" \| "support_request_submitted" \| "support_request_status_updated" \| "order_digital_delivered" \| "gift_card_issued" \| "gift_card_sent" \| "review_request" \| "payment_request" \| "conversation_reply" | yes | The message: an order event (`order_shipped`, `order_delivered`...), digital delivery, a gift card, a review request or a reply in the inbox. The list may grow |
 | `locale` | query | string |  | One of the store's languages (`languages.list`); omit for the store's default language; pattern `^[a-z]{2}$` |
 
 Response `data`:
@@ -3200,7 +3200,7 @@ Parameters:
 
 | Name | In | Type | Required | Notes |
 | --- | --- | --- | --- | --- |
-| `event` | path | "order_created" \| "order_confirmed" \| "order_processing" \| "order_shipped" \| "order_ready_for_pickup" \| "order_delivered" \| "order_completed" \| "order_cancelled" \| "order_returned" \| "order_updated" \| "return_approved" \| "return_received" \| "refund_processing" \| "refund_failed" \| "order_refunded" \| "order_partially_refunded" \| "payment_balance_paid" \| "support_request_submitted" \| "support_request_status_updated" \| "order_digital_delivered" \| "gift_card_issued" \| "gift_card_sent" \| "review_request" \| "conversation_reply" | yes | The message: an order event (`order_shipped`, `order_delivered`...), digital delivery, a gift card, a review request or a reply in the inbox. The list may grow |
+| `event` | path | "order_created" \| "order_confirmed" \| "order_processing" \| "order_shipped" \| "order_ready_for_pickup" \| "order_delivered" \| "order_completed" \| "order_cancelled" \| "order_returned" \| "order_updated" \| "return_approved" \| "return_received" \| "refund_processing" \| "refund_failed" \| "order_refunded" \| "order_partially_refunded" \| "payment_balance_paid" \| "support_request_submitted" \| "support_request_status_updated" \| "order_digital_delivered" \| "gift_card_issued" \| "gift_card_sent" \| "review_request" \| "payment_request" \| "conversation_reply" | yes | The message: an order event (`order_shipped`, `order_delivered`...), digital delivery, a gift card, a review request or a reply in the inbox. The list may grow |
 
 Body:
 
@@ -3460,7 +3460,7 @@ Response `data`:
 
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
-| `events` | { id: string, kind: "placed" \| "comment" \| "status_changed" \| "details_edited" \| "items_edited" \| "shipment_created" \| "cod_started" \| "cod_collected" \| "cod_failed" \| "cod_returned" \| "payment_recorded" \| "refund_recorded" \| "refund_kept" \| "return_created" \| "return_approved" \| "return_received" \| "parcel_returned" \| "request_submitted" \| "request_resolved" \| "archived" \| "unarchived" \| "invoice_issued" \| "fulfillment_location_changed" \| "prices_set" \| "pos_sale" \| "app_event" \| "stock_held" \| "late_payment" \| "payment_dispute" \| "delivery_message" \| "terms_accepted" \| "courier_report", body: string \| null, data: Record<string, unknown> \| null, actorName: string \| null, actorId: string \| null, own: boolean, createdAt: string }[] | yes |  |
+| `events` | { id: string, kind: "placed" \| "comment" \| "status_changed" \| "details_edited" \| "items_edited" \| "shipment_created" \| "cod_started" \| "cod_collected" \| "cod_failed" \| "cod_returned" \| "payment_recorded" \| "payment_shared" \| "refund_recorded" \| "refund_kept" \| "return_created" \| "return_approved" \| "return_received" \| "parcel_returned" \| "request_submitted" \| "request_resolved" \| "archived" \| "unarchived" \| "invoice_issued" \| "fulfillment_location_changed" \| "prices_set" \| "pos_sale" \| "app_event" \| "stock_held" \| "late_payment" \| "payment_link" \| "payment_dispute" \| "delivery_message" \| "terms_accepted" \| "courier_report", body: string \| null, data: Record<string, unknown> \| null, actorName: string \| null, actorId: string \| null, own: boolean, createdAt: string }[] | yes |  |
 | `nextCursor` | string \| null | yes |  |
 
 ## order_uploads
@@ -3589,6 +3589,7 @@ Body:
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
 | `expectedRevision` | integer |  | The order's revision you read: `revision` in the order orders.get and every order write answer (the dashboard's order page calls it `version`). A change since is refused with 409 `order_revision_conflict` and nothing changes. Omit it to act on the order as it is; at least 1 |
+| `notifyCustomer` | boolean |  | False sends the customer no delivered message. Default true |
 
 Response `data`:
 
@@ -3749,7 +3750,7 @@ Body:
 
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
-| `title` | string | yes | 3 to 100 characters |
+| `title` | string | yes | 1 to 100 characters |
 | `slug` | string |  | Omit to derive the web address from the title; a taken or reserved one gets a -2, -3… suffix; 3 to 100 characters; pattern `^[a-z0-9]+(?:-[a-z0-9]+)*$` |
 | `content` | string | yes |  |
 | `excerpt` | string \| null |  | at most 500 characters; default `null` |
@@ -3833,7 +3834,7 @@ Body:
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
 | `expectedRevision` | integer | yes | at least 1 |
-| `title` | string |  | 3 to 100 characters |
+| `title` | string |  | 1 to 100 characters |
 | `slug` | string |  | 3 to 100 characters; pattern `^[a-z0-9]+(?:-[a-z0-9]+)*$` |
 | `content` | string |  |  |
 | `excerpt` | string \| null |  | at most 500 characters |
@@ -3977,9 +3978,10 @@ Body:
 | --- | --- | --- | --- |
 | `amountMinor` | integer | yes | What was received, in minor units of the order's `currency`; at most its `balanceDueMinor`; 1 to 9000000000000 |
 | `via` | "bank_transfer" \| "cash" \| "cheque" \| "card_terminal" \| "mobile_wallet" \| "other" | yes | How it was received |
-| `reference` | string \| null |  | The bank, cheque or transfer reference; at most 120 characters |
+| `reference` | string \| null |  | The transaction, bank or cheque reference, such as a bKash transaction id. One already recorded on another payment is refused with 409 `payment_reference_used` (`details.orderId`, `details.orderNumber`); capitals and spaces do not matter. Not checked for `cash` and `other`; at most 120 characters |
 | `note` | string \| null |  | at most 500 characters |
 | `expectedRevision` | integer |  | The order's revision you read: `revision` in the order orders.get and every order write answer (the dashboard's order page calls it `version`). A change since is refused with 409 `order_revision_conflict` and nothing changes. Omit it to act on the order as it is; at least 1 |
+| `allowReusedReference` | boolean |  | Record it although its reference is on another recorded payment: one transfer paid for both. Ask staff first |
 | `allowOpenAttempt` | boolean |  | Record it, for the amount given, even though the buyer has a payment page open for the order that could still be paid: the order's open payment pages are cancelled at their provider in the same write, whether or not one was open when you read the order. If the buyer still pays on one, that payment is applied to what the order then owes when it is exactly that; on an order already paid in full it is refunded automatically (a late payment, with a timeline line; the order shows it as received until the refund lands); any other amount is left on the order for staff to reconcile, never counted. Without it, an open page (one the buyer touched within the last 24 hours, or a provider still processing a payment on one), or a payment being set up or charged right now, refuses the payment with 409 `payment_in_progress` (`details.paymentAttemptId`, `details.status`); one being set up or charged is refused either way |
 
 Response `data`:
@@ -4467,7 +4469,7 @@ Body:
 
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
-| `name` | string | yes | 3 to 100 characters |
+| `name` | string | yes | 1 to 100 characters |
 | `description` | string \| null |  | at least 10 characters |
 | `slug` | string |  | Omit to derive the web address from the name; a taken one gets a -2, -3… suffix; 3 to 100 characters; pattern `^[a-z0-9]+(?:-[a-z0-9]+)*$` |
 | `status` | "active" \| "draft" |  | An active product needs a price above 0 on every SKU; default `"draft"` |
@@ -4621,7 +4623,7 @@ Body:
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
 | `expectedRevision` | integer | yes | The product's `revision` you read; a product changed since is refused with 409 and nothing is saved; at least 0 |
-| `name` | string |  | 3 to 100 characters |
+| `name` | string |  | 1 to 100 characters |
 | `description` | string \| null |  | at least 10 characters |
 | `slug` | string |  | 3 to 100 characters; pattern `^[a-z0-9]+(?:-[a-z0-9]+)*$` |
 | `status` | "active" \| "draft" |  | An active product needs a price above 0 |
@@ -4836,7 +4838,8 @@ Body:
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
 | `amountMinor` | integer | yes | What goes back, in minor units of the order's `currency`; at most what was paid less what was refunded; 1 to 9000000000000 |
-| `lines` | { orderItemId: string, quantity: integer }[] |  | Which order lines (and how many units of each) the refund is for; each at most its quantity less what earlier refunds named. They set no amount. Omit for an amount-only refund; 1 to 99 items |
+| `lines` | { orderItemId: string, quantity: integer }[] |  | Which order lines (and how many units of each) the refund is for; each at most its quantity less what earlier refunds named. They set no amount. They say what the refund's documents show, not what the order owes: money for units that have not come back settles no returned goods, any other refund does unless it is marked `goodwill`; 1 to 99 items |
+| `goodwill` | boolean |  | True for money given for no item (a late delivery): items that come back later are still owed in full. Without it, a refund settles what the order owes for returned goods, now or later. Not together with lines |
 | `reason` | string | yes | Why, for the order timeline (staff read it); 1 to 300 characters |
 | `settlement` | "original" \| "store_credit" |  | `original`: back to the payments it came from. `store_credit`: one new gift card for the whole amount, sent to the order contact. An app or agent may give store credit only for money a provider captured (or gift-card value); over a cash-on-delivery or recorded payment it is refused with reason `store_credit_needs_staff`; default `"original"` |
 | `gateway` | string |  | Refund only payments taken by this method (`cod`, a gateway id or an app provider's `<plugin id>:<provider id>`); 1 to 160 characters |
@@ -6880,7 +6883,7 @@ The resources and shapes the operations name.
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
 | `id` | string | yes |  |
-| `name` | string | yes | 2 to 100 characters, unique in the store (any case), trashed attributes included |
+| `name` | string | yes | 1 to 100 characters, unique in the store (any case), trashed attributes included |
 | `slug` | string | yes | The storefront filter's query key: lowercase letters, digits and hyphens, unique in the store |
 | `valueType` | "text" \| "number" \| "boolean" \| "enum" | yes | `text` (free text, optional preset values), `number` (a number, with `unit`), `boolean` (yes or no) or `enum` (one of its values, `attribute_values.list`). Fixed once created: changing it rewrites every product value, which stays the dashboard's |
 | `unit` | string \| null | yes | A number attribute's unit (`inch`, `GB`); null for every other type |
@@ -7386,7 +7389,7 @@ Type: { type: "resource", resourceType: "page" | "category" | "collection" | "pr
 
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
-| `event` | "order_created" \| "order_confirmed" \| "order_processing" \| "order_shipped" \| "order_ready_for_pickup" \| "order_delivered" \| "order_completed" \| "order_cancelled" \| "order_returned" \| "order_updated" \| "return_approved" \| "return_received" \| "refund_processing" \| "refund_failed" \| "order_refunded" \| "order_partially_refunded" \| "payment_balance_paid" \| "support_request_submitted" \| "support_request_status_updated" \| "order_digital_delivered" \| "gift_card_issued" \| "gift_card_sent" \| "review_request" \| "conversation_reply" | yes | The message: an order event (`order_shipped`, `order_delivered`...), digital delivery, a gift card, a review request or a reply in the inbox. The list may grow |
+| `event` | "order_created" \| "order_confirmed" \| "order_processing" \| "order_shipped" \| "order_ready_for_pickup" \| "order_delivered" \| "order_completed" \| "order_cancelled" \| "order_returned" \| "order_updated" \| "return_approved" \| "return_received" \| "refund_processing" \| "refund_failed" \| "order_refunded" \| "order_partially_refunded" \| "payment_balance_paid" \| "support_request_submitted" \| "support_request_status_updated" \| "order_digital_delivered" \| "gift_card_issued" \| "gift_card_sent" \| "review_request" \| "payment_request" \| "conversation_reply" | yes | The message: an order event (`order_shipped`, `order_delivered`...), digital delivery, a gift card, a review request or a reply in the inbox. The list may grow |
 | `locale` | string | yes | The store language it is in |
 | `email` | { subject: string, body: string } | yes |  |
 | `sms` | { body: string } | yes |  |

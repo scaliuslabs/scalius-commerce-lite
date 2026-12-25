@@ -50,7 +50,7 @@ export function PaymentIssues({ issues, lateMoney, money, methodLabel, refreshBu
           <ul className="divide-y text-muted-foreground">
             {lateMoney.map((late) => (
               <li key={late.paymentId} className="py-2">
-                {t(late.held ? late.asked ? "late.held" : "late.releasing" : late.asked ? "late.asked" : "late.sending", {
+                {t(late.paymentMethod === "cod" ? "late.cash" : late.held ? late.asked ? "late.held" : "late.releasing" : late.asked ? "late.asked" : "late.sending", {
                   amount: money(late.amount),
                   gateway: methodLabel(late.paymentMethod),
                 })}

@@ -7,12 +7,12 @@ import tailwindcss from "@tailwindcss/vite";
 import deferredPartytown from "./integrations/deferred-partytown.mjs";
 import buildEnvIsolation from "./integrations/build-env-isolation.mjs";
 import buildPaths from "./integrations/build-paths.mjs";
+import contentNames from "./integrations/content-names.mjs";
 import surfaceSheets from "./integrations/surface-sheets.mjs";
 import { partytownConfig } from "./src/lib/partytown-config.ts";
 import { pathDecodes } from "./src/lib/canonical-redirect.ts";
 import { isAbsolute } from "node:path";
 import cloudflare from "@astrojs/cloudflare";
-import { readBuildAssetsDirectory } from "./scripts/build-assets-directory.mjs";
 import { devApiWorkerName, devOrigins, readDevPorts } from "../../scripts/dev-ports.mjs";
 import { writeDevWranglerConfig } from "../../scripts/dev-secrets.mjs";
 import { resolveHost } from "../../scripts/capacity.mjs";
@@ -40,9 +40,6 @@ function devStatePath(value) {
   }
   return value;
 }
-const buildAssetsDirectory = readBuildAssetsDirectory(
-  new URL("./src/config/build-id.ts", import.meta.url),
-);
 // Local ports (scripts/dev-ports.mjs): `astro dev` listens on the storefront
 // port and calls the API on the API port. Dev tooling only, never a Worker var.
 const devPorts = readDevPorts();
@@ -67,10 +64,6 @@ export default defineConfig({
   // request from dashboard media settings and the platform media URL.
 
   build: {
-    // Astro's entry chunk name can remain stable when a referenced client module
-    // changes. Scope the whole asset directory to BUILD_ID so a browser can safely
-    // cache deployed JS/CSS as immutable without executing a previous build.
-    assets: buildAssetsDirectory,
     // Bundled CSS stays out of the HTML: route and component sheets are
     // cached, immutable files the browser reuses across pages, discovered in
     // the head beside the shared sheet (no extra round trip). Only sheets
@@ -95,6 +88,8 @@ export default defineConfig({
     // The store's header, footer, section and card styles are sheets linked
     // only where the store draws them, not on every page a theme draws.
     surfaceSheets(),
+    // After every built file exists: each is named by its content.
+    contentNames(),
     react(),
     deferredPartytown({
       config: partytownConfig,

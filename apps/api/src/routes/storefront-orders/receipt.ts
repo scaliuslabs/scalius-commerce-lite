@@ -26,7 +26,7 @@ import {
   orderLineTypesSql,
   presentBuyerPaymentTerms,
 } from "@scalius/core/modules/orders";
-import { checkoutHoldExpiredSql } from "@scalius/core/modules/payments";
+import { checkoutHoldExpiredSql, paymentHeldSql } from "@scalius/core/modules/payments";
 import { resolvePaymentSessionRecovery } from "../payment/payment-session-create";
 import {
   buyerOrderDetailViewSchema,
@@ -91,11 +91,13 @@ import {
   withOrderLineExtras,
 } from "../shared/order-line-extras";
 import {
+  firstNameOf,
   receiptSupportRequestSchema,
   receiptSupportRequestActionSchema,
   CUSTOMER_SESSION_HEADER,
   getCustomerSessionTokenFromRequest,
 } from "./shared";
+import { afterResponse } from "../../background/after-response";
 import { sendAuthOtp } from "../../background/otp-sender";
 
 const app = new OpenAPIHono<{ Bindings: Env }>();
@@ -213,7 +215,8 @@ const orderReceiptSchema = z.object({
 // of the order's phone, or its email, it opens a status view: first name,
 // items, totals and tracking; no address, phone, email or surname. Order
 // numbers are guessable, so every miss (number or contact) is the same 404,
-// and each buyer IP and each order get a strict budget. Full details,
+// each buyer IP and each order get a strict budget, and an order's day takes 20
+// misses from everywhere before only a code opens it. Full details,
 // requests, downloads and messages need a code through a channel the merchant
 // chose, sent to a contact saved on the order.
 
@@ -270,11 +273,6 @@ async function enforceOrderLookupRateLimit(env: Env, reference: string): Promise
   }
 }
 
-function firstNameOf(name: string | null): string | null {
-  const first = name?.trim().split(/\s+/)[0] ?? "";
-  return first ? first.slice(0, 40) : null;
-}
-
 const orderLookupStatusRoute = createRoute({
   agent: {
     exposure: "excluded",
@@ -311,8 +309,11 @@ app.openapi(orderLookupStatusRoute, async (c) => {
   const { reference, contact } = c.req.valid("json");
   await enforceOrderLookupRateLimit(c.env, reference);
 
-  const found = await findOrderByReferenceAndContact(db, reference, contact);
-  if (!found) throw new NotFoundError(ORDER_LOOKUP_NOT_FOUND_MESSAGE);
+  const found = await findOrderByReferenceAndContact(db, {
+    reference,
+    contact,
+    encryptionKey: getCredentialEncryptionKey(c.env as unknown as Record<string, unknown>),
+  });
   const order = await db
     .select({
       id: orders.id,
@@ -435,8 +436,8 @@ const sendOrderLookupOtpRoute = createRoute({
         "application/json": {
           schema: successEnvelope(z.object({
             message: z.string(),
-            destination: z.string(),
-            channel: z.enum(CUSTOMER_AUTH_OTP_CHANNELS),
+            destination: z.string().nullable().openapi({ description: "Null once the order had too many wrong contacts today: the answer then says the same whether the contact was right or not." }),
+            channel: z.enum(CUSTOMER_AUTH_OTP_CHANNELS).nullable(),
             resendAfterSeconds: z.number().int(),
           })),
         },
@@ -461,7 +462,14 @@ app.openapi(sendOrderLookupOtpRoute, async (c) => {
     credentialEncryptionKey: getCredentialEncryptionKey(env),
     appProviders: requestAppProviders(c),
   });
-  await sendAuthOtp(c, c.get("db"), result.otpDelivery);
+  const { otpDelivery, afterAnswer } = result;
+  if (otpDelivery) await sendAuthOtp(c, db, otpDelivery);
+  if (afterAnswer) {
+    await afterResponse(c, "Order code", async () => {
+      const delivery = await afterAnswer();
+      if (delivery) await sendAuthOtp(c, db, delivery);
+    });
+  }
   return ok(c, {
     message: result.message,
     destination: result.destination,
@@ -612,6 +620,7 @@ app.openapi(getOrderReceiptRoute, async (c) => {
       shipmentClaimId: orders.shipmentClaimId,
       shipmentClaimExpiresAt: orders.shipmentClaimExpiresAt,
       holdExpired: checkoutHoldExpiredSql(),
+      paymentHeld: paymentHeldSql(id),
       lineTypes: orderLineTypesSql(),
       ...buyerOrderViewSelection(),
       createdAt: sql<number>`CAST(${orders.createdAt} AS INTEGER)`,

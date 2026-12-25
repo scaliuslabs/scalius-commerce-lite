@@ -127,7 +127,7 @@ export function OrderRowCancelDialog({
       onOpenChange={onOpenChange}
       orderName={shown ? formatOrderNumber(shown.orderNumber, shown.id) : ""}
       restock={items.data ? restockedUnits({ items: items.data }) : null}
-      notify={Boolean(shown?.customerEmail)}
+      notify={Boolean(shown?.customerEmail || shown?.customerPhone)}
       pending={pending}
       onConfirm={(reason, notifyCustomer) => {
         if (order) onConfirm(order, reason, notifyCustomer);

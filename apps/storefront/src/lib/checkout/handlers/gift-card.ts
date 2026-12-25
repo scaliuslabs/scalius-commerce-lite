@@ -1,3 +1,4 @@
+import { NO_PAYMENT_METHOD } from "@scalius/shared/order-payment-methods";
 import type { GatewayHandler, PaymentContext, PaymentResult } from "../types";
 import { createOrder } from "../create-order";
 import { pagePath } from "@/lib/presence-url";
@@ -7,16 +8,16 @@ import { paymentFailure } from "./failure";
 export const GIFT_CARD_PAYMENT_METHOD = "gift_card";
 
 /**
- * Gift cards cover the whole order (the quote's amount due is 0 and the only
- * allowed method is `gift_card`): place the order, nothing else to collect.
+ * Nothing is left to collect (the quote's only method is `gift_card`: the
+ * cards cover the whole order; or `none`: it costs nothing): place the order.
  */
-export const giftCardHandler: GatewayHandler = {
-  id: GIFT_CARD_PAYMENT_METHOD,
+const settledHandler = (id: string): GatewayHandler => ({
+  id,
 
   async processPayment(ctx: PaymentContext): Promise<PaymentResult> {
     try {
-      const { orderId } = await createOrder(ctx.checkoutData, GIFT_CARD_PAYMENT_METHOD);
-      ctx.onOrderCreated?.(orderId, GIFT_CARD_PAYMENT_METHOD);
+      const { orderId } = await createOrder(ctx.checkoutData, id);
+      ctx.onOrderCreated?.(orderId, id);
       return {
         success: true,
         redirectUrl: pagePath(`/order-success?orderId=${encodeURIComponent(orderId)}`),
@@ -25,4 +26,7 @@ export const giftCardHandler: GatewayHandler = {
       return paymentFailure(err, ctx, "orderProcessingFailedText");
     }
   },
-};
+});
+
+export const giftCardHandler = settledHandler(GIFT_CARD_PAYMENT_METHOD);
+export const nothingToPayHandler = settledHandler(NO_PAYMENT_METHOD);

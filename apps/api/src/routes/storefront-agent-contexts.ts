@@ -553,12 +553,11 @@ const applyDiscountRoute = cartMutationRoute(
   "put",
   "/{contextId}/discount",
   "storefront.discount.apply",
-  "Use when applying a discount or coupon code to the buyer's cart (a code limited per customer needs customerPhone here and again on checkout.quote).",
+  "Use when applying a discount or coupon code to the buyer's cart. A code limited per customer applies for a guest too; placing the order decides whether this customer already used it.",
   "Apply a storefront discount code",
   z.object({
     revision: revisionSchema,
     code: z.string().trim().min(1).max(100),
-    customerPhone: phoneNumberSchema.optional().nullable().describe("The buyer's phone, checked against a per-customer limit. The context keeps it with the code, so checkout.quote and checkout.validate need it no more; omitted, the phone an earlier apply kept is used. Removing the discount, a cart edit, closing the context and placing the order clear it."),
   }).strict(),
 );
 app.openapi(applyDiscountRoute, async (c) => {
@@ -567,7 +566,7 @@ app.openapi(applyDiscountRoute, async (c) => {
   return ok(c, await setAgentStorefrontDiscount(
     c.get("db"), principal.grantId, c.req.valid("param").contextId, input.revision, input.code,
     // A code only an app answers to is a valid code here too.
-    { customerPhone: input.customerPhone, apps: (await agentCheckoutApps(c)).apps },
+    { apps: (await agentCheckoutApps(c)).apps },
   ));
 });
 

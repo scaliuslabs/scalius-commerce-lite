@@ -237,7 +237,7 @@ The committed `apps/api/wrangler.jsonc` and `apps/storefront/wrangler.jsonc` hol
 
 - The API config sets `placement.region` beside the D1 primary. Change it when your database lives elsewhere.
 - Both Workers set `workers_dev: false`, so each needs a custom domain. The storefront declares its domain in `routes`. The API host and the dashboard host are attached to `scalius-api` in step 2.
-- Attach a public custom domain to the media bucket. On that hostname, add a WAF rule that blocks paths starting with `/private/`. Add an R2 lifecycle rule that deletes `private/agent-artifacts/` objects after one day, as a backstop for the cron cleanup.
+- Attach a public custom domain to the media bucket. On that hostname, add a WAF rule that blocks paths starting with `/private/`: the bucket also holds purchased files and buyers' uploads. The deploy and `pnpm ops:check` fail until the rule answers 403. Add an R2 lifecycle rule that deletes `private/agent-artifacts/` objects after one day, as a backstop for the cron cleanup.
 - Keep the Wrangler configs to bindings only.
 
 ### 2. Install the secrets

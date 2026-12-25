@@ -15,11 +15,12 @@ import {
   AlertDialogTitle,
 } from "~/components/ui/alert-dialog";
 import { Button } from "~/components/ui/button";
+import { usePermissions } from "~/contexts/PermissionContext";
 import { useMessages, formatNumber } from "~/i18n";
 import { appsLifecycleMessages } from "~/i18n/apps-lifecycle";
 import { type AppDetail } from "~/lib/api-query-options/apps";
 import { appErrorCode, isAppChangedError } from "~/lib/api-mutations/apps";
-import { appRegistryQueryOptions, stopApp, updateRegistryApp } from "~/lib/api-query-options/apps-lifecycle";
+import { appErrorDetails, appRegistryQueryOptions, stopApp, updateRegistryApp } from "~/lib/api-query-options/apps-lifecycle";
 import { queryKeys } from "~/lib/query-keys";
 import { toast } from "~/lib/toast";
 import { formatFileSize } from "../media-manager/utils/formatters";
@@ -77,17 +78,26 @@ export function AppStopAction({ app }: { app: AppDetail }) {
   );
 }
 
-/** A newer version in a registry, and the Update button. An update runs with the access already approved; new access waits for approval. */
+/**
+ * A newer version in a registry, and the Update button. An update runs with
+ * the access already approved; new access waits for approval. The first signed
+ * version of an app installed unsigned names its new developer first, and only
+ * a Super Admin accepts them.
+ */
 function UpdateNotice({ app }: { app: AppDetail }) {
   const t = useMessages(appsLifecycleMessages);
   const refresh = useRefreshApps();
   const queryClient = useQueryClient();
   const { data } = useQuery(appRegistryQueryOptions());
+  const { isSuperAdmin } = usePermissions();
   const [undone, setUndone] = useState<string | null>(null);
+  const [newDeveloper, setNewDeveloper] = useState<{ developer: string; keyId: string } | null>(null);
+  const [asking, setAsking] = useState(false);
   const listed = data?.apps.find((entry) => entry.id === app.id && entry.updateAvailable) ?? null;
   const update = useCommand({
-    mutationFn: () => updateRegistryApp(app, listed!.registryId, listed!.version),
+    mutationFn: (acceptDeveloper: string | undefined) => updateRegistryApp(app, listed!.registryId, listed!.version, acceptDeveloper),
     onSuccess: ({ app: next, rolledBack, error }) => {
+      setAsking(false);
       refresh(next);
       void queryClient.invalidateQueries({ queryKey: ["apps", "registry"] });
       if (rolledBack) {
@@ -98,6 +108,13 @@ function UpdateNotice({ app }: { app: AppDetail }) {
       toast.success(t(next.needsApproval ? "updatedNeedsApproval" : "updated"));
     },
     onError: (error) => {
+      const { code: refusal, keyId, developer } = appErrorDetails(error);
+      if (refusal === "signature_developer_new" && keyId) {
+        setNewDeveloper({ developer: developer ?? pluginKeyFingerprint(keyId), keyId });
+        setAsking(true);
+        return;
+      }
+      setAsking(false);
       if (isAppChangedError(error)) {
         toast.error(t("updateChanged"));
         void queryClient.invalidateQueries({ queryKey: queryKeys.apps.detail(app.id) });
@@ -125,12 +142,31 @@ function UpdateNotice({ app }: { app: AppDetail }) {
           <AlertTitle>{t("updateAvailableTitle", { version: listed.version })}</AlertTitle>
           <AlertDescription>
             <p>{t("updateAvailableBody", { current: app.version })}</p>
-            <Button type="button" size="sm" loading={update.isPending} onClick={() => update.mutate()}>
+            <Button type="button" size="sm" loading={update.isPending} onClick={() => update.mutate(undefined)}>
               {t("updateTo", { version: listed.version })}
             </Button>
           </AlertDescription>
         </Alert>
       ) : null}
+      <AlertDialog open={asking} onOpenChange={update.guardClose(setAsking)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t("newDeveloperTitle", { developer: newDeveloper?.developer ?? "" })}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {t("newDeveloperBody", { developer: newDeveloper?.developer ?? "", fingerprint: newDeveloper ? pluginKeyFingerprint(newDeveloper.keyId) : "" })}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          {isSuperAdmin ? null : <p className="text-body">{t("newDeveloperAsk")}</p>}
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={update.isPending}>{t("cancel")}</AlertDialogCancel>
+            {isSuperAdmin ? (
+              <Button type="button" variant="destructive" loading={update.isPending} onClick={() => update.mutate(newDeveloper!.keyId)}>
+                {t("newDeveloperAccept")}
+              </Button>
+            ) : null}
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </>
   );
 }

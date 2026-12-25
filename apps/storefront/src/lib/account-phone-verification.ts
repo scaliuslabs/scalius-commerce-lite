@@ -88,8 +88,7 @@ interface TwoCodeWords {
   /** An empty or missing code: "Enter the code we sent to your email." */
   enterCodeSentTo: (target: string) => string;
   codesStillValid: string;
-  wrongCode: string;
-  expiredCode: string;
+  codeRefused: string;
   noSignInToConfirm: string;
   phoneOnAnotherAccount: string;
   /** The change flow's number field: empty, already the account's, or not a number the store takes. */
@@ -107,8 +106,7 @@ const TWO_CODE_WORDS: Readonly<Record<StorefrontLanguage, TwoCodeWords>> = {
     codeSentTo: (target) => `Code sent to ${target}`,
     enterCodeSentTo: (target) => `Enter the code we sent to ${target}.`,
     codesStillValid: "The codes we already sent still work. Enter them below.",
-    wrongCode: "One of the codes isn't right. Check both codes and try again.",
-    expiredCode: "These codes can't be used anymore. Send new codes.",
+    codeRefused: "One of the codes isn't right or can't be used anymore. Check both codes, or send new ones.",
     noSignInToConfirm: "We can't send a code to how you sign in now. Ask the store to verify your phone for you.",
     phoneOnAnotherAccount: "This phone number is verified on another account. Sign in with it instead.",
     enterNumber: "Enter the new phone number.",
@@ -123,8 +121,7 @@ const TWO_CODE_WORDS: Readonly<Record<StorefrontLanguage, TwoCodeWords>> = {
     codeSentTo: (target) => `${target} পাঠানো কোড`,
     enterCodeSentTo: (target) => `${target} পাঠানো কোডটি লিখুন।`,
     codesStillValid: "আগে পাঠানো কোডগুলো এখনো ব্যবহার করা যাবে। নিচে কোডগুলো লিখুন।",
-    wrongCode: "একটি কোড সঠিক নয়। দুটি কোডই দেখে আবার চেষ্টা করুন।",
-    expiredCode: "এই কোডগুলো আর ব্যবহার করা যাবে না। নতুন কোড পাঠান।",
+    codeRefused: "একটি কোড সঠিক নয় অথবা আর ব্যবহার করা যাবে না। দুটি কোডই দেখুন, অথবা নতুন কোড নিন।",
     noSignInToConfirm: "আপনি এখন যেভাবে সাইন ইন করেন সেখানে কোড পাঠানো যাচ্ছে না। আপনার ফোন নম্বর যাচাই করে দিতে স্টোরকে বলুন।",
     phoneOnAnotherAccount: "এই ফোন নম্বরটি অন্য একটি অ্যাকাউন্টে যাচাই করা আছে। বরং এই নম্বর দিয়ে সাইন ইন করুন।",
     enterNumber: "নতুন ফোন নম্বরটি লিখুন।",
@@ -153,8 +150,7 @@ export function phoneCodeRefusalText(refusal: PhoneCodeRefusal | undefined, fall
     case "phone_on_another_account": return words.phoneOnAnotherAccount;
     case "current_sign_in_code_required": return words.enterCodeSentTo(words.targets[confirmWith]);
     case "codes_still_valid": return words.codesStillValid;
-    case "wrong_code": return words.wrongCode;
-    case "expired_code": return words.expiredCode;
+    case "code_refused": return words.codeRefused;
     case "codes_unavailable": return buyerApiErrorCopy(pageLanguage()).codesUnavailable;
     case "invalid_phone": return words.invalidNumber;
     case "bd_mobile_required": return words.bdMobileRequired;
@@ -406,7 +402,7 @@ function renderNotice(prompt: PhoneVerificationPrompt, options: PhoneVerificatio
     submit.textContent = SUBMIT_LABEL;
     const message = phoneCodeRefusalText(result.refusal, result.error, confirmWith);
     if (result.refusal === "current_sign_in_code_required") return refuse(message, [current.input]);
-    if (result.refusal === "wrong_code" || result.refusal === "expired_code") return refuse(message, [current.input, proof.input]);
+    if (result.refusal === "code_refused") return refuse(message, [current.input, proof.input]);
     if (number && NUMBER_REFUSALS.has(result.refusal)) return refuse(message, [number.input]);
     say(message, "error");
     if (contact && result.refusal === "no_sign_in_to_confirm") contact.hidden = false;

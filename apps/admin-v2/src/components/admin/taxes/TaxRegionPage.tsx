@@ -25,6 +25,7 @@ import { Input } from "~/components/ui/input";
 import { NumberTextInput } from "~/components/ui/number-input";
 import { SearchableSelect } from "~/components/ui/searchable-select";
 import { useMessages } from "~/i18n";
+import { fieldErrorMessages } from "~/i18n/save-bar";
 import { settingsMessages, settingsNavMessages } from "~/i18n/settings";
 import { taxesMessages } from "~/i18n/settings-taxes";
 import { isAdminApiNotFoundError } from "~/lib/admin-api-error";
@@ -42,7 +43,7 @@ import { countryName } from "~/lib/country-name";
 import { queryKeys } from "~/lib/query-keys";
 import { cn } from "@scalius/shared/utils";
 import { ConfirmDialog } from "../shared/ConfirmDialog";
-import { useSaveBar } from "../shared/SaveBar";
+import { useSaveBar, problemsAt } from "../shared/SaveBar";
 import { SettingsLoadFailure } from "../settings/SettingsLoadFailure";
 import { SettingsCard, SettingsCardLoading, SettingsDialog, SettingsField, SettingsPage, SettingsRow } from "../settings/SettingsPage";
 import { useTaxServices } from "./TaxesSettings";
@@ -95,7 +96,7 @@ function ServiceCard({ region, config }: { region: TaxRegionRecord; config: TaxC
   useSaveBar({
     fields: { service: "tax-region-service" },
     dirty: draft !== saved,
-    invalid: issue !== null,
+    problems: problemsAt({ "tax-region-service": issueText }),
     saving: save.isPending,
     save: () => save.mutateAsync().catch(saveFailure),
     discard: () => setDraft(null),
@@ -103,7 +104,7 @@ function ServiceCard({ region, config }: { region: TaxRegionRecord; config: TaxC
   if (!services.hasApps && !region.providerId) return null;
   return (
     <SettingsCard title={t("service")}>
-      <SettingsField id="tax-region-service" label={t("service")} help={t("serviceRegionHelp", { country: countryName(region.countryCode) })} error={issueText}>
+      <SettingsField id="tax-region-service" label={t("service")} help={t("serviceRegionHelp", { country: countryName(region.countryCode) })}>
         <SearchableSelect
           id="tax-region-service"
           aria-describedby="tax-region-service-note"
@@ -153,6 +154,7 @@ function RateForm({ rate, country, regions, config }: {
 }) {
   const t = useMessages(taxesMessages);
   const common = useMessages(settingsMessages);
+  const fieldErrors = useMessages(fieldErrorMessages);
   const refresh = useRefreshTaxes();
   const queryClient = useQueryClient();
   const failWrite = useWriteFailure();
@@ -212,7 +214,13 @@ function RateForm({ rate, country, regions, config }: {
   });
   useSaveBar({
     ...entry,
-    invalid: !draft.name.trim() || rateBps === null || priority === null || breaksCoverage,
+    problems: problemsAt({
+      "tax-rate-name": !draft.name.trim() && fieldErrors("required"),
+      "tax-rate-percent": rateBps === null && t("percentInvalid"),
+      "tax-rate-order": priority === null && t("orderInvalid"),
+      // The one rate a taxed group has: turned off or moved, products would sell untaxed.
+      [draft.isActive ? "tax-rate-group" : "tax-rate-active"]: breaksCoverage && onlyRateNote,
+    }),
   });
 
   return (
@@ -224,7 +232,6 @@ function RateForm({ rate, country, regions, config }: {
         <SettingsField
           id="tax-rate-percent"
           label={t("ratePercent")}
-          error={draft.percent.trim() && rateBps === null ? t("percentInvalid") : undefined}
         >
           <NumberTextInput
             id="tax-rate-percent"
@@ -270,7 +277,6 @@ function RateForm({ rate, country, regions, config }: {
         id="tax-rate-order"
         label={t("order")}
         help={t("orderHelp")}
-        error={priority === null ? t("orderInvalid") : undefined}
       >
         <NumberTextInput
           id="tax-rate-order"
@@ -283,14 +289,7 @@ function RateForm({ rate, country, regions, config }: {
       </SettingsField>
       <CheckRow id="tax-rate-compound" label={t("compound")} checked={draft.isCompound} onCheckedChange={(on) => set("isCompound", on)} />
       <CheckRow id="tax-rate-active" label={t("active")} checked={draft.isActive} onCheckedChange={(on) => set("isActive", on)} />
-      {roles.length > 0 ? (
-        <p
-          role={breaksCoverage ? "alert" : undefined}
-          className={cn("text-body", breaksCoverage ? "text-destructive" : "text-muted-foreground")}
-        >
-          {onlyRateNote}
-        </p>
-      ) : null}
+      {roles.length > 0 && !breaksCoverage ? <p className="text-body text-muted-foreground">{onlyRateNote}</p> : null}
       {rate ? (
         <>
           <Button type="button" variant="ghost" disabled={roles.length > 0} onClick={() => setConfirmDelete(true)}>
@@ -342,7 +341,7 @@ function RegionForm({ country, regions }: { country: TaxRegionRecord; regions: T
     fields: { region: "tax-region-value" },
     dirty: value !== "",
     saving: create.isPending,
-    invalid: !ready,
+    problems: problemsAt({ "tax-region-value": !ready && t("postalInvalid") }),
     save: () => create.mutateAsync().catch(saveFailure),
     discard: () => setValue(""),
   });
@@ -370,7 +369,6 @@ function RegionForm({ country, regions }: { country: TaxRegionRecord; regions: T
           id="tax-region-value"
           label={t("postalPrefix")}
           help={t("postalPrefixHelp")}
-          error={value.trim() && !prefix ? t("postalInvalid") : undefined}
         >
           <Input id="tax-region-value" maxLength={20} value={value} aria-describedby="tax-region-value-note" onChange={(event) => setValue(event.target.value)} />
         </SettingsField>

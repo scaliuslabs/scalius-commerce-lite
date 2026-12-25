@@ -425,7 +425,6 @@ app.openapi(verifyRecoveryOtpRoute, async (c) => {
     orderId: result.orderId,
     authorityExpiresAt: new Date(result.expiresAt * 1_000),
     gateway: result.gateway,
-    paymentType: result.paymentType,
   });
   // This proof is consumed only by the authenticated same-origin storefront proxy,
   // which converts it to an HttpOnly cookie and strips it from the browser response.

@@ -2,6 +2,7 @@
 // shipment's courier. The account order page renders it in the browser; the
 // receipt's status view renders the same markup on the server.
 import { escapeHtml } from "@scalius/shared/html-escape";
+import { formatNumber, numberLocale } from "@scalius/shared/locale-format";
 import type { CustomerOrderProgress, CustomerOrderTimelineEvent } from "@/lib/api/customer-auth";
 
 export interface OrderTrackingText {
@@ -18,6 +19,8 @@ export interface OrderTrackingShipment {
   trackingId: string | null;
   /** Already checked with `safeTrackingUrl`. */
   trackingUrl: string | null;
+  /** What the parcel carries, when the order went out in parts (`parcelContentsText`). */
+  contents?: string | null;
   /** "Updated 24 Sep 2026, 5:46 AM" line, when the page has one. */
   updated?: string | null;
 }
@@ -60,9 +63,16 @@ export function orderTimelineMarkup(events: readonly CustomerOrderTimelineEvent[
     </li>`).join("");
 }
 
+/** "2 × Panjabi (L), 1 × Mug" in the page's digits; null for a parcel that carries the whole order. */
+export function parcelContentsText(items: ReadonlyArray<{ name: string | null; variantLabel: string | null; quantity: number }> | undefined, language: string): string | null {
+  const text = (items ?? []).filter((item) => item.name)
+    .map((item) => `${formatNumber(item.quantity, numberLocale(language))} × ${item.name}${item.variantLabel ? ` (${item.variantLabel})` : ""}`).join(", ");
+  return text || null;
+}
+
 export function orderShipmentMarkup(shipment: OrderTrackingShipment, text: OrderTrackingText): string {
   return `<article class="rounded-lg border border-border p-4 text-sm">
-    <p class="font-medium text-foreground">${escapeHtml([shipment.statusLabel, shipment.courier].filter(Boolean).join(" · "))}</p>
+    <p class="font-medium text-foreground">${escapeHtml([shipment.statusLabel, shipment.courier].filter(Boolean).join(" · "))}</p>${shipment.contents ? ` <p class="break-words text-foreground">${escapeHtml(shipment.contents)}</p>` : ""}
     ${shipment.trackingId ? `<p class="text-muted-foreground">${escapeHtml(text.trackingId)} <span class="font-mono">${escapeHtml(shipment.trackingId)}</span></p>` : ""}
     ${shipment.trackingUrl ? `<a href="${escapeHtml(shipment.trackingUrl)}" target="_blank" rel="noopener noreferrer" class="inline-flex min-h-11 items-center font-medium text-primary hover:underline">${escapeHtml(text.trackWithCourier)}</a>` : ""}
     ${shipment.updated ? `<p class="text-muted-foreground">${escapeHtml(shipment.updated)}</p>` : ""}
