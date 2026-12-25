@@ -28,7 +28,7 @@
       "vitest": false,
       "entry": [
         "vitest.config.ts",
-        "scripts/**/*.{mjs,ts,js}",
+        "scripts/**/*.{mjs,cjs,ts,js}",
         "internal/**/*.{mjs,ts}",
         "rules/**/*.{mjs,ts}",
         "tests/**/*.{ts,mjs}",

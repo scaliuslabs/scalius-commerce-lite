@@ -3,11 +3,13 @@
 // made the deployed Worker fail to boot with every test green (a07e242e7e):
 // workerd refuses an entry module that exports anything but handlers and
 // classes, and no test imported the bundle the way the platform loads it.
-// This gate loads the bundle `wrangler deploy --dry-run` produces (the exact
-// modules a deploy uploads) in Miniflare (workerd) with production's
-// compatibility date, flags and bindings from the Wrangler config, requests
-// health and one storefront read, and fails on a boot error, a wrong answer,
-// or a cold first request over the isolate startup budget.
+// This gate loads the bundle a deploy uploads (its exact modules) in Miniflare
+// (workerd) with production's compatibility date, flags and bindings from the
+// Wrangler config, requests health and one storefront read, and fails on a
+// boot error, a wrong answer, or a start-up over the isolate budget. A Worker
+// uploaded as chunks also has every chunk imported once: workerd evaluates a
+// module outside any request, so a chunk that draws random values, sets a
+// timer or fetches in its top level fails only when a route first needs it.
 //
 //   pnpm check:worker-boot                    builds each Worker's bundle itself (dry run)
 //   pnpm check:worker-boot --bundles <dir>    reuses <dir>/api and <dir>/storefront where they
@@ -34,8 +36,9 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, rmSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
 import { availableParallelism, loadavg, tmpdir } from "node:os";
-import { basename, extname, join, resolve } from "node:path";
+import { basename, extname, join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { splitApiBundle } from "./split-api-bundle.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 
@@ -61,8 +64,7 @@ export const WORKERS = {
   api: {
     label: "API Worker",
     config: "apps/api/wrangler.jsonc",
-    cwd: "apps/api",
-    buildArgs: [],
+    split: true,
     needs: [["apps/admin-v2/dist", "the dashboard build (pnpm build)"]],
     probes: [{ path: "/api/v1/health", answer: "ok" }],
   },
@@ -228,8 +230,34 @@ export async function bootWorker({ workerOptions, probes, budgetMs = STARTUP_BUD
   return { ok: problems.length === 0, problems, warnings, startupMs, firstRequestMs };
 }
 
-/** `wrangler deploy --dry-run --outdir`: the bundle a deploy would upload, uploading nothing. */
+/** The Worker's JavaScript modules that fail to load, each imported once from a running request: `name: reason`. */
+export async function brokenModules({ workerOptions, miniflare = loadModules().miniflare }) {
+  const { Miniflare, Log, LogLevel, convertV4MiniflareOptions } = miniflare;
+  const directory = workerOptions.modulesRoot;
+  const [, ...rest] = workerOptions.modules;
+  const names = rest.filter((module) => module.type === "ESModule").map((module) => relative(directory, module.path));
+  const contents = `const names = ${JSON.stringify(names)};
+export default { async fetch() {
+  const broken = [];
+  for (const name of names) await import("./" + name).catch((error) => broken.push(name + ": " + (error?.message ?? error)));
+  return Response.json(broken);
+} };`;
+  const mf = new Miniflare(convertV4MiniflareOptions({
+    ...workerOptions,
+    modules: [{ type: "ESModule", path: join(directory, "import-every-module.js"), contents }, ...rest],
+    durableObjects: {},
+    log: new Log(LogLevel.NONE),
+  }));
+  try {
+    return await (await mf.dispatchFetch("http://localhost/")).json();
+  } finally {
+    await mf.dispose().catch(() => undefined);
+  }
+}
+
+/** The bundle a deploy would upload, uploading nothing. */
 function bundle(worker, outdir) {
+  if (worker.split) return void splitApiBundle({ outdir });
   execFileSync(process.env.SCALIUS_PNPM_BIN ?? "pnpm", ["exec", "wrangler", "deploy", ...worker.buildArgs, "--dry-run", "--outdir", outdir], {
     cwd: join(root, worker.cwd),
     stdio: ["ignore", "ignore", "inherit"],
@@ -264,6 +292,10 @@ async function check(name, worker, options, scratch) {
       : {}),
   };
   const result = await bootWorker({ workerOptions, probes: worker.probes, budgetMs: options.budgetMs, miniflare });
+  if (result.ok && worker.split) {
+    const broken = await brokenModules({ workerOptions, miniflare });
+    if (broken.length > 0) Object.assign(result, { ok: false, problems: broken.map((problem) => `a chunk does not load: ${problem}`) });
+  }
   const timing = `startup ${result.startupMs.join("/")} ms net of an empty Worker (limit ${options.budgetMs} ms), cold first request ${result.firstRequestMs.join("/")} ms`;
   for (const warning of result.warnings ?? []) console.warn(`! ${worker.label}: ${warning}`);
   if (result.ok) console.log(`✓ ${worker.label} starts and answers ${worker.probes.map((probe) => probe.path).join(", ")}: ${timing}.`);
