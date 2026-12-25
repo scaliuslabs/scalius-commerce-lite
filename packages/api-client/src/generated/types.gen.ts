@@ -79065,6 +79065,10 @@ export type GetApiV1AdminOrdersResponses = {
                 paymentStatus: string | null;
                 paidAmount: number;
                 /**
+                 * What the order still owes. Never the total less what was paid: items that came back and money let off are not owed.
+                 */
+                balanceDue: number;
+                /**
                  * How the buyer pays: `cod` is cash paid where the order is handed over ("Cash on delivery"; "Pay at pickup" when `shippingMethodKind` is `pickup`; "Pay on service" when nothing ships), `net_terms` an invoice paid later, `manual` paid to the store, `gift_card`, `stripe`, or an app's method `<plugin id>:<provider id>`.
                  */
                 paymentMethod: string | null;
@@ -79615,6 +79619,10 @@ export type GetApiV1AdminOrdersPaymentRecoveryResponses = {
                 status: string;
                 paymentStatus: string | null;
                 paidAmount: number;
+                /**
+                 * What the order still owes. Never the total less what was paid: items that came back and money let off are not owed.
+                 */
+                balanceDue: number;
                 /**
                  * How the buyer pays: `cod` is cash paid where the order is handed over ("Cash on delivery"; "Pay at pickup" when `shippingMethodKind` is `pickup`; "Pay on service" when nothing ships), `net_terms` an invoice paid later, `manual` paid to the store, `gift_card`, `stripe`, or an app's method `<plugin id>:<provider id>`.
                  */

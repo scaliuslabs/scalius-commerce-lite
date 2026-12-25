@@ -480,6 +480,7 @@ export const orderSummarySchema = z.object({
   status: z.string(),
   paymentStatus: z.string().nullable(),
   paidAmount: z.number(),
+  balanceDue: z.number().openapi({ description: "What the order still owes. Never the total less what was paid: items that came back and money let off are not owed." }),
   paymentMethod: orderPaymentMethodSchema,
   fulfillmentStatus: z.string().nullable(),
   createdAt: timestampSchema,
