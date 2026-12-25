@@ -1,7 +1,7 @@
 // RFC 8058 one-click unsubscribe, at the storefront gateway (worker.ts).
 //
 // Marketing e-mails carry `List-Unsubscribe: <store>/newsletter/unsubscribe
-// ?token=u1.…` and `List-Unsubscribe-Post: List-Unsubscribe=One-Click`. The
+// ?token=u2.…` and `List-Unsubscribe-Post: List-Unsubscribe=One-Click`. The
 // mail provider then POSTs `List-Unsubscribe=One-Click` (a form body) to that
 // URL from its own servers: no cookies and no Origin. Astro's CSRF check
 // refuses every form-encoded POST whose Origin is not the store's, so such a

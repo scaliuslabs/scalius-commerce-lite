@@ -904,6 +904,7 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
                       <label for="customerWhatsapp" class={labelClass} data-part="field-label">{copy.customerWhatsappLabel}</label>
                       <input
                         type="tel"
+                        data-phone-country-choice
                         id="customerWhatsapp"
                         name="customerWhatsapp"
                         inputmode="tel"
@@ -1276,7 +1277,6 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
   } from "@/lib/checkout/location-select";
   import {
     checkoutPhoneResult,
-    contactPhoneResult,
     initCheckoutPhoneField,
     loadCheckoutPhoneValidator,
   } from "@/lib/checkout/phone-field";
@@ -1310,6 +1310,7 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
     checkoutInformationFields,
     enhanceCheckoutFields,
     setFieldError,
+    typedWhatsapp,
   } from "@/lib/checkout/field-validation";
   import { createSubmit, onHistoryRestore, submitBusy, SubmitStepTimeout, withinStepLimit, type SubmitStep } from "@/lib/checkout/submit-machine";
   import type { CheckoutLanguageData as CheckoutLanguageStrings } from "@scalius/shared/checkout-language";
@@ -2214,7 +2215,7 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
         if (!control.reportValidity()) return fail("attributes");
       }
       if (isDiscountValidationPending()) return fail("discount_pending");
-      if (checkoutPhoneResult().pending || contactPhoneResult(findNamedCheckoutControl(document, "customerWhatsapp")?.value ?? "").pending) {
+      if (checkoutPhoneResult().pending || typedWhatsapp(document, readCheckoutDeliveryMode()).pending) {
         // Numbers outside the Bangladesh-mobile fast path need the full validator first.
         submit.move("step", { step: "phone" });
         await answer(press, loadCheckoutPhoneValidator());

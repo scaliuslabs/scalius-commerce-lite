@@ -23,7 +23,7 @@ import { SettingsCard, SettingsCardLoading } from "../SettingsPage";
 import { SettingsLoadFailure } from "../SettingsLoadFailure";
 import { CreateMarketDialog } from "./CreateMarketDialog";
 import { countryName } from "./MarketCountryPicker";
-import { countriesTakenByOthers, marketPresencePath } from "./market-form";
+import { countriesTakenByOthers, marketPresencePaths } from "./market-form";
 
 function PrimaryBadge() {
   const t = useMessages(settingsMarketsMessages);
@@ -74,7 +74,7 @@ export function MarketsList() {
   if (!data) return <SettingsCardLoading />;
 
   const sole = data.length === 1 ? data[0]! : null;
-  const showAddress = data.some((market) => !market.isBackup && marketPresencePath(market));
+  const showAddress = data.some((market) => !market.isBackup && market.presence);
   return (
     <>
       <SettingsCard
@@ -99,7 +99,7 @@ export function MarketsList() {
               </TableHeader>
               <TableBody>
                 {data.map((market) => {
-                  const path = marketPresencePath(market);
+                  const paths = marketPresencePaths(market);
                   return (
                     <TableRow key={market.id} density="default" className="relative">
                       <TableCell data-pin="primary">
@@ -125,7 +125,9 @@ export function MarketsList() {
                       <TableCell>{market.currencyCode}</TableCell>
                       {showAddress ? (
                         <TableCell>
-                          {market.isBackup || !path ? <span className="text-muted-foreground">—</span> : <code>{path}</code>}
+                          {market.isBackup || paths.length === 0
+                            ? <span className="text-muted-foreground">—</span>
+                            : <span className="flex flex-wrap gap-1">{paths.map((path) => <code key={path}>{path}</code>)}</span>}
                         </TableCell>
                       ) : null}
                       <TableCell data-pin="actions">

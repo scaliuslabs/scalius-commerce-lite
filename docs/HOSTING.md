@@ -101,7 +101,7 @@ Reading page 500 of a list reads every row before it, so admin orders, products 
 
 ## Database size
 
-A store is one database, and a D1 database refuses writes at its cap (`databaseBytes`: 500 MB at small, 10 GB above). Home warns from 70% and again from 90%, or earlier when the last month's growth leaves less than six months of room. **Settings > Advanced** says until when there is room, once the size was saved on 14 days. `pnpm ops:check` warns from 70% with `SCALIUS_SECRET` in the shell. Past the cap the way on is PostgreSQL ([DATABASE-PORTABILITY.md](./DATABASE-PORTABILITY.md)).
+A store is one database, and a D1 database refuses writes at its cap (`databaseBytes`: 500 MB at small, 10 GB above). Home warns from 70% and again from 90%, or earlier when the last month's growth leaves less than six months of room. **Settings > Advanced** says until when there is room, once the size was saved on 14 days. `pnpm ops:check` warns from 70% with `SCALIUS_SECRET` in the shell. Before the cap, `pnpm store:move` takes the store to PostgreSQL ([DATABASE-PORTABILITY.md](./DATABASE-PORTABILITY.md)).
 
 How long 10 GB lasts, as an estimate for a median order of three lines sent with a courier (about 21 KB at first, 12 KB for good):
 
@@ -112,7 +112,7 @@ How long 10 GB lasts, as an estimate for a median order of three lines sent with
 | 2,000 | one year |
 | 5,000 | four months |
 
-A shop that expects more than about 2,000 orders a day should start on PostgreSQL: moving later stops the store for a snapshot and an import.
+A shop that expects more than about 2,000 orders a day should start on PostgreSQL, or move early: the shop is closed while it moves, longer the more it holds ([how long](./DATABASE-PORTABILITY.md#how-long)).
 
 ## Prove it still fits
 

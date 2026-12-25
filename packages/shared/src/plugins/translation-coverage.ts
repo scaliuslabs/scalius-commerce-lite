@@ -2,13 +2,16 @@
 // given language (`translations.<tag>`): `missing` lists every visible
 // string the manifest can translate but doesn't, from the dashboard's
 // (pages, settings, objects, custom fields, jobs) to the buyer's (checkout
-// attributes, line inputs, purchase options). First-party apps must ship
+// attributes, line inputs, purchase options), and every word of its
+// storefront parts, templates and page presets, which carry their languages in
+// place: one written in English alone is missing. First-party apps must ship
 // every language the dashboard speaks (plugins/first-party-languages.test.ts).
 // `errors` lists the sentences (`AppText`) of the manifest, and of the words
 // an app names with `defineWords`, whose `{marks}` do not fit.
 import { isRecord } from "../record";
 import type { PluginManifestInput } from "./manifest";
-import { isAppText, saysIn, textMarkProblems, type AppText } from "./reader-text";
+import { isAppText, saysIn, textMarkProblems, type AppText, type AppWords } from "./reader-text";
+import { STOREFRONT_WORD_KEYS } from "../storefront-theme/text";
 
 export interface TranslationCoverage {
   /** Words without the language, by path. */
@@ -87,6 +90,7 @@ export function translationCoverage(manifest: Manifest, tag: string, words: Read
     if (field.description) need(`customFields.${field.ownerType}.${field.key}.description`, own?.description);
   }
   for (const job of manifest.jobs ?? []) need(`jobs.${job.name}`, text?.jobs?.[job.name]);
+  missing.push(...storefrontWordsWithout(manifest.storefront ?? {}, tag));
   for (const [name, own] of Object.entries(words)) if (!saysIn(own, tag)) missing.push(`words.${name}`);
   return { missing, errors: [...markErrors("", manifest), ...markErrors("words", words)] };
 }
@@ -97,4 +101,56 @@ function markErrors(path: string, value: unknown): string[] {
   if (!isRecord(value)) return [];
   if (isAppText(value)) return textMarkProblems(value).map((problem) => `${path}: ${problem}`);
   return Object.entries(value).flatMap(([key, entry]) => markErrors(path ? `${path}.${key}` : key, entry));
+}
+
+type Storefront = NonNullable<Manifest["storefront"]>;
+interface Field { key: string; type: string; label: AppWords; help?: AppWords; options?: ReadonlyArray<{ value: string; label: AppWords }>; default?: unknown; itemLabel?: AppWords; fields?: readonly Field[] }
+
+/** Where a storefront word lacks the language. A text without a letter ("✦") is the same in every one; a private page's labels are its theme's own. */
+function storefrontWordsWithout(storefront: Storefront, tag: string): string[] {
+  const missing: string[] = [];
+  const said = (path: string, text: unknown) => {
+    if (isAppText(text) && !saysIn(text, tag) && !(typeof text === "string" && !/\p{L}/u.test(text))) missing.push(`storefront.${path}`);
+  };
+  const texts = new Map<string, ReadonlySet<string>>();
+  const fields = (path: string, list: readonly Field[]): string[] => list.flatMap((field) => {
+    const at = `${path}.${field.key}`;
+    said(`${at}.label`, field.label);
+    said(`${at}.help`, field.help);
+    said(`${at}.itemLabel`, field.itemLabel);
+    for (const option of field.options ?? []) said(`${at}.options.${option.value}`, option.label);
+    const text = field.type === "text" || field.type === "textarea";
+    if (text) said(`${at}.default`, field.default);
+    return [...(text ? [field.key] : []), ...fields(at, field.fields ?? [])];
+  });
+  const part = (path: string, id: string, each: { name: AppWords; description?: AppWords; settings?: unknown }) => {
+    said(`${path}.name`, each.name);
+    said(`${path}.description`, each.description);
+    texts.set(id, new Set(fields(`${path}.settings`, (each.settings ?? []) as readonly Field[])));
+  };
+  for (const section of storefront.sections ?? []) part(`sections.${section.type}`, section.type, section);
+  for (const component of storefront.components ?? []) part(`components.${component.type}`, component.type, component);
+  for (const skin of storefront.skins ?? []) part(`skins.${skin.id}`, skin.id, skin);
+
+  /** The words of theme values: a section's or a bar's by their keys, an app part's by its own text settings. */
+  const values = (path: string, node: unknown, own: ReadonlySet<string> | null): void => {
+    if (Array.isArray(node)) return node.forEach((item, index) => values(`${path}.${index}`, item, own));
+    if (!isRecord(node)) return;
+    for (const [key, child] of Object.entries(node)) {
+      const at = `${path}.${key}`;
+      if ((own ?? STOREFRONT_WORD_KEYS).has(key) && isAppText(child)) said(at, child);
+      else if (key !== "privatePages") values(at, child, key === "values" && typeof node.app === "string" ? texts.get(node.app.split("/")[1]!) ?? new Set() : own);
+    }
+  };
+  for (const template of storefront.templates ?? []) {
+    said(`templates.${template.id}.name`, template.name);
+    said(`templates.${template.id}.description`, template.description);
+    values(`templates.${template.id}`, template.theme, null);
+  }
+  for (const preset of storefront.pagePresets ?? []) {
+    said(`pagePresets.${preset.id}.name`, preset.name);
+    said(`pagePresets.${preset.id}.description`, preset.description);
+    values(`pagePresets.${preset.id}`, preset.sections, null);
+  }
+  return missing;
 }

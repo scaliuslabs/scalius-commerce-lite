@@ -53,6 +53,11 @@ export const GIFT_CARD_RECIPIENT_FIELDS: readonly CustomizationField[] = Object.
   },
 ]);
 
+/** Whether a buyer input is the recipient's phone, which the page asks the country of like any other phone. */
+export function isGiftCardRecipientPhone(key: string): boolean {
+  return key === "_gc_recipient_phone";
+}
+
 /**
  * The product's own inputs (never a reserved key), then the gift-card
  * recipient inputs, within the field limit.

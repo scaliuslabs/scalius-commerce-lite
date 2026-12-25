@@ -17,6 +17,7 @@ import { storefrontCopy } from "@/lib/storefront-copy";
 import { pageDigits } from "@/lib/checkout-text";
 import NavTree from "./NavTree.astro";
 import DrillDrawer from "./DrillDrawer.astro";
+import LanguageButtons from "@/components/markets/LanguageButtons.astro";
 
 interface Props {
   navigation: NavigationItem[];
@@ -144,6 +145,8 @@ const navId = id === "mobile-menu" ? "mobile-nav-container" : `${id}-nav`;
         {copy.header.darkColors}
       </button>
     )}
+
+    <LanguageButtons class={`mt-4 border-t border-border pt-1${tree === "drill" ? " mx-3 shrink-0" : ""}`} />
 
     {!menuHasTrackOrder && <a
       href="/track-order"

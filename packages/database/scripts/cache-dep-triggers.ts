@@ -128,7 +128,9 @@ export const CACHE_DEP_LATER_TRIGGERS: Readonly<Record<string, string>> = {
   // A presence's locale decides which translations it reads (`tr:locales`, 0121).
   cdep_market_presences_locales_ins: "0121_translations",
   cdep_market_presences_locales_del: "0121_translations",
-  cdep_market_presences_locales_upd: "0121_translations",
+  // The order of a market's languages (0277) is a visible column of its presences.
+  cdep_market_presences_upd: "0282_market_language_order",
+  cdep_market_presences_locales_upd: "0282_market_language_order",
   // Sales channels (0122) drop products.exclude_from_product_feed (the feed
   // channels' publications replace it): the triggers that name it are
   // reinstalled without it. A channel's sellable stock reads its linked
@@ -186,6 +188,8 @@ export const CACHE_DEP_LATER_TRIGGERS: Readonly<Record<string, string>> = {
   cdep_products_srch: "0219_search_plain_text_and_unicode_fold",
   cdep_categories_srch: "0219_search_plain_text_and_unicode_fold",
   cdep_pages_srch: "0219_search_plain_text_and_unicode_fold",
+  // What a custom script is for (0246) is a visible column of its row.
+  cdep_analytics_upd: "0279_script_consent_type",
 };
 
 /**
@@ -238,6 +242,11 @@ export const CACHE_DEP_BASELINE_WHERE: Readonly<Record<string, NonNullable<Cache
 };
 
 export const CACHE_DEP_BASELINE_COLUMNS: Readonly<Record<string, readonly string[]>> = {
+  // 0241 adds what a custom script is for.
+  analytics: [
+    "id", "name", "type", "is_active", "use_partytown", "config", "location", "revision", "created_at", "updated_at",
+    "deleted_at",
+  ],
   // 0219 adds the search text of a category's description and a page's content, and their revisions.
   categories: [
     "id", "name", "slug", "description", "content", "image_url", "meta_title", "meta_description", "canonical_path",

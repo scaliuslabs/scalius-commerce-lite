@@ -198,6 +198,7 @@ export const ROUTE_PERMISSIONS: RoutePermissionTable = {
   "/api/v1/admin/customers/*/addresses/*": { DELETE: "customers.edit", PUT: "customers.edit" },
   "/api/v1/admin/customers/*/addresses/*/default": { POST: "customers.edit" },
   "/api/v1/admin/customers/*/addresses/*/default-billing": { POST: "customers.edit" },
+  "/api/v1/admin/customers/*/confirm-phone": { POST: "customers.edit" },
   "/api/v1/admin/customers/*/erase": { POST: "customers.delete" },
   "/api/v1/admin/customers/*/history": { GET: {"allOf":["customers.view","customers.view_history"]} },
   "/api/v1/admin/customers/*/marketing": { GET: "customers.view", PUT: "customers.edit" },

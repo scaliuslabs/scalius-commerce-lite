@@ -7,6 +7,7 @@ import type { Database } from "@scalius/database/client";
 import { abandonedCheckouts, customerMarketingConsents, customers, orders } from "@scalius/database/schema";
 import { marketingConsentContact, type MarketingChannel } from "@scalius/shared/customer-marketing";
 import { and, eq, sql, type AnyColumn } from "drizzle-orm";
+import { optedOutSql } from "../customers";
 import { qualifiedColumn } from "../../utils/qualified-column";
 import { sendEmail, type EmailRuntimeContext } from "../../integrations/email";
 import type { AppProviders } from "../../integrations/provider-port";
@@ -153,7 +154,7 @@ export async function sendMarketingOptInEmail(
 }
 
 export interface MarketingSendPermission {
-    /** The customer is subscribed on this channel for their current address. */
+    /** The customer is subscribed on this channel for their current address, which did not say no. */
     allowed: boolean;
     /** Where the message goes (the subscribed address). */
     contact: string | null;
@@ -193,6 +194,8 @@ export async function marketingSendPermission(
         consentContact: customerMarketingConsents.contact,
         source: customerMarketingConsents.source,
         reminderSentAt: customerMarketingConsents.reminderSentAt,
+        // Whoever stands on the list was stopped with it; asked again here, in the read a send makes anyway.
+        saidNo: sql<number>`CASE WHEN ${optedOutSql(input.channel, sql`${customerMarketingConsents.contact}`)} THEN 1 ELSE 0 END`,
         presence: consentPresenceSql(customers.id),
         country: consentCountrySql(customers.id),
     }).from(customers)
@@ -210,12 +213,12 @@ export async function marketingSendPermission(
     const contact = row ? marketingConsentContact(input.channel, row) : null;
     const singleUse = row?.source === "unsubmitted_checkout";
     // An unsubmitted checkout's consent whose one message was sent allows no other.
-    const allowed = Boolean(row && !row.deletedAt && contact && row.state === "subscribed" && row.consentContact === contact
+    const allowed = Boolean(row && !row.deletedAt && contact && Number(row.saidNo) === 0 && row.state === "subscribed" && row.consentContact === contact
         && !(singleUse && row.reminderSentAt !== null));
     if (!allowed) return { allowed: false, contact: null, unsubscribeUrl: null, headers: {}, footer, language, country, singleUse };
     const unsubscribeUrl = marketingUnsubscribeUrl(
         runtime.storefrontUrl,
-        await signUnsubscribeToken(runtime.env, { customerId: input.customerId, channel: input.channel }),
+        await signUnsubscribeToken(runtime.env, { customerId: input.customerId, channel: input.channel, contact: contact! }),
         row?.presence,
     );
     // Without a store URL there is no way to unsubscribe: do not send.

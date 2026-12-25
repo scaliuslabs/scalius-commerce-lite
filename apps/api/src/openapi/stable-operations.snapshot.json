@@ -13119,10 +13119,10 @@
        "type": "string",
        "maxLength": 254,
        "format": "email",
-       "description": "The customer's email, matched whole. Needs read_customer_emails."
+       "description": "The customer's email, matched whole; an account that did not prove it is left out, since it may be somebody else's. Needs read_customer_emails."
       },
       "required": false,
-      "description": "The customer's email, matched whole. Needs read_customer_emails.",
+      "description": "The customer's email, matched whole; an account that did not prove it is left out, since it may be somebody else's. Needs read_customer_emails.",
       "name": "email",
       "in": "query"
      },
@@ -13130,10 +13130,10 @@
       "schema": {
        "type": "string",
        "pattern": "^\\+[1-9]\\d{6,14}$",
-       "description": "The customer's phone in E.164, matched whole. Needs read_customer_phones."
+       "description": "The customer's phone in E.164, matched whole; an account that did not prove it is left out, since it may be somebody else's. Needs read_customer_phones."
       },
       "required": false,
-      "description": "The customer's phone in E.164, matched whole. Needs read_customer_phones.",
+      "description": "The customer's phone in E.164, matched whole; an account that did not prove it is left out, since it may be somebody else's. Needs read_customer_phones.",
       "name": "phone",
       "in": "query"
      },
@@ -15721,6 +15721,16 @@
           "additionalProperties": false,
           "description": "A subfolder web presence such as `{ value: \"en-in\", locale: \"en\" }`; an active market publishes its language. Null: none."
          },
+         "languages": {
+          "type": "array",
+          "items": {
+           "type": "string",
+           "minLength": 2,
+           "maxLength": 2
+          },
+          "maxItems": 20,
+          "description": "The languages buyers can read (ISO 639-1), the one shown first at the start: one web address each (`nl`, `fr`: `/nl-be`, `/fr-be`), ending in the presence's country, else in the first country sent. An active market publishes them."
+         },
          "pricesIncludeTax": {
           "type": "boolean",
           "description": "Whether its prices include tax; omitted: the backup market's."
@@ -16075,7 +16085,17 @@
            "locale"
           ],
           "additionalProperties": false,
-          "description": "Another market: its subfolder, or null to remove it. The backup market keeps the root (`value: \"\"`); its language is the store's default language: changing it needs settings.general.edit, which no app scope confers (403)."
+          "description": "Another market: its first subfolder (its other languages stay), or null to remove every subfolder. The backup market keeps the root (`value: \"\"`); its language is the store's default language: changing it needs settings.general.edit, which no app scope confers (403)."
+         },
+         "languages": {
+          "type": "array",
+          "items": {
+           "type": "string",
+           "minLength": 2,
+           "maxLength": 2
+          },
+          "maxItems": 20,
+          "description": "Another market: the languages buyers can read (ISO 639-1), the one shown first at the start; the whole list, and an empty one removes every subfolder."
          },
          "pricesIncludeTax": {
           "type": "boolean"
@@ -37963,7 +37983,16 @@
       "value",
       "locale"
      ],
-     "description": "Its web presence; null when it has none."
+     "description": "Its web presence, the first of its languages; null when it has none."
+    },
+    "languages": {
+     "type": "array",
+     "items": {
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 2
+     },
+     "description": "The languages buyers can read it in (ISO 639-1), the one shown first at the start: one web address each, with `presence`'s ending (`/nl-be`, `/fr-be`). The backup market's is the store's default language; it is also read in every other published language."
     },
     "currency": {
      "type": "string",
@@ -38057,6 +38086,7 @@
     "revision",
     "countries",
     "presence",
+    "languages",
     "currency",
     "shopCurrency",
     "ownCurrency",

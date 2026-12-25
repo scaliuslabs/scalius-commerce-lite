@@ -6,6 +6,7 @@ export const storeSettingsFieldMessages = defineMessages({
   en: {
     ...storeSettingsMessages.en,
     phoneInvalid: "Enter a number like 01712-345678 or 02-9876543, or a full number starting with +.",
+    phoneCodeMissing: "Choose the number's country, or start it with + and the country code.",
     phoneCountry: "Numbers from this country aren't accepted. Change it in Customer countries.",
     emailInvalid: "Enter an email like hello@yourshop.com.",
     invoicePrefix: "Invoice number prefix",
@@ -59,6 +60,7 @@ export const storeSettingsFieldMessages = defineMessages({
   bn: {
     ...storeSettingsMessages.bn,
     phoneInvalid: "01712-345678 বা 02-9876543 এর মতো নম্বর দিন, অথবা + দিয়ে শুরু পুরো নম্বর।",
+    phoneCodeMissing: "নম্বরের দেশ বেছে নিন, বা + আর দেশের কোড দিয়ে শুরু করুন।",
     phoneCountry: "এই দেশের নম্বর নেওয়া হয় না। কাস্টমারের দেশ থেকে বদলান।",
     emailInvalid: "hello@yourshop.com এর মতো ইমেইল দিন।",
     invoicePrefix: "ইনভয়েস নম্বরের শুরু",

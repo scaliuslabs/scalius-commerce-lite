@@ -22,6 +22,7 @@ import {
     normalizeGiftCardRecipient,
     type GiftCardRecipient,
 } from "../../gift-cards";
+import { readPhoneCountry } from "../../../utils/store-country";
 import { buildNotificationOutboxInsert } from "../../notifications";
 import { readGiftCardSettings } from "../../settings";
 import { ServiceUnavailableError } from "../../../errors";
@@ -31,7 +32,7 @@ import { inJsonArray } from "../../../utils/in-json-array";
 /** Reserved line-property keys, owned by the gift-cards domain (checkout validates them too). */
 
 /** Recipient and message from a frozen `order_items.properties` snapshot. */
-function giftCardDeliveryFromProperties(properties: string | null): {
+function giftCardDeliveryFromProperties(properties: string | null, country: string | null): {
     recipient: GiftCardRecipient | null;
     message: string | null;
 } {
@@ -54,7 +55,7 @@ function giftCardDeliveryFromProperties(properties: string | null): {
             name: value(GIFT_CARD_LINE_PROPERTY_KEYS.recipientName),
             email: value(GIFT_CARD_LINE_PROPERTY_KEYS.recipientEmail),
             phone: value(GIFT_CARD_LINE_PROPERTY_KEYS.recipientPhone),
-        }),
+        }, country),
         message: normalizeGiftCardMessage(value(GIFT_CARD_LINE_PROPERTY_KEYS.message)),
     };
 }
@@ -82,6 +83,10 @@ export const giftCardFulfiller: AutoFulfiller = {
             properties: orderItems.properties,
         }).from(orderItems).where(inJsonArray(orderItems.id, context.lines.map((line) => line.orderItemId))).all();
         const itemById = new Map(items.map((item) => [item.id, item]));
+        // A recipient's phone typed without its country code is read as the cart checked it.
+        const country = items.some((item) => item.properties?.includes(GIFT_CARD_LINE_PROPERTY_KEYS.recipientPhone))
+            ? await readPhoneCountry(db)
+            : null;
         const expiresAt = giftCardExpiryFromMonths(settings.value.defaultExpiryMonths);
 
         const statements: BatchItem<"sqlite">[] = [];
@@ -109,7 +114,7 @@ export const giftCardFulfiller: AutoFulfiller = {
                 continue;
             }
             deliveredLineIds.push(line.orderItemId);
-            const { recipient, message } = giftCardDeliveryFromProperties(item.properties);
+            const { recipient, message } = giftCardDeliveryFromProperties(item.properties, country);
             // Units already handed over keep their index; this run issues the rest.
             const firstUnit = item.quantity - line.quantity;
             for (let unit = firstUnit; unit < item.quantity; unit += 1) {

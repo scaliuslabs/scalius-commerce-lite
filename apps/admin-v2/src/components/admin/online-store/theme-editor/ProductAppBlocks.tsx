@@ -18,6 +18,8 @@ import { appSettingDefaults, themeAppFields } from "../schema-form/app-settings"
 import { AppSettingFields } from "../schema-form/AppSettingFields";
 import type { MediaPreviews } from "../schema-form/media-previews";
 import type { SetTheme, Theme } from "../theme-fields";
+import { goneFromApp } from "~/components/admin/apps/theme-app-parts";
+import { KeptWords } from "./KeptWords";
 import { StorefrontProblemNotice } from "~/components/admin/apps/StorefrontProblemNotice";
 import {
   addProductAppBlock,
@@ -36,9 +38,11 @@ function usePlacementName() {
   return (placement: ThemeAppBlock["placement"]) => t(placement === "product.buy_box.before" ? "appBlockPlacement_buyBoxBefore" : placement === "product.buy_box.after" ? "appBlockPlacement_buyBox" : "appBlockPlacement_below");
 }
 
-function AppBlockItem({ block, entry, index, count, media, setDraft }: {
+function AppBlockItem({ block, entry, goneFrom, index, count, media, setDraft }: {
   block: StorefrontProductAppBlock;
   entry: AppBlockEntry | undefined;
+  /** The running app that no longer has the component. */
+  goneFrom: string | null;
   index: number;
   count: number;
   media: MediaPreviews;
@@ -54,7 +58,7 @@ function AppBlockItem({ block, entry, index, count, media, setDraft }: {
         <div className="min-w-0 flex-1 space-y-1">
           <p className="text-heading-sm">{name}</p>
           <p className="text-body text-muted-foreground">
-            {entry ? `${entry.app.name} · ${placement(entry.block.placement)}` : t("appInactive")}
+            {entry ? `${entry.app.name} · ${placement(entry.block.placement)}` : goneFrom ? t("partGone", { app: goneFrom }) : t("appInactive")}
           </p>
         </div>
         <Button type="button" variant="ghost" size="icon-sm" aria-label={store("moveSectionUp", { name })} disabled={index === 0} onClick={() => setDraft((current) => moveProductAppBlock(current, block.id, -1))}>
@@ -69,7 +73,10 @@ function AppBlockItem({ block, entry, index, count, media, setDraft }: {
       </div>
       {entry ? <StorefrontProblemNotice appId={block.app.split("/")[0] ?? ""} part={{ kind: "component", type: block.app.split("/")[1] ?? "" }} /> : null}
       {!entry ? (
-        <p className="text-body text-muted-foreground">{t("appBlockInactiveHelp")}</p>
+        <>
+          <p className="text-body text-muted-foreground">{goneFrom ? t("partGoneHelp", { app: goneFrom }) : t("appBlockInactiveHelp")}</p>
+          <KeptWords values={block.values} />
+        </>
       ) : themeAppFields(entry.block.settings).length > 0 ? (
         <AppSettingFields
           idPrefix={productAppBlockFieldPrefix(block.id)}
@@ -99,7 +106,7 @@ export function ProductAppBlocksSettings({ theme, apps, media, setDraft }: { the
       {blocks.length > 0 ? (
         <ol className="space-y-3" aria-label={t("appBlocks")}>
           {blocks.map((block, index) => (
-            <AppBlockItem key={block.id} block={block} entry={byKey.get(block.app)} index={index} count={blocks.length} media={media} setDraft={setDraft} />
+            <AppBlockItem key={block.id} block={block} entry={byKey.get(block.app)} goneFrom={goneFromApp(apps, block.app)} index={index} count={blocks.length} media={media} setDraft={setDraft} />
           ))}
         </ol>
       ) : (

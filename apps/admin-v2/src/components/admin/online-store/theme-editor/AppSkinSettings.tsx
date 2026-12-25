@@ -22,6 +22,8 @@ import { RadioGroup, RadioGroupItem } from "~/components/ui/radio-group";
 import { useMessages } from "~/i18n";
 import { themeEditorFull } from "~/i18n/theme-editor-panes";
 import type { ThemeApp } from "~/lib/api-query-options/online-store";
+import { goneFromApp } from "~/components/admin/apps/theme-app-parts";
+import { KeptWords } from "./KeptWords";
 import { StorefrontProblemNotice } from "~/components/admin/apps/StorefrontProblemNotice";
 import { appSettingDefaults, themeAppFields } from "../schema-form/app-settings";
 import { AppSettingFields } from "../schema-form/AppSettingFields";
@@ -70,10 +72,10 @@ function Fallback({ children }: { children: ReactNode }) {
 }
 
 /** The choice between the store's design and the apps' designs of one part, with the chosen app's settings. */
-function SkinPicker({ target, offered, chosen, update, media, idPrefix, choiceLabel, builtInLabel, children, keepBelow, chosenNote }: {
+function SkinPicker({ target, apps, chosen, update, media, idPrefix, choiceLabel, builtInLabel, children, keepBelow, chosenNote }: {
   /** The skin target: a unit or `section:<type>`. */
   target: string;
-  offered: readonly AppSkinEntry[];
+  apps: readonly ThemeApp[];
   chosen: StorefrontSkinRef | null;
   update: UpdateSkin;
   media: MediaPreviews;
@@ -88,8 +90,10 @@ function SkinPicker({ target, offered, chosen, update, media, idPrefix, choiceLa
 }) {
   const t = useMessages(themeEditorFull);
   const labelId = useId();
+  const offered = offeredSkins(apps, target);
   if (offered.length === 0 && !chosen) return <>{children("alone")}</>;
   const entry = chosen ? offered.find((each) => each.skin.key === chosen.app) : undefined;
+  const goneFrom = chosen && !entry ? goneFromApp(apps, chosen.app) : null;
   const choose = (key: string) => update((current) => {
     if (key === BUILT_IN) return null;
     const picked = offered.find((each) => each.skin.key === key);
@@ -103,8 +107,8 @@ function SkinPicker({ target, offered, chosen, update, media, idPrefix, choiceLa
       label: skin.name,
       help: `${skin.description ? `${skin.description} ` : ""}${t("appFrom", { app: app.name })}`,
     })),
-    // A chosen app that is not active stays listed, saying so, until another is chosen.
-    ...(chosen && !entry ? [{ value: chosen.app, label: t("skinInactiveLabel"), help: t("appInactive") }] : []),
+    // A chosen design the store cannot draw stays listed, saying why, until another is chosen.
+    ...(chosen && !entry ? [{ value: chosen.app, label: goneFrom ? t("skinGoneLabel", { app: goneFrom }) : t("skinInactiveLabel"), help: goneFrom ? t("partGone", { app: goneFrom }) : t("appInactive") }] : []),
   ];
   const [pluginId, skinId] = chosen ? [chosen.app.slice(0, chosen.app.indexOf("/")), chosen.app.slice(chosen.app.indexOf("/") + 1)] : ["", ""];
   return (
@@ -128,7 +132,10 @@ function SkinPicker({ target, offered, chosen, update, media, idPrefix, choiceLa
           {entry ? <StorefrontProblemNotice appId={pluginId} part={{ kind: "skin", type: skinId, target }} /> : null}
           {entry && chosenNote ? <p className="text-body text-muted-foreground" data-app-skin-note>{chosenNote}</p> : null}
           {!entry ? (
-            <p role="status" className="text-body text-muted-foreground">{t("skinAppInactive")}</p>
+            <>
+              <p role="status" className="text-body text-muted-foreground">{goneFrom ? t("skinGoneHelp", { app: goneFrom }) : t("skinAppInactive")}</p>
+              <KeptWords values={chosen.values} />
+            </>
           ) : themeAppFields(entry.skin.settings).length > 0 ? (
             <AppSettingFields
               idPrefix={idPrefix}
@@ -167,7 +174,7 @@ export function AppSkinSettings({ unit, theme, apps, media, setDraft, children }
   return (
     <SkinPicker
       target={unit}
-      offered={offeredSkins(apps, unit)}
+      apps={apps}
       chosen={themeAppSkin(theme, unit)}
       update={(change) => setDraft((current) => setThemeAppSkin(current, unit, change(themeAppSkin(current, unit))))}
       media={media}
@@ -200,7 +207,7 @@ export function SectionSkinSettings({ section, apps, media, onChange, children }
   return (
     <SkinPicker
       target={`section:${section.type}`}
-      offered={offeredSkins(apps, `section:${section.type}`)}
+      apps={apps}
       chosen={section.skin ?? null}
       update={onChange}
       media={media}

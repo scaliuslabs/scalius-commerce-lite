@@ -810,6 +810,11 @@
 .noor-drawer.is-drill .noor-drawer-list details a { min-block-size: 3rem; color: inherit; font-size: 1rem; }
 .noor-drawer-list details ul { margin: 0 0 0.75rem; padding: 0; padding-inline-start: 0.75rem; list-style: none; border-inline-start: 1px solid var(--n-line); }
 .noor-drawer-list details a { min-block-size: 2.5rem; color: var(--n-muted); font-size: 0.9375rem; font-weight: 400; }
+.noor-languages { display: flex; flex-wrap: wrap; gap: 0 1.25rem; padding: 0.75rem 1.25rem 0; font-family: ui-sans-serif, system-ui, sans-serif; }
+.noor-languages > * { display: inline-flex; align-items: center; min-block-size: 2.75rem; padding: 0; border: 0; background: none; color: var(--n-muted); font: inherit; font-size: 0.9375rem; cursor: pointer; }
+.noor-languages > input { display: none; }
+.noor-languages > [aria-current] { color: inherit; font-weight: 600; cursor: default; }
+.noor-languages > button:hover { color: inherit; text-decoration: underline; text-underline-offset: 0.25em; }
 .noor-drawer-foot { padding: 1.25rem; }
 .noor-drawer-foot a { display: inline-flex; align-items: center; gap: 0.5rem; color: inherit; font-size: 0.9375rem; text-decoration: none; }
 

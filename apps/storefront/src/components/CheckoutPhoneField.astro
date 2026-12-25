@@ -9,6 +9,8 @@ import {
   phoneCountryAllowed,
 } from "@/lib/checkout/phone-field";
 import { phoneHints } from "@/lib/checkout/phone-hint";
+import { pagePhoneCountry } from "@/lib/phone-countries";
+import { storeRegion } from "@/lib/store-time-zone";
 
 interface Props {
   label: string;
@@ -72,15 +74,16 @@ const policy = normalizePhonePolicy({
 type CountryCode = Parameters<typeof getCountryCallingCode>[0];
 const knownCountries = new Set<string>(getCountries());
 // The country the address form starts on when its numbers are accepted; else
-// Bangladesh; else the merchant's first accepted country.
+// the store's; else the merchant's first accepted country.
+const home = storeRegion();
 const sold = [...new Set(shippingCountries)]
   .filter((country) => country !== "BD" && knownCountries.has(country) && phoneCountryAllowed(country, policy))
   .sort();
 const followed = shippingCountry === "BD" || (shippingCountry !== undefined && sold.includes(shippingCountry));
 const defaultCountry = followed && phoneCountryAllowed(shippingCountry!, policy)
   ? shippingCountry!
-  : phoneCountryAllowed("BD", policy)
-    ? "BD"
+  : knownCountries.has(home) && phoneCountryAllowed(home, policy)
+    ? home
     : ((policy.mode === "include" ? policy.countries : getCountries()).find(
         (country) => knownCountries.has(country) && phoneCountryAllowed(country, policy),
       ) ?? "BD");
@@ -125,6 +128,7 @@ const singleCountry = policy.mode === "include" && policy.countries.length === 1
   data-countries={policy.countries.join(",")}
   data-country-mode={policy.mode}
   data-default-country={defaultCountry}
+  data-ask-country={pagePhoneCountry() === null ? "" : undefined}
   data-phone-countries={Object.keys(soldMeta).length > 0 ? JSON.stringify(soldMeta) : undefined}
   data-required-message={requiredMessage}
   data-invalid-message={invalidMessage}

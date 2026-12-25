@@ -74,6 +74,8 @@ export interface CustomerMappingResult {
 export interface CustomerMappingOptions {
   /** The store's phone country policy (e.g. only BD). */
   allowedPhoneCountries?: readonly string[];
+  /** The main market's one country: a number without its country code, on a row that names no country, is read in it. Null: such a row is refused. */
+  phoneCountry: string | null;
 }
 
 const FORMAT_LABEL: Record<CustomerSourceFormat, string> = {
@@ -83,14 +85,14 @@ const FORMAT_LABEL: Record<CustomerSourceFormat, string> = {
 };
 
 /** Normalized phone, or the reason it can't be used. */
-export function importPhone(raw: string, allowedCountries?: readonly string[]): { ok: true; phone: string } | { ok: false; message: string; code: string } {
+export function importPhone(raw: string, country: string | null, allowedCountries?: readonly string[]): { ok: true; phone: string } | { ok: false; message: string; code: string } {
   const value = raw.trim();
   if (!value) return { ok: false, code: "phone_missing", message: "A phone number is required for every customer." };
   if (isScientificNotation(value)) {
     return { ok: false, code: "phone_scientific", message: `Phone "${value}" was turned into scientific notation by a spreadsheet; format the column as text and export again.` };
   }
   try {
-    return { ok: true, phone: validateAndFormatPhone(value, allowedCountries ? [...allowedCountries] : undefined) };
+    return { ok: true, phone: validateAndFormatPhone(value, { country, accepted: allowedCountries ? [...allowedCountries] : undefined }) };
   } catch (error) {
     return { ok: false, code: "phone_invalid", message: `Phone "${value}": ${error instanceof Error ? error.message : "not a valid number"}.` };
   }
@@ -121,7 +123,7 @@ function consented(value: string): boolean {
 }
 
 /** Maps a parsed customer CSV of the given format. */
-export function mapCustomers(table: CsvTable, format: CustomerSourceFormat, options: CustomerMappingOptions = {}): CustomerMappingResult {
+export function mapCustomers(table: CsvTable, format: CustomerSourceFormat, options: CustomerMappingOptions): CustomerMappingResult {
   const columns = new ColumnIndex(table.headers);
   const issues: ImportIssue[] = [];
   const unsupported = new UnsupportedCollector();
@@ -225,7 +227,7 @@ export function mapCustomers(table: CsvTable, format: CustomerSourceFormat, opti
     if (note) unsupported.add("customer_notes", "Customer notes.", null);
     const fullName = (name || `${first} ${last}`).replace(/\s+/g, " ").trim();
     const ref = email || phoneRaw || fullName || `line ${row.line}`;
-    const phone = importPhone(phoneRaw, options.allowedPhoneCountries);
+    const phone = importPhone(phoneRaw, address?.countryCode ?? options.phoneCountry, options.allowedPhoneCountries);
     if (!phone.ok) {
       issues.push({ severity: "error", code: phone.code, message: phone.message, line: row.line, subject: ref, column: "Phone" });
       failed += 1;

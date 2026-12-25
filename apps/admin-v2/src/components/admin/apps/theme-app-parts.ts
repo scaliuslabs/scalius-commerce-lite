@@ -1,61 +1,46 @@
-// The parts of a theme an app draws (the API's `ThemeAppPart`): an app's
-// page lists the published ones before it is turned off, and a refused
-// publish (`theme_apps_unavailable`) lists the draft's parts per app. Both
-// read them in the same plain words.
-import type { StorefrontPageTemplate } from "@scalius/shared/storefront-theme";
-import { AdminApiResponseError } from "~/lib/admin-api-error";
+// The parts of a theme an app draws, in the same plain words everywhere: an
+// app's page lists the published ones before it is turned off, and the Theme
+// page and the publish window list those the store does not show.
+import { storefrontThemeAppPart, storefrontThemePartsNotShown, type StorefrontThemeAppPart, type StorefrontThemeDocument } from "@scalius/shared/storefront-theme";
 import type { themeAppPartsMessages } from "~/i18n/theme-app-parts";
+import type { ThemeWorkspaceDocument } from "~/lib/api-query-options/online-store";
 
-/** One part, as the API describes it. */
-export interface ThemeAppPart {
-  kind: "section" | "section_skin" | "skin" | "product_block";
-  type: string;
-  target?: string;
-  path: string;
-  place: {
-    page: "home" | "landing" | "template" | "theme";
-    slug?: string;
-    template?: StorefrontPageTemplate;
-    index?: number;
-  };
-  /** The app's name for the part; absent when it no longer declares it. */
-  name?: string;
-}
+/** One part, as the API describes it (its names are open words there). */
+export type ThemeAppPart = Omit<StorefrontThemeAppPart, "target"> & { target?: string };
 
-export interface ThemeAppsProblem {
+/** The parts of one app a theme names and the store does not show. */
+export interface ThemePartsNotShown {
   pluginId: string;
-  /** Absent when the app is not installed. */
-  name?: string;
-  reason: "app_inactive" | "not_declared";
-  parts: ThemeAppPart[];
+  /** The app's name; null when it is not installed. */
+  name: string | null;
+  /** Off (or waiting for approval) and not installed can come back; gone is a part the running app no longer has. */
+  reason: "off" | "missing" | "gone";
+  parts: StorefrontThemeAppPart[];
 }
 
-/** The API's refusal code for a publish that draws with apps that are not ready. */
-const THEME_APPS_UNAVAILABLE = "theme_apps_unavailable";
-
-const KINDS = new Set(["section", "section_skin", "skin", "product_block"]);
-const PAGES = new Set(["home", "landing", "template", "theme"]);
-
-function readPart(value: unknown): ThemeAppPart | null {
-  const part = value as Partial<ThemeAppPart> | null;
-  if (!part || typeof part !== "object" || !KINDS.has(part.kind as string) || typeof part.type !== "string" || typeof part.path !== "string") return null;
-  if (!part.place || typeof part.place !== "object" || !PAGES.has(part.place.page as string)) return null;
-  return part as ThemeAppPart;
+/** What a theme names that the store does not show, by app, in the order the theme first names each. */
+export function themePartsNotShown(theme: StorefrontThemeDocument, { apps, stoppedApps }: Pick<ThemeWorkspaceDocument, "apps" | "stoppedApps">): ThemePartsNotShown[] {
+  const stopped = new Map(stoppedApps.map((app) => [app.id, app.name]));
+  const active = new Map(apps.map((app) => [app.id, app.name]));
+  const offers = apps.map((app) => ({ ...app, pluginId: app.id, sections: app.sections.map((section) => section.type) }));
+  const groups = new Map<string, ThemePartsNotShown>();
+  for (const reference of storefrontThemePartsNotShown(theme, offers)) {
+    const { pluginId } = reference;
+    const group = groups.get(pluginId) ?? {
+      pluginId,
+      name: stopped.get(pluginId) ?? active.get(pluginId) ?? null,
+      reason: stopped.has(pluginId) ? "off" : active.has(pluginId) ? "gone" : "missing",
+      parts: [],
+    };
+    group.parts.push(storefrontThemeAppPart(reference));
+    groups.set(pluginId, group);
+  }
+  return [...groups.values()];
 }
 
-/** The apps a refused publish names, with their parts; null for any other failure. */
-export function themeAppsUnavailable(error: unknown): { apps: ThemeAppsProblem[]; moreParts: number } | null {
-  if (!(error instanceof AdminApiResponseError) || error.code !== THEME_APPS_UNAVAILABLE) return null;
-  const details = error.details as { apps?: unknown; moreParts?: unknown } | null | undefined;
-  if (!details || !Array.isArray(details.apps)) return null;
-  const apps = details.apps.flatMap((value: unknown): ThemeAppsProblem[] => {
-    const app = value as Partial<ThemeAppsProblem> | null;
-    if (!app || typeof app.pluginId !== "string" || (app.reason !== "app_inactive" && app.reason !== "not_declared")) return [];
-    const parts = Array.isArray(app.parts) ? app.parts.flatMap((part) => readPart(part) ?? []) : [];
-    return [{ pluginId: app.pluginId, ...(typeof app.name === "string" ? { name: app.name } : {}), reason: app.reason, parts }];
-  });
-  if (apps.length === 0) return null;
-  return { apps, moreParts: typeof details.moreParts === "number" && details.moreParts > 0 ? details.moreParts : 0 };
+/** The running app that no longer has the part of `key` (`<plugin id>/<part>`); null while its app is off or not installed. */
+export function goneFromApp(apps: readonly ThemeWorkspaceDocument["apps"][number][], key: string): string | null {
+  return apps.find((app) => app.id === key.split("/")[0])?.name ?? null;
 }
 
 type PartKey = keyof (typeof themeAppPartsMessages)["en"];

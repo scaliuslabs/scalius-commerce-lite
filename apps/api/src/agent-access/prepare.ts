@@ -100,7 +100,7 @@ export const OPERATION_PREPARES: Readonly<Record<string, Prepare>> = {
       import("@scalius/core/modules/customers"),
       import("../routes/admin/customers"),
     ]);
-    await prepareCustomerSignInReset(db, param.id, signInResetContact(json));
+    await prepareCustomerSignInReset(db, param.id, await signInResetContact(db, json));
   },
   "dashboard.resources.theme.apply_template": async (c, db, { json }) => {
     const { prepareApplyTemplate } = await import("../routes/admin/resources-theme");

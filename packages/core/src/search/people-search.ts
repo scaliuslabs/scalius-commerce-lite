@@ -8,12 +8,13 @@ import { toLatinDigits } from "@scalius/shared/phone-input";
 import { isEmailAddress } from "@scalius/shared/text-scan";
 import { sql, type SQL } from "drizzle-orm";
 import { nameSpellings } from "./name-spellings";
-import { isFts5SearchEnabled, searchKeyColumn, searchKeys, searchMatcher } from "./text-search";
+import { LIST_LEAD_LIMIT } from "../utils/list-lead";
+import { isFts5SearchEnabled, searchKeyColumn, searchKeyParts, searchKeys, searchMatcher } from "./text-search";
 
 /** The people a list searches, and where each keeps a phone and an e-mail. */
 const PEOPLE = {
-  orders: { phone: "customer_phone", email: "customer_email" },
-  customers: { phone: "phone", email: "email" },
+  orders: { phone: "customer_phone", email: "customer_email", text: ["customer_name", "customer_phone", "customer_email", "id"] },
+  customers: { phone: "phone", email: "email", text: ["name", "phone", "email"] },
 } as const;
 export type PeopleSource = keyof typeof PEOPLE;
 
@@ -67,6 +68,13 @@ export interface PeopleSearch {
   keys: SQL;
   /** The same asked of a record already read (`utils/list-lead.ts`). */
   matches: (person: PersonText) => boolean;
+  /**
+   * Of a search with several parts, the records found, read from the rarest
+   * part's: "Md 0122" reads the phones that end so and looks for "Md" on
+   * them, never every "Md". `rarest` alone when even that part names more
+   * than `LIST_LEAD_LIMIT` rows. Undefined with one part.
+   */
+  narrow?: () => Promise<{ found: SQL } | { rarest: SQL }>;
 }
 
 /**
@@ -88,7 +96,7 @@ export function peopleSearch(db: Database, source: PeopleSource, typed: string):
   const named = searchKeys(db, source, words, { forms: nameSpellings });
   const hasNames = searchMatcher(db, words, nameSpellings);
   if (named && hasNames) {
-    parts.push(named);
+    parts.push(...searchKeyParts(db, source, words, nameSpellings));
     tests.push(({ text }) => hasNames(text));
   }
   const phone = sql.raw(PEOPLE[source].phone);
@@ -105,7 +113,26 @@ export function peopleSearch(db: Database, source: PeopleSource, typed: string):
     tests.push((person) => person.phone !== null && (ends.some((end) => person.phone!.endsWith(end)) || (begins?.([person.phone]) ?? false)));
   }
   if (parts.length === 0) return undefined;
+  const narrow = async () => {
+    const sizes = await db.select(Object.fromEntries(parts.map((part, index) =>
+      [index, sql<number>`(SELECT count(*) FROM (SELECT 1 FROM (${part}) AS part LIMIT ${LIST_LEAD_LIMIT + 1}) AS capped_part)`.as(`part_${index}`)])))
+      .from(sql`(SELECT 1 AS one) AS counted`) as Array<Record<number, number>>;
+    const size = (index: number) => Number(sizes[0]![index]);
+    const rarest = parts.reduce((least, _, index) => (size(index) < size(least) ? index : least), 0);
+    if (size(rarest) > LIST_LEAD_LIMIT) return { rarest: parts[rarest]! };
+    const columns = PEOPLE[source].text;
+    const rows = await db.select({
+      key: sql<string | number>`people.${key}`.as("person_key"),
+      ...Object.fromEntries(columns.map((column) => [column, sql<string | null>`people.${sql.raw(column)}`.as(`person_${column}`)])),
+    }).from(sql`${table} AS people`).where(sql`people.${key} IN (${parts[rarest]})`) as Array<Record<string, string | null> & { key: string | number }>;
+    const found = rows.filter((row) => tests.every((test) => test({
+      text: columns.map((column) => row[column]!), phone: row[PEOPLE[source].phone]!, email: row[PEOPLE[source].email]!,
+    })));
+    const type = sql.raw(isFts5SearchEnabled(db) ? "INTEGER" : "TEXT");
+    return { found: sql`SELECT CAST(value AS ${type}) AS ${key} FROM json_each(${JSON.stringify(found.map((row) => row.key))})` };
+  };
   return {
+    narrow: parts.length > 1 ? narrow : undefined,
     // In one SELECT: SQLite gives UNION and INTERSECT one precedence, and a list unions this with its other sources.
     keys: parts.length > 1 || (named && !isFts5SearchEnabled(db)) ? sql`SELECT * FROM (${sql.join(parts, sql` INTERSECT `)}) AS people` : parts[0]!,
     matches: (person) => tests.every((test) => test(person)),

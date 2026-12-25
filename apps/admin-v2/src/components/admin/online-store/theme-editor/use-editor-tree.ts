@@ -46,6 +46,8 @@ import { appValuesInvalid } from "../schema-form/app-settings";
 import { useFitReason } from "../use-fit-reason";
 import { EDITOR_PARTS, PRODUCT_MODULES, isSamplePage, moduleId, pageMain, pageSections, pageShowsSharedParts, pageTemplate, type EditorPage } from "./editor-pages";
 import { blockId } from "./editor-selection";
+import { goneFromApp } from "~/components/admin/apps/theme-app-parts";
+import type { ThemeApp } from "~/lib/api-query-options/online-store";
 import type { AppSectionEntry } from "./section-names";
 import { blockList, canAddBlock, canRemoveBlock, pageItems } from "./editor-state";
 import { useSectionName } from "./section-names";
@@ -109,12 +111,14 @@ export function useBlockName() {
   };
 }
 
-export function useEditorTree({ theme, page, pageName, resolved, appSections, heldSections, templateName, readOnly, handlers }: {
+export function useEditorTree({ theme, page, pageName, resolved, appSections, apps, heldSections, templateName, readOnly, handlers }: {
   theme: Theme;
   page: EditorPage;
   pageName: string;
   resolved: ResolvedStorefrontTheme;
   appSections: ReadonlyMap<string, AppSectionEntry>;
+  /** The running apps the theme may draw with. */
+  apps: readonly ThemeApp[];
   /** Sections with a setting to fix (their saved value is what saves meanwhile), with the first problem. */
   heldSections: ReadonlyMap<string, string>;
   /** A template's name from its key (a section a theme switch kept names where it came from). */
@@ -136,7 +140,10 @@ export function useEditorTree({ theme, page, pageName, resolved, appSections, he
     if (section.hidden === true && section.keptFrom) return { note: t("sectionKeptFrom", { theme: templateName(section.keptFrom) }) };
     if (isStorefrontAppSection(section)) {
       const entry = appSections.get(section.settings.app);
-      if (!entry) return { note: t("appInactive") };
+      if (!entry) {
+        const app = goneFromApp(apps, section.settings.app);
+        return { note: app ? t("partGone", { app }) : t("appInactive") };
+      }
       if (appValuesInvalid(entry.section.settings, section.settings.values)) return { note: t("appSettingsInvalid"), noteTone: "critical" };
       return { note: t("appFrom", { app: entry.app.name }) };
     }

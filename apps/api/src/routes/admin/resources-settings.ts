@@ -113,7 +113,8 @@ export const MarketResource = z.object({
   presence: z.object({
     value: z.string().max(5).openapi({ description: "The URL subfolder (`en-in`), or `''` for the root URL, which only the backup market holds." }),
     locale: z.string().length(2).openapi({ description: "The language of the presence's pages (ISO 639-1)." }),
-  }).nullable().openapi({ description: "Its web presence; null when it has none." }),
+  }).nullable().openapi({ description: "Its web presence, the first of its languages; null when it has none." }),
+  languages: z.array(z.string().length(2)).openapi({ description: "The languages buyers can read it in (ISO 639-1), the one shown first at the start: one web address each, with `presence`'s ending (`/nl-be`, `/fr-be`). The backup market's is the store's default language; it is also read in every other published language." }),
   currency: z.string().length(3).openapi({ description: "The currency it sells in: its own, else the shop currency." }),
   shopCurrency: z.string().length(3).openapi({ description: "The store currency: the books' currency, which every other amount in the API is in." }),
   ownCurrency: z.boolean().openapi({ description: "True when it sells in its own currency, priced from the shop prices at its exchange rate unless a price list fixes them." }),
@@ -143,6 +144,7 @@ export function marketResource(market: MarketRecord): z.infer<typeof MarketResou
     revision: market.revision,
     countries: market.countries,
     presence: market.presence ? { value: market.presence.value, locale: market.presence.locale } : null,
+    languages: market.languages,
     currency: market.currencyCode,
     shopCurrency: market.shopCurrencyCode,
     ownCurrency: market.ownCurrency,

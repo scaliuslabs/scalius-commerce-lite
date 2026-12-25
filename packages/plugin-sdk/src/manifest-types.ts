@@ -144,14 +144,19 @@ type OnlyKnownKeys<T, Shape> =
       : T extends object ? { [Key in keyof T]: Key extends "events" ? LiveEvents<T[Key]> : Key extends KeysOf<Shape> ? OnlyKnownKeys<T[Key], ValueAt<Shape, Key>> : UnknownManifestKey<KeysOf<Shape>> }
         : T;
 
+/** A manifest as an author may give it: a list from another file (`export const sections = [ … ] as const`) is read-only. */
+type Given<T> = T extends readonly (infer Item)[] ? readonly Given<Item>[] : T extends object ? { readonly [Key in keyof T]: Given<T[Key]> } : T;
+type Settled<T> = T extends object ? { -readonly [Key in keyof T]: Settled<T[Key]> } : T;
+
 /**
  * Declares a manifest with its literal types kept, so `definePlugin` can type
  * `ctx.objects` records and `ctx.settings` by key. A mistake is reported at
  * the key that is wrong (`placement: "oders"` → Did you mean "orders"?; an
  * unknown key names the ones there are; an event that is gone names the one
- * to listen to), not as a wall of structural types.
+ * to listen to), not as a wall of structural types. A large manifest may keep
+ * its parts in files of their own, each `as const`.
  * Identity at runtime.
  */
-export function defineManifest<const M extends Manifest>(manifest: M & OnlyKnownKeys<M, Manifest>): DefinedManifest<M> {
-  return manifest;
+export function defineManifest<const M extends Given<Manifest>>(manifest: M & OnlyKnownKeys<M, Manifest>): DefinedManifest<Settled<M>> {
+  return manifest as DefinedManifest<Settled<M>>;
 }

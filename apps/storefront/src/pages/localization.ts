@@ -1,25 +1,28 @@
 /**
  * The market and language selectors' target (Shopify's `/localization`): a
  * buyer's explicit choice. A plain form POST, so it works without
- * JavaScript. The country picks the market; `locale_code` (the language
- * form) picks that market's presence in the language, else the market's own
- * URL. It saves the country and the presence in the `localization` cookie
+ * JavaScript. The country picks the market; its language is the one chosen
+ * (`locale_code`, the language form), else the one the buyer reads now
+ * (`return_to`'s own), else their browser's, else the market's first
+ * (`presenceInLanguage`): a buyer who changes country never lands in a
+ * language because of the country. It saves the country and the presence in the `localization` cookie
  * and answers 303 to the same page under that presence. The gateway then keeps later navigations there
  * (lib/market-presence.ts). Never cached; never a geo decision.
  */
 import type { APIRoute } from "astro";
 import {
+  acceptedLanguages,
   backupMarket,
   formatMarketSelection,
   marketOfCountry,
   normalizeMarketCountry,
+  presenceInLanguage,
   presencePath,
-  primaryPresence,
 } from "@scalius/shared/markets";
 import { shouldRejectCrossOriginCookieRequest } from "@scalius/shared/request-origin-guard";
 import { getLayoutData } from "@/lib/api/storefront";
 import { marketSelectionCookieHeader } from "@/lib/market-presence";
-import { safeReturnPath } from "@/lib/market-selector";
+import { returnPathLanguage, safeReturnPath } from "@/lib/market-selector";
 import { readBoundedForm } from "@/lib/bounded-body";
 
 export const prerender = false;
@@ -47,7 +50,11 @@ export const POST: APIRoute = async ({ request, url }) => {
   const market = marketOfCountry(matrix, country) ?? backupMarket(matrix);
   const locale = form.get("locale_code");
   const presence = market
-    ? market.presences.find((each) => typeof locale === "string" && each.locale === locale) ?? primaryPresence(market)
+    ? presenceInLanguage(market, [
+      typeof locale === "string" ? locale : null,
+      returnPathLanguage(matrix, form.get("return_to")),
+      ...acceptedLanguages(request.headers.get("Accept-Language")),
+    ])
     : null;
   if (!presence) return seeOther(returnTo);
   const cookie = marketSelectionCookieHeader(

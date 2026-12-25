@@ -4,9 +4,8 @@
  * site-wide), a warning for AI-drafted sections no one has opened yet, and
  * the sections still holding sample words (left out for buyers), and a note
  * for the version history. This one dialog is also the review point
- * for AI drafts: it warns, it never forces a tick. A publish refused because
- * the theme draws with apps that are not ready lists them here, each with a
- * link to its page.
+ * for AI drafts: it warns, it never forces a tick. Parts of apps that are off
+ * or no longer have them are listed too: shoppers see nothing there.
  */
 import { useEffect, useState } from "react";
 import { Sparkles, TriangleAlert } from "lucide-react";
@@ -19,10 +18,10 @@ import { useMessages } from "~/i18n";
 import { themeEditorFull } from "~/i18n/theme-editor-panes";
 import { useChangeText } from "./ThemeHistory";
 import { Field } from "~/components/ui/field";
-import { ThemeAppsUnavailableAlert } from "~/components/admin/apps/ThemeAppParts";
-import type { ThemeAppsProblem } from "~/components/admin/apps/theme-app-parts";
+import { ThemePartsNotShownAlert } from "~/components/admin/apps/ThemeAppParts";
+import type { ThemePartsNotShown } from "~/components/admin/apps/theme-app-parts";
 
-export function PublishDialog({ open, onOpenChange, live, draft, held, keptHere = false, unopenedAi, sectionName, publishing, appsProblem = null, settingsMissing = null, onOpenSection, onShowProblem, onPublish }: {
+export function PublishDialog({ open, onOpenChange, live, draft, held, keptHere = false, unopenedAi, sectionName, publishing, notShown = [], settingsMissing = null, onOpenSection, onShowProblem, onPublish }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   live: StorefrontThemeDocument;
@@ -35,8 +34,8 @@ export function PublishDialog({ open, onOpenChange, live, draft, held, keptHere 
   unopenedAi: readonly StorefrontSection[];
   sectionName: (section: StorefrontSection) => string;
   publishing: boolean;
-  /** Apps a refused publish named: each app's parts and a link to its page. */
-  appsProblem?: { apps: readonly ThemeAppsProblem[]; moreParts: number } | null;
+  /** The draft's app parts the store does not show. */
+  notShown?: readonly ThemePartsNotShown[];
   /** App parts a refused publish named as missing a required setting: a section links to its settings. */
   settingsMissing?: ReadonlyArray<{ path: string; section: StorefrontSection | null }> | null;
   onOpenSection: (id: string) => void;
@@ -62,7 +61,7 @@ export function PublishDialog({ open, onOpenChange, live, draft, held, keptHere 
           <DialogDescription>{t("publishHelp")}</DialogDescription>
         </DialogHeader>
         <div className="space-y-4">
-          {appsProblem ? <ThemeAppsUnavailableAlert apps={appsProblem.apps} moreParts={appsProblem.moreParts} /> : null}
+          <ThemePartsNotShownAlert groups={notShown} />
           {settingsMissing ? (
             <Alert variant="destructive" data-publish-settings-missing>
               <TriangleAlert aria-hidden="true" />

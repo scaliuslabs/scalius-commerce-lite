@@ -5,7 +5,6 @@ import { commerceCalendarDateKey, commerceCalendarDayBounds } from "@scalius/sha
 import { getStoreTimeZone } from "~/lib/store-time-zone";
 import { getDecimalPlaces } from "@scalius/shared/currency";
 import { toMinor } from "@scalius/shared/money";
-import { normalizeBdMobile, toLatinDigits } from "@scalius/shared/phone-input";
 import { unixToDate } from "@scalius/shared/timestamps";
 import type { BadgeVariant } from "~/components/ui/badge";
 import { formatDateTime } from "~/i18n";
@@ -93,11 +92,4 @@ export function giftCardAmountMinor(amount: number | null, currencyCode: string)
 
 export function isValidRecipientEmail(value: string): boolean {
   return isEmailAddress(value.trim());
-}
-
-/** A Bangladesh mobile (01XXXXXXXXX in any format) or a full international number. The API checks it again. */
-export function isValidRecipientPhone(value: string): boolean {
-  if (normalizeBdMobile(value)) return true;
-  const compact = toLatinDigits(value).replace(/[\s().-]/g, "");
-  return /^\+[1-9]\d{7,14}$/.test(compact);
 }

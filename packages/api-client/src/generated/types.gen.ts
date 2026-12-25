@@ -6169,7 +6169,7 @@ export type MarketResource = {
      */
     countries: Array<string>;
     /**
-     * Its web presence; null when it has none.
+     * Its web presence, the first of its languages; null when it has none.
      */
     presence: {
         /**
@@ -6181,6 +6181,10 @@ export type MarketResource = {
          */
         locale: string;
     } | null;
+    /**
+     * The languages buyers can read it in (ISO 639-1), the one shown first at the start: one web address each, with `presence`'s ending (`/nl-be`, `/fr-be`). The backup market's is the store's default language; it is also read in every other published language.
+     */
+    languages: Array<string>;
     /**
      * The currency it sells in: its own, else the shop currency.
      */
@@ -8603,7 +8607,7 @@ export type Market = {
     revision: number;
     countries: Array<string>;
     /**
-     * The root presence of the backup market, or the market's subfolder; null when it has none.
+     * The root presence of the backup market, or the market's first subfolder; null when it has none.
      */
     presence: {
         /**
@@ -8615,6 +8619,10 @@ export type Market = {
          */
         locale: string;
     } | null;
+    /**
+     * The languages buyers can read the market in, the one shown first at the start: one web address each, with the market's ending (`nl`, `fr`: `/nl-be`, `/fr-be`). The backup market's is the store's default language; it is also read in every other published language.
+     */
+    languages: Array<string>;
     /**
      * The currency it sells in: its own, else the shop currency. The backup market always sells in the shop currency.
      */
@@ -13399,6 +13407,7 @@ export type GetApiV1StorefrontLayoutResponses = {
                 usePartytown: boolean;
                 config: string;
                 location: string;
+                consentType: 'necessary' | 'analytics' | 'marketing' | null;
             }>;
             navigation: Array<StorefrontNavigationItem>;
             categoryTree: {
@@ -33129,11 +33138,11 @@ export type GetApiV1AdminResourcesCustomersData = {
          */
         updatedSince?: string;
         /**
-         * The customer's email, matched whole. Needs read_customer_emails.
+         * The customer's email, matched whole; an account that did not prove it is left out, since it may be somebody else's. Needs read_customer_emails.
          */
         email?: string;
         /**
-         * The customer's phone in E.164, matched whole. Needs read_customer_phones.
+         * The customer's phone in E.164, matched whole; an account that did not prove it is left out, since it may be somebody else's. Needs read_customer_phones.
          */
         phone?: string;
         /**
@@ -38038,6 +38047,10 @@ export type PostApiV1AdminResourcesMarketsData = {
             locale: string;
         } | null;
         /**
+         * The languages buyers can read (ISO 639-1), the one shown first at the start: one web address each (`nl`, `fr`: `/nl-be`, `/fr-be`), ending in the presence's country, else in the first country sent. An active market publishes them.
+         */
+        languages?: Array<string>;
+        /**
          * Whether its prices include tax; omitted: the backup market's.
          */
         pricesIncludeTax?: boolean;
@@ -38248,7 +38261,7 @@ export type PatchApiV1AdminResourcesMarketsByIdData = {
          */
         countries?: Array<string>;
         /**
-         * Another market: its subfolder, or null to remove it. The backup market keeps the root (`value: ""`); its language is the store's default language: changing it needs settings.general.edit, which no app scope confers (403).
+         * Another market: its first subfolder (its other languages stay), or null to remove every subfolder. The backup market keeps the root (`value: ""`); its language is the store's default language: changing it needs settings.general.edit, which no app scope confers (403).
          */
         presence?: {
             /**
@@ -38260,6 +38273,10 @@ export type PatchApiV1AdminResourcesMarketsByIdData = {
              */
             locale: string;
         } | null;
+        /**
+         * Another market: the languages buyers can read (ISO 639-1), the one shown first at the start; the whole list, and an empty one removes every subfolder.
+         */
+        languages?: Array<string>;
         pricesIncludeTax?: boolean;
         /**
          * The backup market only: the step its prices move in, 1 (the minor unit) or the currency's whole unit (100 for BDT). A change reprices the catalogue's cards. Integer minor units (100 = 1.00 in a two-decimal currency) of the named currency.
@@ -48264,6 +48281,10 @@ export type GetApiV1AdminCustomersByIdResponses = {
             kind: 'account' | 'guest' | 'merchant';
             latestOrderName: string | null;
             /**
+             * On the customer read: the number may be somebody else's (a foreign number once read as a Bangladeshi one). The record joins no account by it until staff confirm it (`POST /{id}/confirm-phone`) or change it.
+             */
+            phoneUnconfirmed?: boolean;
+            /**
              * On the customer read (not the history page's header).
              */
             signIn?: {
@@ -48616,6 +48637,62 @@ export type PostApiV1AdminCustomersByIdResetSignInResponses = {
 };
 
 export type PostApiV1AdminCustomersByIdResetSignInResponse = PostApiV1AdminCustomersByIdResetSignInResponses[keyof PostApiV1AdminCustomersByIdResetSignInResponses];
+
+export type PostApiV1AdminCustomersByIdConfirmPhoneData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/customers/{id}/confirm-phone';
+};
+
+export type PostApiV1AdminCustomersByIdConfirmPhoneErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Conflict
+     */
+    409: ErrorResponse;
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type PostApiV1AdminCustomersByIdConfirmPhoneError = PostApiV1AdminCustomersByIdConfirmPhoneErrors[keyof PostApiV1AdminCustomersByIdConfirmPhoneErrors];
+
+export type PostApiV1AdminCustomersByIdConfirmPhoneResponses = {
+    /**
+     * The customer as updated
+     */
+    200: {
+        success: true;
+        data: {
+            customer: CustomerResource;
+        };
+    };
+};
+
+export type PostApiV1AdminCustomersByIdConfirmPhoneResponse = PostApiV1AdminCustomersByIdConfirmPhoneResponses[keyof PostApiV1AdminCustomersByIdConfirmPhoneResponses];
 
 export type GetApiV1AdminCustomersByIdAddressesData = {
     body?: never;
@@ -49268,6 +49345,10 @@ export type GetApiV1AdminCustomersByIdHistoryResponses = {
                 accountClaimedAt: NullableTimestamp;
                 kind: 'account' | 'guest' | 'merchant';
                 latestOrderName: string | null;
+                /**
+                 * On the customer read: the number may be somebody else's (a foreign number once read as a Bangladeshi one). The record joins no account by it until staff confirm it (`POST /{id}/confirm-phone`) or change it.
+                 */
+                phoneUnconfirmed?: boolean;
                 /**
                  * On the customer read (not the history page's header).
                  */
@@ -62180,6 +62261,7 @@ export type GetApiV1AdminAnalyticsResponses = {
                 isActive: boolean;
                 usePartytown: boolean;
                 location: string;
+                consentType: 'necessary' | 'analytics' | 'marketing' | null;
                 revision: number;
                 identifier: string | null;
                 readiness: string;
@@ -62206,6 +62288,10 @@ export type PostApiV1AdminAnalyticsData = {
         type: 'google_analytics' | 'google_tag_manager' | 'facebook_pixel' | 'tiktok_pixel' | 'cloudflare_web_analytics' | 'custom';
         config: string;
         location: 'head' | 'body_start' | 'body_end';
+        /**
+         * Custom code only: what it is for. necessary runs without consent, analytics and marketing wait until the buyer allows that category. Without it the code waits as marketing.
+         */
+        consentType?: 'necessary' | 'analytics' | 'marketing' | null;
         isActive?: boolean;
         usePartytown?: boolean;
         allowDuplicateProvider?: boolean;
@@ -62275,6 +62361,7 @@ export type PostApiV1AdminAnalyticsResponses = {
                 isActive: boolean;
                 usePartytown: boolean;
                 location: string;
+                consentType: 'necessary' | 'analytics' | 'marketing' | null;
                 revision: number;
                 createdAt: string | null;
                 updatedAt: string | null;
@@ -62577,6 +62664,7 @@ export type GetApiV1AdminAnalyticsByIdSourceResponses = {
             isActive: boolean;
             usePartytown: boolean;
             location: string;
+            consentType: 'necessary' | 'analytics' | 'marketing' | null;
             revision: number;
             createdAt: string | null;
             updatedAt: string | null;
@@ -62656,6 +62744,7 @@ export type DeleteApiV1AdminAnalyticsByIdResponses = {
             isActive: boolean;
             usePartytown: boolean;
             location: string;
+            consentType: 'necessary' | 'analytics' | 'marketing' | null;
             revision: number;
             identifier: string | null;
             readiness: string;
@@ -62677,6 +62766,10 @@ export type PutApiV1AdminAnalyticsByIdData = {
         type: 'google_analytics' | 'google_tag_manager' | 'facebook_pixel' | 'tiktok_pixel' | 'cloudflare_web_analytics' | 'custom';
         config: string;
         location: 'head' | 'body_start' | 'body_end';
+        /**
+         * Custom code only: what it is for. necessary runs without consent, analytics and marketing wait until the buyer allows that category. Without it the code waits as marketing.
+         */
+        consentType?: 'necessary' | 'analytics' | 'marketing' | null;
         isActive: boolean;
         usePartytown: boolean;
         allowDuplicateProvider?: boolean;
@@ -62746,6 +62839,7 @@ export type PutApiV1AdminAnalyticsByIdResponses = {
                 isActive: boolean;
                 usePartytown: boolean;
                 location: string;
+                consentType: 'necessary' | 'analytics' | 'marketing' | null;
                 revision: number;
                 createdAt: string | null;
                 updatedAt: string | null;
@@ -62830,6 +62924,7 @@ export type PostApiV1AdminAnalyticsByIdToggleResponses = {
                 isActive: boolean;
                 usePartytown: boolean;
                 location: string;
+                consentType: 'necessary' | 'analytics' | 'marketing' | null;
                 revision: number;
                 createdAt: string | null;
                 updatedAt: string | null;
@@ -62910,6 +63005,7 @@ export type PostApiV1AdminAnalyticsByIdRestoreResponses = {
             isActive: boolean;
             usePartytown: boolean;
             location: string;
+            consentType: 'necessary' | 'analytics' | 'marketing' | null;
             revision: number;
             identifier: string | null;
             readiness: string;
@@ -63267,6 +63363,10 @@ export type GetApiV1AdminDashboardSetupGuideResponses = {
                  */
                 blockedProducts: number;
             };
+            /**
+             * The store's own tracking code that runs only for visitors who allow marketing, because nobody said what it is for.
+             */
+            waitingScripts: number;
             /**
              * Active apps keeping checkout from taking orders: a function approved as blocking that is failing, or a cart rule refusing every recent checkout (a delivery-slot app with no open slot); empty otherwise. One per app, a failing function first.
              */
@@ -65322,6 +65422,10 @@ export type GetApiV1AdminSettingsThemeEditorResponses = {
                 height: number | null;
             }>;
             apps: Array<ThemeAppSurfaces>;
+            stoppedApps: Array<{
+                id: string;
+                name: string;
+            }>;
             templateDesigns: Array<{
                 template: string;
                 updatedAt: string;
@@ -69661,6 +69765,10 @@ export type GetApiV1AdminSettingsStoreDefaultsResponses = {
              * The store's country (the backup market's, ISO 3166-1 alpha-2): numbers and dates are written, and weeks start, as there (CLDR). Null before the store has a market country.
              */
             countryCode: string | null;
+            /**
+             * The countries the main market sells to. With one, a phone typed without its country code is read in it; with several the number must name its country (`+33…`).
+             */
+            phoneCountries: Array<string>;
         };
     };
 };
@@ -71409,6 +71517,10 @@ export type PostApiV1AdminSettingsMarketsData = {
             locale: string;
         } | null;
         /**
+         * The languages buyers can read, the one shown first at the start: one web address each, ending in the presence's country, else in the market's first country.
+         */
+        languages?: Array<string>;
+        /**
          * Whether its prices include tax; omitted: the backup market's.
          */
         pricesIncludeTax?: boolean;
@@ -71646,12 +71758,16 @@ export type PatchApiV1AdminSettingsMarketsByIdData = {
         status?: 'draft' | 'active';
         countries?: Array<string>;
         /**
-         * Backup market: only the root's language. Other markets: the subfolder, or null to remove it.
+         * Backup market: only the root's language. Other markets: the first subfolder (its other languages stay), or null to remove every subfolder.
          */
         presence?: {
             value: string;
             locale: string;
         } | null;
+        /**
+         * Other markets: the languages buyers can read, the one shown first at the start; the whole list. An empty list removes every subfolder. A language taken out stops being served: its addresses lead to the same page in the market's first language.
+         */
+        languages?: Array<string>;
         /**
          * Backup market only: 1 (minor units) or the currency's whole unit (100 for BDT).
          */

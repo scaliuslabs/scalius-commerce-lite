@@ -82,11 +82,6 @@ function isRelative(value: string): boolean {
 
 const URL_ATTRIBUTE = /<(img|iframe)\b[^>]*?\ssrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi;
 
-/** A script's real type: a consent-gated one keeps it in `data-scalius-type`. */
-function scriptType(attributes: ReadonlyMap<string, string>): string | undefined {
-  return attributes.get("data-scalius-type") ?? attributes.get("type");
-}
-
 /**
  * Whether a block of a saved snippet can run on the page. A Partytown block
  * runs in Partytown's worker, and on the main thread when Partytown's service
@@ -112,7 +107,7 @@ export function snippetSources(config: string): SnippetSources {
     } else sources.refused.push(value.slice(0, 200));
   };
   for (const block of htmlScriptBlocks(config)) {
-    if (!runsOnPage(scriptType(block.attributes))) continue;
+    if (!runsOnPage(block.attributes.get("type"))) continue;
     const src = block.attributes.get("src");
     if (src === undefined) sources.inline.push(block.body);
     else add(sources.script, src);

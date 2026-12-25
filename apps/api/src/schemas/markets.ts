@@ -7,6 +7,7 @@ import {
   MAX_MARKET_COUNTRIES,
   MAX_MARKETS,
 } from "@scalius/shared/markets";
+import { MAX_STORE_LANGUAGES } from "@scalius/shared/translations";
 import { getDecimalPlaces } from "@scalius/shared/currency";
 import { fromMinor, toMinor } from "@scalius/shared/money";
 import { minorMoney } from "@scalius/shared/money-field";
@@ -43,7 +44,8 @@ export const marketRecordSchema = z.object({
   revision: z.number().int().positive(),
   countries: z.array(z.string().length(2)).max(MAX_MARKET_COUNTRIES),
   // Inline, not the named component: a nullable reference loses its null in the generated client types.
-  presence: z.object(presenceFields).nullable().openapi({ description: "The root presence of the backup market, or the market's subfolder; null when it has none." }),
+  presence: z.object(presenceFields).nullable().openapi({ description: "The root presence of the backup market, or the market's first subfolder; null when it has none." }),
+  languages: z.array(z.string().length(2)).openapi({ description: "The languages buyers can read the market in, the one shown first at the start: one web address each, with the market's ending (`nl`, `fr`: `/nl-be`, `/fr-be`). The backup market's is the store's default language; it is also read in every other published language." }),
   currencyCode: z.string().openapi({ description: "The currency it sells in: its own, else the shop currency. The backup market always sells in the shop currency." }),
   shopCurrencyCode: z.string().openapi({ description: "The shop currency: the store's books." }),
   ownCurrency: z.boolean().openapi({ description: "True when it sells in its own currency: its prices are your product prices converted at its exchange rate, unless a price list fixes them." }),
@@ -74,6 +76,7 @@ export const createMarketSchema = z.object({
   status: z.enum(["draft", "active"]).default("draft"),
   countries: z.array(z.string().trim().length(2)).min(1).max(MAX_MARKET_COUNTRIES),
   presence: presenceInputSchema.nullable().default(null).openapi({ description: "A subfolder presence such as `{ value: \"en-in\", locale: \"en\" }`." }),
+  languages: z.array(z.string().trim().length(2)).max(MAX_STORE_LANGUAGES).optional().openapi({ description: "The languages buyers can read, the one shown first at the start: one web address each, ending in the presence's country, else in the market's first country." }),
   pricesIncludeTax: z.boolean().optional().openapi({ description: "Whether its prices include tax; omitted: the backup market's." }),
 }).strict();
 
@@ -83,7 +86,8 @@ export const updateMarketSchema = z.object({
   handle: z.string().trim().min(1).max(MARKET_HANDLE_MAX_LENGTH).optional(),
   status: z.enum(["draft", "active"]).optional(),
   countries: z.array(z.string().trim().length(2)).max(MAX_MARKET_COUNTRIES).optional(),
-  presence: presenceInputSchema.nullable().optional().openapi({ description: "Backup market: only the root's language. Other markets: the subfolder, or null to remove it." }),
+  presence: presenceInputSchema.nullable().optional().openapi({ description: "Backup market: only the root's language. Other markets: the first subfolder (its other languages stay), or null to remove every subfolder." }),
+  languages: z.array(z.string().trim().length(2)).max(MAX_STORE_LANGUAGES).optional().openapi({ description: "Other markets: the languages buyers can read, the one shown first at the start; the whole list. An empty list removes every subfolder. A language taken out stops being served: its addresses lead to the same page in the market's first language." }),
   priceIncrementMinor: minorMoney(z.number().int().positive().max(1_000), "named").optional().openapi({ description: "Backup market only: 1 (minor units) or the currency's whole unit (100 for BDT)." }),
   currencyCode: z.string().trim().length(3).nullable().optional().openapi({ description: "Non-backup markets: the currency it sells in (ISO 4217); null or the shop currency sells in the shop currency. Another currency needs `fxRate` and at least one active payment method that charges it. Open checkouts price again in the new currency." }),
   fxLockMinutes: z.number().int().min(5).max(1_440).optional().openapi({ description: "Minutes after placement to start a new buyer payment session while wholly unpaid in a foreign currency (default 30). Placed amounts never change." }),

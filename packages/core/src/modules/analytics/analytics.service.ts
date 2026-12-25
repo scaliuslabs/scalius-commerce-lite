@@ -95,6 +95,7 @@ function formatScriptSummary(script: Analytics) {
         isActive: script.isActive,
         usePartytown: resolveAnalyticsPartytownPolicy(script),
         location: script.location,
+        consentType: script.consentType,
         revision: script.revision,
         identifier: getAnalyticsProviderIdentifier(script.type, script.config),
         readiness: script.deletedAt
@@ -122,6 +123,11 @@ function normalizeAnalyticsScriptValues(
             usePartytown: data.usePartytown,
         }),
     };
+}
+
+/** Only custom code carries what it is for; the category of every named service is known. */
+function consentTypeOf(type: string, consentType: Analytics["consentType"] | undefined) {
+    return type === "custom" ? consentType ?? null : null;
 }
 
 function assertAnalyticsScriptCanBeActive(data: {
@@ -298,6 +304,7 @@ export async function createAnalyticsScript(
             usePartytown: normalized.usePartytown,
             config: normalized.config,
             location: data.location,
+            consentType: consentTypeOf(data.type, data.consentType),
             revision: 1,
             createdAt: sql`unixepoch()`,
             updatedAt: sql`unixepoch()`,
@@ -319,6 +326,7 @@ export async function updateAnalyticsScript(
             isActive: analytics.isActive,
             revision: analytics.revision,
             type: analytics.type,
+            consentType: analytics.consentType,
         })
         .from(analytics)
         .where(and(eq(analytics.id, id), isNull(analytics.deletedAt)))
@@ -352,6 +360,8 @@ export async function updateAnalyticsScript(
             usePartytown: normalized.usePartytown,
             config: normalized.config,
             location: data.location,
+            // Left out, the saved answer stays.
+            consentType: consentTypeOf(data.type, data.consentType === undefined ? existing.consentType : data.consentType),
             revision: sql`${analytics.revision} + 1`,
             updatedAt: sql`unixepoch()`,
         })

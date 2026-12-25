@@ -50,6 +50,7 @@ import {
 } from "../products";
 import { hasFulfiller } from "../fulfilment";
 import { giftCardLineRecipientIssue } from "../gift-cards";
+import { phoneCountrySql } from "../../utils/store-country";
 import { licenceKeyStockSql } from "../inventory";
 import { orderShippingCountry } from "../orders";
 import { readStoreOriginCountry } from "../tax";
@@ -396,6 +397,8 @@ export interface StorefrontCartProductRow {
     defaultWeightGrams?: number | null;
     taxClassId: string | null;
     isGiftCard: boolean;
+    /** Gift cards: the country a recipient's phone without its code is read in (`phoneCountrySql`). */
+    phoneCountry?: string | null;
     /** Raw `products.customization_schema`; parsed and validated per line. */
     customizationSchema: string | null;
     /** A buyer's cart check in a presence: its translations (`productTranslationRowsSql`); absent otherwise. */
@@ -635,6 +638,8 @@ export function selectStorefrontCartProductRows(
                 WHERE store_profile.id = ${DEFAULT_SHIPPING_PROFILE_ID})`,
             taxClassId: products.taxClassId,
             isGiftCard: products.isGiftCard,
+            // A gift card recipient's phone typed without its country code is read in it; no other product asks.
+            phoneCountry: sql<string | null>`CASE WHEN ${products.isGiftCard} = 1 THEN ${phoneCountrySql()} END`,
             customizationSchema: products.customizationSchema,
             // The app flags its app line inputs follow (`appLineInputApplies`).
             appFlags: appFlagsSql("product", sql`${products.id}`),
@@ -1075,7 +1080,7 @@ export function resolveStorefrontCartValidationFromRows(
         if (isGiftCard) {
             // The recipient is where the card is sent: refuse a bad one now,
             // never drop it silently at issue.
-            const recipientIssue = giftCardLineRecipientIssue(resolvedProperties.properties);
+            const recipientIssue = giftCardLineRecipientIssue(resolvedProperties.properties, product.phoneCountry ?? null);
             if (recipientIssue) {
                 addIssue(issues, item, index, {
                     code: "properties_invalid",

@@ -272,7 +272,7 @@ export const RETIRED_LOAD_REHEARSAL_TABLES: ReadonlySet<string> = new Set([
   "scalius_turso_control_steps",
 ] as const);
 
-function isRetiredSourceTable(table: string): boolean {
+export function isRetiredSourceTable(table: string): boolean {
   return RETIRED_PRE_CONSOLIDATION_TABLES.has(table)
     || RETIRED_LOAD_REHEARSAL_TABLES.has(table);
 }
@@ -802,7 +802,7 @@ function isLegacyUtcTextTimestampColumn(table: string, column: string): boolean 
 }
 
 /** Deterministic compatibility projections for proven pre-baseline data. */
-function legacyProjection(table: string, column: string): string | undefined {
+export function legacyProjection(table: string, column: string): string | undefined {
   if (table === "permissions" && column === "updated_at") {
     return 'COALESCE("updated_at", "created_at")';
   }

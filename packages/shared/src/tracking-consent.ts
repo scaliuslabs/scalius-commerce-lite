@@ -122,17 +122,28 @@ export function consentAllows(state: Pick<ConsentState, ConsentCategory>, catego
   return state[category] === true;
 }
 
+/** What the merchant says their own code is for: what a buyer must allow before it loads. */
+export const SCRIPT_CONSENT_TYPES = ["necessary", "analytics", "marketing"] as const;
+export type ScriptConsentType = (typeof SCRIPT_CONSENT_TYPES)[number];
+
+/** Whether the merchant must still say what a script is for: custom code, whose text says nothing reliable. */
+export function scriptNeedsConsentType(script: { type: string; consentType?: string | null }): boolean {
+  return script.type.trim().toLowerCase() === "custom" && !SCRIPT_CONSENT_TYPES.includes(script.consentType as ScriptConsentType);
+}
+
 /**
- * Whether a stored analytics script needs marketing consent before it may
- * load: Meta and TikTok pixels, and custom snippets that load either. A Google
- * tag waits for either consent (the storefront's `isGoogleTagScript`).
- * Cloudflare Web Analytics is cookieless.
+ * The one consent a stored analytics script needs before it may load. A Google
+ * tag of its own card needs either, so none here (the storefront's
+ * `isGoogleTagScript`); Meta and TikTok pixels, and any script that loads
+ * either, need marketing. Cloudflare Web Analytics is cookieless. Custom code needs what the
+ * merchant said it is for, and marketing until they say: what its text looks
+ * like proves nothing, so it is never read as harmless.
  */
-export function analyticsScriptConsentCategory(script: { type: string; config: string }): "marketing" | null {
+export function analyticsScriptConsentCategory(script: { type: string; config: string; consentType?: string | null }): ConsentCategory | null {
   const type = script.type.trim().toLowerCase();
-  if (type === "facebook_pixel" || type === "tiktok_pixel") return "marketing";
-  if (type !== "custom") return null;
-  return MARKETING_SNIPPET.test(script.config) ? "marketing" : null;
+  if (type === "facebook_pixel" || type === "tiktok_pixel" || MARKETING_SNIPPET.test(script.config)) return "marketing";
+  if (type !== "custom" || script.consentType === "necessary") return null;
+  return script.consentType === "analytics" ? "analytics" : "marketing";
 }
 
 const MARKETING_SNIPPET = /\bfbq\s*\(|connect\.facebook\.net|analytics\.tiktok\.com|TiktokAnalyticsObject|\bttq\.(?:load|page|track)\s*\(/i;
@@ -153,6 +164,16 @@ export interface BrowserTrackingSignals {
 export const CLICK_ID_COOKIES = { fbc: "_fbc", ttclid: "scalius_ttclid", gclid: "scalius_gclid" } as const;
 /** 90 days, Meta's `_fbc` lifetime. */
 export const CLICK_ID_COOKIE_MAX_AGE_SECONDS = 90 * 24 * 60 * 60;
+
+/**
+ * The first-party cookies each category leaves in the browser: Meta's, TikTok's
+ * and Google Ads' and the click ids above, and Google Analytics'. The consent
+ * runtime deletes them while the category is denied (its scripts only stop).
+ */
+export const CONSENT_CATEGORY_COOKIES: Readonly<Record<ConsentCategory, RegExp>> = {
+  marketing: /^(?:_fbp|_fbc|_ttp|_tt_enable_cookie|ttcsid\w*|_gcl_\w+|scalius_(?:ttclid|gclid))$/,
+  analytics: /^_(?:ga|gid|ga_\w+)$/,
+};
 
 const FBP = /^fb\.\d\.\d{10,16}\.\d{1,20}$/;
 const FBC = /^fb\.\d\.\d{10,16}\.[A-Za-z0-9_-]{8,500}$/;

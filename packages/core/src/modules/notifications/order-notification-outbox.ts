@@ -254,7 +254,7 @@ export async function listOrderNotificationOutboxForOrder(
 function keptOutcomes(row: { id: string; sentAt: number | null; createdAt: number }, outcomes: string | null): OrderNotificationDeliveryReceiptView[] {
     if (!outcomes) return [];
     const at = row.sentAt ?? row.createdAt;
-    return (JSON.parse(outcomes) as Array<{ channel: string; status: string; error: string | null }>).map(({ channel, status, error }, index) => ({
+    return (JSON.parse(outcomes) as Array<{ channel: string; status: string; error?: string | null }>).map(({ channel, status, error }, index) => ({
         id: `${row.id}:${index}`,
         receiptKey: `${row.id}:${index}`,
         channel,
@@ -266,7 +266,8 @@ function keptOutcomes(row: { id: string; sentAt: number | null; createdAt: numbe
         attempts: 1,
         nextAttemptAt: null,
         lastAttemptAt: at,
-        lastError: error,
+        // Absent once the buyer was erased.
+        lastError: error ?? null,
         acceptedAt: status === "accepted" || status === "delivered" ? at : null,
         deliveredAt: status === "delivered" ? at : null,
         failedAt: status === "failed" ? at : null,

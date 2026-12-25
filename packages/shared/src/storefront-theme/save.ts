@@ -23,7 +23,7 @@ export const STOREFRONT_THEME_DOCUMENT_MAX_BYTES = 512 * 1024;
  * structural refusal that names none gives its words only), sorted: the
  * document's structure, the write policy, translations, files, the private
  * pages' compile, the size, and the two the store adds against its installed
- * apps and data (`unknown_app`, `media_missing`, `home_product_unavailable`, `binding_object_types` and `binding_source` at save, `theme_apps_unavailable` and `theme_app_settings_missing` at publish). A reason
+ * apps and data (`unknown_app`, `media_missing`, `home_product_unavailable`, `binding_object_types` and `binding_source` at save, `theme_app_settings_missing` at publish). A reason
  * a theme can meet is part of the theme contract: a new one is a new refusal
  * at save, so it and the private pages' checker version are sealed by a
  * snapshot (save-reasons.test.ts), and the types below fail to compile when a
@@ -35,7 +35,7 @@ export const STOREFRONT_THEME_SAVE_REASONS = [
   "invalid_link", "label_figures", "label_too_long", "label_variant", "layout_holds", "layout_once", "lead_order",
   "markup", "media_missing", "missing_part", "missing_target", "no_row", "not_available", "part_order",
   "private_page_template", "prominence", "semantic_color", "slide_products_over_limit", "tab_label",
-  "tab_link_external", "tab_repeated", "theme_app_settings_missing", "theme_apps_unavailable", "token_value",
+  "tab_link_external", "tab_repeated", "theme_app_settings_missing", "token_value",
   "too_deep", "too_large", "too_many_nodes", "translation", "unknown_app", "unknown_frame", "unknown_item",
   "unknown_layout", "unknown_part", "unknown_style", "unknown_target", "unknown_token", "unknown_variant",
 ] as const;

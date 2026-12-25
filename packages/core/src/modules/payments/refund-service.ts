@@ -1985,7 +1985,7 @@ async function prepareStoreCredit(
             name: input.order.customerName,
             email: input.order.customerEmail,
             phone: input.order.customerPhone,
-        }),
+        }, null),
         expiresAt: giftCardExpiryFromMonths(settings.value.defaultExpiryMonths),
         actor: input.actor,
     });
