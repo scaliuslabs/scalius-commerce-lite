@@ -395,7 +395,7 @@ export function objectStorageRules(refuse: RefuseStorage<ObjectErrorCode>) {
       count: n,
       sums: Object.fromEntries(plan.sum.map((field, index) => {
         const sum = Number(sums[index]);
-        if (!Number.isSafeInteger(sum)) refuse("object_out_of_range", `The sum of ${field} is past ${Number.MAX_SAFE_INTEGER}, the largest whole number kept exact: narrow where.`);
+        if (!Number.isSafeInteger(sum)) refuse("object_totals_too_wide", `The sum of ${field} is past ${Number.MAX_SAFE_INTEGER}, the largest whole number kept exact: narrow where.`);
         return [field, wire(field, sum)];
       })),
     }));

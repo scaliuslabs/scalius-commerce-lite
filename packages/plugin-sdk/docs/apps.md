@@ -452,7 +452,7 @@ const { rows } = await ctx.objects.expenses.totals("by_month", { where: { month:
 - `where` follows `by` as it follows an index: values for its first fields, then at most one range, on the next. For a span of days by account declare `by: ["day", "account"]`, not the other way round.
 - Without `groupBy` there is always exactly one row, of zeros when nothing matches. With it the rows come in the order of the key.
 - Writing the same record again changes no sum, so a handler that hears an event twice counts it once. A deleted record, one erased with its customer too, leaves the sum.
-- One call adds up at most 10,000 kept rows (days × accounts) and answers at most 500 groups; past either it fails with `object_totals_too_wide`. A sum past 9,007,199,254,740,991 fails with `object_out_of_range`. Neither is ever cut or rounded.
+- One call adds up at most 10,000 kept rows (days × accounts) and answers at most 500 groups; past either, or with a sum past 9,007,199,254,740,991, it fails with `object_totals_too_wide`. Nothing is ever cut or rounded.
 - `by` takes no contact field, no `json` and no `list.*`. A type a `cart.validate` or `checkout.discounts` function reads by key has no totals: every buyer would wait for the same row.
 - A money field takes amounts below zero when its declaration says so: `validations: { min: -9000000000000 }`. Such a field holds any minor unit; every other money field keeps the step the store prices in (a BDT store: whole taka).
 

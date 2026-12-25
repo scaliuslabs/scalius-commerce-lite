@@ -6805,7 +6805,7 @@ export declare const APP_ERROR_CODES: {
     };
     readonly object_unindexed_query: {
         readonly status: 400;
-        readonly meaning: "The query filters or sorts by a field no index leads with, or a total is read by something it is not kept by.";
+        readonly meaning: "The query filters or sorts by a field no index leads with.";
     };
     readonly object_index_building: {
         readonly status: 409;
@@ -6817,7 +6817,7 @@ export declare const APP_ERROR_CODES: {
     };
     readonly object_totals_too_wide: {
         readonly status: 400;
-        readonly meaning: "The total adds up too many rows or answers too many groups; narrow where.";
+        readonly meaning: "The total adds up too many rows, answers too many groups or has a sum past the largest whole number kept exact; narrow where.";
     };
     readonly object_invalid_cursor: {
         readonly status: 400;
@@ -6845,7 +6845,7 @@ export declare const APP_ERROR_CODES: {
     };
     readonly object_out_of_range: {
         readonly status: 400;
-        readonly meaning: "increment would leave the field's bounds (nothing changed), or a total's sum is past the largest whole number kept exact.";
+        readonly meaning: "increment would leave the field's bounds; nothing changed.";
     };
     readonly kv_invalid_key: {
         readonly status: 400;

@@ -5162,14 +5162,14 @@
   "snapshot": "./abi.sdk.snapshot.txt",
   "from": "b694ad678310802b",
   "change": "sdk.packages/plugin-sdk/src/context.d.ts#InterfaceDeclaration:PluginObjectQuery: an existing signature changed or gained a required member.",
-  "reason": "Pre-release (the shapes of rights, totals and ranges, Dec 26, 2026): a `where` value may also be a range (`{ gte, lt }`). A query you write is unchanged; code that reads a `PluginObjectQuery` apart must expect one. The store refuses a range until it can answer it.",
+  "reason": "Pre-release (the shapes of rights, totals and ranges, Dec 26, 2026): a `where` value may also be a range (`{ gte, lt }`). A query you write is unchanged; code that reads a `PluginObjectQuery` apart must expect one.",
   "type": "break"
  },
  {
   "snapshot": "./abi.sdk.snapshot.txt",
   "from": "b694ad678310802b",
   "change": "sdk.packages/plugin-sdk/src/context.d.ts#InterfaceDeclaration:PluginObjectCollection: an existing signature changed or gained a required member.",
-  "reason": "Pre-release (the shapes of rights, totals and ranges, Dec 26, 2026): a collection has `totals(name, query)`. Only a stand-in you build for `ctx.objects.<type>` needs it: use `createPluginTestHarness` instead. The store refuses the call until it keeps totals.",
+  "reason": "Pre-release (the shapes of rights, totals and ranges, Dec 26, 2026): a collection has `totals(name, query)`. Only a stand-in you build for `ctx.objects.<type>` needs it: use `createPluginTestHarness` instead.",
   "type": "break"
  },
  {
@@ -5212,6 +5212,20 @@
   "from": "b694ad678310802b",
   "change": "sdk.packages/shared/src/plugins/storefront-protocol.d.ts#variable:STOREFRONT_COMPONENT_TARGETS: an existing signature changed or gained a required member.",
   "reason": "Pre-release (the shapes of rights, totals and ranges, Dec 26, 2026): the list has the three floating slots, and `page` now comes first, so that a later slot is only an addition at the end. Look a target up by name, never by its place in the list.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "fc49aa098964611c",
+  "change": "tables.limits.objects.totalsRows: a new limit on apps (10000).",
+  "reason": "Pre-release (ranges and totals, Dec 26, 2026): totals are new, and so is what one call of them may add up and answer. An app that declares none is not touched; one that does narrows `where` when it is refused.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "fc49aa098964611c",
+  "change": "tables.limits.objects.totalsGroups: a new limit on apps (500).",
+  "reason": "Pre-release (ranges and totals, Dec 26, 2026): totals are new, and so is what one call of them may add up and answer. An app that declares none is not touched; one that does narrows `where` when it is refused.",
   "type": "break"
  }
 ]

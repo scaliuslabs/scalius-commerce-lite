@@ -111,6 +111,8 @@ export async function buildObjectTypes(db: Database, room: Room, typeId?: string
 }
 
 type PageRow = Record<Column, string | null> & { id: string; dataJson: string; revision: number };
+/** The place in a page a walk cannot pass, and why. */
+interface Stop { at: number; message: string }
 type Fill = { id: string; revision: number } & Partial<Record<Column, string | null>>;
 
 /** Whether the walk of one type ended (or stands still at a record). */
@@ -132,8 +134,8 @@ async function buildType(db: Database, type: BuildingType, room: Room, result: O
     if (page) {
       const planned = planPage(declaration, columns, page);
       fills = planned.fills;
-      const shared: { at: number; message: string } | undefined = slots === uniques ? await sharedValue(db, type.id, declaration.unique, columns, page, fills, room) : undefined;
-      const stop = shared ?? planned.stop;
+      const shared: Stop | undefined = slots === uniques ? await sharedValue(db, type.id, declaration.unique, columns, page, fills, room) : undefined;
+      const stop: Stop | undefined = shared ?? planned.stop;
       if (stop) {
         const before: PageRow[] = page.slice(0, stop.at);
         fills = fills.filter((fill) => before.some((row) => row.id === fill.id));
@@ -173,7 +175,7 @@ async function buildType(db: Database, type: BuildingType, room: Room, result: O
 }
 
 /** The columns each record of the page lacks, up to one the type cannot take. */
-function planPage(declaration: Pick<ObjectTypeDeclaration, "fields"> & ObjectShape, columns: readonly Column[], page: readonly PageRow[]): { fills: Fill[]; stop?: { at: number; message: string } } {
+function planPage(declaration: Pick<ObjectTypeDeclaration, "fields"> & ObjectShape, columns: readonly Column[], page: readonly PageRow[]): { fills: Fill[]; stop?: Stop } {
   const fills: Fill[] = [];
   for (const [at, row] of page.entries()) {
     let values: Record<string, string | null>;
@@ -189,7 +191,7 @@ function planPage(declaration: Pick<ObjectTypeDeclaration, "fields"> & ObjectSha
 }
 
 /** The first record to fill whose unique value another record holds, in the page or outside it. */
-async function sharedValue(db: Database, typeId: string, unique: ObjectShape["unique"], columns: readonly Column[], page: readonly PageRow[], fills: readonly Fill[], room: Room): Promise<{ at: number; message: string } | undefined> {
+async function sharedValue(db: Database, typeId: string, unique: ObjectShape["unique"], columns: readonly Column[], page: readonly PageRow[], fills: readonly Fill[], room: Room): Promise<Stop | undefined> {
   const holders = new Map<string, string>();
   for (const column of columns as Array<"u1" | "u2">) {
     const values = fills.flatMap((fill) => fill[column] ?? []);
