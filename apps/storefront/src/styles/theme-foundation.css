@@ -226,6 +226,12 @@ body {
   }
 }
 
+/* Bangla letters carry marks above and below the line: a heading set as tight
+   as a Latin one runs into its next line and into what follows it. */
+.site-root:lang(bn) {
+  --theme-heading-leading: 1.4;
+}
+
 /* Space between homepage sections follows the density. */
 .site-root {
   --theme-section-gap: var(--theme-section-gap-phone, 2rem);

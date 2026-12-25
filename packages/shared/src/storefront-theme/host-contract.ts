@@ -71,6 +71,10 @@ export const STOREFRONT_HOST_HOOKS = {
     "data-kit-part": ["summary", "items", "item", "title", "options", "quantity", "delivery", "unavailable", "more", "saving"],
     "data-kit-delivery": [],
   },
+  /** The root of each part below the product page's fold, reviews and related products included; its value is the part's anchor. */
+  productModules: {
+    "data-product-module": [],
+  },
   /** Related products (the `recommendations` embed). */
   relatedProducts: {
     "data-recs-part": ["root", "title", "list"],

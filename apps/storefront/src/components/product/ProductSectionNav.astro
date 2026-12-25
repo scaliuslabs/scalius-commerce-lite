@@ -60,7 +60,7 @@ const links = [
   }
   /* Sections land below the pinned bar (and the header above it). */
   @media (max-width: 63.999rem) {
-    #product-container:has([data-section-nav-phone]) :is([data-product-module], #reviews, #related-products) {
+    #product-container:has([data-section-nav-phone]) [data-product-module] {
       scroll-margin-top: 0.5rem;
     }
   }
@@ -73,7 +73,7 @@ const links = [
       flex: 0 0 auto;
       padding-inline: 1.25rem;
     }
-    #product-container:has([data-section-nav-desktop]) :is([data-product-module], #reviews, #related-products) {
+    #product-container:has([data-section-nav-desktop]) [data-product-module] {
       scroll-margin-top: 0.5rem;
     }
   }
