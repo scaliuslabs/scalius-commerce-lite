@@ -39494,6 +39494,13 @@
       "changeMinor"
      ]
     },
+    "placedAt": {
+     "type": "string",
+     "nullable": true,
+     "minLength": 1,
+     "maxLength": 40,
+     "format": "date-time"
+    },
     "createdAt": {
      "type": "string",
      "minLength": 1,
@@ -39546,6 +39553,7 @@
     "attributes",
     "discountApplications",
     "pointOfSale",
+    "placedAt",
     "createdAt",
     "updatedAt",
     "deletedAt"

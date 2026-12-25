@@ -8,7 +8,7 @@ import { ForbiddenError, NotFoundError, ValidationError } from "@scalius/core/er
 import { sha256Hex } from "@scalius/shared/hash";
 import { encodeListCursor } from "@scalius/shared/pagination";
 import { invalidCursor, keysetCondition, readListCursor } from "@scalius/core/utils/keyset";
-import { ORDER_APP_FACT_KINDS } from "../order-kernel";
+import { ORDER_APP_FACT_KINDS, placedOrderEventId } from "../order-kernel";
 
 /** What happened to an order. The dashboard words each kind; `data` carries the facts. */
 export const ORDER_EVENT_KINDS = [
@@ -148,17 +148,6 @@ async function orderEventId(orderId: string, kind: string, requestKey?: string |
     const key = requestKey?.trim();
     if (!key) return newOrderEventId();
     return `oev_k${(await sha256Hex(`order-event\0${orderId}\0${kind}\0${key}`)).slice(0, 32)}`;
-}
-
-/**
- * The id of an order's "created by" line, written with a manual order in its
- * own batch: one per order (a retried create adds nothing), and below every
- * other line of the same second (`oev_00` sorts before any time-sortable id,
- * whose padded time never starts `00`, and any request-keyed or app id), so it
- * reads last, as the first thing that happened.
- */
-export function placedOrderEventId(orderId: string): string {
-    return `oev_00placed_${orderId}`;
 }
 
 /** A time-sortable line id (for a line written in its change's own batch, which needs no request key). */
