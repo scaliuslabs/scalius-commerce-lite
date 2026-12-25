@@ -21,8 +21,8 @@
 // - a shipment held for staff takes no report. One held for a courier's
 //   report keeps the courier's latest settled word (staff resolve the report
 //   they saw, guarded on it); one held for the store's own reason keeps the
-//   newest word, which Repair follows (`takeKeptWord`); an ended or returning one
-//   outlives a late or vague one. The caller
+//   newest word, which Repair follows (`takeKeptWord`); one that says less
+//   does not take its place (`takesPlaceOf`). The caller
 //   acknowledges both; only a report a race kept from being stored has the
 //   courier send it again;
 // - a report staff kept the shipment against (`dismissedReport`) arriving
@@ -127,6 +127,17 @@ const HAS_PARCEL: ReadonlySet<string> = new Set(COURIER_HAS_PARCEL_STATUSES);
 
 /** A word no late or vague one takes the place of: the parcel ended, or it is on its way back. */
 const saysWhereItEnds = (status: string): boolean => isSettledShipment(status) || status === ShipmentStatus.RETURNING;
+const CALLED_OFF: ReadonlySet<string> = new Set([ShipmentStatus.CANCELLED, ShipmentStatus.FAILED]);
+
+/**
+ * Whether a word takes the place of one that waits for staff. A vague one
+ * (`pending`, `unknown`) takes only a vague one's. "Delivered" and "it comes
+ * back" give way only to another end; a parcel called off or given up for
+ * lost also to a word only a courier who has it can say.
+ */
+const takesPlaceOf = (word: string, standing: string): boolean =>
+  saysWhereItEnds(word) || !(saysWhereItEnds(standing) || HAS_PARCEL.has(standing))
+  || (HAS_PARCEL.has(word) && (CALLED_OFF.has(standing) || !saysWhereItEnds(standing)));
 
 /** What a courier's word says about where the parcel is, for the write that takes a shipment from `from` to `landed` by it. */
 export function parcelWhereabouts(from: string, reported: CourierShipmentStatus, landed: CourierShipmentStatus): { pickedUpAt?: SQL | null; returningAt?: SQL | null } {
@@ -178,9 +189,8 @@ export async function applyCourierReport(db: Database, shipmentId: string, repor
     if (row.status === ShipmentStatus.RECONCILE_REQUIRED) {
       if (row.rawStatus !== COURIER_REPORT_HELD) {
         // Held for the store's own reason: the newest word is kept beside it, and Repair follows it (`takeKeptWord`).
-        // One that says where the parcel ended, or that it comes back, outlives a late or vague one.
         const standing = record(metadata.keptWord).status ?? record(metadata.orderStatusSync).shipmentStatus;
-        if (typeof standing === "string" && saysWhereItEnds(standing) && !saysWhereItEnds(report.status)) return { outcome: "stored" };
+        if (typeof standing === "string" && !takesPlaceOf(report.status, standing)) return { outcome: "stored" };
         const written = await db.update(deliveryShipments).set({
           lastChecked: report.set?.lastChecked ?? sql`${deliveryShipments.lastChecked}`,
           metadata: JSON.stringify({ ...metadata, keptWord: { status: report.status, rawStatus: report.rawStatus } }),

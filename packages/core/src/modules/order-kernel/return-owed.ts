@@ -17,6 +17,7 @@
 import { eq, sql, type SQL } from "drizzle-orm";
 import type { SQLiteColumn } from "drizzle-orm/sqlite-core";
 import {
+  deliveryShipments,
   orderEvents,
   orderFulfillmentLines,
   orderFulfillments,
@@ -78,18 +79,23 @@ export const loweredUnitsSql = () => overRefundLinesSql(qualifiedColumn(orderIte
 /**
  * Nobody paid for what this parcel holds: its order is over, or refunds took
  * every unit of it off the order, with or without the delivery's money. That
- * is so when no unit still paid for is without a place elsewhere (with the
- * buyer or on the way in another parcel). Correlated to the outer select's `orders` row.
+ * is so when the units still paid for are all with the buyer already: one that
+ * is only on its way in another parcel says nothing of which is the paid one.
+ * Correlated to the outer select's `orders` row.
  */
 export function parcelUnpaidForSql(shipmentId: string): SQL<number> {
   const q = qualifiedColumn;
   const held = sql`(SELECT handed.id FROM ${orderFulfillments} AS handed WHERE handed.shipment_id = ${shipmentId} ORDER BY handed.created_at DESC, handed.id DESC LIMIT 1)`;
-  const lines = sql`${orderFulfillmentLines} INNER JOIN ${orderFulfillments} ON ${q(orderFulfillments.id)} = ${q(orderFulfillmentLines.fulfillmentId)} INNER JOIN ${orderItems} ON ${q(orderItems.id)} = ${q(orderFulfillmentLines.orderItemId)}
-    WHERE ${q(orderFulfillmentLines.fulfillmentId)} = ${held}`;
-  const elsewhere = sql`(${q(orderItems.fulfilledQuantity)} - ${receivedUnitsSql(q(orderItems.id))} - CASE WHEN ${q(orderFulfillments.status)} = 'active' THEN ${q(orderFulfillmentLines.quantity)} ELSE 0 END)`;
+  const lines = sql`${orderFulfillmentLines} INNER JOIN ${orderItems} ON ${q(orderItems.id)} = ${q(orderFulfillmentLines.orderItemId)} WHERE ${q(orderFulfillmentLines.fulfillmentId)} = ${held}`;
+  // Given over the counter, or in a parcel that was delivered, less what came back of those.
+  const reached = (shipment: SQL) => sql`(${shipment} IS NULL OR (${shipment} <> ${shipmentId} AND (SELECT other.status FROM ${deliveryShipments} AS other WHERE other.id = ${shipment}) IN ('delivered', 'partial_delivered')))`;
+  const withBuyer = sql`(SELECT coalesce(sum(given.quantity), 0) FROM ${orderFulfillmentLines} AS given INNER JOIN ${orderFulfillments} AS handed ON handed.id = given.fulfillment_id
+      WHERE given.order_item_id = ${q(orderItems.id)} AND handed.status = 'active' AND ${reached(sql`handed.shipment_id`)})
+    - (SELECT coalesce(sum(back.received_quantity), 0) FROM ${orderReturnLines} AS back INNER JOIN ${orderReturns} AS ret ON ret.id = back.return_id
+      WHERE back.order_item_id = ${q(orderItems.id)} AND ret.status NOT IN ('cancelled', 'rejected') AND (ret.source <> 'courier_return' OR ${reached(sql`ret.source_reference_id`)}))`;
   const paidFor = sql`(${q(orderItems.quantity)} - ${refundedUnitsSql()})`;
   return sql<number>`CASE WHEN ${orderIsOverSql()} THEN 1
-    WHEN ${q(orders.paymentStatus)} = 'partially_refunded' AND EXISTS (SELECT 1 FROM ${lines}) AND NOT EXISTS (SELECT 1 FROM ${lines} AND ${paidFor} > 0 AND ${paidFor} > ${elsewhere}) THEN 1 ELSE 0 END`.mapWith(Number);
+    WHEN ${q(orders.paymentStatus)} = 'partially_refunded' AND EXISTS (SELECT 1 FROM ${lines}) AND NOT EXISTS (SELECT 1 FROM ${lines} AND ${paidFor} > 0 AND ${paidFor} > ${withBuyer}) THEN 1 ELSE 0 END`.mapWith(Number);
 }
 
 /** Units of an order line that came back. */

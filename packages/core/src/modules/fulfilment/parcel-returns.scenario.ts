@@ -390,6 +390,47 @@ export async function assertDeliveredOutlives(db: Database, open: (sql: string) 
   expect(back > 0 ? report?.reportedStatus : parcel!.status, `seed ${seed}: ${log.join(" | ")}`).toBe("delivered");
 }
 
+/** A booking called off or given up for lost while the order was busy, then the rider has the parcel, then vague words, then Repair: the rider has it, and its units are out. */
+export async function assertRiderOutlives(db: Database, open: (sql: string) => unknown, seed: number): Promise<void> {
+  const random = randomOf(seed + 49_979_687), id = `h${seed}`;
+  await open(refundedUnitsOrder(id, { kurta: 1 + random(3) }));
+  const booked = await bookParcel(db, id), held = (["cancelled", "failed", "pending"] as const)[random(3)]!;
+  if (held !== "pending") await applyCourierReport(db, booked, { status: held, rawStatus: held });
+  await holdUnfollowed(db, booked, held, new ConflictError("The order was busy."));
+  if (held === "pending" && random(2) === 0) await push(db, booked, "cancelled");
+  const has = (["picked_up", "in_transit", "out_for_delivery"] as const)[random(3)]!, log = [held, has];
+  await push(db, booked, has);
+  for (let n = random(3); n > 0; n -= 1) { const word = (["pending", "on_hold", "unknown"] as const)[random(3)]!; await push(db, booked, word, `late ${word}`); log.push(word as never); }
+  await reconcileOrderShipment(db, id, booked);
+  const order = await readOrder(db, id), why = `seed ${seed}: ${log.join(" | ")}`;
+  expect((await askedOfParcels(db, id)).parcels[0]!.status, why).toBe(has);
+  expect([order.status, units(order, "left"), (await ledgerOf(db, id)).off], why).toEqual(["shipped", 0, units(order, "sent")]);
+}
+
+/** Staff are asked who has a parcel exactly when the units still paid for are with the buyer already: some parcels, some units refunded, delivered or back in any order. */
+export async function assertAskedWhenUnpaid(db: Database, open: (sql: string) => unknown, seed: number, seen: Set<string>): Promise<void> {
+  const random = randomOf(seed + 67_867_967), id = `u${seed}`, sizes = Array.from({ length: 2 + random(2) }, () => 1 + random(2));
+  const all = sizes.reduce((sum, size) => sum + size, 0), refunded = random(all + 1);
+  await open(refundedUnitsOrder(id, { kurta: all }));
+  const own: Array<{ id: string; size: number }> = [];
+  for (const size of sizes) {
+    const before = new Set(own.map((one) => one.id));
+    await send(db, id, { kurta: size });
+    own.push({ size, id: (await askedOfParcels(db, id)).parcels.find((one) => !before.has(one.id))!.id });
+  }
+  if (refunded > 0) await refund(db, id, { kurta: refunded });
+  let paid = all - refunded, withBuyer = 0;
+  const log = [`parcels of ${sizes.join(", ")}`, `${refunded} refunded`];
+  for (const one of own.sort(() => random(3) - 1)) {
+    if (random(4) === 0) { await takeParcelBack(db, { orderId: id, shipmentId: one.id, actorId: null }); log.push(`${one.size} here`); continue; }
+    const asked = refunded > 0 && paid <= withBuyer;
+    log.push(`${one.size} delivered`);
+    expect(await push(db, one.id, "delivered"), `seed ${seed}: ${log.join(" | ")}`).toBe(asked ? "held" : "applied");
+    if (asked) { await resolveCourierReport(db, id, one.id, "apply", { status: "delivered", rawStatus: "delivered" }); paid = all; seen.add("asked"); } else if (refunded > 0) seen.add("not asked");
+    withBuyer += one.size;
+  }
+}
+
 /** Both ends of the press, and the press beside whatever else moves the order at that moment. */
 export async function assertPressRaces(db: Database, open: (sql: string) => unknown, rounds: number): Promise<Set<string>> {
   const seen = new Set<string>();
