@@ -26,6 +26,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { stripJsonc } from "./check-worker-env.mjs";
+import { chromeExecutable } from "./chrome-path.mjs";
 import { verifyStorefrontBinding } from "./dev-ports.mjs";
 
 /**
@@ -248,9 +249,8 @@ export async function launchChrome(port) {
     const r = await fetch(`http://127.0.0.1:${port}/json/version`, { signal: AbortSignal.timeout(800) });
     if (r.ok) return null;
   } catch {}
-  const { resolveBrowserExecutable } = await import("./dev-admin-browser-smoke.mjs");
   const profile = mkdtempSync(join(tmpdir(), "storefront-perf-"));
-  const child = spawn(resolveBrowserExecutable(null), [
+  const child = spawn(chromeExecutable(), [
     `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, "--headless=new",
     "--no-first-run", "--no-default-browser-check", "--disable-extensions", "--disable-gpu",
   ], { stdio: "ignore" });

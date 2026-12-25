@@ -2,6 +2,7 @@ import {
   getPaymentSessionProcessingMessage,
   isPaymentSessionProcessingPayload,
 } from "./payment-session-proxy";
+import { isRecord } from "@/lib/is-record";
 
 const PAYMENT_SESSION_RETRY_TOTAL_MS = 25_000;
 const PAYMENT_SESSION_RETRY_MAX_ATTEMPTS = 12;
@@ -41,10 +42,6 @@ export class PaymentSessionProcessingTimeoutError extends Error {
     this.attempts = options.attempts;
     this.retryAfterSeconds = options.retryAfterSeconds;
   }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 export function unwrapPaymentSessionPayload(value: unknown): Record<string, unknown> {

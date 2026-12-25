@@ -172,7 +172,10 @@ Both sources feed `migrate:sqlite-to-postgres` with one standalone canonical SQL
      --ack-source-host <host> --snapshot <snapshot> --snapshot-revision <freeze-proof>
    ```
    Gate: for a Turso source, the command writes `source.sqlite3` (ordinary SQLite, normalized) and `export-evidence.json`.
-4. Get one standalone canonical SQLite file. For a Turso source, use `source.sqlite3` from step 3. For a D1 source, no package script writes this file (unverified: the migration orchestrator owns it). The function `normalizeD1ExportToTursoDatabase` in `packages/database/scripts/normalize-d1-export-core.ts` builds it.
+4. Get one standalone canonical SQLite file. For a Turso source, use `source.sqlite3` from step 3. For a D1 source, write it from the export (`<canonical.sqlite>.retired.sqlite3` appears beside it when the store holds rows of retired tables: keep it):
+   ```bash
+   pnpm --filter @scalius/database normalize:d1-export --export-bundle <export-dir> --out <canonical.sqlite>
+   ```
    Gate: the file has no `-wal`, `-shm` or `-journal` sidecar, passes `integrity_check` and `foreign_key_check`, and holds exactly the canonical application tables.
 5. Provision an empty PostgreSQL or Neon database. It must have no public tables or triggers.
 6. Run the migrator.
@@ -194,16 +197,9 @@ After the target accepts a write, the retained source is stale. Switching creden
 - Migrate the target's data back into a verified source database, with the same freeze and fingerprint gates.
 - Restore the cutover snapshot as a deliberate decision to lose the later data.
 
-## Tools for rehearsal and load
+## Capacity claims
 
-These scripts run through `pnpm --filter @scalius/database <name>` against disposable databases. Each script's source lists its options: `rehearse:near-limit` (a synthetic D1-shaped export of a given size, prepared into a Turso bundle; local only), `verify:portability-export`, `prepare:checkout-load-target`, `seed:checkout-load-target`, `add:checkout-load-hot-fixture`, `load:checkout-live` (the full checkout route against a disposable API Worker) and `probe:turso-concurrency`.
-
-Rules for a capacity claim:
-
-- A conflict test proves adapter correctness. It is not a throughput figure.
-- A claim needs a disposable, fully migrated store, load through the Worker origin, realistic SKU contention, stubbed providers, background drain times, latency percentiles, and explicit error, oversell and duplicate-order targets.
-- Do not publish "supports N orders per second" for a provider tier until `load:checkout-live` passes on that tier.
-- Hosted Turso load spends organization-wide row quotas. Use a separate test organization.
+A conflict test proves adapter correctness, not throughput. Do not publish "supports N orders per second" for a provider tier without a load run through the Worker origin against a disposable, fully migrated store. Hosted Turso load spends organization-wide row quotas: use a separate test organization.
 
 ## Rules for provider code
 

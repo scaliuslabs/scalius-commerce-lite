@@ -3,7 +3,6 @@
 // above), copyright, "Track your order" when no menu carries it, and the
 // social links (the merchant's icon, else the network's built-in glyph by
 // host, else the first letter of the label).
-import { getStorefrontPrefetchAttribute } from "@/lib/prefetch-policy";
 import { TRACK_ORDER_PATH } from "@/lib/footer-links";
 import { currentRequestTheme } from "@/lib/storefront-theme-context";
 import { storefrontCopy } from "@/lib/storefront-copy";
@@ -63,7 +62,6 @@ const rights = copyrightName ? copy.footer.rights(year, copyrightName) : copy.fo
               <li>
                 <a
                   href={href}
-                  data-astro-prefetch={getStorefrontPrefetchAttribute(href, Astro.url)}
                   class="footer-social"
                   target="_blank"
                   rel="noopener noreferrer"

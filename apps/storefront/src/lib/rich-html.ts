@@ -1,11 +1,10 @@
 // The one way the storefront renders merchant rich text (descriptions, pages,
 // articles, content blocks): sanitizeHtml writes it, presenting images at
-// their renditions, links under the prefetch policy, H1s as H2s where the page
+// their renditions, H1s as H2s where the page
 // has its own, and each product shortcode as a slot the page fills with the
 // listing's product card (RichContentPieces.astro). Its pieces are the only
 // rich text a page inserts (scripts/check-source-policies.mjs).
 import { sanitizeHtml, splitSanitizedSlots } from "@scalius/shared/html-sanitize";
-import { getStorefrontPrefetchAttribute } from "./prefetch-policy";
 import { mediaImageUrl } from "./media-url";
 import { presentRichContentImage, presentRichContentSource, shouldSkipImage } from "./rich-content-media";
 import {
@@ -17,8 +16,6 @@ import {
 } from "./shortcodes";
 
 export interface RichHtmlOptions {
-  /** The page it renders on: a link to a private page is not prefetched. */
-  page?: URL;
   /** The page has its own H1: the text's H1s become H2s. */
   demoteH1?: boolean;
   /** The text opens the page: its first image loads eagerly at a larger size. */
@@ -36,9 +33,7 @@ export async function renderRichHtml(content: string | null | undefined, options
   const html = sanitizeHtml(content, {
     present: {
       element(tag, attributes, shortText) {
-        if (tag === "a") {
-          if (getStorefrontPrefetchAttribute(attributes.get("href"), options.page)) attributes.set("data-astro-prefetch", "false");
-        } else if (tag === "img") {
+        if (tag === "img") {
           if (presentRichContentImage(attributes, options.priorityImage === true && images === 0)) images += 1;
         } else if (tag === "source") {
           presentRichContentSource(attributes);

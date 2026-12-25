@@ -12,6 +12,7 @@
  * the control.
  */
 import { cartLineCopy, isLongAnswer } from "./cart-line-copy";
+import { escapeHtml } from "@scalius/shared/html-escape";
 
 export { isLongAnswer, LONG_ANSWER_CHARACTERS } from "./cart-line-copy";
 
@@ -24,15 +25,6 @@ export interface LongAnswerWords {
 export function longAnswerWords(language: string): LongAnswerWords {
   const copy = cartLineCopy(language);
   return { more: copy.answerMore, less: copy.answerLess };
-}
-
-function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#039;");
 }
 
 /**

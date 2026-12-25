@@ -29,6 +29,7 @@ import {
   ForbiddenError,
   ValidationError,
 } from "@scalius/core/errors";
+import { identityKey } from "@scalius/shared/identity-key";
 import { sanitizeHtml } from "@scalius/shared/html-sanitize";
 import { unixToDate } from "@scalius/shared/timestamps";
 import {
@@ -41,20 +42,14 @@ import {
   updatePageSchema,
   contentEntryPath,
   isValidContentEntryPath,
-  PAGE_BATCH_LIMIT,
   type ContentEntryType,
   type CreatePageInput,
   type PageRevisionClaim,
   type UpdatePageInput,
 } from "./pages.validation";
-import {
-  buildPageRevisionGuard,
-  normalizePageRevisionClaims,
-  pageClaimIdsCondition,
-  rethrowPageRevisionConflict,
-  PageRevisionConflictError,
-  PageStateConflictError,
-} from "./pages.revision";
+import { pageRevisions } from "./pages.revision";
+import { RecordRevisionConflictError } from "../../utils/record-revisions";
+import { buildUrlRedirectStatements, updateWithRedirects } from "../../utils/url-redirect-writes";
 import {
   hasDeletingMediaReference,
   isMediaReferenceDeletingGuardError,
@@ -544,25 +539,26 @@ async function declareNextPagePublication(db: Database, where: SQL | undefined):
 }
 
 /**
- * What a read of these pages by id depends on, as statements for the
- * caller's batch: each page's own key now and, inside a dependency scope,
- * the statement whose result `declare` turns into the next scheduled
- * publication among them.
+ * The next scheduled publication among the pages `where` selects, as a
+ * statement for the caller's batch (none outside a dependency scope) whose
+ * result `declare` turns into the entry's end.
  */
-export function planPublicPagesByIdDeclaration(db: Database, ids: readonly string[]) {
-  deps.pages(ids);
-  const statement = ids.length > 0 && deps.active()
-    ? selectNextPagePublication(
-      db,
-      sql`${pages.id} IN (SELECT CAST(value AS TEXT) FROM json_each(${JSON.stringify(ids)}))`,
-    )
-    : null;
+export function planNextPagePublication(db: Database, where: SQL | undefined) {
+  const statement = deps.active() ? selectNextPagePublication(db, where) : null;
   return {
     statements: statement ? [statement] : [],
     declare(results: readonly unknown[], offset: number): void {
       if (statement) declareNextPublicationRow((results[offset] as Array<{ next: number | null }>)[0]);
     },
   };
+}
+
+/** What a read of these pages by id depends on: each page's own key now, and the next publication among them. */
+export function planPublicPagesByIdDeclaration(db: Database, ids: readonly string[]) {
+  deps.pages(ids);
+  return ids.length > 0
+    ? planNextPagePublication(db, sql`${pages.id} IN (SELECT CAST(value AS TEXT) FROM json_each(${JSON.stringify(ids)}))`)
+    : { statements: [], declare(): void {} };
 }
 
 export async function getPublicArticleBySlug(db: Database, slug: string, translation: TranslationScope | null = null) {
@@ -598,7 +594,7 @@ export async function getPublicArticles(
 ) {
   const { page = 1, limit = 12, tag } = options;
   const translation = options.translation ?? null;
-  const normalizedTag = tag?.trim().toLocaleLowerCase("en-US") || null;
+  const normalizedTag = (tag && identityKey(tag)) || null;
   const tagCondition = normalizedTag
     ? sql`EXISTS (
             SELECT 1
@@ -797,7 +793,7 @@ export async function updatePage(
   }
 
   if (existing.revision !== data.expectedRevision) {
-    throw new PageRevisionConflictError(id, data.expectedRevision, existing.revision);
+    throw new RecordRevisionConflictError("page", { id, expectedRevision: data.expectedRevision }, existing.revision);
   }
 
   if (data.isPublished !== undefined) {
@@ -888,7 +884,7 @@ export async function updatePage(
 
   let updated: { revision: number } | undefined;
   try {
-    updated = await db
+    updated = await updateWithRedirects(db, db
       .update(pages)
       .set(truthfulUpdatedAt(pages, {
         ...updateData,
@@ -906,24 +902,19 @@ export async function updatePage(
           ...(updateMediaGuard ? [updateMediaGuard] : []),
         ),
       )
-      .returning({ revision: pages.revision })
-      .get();
+      .returning({ revision: pages.revision }),
+      buildUrlRedirectStatements(
+        db,
+        contentEntryPath(existing.contentType, existing.slug),
+        contentEntryPath(existing.contentType, nextSlug),
+        pageRevisions.landed(id, data.expectedRevision),
+      ));
   } catch (error) {
     if (isPageSlugConstraintError(error)) throw pageSlugTaken(existing.contentType);
     throw error;
   }
   if (!updated) {
-    const latest = await db
-      .select({ revision: pages.revision, deletedAt: pages.deletedAt })
-      .from(pages)
-      .where(eq(pages.id, id))
-      .get();
-    if (latest?.revision !== data.expectedRevision) {
-      throw new PageRevisionConflictError(id, data.expectedRevision, latest?.revision ?? null);
-    }
-    if (latest.deletedAt !== null) {
-      throw new PageStateConflictError(id, "active");
-    }
+    await pageRevisions.assertCurrent(db, [{ id, expectedRevision: data.expectedRevision }], "active");
     if (updateMediaGuard && await hasDeletingMediaReference(
       db,
       `${updateData.content ?? ""}\u0000${JSON.stringify(updateData.featuredImage ?? null)}`,
@@ -943,20 +934,20 @@ export async function deletePage(
   await bulkDeletePages(db, [{ id, expectedRevision }], false);
 }
 
-async function runPageLifecycleBatch(
+/** Sets every claimed page (each at its expected revision and in `state`), or none. */
+async function writeClaimedPages(
   db: Database,
-  claims: readonly PageRevisionClaim[],
-  requiredState: "active" | "trashed",
-  statement: Parameters<typeof safeBatch>[1][number],
+  revisionClaims: readonly PageRevisionClaim[],
+  state: "active" | "trashed",
+  set: { isPublished: boolean; publishedAt: SQL | null; deletedAt?: SQL | null },
 ): Promise<void> {
-  try {
-    await safeBatch(db, [
-      buildPageRevisionGuard(db, claims, requiredState),
-      statement,
-    ] as never);
-  } catch (error) {
-    await rethrowPageRevisionConflict(db, claims, error, requiredState);
-  }
+  const claims = pageRevisions.normalize(revisionClaims);
+  const written = await db
+    .update(pages)
+    .set(truthfulUpdatedAt(pages, { ...set, revision: sql`${pages.revision} + 1`, updatedAt: sql`unixepoch()` }))
+    .where(pageRevisions.all(claims, state))
+    .returning({ id: pages.id });
+  await pageRevisions.assertWrote(db, claims, state, written);
 }
 
 export async function bulkDeletePages(
@@ -964,96 +955,23 @@ export async function bulkDeletePages(
   revisionClaims: PageRevisionClaim[],
   permanent = false,
 ): Promise<void> {
-  const claims = normalizePageRevisionClaims(revisionClaims, PAGE_BATCH_LIMIT);
-  if (permanent) {
-    await runPageLifecycleBatch(
-      db,
-      claims,
-      "trashed",
-      db
-        .delete(pages)
-        .where(and(pageClaimIdsCondition(claims), isNotNull(pages.deletedAt))),
-    );
+  if (!permanent) {
+    await writeClaimedPages(db, revisionClaims, "active", { isPublished: false, publishedAt: null, deletedAt: sql`unixepoch()` });
     return;
   }
-
-  await runPageLifecycleBatch(
-    db,
-    claims,
-    "active",
-    db
-      .update(pages)
-      .set(truthfulUpdatedAt(pages, {
-        isPublished: false,
-        publishedAt: null,
-        revision: sql`${pages.revision} + 1`,
-        deletedAt: sql`unixepoch()`,
-        updatedAt: sql`unixepoch()`,
-      }))
-      .where(and(pageClaimIdsCondition(claims), isNull(pages.deletedAt))),
-  );
+  const claims = pageRevisions.normalize(revisionClaims);
+  const deleted = await db.delete(pages).where(pageRevisions.all(claims, "trashed")).returning({ id: pages.id });
+  await pageRevisions.assertWrote(db, claims, "trashed", deleted);
 }
 
-export async function bulkPublishPages(
-  db: Database,
-  revisionClaims: PageRevisionClaim[],
-): Promise<void> {
-  const claims = normalizePageRevisionClaims(revisionClaims, PAGE_BATCH_LIMIT);
-  await runPageLifecycleBatch(
-    db,
-    claims,
-    "active",
-    db
-      .update(pages)
-      .set(truthfulUpdatedAt(pages, {
-        isPublished: true,
-        publishedAt: sql`unixepoch()`,
-        revision: sql`${pages.revision} + 1`,
-        updatedAt: sql`unixepoch()`,
-      }))
-      .where(and(pageClaimIdsCondition(claims), isNull(pages.deletedAt))),
-  );
+export async function bulkPublishPages(db: Database, revisionClaims: PageRevisionClaim[]): Promise<void> {
+  await writeClaimedPages(db, revisionClaims, "active", { isPublished: true, publishedAt: sql`unixepoch()` });
 }
 
-export async function bulkUnpublishPages(
-  db: Database,
-  revisionClaims: PageRevisionClaim[],
-): Promise<void> {
-  const claims = normalizePageRevisionClaims(revisionClaims, PAGE_BATCH_LIMIT);
-  await runPageLifecycleBatch(
-    db,
-    claims,
-    "active",
-    db
-      .update(pages)
-      .set(truthfulUpdatedAt(pages, {
-        isPublished: false,
-        publishedAt: null,
-        revision: sql`${pages.revision} + 1`,
-        updatedAt: sql`unixepoch()`,
-      }))
-      .where(and(pageClaimIdsCondition(claims), isNull(pages.deletedAt))),
-  );
+export async function bulkUnpublishPages(db: Database, revisionClaims: PageRevisionClaim[]): Promise<void> {
+  await writeClaimedPages(db, revisionClaims, "active", { isPublished: false, publishedAt: null });
 }
 
-export async function restorePages(
-  db: Database,
-  revisionClaims: PageRevisionClaim[],
-): Promise<void> {
-  const claims = normalizePageRevisionClaims(revisionClaims, PAGE_BATCH_LIMIT);
-  await runPageLifecycleBatch(
-    db,
-    claims,
-    "trashed",
-    db
-      .update(pages)
-      .set(truthfulUpdatedAt(pages, {
-        isPublished: false,
-        publishedAt: null,
-        revision: sql`${pages.revision} + 1`,
-        deletedAt: null,
-        updatedAt: sql`unixepoch()`,
-      }))
-      .where(and(pageClaimIdsCondition(claims), isNotNull(pages.deletedAt))),
-  );
+export async function restorePages(db: Database, revisionClaims: PageRevisionClaim[]): Promise<void> {
+  await writeClaimedPages(db, revisionClaims, "trashed", { isPublished: false, publishedAt: null, deletedAt: null });
 }

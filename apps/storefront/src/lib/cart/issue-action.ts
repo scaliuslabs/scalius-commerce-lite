@@ -4,15 +4,7 @@ import { pagePath } from "@/lib/presence-url";
 import { formatCount } from "@/lib/store-time-zone";
 import { cartLineCopy } from "@/lib/cart-line-copy";
 import { cartLineName } from "./item-options";
-
-function escapeHtml(str: string): string {
-  return str
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#039;");
-}
+import { escapeHtml } from "@scalius/shared/html-escape";
 
 const LINK = "inline-flex min-h-11 items-center text-xs font-semibold text-foreground underline underline-offset-2";
 

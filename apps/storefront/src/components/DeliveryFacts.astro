@@ -2,7 +2,6 @@
 import Icon from "@/components/icons/Icon.astro";
 import type { LucideIconName } from "@/components/icons/lucide-icons";
 import type { DeliveryFact } from "@/lib/delivery-facts";
-import { getStorefrontPrefetchAttribute } from "@/lib/prefetch-policy";
 import { catalogCopy } from "@/lib/catalog-copy";
 import { currentRequestTheme } from "@/lib/storefront-theme-context";
 
@@ -59,7 +58,6 @@ const columns = [
               {fact.href ? (
                 <a
                   href={fact.href}
-                  data-astro-prefetch={getStorefrontPrefetchAttribute(fact.href, Astro.url)}
                   class={`${rowClass} transition-colors hover:bg-muted/40`}
                 >
                   {content}
