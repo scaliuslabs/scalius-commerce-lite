@@ -6,6 +6,7 @@ import {
   getApiV1AdminUrlRedirects,
   postApiV1AdminUrlRedirects,
 } from "@scalius/api-client/sdk";
+import { trimTrailingCharacter } from "@scalius/shared/text-scan";
 import { toast } from "~/lib/toast";
 import { Alert, AlertDescription } from "~/components/ui/alert";
 import { Button } from "~/components/ui/button";
@@ -138,7 +139,7 @@ function CreateRedirectDialog({ open, onOpenChange }: { open: boolean; onOpenCha
       onOpenChange(false);
     },
   });
-  const plain = (path: string) => path.trim().replace(/[?#].*$/, "").replace(/\/+$/, "").toLowerCase();
+  const plain = (path: string) => trimTrailingCharacter(path.trim().split(/[?#]/)[0]!, "/").toLowerCase();
   const same = plain(fromPath) !== "" && plain(fromPath) === plain(toPath);
   const submit = (event: FormEvent) => {
     event.preventDefault();

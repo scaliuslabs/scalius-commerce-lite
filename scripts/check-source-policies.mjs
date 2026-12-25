@@ -813,11 +813,13 @@ const HTML_SINK = new RegExp([
  *     template whose every slot is such JSON.
  * Either may sit behind a `const` of the same file, a condition or `&&`, with
  * an empty value (`""`, `null`) as the other branch. A `<style>` element may
- * take only the theme's generated stylesheets (STYLE_SINK_EXPRESSIONS).
+ * take only the theme's generated stylesheets (STYLE_SINK_EXPRESSIONS):
+ * fonts, the theme's paint, and the styled sections' colours (`frameCss`, from
+ * sectionFrameCss: #rrggbb colours, closed choices and numbers, never text).
  */
 const INLINE_SCRIPT_POLICY = "apps/storefront/src/lib/inline-script-policy.ts";
 const JSON_SERIALIZER = "serializeJsonForInlineScript";
-const STYLE_SINK_EXPRESSIONS = new Set(["fonts.css", "paint.css"]);
+const STYLE_SINK_EXPRESSIONS = new Set(["fonts.css", "paint.css", "frameCss"]);
 
 /** A file's value imports: local name -> "<module's last path segment>#<exported name>". */
 function importedNames(text) {

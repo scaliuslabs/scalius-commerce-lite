@@ -8,7 +8,7 @@
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
-import { ArrowLeft, Info, Search, Sparkles } from "lucide-react";
+import { ArrowLeft, Info, Play, Search, Sparkles } from "lucide-react";
 import { STOREFRONT_SECTION_RENDERERS, type StorefrontSampleRecords, type StorefrontSectionType, type StorefrontThemeDocument } from "@scalius/shared/storefront-theme";
 import { cn } from "@scalius/shared/utils";
 import { Badge } from "~/components/ui/badge";
@@ -114,7 +114,7 @@ function SectionSketch({ type }: { type: StorefrontSectionType | "app" }): React
     case "usp_strip":
       return <span className="grid min-h-0 flex-1 grid-cols-4 items-center gap-1">{[0, 1, 2, 3].map((index) => <span key={index} className="flex items-center gap-0.5"><span className="size-1.5 rounded-full bg-(--sk-accent)" /><Line className="flex-1" /></span>)}</span>;
     case "video":
-      return <span className="flex min-h-0 flex-1 items-center justify-center rounded-xs bg-(--sk-soft)"><span className="grid size-4 place-items-center rounded-full bg-(--sk-accent)"><span className="ms-px border-y-[3px] border-s-[5px] border-y-transparent border-s-(--sk-paper)" /></span></span>;
+      return <span className="flex min-h-0 flex-1 items-center justify-center rounded-xs bg-(--sk-soft)"><span className="grid size-4 place-items-center rounded-full bg-(--sk-accent)"><Play className="size-2 fill-(--sk-paper) text-(--sk-paper)" /></span></span>;
     case "utility_cards":
       return <Cards count={4} className="grid-cols-4" />;
     case "newsletter":
