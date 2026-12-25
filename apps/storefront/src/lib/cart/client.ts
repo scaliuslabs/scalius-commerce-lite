@@ -58,12 +58,9 @@ import type { AddOnRowsShown } from "@/lib/add-on-row";
 
 import { numberLocale } from "@scalius/shared/locale-format";
 import { formatList } from "@scalius/shared/locale-words";
-import { cartPaymentCopy, storeCantTakePaymentText } from "@/lib/cart-payment-copy";
 import { cartLineCopy } from "@/lib/cart-line-copy";
-import { cartLineStockText } from "@/lib/cart-line-stock-copy";
 import { longAnswerWords } from "@/lib/long-answer";
-import { shippingCountryName } from "@/lib/checkout/shipping-country";
-import { cashUnpayableNames, pageBuyerSignedIn, whatCanPayText, type PayableGateway } from "@/lib/checkout/what-can-pay";
+import { cashUnpayableNames, pageBuyerSignedIn, type PayableGateway } from "@/lib/checkout/what-can-pay";
 import { pageLanguage, storeRegion } from "@/lib/store-time-zone";
 import { nanoid } from "nanoid";
 import { applyCheckoutButtonState, storeNotDeliveringMessage } from "./checkout-button-state";
@@ -1104,10 +1101,10 @@ function pageGiftCardsLive(): boolean {
 }
 
 /** No method this buyer has can pay for this cart, or none this page can place (it places cash, and cash can't). */
-function noMethodForCart(): boolean {
-  if (typeof document === "undefined" || latestAllowedPaymentMethods === null) return false;
-  return latestAllowedPaymentMethods.length === 0
-    || (document.getElementById("checkout-meta")?.dataset.codOnly === "true" && !latestAllowedPaymentMethods.includes("cod"));
+function noMethodForCart(methods = latestAllowedPaymentMethods): boolean {
+  if (typeof document === "undefined" || methods === null) return false;
+  return methods.length === 0
+    || (document.getElementById("checkout-meta")?.dataset.codOnly === "true" && !methods.includes("cod"));
 }
 
 /**
@@ -1127,30 +1124,41 @@ function paintGiftCardStep(): void {
   if (action) action.hidden = meta?.giftCardChosen === "true" || !(meta?.codOnly === "true" || noMethodForCart());
 }
 
-/**
- * What can pay for this cart, in words that name the lines and what to do
- * (`whatCanPayText`, the payment step's words): cash can't pay for its
- * digital items and gift cards. Any other case (a delivery country cash on
- * delivery doesn't serve) keeps the general wording.
- */
-function paymentMessage(): string {
-  const copy = activeCheckoutCopy();
-  const names = latestCashUnpayableNames;
-  const language = pageCheckoutLanguage().code;
-  const closed = pageGiftCardsLive() ? null : storeCantTakePaymentText(pageGateways(), pageBuyerSignedIn(), language);
-  if (closed) return closed;
-  if (names.length === 0) {
-    // The buyer is on the cart: say what to change here (the delivery country cash on delivery doesn't serve).
-    const words = cartPaymentCopy(language);
-    const country = formStringValue("shippingCountryCode")?.toUpperCase() ?? "";
-    return country && country !== "BD" ? words.codCountry(shippingCountryName(country, language)) : words.noPaymentMethods;
+type RefusalWords = typeof import("./refusal-words");
+let refusalWords: RefusalWords | null = null;
+let refusalWordsLoading: Promise<void> | null = null;
+
+/** The words of a refused line or payment, loaded with the first answer that needs them; the generic words stay when they can't load. */
+function loadRefusalWords(): Promise<void> {
+  return (refusalWordsLoading ??= import("./refusal-words").then(
+    (module) => { refusalWords = module; },
+    () => { refusalWordsLoading = null; },
+  ));
+}
+
+/** The words if they are here; else null, and what says them is drawn again once they are. */
+function refusalWordsNow(): RefusalWords | null {
+  if (!refusalWords && !refusalWordsLoading) {
+    void loadRefusalWords().then(() => {
+      if (!refusalWords) return;
+      paintCartLines();
+      updateCartValidationMessage();
+    });
   }
-  return whatCanPayText(copy, {
-    items: formatList(names, numberLocale(language || "en", storeRegion())),
+  return refusalWords;
+}
+
+/** What can pay for this cart (`cartPaymentText`). */
+function paymentMessage(): string {
+  return refusalWordsNow()?.cartPaymentText({
+    copy: activeCheckoutCopy(),
+    language: pageCheckoutLanguage().code,
+    names: latestCashUnpayableNames,
     gateways: pageGateways(),
     signedIn: pageBuyerSignedIn(),
     giftCardsLive: pageGiftCardsLive(),
-  }) ?? cartPaymentCopy(language).noPaymentMethods;
+    country: formStringValue("shippingCountryCode")?.toUpperCase() ?? "",
+  }) ?? activeCheckoutCopy().paymentMethodUnavailableText;
 }
 
 function cartRuleErrors(): CartRuleError[] {
@@ -1398,6 +1406,12 @@ async function runCartCheck(renderUnchanged: boolean, quoteAgain: boolean, { att
       });
     }
 
+    // The words of a refusal load before it is drawn, so no generic line shows first.
+    if (!refusalWords && ((json?.data?.issues ?? json?.details?.itemIssues ?? []).length > 0 || noMethodForCart(json?.data?.allowedPaymentMethods ?? null))) {
+      await loadRefusalWords();
+      if (sequence !== cartValidationSequence) return !hasBlockingCartIssues();
+    }
+
     // What the lines and the summary show: a check that changes none of it re-renders (and
     // re-prices) nothing, so choosing a delivery option quotes once; new add-on rows draw at once.
     const shown = () => JSON.stringify([cartStore.get().items, cartValidationIssues, cartRuleErrors(), cartValidationGlobalError, cartQuantityLimits, latestAllowedPaymentMethods, latestAddOnRows]);
@@ -1540,7 +1554,7 @@ function renderCartItemIssues(cartKey: string, describedBy: string, view: CartLi
   const issues = cartValidationIssues[cartKey] ?? [];
   const issue = issues[0];
   if (!issue) return "";
-  const stock = view.stock && view.stock.state !== "at-limit" ? cartLineStockText(view) : null;
+  const stock = view.stock && view.stock.state !== "at-limit" ? refusalWordsNow()?.cartLineStockText(view) ?? null : null;
   const message = stock ?? [...new Set(issues.map((entry) => entry.message))].join(" ");
   return `<div class="mt-1 flex flex-wrap items-center justify-between gap-x-3" role="alert" data-cart-line-issue data-part="line-issue">
         <p class="min-w-0 flex-1 basis-40 break-words text-xs font-medium text-destructive"${stock ? ` data-cart-line-stock="${view.stock!.state}"` : ""}>${escapeHtml(message)}</p>
@@ -1678,6 +1692,7 @@ async function refreshTotals() {
   try {
     const { fetchAuthoritativeTaxQuote } = await loadTaxQuoteClient();
     const quote = await fetchAuthoritativeTaxQuote(quoteInput, fetch, QUOTE_RETRY_DELAYS_MS);
+    if (!refusalWords && noMethodForCart(quote.allowedPaymentMethods)) await loadRefusalWords();
     if (quoteSequence !== cartTaxQuoteSequence) return;
     if (expectedQuoteFingerprintInput) {
       expectedQuoteFingerprintInput.value = quote.quoteFingerprint;
@@ -1792,7 +1807,7 @@ function renderCartLine(
       service: copy.cartLineServiceText,
       shipsFree: copy.cartLineShipsFreeText,
       freeLine: cartLineCopy().freeLine,
-      stock: cartLineStockText(view),
+      stock: view.stock ? refusalWordsNow()?.cartLineStockText(view) ?? null : null,
       answer: longAnswerWords(pageLanguage()),
     },
     cartKey,
