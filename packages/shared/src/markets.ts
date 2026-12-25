@@ -17,6 +17,7 @@
  * - The geo hint (`cf-ipcountry`) only suggests a market, never redirects.
  * - At checkout, the shipping country decides the order's market.
  */
+import type { MarketSelection } from "./market-selection";
 
 /**
  * A subfolder presence, lower case: a market's `<locale>-<country>` (`en-in`)
@@ -46,8 +47,6 @@ export const MARKET_COUNTRY_PATTERN = /^[A-Z]{2}$/;
 export const MAX_MARKETS = 50;
 export const MAX_MARKET_COUNTRIES = 250;
 
-/** The buyer's market choice, as Shopify names it: `<COUNTRY>:<presence>` (`IN:en-in`, `BD:`). */
-export const MARKET_SELECTION_COOKIE = "localization";
 
 /** The no-JavaScript market selector posts here (Shopify's `/localization`). */
 export const MARKET_SELECTION_PATH = "/localization";
@@ -450,36 +449,6 @@ export function defaultLocale(matrix: MarketMatrix): string | null {
 // ---------------------------------------------------------------------------
 // The buyer's choice
 // ---------------------------------------------------------------------------
-
-export interface MarketSelection {
-  country: string;
-  /** The presence the selector sent the buyer to (`''` for the root). */
-  presence: string;
-}
-
-export function formatMarketSelection(selection: MarketSelection): string {
-  return `${selection.country}:${selection.presence}`;
-}
-
-export function parseMarketSelection(value: string | null | undefined): MarketSelection | null {
-  const match = /^([A-Z]{2}):([a-z]{2}(?:-[a-z]{2})?)?$/.exec(value?.trim() ?? "");
-  return match ? { country: match[1]!, presence: match[2] ?? "" } : null;
-}
-
-/** The selection cookie's value from a Cookie header. */
-export function readMarketSelectionCookie(cookieHeader: string | null | undefined): MarketSelection | null {
-  if (!cookieHeader) return null;
-  for (const part of cookieHeader.split(";")) {
-    const separator = part.indexOf("=");
-    if (separator === -1 || part.slice(0, separator).trim() !== MARKET_SELECTION_COOKIE) continue;
-    try {
-      return parseMarketSelection(decodeURIComponent(part.slice(separator + 1).trim()));
-    } catch {
-      return null;
-    }
-  }
-  return null;
-}
 
 /** Search, social and AI crawlers: never redirected by a buyer's choice. */
 const CRAWLER_USER_AGENT = /bot\b|bot\/|crawl|spider|slurp|facebookexternalhit|facebot|mediapartners|adsbot|lighthouse|headlesschrome|preview/i;

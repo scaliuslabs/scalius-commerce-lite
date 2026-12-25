@@ -75,7 +75,7 @@ export function missingCheckoutFields(
 }
 
 export interface CheckoutAddressFields {
-  /** Another country's address only: a Bangladesh address sends none (as before). */
+  /** The form's country, Bangladesh too; absent where the form asks for none (a store that sells to Bangladesh alone). */
   shippingCountryCode?: string;
   shippingAddressLine2?: string | null;
   shippingDependentLocality?: string | null;
@@ -128,6 +128,7 @@ export function checkoutAddressForMode(
     };
   }
   return {
+    ...(text(values.shippingCountryCode) ? { shippingCountryCode: shippingCountryOf(values.shippingCountryCode) } : {}),
     shippingAddress: text(values.shippingAddress),
     city: text(values.city),
     zone: text(values.zone),

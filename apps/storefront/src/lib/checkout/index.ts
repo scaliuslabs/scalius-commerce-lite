@@ -1440,7 +1440,8 @@ async function payForSelection(pressInitVersion: number): Promise<void> {
         if (requoted) showError(giftCopy.giftCardChangedText);
         return;
       }
-      if (result.errorCode === "validation_error") showReturnToCartAction();
+      // The form is wrong, or another tab moved this checkout on: the cart is where it goes on.
+      if (result.errorCode === "validation_error" || result.status === 409) showReturnToCartAction();
       throw new CheckoutBuyerMessage(getPaymentResultErrorMessage(result));
     }
   } catch (err: unknown) {

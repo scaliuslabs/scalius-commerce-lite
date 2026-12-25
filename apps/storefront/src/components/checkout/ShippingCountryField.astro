@@ -28,12 +28,14 @@ const options = countryChoices(countries, language);
   countries.length > 1 ? (
     <div>
       <label for={id} class={labelClass} data-part="field-label">{label}</label>
-      <select id={id} name="shippingCountryCode" autocomplete="country" class={fieldClass} data-shipping-country>
+      <select id={id} name="shippingCountryCode" autocomplete="country" class={fieldClass} data-shipping-country data-page-country={selected}>
         {options.map((option) => <option value={option.code} selected={option.code === selected}>{option.name}</option>)}
       </select>
+      {/* Says once that the cart took this country's prices (lib/cart/client.ts). */}
+      <p id="cartPricesNote" class="mt-1 text-sm text-muted-foreground" role="status" hidden></p>
     </div>
   ) : countries[0] && countries[0] !== LOCATION_COUNTRY ? (
-    <input type="hidden" name="shippingCountryCode" value={countries[0]} />
+    <input type="hidden" name="shippingCountryCode" value={countries[0]} data-country-name={options[0]?.name} />
   ) : null
 }
 
