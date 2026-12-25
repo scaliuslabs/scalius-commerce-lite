@@ -84,6 +84,7 @@ export type { PaymentProviders, PaymentProvidersSource } from "./gateways/regist
 export {
   getStripeSettings,
   getActivePaymentMethods,
+  getCheckoutPaymentRules,
 } from "./gateway-settings";
 export type {
   StripeSettings,
