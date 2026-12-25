@@ -75,7 +75,7 @@ small capacity. The table is generated from `apps/api/src/testing/capacity-budge
 | `order-lifecycle` | 14 | 60 | 54 | 53 | 20 | - |
 | `bulk-run-chunk` | 6 | 194 | 460 | 276 | 2 | - |
 | `order-3-line-commit-tracking` | 25 | 86 | 65 | 80 | 20 | - |
-| `payment-webhook-confirmed` | 28 | 51 | 17 | 35 | 0 | - |
+| `payment-webhook-confirmed` | 28 | 52 | 18 | 35 | 0 | - |
 | `notification-order-created` | 11 | 21 | 10 | 14 | 3 | - |
 | `event-drain-5-apps-3-webhooks` | 23 | 38 | 567 | 866 | 0 | - |
 | `event-drain-lapsed-backlog` | 21 | 32 | 12 | 16 | 0 | - |
