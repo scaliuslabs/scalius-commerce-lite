@@ -9,53 +9,39 @@ import { useNavigate } from "@tanstack/react-router";
  * open a list already searched, write the term first and then navigate:
  * `writeListSearch("customers", term)`. A term outlives opening a record,
  * Back and a reload, never the way in: the menu and a typed address open
- * every list whole (`clearListSearches`), or new orders seem missing.
+ * every list whole, or new orders seem missing.
  */
-const PREFIX = "admin.listSearch.";
-const memory = new Map<string, string>();
+const KEY = "admin.listSearch";
 const listeners = new Set<() => void>();
+let terms: Record<string, string> = {};
 
-/** Every list opens whole again. */
-export function clearListSearches(): void {
-  memory.clear();
+if (typeof window !== "undefined") {
   try {
-    for (const key of Object.keys(sessionStorage)) if (key.startsWith(PREFIX)) sessionStorage.removeItem(key);
+    // An address typed or a link followed opens every list whole; a reload and Back keep the terms.
+    if ((performance.getEntriesByType("navigation")[0] as { type?: string } | undefined)?.type !== "navigate") terms = JSON.parse(sessionStorage.getItem(KEY) ?? "{}");
   } catch {
-    // Storage blocked: the terms lived in memory only.
+    // Storage blocked: the terms live in memory only.
+  }
+}
+
+/** Replaces every list's term; the menu's links open all of them whole (list-search-menu.ts). */
+export function keepListSearches(next: Record<string, string>): void {
+  terms = next;
+  try {
+    sessionStorage.setItem(KEY, JSON.stringify(terms));
+  } catch {
+    // Storage blocked: the terms live in memory only.
   }
   for (const listener of listeners) listener();
 }
 
-/** How the browser opened this document: "navigate" is an address typed or a link followed, not a reload or Back. */
-export function openedFresh(entries: ReadonlyArray<{ type?: string }>): boolean {
-  return entries[0]?.type === "navigate";
-}
-
-if (typeof window !== "undefined" && openedFresh((globalThis.performance?.getEntriesByType?.("navigation") ?? []) as Array<{ type?: string }>)) clearListSearches();
-
 export function readListSearch(list: string): string {
-  if (memory.has(list)) return memory.get(list)!;
-  let stored = "";
-  try {
-    stored = sessionStorage.getItem(PREFIX + list) ?? "";
-  } catch {
-    // Storage blocked: the term lives in memory only.
-  }
-  memory.set(list, stored);
-  return stored;
+  return terms[list] ?? "";
 }
 
 export function writeListSearch(list: string, term: string): void {
   const value = term.trim() ? term : "";
-  if (readListSearch(list) === value) return;
-  memory.set(list, value);
-  try {
-    if (value) sessionStorage.setItem(PREFIX + list, value);
-    else sessionStorage.removeItem(PREFIX + list);
-  } catch {
-    // Storage blocked: the term lives in memory only.
-  }
-  for (const listener of listeners) listener();
+  if (readListSearch(list) !== value) keepListSearches({ ...terms, [list]: value });
 }
 
 /**

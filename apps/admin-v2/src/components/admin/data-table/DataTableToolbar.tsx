@@ -6,6 +6,7 @@ import { useMessages } from "~/i18n";
 import { resourceMessages } from "~/i18n/resource";
 import { useColumnMenu } from "./DataTableColumnMenu";
 import { matchesShortcut, typingIn } from "../layout/shortcuts";
+import "~/lib/list-search-menu";
 
 /** The list search waits this long after the last key before it asks the server (X2). */
 const SEARCH_DEBOUNCE_MS = 300;

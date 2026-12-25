@@ -186,7 +186,7 @@ function MainPanel({ nav, showSettings, onClose }: { nav: VisibleNavItem[]; show
     const open = isSectionActive(path, item);
     const activeChild = activeNavChild(path, item.children);
     return (
-      <li key={item.key} className="group/item relative">
+      <li key={item.key} data-menu className="group/item relative">
         <ShellLink
           data-flyout={!drawer && !open && item.children.length > 0 ? item.key : undefined}
           to={item.to}
