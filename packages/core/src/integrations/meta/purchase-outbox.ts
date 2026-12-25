@@ -6,7 +6,7 @@ import {
     orders,
     OrderStatus,
 } from "@scalius/database/schema";
-import { asc, eq, or, sql } from "drizzle-orm";
+import { and, asc, eq, or, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import { fromMinor } from "@scalius/shared/money";
 import { phoneOrNull } from "@scalius/shared/customer-auth-policy";
@@ -107,17 +107,12 @@ export const META_PURCHASE_QUEUE = leasedQueue(metaCapiPurchaseOutbox, {
     requeues: true,
 });
 
-/** Makes the purchases that wait for Meta's settings due, oldest first (the settings save runs it in its batch). */
-export function releaseHeldMetaPurchases(db: Database): SQLiteBatchItem {
-    return META_PURCHASE_QUEUE.requeue(db, heldForSettings(metaCapiPurchaseOutbox), {
+/** Makes the purchases that wait for Meta's settings (or the one `only` names) due, oldest first; the settings save runs it in its batch. */
+export function releaseHeldMetaPurchases(db: Database, only?: string): SQLiteBatchItem {
+    const held = heldForSettings(metaCapiPurchaseOutbox);
+    return META_PURCHASE_QUEUE.requeue(db, only ? and(eq(metaCapiPurchaseOutbox.id, only), held) : held, {
         nextAttemptAt: sql`${metaCapiPurchaseOutbox.createdAt}`,
     }) as SQLiteBatchItem;
-}
-
-/** One purchase that waits for Meta's settings, if any. */
-export function heldMetaPurchase(db: Database): SQLiteBatchItem {
-    return db.select({ id: metaCapiPurchaseOutbox.id }).from(metaCapiPurchaseOutbox)
-        .where(heldForSettings(metaCapiPurchaseOutbox)).limit(1) as SQLiteBatchItem;
 }
 
 export function createMetaPurchaseEventId(orderId: string): string {
@@ -320,6 +315,9 @@ export async function flushPendingMetaPurchaseOutbox(options: {
         else busy += 1;
     }
 
+    // Meta took a retried purchase: those that waited for its settings go next.
+    if (sent > 0) await releaseHeldMetaPurchases(options.db);
+
     return { scanned: dueRows.length, sent, failed, skipped, held, busy, batchedResults };
 }
 
@@ -456,8 +454,7 @@ async function markMetaPurchaseOutboxAfterSend(
     const row = eq(metaCapiPurchaseOutbox.id, outboxId);
     const claimed = META_PURCHASE_QUEUE.heldBy(claimId);
     if (result.success) {
-        // Meta takes the settings: purchases that waited for them go next.
-        await db.batch([META_PURCHASE_QUEUE.finish(db, row, claimed) as SQLiteBatchItem, releaseHeldMetaPurchases(db)]);
+        await META_PURCHASE_QUEUE.finish(db, row, claimed);
         return "sent";
     }
 

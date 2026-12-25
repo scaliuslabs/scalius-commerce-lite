@@ -1,7 +1,8 @@
 // Purchases that wait for the store's own settings: Meta, GA4 or TikTok
 // refused the saved credentials, or they cannot be read. The row waits in its
-// queue at no cost until the settings are saved or another purchase goes
-// through, and is given up once the platform would no longer take the event.
+// queue until the settings are saved, and is given up once the platform would
+// no longer take the event. Once an hour one of them is tried, so a platform
+// that takes the saved settings again gets the rest without a save.
 import { and, eq, gt, sql, type SQL, type SQLWrapper } from "drizzle-orm";
 import { startsWithText } from "../../utils/text-match";
 

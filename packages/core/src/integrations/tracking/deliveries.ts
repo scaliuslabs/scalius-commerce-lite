@@ -12,14 +12,14 @@
 // once. A delivery stores which match signals it carried, never their values.
 
 import type { Database } from "@scalius/database/client";
-import { orderItems, orderPayments, orders, orderTrackingSignals, trackingDeliveries } from "@scalius/database/schema";
+import { metaCapiPurchaseOutbox, orderItems, orderPayments, orders, orderTrackingSignals, trackingDeliveries } from "@scalius/database/schema";
 import { and, asc, eq, inArray, lt, or, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 
 type SQLiteBatchItem = BatchItem<"sqlite">;
 import type { ConsentState } from "@scalius/shared/tracking-consent";
 import { selectSettingsDocuments } from "../../settings-store";
-import { createMetaPurchaseEventId, heldMetaPurchase, isOrderEligibleForMetaPurchase } from "../meta/purchase-outbox";
+import { createMetaPurchaseEventId, isOrderEligibleForMetaPurchase, releaseHeldMetaPurchases } from "../meta/purchase-outbox";
 import {
   buildGa4PurchasePayload,
   buildGa4RefundPayload,
@@ -65,11 +65,18 @@ export const TRACKING_QUEUE = leasedQueue(trackingDeliveries, {
   requeues: true,
 });
 
-/** Makes the deliveries that wait for a destination's settings due, oldest first (the settings save runs it in its batch). */
-export function releaseHeldTrackingDeliveries(db: Database, destination: TrackingDestination): SQLiteBatchItem {
-  return TRACKING_QUEUE.requeue(db, and(heldForSettings(trackingDeliveries), eq(trackingDeliveries.destination, destination)), {
-    nextAttemptAt: sql`${trackingDeliveries.createdAt}`,
-  }) as SQLiteBatchItem;
+/** Makes the deliveries that wait for a destination's settings (or the one `only` names) due, oldest first; the settings save runs it in its batch. */
+export function releaseHeldTrackingDeliveries(db: Database, destination: TrackingDestination, only?: string): SQLiteBatchItem {
+  const which = and(only ? eq(trackingDeliveries.id, only) : undefined, heldForSettings(trackingDeliveries), eq(trackingDeliveries.destination, destination));
+  return TRACKING_QUEUE.requeue(db, which, { nextAttemptAt: sql`${trackingDeliveries.createdAt}` }) as SQLiteBatchItem;
+}
+
+/** Per platform, one purchase that waits for the store's settings. */
+function heldPurchases(db: Database): SQLiteBatchItem {
+  return db.select({ destination: sql<AdDestination>`'meta'`.as("destination"), id: sql<string | null>`min(${metaCapiPurchaseOutbox.id})`.as("id") })
+    .from(metaCapiPurchaseOutbox).where(heldForSettings(metaCapiPurchaseOutbox))
+    .unionAll(db.select({ destination: sql<AdDestination>`${trackingDeliveries.destination}`.as("destination"), id: sql<string | null>`min(${trackingDeliveries.id})`.as("id") })
+      .from(trackingDeliveries).where(heldForSettings(trackingDeliveries)).groupBy(trackingDeliveries.destination)) as unknown as SQLiteBatchItem;
 }
 /** Sent and skipped rows are kept this long for tracking_health and refund matching. */
 export const TRACKING_DELIVERY_RETENTION_SECONDS = 90 * 24 * 60 * 60;
@@ -117,9 +124,14 @@ function dueDeliveries(db: Database, limit: number) {
 
 async function processRows(db: Database, rows: readonly DeliveryRef[], runtime: TrackingRuntime): Promise<TrackingFlushResult> {
   const result: TrackingFlushResult = { scanned: rows.length, sent: 0, failed: 0, skipped: 0, deferred: 0, busy: 0 };
+  const taking = new Set<TrackingDestination>();
   for (const row of rows) {
-    result[await processTrackingDelivery(db, row, runtime)] += 1;
+    const outcome = await processTrackingDelivery(db, row, runtime);
+    result[outcome] += 1;
+    if (outcome === "sent") taking.add(row.destination as TrackingDestination);
   }
+  // The platform took a retried delivery: those that waited for its settings go next.
+  for (const destination of taking) await releaseHeldTrackingDeliveries(db, destination);
   return result;
 }
 
@@ -163,19 +175,22 @@ export function planTrackingSweep(
       ...(runtime.purge === false ? [] : [
         expiredTrackingSignalsDelete(db, purge) as unknown as SQLiteBatchItem,
         finishedTrackingDeliveriesDelete(db, purge) as unknown as SQLiteBatchItem,
-        heldMetaPurchase(db),
-        db.selectDistinct({ destination: trackingDeliveries.destination }).from(trackingDeliveries)
-          .where(heldForSettings(trackingDeliveries)) as unknown as SQLiteBatchItem,
+        heldPurchases(db),
       ]),
     ],
     async finish(results) {
-      const [due, signals, finished, meta, others] = (results ?? []) as [DeliveryRef[]?, unknown[]?, unknown[]?, unknown[]?, Array<{ destination: TrackingDestination }>?];
+      const [due, signals, finished, held] = (results ?? []) as [DeliveryRef[]?, unknown[]?, unknown[]?, Array<{ destination: AdDestination; id: string | null }>?];
       const flushed = await processRows(db, due ?? [], runtime);
+      const waiting = (held ?? []).filter((row) => row.id !== null);
+      // One of each is tried in the next run (see held-purchases.ts).
+      for (const { destination, id } of waiting) {
+        await (destination === "meta" ? releaseHeldMetaPurchases(db, id!) : releaseHeldTrackingDeliveries(db, destination, id!));
+      }
       return {
         ...flushed,
         signalsPurged: signals?.length ?? 0,
         deliveriesPurged: finished?.length ?? 0,
-        waitingForSettings: [...(meta?.length ? ["meta" as const] : []), ...(others ?? []).map((row) => row.destination)],
+        waitingForSettings: waiting.map((row) => row.destination),
       };
     },
   };
@@ -250,11 +265,7 @@ async function settle(db: Database, row: DeliveryRow, claimId: string, attempt: 
   const ofRow = eq(trackingDeliveries.id, row.id);
   const held = TRACKING_QUEUE.heldBy(claimId);
   if (attempt.outcome === "sent") {
-    // The platform takes the settings: deliveries that waited for them go next.
-    await db.batch([
-      TRACKING_QUEUE.finish(db, ofRow, held, { matchSignals: attempt.matchSignals.join(",") }) as SQLiteBatchItem,
-      releaseHeldTrackingDeliveries(db, row.destination as TrackingDestination),
-    ]);
+    await TRACKING_QUEUE.finish(db, ofRow, held, { matchSignals: attempt.matchSignals.join(",") });
   } else if (attempt.outcome === "skipped") {
     await TRACKING_QUEUE.giveUp(db, ofRow, held, attempt.error);
   } else if (attempt.outcome === "deferred") {
