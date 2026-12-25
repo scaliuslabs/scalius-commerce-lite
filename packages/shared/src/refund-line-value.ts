@@ -16,20 +16,27 @@ export interface RefundLineMoney {
   discountAmountMinor?: number | null;
   taxAmountMinor?: number | null;
   refundedQuantity?: number;
-  /** What price reductions took off its units still on the order. */
+  /** What price reductions took off its units still on the order, and how many units they named. */
   loweredMinor?: number;
+  loweredQuantity?: number;
 }
 
-/** What `units` more of the line cost the buyer: their net price, with their tax when prices exclude it, less the price reductions the line had. */
+/**
+ * What `units` more of the line cost the buyer: their net price, with their
+ * tax when prices exclude it, less their share of the price reductions the
+ * line had (the units those named are taken first).
+ */
 export function refundLineValueMinor(line: RefundLineMoney, units: number, pricesIncludeTax: boolean): number {
   if (line.quantity <= 0 || units <= 0) return 0;
   const net = BigInt((line.lineSubtotalMinor ?? 0) - (line.discountAmountMinor ?? 0) + (pricesIncludeTax ? 0 : line.taxAmountMinor ?? 0));
   const refunded = BigInt(line.refundedQuantity ?? 0);
   const quantity = BigInt(line.quantity);
-  return Math.max(0, Number(net * (refunded + BigInt(units)) / quantity - net * refunded / quantity) - Math.max(0, line.loweredMinor ?? 0));
+  const cheaper = Math.min(line.loweredQuantity ?? 0, line.quantity - Number(refunded));
+  const lowered = cheaper > 0 ? BigInt(Math.max(0, line.loweredMinor ?? 0)) * BigInt(Math.min(units, cheaper)) / BigInt(cheaper) : 0n;
+  return Math.max(0, Number(net * (refunded + BigInt(units)) / quantity - net * refunded / quantity - lowered));
 }
 
-/** One line of a refund that names units: how many, what they cost the buyer, and of the line's units how many are back (or asked back) with no refund for them, and how many may still be sent. */
+/** One line of a refund that names units: how many, what they cost the buyer, and of the line's units how many are back with no refund for them, and how many may still be sent. */
 export interface NamedRefundUnits { units: number; costMinor: number; back: number; left: number }
 
 /** What a refund naming units makes of those not sent yet. */

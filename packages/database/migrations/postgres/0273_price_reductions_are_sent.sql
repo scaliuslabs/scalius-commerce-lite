@@ -17,9 +17,9 @@ WHERE "goodwill" = 0 AND "amount_minor" < (
     WHERE line."refund_id" = "order_refunds"."id"
   ) AND EXISTS (
     SELECT 1 FROM "order_refund_lines" AS line WHERE line."refund_id" = "order_refunds"."id" AND line."quantity" > (
-      SELECT coalesce(sum(CASE WHEN ret."status" = 'completed' THEN back."received_quantity" ELSE back."requested_quantity" - back."rejected_quantity" END), 0)
+      SELECT coalesce(sum(back."received_quantity"), 0)
       FROM "order_return_lines" AS back INNER JOIN "order_returns" AS ret ON ret."id" = back."return_id"
-      WHERE back."order_item_id" = line."order_item_id" AND ret."status" NOT IN ('cancelled', 'rejected') AND ret."created_at" <= "order_refunds"."created_at"
+      WHERE back."order_item_id" = line."order_item_id" AND ret."status" NOT IN ('cancelled', 'rejected') AND coalesce(ret."receiving_started_at", ret."completed_at", ret."created_at") <= "order_refunds"."created_at"
     )
   ) AND NOT EXISTS (
     SELECT 1 FROM "orders" AS closed WHERE closed."id" = "order_refunds"."order_id" AND closed."paid_amount_minor" <= 0
@@ -33,20 +33,20 @@ FROM (
     SELECT line."id" AS "id", line."order_item_id" AS "item", line."quantity" AS "units",
       row_number() OVER (PARTITION BY line."order_item_id" ORDER BY refund."created_at", refund."id") AS "nth",
       (
-        SELECT coalesce(sum(CASE WHEN ret."status" = 'completed' THEN back."received_quantity" ELSE back."requested_quantity" - back."rejected_quantity" END), 0)
+        SELECT coalesce(sum(back."received_quantity"), 0)
         FROM "order_return_lines" AS back INNER JOIN "order_returns" AS ret ON ret."id" = back."return_id"
-        WHERE back."order_item_id" = line."order_item_id" AND ret."status" NOT IN ('cancelled', 'rejected') AND ret."created_at" <= refund."created_at"
-      ) AS "asked_back"
+        WHERE back."order_item_id" = line."order_item_id" AND ret."status" NOT IN ('cancelled', 'rejected') AND coalesce(ret."receiving_started_at", ret."completed_at", ret."created_at") <= refund."created_at"
+      ) AS "came_back"
     FROM "order_refund_lines" AS line
     INNER JOIN "order_refunds" AS refund ON refund."id" = line."refund_id"
-    WHERE refund."status" <> 'failed' AND refund."price_reduction" = 0
+    WHERE refund."status" <> 'failed'
   ), walked AS (
-    SELECT named."id", named."item", named."nth", least(named."units", named."asked_back") AS "for_back", least(named."units", named."asked_back") AS "so_far"
+    SELECT named."id", named."item", named."nth", least(named."units", named."came_back") AS "for_back", least(named."units", named."came_back") AS "so_far"
     FROM named WHERE named."nth" = 1
     UNION ALL
     SELECT named."id", named."item", named."nth",
-      least(named."units", greatest(named."asked_back" - walked."so_far", 0)),
-      walked."so_far" + least(named."units", greatest(named."asked_back" - walked."so_far", 0))
+      least(named."units", greatest(named."came_back" - walked."so_far", 0)),
+      walked."so_far" + least(named."units", greatest(named."came_back" - walked."so_far", 0))
     FROM walked INNER JOIN named ON named."item" = walked."item" AND named."nth" = walked."nth" + 1
   )
   SELECT "id", "for_back" FROM walked
@@ -55,13 +55,17 @@ WHERE placed."id" = "order_refund_lines"."id" AND placed."for_back" > 0;
 --> statement-breakpoint
 UPDATE "order_refund_lines" SET "lowered_minor" = share."amount"
 FROM (
-  SELECT line."id" AS "id", refund."amount_minor" * ((item."line_subtotal_minor" - item."discount_amount_minor" + CASE WHEN sold."prices_include_tax" = 1 THEN 0 ELSE item."tax_amount_minor" END) * line."quantity" / item."quantity")
-    / sum((item."line_subtotal_minor" - item."discount_amount_minor" + CASE WHEN sold."prices_include_tax" = 1 THEN 0 ELSE item."tax_amount_minor" END) * line."quantity" / item."quantity") OVER (PARTITION BY line."refund_id") AS "amount"
-  FROM "order_refund_lines" AS line
-  INNER JOIN "order_refunds" AS refund ON refund."id" = line."refund_id"
-  INNER JOIN "order_items" AS item ON item."id" = line."order_item_id"
-  INNER JOIN "orders" AS sold ON sold."id" = line."order_id"
-  WHERE refund."price_reduction" = 1
+  SELECT cheaper."id" AS "id", greatest(cheaper."given" - sum(cheaper."back") OVER (PARTITION BY cheaper."refund_id"), 0) * cheaper."cost"
+    / greatest(sum(cheaper."cost") OVER (PARTITION BY cheaper."refund_id"), 1) AS "amount"
+  FROM (
+    SELECT line."id", line."refund_id", refund."amount_minor" AS "given", (item."line_subtotal_minor" - item."discount_amount_minor" + CASE WHEN sold."prices_include_tax" = 1 THEN 0 ELSE item."tax_amount_minor" END) * line."back_quantity" / item."quantity" AS "back",
+      (item."line_subtotal_minor" - item."discount_amount_minor" + CASE WHEN sold."prices_include_tax" = 1 THEN 0 ELSE item."tax_amount_minor" END) * line."quantity" / item."quantity" - (item."line_subtotal_minor" - item."discount_amount_minor" + CASE WHEN sold."prices_include_tax" = 1 THEN 0 ELSE item."tax_amount_minor" END) * line."back_quantity" / item."quantity" AS "cost"
+    FROM "order_refund_lines" AS line
+    INNER JOIN "order_refunds" AS refund ON refund."id" = line."refund_id"
+    INNER JOIN "order_items" AS item ON item."id" = line."order_item_id"
+    INNER JOIN "orders" AS sold ON sold."id" = line."order_id"
+    WHERE refund."price_reduction" = 1
+  ) AS cheaper
 ) AS share
 WHERE share."id" = "order_refund_lines"."id";
 --> statement-breakpoint
@@ -78,9 +82,9 @@ BEGIN
   SELECT 1 FROM "order_items" AS item
   WHERE item."id" = NEW."order_item_id"
     AND NEW."quantity" + (
-      SELECT coalesce(sum(line."quantity"), 0) FROM "order_refund_lines" AS line
+      SELECT coalesce(sum(CASE WHEN refund."price_reduction" = 1 THEN line."back_quantity" ELSE line."quantity" END), 0) FROM "order_refund_lines" AS line
       INNER JOIN "order_refunds" AS refund ON refund."id" = line."refund_id"
-      WHERE line."order_item_id" = NEW."order_item_id" AND refund."status" <> 'failed' AND refund."price_reduction" = 0
+      WHERE line."order_item_id" = NEW."order_item_id" AND refund."status" <> 'failed'
     ) <= item."quantity"
 )), false) THEN
     RETURN NEW;
@@ -97,9 +101,9 @@ AS $trigger_function$
 BEGIN
   IF NOT coalesce((NOT EXISTS (
   SELECT 1 FROM "order_items" AS oi, (
-      SELECT coalesce(sum(l."quantity"), 0) AS "units", coalesce(sum(l."back_quantity"), 0) AS "for_back"
+      SELECT coalesce(sum(CASE WHEN r."price_reduction" = 1 THEN l."back_quantity" ELSE l."quantity" END), 0) AS "units", coalesce(sum(l."back_quantity"), 0) AS "for_back"
       FROM "order_refund_lines" AS l INNER JOIN "order_refunds" AS r ON r."id" = l."refund_id"
-      WHERE l."order_item_id" = NEW."order_item_id" AND r."status" <> 'failed' AND r."price_reduction" = 0
+      WHERE l."order_item_id" = NEW."order_item_id" AND r."status" <> 'failed'
     ) AS cancelled, (
       SELECT coalesce(sum(b."received_quantity"), 0) AS "units" FROM "order_return_lines" AS b INNER JOIN "order_returns" AS ret ON ret."id" = b."return_id"
       WHERE b."order_item_id" = NEW."order_item_id" AND ret."status" NOT IN ('cancelled', 'rejected')
@@ -116,4 +120,4 @@ BEGIN
 END
 $trigger_function$;
 --> statement-breakpoint
-INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (273, '0273_price_reductions_are_sent', '486ee360c1159406379b4c9102510ab87317978985676dbff64b43aeae71f6e5');
+INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (273, '0273_price_reductions_are_sent', '2aa37e079885d4975988e80ab523993f57fea6d92ebed18dc05ab601471b114b');

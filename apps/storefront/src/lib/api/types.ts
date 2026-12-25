@@ -711,6 +711,8 @@ export interface OrderLineFulfilmentFacts {
   fulfillmentType?: FulfillmentType;
   /** Units handed over so far (sent, picked up, performed). */
   fulfilledQuantity?: number;
+  /** Units still to come: never one refunded instead of sent. */
+  fulfillableQuantity?: number;
   properties?: OrderLineProperty[];
   propertiesPrice?: number;
   propertiesPriceMinor?: number;

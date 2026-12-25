@@ -152,7 +152,7 @@ export { COMMAND_EXPIRY_SECONDS, convergePaymentCommands } from "./command-attem
 export { paymentReviewFromMetadata, paymentReviewHoldReason } from "./payment-review";
 
 // --- Refund service ---
-export { finalizeAcceptedRefundAttemptIds, listRefundSources, prepareRefund, previewGiftCardRefundLimitMinor, processRefund, STORE_CREDIT_NEEDS_STAFF_REASON, type RefundPlan } from "./refund-service";
+export { finalizeAcceptedRefundAttemptIds, listRefundSources, namedUnitsAfterRefund, prepareRefund, previewGiftCardRefundLimitMinor, processRefund, STORE_CREDIT_NEEDS_STAFF_REASON, type RefundPlan } from "./refund-service";
 export type {
   FinalizeAcceptedRefundAttemptsResult,
   RefundCaller,

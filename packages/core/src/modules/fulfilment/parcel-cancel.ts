@@ -27,9 +27,7 @@ import {
     noRefundLocksOrderForIdCondition,
     orderFulfilmentStatusSql,
     shipmentClaimShipmentStatusSql,
-    unitsLeft,
-    unitsNeverSentSql,
-    unitsRefundedAfterSql,
+    unitsKeptBackSql,
 } from "../order-kernel";
 import { buildOrderEventInsert, newOrderEventId, recordOrderEvent } from "../orders";
 import { syncCourierFulfilmentFromShipment } from "./ledger";
@@ -163,8 +161,7 @@ async function readHandOver(db: Database, orderId: string, shipmentId: string) {
             id: orderItems.id,
             quantity: orderItems.quantity,
             handedOver: orderItems.fulfilledQuantity,
-            neverSent: unitsNeverSentSql(),
-            refundedAfter: unitsRefundedAfterSql(),
+            keptBack: unitsKeptBackSql(),
         }).from(orderItems).where(and(eq(orderItems.orderId, orderId), eq(orderItems.fulfillmentType, "ship"))).all(),
         db.select({ id: orderFulfillments.id }).from(orderFulfillments).where(and(
             eq(orderFulfillments.orderId, orderId),
@@ -178,7 +175,7 @@ async function readHandOver(db: Database, orderId: string, shipmentId: string) {
         locationId: first.locationId,
         lines,
         othersOut: others.length > 0,
-        leftToSend: items.reduce((sum, item) => sum + unitsLeft({ ...item, handedOver: item.handedOver - (back.get(item.id) ?? 0) }), 0),
+        leftToSend: items.reduce((sum, item) => sum + Math.max(0, item.quantity - item.handedOver + (back.get(item.id) ?? 0) - item.keptBack), 0),
     };
 }
 

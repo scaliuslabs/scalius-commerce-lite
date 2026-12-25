@@ -1181,7 +1181,7 @@ export const orderRefunds = sqliteTable("order_refunds", {
     settlement: text("settlement", { enum: ["original", "store_credit"] }).notNull().default("original"),
     /** Money for no item, said so: it settles nothing the store owes for returned goods. */
     goodwill: integer("goodwill", { mode: "boolean" }).notNull().default(false),
-    /** It names units and gave less than they cost the buyer: they are still sent, and may be named again. */
+    /** It names units and gave less than they cost the buyer: those not back yet are only cheaper, still sent, and may be named again. */
     priceReduction: integer("price_reduction", { mode: "boolean" }).notNull().default(false),
     /** The order may still owe money back after this refund: a candidate for Money to return. */
     owesRest: integer("owes_rest", { mode: "boolean" }).notNull().default(false),
@@ -1214,7 +1214,7 @@ export const orderRefundLines = sqliteTable("order_refund_lines", {
         .notNull()
         .references(() => orderItems.id, { onDelete: "restrict" }),
     quantity: integer("quantity").notNull(),
-    /** Of them, units that were back, or asked back in an open return, when the refund was made: it was for those. */
+    /** Of them, units that were back, and owed, when the refund was made: it was for those. */
     backQuantity: integer("back_quantity").notNull().default(0),
     /** What it took off the price of the line's units still on the order: a price reduction's share; below zero, the reductions that units it took off the order had. */
     loweredMinor: integer("lowered_minor").notNull().default(0),

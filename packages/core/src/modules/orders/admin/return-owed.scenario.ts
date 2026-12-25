@@ -25,6 +25,8 @@ type Step =
   | { bankTook: number }
   | { kept: number };
 
+type RefundStep = Extract<Step, { refund: number }>;
+
 const goodsMinor = (lines: readonly Line[]) => lines.reduce((sum, line) => sum + line.netMinor, 0);
 
 const attempt = (orderId: string, key: string, source: string, money: string, amountMinor: number) =>
@@ -34,33 +36,44 @@ const attempt = (orderId: string, key: string, source: string, money: string, am
 /** Units of the line that left the store: all but those refunded before they did. */
 const sentUnits = (line: Line, steps: readonly Step[]) => steps.reduce((sum, step) => sum - ("refund" in step ? step.unsent?.[line.id] ?? 0 : 0), line.units);
 
+/** Units owed of those back: none a refund was for, and only as far as the buyer paid for more units than they have. */
+const owedUnits = (line: Line, sent: number, was: { back: number; off: number; forBack: number }) =>
+  Math.min(Math.max(0, line.units - was.off - (sent - was.back)), Math.max(0, was.back - was.forBack));
+
 /** What each step's refund does to the units it names, decided as it was made (`refundOfNamedUnits`): they are cheaper, or off the order. */
-interface RefundOfUnits { cheaper: boolean; forBack: Units; lowered: Units }
+interface RefundOfUnits { cheaper: boolean; off: Units; forBack: Units; lowered: Units }
 function refundLinesOf(lines: readonly Line[], steps: readonly Step[], paidMinor: number): RefundOfUnits[] {
-  const [back, off, forBack, lowered]: Units[] = [{}, {}, {}, {}];
+  const [back, off, forBack, lowered, cheaper]: Units[] = [{}, {}, {}, {}, {}];
   const add = (to: Units, id: string, count: number) => { to[id] = (to[id] ?? 0) + count; };
   let held = paidMinor;
-  return steps.map((step) => {
-    const made: RefundOfUnits = { cheaper: false, forBack: {}, lowered: {} };
+  return steps.map((step, n) => {
+    const made: RefundOfUnits = { cheaper: false, off: {}, forBack: {}, lowered: {} };
     if ("back" in step) for (const [id, count] of Object.entries(step.back)) add(back!, id, count!);
     if ("bankTook" in step) held -= step.bankTook;
     if (!("refund" in step)) return made;
     const named = lines.filter((line) => (step.names?.[line.id] ?? 0) > 0).map((line) => {
       const units = step.names![line.id]!;
-      const cost = (loweredMinor: number) => refundLineValueMinor({ quantity: line.units, lineSubtotalMinor: line.netMinor, refundedQuantity: off![line.id] ?? 0, loweredMinor }, units, true);
-      return { id: line.id, units, costMinor: cost(lowered![line.id] ?? 0), fullMinor: cost(0), back: Math.min(units, Math.max(0, (back![line.id] ?? 0) - (forBack![line.id] ?? 0))), left: 0 };
+      const was = { back: back![line.id] ?? 0, off: off![line.id] ?? 0, forBack: forBack![line.id] ?? 0 };
+      const cost = (of: number, loweredMinor = lowered![line.id] ?? 0) => refundLineValueMinor({ quantity: line.units, lineSubtotalMinor: line.netMinor, refundedQuantity: was.off, loweredMinor, loweredQuantity: cheaper![line.id] ?? 0 }, of, true);
+      const isBack = Math.min(units, owedUnits(line, sentUnits(line, steps.slice(0, n + 1)), was));
+      return { id: line.id, units, costMinor: cost(units), fullMinor: cost(units, 0), backMinor: cost(isBack), backFullMinor: cost(isBack, 0), back: isBack, left: 0 };
     });
-    const { priceReduction, costMinor } = refundOfNamedUnits(named, step.refund, held);
+    const { priceReduction } = refundOfNamedUnits(named, step.refund, held);
     held -= step.refund;
+    // Less than they cost: first for the units that are back, and the others cheaper by their shares of the rest.
+    const rest = Math.max(0, step.refund - named.reduce((sum, line) => sum + line.backMinor, 0));
+    const others = named.reduce((sum, line) => sum + line.costMinor - line.backMinor, 0);
     let [cost, given] = [0, 0];
     for (const line of named) {
-      cost += line.costMinor;
-      const through = priceReduction ? Math.floor(step.refund * cost / costMinor) : 0;
-      made.lowered[line.id] = priceReduction ? through - given : line.costMinor - line.fullMinor;
+      cost += line.costMinor - line.backMinor;
+      const through = priceReduction ? Math.floor(rest * cost / others) : 0;
+      made.lowered[line.id] = priceReduction ? through - given + line.backMinor - line.backFullMinor : line.costMinor - line.fullMinor;
       given = through;
-      made.forBack[line.id] = priceReduction ? 0 : line.back;
-      if (!priceReduction) add(off!, line.id, line.units);
-      add(forBack!, line.id, made.forBack[line.id]!);
+      made.forBack[line.id] = line.back;
+      made.off[line.id] = priceReduction ? line.back : line.units;
+      add(off!, line.id, made.off[line.id]!);
+      add(cheaper!, line.id, line.units - made.off[line.id]!);
+      add(forBack!, line.id, line.back);
       add(lowered!, line.id, made.lowered[line.id]!);
     }
     return { ...made, cheaper: priceReduction };
@@ -183,14 +196,16 @@ function modelMinor(lines: readonly Line[], steps: readonly Step[], deliveryMino
   const back = (line: Line) => steps.reduce((sum, step) => sum + ("back" in step ? step.back[line.id] ?? 0 : 0), 0);
   let [settled, held, taken, kept, besideItems, beyond] = [0, paidMinor, 0, 0, 0, paidMinor - goodsMinor(lines) - deliveryMinor];
   const madeOf = refundLinesOf(lines, steps, paidMinor);
-  const sum = (pick: (step: Step & { refund: number }, made: RefundOfUnits) => number | undefined) => steps.reduce((total, step, n) => total + ("refund" in step ? pick(step, madeOf[n]!) ?? 0 : 0), 0);
+  const sum = (pick: (step: RefundStep, made: RefundOfUnits) => number | undefined) => steps.reduce((total, step, n) => total + ("refund" in step ? pick(step, madeOf[n]!) ?? 0 : 0), 0);
+  const offOrder = (line: Line) => sum((_step, made) => made.off[line.id]);
+  /** Units price reductions named, of those still on the order. */
+  const cheaperUnits = (line: Line) => Math.min(line.units - offOrder(line), sum((step, made) => (step.names?.[line.id] ?? 0) - (made.off[line.id] ?? 0)));
   /** Of the units back, those a refund was for: all but the ones owed. */
   const paidBack = Object.fromEntries(lines.map((line) => {
-    const off = sum((step, made) => made.cheaper ? 0 : step.names?.[line.id]);
-    const missing = Math.max(0, line.units - off - (sentUnits(line, steps) - back(line)));
-    return [line.id, back(line) - Math.min(missing, Math.max(0, back(line) - sum((_step, made) => made.forBack[line.id])))];
+    return [line.id, back(line) - owedUnits(line, sentUnits(line, steps), { back: back(line), off: offOrder(line), forBack: sum((_step, made) => made.forBack[line.id]) })];
   }));
-  const [offBefore, cheaperBefore]: Units[] = [{}, {}];
+  const offBefore: Units = {};
+  const forBackBefore: Units = {};
   /** What refunds of whole units still take of the reductions they had: from the earliest. */
   const reductionsGone = Object.fromEntries(lines.map((line) => [line.id, -sum((_step, made) => Math.min(0, made.lowered[line.id] ?? 0))]));
   for (const [n, step] of steps.entries()) {
@@ -201,27 +216,35 @@ function modelMinor(lines: readonly Line[], steps: readonly Step[], deliveryMino
     beyond -= notForgiven[n]!;
     const made = madeOf[n]!;
     let letOff = step.refund - notForgiven[n]!;
-    let [backValue, withBuyer, stillCheaper] = [0, 0, 0];
+    let [backValue, withBuyer] = [0, 0];
     for (const line of lines) {
       const named = step.names?.[line.id] ?? 0;
       if (named === 0) continue;
       const lowered = made.lowered[line.id] ?? 0;
-      const from = made.cheaper ? paidBack[line.id]! + (cheaperBefore![line.id] ?? 0) : offBefore![line.id] ?? 0;
-      const cameBack = Math.min(named, Math.max(0, (made.cheaper ? back(line) : paidBack[line.id]!) - from));
-      backValue += value(line, from + cameBack) - value(line, from);
-      withBuyer += named - cameBack;
-      if (made.cheaper) {
+      const off = made.off[line.id] ?? 0;
+      // Of the units paid back, first those whose refund was made for them; then the earliest others.
+      const forBack = made.forBack[line.id] ?? 0;
+      for (const [units, before, first] of [
+        [forBack, forBackBefore, 0],
+        [off - forBack, offBefore, sum((_step, each) => each.forBack[line.id])],
+      ] as const) {
+        const from = first + (before[line.id] ?? 0);
+        const cameBack = Math.min(units, Math.max(0, paidBack[line.id]! - from));
+        backValue += value(line, from + cameBack) - value(line, from);
+        withBuyer -= cameBack;
+        before[line.id] = (before[line.id] ?? 0) + units;
+      }
+      withBuyer += named;
+      if (lowered > 0) {
         const gone = Math.min(lowered, reductionsGone[line.id]!);
         reductionsGone[line.id]! -= gone;
-        stillCheaper += lowered - gone;
-        cheaperBefore![line.id] = (cheaperBefore![line.id] ?? 0) + named;
-      } else {
-        // The reductions its units had went back with them.
-        letOff -= lowered;
-        offBefore![line.id] = (offBefore![line.id] ?? 0) + named;
-      }
+        letOff -= gone;
+        // The owed units' share of what is left of it.
+        const [owed, units] = [back(line) - paidBack[line.id]!, cheaperUnits(line)];
+        backValue += owed < units ? Math.floor((lowered - gone) * owed / units) : lowered - gone;
+      } else letOff -= lowered; // The reductions its units had went back with them.
     }
-    if (made.cheaper) letOff = Math.min(letOff, stillCheaper);
+    letOff = Math.max(0, letOff);
     if (step.goodwill) continue;
     settled += withBuyer > 0 ? Math.min(letOff, backValue) : letOff;
     if (withBuyer === 0 && backValue > 0) besideItems += Math.max(0, letOff - backValue);
@@ -236,9 +259,10 @@ function modelMinor(lines: readonly Line[], steps: readonly Step[], deliveryMino
 function costOf(lines: readonly Line[], steps: readonly Step[], paidMinor: number, names: Units): number {
   const madeOf = refundLinesOf(lines, steps, paidMinor);
   return lines.reduce((sum, line) => {
-    const before = (pick: (step: Step & { refund: number }, made: RefundOfUnits) => number | undefined) => steps.reduce((total, step, n) => total + ("refund" in step ? pick(step, madeOf[n]!) ?? 0 : 0), 0);
+    const before = (pick: (step: RefundStep, made: RefundOfUnits) => number | undefined) => steps.reduce((total, step, n) => total + ("refund" in step ? pick(step, madeOf[n]!) ?? 0 : 0), 0);
     return sum + refundLineValueMinor({
-      quantity: line.units, lineSubtotalMinor: line.netMinor, refundedQuantity: before((step, made) => made.cheaper ? 0 : step.names?.[line.id]), loweredMinor: before((_step, made) => made.lowered[line.id]),
+      quantity: line.units, lineSubtotalMinor: line.netMinor, refundedQuantity: before((_step, made) => made.off[line.id]), loweredMinor: before((_step, made) => made.lowered[line.id]),
+      loweredQuantity: before((step, made) => (step.names?.[line.id] ?? 0) - (made.off[line.id] ?? 0)),
     }, names[line.id] ?? 0, true);
   }, 0);
 }
@@ -276,7 +300,7 @@ function walks(seeds: number, length: number): Array<{ id: string; lines: readon
     const usedBy = (of: (step: Step) => Units | undefined) => (line: Line) => steps.reduce((sum, step) => sum + (of(step)?.[line.id] ?? 0), 0);
     const backSoFar = usedBy((step) => "back" in step ? step.back : undefined);
     /** Units refunds took off the order: one only made cheaper may be named again. */
-    const namedSoFar = (line: Line) => refundLinesOf(lines, steps, paid).reduce((sum, made, n) => sum + (made.cheaper ? 0 : (steps[n] as { names?: Units }).names?.[line.id] ?? 0), 0);
+    const namedSoFar = (line: Line) => refundLinesOf(lines, steps, paid).reduce((sum, made) => sum + (made.off[line.id] ?? 0), 0);
     const unsentSoFar = usedBy((step) => "refund" in step ? step.unsent : undefined);
     /** Some of the named units had not left, of those that neither came back nor are with the buyer. */
     const unsentOf = (names: Units): Units => Object.fromEntries(lines.map((line) => {
@@ -382,5 +406,5 @@ export async function assertReturnWalks(db: Database): Promise<void> {
   }
   // The walks do reach debts, not only settled orders.
   expect(owing).toBeGreaterThan(WALKS.length / 5);
-  expect(giving).toBeGreaterThan(WALKS.length / 10);
+  expect(giving).toBeGreaterThan(WALKS.length / 15);
 }

@@ -33,7 +33,7 @@ import {
 import { and, desc, eq, inArray, isNotNull, isNull, sql, type SQL } from "drizzle-orm";
 import type { Database } from "@scalius/database/client";
 import { fromMinor } from "@scalius/shared/money";
-import { buyerLineUnitPrice, foldBuyerOrderLines, parcelItemsSql, readParcelItems } from "../order-kernel";
+import { buyerLineUnitPrice, foldBuyerOrderLines, parcelItemsSql, readParcelItems, unitsLeftSql } from "../order-kernel";
 import { presentBuyerPaymentTerms } from "./payment-terms-columns";
 import { NotFoundError, ValidationError } from "@scalius/core/errors";
 import { storedObjectKeyUrl } from "../../integrations/storage";
@@ -105,6 +105,7 @@ export function buildCustomerOrderItemDetailProjection() {
         taxAmountMinor: orderItems.taxAmountMinor,
         fulfillmentType: orderItems.fulfillmentType,
         fulfilledQuantity: orderItems.fulfilledQuantity,
+        fulfillableQuantity: unitsLeftSql(),
         properties: orderItems.properties,
         propertiesPriceMinor: orderItems.propertiesPriceMinor,
         baseUnitPriceMinor: orderItems.baseUnitPriceMinor,
@@ -1084,6 +1085,7 @@ export async function getCustomerOrderDetailForOrder(
             taxAmountMinor: number;
             fulfillmentType: string;
             fulfilledQuantity: number;
+            fulfillableQuantity: number;
             properties: string | null;
             propertiesPriceMinor: number;
             baseUnitPriceMinor: number | null;
@@ -1145,7 +1147,7 @@ export async function getCustomerOrderDetailForOrder(
     const optionalAmount = (minor: number | null) => minor === null ? null : amount(minor);
     // A kit's item split into two lines is one row (`foldBuyerOrderLines`); its bundle counts the kits over both.
     const formattedItems = foldBuyerOrderLines(items, {
-        sum: ["lineSubtotalMinor", "discountAmountMinor", "taxableAmountMinor", "taxAmountMinor", "fulfilledQuantity"],
+        sum: ["lineSubtotalMinor", "discountAmountMinor", "taxableAmountMinor", "taxAmountMinor", "fulfilledQuantity", "fulfillableQuantity"],
         perUnit: ["baseUnitPriceMinor"],
     }).map(({
         productImageObjectKey,

@@ -5,6 +5,7 @@
 
 import { orderEventData } from "../../utils/agent-attribution";
 import { inJsonArray } from "../../utils/in-json-array";
+import { qualifiedColumn } from "../../utils/qualified-column";
 import { readGiftCardSettings } from "../settings";
 import { eq, inArray, sql, desc, and, type SQL } from "drizzle-orm";
 import {
@@ -33,7 +34,7 @@ import {
     type PaymentProvidersSource,
 } from "./gateways/registry";
 import { canOperateExistingPayments } from "./gateways/port";
-import { fulfilmentStatusAgain, orderFulfilmentStatusSql, REFUND_ATTEMPT_MACHINE, REFUND_TAKEN_STATUS, nothingHandedOverCondition, ownRefundId, refundAttemptMove, refundRecordMove, statusWithNothingLeftSql, backToRefundSql, loweredForLineMinorSql, refundedUnitsSql, unitsLeftSql } from "../order-kernel";
+import { fulfilmentStatusAgain, orderFulfilmentStatusSql, REFUND_ATTEMPT_MACHINE, REFUND_TAKEN_STATUS, nothingHandedOverCondition, ownRefundId, refundAttemptMove, refundRecordMove, statusWithNothingLeftSql, loweredMinorSql, loweredUnitsSql, refundedUnitsSql, returnOwedUnitsSql, unitsLeftSql } from "../order-kernel";
 import { presentedSettlement } from "@scalius/shared/money-chain";
 import { orderMoneyDue } from "@scalius/shared/order-admin-actions";
 import { providerErrorOf } from "@scalius/shared/plugins/providers/kinds";
@@ -544,8 +545,11 @@ function normalizeRefundLines(lines: RefundRequest["lines"]): RefundLineInput[] 
 
 /** A line of a refund as it is read, before what the refund makes of its units is decided. */
 type NamedLine = RefundLineInput & NamedRefundUnits & {
-    /** The price reductions its units had, which go off the order with them (zero or less). */
+    /** Of what it costs, the part of its units that are back. */
+    backCostMinor: number;
+    /** The price reductions its units had, which go off the order with them (zero or less), and those of its units that are back. */
     loweredMinor: number;
+    backLoweredMinor: number;
 };
 
 /**
@@ -562,8 +566,9 @@ async function readNamedUnits(db: Database, orderId: string, lines: readonly Ref
         id: orderItems.id, quantity: orderItems.quantity, fulfillmentType: orderItems.fulfillmentType,
         lineSubtotalMinor: orderItems.lineSubtotalMinor, discountAmountMinor: orderItems.discountAmountMinor, taxAmountMinor: orderItems.taxAmountMinor,
         refundedQuantity: refundedUnitsSql(id),
-        loweredMinor: loweredForLineMinorSql(id),
-        back: backToRefundSql(),
+        loweredMinor: loweredMinorSql(),
+        loweredQuantity: loweredUnitsSql(),
+        back: returnOwedUnitsSql(),
         left: unitsLeftSql(),
         withheld: sql<number>`COALESCE((SELECT sum(${qualifiedColumn(orderWithheldUnits.quantity)}) FROM ${orderWithheldUnits} WHERE ${qualifiedColumn(orderWithheldUnits.orderItemId)} = ${id}), 0)`.mapWith(Number),
     }).from(orderItems).where(and(eq(orderItems.orderId, orderId), inJsonArray(orderItems.id, ids)));
@@ -577,28 +582,41 @@ async function readNamedUnits(db: Database, orderId: string, lines: readonly Ref
             throw new ValidationError(`Order line ${line.orderItemId} has ${Math.max(0, left)} of ${quantity} left to refund.`);
         }
         const costMinor = refundLineValueMinor(item, line.quantity, pricesIncludeTax);
+        // A bought gift card is taken back by any refund that names it: never only made cheaper.
+        const back = item.fulfillmentType === "gift_card" ? line.quantity : Math.min(line.quantity, item.back);
+        const backCostMinor = refundLineValueMinor(item, back, pricesIncludeTax);
+        const fullPrice = (units: number) => refundLineValueMinor({ ...item, loweredMinor: 0 }, units, pricesIncludeTax);
         return {
             ...line,
             units: line.quantity,
             costMinor,
-            // A bought gift card is taken back by any refund that names it: never only made cheaper.
-            back: item.fulfillmentType === "gift_card" ? line.quantity : Math.min(line.quantity, item.back),
+            back,
+            backCostMinor,
             left: item.left,
-            loweredMinor: costMinor - refundLineValueMinor({ ...item, loweredMinor: 0 }, line.quantity, pricesIncludeTax),
+            loweredMinor: costMinor - fullPrice(line.quantity),
+            backLoweredMinor: backCostMinor - fullPrice(back),
         };
     });
 }
 
-/** The refund's lines as they are written: a price reduction's share of the amount by what each cost, to the last minor unit. */
-function refundLineRows(lines: readonly NamedLine[], refund: { amountMinor: number; costMinor: number; priceReduction: boolean }) {
+/**
+ * The refund's lines as they are written. A price reduction is first for the
+ * named units that are back; the rest of it makes the others cheaper, each by
+ * its share of what they cost.
+ */
+function refundLineRows(lines: readonly NamedLine[], refund: { amountMinor: number; priceReduction: boolean }) {
+    const rows = lines.map(({ orderItemId, quantity, back, loweredMinor }) => ({ orderItemId, quantity, backQuantity: back, loweredMinor }));
+    if (!refund.priceReduction) return rows;
+    const rest = Math.max(0, refund.amountMinor - lines.reduce((sum, line) => sum + line.backCostMinor, 0));
+    const costs = lines.map((line) => line.costMinor - line.backCostMinor);
+    const total = costs.reduce((sum, cost) => sum + cost, 0);
     let [cost, given] = [0, 0];
-    return lines.map(({ orderItemId, quantity, costMinor, back, loweredMinor }) => {
-        if (!refund.priceReduction) return { orderItemId, quantity, backQuantity: back, loweredMinor };
-        cost += costMinor;
-        const through = Number(BigInt(refund.amountMinor) * BigInt(cost) / BigInt(refund.costMinor));
+    return rows.map((row, index) => {
+        cost += costs[index]!;
+        const through = Number(BigInt(rest) * BigInt(cost) / BigInt(total));
         const share = through - given;
         given = through;
-        return { orderItemId, quantity, backQuantity: 0, loweredMinor: share };
+        return { ...row, loweredMinor: share + lines[index]!.backLoweredMinor };
     });
 }
 
@@ -1902,9 +1920,9 @@ function refundLinesFitCondition(orderId: string, lines: readonly RefundLineInpu
         SELECT 1 FROM ${orderItems} AS line
         WHERE line.order_id = ${orderId}
           AND line.id IN (SELECT value FROM json_each(${JSON.stringify(lines.map((item) => item.orderItemId))}))
-          AND (SELECT coalesce(sum(rl.quantity), 0) FROM ${orderRefundLines} AS rl
+          AND (SELECT coalesce(sum(CASE WHEN r.price_reduction = 1 THEN rl.back_quantity ELSE rl.quantity END), 0) FROM ${orderRefundLines} AS rl
                INNER JOIN ${orderRefunds} AS r ON r.id = rl.refund_id
-               WHERE rl.order_item_id = line.id AND r.status <> 'failed' AND r.price_reduction = 0)
+               WHERE rl.order_item_id = line.id AND r.status <> 'failed')
             + (SELECT coalesce(sum(w.quantity), 0) FROM ${orderWithheldUnits} AS w WHERE w.order_item_id = line.id) > line.quantity
     )`;
 }
@@ -2377,7 +2395,7 @@ export async function prepareRefund(
     return {
         kind: "refund" as const,
         named,
-        refundLineRows: refundLineRows(namedLines, { amountMinor: refundAmount, ...named }),
+        refundLineRows: refundLineRows(namedLines, { amountMinor: refundAmount, priceReduction: named.priceReduction }),
         order, settlement, currency, refundLines, requestKey, refundAmount, isFullRefund, giftCardClawback,
         claimVersion, refundGroupId, allocations, actor, storeCredit, decisions, hasManualCodAllocation,
         refundRequestHash, resultGateway,

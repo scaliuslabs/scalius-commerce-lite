@@ -85,7 +85,7 @@ export function unsentAfterRefund(
   if (!lines) return null;
   return refundOfNamedUnits(lines.map(({ orderItemId, quantity }) => {
     const item = order.items.find(({ id }) => id === orderItemId)!;
-    return { units: quantity, costMinor: refundLineValueMinor(item, quantity, order.pricesIncludeTax === true), back: item.backToRefundQuantity ?? 0, left: item.fulfillableQuantity };
+    return { units: quantity, costMinor: refundLineValueMinor(item, quantity, order.pricesIncludeTax === true), back: item.returnOwedQuantity ?? 0, left: item.fulfillableQuantity };
   }), amountMinor, heldMinor);
 }
 
