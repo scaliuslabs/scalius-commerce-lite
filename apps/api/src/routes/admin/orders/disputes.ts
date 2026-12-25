@@ -173,7 +173,7 @@ const recordDisputeRoute = createRoute({
     path: "/{id}/payments/{paymentId}/disputes",
     tags: ["Admin - Orders"],
     summary: "Record a chargeback by hand on a payment",
-    description: "For a payment whose gateway reports no disputes itself (cash on delivery, a bank transfer, a regional wallet): the buyer's bank took back, or asks to take back, part or all of it. The disputed amount comes off what the order was paid while it is withdrawn; refunds drawing on the payment wait while the dispute is open. Stock and fulfilment are not touched. Refused for a gateway that reports disputes (Stripe).",
+    description: "For a payment whose gateway reports no disputes itself (cash on delivery, a bank transfer, a regional wallet): the buyer's bank took back, or asks to take back, part or all of it. The disputed amount is kept beside what the order was paid while it is withdrawn; refunds drawing on the payment wait while the dispute is open. Stock and fulfilment are not touched. Refused for a gateway that reports disputes (Stripe).",
     request: {
         params: z.object({ id: z.string(), paymentId: z.string() }),
         headers: idempotencyKeyHeaderSchema,
