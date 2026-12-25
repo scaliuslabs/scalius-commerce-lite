@@ -12,6 +12,7 @@ import {
   type StorefrontDeliveryPreflightResult,
 } from "@scalius/core/modules/checkout";
 import type { Database } from "@scalius/database/client";
+import type { DiscountCodeClaim } from "@scalius/shared/checkout-app-facts";
 import { fromMinor } from "@scalius/shared/money";
 import { presentmentPricingCurrency, type PresentmentMoney } from "@scalius/shared/presentment";
 import {
@@ -74,7 +75,8 @@ export async function priceCartDiscount(
   const currency = presentmentPricingCurrency(money);
   const shippingMinor = delivery?.shippingMinor ?? 0;
   // The same authority as the tax quote and the order (pricing.ts quotePlatformDiscount).
-  const interplay = await quotePlatformDiscount(db, {
+  const priced = (claims: readonly DiscountCodeClaim[]) => quotePlatformDiscount(db, {
+    claims,
     items: cart.items,
     currency: { code: currency.code, priceIncrementMinor: currency.priceIncrementMinor },
     money,
@@ -86,6 +88,7 @@ export async function priceCartDiscount(
     // Before a delivery option, delivery discounts wait (`needs_delivery`) instead of failing.
     shippingKnown: delivery !== null || input.shipsNothing,
   });
+  let interplay = await priced([]);
   // Apps' discounts stack after the platform's, on the cart the quote shows them.
   const appResolution = await previewStorefrontAppDiscounts(db, {
     marketContext: cart.marketContext,
@@ -117,6 +120,7 @@ export async function priceCartDiscount(
     platformClasses: platformDiscountClasses(interplay),
     shippingMinor,
     discountCodes: input.codes,
+    withClaims: async (claims) => (interplay = await priced(claims)),
   });
   // A code an app claimed is the app's, not an unknown code.
   const claimed = new Set(appResolution?.claimedCodes ?? []);

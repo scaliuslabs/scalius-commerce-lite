@@ -1,4 +1,5 @@
 import { AGENTS_CHANNEL_ID } from "@scalius/shared/sales-channels";
+import { addressCountry } from "@scalius/shared/place-fields";
 import type { Database } from "@scalius/database/client";
 import type { AppProviders } from "../../integrations/provider-port";
 import {
@@ -45,11 +46,10 @@ import { buildStorefrontTaxAllocationLineId } from "@scalius/core/modules/tax";
 import { BUILT_IN_PAYMENT_PROVIDERS, getActivePaymentMethods, type PaymentProviders } from "../payments";
 import { fromMinor } from "@scalius/shared/money";
 import { DELIVERY_HIERARCHY_COUNTRY } from "@scalius/shared/markets";
-import { and, desc, eq, gt, inArray, isNotNull, isNull, lte, sql } from "drizzle-orm";
-import { inJsonArray } from "../../utils/in-json-array";
-import { sweepExpiredRows } from "../../utils/sweep-expired-rows";
+import { and, desc, eq, gt, isNull, sql } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import { sha256Hex } from "@scalius/shared/hash";
+import type { DiscountCodeClaim } from "@scalius/shared/checkout-app-facts";
 import { STOREFRONT_CONTEXT_UNAVAILABLE_CODE } from "@scalius/shared/storefront-context-checkout";
 import {
   addAgentStorefrontCartLine,
@@ -238,7 +238,7 @@ function projectContext(
     discountCode: parseStorefrontContextDiscountCodes(row.discountCodesJson)[0] ?? null,
     delivery: {
       // Null in the row is Bangladesh, as before markets.
-      countryCode: row.countryCode ?? DELIVERY_HIERARCHY_COUNTRY,
+      countryCode: addressCountry(row.countryCode),
       cityId: row.cityId,
       zoneId: row.zoneId,
       areaId: row.areaId,
@@ -471,47 +471,6 @@ export async function createBrowserStorefrontContext(
   }).returning();
   if (!row) throw new ConflictError("The storefront context could not be created.");
   return { context: projectContext(row), token };
-}
-
-/**
- * Expired storefront contexts, in bounded batches by the scheduled
- * maintenance. A browser's is deleted. A buyer agent's lives until its grant
- * is purged, so it is ended here: expired, with the buyer's phone cleared (an
- * ended context keeps no buyer contact), and it leaves the active range so
- * the next tick does not read it again. Each selection is one range of the
- * (status, expires_at) index.
- */
-export async function sweepExpiredStorefrontContexts(
-  db: Database,
-  now = new Date(),
-  options: { limit?: number } = {},
-): Promise<{ scanned: number; deleted: number; ended: number; limit: number; hasMore: boolean }> {
-  const limit = Math.max(1, Math.min(options.limit ?? 200, 500));
-  const browsers = await sweepExpiredRows(db, agentStorefrontContexts, agentStorefrontContexts.id, [
-    and(eq(agentStorefrontContexts.status, "active"), lte(agentStorefrontContexts.expiresAt, now), isNull(agentStorefrontContexts.grantId))!,
-    and(inArray(agentStorefrontContexts.status, ["closed", "expired", "revoked"]), isNull(agentStorefrontContexts.grantId))!,
-  ], limit);
-  const staleAgent = and(
-    eq(agentStorefrontContexts.status, "active"),
-    lte(agentStorefrontContexts.expiresAt, now),
-    isNotNull(agentStorefrontContexts.grantId),
-  )!;
-  const found = await db.select({ id: agentStorefrontContexts.id }).from(agentStorefrontContexts)
-    .where(staleAgent)
-    .limit(limit + 1);
-  const ids = found.slice(0, limit).map((row) => row.id);
-  // The predicate is re-checked on the update: a context renewed since the selection stays.
-  const ended = ids.length === 0 ? [] : await db.update(agentStorefrontContexts)
-    .set({ status: "expired", closedAt: now, customerPhone: null, updatedAt: now })
-    .where(and(staleAgent, inJsonArray(agentStorefrontContexts.id, ids)))
-    .returning({ id: agentStorefrontContexts.id });
-  return {
-    scanned: browsers.scanned + ids.length,
-    deleted: browsers.deleted,
-    ended: ended.length,
-    limit,
-    hasMore: browsers.hasMore || found.length > limit,
-  };
 }
 
 /** What a browser puts in its context: the whole cart and checkout state, as the storefront holds it. */
@@ -1048,8 +1007,9 @@ async function quoteAgentStorefrontDiscount(
   const shippingMinor = projection.delivery?.shippingMinor ?? 0;
   // Only a context bound to a live customer session counts as signed in.
   const signedInCustomerId = await getLiveContextCustomerId(db, row);
-  const quote = await quoteStorefrontDiscount(db, {
+  const priced = (claims: readonly DiscountCodeClaim[]) => quoteStorefrontDiscount(db, {
     codes: code ? [code] : [],
+    claims,
     customerId: signedInCustomerId,
     segmentCustomerId: signedInCustomerId,
     // The cart's currency (its market's); a promotion's shop amounts convert at its rate.
@@ -1061,20 +1021,22 @@ async function quoteAgentStorefrontDiscount(
       ...(projection.money.currencyCode !== projection.money.shopCurrencyCode ? { money: projection.money } : {}),
     },
   });
+  let quote = await priced([]);
   const unknownCode = quote.rejectedCodes.some((rejection) => rejection.reason === "not_found");
   if (!code || !unknownCode || !apps.points.has("checkout.discounts")) {
     assertDiscountCodesApplied(quote);
     return quote;
   }
-  const interplay = resolveBundlePromotionInterplay(
+  const withBundles = (priced: typeof quote) => resolveBundlePromotionInterplay(
     projection.items.map((item, position) => ({
       lineId: lines[position]!.id,
       unitPriceMinor: item.unitPriceMinor,
       quantity: item.quantity,
       bundleDiscountMinor: item.bundleDiscountMinor ?? 0,
     })),
-    quote,
+    priced,
   );
+  const interplay = withBundles(quote);
   const preview = await previewStorefrontAppDiscounts(db, {
     apps,
     marketContext: projection.marketContext,
@@ -1098,6 +1060,7 @@ async function quoteAgentStorefrontDiscount(
     platformClasses: platformDiscountClasses(interplay),
     shippingMinor,
     discountCodes: [code],
+    withClaims: async (claims) => withBundles(quote = await priced(claims)),
     channel: "agent",
   });
   const claimed = new Set(preview?.claimedCodes ?? []);

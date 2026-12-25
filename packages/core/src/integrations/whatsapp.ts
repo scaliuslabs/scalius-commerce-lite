@@ -1,9 +1,10 @@
-import { replaceEmailAddresses } from "@scalius/shared/text-scan";
+import { ProviderError, type MessageSent } from "@scalius/shared/plugins/providers";
 import { validateAndFormatPhone } from "@scalius/shared/customer-utils";
 import type { Database } from "@scalius/database/client";
 import { whatsappDocument } from "../modules/settings";
 import { META_GRAPH_API_VERSION } from "./meta/conversions-api";
 import { providerFetch, PROVIDER_TIMEOUT_MS } from "./provider-fetch";
+import { safeProviderText } from "./provider-text";
 
 export interface SendWhatsAppTemplateMessageInput {
   accessToken: string;
@@ -13,14 +14,6 @@ export interface SendWhatsAppTemplateMessageInput {
   languageCode?: string;
   bodyParameters?: string[];
   buttonUrlParameter?: string;
-}
-
-export interface SendWhatsAppTemplateMessageResult {
-  success: boolean;
-  providerRef?: string;
-  rawStatus: string;
-  rawResponse?: string;
-  retryable?: boolean;
 }
 
 interface WhatsAppMessageResponse {
@@ -132,17 +125,20 @@ export async function getWhatsAppCloudApiSettings(
 /**
  * One template message through the Meta WhatsApp Cloud API. The API takes no
  * idempotency key, so a send whose outcome is unknown (the request did not
- * complete, the answer was lost, a timeout or server error of Meta's, an
- * answer without a message id) answers `retryable: false`: the message may
- * already be on the buyer's phone and is never sent twice. Only an answer that
- * proves Meta took nothing is `retryable`: a rate limit (HTTP 429, or a Graph
- * throttling code on a 400), HTTP 503 and code 131016 "Service unavailable".
+ * complete, the answer was lost, a server error of Meta's, an answer without a
+ * message id) is uncertain: the message may already be on the buyer's phone
+ * and is never sent twice.
  */
 export async function sendWhatsAppTemplateMessage(
   input: SendWhatsAppTemplateMessageInput,
   fetchImpl?: typeof fetch,
-): Promise<SendWhatsAppTemplateMessageResult> {
-  const recipient = normalizeWhatsAppRecipient(input.to);
+): Promise<MessageSent> {
+  let recipient: string;
+  try {
+    recipient = normalizeWhatsAppRecipient(input.to);
+  } catch {
+    throw new ProviderError("declined", "The phone number is not one WhatsApp can reach.", { code: "whatsapp_invalid_recipient" });
+  }
   const languageCode = input.languageCode?.trim() || "en_US";
   const bodyParameters = input.bodyParameters
     ?.map((value) => String(value).trim())
@@ -196,56 +192,22 @@ export async function sendWhatsAppTemplateMessage(
     );
   } catch {
     // A timeout, abort or lost connection: the request may have reached Meta.
-    return {
-      success: false,
-      rawStatus: "request_not_confirmed",
-      rawResponse: JSON.stringify({ error: "request_not_confirmed" }),
-      retryable: false,
-    };
+    throw unconfirmed("Meta did not answer.");
   }
 
   // A body that cannot be read after the answer is as good as none.
   const responseText = await response.text().catch(() => "");
-  if (!response.ok) {
-    return {
-      success: false,
-      rawStatus: describeRefusal(response.status, responseText),
-      rawResponse: summarizeWhatsAppErrorResponse(responseText, response.status),
-      retryable: isRetryableWhatsAppFailure(response.status, responseText),
-    };
+  if (!response.ok) throw metaRefusal(response.status, responseText);
+  const message = parseWhatsAppResponse(responseText)?.messages?.[0];
+  // Meta answered 2xx: the message may well have been taken.
+  if (!message?.id) throw unconfirmed("Meta answered without a message id.");
+  if (message.message_status === "paused") {
+    throw new ProviderError("declined", "Meta paused this message template.", { code: "whatsapp_template_paused" });
   }
-
-  const parsed = parseWhatsAppResponse(responseText);
-  const message = parsed?.messages?.[0];
-  if (!message?.id) {
-    return {
-      success: false,
-      rawStatus: "malformed_response",
-      rawResponse: JSON.stringify({
-        status: response.status,
-        error: "missing_message_id",
-        responseLength: responseText.length,
-      }),
-      // Meta answered 2xx: the message may well have been taken.
-      retryable: false,
-    };
-  }
-
-  const messageStatus = message?.message_status ?? "accepted";
-  const providerRef = message?.id;
-  const rawResponse = JSON.stringify({
-    messageId: providerRef,
-    messageStatus,
-  });
-
-  return {
-    success: messageStatus !== "paused",
-    providerRef,
-    rawStatus: messageStatus,
-    rawResponse,
-    retryable: messageStatus === "paused" ? false : undefined,
-  };
+  return { providerRef: message.id, rawStatus: message.message_status ?? "accepted" };
 }
+
+const unconfirmed = (message: string) => new ProviderError("retryable", message, { code: "whatsapp_not_confirmed", uncertain: true });
 
 function parseWhatsAppResponse(responseText: string): WhatsAppMessageResponse | null {
   if (!responseText.trim()) return null;
@@ -256,63 +218,14 @@ function parseWhatsAppResponse(responseText: string): WhatsAppMessageResponse | 
   }
 }
 
-function summarizeWhatsAppErrorResponse(value: string, status: number): string {
-  let providerError: Record<string, unknown> | undefined;
-  try {
-    const parsed = JSON.parse(value) as { error?: unknown };
-    if (parsed.error && typeof parsed.error === "object" && !Array.isArray(parsed.error)) {
-      providerError = parsed.error as Record<string, unknown>;
-    }
-  } catch {
-    providerError = undefined;
-  }
-
-  const message = typeof providerError?.message === "string"
-    ? replaceEmailAddresses(providerError.message)
-      .replace(/\+?\d[\d\s().-]{8,}\d/g, "[phone]")
-      .replace(/\s+/g, " ")
-      .trim()
-      .slice(0, 240)
-    : undefined;
-  return JSON.stringify({
-    status,
-    ...(typeof providerError?.type === "string" ? { type: providerError.type } : {}),
-    ...(typeof providerError?.code === "number" ? { code: providerError.code } : {}),
-    ...(typeof providerError?.error_subcode === "number"
-      ? { errorSubcode: providerError.error_subcode }
-      : {}),
-    ...(message ? { message } : { error: "provider_request_failed" }),
-  });
-}
-
 /**
  * Graph error codes that mean Meta took nothing: 4 (API too many calls),
  * 80007 (rate limit issues), 130429 (Cloud API throughput reached), 131056
- * (pair rate limit) and 131016 (service unavailable). They usually arrive as
- * HTTP 400.
+ * (pair rate limit), 131048 (the number may send few messages for a while),
+ * 131016 and 133004 (service unavailable) and 131057 (the account is under
+ * maintenance). They usually arrive as HTTP 400.
  */
-const NOT_PROCESSED_GRAPH_CODES = new Set([4, 80007, 130429, 131056, 131016]);
-
-/**
- * Only an answer that proves Meta took nothing is repeated: HTTP 429, HTTP 503
- * ("not processed") or one of the Graph throttling codes. A timeout, a 408/409
- * or any other server error may follow a message it sent.
- */
-function isRetryableWhatsAppFailure(status: number, responseText: string): boolean {
-  if (status === 429 || status === 503) return true;
-  const code = graphErrorCode(responseText);
-  return code !== null && NOT_PROCESSED_GRAPH_CODES.has(code);
-}
-
-/** Meta's own number for the error, or null when its answer carries none. */
-function graphErrorCode(responseText: string): number | null {
-  try {
-    const code = (JSON.parse(responseText) as { error?: { code?: unknown } | null } | null)?.error?.code;
-    return typeof code === "number" ? code : null;
-  } catch {
-    return null;
-  }
-}
+const NOT_PROCESSED_GRAPH_CODES = new Set([4, 80007, 130429, 131016, 131048, 131056, 131057, 133004]);
 
 /**
  * Graph error codes about the store's own token, permission, account or
@@ -324,17 +237,27 @@ function graphErrorCode(responseText: string): number | null {
 const SENDER_SETUP_GRAPH_CODES = new Set([0, 3, 10, 33, 190, 368, 131005, 131031, 131042, 131045, 133010]);
 
 /**
- * The status a refusal is recorded under: Meta's own code when it sent one
- * (its HTTP status alone cannot tell a wrong recipient from a wrong token),
- * worded so the channel's block (notification-provider-health.ts) knows a
- * sender setup failure from an answer about one message.
+ * A refusal by Meta's own code: its HTTP status alone cannot tell a wrong
+ * recipient from a wrong token, and says something only when it sent no code.
  */
-function describeRefusal(status: number, responseText: string): string {
-  const code = graphErrorCode(responseText);
-  if (code === null) return `HTTP ${status}`;
-  return SENDER_SETUP_GRAPH_CODES.has(code) || (code >= 200 && code <= 299)
-    ? `sender not ready: Meta error ${code}`
-    : `Meta error ${code}`;
+function metaRefusal(status: number, responseText: string): ProviderError {
+  let error: { code?: unknown; message?: unknown } | null | undefined;
+  try {
+    error = (JSON.parse(responseText) as { error?: typeof error } | null)?.error;
+  } catch {
+    error = undefined;
+  }
+  const code = typeof error?.code === "number" ? error.code : null;
+  const words = safeProviderText(typeof error?.message === "string" ? error.message : undefined);
+  const fail = (category: "declined" | "misconfigured" | "retryable", uncertain = false) => new ProviderError(
+    category,
+    `${code === null ? `Meta answered HTTP ${status}` : `Meta error ${code}`}${words ? `: ${words}` : ""}`,
+    { code: code === null ? `whatsapp_http_${status}` : `whatsapp_${code}`, uncertain },
+  );
+  if (status === 429 || status === 503 || (code !== null && NOT_PROCESSED_GRAPH_CODES.has(code))) return fail("retryable");
+  if (code === null ? [401, 402, 403].includes(status) : SENDER_SETUP_GRAPH_CODES.has(code) || (code >= 200 && code <= 299)) return fail("misconfigured");
+  // Any other server error, a 408 or a 409 may follow a message Meta sent.
+  return status >= 500 || status === 408 || status === 409 ? fail("retryable", true) : fail("declined");
 }
 
 export function looksLikeWhatsAppPlaceholderCredential(

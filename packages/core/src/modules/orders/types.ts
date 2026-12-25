@@ -421,6 +421,8 @@ export interface OrderDetails extends OrderListItem, OrderBillingAddressFields {
         /** Units refunds already name, and units back that none names yet. */
         refundedQuantity: number;
         returnOwedQuantity: number;
+        /** Units left to hand over: never one whose money went back. */
+        fulfillableQuantity: number;
         taxableAmountMinor: number | null;
         taxAmountMinor: number;
     })[];

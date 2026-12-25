@@ -1,0 +1,30 @@
+import type { ObjectRecordOf } from "@scalius/plugin-sdk";
+import { componentFor, defineStorefront, Island, t } from "@scalius/plugin-sdk/storefront";
+import type { manifest } from "./index";
+
+/** What the island gets: each SKU's choices ("Blue", "M"), by the SKU's id. */
+export interface TipsProps { choices: Record<string, string[]> }
+
+// Runs on the server, a pure function of its props. It works before and
+// without the island, which only marks the tip of what the buyer chose.
+const Tips = componentFor(["product.buy_box.after"], ({ data: { product }, objects, context }) => {
+  // The records arrive untyped; this is their shape, read from the manifest.
+  const tips = (objects?.["__ID__.tips"]?.records ?? []).map((record) => record.data as ObjectRecordOf<typeof manifest["objects"]["tips"]>);
+  if (tips.length === 0) return null;
+  // Records come in no useful order: the product's own is S, M, L.
+  const order = product.options.flatMap((option) => option.values.map((value) => value.label));
+  tips.sort((left, right) => order.indexOf(left.choice) - order.indexOf(right.choice));
+  const choices = Object.fromEntries(product.variants.map((variant) => [variant.id, variant.options]));
+  return (
+    <Island name="tips" class="__P__" props={{ choices } satisfies TipsProps}>
+      <h2>{t(context, { en: "Good to know", bn: "জেনে রাখুন" })}</h2>
+      <ul>
+        {tips.map(({ choice, tip }) => (
+          <li data-choice={choice}><strong>{choice}</strong> {tip}</li>
+        ))}
+      </ul>
+    </Island>
+  );
+});
+
+export default defineStorefront({ components: { tips: Tips } });

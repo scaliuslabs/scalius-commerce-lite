@@ -25,6 +25,7 @@ import { buildBatchGuard, isBatchGuardError, type Database } from "@scalius/data
 import { giftCards, giftCardTransactions, orderItems, orderPayments, orderRefundLines, orderRefunds, orders, orderWithheldUnits, refundAttempts, refundGiftCardSettlements } from "@scalius/database/schema";
 import { buildGiftCardTransactionInsertOnce } from "../gift-cards";
 import { qualifiedColumn } from "../../utils/qualified-column";
+import { unitsKeptBackSql } from "../order-kernel";
 import { orderDisputeLedgerRead } from "./disputes";
 import { setAsideRowIds } from "./late-mark";
 import { paymentLedgerTotals } from "./payment-state";
@@ -95,7 +96,7 @@ export function giftCardPurchaseReads(db: Database, orderId: string) {
             propertiesPriceMinor: orderItems.propertiesPriceMinor,
         }).from(orderItems).where(and(eq(orderItems.orderId, orderId), eq(orderItems.fulfillmentType, "gift_card"))),
         // Units no longer to hand over: named by a refund that did not fail, or withheld by a settlement.
-        db.select({ orderItemId: orderItems.id, quantity: refundedUnitsSql() })
+        db.select({ orderItemId: orderItems.id, quantity: unitsKeptBackSql() })
             .from(orderItems).where(and(eq(orderItems.orderId, orderId), eq(orderItems.fulfillmentType, "gift_card"))),
         db.select({
             giftCardId: giftCards.id,
@@ -111,15 +112,6 @@ export function giftCardPurchaseReads(db: Database, orderId: string) {
             ))
             .groupBy(giftCardTransactions.giftCardId),
     ] as const;
-}
-
-/** A gift-card line's units no longer to hand over (outer columns qualified, aliased inner tables). */
-function refundedUnitsSql() {
-    const line = qualifiedColumn(orderItems.id);
-    return sql<number>`(SELECT coalesce(sum(rl.quantity), 0) FROM ${orderRefundLines} AS rl
-        INNER JOIN ${orderRefunds} AS r ON r.id = rl.refund_id
-        WHERE rl.order_item_id = ${line} AND r.status <> 'failed')
-      + (SELECT coalesce(sum(w.quantity), 0) FROM ${orderWithheldUnits} AS w WHERE w.order_item_id = ${line})`;
 }
 
 /** The state from the reads' results, in their order. */

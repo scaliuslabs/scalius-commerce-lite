@@ -674,6 +674,16 @@ export interface StorefrontFooterData {
     email: string | null;
     address: string | null;
     /**
+     * The merchant's footer words (the theme editor, Footer), in the page's
+     * language: a line under the logo, a plain text about the store whose
+     * paragraphs blank lines separate, and the name after ©
+     * (`copyright ?? name`). Null where the merchant wrote none: draw
+     * nothing. Absent from older stores.
+     */
+    tagline?: string | null;
+    about?: string | null;
+    copyright?: string | null;
+    /**
      * The store's social profiles (Settings -> Store details), in the order
      * the merchant saved them; `[]` without any (draw no social band). Only
      * https profiles reach a skin. `network` is a lowercase identifier for

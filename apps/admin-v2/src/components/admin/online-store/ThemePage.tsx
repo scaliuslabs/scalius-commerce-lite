@@ -177,9 +177,9 @@ function ThemeOverview({ workspace, refetch }: {
     const choice: StorefrontTemplateChoice = app
       ? { kind: "app", key: app.key, theme: app.theme }
       : { kind: "core", key: pendingTemplate as StorefrontTemplateId };
-    // An app template's own homepage tells its untouched sections apart (a built-in one's is known).
-    const fromHome = currentKey.includes("/") ? fromApps.find((each) => each.template.key === currentKey)?.template.theme.sections ?? null : undefined;
-    return { ...switchStorefrontTemplate(draft, choice, { fromHome }), savedAt: null };
+    // An app template's theme tells its untouched sections and words apart (a built-in one is known).
+    const fromTheme = currentKey.includes("/") ? fromApps.find((each) => each.template.key === currentKey)?.template.theme ?? null : undefined;
+    return { ...switchStorefrontTemplate(draft, choice, { fromTheme }), savedAt: null };
   }, [pendingTemplate, currentKey, workspace.templateDesigns, draft, fromApps]);
   const refresh = async () => {
     await refetch();

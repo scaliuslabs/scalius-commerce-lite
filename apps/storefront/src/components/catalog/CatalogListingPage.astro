@@ -26,7 +26,7 @@ import { THEME_EDITOR_MARKS } from "@scalius/shared/theme-editor-bridge";
 import { catalogCountText } from "@/lib/catalog-paging";
 import { catalogCopy } from "@/lib/catalog-copy";
 import { hasRenderableHtmlContent, htmlToPlainText } from "@scalius/shared/html-sanitize";
-import { DEFAULT_CURRENCY } from "@scalius/shared/currency";
+import { layoutCurrency } from "@/lib/currency";
 import TemplateSections from "@/components/homepage/TemplateSections.astro";
 import { getLayoutData } from "@/lib/api";
 import { templateSectionData } from "@/lib/template-sections";
@@ -93,7 +93,7 @@ const data = {
 const templateData = template ? await templateSectionData("collection", requestTheme) : null;
 const { resolved, preview } = requestTheme;
 const collectionTemplate = template ? resolved.pages.templates.collection : null;
-const currency = template ? (await getLayoutData())?.currency ?? DEFAULT_CURRENCY : DEFAULT_CURRENCY;
+const currency = layoutCurrency(template ? await getLayoutData() : null);
 const toolbar = new Set(resolved.blocks.listing.toolbar);
 const banner = toolbar.has("category-banner") ? hero.banner : null;
 const countLabel = hero.countLabel === undefined

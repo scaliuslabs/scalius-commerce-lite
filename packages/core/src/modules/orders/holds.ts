@@ -16,7 +16,7 @@ import { orderHolds, orderItems, orders } from "@scalius/database/schema";
 import { AUTO_FULFILLMENT_TYPES } from "@scalius/shared/fulfilment";
 import { sha256Hex } from "@scalius/shared/hash";
 import { ConflictError, NotFoundError, OrderRevisionConflictError, ValidationError } from "../../errors";
-import { orderWriteConflict } from "../order-kernel";
+import { orderWriteConflict, unitsLeftSql } from "../order-kernel";
 
 export interface OrderHoldView {
   id: string;
@@ -70,7 +70,7 @@ export async function buildAppPaymentReviewHoldInsert(
     input.landed,
     sql`EXISTS (SELECT 1 FROM ${orderItems} WHERE ${orderItems.orderId} = ${input.orderId}
       AND ${inArray(orderItems.fulfillmentType, [...AUTO_FULFILLMENT_TYPES])}
-      AND ${orderItems.fulfilledQuantity} < ${orderItems.quantity})`,
+      AND ${unitsLeftSql()} > 0)`,
   ))).onConflictDoNothing({ target: orderHolds.id }) };
 }
 

@@ -124,6 +124,7 @@ A key names a record; your app never passes the name itself. The store fills it 
 | `customer` | the signed-in buyer; nothing for a guest, or on a receipt opened by its link | yes | every function and slot |
 | `order` | the order the page shows. At checkout there is none yet: the read is `null`, and what you [commit](#commits) for it is created with the order, under the order's id | yes, in order slots | order slots, `cart.validate`, `checkout.discounts` |
 | `line.variantId`, `line.productId` | one record per SKU or product of the cart or order, and of the bundles they were bought as; at most `max` | no, it names several | where there are lines |
+| `discountCode` | one record per code the buyer typed, by the code in upper case, as the store reads its own | no, it names several | checkout and cart slots, every function |
 | `attribute.<key>` | the buyer's answer to your checkout attribute | yes | checkout, and the answers an order keeps |
 | `{ join: ["attribute.day", "attribute.window"] }` | 2 to 4 of your attributes' answers, joined with `:`; nothing while one is empty | yes | as `attribute.<key>` |
 | `{ from: "<as>.<field>" }` | the id in a `single_line_text` or `object_reference` field of an earlier read of one record (one hop) | no | where that read names a record |
@@ -138,17 +139,17 @@ A key names a record; your app never passes the name itself. The store fills it 
 - `from: "now"` starts at the run's clock, on an `integer` (epoch ms) or `date_time` order field. Every input carries `now`, the minute the run started: read the time only from there.
 - An extension may offer choices computed now, `ui.field("day", { choices })` (at most 50), over a `text` attribute (the answer stays text your `cart.validate` checks), a `date` (valid days) or a declared `choice` (some of its values). Label a choice with its own value and the store words it on every later surface: a day in the buyer's format, a declared choice under its translated label (example [`delivery-slots`](../examples/delivery-slots)).
 - Objects are your declared types. A custom-field read names up to 10 of your own fields of one owner type (`product`, `variant` or `customer`) and is keyed by that owner.
-- `input.reads[as]` is `{ revision, data } | null` for a single key, or `Record<key, { revision, data }>` (existing records only) per line. `readOne(reads, as)` and `readMany(reads, as)` read them typed. Custom-field records have revision 0. Data is in the same wire form `ctx.objects` reads (money as `{ amountMinor, currency }`). Weak references are not resolved.
+- `input.reads[as]` is `{ revision, data } | null` for a single key, or `Record<key, { revision, data }>` (existing records only) per line or typed code. `readOne(reads, as)` and `readMany(reads, as)` read them typed. Custom-field records have revision 0. Data is in the same wire form `ctx.objects` reads (money as `{ amountMinor, currency }`). Weak references are not resolved.
 - Bounds: a function declares at most four reads. Each read asks for at most 200 keys (a per-line read counts its distinct SKUs or products, the ones its bundles were bought as included, at most its `max`), checked before anything is read, so four reads of a 99-line cart all run. The resolved JSON of the function's reads may total 256 KiB, measured after the records are read and decoded. Over a bound, the function does not run and `onError` applies.
 - Cost: reads ride the read batch checkout already sends: one statement per object type, hop, group of custom fields and list, never a round trip. A slot's reads run only on its own page, so a list on `account.overview` costs a checkout nothing. A store whose apps declare no reads pays nothing.
 
 ### Commits
 
-A `checkout.discounts` or `cart.validate` answer may carry `commit: [{ as, record }]` (up to four) for single-key object reads whose key resolved to an id. Each is the next version of a record you read. The platform writes it in the order's own commit batch, guarded at the revision you saw (or "must not exist"). If the record changed meanwhile, the order fails with `app_offer_changed` and the buyer reviews it. So a spent balance is never spent twice and a last place is never sold twice.
+A `checkout.discounts` or `cart.validate` answer may carry `commit: [{ as, key?, record }]` (up to ten) for object reads by key. A read of several records (per line, per typed code) needs `key`: which of them, also one that does not exist yet. Each is the next version of a record you read. The platform writes it in the order's own commit batch, guarded at the revision you saw (or "must not exist"). If the record changed meanwhile, the order fails with `app_offer_changed` and the buyer reviews it. So a spent balance is never spent twice and a last place is never sold twice.
 
-- A discount's commit is written only when one of your discounts applied.
+- A discount's commit is written only when one of your discounts or claims applied; a typed code's record only when that code's did. Name the code in the discount (`code`) or the claim, or the answer is refused: the code would never be used up.
 - A `cart.validate` commit is a hold: it is written with every order placed (an order is placed only when no rule error remains) and never on a quote, a cart check or an order that fails. Use it for capacity: a delivery slot the buyer picked (`key: "attribute.slot"`), a seat, a per-buyer limit (`key: "customer"`). Refuse a full slot with an error; answer one more place taken with `commit`. Release a place yourself, in handlers for `order.cancelled` (a placed order) and `order.expired` (an online checkout that was never paid: no `order.created` came before it).
-- A commit the platform cannot take (an undeclared, per-line or empty read, an invalid record) is a failed answer: your `onError` applies. A hold that must never be skipped registers `onError: "block"`.
+- A commit the platform cannot take (an undeclared or empty read, a key the read did not ask for, an invalid record) is a failed answer: your `onError` applies. A hold that must never be skipped registers `onError: "block"`.
 - A record of the order itself: read it with `key: "order"` and commit it. It is created in the order's own write, so what an order took (points, a code, a place) stands under its id, ready to give back when `order.cancelled` or `order.expired` names that order. In a test, `harness.commit(result, { orderId })` says which order it is.
 - Committing one record, the order's own included, from both your hold and your discount is refused (`checkout_app_unavailable`).
 
@@ -160,6 +161,28 @@ A `checkout.discounts` or `cart.validate` answer may carry `commit: [{ as, recor
   return { errors: [], commit: [{ as: "slot", record: { ...slot.data, taken: slot.data.taken + 1 } }] };
 },
 ```
+
+### Codes for a discount of the store
+
+Your app may give out codes for a discount the merchant made: a referral, a win-back message, printed cards. Answer a typed code that is yours with `claims`. The store applies its own discount, with its value, rules, dates, limits and use count, and keeps the code on the order.
+
+```ts fragment
+// reads: [{ as: "vouchers", object: "vouchers", key: "discountCode" }, { as: "taken", object: "taken", key: "order" }]
+"checkout.discounts": ({ reads }) => {
+  const [code, voucher] = Object.entries(readMany<{ discount_id: string; used?: boolean }>(reads, "vouchers")).find(([, record]) => !record.data.used) ?? [];
+  if (!code || !voucher) return { discounts: [] };
+  return {
+    discounts: [],
+    claims: [{ code, discountId: voucher.data.discount_id }],
+    // Written with the order: of two buyers with one code, one order is placed.
+    commit: [{ as: "vouchers", key: code, record: { ...voucher.data, used: true } }, { as: "taken", record: { code } }],
+  };
+},
+```
+
+- The discount must be one that applies with a code, and on. A code the store itself has is never yours, whether it is on or off. Of two apps that claim one code, the first has it.
+- A code nobody claims is an unknown code to the buyer.
+- Give the code back on `order.cancelled` and `order.expired`, from the record you kept under the order, and delete that record in the same write: an event can come twice.
 
 ### How apps combine at a point
 
@@ -384,7 +407,7 @@ An order can be placed unpaid and paid later (net terms).
 
 Reactions that move units (splitting stock or payouts per seller) need to know which order lines an event covers.
 
-- `order.fulfilled`, `fulfillment.created`, `fulfillment.voided`, `refund.created` and `refund.updated` carry `lines: [{ orderItemId, variantId, quantity }]` (at most 500, sorted by order line). Quantities only; read prices from the representation.
+- `fulfillment.created`, `fulfillment.voided`, `refund.created` and `refund.updated` carry `lines: [{ orderItemId, variantId, quantity }]` (at most 500, sorted by order line). Quantities only; read prices from the representation.
 - A refund is a record. Its status is `pending`, then `refunded`, `failed` or `partial`.
 - `refunds.create` (Sensitive `write_refunds`) takes `amountMinor` and optional `lines: [{ orderItemId, quantity }]`; each line's quantity is at most what earlier refunds that did not fail left. An amount-only refund has no lines. Money goes back through the payments it came from or as store credit, never to a destination the app names.
 - `order.refunded` still fires per completed refund payment, including refunds made at a provider outside Scalius, which have no refund record.

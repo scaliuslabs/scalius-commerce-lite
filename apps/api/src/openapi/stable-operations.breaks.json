@@ -4961,5 +4961,19 @@
   "change": "discounts.update input body.customerSegmentIds[variant 0]: the default changed from [] to none.",
   "reason": "An update that leaves `customerSegmentIds` out keeps whom the discount is for. A list names customer segments and `\"all\"` is every customer; an empty list, which meant every customer, is refused.",
   "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "9ac70663dade96e1",
+  "change": "webhook_subscriptions.create input body.topics[]: no longer accepts \"order.fulfilled\".",
+  "reason": "Pre-release (one event per hand-over, Dec 25, 2026): `order.fulfilled` said on the same insert what `fulfillment.created` says, with the same facts, and its name promised a whole order. Listen to `fulfillment.created` instead: its resource is the fulfilment, `facts.orderId` names the order; for a whole order read its `fulfillmentStatus`. An app built before keeps running and never hears the old one; a new build or webhook naming it is refused with these words; a webhook that lists only it goes silent, and one on `order.*` must add `fulfillment.created`.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "9ac70663dade96e1",
+  "change": "webhook_subscriptions.update input body.topics[]: no longer accepts \"order.fulfilled\".",
+  "reason": "Pre-release (one event per hand-over, Dec 25, 2026): `order.fulfilled` said on the same insert what `fulfillment.created` says, with the same facts, and its name promised a whole order. Listen to `fulfillment.created` instead: its resource is the fulfilment, `facts.orderId` names the order; for a whole order read its `fulfillmentStatus`. An app built before keeps running and never hears the old one; a new build or webhook naming it is refused with these words; a webhook that lists only it goes silent, and one on `order.*` must add `fulfillment.created`.",
+  "type": "break"
  }
 ]

@@ -62,9 +62,9 @@ export async function readOfferedAppTemplate(db: Database, key: string, installa
 }
 
 /** The homepage an app template starts with, for telling its untouched sections apart; null when the app no longer offers it. */
-export async function offeredAppTemplateHome(db: Database, key: string, installations?: Installations) {
+export async function offeredAppTemplateTheme(db: Database, key: string, installations?: Installations) {
   const read = await readOfferedAppTemplate(db, key, installations);
-  return read.ok ? read.theme.sections ?? null : null;
+  return read.ok ? read.theme : null;
 }
 
 /** Where a template update stands: the installed release against the base the store keeps. */

@@ -29,4 +29,4 @@ FROM (
 ) AS `less`
 WHERE `less`.`order_id` = `orders`.`id`;
 --> statement-breakpoint
-INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (264, '0264_returned_goods_not_due', '9f040409d57b5bd158115c06be995d16cf21cd20b5d98cf4877b2e263443b538');
+INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (270, '0270_returned_goods_not_due', '9f040409d57b5bd158115c06be995d16cf21cd20b5d98cf4877b2e263443b538');

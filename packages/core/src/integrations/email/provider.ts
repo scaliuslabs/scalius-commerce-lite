@@ -6,6 +6,7 @@
 // (`<plugin id>:<provider id>`) joins through the request's AppProviders. The
 // choice is the `email` document's `provider`, read per send.
 
+import type { MessageSent } from "@scalius/shared/plugins/providers";
 import type { AppProviders, BoundProvider, BuiltInAdapter } from "../provider-port";
 
 export interface SendEmailOptions {
@@ -38,16 +39,10 @@ export function safeEmailHeaders(headers: Readonly<Record<string, string | undef
   return safe.length > 0 ? Object.fromEntries(safe) : undefined;
 }
 
-export interface SendEmailResult {
-  success: boolean;
-  /** The sender that took the message: `cloudflare`, `resend`, `mailpit`, an app provider id, or `log` when none could. */
+/** A message a sender took. One it did not take is a thrown `ProviderError`. */
+export interface SentEmail extends MessageSent {
+  /** The sender that took it: `cloudflare`, `resend`, `mailpit` or an app provider id. */
   provider: string;
-  providerRef?: string;
-  rawStatus?: string;
-  /** False when the provider said the same message can never pass (bad credentials, refused recipient). */
-  retryable?: boolean;
-  /** The message may have gone although the send failed: never send it again. */
-  uncertain?: boolean;
 }
 
 export interface CloudflareEmailBinding {

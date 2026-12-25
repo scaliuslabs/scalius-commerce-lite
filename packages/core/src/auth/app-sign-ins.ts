@@ -21,9 +21,8 @@ import { base64UrlToText, textToBase64Url } from "@scalius/shared/base64url";
 import { hmacSha256Hex, sha256Hex } from "@scalius/shared/hash";
 import { appSignIns, pluginInstallations, session, user } from "@scalius/database/schema";
 import type { Database } from "@scalius/database/client";
-import { and, desc, eq, exists, gt, isNotNull, isNull, lte, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, exists, gt, isNotNull, isNull, sql, type SQL } from "drizzle-orm";
 import { nanoid } from "nanoid";
-import { sweepExpiredRows } from "../utils/sweep-expired-rows";
 import { liveStaffSql } from "./rbac/helpers";
 
 /** A code a device shows lives this long and is allowed once; the device then has as long to collect its token. */
@@ -348,10 +347,4 @@ export function endStaffSignIns(db: Database, userId: string, options: { keep?: 
 /** The half of `endStaffSignIns` for a change whose dashboard sessions Better Auth ends itself. */
 export function endStaffAppSignIns(db: Database, userId: string, when?: SQL) {
   return db.delete(appSignIns).where(and(eq(appSignIns.userId, userId), when)).returning({ id: appSignIns.id });
-}
-
-/** Codes nobody allowed and sign-ins past their end. */
-export async function cleanupExpiredAppSignIns(db: Database, options: { nowSeconds?: number; limit?: number } = {}) {
-  const limit = Math.max(1, Math.min(options.limit ?? 200, 500));
-  return sweepExpiredRows(db, appSignIns, appSignIns.id, lte(appSignIns.expiresAt, options.nowSeconds ?? nowSeconds()), limit);
 }

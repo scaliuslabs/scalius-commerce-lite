@@ -18,7 +18,7 @@ import {
   type CustomFieldCodecContext,
   type CustomFieldOwnerType,
 } from "@scalius/shared/custom-fields";
-import { DEFAULT_CURRENCY, getDecimalPlaces } from "@scalius/shared/currency";
+import { getDecimalPlaces } from "@scalius/shared/currency";
 import { resolvePriceIncrementMinor } from "@scalius/shared/currency-policy";
 import { AppOwnerText, useAppTexts } from "~/components/admin/apps/app-owner";
 import { localizedCustomField } from "@scalius/shared/plugins/manifest-text";
@@ -90,7 +90,7 @@ function CustomFieldsEditor({ ownerType, ownerId, canEdit }: EditorProps) {
   const t = useMessages(customFieldMessages);
   const queryClient = useQueryClient();
   const currency = useCurrency();
-  const currencyCode = currency.code ?? DEFAULT_CURRENCY.code;
+  const currencyCode = currency.code;
   const priceIncrementMinor = resolvePriceIncrementMinor(currencyCode, currency.priceIncrementMinor);
   // Money values are checked against the store's price increment, as the server does.
   const context = useMemo<CustomFieldCodecContext>(

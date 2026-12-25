@@ -7,6 +7,7 @@
 
 import "@cloudflare/workers-types";
 import type { Database } from "@scalius/database/client";
+import type { DatabaseCalls } from "@scalius/database/read-observer";
 import type { AgentPrincipal, PluginPrincipal } from "./agent-access/types";
 
 // Extend Hono's context variable map for type-safe c.get("db")
@@ -44,6 +45,8 @@ declare module "hono" {
      * and a repeat is refused instead of replaying the secret (routes/admin/idempotency.ts).
      */
     idempotencySecretResponse: true;
+    /** The database calls of the request's own work (utils/request-writes.ts). */
+    databaseCalls: DatabaseCalls;
     /** The digest of the request an Idempotency-Key record compares (routes/admin/idempotency.ts `idempotentRequestDigest`). */
     idempotentRequestDigest: string;
     /** The single global `Env` declared in apps/api/src/env.d.ts. */

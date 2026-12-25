@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "0819686c-13e6-4269-8939-5cf65c9393d1",
-  "prevId": "48b264e6-3625-474c-8d97-d6ee37422392",
+  "id": "0bd64429-5a06-434e-9d68-3c1fd03c79d9",
+  "prevId": "0819686c-13e6-4269-8939-5cf65c9393d1",
   "tables": {
     "account": {
       "name": "account",
@@ -11571,6 +11571,14 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false
+        },
+        "unsent_quantity": {
+          "name": "unsent_quantity",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
         },
         "created_at": {
           "name": "created_at",
@@ -24601,6 +24609,14 @@
           "notNull": true,
           "autoincrement": false,
           "default": 0
+        },
+        "held": {
+          "name": "held",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
         }
       },
       "indexes": {},
@@ -36397,6 +36413,16 @@
         "bulk_runs_staff_created_idx": {
           "name": "bulk_runs_staff_created_idx",
           "columns": [
+            "created_at",
+            "id"
+          ],
+          "isUnique": false,
+          "where": "\"bulk_runs\".\"kind\" <> 'app.job'"
+        },
+        "bulk_runs_staff_status_idx": {
+          "name": "bulk_runs_staff_status_idx",
+          "columns": [
+            "status",
             "created_at",
             "id"
           ],

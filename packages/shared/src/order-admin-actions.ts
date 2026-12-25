@@ -278,7 +278,8 @@ function pickupReadyState(facts: OrderActionFacts, status: string): OrderActionS
 function deliverState(facts: OrderActionFacts, status: string): OrderActionState {
   const lock = orderLock(facts);
   if (lock) return blocked(lock);
-  if (status !== "shipped") return blocked("status");
+  // A confirmed order whose last unsent units were refunded has nothing more to send either.
+  if (status !== "shipped" && !(status === "confirmed" && facts.shipUnitsSent > 0)) return blocked("status");
   const left = facts.unitsLeft;
   // A service still to do holds back delivery only when nothing ships.
   if (left.ship + left.pickup + (facts.requiresShipping ? 0 : left.service) > 0) return blocked("not_all_sent");

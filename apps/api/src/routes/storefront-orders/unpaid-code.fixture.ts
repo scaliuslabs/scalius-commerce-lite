@@ -56,7 +56,7 @@ const MINA = "+8801711000003";
 const ACCEPTED = { status: 201, discountMinor: 5_000 };
 const REFUSED = { status: 400 };
 
-async function openShop(store: UnpaidCodeStore) {
+export async function openShop(store: UnpaidCodeStore) {
   const { db, env } = store;
   await currencyDocument.write(db, { currencyCode: "BDT" });
   await checkoutDocument.write(db, { checkoutMode: "all", partialPaymentEnabled: false, partialPaymentAmount: 0 });

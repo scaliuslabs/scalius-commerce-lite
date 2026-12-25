@@ -18,12 +18,15 @@ import {
   type StorefrontFooterData,
   type StorefrontHeaderData,
   type StorefrontImage,
+  type StorefrontIslandContext,
+  type StorefrontIslandModule,
   type StorefrontListingPage,
   type StorefrontModule,
   type StorefrontPlacedOffer,
   type StorefrontProductCard,
   type StorefrontProductCardData,
   type StorefrontProductPage,
+  type StorefrontProductState,
   type StorefrontSearchSuggestion,
   STOREFRONT_SEARCH_SUGGESTIONS_MAX,
   type StorefrontWarranty,
@@ -39,7 +42,10 @@ import {
   type StorefrontSpecification,
   type StorefrontTile,
 } from "@scalius/shared/plugins/storefront-protocol";
+import type { PluginManifestInput } from "@scalius/shared/plugins";
 import { splitStorefrontEmbeds } from "@scalius/shared/plugins/storefront-embeds";
+import type { ProductSlotComponentProps } from "./define";
+import { formatMoney } from "./locale";
 import { isSearchableQuery } from "@scalius/shared/search-query";
 import { storefrontThemeRoutes } from "@scalius/shared/storefront-routes";
 import { storefrontSectionDefault, storefrontVisibleSection, type StorefrontSectionOf } from "@scalius/shared/storefront-theme/sections";
@@ -159,6 +165,7 @@ export function fixtureFooterData(overrides: Partial<StorefrontFooterData> = {})
     store: {
       name: "Acme Store", url: "/", logo: null, darkLogo: null, logoWidth: 140, footerLogo: null,
       phone: "+8801700000000", email: "hello@acme.example", address: "Dhaka",
+      tagline: "Clothes that last", about: "A family shop.\n\nWe sew what we sell.", copyright: "Acme Ltd",
       // As Store details saves them, in order: a merchant label, and an icon from Files or none.
       social: [
         { id: "social_facebook", network: "facebook", label: "Facebook", url: "https://facebook.com/acme", icon: null },
@@ -521,7 +528,7 @@ const EMPTY_STORE: FixtureStore = {
     switch (target) {
       case "header": return fixtureHeaderData({ store: { name: "New Store", url: "/", logo: null, darkLogo: null, logoWidth: 140 }, menu: [], categories: [], announcement: null, searchScopes: [] });
       case "footer": return fixtureFooterData({
-        store: { name: "New Store", url: "/", logo: null, darkLogo: null, logoWidth: 140, footerLogo: null, phone: null, email: null, address: null, social: [] },
+        store: { name: "New Store", url: "/", logo: null, darkLogo: null, logoWidth: 140, footerLogo: null, phone: null, email: null, address: null, tagline: null, about: null, copyright: null, social: [] },
         menus: [], policies: [], newsletter: false,
       });
       case "product_card": return { product: bareCard(), position: 0, aboveFold: true };
@@ -622,7 +629,7 @@ const OTHER_STORE: FixtureStore = {
         announcement: { text: "Free shipping over $75", url: "/categories/kitchen" },
       });
       case "footer": return fixtureFooterData({
-        store: { name: "Harbor & Pine", url: "/", logo: OTHER_LOGO, darkLogo: OTHER_DARK_LOGO, logoWidth: 180, footerLogo: null, phone: "+1 207 555 0142", email: "hello@harborpine.example", address: "Portland, Maine", social: [{ id: "harbor_instagram", network: "instagram", label: "Instagram", url: "https://instagram.com/harborpine", icon: null }] },
+        store: { name: "Harbor & Pine", url: "/", logo: OTHER_LOGO, darkLogo: OTHER_DARK_LOGO, logoWidth: 180, footerLogo: null, phone: "+1 207 555 0142", email: "hello@harborpine.example", address: "Portland, Maine", tagline: "Kitchenware since 1962", about: null, copyright: null, social: [{ id: "harbor_instagram", network: "instagram", label: "Instagram", url: "https://instagram.com/harborpine", icon: null }] },
         menus: [{ title: "Shop", items: [{ title: "Kitchen", url: "/categories/kitchen", children: [] }] }],
         policies: [{ title: "Returns", url: "/policies/returns" }],
       });
@@ -672,6 +679,45 @@ export function checkSkinHtml(target: StorefrontSkinTarget, html: string): strin
 
 export interface RenderOptions extends StorefrontHeaderCheckOptions {
   context?: Partial<StorefrontRenderContext>;
+  /** The records a section or component `reads` (`fixtureObjects`). */
+  objects?: FixtureObjects;
+}
+
+/** The records a part's declared `reads` give it (its `objects` prop). */
+export type FixtureObjects = NonNullable<ProductSlotComponentProps["objects"]>;
+
+/**
+ * The records of your own types as the store hands them to a section or a
+ * component that `reads` them: each type under its full name
+ * (`<app id>.<type>`) with its declared fields. A type that is not declared
+ * or not public and an undeclared field throw, as the store would show
+ * nothing.
+ *
+ *   const objects = fixtureObjects(manifest, { questions: [{ product: "p1", question: "Is it cotton?" }] });
+ *   renderComponent(storefront, "questions", "product.below", {}, { objects });
+ */
+export function fixtureObjects(
+  manifest: Pick<PluginManifestInput, "id" | "objects">,
+  records: Record<string, readonly Record<string, unknown>[]>,
+): FixtureObjects {
+  const declared = manifest.objects ?? {};
+  return Object.fromEntries(Object.entries(records).map(([type, list]) => {
+    const object = declared[type];
+    if (!object) throw new Error(`${manifest.id} declares no object type ${JSON.stringify(type)} (it has: ${Object.keys(declared).join(", ") || "none"}).`);
+    if (!object.storefront) throw new Error(`The object type ${type} is not public: a storefront part reads it once the manifest says storefront: true.`);
+    if (!Array.isArray(list)) throw new Error(`The records of ${type} are a list of their fields: [{ ${object.fields[0]?.key ?? "field"}: … }].`);
+    const fields = Object.fromEntries(object.fields.map((field) => [field.key, field.type]));
+    return [`${manifest.id}.${type}`, {
+      fields,
+      records: list.map((data, index) => {
+        const unknown = Object.keys(data).find((key) => !Object.hasOwn(fields, key));
+        if (unknown) throw new Error(`${type} has no field ${JSON.stringify(unknown)} (its fields: ${Object.keys(fields).join(", ")}).`);
+        const reckoned = Object.keys(data).find((key) => fields[key] === "decimal" && typeof data[key] === "number");
+        if (reckoned) throw new Error(`${type}.${reckoned} is a decimal: the store gives it as text, "${String(data[reckoned])}", not as a number.`);
+        return { id: `${type}_${index + 1}`, handle: null, data };
+      }),
+    }];
+  }));
 }
 
 function renderOne(module: StorefrontModule, job: StorefrontRenderJob, options: RenderOptions): string {
@@ -682,15 +728,16 @@ function renderOne(module: StorefrontModule, job: StorefrontRenderJob, options: 
   return result.html;
 }
 
-/** A component section's HTML (throws what the component threw). */
+/** A component section's HTML, with the records it reads as `objects` (throws what the component threw). */
 export function renderSection(module: StorefrontModule, type: string, settings: StorefrontResolvedSettings = {}, options: RenderOptions = {}): string {
-  return renderOne(module, { id: "job_1", kind: "section", type, instanceId: `app-${type}`, settings }, options);
+  return renderOne(module, { id: "job_1", kind: "section", type, instanceId: `app-${type}`, settings, ...(options.objects ? { objects: options.objects } : {}) }, options);
 }
 
 /**
  * A component's HTML at one of its targets: in a product slot over the
- * fixture product page (or `data`), in a card slot over the fixture card (or
- * `data`), on `page` with `props` (what the proxy route answers). Throws
+ * fixture product page (or `data`) with the records it reads as `objects`
+ * (`fixtureObjects`), in a card slot over the fixture card (or `data`), on
+ * `page` with `props` (what the proxy route answers). Throws
  * when the storefront would drop it: a component places no embed (not even
  * a slot).
  */
@@ -704,7 +751,7 @@ export function renderComponent(
   const job = (target === "page"
     ? { target, props: options.props ?? {} }
     : target.startsWith("product.")
-      ? { target, instanceId: `app-${type}`, data: options.data ?? fixtureProductPage() }
+      ? { target, instanceId: `app-${type}`, data: options.data ?? fixtureProductPage(), objects: options.objects ?? {} }
       : target.startsWith("product_card.")
         ? { target, data: options.data ?? fixtureSkinData("product_card") }
         : { target }) as Omit<StorefrontComponentJob, "id" | "kind" | "type" | "settings">;
@@ -757,4 +804,77 @@ export function renderFooter(module: StorefrontModule, component: string, settin
 
 export function renderProductCard(module: StorefrontModule, component: string, settings: StorefrontResolvedSettings = {}, product: Partial<StorefrontProductCard> = {}, options: RenderOptions = {}): string {
   return renderSkin(module, component, "product_card", settings, { product: fixtureProductCard(product), position: 0, aboveFold: false }, options);
+}
+
+export interface MountIslandOptions {
+  /** On a product page, the buy form as the page opens; leave it out for a page without one. */
+  product?: Partial<StorefrontProductState>;
+  /** What your public routes answer (`context.fetchApp`); without it a call fails the test. */
+  fetchApp?: (path: string, init?: RequestInit) => Response | Promise<Response>;
+  /** Anything else of the context your island uses. */
+  context?: Partial<StorefrontIslandContext>;
+}
+
+/**
+ * Mounts an island on markup your section or component rendered, as the store
+ * does in the browser: the first `<Island>` in it, with the props the server
+ * wrote. Needs a document: start the test file with
+ * `// @vitest-environment happy-dom`.
+ *
+ *   const page = mountIsland(finder, renderComponent(storefront, "size_guide", "product.below", {}, { objects }), { product: { variantId: null } });
+ *   page.element.querySelector("button")!.click();
+ *   page.choose({ variantId: "v_m" });   // the buyer picks another SKU
+ *   page.unmount();
+ */
+export function mountIsland<Props>(island: StorefrontIslandModule<Props>, html: string, options: MountIslandOptions = {}): {
+  element: HTMLElement;
+  /** The buyer changes the buy form: `context.product.onChange` listeners hear the new state. */
+  choose(change: Partial<StorefrontProductState>): void;
+  /** The store removes the island: its cleanup runs, its listeners stop. */
+  unmount(): void;
+} {
+  if (typeof document === "undefined") throw new Error("mountIsland needs a document: install happy-dom and start the test file with // @vitest-environment happy-dom");
+  const page = document.createElement("div");
+  page.innerHTML = html;
+  const element = page.querySelector<HTMLElement>("scalius-island");
+  if (!element) throw new Error("The markup holds no <Island>.");
+  document.body.appendChild(page);
+  let state: StorefrontProductState = { variantId: null, quantity: 1, inputs: {}, purchaseOptions: [], available: false, busy: false, error: null, ...options.product };
+  const listeners = new Set<(next: StorefrontProductState) => void>();
+  const render = fixtureContext();
+  const cleanup = island.mount(element, (element.dataset.props ? JSON.parse(element.dataset.props) : undefined) as Props, {
+    pluginId: "acme.app",
+    assets: render.assets,
+    language: render.store.language,
+    currency: render.store.currency,
+    formatMoney: (money) => formatMoney(render, money),
+    openCart: () => {},
+    quickAdd: async () => false,
+    onCart: (listener) => {
+      listener({ count: 0, subtotal: { amountMinor: 0, currency: render.store.currency, formatted: formatMoney(render, { amountMinor: 0, currency: render.store.currency }) } });
+      return () => {};
+    },
+    signedIn: () => false,
+    fetchApp: async (path, init) => {
+      if (!options.fetchApp) throw new Error(`The island called fetchApp(${JSON.stringify(path)}): give mountIsland a fetchApp that answers it.`);
+      return options.fetchApp(path, init);
+    },
+    ...(options.product ? { product: {
+      state: () => structuredClone(state),
+      onChange: (listener) => { listeners.add(listener); return () => { listeners.delete(listener); }; },
+    } } : {}),
+    ...options.context,
+  });
+  return {
+    element,
+    choose(change) {
+      state = { ...state, ...change };
+      for (const listener of listeners) listener(structuredClone(state));
+    },
+    unmount() {
+      cleanup?.();
+      listeners.clear();
+      page.remove();
+    },
+  };
 }

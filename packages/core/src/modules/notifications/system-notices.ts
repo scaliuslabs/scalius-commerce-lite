@@ -183,7 +183,7 @@ export async function sendAgentApprovalWaitingNotice(
     .get();
   if (!owner) return null;
   const { sendEmail } = await import("../../integrations/email");
-  const delivery = await sendEmail({
+  return sendEmail({
     ...renderMessageEmail({
       language: store.language,
       store,
@@ -193,6 +193,6 @@ export async function sendAgentApprovalWaitingNotice(
     }),
     to: owner.email,
     fromName: store.name ?? undefined,
-  }, { db, env: env as unknown as Record<string, unknown>, encryptionKey: runtime.encryptionKey, appProviders: runtime.appProviders });
-  return delivery.success ? "email" : null;
+  }, { db, env: env as unknown as Record<string, unknown>, encryptionKey: runtime.encryptionKey, appProviders: runtime.appProviders })
+    .then(() => "email" as const, () => null);
 }

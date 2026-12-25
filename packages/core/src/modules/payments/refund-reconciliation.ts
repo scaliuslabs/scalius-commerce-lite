@@ -50,7 +50,7 @@ import {
 } from "../order-kernel";
 import type { RefundNotificationFact } from "./refund-service";
 import { ACTIVE_REFUND_ATTEMPT_STATUSES } from "../order-kernel";
-import { REFUND_ATTEMPT_IN_FLIGHT, ownRefundId, refundAttemptMove, refundRecordMove } from "../order-kernel";
+import { fulfilmentStatusAgain, REFUND_ATTEMPT_IN_FLIGHT, ownRefundId, refundAttemptMove, refundRecordMove } from "../order-kernel";
 
 const REFUND_RECONCILIATION_LEASE_SECONDS = 5 * 60;
 const REFUND_RECONCILIATION_RETRY_SECONDS = 15 * 60;
@@ -455,6 +455,7 @@ async function writeAttemptFailed(
       failedAt: sql`unixepoch()`,
     }),
     ...(settlement?.statements ?? []),
+    fulfilmentStatusAgain(db, attempt.orderId),
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- Drizzle D1 batch typing limitation
   ] as any);
 }
@@ -1187,6 +1188,7 @@ async function reverseRefundTurnedBack(
           id: await refundNotificationOutboxId(notice.dedupeKey),
         }).onConflictDoNothing({ target: notificationOutbox.dedupeKey }),
         ...(settlement?.statements ?? []),
+        fulfilmentStatusAgain(db, attempt.orderId),
       // eslint-disable-next-line @typescript-eslint/no-explicit-any -- Drizzle D1 batch typing limitation
       ] as any);
       return notice;

@@ -52,6 +52,11 @@ export {
   type SettingValueOf,
   type StorefrontSettingsOf,
 } from "./manifest-types";
+/** What a template's `theme` and a page preset's `sections` may hold, for parts written in files of their own (docs/theme-template.md). */
+export type {
+  StorefrontAppSectionsDeclaration as StorefrontPresetSections,
+  StorefrontAppTemplateDeclaration as StorefrontTemplateTheme,
+} from "@scalius/shared/storefront-theme/app-templates";
 // The root entry stays free of schema code (zod), so a packed plugin carries
 // only its own logic; `@scalius/plugin-sdk/manifest` has the manifest parser.
 export { PLUGIN_API_VERSION } from "@scalius/shared/plugins/api-version";
@@ -73,10 +78,10 @@ export type {
   CourierTracking,
   CourierWebhook,
   CourierWebhookReply,
-  EmailSend,
   EmailSendInput,
   CourierHistory,
   CourierHistoryInput,
+  MessageSent,
   MessageStatus,
   PaymentCapability,
   PaymentCapture,
@@ -106,7 +111,6 @@ export type {
   ProviderOperationInput,
   ProviderOperationOutput,
   ProviderWireAmount,
-  SmsSend,
   SmsSendInput,
   TaxAddress,
   TaxCalculateInput,
@@ -265,7 +269,7 @@ export function readOne<T extends Record<string, unknown> = Record<string, unkno
     : null;
 }
 
-/** A per-line read (`line.variantId`, `line.productId`) from `input.reads`: the records that exist, by key. */
+/** A keyed read (`line.variantId`, `line.productId`, `discountCode`) from `input.reads`: the records that exist, by key. */
 export function readMany<T extends Record<string, unknown> = Record<string, unknown>>(reads: FunctionReads | undefined, as: string): Record<string, { revision: number; data: T }> {
   const value = reads?.[as];
   return value && typeof value === "object" && !Array.isArray(value) && !("data" in value && "revision" in value && typeof value.revision === "number")

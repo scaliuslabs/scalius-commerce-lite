@@ -1,4 +1,4 @@
--- See ../0264_returned_goods_not_due.sql.
+-- See ../0270_returned_goods_not_due.sql.
 UPDATE "orders" SET
 	"balance_due_minor" = CASE WHEN "less"."minor" < "orders"."balance_due_minor" THEN "orders"."balance_due_minor" - "less"."minor" ELSE 0 END,
 	"payment_status" = CASE WHEN "less"."minor" < "orders"."balance_due_minor" OR "orders"."paid_amount_minor" <= 0 THEN "orders"."payment_status"
@@ -26,4 +26,4 @@ FROM (
 ) AS "less"
 WHERE "less"."order_id" = "orders"."id";
 --> statement-breakpoint
-INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (264, '0264_returned_goods_not_due', '9f040409d57b5bd158115c06be995d16cf21cd20b5d98cf4877b2e263443b538');
+INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (270, '0270_returned_goods_not_due', '9f040409d57b5bd158115c06be995d16cf21cd20b5d98cf4877b2e263443b538');

@@ -11,12 +11,11 @@ import type { EventTopic } from "./events";
 
 export const EVENT_WHEN = {
   "order.created": "Sent when an order is placed: at once for cash on delivery, an invoice, staff and counter orders; for an online payment when it is paid or authorized. Never for an online checkout that ended unpaid.",
-  "order.updated": "Sent when something you can see on a placed order changes: a status, an amount, the payment method, the contact, an address, the delivery method, the note, the invoice number, archiving; also when a line is exchanged at the same total. Sent beside `order.paid` and `order.cancelled`. Tags, holds and custom fields send nothing. It can also follow `order.expired`, for an order you never heard of: that checkout goes to the bin, or its money comes late.",
+  "order.updated": "Sent when something you can see on a placed order changes: a status, an amount, the payment method, the contact, an address, the delivery method, the note, the invoice number, archiving; also when a line is exchanged at the same total. Sent beside `order.paid` and `order.cancelled`. Tags, holds and custom fields send nothing. An order that ended unpaid can still send it when money comes late.",
   "order.paid": "Sent when the payment status becomes `paid`, also for an order placed already paid. It can come again for one order that owed more after a change. Never for a cancelled order: money that comes too late goes back by itself.",
   "order.cancelled": "Sent when a placed order is cancelled. An online checkout that ended unpaid sends `order.expired` instead.",
   "order.expired": "Sent when an online checkout ends before its order was placed, by time or by staff. Give back what your function committed with it. No `order.created` came before it.",
-  "order.fulfilled": "Sent at every hand-over, a part of the order included; `lines` says which units. The same moment and lines as `fulfillment.created`. It does not mean that the whole order is sent: read `fulfillmentStatus`.",
-  "order.refunded": "Sent for each payment whose money went back, so a refund over two payments sends two. Also for refunds made at the provider, outside the store.",
+  "order.refunded": "Sent for each payment whose money went back, so a refund over two payments sends two. Also for refunds made at the provider, outside the store, and for late money of an order that ended unpaid.",
   "return.updated": "Sent when a return is opened and whenever its status changes. Units received while it stays in one status send nothing: read `returns.get`.",
   "product.created": "Sent when a product is created, drafts included.",
   "product.updated": "Sent once for every saved change of a product or its SKUs, its tax class, and when it comes back from the bin. Stock sends `variant.inventory_changed` instead.",
@@ -29,7 +28,7 @@ export const EVENT_WHEN = {
   "customer.updated": "Sent when a customer's name, e-mail, phone, account, tax exemption or an address changes, when it is merged into another (read `mergedIntoCustomerId` with `customers.get`), and when it goes to the bin or comes back. Tags and custom fields send nothing.",
   "customer.consent_changed": "Sent when a customer first answers about marketing on a channel, and whenever that answer changes.",
   "customer.erased": "Sent once when a customer's personal data is erased. No `customer.updated` comes with it. Delete what you keep about them.",
-  "fulfillment.created": "Sent at every hand-over: a parcel sent, a pickup collected, a service done, a counter sale. `lines` are its units.",
+  "fulfillment.created": "Sent at every hand-over, a part of an order included: a parcel sent, a pickup collected, a service done, a counter sale. `lines` are its units. Whether the whole order is sent says its `fulfillmentStatus`.",
   "fulfillment.voided": "Sent when a hand-over is taken back; `lines` are the units it had.",
   "refund.created": "Sent when staff, an app or an agent starts a refund, before the money has gone back. Refunds made at the provider have none: `order.refunded` tells of them.",
   "refund.updated": "Sent when a refund settles or changes state: `refunded`, `partial` or `failed`. Act on money here, not on `refund.created`.",

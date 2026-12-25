@@ -33,7 +33,8 @@ export function CancelOrderDialog({
   onOpenChange,
   orderName,
   restock,
-  notify,
+  notify: hasContact,
+  unpaid,
   pending,
   onConfirm,
 }: {
@@ -45,10 +46,13 @@ export function CancelOrderDialog({
   restock: number | null;
   /** The customer has an email, so they can get a cancellation message. */
   notify: boolean;
+  /** An online checkout that waits for its payment: it was never an order. */
+  unpaid: boolean;
   pending: boolean;
   onConfirm: (reason?: CancelReason, notifyCustomer?: boolean) => void;
 }) {
   const t = useMessages(orderLaterMessages);
+  const notify = hasContact && !unpaid;
   const [reason, setReason] = useState<CancelReason | "">("");
   // Shopify's "Send a notification to the customer": on by default, off for a test or duplicate order.
   const [sendMessage, setSendMessage] = useState(true);
@@ -69,6 +73,7 @@ export function CancelOrderDialog({
           <AlertDialogDescription>
             {[
               t("cancel.body"),
+              unpaid ? t("cancel.unpaid") : null,
               restock ? t("cancel.restock", { count: restock }) : null,
             ].filter(Boolean).join(" ")}
           </AlertDialogDescription>
@@ -128,6 +133,7 @@ export function OrderRowCancelDialog({
       orderName={shown ? formatOrderNumber(shown.orderNumber, shown.id) : ""}
       restock={items.data ? restockedUnits({ items: items.data }) : null}
       notify={Boolean(shown?.customerEmail || shown?.customerPhone)}
+      unpaid={shown?.status === "incomplete"}
       pending={pending}
       onConfirm={(reason, notifyCustomer) => {
         if (order) onConfirm(order, reason, notifyCustomer);

@@ -160,6 +160,11 @@ export interface OptionMatrixDraftState {
 const NO_OPTIONS: ProductOptionDefinition[] = [];
 const NO_VARIANTS: ProductVariant[] = [];
 
+/** Enter in one of the editor's fields saves nothing (it would submit the product form); on a button it presses it. */
+function keepEnterFromSaving(event: React.KeyboardEvent) {
+  if (event.key === "Enter" && event.target instanceof HTMLInputElement && event.target.closest("[data-variant-editor]")) event.preventDefault();
+}
+
 // Permission changes project saved facts without discarding the retained editor draft.
 export const OptionMatrixEditor = React.forwardRef<OptionMatrixEditorHandle, OptionMatrixEditorProps>(function OptionMatrixEditor(props, ref) {
   return <OptionMatrix {...props} ref={ref} />;
@@ -909,7 +914,7 @@ const OptionMatrix = React.forwardRef<OptionMatrixEditorHandle, OptionMatrixEdit
 
   return (
     <KitSkuIdsContext.Provider value={kitIds}>
-    <section data-option-matrix data-variant-editor tabIndex={-1} className="space-y-3 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2">
+    <section data-option-matrix data-variant-editor onKeyDownCapture={keepEnterFromSaving} tabIndex={-1} className="space-y-3 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2">
       {simpleMode && slots?.inventory ? createPortal(
         // The product page's Inventory card (after Pricing), as in Shopify.
         <Card id="product-inventory" className="scroll-mt-4">

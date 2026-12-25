@@ -3,6 +3,7 @@
 // read from the API one country at a time). Bangladesh keeps the street
 // address and the City → Thana → Area picker couriers book with.
 import * as React from "react";
+import { addressCountry } from "@scalius/shared/place-fields";
 import { useQuery } from "@tanstack/react-query";
 import type { AddressField, AddressRules } from "@scalius/shared/address";
 import { Checkbox } from "~/components/ui/checkbox";
@@ -30,7 +31,7 @@ import {
 /** The rules of one country, for labels and messages outside the editor. */
 function useAddressRules(countryCode: string | null | undefined) {
   const code = countryCode && !usesLocationPicker(countryCode) ? countryCode : null;
-  return useQuery({ ...addressRulesQueryOptions(code ?? "BD"), enabled: code !== null });
+  return useQuery({ ...addressRulesQueryOptions(addressCountry(code)), enabled: code !== null });
 }
 
 type AddressText = (key: keyof (typeof addressMessages)["en"], vars?: Record<string, string | number>) => string;
