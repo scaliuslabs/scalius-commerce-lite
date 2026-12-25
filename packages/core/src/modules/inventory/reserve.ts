@@ -3,7 +3,7 @@
 // Reserves stock by incrementing reservedStock WITHOUT decrementing stock.
 // Stock is permanently deducted only on payment confirmation.
 
-import { catalogBuyerStateRefreshStatementsForSkus, channelUnlinkedOnHandSql, effectiveLowStockThresholdSql } from "../products";
+import { catalogBuyerStateRefreshStatementsAfterReservation, channelUnlinkedOnHandSql, effectiveLowStockThresholdSql } from "../products";
 import { eq, and, sql, isNull, SQL, type SQLWrapper } from "drizzle-orm";
 import { inventoryMovements, products, productVariants } from "@scalius/database/schema";
 import {
@@ -265,7 +265,7 @@ export async function prepareStockReservationBatch(
     statements: [
       ...writes,
       // Buyer state reads the counters this batch just wrote.
-      ...catalogBuyerStateRefreshStatementsForSkus(db, trackedEntries.map((entry) => entry.variantId)),
+      ...catalogBuyerStateRefreshStatementsAfterReservation(db, trackedEntries.map((entry) => entry.variantId)),
     ] as SQLiteBatchItem[],
     resolveIdempotentReplay,
     availabilityTransitions: (statementResults) =>

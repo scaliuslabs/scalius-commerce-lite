@@ -25,7 +25,7 @@
 // for a drain that has one; staff reads never show them.
 import { and, asc, desc, eq, gt, gte, inArray, isNull, lt, ne, sql, type SQL } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
-import { buildBatchGuard, isBatchGuardError, safeBatch, withCoarseCacheClock, type Database } from "@scalius/database/client";
+import { buildBatchGuard, holdCacheClock, isBatchGuardError, safeBatch, type Database } from "@scalius/database/client";
 import { isDatabaseError } from "@scalius/database/errors";
 import { APP_JOB_RUN_KIND, bulkRuns, customerOrderStats, customerTagLinks, customers, inventoryLevels, productVariants, products, type BulkRunKind } from "@scalius/database/schema";
 import { filterNull } from "@scalius/core/utils/in-json-array";
@@ -895,11 +895,10 @@ export async function advanceBulkRun(db: Database, run: string | BulkRunRow, max
   let races = 0;
   for (let chunk = 0; row && row.status === "running" && chunk < maxChunks && (chunk === 0 || more());) {
     try {
-      // Coarse cache clock (as the projection rebuild): a chunk of 90 items
-      // advances `store` a few times instead of every row's keys, so a
-      // 5,000-item run fits small capacity's daily writes.
+      // A chunk's 90 items advance the keys they share once, so a 5,000-item
+      // run fits small capacity's daily writes.
       const current = row;
-      await withCoarseCacheClock(() => runChunk(db, current));
+      await holdCacheClock(() => runChunk(db, current));
       chunk += 1;
       races = 0;
     } catch (error) {

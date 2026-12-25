@@ -5,6 +5,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import type { Database } from "./types";
 import type { BatchItem, BatchResponse } from "drizzle-orm/batch";
 import { eq, sql, type SQL } from "drizzle-orm";
+import { registeredDatabaseProvider } from "./provider";
 import { cacheClock } from "./schema/system";
 
 type SQLiteBatchItem = BatchItem<"sqlite">;
@@ -16,13 +17,13 @@ type DynamicBatchDatabase = Database & {
 
 const BATCH_GUARD_MARKER = /^[A-Z_][A-Z0-9_]*$/;
 
-const coarseCacheClock = new AsyncLocalStorage<true>();
+const heldCacheClock = new AsyncLocalStorage<{ coarse: boolean }>();
 const WRITE_STATEMENT = /^\s*(?:WITH\b[\s\S]*?\b)?(?:INSERT|UPDATE|DELETE|REPLACE)\b/i;
 
 function writes(statement: SQLiteBatchItem): boolean {
   try {
     const query = (statement as unknown as { toSQL?: () => { sql: string } }).toSQL?.();
-    // A statement whose text cannot be read is treated as a write (coarse is never wrong, only coarser).
+    // A statement whose text cannot be read is treated as a write (holding the clock for a read is never wrong).
     return query ? WRITE_STATEMENT.test(query.sql) : true;
   } catch {
     return true;
@@ -30,17 +31,21 @@ function writes(statement: SQLiteBatchItem): boolean {
 }
 
 /**
- * Runs `work` with every write batch it sends through `safeBatch` in coarse
- * cache-clock mode (migration 0100): inside such a batch each cache
- * dependency trigger advances only `store`, once per fire, instead of each
- * row's keys. A bulk change of thousands of products (bulk runs) then writes
- * a few clock rows per chunk instead of about 17 dependency rows a product;
- * every public entry depends on `store`, so it is coarser, never stale. The
- * flag is set and cleared inside each batch's own transaction, so no other
- * write sees it. Read-only batches are sent as they are.
+ * Runs `work` with the cache clock held in every write batch it sends through
+ * `safeBatch`: for a batch that changes many rows naming the same dependency
+ * keys (90 products of one category, a product and its SKUs). Without it each
+ * trigger moves the clock, so the next row's trigger writes the shared keys
+ * again; held (migration 0262), every key of the batch takes the one value
+ * the clock reaches at its end, and a key that has it is not written again.
+ * The flag is set and cleared inside the batch's own transaction, so no other
+ * write sees it and a failed batch leaves none. PostgreSQL gives a
+ * transaction one clock value by itself.
+ *
+ * With `coarse` (migration 0100, a catalogue-wide rebuild) the batch's
+ * changes advance only `store`, never each row's keys.
  */
-export function withCoarseCacheClock<T>(work: () => Promise<T>): Promise<T> {
-  return coarseCacheClock.run(true, work);
+export function holdCacheClock<T>(work: () => Promise<T>, options: { coarse?: boolean } = {}): Promise<T> {
+  return heldCacheClock.run({ coarse: options.coarse === true }, work);
 }
 
 /**
@@ -53,9 +58,16 @@ export function safeBatch<T extends readonly SQLiteBatchItem[]>(
   statements: T,
 ): Promise<BatchResponse<T>> {
   const batch = db as DynamicBatchDatabase;
-  if (!coarseCacheClock.getStore() || !statements.some(writes)) return batch.batch(statements);
-  const coarse = (value: number) => db.update(cacheClock).set({ coarse: value }).where(eq(cacheClock.id, 1)) as unknown as SQLiteBatchItem;
-  return batch.batch([coarse(1), ...statements, coarse(0)] as unknown as T)
+  const held = heldCacheClock.getStore();
+  const postgres = held !== undefined && registeredDatabaseProvider(db) === "postgres";
+  if (!held || (postgres && !held.coarse) || !statements.some(writes)) return batch.batch(statements);
+  const hold = db.update(cacheClock).set({ held: 1, ...(held.coarse ? { coarse: 1 } : {}) }).where(eq(cacheClock.id, 1));
+  const release = db.update(cacheClock).set({
+    held: 0,
+    ...(held.coarse ? { coarse: 0 } : {}),
+    ...(postgres ? {} : { seq: sql`max("seq", coalesce((SELECT max("cache_dep"."seq") FROM "cache_dep"), 0))` }),
+  }).where(eq(cacheClock.id, 1));
+  return batch.batch([hold, ...statements, release] as unknown as T)
     .then((results) => (results as unknown as unknown[]).slice(1, -1) as unknown as BatchResponse<T>);
 }
 

@@ -94,13 +94,17 @@ export const cacheGeneration = sqliteTable("cache_generation", {
  * reads it first (`s0`). `floor` is raised when old `cache_dep` rows are
  * pruned (an entry below it is invalid). `coarse` is 1 only inside a
  * catalogue-wide rebuild batch, where every trigger advances `store` instead
- * of its own keys. Written only by the generated triggers and that batch.
+ * of its own keys. `held` is 1 only inside a batch of `holdCacheClock`
+ * (D1 and Turso): the clock moves once, at its end, so a key advances once
+ * however many rows of the batch name it. Written only by the generated
+ * triggers and those batches.
  */
 export const cacheClock = sqliteTable("cache_clock", {
     id: integer("id").primaryKey(),
     seq: integer("seq").notNull().default(0),
     floor: integer("floor").notNull().default(0),
     coarse: integer("coarse").notNull().default(0),
+    held: integer("held").notNull().default(0),
 }, (table) => [
     check("cache_clock_singleton", sql`${table.id} = 1`),
     check("cache_clock_coarse_flag", sql`${table.coarse} IN (0, 1)`),

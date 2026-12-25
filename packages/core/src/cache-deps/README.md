@@ -22,9 +22,9 @@ hit    -> API: one validation statement | storefront: frontier <= 15 s old (1 s 
 
 `CACHE_DEP_TABLES` in `packages/shared/src/cache-deps.ts` is the one registry. A registered table has `kinds` (the key kinds that cover a read of it), `noise` (columns no public payload outputs; every other column is buyer-visible) and `rules`. A rule gives, per event (insert, update, delete), the row image, the changed columns, a guard and the keys to advance. `CACHE_DEP_EXEMPT_TABLES` lists tables a public read may touch without a key, each with a reason.
 
-`packages/database/scripts/cache-dep-triggers.ts` generates one trigger per rule. The tables `cache_clock` (one row: `seq`, `floor`, `coarse`) and `cache_dep` (`dep`, `seq`) hold the result.
+`packages/database/scripts/cache-dep-triggers.ts` generates one trigger per rule. The tables `cache_clock` (one row: `seq`, `floor`, `coarse`, `held`) and `cache_dep` (`dep`, `seq`) hold the result.
 
-- **SQLite (D1, Turso).** The guard is the trigger `WHEN` clause. The body is one `INSERT INTO cache_dep ... ON CONFLICT DO UPDATE` statement, because remote D1 rejects trigger bodies that embed `SELECT CASE WHEN`. Each key gets `cache_clock.seq + 1`. Two triggers on `cache_dep` raise the clock.
+- **SQLite (D1, Turso).** The guard is the trigger `WHEN` clause. The body is one `INSERT INTO cache_dep ... ON CONFLICT DO UPDATE` statement, because remote D1 rejects trigger bodies that embed `SELECT CASE WHEN`. Each key gets `cache_clock.seq + 1`. Two triggers on `cache_dep` raise the clock. A batch that changes many rows naming the same keys holds it (`holdCacheClock`, migration 0262): `held` is 1 inside the batch, every key takes the same value once, and the batch raises the clock at its end.
 - **PostgreSQL.** Each trigger is a deferred constraint trigger. At commit it calls `scalius_compat."cache_dep_bump"`. From 0151, `cache_dep` is an insert-only change log: a transaction takes one seq from a sequence under a transaction advisory lock (so transactions commit in seq order) and appends one row per key; nothing updates a shared row, so concurrent SERIALIZABLE checkouts do not fail on the clock. The clock is the newest committed seq, readers take each key's largest seq, and the API's every-minute `cache_dep_compaction` drain removes superseded rows (`cache_dep_compact()`). Manual bumps use `advanceCacheDeps` (`@scalius/database/cache-dep-writes`).
 
 The triggers keep these rules:
@@ -32,7 +32,7 @@ The triggers keep these rules:
 - A buyer-visible change of a registered row advances every key its rule derives, from the old and the new row image. It does so in the same transaction, whatever code wrote the row. An update rule fires only when a visible column changed. A move out of a menu, category, brand, product or promotion advances the one it left. Every change also advances `t:<table>`, except a change of a search text alone (filled in the background), which advances only `srch` (or `pg:*` for a page): a buyer sees no list or detail move.
 - A stock change inside the SKU availability band advances nothing. A band change advances the product keys.
 - A discount code's use advances nothing: no public read shows whether a limited code is used up.
-- `rebuildCatalogProjections` sets `cache_clock.coarse = 1` for its batches. Every trigger then advances only `store`.
+- `rebuildCatalogProjections` sets `cache_clock.coarse = 1` for its batches (`holdCacheClock` with `coarse`). Every trigger then advances only `store`.
 - `POST /api/v1/cache/clear` (Settings, Advanced, "Refresh store"; permission `settings.cache.manage`) advances `store`. Every entry depends on `store`.
 - An entry with `s0` below `cache_clock.floor` is invalid. Nothing raises the floor, so it stays 0. On SQLite no code prunes `cache_dep`. On PostgreSQL the scheduled `cache_dep_compaction` job runs `cache_dep_compact()`, which deletes the rows a newer row of the same key supersedes (each key keeps its newest) without moving the floor.
 
