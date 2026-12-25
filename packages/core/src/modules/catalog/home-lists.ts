@@ -30,7 +30,7 @@ import { buyerState, publicBuyerStateCondition } from "./buyer-state";
 import { categoryScope, declareProductCards, deps } from "./declare-deps";
 import { popularPageIds } from "./popular-plan";
 import { storeDecimalPlacesFromCode } from "../settings";
-import { resolveProductCardFacts, selectProductCardFactRows, type ProductCardFactRow } from "./card-facts";
+import { resolveProductCardFacts, selectProductCardFactRows, type PageCardFacts, type ProductCardFactRow } from "./card-facts";
 import { publicCategoryConditions, publishedCategoryIdExists } from "../categories";
 import {
     buildCollectionProductSelect,
@@ -39,7 +39,6 @@ import {
     type ResolvedProduct,
 } from "./cards";
 
-import type { ProductCardFieldsById } from "./card-fields";
 
 type BatchStatement = Parameters<typeof safeBatch>[1][number];
 
@@ -152,8 +151,8 @@ export function planHomeProductLists(
     productIdQueries: SQLWrapper[];
     /** The statements whose rows are cards (`priceCardRowsInResults`), relative to the plan. */
     productRowSlots: number[];
-    /** `presentShopAmount`: a shop-currency fee in the page market's currency (none at the root). */
-    resolve(results: readonly unknown[], offset: number, presentShopAmount?: (shopMinor: number) => number, fields?: ProductCardFieldsById): HomeProductList[];
+    /** `page`: the delivery fee the caller reads once in the same batch (`selectCardDeliveryFee`), its currency and the cards' fields. */
+    resolve(results: readonly unknown[], offset: number, page: PageCardFacts): HomeProductList[];
 } {
     const statements: BatchStatement[] = [];
     const productIdQueries: SQLWrapper[] = [];
@@ -168,7 +167,7 @@ export function planHomeProductLists(
         productIdQueries.push(ids);
         const rowsSlot = statements.push(rows) - 1;
         const mediaSlot = statements.push(selectProductMediaProjectionRows(db, ids)) - 1;
-        const factsSlot = statements.push(selectProductCardFactRows(db, ids, translation?.presence ?? null)) - 1;
+        const factsSlot = statements.push(selectProductCardFactRows(db, ids)) - 1;
         // Products named by id depend on the names themselves: no member statement.
         const membersSlot = members ? statements.push(members) - 1 : null;
         slots.push({ key, rows: rowsSlot, media: mediaSlot, facts: factsSlot, members: membersSlot });
@@ -269,7 +268,7 @@ export function planHomeProductLists(
         statements,
         productIdQueries,
         productRowSlots: slots.map((slot) => slot.rows),
-        resolve(results, offset, presentShopAmount, fields) {
+        resolve(results, offset, page) {
             const categoryRows = categorySlot === null
                 ? []
                 : translateRows(translation, "category", results[offset + categorySlot] as NonNullable<HomeProductList["category"]>[], NAME_FIELDS);
@@ -294,11 +293,11 @@ export function planHomeProductLists(
                     resolveProductCardFacts(
                         results[offset + facts] as ProductCardFactRow[],
                         storeDecimalPlacesFromCode(productRows[0]?.storeCurrencyCode),
+                        page,
                         new Set(productRows.filter((row) => row.freeDelivery).map((row) => row.id)),
-                        presentShopAmount,
                     ),
                     translation,
-                    fields,
+                    page.fields,
                 );
                 declareHomeProductList(source, productRows.map((row) => row.id), mediaByProduct, memberRows.map((row) => row.id));
                 const category = source.kind === "category" ? categoryById.get(source.categoryId) ?? null : null;

@@ -1,6 +1,7 @@
 import type { Database } from "@scalius/database/client";
 import { ValidationError } from "@scalius/core/errors";
 import { formatOrderNumber } from "@scalius/shared/order-utils";
+import { spreadsheetSafeCsvCell } from "@scalius/shared/spreadsheet-csv";
 import { listInventoryMovements } from "./inventory.service";
 
 export const INVENTORY_MOVEMENT_EXPORT_MAX_ROWS = 5_000;
@@ -16,13 +17,6 @@ export type InventoryMovementExportInput = {
   endDate?: Date;
   maxRows: number;
 };
-
-function csvCell(value: unknown): string {
-  if (value === null || value === undefined) return "";
-  let text = String(value);
-  if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
-  return `"${text.replaceAll('"', '""')}"`;
-}
 
 function timestampIso(value: string | number | Date): string {
   const date = value instanceof Date
@@ -55,7 +49,7 @@ export function inventoryMovementCsvRow(movement: InventoryMovement): string {
     movement.previousPreorderStock,
     movement.newPreorderStock,
     movement.notes,
-  ].map(csvCell).join(",");
+  ].map(spreadsheetSafeCsvCell).join(",");
 }
 
 const HEADER = [
@@ -63,7 +57,7 @@ const HEADER = [
   "Pool", "Generation", "Stock delta", "Stock before", "Stock after",
   "Reserved delta", "Reserved before", "Reserved after", "Preorder delta",
   "Preorder before", "Preorder after", "Notes",
-].map(csvCell).join(",") + "\n";
+].map(spreadsheetSafeCsvCell).join(",") + "\n";
 
 function appendBounded(chunks: string[], value: string, bytes: number): number {
   const nextBytes = bytes + new TextEncoder().encode(value).byteLength;

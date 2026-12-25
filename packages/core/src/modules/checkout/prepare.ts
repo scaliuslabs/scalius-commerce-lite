@@ -945,7 +945,6 @@ export async function createStorefrontOrder(
         delivery: deliveryPreflight,
         discountCodes: data.discountCodes,
         customerId: accountOwnerCustomer?.id,
-        customerPhone: data.customerPhone,
         // The contact the order keeps: cart.validate apps see the fields their scopes reveal (a fraud check).
         contact: {
             name: data.customerName?.trim() || null,

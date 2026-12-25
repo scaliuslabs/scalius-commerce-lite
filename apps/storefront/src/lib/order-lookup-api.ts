@@ -78,7 +78,6 @@ async function postOrderCodeApi(
         errorCode: trimmedString(error.code) || options.fallbackCode,
         ...(retryAfterSeconds ? { retryAfterSeconds } : {}),
         ...(trimmedString(details.reason) ? { reason: trimmedString(details.reason) } : {}),
-        ...(typeof details.attemptsLeft === "number" ? { attemptsLeft: Math.max(0, details.attemptsLeft) } : {}),
       },
     };
   } catch (error) {
@@ -200,6 +199,7 @@ export async function getOrderLookupStatus(
         status: response.ok ? 502 : response.status,
         errorCode: trimmedString(error.code) || "order_lookup_failed",
         ...(retryAfterSeconds ? { retryAfterSeconds } : {}),
+        ...(trimmedString(details.reason) ? { reason: trimmedString(details.reason) } : {}),
       },
     };
   } catch (error) {
@@ -288,13 +288,12 @@ function orderCodeHeaders(extra?: Record<string, string>): Headers {
 
 /** JSON for page scripts: machine facts only; the page chooses localized refusal copy. */
 export function orderCodeFailureResponse(failure: OrderCodeFailure): Response {
-  const { status, errorCode, retryAfterSeconds, attemptsLeft, reason } = failure;
+  const { status, errorCode, retryAfterSeconds, reason } = failure;
   return new Response(JSON.stringify({
     success: false,
     errorCode,
     ...(retryAfterSeconds ? { retryAfterSeconds } : {}),
     ...(reason ? { reason } : {}),
-    ...(attemptsLeft !== undefined ? { attemptsLeft } : {}),
   }), {
     status,
     headers: orderCodeHeaders(retryAfterSeconds ? { "Retry-After": String(retryAfterSeconds) } : undefined),

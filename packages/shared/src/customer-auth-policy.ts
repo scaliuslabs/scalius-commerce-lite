@@ -25,6 +25,12 @@ export const CUSTOMER_AUTH_OTP_CHANNELS = ["email", "sms", "whatsapp"] as const;
  */
 export const CODE_RECENTLY_SENT_REASON = "code_recently_sent";
 export const CODE_LIMIT_REACHED_REASON = "code_limit_reached";
+/** Track your order: too many wrong contacts for this order today, so only a code to its own contact opens it. */
+export const ORDER_LOOKUP_CODE_ONLY_REASON = "order_lookup_code_only";
+/** A code that does not work, whichever way: the one answer to every wrong or dead code. */
+export const CODE_REFUSED_REASON = "code_refused";
+/** Wrong tries a code takes before only a new one works (a new one can then be sent at once). */
+export const CODE_MAX_ATTEMPTS = 5;
 
 /** The refusal leaves the code already sent usable. */
 export function isCodeStillValidRefusal(reason: unknown): boolean {

@@ -162,7 +162,7 @@ export async function updatePluginToRelease(
   context: LifecycleContext,
   current: PluginInstallation,
   release: { manifest: PluginManifest; sha256: string; signerKeyId: string | null; source: "registry" | "upload" },
-  options: { expectedRevision: number },
+  options: { expectedRevision: number; acceptedSignerKeyId?: string | null },
 ): Promise<{ installation: PluginInstallation; rolledBack: boolean; error: string | null }> {
   if (current.source === "bundled") {
     throw new PluginError("installation_source_conflict", `${current.manifest.name} is compiled into this deployment: update it with pnpm plugin add, then deploy.`);
@@ -175,6 +175,7 @@ export async function updatePluginToRelease(
       bundleSha256: release.sha256,
       expectedRevision: options.expectedRevision,
       signerKeyId: release.signerKeyId,
+      acceptedSignerKeyId: options.acceptedSignerKeyId,
     });
   } catch (error) {
     if (!(error instanceof PluginError) || error.pluginCode !== "installation_objects_invalid") throw error;
