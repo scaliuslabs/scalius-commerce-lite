@@ -550,7 +550,7 @@ export const BUDGETS: Record<Capacity, Record<string, Budget>> = {
     "checkout-99-commit": { d1Calls: 12, d1Statements: 60, externalFetches: 0, rowsWritten: 726, rowsRead: 639, fullScans: 29 },
     // Two kits of three tracked items beside two plain lines: the same 14 calls as any commit
     // (the order route's one read holds the counters of the kits' items too).
-    "checkout-kit-commit": { d1Calls: 12, d1Statements: 59, externalFetches: 0, rowsWritten: 68, rowsRead: 69, fullScans: 19 },
+    "checkout-kit-commit": { d1Calls: 12, d1Statements: 59, externalFetches: 0, rowsWritten: 71, rowsRead: 69, fullScans: 19 },
     "admin-order-list": { d1Calls: 3, d1Statements: 7, externalFetches: 0, rowsWritten: 0, rowsRead: 54, fullScans: 0 },
     "admin-order-page": { d1Calls: 20, d1Statements: 23, externalFetches: 0, rowsWritten: 0, rowsRead: 26, fullScans: 4 },
     "admin-tax-open": { d1Calls: 2, d1Statements: 5, externalFetches: 0, rowsWritten: 0, rowsRead: 23, fullScans: 2 },
@@ -684,7 +684,7 @@ export const BUDGETS: Record<Capacity, Record<string, Budget>> = {
     "checkout-99-commit": { d1Calls: 12, d1Statements: 60, externalFetches: 0, rowsWritten: 726, rowsRead: 639, fullScans: 29 },
     // Two kits of three tracked items beside two plain lines: the same 14 calls as any commit
     // (the order route's one read holds the counters of the kits' items too).
-    "checkout-kit-commit": { d1Calls: 12, d1Statements: 59, externalFetches: 0, rowsWritten: 68, rowsRead: 69, fullScans: 19 },
+    "checkout-kit-commit": { d1Calls: 12, d1Statements: 59, externalFetches: 0, rowsWritten: 71, rowsRead: 69, fullScans: 19 },
     "admin-order-list": { d1Calls: 3, d1Statements: 7, externalFetches: 0, rowsWritten: 0, rowsRead: 54, fullScans: 0 },
     "admin-order-page": { d1Calls: 20, d1Statements: 23, externalFetches: 0, rowsWritten: 0, rowsRead: 26, fullScans: 4 },
     "admin-tax-open": { d1Calls: 2, d1Statements: 5, externalFetches: 0, rowsWritten: 0, rowsRead: 23, fullScans: 2 },

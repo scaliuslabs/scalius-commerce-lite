@@ -1,12 +1,11 @@
 // A kit's stored buyer state (its card's band and availability) follows its
 // items, after the write that moved them. A write refreshes only its own
 // products: an order for a SKU held by 200 kits pays for that SKU alone.
-// Queue triggers (0224, 0229, 0285) note the item SKU (`system_kv` key
+// 0224's and 0229's queue triggers note the item SKU (`system_kv` key
 // `catalog:kit-items:<sku>`, value `<version>|<last kit product refreshed>`:
-// every note bumps the version and resets the cursor) when what it allows a
-// kit moves: its stock crosses a kit's band, or its tracking, deletion, kind
-// or its product's public state changes. `refreshQueuedKitItems` refreshes the
-// kits in bounded chunks, run by the projection drain (apps/api
+// every note bumps the version and resets the cursor) when its stock, tracking,
+// deletion or its product's public state moves; `refreshQueuedKitItems`
+// refreshes the kits in bounded chunks, run by the projection drain (apps/api
 // background/catalog.ts). Display may lag by that drain; checkout always
 // validates a kit's items, so nothing oversells.
 //
@@ -15,7 +14,8 @@
 // as they render, and the row cannot say what they read: it holds the
 // product's card alone (a pack among other SKUs may be another one), and an
 // item that sold out and came back since the last refresh leaves it as it was,
-// with a page cached in between.
+// with a page cached in between. So a kit's pages are made new at most once a
+// drain (a minute) while its items sell.
 import { productVariants, systemKv, variantComponents } from "@scalius/database/schema";
 import { type Database, safeBatch } from "@scalius/database/client";
 import { advanceCacheDeps } from "@scalius/database/cache-dep-writes";
