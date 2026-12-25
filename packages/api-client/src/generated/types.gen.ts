@@ -8798,15 +8798,12 @@ export type AdminOrderLine = {
      */
     returnOwedQuantity?: number;
     /**
-     * What price reductions took off its units still on the order.
+     * Price reductions of loweredQuantity of its units.
      */
     loweredMinor?: number;
-    /**
-     * How many units those reductions named.
-     */
     loweredQuantity?: number;
     /**
-     * Units left to hand over: ordered, less handed over, less those a refund took off the order.
+     * Units left to hand over: never one a refund took off the order.
      */
     fulfillableQuantity: number;
     extras?: OrderLineExtras;
@@ -19027,7 +19024,7 @@ export type GetApiV1CustomerAuthOrdersByIdResponses = {
                 propertiesPriceMinor: number;
                 baseUnitPriceMinor: number | null;
                 /**
-                 * Units left to hand over: ordered, less handed over, less those a refund took off the order.
+                 * Units left to hand over: never one a refund took off the order.
                  */
                 fulfillableQuantity: number;
                 extras?: OrderLineExtras;
@@ -28296,7 +28293,7 @@ export type GetApiV1OrdersReceiptByIdResponses = {
                     propertiesPriceMinor: number;
                     baseUnitPriceMinor: number | null;
                     /**
-                     * Units left to hand over: ordered, less handed over, less those a refund took off the order.
+                     * Units left to hand over: never one a refund took off the order.
                      */
                     fulfillableQuantity: number;
                     extras?: OrderLineExtras;
@@ -81926,15 +81923,12 @@ export type GetApiV1AdminOrdersByIdItemsResponses = {
              */
             returnOwedQuantity?: number;
             /**
-             * What price reductions took off its units still on the order.
+             * Price reductions of loweredQuantity of its units.
              */
             loweredMinor?: number;
-            /**
-             * How many units those reductions named.
-             */
             loweredQuantity?: number;
             /**
-             * Units left to hand over: ordered, less handed over, less those a refund took off the order.
+             * Units left to hand over: never one a refund took off the order.
              */
             fulfillableQuantity: number;
             /**
