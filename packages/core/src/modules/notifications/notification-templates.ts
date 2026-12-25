@@ -10,6 +10,7 @@ import { resolveTranslatedField, translationChain, type TranslationRow } from "@
 import { formatNumber, numberLocale } from "@scalius/shared/locale-format";
 import { formatMoney } from "@scalius/shared/currency";
 import type { CashCollectionPoint } from "@scalius/shared/order-payment-methods";
+import { storefrontThemeContrast, storefrontThemeReadableOn } from "@scalius/shared/storefront-theme/contrast";
 import { MESSAGE_COPY, type MessageLanguage } from "./message-copy";
 // The default copy (English and Bangla), which the API Worker ships as a Text module.
 import { NOTIFICATION_DEFAULT_COPY } from "#notification-default-copy";
@@ -302,6 +303,8 @@ export interface EmailStore {
   name: string | null;
   /** The header logo, only when it is an absolute http(s) URL. */
   logoUrl: string | null;
+  /** The live theme's button colour (`#rrggbb`); null without one: the neutral look. */
+  accent: string | null;
 }
 
 export type EmailPayment =
@@ -366,12 +369,35 @@ export interface OrderEmailFacts {
 
 const SECTION = "margin:24px 0 8px;font-size:18px;line-height:1.3;";
 const MUTED = "color:#5f6368;";
-const LINK = "color:#174ea6;";
 const RULE = "border-bottom:1px solid #dadce0;";
-const BUTTON = "display:inline-block;padding:12px 20px;background:#202124;color:#ffffff;text-decoration:none;border-radius:4px;";
+const INK = "#202124";
+const PAPER = "#ffffff";
+
+/**
+ * An email's button and link colours: the shop's own button colour, moved
+ * toward black only as far as it must to show on the white page (a button
+ * 3:1, a link 4.5:1), so a pale or white one never disappears. The words on
+ * the button are whichever of white and black reads better.
+ */
+export function emailColors(accent: string | null): { button: string; onButton: string; link: string } {
+  if (!accent || !/^#[0-9a-f]{6}$/i.test(accent)) return { button: INK, onButton: PAPER, link: "#174ea6" };
+  const color = accent.toLowerCase();
+  const button = storefrontThemeReadableOn(color, [PAPER], INK, 3);
+  return {
+    button,
+    onButton: storefrontThemeContrast(PAPER, button) >= storefrontThemeContrast("#000000", button) ? PAPER : "#000000",
+    link: storefrontThemeReadableOn(color, [PAPER], INK),
+  };
+}
+
+/** The one button of every email. */
+export function emailButtonHtml(store: Pick<EmailStore, "accent">, action: { label: string; href: string }): string {
+  const { button, onButton } = emailColors(store.accent);
+  return `<a href="${escapeHtml(action.href)}" style="display:inline-block;padding:12px 20px;background:${button};color:${onButton};text-decoration:none;border-radius:4px;">${escapeHtml(action.label)}</a>`;
+}
 
 /** The branded top of every buyer email: the logo, else the store name. */
-export function storeHeaderHtml(store: EmailStore): string {
+export function storeHeaderHtml(store: Pick<EmailStore, "name" | "logoUrl">): string {
   if (store.logoUrl) {
     return `<p style="margin:0 0 24px;"><img src="${escapeHtml(store.logoUrl)}" alt="${escapeHtml(store.name ?? "")}" height="48" style="display:block;height:48px;width:auto;max-width:200px;border:0;"></p>`;
   }
@@ -379,14 +405,14 @@ export function storeHeaderHtml(store: EmailStore): string {
 }
 
 /** Plain-text web addresses in the message (a courier tracking link) become links. */
-function linkify(escaped: string): string {
-  return escaped.replace(/https?:\/\/[^\s<]+[^\s<.,;:!?)\]]/g, (url) => `<a href="${url}" style="color:#174ea6;">${url}</a>`);
+function linkify(escaped: string, color: string): string {
+  return escaped.replace(/https?:\/\/[^\s<]+[^\s<.,;:!?)\]]/g, (url) => `<a href="${url}" style="color:${color};">${url}</a>`);
 }
 
-function bodyHtml(body: string): string {
+function bodyHtml(body: string, linkColor: string): string {
   return body
     .split(/\n{2,}/)
-    .map((paragraph) => `<p style="margin:0 0 16px;">${linkify(escapeHtml(paragraph)).replace(/\n/g, "<br>")}</p>`)
+    .map((paragraph) => `<p style="margin:0 0 16px;">${linkify(escapeHtml(paragraph), linkColor).replace(/\n/g, "<br>")}</p>`)
     .join("");
 }
 
@@ -428,6 +454,7 @@ export function renderOrderEmail(input: {
   const copy = MESSAGE_COPY[language];
   const subject = input.subject.replace(/[\r\n]+/g, " ").trim();
   const { amounts, support } = facts;
+  const { link } = emailColors(facts.store.accent);
 
   // The receipt's rows in the receipt's order.
   const summary: Array<{ label: string; value: string; struck?: string | null; codes?: string; details?: readonly string[]; strong?: boolean }> = [];
@@ -484,8 +511,8 @@ export function renderOrderEmail(input: {
 <div role="main" style="max-width:560px;margin:0 auto;padding:24px 20px;overflow-wrap:anywhere;background:#ffffff;color:#202124;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.5;">
 ${storeHeaderHtml(facts.store)}
 <h1 style="margin:0 0 16px;font-size:24px;line-height:1.3;">${escapeHtml(subject)}</h1>
-<div style="margin:0 0 8px;">${bodyHtml(body)}</div>
-${cta ? `<p style="margin:0 0 12px;"><a href="${escapeHtml(cta.href)}" style="${BUTTON}">${escapeHtml(cta.label)}</a></p>` : ""}${origin ? `<p style="margin:0 0 24px;"><a href="${escapeHtml(`${origin}/`)}" style="${LINK}">${escapeHtml(copy.visitStore)}</a></p>` : ""}
+<div style="margin:0 0 8px;">${bodyHtml(body, link)}</div>
+${cta ? `<p style="margin:0 0 12px;">${emailButtonHtml(facts.store, cta)}</p>` : ""}${origin ? `<p style="margin:0 0 24px;"><a href="${escapeHtml(`${origin}/`)}" style="color:${link};">${escapeHtml(copy.visitStore)}</a></p>` : ""}
 <h2 style="${SECTION}">${escapeHtml(copy.orderSummary)}</h2>
 ${lines.length ? `<table style="width:100%;border-collapse:collapse;table-layout:fixed;"><thead><tr><th scope="col" style="text-align:left;padding:0 8px 8px 0;${RULE}">${escapeHtml(copy.items)}</th><th scope="col" style="width:34%;text-align:right;padding:0 0 8px;${RULE}">${amounts ? escapeHtml(copy.subtotal) : ""}</th></tr></thead><tbody>${lines.map((item) => `<tr><td style="padding:12px 8px 12px 0;vertical-align:top;${RULE}"><strong>${escapeHtml(item.name)}</strong>${item.variant ? `<div style="${MUTED}">${escapeHtml(item.variant)}</div>` : ""}${item.properties.map((line) => `<div style="font-size:14px;${MUTED}">${escapeHtml(line)}</div>`).join("")}<div style="font-size:14px;${MUTED}">${escapeHtml(item.quantity)}</div></td><td style="padding:12px 0;vertical-align:top;text-align:right;${RULE}">${escapeHtml(item.subtotal)}</td></tr>`).join("")}</tbody></table>` : ""}
 ${summary.length ? `<table aria-label="${escapeHtml(copy.orderSummary)}" style="width:100%;border-collapse:collapse;margin:16px 0;">${summary.map(({ label, value, struck, codes, details, strong }) => {
@@ -498,7 +525,7 @@ ${summary.length ? `<table aria-label="${escapeHtml(copy.orderSummary)}" style="
 <p style="margin:16px 0 0;"><strong>${escapeHtml(copy.payment)}:</strong> ${escapeHtml(payment)}</p>
 ${recipientLines.length ? `<h2 style="${SECTION}">${escapeHtml(recipientHeading)}</h2><p style="margin:0;">${recipientLines.map((line) => escapeHtml(line)).join("<br>")}</p>` : ""}
 ${(facts.appAnswers ?? []).map((group) => `<h2 style="${SECTION}">${escapeHtml(group.appName)}</h2><p style="margin:0;">${group.lines.map((line) => escapeHtml(line)).join("<br>")}</p>`).join("")}
-${support.length ? `<div style="margin-top:24px;border-top:1px solid #dadce0;padding-top:16px;"><p style="margin:0 0 8px;">${escapeHtml(copy.needHelp)}</p>${support.map((contact) => `<p style="margin:4px 0;"><a href="${escapeHtml(contact.href)}" style="${LINK}">${escapeHtml(contact.label)}</a></p>`).join("")}</div>` : ""}
+${support.length ? `<div style="margin-top:24px;border-top:1px solid #dadce0;padding-top:16px;"><p style="margin:0 0 8px;">${escapeHtml(copy.needHelp)}</p>${support.map((contact) => `<p style="margin:4px 0;"><a href="${escapeHtml(contact.href)}" style="color:${link};">${escapeHtml(contact.label)}</a></p>`).join("")}</div>` : ""}
 </div></body></html>`;
   return { subject, html, text };
 }
@@ -530,8 +557,8 @@ export function renderMessageEmail(input: {
 <div role="main" style="max-width:560px;margin:0 auto;padding:24px 20px;overflow-wrap:anywhere;background:#ffffff;color:#202124;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.5;">
 ${storeHeaderHtml(input.store)}
 <h1 style="margin:0 0 16px;font-size:24px;line-height:1.3;">${escapeHtml(subject)}</h1>
-<div style="margin:0 0 8px;">${bodyHtml(input.body)}</div>
-${action ? `<p style="margin:0 0 12px;"><a href="${escapeHtml(action.href)}" style="${BUTTON}">${escapeHtml(action.label)}</a></p>` : ""}
+<div style="margin:0 0 8px;">${bodyHtml(input.body, emailColors(input.store.accent).link)}</div>
+${action ? `<p style="margin:0 0 12px;">${emailButtonHtml(input.store, action)}</p>` : ""}
 </div></body></html>`;
   return { subject, html, text };
 }
