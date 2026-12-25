@@ -174,7 +174,6 @@ const present = (row: AppSignInView): z.infer<typeof signInSchema> => ({
   expiresAt: iso(row.expiresAt),
 });
 
-const signInId = z.string().max(40);
 const gone = () => new NotFoundError("This device is already signed out");
 
 const listMineRoute = createRoute({

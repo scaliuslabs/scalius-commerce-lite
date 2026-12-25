@@ -154,7 +154,17 @@ export const appSignIns = sqliteTable("app_sign_ins", {
     check("app_sign_ins_state", sql`(${table.pluginId} IS NULL) = (${table.deviceCodeHash} IS NULL) AND (${table.pluginId} IS NULL) = (${table.deviceName} IS NULL) AND (${table.allowedAt} IS NULL OR (${table.pluginId} IS NOT NULL AND ${table.refusedAt} IS NULL)) AND (${table.tokenHash} IS NULL OR ${table.allowedAt} IS NOT NULL)`),
 ]);
 
-/**
+/** Extension-point registrations derived from an installation's manifest. */
+export const pluginRegistrations = sqliteTable("plugin_registrations", {
+    kind: text("kind", { enum: PLUGIN_REGISTRATION_KINDS }).notNull(),
+    /** A topic filter (`order.paid`, `order.*`, `*`), a function point, a cron job name or a provider port (`payment`). */
+    name: text("name").notNull(),
+    pluginId: text("plugin_id")
+        .notNull()
+        .references(() => pluginInstallations.pluginId, { onDelete: "cascade" }),
+    /** Lower runs first among plugins at the same function point. */
+    priority: integer("priority").notNull().default(100),
+    /**
      * A function's circuit (migration 0179, `@scalius/shared/plugins/function-circuit`):
      * failed answers (a throw, timeout, invalid answer or failed read) in the
      * window that began at `circuit_window_at`; at the threshold the circuit
