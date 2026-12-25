@@ -44,7 +44,6 @@ export const SURFACE_SHEET_FILES = Object.freeze({
   ]),
   sections: Object.freeze([
     "components/hero.astro",
-    "components/homepage/CategoryMonogram.astro",
     "components/homepage/CategoryTiles.astro",
     "components/homepage/DealBlock.astro",
     "components/homepage/ProductGridSection.astro",

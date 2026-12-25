@@ -38,6 +38,7 @@ const orderItemSchema = z.object({
   price: z.number(),
   productName: z.string().nullable(),
   variantLabel: z.string().nullable(),
+  buyerText: z.string().optional().openapi({ description: "The names the buyer read, when not these (JSON: `name`, `label`): the buyer's copy prints them." }),
   unitPriceMinor: nullableMoneySchema,
   lineSubtotalMinor: nullableMoneySchema,
   discountAmountMinor: nullableMoneySchema,

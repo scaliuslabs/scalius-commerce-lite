@@ -576,9 +576,10 @@ export const STOREFRONT_NAVIGATION_MAX_TOP_ITEMS = 18;
  * its links from, shared so the surfaces agree:
  * - `source`: `menu` (the merchant's header menu), `category-tree` (published
  *   roots with public products and their published descendants, at most 4
- *   levels) or `tree+menu` (the tree's roots in tree order, then the menu's
- *   other top items in menu order; an item whose target is already present
- *   is merged into it, keeping the first position and the menu's label).
+ *   levels), `menu+tree` (the menu's top items, then the tree's other roots:
+ *   the merchant's menu is the header) or `tree+menu` (the roots first). An
+ *   item whose target is already present is merged into it, keeping the
+ *   first position and the menu's label.
  * - `maxTopItems`: top entries a surface root shows; the rest go behind
  *   "More" (rows) or "All categories" (drawers and rails, linking /categories).
  * - `linkBudget`: anchors all header surfaces may render together.

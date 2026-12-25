@@ -246,6 +246,7 @@ const PORTABILITY_LABELS = {
   artwork_mark: "Artwork rights",
   island_props_url: "Island props",
   inert_buy_control: "Buy controls",
+  unlisted_module: "Product modules",
 };
 
 const ISLAND = /<scalius-island\b[^>]*?\sdata-island="([^"]*)"[^>]*?\sdata-props="([^"]*)"/g;
@@ -363,6 +364,31 @@ function identityNotes(contract, manifest, module) {
   return notes;
 }
 
+const PLACED_MODULE = /<scalius-embed\b[^>]*?\skind="product_module"[^>]*?\sdata-name="([^"]*)"/g;
+
+/**
+ * Modules a product skin places that its own template's list leaves out: the
+ * merchant's list decides whether a module draws, so the place stays empty.
+ * `description` always draws, so a product never loses its description.
+ */
+function unlistedModuleNotes(contract, manifest, module) {
+  const { skins, templates } = manifest.storefront;
+  return skins.filter((skin) => skin.target === "product_main").flatMap((skin) => {
+    const lists = templates.flatMap(({ id, theme }, index) =>
+      theme.apps?.skins?.product_main?.app === `${manifest.id}/${skin.id}` && Array.isArray(theme.blocks?.product?.below) ? [{ id, index, below: theme.blocks.product.below }] : []);
+    if (lists.length === 0) return [];
+    const job = { id: skin.id, kind: "skin", target: skin.target, component: skin.id, settings: smokeSettings(contract, skin.settings), data: contract.fixtureSkinData(skin.target) };
+    const [result] = module.render({ abi: contract.STOREFRONT_COMPONENT_ABI, context: contract.fixtureContext(), jobs: [job] }).results;
+    const placed = [...(result?.html ?? "").matchAll(PLACED_MODULE)].map(([, name]) => name).filter((name) => name !== "description");
+    return lists.flatMap(({ id, index, below }) => placed.filter((name) => !below.includes(name)).map((name) => ({
+      level: "warn",
+      rule: "unlisted_module",
+      where: `skin ${skin.id} (product_main)`,
+      message: `places ${name}, which your template ${id} leaves out, so nothing draws there. Add "${name}" to storefront.templates[${index}].theme.blocks.product.below, or keep it out if merchants should turn it on themselves.`,
+    })));
+  });
+}
+
 async function portabilityNotes(contract, manifest, files) {
   const publicFiles = files.filter((file) => file.path.startsWith("public/")).map((file) => ({ path: file.path.slice("public/".length), bytes: file.bytes.byteLength }));
   const moduleFile = files.find((file) => file.path === contract.STOREFRONT_MODULE_FILE);
@@ -374,6 +400,7 @@ async function portabilityNotes(contract, manifest, files) {
   const loaded = await import(`data:text/javascript;base64,${Buffer.from(moduleFile.bytes).toString("base64")}`);
   notes.push(...identityNotes(contract, manifest, loaded.default));
   notes.push(...islandPropsLinkNotes(contract, manifest, loaded.default));
+  notes.push(...unlistedModuleNotes(contract, manifest, loaded.default));
   return notes;
 }
 

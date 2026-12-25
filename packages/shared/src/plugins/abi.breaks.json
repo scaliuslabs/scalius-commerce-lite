@@ -5087,5 +5087,47 @@
   "change": "sdk.packages/shared/src/plugins/storefront-protocol.d.ts#InterfaceDeclaration:StorefrontProductCard: an existing signature changed or gained a required member.",
   "reason": "Pre-release (one card shape, Dec 25, 2026): the text list `facts` left the type. Read `keySpecs` (now with the attribute's `key`) and `cardFacts`, which say the same, typed. A released theme is still handed the list.",
   "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "c68b95648c5713c8",
+  "change": "sdk.packages/plugin-sdk/src/storefront/components.d.ts#InterfaceDeclaration:ProductModuleProps: an existing signature changed or gained a required member.",
+  "reason": "Pre-release (one way to place the description, Dec 25, 2026): `description={false}` is gone. A skin that draws `descriptionHtml` itself places no `description` module; the store draws the other tabs below.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "c68b95648c5713c8",
+  "change": "sdk.packages/plugin-sdk/src/index.d.ts#export:textFor: the declaration was removed.",
+  "reason": "Pre-release (one way to say a sentence, Dec 25, 2026): a sentence may carry values (`{ words, values }`), so `t(where, text)` is the one reader of every `AppText` and `textFor` is gone: write `t(input.language, { en, bn })`. `translationCoverage` also answers the `errors` of a sentence's marks.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "c68b95648c5713c8",
+  "change": "sdk.packages/plugin-sdk/src/storefront/locale.d.ts#FunctionDeclaration:t: an existing signature changed or gained a required member.",
+  "reason": "Pre-release (one way to say a sentence, Dec 25, 2026): a sentence may carry values (`{ words, values }`), so `t(where, text)` is the one reader of every `AppText` and `textFor` is gone: write `t(input.language, { en, bn })`. `translationCoverage` also answers the `errors` of a sentence's marks.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "c68b95648c5713c8",
+  "change": "sdk.packages/plugin-sdk/src/text.d.ts#FunctionDeclaration:textFor: the declaration was removed.",
+  "reason": "Pre-release (one way to say a sentence, Dec 25, 2026): a sentence may carry values (`{ words, values }`), so `t(where, text)` is the one reader of every `AppText` and `textFor` is gone: write `t(input.language, { en, bn })`. `translationCoverage` also answers the `errors` of a sentence's marks.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "c68b95648c5713c8",
+  "change": "sdk.packages/shared/src/plugins/translation-coverage.d.ts#InterfaceDeclaration:TranslationCoverage: an existing signature changed or gained a required member.",
+  "reason": "Pre-release (one way to say a sentence, Dec 25, 2026): a sentence may carry values (`{ words, values }`), so `t(where, text)` is the one reader of every `AppText` and `textFor` is gone: write `t(input.language, { en, bn })`. `translationCoverage` also answers the `errors` of a sentence's marks.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "c68b95648c5713c8",
+  "change": "sdk.packages/shared/src/plugins/reader-text.d.ts#TypeAliasDeclaration:AppText: an existing signature changed or gained a required member.",
+  "reason": "Pre-release (one way to say a sentence, Dec 25, 2026): an `AppText` may be `{ words, values }`. Every text you wrote still fits. Only code that takes one apart itself (`text.en`) must read it with `t(where, text)` instead.",
+  "type": "break"
  }
 ]

@@ -39532,6 +39532,23 @@
         "nullable": true,
         "maxLength": 4000
        },
+       "buyer": {
+        "type": "object",
+        "properties": {
+         "title": {
+          "type": "string"
+         },
+         "variantLabel": {
+          "type": "string",
+          "nullable": true,
+          "maxLength": 4000
+         }
+        },
+        "required": [
+         "title",
+         "variantLabel"
+        ]
+       },
        "sku": {
         "type": "string",
         "nullable": true,

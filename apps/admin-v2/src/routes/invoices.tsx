@@ -100,7 +100,7 @@ function InvoicesPage() {
       ) : (
         documents.map((document) => (
           <LocaleScope key={document.order.id} locale={invoiceLanguage(document.buyerLanguage, staffCopy, dashboard)} reader={invoiceReader(document, staffCopy)}>
-            <InvoiceSheet document={document} packingSlip={packingSlip} />
+            <InvoiceSheet document={document} packingSlip={packingSlip} buyerCopy={!staffCopy && !packingSlip} />
           </LocaleScope>
         ))
       )}

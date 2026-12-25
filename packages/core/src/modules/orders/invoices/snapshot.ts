@@ -34,6 +34,8 @@ export interface InvoiceOrderItemSnapshot {
   price: number;
   productName: string | null;
   variantLabel: string | null;
+  /** The names its buyer read, from schema version 9 (`order_items.buyer_text`): the buyer's copy prints them (`asBuyerReads`). */
+  buyerText?: string;
   unitPriceMinor: number | null;
   lineSubtotalMinor: number | null;
   discountAmountMinor: number | null;
@@ -180,10 +182,10 @@ export interface InvoiceOrderSnapshot {
  * way; an older snapshot simply has no buyer inputs, terms, exemption,
  * answers, add-on list or add-on rows, and prints its line words as it froze them.
  */
-export const INVOICE_SNAPSHOT_SCHEMA_VERSION = 8 as const;
+export const INVOICE_SNAPSHOT_SCHEMA_VERSION = 9 as const;
 
 export interface StoredInvoiceSnapshot {
-  schemaVersion: 1 | 2 | 3 | 4 | 5 | 6 | 7 | typeof INVOICE_SNAPSHOT_SCHEMA_VERSION;
+  schemaVersion: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | typeof INVOICE_SNAPSHOT_SCHEMA_VERSION;
   renderVersion: InvoiceRenderVersion;
   invoiceNumber: number;
   formattedNumber: string;
@@ -346,6 +348,7 @@ export function snapshotInvoiceOrder(
       price: item.price,
       productName: item.productName,
       variantLabel: item.variantLabel,
+      ...(item.buyerText ? { buyerText: item.buyerText } : {}),
       unitPriceMinor: item.unitPriceMinor ?? null,
       lineSubtotalMinor: item.lineSubtotalMinor ?? null,
       discountAmountMinor: item.discountAmountMinor ?? null,

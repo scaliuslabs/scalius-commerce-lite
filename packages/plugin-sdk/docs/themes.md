@@ -333,6 +333,7 @@ What `pnpm plugin validate` checks for portability:
 | Store name and logo | Header and footer skins that draw neither; your app's name as shop copy | `!` |
 | Claims to buyers | A filled-in customer quote or star rating in a template, a preset or a default | `✗` |
 | Claims to buyers | A number of customers or orders, a founding year or a phone number in their words | `!` |
+| Product modules | A module your product skin places and your template's `blocks.product.below` leaves out: nothing draws there until the merchant turns it on | `!` |
 | Artwork size, Artwork rights | Images over 200 KiB; file names that suggest a third-party mark | `!` |
 
 ## Before you release

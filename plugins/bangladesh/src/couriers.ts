@@ -43,13 +43,17 @@ export const STEADFAST_HOSTS = ["portal.packzy.com"];
 
 type Details = NonNullable<CourierTracking["details"]>;
 
-// ── Status mapping (unchanged) ─────────────────────────────────────────────
+// ── Status mapping ────────────────────────────────────────────────────────
 
 /** Pathao's delivery types by the service our rates name. */
 const PATHAO_SERVICES: Record<string, number> = { regular: 48, express: 12 };
 
 // Pathao: webhook event names ("order.pickup-cancelled") and the order info
 // endpoint's `order_status` ("Pickup Cancel", "Pickup_Cancelled") share one table.
+// None of these words is in a public Pathao document: Pathao lists them behind
+// the merchant login (merchant.pathao.com/courier/developer-api). Add one only
+// from there or from a real answer. Any other is `unknown`, and staff read
+// Pathao's own word beside it.
 const PATHAO_STATUS: Record<string, CourierShipmentStatus> = {
   "order.created": "pending",
   "order.updated": "pending",
@@ -94,14 +98,18 @@ const PATHAO_STATUS: Record<string, CourierShipmentStatus> = {
   exchange: "delivered",
 };
 
+// Steadfast: every word is in its public API document
+// (docs.google.com/document/d/e/2PACX-1vTi0sTyR353xu1AK0nR8E_WKe5onCkUXGEf8ch8uoJy9qxGfgGnboSIkNosjQ0OOdXkJhgGuAsWxnIh/pub).
+// An "approval pending" one waits for Steadfast's own admin, who may decide
+// otherwise: the parcel is still out, and the order waits for the approved word.
 const STEADFAST_STATUS: Record<string, CourierShipmentStatus> = {
   pending: "pending",
   in_review: "pending",
   hold: "on_hold",
   delivered: "delivered",
-  delivered_approval_pending: "delivered",
+  delivered_approval_pending: "out_for_delivery",
   partial_delivered: "partial_delivered",
-  partial_delivered_approval_pending: "partial_delivered",
+  partial_delivered_approval_pending: "out_for_delivery",
   cancelled: "cancelled",
   cancelled_approval_pending: "on_hold",
   unknown: "unknown",

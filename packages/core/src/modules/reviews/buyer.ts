@@ -7,6 +7,7 @@
 // One review per line; one live review per product per buyer (a repeat
 // purchase edits). Moderation is the rating-blind content check. Review
 // text never enters logs.
+import { buyerLineNames } from "../order-kernel";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { safeBatch, type Database } from "@scalius/database/client";
 import { orders, productReviews, products } from "@scalius/database/schema";
@@ -136,7 +137,7 @@ function buyerReviewSelect() {
     orderId: productReviews.orderId,
     orderItemId: productReviews.orderItemId,
     productId: productReviews.productId,
-    productName: sql<string>`coalesce((SELECT oi.product_name FROM order_items oi WHERE oi.id = ${productReviews.orderItemId}), ${products.name}, '')`,
+    productName: sql<string>`coalesce((SELECT ${buyerLineNames("oi").productName} FROM order_items oi WHERE oi.id = ${productReviews.orderItemId}), ${products.name}, '')`,
     productSlug: products.slug,
     variantLabel: productReviews.variantLabel,
     rating: productReviews.rating,

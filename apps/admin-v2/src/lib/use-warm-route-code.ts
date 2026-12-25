@@ -25,19 +25,14 @@ export function useWarmEverydayRouteCode(canOpen: (path: string) => boolean): vo
   useEffect(() => {
     const connection = (navigator as Navigator & { connection?: NetworkInformationLike }).connection;
     if (shouldSkipRouteCodeWarming(connection)) return;
-    let idle: number | undefined;
-    // Offline a failed download would stay failed until a reload: warm only online.
-    const warm = () => {
-      if (navigator.onLine !== false) void import("./warm-route-code").then(({ warmEverydayRouteCode }) => warmEverydayRouteCode(router, canOpen), () => {});
-    };
+    let stopped = false;
     const timer = window.setTimeout(() => {
-      // Wait for the browser to be idle too, where it can say (Safari cannot).
-      if (typeof window.requestIdleCallback === "function") idle = window.requestIdleCallback(warm, { timeout: 5_000 });
-      else warm();
+      // Offline a failed download would stay failed until a reload: warm only online.
+      if (navigator.onLine !== false) void import("./warm-route-code").then(({ warmEverydayRouteCode }) => warmEverydayRouteCode(router, canOpen, undefined, () => stopped || navigator.onLine === false), () => {});
     }, ROUTE_CODE_WARM_DELAY_MS);
     return () => {
+      stopped = true;
       window.clearTimeout(timer);
-      if (idle !== undefined) window.cancelIdleCallback(idle);
     };
   }, [router, canOpen]);
 }

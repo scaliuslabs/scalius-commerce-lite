@@ -42,7 +42,9 @@ const ONLINE_PAID_PRODUCT_COUNT_CAP = 1000;
 
 export const Route = createFileRoute("/admin/")({
   // Every Home read starts here, in one round trip, rather than after the
-  // page's code has loaded and rendered.
+  // page's code has loaded and rendered. All but the feed check: it looks
+  // through 500 products, the database answers one question at a time, and
+  // everything else on Home would wait behind it. It starts once Home is drawn.
   loader: async ({ context: { queryClient, permissions, isSuperAdmin } }) => {
     const canOpen = (to: string) => canAccessAdminPath(to, { permissions, isSuperAdmin });
     // Order counts and recent orders are order data: read only for a role that may see orders.
@@ -59,7 +61,6 @@ export const Route = createFileRoute("/admin/")({
         .catch(() => undefined)
       : undefined;
     if (canOpen("/admin/inventory")) void queryClient.prefetchQuery(homeLowStockQueryOptions());
-    if (canOpen("/admin/online-store/preferences")) void queryClient.prefetchQuery({ ...feedDiagnosticsQueryOptions(), staleTime: HOME_FEED_STALE_TIME_MS });
     if (canOpen("/admin/online-store/navigation")) void queryClient.prefetchQuery(navigationPlacementsQueryOptions());
     // The setup guide stands above everything else, so Home is first drawn with it (or without it, once
     // dismissed): a card that arrives later pushes the whole page down. A failed read only leaves it out.

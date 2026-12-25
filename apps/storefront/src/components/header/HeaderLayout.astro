@@ -72,6 +72,13 @@ const {
     margin-bottom: var(--hdr-condense-phone, 0rem);
   }
 
+  /* On computers only a layout with a condensed main row loses height. */
+  @media (min-width: 64rem) {
+    #main-header.is-scrolled {
+      margin-bottom: calc(var(--hdr-main) - var(--hdr-main-condensed, var(--hdr-main)));
+    }
+  }
+
   /* Menu links keep 44px targets on touch screens (DesktopNav). Under
      reduced motion the rows and the reserve snap together. */
   #site-header {

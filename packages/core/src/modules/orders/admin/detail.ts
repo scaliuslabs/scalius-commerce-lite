@@ -16,7 +16,7 @@ import {
     orderEvents,
 } from "@scalius/database/schema";
 import { listOrderDiscountLines } from "../../promotions";
-import { beyondTotalMinorSql, type OrderAppFactRow, refundedUnitsSql, resolveOrderAppFacts, returnedNotChargedMinorSql, returnOwedUnitsSql, selectOrderAppFactRows, STOCK_HELD_REASONS, type StockHeldReason, unitsLeftSql } from "../../order-kernel";
+import { orderLineBuyerName, beyondTotalMinorSql, type OrderAppFactRow, refundedUnitsSql, resolveOrderAppFacts, returnedNotChargedMinorSql, returnOwedUnitsSql, selectOrderAppFactRows, STOCK_HELD_REASONS, type StockHeldReason, unitsLeftSql } from "../../order-kernel";
 import { qualifiedColumn } from "../../../utils/qualified-column";
 import { listOrderHolds } from "../holds";
 import { sql, desc, eq, type SQL } from "drizzle-orm";
@@ -150,6 +150,7 @@ async function getOrderDetailsOnce(
                 productImageObjectKey: publishedMediaObjectKey(),
                 productImageStatus: media.status,
                 variantLabel: orderItems.variantLabel,
+                buyerText: orderItems.buyerText,
                 inventoryTracked: orderItems.inventoryTracked,
                 unitPriceMinor: orderItems.unitPriceMinor,
                 lineSubtotalMinor: orderItems.lineSubtotalMinor,
@@ -297,6 +298,7 @@ async function getOrderDetailsOnce(
                 ? storedObjectKeyUrl(item.productImageObjectKey, { source: "order line image" })
                 : null,
         variantLabel: item.variantLabel || null,
+        buyerName: orderLineBuyerName(item.buyerText),
         inventoryTracked: item.inventoryTracked,
         unitPriceMinor: item.unitPriceMinor,
         lineSubtotalMinor: item.lineSubtotalMinor,

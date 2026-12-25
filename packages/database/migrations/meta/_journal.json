@@ -1933,6 +1933,13 @@
       "when": 1798149600005,
       "tag": "0275_returned_goods_not_due",
       "breakpoints": true
+    },
+    {
+      "idx": 276,
+      "version": "6",
+      "when": 1798149600006,
+      "tag": "0276_order_line_buyer_text",
+      "breakpoints": true
     }
   ]
 }

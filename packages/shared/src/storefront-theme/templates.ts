@@ -148,7 +148,7 @@ const TEMPLATES: readonly StorefrontTemplate[] = [
     blocks: blocks({
       topBar: "utility",
       header: ["search-first", { search: "scoped", cartTotal: true }],
-      navigation: { source: "tree+menu", maxTopItems: 8 },
+      navigation: { source: "menu+tree", maxTopItems: 8 },
       desktopNav: ["mega-panel"],
       mobileNav: ["accordion-drawer"],
       card: ["standard", { facts: "none", action: "full" }],
@@ -225,7 +225,7 @@ const TEMPLATES: readonly StorefrontTemplate[] = [
     blocks: blocks({
       topBar: "utility",
       header: ["search-first", { search: "scoped", rowTone: "header" }],
-      navigation: { source: "tree+menu", maxTopItems: 18 },
+      navigation: { source: "menu+tree", maxTopItems: 18 },
       desktopNav: ["drill-in-drawer"],
       mobileNav: ["drill-in-drawer"],
       card: ["standard", { facts: "delivery", action: "none" }],
@@ -265,7 +265,7 @@ const TEMPLATES: readonly StorefrontTemplate[] = [
     blocks: blocks({
       topBar: "utility",
       header: ["search-first", { search: "scoped", cartTotal: true }],
-      navigation: { source: "tree+menu", maxTopItems: 16 },
+      navigation: { source: "menu+tree", maxTopItems: 16 },
       desktopNav: ["sticky-category-bar", { flyouts: "cascading" }],
       mobileNav: ["bottom-tabs", { tabs: [{ kind: "home" }, { kind: "categories" }, { kind: "offers" }, { kind: "account" }], drawer: "drill-in" }],
       card: ["standard", { facts: "none", action: "quick-add" }],

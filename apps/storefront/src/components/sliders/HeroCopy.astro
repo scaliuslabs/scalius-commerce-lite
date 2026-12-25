@@ -4,10 +4,11 @@
 // supporting text (two lines) and the button (the shared Button, so it
 // follows the button shape and primary colour). `band` sits at the bottom of
 // the photo on a 70% black band with a short lead-in, so white words keep AA
-// contrast over any photo however many lines they wrap to; `editorial` is the
-// wide-editorial layout's panel beside the photo; `plain` is a colour banner
-// without a photo (the secondary colour behind the words). A banner's own
-// `look` moves or recolours the band with inline styles (lib/banner-look.ts).
+// contrast over any photo however many lines they wrap to (a merchant can
+// choose no shade); `editorial` is the wide-editorial layout's panel beside
+// the photo; `plain` is a colour banner without a photo (the secondary colour
+// behind the words). A banner's own `look` moves or recolours the band with
+// inline styles (lib/banner-look.ts).
 import Button from "@/components/ui/Button.astro";
 import { bannerCopyStyles } from "@/lib/banner-look";
 import { currentRequestTheme } from "@/lib/storefront-theme-context";
@@ -35,12 +36,14 @@ interface Props {
 
 const { previewFields = false, heading, text, buttonLabel, price, tone = "band", size = "lg", headingId, headingLevel = "p", look, pager = false } = Astro.props;
 const Heading = headingLevel;
+// No shade: nothing under the words, and the theme editor measures them on the photo.
+const bare = tone === "band" && look?.shade === "none";
 const styles = tone === "band" ? bannerCopyStyles(look, (await currentRequestTheme(Astro.locals)).theme.tokens, pager) : null;
 ---
 
 {(heading || text || buttonLabel || price) && (
-  <div class="hero-copy" data-tone={tone} data-size={size} style={styles?.box}>
-    {tone === "band" && !look?.placement && !look?.behind && <div class="hero-copy-lead" aria-hidden="true" />}
+  <div class="hero-copy" data-tone={tone} data-size={size} data-words-bare={bare ? "" : undefined} style={styles?.box}>
+    {tone === "band" && !bare && !look?.placement && !look?.behind && <div class="hero-copy-lead" aria-hidden="true" />}
     <div class="hero-copy-body" style={styles?.body}>
       {heading && <Heading data-theme-field={previewFields ? "heading" : undefined} id={headingId} class="hero-copy-heading">{heading}</Heading>}
       {text && <p data-theme-field={previewFields ? "text" : undefined} class="hero-copy-text">{text}</p>}
