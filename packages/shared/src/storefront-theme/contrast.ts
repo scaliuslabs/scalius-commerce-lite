@@ -254,3 +254,12 @@ export function storefrontThemeHoverSurface(surface: readonly string[], words: r
   }
   return surface[0]!;
 }
+
+/** `color` moved toward `toward` until it reads (AA, or `min`) on every surface; `toward` itself at worst. */
+export function storefrontThemeReadableOn(color: string, surfaces: readonly string[], toward: string, min = STOREFRONT_THEME_MIN_CONTRAST): string {
+  for (let step = 0; step <= 20; step += 1) {
+    const candidate = storefrontThemeMix(color, toward, step / 20);
+    if (surfaces.every((surface) => storefrontThemeContrast(candidate, surface) >= min)) return candidate;
+  }
+  return toward;
+}

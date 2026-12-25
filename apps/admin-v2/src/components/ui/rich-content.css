@@ -104,6 +104,11 @@
   font-weight: 650;
 }
 
+/* Outside a details element a summary is a list item: no bullet beside it. */
+.ProseMirror .rich-details summary {
+  display: block;
+}
+
 :is(.rich-content, .ProseMirror) img {
   border-radius: 0.5rem;
   margin: 0.5rem 0;
