@@ -12580,7 +12580,7 @@ export type GetApiV1ArticlesSlugBySlugResponse = GetApiV1ArticlesSlugBySlugRespo
 export type PostApiV1MetaEventsData = {
     body: {
         eventId?: string;
-        eventName: 'ViewContent' | 'Search' | 'AddToCart' | 'InitiateCheckout' | 'AddPaymentInfo' | 'Purchase' | 'Lead' | 'CompleteRegistration';
+        eventName: 'ViewContent' | 'Search' | 'AddToCart' | 'InitiateCheckout' | 'AddPaymentInfo' | 'Lead' | 'CompleteRegistration';
         eventSourceUrl: string;
         actionSource?: 'website' | 'app' | 'offline' | 'chat' | 'physical_store' | 'system_generated' | 'business_messaging' | 'other';
         userData: {
@@ -14537,6 +14537,10 @@ export type PostApiV1StorefrontAgentContextsByContextIdCheckoutCheckData = {
         shippingAdminArea?: string | null;
         shippingPostalCode?: string | null;
         shippingMethodId?: string | null;
+        /**
+         * The billing country of a cart that ships nothing: its market prices the cart, as the quote and the order do.
+         */
+        billingCountryCode?: string | null;
         /**
          * The page's subfolder presence (`en-in`): before an address is known, its market prices the cart. Omit at the root.
          */
@@ -73806,6 +73810,10 @@ export type GetApiV1AdminSettingsNotificationChannelsTemplatesResponses = {
             store: {
                 name: string | null;
                 logoUrl: string | null;
+                /**
+                 * The live theme's button colour (#rrggbb), which the emails' buttons and links take; null without one.
+                 */
+                accent: string | null;
                 storefrontUrl: string | null;
                 nameFromAddress: boolean;
             };
@@ -81148,6 +81156,18 @@ export type GetApiV1AdminOrdersByIdPaymentsResponses = {
                 settlement: 'provider' | 'manual' | 'gift_card';
                 refundable: number;
                 returnableByHand?: true;
+                setAside?: true;
+            }>;
+            /**
+             * Payments and holds that came late, for an order that could not take them, and have not gone back to the customer (`listLateMoney`).
+             */
+            lateMoney: Array<{
+                paymentId: string;
+                paymentMethod: string;
+                amount: number;
+                held: boolean;
+                asked: boolean;
+                heldUntil: string | number | null;
             }>;
             /**
              * The most a refund naming no lines may give back while the gift cards this order sold bound it (some were spent), in the order's currency; null when only the paid amount bounds it.
@@ -91347,6 +91367,10 @@ export type PostApiV1AdminCatalogProjectionsDerivedResponses = {
                 repaired: boolean;
             };
             inbox: {
+                drift: number;
+                repaired: boolean;
+            };
+            discountUses: {
                 drift: number;
                 repaired: boolean;
             };
