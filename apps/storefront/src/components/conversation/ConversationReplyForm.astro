@@ -77,9 +77,6 @@ const accept = "image/jpeg,image/png,image/webp";
       <input type="hidden" name="returnTo" value={returnTo} />
       <button type="submit" class="min-h-11 text-sm font-medium text-primary underline">{copy.markRead}</button>
     </form>
-
-{/* Under the message on an order question: sharing the cart is a side offer, not the first thing to do. */}
-{!dock && readAction && action.startsWith("/api/conversations/") && <ConversationCartShare compact={dock} endpoint={action.replace(/\/messages(?=\?|$)/, "/cart-share")} idPrefix={`${idPrefix}Cart`} />}
   </noscript>
 )}
 
@@ -156,6 +153,9 @@ const accept = "image/jpeg,image/png,image/webp";
     >{submitLabel}</button>
   </div>
 </form>
+
+{/* Under the message on an order question: sharing the cart is a side offer, not the first thing to do. */}
+{!dock && readAction && action.startsWith("/api/conversations/") && <ConversationCartShare compact={dock} endpoint={action.replace(/\/messages(?=\?|$)/, "/cart-share")} idPrefix={`${idPrefix}Cart`} />}
 
 <script>
   import { bindConversationForms } from "./conversation-form";
