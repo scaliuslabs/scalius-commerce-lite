@@ -61,7 +61,8 @@ import { formatFileSize } from "~/components/admin/media-manager/utils/formatter
 import { appUiMessages } from "~/i18n/app-ui";
 import { fieldMessages } from "~/i18n/field";
 import { actionProblem, appErrorMessage, hasActionEffect, openTarget, runAppRoute, showActionToast } from "./run-action";
-import { targetLocation, useCanUseApp, type AppSurfaces } from "./surfaces";
+import { usePermissions } from "~/contexts/PermissionContext";
+import { canUseApp, targetLocation, type AppSurfaces } from "./surfaces";
 import { ColorFieldControl, MoneyFieldControl, MultiSelectControl, ResourcePickerControl } from "./app-form-controls";
 import { columnFilterValues, nextSort, tableRows, type TableFilters, type TableSort } from "./app-table";
 import { useAppMoney } from "./app-money";
@@ -207,7 +208,7 @@ function useSendAction() {
 
 function ActionButton({ node, size }: { node: PluginUiButton & { action: PluginUiRouteAction }; size?: "sm" }) {
   const t = useMessages(appUiMessages);
-  const canUse = useCanUseApp()(useHost().app.id);
+  const canUse = canUseApp(usePermissions(), useHost().app.id);
   const send = useSendAction();
   const [confirming, setConfirming] = useState(false);
   const [pending, setPending] = useState(false);
@@ -310,7 +311,7 @@ function useProblemText() {
 
 function FormNode({ node }: { node: Extract<PluginUiNode, { type: "form" }> }) {
   const t = useMessages(appUiMessages);
-  const canUse = useCanUseApp()(useHost().app.id);
+  const canUse = canUseApp(usePermissions(), useHost().app.id);
   const send = useSendAction();
   const problemText = useProblemText();
   const { storeCurrency } = useAppMoney();
@@ -1209,7 +1210,7 @@ export interface PluginUiRendererProps {
 /** Draws one validated document. Callers parse it first (`parsePluginUiDocument`). */
 export function PluginUiRenderer({ document, host, variant, fallbackTitle, badge }: PluginUiRendererProps) {
   const t = useMessages(appUiMessages);
-  const canUse = useCanUseApp()(host.app.id);
+  const canUse = canUseApp(usePermissions(), host.app.id);
   const hasActions = useMemo(() => pluginUiRouteActions(document.root).length > 0, [document]);
   const root = document.root;
   const note = hasActions && !canUse ? <p role="note" className="text-body text-muted-foreground">{t("needsUse")}</p> : null;

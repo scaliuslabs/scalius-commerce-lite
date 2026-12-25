@@ -38,7 +38,6 @@ export function localizedAppDetail(app: AppDetail, locale: Locale): AppDetail {
   return {
     ...localizedApp(app, locale),
     providers: app.providers.map(named),
-    rights: (app.rights ?? []).map((right) => ({ ...right, name: text.rights?.[right.id]?.name ?? right.name })),
     requiredQuestions: app.requiredQuestions.map((question) => {
       const [kind, key] = question.id.split(".") as [string, string];
       const words = kind === "line" ? text.checkout?.lineInputs?.[key] : text.checkout?.attributes?.[key];
@@ -51,7 +50,6 @@ export function localizedAppDetail(app: AppDetail, locale: Locale): AppDetail {
       request: {
         ...feature.request,
         providers: feature.request.providers.map(named),
-        lentScopes: (feature.request.lentScopes ?? []).map(({ right, scope }) => ({ scope, right: { ...right, name: text.rights?.[right.id]?.name ?? right.name } })),
       },
     })),
     admin: {

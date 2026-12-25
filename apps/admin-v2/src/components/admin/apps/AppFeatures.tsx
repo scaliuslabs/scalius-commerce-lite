@@ -33,7 +33,6 @@ import { FieldGroup, Inset } from "~/components/ui/field";
 import { Switch } from "~/components/ui/switch";
 import { getLocale, useMessages } from "~/i18n";
 import { appFeaturesMessages } from "~/i18n/app-features";
-import { appScopeMessages } from "~/i18n/app-scopes";
 import { installedAppsMessages } from "~/i18n/apps";
 import { settingsNavMessages } from "~/i18n/settings";
 import { APP_FUNCTION_POINTS, type AppDetail, type AppFeature } from "~/lib/api-query-options/apps";
@@ -70,10 +69,9 @@ function isFunctionPoint(point: string): point is (typeof APP_FUNCTION_POINTS)[n
 /** One line of what a feature needs beyond the app, in plain words ("Connects to 2 websites"). */
 function useAccessLine(feature: AppFeature): string {
   const t = useMessages(appFeaturesMessages);
-  const scopeText = useMessages(appScopeMessages);
   const { request } = feature;
   const parts = [
-    ...request.scopes.map((scope) => scopeText(`scope_${scope.name}`)),
+    ...request.scopes.map((scope) => scope.label),
     ...(request.allowedHosts.length > 2
       ? [t("accessHostCount", { count: request.allowedHosts.length })]
       : request.allowedHosts.length > 0 ? [t("accessHosts", { hosts: formatList(request.allowedHosts, getLocale()) })] : []),
@@ -93,7 +91,6 @@ export function hasFeatureAccess({ request }: AppFeature): boolean {
 export function FeatureAccess({ feature }: { feature: AppFeature }) {
   const t = useMessages(appFeaturesMessages);
   const apps = useMessages(installedAppsMessages);
-  const scopeText = useMessages(appScopeMessages);
   const { request } = feature;
   const kinds = [...new Set(request.providers.map((provider) => provider.kind))];
   const items: Array<{ key: string; content: ReactNode }> = [
@@ -102,10 +99,10 @@ export function FeatureAccess({ feature }: { feature: AppFeature }) {
       content: (
         <span className="flex flex-col gap-0.5">
           <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            {scopeText(`scope_${scope.name}`)}
+            {scope.label}
             {scope.sensitive ? <Badge variant="attention">{apps("sensitive")}</Badge> : null}
           </span>
-          <span className="text-muted-foreground">{scopeText(`scope_${scope.name}_help`)}</span>
+          <span className="text-muted-foreground">{scope.help}</span>
         </span>
       ),
     })),
@@ -119,7 +116,7 @@ export function FeatureAccess({ feature }: { feature: AppFeature }) {
     ) }] : []),
     ...(request.lentScopes ?? []).map(({ right, scope }) => ({ key: `lent:${right.id}.${scope}`, content: (
       <span className="flex flex-col gap-0.5">
-        <span>{apps("lentScope", { right: right.name, access: scopeText(`scope_${scope}`) })}</span>
+        <span>{apps("lentScope", { right: right.name, access: request.scopes.find((each) => each.name === scope)?.label ?? scope })}</span>
         <span className="text-muted-foreground">{apps("access_rights_help")}</span>
       </span>
     ) })),

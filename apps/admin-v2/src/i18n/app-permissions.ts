@@ -6,12 +6,14 @@ export const appPermissionMessages = defineMessages({
     use: "Use {app}",
     useHelp: "Opens the parts of {app} that need no permission of their own.",
     lends: "Lets {app} do this for them:",
+    sensitive: "Sensitive",
     lendsOnly: "Only inside {app}. It gives them nothing elsewhere in the dashboard.",
   },
   bn: {
     use: "{app} ব্যবহার করা",
     useHelp: "{app}-এর যেসব অংশে আলাদা পারমিশন লাগে না, সেগুলো খোলে।",
     lends: "{app} তাঁদের জন্য এগুলো করতে পারবে:",
+    sensitive: "সংবেদনশীল",
     lendsOnly: "শুধু {app}-এর ভেতরে। ড্যাশবোর্ডের অন্য কোথাও এতে তাঁরা কিছু পান না।",
   },
 });

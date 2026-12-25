@@ -4,7 +4,7 @@
 // cached read (`GET /api/v1/admin/apps/surfaces`) serves them all, each person
 // what they may open, and only for staff who may open an app. This module stays light (no UI schema, no
 // renderer) because the shell and every list page import it.
-import { useCallback, useMemo } from "react";
+import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { usePermissions } from "~/contexts/PermissionContext";
 import { useLocale, type Locale } from "~/i18n";
@@ -28,10 +28,9 @@ type AppPlacement = AppPage["placement"];
 
 const NONE: readonly AppSurfaces[] = [];
 
-/** Whether anything apps add is theirs to see: they view every app, or hold a permission of one. */
+/** Whether anything apps add is theirs to see: they view every app (`apps.view`), or hold a permission of one (`app:…`). */
 export function opensApps({ isSuperAdmin, permissions }: { isSuperAdmin: boolean; permissions: Iterable<string> }): boolean {
-  const held = [...permissions];
-  return isSuperAdmin || held.includes(ADMIN_PERMISSIONS.APPS_VIEW) || holdsAppPermission(held, true);
+  return isSuperAdmin || [...permissions].some((permission) => /^app(s\.view$|:)/.test(permission));
 }
 
 /** Whether the app declares this admin route with this method (anything else is never called). */
@@ -120,10 +119,8 @@ function useAppSurfaces(): readonly AppSurfaces[] {
  * actions): they use every app, or hold a permission of this one. Which of
  * them the API answers per route.
  */
-export function useCanUseApp(): (pluginId: string) => boolean {
-  const { hasPermission, permissions } = usePermissions();
-  const every = hasPermission(ADMIN_PERMISSIONS.APPS_VIEW) && hasPermission(ADMIN_PERMISSIONS.APPS_USE);
-  return useCallback((pluginId) => every || holdsAppPermission(permissions, pluginId), [every, permissions]);
+export function canUseApp({ hasAllPermissions, permissions }: Pick<ReturnType<typeof usePermissions>, "hasAllPermissions" | "permissions">, pluginId: string): boolean {
+  return hasAllPermissions([ADMIN_PERMISSIONS.APPS_VIEW, ADMIN_PERMISSIONS.APPS_USE]) || holdsAppPermission(permissions, pluginId);
 }
 
 /** The cards apps show on one resource's detail page, in app order. */
@@ -144,12 +141,12 @@ export function useAppCards(target: AppTarget): Array<{ app: AppSurfaces; card: 
  */
 export function useAppActions(target: AppTarget, bulk: boolean): Array<{ app: AppSurfaces; action: AppAction }> {
   const apps = useAppSurfaces();
-  const canUse = useCanUseApp();
+  const viewer = usePermissions();
   return useMemo(
-    () => apps.filter((app) => canUse(app.id)).flatMap((app) => app.actions
+    () => apps.filter((app) => canUseApp(viewer, app.id)).flatMap((app) => app.actions
       .filter((action) => action.target === target && action.bulk === bulk && isAppRouteDeclared(app, action.route, "POST"))
       .map((action) => ({ app, action }))),
-    [apps, bulk, canUse, target],
+    [apps, bulk, viewer, target],
   );
 }
 

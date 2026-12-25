@@ -104,7 +104,7 @@ import { providerUse, publishedThemeAppReferences, putServicesToUse, tryServices
 import { providerConnections, recordProviderConnectionTest } from "../../plugins/provider-connection";
 import { takesDevices } from "../../plugins/app-sign-in";
 import { staffLanguage } from "../../plugins/providers/runtime";
-import { scopeRowSchema, scopeRows } from "../../plugins/scope-rows";
+import { rightsFor, scopeRowSchema, scopeRows } from "../../plugins/scope-rows";
 import { staffInApp } from "../../plugins/staff-in-app";
 import { wordsIn, type AppWords } from "@scalius/shared/plugins/reader-text";
 
@@ -596,16 +596,17 @@ function runtimeAvailable(c: Context<{ Bindings: Env }>, installation: PluginIns
 }
 
 /** Each declared feature with its state and what turning it on asks for. */
-async function featureRows(installation: PluginInstallation) {
+async function featureRows(installation: PluginInstallation, reader: string | null) {
   const declared = installation.declaredManifest;
   const owners = pluginFeatureOwners(declared);
   const owned = (map: Map<string, string>, id: string) => [...map].filter(([, owner]) => owner === id).map(([key]) => key);
   const pageIds = new Set(declared.admin.pages.map((page) => page.id));
   // A right may lend a scope only this feature brings: that is approved with it, so its dialog lists it.
+  const rights = rightsFor(declared, reader);
   const lentWith = (id: string) => {
     const without = pluginGrantRequest(declared, installation.features.filter((feature) => feature !== id)).lentScopes;
     const lent = pluginGrantRequest(declared, [...installation.features, id]).lentScopes;
-    return (declared.rights ?? []).flatMap(({ id: right, name, lends = [] }) => lends
+    return rights.flatMap(({ id: right, name, lends = [] }) => lends
       .filter((scope) => lent.includes(pluginLentScopeKey(right, scope)) && !without.includes(pluginLentScopeKey(right, scope)))
       .map((scope) => ({ right: { id: right, name }, scope })));
   };
@@ -620,7 +621,7 @@ async function featureRows(installation: PluginInstallation) {
       recommended: feature.recommended,
       request: {
         ...request,
-        scopes: await scopeRows(request.scopes),
+        scopes: await scopeRows(request.scopes, reader),
         lentScopes: lentWith(feature.id),
         providers: request.providers.map((provider) => ({
           id: qualifiedProviderId(installation.pluginId, provider.id),
@@ -655,9 +656,9 @@ async function detail(c: Context<{ Bindings: Env }>, installation: PluginInstall
       ? db.select({ id: userTable.id, name: userTable.name }).from(userTable).where(eq(userTable.id, installation.activatedBy)).get()
       : Promise.resolve(undefined),
     latestPluginCronRuns(db, installation.pluginId, manifest.cron.map((job) => job.name)),
-    scopeRows(request.scopes),
+    scopeRows(request.scopes, reader),
     installation.signerKeyId ? pluginRegistrySettingsDocument.read(db) : Promise.resolve({ registries: [], trustedKeys: [] }),
-    featureRows(installation),
+    featureRows(installation, reader),
     providerUse(db, [installation]),
     providerConnections(db, installation, manifest.providers, reader),
     themeUsage(db, installation, reader),
@@ -678,7 +679,7 @@ async function detail(c: Context<{ Bindings: Env }>, installation: PluginInstall
     added: pluginGrantAdditions(installation.grant, request),
     goneEvents: goneEventsOf(installation.declaredManifest),
     peopleAtMessageLimit,
-    rights: (installation.declaredManifest.rights ?? []).map(({ id, name }) => ({ id, name })),
+    rights: rightsFor(installation.declaredManifest, reader).map(({ id, name }) => ({ id, name })),
     requiredQuestions: pluginRequiredQuestions(installation.declaredManifest),
     checkoutContinues: installation.checkoutContinues.map((entry) => ({ point: entry.point, at: new Date(entry.at * 1000).toISOString() })),
     scopes,
@@ -1340,7 +1341,7 @@ const featuresListRoute = createRoute({
 
 app.openapi(featuresListRoute, async (c) => {
   const installation = await loadApp(c, c.req.valid("param").id);
-  return ok(c, { revision: installation.revision, status: installation.status, features: await featureRows(installation) });
+  return ok(c, { revision: installation.revision, status: installation.status, features: await featureRows(installation, staffLanguage(c.req.raw)) });
 });
 
 const featureEnableRoute = createRoute({

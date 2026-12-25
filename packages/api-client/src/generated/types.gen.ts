@@ -9800,6 +9800,14 @@ export type AppDetail = AppSummary & {
     scopes: Array<{
         name: 'read_products' | 'write_products' | 'read_inventory' | 'write_inventory' | 'read_orders' | 'write_orders' | 'write_payments' | 'write_payment_methods' | 'write_refunds' | 'write_fulfillments' | 'write_digital_access' | 'write_warranties' | 'read_customers' | 'write_customers' | 'write_marketing' | 'send_messages_any' | 'read_customer_names' | 'read_customer_emails' | 'read_customer_phones' | 'read_customer_addresses' | 'read_discounts' | 'write_discounts' | 'read_content' | 'write_content' | 'read_objects' | 'write_objects' | 'read_files' | 'write_files' | 'read_gift_cards' | 'write_gift_cards' | 'write_webhooks' | 'read_settings' | 'write_taxes' | 'write_markets' | 'write_themes' | 'write_navigation' | 'write_places' | 'write_shipping' | 'read_product_costs' | 'read_conversations' | 'write_conversations' | 'write_payouts' | 'read_staff' | 'read_reviews' | 'write_reviews' | 'read_analytics' | 'read_translations' | 'write_translations' | 'write_seo' | 'write_notification_templates';
         /**
+         * Its short name, in the reader's language (Accept-Language).
+         */
+        label: string;
+        /**
+         * What it lets the app do, in the reader's language.
+         */
+        help: string;
+        /**
          * The highest risk among the operations the scope lets this app call.
          */
         risk: 'read' | 'write' | 'destructive' | 'financial';
@@ -10214,6 +10222,14 @@ export type AppFeature = {
          */
         scopes: Array<{
             name: 'read_products' | 'write_products' | 'read_inventory' | 'write_inventory' | 'read_orders' | 'write_orders' | 'write_payments' | 'write_payment_methods' | 'write_refunds' | 'write_fulfillments' | 'write_digital_access' | 'write_warranties' | 'read_customers' | 'write_customers' | 'write_marketing' | 'send_messages_any' | 'read_customer_names' | 'read_customer_emails' | 'read_customer_phones' | 'read_customer_addresses' | 'read_discounts' | 'write_discounts' | 'read_content' | 'write_content' | 'read_objects' | 'write_objects' | 'read_files' | 'write_files' | 'read_gift_cards' | 'write_gift_cards' | 'write_webhooks' | 'read_settings' | 'write_taxes' | 'write_markets' | 'write_themes' | 'write_navigation' | 'write_places' | 'write_shipping' | 'read_product_costs' | 'read_conversations' | 'write_conversations' | 'write_payouts' | 'read_staff' | 'read_reviews' | 'write_reviews' | 'read_analytics' | 'read_translations' | 'write_translations' | 'write_seo' | 'write_notification_templates';
+            /**
+             * Its short name, in the reader's language (Accept-Language).
+             */
+            label: string;
+            /**
+             * What it lets the app do, in the reader's language.
+             */
+            help: string;
             /**
              * The highest risk among the operations the scope lets this app call.
              */
@@ -65421,22 +65437,11 @@ export type GetApiV1AdminRbacPermissionsResponses = {
                 }>;
             };
             /**
-             * Approved apps, paused ones included (what a person holds of them waits with the app).
+             * Approved apps in the reader's language, paused ones included (what a person holds of them waits with the app).
              */
             apps: Array<{
                 id: string;
                 name: string;
-                translations: {
-                    [key: string]: {
-                        name?: string;
-                        rights?: {
-                            [key: string]: {
-                                name?: string;
-                                description?: string;
-                            };
-                        };
-                    };
-                } | null;
                 /**
                  * The use of this app: every page of it that asks for no right.
                  */
@@ -65454,6 +65459,14 @@ export type GetApiV1AdminRbacPermissionsResponses = {
                      */
                     lends: Array<{
                         name: 'read_products' | 'write_products' | 'read_inventory' | 'write_inventory' | 'read_orders' | 'write_orders' | 'write_payments' | 'write_payment_methods' | 'write_refunds' | 'write_fulfillments' | 'write_digital_access' | 'write_warranties' | 'read_customers' | 'write_customers' | 'write_marketing' | 'send_messages_any' | 'read_customer_names' | 'read_customer_emails' | 'read_customer_phones' | 'read_customer_addresses' | 'read_discounts' | 'write_discounts' | 'read_content' | 'write_content' | 'read_objects' | 'write_objects' | 'read_files' | 'write_files' | 'read_gift_cards' | 'write_gift_cards' | 'write_webhooks' | 'read_settings' | 'write_taxes' | 'write_markets' | 'write_themes' | 'write_navigation' | 'write_places' | 'write_shipping' | 'read_product_costs' | 'read_conversations' | 'write_conversations' | 'write_payouts' | 'read_staff' | 'read_reviews' | 'write_reviews' | 'read_analytics' | 'read_translations' | 'write_translations' | 'write_seo' | 'write_notification_templates';
+                        /**
+                         * Its short name, in the reader's language (Accept-Language).
+                         */
+                        label: string;
+                        /**
+                         * What it lets the app do, in the reader's language.
+                         */
+                        help: string;
                         /**
                          * The highest risk among the operations the scope lets this app call.
                          */

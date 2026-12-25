@@ -6,7 +6,6 @@ import { PROVIDER_PORT_TIERS, type ProviderKind } from "@scalius/shared/plugins/
 import { Badge } from "~/components/ui/badge";
 import { getLocale, hasMessage, useMessages } from "~/i18n";
 import { formatList } from "@scalius/shared/locale-words";
-import { appScopeMessages } from "~/i18n/app-scopes";
 import { installedAppsMessages } from "~/i18n/apps";
 import { customFieldMessages, type CustomFieldMessageKey } from "~/i18n/custom-fields";
 import { APP_FUNCTION_POINTS, type AppDetail, type AppGrant } from "~/lib/api-query-options/apps";
@@ -72,7 +71,6 @@ const CAPABILITY_RISK_VARIANT = { read: RISK_VARIANT.read, write: RISK_VARIANT.w
 
 export function AppAccess({ app, consent }: { app: AppDetail; consent?: ReactNode }) {
   const t = useMessages(installedAppsMessages);
-  const scopeText = useMessages(appScopeMessages);
   const fieldOwner = useMessages(customFieldMessages);
   const { request } = app;
   // Before the first approval everything is new, so nothing is marked.
@@ -102,10 +100,10 @@ export function AppAccess({ app, consent }: { app: AppDetail; consent?: ReactNod
           <li key={scope.name} className="flex items-start justify-between gap-3 text-body">
             <span className="min-w-0 space-y-0.5">
               <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                <span>{scopeText(`scope_${scope.name}`)}</span>
+                <span>{scope.label}</span>
                 {newBadge(isNew("scopes", scope.name))}
               </span>
-              <span className="block text-caption text-muted-foreground">{scopeText(`scope_${scope.name}_help`)}</span>
+              <span className="block text-caption text-muted-foreground">{scope.help}</span>
             </span>
             <span className="flex shrink-0 flex-wrap justify-end gap-1">
               {scope.sensitive ? <Badge variant="attention">{t("sensitive")}</Badge> : null}
@@ -237,7 +235,7 @@ export function AppAccess({ app, consent }: { app: AppDetail; consent?: ReactNod
           return (
             <li key={lent} className="flex items-start justify-between gap-3 text-body">
               <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-                {t("lentScope", { right: app.rights.find((each) => each.id === right)?.name ?? right, access: asked ? scopeText(`scope_${asked.name}`) : scope })}
+                {t("lentScope", { right: app.rights.find((each) => each.id === right)?.name ?? right, access: asked?.label ?? scope })}
                 {newBadge(isNew("lentScopes", lent))}
               </span>
               {asked?.sensitive ? <Badge variant="attention">{t("sensitive")}</Badge> : null}

@@ -204,7 +204,7 @@ export function AppPermissionChecklist({ id, ...boxes }: Omit<PermissionBoxes, "
   const mayGive = new Set(givable(apps));
   return (
     <Suspense fallback={null}>
-      <AppPermissionSections id={id} apps={apps} PermissionSection={PermissionSection} {...boxes} canGrant={(permission) => mayGive.has(permission)} />
+      <AppPermissionSections id={id} apps={apps} PermissionSection={PermissionSection} Badge={Badge} {...boxes} canGrant={(permission) => mayGive.has(permission)} />
     </Suspense>
   );
 }

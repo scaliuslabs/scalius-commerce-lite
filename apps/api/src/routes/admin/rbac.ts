@@ -27,7 +27,9 @@ import { changeAccess } from "./access-changes";
 import { delegatingUser, mayGiveAppPermission } from "./delegation";
 import { appPermission } from "@scalius/core/auth/rbac/app-rights";
 import { listPluginInstallations } from "@scalius/core/modules/plugins";
-import { scopeRowSchema, scopeRows } from "../../plugins/scope-rows";
+import { pluginTranslationFor } from "@scalius/shared/plugins/manifest-translation";
+import { staffLanguage } from "../../plugins/providers/runtime";
+import { rightsFor, scopeRowSchema, scopeRows } from "../../plugins/scope-rows";
 const app = adminRouter();
 const ROLE_LIST_PAGE_LIMIT = 1;
 const ACCOUNT_ROLE_LIMIT = 10;
@@ -627,10 +629,6 @@ const listPermissionsRoute = createRoute({
             apps: z.array(z.object({
                 id: z.string(),
                 name: z.string(),
-                translations: z.record(z.string(), z.object({
-                    name: z.string().optional(),
-                    rights: z.record(z.string(), z.object({ name: z.string().optional(), description: z.string().optional() })).optional(),
-                })).nullable(),
                 use: z.object({ permission: z.string(), mayGive: z.boolean() }).openapi({ description: "The use of this app: every page of it that asks for no right." }),
                 rights: z.array(z.object({
                     id: z.string(),
@@ -640,7 +638,7 @@ const listPermissionsRoute = createRoute({
                     lends: z.array(scopeRowSchema).openapi({ description: "Access the app may use for a person given this right, in the app only, also where that person may not in the dashboard." }),
                     mayGive: z.boolean().openapi({ description: "Whether you may give it: you hold it, or use every app and hold all it lends." }),
                 })),
-            })).openapi({ description: "Approved apps, paused ones included (what a person holds of them waits with the app)." }),
+            })).openapi({ description: "Approved apps in the reader's language, paused ones included (what a person holds of them waits with the app)." }),
         }))),
     },
 });
@@ -674,26 +672,23 @@ app.openapi(listPermissionsRoute, async (c) => {
 
     const held: ReadonlySet<string> = c.get("adminPermissions");
     const { isSuperAdmin } = delegatingUser(c);
+    const reader = staffLanguage(c.req.raw);
     const approved = (await listPluginInstallations(db)).filter((app) => app.grant !== null);
     const apps = await Promise.all(approved.map(async (app) => {
         const giving = (right?: string) => {
             const permission = appPermission(app.pluginId, right);
             return { permission, mayGive: isSuperAdmin || mayGiveAppPermission(app, permission, held) };
         };
-        const { name, translations, rights = [] } = app.manifest;
         return {
             id: app.pluginId,
-            name,
-            translations: translations
-                ? Object.fromEntries(Object.entries(translations).map(([tag, words]) => [tag, { name: words.name, rights: words.rights }]))
-                : null,
+            name: pluginTranslationFor(app.manifest.translations, reader)?.name ?? app.manifest.name,
             use: giving(),
-            rights: await Promise.all(rights.map(async (right) => ({
+            rights: await Promise.all(rightsFor(app.manifest, reader).map(async (right) => ({
                 id: right.id,
                 ...giving(right.id),
                 name: right.name,
-                description: right.description ?? null,
-                lends: await scopeRows(right.lends ?? []),
+                description: right.description,
+                lends: await scopeRows(right.lends ?? [], reader),
             }))),
         };
     }));
