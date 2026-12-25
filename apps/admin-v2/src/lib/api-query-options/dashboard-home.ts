@@ -1,5 +1,7 @@
 import { queryOptions } from "@tanstack/react-query";
+import { scriptNeedsConsentType } from "@scalius/shared/tracking-consent";
 import {
+  getApiV1AdminAnalytics,
   getApiV1AdminDashboardActivity,
   getApiV1AdminDashboardHomeSummary,
   getApiV1AdminDashboardSetupGuide,
@@ -93,5 +95,20 @@ export const homeSmsQueryOptions = () =>
   queryOptions({
     queryKey: queryKeys.settings.sms(),
     queryFn: () => apiData(getApiV1AdminSettingsSms()),
+    staleTime: DASHBOARD_STALE_TIME_MS,
+  });
+
+/** The merchant's own code that runs only for visitors who allow marketing, because nobody said what it is for. */
+export function scriptsWaitingForAnswer(scripts: ReadonlyArray<{ type: string; isActive: boolean; consentType?: string | null }>): number {
+  return scripts.filter((script) => script.isActive && scriptNeedsConsentType(script)).length;
+}
+
+const SCRIPTS = { page: 1, limit: 100, sort: "name", order: "asc", trashed: "false" } as const;
+
+/** The store's tracking scripts, for Home's to-do. The same key as Settings → Tracking, so an answer there clears it. */
+export const homeScriptsQueryOptions = () =>
+  queryOptions({
+    queryKey: queryKeys.analytics.list(SCRIPTS),
+    queryFn: () => apiData(getApiV1AdminAnalytics({ query: SCRIPTS })),
     staleTime: DASHBOARD_STALE_TIME_MS,
   });

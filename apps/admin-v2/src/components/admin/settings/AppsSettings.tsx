@@ -327,7 +327,7 @@ function ScriptForm({ script, scripts, types }: {
         <SettingsField
           id="tracking-consent-type"
           label={t("codeFor")}
-          help={isPixelCode(draft) ? t("codeForPixel") : t("codeForHelp")}
+          help={isPixelCode(draft) ? t("codeForPixel") : consentType === "necessary" ? t("codeForStoreMeans") : t("codeForHelp")}
           error={entry.dirty && consentType === "" ? t("codeForRequired") : null}
         >
           <SearchableSelect
