@@ -1,4 +1,4 @@
-import { products, productVariants } from "@scalius/database/schema";
+import { productBuyerState, products, productVariants } from "@scalius/database/schema";
 import type { Database } from "@scalius/database/client";
 import { and, eq, isNull, sql, type SQL, type SQLWrapper } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
@@ -374,6 +374,8 @@ export function marketListSkuInPriceRangeSql(
  * bundle whose item ran out, never brings its product in below the card's
  * price. One that lies between two prices on sale still counts: to tell, the
  * filter would read its items' stock and files, which no cache key tracks.
+ *
+ * A condition of a statement that joins `product_buyer_state` to `products`.
  */
 export function buyerCatalogHasSkuInPriceRange(
     minPriceMinor?: number | SQL<number>,
@@ -425,10 +427,9 @@ export function buyerCatalogHasSkuInPriceRange(
                   )
               )
         ) AS buyer_filter_sku
-        INNER JOIN product_buyer_state AS buyer_filter_card ON buyer_filter_card.product_id = ${products.id}
         WHERE (
-              buyer_filter_card.available_for_sale = 0
-              OR (buyer_filter_sku.in_stock = 1 AND buyer_filter_sku.price BETWEEN buyer_filter_card.from_minor AND buyer_filter_card.to_minor)
+              ${productBuyerState.availableForSale} = 0
+              OR (buyer_filter_sku.in_stock = 1 AND buyer_filter_sku.price BETWEEN ${productBuyerState.fromMinor} AND ${productBuyerState.toMinor})
           )
           ${inRange}
     )`;
