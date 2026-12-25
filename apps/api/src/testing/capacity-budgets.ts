@@ -445,10 +445,10 @@ export const BUDGETS: Record<Capacity, Record<string, Budget>> = {
     "order-refund-signed-in-300": { d1Calls: 24, d1Statements: 44, externalFetches: 0, rowsWritten: 21, rowsRead: 25, fullScans: 3 },
     // The seeded store publishes its theme (a store's own saved theme): the theme row is read by the
     // layout and the homepage, rowsRead 41 -> 43 here and 1 more on the product, category and search pages.
-    // The cards' delivery line, one row for the page, is a statement of its own in the cards' batch (1 more
-    // here, with named products, and on the category and search pages; no round trip): inside each card
+    // The cards' delivery line, one row for the page, is a statement of its own in the cards' batch (1 more, and
+    // the row it returns, here, with named products, and on the category and search pages; no round trip): inside each card
     // statement its subqueries took the homepage's over the CTE-expansion bound.
-    "page-home-miss": { d1Calls: 11, d1Statements: 26, externalFetches: 0, rowsWritten: 0, rowsRead: 43, fullScans: 11 },
+    "page-home-miss": { d1Calls: 11, d1Statements: 26, externalFetches: 0, rowsWritten: 0, rowsRead: 44, fullScans: 11 },
     "page-home-hit": { d1Calls: 1, d1Statements: 1, externalFetches: 0, rowsWritten: 0, rowsRead: 1, fullScans: 0 },
     // The same homepage, its hero naming two products and one that does not exist: the hero's image
     // and the named products' cards, photos and facts (4 statements, no round trip). The ids are a
@@ -456,12 +456,12 @@ export const BUDGETS: Record<Capacity, Record<string, Budget>> = {
     // scans come from the card projection every list runs (EXPLAIN: store_currency, one row, and
     // inventory_locations, the channel gap by covering index, in the cards statement; attribute_values,
     // the swatches, in the facts statement).
-    "page-home-miss-hero-products": { d1Calls: 11, d1Statements: 30, externalFetches: 0, rowsWritten: 0, rowsRead: 52, fullScans: 13 },
+    "page-home-miss-hero-products": { d1Calls: 11, d1Statements: 30, externalFetches: 0, rowsWritten: 0, rowsRead: 53, fullScans: 13 },
     "page-product-miss": { d1Calls: 19, d1Statements: 36, externalFetches: 0, rowsWritten: 0, rowsRead: 50, fullScans: 10 },
     "page-product-hit": { d1Calls: 1, d1Statements: 1, externalFetches: 0, rowsWritten: 0, rowsRead: 1, fullScans: 0 },
-    "page-category-miss": { d1Calls: 6, d1Statements: 20, externalFetches: 0, rowsWritten: 0, rowsRead: 52, fullScans: 5 },
+    "page-category-miss": { d1Calls: 6, d1Statements: 20, externalFetches: 0, rowsWritten: 0, rowsRead: 53, fullScans: 5 },
     "page-category-hit": { d1Calls: 1, d1Statements: 1, externalFetches: 0, rowsWritten: 0, rowsRead: 1, fullScans: 0 },
-    "page-search-miss": { d1Calls: 6, d1Statements: 17, externalFetches: 0, rowsWritten: 0, rowsRead: 633, fullScans: 16 },
+    "page-search-miss": { d1Calls: 6, d1Statements: 17, externalFetches: 0, rowsWritten: 0, rowsRead: 634, fullScans: 16 },
     "page-search-hit": { d1Calls: 1, d1Statements: 1, externalFetches: 0, rowsWritten: 0, rowsRead: 1, fullScans: 0 },
     "checkout-20-quote": { d1Calls: 14, d1Statements: 21, externalFetches: 0, rowsWritten: 2, rowsRead: 52, fullScans: 3 },
     "checkout-20-commit": { d1Calls: 14, d1Statements: 62, externalFetches: 0, rowsWritten: 173, rowsRead: 150, fullScans: 13 },
@@ -536,7 +536,7 @@ export const BUDGETS: Record<Capacity, Record<string, Budget>> = {
     "order-refund-signed-in-300": { d1Calls: 24, d1Statements: 44, externalFetches: 0, rowsWritten: 21, rowsRead: 25, fullScans: 3 },
     // The seeded store publishes its theme (a store's own saved theme): the theme row is read by the
     // layout and the homepage, rowsRead 41 -> 43 here and 1 more on the product, category and search pages.
-    "page-home-miss": { d1Calls: 11, d1Statements: 26, externalFetches: 0, rowsWritten: 0, rowsRead: 43, fullScans: 11 },
+    "page-home-miss": { d1Calls: 11, d1Statements: 26, externalFetches: 0, rowsWritten: 0, rowsRead: 44, fullScans: 11 },
     "page-home-hit": { d1Calls: 1, d1Statements: 1, externalFetches: 0, rowsWritten: 0, rowsRead: 1, fullScans: 0 },
     // The same homepage, its hero naming two products and one that does not exist: the hero's image
     // and the named products' cards, photos and facts (4 statements, no round trip). The ids are a
@@ -544,12 +544,12 @@ export const BUDGETS: Record<Capacity, Record<string, Budget>> = {
     // scans come from the card projection every list runs (EXPLAIN: store_currency, one row, and
     // inventory_locations, the channel gap by covering index, in the cards statement; attribute_values,
     // the swatches, in the facts statement).
-    "page-home-miss-hero-products": { d1Calls: 11, d1Statements: 30, externalFetches: 0, rowsWritten: 0, rowsRead: 52, fullScans: 13 },
+    "page-home-miss-hero-products": { d1Calls: 11, d1Statements: 30, externalFetches: 0, rowsWritten: 0, rowsRead: 53, fullScans: 13 },
     "page-product-miss": { d1Calls: 19, d1Statements: 36, externalFetches: 0, rowsWritten: 0, rowsRead: 50, fullScans: 10 },
     "page-product-hit": { d1Calls: 1, d1Statements: 1, externalFetches: 0, rowsWritten: 0, rowsRead: 1, fullScans: 0 },
-    "page-category-miss": { d1Calls: 6, d1Statements: 20, externalFetches: 0, rowsWritten: 0, rowsRead: 52, fullScans: 5 },
+    "page-category-miss": { d1Calls: 6, d1Statements: 20, externalFetches: 0, rowsWritten: 0, rowsRead: 53, fullScans: 5 },
     "page-category-hit": { d1Calls: 1, d1Statements: 1, externalFetches: 0, rowsWritten: 0, rowsRead: 1, fullScans: 0 },
-    "page-search-miss": { d1Calls: 6, d1Statements: 17, externalFetches: 0, rowsWritten: 0, rowsRead: 633, fullScans: 16 },
+    "page-search-miss": { d1Calls: 6, d1Statements: 17, externalFetches: 0, rowsWritten: 0, rowsRead: 634, fullScans: 16 },
     "page-search-hit": { d1Calls: 1, d1Statements: 1, externalFetches: 0, rowsWritten: 0, rowsRead: 1, fullScans: 0 },
     "checkout-20-quote": { d1Calls: 14, d1Statements: 21, externalFetches: 0, rowsWritten: 2, rowsRead: 52, fullScans: 3 },
     "checkout-20-commit": { d1Calls: 14, d1Statements: 62, externalFetches: 0, rowsWritten: 173, rowsRead: 150, fullScans: 13 },
