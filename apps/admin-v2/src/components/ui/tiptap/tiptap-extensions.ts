@@ -42,7 +42,10 @@ function transformPastedHtml(html: string): string {
   if (pasted.droppedImages > 0) {
     toast.warning(translate(richTextMessages, "pastedImagesDropped", { count: pasted.droppedImages }));
   }
-  return sanitizeHtml(pasted.html);
+  // Google Docs writes dir="ltr" on every paragraph; only the other direction says something.
+  return sanitizeHtml(pasted.html, fromEditor ? {} : {
+    present: { element: (_tag, attributes) => { if (attributes.get("dir") === "ltr") attributes.delete("dir"); } },
+  });
 }
 
 /**
