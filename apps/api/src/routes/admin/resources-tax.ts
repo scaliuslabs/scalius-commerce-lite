@@ -85,7 +85,7 @@ app.openapi(createRoute({
   // store up: each write changes what buyers pay at once, so it is money
   // impact; deletes are destructive. A classification set is a batch of
   // target classes, each under an optional product revision.
-  agent: { impact: "money", batch: "forbidden" },
+  agent: { impact: "money" },
   when: "Use when starting to charge VAT or sales tax in a country (for example Bangladesh), or in a state, postal code or place of it.",
   method: "post",
   path: "/tax-regions",
@@ -114,7 +114,7 @@ app.openapi(createRoute({
 app.openapi(createRoute({
   operationId: "dashboard.resources.tax_regions.update",
   permission: PERMISSIONS.TAXES_MANAGE,
-  agent: { impact: "money", revision: "required", batch: "forbidden" },
+  agent: { impact: "money", revision: "required" },
   when: "Use when choosing a country's tax provider.",
   method: "patch",
   path: "/tax-regions/{id}",
@@ -141,7 +141,7 @@ app.openapi(createRoute({
 app.openapi(createRoute({
   operationId: "dashboard.resources.tax_regions.delete",
   permission: PERMISSIONS.TAXES_MANAGE,
-  agent: { risk: "destructive", revision: "required", batch: "forbidden" },
+  agent: { risk: "destructive", revision: "required" },
   when: "Use when the store stops collecting tax in a country or region.",
   method: "delete",
   path: "/tax-regions/{id}",
@@ -230,7 +230,7 @@ app.openapi(createRoute({
 app.openapi(createRoute({
   operationId: "dashboard.resources.tax_rates.create",
   permission: PERMISSIONS.TAXES_MANAGE,
-  agent: { impact: "money", batch: "forbidden" },
+  agent: { impact: "money" },
   when: "Use when adding a tax rate in a tax region: VAT, GST or sales tax, such as 5% or 7.5%.",
   method: "post",
   path: "/tax-rates",
@@ -256,7 +256,7 @@ app.openapi(createRoute({
 app.openapi(createRoute({
   operationId: "dashboard.resources.tax_rates.update",
   permission: PERMISSIONS.TAXES_MANAGE,
-  agent: { impact: "money", revision: "required", batch: "forbidden" },
+  agent: { impact: "money", revision: "required" },
   when: "Use when changing a tax rate's percentage or name, its class or order, or whether it is charged.",
   method: "patch",
   path: "/tax-rates/{id}",
@@ -288,7 +288,7 @@ app.openapi(createRoute({
 app.openapi(createRoute({
   operationId: "dashboard.resources.tax_rates.delete",
   permission: PERMISSIONS.TAXES_MANAGE,
-  agent: { risk: "destructive", revision: "required", batch: "forbidden" },
+  agent: { risk: "destructive", revision: "required" },
   when: "Use when deleting a tax rate.",
   method: "delete",
   path: "/tax-rates/{id}",
@@ -375,7 +375,7 @@ app.openapi(createRoute({
 app.openapi(createRoute({
   operationId: "dashboard.resources.tax_classes.create",
   permission: PERMISSIONS.TAXES_MANAGE,
-  agent: { impact: "money", batch: "forbidden" },
+  agent: { impact: "money" },
   when: "Use when adding a tax class for products taxed differently, such as reduced rate goods or tax free ones.",
   method: "post",
   path: "/tax-classes",
@@ -397,7 +397,7 @@ app.openapi(createRoute({
 app.openapi(createRoute({
   operationId: "dashboard.resources.tax_classes.update",
   permission: PERMISSIONS.TAXES_MANAGE,
-  agent: { impact: "money", revision: "required", batch: "forbidden" },
+  agent: { impact: "money", revision: "required" },
   when: "Use when renaming a tax class or making it exempt or taxable.",
   method: "patch",
   path: "/tax-classes/{id}",
@@ -424,7 +424,7 @@ app.openapi(createRoute({
 app.openapi(createRoute({
   operationId: "dashboard.resources.tax_classes.delete",
   permission: PERMISSIONS.TAXES_MANAGE,
-  agent: { risk: "destructive", revision: "required", batch: "forbidden" },
+  agent: { risk: "destructive", revision: "required" },
   when: "Use when deleting a tax class no rate, product or setting uses.",
   method: "delete",
   path: "/tax-classes/{id}",
@@ -602,7 +602,7 @@ app.openapi(createRoute({
 app.openapi(createRoute({
   operationId: "dashboard.resources.tax_settings.update",
   permission: PERMISSIONS.TAXES_MANAGE,
-  agent: { impact: "money", revision: "required", batch: "forbidden" },
+  agent: { impact: "money", revision: "required" },
   when: "Use when turning tax (VAT) on or off, taxing delivery too, or changing the tax's name on the bill. Whether prices include tax is each market's (dashboard.markets.update).",
   method: "patch",
   path: "/tax-settings",

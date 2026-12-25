@@ -151,7 +151,7 @@ export function TaxCollectionCard() {
         if (!latest || latest.revision === expectedRevision) throw error;
         throw new AdminApiResponseError(t("conflict"), 409, "settings_revision_conflict", {
           document: "tax",
-          expectedRevision: expectedRevision,
+          expectedRevision,
           currentRevision: latest.revision,
         });
       }
@@ -163,7 +163,7 @@ export function TaxCollectionCard() {
     canEdit,
     problems: (draft) => {
       // Before the settings load the draft is empty.
-      if (draft.revision === undefined) return [];
+      if (draft.displayLabel === undefined) return [];
       // Fail closed: saving waits for the groups and rates the draft is checked against.
       if (!config) return [{ message: bar("reloadFirst") }];
       const issue = taxSettingsIssue(draft, config);
@@ -171,8 +171,8 @@ export function TaxCollectionCard() {
     },
   });
 
-  if (values.revision === undefined && !isLoadError) return <SettingsCardLoading />;
-  if (isLoadError || configuration.isError || values.revision === undefined) {
+  if (values.displayLabel === undefined && !isLoadError) return <SettingsCardLoading />;
+  if (isLoadError || configuration.isError || values.displayLabel === undefined) {
     return (
       <SettingsLoadFailure
         title={t("loadSettings")}
