@@ -1,4 +1,5 @@
 import type { RoutePermission } from "@scalius/core/auth/rbac/route-permissions/shared";
+import { GONE_OPERATIONS } from "@scalius/shared/gone";
 import { MONEY_UNIT_SENTENCE, moneyMarkerOf } from "@scalius/shared/money-field";
 import {
   buildAgentWorkflowCatalog,
@@ -438,6 +439,7 @@ function applyApiStability(spec: OpenApiDocument): void {
     ...info,
     description: description.includes(note) ? description : [description, note].filter(Boolean).join(" "),
     "x-scalius-stability": API_STABILITY,
+    "x-scalius-gone": GONE_OPERATIONS,
   };
 }
 

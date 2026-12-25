@@ -1,16 +1,14 @@
 // src/modules/product-admin/tax-classification.ts
-// The tax class a product or SKU carries: the dashboard's classification list
-// and the guarded change, committed under the product aggregate revision, and
-// the app API's batch of target classes (`setTaxClassifications`).
+// The tax class a product or SKU carries: the records a list shows, and a batch
+// of target classes, each committed under its product's aggregate revision.
 
 import { buildBatchGuard, isBatchGuardError, type Database } from "@scalius/database/client";
 import { productVariants, products, taxClasses } from "@scalius/database/schema";
 import { AppError, ConflictError } from "@scalius/core/errors";
-import { and, asc, desc, eq, isNull, or, sql } from "drizzle-orm";
+import { and, eq, isNull, or, sql, type SQL } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import { containsText } from "../../utils/text-match";
 import { inJsonArray } from "../../utils/in-json-array";
-import { assertActiveTaxClass } from "../tax";
 import { variantOptionLabelSql } from "../products";
 import { executeProductAggregateMutationBatch } from "./aggregate-revision";
 
@@ -18,66 +16,6 @@ export type TaxClassificationKind = "product" | "variant";
 
 const CLASSIFICATION_CONFLICT = "tax_classification_conflict";
 const CLASSIFICATION_CONFLICT_MESSAGE = "Tax classification changed or the catalog item is unavailable. Reload and try again.";
-
-export async function listTaxClassifications(db: Database, input: {
-    kind: TaxClassificationKind;
-    page: number;
-    limit: number;
-    search?: string;
-}) {
-    const offset = (input.page - 1) * input.limit;
-    const search = input.search?.trim();
-    if (input.kind === "product") {
-        const where = and(
-            isNull(products.deletedAt),
-            search ? or(containsText(products.name, search), containsText(products.slug, search)) : undefined,
-        );
-        const [rows, totalRow] = await Promise.all([
-            db.select({
-                id: products.id,
-                productId: products.id,
-                productName: products.name,
-                label: products.name,
-                sku: sql<string | null>`NULL`,
-                taxClassId: products.taxClassId,
-                taxClassName: taxClasses.name,
-                version: products.taxClassificationVersion,
-                aggregateRevision: products.aggregateRevision,
-            }).from(products).leftJoin(taxClasses, eq(products.taxClassId, taxClasses.id))
-                .where(where).orderBy(desc(products.updatedAt), asc(products.id)).limit(input.limit).offset(offset),
-            db.select({ count: sql<number>`count(*)` }).from(products).where(where).get(),
-        ]);
-        return { items: rows.map((row) => ({ ...row, kind: "product" as const })), total: totalRow?.count ?? 0 };
-    }
-
-    const where = and(
-        isNull(productVariants.deletedAt),
-        isNull(products.deletedAt),
-        search ? or(
-            containsText(products.name, search),
-            containsText(productVariants.sku, search),
-            containsText(variantOptionLabelSql(productVariants.id), search),
-        ) : undefined,
-    );
-    const [rows, totalRow] = await Promise.all([
-        db.select({
-            id: productVariants.id,
-            productId: products.id,
-            productName: products.name,
-            label: sql<string>`trim(${products.name} || CASE WHEN ${variantOptionLabelSql(productVariants.id)} <> '' THEN ' · ' || ${variantOptionLabelSql(productVariants.id)} ELSE '' END)`,
-            sku: productVariants.sku,
-            taxClassId: productVariants.taxClassId,
-            taxClassName: taxClasses.name,
-            version: productVariants.taxClassificationVersion,
-            aggregateRevision: products.aggregateRevision,
-        }).from(productVariants).innerJoin(products, eq(productVariants.productId, products.id))
-            .leftJoin(taxClasses, eq(productVariants.taxClassId, taxClasses.id))
-            .where(where).orderBy(desc(productVariants.updatedAt), asc(productVariants.id)).limit(input.limit).offset(offset),
-        db.select({ count: sql<number>`count(*)` }).from(productVariants)
-            .innerJoin(products, eq(productVariants.productId, products.id)).where(where).get(),
-    ]);
-    return { items: rows.map((row) => ({ ...row, kind: "variant" as const })), total: totalRow?.count ?? 0 };
-}
 
 interface ClassificationWrite {
     kind: TaxClassificationKind;
@@ -139,35 +77,16 @@ async function commitClassification(db: Database, target: ClassificationWrite, e
     throw new ConflictError(CLASSIFICATION_CONFLICT_MESSAGE);
 }
 
-export async function updateTaxClassification(db: Database, input: {
-    kind: TaxClassificationKind;
-    id: string;
-    taxClassId: string | null;
-    expectedVersion: number;
-    expectedAggregateRevision: number;
-}) {
-    await assertActiveTaxClass(db, input.taxClassId, "Tax class");
-    let productId = input.id;
-    if (input.kind === "variant") {
-        const variant = await db
-            .select({ productId: productVariants.productId })
-            .from(productVariants)
-            .where(and(eq(productVariants.id, input.id), isNull(productVariants.deletedAt)))
-            .get();
-        if (!variant) throw new ConflictError(CLASSIFICATION_CONFLICT_MESSAGE);
-        productId = variant.productId;
-    }
-    return commitClassification(db, { ...input, productId }, input.expectedAggregateRevision);
-}
-
-// ── The app API: classifications as a resource ─────────────────────────────
-
-/** A product's or SKU's tax class as the app API reads it. */
+/** A product's or SKU's tax class. */
 export interface TaxClassificationRecord {
     kind: TaxClassificationKind;
     /** The product's id, or the SKU's. */
     id: string;
     productId: string;
+    productName: string;
+    /** A SKU's options (`Red / M`); null for a product, or a product's only SKU. */
+    variantLabel: string | null;
+    sku: string | null;
     /** Null: a product uses the store's default class, a SKU its product's class. */
     taxClassId: string | null;
     /** The product's aggregate revision (a SKU's is its product's). */
@@ -182,6 +101,9 @@ export async function readTaxClassifications(db: Database, kind: TaxClassificati
         ? await db.select({
             id: products.id,
             productId: products.id,
+            productName: products.name,
+            variantLabel: sql<string | null>`NULL`,
+            sku: sql<string | null>`NULL`,
             taxClassId: products.taxClassId,
             revision: products.aggregateRevision,
             updatedAt: products.updatedAt,
@@ -189,6 +111,9 @@ export async function readTaxClassifications(db: Database, kind: TaxClassificati
         : await db.select({
             id: productVariants.id,
             productId: productVariants.productId,
+            productName: products.name,
+            variantLabel: sql<string | null>`NULLIF(${variantOptionLabelSql(productVariants.id)}, '')`,
+            sku: productVariants.sku,
             taxClassId: productVariants.taxClassId,
             revision: products.aggregateRevision,
             updatedAt: productVariants.updatedAt,
@@ -197,7 +122,7 @@ export async function readTaxClassifications(db: Database, kind: TaxClassificati
     const byId = new Map(rows.map((row) => [row.id, row]));
     return ids.flatMap((id) => {
         const row = byId.get(id);
-        return row ? [{ kind, id: row.id, productId: row.productId, taxClassId: row.taxClassId ?? null, revision: row.revision, updatedAt: row.updatedAt }] : [];
+        return row ? [{ ...row, kind }] : [];
     });
 }
 
@@ -219,6 +144,13 @@ export type TaxClassificationResult =
 type Settled =
     | { kind: TaxClassificationKind; id: string; outcome: "updated" | "unchanged" }
     | { error: { code: string; message: string } };
+
+/** The products or SKUs a search names: by the product's name or slug, a SKU's code or options. */
+export function taxClassificationSearch(kind: TaxClassificationKind, search: string): SQL {
+    return kind === "product"
+        ? or(containsText(products.name, search), containsText(products.slug, search))!
+        : or(containsText(products.name, search), containsText(productVariants.sku, search), containsText(variantOptionLabelSql(productVariants.id), search))!;
+}
 
 /**
  * Sets each target's tax class in request order, one product aggregate write

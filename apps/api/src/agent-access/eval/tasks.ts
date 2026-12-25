@@ -656,26 +656,26 @@ export const MERCHANT_TASKS: readonly MerchantTask[] = [
     n: 23,
     budget: { calls: 11, describes: 1, resultBytes: 13200 },
     prompt: () => "Charge 5% VAT on Bangladesh orders",
-    ops: ["dashboard.taxes.regions_create", "dashboard.taxes.rates_create"],
+    ops: ["dashboard.resources.tax_regions.create", "dashboard.resources.tax_rates.create"],
     grant: "full",
-    needs: "taxes.regions_create/rates_create need taxes.manage, which the Operator preset excludes as a sensitive permission.",
+    needs: "tax_regions.create and tax_rates.create need taxes.manage, which the Operator preset excludes as a sensitive permission.",
     writes: ["tax_*", "settings"],
     async run(ctx) {
       await ctx.agent.search(this.prompt(ctx.fx), this.ops);
-      await ctx.agent.describe([...this.ops, "dashboard.taxes.classes_list", "dashboard.taxes.classes_create"]);
-      const classes = rowsOf(await ctx.agent.read("dashboard.taxes.classes_list", {}, { select: ["/items/*/id", "/items/*/name", "/items/*/isExempt"] }));
+      await ctx.agent.describe([...this.ops, "dashboard.resources.tax_classes.list", "dashboard.resources.tax_classes.create"]);
+      const classes = rowsOf(await ctx.agent.read("dashboard.resources.tax_classes.list", {}, { select: ["/taxClasses/*/id", "/taxClasses/*/name", "/taxClasses/*/isExempt"] }));
       const standard = classes.find((taxClass) => taxClass.isExempt !== true) as { id: string } | undefined;
       // A new store has no tax class: the rate needs one first. A tax write
       // waits for the owner's approval, which binds literal values, so each
       // id is read back before the rate is sent (no $step references).
       const created = await ctx.agent.changeSteps([
-        ...(standard ? [] : [{ id: "standard", operationId: "dashboard.taxes.classes_create", input: { body: { name: "Standard" } } }]),
-        { id: "region", operationId: "dashboard.taxes.regions_create", input: { body: { countryCode: "BD" } } },
+        ...(standard ? [] : [{ id: "standard", operationId: "dashboard.resources.tax_classes.create", input: { body: { name: "Standard" } } }]),
+        { id: "region", operationId: "dashboard.resources.tax_regions.create", input: { body: { countryCode: "BD" } } },
       ]);
       const taxClassId = standard ? standard.id : (created.standard as { taxClass?: { id?: string } } | undefined)?.taxClass?.id;
-      const taxRegionId = (created.region as { region?: { id?: string } } | undefined)?.region?.id;
-      await ctx.agent.change("dashboard.taxes.rates_create", { body: { taxClassId, taxRegionId, name: "VAT", rateBps: 500 } });
-      await ctx.agent.read("dashboard.taxes.rates_list", {});
+      const taxRegionId = (created.region as { taxRegion?: { id?: string } } | undefined)?.taxRegion?.id;
+      await ctx.agent.change("dashboard.resources.tax_rates.create", { body: { taxClassId, taxRegionId, name: "VAT", rateBps: 500 } });
+      await ctx.agent.read("dashboard.resources.tax_regions.list", {});
     },
     verify(ctx) {
       const rate = one<{ rate_bps: number }>(ctx.sqlite, "SELECT r.rate_bps FROM tax_rates r JOIN tax_regions g ON g.id = r.tax_region_id WHERE g.country_code = 'BD'");

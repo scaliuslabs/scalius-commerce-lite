@@ -1,10 +1,9 @@
-// Tax setup in the stable app API (operation-registry/README.md), mounted at
-// /admin/resources beside the tax region reads (resources-settings.ts): what a
-// tax app (a country's VAT or GST rules, a US sales tax provider) needs to set
-// the store up with no core change. Each operation runs the dashboard's own
-// rules (core `tax`, `product-admin` tax classification): the readiness guard
-// that keeps every taxable default or shipping class covered while tax is on,
-// one region per scope, a class in use never deleted.
+// The store's tax setup: what the taxes screen, a tax app (a country's VAT or
+// GST rules, a US sales tax provider) and an assistant change, mounted at
+// /admin/resources beside the tax region reads (resources-settings.ts). The
+// screen's one opening read and the preview are taxes.ts. Each write keeps the
+// readiness guard: every taxable default or shipping class stays covered while
+// tax is on, one region per scope, a class in use never deleted.
 //
 //   - `tax_regions.*`: a registration (kind `country`) or a region of one;
 //     each write answers `{ taxRegion }` with its rates.
@@ -43,10 +42,9 @@ import {
   updateTaxRegion,
   updateTaxSettings,
   type TaxClassRecord,
-  type TaxRateRecord,
-  type TaxRegionRecord,
+  type TaxRateWithClass,
 } from "@scalius/core/modules/tax";
-import { readTaxClassifications, setTaxClassifications, type TaxClassificationRecord } from "@scalius/core/modules/product-admin";
+import { readTaxClassifications, setTaxClassifications, taxClassificationSearch, type TaxClassificationRecord } from "@scalius/core/modules/product-admin";
 import { keysetOrderBy } from "@scalius/core/utils/keyset";
 import { created, ok } from "../../utils/api-response";
 import { jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
@@ -56,7 +54,7 @@ import { nextCursorSchema } from "../../utils/bounded-page";
 import { epochSeconds, resourcePage, resourcePageQuery, updatedOrder } from "../../utils/resource-page";
 import { assertProviderChoiceInstalled } from "../../plugins/providers/app-providers";
 import { idempotencyKeyHeaderSchema } from "./idempotency";
-import { TaxRegionResource, taxRegionResources } from "./resources-settings";
+import { taxRegionResource, TaxRegionResource } from "./resources-settings";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
 const app = adminRouter();
@@ -80,11 +78,6 @@ const providerIdInput = z.string().trim().min(1).max(120)
 
 const regionEnvelope = successEnvelope(z.object({ taxRegion: TaxRegionResource }));
 
-async function regionResource(db: Database, record: TaxRegionRecord) {
-  const [taxRegion] = await taxRegionResources(db, [record]);
-  return taxRegion!;
-}
-
 app.openapi(createRoute({
   operationId: "dashboard.resources.tax_regions.create",
   permission: PERMISSIONS.TAXES_MANAGE,
@@ -93,7 +86,7 @@ app.openapi(createRoute({
   // impact; deletes are destructive. A classification set is a batch of
   // target classes, each under an optional product revision.
   agent: { impact: "money", batch: "forbidden" },
-  when: "Use when an app starts collecting tax in a country, or adds a state, province, postal-code or place region of one.",
+  when: "Use when starting to charge VAT or sales tax in a country (for example Bangladesh), or in a state, postal code or place of it.",
   method: "post",
   path: "/tax-regions",
   tags: [TAG],
@@ -115,14 +108,14 @@ app.openapi(createRoute({
   const db = c.get("db");
   const body = c.req.valid("json");
   await assertProviderChoiceInstalled(db, "tax", body.providerId);
-  return created(c, { taxRegion: await regionResource(db, await createTaxRegion(db, body)) });
+  return created(c, { taxRegion: taxRegionResource(await createTaxRegion(db, body)) });
 });
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.tax_regions.update",
   permission: PERMISSIONS.TAXES_MANAGE,
   agent: { impact: "money", revision: "required", batch: "forbidden" },
-  when: "Use when an app chooses which tax provider calculates a country's tax.",
+  when: "Use when choosing a country's tax provider.",
   method: "patch",
   path: "/tax-regions/{id}",
   tags: [TAG],
@@ -142,15 +135,14 @@ app.openapi(createRoute({
   const db = c.get("db");
   const { expectedRevision: revision, providerId } = c.req.valid("json");
   await assertProviderChoiceInstalled(db, "tax", providerId);
-  const record = await updateTaxRegion(db, c.req.valid("param").id, { expectedVersion: revision, providerId });
-  return ok(c, { taxRegion: await regionResource(db, record) });
+  return ok(c, { taxRegion: taxRegionResource(await updateTaxRegion(db, c.req.valid("param").id, { expectedVersion: revision, providerId })) });
 });
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.tax_regions.delete",
   permission: PERMISSIONS.TAXES_MANAGE,
   agent: { risk: "destructive", revision: "required", batch: "forbidden" },
-  when: "Use when an app stops collecting tax in a country or region.",
+  when: "Use when the store stops collecting tax in a country or region.",
   method: "delete",
   path: "/tax-regions/{id}",
   tags: [TAG],
@@ -188,13 +180,12 @@ const TaxRateResource = z.object({
 
 const rateEnvelope = successEnvelope(z.object({ taxRate: TaxRateResource }));
 
-async function rateResource(db: Database, rate: TaxRateRecord): Promise<z.infer<typeof TaxRateResource>> {
-  const [taxClass] = await getTaxClassesByIds(db, [rate.taxClassId]);
+function rateResource(rate: TaxRateWithClass): z.infer<typeof TaxRateResource> {
   return {
     id: rate.id,
     taxRegionId: rate.taxRegionId,
     name: rate.name,
-    taxClass: { id: rate.taxClassId, name: taxClass?.name ?? rate.taxClassId, isExempt: taxClass?.isExempt ?? false },
+    taxClass: rate.taxClass,
     rateBps: rate.rateBps,
     priority: rate.priority,
     isCompound: rate.isCompound,
@@ -205,6 +196,12 @@ async function rateResource(db: Database, rate: TaxRateRecord): Promise<z.infer<
     updatedAt: iso(rate.updatedAt),
   };
 }
+
+const classFields = {
+  name: z.string().trim().min(1).max(120).openapi({ description: "Unique in the store (any case): a name another class has is refused with 409." }),
+  description: z.string().trim().max(500).nullable().openapi({ description: "Empty or null clears it." }),
+  isExempt: z.boolean(),
+};
 
 const rateFields = {
   taxRegionId: z.string().trim().min(1).max(180).openapi({ description: "The region it applies in." }),
@@ -220,7 +217,7 @@ const rateFields = {
 app.openapi(createRoute({
   operationId: "dashboard.resources.tax_rates.get",
   permission: PERMISSIONS.TAXES_VIEW,
-  when: "Use when an app reads one tax rate with its class and revision.",
+  when: "Use when reading one tax rate with its class and revision.",
   method: "get",
   path: "/tax-rates/{id}",
   tags: [TAG],
@@ -228,16 +225,13 @@ app.openapi(createRoute({
   description: "A rate with its class and revision; tax_regions.get lists a region's rates.",
   request: { params: idParam },
   responses: { 200: jsonResponse("The tax rate", rateEnvelope) },
-}), async (c) => {
-  const db = c.get("db");
-  return ok(c, { taxRate: await rateResource(db, await getTaxRate(db, c.req.valid("param").id)) });
-});
+}), async (c) => ok(c, { taxRate: rateResource(await getTaxRate(c.get("db"), c.req.valid("param").id)) }));
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.tax_rates.create",
   permission: PERMISSIONS.TAXES_MANAGE,
   agent: { impact: "money", batch: "forbidden" },
-  when: "Use when an app adds a tax rate for a tax class in a country or region.",
+  when: "Use when adding a tax rate in a tax region: VAT, GST or sales tax, such as 5% or 7.5%.",
   method: "post",
   path: "/tax-rates",
   tags: [TAG],
@@ -247,6 +241,8 @@ app.openapi(createRoute({
     headers: idempotencyKeyHeaderSchema,
     body: jsonBody(z.object({
       ...rateFields,
+      taxClassId: rateFields.taxClassId.optional().openapi({ description: "An active tax class (tax_classes.list). Send it or `newTaxClassName`, one of the two." }),
+      newTaxClassName: classFields.name.optional().openapi({ description: "Starts a tax class of this name with the rate, in one step; the store's default class when it has none." }),
       priority: rateFields.priority.default(0),
       isCompound: rateFields.isCompound.default(false),
       combinable: rateFields.combinable.default(false),
@@ -255,16 +251,13 @@ app.openapi(createRoute({
   },
   responses: { 201: jsonResponse("The tax rate", rateEnvelope) },
   errors: [409],
-}), async (c) => {
-  const db = c.get("db");
-  return created(c, { taxRate: await rateResource(db, await createTaxRate(db, c.req.valid("json"))) });
-});
+}), async (c) => created(c, { taxRate: rateResource(await createTaxRate(c.get("db"), c.req.valid("json"))) }));
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.tax_rates.update",
   permission: PERMISSIONS.TAXES_MANAGE,
   agent: { impact: "money", revision: "required", batch: "forbidden" },
-  when: "Use when an app changes a tax rate's percentage, class, order, compounding or whether it is charged.",
+  when: "Use when changing a tax rate's percentage or name, its class or order, or whether it is charged.",
   method: "patch",
   path: "/tax-rates/{id}",
   tags: [TAG],
@@ -288,17 +281,15 @@ app.openapi(createRoute({
   responses: { 200: jsonResponse("The tax rate", rateEnvelope) },
   errors: [409],
 }), async (c) => {
-  const db = c.get("db");
   const { expectedRevision: revision, ...edit } = c.req.valid("json");
-  const rate = await updateTaxRate(db, c.req.valid("param").id, { ...edit, expectedVersion: revision });
-  return ok(c, { taxRate: await rateResource(db, rate) });
+  return ok(c, { taxRate: rateResource(await updateTaxRate(c.get("db"), c.req.valid("param").id, { ...edit, expectedVersion: revision })) });
 });
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.tax_rates.delete",
   permission: PERMISSIONS.TAXES_MANAGE,
   agent: { risk: "destructive", revision: "required", batch: "forbidden" },
-  when: "Use when an app removes a tax rate.",
+  when: "Use when deleting a tax rate.",
   method: "delete",
   path: "/tax-rates/{id}",
   tags: [TAG],
@@ -315,7 +306,7 @@ app.openapi(createRoute({
 
 // ─── Tax classes ────────────────────────────────────────────────────────────
 
-const TaxClassResource = z.object({
+export const TaxClassResource = z.object({
   id: z.string(),
   name: z.string().openapi({ description: "Unique in the store (any case)." }),
   description: z.string().nullable(),
@@ -329,7 +320,7 @@ type TaxClassData = z.infer<typeof TaxClassResource>;
 
 const classEnvelope = successEnvelope(z.object({ taxClass: TaxClassResource }));
 
-function classResource(row: TaxClassRecord): TaxClassData {
+export function classResource(row: TaxClassRecord): TaxClassData {
   return {
     id: row.id,
     name: row.name,
@@ -341,16 +332,10 @@ function classResource(row: TaxClassRecord): TaxClassData {
   };
 }
 
-const classFields = {
-  name: z.string().trim().min(1).max(120).openapi({ description: "Unique in the store (any case): a name another class has is refused with 409." }),
-  description: z.string().trim().max(500).nullable().openapi({ description: "Empty or null clears it." }),
-  isExempt: z.boolean(),
-};
-
 app.openapi(createRoute({
   operationId: "dashboard.resources.tax_classes.list",
   permission: PERMISSIONS.TAXES_VIEW,
-  when: "Use when an app needs the store's tax classes, such as standard, reduced or exempt.",
+  when: "Use when listing the store's tax classes, such as standard, reduced or exempt.",
   method: "get",
   path: "/tax-classes",
   tags: [TAG],
@@ -378,7 +363,7 @@ app.openapi(createRoute({
 app.openapi(createRoute({
   operationId: "dashboard.resources.tax_classes.get",
   permission: PERMISSIONS.TAXES_VIEW,
-  when: "Use when an app reads one tax class.",
+  when: "Use when reading one tax class.",
   method: "get",
   path: "/tax-classes/{id}",
   tags: [TAG],
@@ -391,7 +376,7 @@ app.openapi(createRoute({
   operationId: "dashboard.resources.tax_classes.create",
   permission: PERMISSIONS.TAXES_MANAGE,
   agent: { impact: "money", batch: "forbidden" },
-  when: "Use when an app adds a tax class, such as reduced rate goods or an exempt class.",
+  when: "Use when adding a tax class for products taxed differently, such as reduced rate goods or tax free ones.",
   method: "post",
   path: "/tax-classes",
   tags: [TAG],
@@ -413,7 +398,7 @@ app.openapi(createRoute({
   operationId: "dashboard.resources.tax_classes.update",
   permission: PERMISSIONS.TAXES_MANAGE,
   agent: { impact: "money", revision: "required", batch: "forbidden" },
-  when: "Use when an app renames a tax class or makes it exempt or taxable.",
+  when: "Use when renaming a tax class or making it exempt or taxable.",
   method: "patch",
   path: "/tax-classes/{id}",
   tags: [TAG],
@@ -432,19 +417,15 @@ app.openapi(createRoute({
   responses: { 200: jsonResponse("The tax class", classEnvelope) },
   errors: [409],
 }), async (c) => {
-  const db = c.get("db");
-  const id = c.req.valid("param").id;
   const { expectedRevision: revision, ...edit } = c.req.valid("json");
-  const current = await getTaxClass(db, id);
-  const taxClass = await updateTaxClass(db, id, { ...edit, name: edit.name ?? current.name, expectedVersion: revision });
-  return ok(c, { taxClass: classResource(taxClass) });
+  return ok(c, { taxClass: classResource(await updateTaxClass(c.get("db"), c.req.valid("param").id, { ...edit, expectedVersion: revision })) });
 });
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.tax_classes.delete",
   permission: PERMISSIONS.TAXES_MANAGE,
   agent: { risk: "destructive", revision: "required", batch: "forbidden" },
-  when: "Use when an app removes a tax class no rate, product or setting uses.",
+  when: "Use when deleting a tax class no rate, product or setting uses.",
   method: "delete",
   path: "/tax-classes/{id}",
   tags: [TAG],
@@ -468,6 +449,9 @@ const TaxClassificationResource = z.object({
   kind: z.enum(["product", "variant"]).openapi({ description: "A product, or one of its SKUs." }),
   id: z.string().openapi({ description: "The product's id, or the SKU's." }),
   productId: z.string(),
+  productName: z.string(),
+  variantLabel: z.string().nullable().openapi({ description: "A SKU's options (`Red / M`); null for a product and for a product's only SKU." }),
+  sku: z.string().nullable().openapi({ description: "A SKU's code; null for a product." }),
   taxClassId: z.string().nullable().openapi({ description: "Its class; null: a product uses the store's default class (tax_settings), a SKU its product's class." }),
   revision: z.number().int().positive().openapi({ description: "The product's revision (a SKU's is its product's): send it as `expectedRevision`. Any product write advances it." }),
   updatedAt: isoTimestampSchema,
@@ -476,13 +460,13 @@ const TaxClassificationResource = z.object({
 type TaxClassificationData = z.infer<typeof TaxClassificationResource>;
 
 function classificationResource(record: TaxClassificationRecord): TaxClassificationData {
-  return { kind: record.kind, id: record.id, productId: record.productId, taxClassId: record.taxClassId, revision: record.revision, updatedAt: iso(record.updatedAt) };
+  return { ...record, updatedAt: iso(record.updatedAt) };
 }
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.tax_classifications.list",
   permission: PERMISSIONS.TAXES_VIEW,
-  when: "Use when an app needs which tax class each product or SKU is in.",
+  when: "Use when listing or finding which products or SKUs have which tax class.",
   method: "get",
   path: "/tax-classifications",
   tags: [TAG],
@@ -493,6 +477,8 @@ app.openapi(createRoute({
     kind: z.enum(["product", "variant"]).default("product"),
     productId: z.string().trim().min(1).max(180).optional().openapi({ description: "Only this product (kind product) or its SKUs (kind variant)." }),
     taxClassId: z.string().trim().min(1).max(180).optional().openapi({ description: "Only products or SKUs put in this class." }),
+    search: z.string().trim().min(1).max(180).optional().openapi({ description: "Only products whose name or slug holds it, or SKUs whose code, options or product name does." }),
+    order: z.enum(["oldest", "newest"]).default("oldest").openapi({ description: "`oldest`: least recently updated first, for a sync; `newest`: the latest change first." }),
   }) },
   responses: {
     200: jsonResponse("A page of classifications", successEnvelope(z.object({ taxClassifications: z.array(TaxClassificationResource), nextCursor: nextCursorSchema }))),
@@ -500,38 +486,27 @@ app.openapi(createRoute({
 }), async (c) => {
   const query = c.req.valid("query");
   const db = c.get("db");
-  const since = query.updatedSince ? new Date(epochSeconds(query.updatedSince) * 1000) : null;
-  const page = query.kind === "product"
-    ? await resourcePage({
-      order: updatedOrder(products.updatedAt, products.id),
-      cursor: query.cursor,
-      limit: query.limit,
-      where: [
-        isNull(products.deletedAt),
-        ...(query.productId ? [eq(products.id, query.productId)] : []),
-        ...(query.taxClassId ? [eq(products.taxClassId, query.taxClassId)] : []),
-        ...(since ? [gte(products.updatedAt, since)] : []),
-      ],
-      ids: (fields, condition, limit) => db.select(fields).from(products).where(condition)
-        .orderBy(...keysetOrderBy(updatedOrder(products.updatedAt, products.id))).limit(limit).all(),
-      load: async (ids) => (await readTaxClassifications(db, "product", ids)).map(classificationResource),
-    })
-    : await resourcePage({
-      order: updatedOrder(productVariants.updatedAt, productVariants.id),
-      cursor: query.cursor,
-      limit: query.limit,
-      where: [
-        isNull(productVariants.deletedAt),
-        isNull(products.deletedAt),
-        ...(query.productId ? [eq(productVariants.productId, query.productId)] : []),
-        ...(query.taxClassId ? [eq(productVariants.taxClassId, query.taxClassId)] : []),
-        ...(since ? [gte(productVariants.updatedAt, since)] : []),
-      ],
-      ids: (fields, condition, limit) => db.select(fields).from(productVariants)
-        .innerJoin(products, eq(products.id, productVariants.productId)).where(condition)
-        .orderBy(...keysetOrderBy(updatedOrder(productVariants.updatedAt, productVariants.id))).limit(limit).all(),
-      load: async (ids) => (await readTaxClassifications(db, "variant", ids)).map(classificationResource),
-    });
+  const { kind } = query;
+  const table = kind === "product" ? products : productVariants;
+  const order = updatedOrder(table.updatedAt, table.id, query.order === "newest" ? "desc" : "asc");
+  const page = await resourcePage({
+    order,
+    cursor: query.cursor,
+    limit: query.limit,
+    where: [
+      isNull(products.deletedAt),
+      ...(kind === "variant" ? [isNull(productVariants.deletedAt)] : []),
+      ...(query.productId ? [eq(kind === "product" ? products.id : productVariants.productId, query.productId)] : []),
+      ...(query.taxClassId ? [eq(table.taxClassId, query.taxClassId)] : []),
+      ...(query.search ? [taxClassificationSearch(kind, query.search)] : []),
+      ...(query.updatedSince ? [gte(table.updatedAt, new Date(epochSeconds(query.updatedSince) * 1000))] : []),
+    ],
+    ids: (fields, condition, limit) => (kind === "product"
+      ? db.select(fields).from(products)
+      : db.select(fields).from(productVariants).innerJoin(products, eq(products.id, productVariants.productId)))
+      .where(condition).orderBy(...keysetOrderBy(order)).limit(limit).all(),
+    load: async (ids) => (await readTaxClassifications(db, kind, ids)).map(classificationResource),
+  });
   return ok(c, { taxClassifications: page.items, nextCursor: page.nextCursor });
 });
 
@@ -545,7 +520,7 @@ app.openapi(createRoute({
   operationId: "dashboard.resources.tax_classifications.set",
   permission: PERMISSIONS.TAXES_MANAGE,
   agent: { impact: "money", revision: "optional", batch: "forbidden" },
-  when: "Use when an app puts products or SKUs into tax classes, a batch at a time.",
+  when: "Use when assigning products or SKUs to a tax class, one or a batch.",
   method: "put",
   path: "/tax-classifications",
   tags: [TAG],
@@ -585,7 +560,7 @@ app.openapi(createRoute({
 
 // ─── Tax settings ───────────────────────────────────────────────────────────
 
-const TaxSettingsResource = z.object({
+export const TaxSettingsResource = z.object({
   enabled: z.boolean().openapi({ description: "Whether the store collects tax at all." }),
   taxShipping: z.boolean().openapi({ description: "Whether delivery charges are taxed (in the shipping class, else the default class)." }),
   defaultTaxClassId: z.string().nullable().openapi({ description: "The class of a product or SKU without one; collecting tax needs it." }),
@@ -599,7 +574,7 @@ const TaxSettingsResource = z.object({
 
 const settingsEnvelope = successEnvelope(z.object({ taxSettings: TaxSettingsResource }));
 
-function settingsResource(row: Awaited<ReturnType<typeof getTaxSettingsDocument>>): z.infer<typeof TaxSettingsResource> {
+export function settingsResource(row: Awaited<ReturnType<typeof getTaxSettingsDocument>>): z.infer<typeof TaxSettingsResource> {
   return {
     enabled: row.enabled,
     taxShipping: row.taxShipping,
@@ -616,7 +591,7 @@ function settingsResource(row: Awaited<ReturnType<typeof getTaxSettingsDocument>
 app.openapi(createRoute({
   operationId: "dashboard.resources.tax_settings.get",
   permission: PERMISSIONS.TAXES_VIEW,
-  when: "Use when an app reads whether the store collects tax, taxes shipping, its default classes, label and provider.",
+  when: "Use when reading tax settings: whether tax is collected, delivery taxed, the default classes, the tax's name and provider.",
   method: "get",
   path: "/tax-settings",
   tags: [TAG],
@@ -628,7 +603,7 @@ app.openapi(createRoute({
   operationId: "dashboard.resources.tax_settings.update",
   permission: PERMISSIONS.TAXES_MANAGE,
   agent: { impact: "money", revision: "required", batch: "forbidden" },
-  when: "Use when an app turns tax collection or shipping tax on or off, or sets the default classes, label or store-wide provider.",
+  when: "Use when turning tax (VAT) on or off, taxing delivery too, or changing the tax's name on the bill. Whether prices include tax is each market's (dashboard.markets.update).",
   method: "patch",
   path: "/tax-settings",
   tags: [TAG],
@@ -652,16 +627,7 @@ app.openapi(createRoute({
   const db = c.get("db");
   const { expectedRevision: revision, ...edit } = c.req.valid("json");
   await assertProviderChoiceInstalled(db, "tax", edit.providerId);
-  const current = await getTaxSettingsDocument(db);
-  const settings = await updateTaxSettings(db, {
-    expectedVersion: revision,
-    enabled: edit.enabled ?? current.enabled,
-    taxShipping: edit.taxShipping ?? current.taxShipping,
-    defaultTaxClassId: edit.defaultTaxClassId === undefined ? current.defaultTaxClassId : edit.defaultTaxClassId,
-    shippingTaxClassId: edit.shippingTaxClassId === undefined ? current.shippingTaxClassId : edit.shippingTaxClassId,
-    displayLabel: edit.displayLabel ?? current.displayLabel,
-    ...(edit.providerId === undefined ? {} : { providerId: edit.providerId }),
-  });
+  const settings = await updateTaxSettings(db, { ...edit, expectedVersion: revision });
   return ok(c, { taxSettings: settingsResource(settings) });
 });
 

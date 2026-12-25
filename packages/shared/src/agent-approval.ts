@@ -271,7 +271,6 @@ const TRANSLATED_KINDS: Readonly<Record<string, ApprovalRecordKind>> = {
  * record is named by both (`<type>/<id>`).
  */
 const RECORD_KINDS_BY_PARAMETER: Readonly<Record<string, { parameter: string; kinds: Readonly<Record<string, ApprovalRecordKind>> | ApprovalRecordKind }>> = {
-  "taxes.classifications_update:path.id": { parameter: "kind", kinds: { product: "product", variant: "variant" } },
   "translations.delete:path.id": { parameter: "type", kinds: TRANSLATED_KINDS },
   "translations.delete:path.resourceId": { parameter: "resourceType", kinds: TRANSLATED_KINDS },
   "objects.delete:path.id": { parameter: "type", kinds: "custom_object" },

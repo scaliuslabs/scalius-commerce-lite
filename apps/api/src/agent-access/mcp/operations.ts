@@ -1,5 +1,6 @@
 import { AGENT_COMPONENT_SCHEMAS, AGENT_OPERATIONS_BY_ID, AGENT_WORKFLOW_CATALOG } from "../../generated/agent-operations.gen";
 import type { AgentOperationManifestEntry } from "../../openapi/agent-operation-manifest";
+import { goneOperationSentence } from "@scalius/shared/gone";
 import { referencedComponentSchemas } from "@scalius/shared/openapi-schema-refs";
 import { loadAgentAccessBackend } from "../backend";
 import { AgentDispatchError } from "../dispatch-error";
@@ -62,6 +63,8 @@ function closeOperationIds(operationId: string, surface: AgentResource): string[
 export function operationRefusal(operationId: string, surface: AgentResource, principal: AgentPrincipal): AgentDispatchError {
   const operation = Object.hasOwn(AGENT_OPERATIONS_BY_ID, operationId) ? AGENT_OPERATIONS_BY_ID[operationId] : undefined;
   if (!operation || (operation.surface !== "dashboard" && operation.surface !== "storefront")) {
+    const gone = goneOperationSentence(operationId);
+    if (gone) return new AgentDispatchError("operation_not_found", gone, 404);
     const close = closeOperationIds(operationId, surface);
     return new AgentDispatchError("operation_not_found", `No operation has the id ${operationId.slice(0, 120)}.${close.length > 0 ? ` Close ids: ${close.join(", ")}.` : ""}`, 404);
   }
