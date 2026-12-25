@@ -54,8 +54,6 @@ import { useHasPermission } from "~/contexts/PermissionContext";
 import { useMediaQuery } from "~/hooks/use-media-query";
 import { useOpenedOnce } from "~/hooks/use-opened-once";
 import { formatDateTime, getLocale, useMessages } from "~/i18n";
-import { themeSettingMessages } from "~/i18n/theme-settings";
-import { sectionLabelScope, settingLabelKey } from "../schema-form/labels";
 import type { ThemeTextField, ThemePreviewRect } from "@scalius/shared/theme-editor-bridge";
 import { CanvasTextEditor, type CanvasTextHandle, type CanvasTextSession } from "./CanvasTextEditor";
 import { canvasTextControlId, canvasTextField, commitCanvasText, type CanvasTextResult } from "./canvas-text";
@@ -143,7 +141,8 @@ type Section = StorefrontSection;
  * click, and with them what adding a section or a block needs (its sample
  * content); a dialog loads when it first opens.
  */
-const loadPanes = () => import("./SelectionPanes");
+let panes: typeof import("./SelectionPanes") | null = null;
+const loadPanes = async () => (panes = await import("./SelectionPanes"));
 const lazyNamed = <Props,>(load: () => Promise<ComponentType<Props>>) => lazy(async () => ({ default: await load() }));
 const SectionPane = lazyNamed(() => loadPanes().then((module) => module.SectionPane));
 const BlockPane = lazyNamed(() => loadPanes().then((module) => module.BlockPane));
@@ -253,7 +252,6 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
   staffId?: string | null;
 }) {
   const t = useMessages(themeEditorMessages);
-  const settingText = useMessages(themeSettingMessages);
   const canEdit = useHasPermission(ADMIN_PERMISSIONS.SETTINGS_THEME_EDIT);
   const canConnectAgent = useHasPermission(ADMIN_PERMISSIONS.AGENT_ACCESS_MANAGE);
   const media = useMediaPreviews(workspace.media);
@@ -476,10 +474,9 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
     if (!rect) return;
     afterText(() => {
       // An app's setting is named by its app (plain text); the platform's by the setting catalog.
-      const key = spec.label === null ? settingLabelKey(sectionLabelScope(section.type), field) : null;
       setTextDirty(false);
       setTextSession({ nonce: ++textNonce.current, target: { page, id, type: section.type, field, layout: spec.layout, baseline: spec.value },
-        label: spec.label ?? (key ? settingText(key) : t("canvasTextEdit")), multiline: spec.multiline, maxLength: spec.maxLength, rect });
+        label: spec.label ?? panes?.settingName(section.type, field) ?? t("canvasTextEdit"), multiline: spec.multiline, maxLength: spec.maxLength, rect });
     });
   }
   const textState = useRef({ draft, canEdit, previewRevision, textSession, appSections });

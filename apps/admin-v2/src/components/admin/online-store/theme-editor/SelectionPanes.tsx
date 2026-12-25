@@ -15,9 +15,10 @@ import {
   type StorefrontSkinRef,
 } from "@scalius/shared/storefront-theme";
 import { Button } from "~/components/ui/button";
-import { useMessages } from "~/i18n";
+import { translate, useMessages } from "~/i18n";
 import { themeSettingMessages } from "~/i18n/theme-settings";
-import { sectionLabelScope, settingLabelKey } from "../schema-form/labels";
+import { sectionLabelScope } from "../schema-form/label-keys";
+import { settingLabelKey } from "../schema-form/labels";
 import { settingFieldId } from "../schema-form/SchemaSettingsForm";
 import type { ThemeApp } from "~/lib/api-query-options/online-store";
 import type { MediaPreviews } from "../schema-form/media-previews";
@@ -66,6 +67,12 @@ function useShownErrors(section: StorefrontPlatformSection, reveal: boolean) {
     if (field && !left.has(field)) setLeft((current) => new Set(current).add(field));
   };
   return { errors, onBlur };
+}
+
+/** A platform section setting's label, for the text edited on the canvas; null when it has none. */
+export function settingName(type: string, field: string): string | null {
+  const key = settingLabelKey(sectionLabelScope(type), field);
+  return key ? translate(themeSettingMessages, key) : null;
 }
 
 /**
