@@ -64,7 +64,7 @@ async function tellOwner(db: Database, env: Env, ownerUserId: string, by: "ring"
   // As the dashboard lists them: a revoked connection's requests are not there.
   const waiting = await listPendingAgentApprovals(db, env, ownerUserId);
   const told = waiting.filter(({ approvalId }) => last?.value.includes(approvalId));
-  if (by === "ring" && (waiting.length === told.length || told.length > 0)) return false;
+  if (waiting.length === told.length || (by === "ring" && told.length > 0)) return false;
   // Whoever changes the row from what was read tells the owner: two at once tell them once.
   const claim = { key, value: waiting.map(({ approvalId }) => approvalId).join(","), expiresAt: nowSeconds() + APPROVAL_PENDING_SECONDS };
   const claimed = await db.insert(systemKv).values(claim).onConflictDoUpdate({
@@ -72,7 +72,7 @@ async function tellOwner(db: Database, env: Env, ownerUserId: string, by: "ring"
     set: { value: claim.value, expiresAt: claim.expiresAt },
     setWhere: last ? eq(systemKv.value, last.value) : sql`1 = 0`,
   }).returning({ key: systemKv.key });
-  if (claimed.length === 0 || waiting.length === 0) return false;
+  if (claimed.length === 0) return false;
 
   const connections = new Set(waiting.map(({ requester }) => requester?.client ?? requester?.name ?? null));
   const encryptionKey = getCredentialEncryptionKey(env as unknown as Record<string, unknown>);
