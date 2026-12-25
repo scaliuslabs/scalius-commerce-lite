@@ -5,14 +5,14 @@
     "en": {
       "shell": 131.9,
       "css": 18.9,
-      "average": 92.2,
+      "average": 92.5,
       "routes": {
         "__root.tsx": 2,
         "admin.tsx": 23.9,
         "admin/access-denied.tsx": 27.4,
         "admin/account.tsx": 101.3,
         "admin/analytics/index.tsx": 98.7,
-        "admin/analytics/reports/$reportId.tsx": 95.2,
+        "admin/analytics/reports/$reportId.tsx": 99.8,
         "admin/analytics/reports/index.tsx": 90,
         "admin/apps/$pluginId.tsx": 139.7,
         "admin/apps/$pluginId_.$section.tsx": 139.8,
@@ -982,14 +982,14 @@
     "bn": {
       "shell": 132.8,
       "css": 18.9,
-      "average": 94.3,
+      "average": 94.7,
       "routes": {
         "__root.tsx": 2,
         "admin.tsx": 23.8,
         "admin/access-denied.tsx": 27.5,
         "admin/account.tsx": 104.2,
         "admin/analytics/index.tsx": 99.7,
-        "admin/analytics/reports/$reportId.tsx": 97.2,
+        "admin/analytics/reports/$reportId.tsx": 101.1,
         "admin/analytics/reports/index.tsx": 91.1,
         "admin/apps/$pluginId.tsx": 146.6,
         "admin/apps/$pluginId_.$section.tsx": 146.7,
