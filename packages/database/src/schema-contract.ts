@@ -22,8 +22,8 @@ export const DATABASE_SCHEMA_LEGACY_BASELINE = {
 } as const;
 
 export const CURRENT_DATABASE_SCHEMA = {
-  version: 235,
-  name: "0235_storefront_context_customer_phone",
+  version: 236,
+  name: "0236_analytics_given_back",
 } as const;
 
 export const CURRENT_DATABASE_SCHEMA_MIGRATIONS = [
@@ -956,6 +956,11 @@ export const CURRENT_DATABASE_SCHEMA_MIGRATIONS = [
     version: 235,
     name: "0235_storefront_context_customer_phone",
     sourceSha256: "775698cb3c4ece72c8edc49b9e4161921edcb3ac57b1cc9fce4cca724adc377e",
+  },
+  {
+    version: 236,
+    name: "0236_analytics_given_back",
+    sourceSha256: "169f3ef14702ca210289cd035fa074e74d3748840f37d7c4a0e500a59b5aa784",
   },
 ] as const;
 

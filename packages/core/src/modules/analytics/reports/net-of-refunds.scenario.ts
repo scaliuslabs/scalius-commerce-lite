@@ -1,9 +1,12 @@
-// Test-only: one store where money went back with no goods returned, as
-// portable SQL every provider runs, and the figures every reader must give.
-// Shared by the D1 and PostgreSQL tests, so net sales = gross − refunds is
-// pinned on both.
+// Test-only: a table of orders money went back on, as portable SQL every
+// provider runs, with the totals worked out by hand. Every sales figure and
+// the money the order page says is owed must give them. Shared by the D1 and
+// PostgreSQL tests, so net of refunds is pinned on both.
+import { eq } from "drizzle-orm";
 import { expect } from "vitest";
 import type { Database } from "@scalius/database/client";
+import { orders } from "@scalius/database/schema";
+import { owedReturnRefund, returnOwedMinor, returnOwedValueSql, returnSettledSql } from "../../order-kernel";
 import { getDailyActivityData } from "../dashboard.service";
 import { createAnalyticsContext } from "./context";
 import { getAnalyticsOverview } from "./overview";
@@ -16,67 +19,178 @@ const PLACED = at("2026-08-10T12:00:00+06:00");
 const RANGE = { from: "2026-08-01", to: "2026-08-31" } as const;
 const NOW = new Date("2026-08-20T12:00:00+06:00");
 
-function order(id: string, status: string, paymentMethod: string, refundMinor: number): string[] {
-  // Two Kurtas at ৳500 (৳1,000 merchandise) and ৳60 delivery: ৳1,060, paid in full.
-  return [
+interface RefundCase {
+  id: string;
+  why: string;
+  status?: "delivered" | "cancelled" | "refunded";
+  /** Paid in full unless false (cash on delivery never collected). */
+  paid?: false;
+  /** ৳50 of tax on top of the price (৳25 a Kurta). */
+  taxed?: true;
+  /** Money given back, minor units; `units`: the Kurtas the refund names; `external`: made at the provider, outside Scalius. */
+  refunds?: Array<{ minor: number; units?: number; external?: true }>;
+  /** Kurtas accepted and received back. */
+  returned?: number;
+  /** Money staff chose to keep on the return. */
+  kept?: number;
+  /** By hand, minor units: what the reports say, and what is owed for returned goods. */
+  returns: number;
+  shipping: number;
+  taxes?: number;
+  total: number;
+  owed: number;
+}
+
+/** Every order: two Kurtas at ৳500 (৳1,000 of goods) and ৳60 delivery. */
+const CASES: readonly RefundCase[] = [
+  { id: "goodwill", why: "৳850 back, nothing returned: 1060 − 850", refunds: [{ minor: 85_000 }],
+    returns: 85_000, shipping: 6_000, total: 21_000, owed: 0 },
+  { id: "over_goods", why: "৳1,030 back: all the goods, then ৳30 of the delivery: 1060 − 1030", refunds: [{ minor: 103_000 }],
+    returns: 100_000, shipping: 3_000, total: 3_000, owed: 0 },
+  { id: "return_and_goodwill", why: "one Kurta back and refunded, ৳100 goodwill too: 1060 − 500 − 100", returned: 1, refunds: [{ minor: 10_000 }, { minor: 50_000, units: 1 }],
+    returns: 60_000, shipping: 6_000, total: 46_000, owed: 0 },
+  { id: "goodwill_then_return", why: "৳100 goodwill, then a Kurta back not refunded yet: the ৳500 is owed in full, and leaves sales when it is paid", returned: 1, refunds: [{ minor: 10_000 }],
+    returns: 10_000, shipping: 6_000, total: 96_000, owed: 50_000 },
+  { id: "restocking_fee", why: "one Kurta back, ৳450 refunded for it, a ৳50 fee kept: 1060 − 450, and nothing more owed", returned: 1, refunds: [{ minor: 45_000, units: 1 }],
+    returns: 45_000, shipping: 6_000, total: 61_000, owed: 0 },
+  { id: "not_refunded_yet", why: "one Kurta back, nothing refunded: the goods count until the money moves", returned: 1,
+    returns: 50_000, shipping: 6_000, total: 56_000, owed: 50_000 },
+  { id: "with_delivery", why: "one Kurta back, refunded with its ৳30 of delivery: 1060 − 530", returned: 1, refunds: [{ minor: 53_000, units: 1 }],
+    returns: 53_000, shipping: 6_000, total: 53_000, owed: 0 },
+  { id: "half_owed", why: "both Kurtas back, one refunded: 1060 − 500, the other still owed", returned: 2, refunds: [{ minor: 50_000, units: 1 }],
+    returns: 50_000, shipping: 6_000, total: 56_000, owed: 50_000 },
+  { id: "taxed", why: "one of two taxed Kurtas back (৳525), ৳100 goodwill: 1110 − 625", taxed: true, returned: 1, refunds: [{ minor: 10_000 }, { minor: 52_500, units: 1 }],
+    returns: 60_000, shipping: 6_000, taxes: 2_500, total: 48_500, owed: 0 },
+  { id: "taxed_owed", why: "one of two taxed Kurtas back, nothing refunded: ৳525 is owed, tax included", taxed: true, returned: 1,
+    returns: 50_000, shipping: 6_000, taxes: 2_500, total: 58_500, owed: 52_500 },
+  { id: "never_paid", why: "cash never collected, one Kurta back: nothing to give back", paid: false, returned: 1,
+    returns: 50_000, shipping: 6_000, total: 56_000, owed: 0 },
+  { id: "at_provider", why: "one Kurta back, ৳500 refunded in the provider's own dashboard: never owed twice", returned: 1, refunds: [{ minor: 50_000, external: true }],
+    returns: 50_000, shipping: 6_000, total: 56_000, owed: 0 },
+  { id: "kept", why: "one Kurta back, ৳100 goodwill, staff kept the rest", returned: 1, refunds: [{ minor: 10_000 }], kept: 50_000,
+    returns: 10_000, shipping: 6_000, total: 96_000, owed: 0 },
+];
+/** Not a sale, but its money went back all the same: Refunded counts it. */
+const CANCELLED_REFUND = 106_000;
+
+function orderStatements(row: Pick<RefundCase, "id" | "status" | "paid" | "taxed" | "refunds" | "returned" | "kept">): string[] {
+  const { id } = row;
+  const tax = row.taxed ? 5_000 : 0;
+  const total = 106_000 + tax;
+  const refunds = row.refunds ?? [];
+  const paid = row.paid === false ? 0 : total - refunds.reduce((sum, refund) => sum + refund.minor, 0);
+  const statements = [
     `INSERT INTO orders (id, customer_name, customer_phone, shipping_address, city, zone, city_name,
       currency_code, subtotal_amount_minor, shipping_amount_minor, discount_amount_minor, tax_amount_minor, total_amount_minor,
       shop_currency, subtotal_shop_minor, shipping_shop_minor, discount_shop_minor, tax_shop_minor, total_shop_minor,
       prices_include_tax, status, payment_method, payment_status, paid_amount_minor, balance_due_minor,
-      fulfillment_status, requires_shipping, channel, created_at, updated_at)
+      fulfillment_status, requires_shipping, channel, channel_source, created_at, updated_at)
     VALUES ('${id}', 'Buyer', '+8801711000000', 'Road 1', 'city_dhaka', 'zone_1', 'Dhaka',
-      'BDT', 100000, 6000, 0, 0, 106000, 'BDT', 100000, 6000, 0, 0, 106000,
-      0, '${status}', '${paymentMethod}', 'partially_refunded', ${106000 - refundMinor}, 0,
-      'complete', 1, 'online_store', ${PLACED}, ${PLACED})`,
+      'BDT', 100000, 6000, 0, ${tax}, ${total}, 'BDT', 100000, 6000, 0, ${tax}, ${total},
+      0, '${row.status ?? "delivered"}', 'cod', '${row.paid === false ? "unpaid" : refunds.length ? "partially_refunded" : "paid"}', ${paid}, ${row.paid === false ? total : 0},
+      'complete', 1, 'admin', '${id}', ${PLACED}, ${PLACED})`,
     `INSERT INTO order_items (id, order_id, product_id, quantity, product_name, unit_price_minor, line_subtotal_minor,
       discount_amount_minor, taxable_amount_minor, tax_amount_minor, fulfillment_type, fulfilled_quantity, created_at)
-    VALUES ('${id}_line', '${id}', 'prod_kurta', 2, 'Kurta', 50000, 100000, 0, 100000, 0, 'ship', 2, ${PLACED})`,
-    `INSERT INTO order_payments (id, order_id, amount_minor, currency, payment_method, payment_type, status, created_at, updated_at)
-    VALUES ('${id}_paid', '${id}', 106000, 'BDT', '${paymentMethod}', 'full', 'succeeded', ${PLACED}, ${PLACED})`,
-    `INSERT INTO order_payments (id, order_id, amount_minor, currency, payment_method, payment_type, status, created_at, updated_at)
-    VALUES ('${id}_refund', '${id}', ${refundMinor}, 'BDT', '${paymentMethod}', 'refund', 'refunded', ${PLACED + 3600}, ${PLACED + 3600})`,
+    VALUES ('${id}_line', '${id}', 'prod_kurta', 2, 'Kurta', 50000, 100000, 0, 100000, ${tax}, 'ship', 2, ${PLACED})`,
   ];
+  if (row.paid !== false) {
+    statements.push(`INSERT INTO order_payments (id, order_id, amount_minor, currency, payment_method, payment_type, status, created_at, updated_at)
+      VALUES ('${id}_paid', '${id}', ${total}, 'BDT', 'cod', 'full', 'succeeded', ${PLACED}, ${PLACED})`);
+  }
+  for (const [index, refund] of refunds.entries()) {
+    const refundId = `${id}_refund_${index}`;
+    if (!refund.external) {
+      statements.push(`INSERT INTO order_refunds (id, order_id, status, currency, amount_minor) VALUES ('${refundId}', '${id}', 'refunded', 'BDT', ${refund.minor})`);
+      if (refund.units) statements.push(`INSERT INTO order_refund_lines (id, refund_id, order_id, order_item_id, quantity) VALUES ('${refundId}_line', '${refundId}', '${id}', '${id}_line', ${refund.units})`);
+    }
+    statements.push(`INSERT INTO order_payments (id, order_id, amount_minor, currency, payment_method, payment_type, status, metadata, created_at, updated_at)
+      VALUES ('${refundId}_paid', '${id}', ${refund.minor}, 'BDT', 'cod', 'refund', 'refunded',
+        ${refund.external ? `'{"source":"external_refund_webhook"}'` : "'{}'"}, ${PLACED + 3600}, ${PLACED + 3600})`);
+  }
+  if (row.returned) {
+    statements.push(
+      `INSERT INTO order_returns (id, order_id, status, reason, actor_type, source) VALUES ('${id}_return', '${id}', 'completed', 'Size', 'admin', 'admin')`,
+      `INSERT INTO order_return_lines (id, return_id, order_id, order_item_id, inventory_tracked, requested_quantity, approved_quantity, received_quantity, untracked_quantity)
+        VALUES ('${id}_return_line', '${id}_return', '${id}', '${id}_line', 0, ${row.returned}, ${row.returned}, ${row.returned}, ${row.returned})`,
+    );
+  }
+  if (row.kept) {
+    statements.push(`INSERT INTO order_events (id, order_id, kind, data, created_at) VALUES ('${id}_kept', '${id}', 'refund_kept', '{"amountMinor":${row.kept}}', ${PLACED + 7200})`);
+  }
+  return statements;
 }
 
-/** The store: a ৳850 goodwill refund (n1), and a ৳1,030 refund, more than the order's ৳1,000 of goods (n2). */
 export const NET_OF_REFUNDS_STATEMENTS: readonly string[] = [
   `INSERT INTO products (id, name, slug, price_minor, is_active) VALUES ('prod_kurta', 'Kurta', 'kurta', 50000, 1)`,
-  ...order("n1", "delivered", "stripe", 85_000),
-  ...order("n2", "delivered", "cod", 103_000),
+  ...CASES.flatMap(orderStatements),
+  ...orderStatements({ id: "cancelled", status: "cancelled", refunds: [{ minor: CANCELLED_REFUND }] }),
 ];
 
-/**
- * Every sales figure is net of the money given back: the overview read from
- * facts and from sealed buckets, a live report and Home's revenue.
- */
+/** Every reader gives the hand-worked totals: a live report and the overview from facts and from sealed buckets, per order and summed, and Home's revenue. */
 export async function assertNetOfRefunds(db: Database): Promise<void> {
+  const sum = (of: (row: RefundCase) => number) => CASES.reduce((total, row) => total + of(row), 0);
   const expected = {
-    orders: 2,
-    grossSales: 200_000,
+    orders: CASES.length,
+    grossSales: CASES.length * 100_000,
     discounts: 0,
-    // n1 gave back ৳850 of ৳1,000; n2 gave back more than its ৳1,000 of goods: all of them.
-    returns: 185_000,
-    netSales: 15_000,
-    shipping: 12_000,
-    taxes: 0,
-    totalSales: 27_000,
+    returns: sum((row) => row.returns),
+    netSales: sum((row) => 100_000 - row.returns),
+    shipping: sum((row) => row.shipping),
+    taxes: sum((row) => row.taxes ?? 0),
+    totalSales: sum((row) => row.total),
   };
+  // The table itself adds up: once money went back on a paid order, total sales is what the store kept.
+  for (const row of CASES) {
+    expect(100_000 - row.returns + row.shipping + (row.taxes ?? 0), row.why).toBe(row.total);
+    const refunded = (row.refunds ?? []).reduce((total, refund) => total + refund.minor, 0);
+    if (refunded > 0) expect(106_000 + (row.taxed ? 5_000 : 0) - refunded, row.why).toBe(row.total);
+  }
+
   const ctx = await createAnalyticsContext(db, "Asia/Dhaka", NOW);
   const read = async () => (await getAnalyticsOverview(ctx, { range: RANGE, comparison: "none", granularity: "day" })).current;
-  const fromFacts = await read();
-  expect(fromFacts.totals).toMatchObject(expected);
-  expect(fromFacts.totals.netSales).toBe(fromFacts.totals.grossSales - fromFacts.totals.discounts - fromFacts.totals.returns);
-  expect(fromFacts.payments.refunded).toBe(188_000);
+  const assertOverview = (period: Awaited<ReturnType<typeof read>>) => {
+    expect(period.totals).toMatchObject(expected);
+    // Refunded is every taka that went back, the cancelled order's too: the Refunds report's figure.
+    expect(period.payments.refunded).toBe(sum((row) => (row.refunds ?? []).reduce((total, refund) => total + refund.minor, 0)) + CANCELLED_REFUND);
+    for (const row of CASES) {
+      expect(period.breakdowns.channel.find((channel) => channel.label === row.id), row.why)
+        .toMatchObject({ returns: row.returns, netSales: 100_000 - row.returns, shipping: row.shipping, taxes: row.taxes ?? 0, totalSales: row.total });
+    }
+  };
+  assertOverview(await read());
 
-  // The live reports share the rule.
-  const byChannel = await getAnalyticsReportPage(ctx, "sales_by_channel", { ...RANGE, pageSize: 10 }, { customers: true, costs: true });
-  expect(byChannel.totals).toMatchObject({ gross_sales: 200_000, returns: 185_000, net_sales: 15_000, total_sales: 27_000 });
+  // The live reports share the rule, and the Refunds report the same money.
+  const page = { ...RANGE, pageSize: 50 };
+  const byChannel = await getAnalyticsReportPage(ctx, "sales_by_channel", page, { customers: true, costs: true });
+  for (const row of CASES) {
+    expect(byChannel.rows.find((channel) => channel.values.source === row.id)?.values, row.why)
+      .toMatchObject({ returns: row.returns, net_sales: 100_000 - row.returns, total_sales: row.total });
+  }
+  const refunds = await getAnalyticsReportPage(ctx, "finance_refunds", page, { customers: true, costs: true });
+  expect(refunds.totals.refunded).toBe((await read()).payments.refunded);
 
-  // Home's revenue is the overview's total sales.
+  // Home's revenue is the overview's total sales; its orders are all placed that day, the cancelled one too.
   const days = await getDailyActivityData(db, 20, "Asia/Dhaka", NOW);
-  expect(days.find((day) => day.date === "2026-08-10")).toMatchObject({ orders: 2, revenue: 270 });
+  expect(days.find((day) => day.date === "2026-08-10")).toMatchObject({ orders: CASES.length + 1, revenue: expected.totalSales / 100 });
 
   // Sealed buckets give the same figures.
   await sealEveryFactDay(db);
-  expect((await read()).totals).toMatchObject(expected);
+  assertOverview(await read());
+}
+
+/** What the order page says is owed for returned goods, and the refund it suggests. */
+export async function assertReturnsOwed(db: Database): Promise<void> {
+  for (const row of CASES) {
+    const facts = await db.select({
+      returnOwedValueMinor: returnOwedValueSql(),
+      returnSettledMinor: returnSettledSql(),
+      paidAmountMinor: orders.paidAmountMinor,
+    }).from(orders).where(eq(orders.id, row.id)).get();
+    expect(returnOwedMinor(facts!), row.why).toBe(row.owed);
+    const named = (row.refunds ?? []).reduce((total, refund) => total + (refund.units ?? 0), 0);
+    expect(await owedReturnRefund(db, row.id), row.why).toEqual({
+      amountMinor: row.owed,
+      lines: row.owed > 0 ? [{ orderItemId: `${row.id}_line`, quantity: row.returned! - named }] : [],
+    });
+  }
 }

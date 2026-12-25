@@ -95,31 +95,43 @@ export function lineKeptTaxSql(tax: string, quantity: string, returned: string):
 }
 
 /**
- * An order's returns in shop-currency minor units: the one definition the
- * live reports (`orderMetricsCtesText`) and the projection
+ * What an order gave back, in shop-currency minor units: the one definition
+ * the live reports (`orderMetricsCtesText`) and the projection
  * (`analyticsFactMeasureSql`) share, so every sales figure (net and total
- * sales, the app summary's refunds, Home's revenue) is net of the money given
- * back. Each argument is an SQL expression of a sales order:
+ * sales, the app summary's refunds, Home's revenue) agrees with the money the
+ * store kept. Each argument is an SQL expression of a sales order.
  *
- * - a reversed order (`returned`, `refunded`) returns all its merchandise;
- * - money refunded while no goods came back (a goodwill or price refund)
- *   returns that money, at most the merchandise (gross less discounts);
- * - a return refunded only in part (a restocking fee kept) counts the refund;
- * - otherwise the accepted returned goods, refunded or not yet (cash on
- *   delivery never paid).
+ * - A reversed order (`returned`, `refunded`) returns all its merchandise,
+ *   its delivery and its taxes.
+ * - Once money went back, the money decides, whatever it was for (returned
+ *   goods, a goodwill refund, both, or a return less a restocking fee): it
+ *   comes off the taxes the returned goods already took out, then off the
+ *   merchandise (`returns`), and what is left over off the delivery
+ *   (`shippingBack`). So total sales = charged − given back.
+ * - Until any money went back, the accepted returned goods count, refunded
+ *   later or never owed (cash on delivery never paid).
  */
-export function orderReturnsText(order: {
+export function orderGivenBackText(order: {
   reversed: string;
+  /** Gross less discounts. */
   merchandise: string;
   itemReturns: string;
   reversedReturns: string;
+  /** The tax of the returned goods, which the order's taxes no longer count. */
+  itemReturnsTax: string;
   refund: string;
-}): string {
-  const { reversed, merchandise, itemReturns, reversedReturns, refund } = order;
-  return `(case when ${reversed} = 1 then ${reversedReturns}
-    when ${refund} > 0 and (${itemReturns} = 0 or ${refund} < ${itemReturns})
-      then (case when ${refund} < ${merchandise} then ${refund} else ${merchandise} end)
-    else ${itemReturns} end)`;
+  shipping: string;
+}): { returns: string; shippingBack: string } {
+  const { reversed, merchandise, itemReturns, reversedReturns, itemReturnsTax, refund, shipping } = order;
+  const given = `(${refund} - ${itemReturnsTax})`;
+  return {
+    returns: `(case when ${reversed} = 1 then ${reversedReturns}
+      when ${refund} <= 0 then ${itemReturns}
+      when ${given} <= 0 then 0
+      when ${given} < ${merchandise} then ${given} else ${merchandise} end)`,
+    shippingBack: `(case when ${reversed} = 1 or ${refund} <= 0 or ${given} <= ${merchandise} or ${shipping} <= 0 then 0
+      when ${given} - ${merchandise} < ${shipping} then ${given} - ${merchandise} else ${shipping} end)`,
+  };
 }
 
 /**
@@ -130,16 +142,24 @@ export function orderReturnsText(order: {
  *   for a reversed order
  * - taxes: kept line tax plus shipping tax (the order tax minus every
  *   line's), the shipping part zero for a reversed order
- * - returns: `orderReturnsText`: a reversed order returns everything; money
- *   refunded with no goods returned (a goodwill or price refund) returns that
- *   money, up to the merchandise; a return refunded only in part (a fee kept)
- *   counts the refund; otherwise the returned goods
+ * - returns, and the delivery a refund gave back: `orderGivenBackText`
  * - net = gross − disc − returns; total = net + shipping + taxes
  */
 export function orderMetricsCtesText(): string {
-  // Money refunded per order (order currency): a return refunded only in part
-  // counts what went back, not the item value (the projection's rule too).
-  // A bank's dispute withdrawal it kept is lost revenue, counted with the refunds once.
+  const shipping = `(so.shipping_amount_minor
+        - (so.discount_amount_minor - coalesce(lo.all_disc, 0))
+        - case when so.incl = 1 then so.tax_amount_minor - coalesce(lo.all_tax, 0) else 0 end)`;
+  const givenBack = orderGivenBackText({
+    reversed: "so.reversed",
+    merchandise: "(coalesce(lo.gross, 0) - coalesce(lo.disc, 0))",
+    itemReturns: "coalesce(lo.returns, 0)",
+    // A reversed order's lines return every unit already.
+    reversedReturns: "coalesce(lo.returns, 0)",
+    itemReturnsTax: "(coalesce(lo.all_tax, 0) - coalesce(lo.line_tax, 0))",
+    refund: `(case when rf.refund is null then 0 else ${shopMinorSql("rf.refund")} end)`,
+    shipping,
+  });
+  // Money refunded per order (order currency). A bank's dispute withdrawal it kept is lost revenue, counted with the refunds once.
   return `rf as (
     select given.order_id, cast(sum(given.amount) as bigint) as refund from (
       select so.id as order_id, p.amount_minor as amount
@@ -170,20 +190,9 @@ export function orderMetricsCtesText(): string {
     select so.*,
       coalesce(lo.gross, 0) as gross,
       coalesce(lo.disc, 0) as disc,
-      ${orderReturnsText({
-        reversed: "so.reversed",
-        merchandise: "coalesce(lo.gross, 0) - coalesce(lo.disc, 0)",
-        itemReturns: "coalesce(lo.returns, 0)",
-        // A reversed order's lines return every unit already.
-        reversedReturns: "coalesce(lo.returns, 0)",
-        refund: `(case when rf.refund is null then 0 else ${shopMinorSql("rf.refund")} end)`,
-      })} as returns,
+      ${givenBack.returns} as returns,
       coalesce(lo.net_units, 0) as net_units,
-      case when so.reversed = 1 then 0 else
-        so.shipping_amount_minor
-        - (so.discount_amount_minor - coalesce(lo.all_disc, 0))
-        - case when so.incl = 1 then so.tax_amount_minor - coalesce(lo.all_tax, 0) else 0 end
-      end as shipping,
+      case when so.reversed = 1 then 0 else ${shipping} - ${givenBack.shippingBack} end as shipping,
       case when so.reversed = 1 then 0 else so.tax_amount_minor - coalesce(lo.all_tax, 0) end as shipping_tax,
       coalesce(lo.line_tax, 0)
         + case when so.reversed = 1 then 0 else so.tax_amount_minor - coalesce(lo.all_tax, 0) end as taxes

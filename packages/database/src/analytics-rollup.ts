@@ -16,7 +16,7 @@
 //   is copied into the projection, and phoneless guests never merge.
 import { currencyExponent, EXCLUDED_CURRENCY_CODES, SUPPORTED_CURRENCY_CODES } from "@scalius/shared/currency-policy";
 import {
-  COUNTED_RETURN_STATUSES, NON_SALES_STATUSES, REVERSED_STATUSES, lineKeptTaxSql, lineReturnsSql, orderReturnsText,
+  COUNTED_RETURN_STATUSES, NON_SALES_STATUSES, REVERSED_STATUSES, lineKeptTaxSql, lineReturnsSql, orderGivenBackText,
 } from "./analytics-sales-sql";
 import { symmetricDifference } from "./derived-projections";
 
@@ -142,31 +142,36 @@ export function analyticsFactMeasureSql(f: string): Record<(typeof ANALYTICS_MEA
   const sale = `${f}.order_count = 1`;
   const kept = `${sale} and ${f}.reversed = 0`;
   const cod = `${sale} and ${f}.payment_method = 'cod'`;
+  // Charged shipping less its discount (order discount − line discounts) and included shipping tax.
+  const shipping = `(${f}.order_shipping - (${f}.order_discount - ${f}.line_disc_all)
+      - (case when ${f}.incl = 1 then ${f}.order_tax - ${f}.line_tax_all else 0 end))`;
+  const givenBack = orderGivenBackText({
+    reversed: `${f}.reversed`,
+    merchandise: `(${f}.line_gross - ${f}.line_disc)`,
+    itemReturns: `${f}.line_returns`,
+    reversedReturns: `${f}.line_rev_returns`,
+    itemReturnsTax: `(${f}.line_tax_all - ${f}.line_kept_tax)`,
+    // Money a bank withdrew in a dispute and kept is lost revenue, counted once like money refunded.
+    refund: shop(`(${f}.refund_sum + ${f}.dispute_sum)`, f),
+    shipping,
+  });
   return {
     order_count: `${f}.order_count`,
     placed: `${f}.placed`,
     cancelled: `${f}.cancelled`,
     gross: `(case when ${sale} then ${f}.line_gross else 0 end)`,
     disc: `(case when ${sale} then ${f}.line_disc else 0 end)`,
-    // What went back, net of refunds (`orderReturnsText`, the live reports' rule).
-    returns: `(case when not (${sale}) then 0 else ${orderReturnsText({
-      reversed: `${f}.reversed`,
-      merchandise: `(${f}.line_gross - ${f}.line_disc)`,
-      itemReturns: `${f}.line_returns`,
-      reversedReturns: `${f}.line_rev_returns`,
-      // Money a bank withdrew in a dispute and kept is lost revenue, counted once like money refunded.
-      refund: shop(`(${f}.refund_sum + ${f}.dispute_sum)`, f),
-    })} end)`,
-    // Charged shipping less its discount (order discount − line discounts) and included shipping tax.
-    shipping: `(case when ${kept} then ${f}.order_shipping - (${f}.order_discount - ${f}.line_disc_all)
-      - (case when ${f}.incl = 1 then ${f}.order_tax - ${f}.line_tax_all else 0 end) else 0 end)`,
+    // What went back, by the live reports' rule (`orderGivenBackText`).
+    returns: `(case when not (${sale}) then 0 else ${givenBack.returns} end)`,
+    shipping: `(case when ${kept} then ${shipping} - ${givenBack.shippingBack} else 0 end)`,
     taxes: `(case when not (${sale}) then 0 when ${f}.reversed = 1 then ${f}.line_rev_kept_tax
       else ${f}.line_kept_tax + ${f}.order_tax - ${f}.line_tax_all end)`,
     net_units: `(case when ${kept} then ${f}.line_units else 0 end)`,
     cod: `(case when ${cod} then 1 else 0 end)`,
     rts: `(case when ${cod} and ${f}.reversed = 1 and ${f}.cod_collected = 0 then 1 else 0 end)`,
     cod_delivered: `(case when ${cod} and (${f}.delivered = 1 or ${f}.cod_collected > 0) then 1 else 0 end)`,
-    refunded: `(case when ${sale} then ${shop(`${f}.refund_sum`, f)} else 0 end)`,
+    // Money that went back, on any placed order: a cancelled order's refund left the store too.
+    refunded: `(case when ${f}.placed = 1 then ${shop(`${f}.refund_sum`, f)} else 0 end)`,
   };
 }
 

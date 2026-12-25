@@ -81,7 +81,7 @@ export interface OverviewPeriod {
     codDelivered: number;
     /** returned-to-sender ÷ (delivered + returned-to-sender), %. */
     rtsRate: number | null;
-    /** Money refunded on these orders (confirmed refunds). */
+    /** Money refunded on the period's placed orders, cancelled ones too (confirmed refunds). */
     refunded: number;
   };
   cancellations: {
@@ -405,18 +405,19 @@ function periodRows(currency: string, pn: number, groups: readonly Row[], days: 
   const sales = mine.filter((row) => row.currency === currency && num(row.order_count) > 0);
   const of = (kind: string) => sales.filter((row) => row.kind === kind);
   const totals = of("total").reduce(addSums, zeroSums());
-  const placed = { placed: 0, cancelled: 0, other: 0 };
+  const placed = { placed: 0, cancelled: 0, other: 0, refunded: 0 };
   for (const row of mine.filter((group) => group.kind === "total")) {
     if (row.currency === currency) {
       placed.placed += num(row.placed);
       placed.cancelled += num(row.cancelled);
+      placed.refunded += num(row.refunded);
     } else if (row.currency !== null && row.currency !== undefined) {
       placed.other += num(row.placed);
     }
   }
   const customer = (name: (typeof CUSTOMER_MEASURES)[number]) => num(customers[0]?.[`${name}_${pn}`]);
   return [
-    measureRow("total", "", "", totals, [totals.cod, totals.rts, totals.cod_delivered, totals.refunded]),
+    measureRow("total", "", "", totals, [totals.cod, totals.rts, totals.cod_delivered, placed.refunded]),
     ...days.filter((row) => num(row.pn) === pn).map((row) => ({ ...row, kind: "day", k1: num(row.day), k2: "" })),
     ...groupBy("channel", of("channel"), (row) => [text(row.k1), text(row.k2)]),
     ...groupBy("payment", of("payment"), (row) => [text(row.k1), ""]),
