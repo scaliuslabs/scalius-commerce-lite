@@ -35,8 +35,10 @@ function watch(owner, name) {
 }
 
 const matchers = chai.Assertion.prototype;
+// An inline snapshot finds its place in the test file by its caller, which a wrapper would be for every one of them.
+const PLACED = new Set(["constructor", "toMatchInlineSnapshot", "toThrowErrorMatchingInlineSnapshot"]);
 for (const [name, { value, writable, configurable }] of Object.entries(Object.getOwnPropertyDescriptors(matchers))) {
-  if (name !== "constructor" && typeof value === "function" && (writable || configurable)) watch(matchers, name);
+  if (!PLACED.has(name) && typeof value === "function" && (writable || configurable)) watch(matchers, name);
 }
 watch(chai.assert, "fail");
 watch(expect, "unreachable");
