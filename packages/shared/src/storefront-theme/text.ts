@@ -34,6 +34,7 @@ export const STOREFRONT_SECTION_TEXT = {
   faq: ["heading", "items.*.question", "items.*.answer"],
   "utility_cards": ["cards.*.title", "cards.*.text"],
   "endless_grid": ["title"],
+  video: ["title"],
   "seo_text": ["heading", "body"],
   "recently_viewed": ["title"],
   objects: ["heading"],

@@ -21,7 +21,8 @@ import type { CartValidationIssue, CartValidationResult } from "@/lib/api/orders
 import { cartItemVariantLabel } from "./item-options";
 import { purchaseOptionsField } from "./purchase-option";
 import { cartLineInputFacts, confirmedChoice, lineAnswerFor, sameAnswer, lineAnswer, undecidedLineInputs, withLineAnswer, type CartLineInputFacts } from "./line-inputs";
-import { adoptCheckedLinePrices, cartCurrencyCode, cartLineCheckPrice, cartLinePropertyInputs, repriceCartForCurrency, restoreCart } from "@/store/cart";
+import { adoptCheckedLinePrices, cartCurrencyCode, cartLineCheckPrice, cartLinePropertyInputs, repriceCartForCurrency } from "@/store/cart";
+import { undoCartChange } from "./undo";
 import { isLineInputChange } from "@scalius/shared/plugins/line-input-change";
 
 /**
@@ -155,6 +156,7 @@ export async function setAppLineInput(pluginId: string, change: unknown, known?:
   const { applyLineEdits } = await import("./line-input-controls");
   const before = cartStore.get();
   if (!(await applyLineEdits(edits))) return { ok: false, reason: "failed" };
+  const edited = cartStore.get();
   // A page that checks its own cart (it passed its facts) prices and marks the edited lines itself. An
   // island has no such check: it checks once now, so the lines take the store's price and add-ons at
   // once, and an answer the store refuses is undone and its reason returned.
@@ -162,7 +164,7 @@ export async function setAppLineInput(pluginId: string, change: unknown, known?:
     const after = await checkCart(cartStore.get().items);
     const refusal = after?.issues.find((issue) => issue.propertyKey === key && REFUSALS.has(issue.code));
     if (refusal) {
-      restoreCart(before);
+      undoCartChange(before, edited);
       return { ok: false, reason: "refused", code: refusal.code };
     }
   }

@@ -8,6 +8,7 @@ import type { Product } from "@/lib/api";
 import type { HomepageMediaAsset } from "@/lib/api/storefront";
 import type { StorefrontSectionOf } from "@scalius/shared/storefront-theme";
 import { mediaImageSrcSet, mediaImageUrl } from "@/lib/media-url";
+import { coverSizes } from "@scalius/shared/responsive-sizes";
 import ProductCard from "@/components/cards/ProductCard.astro";
 import SectionHeader from "@/components/ui/SectionHeader.astro";
 import { currentRequestTheme } from "@/lib/storefront-theme-context";
@@ -45,7 +46,7 @@ const shown = products.slice(0, viewMore ? 7 : 8);
           <img
             src={mediaImageUrl(photo.url, 960)}
             srcset={mediaImageSrcSet(photo.url)}
-            sizes="(max-width: 1023px) calc(100vw - 2rem), 40vw"
+            sizes={coverSizes("(max-width: 1023px) calc(100vw - 2rem), 40vw", 1, photo)}
             alt={photo.alt}
             width={photo.width ?? 800}
             height={photo.height ?? 800}

@@ -23,8 +23,6 @@ import { drainEvent, drainEventsSource, eventAfterSubscriptionStart, type Outbox
 const circuitColumns = {
   circuitFailures: pluginRegistrations.circuitFailures,
   circuitOpenUntil: pluginRegistrations.circuitOpenUntil,
-  circuitInflightAt: pluginRegistrations.circuitInflightAt,
-  circuitInflightShared: pluginRegistrations.circuitInflightShared,
   // The app's refusal streak (function-circuit.ts), so a refusal or an accepted checkout writes only when it changes something.
   refusalCount: pluginRegistrations.refusalCount,
   lastRefusalAt: pluginRegistrations.lastRefusalAt,
@@ -39,11 +37,9 @@ const storeLocaleColumns = {
   storeLocale: sql<string | null>`(SELECT ${marketPresences.locale} FROM ${marketPresences} WHERE ${marketPresences.kind} = 'subfolder' AND ${marketPresences.value} = '' LIMIT 1)`,
 };
 const seconds = (value: number | null | undefined): number | null => (value === null || value === undefined ? null : Number(value));
-const circuitOf = (row: { circuitFailures?: number | null; circuitOpenUntil?: number | null; circuitInflightAt?: number | null; circuitInflightShared?: number | null }): FunctionCircuitState => ({
+const circuitOf = (row: { circuitFailures?: number | null; circuitOpenUntil?: number | null }): FunctionCircuitState => ({
   failures: Number(row.circuitFailures ?? 0),
   openUntil: seconds(row.circuitOpenUntil),
-  inflightAt: seconds(row.circuitInflightAt),
-  inflightShared: Number(row.circuitInflightShared ?? 0) === 1,
 });
 const refusalsOf = (row: { refusalCount?: number | null; lastRefusalAt?: number | null }): FunctionRefusalState => ({
   count: Number(row.refusalCount ?? 0),
@@ -136,8 +132,6 @@ export interface ActiveFunctionRegistrationRow {
   kind?: RegisteredPlugin["kind"];
   circuitFailures?: number | null;
   circuitOpenUntil?: number | null;
-  circuitInflightAt?: number | null;
-  circuitInflightShared?: number | null;
   refusalCount?: number | null;
   lastRefusalAt?: number | null;
   storeLocale?: string | null;

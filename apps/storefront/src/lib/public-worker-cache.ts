@@ -20,6 +20,7 @@ import { applyBrowserCachePolicyForPublicResponse } from "@/lib/public-discovery
 import {
   CACHE_FRONTIER_DELTA_MS,
   CACHE_FRONTIER_STALE_MS,
+  CACHE_FRONTIER_TIMEOUT_MS,
   cacheFrontierKey,
   isCacheFrontierFresh,
   readStoredCacheFrontier,
@@ -421,6 +422,10 @@ function joinableRender(key: string, now: number) {
 
 function leadRender(key: string, startedAt: number, shared: Promise<SharedRender | null>): void {
   const flight = { startedAt, shared };
+  // A render whose visitor left may never settle: nobody can join it past Δ, so it goes then.
+  for (const [other, { startedAt: since }] of rendersInFlight) {
+    if (startedAt - since > CACHE_FRONTIER_DELTA_MS) rendersInFlight.delete(other);
+  }
   rendersInFlight.set(key, flight);
   void shared.finally(() => {
     if (rendersInFlight.get(key) === flight) rendersInFlight.delete(key);
@@ -547,14 +552,12 @@ function refreshFrontierOnce(
   stored: CacheFrontier | null,
 ) {
   const now = context.now ?? Date.now;
-  const flight = singleFlight(`frontier:${key}`, () => refreshCacheFrontier(stored, client, now), now);
-  if (flight.created) {
-    // The refresh outlives the request that started it: others await it.
-    context.waitUntil(flight.promise
-      .then((next) => next ? storeCacheFrontier(context.cache, key, next) : undefined)
-      .catch(() => undefined));
-  }
-  return flight;
+  return singleFlight(`frontier:${key}`, () => refreshCacheFrontier(stored, client, now), {
+    now,
+    waitUntil: (work) => context.waitUntil(work),
+    maxWaitMs: CACHE_FRONTIER_TIMEOUT_MS,
+    onDone: (next) => next ? storeCacheFrontier(context.cache, key, next) : undefined,
+  });
 }
 
 /**
@@ -589,16 +592,16 @@ async function freshFrontier(
   const started = now();
   if (isCacheFrontierFresh(stored, started, seenSeq, maxAgeMs)) {
     if (started - stored.sentAt > CACHE_FRONTIER_DELTA_MS / 2) {
-      refreshFrontierOnce(context, client, key, stored).promise.catch(() => undefined);
+      refreshFrontierOnce(context, client, key, stored);
     }
     return { frontier: stored, waitedMs: null };
   }
   try {
     let flight = refreshFrontierOnce(context, client, key, stored);
-    let next = await flight.promise;
+    let next = await flight.wait();
     if (next && !flight.created && seenSeq !== null && next.S < seenSeq) {
       flight = refreshFrontierOnce(context, client, key, next);
-      next = await flight.promise;
+      next = await flight.wait();
     }
     const finished = now();
     // An `_sv` still ahead of a fresh frontier names no commit yet: ignore it.
@@ -649,9 +652,14 @@ async function serveFrontierValidated(
     if (decision === "slow") {
       // Concurrent hits of one stored entry share one check (and one D1 scan);
       // the proof is only as fresh as the check's own start.
-      const flight = singleFlight(`check:${key}:${entry.s0}:${entry.renderedAt}`,() => client.check(entry.s0, entry.depHashes), context.now ?? Date.now);
+      // A check that takes longer than Δ proves nothing, so nobody waits for one.
+      const flight = singleFlight(`check:${key}:${entry.s0}:${entry.renderedAt}`, () => client.check(entry.s0, entry.depHashes), {
+        now: context.now ?? Date.now,
+        waitUntil: (work) => context.waitUntil(work),
+        maxWaitMs: CACHE_FRONTIER_DELTA_MS,
+      });
       const checkedAt = flight.startedAt;
-      const check = await flight.promise.catch(() => null);
+      const check = await flight.wait().catch(() => null);
       const finishedAt = (context.now ?? Date.now)();
       waits.slowCheckMs = finishedAt - checkedAt;
       // The slow proof is only fresh from when its request started. Scheduled
