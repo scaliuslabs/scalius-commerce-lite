@@ -134,10 +134,14 @@ export function ManualSheet({
   }, [canSubmit, isLargeAdjustment, onHaptic, onSubmit, product, isAbsolute, counted, adjustment, reason]);
 
   const available = product.stock - product.reserved;
+  // The answer to a change on its way closes the sheet it was made in.
+  const cancel = () => {
+    if (!isSubmitting) onCancel();
+  };
 
   return (
     <div className="fixed inset-0 z-30 flex flex-col justify-end">
-      <div className="flex-1 bg-background/60" onClick={onCancel} />
+      <div className="flex-1 bg-background/60" onClick={cancel} />
 
       <div className="max-h-dvh overflow-y-auto rounded-t-2xl border-t bg-card animate-in slide-in-from-bottom duration-200">
         <div className="flex justify-center pb-1 pt-3">
@@ -290,8 +294,9 @@ export function ManualSheet({
           <div className="flex gap-3">
             <button
               type="button"
-              onClick={onCancel}
-              className="flex h-14 flex-1 items-center justify-center gap-2 rounded-lg bg-muted text-body font-semibold active:bg-accent"
+              onClick={cancel}
+              disabled={isSubmitting}
+              className="flex h-14 flex-1 items-center justify-center gap-2 rounded-lg bg-muted text-body font-semibold active:bg-accent disabled:opacity-40"
             >
               <X className="size-4" />
               {t("cancel")}
