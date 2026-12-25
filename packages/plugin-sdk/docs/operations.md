@@ -1888,8 +1888,8 @@ Parameters:
 | `cursor` | query | string |  | The `nextCursor` of the page before; leave it out for the first page; at most 1024 characters |
 | `limit` | query | integer |  | At most this many records; a page may hold fewer to stay within the response budget; 1 to 50; default `20` |
 | `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync; ISO 8601 date-time |
-| `email` | query | string |  | The customer's email, matched whole. Needs read_customer_emails; at most 254 characters; email |
-| `phone` | query | string |  | The customer's phone in E.164, matched whole. Needs read_customer_phones; pattern `^\+[1-9]\d{6,14}$` |
+| `email` | query | string |  | The customer's email, matched whole; an account that did not prove it is left out, since it may be somebody else's. Needs read_customer_emails; at most 254 characters; email |
+| `phone` | query | string |  | The customer's phone in E.164, matched whole; an account that did not prove it is left out, since it may be somebody else's. Needs read_customer_phones; pattern `^\+[1-9]\d{6,14}$` |
 | `ids` | query | string |  | Only these records: up to 90 comma-separated ids. Ids that match nothing are left out; the rest page in the list's order; 1 to 11610 characters |
 | `tag` | query | string |  | Customers with this tag (any case); 1 to 40 characters |
 | `trashed` | query | "true" \| "false" |  | true lists trashed and merged customers instead |
