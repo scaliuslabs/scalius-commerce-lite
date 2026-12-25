@@ -159,11 +159,9 @@ function deliversToMarket(presence: string | null): SQL {
 export function selectCardDeliveryFee(db: Database, presence: string | null) {
     deps.shipping();
     deps.sellingCountries();
-    return db.select({ feeMinor: sql<number | null>`(
-        SELECT min(rate."fee_minor") FROM "shipping_methods" rate
-        WHERE rate."is_active" = 1 AND rate."deleted_at" IS NULL AND rate."kind" = 'delivery'
-            AND ${deliversToMarket(presence)}
-    )` }).from(sql`(SELECT 1 AS one) AS card_delivery`);
+    return db.select({ feeMinor: sql<number | null>`min(rate."fee_minor")` })
+        .from(sql`"shipping_methods" rate`)
+        .where(sql`rate."is_active" = 1 AND rate."deleted_at" IS NULL AND rate."kind" = 'delivery' AND ${deliversToMarket(presence)}`);
 }
 
 /** The fee of `selectCardDeliveryFee`'s rows; null when no rate delivers there. */

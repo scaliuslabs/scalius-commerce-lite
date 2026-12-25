@@ -455,8 +455,8 @@ export const BUDGETS: Record<Capacity, Record<string, Budget>> = {
     "order-refund-signed-in-300": { d1Calls: 24, d1Statements: 44, externalFetches: 0, rowsWritten: 21, rowsRead: 25, fullScans: 3 },
     // The seeded store publishes its theme (a store's own saved theme): the theme row is read by the
     // layout and the homepage, rowsRead 41 -> 43 here and 1 more on the product, category and search pages.
-    // The cards' delivery line, one row for the page, is a statement of its own in the cards' batch (1 more
-    // here, with named products, and on the category and search pages; no round trip): inside each card
+    // The cards' delivery line, one row for the page, is a statement of its own in the cards' batch (1 more, and
+    // the row it returns, here, with named products, and on the category and search pages; no round trip): inside each card
     // statement its subqueries took the homepage's over the CTE-expansion bound.
     "page-home-miss": { d1Calls: 11, d1Statements: 26, externalFetches: 0, rowsWritten: 0, rowsRead: 44, fullScans: 11 },
     "page-home-hit": { d1Calls: 1, d1Statements: 1, externalFetches: 0, rowsWritten: 0, rowsRead: 1, fullScans: 0 },
