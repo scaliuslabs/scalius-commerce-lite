@@ -28,8 +28,8 @@ export async function loadSqliteSqlFile(
   databasePath: string,
   inputPath: string,
 ): Promise<SqliteSqlLoadReceipt> {
-  // An export holds no transaction, so each of its rows would wait for the disk; a load that is cut short is deleted.
-  const child = spawn(sqliteBinary, ["-bail", "-cmd", "PRAGMA synchronous=OFF", databasePath], {
+  // An export holds no transaction, and one for each row is most of the time; a load that is cut short is deleted.
+  const child = spawn(sqliteBinary, ["-bail", "-cmd", "PRAGMA synchronous=OFF", "-cmd", "PRAGMA journal_mode=OFF", "-cmd", "BEGIN", databasePath], {
     stdio: ["pipe", "ignore", "pipe"],
   });
   const hash = createHash("sha256");
@@ -46,6 +46,9 @@ export async function loadSqliteSqlFile(
       bytes += chunk.length;
       hash.update(chunk);
       callback(null, chunk);
+    },
+    flush(callback) {
+      callback(null, "\nCOMMIT;\n");
     },
   });
   const exited = new Promise<void>((resolveExit, rejectExit) => {

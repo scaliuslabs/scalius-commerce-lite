@@ -38,6 +38,7 @@
     "dev:doctor:storefront": "node scripts/dev-doctor.mjs --profile storefront --require-running",
     "dev:doctor:all": "node scripts/dev-doctor.mjs --profile all --require-running",
     "db:generate": "node scripts/turbo-run.mjs db:generate --filter=@scalius/api && node packages/database/scripts/check-migration-metadata.mjs --prune",
+    "store:move": "pnpm --silent --filter @scalius/database store:move",
     "db:renumber": "node packages/database/scripts/renumber-migration.mjs",
     "db:migrate:local": "node scripts/turbo-run.mjs db:migrate:local --filter=@scalius/api",
     "db:migrate:remote": "node scripts/turbo-run.mjs db:migrate:remote --filter=@scalius/api",

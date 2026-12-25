@@ -213,7 +213,7 @@ the relational database stays the authority. Connection checks, topics, presence
 
 D1 is the zero-configuration default. TursoDB and PostgreSQL (Neon, or generic through `pg` or Hyperdrive) are the external options. Routes and domain services see one `@scalius/database` surface. Provider selection, transport, capability fallbacks, atomic writes and conflict retry stay inside the database and core boundaries, so domain code has no provider branches and a provider can be added or dropped in one place. Reference: [packages/database/README.md](../packages/database/README.md).
 
-This repository is the per-merchant commerce runtime. Provisioning, deployments, migration orchestration and rollback retention belong to deployment operations, not to Worker request paths. A provider switch needs a write freeze, a revision-fenced source snapshot, a verified target import and matching logical fingerprints: [DATABASE-PORTABILITY.md](./DATABASE-PORTABILITY.md).
+This repository is the per-merchant commerce runtime. Provisioning, deployments, migration orchestration and rollback retention belong to deployment operations, not to Worker request paths. `pnpm store:move` moves a store from D1 to PostgreSQL, closed while it is copied and compared: [DATABASE-PORTABILITY.md](./DATABASE-PORTABILITY.md).
 
 `pnpm run deploy` deploys the API Worker (with the dashboard SPA) and the storefront Worker from fixed Wrangler configs.
 
