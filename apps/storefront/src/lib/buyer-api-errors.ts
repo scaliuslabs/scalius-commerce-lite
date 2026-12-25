@@ -16,7 +16,7 @@ export const CODE_KIND: Readonly<Record<string, BuyerApiErrorKind>> = {
   validation_error: "invalid", invalid_input: "invalid", bad_request: "invalid",
   rate_limited: "rateLimited", too_many_requests: "rateLimited",
   code_recently_sent: "codeJustSent", code_limit_reached: "codeLimitReached",
-  invalid_code: "wrongCode", invalid_otp: "wrongCode", otp_expired: "expiredCode", code_expired: "expiredCode",
+  code_refused: "codeRefused", invalid_code: "codeRefused", invalid_otp: "codeRefused", otp_expired: "codeRefused", code_expired: "codeRefused",
   otp_unavailable: "codesUnavailable", code_channel_unavailable: "codesUnavailable", no_code_channel: "noCodeChannel",
   quantity_unavailable: "stock", insufficient_stock: "stock", out_of_stock: "stock",
   variant_required: "variantRequired", variant_mismatch: "variantRequired",
@@ -34,7 +34,7 @@ export const CODE_KIND: Readonly<Record<string, BuyerApiErrorKind>> = {
   product_unavailable: "notFound", variant_unavailable: "notFound",
   price_changed: "priceChanged", storefront_checkout_quote_conflict: "priceChanged",
   payment_rate_expired: "paymentWindowExpired",
-  checkout_expired: "checkoutExpired",
+  checkout_expired: "checkoutExpired", discount_already_used: "discountAlreadyUsed",
   payment_attempts_exhausted: "paymentAttemptsExhausted",
   payment_session_processing: "processing", payment_session_processing_timeout: "processing",
   service_unavailable: "unavailable", internal_server_error: "unavailable",
@@ -59,9 +59,6 @@ export function buyerApiErrorKind(payload: unknown, status?: number): BuyerApiEr
   // Server failures never expose a validation or provider detail even if its code is recognized.
   if (status === 0 || status === 408 || (status !== undefined && status >= 500)) return "unavailable";
   const details = record(inner?.details) ?? record(outer?.details);
-  if ((code === "validation_error" || code === "invalid_code" || code === "invalid_otp") && typeof details?.attemptsLeft === "number") {
-    return details.attemptsLeft <= 0 ? "expiredCode" : "wrongCode";
-  }
   const reason = details?.reason;
   if (typeof reason === "string" && Object.hasOwn(CODE_KIND, reason)) return CODE_KIND[reason];
   if (typeof inner?.decline_code === "string" && inner.decline_code) return "cardDeclined";

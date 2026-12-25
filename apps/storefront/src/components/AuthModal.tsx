@@ -19,7 +19,7 @@ import { signOutCustomer } from "@/lib/customer-sign-out";
 import { focusMainHeading } from "@/lib/focus-main-heading";
 import type { CheckoutConfig } from "@/lib/api/checkout";
 import { marketApiUrl } from "@/lib/api/browser-url";
-import type { CustomerAuthOtpChannel, CustomerIdentitySettings } from "@scalius/shared/customer-auth-policy";
+import { CODE_MAX_ATTEMPTS, type CustomerAuthOtpChannel, type CustomerIdentitySettings } from "@scalius/shared/customer-auth-policy";
 
 import { toLatinDigits } from "@scalius/shared/phone-input";
 import type { PhoneCountryPolicy } from "@scalius/shared/customer-utils";
@@ -34,7 +34,7 @@ import { whenPressEnds } from "@/lib/press-end";
 import { pageLocale, signInApps } from "@/lib/app-services";
 import { continueWithLabel, signInAppHref, signInLanguage } from "@/lib/sign-in-apps";
 import { signInCopy } from "@/lib/sign-in-copy";
-import { formatCount, formatPageNumber, pageLanguage } from "@/lib/store-time-zone";
+import { formatPageNumber, pageLanguage } from "@/lib/store-time-zone";
 
 export interface AuthModalPrefill {
   name?: string;
@@ -113,7 +113,8 @@ export default function AuthModal() {
   const [contact, setContact] = useState("");
   const [sentTo, setSentTo] = useState("");
   const [code, setCode] = useState("");
-  const [attemptsLeft, setAttemptsLeft] = useState<number | null>(null);
+  /** Refusals of the code sent last; after the last try only a new code works. */
+  const [refusedCodes, setRefusedCodes] = useState(0);
   const [details, setDetails] = useState({ name: "", phone: "", email: "" });
   /** The latest order's address a new buyer can save; the server copies it. */
   const [orderAddress, setOrderAddress] = useState<NewCustomerSuggestion["address"]>(null);
@@ -142,7 +143,7 @@ export default function AuthModal() {
   const phoneExample = "01712345678".replace(/\d/g, (digit) => digits(Number(digit)));
   const wait = (seconds: number) => pageWait(seconds, language);
   const isEmail = ui.requestMethod === "email";
-  const locked = attemptsLeft === 0;
+  const locked = refusedCodes >= CODE_MAX_ATTEMPTS;
 
   const applySession = useCallback((state: AuthState) => {
     if (state.authenticated && state.customer) {
@@ -167,7 +168,7 @@ export default function AuthModal() {
   const resetFlow = useCallback((prefill: AuthModalPrefill) => {
     setStep("contact");
     setCode("");
-    setAttemptsLeft(null);
+    setRefusedCodes(0);
     setError("");
     setLimit("");
     setFieldErrors({});
@@ -309,7 +310,7 @@ export default function AuthModal() {
     }
     setSentTo(checked.value);
     setCode("");
-    setAttemptsLeft(null);
+    setRefusedCodes(0);
     startResendWait(result.resendAfterSeconds);
     setStep("code");
   });
@@ -338,13 +339,12 @@ export default function AuthModal() {
       ...(account ? { account } : {}),
     });
     if (!result.success) {
-      setAttemptsLeft(result.attemptsLeft ?? null);
-      const left = result.attemptsLeft;
-      setError(left && left <= 2 ? copy.attemptsLeft(result.error, formatCount(left), left === 1) : result.error);
-      if (left === 0) {
-        startResendWait(0);
-        if (step === "details") setStep("code");
-      }
+      setError(result.error);
+      if (!result.codeRefused) return;
+      setRefusedCodes(refusedCodes + 1);
+      // The code's last try, or a code that was right a step ago: only a new one works, and it can be sent now.
+      if (step === "details" || refusedCodes + 1 >= CODE_MAX_ATTEMPTS) startResendWait(0);
+      if (step === "details") setStep("code");
       return;
     }
     if (result.status === "needs_account_details") {
@@ -570,7 +570,7 @@ export default function AuthModal() {
                   <button
                     type="button"
                     disabled={loading}
-                    onClick={() => { setStep("contact"); setCode(""); setError(""); setAttemptsLeft(null); }}
+                    onClick={() => { setStep("contact"); setCode(""); setError(""); setRefusedCodes(0); }}
                     className="min-h-11 text-sm text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     {isEmail ? copy.otherEmail : copy.otherNumber}

@@ -74,6 +74,17 @@ export function buildBatchGuard(
   successCondition: SQL,
   marker: string,
 ): SQLiteBatchItem {
+  return db
+    .select({ batchGuard: batchGuardedInteger(successCondition, sql`1`, marker) })
+    .from(sql`(SELECT 1) AS batch_guard_source`);
+}
+
+/**
+ * The same guard as an integer value: `value` while the condition holds, else
+ * the batch fails naming the marker. An update that must find its row as it
+ * was read sets a column to it, one statement instead of a guard before it.
+ */
+export function batchGuardedInteger(successCondition: SQL, value: SQL, marker: string): SQL<number> {
   // A guard is often named by the error code it becomes (`brand_revision_conflict`);
   // the SQL sentinel always spells it upper-case, so it stays distinct in any error text.
   const failureMarker = marker.toUpperCase();
@@ -83,11 +94,7 @@ export function buildBatchGuard(
   const failureSentinel = sql.raw(
     `json_extract('{}', '${failureMarker}')`,
   );
-  return db
-    .select({
-      batchGuard: sql`CASE WHEN ${successCondition} THEN 1 ELSE ${failureSentinel} END`,
-    })
-    .from(sql`(SELECT 1) AS batch_guard_source`);
+  return sql<number>`CASE WHEN ${successCondition} THEN ${value} ELSE ${failureSentinel} END`;
 }
 
 // D1 accepts at most 100 bound parameters per statement. Keep one slot in
