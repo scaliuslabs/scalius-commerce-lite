@@ -71782,6 +71782,10 @@ export type GetApiV1AdminSettingsDeliveryProvidersData = {
     query?: {
         page?: number;
         limit?: number;
+        /**
+         * Add `statusWords`
+         */
+        words?: 'true';
     };
     url: '/api/v1/admin/settings/delivery-providers';
 };
@@ -71831,7 +71835,7 @@ export type GetApiV1AdminSettingsDeliveryProvidersResponses = {
                 canFindShipment: boolean;
                 canCancelShipment: boolean;
                 isActive: boolean;
-                statusWords: {
+                statusWords?: {
                     [key: string]: string;
                 };
                 countries: 'any' | Array<string>;
@@ -71942,7 +71946,7 @@ export type PostApiV1AdminSettingsDeliveryProvidersResponses = {
             canFindShipment: boolean;
             canCancelShipment: boolean;
             isActive: boolean;
-            statusWords: {
+            statusWords?: {
                 [key: string]: string;
             };
             countries: 'any' | Array<string>;
@@ -72048,7 +72052,7 @@ export type PutApiV1AdminSettingsDeliveryProvidersResponses = {
             canFindShipment: boolean;
             canCancelShipment: boolean;
             isActive: boolean;
-            statusWords: {
+            statusWords?: {
                 [key: string]: string;
             };
             countries: 'any' | Array<string>;
@@ -72090,7 +72094,7 @@ export type PutApiV1AdminSettingsDeliveryProvidersResponses = {
             canFindShipment: boolean;
             canCancelShipment: boolean;
             isActive: boolean;
-            statusWords: {
+            statusWords?: {
                 [key: string]: string;
             };
             countries: 'any' | Array<string>;
@@ -72227,7 +72231,7 @@ export type GetApiV1AdminSettingsDeliveryProvidersByIdResponses = {
             canFindShipment: boolean;
             canCancelShipment: boolean;
             isActive: boolean;
-            statusWords: {
+            statusWords?: {
                 [key: string]: string;
             };
             countries: 'any' | Array<string>;
@@ -79668,7 +79672,7 @@ export type PostApiV1AdminOrdersBulkShipResponses = {
                 /**
                  * Why the order was refused; `error` says it in English.
                  */
-                code?: 'refund_in_progress' | 'courier_check' | 'payment_in_progress' | 'on_hold' | 'order_changed' | 'order_gone' | 'order_closed' | 'not_new' | 'not_confirmed' | 'already_sent' | 'nothing_to_ship' | 'money_due' | 'stock_short' | 'courier_not_ready' | 'courier_options' | 'courier_country' | 'courier_places' | 'courier_refused' | 'courier_no_answer' | 'booking_to_finish' | 'failed';
+                code?: 'refund_in_progress' | 'courier_check' | 'payment_in_progress' | 'on_hold' | 'order_changed' | 'order_gone' | 'order_closed' | 'not_new' | 'not_confirmed' | 'already_sent' | 'nothing_to_ship' | 'money_due' | 'stock_short' | 'courier_not_ready' | 'courier_options' | 'courier_country' | 'courier_places' | 'courier_refused' | 'courier_busy' | 'courier_no_answer' | 'booking_to_finish' | 'failed';
                 error?: string;
                 [key: string]: unknown;
             }>;
@@ -79795,7 +79799,7 @@ export type PostApiV1AdminOrdersBulkConfirmResponses = {
                 /**
                  * Why the order was refused; `error` says it in English.
                  */
-                code?: 'refund_in_progress' | 'courier_check' | 'payment_in_progress' | 'on_hold' | 'order_changed' | 'order_gone' | 'order_closed' | 'not_new' | 'not_confirmed' | 'already_sent' | 'nothing_to_ship' | 'money_due' | 'stock_short' | 'courier_not_ready' | 'courier_options' | 'courier_country' | 'courier_places' | 'courier_refused' | 'courier_no_answer' | 'booking_to_finish' | 'failed';
+                code?: 'refund_in_progress' | 'courier_check' | 'payment_in_progress' | 'on_hold' | 'order_changed' | 'order_gone' | 'order_closed' | 'not_new' | 'not_confirmed' | 'already_sent' | 'nothing_to_ship' | 'money_due' | 'stock_short' | 'courier_not_ready' | 'courier_options' | 'courier_country' | 'courier_places' | 'courier_refused' | 'courier_busy' | 'courier_no_answer' | 'booking_to_finish' | 'failed';
                 error?: string;
             }>;
             /**
@@ -79923,7 +79927,7 @@ export type PostApiV1AdminOrdersBulkFulfillResponses = {
                 /**
                  * Why the order was refused; `error` says it in English.
                  */
-                code?: 'refund_in_progress' | 'courier_check' | 'payment_in_progress' | 'on_hold' | 'order_changed' | 'order_gone' | 'order_closed' | 'not_new' | 'not_confirmed' | 'already_sent' | 'nothing_to_ship' | 'money_due' | 'stock_short' | 'courier_not_ready' | 'courier_options' | 'courier_country' | 'courier_places' | 'courier_refused' | 'courier_no_answer' | 'booking_to_finish' | 'failed';
+                code?: 'refund_in_progress' | 'courier_check' | 'payment_in_progress' | 'on_hold' | 'order_changed' | 'order_gone' | 'order_closed' | 'not_new' | 'not_confirmed' | 'already_sent' | 'nothing_to_ship' | 'money_due' | 'stock_short' | 'courier_not_ready' | 'courier_options' | 'courier_country' | 'courier_places' | 'courier_refused' | 'courier_busy' | 'courier_no_answer' | 'booking_to_finish' | 'failed';
                 error?: string;
             }>;
             /**

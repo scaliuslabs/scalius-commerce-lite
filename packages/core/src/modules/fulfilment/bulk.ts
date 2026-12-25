@@ -49,7 +49,6 @@ import {
     clearShipmentClaim,
     findShipmentByRequestKey,
     parseShipmentMetadata,
-    SENDABLE_ORDER_STATUSES,
 } from "./shared";
 import { commitCourierBooking, recordCourierBookingFulfilment, recordOrderFulfilment } from "./ledger";
 

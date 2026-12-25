@@ -693,7 +693,7 @@ export async function createShipment(
     // have reached the courier and is kept for reconciliation.
     const failure = providerErrorOf(error);
     shipmentResult = failure && !failure.uncertain
-      ? { success: false, code: "courier_refused", message: failure.message }
+      ? { success: false, code: ({ declined: "courier_refused", retryable: "courier_busy", misconfigured: "courier_not_ready" } as const)[failure.category], message: failure.message }
       : {
         success: false,
         reconciliationRequired: true,

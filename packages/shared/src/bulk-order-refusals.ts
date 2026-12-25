@@ -26,6 +26,7 @@ export const ORDER_RUN_REFUSALS = [
   "courier_country",
   "courier_places",
   "courier_refused",
+  "courier_busy",
   "courier_no_answer",
   "booking_to_finish",
   "failed",
