@@ -30,11 +30,16 @@ const DAY = 24 * 60 * MINUTE;
 const RENEW_EARLY_MS = 5 * MINUTE;
 /**
  * The new pair is in this one answer, so it is waited for, longer than a caller may (the platform holds the run).
- * After no answer the pair is probably spent already: asking again stays inside a run's 10 s at small capacity,
- * or a Pathao that hangs would have the app stopped for its runs over the limit.
+ * After a renewal that ran out of time the pair is probably spent already: asking again stays inside a run's 10 s
+ * at small capacity, or a Pathao that hangs would have the app stopped for its runs over the limit.
  */
 const RENEWAL_TIMEOUT_MS = 20_000;
 const RENEWAL_RETRY_TIMEOUT_MS = 8_000;
+/**
+ * No order is sent later than this in its run: at small capacity its caller gives up at 10 s, and an order made
+ * after staff read that nothing came of it would be booked twice.
+ */
+const LAST_ORDER_MS = 8_000;
 /** After this a claimed renewal is over, answered or not. */
 const RENEWAL_CLAIM_MS = 30_000;
 /** No renewal follows a good one sooner: Pathao refusing a new token refuses the key. */
@@ -58,6 +63,8 @@ interface PathaoKey {
   endsAt: number | null;
   /** A renewal is claimed: under way, or its answer was lost. */
   renewing: boolean;
+  /** The last renewal ran out of time. */
+  timedOut: boolean;
   /** Renewals Pathao refused since the last good one, to OVER. */
   refusals: number;
   /** No renewal starts before this. */
@@ -80,6 +87,10 @@ const NOT_RENEWED: AppText = {
   bn: "Pathao-র কী এইমাত্র নবায়ন করা যায়নি। কিছু পাঠানো হয়নি। এক মিনিট পরে আবার চেষ্টা করুন।",
 };
 export const PATHAO_KEY_REFUSED = "pathao_key_refused";
+const TOO_LATE: AppText = {
+  en: "Pathao took too long to answer. Nothing was sent. Try again.",
+  bn: "Pathao উত্তর দিতে বেশি সময় নিয়েছে। কিছু পাঠানো হয়নি। আবার চেষ্টা করুন।",
+};
 const refused = () => new ProviderError("misconfigured", REFUSED, { code: PATHAO_KEY_REFUSED });
 const notRenewed = () => new ProviderError("retryable", NOT_RENEWED, { code: "pathao_key_not_renewed" });
 
@@ -93,11 +104,12 @@ export type PathaoClient = ReturnType<typeof pathaoClient>;
  * even soon after a refusal, and calls one refusal by its name. Throws `misconfigured` when a setting is missing.
  */
 export function pathaoClient(ctx: PluginContext, { timeoutMs, askNow = false, onCall = () => undefined }: { timeoutMs?: number; askNow?: boolean; onCall?: () => void } = {}) {
+  const began = Date.now();
   const base = trimTrailingCharacter(requireText(ctx, "pathao_base_url", "Pathao: API address"), "/");
   const saved: PathaoKey = {
     apiToken: requireText(ctx, "pathao_api_token", "Pathao: API token"),
     refreshToken: optionalText(ctx, "pathao_refresh_token") ?? null,
-    endsAt: null, renewing: false, refusals: 0, renewAfter: 0, failingSince: null, keepAliveAt: 0, told: false,
+    endsAt: null, renewing: false, timedOut: false, refusals: 0, renewAfter: 0, failingSince: null, keepAliveAt: 0, told: false,
   };
   let entry: Promise<string> | undefined;
   const entryKey = () => (entry ??= sha256Hex([base, saved.apiToken, saved.refreshToken].join("\n")).then((hash) => `pathao-key:${hash.slice(0, 32)}`));
@@ -141,8 +153,6 @@ export function pathaoClient(ctx: PluginContext, { timeoutMs, askNow = false, on
     const next: PathaoKey = {
       ...key, renewing: false, refusals: Math.min(refusals, OVER),
       renewAfter: Date.now() + (over ? REFUSED_RETRY_MS : REFUSED_ONCE_RETRY_MS),
-      // One refusal is an answer: the next is waited for as long as the first was.
-      failingSince: over ? key.failingSince : null,
     };
     const stands = await settle(next, key, revision);
     if (stands !== next) return stands.apiToken;
@@ -153,7 +163,7 @@ export function pathaoClient(ctx: PluginContext, { timeoutMs, askNow = false, on
   async function renew({ key, revision }: Kept): Promise<string | null> {
     if (!key.refreshToken) return refuse(key, revision, OVER);
     const started = Date.now();
-    const claimed: PathaoKey = { ...key, renewing: true, renewAfter: started + RENEWAL_CLAIM_MS, failingSince: key.failingSince ?? started };
+    const claimed: PathaoKey = { ...key, renewing: true, timedOut: false, renewAfter: started + RENEWAL_CLAIM_MS, failingSince: key.failingSince ?? started };
     let claim: number;
     try {
       claim = await write(claimed, revision);
@@ -161,8 +171,11 @@ export function pathaoClient(ctx: PluginContext, { timeoutMs, askNow = false, on
       if (platformErrorCode(error) === "kv_conflict") return null;
       throw error;
     }
-    const unanswered = () => {
-      if (key.refusals >= OVER || started - claimed.failingSince! > GIVE_UP_MS) return refuse(claimed, claim, OVER);
+    const unanswered = async (timedOut = false) => {
+      const next = { ...claimed, timedOut };
+      if (key.refusals >= OVER || started - claimed.failingSince! > GIVE_UP_MS) return refuse(next, claim, OVER);
+      const stands = timedOut ? await settle(next, key, claim) : next;
+      if (stands !== next) return stands.apiToken;
       throw notRenewed();
     };
     let status: number;
@@ -173,12 +186,12 @@ export function pathaoClient(ctx: PluginContext, { timeoutMs, askNow = false, on
         method: "POST",
         headers: { "Content-Type": "application/json", Accept: "application/json" },
         body: JSON.stringify({ refresh_token: key.refreshToken }),
-        timeoutMs: key.failingSince === null ? RENEWAL_TIMEOUT_MS : RENEWAL_RETRY_TIMEOUT_MS,
+        timeoutMs: key.timedOut ? RENEWAL_RETRY_TIMEOUT_MS : RENEWAL_TIMEOUT_MS,
       });
       status = response.status;
       answer = parseJsonObject(await response.text());
-    } catch {
-      return unanswered();
+    } catch (error) {
+      return unanswered(platformErrorCode(error) === "http_timeout");
     }
     // Only Pathao's own answer refuses: a page of something before it says nothing about the pair.
     if (answer && [400, 401, 403, 422].includes(status)) return refuse(claimed, claim, key.refusals + 1);
@@ -192,6 +205,7 @@ export function pathaoClient(ctx: PluginContext, { timeoutMs, askNow = false, on
       refreshToken: typeof pair.refresh_token === "string" && pair.refresh_token ? pair.refresh_token : null,
       endsAt: now + life,
       renewing: false,
+      timedOut: false,
       refusals: 0,
       renewAfter: now + Math.min(RENEWAL_REST_MS, life / 2),
       failingSince: null,
@@ -236,10 +250,12 @@ export function pathaoClient(ctx: PluginContext, { timeoutMs, askNow = false, on
   /**
    * One request. A 401 did nothing at Pathao, so it is sent once more with a
    * new token. It throws a certain `ProviderError` when no token could be had;
-   * any other throw is the request's own, whose outcome is unknown.
+   * any other throw is the request's own, whose outcome is unknown. An
+   * `order` is not sent late (LAST_ORDER_MS); that throw is certain too.
    */
-  async function send(path: string, body?: unknown): Promise<PluginHttpResponse> {
+  async function send(path: string, body?: unknown, { order = false } = {}): Promise<PluginHttpResponse> {
     const request = (bearer: string) => {
+      if (order && Date.now() - began > LAST_ORDER_MS) throw new ProviderError("retryable", TOO_LATE, { code: "pathao_too_late" });
       onCall();
       return ctx.http.fetch(`${base}${path}`, {
         method: body === undefined ? "GET" : "POST",

@@ -387,7 +387,7 @@ const pathao = defineCourierProvider({
     let ok: boolean;
     let answer: Record<string, unknown>;
     try {
-      const response = await pathao.send("/v2/orders", body);
+      const response = await pathao.send("/v2/orders", body, { order: true });
       status = response.status;
       ok = response.ok;
       answer = (await response.json<Record<string, unknown>>()) ?? {};
