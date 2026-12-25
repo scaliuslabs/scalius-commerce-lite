@@ -20,7 +20,6 @@ import {
   CASH_ON_DELIVERY_AMOUNT_REASON,
   COD_PAYMENT_METHOD,
   createCODTrackingInsertValues,
-  requestSessionCancelStatement,
   codMoveStatement,
   prepareCODCollection,
   recordCODFailure,
