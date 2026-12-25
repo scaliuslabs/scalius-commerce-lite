@@ -6,6 +6,7 @@
 import { heroImageCandidate, type StorefrontHeroLayout } from "@/lib/homepage-hero";
 import { currentRequestTheme } from "@/lib/storefront-theme-context";
 import { storefrontCopy } from "@/lib/storefront-copy";
+import type { StorefrontBannerLook } from "@scalius/shared/storefront-theme";
 import HeroCopy from "./HeroCopy.astro";
 import {
   HERO_SLIDE_DEFAULT_FOCAL_POINT,
@@ -35,6 +36,8 @@ interface Props {
   rounded?: boolean;
   /** The words sit on a band over the photo, or (wide editorial) on a panel beside it. */
   overlay?: "band" | "editorial";
+  /** Where the words stand and their colours. */
+  look?: StorefrontBannerLook | undefined;
 }
 
 const {
@@ -48,6 +51,7 @@ const {
   frameHeight,
   rounded = true,
   overlay = "band",
+  look,
 } = Astro.props;
 const { language } = await currentRequestTheme(Astro.locals);
 const copy = storefrontCopy(language).home;
@@ -90,7 +94,7 @@ if (images.length === 0) return;
           // as the LCP preload in pages/index.astro, so the browser picks one
           // candidate for both. The <source> media keeps the other viewport's
           // banner (display:none) from downloading at all.
-          const candidate = heroImageCandidate(image.url, type, layout);
+          const candidate = heroImageCandidate(image, type, layout, look);
           const source = candidate.srcset ?? candidate.src;
           return (
             <div
@@ -128,7 +132,7 @@ if (images.length === 0) return;
                     decoding={index === 0 && priority ? "sync" : "async"}
                   />
                 </picture>
-                <HeroCopy heading={headline} text={supportingText} buttonLabel={buttonLabel} price={image.price} tone={overlay} />
+                <HeroCopy heading={headline} text={supportingText} buttonLabel={buttonLabel} price={image.price} tone={overlay} look={look} pager={images.length > 1} />
               </SlideFrame>
             </div>
           );

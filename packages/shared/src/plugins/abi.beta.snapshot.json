@@ -78,6 +78,9 @@
       },
       "retryable": {
        "type": "boolean"
+      },
+      "uncertain": {
+       "type": "boolean"
       }
      },
      "required": [

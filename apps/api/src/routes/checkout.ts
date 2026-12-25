@@ -6,7 +6,7 @@ import { createRoute } from "../openapi/route";
 import { getCheckoutConfig } from "@scalius/core/modules/checkout";
 import { requestPaymentProviders } from "../plugins/providers/payment";
 import { requestAppProviders } from "../plugins/providers/app-providers";
-import { errorResponses, errorResponseSchema, jsonResponse, successEnvelope } from "../schemas/responses";
+import { errorResponseSchema, jsonResponse, successEnvelope } from "../schemas/responses";
 import { readinessSchema } from "../schemas/readiness";
 
 import { ok } from "../utils/api-response";
@@ -53,7 +53,10 @@ const checkoutGatewaySchema = z.object({
 });
 
 const checkoutConfigSchema = z.object({
-  gateways: z.array(checkoutGatewaySchema).max(32),
+  gateways: z.array(checkoutGatewaySchema).max(32).openapi({ description: "The methods that pay in this page's currency." }),
+  storeGateways: z.array(checkoutGatewaySchema.omit({ currencies: true, amountLimits: true })).max(32).openapi({
+    description: "Every method the store takes, in any currency. An order is in its delivery country's currency, whatever page the buyer came from: its quote's `allowedPaymentMethods` names the ones that pay it.",
+  }),
   activeDefaultMethod: z.string().optional(),
   guestCheckoutEnabled: z.boolean(),
   /** Settings → Customer accounts. `channels` lists only chosen code channels that can send now. */
@@ -113,7 +116,7 @@ const checkoutConfigSchema = z.object({
     label: z.object({ en: z.string().max(200), bn: z.string().max(200) }),
   }),
   giftCardsLive: z.boolean().openapi({
-    description: "The store holds a live gift card (active, unexpired, with a balance, in a currency this page sells in). Read only when every enabled method is cash on delivery or the invoice (a guest there has cash alone, or nothing, and a gift card is their other way to pay); false on any other store.",
+    description: "The store holds a live gift card (active, unexpired, with a balance, in the shop's or a market's currency). Read only when every enabled method is cash on delivery or the invoice (a guest there has cash alone, or nothing, and a gift card is their other way to pay); false on any other store.",
   }),
 });
 
@@ -135,10 +138,9 @@ const getCheckoutConfigRoute = createRoute({
   },
   responses: {
     200: jsonResponse("Checkout configuration", successEnvelope(checkoutConfigSchema)),
-    404: errorResponses[404],
     503: jsonResponse("Checkout configuration temporarily unavailable", errorResponseSchema),
-    500: errorResponses[500],
-  }
+  },
+  onlyErrors: [404, 500],
 });
 
 app.openapi(getCheckoutConfigRoute, async (c) => {

@@ -28,7 +28,7 @@ import {
   API_SUPPORTED_MAJORS,
 } from "../release";
 import { ok } from "../utils/api-response";
-import { errorResponses, jsonResponse, successEnvelope } from "../schemas/responses";
+import { jsonResponse, successEnvelope } from "../schemas/responses";
 
 const app = new OpenAPIHono<{ Bindings: Env }>();
 
@@ -132,7 +132,8 @@ const metaRoute = createRoute({
   },
   tags: ["Platform"],
   summary: "Get the runtime release, API majors, database schema revision, and automation contracts",
-  responses: { 200: jsonResponse("Compatibility discovery document", successEnvelope(metaSchema)), 500: errorResponses[500] },
+  responses: { 200: jsonResponse("Compatibility discovery document", successEnvelope(metaSchema)) },
+  onlyErrors: [500],
 });
 
 app.openapi(metaRoute, async (c) => {

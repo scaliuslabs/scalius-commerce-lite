@@ -3,7 +3,6 @@ import { runCountingDatabaseCalls, runWithReadObserver, type DatabaseCalls } fro
 import { createEventWriteObserver } from "./middleware/event-dispatch";
 import { publishRealtime, tableChanges } from "./realtime/publish";
 import { compactCacheDeps } from "@scalius/database/cache-dep-writes";
-import { releaseExpiredReservations, sweepExpiredReservationHistory } from "@scalius/core/modules/inventory";
 import { sweepReviewRequests } from "@scalius/core/modules/reviews";
 import { sweepDigitalUploads } from "@scalius/core/modules/digital";
 import { finishStalledMediaDeletes, reconcileExpiredMediaUploads } from "@scalius/core/modules/media";
@@ -246,25 +245,6 @@ export interface MaintenanceSweep {
  * everything has run.
  */
 export const MAINTENANCE_SWEEPS: readonly MaintenanceSweep[] = [
-  {
-    // A reservation expires after 30 minutes; stock waits at most one more rotation.
-    name: "inventory_expiry_sweep",
-    cost: { own: 3, limits: ["maintenance.inventoryExpiryPerRun"] },
-    async run({ db, timed, share }) {
-      const result = await timed("inventory_expiry_sweep", () =>
-        releaseExpiredReservations(db, 30, {
-          limit: share.of("maintenance.inventoryExpiryPerRun"),
-        }),
-      );
-      if (result.found > 0 || result.hasMore || result.errors.length > 0) {
-        console.log(
-          `[scheduled] Inventory expiry sweep: found=${result.found}, released=${result.released}` +
-            `, limit=${result.limit}, hasMore=${result.hasMore}` +
-            (result.errors.length > 0 ? `, errors=${result.errors.length}` : ""),
-        );
-      }
-    },
-  },
   {
     // Each order is a bounded repair (inventory, gift cards), a few per run at small capacity.
     name: "stale_incomplete_order_cleanup",
@@ -746,8 +726,8 @@ export const MAINTENANCE_SWEEPS: readonly MaintenanceSweep[] = [
   {
     // Retention of settled events and deliveries, after the dispatch sweep.
     name: "event_outbox_retention",
-    cost: { own: 15 },
-    async run({ db, timed, runContext, share }) {
+    cost: { own: 18 },
+    async run({ db, env, timed, runContext, share }) {
       const nowSeconds = Math.floor(tickDate(runContext).getTime() / 1000);
       // Three independent purges: a failure of one is logged (by `timed`) and
       // rethrown after the others ran, so it never skips them.
@@ -773,7 +753,7 @@ export const MAINTENANCE_SWEEPS: readonly MaintenanceSweep[] = [
         },
         async () => {
           // Per-order history past every window that reads it (checkout replays,
-          // receipts, notification dedupe, review requests): one round trip.
+          // receipts, notification dedupe, courier updates, review requests): one round trip.
           // small capacity caps the rows it deletes a day (storeLimits), so a store with a
           // long history catches up without spending its daily writes.
           const cursor = await readMaintenanceCursor(db, "order-history");
@@ -783,22 +763,28 @@ export const MAINTENANCE_SWEEPS: readonly MaintenanceSweep[] = [
             limit: share.scaled(ORDER_HISTORY_RETENTION_LIMIT),
             saved: cursor.value,
           });
+          // The first run of a day saves the database's size, which Home reads its pace from.
+          if (cursor.value.day !== String(allowance.day)) {
+            const { saveDatabaseSize } = await import("./scheduled/database-size");
+            await timed("database_size_save", () => saveDatabaseSize(db, env, nowSeconds * 1000));
+          }
           if (allowance.limit === 0) return;
           const history = await timed("order_history_retention", () => pruneOrderHistory(db, {
             nowSeconds,
             limit: allowance.limit,
-            checkoutCursor: cursor.value.checkoutAttempts,
+            cursors: cursor.value,
           }));
           const deleted = orderHistoryRowsDeleted(history);
           await cursor.save({
-            checkoutAttempts: history.checkoutCursor,
+            ...history.cursors,
             day: String(allowance.day),
             spent: String(allowance.spent + deleted),
           });
-          if (history.checkoutAttempts + history.receipts + history.notifications + history.reviewRequests > 0) {
+          if (deleted > 0) {
             console.log(
               `[scheduled] Order history retention: checkoutAttempts=${history.checkoutAttempts}, receipts=${history.receipts}, ` +
-                `notifications=${history.notifications}, reviewRequests=${history.reviewRequests}`,
+                `notifications=${history.notifications}, notificationReceipts=${history.notificationReceipts}, ` +
+                `courierUpdates=${history.courierUpdates}, reviewRequests=${history.reviewRequests}`,
             );
           }
         },
@@ -1101,18 +1087,14 @@ async function runScheduledMaintenanceInner(
     if (failures.length > 0) throw failures[0];
   };
   const at = runContext.scheduledAt ?? null;
-  const sweeps = dueSweepIndexes(runContext.scheduledAt, MAINTENANCE_SWEEPS.length).map((index) => MAINTENANCE_SWEEPS[index]!);
-  const wait = (jobs: readonly WaitingJob[]) => counted(() => saveWaitingJobs(db, jobs)).catch((error: unknown) => failures.push(error));
+  const timeZone = storeTimeZoneOf(env);
+  const sweepsAt = (minute: number | undefined) => dueSweepIndexes(minute, MAINTENANCE_SWEEPS.length).map((index) => MAINTENANCE_SWEEPS[index]!);
 
   // Once a day (the 02:00 store-time minute) the nightly pass has the
-  // invocation to itself; the drains continue next minute, after the sweeps
-  // whose turn this was.
-  if (isNightlyCatalogTick(runContext.scheduledAt, storeTimeZoneOf(env))) {
+  // invocation to itself; everything else continues next minute.
+  if (isNightlyCatalogTick(runContext.scheduledAt, timeZone)) {
     runContext.worked = true;
     await counted(() => runNightlyPass({ db, runContext, timed })).catch((error: unknown) => failures.push(error));
-    const waited = await counted(() => takeWaitingJobs(db));
-    const next = [...waited, ...sweeps.filter(({ name }) => !waited.some(({ job }) => job === name)).map(({ name }) => ({ job: name, at }))];
-    if (next.length > 0) await wait(next);
     await publishAndEnd();
     return;
   }
@@ -1121,7 +1103,7 @@ async function runScheduledMaintenanceInner(
   const due = await counted(() => timed("due_work_probe", () => readDueDrains(db, [...drains, WAITING_JOBS])));
   const waited = !due || due.has(WAITING_JOBS.name) ? await counted(() => takeWaitingJobs(db)) : [];
 
-  // The jobs the last tick did not reach, the drains with due work, the rotation's next sweeps (every one on a
+  // The jobs the last tick did not reach (after the nightly pass, the sweeps of its minute), the drains with due work, the rotation's next sweeps (every one on a
   // standard capacity's sweep tick or a manual run), then the drains that can wait.
   const turns = new Map<string, { job: MaintenanceSweep | BackgroundDrain; turnAt: number | null }>();
   const take = (job: MaintenanceSweep | BackgroundDrain, turnAt: number | null) => {
@@ -1131,7 +1113,9 @@ async function runScheduledMaintenanceInner(
     const known = [...BACKGROUND_DRAINS, ...MAINTENANCE_SWEEPS].find(({ name }) => name === job);
     if (known) take(known, missed);
   }
-  for (const job of [...drains.filter((drain) => !drain.last), ...sweeps, ...drains.filter((drain) => drain.last)]) take(job, at);
+  const lastMinute = at === null ? undefined : at - DRAIN_TICK_MS;
+  if (isNightlyCatalogTick(lastMinute, timeZone)) for (const job of sweepsAt(lastMinute)) take(job, lastMinute!);
+  for (const job of [...drains.filter((drain) => !drain.last), ...sweepsAt(runContext.scheduledAt), ...drains.filter((drain) => drain.last)]) take(job, at);
 
   const left: WaitingJob[] = [];
   const probed = calls.made;
@@ -1163,7 +1147,7 @@ async function runScheduledMaintenanceInner(
 
   if (left.length > 0) {
     console.warn(`[scheduled] the run is full after ${calls.made} database calls: ${left.map(({ job }) => job).join(", ")} go first on the next tick`);
-    await wait(left);
+    await counted(() => saveWaitingJobs(db, left)).catch((error: unknown) => failures.push(error));
   }
   await publishAndEnd();
 }
@@ -1178,23 +1162,6 @@ async function runNightlyPass({ db, runContext, timed }: Pick<SweepContext, "db"
       `soldRecommendations=${nightly.soldRecommendations}, projectionsChecked=${nightly.projectionsChecked}, ` +
       `projectionsRepaired=${nightly.projectionsRepaired}`,
   );
-  // The routine expiry sweep reads only recent reservations; once a day the
-  // history pass reads a bounded span of older ones from its cursor (e.g.
-  // holds left while the sweep was down), moving past what it read.
-  const historyCursor = await readMaintenanceCursor(db, "inventory-expiry-history");
-  const history = await timed("inventory_expiry_history_pass", () =>
-    sweepExpiredReservationHistory(db, {
-      after: historyCursor.value.after ? { at: Number(historyCursor.value.after), key: historyCursor.value.afterKey ?? null } : null,
-      limit: storeLimits().maintenance.inventoryExpiryPerRun,
-    }),
-  );
-  await historyCursor.save(history.next === null ? {} : { after: String(history.next.at), afterKey: history.next.key });
-  if (history.result && history.result.found > 0) {
-    console.log(
-      `[scheduled] Inventory expiry history pass: found=${history.result.found}, released=${history.result.released}, ` +
-        `hasMore=${history.result.hasMore}`,
-    );
-  }
   const { measurePluginStorage } = await import("./plugins/scheduled");
   await timed("plugin_storage_measure", () => measurePluginStorage(db));
   // A sampled drift check of the derived projections, repaired in place.

@@ -24,7 +24,7 @@ import {
 } from "@scalius/core/modules/payments";
 import { requestPaymentProviders } from "../../plugins/providers/payment";
 import { validateReceiptToken } from "../../utils/order-receipt-token";
-import { successEnvelope, errorResponses, serviceUnavailableResponse } from "../../schemas/responses";
+import { successEnvelope } from "../../schemas/responses";
 import { ok } from "../../utils/api-response";
 import { NotFoundError } from "../../utils/api-error";
 import { createPaymentSession, isPaymentSessionProcessingResult } from "./payment-session-create";
@@ -98,9 +98,8 @@ const createSessionRoute = createRoute({
       content: { "application/json": { schema: successEnvelope(z.union([cardSessionSchema, hostedSessionSchema])) } },
     },
     202: paymentSessionProcessingResponse,
-    ...errorResponses,
-    503: serviceUnavailableResponse,
   },
+  errors: [503],
 });
 
 app.openapi(createSessionRoute, async (c) => {
@@ -159,9 +158,8 @@ const reconcileRoute = createRoute({
       description: "Confirmed provider payment was scheduled for settlement",
       content: { "application/json": { schema: successEnvelope(reconcileResultSchema) } },
     },
-    ...errorResponses,
-    503: serviceUnavailableResponse,
   },
+  errors: [503],
 });
 
 app.openapi(reconcileRoute, async (c) => {

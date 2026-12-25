@@ -15,7 +15,7 @@ import {
   updateWarrantyPolicy,
 } from "@scalius/core/modules/warranty";
 import { created, ok } from "../../utils/api-response";
-import { conflictResponse, errorResponses, jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
+import { jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
 import {
   presentWarrantyPolicy,
   warrantyPolicyBodySchema,
@@ -30,8 +30,6 @@ const app = adminRouter();
 const TAG = "Admin - Warranty policies";
 const policyParam = z.object({ id: warrantyPolicyIdSchema });
 const policyEnvelope = successEnvelope(z.object({ policy: warrantyPolicySchema }));
-const writeResponses = { ...errorResponses, 409: conflictResponse };
-
 app.openapi(createRoute({
   operationId: "dashboard.warranty_policies.list",
   permission: PERMISSIONS.PRODUCTS_VIEW,
@@ -45,7 +43,7 @@ app.openapi(createRoute({
       archived: z.enum(["include"]).optional().openapi({ description: "`include` lists archived policies too (after the live ones)" }),
     }),
   },
-  responses: { 200: jsonResponse("Policies", successEnvelope(z.object({ items: z.array(warrantyPolicySchema) }))), ...errorResponses },
+  responses: { 200: jsonResponse("Policies", successEnvelope(z.object({ items: z.array(warrantyPolicySchema) }))) },
 }), async (c) => {
   const policies = await listWarrantyPolicies(c.get("db"), { includeArchived: c.req.valid("query").archived === "include" });
   return ok(c, { items: policies.map(presentWarrantyPolicy) });
@@ -60,7 +58,7 @@ app.openapi(createRoute({
   tags: [TAG],
   summary: "One warranty policy",
   request: { params: policyParam },
-  responses: { 200: jsonResponse("The policy", policyEnvelope), ...errorResponses },
+  responses: { 200: jsonResponse("The policy", policyEnvelope) },
 }), async (c) => {
   return ok(c, { policy: presentWarrantyPolicy(await getWarrantyPolicy(c.get("db"), c.req.valid("param").id)) });
 });
@@ -74,7 +72,8 @@ app.openapi(createRoute({
   tags: [TAG],
   summary: "Add a warranty policy (its first revision)",
   request: { body: jsonBody(warrantyPolicyBodySchema) },
-  responses: { 201: jsonResponse("The new policy", policyEnvelope), ...writeResponses },
+  responses: { 201: jsonResponse("The new policy", policyEnvelope) },
+  errors: [409],
 }), async (c) => {
   const policy = await createWarrantyPolicy(c.get("db"), c.req.valid("json"));
   return created(c, { policy: presentWarrantyPolicy(policy) });
@@ -90,7 +89,8 @@ app.openapi(createRoute({
   tags: [TAG],
   summary: "Edit a policy: a change makes the next revision (orders keep the one they bought)",
   request: { params: policyParam, body: jsonBody(warrantyPolicyUpdateBodySchema) },
-  responses: { 200: jsonResponse("The policy", policyEnvelope), ...writeResponses },
+  responses: { 200: jsonResponse("The policy", policyEnvelope) },
+  errors: [409],
 }), async (c) => {
   const policy = await updateWarrantyPolicy(c.get("db"), c.req.valid("param").id, c.req.valid("json"));
 
@@ -107,7 +107,8 @@ app.openapi(createRoute({
   tags: [TAG],
   summary: "Archive a policy: buyers stop seeing it and new orders stop freezing it (orders keep theirs)",
   request: { params: policyParam },
-  responses: { 200: jsonResponse("The archived policy", policyEnvelope), ...writeResponses },
+  responses: { 200: jsonResponse("The archived policy", policyEnvelope) },
+  errors: [409],
 }), async (c) => {
   const policy = await archiveWarrantyPolicy(c.get("db"), c.req.valid("param").id);
 
@@ -123,7 +124,8 @@ app.openapi(createRoute({
   tags: [TAG],
   summary: "Restore an archived policy; products still using it show it again",
   request: { params: policyParam },
-  responses: { 200: jsonResponse("The restored policy", policyEnvelope), ...writeResponses },
+  responses: { 200: jsonResponse("The restored policy", policyEnvelope) },
+  errors: [409],
 }), async (c) => {
   const policy = await restoreWarrantyPolicy(c.get("db"), c.req.valid("param").id);
 

@@ -84,8 +84,8 @@ export type ThemeEditorCommand =
   | { source: typeof THEME_EDITOR_SOURCE; type: "connect"; inspector: boolean; scrollY: number | null }
   /** Inspector on: a click selects. Off: the page behaves as buyers see it. */
   | { source: typeof THEME_EDITOR_SOURCE; type: "inspector"; on: boolean }
-  /** Bring a mark into view only when it is outside the view, to the nearest edge. */
-  | { source: typeof THEME_EDITOR_SOURCE; type: "reveal"; id: string }
+  /** Bring a mark into view only when it is outside the view, to the nearest edge; `slide`: its carousel shows that slide while the part is edited. */
+  | { source: typeof THEME_EDITOR_SOURCE; type: "reveal"; id: string; slide?: number }
   /** Theme tokens as custom properties (`--name: value`), applied at once. */
   | { source: typeof THEME_EDITOR_SOURCE; type: "tokens"; vars: Record<string, string> }
   /** The whole unsaved document: the storefront paints tokens, fonts and card attributes from it. */
@@ -197,7 +197,8 @@ function readThemeEditorCommand(message: Record<string, unknown>): ThemeEditorCo
     case "inspector":
       return typeof message.on === "boolean" ? { source, type: "inspector", on: message.on } : null;
     case "reveal":
-      return markId(message.id) ? { source, type: "reveal", id: message.id } : null;
+      return markId(message.id) && (message.slide === undefined || (Number.isInteger(message.slide) && (message.slide as number) >= 0 && (message.slide as number) < 100))
+        ? { source, type: "reveal", id: message.id, ...(message.slide === undefined ? {} : { slide: message.slide as number }) } : null;
     case "tokens": {
       const vars = record(message.vars);
       if (!vars) return null;

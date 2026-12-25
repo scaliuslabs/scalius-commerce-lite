@@ -36,8 +36,6 @@ import { keysetOrderBy } from "@scalius/core/utils/keyset";
 import { created, ok } from "../../utils/api-response";
 import { AppError, NotFoundError } from "../../utils/api-error";
 import {
-  conflictResponse,
-  errorResponses,
   jsonBody,
   jsonResponse,
   namedSharedSchema,
@@ -55,8 +53,6 @@ const app = adminRouter();
 const ReviewResource = namedSharedSchema(EVENT_REPRESENTATION_SCHEMAS.review, "ReviewResource");
 const reviewEnvelope = successEnvelope(z.object({ review: ReviewResource }));
 const idParam = z.object({ id: z.string().min(1).max(80) });
-const readResponses = { 400: errorResponses[400], 401: errorResponses[401], 403: errorResponses[403], 404: errorResponses[404], 429: errorResponses[429], 500: errorResponses[500] };
-const writeResponses = { ...errorResponses, 409: conflictResponse };
 const CREATE_OPERATION = "dashboard.resources.reviews.create";
 
 async function readReview(db: Parameters<typeof readReviewRepresentations>[0], id: string) {
@@ -89,10 +85,7 @@ app.openapi(createRoute({
       customerId: z.string().min(1).max(128).optional().openapi({ description: "Only this customer's reviews." }),
     }),
   },
-  responses: {
-    200: jsonResponse("A page of reviews", successEnvelope(z.object({ reviews: z.array(ReviewResource), nextCursor: nextCursorSchema }))),
-    ...readResponses,
-  },
+  responses: { 200: jsonResponse("A page of reviews", successEnvelope(z.object({ reviews: z.array(ReviewResource), nextCursor: nextCursorSchema }))) },
 }), async (c) => {
   const query = c.req.valid("query");
   const db = c.get("db");
@@ -107,7 +100,7 @@ app.openapi(createRoute({
     cursor: query.cursor,
     limit: query.limit,
     where,
-    ids: (condition, limit) => db.select({ id: productReviews.id }).from(productReviews).where(condition).orderBy(...keysetOrderBy(order)).limit(limit).all(),
+    ids: (fields, condition, limit) => db.select(fields).from(productReviews).where(condition).orderBy(...keysetOrderBy(order)).limit(limit).all(),
     load: (ids) => readReviewRepresentations(db, ids),
   });
   return ok(c, { reviews: page.items, nextCursor: page.nextCursor });
@@ -124,7 +117,7 @@ app.openapi(createRoute({
   summary: "Get a product review",
   description: "One review as its webhooks carry it, with the revision to moderate it at. The reviewer's name reads null without read_customer_names.",
   request: { params: idParam },
-  responses: { 200: jsonResponse("The review", reviewEnvelope), ...readResponses },
+  responses: { 200: jsonResponse("The review", reviewEnvelope) },
 }), async (c) => ok(c, { review: await readReview(c.get("db"), c.req.valid("param").id) }));
 
 const textInput = (max: number) => characterText(max).nullable().optional();
@@ -159,7 +152,8 @@ app.openapi(createRoute({
             verified: z.boolean().optional().openapi({ description: "Claims a verified purchase: accepted only with an `orderItemId` that proves it." }),
           }).strict()),
   },
-  responses: { 201: jsonResponse("The review", reviewEnvelope), ...writeResponses },
+  responses: { 201: jsonResponse("The review", reviewEnvelope) },
+  errors: [409],
 }), async (c) => {
   const appId = requestAppId(c);
   if (!appId) throw new AppError(403, "app_principal_required", "Only an app writes a review here; staff moderate buyers' reviews.");
@@ -204,7 +198,8 @@ app.openapi(createRoute({
       expectedRevision: z.number().int().min(1).openapi({ description: "The review's `revision` you read." }),
     }).strict()),
   },
-  responses: { 200: jsonResponse("The review", reviewEnvelope), ...writeResponses },
+  responses: { 200: jsonResponse("The review", reviewEnvelope) },
+  errors: [409],
 }), async (c) => {
   const db = c.get("db");
   const body = c.req.valid("json");
@@ -231,7 +226,8 @@ app.openapi(createRoute({
             expectedRevision: z.number().int().min(1).openapi({ description: "The review's `revision` you read." }),
           }).strict()),
   },
-  responses: { 200: jsonResponse("The review", reviewEnvelope), ...writeResponses },
+  responses: { 200: jsonResponse("The review", reviewEnvelope) },
+  errors: [409],
 }), async (c) => {
   const db = c.get("db");
   const body = c.req.valid("json");

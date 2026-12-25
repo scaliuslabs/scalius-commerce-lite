@@ -13,6 +13,7 @@ export * from "./bundle-discounts";
 export * from "./authority";
 export * from "./policy";
 export * from "./flow";
+export * from "./order-payment";
 export * from "./flow-settings";
 export * from "./config";
 export * from "./readiness";

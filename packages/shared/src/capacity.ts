@@ -429,12 +429,6 @@ export const LIMITS = /* @__PURE__ */ (() => ({
       from: `${TICK_TEST}: 26 database calls a job on average, 35 at most`,
       floor: 1, ceiling: 64, ceilingWhy: "there are fewer jobs than that",
     }),
-    inventoryExpiryPerRun: limit({
-      means: "Expired stock reservations one run releases.",
-      costs: { dbCallsPerRun: [30, 5] },
-      from: TICK_TEST,
-      floor: 1, ceiling: 50, ceilingWhy: TICK_WHY,
-    }),
     staleOrdersPerRun: limit({
       means: "Abandoned unpaid orders one run closes, giving back their stock and gift cards.",
       costs: { dbCallsPerRun: [15, 16] },
@@ -890,7 +884,7 @@ export function fitsInRun(calls: RunCalls, facts: Facts = storeFacts()): boolean
 
 /** This store's value of a limit, and the calls one unit of it makes. */
 export function limitCost(name: string): { value: number; each: RunCalls } {
-  const spec = namedLimits().find(([known]) => known === name)?.[1];
+  const spec = [...namedLimits()].find(([known]) => known === name)?.[1];
   if (!spec || isChoice(spec)) throw new Error(`${name} is not a limit with a cost.`);
   const value = name.split(".").reduce<unknown>((group, key) => (group as Record<string, unknown>)[key], storeLimits()) as number;
   return { value, each: { database: spec.costs.dbCallsPerRun?.[1] ?? 0, outside: spec.costs.outsideCallsPerRun?.[1] ?? 0 } };

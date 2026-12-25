@@ -5,6 +5,7 @@ import {
   SignInAccessCard,
   TrustedWebsitesCard,
 } from "~/components/admin/settings/AdvancedSettings";
+import { DatabaseRoomCard } from "~/components/admin/settings/DatabaseRoomCard";
 import { SettingsPage } from "~/components/admin/settings/SettingsPage";
 import { settingsHead } from "~/components/admin/settings/settings-nav";
 import { useHasPermission } from "~/contexts/PermissionContext";
@@ -31,6 +32,7 @@ function AdvancedSettingsPage() {
       <TrustedWebsitesCard />
       <ImageDeliveryCard />
       <SignInAccessCard />
+      <DatabaseRoomCard />
       <RefreshStoreCard />
     </SettingsPage>
   );

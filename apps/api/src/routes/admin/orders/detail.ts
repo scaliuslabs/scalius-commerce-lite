@@ -30,6 +30,7 @@ import {
     type OrderPaymentRecoveryPreview,
     updateOrderDetailsSchema,
     restoreOrderSchema,
+    getOrderLocationCover,
     setOrderFulfillmentLocation,
     setOrderFulfillmentLocationSchema,
 } from "@scalius/core/modules/orders";
@@ -57,11 +58,9 @@ import { and, eq, sql } from "drizzle-orm";
 import { ForbiddenError, NotFoundError, ServiceUnavailableError } from "../../../utils/api-error";
 import { ok, created, noContent } from "../../../utils/api-response";
 import {
-  errorResponses,
   jsonBody,
   jsonResponse,
   noContentResponse,
-  serviceUnavailableResponse,
   successEnvelope,
 } from "../../../schemas/responses";
 import { storedObjectKeyUrl } from "@scalius/core/integrations/storage";
@@ -107,10 +106,8 @@ import {
 } from "@scalius/core/modules/notifications";
 import { principalIdempotencyKey } from "../idempotency-key";
 import {
-    type AdminRouteContext,
-    type AdminRouteHandler,
-    bulkRequestKeySchema,
-    adminOrderResourceMutationErrorResponses,
+  type AdminRouteContext,
+  type AdminRouteHandler,
 } from "./shared";
 import { notificationSender } from "../../../background/notification-sender";
 import { autoFulfilAfterResponse } from "../../../background/auto-fulfil";
@@ -310,7 +307,7 @@ const formDataProductSchema = z.object({
 const timelineEventSchema = z.object({
     id: z.string(),
     kind: z.enum(ORDER_EVENT_KINDS),
-    body: z.string().nullable(),
+    body: z.string().nullable().openapi({ description: "The line's words. On `request_submitted` they are the buyer's own: an app without `read_conversations` gets null, here and in `data.reason`." }),
     data: z.record(z.string(), z.unknown()).nullable(),
     actorName: z.string().nullable(),
     actorId: z.string().nullable().openapi({ description: "Who wrote the line: `app:<id>` for an app, the staff member's id for staff, null for the system." }),
@@ -333,18 +330,21 @@ const getTimelineRoute = createRoute({
             limit: z.coerce.number().int().min(1).max(100).default(50),
         }),
     },
-    responses: {
-        200: jsonResponse("Timeline", successEnvelope(z.object({ events: z.array(timelineEventSchema), nextCursor: z.string().nullable() }))),
-        400: errorResponses[400],
-        404: errorResponses[404],
-    },
+    responses: { 200: jsonResponse("Timeline", successEnvelope(z.object({ events: z.array(timelineEventSchema), nextCursor: z.string().nullable() }))) },
+    onlyErrors: [400, 404],
 });
 
 app.openapi(getTimelineRoute, (async (c: AdminRouteContext<typeof getTimelineRoute>) => {
     // `own` marks the viewer's comments: an app's own (app:<id>) or the staff member's.
     const query = c.req.valid("query");
     const page = await listOrderTimelinePage(c.get("db"), c.req.valid("param").id, requestActorId(c), query.cursor, query.limit);
-    return ok(c, { ...page, events: page.events.map((event) => ({ ...event, createdAt: event.createdAt.toISOString() })) });
+    // What a buyer wrote with a request is their message: an app reads it with the scope for messages.
+    const messages = !c.get("pluginPrincipal") || (c.get("adminPermissions") as ReadonlySet<string> | undefined)?.has(PERMISSIONS.CONVERSATIONS_VIEW) === true;
+    return ok(c, { ...page, events: page.events.map((event) => ({
+        ...event,
+        ...(event.kind === "request_submitted" && !messages ? { body: null, data: { ...event.data, reason: null } } : {}),
+        createdAt: event.createdAt.toISOString(),
+    })) });
 }) as unknown as AdminRouteHandler<typeof getTimelineRoute>);
 
 const addCommentRoute = createRoute({
@@ -365,7 +365,8 @@ const addCommentRoute = createRoute({
                 .max(ORDER_COMMENT_MAX_LENGTH),
         })),
     },
-    responses: { 201: jsonResponse("Comment added", successEnvelope(timelineEventSchema)), ...adminOrderResourceMutationErrorResponses },
+    responses: { 201: jsonResponse("Comment added", successEnvelope(timelineEventSchema)) },
+    onlyErrors: [400, 401, 403, 404, 409],
 });
 
 app.openapi(addCommentRoute, (async (c: AdminRouteContext<typeof addCommentRoute>) => {
@@ -392,10 +393,8 @@ const deleteCommentRoute = createRoute({
     tags: ["Admin - Orders"],
     summary: "Delete one of your own comments from the order timeline",
     request: { params: z.object({ id: z.string(), eventId: z.string() }) },
-    responses: {
-        200: jsonResponse("Comment deleted (or already gone)", successEnvelope(z.object({ deleted: z.literal(true) }))),
-        ...adminOrderResourceMutationErrorResponses,
-    },
+    responses: { 200: jsonResponse("Comment deleted (or already gone)", successEnvelope(z.object({ deleted: z.literal(true) }))) },
+    onlyErrors: [400, 401, 403, 404, 409],
 });
 
 app.openapi(deleteCommentRoute, (async (c: AdminRouteContext<typeof deleteCommentRoute>) => {
@@ -427,7 +426,8 @@ const releaseHoldRoute = createRoute({
     summary: "Release an app's hold after staff review",
     description: "The order can be shipped, handed over and moved on again once no hold is open. Releasing a released hold changes nothing.",
     request: { params: z.object({ id: z.string(), holdId: z.string().max(64) }) },
-    responses: { 200: jsonResponse("The released hold", successEnvelope(holdSchema)), ...adminOrderResourceMutationErrorResponses },
+    responses: { 200: jsonResponse("The released hold", successEnvelope(holdSchema)) },
+    onlyErrors: [400, 401, 403, 404, 409],
 });
 
 app.openapi(releaseHoldRoute, async (c) => {
@@ -471,11 +471,8 @@ const createPaymentRecoveryLinkRoute = createRoute({
     tags: ["Admin - Orders"],
     summary: "Issue a hosted-payment receipt recovery link",
     request: { params: z.object({ id: z.string() }) },
-    responses: {
-        201: jsonResponse("Hosted-payment recovery link issued", paymentRecoveryLinkResponseSchema),
-        ...adminOrderResourceMutationErrorResponses,
-        503: serviceUnavailableResponse,
-    },
+    responses: { 201: jsonResponse("Hosted-payment recovery link issued", paymentRecoveryLinkResponseSchema) },
+    onlyErrors: [400, 401, 403, 404, 409, 503],
 });
 
 app.openapi(createPaymentRecoveryLinkRoute, async (c) => {
@@ -520,7 +517,8 @@ const getOrderRoute = createRoute({
     tags: ["Admin - Orders"],
     summary: "Get order details",
     request: { params: z.object({ id: z.string() }) },
-    responses: { 200: jsonResponse("Order details", successEnvelope(orderDetailWithLineExtrasSchema)), 404: errorResponses[404] }
+    responses: { 200: jsonResponse("Order details", successEnvelope(orderDetailWithLineExtrasSchema)) },
+    onlyErrors: [404],
 });
 
 app.openapi(getOrderRoute, (async (c: AdminRouteContext<typeof getOrderRoute>) => {
@@ -574,10 +572,8 @@ const updateOrderDetailsRoute = createRoute({
     tags: ["Admin - Orders"],
     summary: "Edit the customer and delivery details of an order that has not shipped",
     request: { params: z.object({ id: z.string() }), body: jsonBody(updateOrderDetailsSchema) },
-    responses: {
-        200: jsonResponse("Details saved", successEnvelope(z.object({ id: z.string(), version: z.number().int().min(1) }))),
-        ...adminOrderResourceMutationErrorResponses,
-    },
+    responses: { 200: jsonResponse("Details saved", successEnvelope(z.object({ id: z.string(), version: z.number().int().min(1) }))) },
+    onlyErrors: [400, 401, 403, 404, 409],
 });
 
 app.openapi(updateOrderDetailsRoute, async (c) => {
@@ -589,18 +585,41 @@ app.openapi(updateOrderDetailsRoute, async (c) => {
     return ok(c, { id: result.id, version: result.version });
 });
 
+// ─── GET /:id/fulfillment-location ──────────────────────────────────────────
+
+const getFulfillmentLocationsRoute = createRoute({
+    operationId: "dashboard.orders.fulfillment_locations",
+    permission: PERMISSIONS.ORDERS_VIEW,
+    when: "Use when choosing a location that has what an order still has to send.",
+    method: "get",
+    path: "/{id}/fulfillment-location",
+    tags: ["Admin - Orders"],
+    summary: "Which locations hold the units an order still has to send",
+    description: "Active locations, the one holding most first. `needed` counts the order's unsent stock-tracked units; `units` how many of them stand at the location.",
+    request: { params: z.object({ id: z.string() }) },
+    onlyErrors: [404],
+    responses: {
+        200: jsonResponse("Locations", successEnvelope(z.object({
+            needed: z.number().int().min(0),
+            locations: z.array(z.object({ id: z.string(), name: z.string(), isDefault: z.boolean(), units: z.number().int().min(0) })),
+        }))),
+    },
+});
+
+app.openapi(getFulfillmentLocationsRoute, async (c) => ok(c, await getOrderLocationCover(c.get("db"), c.req.valid("param").id)));
+
 // ─── PUT /:id/fulfillment-location ──────────────────────────────────────────
 
 const setFulfillmentLocationRoute = createRoute({
     operationId: "dashboard.orders.fulfillment_location_set",
     permission: PERMISSIONS.ORDERS_EDIT,
     agent: { revision: "required" },
-    when: "Use when choosing which location an unshipped order's stock leaves from.",
+    when: "Use when choosing which location the unsent units of an order leave from.",
     method: "put",
     path: "/{id}/fulfillment-location",
     tags: ["Admin - Orders"],
-    summary: "Choose the location an unshipped order's stock leaves from",
-    description: "An active location, or null for the store default. Allowed until anything has left: no stock deducted and no ship or pickup fulfilment.",
+    summary: "Choose the location an order's unsent units leave from",
+    description: "An active location, or null for the store default. Allowed while the order is open, also after a part of it was sent: what left stays with the location it left.",
     request: { params: z.object({ id: z.string() }), body: jsonBody(setOrderFulfillmentLocationSchema) },
     responses: {
         200: jsonResponse("Fulfilment location saved", successEnvelope(z.object({
@@ -608,8 +627,8 @@ const setFulfillmentLocationRoute = createRoute({
             version: z.number().int().min(1),
             fulfillmentLocationId: z.string().nullable(),
         }))),
-        ...adminOrderResourceMutationErrorResponses,
     },
+    onlyErrors: [400, 401, 403, 404, 409],
 });
 
 app.openapi(setFulfillmentLocationRoute, async (c) => {
@@ -632,7 +651,8 @@ const restoreOrderRoute = createRoute({
     tags: ["Admin - Orders"],
     summary: "Restore an archived order to the active workspace",
     request: { params: z.object({ id: z.string() }), body: jsonBody(restoreOrderSchema) },
-    responses: { 204: noContentResponse, ...adminOrderResourceMutationErrorResponses }
+    responses: { 204: noContentResponse },
+    onlyErrors: [400, 401, 403, 404, 409],
 });
 
 app.openapi(restoreOrderRoute, async (c) => {
@@ -658,7 +678,8 @@ const getItemsRoute = createRoute({
     request: { params: z.object({ id: z.string() }) },
     responses: { 200: jsonResponse("Order items", successEnvelope(z.array(orderItemSchema.extend({
         currencyCode: z.string().openapi({ description: "The order's currency: the line's amounts are in it." }),
-    })))) }
+    })))) },
+    onlyErrors: [],
 });
 
 app.openapi(getItemsRoute, async (c) => {
@@ -741,7 +762,8 @@ const getPaymentsRoute = createRoute({
                 description: "The most a refund naming no lines may give back while the gift cards this order sold bound it (some were spent), in the order's currency; null when only the paid amount bounds it.",
             }),
         }))),
-    }
+    },
+    onlyErrors: [],
 });
 
 app.openapi(getPaymentsRoute, (async (c: AdminRouteContext<typeof getPaymentsRoute>) => {
@@ -861,6 +883,7 @@ const getNotificationsRoute = createRoute({
             notifications: z.array(orderNotificationOutboxSchema),
         }))),
     },
+    onlyErrors: [],
 });
 
 app.openapi(getNotificationsRoute, (async (c: AdminRouteContext<typeof getNotificationsRoute>) => {
@@ -891,6 +914,7 @@ const retryNotificationRoute = createRoute({
             skippedReason: z.string().optional(),
         }))),
     },
+    onlyErrors: [],
 });
 
 app.openapi(retryNotificationRoute, (async (c: AdminRouteContext<typeof retryNotificationRoute>) => {
@@ -940,6 +964,7 @@ const resendNotificationRoute = createRoute({
             skippedReason: z.string().optional(),
         }))),
     },
+    onlyErrors: [],
 });
 
 app.openapi(resendNotificationRoute, (async (c: AdminRouteContext<typeof resendNotificationRoute>) => {
@@ -984,8 +1009,8 @@ const getFormDataRoute = createRoute({
                 items: z.array(formDataItemSchema),
             }),
         }))),
-        404: errorResponses[404],
-    }
+    },
+    onlyErrors: [404],
 });
 
 app.openapi(getFormDataRoute, (async (c: AdminRouteContext<typeof getFormDataRoute>) => {

@@ -22,6 +22,7 @@ import {
 } from "./products";
 import { stableHash, truncateText } from "./values";
 import type { PricingCurrency } from "../currency-policy";
+import type { NumberStyle } from "../number-text";
 
 /** What to do with option axes past the second (Shopify's Option3). */
 export type ExtraOptionStrategy = "keep" | "skip" | "fold";
@@ -29,6 +30,8 @@ export type ExtraOptionStrategy = "keep" | "skip" | "fold";
 export interface ProductMappingOptions {
   /** The store currency at its price increment: imported prices are multiples of it. */
   currency: PricingCurrency;
+  /** How the store writes numbers (`numberStyle`): what a comma or point in a price the file does not explain means. */
+  numbers: NumberStyle;
   /** Option3 (and beyond): keep it as a third option (default), drop it, or make one product per value. */
   extraOptions?: ExtraOptionStrategy;
   /** Round prices to the store's price increment (whole taka by default in BDT) instead of failing those rows. */
