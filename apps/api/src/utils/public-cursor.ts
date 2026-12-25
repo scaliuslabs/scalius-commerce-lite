@@ -2,8 +2,9 @@
 // (`@scalius/shared/public-cursor`). The key is derived from SCALIUS_SECRET
 // with its own HKDF purpose, once per request (one signer per request);
 // nothing is stored or cached across requests.
+import { bytesToBase64Url } from "@scalius/shared/base64url";
 import { ServiceUnavailableError } from "@scalius/core/errors";
-import { deriveRuntimeSecret, encodeBase64Url, readMasterSecret } from "@scalius/shared/runtime-secrets";
+import { deriveRuntimeSecret, readMasterSecret } from "@scalius/shared/runtime-secrets";
 import { constantTimeEqual } from "./timing-safe";
 
 const PUBLIC_CURSOR_SECRET_PURPOSE = "public-discovery-cursor";
@@ -36,7 +37,7 @@ export function publicCursorSigner(env: PublicCursorEnv): PublicCursorSigner {
     );
   })());
   // The scope and the position cannot run together: the scope never holds a newline.
-  const signature = async (scope: string, position: string) => encodeBase64Url(new Uint8Array(
+  const signature = async (scope: string, position: string) => bytesToBase64Url(new Uint8Array(
     await crypto.subtle.sign("HMAC", await hmacKey(), encoder.encode(`${scope}\n${position}`)),
   ));
   return {

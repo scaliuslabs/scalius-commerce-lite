@@ -8,6 +8,7 @@
  * buyer: it travels in POST bodies to the same-origin account proxy only,
  * never in a URL, a log line or an analytics payload.
  */
+import { base64UrlToBytes } from "@scalius/shared/base64url";
 import { messagePushWorker, releasePushBeforeSignOut, waitForActivePushWorker } from "@scalius/shared/push-sign-out";
 import type { AccountPushCopy } from "./account-push-copy";
 
@@ -34,15 +35,6 @@ export interface PushDeps {
   /** A JSON POST to the account API; the parsed `data` of a successful envelope, else null. */
   post(path: string, body: Record<string, unknown>, signal?: AbortSignal): Promise<unknown | null>;
   deviceLabel(): string;
-}
-
-/** A VAPID public key (base64url) as the bytes `subscribe()` takes. */
-export function decodePublicKey(key: string): Uint8Array<ArrayBuffer> {
-  const padded = key.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(key.length / 4) * 4, "=");
-  const binary = atob(padded);
-  const bytes = new Uint8Array(new ArrayBuffer(binary.length));
-  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-  return bytes;
 }
 
 function sameKey(subscription: PushSubscription, key: Uint8Array): boolean {
@@ -100,7 +92,7 @@ export async function readPushState(deps: PushDeps): Promise<PushRead> {
     if (!answer.publicKey) return { view: "error", publicKey: null };
     if (!supported) return { view: deps.unsupportedReason?.() ?? "unsupported", publicKey: null };
     if (deps.permission() === "denied") return { view: "blocked", publicKey: answer.publicKey };
-    return { view: existing && answer.subscribed && deps.permission() === "granted" && sameKey(existing, decodePublicKey(answer.publicKey)) ? "on" : "off", publicKey: answer.publicKey };
+    return { view: existing && answer.subscribed && deps.permission() === "granted" && sameKey(existing, base64UrlToBytes(answer.publicKey)) ? "on" : "off", publicKey: answer.publicKey };
   } catch {
     return { view: "error", publicKey: null };
   }
@@ -120,7 +112,7 @@ export async function turnPushOn(deps: PushDeps, publicKey: string): Promise<Pus
     if (permission === "denied") return { ok: true, view: "blocked" };
     if (permission !== "granted") return { ok: true, view: "off" };
     const registration = await deps.register();
-    const key = decodePublicKey(publicKey);
+    const key = base64UrlToBytes(publicKey);
     let subscription = await registration.pushManager.getSubscription();
     // A previous account's timed-out logout must not later unsubscribe this enrollment.
     const oldEndpoint = subscription?.endpoint;

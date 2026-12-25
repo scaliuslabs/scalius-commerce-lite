@@ -28,6 +28,7 @@
  * scrypt hashes, and pays about 80 ms for each sign-in until that person
  * chooses a new password.
  */
+import { base64UrlToBytes, bytesToBase64Url } from "@scalius/shared/base64url";
 import { scrypt as nodeScrypt } from "node:crypto";
 import { verifyPassword as verifyBetterAuthPassword } from "better-auth/crypto";
 import { storeLimits, type PasswordHashSpec } from "@scalius/shared/capacity";
@@ -68,17 +69,10 @@ const encoder = new TextEncoder();
 /** WebCrypto's BufferSource wants an ArrayBuffer-backed view, not an ArrayBufferLike one. */
 type Bytes = Uint8Array<ArrayBuffer>;
 
-function toBase64Url(bytes: Bytes): string {
-  let binary = "";
-  for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
-}
-
 function fromBase64Url(text: string): Bytes | null {
   if (!/^[A-Za-z0-9_-]+$/.test(text)) return null;
   try {
-    const padded = text.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(text.length / 4) * 4, "=");
-    return Uint8Array.from(atob(padded), (character) => character.charCodeAt(0));
+    return base64UrlToBytes(text);
   } catch {
     return null;
   }
@@ -207,7 +201,7 @@ export async function hashPassword(password: string, options: PasswordHashOption
   const salt = crypto.getRandomValues(new Uint8Array(SALT_BYTES));
   const hash = await derive(params, await kdfInput(password, pepper), salt);
   const { name, text } = formatParams(params);
-  return `${PASSWORD_HASH_PREFIX}${name}$${text}$${toBase64Url(salt)}$${toBase64Url(hash)}`;
+  return `${PASSWORD_HASH_PREFIX}${name}$${text}$${bytesToBase64Url(salt)}$${bytesToBase64Url(hash)}`;
 }
 
 /** Whether `stored` is a hash this module (or Better Auth) wrote, whatever its parameters. */

@@ -5,6 +5,7 @@
 // the buyer-safe fields: no order, customer or moderation facts. The catalogue
 // reads these tables through its own selects, never through the reviews
 // domain (no catalog -> reviews edge).
+import { base64UrlToText, textToBase64Url } from "@scalius/shared/base64url";
 import { and, asc, desc, eq, gt, isNull, lt, or, type SQL } from "drizzle-orm";
 import type { Database } from "@scalius/database/client";
 import { productReviews, productReviewStats, products } from "@scalius/database/schema";
@@ -94,13 +95,13 @@ function presentReviewSummary(stats: ReviewStatsColumns): PublicReviewSummary {
 type ReviewCursor = { publishedAt: number; id: string; rating: number };
 
 function encodeCursor(cursor: ReviewCursor): string {
-  return btoa(JSON.stringify([cursor.publishedAt, cursor.id, cursor.rating])).replace(/=+$/, "");
+  return textToBase64Url(JSON.stringify([cursor.publishedAt, cursor.id, cursor.rating]));
 }
 
 function decodePublicReviewCursor(value: string | null | undefined): ReviewCursor | null {
   if (!value || value.length > 200) return null;
   try {
-    const parsed: unknown = JSON.parse(atob(value));
+    const parsed: unknown = JSON.parse(base64UrlToText(value));
     if (
       Array.isArray(parsed)
       && Number.isSafeInteger(parsed[0])

@@ -4,6 +4,7 @@
 // buyer's text: the only staff writes are status, reason and reply. The queue
 // shows apps' reviews too (`apps.ts`); one that names no order line is not a
 // verified purchase and has no thread.
+import { base64UrlToText, textToBase64Url } from "@scalius/shared/base64url";
 import { nanoid } from "nanoid";
 import { and, desc, eq, inArray, lt, or, sql, type SQL } from "drizzle-orm";
 import { searchMatch } from "../../search";
@@ -198,13 +199,13 @@ function adminReviewQuery(db: Database) {
 }
 
 function encodeCursor(row: { createdAt: number; id: string }): string {
-  return btoa(JSON.stringify([row.createdAt, row.id])).replace(/=+$/, "");
+  return textToBase64Url(JSON.stringify([row.createdAt, row.id]));
 }
 
 function decodeCursor(value: string | null | undefined): { createdAt: number; id: string } | null {
   if (!value) return null;
   try {
-    const parsed: unknown = JSON.parse(atob(value));
+    const parsed: unknown = JSON.parse(base64UrlToText(value));
     if (Array.isArray(parsed) && Number.isSafeInteger(parsed[0]) && typeof parsed[1] === "string" && parsed[1].length <= 80) {
       return { createdAt: parsed[0] as number, id: parsed[1] };
     }

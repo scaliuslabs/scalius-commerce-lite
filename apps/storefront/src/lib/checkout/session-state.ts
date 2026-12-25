@@ -1,3 +1,4 @@
+import { bytesToBase64Url } from "@scalius/shared/base64url";
 import { clearBuyerAttributes } from "../buyer-ui/state";
 import { isPaymentMethodIdShape } from "../payment-method-id";
 import { logicalPathname } from "@/lib/presence-url";
@@ -491,12 +492,6 @@ export function fingerprintCheckoutCart(value: unknown): string | null {
   return lines.length > 0 ? JSON.stringify(lines) : null;
 }
 
-function encodeBase64Url(bytes: Uint8Array): string {
-  let binary = "";
-  for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
-}
-
 export async function hashCheckoutCartFingerprint(value: unknown): Promise<string | null> {
   const fingerprint = fingerprintCheckoutCart(value);
   if (!fingerprint) return null;
@@ -504,7 +499,7 @@ export async function hashCheckoutCartFingerprint(value: unknown): Promise<strin
     "SHA-256",
     new TextEncoder().encode(fingerprint),
   );
-  return `cartfp_${encodeBase64Url(new Uint8Array(digest))}`;
+  return `cartfp_${bytesToBase64Url(new Uint8Array(digest))}`;
 }
 
 export function matchesCheckoutRecoveryCart(

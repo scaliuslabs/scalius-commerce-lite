@@ -5,9 +5,10 @@
 // A link is a bearer URL: whoever holds it reads the file until it expires.
 // It is handed only to staff and the owning app, never logged, and every
 // failure of it is the same 404.
+import { bytesToBase64Url } from "@scalius/shared/base64url";
 import { BUYER_UPLOAD_ID_PATTERN, BUYER_UPLOAD_LINK_PURPOSE, BUYER_UPLOAD_LINK_TTL_SECONDS } from "@scalius/shared/buyer-uploads";
 import { hmacSha256Hex } from "@scalius/shared/hash";
-import { deriveRuntimeSecret, encodeBase64Url, readMasterSecret } from "@scalius/shared/runtime-secrets";
+import { deriveRuntimeSecret, readMasterSecret } from "@scalius/shared/runtime-secrets";
 import { ServiceUnavailableError } from "../../errors";
 
 const encoder = new TextEncoder();
@@ -22,7 +23,7 @@ async function derived(env: SecretEnv, purpose: string): Promise<string> {
 
 async function sign(env: SecretEnv, uploadId: string, expiresAt: number): Promise<string> {
     const key = await crypto.subtle.importKey("raw", encoder.encode(await derived(env, BUYER_UPLOAD_LINK_PURPOSE)), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-    return encodeBase64Url(new Uint8Array(await crypto.subtle.sign("HMAC", key, encoder.encode(`${uploadId}|${expiresAt}`))));
+    return bytesToBase64Url(new Uint8Array(await crypto.subtle.sign("HMAC", key, encoder.encode(`${uploadId}|${expiresAt}`))));
 }
 
 /** The API path of a signed link and when it ends (unix seconds). */

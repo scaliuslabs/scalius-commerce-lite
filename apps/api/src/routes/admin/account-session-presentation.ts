@@ -1,5 +1,5 @@
-import { encodeBase64Url } from "@scalius/shared/runtime-secrets";
 
+import { bytesToBase64Url } from "@scalius/shared/base64url";
 export type AccountSessionDeviceType =
     | "desktop"
     | "mobile"
@@ -58,7 +58,7 @@ export async function createAccountSessionCommandIdFactory(
             key,
             encoder.encode(`${ACCOUNT_SESSION_COMMAND_ID_CONTEXT}${sessionId}`),
         );
-        return `${ACCOUNT_SESSION_COMMAND_ID_PREFIX}${encodeBase64Url(new Uint8Array(signature))}`;
+        return `${ACCOUNT_SESSION_COMMAND_ID_PREFIX}${bytesToBase64Url(new Uint8Array(signature))}`;
     };
 }
 
