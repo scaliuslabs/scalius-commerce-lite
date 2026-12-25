@@ -6117,7 +6117,7 @@ export type TaxRegionResource = {
             isExempt: boolean;
         };
         /**
-         * The rate in basis points: 1500 is 15.00%.
+         * The rate in basis points, with up to two decimals: 1500 is 15%, 997.5 is 9.975%.
          */
         rateBps: number;
         /**
@@ -6332,7 +6332,7 @@ export type TaxRateResource = {
         isExempt: boolean;
     };
     /**
-     * The rate in basis points: 1500 is 15.00%.
+     * The rate in basis points, with up to two decimals: 1500 is 15%, 997.5 is 9.975%.
      */
     rateBps: number;
     /**
@@ -39151,7 +39151,7 @@ export type PatchApiV1AdminResourcesTaxRatesByIdData = {
         taxClassId?: string;
         name?: string;
         /**
-         * Basis points, 0 to 10000: 1500 is 15.00%.
+         * Basis points, 0 to 10000 with up to two decimals: 1500 is 15%, 997.5 is 9.975%.
          */
         rateBps?: number;
         /**
@@ -39248,7 +39248,7 @@ export type PostApiV1AdminResourcesTaxRatesData = {
         taxClassId: string;
         name: string;
         /**
-         * Basis points, 0 to 10000: 1500 is 15.00%.
+         * Basis points, 0 to 10000 with up to two decimals: 1500 is 15%, 997.5 is 9.975%.
          */
         rateBps: number;
         /**
