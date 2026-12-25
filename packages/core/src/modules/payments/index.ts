@@ -69,6 +69,8 @@ export {
 } from "./gateways/registry";
 export type { CheckoutGatewayPrecommitInput, PaymentProviders, PaymentProvidersSource } from "./gateways/registry";
 
+export { checkStripeKeys } from "./gateways/stripe";
+
 // --- Gateway settings ---
 export {
   getStripeSettings,

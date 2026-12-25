@@ -122,7 +122,7 @@ app.openapi(createRoute({
   // precondition is the revision it was read at (price, stockVersion,
   // aggregateRevision); tags and publications have none to compare.
   agent: { dryRun: "native", batch: "forbidden", limits: { request: 524_288 }, impact: "money", revision: "optional" },
-  when: "Use when changing many SKU prices at once: by ids or a filter (category, brand, collection), set, +/- percent or amount; dryRun previews.",
+  when: "Use when changing many SKU prices at once: a price list by SKU code, each its own price; or one price, +/- percent or amount for SKUs or a filter (category, search); dryRun previews.",
   method: "post",
   path: "/variants/bulk-set-prices",
   tags: ["Admin - Resources"],

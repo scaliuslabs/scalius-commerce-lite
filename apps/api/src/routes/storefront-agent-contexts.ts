@@ -506,7 +506,7 @@ const addCartLineRoute = cartMutationRoute(
   "post",
   "/{contextId}/cart/items",
   "storefront.cart.add",
-  "Use when adding a product SKU to the buyer's cart in this storefront context.",
+  "Use when the buyer wants to buy a product: adds its SKU to their cart, before delivery and checkout.",
   "Add a persisted variant to the storefront cart",
   z.object({ revision: revisionSchema, variantId: variantIdSchema, quantity: quantitySchema }).strict(),
 );

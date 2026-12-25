@@ -761,7 +761,7 @@ export const DASHBOARD_AGENT_WORKFLOW_ROUTES = [
     surface: "dashboard",
     kind: "write",
     title: "Update Stripe checkout settings",
-    summary: "Read masked Stripe settings, merge supplied fields, save, and verify readiness.",
+    summary: "Read masked Stripe settings, merge supplied fields, save, and check the keys with Stripe.",
     examples: [
       "Configure Stripe with the merchant-supplied secret key.",
       "Replace the Stripe secret key credential.",
@@ -774,6 +774,7 @@ export const DASHBOARD_AGENT_WORKFLOW_ROUTES = [
     operationIds: [
       "dashboard.payments.stripe_get",
       "dashboard.payments.stripe_update",
+      "dashboard.payments.stripe_test",
     ],
     requiresFacts: true,
     requiresConfirmation: true,
@@ -781,7 +782,7 @@ export const DASHBOARD_AGENT_WORKFLOW_ROUTES = [
     rules: [
       "Read masked settings; dashboard.payments.stripe_update declares only enabled, publishableKey, secretKey, and webhookSecret. Ask/no write for any absent field.",
       "Never return, log, infer, or reuse secret and webhook credentials.",
-      "Confirm the security-sensitive save; enable only when complete, then reread readiness.",
+      "Confirm the security-sensitive save; enable only when complete, then check the keys with dashboard.payments.stripe_test: a save alone proves nothing.",
     ],
   },
   {
@@ -914,7 +915,7 @@ export const DASHBOARD_AGENT_WORKFLOW_ROUTES = [
     requiresVerification: true,
     rules: [
       "Every courier is an app's (<plugin id>:<provider id>); its keys live in the app's settings, never on the provider.",
-      "List the courier apps (kind courier) and use one whose readiness is usable.",
+      "List the courier apps (kind courier) and use one whose readiness is usable. An empty list means no courier app is installed: the owner installs one under Apps first.",
       "Confirm creation, then test the saved provider record.",
     ],
   },

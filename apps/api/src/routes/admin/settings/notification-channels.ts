@@ -166,7 +166,7 @@ app.openapi(createRoute({
     operationId: "dashboard.notifications.customer_rules_update",
     permission: PERMISSIONS.SETTINGS_NOTIFICATIONS_EDIT,
     agent: { revision: "required" },
-    when: "Use when changing which order statuses send customers email, SMS or WhatsApp messages.",
+    when: "Use when changing at which order statuses (confirmed, sent, delivered) customers get a text (SMS), email or WhatsApp message.",
     tags: ["Admin - Settings"],
     summary: "Update customer notification channels per order status",
     request: { body: jsonBody(updateCustomerNotificationSettingsSchema) },
