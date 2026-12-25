@@ -8,7 +8,7 @@ import { toLatinDigits } from "@scalius/shared/phone-input";
 import { isEmailAddress } from "@scalius/shared/text-scan";
 import { sql, type SQL } from "drizzle-orm";
 import { nameSpellings } from "./name-spellings";
-import { isFts5SearchEnabled, searchKeyColumn, searchKeys } from "./text-search";
+import { isFts5SearchEnabled, searchKeyColumn, searchKeys, searchMatcher } from "./text-search";
 
 /** The people a list searches, and where each keeps a phone and an e-mail. */
 const PEOPLE = {
@@ -55,29 +55,59 @@ export function readPeopleQuery(typed: string): PeopleQuery {
   return { email: null, phones, words };
 }
 
+/** What a search reads of a record to test it: its searched columns, and the two it is identified by. */
+export interface PersonText {
+  text: ReadonlyArray<string | null>;
+  phone: string | null;
+  email: string | null;
+}
+
+export interface PeopleSearch {
+  /** The keys (`searchKeyColumn`) of the records found. */
+  keys: SQL;
+  /** The same asked of a record already read (`utils/list-lead.ts`). */
+  matches: (person: PersonText) => boolean;
+}
+
 /**
- * The keys (`searchKeyColumn`) of the records of `source` a typed text finds:
- * every word and every phone in it must match. Undefined when it holds nothing
- * to search by.
+ * The records of `source` a typed text finds: every word and every phone in
+ * it must match. Undefined when it holds nothing to search by.
  */
-export function peopleKeys(db: Database, source: PeopleSource, typed: string): SQL | undefined {
+export function peopleSearch(db: Database, source: PeopleSource, typed: string): PeopleSearch | undefined {
   const table = sql.raw(source);
   const key = sql.raw(searchKeyColumn(db));
   const { email, phones, words } = readPeopleQuery(typed);
-  if (email) return sql`SELECT ${key} FROM ${table} WHERE lower(trim(${sql.raw(PEOPLE[source].email)})) = lower(${email})`;
+  if (email) {
+    return {
+      keys: sql`SELECT ${key} FROM ${table} WHERE lower(trim(${sql.raw(PEOPLE[source].email)})) = lower(${email})`,
+      matches: (person) => person.email?.trim().toLowerCase() === email.toLowerCase(),
+    };
+  }
   const parts: SQL[] = [];
+  const tests: Array<(person: PersonText) => boolean> = [];
   const named = searchKeys(db, source, words, { forms: nameSpellings });
-  if (named) parts.push(named);
+  const hasNames = searchMatcher(db, words, nameSpellings);
+  if (named && hasNames) {
+    parts.push(named);
+    tests.push(({ text }) => hasNames(text));
+  }
   const phone = sql.raw(PEOPLE[source].phone);
   for (const digits of phones) {
     // Its last digits seek the index on the last four, whatever the country code before them: as typed ("0123" may end
     // a phone), or without the 0 a stored number does not have ("0151 23456789" is +4915123456789).
+    const ends = [digits, significant(digits)].filter((end) => end.length >= PHONE_DIGITS);
     const endsWith = (end: string) => sql`substr(${phone}, length(${phone}) - ${sql.raw(String(end.length - 1))}) = ${end}`;
-    const ends = sql`SELECT ${key} FROM ${table} WHERE ${endsWith(digits.slice(-PHONE_DIGITS))} AND (${endsWith(digits)} OR ${endsWith(significant(digits))})`;
-    const begins = digits.length < BEGINNING_DIGITS ? undefined
-      : searchKeys(db, source, digits, { column: PEOPLE[source].phone as never, forms: () => phoneBeginnings(digits) });
-    parts.push(begins ? sql`SELECT * FROM (${begins} UNION ${ends}) AS phone_matches` : ends);
+    const byEnd = sql`SELECT ${key} FROM ${table} WHERE ${endsWith(digits.slice(-PHONE_DIGITS))} AND (${sql.join(ends.map(endsWith), sql` OR `)})`;
+    const beginnings = digits.length < BEGINNING_DIGITS ? [] : phoneBeginnings(digits);
+    const options = { column: PEOPLE[source].phone as never, forms: () => beginnings };
+    parts.push(beginnings.length > 0 ? sql`SELECT * FROM (${searchKeys(db, source, digits, options)!} UNION ALL ${byEnd}) AS phone_matches` : byEnd);
+    const begins = beginnings.length > 0 ? searchMatcher(db, digits, options.forms) : undefined;
+    tests.push((person) => person.phone !== null && (ends.some((end) => person.phone!.endsWith(end)) || (begins?.([person.phone]) ?? false)));
   }
-  // In one SELECT: SQLite gives UNION and INTERSECT one precedence, and a caller unions this with other keys.
-  return parts.length > 1 || (named && !isFts5SearchEnabled(db)) ? sql`SELECT * FROM (${sql.join(parts, sql` INTERSECT `)}) AS people` : parts[0];
+  if (parts.length === 0) return undefined;
+  return {
+    // In one SELECT: SQLite gives UNION and INTERSECT one precedence, and a list unions this with its other sources.
+    keys: parts.length > 1 || (named && !isFts5SearchEnabled(db)) ? sql`SELECT * FROM (${sql.join(parts, sql` INTERSECT `)}) AS people` : parts[0]!,
+    matches: (person) => tests.every((test) => test(person)),
+  };
 }

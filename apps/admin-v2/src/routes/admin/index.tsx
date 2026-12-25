@@ -246,9 +246,11 @@ function HomePage() {
             ) : null}
             {lowProducts > 0 ? (
               <TodoLink to="/admin/inventory" search={{ section: "alerts" }} icon={<Package className="h-4 w-4" />}>
-                {lowSkus > lowProducts
-                  ? t("lowStockSkus", { count: lowProducts, skus: lowSkus })
-                  : lowProducts === 1 ? t("lowStockOne") : t("lowStock", { count: lowProducts })}
+                {lowStock.data?.totals.atLeast
+                  ? t("lowStockAtLeast", { count: lowSkus })
+                  : lowSkus > lowProducts
+                    ? t("lowStockSkus", { count: lowProducts, skus: lowSkus })
+                    : lowProducts === 1 ? t("lowStockOne") : t("lowStock", { count: lowProducts })}
               </TodoLink>
             ) : null}
             {feedGaps > 0 ? (

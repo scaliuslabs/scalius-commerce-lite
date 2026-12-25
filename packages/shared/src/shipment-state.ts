@@ -92,6 +92,9 @@ export const SETTLED_SHIPMENT_STATUSES = COURIER_SHIPMENT_STATUSES.filter((statu
 /** The open courier states: a report moves the shipment from one to any courier state. */
 const OPEN_COURIER = COURIER_SHIPMENT_STATUSES.filter((status) => !SHIPMENT_STATES[status].settled);
 
+/** The states a booked parcel can still be cancelled in with its courier: nobody has picked it up. */
+export const CANCELLABLE_SHIPMENT_STATUSES = ["pending", "pickup_assigned", "pickup_failed"] as const satisfies readonly CourierShipmentStatus[];
+
 /** The states a courier report may move: the open courier states and the booking still waiting for the courier's answer. */
 const REPORTABLE: readonly ShipmentStatus[] = ["creating", ...OPEN_COURIER];
 

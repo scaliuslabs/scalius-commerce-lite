@@ -19,7 +19,7 @@ import {
     promotionCodes,
     promotions,
 } from "@scalius/database/schema";
-import { isFts5SearchEnabled, peopleKeys, searchKeys, searchMatch, type PeopleSource } from "@scalius/core/search";
+import { isFts5SearchEnabled, peopleSearch, searchKeys, searchMatch, type PeopleSource } from "@scalius/core/search";
 import { containsText } from "@scalius/core/utils/text-match";
 import { parseOrderNumberSearch } from "@scalius/shared/order-utils";
 
@@ -62,9 +62,9 @@ async function ftsRowids(db: Database, keys: SQL | undefined): Promise<number[] 
     return rows.map((row) => Number(Array.isArray(row) ? row[0] : (row as { rowid: unknown }).rowid));
 }
 
-/** The people a term names (`peopleKeys`, as their lists read it): their newest rowids, or their ids where no FTS5 is. */
+/** The people a term names (`peopleSearch`, as their lists read it): their newest rowids, or their ids where no FTS5 is. */
 async function peopleCondition(db: Database, source: PeopleSource, term: string): Promise<SQL | undefined> {
-    const keys = peopleKeys(db, source, term);
+    const keys = peopleSearch(db, source, term)?.keys;
     return textCondition(db, await ftsRowids(db, keys), () => keys && sql`${sql.raw(source)}.id IN (${keys})`, source);
 }
 

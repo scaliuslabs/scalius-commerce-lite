@@ -39,11 +39,11 @@ import { checkoutAttributeAppsFromJson, orderAttributeAppsColumn } from "../orde
 import { readCheckoutAttributes } from "@scalius/shared/plugins/buyer-ui";
 import { checkoutAttributeLines, presentCheckoutAttributes } from "@scalius/shared/plugins/checkout-attribute-text";
 import { isOnlinePaymentMethod } from "@scalius/shared/order-payment-methods";
-import { emailDocument, paymentMethodsDocument } from "../settings";
+import { emailDocument, firebaseDocument, paymentMethodsDocument } from "../settings";
 import { rememberSettingsDocuments, selectSettingsDocuments, type SettingsDocumentRow } from "../../settings-store";
 
-/** The notification, template and email documents an order message's channels read. */
-const MESSAGE_DOCUMENTS = [notificationsDocument, notificationTemplatesDocument, emailDocument, paymentMethodsDocument];
+/** The documents an order message's channels read, `firebase` for the staff push. */
+const MESSAGE_DOCUMENTS = [notificationsDocument, notificationTemplatesDocument, emailDocument, paymentMethodsDocument, firebaseDocument];
 
 /**
  * The emails that offer paying online what is still due. Not once a parcel is

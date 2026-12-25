@@ -16285,8 +16285,13 @@
      "$schema": "https://json-schema.org/draft/2020-12/schema",
      "type": "object",
      "properties": {
-      "cancelled": {
-       "type": "boolean"
+      "outcome": {
+       "type": "string",
+       "enum": [
+        "cancelled",
+        "refused",
+        "requested"
+       ]
       },
       "message": {
        "anyOf": [
@@ -16325,8 +16330,7 @@
       }
      },
      "required": [
-      "cancelled",
-      "message"
+      "outcome"
      ],
      "additionalProperties": false
     }
@@ -27698,6 +27702,10 @@
     },
     "messages.smsChars": {
      "value": 1000,
+     "loosens": "up"
+    },
+    "messages.personPerDay": {
+     "value": 10,
      "loosens": "up"
     },
     "uploads.readBytes": {

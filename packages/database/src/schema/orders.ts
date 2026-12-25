@@ -1214,7 +1214,7 @@ export const orderRefundLines = sqliteTable("order_refund_lines", {
         .notNull()
         .references(() => orderItems.id, { onDelete: "restrict" }),
     quantity: integer("quantity").notNull(),
-    /** Of them, units that had not left the store when the refund was made: they never settle goods that come back. */
+    /** Of them, units that had not left the store when the refund was made, or whose parcel came back without them reaching the buyer: they never leave, and never settle goods that come back. The one fact of a line that grows. */
     unsentQuantity: integer("unsent_quantity").notNull().default(0),
     createdAt: integer("created_at").notNull().default(UNIX_NOW),
 }, (table) => [

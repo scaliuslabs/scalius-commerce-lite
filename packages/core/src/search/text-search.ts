@@ -70,20 +70,22 @@ interface IndexTerm {
   prefix: boolean;
 }
 
-/**
- * The words of a query, all required (AND). A word is the terms of one query
- * token: one, or more when a separator splits it (FTS5 reads them as a
- * phrase; the index requires them in one column, without their adjacency).
- */
-type IndexQuery = IndexTerm[][];
-
 /** The other forms a query word is searched under as well (a name's spellings, a phone's): each one a beginning. */
 export type WordForms = (word: string) => readonly string[];
 
-/** A token's forms as the index reads them, the typed one first. */
-function wordForms(token: string, forms: WordForms | undefined): string[] {
-  return forms ? [...new Set([token, ...forms(token).flatMap(sanitizeSearchTokens)])] : [token];
+/** One word of a query, found by its phrase as typed or by any of its other forms. */
+interface IndexWord {
+  token: string;
+  /**
+   * The terms of the query token: one, or more when a separator splits it
+   * (FTS5 reads them as a phrase; the index requires them in one column,
+   * without their adjacency).
+   */
+  phrase: IndexTerm[];
+  forms: string[];
 }
+/** The words of a query, all required (AND). */
+type IndexQuery = IndexWord[];
 
 /** A searchable column of a source, by its own name (D1's FTS5 table may declare it otherwise: `fts5ColumnNames`). */
 export type SearchColumn<S extends SearchSource> = (typeof SEARCH_SOURCES)[S][number][1];
@@ -98,17 +100,20 @@ function columnIndex(source: SearchSource, column: string | undefined): number |
 /**
  * The index terms of buyer/admin input, as FTS5 reads `token*`: each token's
  * words (a non-ASCII separator inside a token splits it, as FTS5 splits it
- * into a phrase), the last a prefix. Null when the input has no token, and
- * [] when a token has no word (FTS5 then matches nothing).
+ * into a phrase), the last a prefix. A token without a word (a dash) asks
+ * for nothing, as FTS5 leaves an empty phrase out of an implicit AND. Null
+ * when the input has no token, and [] when no token has a word (FTS5 then
+ * matches nothing).
  */
-function indexQuery(input: string): IndexQuery | null {
+function indexQuery(input: string, formsOf?: WordForms, wordsOf: (token: string) => string[] = searchTerms): IndexQuery | null {
   const tokens = sanitizeSearchTokens(input);
   if (tokens.length === 0) return null;
   const query: IndexQuery = [];
   for (const token of tokens) {
-    const words = searchTerms(token);
-    if (words.length === 0) return [];
-    query.push(words.map((term, index) => ({ term, prefix: index === words.length - 1 })));
+    const words = wordsOf(token);
+    if (words.length === 0) continue;
+    const forms = [...new Set((formsOf?.(token) ?? []).flatMap(wordsOf))].filter((form) => form !== words[0]);
+    query.push({ token, phrase: words.map((term, index) => ({ term, prefix: index === words.length - 1 })), forms });
   }
   return query;
 }
@@ -134,14 +139,14 @@ function termRows(columns: SQL, source: SearchSource, term: IndexTerm, col: numb
  * keeps every planner on index ranges, where an OR of ranges may scan the
  * whole source.
  */
-function indexKeys(source: SearchSource, query: IndexQuery, col: number | undefined, forms: ReadonlyArray<readonly string[]>): SQL {
+function indexKeys(source: SearchSource, query: IndexQuery, col: number | undefined): SQL {
   if (query.length === 0) return sql`SELECT doc_id FROM ${INDEX} WHERE 0 = 1`;
-  return sql.join(query.map((terms, position) => {
-    const typed = terms.length === 1
-      ? termRows(sql`doc_id`, source, terms[0]!, col)
-      : sql`SELECT doc_id FROM (${sql.join(terms.map((term) => termRows(sql`doc_id, col`, source, term, col)), sql` INTERSECT `)}) AS phrase`;
+  return sql.join(query.map(({ phrase, forms }) => {
+    const typed = phrase.length === 1
+      ? termRows(sql`doc_id`, source, phrase[0]!, col)
+      : sql`SELECT doc_id FROM (${sql.join(phrase.map((term) => termRows(sql`doc_id, col`, source, term, col)), sql` INTERSECT `)}) AS phrase`;
     // The word's other forms are one list, each entry its own index range: a SELECT per form passes D1's five and SQLite's compound limit.
-    const others = (forms[position] ?? []).slice(1).flatMap(searchTerms).map((from) => ({ from, to: prefixEnd(from) }));
+    const others = forms.map((from) => ({ from, to: prefixEnd(from) }));
     return others.length === 0 ? typed : sql`SELECT doc_id FROM (${typed} UNION ALL SELECT t.doc_id FROM json_each(${JSON.stringify(others)}) AS form CROSS JOIN ${BY_TERM}
       WHERE t.source = ${source}${col === undefined ? sql`` : sql` AND t.col = ${col}`} AND t.term >= json_extract(form.value, '$.from') AND t.term < json_extract(form.value, '$.to')) AS alternatives`;
   }), sql` INTERSECT `);
@@ -154,11 +159,13 @@ function indexKeys(source: SearchSource, query: IndexQuery, col: number | undefi
  */
 export function searchKeys<S extends SearchSource>(db: Database, source: S, query: string, options: { column?: SearchColumn<S>; forms?: WordForms } = {}): SQL | undefined {
   const col = columnIndex(source, options.column);
-  const forms = sanitizeSearchTokens(query).map((token) => wordForms(token, options.forms));
   if (isFts5SearchEnabled(db)) {
     const typed = sanitizeFtsQuery(query);
     if (!typed) return undefined;
-    const sanitized = forms.some((words) => words.length > 1) ? forms.map((words) => `(${words.map((word) => `${word}*`).join(" OR ")})`).join(" AND ") : typed;
+    const words = options.forms ? indexQuery(query, options.forms) ?? [] : [];
+    const sanitized = words.some(({ forms }) => forms.length > 0)
+      ? words.map(({ token, forms }) => `(${[token, ...forms].map((form) => `${form}*`).join(" OR ")})`).join(" AND ")
+      : typed;
     const scoped = (expression: string) => col !== undefined ? `${fts5ColumnNames(source)[col]} : (${expression})` : expression;
     const fts = sql.raw(`${source}_fts`);
     const keys = sql`SELECT rowid FROM ${fts} WHERE ${fts} MATCH ${scoped(sanitized)}`;
@@ -169,8 +176,8 @@ export function searchKeys<S extends SearchSource>(db: Database, source: S, quer
     const raw = rawFormFtsQuery(query, typed);
     return raw === null ? keys : sql`${keys} UNION SELECT f.rowid FROM settings AS b CROSS JOIN ${fts} AS f WHERE b.key = ${fts5OldThroughKey(source)} AND b.category = 'maintenance' AND f.${fts} MATCH ${scoped(raw)} AND f.rowid <= CAST(b.value AS INTEGER)`;
   }
-  const terms = indexQuery(query);
-  return terms ? indexKeys(source, terms, col, forms) : undefined;
+  const words = indexQuery(query, options.forms);
+  return words ? indexKeys(source, words, col) : undefined;
 }
 
 /**
@@ -180,6 +187,39 @@ export function searchKeys<S extends SearchSource>(db: Database, source: S, quer
 export function searchMatch<S extends SearchSource>(db: Database, source: S, query: string, options: { column?: SearchColumn<S> } = {}): SQL | undefined {
   const keys = searchKeys(db, source, query, options);
   return keys ? sql`${sql.raw(source)}.${sql.raw(searchKeyColumn(db))} IN (${keys})` : undefined;
+}
+
+/** The text of a row a list has already read, one value per searchable column. */
+type RowText = ReadonlyArray<string | null>;
+
+/** FTS5 splits a word at a character past the Basic Multilingual Plane that is no letter, digit or mark (an emoji); the search index keeps it in the word. */
+const ASTRAL_SEPARATOR = /[^\0-\uFFFF\p{L}\p{N}\p{Co}\p{Mc}\p{Mn}]/gu;
+
+/**
+ * `searchKeys` asked of a row already read: whether its text has every word
+ * of `query`. A search too common to read whole walks the list in its own
+ * order and keeps the rows this finds (`utils/list-lead.ts`), so it answers
+ * exactly as the provider's index does: a word a separator splits is a phrase
+ * on FTS5, and terms of one column on the search index. Undefined when the
+ * query has no word.
+ */
+export function searchMatcher(db: Database, query: string, forms?: WordForms): ((columns: RowText) => boolean) | undefined {
+  const fts5 = isFts5SearchEnabled(db);
+  const wordsOf = (text: string) => searchTerms(fts5 ? text.replace(ASTRAL_SEPARATOR, " ") : text);
+  const words = indexQuery(query, forms, wordsOf);
+  if (!words) return undefined;
+  const has = (term: string | undefined, wanted: IndexTerm) =>
+    term !== undefined && (wanted.prefix ? term.startsWith(wanted.term) : term === wanted.term);
+  const hasPhrase = (terms: string[], phrase: IndexTerm[]) => fts5
+    ? terms.some((_, start) => phrase.every((wanted, index) => has(terms[start + index], wanted)))
+    : phrase.every((wanted) => terms.some((term) => has(term, wanted)));
+  const hasWord = (terms: string[], { phrase, forms: others }: IndexWord) =>
+    hasPhrase(terms, phrase) || terms.some((term) => others.some((form) => term.startsWith(form)));
+  return (columns) => {
+    if (words.length === 0) return false;
+    const terms = columns.map((text) => text === null ? [] : wordsOf(text));
+    return words.every((word) => terms.some((column) => hasWord(column, word)));
+  };
 }
 
 /**
@@ -221,7 +261,7 @@ export function searchRank(
   const words = indexQuery(query);
   if (!words) return undefined;
   // Each term of a split word scores as its own phrase (FTS5 scores the phrase).
-  const terms = words.flat();
+  const terms = words.flatMap(({ phrase }) => phrase);
   // No term (a word of separators only) matches nothing; a bare 0 would read as an ORDER BY position.
   if (terms.length === 0) return { score: sql`CAST(0 AS float)` };
   const row = sql.raw(`"${source}".id`);
