@@ -103,6 +103,7 @@ import { syncBundledPlugin, syncBundledPlugins } from "../../plugins/bundled-syn
 import { providerUse, publishedThemeAppReferences, putServicesToUse } from "../../plugins/provider-adoption";
 import { providerConnections } from "../../plugins/provider-connection";
 import { takesDevices } from "../../plugins/app-sign-in";
+import { staffLanguage } from "../../plugins/providers/runtime";
 import { staffHoldsScope } from "../../plugins/staff-scope";
 
 import { canInstallLive } from "../../plugins/loaders/sandbox-availability";
@@ -656,7 +657,7 @@ async function detail(c: Context<{ Bindings: Env }>, installation: PluginInstall
     installation.signerKeyId ? pluginRegistrySettingsDocument.read(db) : Promise.resolve({ registries: [], trustedKeys: [] }),
     featureRows(installation),
     providerUse(db, [installation]),
-    providerConnections(db, installation, manifest.providers),
+    providerConnections(db, installation, manifest.providers, staffLanguage(c.req.raw)),
     themeUsage(db, installation),
     listFunctionCircuits(db, installation.pluginId),
     listRefusingFunctions(db, installation.pluginId, { includeFailedOnce: true }),

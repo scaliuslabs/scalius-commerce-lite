@@ -61,8 +61,11 @@ export interface NativePostgresOptions {
   label: string;
   /** Load the rows the migrations seed (default). `false`: the bare schema. */
   seed?: boolean;
-  /** An ICU locale for the database's default collation (default: "C", whatever the server's default). */
-  icuLocale?: string;
+  /**
+   * The database's default collation. A hosted server speaks a language ("en-US", the default here): it orders
+   * text and changes case by it, É included, so SQL that leans on SQLite's byte order fails its test. "C": bytes.
+   */
+  collation?: "en-US" | "C";
   /** Wraps the connection the application's database uses (fault injection). */
   connection?: (connection: PostgresHttpConnection) => PostgresHttpConnection;
   /** Released only by its own `close()`, never by `closeNativePostgres` (a shadow store outlives a suite's stores). */
@@ -201,9 +204,9 @@ function currentMigrationSeed(): { tables: SeedTables; digest: string } {
  * server's own default (en_US.utf8 in the postgres image, "C" on `ci:local`'s cluster) never
  * decides how a test sorts text.
  */
-function localeSql(icuLocale: string | undefined): string {
-  return icuLocale
-    ? ` TEMPLATE template0 ENCODING 'UTF8' LOCALE 'C' LOCALE_PROVIDER icu ICU_LOCALE '${icuLocale.replace(/[^A-Za-z0-9-]/g, "")}'`
+function localeSql(collation: "en-US" | "C"): string {
+  return collation === "en-US"
+    ? " TEMPLATE template0 ENCODING 'UTF8' LOCALE 'C' LOCALE_PROVIDER icu ICU_LOCALE 'en-US'"
     : " TEMPLATE template0 ENCODING 'UTF8' LOCALE 'C' LOCALE_PROVIDER libc";
 }
 
@@ -223,10 +226,10 @@ async function markTemplateUsed(admin: Client, template: string): Promise<void> 
  * connected to, built under its advisory lock unless another process (or an
  * earlier run) already did.
  */
-async function ensureTemplate(admin: Client, serverUrl: string, schema: CanonicalSchema, seed: boolean, icuLocale?: string): Promise<string> {
+async function ensureTemplate(admin: Client, serverUrl: string, schema: CanonicalSchema, seed: boolean, collation: "en-US" | "C"): Promise<string> {
   const seedRows = seed ? currentMigrationSeed() : null;
   const digest = createHash("sha256")
-    .update(JSON.stringify([TEMPLATE_BUILD, schema.preDataSql, schema.postDataSql, seedRows?.digest ?? null, icuLocale ?? null]))
+    .update(JSON.stringify([TEMPLATE_BUILD, schema.preDataSql, schema.postDataSql, seedRows?.digest ?? null, collation]))
     .digest("hex").slice(0, 24);
   const template = `scalius_tpl_${digest}`;
   const building = `${template}_build`;
@@ -246,7 +249,7 @@ async function ensureTemplate(admin: Client, serverUrl: string, schema: Canonica
     for (const name of stale) await admin.query(`DROP DATABASE IF EXISTS ${name}`).catch(() => undefined);
     // A build that a killed process left half done.
     await admin.query(`DROP DATABASE IF EXISTS ${building} WITH (FORCE)`);
-    await admin.query(`CREATE DATABASE ${building}${localeSql(icuLocale)}`);
+    await admin.query(`CREATE DATABASE ${building}${localeSql(collation)}`);
     const url = new URL(serverUrl);
     url.pathname = `/${building}`;
     const client = new Client({ connectionString: url.toString() });
@@ -279,7 +282,7 @@ type PooledSession = ReturnType<NonNullable<NativePostgresConnectionOptions["cre
  * the suites that pass it directly (postgres-chain, the race suites).
  */
 function pooledDatabase(url: string, wrap: NonNullable<NativePostgresOptions["connection"]> = (connection) => connection): { db: Database; pool: Pool } {
-  const pool = new Pool({ connectionString: url, max: POOL_SESSIONS });
+  const pool = new Pool({ connectionString: url, max: POOL_SESSIONS, pipeline: true });
   // A dropped database ends its idle sessions; that is not a test failure.
   pool.on("error", () => undefined);
   const createClient = (): PooledSession => {
@@ -339,10 +342,10 @@ export async function createNativePostgres(options: NativePostgresOptions): Prom
   if (!options.detached) open.add(close);
   try {
     await admin.connect();
-    const key = JSON.stringify([options.seed !== false, options.icuLocale ?? null]);
+    const key = JSON.stringify([options.seed !== false, options.collation ?? "en-US"]);
     let template = templates.get(key);
     if (!template) {
-      template = ensureTemplate(admin, serverUrl, schema, options.seed !== false, options.icuLocale);
+      template = ensureTemplate(admin, serverUrl, schema, options.seed !== false, options.collation ?? "en-US");
       templates.set(key, template);
       template.catch(() => templates.delete(key));
     }

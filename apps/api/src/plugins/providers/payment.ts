@@ -32,8 +32,8 @@ import {
   type PaymentProviderDescriptor,
   type ProviderOperation,
   type ProviderOperationInput,
-  type ProviderOperationOutput,
 } from "@scalius/shared/plugins/providers";
+import type { HostAnswer } from "../host";
 import {
   createAppProviderRuntime,
   readAppProviderSettings,
@@ -61,7 +61,7 @@ export function appPaymentGateway(
     operation: M,
     input: ProviderOperationInput<"payment", M>,
     options: { signal?: AbortSignal; wallMs?: number } = {},
-  ): Promise<ProviderOperationOutput<"payment", M>> => {
+  ): Promise<HostAnswer<"payment", M>> => {
     const host = await runtime.host();
     return withSignal(
       host.invokeProvider(installation, "payment", declaration.id, operation, input, options.wallMs ? { wallMs: options.wallMs } : {}),

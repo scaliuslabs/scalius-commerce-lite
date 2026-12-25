@@ -9,10 +9,10 @@ import { takesCashAtDoor } from "@scalius/shared/order-admin-actions";
 import { declaredCourierBookingOptions, providerServesCountry } from "@scalius/shared/plugins/providers";
 import {
   providerErrorOf,
-  type CourierFind,
   type CourierShipment,
   type CourierShipmentInput,
   type CourierShipmentStatus,
+  type ProviderAnswer,
 } from "@scalius/shared/plugins/providers";
 
 import type { Database } from "@scalius/database/client";
@@ -440,7 +440,7 @@ export async function lookupShipmentByMerchantOrderId(
     if (!(error instanceof ServiceUnavailableError)) throw error;
     return { confirmed: false, reason: "unavailable", message: `${error.message} The recovery lock remains active.` };
   }
-  let found: CourierFind;
+  let found: ProviderAnswer<"courier", "findShipment">;
   try {
     found = await courier.findShipment({ orderId: merchantOrderId }, courierCall(settings, db));
   } catch (error) {

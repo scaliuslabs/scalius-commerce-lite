@@ -11,14 +11,20 @@
  * A database whose state the second engine cannot follow (DDL on PostgreSQL,
  * foreign keys off, a test clock on the Turso engine, which registers no SQL
  * functions) stops replaying with a note naming the capability: notes never
- * fail a test, mismatches do. After its first mismatch a shadow stops too:
- * everything after it would differ for the same reason.
+ * fail a test, mismatches do. A shadow goes on after a mismatch, so a second
+ * difference is not hidden behind the first; each statement is reported once,
+ * and a database that differs in MISMATCHES_PER_DATABASE statements stops.
  *
  * Never import this from Worker code.
  */
+import { createHash } from "node:crypto";
 import { DatabaseSync, type StatementSync } from "node:sqlite";
 
+import { readSqliteTimeFrom } from "./sqlite-time";
 import { postgresDatabaseError, sqliteDatabaseError, type DatabaseError } from "../errors";
+
+/** A database this far apart from its shadow has nothing more to say. */
+const MISMATCHES_PER_DATABASE = 25;
 
 type ShadowProvider = "postgres" | "turso";
 
@@ -37,7 +43,11 @@ interface Captured {
   outcome: Outcome;
   /** The time the primary's clock read when it ran (ms). */
   now: number;
-  /** No test clock: the engines read the wall clock. */
+  /** Where the primary's rows, read as objects, keep the last of two columns of one name: the places they keep. */
+  kept?: readonly number[];
+  /** The statement's number: with `now` it makes the ids its triggers write. */
+  number: number;
+  /** The second engine reads its own wall clock (Turso): times a moment apart match. */
   wallClock: boolean;
   inTransaction: boolean;
 }
@@ -99,7 +109,6 @@ type Step = { replay: true } | { replay: false; stop?: string; skip?: string };
 
 const TRANSACTION_CONTROL = /^\s*(?:begin|commit|end|rollback|savepoint|release)\b/i;
 const SQLITE_INTERNAL = /\b(?:sqlite_master|sqlite_schema|sqlite_sequence|sqlite_temp_master|total_changes\s*\(|last_insert_rowid\s*\(|sqlite_version\s*\(|sqlite_compileoption_used\s*\()/i;
-const MIGRATION_LEDGER = /\bscalius_schema_migrations\b/i;
 const FTS = /\b\w*_fts\w*\b|\bfts5\b/i;
 
 function step(sql: string, provider: ShadowProvider): Step {
@@ -112,8 +121,8 @@ function step(sql: string, provider: ShadowProvider): Step {
   if (/^(?:vacuum|analyze|reindex|explain)\b/i.test(text)) return { replay: false, skip: "maintenance" };
   if (/^(?:attach|detach)\b/i.test(text)) return { replay: false, stop: "attached database" };
   if (SQLITE_INTERNAL.test(text)) return { replay: false, skip: "sqlite-internal" };
-  // Which migrations ran: a shadow's schema comes as one finished image, so it recorded none.
-  if (MIGRATION_LEDGER.test(text)) return { replay: false, skip: "migration ledger" };
+  // The migration runner's own ledger, which the PostgreSQL test schema leaves empty.
+  if (provider === "postgres" && /\bscalius_schema_migrations\b/i.test(text)) return { replay: false, skip: "migration ledger" };
   // FTS5 is a D1 capability (provider.ts): neither the Turso engine nor PostgreSQL has it.
   if (FTS.test(text)) return { replay: false, skip: "fts5" };
   // The application writes cache_dep its own way on PostgreSQL (a change log: cache-dep-writes.ts),
@@ -235,6 +244,49 @@ function rowKey(row: readonly unknown[]): string {
   return JSON.stringify(row.map(normalValue));
 }
 
+const isTime = (value: unknown): value is number => typeof value === "number" && Number.isInteger(value) && value > 1e9 && value < 1e10;
+
+/**
+ * Whether two rows are one row read by two engines. Rows the migrations seed carry the time each engine's
+ * image was built, before the test began. Turso reads its own wall clock, up to `lag` seconds after the primary.
+ */
+function sameRow(mine: readonly unknown[], theirs: readonly unknown[], openedAt: number, lag: number): boolean {
+  return mine.length === theirs.length && mine.every((value, index) => {
+    const other = theirs[index];
+    if (isTime(value) && isTime(other)) {
+      const apart = Math.abs(value - other);
+      return apart === 0 || (lag > 0 && other > value && apart <= lag) || (apart <= 3_600 && value < openedAt && other < openedAt);
+    }
+    return rowKey([value]) === rowKey([other]);
+  });
+}
+
+/** The same rows in any order: each of mine finds one of theirs. */
+function sameRows(mine: readonly (readonly unknown[])[], theirs: readonly (readonly unknown[])[], same: (a: readonly unknown[], b: readonly unknown[]) => boolean): boolean {
+  if (mine.length !== theirs.length) return false;
+  const left = [...theirs];
+  return mine.every((row, index) => {
+    const at = same(row, left[Math.min(index, left.length - 1)]!) ? Math.min(index, left.length - 1) : left.findIndex((other) => same(row, other));
+    if (at >= 0) left.splice(at, 1);
+    return at >= 0;
+  });
+}
+
+/** A trigger that writes one event for each of several rows gives them their ids in the order it reads the rows. */
+const withoutEventIds = (value: unknown): unknown => typeof value === "string" ? value.replace(/\bevt_\d{13}[0-9a-f]{12}\b/g, "evt_") : value;
+
+/** A value with the members of any list in it sorted: `group_concat` and `json_group_array` keep no order of their own. */
+function unorderedLists(value: unknown): unknown {
+  const sorted = (inner: unknown): unknown => typeof inner === "string" ? unorderedLists(inner) : Array.isArray(inner)
+    ? inner.map(sorted).sort((a, b) => JSON.stringify(a) < JSON.stringify(b) ? -1 : 1)
+    : inner && typeof inner === "object" ? Object.fromEntries(Object.entries(inner).map(([key, item]) => [key, sorted(item)])) : inner;
+  if (typeof value !== "string") return value;
+  if (value.startsWith("{") || value.startsWith("[")) {
+    try { return JSON.stringify(sorted(canonicalJson(JSON.parse(value)))); } catch { return value; }
+  }
+  return value.includes(",") ? value.split(",").sort().join(",") : value;
+}
+
 /** Whether `ORDER BY` appears outside every parenthesis: the statement's own order. */
 function ordersRows(sql: string): boolean {
   let depth = 0;
@@ -259,13 +311,11 @@ function limitsRows(sql: string): boolean {
 
 type Verdict = { same: true } | { same: false; review?: boolean; reason: string };
 
-function multiset(rows: readonly (readonly unknown[])[]): string[] {
-  return rows.map(rowKey).sort();
-}
-
-function compare(entry: Captured, shadow: Outcome, behindSeconds: number): Verdict {
+function compare(entry: Captured, shadow: Outcome, openedAt: number, lag: number): Verdict {
   const primary = entry.outcome;
   if (!primary.ok || !shadow.ok) {
+    // PostgreSQL checks these foreign keys at COMMIT; the refused transaction never gets there.
+    if (!primary.ok && primary.kind === "foreign_key" && shadow.ok && entry.inTransaction) return { same: true };
     if (primary.ok || shadow.ok) return { same: false, reason: primary.ok ? "the shadow engine refused a statement the primary ran" : "the shadow engine ran a statement the primary refused" };
     if (primary.kind !== shadow.kind) return { same: false, reason: `refusal kinds differ (${primary.kind} vs ${shadow.kind})` };
     if ((primary.marker ?? null) !== (shadow.marker ?? null)) return { same: false, reason: `guard markers differ (${primary.marker} vs ${shadow.marker})` };
@@ -279,44 +329,31 @@ function compare(entry: Captured, shadow: Outcome, behindSeconds: number): Verdi
   }
   if (entry.method === "iterate") return { same: true };
   const mine = primary.rows ?? [];
-  const theirs = shadow.rows ?? [];
+  const theirs = entry.kept ? (shadow.rows ?? []).map((row) => entry.kept!.map((index) => row[index])) : shadow.rows ?? [];
   const ordered = ordersRows(entry.sql);
   if (entry.method === "get") {
     if (mine.length === 0) return theirs.length === 0 ? { same: true } : { same: false, reason: "the primary found no row; the shadow engine found one" };
     if (theirs.length === 0) return { same: false, reason: "the primary found a row; the shadow engine found none" };
-    if (rowKey(mine[0]!) === rowKey(theirs[0]!)) return { same: true };
+    const same = (row: readonly unknown[]) => sameRow(mine[0]!, row, openedAt, lag);
+    if (same(theirs[0]!)) return { same: true };
     // `get` reads the first row: without an order any row of the result is a first row.
-    const found = theirs.some((row) => rowKey(row) === rowKey(mine[0]!));
+    const found = theirs.some(same);
     if (found) return ordered ? { same: false, review: true, reason: "first rows differ in order (ties?)" } : { same: true };
     return { same: false, reason: "first rows differ" };
   }
   if (mine.length !== theirs.length && !(limitsRows(entry.sql) && !ordered)) {
     return { same: false, reason: `row counts differ (${mine.length} vs ${theirs.length})` };
   }
-  const a = multiset(mine);
-  const b = multiset(theirs);
-  const sameSet = a.length === b.length && a.every((key, index) => key === b[index]);
-  if (!sameSet && entry.wallClock && mine.length === theirs.length && mine.every((row, index) => sameRowWithin(1 + behindSeconds, row, theirs[index]!))) return { same: true };
-  if (!sameSet) {
+  const same = (one: readonly unknown[], other: readonly unknown[]) => sameRow(one, other, openedAt, lag);
+  if (!sameRows(mine, theirs, same)) {
     if (limitsRows(entry.sql) && mine.length === theirs.length) return { same: false, review: true, reason: "LIMIT picked different rows (ties or no order?)" };
+    if (sameRows(mine.map((row) => row.map(unorderedLists)), theirs.map((row) => row.map(unorderedLists)), same)) return { same: false, review: true, reason: "a list inside a value in another order" };
+    if (sameRows(mine.map((row) => row.map(withoutEventIds)), theirs.map((row) => row.map(withoutEventIds)), same)) return { same: false, review: true, reason: "one trigger's events with their ids dealt in another order" };
     return { same: false, reason: "rows differ" };
   }
   if (!ordered) return { same: true };
-  if (mine.every((row, index) => rowKey(row) === rowKey(theirs[index]!))) return { same: true };
+  if (mine.every((row, index) => same(row, theirs[index]!))) return { same: true };
   return { same: false, review: true, reason: "same rows in another order (ties?)" };
-}
-
-/**
- * Without a test clock each engine reads the wall clock itself: a statement that ran across a second
- * boundary on one of them, or was replayed later, reads a later time. Integers in the epoch-seconds
- * range at most `seconds` apart match.
- */
-function sameRowWithin(seconds: number, mine: readonly unknown[], theirs: readonly unknown[]): boolean {
-  return mine.length === theirs.length && mine.every((value, index) => {
-    const other = theirs[index];
-    if (typeof value === "number" && typeof other === "number" && Number.isInteger(value) && value > 1e9 && value < 1e10) return Math.abs(value - other) <= seconds;
-    return rowKey([value]) === rowKey([other]);
-  });
 }
 
 function primaryRows(rows: readonly unknown[]): unknown[][] {
@@ -337,8 +374,35 @@ async function pinnedClockSql(): Promise<string> {
     `CREATE OR REPLACE FUNCTION scalius_compat.shadow_now() RETURNS timestamptz LANGUAGE sql STABLE AS $function$
       SELECT coalesce(to_timestamp(nullif(current_setting('scalius.shadow_now', true), '')::double precision / 1000), statement_timestamp())
     $function$;`,
+    `CREATE OR REPLACE FUNCTION scalius_compat.shadow_event_time() RETURNS text LANGUAGE sql STABLE AS $function$
+      SELECT trunc((((extract(epoch FROM scalius_compat.shadow_now()) * 1000)::bigint + 210866760000000)::double precision / 86400000.0 - 2440587.5) * 86400000)::bigint::text
+    $function$;`,
+    `CREATE OR REPLACE FUNCTION scalius_compat.shadow_event_random() RETURNS text LANGUAGE plpgsql VOLATILE AS $function$
+      DECLARE call int := coalesce(nullif(current_setting('scalius.shadow_call', true), ''), '0')::int;
+      BEGIN
+        PERFORM set_config('scalius.shadow_call', (call + 1)::text, false);
+        RETURN substr(md5(current_setting('scalius.shadow_statement', true) || ':' || call), 1, 12);
+      END
+    $function$;`,
+    // The ids triggers give events: the primary's time and `shadowRandom` in place of the engine's own.
+    `DO $do$ DECLARE body text; BEGIN
+      FOR body IN SELECT pg_get_functiondef(p.oid) FROM pg_proc p WHERE p.prosrc LIKE '%random()%' AND p.prosrc LIKE '%evt_%' LOOP
+        body := replace(body, 'floor(extract(epoch FROM clock_timestamp()) * 1000)::bigint::text', 'scalius_compat.shadow_event_time()');
+        EXECUTE replace(body, 'substr(md5(random()::text || clock_timestamp()::text), 1, 12)', 'scalius_compat.shadow_event_random()');
+      END LOOP;
+    END $do$;`,
     ...functions,
   ].join("\n");
+}
+
+/** The bytes SQLite's `randomblob` answers under a PostgreSQL shadow: `shadow_event_random` makes the same ones. */
+function shadowRandom(statement: number, call: number, length: number): Uint8Array {
+  const bytes = new Uint8Array(Math.max(1, length));
+  for (let at = 0; at < bytes.length; at += 16) {
+    const block = createHash("md5").update(`${statement}:${call}${at === 0 ? "" : `:${at}`}`).digest();
+    bytes.set(block.subarray(0, bytes.length - at), at);
+  }
+  return bytes;
 }
 
 const MUTATION_COMMANDS = new Set(["INSERT", "UPDATE", "DELETE", "MERGE"]);
@@ -350,7 +414,7 @@ async function postgresBackend(): Promise<Backend> {
   const store = await createNativePostgres({ label: "shadow", detached: true });
   const client = store.client;
   await client.query(await pinnedClockSql());
-  let pinned: number | undefined;
+  let pinned: string | undefined;
   let lastChanges = 0;
   return {
     async execute(entry) {
@@ -365,9 +429,10 @@ async function postgresBackend(): Promise<Backend> {
           return errorOutcome(postgresDatabaseError(error));
         }
       }
-      if (pinned !== entry.now) {
-        await client.query("SELECT set_config('scalius.shadow_now', $1, false)", [String(entry.now)]);
-        pinned = entry.now;
+      const moment = `${entry.now}:${entry.number}`;
+      if (pinned !== moment) {
+        await client.query("SELECT set_config('scalius.shadow_now', $1, false), set_config('scalius.shadow_statement', $2, false), set_config('scalius.shadow_call', '0', false)", [String(entry.now), String(entry.number)]);
+        pinned = moment;
       }
       if (/\bchanges\s*\(/i.test(text)) await client.query("SELECT set_config('scalius.changes', $1, false)", [String(lastChanges)]);
       let compiled: { sql: string };
@@ -407,14 +472,20 @@ async function tursoBackend(): Promise<Backend> {
           await engine.exec(entry.sql);
           return { ok: true };
         }
-        return await withStatement(engine, entry.sql, async (prepared): Promise<Outcome> => {
+        // The engine's own count includes rows it writes for itself while it reads (four a product for the
+        // buyer-state upsert, changed or not): the rows a write returns are the ones it changed.
+        const counted = entry.method === "run" && /^\s*(?:insert|update|delete|replace|with)\b/i.test(entry.sql) && !/\breturning\b/i.test(entry.sql);
+        return await withStatement(engine, counted ? `${entry.sql.trim().replace(/;$/, "")} RETURNING 1` : entry.sql, async (prepared): Promise<Outcome> => {
           if (!prepared.reader) {
             const result = await prepared.run(...entry.params as never[]);
             return { ok: true, rows: [], changes: Number(result.changes) };
           }
-          return { ok: true, rows: await prepared.raw(true).all(...entry.params as never[]) as unknown[][] };
+          const rows = await prepared.raw(true).all(...entry.params as never[]) as unknown[][];
+          return counted ? { ok: true, rows: [], changes: rows.length } : { ok: true, rows };
         });
       } catch (error) {
+        // A refused statement already ended the transaction there; SQLite waits for the ROLLBACK.
+        if (/^\s*rollback\b/i.test(entry.sql) && String(error).includes("no transaction is active")) return { ok: true };
         return errorOutcome(sqliteDatabaseError(error, "turso"));
       }
     },
@@ -429,9 +500,15 @@ class Shadow {
   private queue: Promise<void>;
   private readonly backend: Promise<Backend>;
   private stopped: string | undefined;
+  private readonly differed = new Set<string>();
   private clock: (() => number) | undefined;
-  /** The longest a statement waited for its replay, in seconds: the Turso engine starts beside the test and reads its own clock. */
-  private behindSeconds = 0;
+
+  /** When the test opened the database (seconds): what the migrations seeded is older. */
+  readonly openedAt = Math.floor(wallClock() / 1000);
+  /** The most seconds a replay has run behind its statement, where the shadow reads its own clock. */
+  private lag = 0;
+  /** The statement the primary runs now, its frozen time, and how many random ids it asked for. */
+  statement = { number: 0, now: wallClock(), calls: 0 };
 
   constructor(readonly provider: ShadowProvider, readonly origin: string) {
     this.backend = provider === "postgres" ? postgresBackend() : tursoBackend();
@@ -451,14 +528,21 @@ class Shadow {
     this.clock = read;
   }
 
-  now(): number {
-    // Without a test clock SQLite reads the wall clock (a faked Date does not reach it): pin
-    // PostgreSQL to the same second.
-    return this.clock ? this.clock() : wallClock();
+  /**
+   * `SCALIUS_TEST_SHADOW_WATCH=<select>` reads that select on both engines after every write, so the report
+   * names the write that parted them, not the read that noticed.
+   */
+  watch(sqlite: DatabaseSync, write: string, inTransaction: boolean): void {
+    const watched = process.env.SCALIUS_TEST_SHADOW_WATCH;
+    if (!watched || !this.active) return;
+    const sql = `/* after ${write.replace(/[^\w ,.="()]+/g, " ").slice(0, 300)} */ ${watched}`;
+    this.record({ source: "application", sql, params: [], method: "all", outcome: { ok: true, rows: primaryRows(sqlite.prepare(watched).all()) }, ...this.begin(), inTransaction });
   }
 
-  get wallClock(): boolean {
-    return this.clock === undefined;
+  /** The next statement: PostgreSQL reads the time it starts at, and so does every clock call in it on the primary. */
+  begin(): { now: number; number: number; wallClock: boolean } {
+    this.statement = { number: this.statement.number + 1, now: this.clock ? this.clock() : wallClock(), calls: 0 };
+    return { now: this.statement.now, number: this.statement.number, wallClock: this.provider === "turso" };
   }
 
   get active(): boolean {
@@ -493,27 +577,30 @@ class Shadow {
   private async replay(entry: Captured): Promise<void> {
     if (!this.active) return;
     const backend = await this.backend;
-    if (this.provider === "turso") this.behindSeconds = Math.max(this.behindSeconds, (wallClock() - entry.now) / 1_000);
     let shadow: Outcome;
     try {
       shadow = await backend.execute(entry);
     } catch (error) {
       shadow = { ok: false, kind: "harness", message: error instanceof Error ? error.message : String(error) };
     }
+    if (entry.wallClock) this.lag = Math.max(this.lag, Math.ceil((wallClock() - entry.now) / 1000) + 1);
     registry().replayed += 1;
     if (entry.source === "fixture" && entry.outcome.ok && !shadow.ok) {
       // Test-written SQL in SQLite's own dialect (printf, INSERT OR REPLACE …): not the application's.
       this.stop(`fixture SQL the shadow engine cannot run (${shadow.kind}: ${shadow.message.slice(0, 160)})`, entry.sql);
       return;
     }
-    const verdict = compare(entry, shadow, this.behindSeconds);
+    const verdict = compare(entry, shadow, this.openedAt, this.lag);
     if (verdict.same) return;
     if (verdict.review) {
       registry().notes.push({ provider: this.provider, origin: this.origin, kind: "review", reason: verdict.reason, sql: entry.sql.slice(0, 300) });
       return;
     }
+    const statement = `${verdict.reason}\n${entry.sql}`;
+    if (this.differed.has(statement)) return;
+    this.differed.add(statement);
     registry().mismatches.push({ provider: this.provider, origin: this.origin, sql: entry.sql, params: entry.params, primary: entry.outcome, shadow, reason: verdict.reason });
-    this.stop("after its first mismatch");
+    if (this.differed.size >= MISMATCHES_PER_DATABASE) this.stop(`after ${MISMATCHES_PER_DATABASE} statements that differ`);
   }
 
   async settle(): Promise<void> {
@@ -546,9 +633,9 @@ const shadows = new WeakMap<object, Shadow>();
 
 let wallClockStatement: StatementSync | undefined;
 
-/** SQLite's own "now" in whole seconds (as ms), unaffected by fake timers. */
+/** SQLite's own "now" (ms), unaffected by fake timers. */
 function wallClock(): number {
-  wallClockStatement ??= new DatabaseSync(":memory:").prepare("SELECT unixepoch() * 1000 AS now");
+  wallClockStatement ??= new DatabaseSync(":memory:").prepare("SELECT CAST(round((julianday('now') - 2440587.5) * 86400000) AS INTEGER) AS now");
   return Number((wallClockStatement.get() as { now: number }).now);
 }
 
@@ -564,9 +651,17 @@ export function applicationStatements<T>(work: () => T): T {
   }
 }
 
+/** For rows read as objects: the column each value comes from, when two columns share a name (the last one wins). */
+function keptColumns(statement: StatementSync, first: unknown): number[] | undefined {
+  if (Array.isArray(first)) return undefined;
+  const names = statement.columns().map((column) => column.name);
+  const unique = [...new Set(names)];
+  return unique.length === names.length ? undefined : unique.map((name) => names.lastIndexOf(name));
+}
+
 function wrapStatement(statement: StatementSync, sql: string, database: DatabaseSync, shadow: Shadow): StatementSync {
   const capture = (method: Exclude<Method, "exec">, run: (...args: unknown[]) => unknown) => (...args: unknown[]) => {
-    const now = shadow.now();
+    const moment = shadow.begin();
     const inTransaction = database.isTransaction;
     const first = args[0];
     let text = sql;
@@ -584,7 +679,7 @@ function wrapStatement(statement: StatementSync, sql: string, database: Database
     try {
       result = run(...args);
     } catch (error) {
-      shadow.record({ source: applicationDepth > 0 ? "application" : "fixture", sql: text, params, method, outcome: errorOutcome(sqliteDatabaseError(error, "d1")), now, wallClock: shadow.wallClock, inTransaction });
+      shadow.record({ source: applicationDepth > 0 ? "application" : "fixture", sql: text, params, method, outcome: errorOutcome(sqliteDatabaseError(error, "d1")), ...moment, inTransaction });
       throw error;
     }
     const outcome: Outcome = method === "run"
@@ -594,7 +689,9 @@ function wrapStatement(statement: StatementSync, sql: string, database: Database
         : method === "get"
           ? { ok: true, rows: result === undefined ? [] : primaryRows([result]) }
           : { ok: true };
-    shadow.record({ source: applicationDepth > 0 ? "application" : "fixture", sql: text, params, method, outcome, now, wallClock: shadow.wallClock, inTransaction });
+    const kept = outcome.ok && outcome.rows?.length ? keptColumns(statement, method === "get" ? result : (result as unknown[])[0]) : undefined;
+    shadow.record({ source: applicationDepth > 0 ? "application" : "fixture", sql: text, params, method, outcome, ...(kept ? { kept } : {}), ...moment, inTransaction });
+    if (!/^\s*(?:select|with)\b/i.test(text)) shadow.watch(database, text, inTransaction);
     return result;
   };
   return new Proxy(statement, {
@@ -613,24 +710,34 @@ function wrapStatement(statement: StatementSync, sql: string, database: Database
  */
 function shadowSqlite(sqlite: DatabaseSync, provider: ShadowProvider, origin: string): DatabaseSync {
   const shadow = new Shadow(provider, origin);
+  // PostgreSQL can be told the time and the random ids, so both engines write the same rows. Turso registers no functions.
+  const releaseTime = provider === "postgres" ? readSqliteTimeFrom(sqlite, () => shadow.statement.now) : () => undefined;
+  if (provider === "postgres") sqlite.function("randomblob", (length) => shadowRandom(shadow.statement.number, shadow.statement.calls++, Number(length)));
   const proxy = new Proxy(sqlite, {
     get(target, key) {
       if (key === "exec") {
         return (sql: string) => {
-          const now = shadow.now();
+          const moment = shadow.begin();
           const inTransaction = target.isTransaction;
           try {
             target.exec(sql);
           } catch (error) {
-            shadow.record({ source: applicationDepth > 0 ? "application" : "fixture", sql, params: [], method: "exec", outcome: errorOutcome(sqliteDatabaseError(error, "d1")), now, wallClock: shadow.wallClock, inTransaction });
+            shadow.record({ source: applicationDepth > 0 ? "application" : "fixture", sql, params: [], method: "exec", outcome: errorOutcome(sqliteDatabaseError(error, "d1")), ...moment, inTransaction });
             throw error;
           }
-          shadow.record({ source: applicationDepth > 0 ? "application" : "fixture", sql, params: [], method: "exec", outcome: { ok: true }, now, wallClock: shadow.wallClock, inTransaction });
+          shadow.record({ source: applicationDepth > 0 ? "application" : "fixture", sql, params: [], method: "exec", outcome: { ok: true }, ...moment, inTransaction });
+          if (!TRANSACTION_CONTROL.test(sql.trim())) shadow.watch(target, sql, inTransaction);
         };
       }
       if (key === "prepare") {
         return (sql: string, ...rest: unknown[]) =>
           wrapStatement((target.prepare as (...args: unknown[]) => StatementSync)(sql, ...rest), sql, target, shadow);
+      }
+      // A test's own random ids would leave PostgreSQL behind; the shadow's are as repeatable.
+      if (key === "function" && provider === "postgres") {
+        return (name: string, ...rest: unknown[]) => {
+          if (name !== "randomblob") Reflect.apply(target.function, target, [name, ...rest]);
+        };
       }
       if (key === "close") {
         // A test clock replaces `close` on the connection (and calls the one it found, this one).
@@ -639,6 +746,7 @@ function shadowSqlite(sqlite: DatabaseSync, provider: ShadowProvider, origin: st
           try {
             DatabaseSync.prototype.close.call(target);
           } finally {
+            releaseTime();
             void shadow.close();
           }
         };
