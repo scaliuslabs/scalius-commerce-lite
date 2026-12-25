@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { createContext, useContext, useMemo, useState, type ReactNode } from "react";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { AlertCircle, Check, ChevronsUpDown, Loader2 } from "lucide-react";
 import { cn } from "@scalius/shared/utils";
@@ -27,6 +27,9 @@ import { onlineStoreCommonMessages } from "~/i18n/online-store-common";
 
 const RESOURCE_PAGE_SIZE = 20;
 const RESOURCE_SEARCH_DEBOUNCE_MS = 250;
+
+/** The theme's landing pages (they live in its document, not among the store's pages): the theme editor's links offer them with the pages. */
+export const LandingPageLinks = createContext<ReadonlyArray<{ slug: string; title: string }>>([]);
 
 interface NavigationResourcePickerProps {
   id: string;
@@ -71,10 +74,15 @@ export function NavigationResourcePicker({
     }),
     enabled: open || Boolean(value),
   });
-  const options = useMemo(
-    () => uniqueOptions(resourceQuery.data?.pages ?? []),
-    [resourceQuery.data?.pages],
-  );
+  const landingPages = useContext(LandingPageLinks);
+  const options = useMemo(() => {
+    const words = debouncedSearch.toLowerCase();
+    const landing = type === "page" ? landingPages.filter((page) => page.title.toLowerCase().includes(words) || page.slug.includes(words)) : [];
+    return [
+      ...landing.map((page): NavigationResourceOption => ({ id: `landing:${page.slug}`, name: page.title, type: "page", url: `/pages/${page.slug}`, available: true })),
+      ...uniqueOptions(resourceQuery.data?.pages ?? []),
+    ];
+  }, [resourceQuery.data?.pages, landingPages, type, debouncedSearch]);
   const selected = useMemo(() => {
     const exact = options.find((option) => option.id === value);
     if (exact) return exact;
