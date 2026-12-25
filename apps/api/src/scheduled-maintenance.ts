@@ -28,6 +28,7 @@ import {
 import { dueHoldReleases, dueIdleSessionProbes, dueSessionCancelProbes, reconcileDueRefundAttempts, reconcileExternalRefundWebhooks } from "@scalius/core/modules/payments";
 import { clearExpiredRows } from "@scalius/core/utils/expired-rows";
 import { fitsInRun, limitCost, storeLimits } from "@scalius/shared/capacity";
+import { OBJECT_MERCHANT_NAMESPACE, OBJECT_TYPE_ID_PREFIX, parseObjectTypeHandle } from "@scalius/shared/plugins/objects";
 import { getCredentialEncryptionKey } from "./utils/encryption-key";
 import { appPaymentProvidersLoader } from "./plugins/providers/payment";
 import { sendOrderNotificationsForStatus, sendOrderRefundNotification } from "./utils/order-notifications";
@@ -920,6 +921,29 @@ export const BACKGROUND_DRAINS: ReadonlyArray<BackgroundDrain> = [
     name: "cache_dep_compaction",
     cost: { own: 3 },
     run: ({ db }) => compactCacheDeps(db),
+  },
+  {
+    // Indexes and totals an app's update (or a merchant's change of a type) added, built over the records there
+    // were (core modules/objects/build.ts), within the day's ceiling on index writes.
+    name: "object_build",
+    cost: { own: 9, limits: ["background.objectBuildPagesPerDrain"] },
+    last: { everyMinutes: () => 1 },
+    due: async (db) => (await import("@scalius/core/modules/objects")).objectBuildDueProbes(db),
+    async run({ db, runContext, share }) {
+      const [{ buildObjectTypes }, { readIndexWriteBudget }] = await Promise.all([import("@scalius/core/modules/objects"), import("@scalius/core/search")]);
+      const budget = await readIndexWriteBudget(db, runContext.scheduledAt ?? runContext.startedAt, storeLimits().background.indexWritesPerDay);
+      const result = await buildObjectTypes(db, { pages: share.of("background.objectBuildPagesPerDrain"), writes: budget.remaining });
+      await budget.charge(result.rowsWritten);
+      for (const { typeId, message } of result.blocked) {
+        const type = parseObjectTypeHandle(typeId.slice(OBJECT_TYPE_ID_PREFIX.length));
+        console.warn(`[scheduled] ${typeId} cannot be indexed yet`);
+        if (type && type.namespace !== OBJECT_MERCHANT_NAMESPACE) {
+          await (await import("@scalius/core/modules/plugins")).writePluginLogs(db, type.namespace, [{ level: "error", source: "host", message: `${type.type} is not indexed yet. ${message}` }]);
+        }
+      }
+      console.log(`[scheduled] App records indexed: records=${result.records}, more=${result.more}`);
+      return result;
+    },
   },
   {
     // Search text of rows written before 0219 or by SQL outside the write path: a bounded

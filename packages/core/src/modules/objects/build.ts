@@ -75,7 +75,7 @@ export const objectBuildDueProbes = (db: Database) => [db.select({ id: objectTyp
 
 interface BuildingType { id: string; revision: number; fieldsJson: string; indexesJson: string; uniqueJson: string; totalsJson: string | null; buildJson: string | null }
 interface Room {
-  /** Pages left, one database call each. */
+  /** Pages left, one database call each; a page of a unique set asks once more for each set. */
   pages: number;
   /** Rows of the database left to write (an estimate: `ROW_WRITES`). */
   writes: number;
@@ -124,19 +124,23 @@ async function buildType(db: Database, type: BuildingType, room: Room, result: O
     const uniques = build.slots.filter((slot) => slot.startsWith("u"));
     const slots = uniques.length < build.slots.length ? build.slots.filter((slot) => !uniques.includes(slot)) : uniques;
     const columns = [...new Set(slots.map((slot) => (slot.startsWith("t:") ? "totalsJson" : slot) as Column))];
-    let next: ObjectBuild | null = { slots: build.slots, after: build.after };
+    // The first call only claims the walk, and reads its page in the same transaction.
+    let next: ObjectBuild | null = build;
     let fills: Fill[] = [];
+    let stands = false;
     if (page) {
       if (page.length * rowWrites(slots.length) > room.writes) return false;
       const planned = planPage(declaration, columns, page);
       fills = planned.fills;
-      const stop: { at: number; message: string } | undefined = planned.stop ?? (slots === uniques ? await sharedValue(db, type.id, declaration.unique, columns, page, fills) : undefined);
+      const shared: { at: number; message: string } | undefined = slots === uniques ? await sharedValue(db, type.id, declaration.unique, columns, page, fills, room) : undefined;
+      const stop = shared ?? planned.stop;
       if (stop) {
         const before: PageRow[] = page.slice(0, stop.at);
         fills = fills.filter((fill) => before.some((row) => row.id === fill.id));
-        next = { ...next, after: before.at(-1)?.id ?? build.after, blocked: stop.message };
+        next = { slots: build.slots, after: before.at(-1)?.id ?? build.after, blocked: stop.message };
+        stands = true;
         if (stop.message !== build.blocked) result.blocked.push({ typeId: type.id, message: stop.message });
-      } else if (page.length === OBJECT_BUILD_PAGE) next.after = page.at(-1)!.id;
+      } else if (page.length === OBJECT_BUILD_PAGE) next = { slots: build.slots, after: page.at(-1)!.id };
       else next = slots !== uniques && uniques.length ? { slots: uniques, after: "" } : null;
     }
     const nextText: string | null = next && JSON.stringify(next);
@@ -146,7 +150,7 @@ async function buildType(db: Database, type: BuildingType, room: Room, result: O
       buildBatchGuard(db, sql`EXISTS (SELECT 1 FROM ${objectTypes} WHERE ${at})`, MOVED),
       db.update(objectTypes).set({ buildJson: nextText }).where(at),
       ...(fills.length ? [fillStatement(db, type.id, columns, fills)] : []),
-      ...(next && !next.blocked ? [db.select({
+      ...(next && !stands ? [db.select({
         id: objectRecords.id, dataJson: objectRecords.dataJson, revision: objectRecords.revision, k1: objectRecords.k1, k2: objectRecords.k2, k3: objectRecords.k3,
         k4: objectRecords.k4, u1: objectRecords.u1, u2: objectRecords.u2, totalsJson: objectRecords.totalsJson,
       }).from(objectRecords).where(and(eq(objectRecords.typeId, type.id), gt(objectRecords.id, next.after))).orderBy(asc(objectRecords.id)).limit(OBJECT_BUILD_PAGE)] : []),
@@ -162,7 +166,7 @@ async function buildType(db: Database, type: BuildingType, room: Room, result: O
     result.records += fills.length;
     result.rowsWritten += fills.length * rowWrites(slots.length);
     room.writes -= fills.length * rowWrites(slots.length);
-    if (!next || next.blocked) return true;
+    if (!next || stands) return true;
     [text, build, page] = [nextText!, next, results.at(-1) as PageRow[]];
   }
   return false;
@@ -185,11 +189,12 @@ function planPage(declaration: Pick<ObjectTypeDeclaration, "fields"> & ObjectSha
 }
 
 /** The first record to fill whose unique value another record holds, in the page or outside it. */
-async function sharedValue(db: Database, typeId: string, unique: ObjectShape["unique"], columns: readonly Column[], page: readonly PageRow[], fills: readonly Fill[]): Promise<{ at: number; message: string } | undefined> {
+async function sharedValue(db: Database, typeId: string, unique: ObjectShape["unique"], columns: readonly Column[], page: readonly PageRow[], fills: readonly Fill[], room: Room): Promise<{ at: number; message: string } | undefined> {
   const holders = new Map<string, string>();
   for (const column of columns as Array<"u1" | "u2">) {
     const values = fills.flatMap((fill) => fill[column] ?? []);
     if (!values.length) continue;
+    room.pages -= 1;
     const taken = await db.select({ id: objectRecords.id, value: objectRecords[column] }).from(objectRecords)
       .where(and(eq(objectRecords.typeId, typeId), sql`${objectRecords[column]} IN (SELECT CAST(value AS TEXT) FROM json_each(${JSON.stringify(values)}))`)).all();
     for (const { id, value } of taken) holders.set(`${column}:${value}`, id);

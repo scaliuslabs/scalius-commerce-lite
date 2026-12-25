@@ -27,6 +27,9 @@ const app = adminRouter();
 const TAG = "Admin - Objects";
 const statusSchema = z.enum(OBJECT_STATUSES);
 const scalar = z.union([z.string(), z.number().finite(), z.boolean(), z.null()]);
+const bound = z.union([z.string(), z.number().finite()]);
+const range = z.object({ gte: bound.optional(), gt: bound.optional(), lte: bound.optional(), lt: bound.optional() }).strict();
+type WhereValue = z.infer<typeof scalar> | z.infer<typeof range>;
 const indexSchema = z.union([z.string(), z.array(z.string()).min(1).max(4)]);
 const fieldSchema = namedSharedSchema(objectFieldSchema, "ObjectField");
 const typeBody = z.object({
@@ -47,6 +50,7 @@ const typeSchema = z.object({
   description: z.string().nullable(), fields: z.array(fieldSchema),
   indexes: z.array(indexSchema), unique: z.array(indexSchema), display: z.string().nullable(),
   storefront: z.boolean(), admin: z.enum(["none", "read", "edit"]), events: z.boolean(), handleEnabled: z.boolean(),
+  totals: z.record(z.string(), z.object({ by: z.array(z.string()), sum: z.array(z.string()).optional() })).optional(),
   owner: z.enum(["merchant", "app"]), recordCount: z.number().int(), revision: z.number().int(),
   createdAt: isoTimestampSchema, updatedAt: isoTimestampSchema,
 }).openapi("ObjectType");
@@ -62,8 +66,8 @@ app.use("*", async (c, next) => {
   await next();
 });
 
-async function accessibleType(c: Context, handle: string, edit = false) {
-  const type = await getObjectType(c.get("db"), handle);
+async function accessibleType(c: Context, handle: string, { edit = false, counted = false } = {}) {
+  const type = await getObjectType(c.get("db"), handle, { counted });
   if (!type || type.admin === "none") throw new NotFoundError("Object type not found");
   const principal = c.get("pluginPrincipal") as AppReader | undefined;
   if (principal && !appReadsObjectsOf(principal, type.namespace)) throw new ForbiddenError("An app may access only its own or custom object types");
@@ -72,7 +76,7 @@ async function accessibleType(c: Context, handle: string, edit = false) {
 }
 
 async function customType(c: Context, handle: string) {
-  const type = await accessibleType(c, handle);
+  const type = await accessibleType(c, handle, { counted: true });
   if (type.namespace !== "custom") throw new ForbiddenError("App object types are owned by the app manifest");
   return type;
 }
@@ -105,12 +109,12 @@ export function objectFieldsJsonSchema(fields: Pick<ObjectField, "key" | "name" 
   return { type: "object", properties, required: fields.filter((field) => field.required).map((field) => field.key), additionalProperties: false };
 }
 
-export function objectWhereQuery(url: string): Record<string, z.infer<typeof scalar>> | undefined {
+export function objectWhereQuery(url: string): Record<string, WhereValue> | undefined {
   const query = new URL(url).searchParams;
-  let where: Record<string, z.infer<typeof scalar>> = {};
+  let where: Record<string, WhereValue> = {};
   if (query.has("where")) {
-    try { where = z.record(z.string(), scalar).parse(JSON.parse(query.get("where")!)); }
-    catch { throw new ValidationError("where must be a JSON object of scalar values"); }
+    try { where = z.record(z.string(), z.union([scalar, range])).parse(JSON.parse(query.get("where")!)); }
+    catch { throw new ValidationError("where must be a JSON object of values, or of ranges such as {\"gte\": \"2026-12-01\", \"lt\": \"2027-01-01\"}"); }
   }
   for (const [key, value] of query) {
     const match = /^where\[([a-z][a-z0-9_]{0,63})\]$/.exec(key);
@@ -159,7 +163,7 @@ app.openapi(createRoute({
   request: { params: typeParam },
   responses: { 200: jsonResponse("Object type", successEnvelope(z.object({ type: typeSchema, jsonSchema: z.record(z.string(), z.unknown()) }))) },
 }), async (c) => {
-  const type = await accessibleType(c, c.req.valid("param").type);
+  const type = await accessibleType(c, c.req.valid("param").type, { counted: true });
   return ok(c, { type, jsonSchema: objectFieldsJsonSchema(type.fields) });
 });
 
@@ -193,7 +197,8 @@ app.openapi(createRoute({
   permission: PERMISSIONS.OBJECTS_VIEW,
   agent: { limits: { response: 131_072 } },
   when: "Use when listing custom object records with indexed filters.", method: "get", path: "/{type}", tags: [TAG], summary: "List object records using indexed filters and a cursor",
-  description: "where accepts a JSON scalar object or bracket parameters such as where[customer]=cus_123; a money field matches its integer minor units of the store currency (where[price]=1250). Only index-leading fields may filter or sort.",
+  description: "where accepts a JSON object or bracket parameters such as where[customer]=cus_123; a money field matches its integer minor units of the store currency (where[price]=1250). In the JSON object the field after the given values may take a range, {\"day\": {\"gte\": \"2026-12-01\", \"lt\": \"2027-01-01\"}} (gte, gt, lte, lt), which also orders the page. Only index-leading fields may filter or sort; an index a change of the type just added answers 409 object_index_building until it is built.",
+  errors: [409],
   request: { params: typeParam, query: z.object({
     where: z.string().max(4096).optional(), cursor: z.string().max(4096).optional(),
     limit: z.coerce.number().int().min(1).max(100).default(50), status: statusSchema.optional(),
@@ -209,7 +214,7 @@ app.openapi(createRoute({
     const field = type.fields.find((field) => field.key === key);
     if (typeof value !== "string") continue;
     if (field?.type === "integer" && /^-?\d+$/.test(value)) where![key] = Number(value);
-    if (field?.type === "money" && /^\d{1,16}$/.test(value)) where![key] = Number(value);
+    if (field?.type === "money" && /^-?\d{1,16}$/.test(value)) where![key] = Number(value);
     if (field?.type === "boolean" && (value === "true" || value === "false")) where![key] = value === "true";
   }
   return ok(c, await listObjectRecords(c.get("db"), type.id, { ...query, where, ...(orderBy ? { orderBy: { field: orderBy, direction } } : {}) }));
@@ -244,7 +249,7 @@ app.openapi(createRoute({
   errors: [409],
 }), async (c) => {
   const { type: handle, id } = c.req.valid("param");
-  const type = await accessibleType(c, handle, true);
+  const type = await accessibleType(c, handle, { edit: true });
   return ok(c, { record: await upsertObjectRecord(c.get("db"), type.id, id, c.req.valid("json")) });
 });
 
@@ -256,7 +261,7 @@ app.openapi(createRoute({
   request: { params: recordParams, query: revisionQuery }, errors: [409], responses: { 200: deletedResponse },
 }), async (c) => {
   const { type: handle, id } = c.req.valid("param");
-  const type = await accessibleType(c, handle, true);
+  const type = await accessibleType(c, handle, { edit: true });
   await deleteObjectEntry(c.get("db"), type.id, id, c.req.valid("query").expectedRevision);
   return ok(c, { id, deleted: true as const });
 });

@@ -5,6 +5,7 @@
 // refuse: an error of its own, with the code and words given here.
 import { trimTrailingCharacter } from "../text-scan";
 import type { AppErrorCode, ObjectErrorCode } from "./app-errors";
+import type { ResolvedListRead } from "./function-reads";
 import { customFieldMoney, isCustomFieldMoney, type CustomFieldCodecContext } from "../custom-fields";
 import { base64UrlToText, textToBase64Url } from "../base64url";
 import { OBJECT_RECORD_MAX_BYTES, prepareObjectData, type ObjectField, type ObjectTypeDeclaration } from "./objects";
@@ -345,6 +346,13 @@ export function objectStorageRules(refuse: RefuseStorage<ObjectErrorCode>) {
     return refuse("object_unindexed_query", `Query by values of the leading fields of a declared index, then at most one range, on its next field, which also orders the page (declared indexes: ${declared}).`);
   }
 
+  /** A checkout function's list read (`reads` with `list`) as a query: from the run's clock on when it says so. */
+  function planList(declaration: Pick<ObjectTypeDeclaration, "fields" | "indexes" | "unique">, { where, orderBy, direction, from }: ResolvedListRead, now: string): ObjectQueryPlan {
+    const type = declaration.fields.find((field) => field.key === orderBy)?.type;
+    const clock = from === "now" && orderBy && !(orderBy in where) ? { [orderBy]: { [direction === "desc" ? "lte" : "gte"]: type === "integer" ? Date.parse(now) : now } } : {};
+    return planQuery(declaration, { ...where, ...clock }, orderBy ? { field: orderBy } : undefined);
+  }
+
   /** Which kept rows a `totals` call adds up. `where` is stored (`storedWhere`). */
   function planTotals(declaration: Pick<ObjectTypeDeclaration, "fields" | "totals">, name: unknown, where: ObjectWhere = {}, groupBy?: unknown): ObjectTotalsPlan {
     const declared = declaration.totals ?? {};
@@ -407,7 +415,7 @@ export function objectStorageRules(refuse: RefuseStorage<ObjectErrorCode>) {
     return refuse("object_invalid_cursor", "The cursor does not belong to this query.");
   }
 
-  return { requireRecordId, requireRecord, indexScalar, indexedValue, encodeIndexTuple, recordIndexColumns, recordTotals, storedWhere, planQuery, planTotals, addTotals, encodeCursor, decodeCursor };
+  return { requireRecordId, requireRecord, indexScalar, indexedValue, encodeIndexTuple, recordIndexColumns, recordTotals, storedWhere, planQuery, planList, planTotals, addTotals, encodeCursor, decodeCursor };
 }
 
 /** The checks of the key/value store (`ctx.kv`). */

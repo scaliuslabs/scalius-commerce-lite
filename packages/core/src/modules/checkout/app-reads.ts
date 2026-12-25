@@ -11,7 +11,7 @@
 // - one statement per hop, the source record's field read in a subquery;
 // - one statement per (app, owner type) of custom-field reads;
 // - one statement per type read by a list (is its index built), and one per
-//   list read: the app's own records through one declared index (`planObjectRecordQuery`, as ctx.objects.query reads), at most
+//   list read: the app's own records through one declared index (as ctx.objects.query reads), at most
 //   its `limit`, from the run's clock when it says `from: "now"`. A `where`
 //   the platform fills (`{ key: "customer" }`) names one thing; when it
 //   names nothing here (a guest) the list is empty and no statement is sent.
@@ -51,7 +51,7 @@ import { normalizeDiscountCode } from "@scalius/shared/discount-code";
 import type { BundleParent } from "@scalius/shared/line-properties";
 import type { PluginRunPoint } from "@scalius/shared/plugins";
 import { storeCurrencyCodeSql, storeCurrencyFromCode, storeDecimalPlacesFromCode } from "../settings";
-import { isBuilt, objectTypeState, planObjectRecordQuery, type ObjectTypeState } from "../objects";
+import { isBuilt, objectTypeState, planCondition, planList, type ObjectTypeState } from "../objects";
 
 /** One app's reads at one point, with the declarations they name. */
 export interface AppFunctionReadRequest {
@@ -431,22 +431,19 @@ export function planAppFunctionReads(requests: readonly AppFunctionReadRequest[]
  * then answers no records).
  */
 function listQuery(list: PlannedList, now: string) {
-  const { where, orderBy, direction = "asc", from, limit } = list.list;
-  const type = list.declaration.fields.find((field) => field.key === orderBy)?.type;
-  const clock = from === "now" && orderBy && !(orderBy in where) ? { [orderBy]: { [direction === "desc" ? "lte" : "gte"]: type === "integer" ? Date.parse(now) : now } } : {};
-  let plan: ReturnType<typeof planObjectRecordQuery>;
+  let plan: ReturnType<typeof planList>;
   try {
-    plan = planObjectRecordQuery(list.declaration, { where: { ...where, ...clock }, ...(orderBy ? { orderBy: { field: orderBy } } : {}) });
+    plan = planList(list.declaration, list.list, now);
   } catch {
     return null;
   }
   const column = plan.ordered ? objectRecords[plan.column!] : null;
-  const order = direction === "desc" ? desc : asc;
+  const order = list.list.direction === "desc" ? desc : asc;
   return {
     column: plan.column,
-    where: and(eq(objectRecords.typeId, list.typeId), plan.condition),
+    where: and(eq(objectRecords.typeId, list.typeId), planCondition(plan)),
     orderBy: column ? [order(column), order(objectRecords.id)] : [order(objectRecords.id)],
-    limit,
+    limit: list.list.limit,
   };
 }
 

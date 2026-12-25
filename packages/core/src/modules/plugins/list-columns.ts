@@ -26,7 +26,7 @@ import {
 import { and, eq, inArray, sql, type AnyColumn, type SQL } from "drizzle-orm";
 import { ValidationError } from "@scalius/core/errors";
 import { toPluginInstallation, type PluginInstallation } from "./installations";
-import { objectTypeState, planObjectRecordQuery, requireBuilt } from "@scalius/core/modules/objects";
+import { objectTypeState, planCondition, planQuery, requireBuilt } from "@scalius/core/modules/objects";
 import { objectTypeId } from "@scalius/shared/plugins/objects";
 
 /** One app column, as the dashboard shows it. */
@@ -152,15 +152,15 @@ export async function appListFilterCondition(
     if (column.source.kind !== "object") throw new ValidationError("Only object-backed app columns filter a list.");
     const declaration = installations.get(column.pluginId)?.manifest.objects[column.source.object];
     if (!declaration) throw new ValidationError(`${column.key} reads an object type its app no longer declares.`);
-    let plan: ReturnType<typeof planObjectRecordQuery>;
+    let plan: ReturnType<typeof planQuery>;
     try {
-      plan = planObjectRecordQuery(declaration, { where: { [column.source.field]: filterScalar(value) } });
+      plan = planQuery(declaration, { [column.source.field]: filterScalar(value) });
     } catch (error) {
       throw new ValidationError(`${column.key} cannot filter by this value: ${error instanceof Error ? error.message.slice(0, 200) : "invalid"}`);
     }
     const typeId = objectTypeId(column.pluginId, column.source.object);
     if (plan.column) requireBuilt((await objectTypeState(db, typeId))[0], declaration, plan.column);
-    return inArray(idColumn, sql`(SELECT ${objectRecords.id} FROM ${objectRecords} WHERE ${and(eq(objectRecords.typeId, typeId), plan.condition)})`);
+    return inArray(idColumn, sql`(SELECT ${objectRecords.id} FROM ${objectRecords} WHERE ${and(eq(objectRecords.typeId, typeId), planCondition(plan))})`);
   }));
   return conditions.length === 0 ? undefined : and(...conditions);
 }

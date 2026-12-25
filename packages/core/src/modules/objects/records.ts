@@ -546,11 +546,10 @@ export function isAppObjectCommitConflict(error: unknown): boolean {
 
 // ── Queries ──────────────────────────────────────────────────────────────
 
-/** `planQuery` with its condition; `where` as the index compares it (`storedWhere`). */
-export function planObjectRecordQuery(declaration: Pick<ObjectTypeDeclaration, "fields" | "indexes" | "unique">, input: Pick<ObjectQueryInput, "where" | "orderBy">): ObjectQueryPlan & { condition: SQL | undefined } {
-  const plan = planQuery(declaration, input.where, input.orderBy);
+/** The records a plan finds; undefined: all of the type's. */
+export function planCondition(plan: ObjectQueryPlan): SQL | undefined {
   const column = plan.column && objectRecords[plan.column];
-  return { ...plan, condition: !column ? undefined : plan.equals !== null ? eq(column, plan.equals) : and(gte(column, plan.range!.gte), lt(column, plan.range!.lt)) };
+  return !column ? undefined : plan.equals !== null ? eq(column, plan.equals) : and(gte(column, plan.range!.gte), lt(column, plan.range!.lt));
 }
 
 /** `where` as the index compares it. Only a filter on money reads the store's currency. */
@@ -574,12 +573,12 @@ export async function queryObjectRecords(
   declaration: ObjectTypeDeclaration,
   input: ObjectQueryInput = {},
 ): Promise<ObjectQueryResult> {
-  const plan = planObjectRecordQuery(declaration, { ...input, where: await readWhere(db, declaration, input.where) });
+  const plan = planQuery(declaration, await readWhere(db, declaration, input.where), input.orderBy);
   const limit = Math.min(Math.max(1, Math.floor(input.limit ?? OBJECT_DEFAULT_LIMIT)), OBJECT_MAX_LIMIT);
   if (!Number.isFinite(limit)) throw new ObjectError("object_invalid_cursor", "The limit must be a number.");
   const descending = input.orderBy?.direction === "desc";
   const sortColumn = plan.ordered ? objectRecords[plan.column!] : null;
-  let condition = plan.condition;
+  let condition = planCondition(plan);
   if (input.cursor) {
     const { id, sort } = decodeCursor(plan, input.orderBy?.direction, input.cursor);
     const later = descending ? lt(objectRecords.id, id) : gt(objectRecords.id, id);
@@ -620,9 +619,9 @@ export async function objectRecordExists(
   declaration: ObjectTypeDeclaration,
   where: ObjectWhere,
 ): Promise<boolean> {
-  const plan = planObjectRecordQuery(declaration, { where: await readWhere(db, declaration, where) });
+  const plan = planQuery(declaration, await readWhere(db, declaration, where));
   const rows = await readPlanned(db, objectTypeId(namespace, object), declaration, plan, db.select({ id: objectRecords.id }).from(objectRecords)
-    .where(and(owned(namespace, object), plan.condition)).limit(1));
+    .where(and(owned(namespace, object), planCondition(plan))).limit(1));
   return rows.length > 0;
 }
 
@@ -634,8 +633,8 @@ export async function countObjectRecords(
   where: ObjectWhere = {},
   status?: ObjectStatus,
 ): Promise<number> {
-  const plan = planObjectRecordQuery(declaration, { where: await readWhere(db, declaration, where) });
+  const plan = planQuery(declaration, await readWhere(db, declaration, where));
   const [row] = await readPlanned(db, objectTypeId(namespace, object), declaration, plan, db.select({ count: sql<number>`count(*)` }).from(objectRecords)
-    .where(and(owned(namespace, object), plan.condition, status ? eq(objectRecords.status, status) : undefined)));
+    .where(and(owned(namespace, object), planCondition(plan), status ? eq(objectRecords.status, status) : undefined)));
   return Number(row?.count ?? 0);
 }

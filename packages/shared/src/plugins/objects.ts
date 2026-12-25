@@ -185,9 +185,9 @@ function codecType(field: ObjectField): CustomFieldType {
   if (["customer_reference", "order_reference", "object_reference"].includes(field.type)) return "product_reference";
   return field.type as CustomFieldType;
 }
-/** Money below zero is a field's own choice: its `min` says so. */
-export const objectFieldContext = <C extends CustomFieldCodecContext>(field: Pick<ObjectField, "type" | "validations">, context: C): C =>
-  field.type.endsWith("money") && Number(field.validations.min ?? 0) < 0 ? { ...context, signedMoney: true } : context;
+/** Money below zero is a field's own choice: its `min` says so. Such an amount is an entry in a ledger, never a price, so no price step holds it. */
+export const objectFieldContext = (field: Pick<ObjectField, "type" | "validations">, { priceIncrementMinor, ...context }: CustomFieldCodecContext): CustomFieldCodecContext =>
+  field.type.endsWith("money") && Number(field.validations.min ?? 0) < 0 ? { ...context, signedMoney: true } : { ...context, ...(priceIncrementMinor === undefined ? {} : { priceIncrementMinor }) };
 export interface ObjectDataIssue { key: string; message: string }
 export function prepareObjectData(
   declaration: Pick<ObjectTypeDeclaration, "fields">,

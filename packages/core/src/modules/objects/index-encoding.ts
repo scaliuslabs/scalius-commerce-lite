@@ -6,7 +6,7 @@ import { ObjectError } from "./errors";
 export { indexPrefixUpperBound, type IndexScalar } from "@scalius/shared/plugins/app-storage";
 
 export const {
-  requireRecordId, requireRecord, encodeIndexTuple, recordIndexColumns, recordTotals, storedWhere, planQuery, planTotals, addTotals, encodeCursor, decodeCursor,
+  requireRecordId, requireRecord, encodeIndexTuple, recordIndexColumns, recordTotals, storedWhere, planQuery, planList, planTotals, addTotals, encodeCursor, decodeCursor,
 } = objectStorageRules((code, message) => {
   throw new ObjectError(code, message);
 });

@@ -2,9 +2,8 @@ import { normalizeDiscountCode } from "@scalius/shared/discount-code";
 import { OBJECT_HANDLE_PATTERN, prepareObjectData, objectDataWire } from "@scalius/shared/plugins/objects";
 import { customFieldsReadFields, functionClock, functionReadHop, functionReadKey, isCustomFieldsRead, isListRead, isKeyedRead, resolveListRead, type FunctionReadDeclaration, type FunctionReadRecord, type FunctionReads } from "@scalius/shared/plugins/function-reads";
 import { recordId, recordKeyId } from "@scalius/shared/plugins/record-keys";
-import { kvStorageRules, OBJECT_BATCH_MAX_OPS, objectStorageRules, PLUGIN_KV_LIST_LIMIT } from "@scalius/shared/plugins/app-storage";
+import { kvStorageRules, OBJECT_BATCH_MAX_OPS, objectStorageRules, PLUGIN_KV_LIST_LIMIT, type ObjectQueryPlan, type StoredTotal } from "@scalius/shared/plugins/app-storage";
 import { pluginManifestGoneIssues, pluginManifestPolicyIssues } from "@scalius/shared/plugins/manifest-policy";
-import { TOTALS_NOT_YET } from "@scalius/shared/plugins/not-yet";
 import { PLUGIN_MARKETING_KEY_SECONDS, PLUGIN_MESSAGE_KEY_SECONDS, type Buyer, type Person } from "@scalius/shared/plugins/messaging";
 import { customFieldWireValue, isCustomFieldMoney, parseCustomFieldValidations, parseCustomFieldValue, type CustomFieldType } from "@scalius/shared/custom-fields";
 // `@scalius/plugin-sdk/testing`: run a plugin's handlers in a unit test with
@@ -262,32 +261,17 @@ export interface PluginActionTestResult {
 /** `harness.fn`'s result: the checked answer, or the host's refusal (`function_invalid_output`). */
 export type PluginFunctionTestResult<P extends PluginRunPoint> = Omit<PluginInvocationResult, "value"> & { value: PluginFunctionOutput<P> | null };
 
-type Scalar = string | number | boolean | null;
-
 function refuse(code: AppErrorCode, message: string): never {
   throw new Error(`[${code}] ${message}`);
 }
 
 // What the platform's own stores check, told to refuse in this kit's way.
-const { requireRecordId, requireRecord, requireNoRange, indexScalar, recordIndexColumns } = objectStorageRules(refuse);
+const {
+  requireRecordId, requireRecord, recordIndexColumns, recordTotals, storedWhere, planQuery, planList, planTotals, addTotals, encodeCursor, decodeCursor,
+} = objectStorageRules(refuse);
 const { requireKvKey, requireKvPrefix, requireKvRevision, requireKvValue, requireKvTtl } = kvStorageRules(refuse);
 
-function rank(value: Scalar): [number, Scalar] {
-  if (value === null) return [0, 0];
-  if (typeof value === "boolean") return [value ? 2 : 1, 0];
-  return typeof value === "number" ? [3, value] : [4, value];
-}
-
-function compare(left: Scalar, right: Scalar): number {
-  const [leftRank, leftValue] = rank(left);
-  const [rightRank, rightValue] = rank(right);
-  if (leftRank !== rightRank) return leftRank - rightRank;
-  return leftValue === rightValue ? 0 : (leftValue as never) < (rightValue as never) ? -1 : 1;
-}
-
-/** A stored value as the platform's index compares it: money by its minor units. */
-const scalar = (value: unknown): Scalar => (value === undefined ? null : isCustomFieldMoney(value) ? value.amountMinor : value as Scalar);
-const fieldsOf = (entry: string | readonly string[]) => (typeof entry === "string" ? [entry] : [...entry]);
+const byText = (left: string, right: string) => (left < right ? -1 : left > right ? 1 : 0);
 const copy = <T>(value: T): T => (value === undefined ? value : structuredClone(value));
 
 type RefundQuestion = { idempotencyKey: string; providerRef?: string; secondaryRef?: string | null };
@@ -309,13 +293,19 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
   const defaultStatus = (name: string) => manifest.objects[name]!.storefront ? "draft" as const : "active" as const;
   // Records are kept in the wire form every read returns (money as `{ amountMinor, currency }`), so `harness.records` shows what `ctx.objects` reads.
   const wire = (name: string, data: Record<string, unknown>) => objectDataWire(manifest.objects[name]!, data, codec);
-  // A money filter matches the stored minor units, as the platform's index does.
-  const storedWhere = (name: string, where: Record<string, unknown>): Record<string, Scalar> => {
-    requireNoRange(where);
-    return Object.fromEntries(Object.entries(where).map(([key, value]) => {
-      const money = manifest.objects[name]!.fields.some((field) => field.key === key && field.type === "money");
-      return [key, indexScalar(money && isCustomFieldMoney(value) ? value.amountMinor : value, key)];
-    }));
+  /** A record as the platform keeps it, also one a test set directly: money in minor units, dates in one spelling. */
+  const stored = (name: string, data: Record<string, unknown>): Record<string, unknown> => {
+    const checked = prepareObjectData(manifest.objects[name]!, data, codec, "draft");
+    return checked.ok ? checked.data : data;
+  };
+  /** The records a plan finds, each with its place in the plan's order. */
+  const found = (name: string, plan: ObjectQueryPlan, direction?: string) => {
+    const sign = direction === "desc" ? -1 : 1;
+    return [...object(name)].flatMap(([id, data]) => {
+      const at = plan.column ? recordIndexColumns(manifest.objects[name]!, stored(name, data))[plan.column] : "";
+      const matches = !plan.column || (at !== null && at !== undefined && (plan.equals !== null ? at === plan.equals : at >= plan.range!.gte && at < plan.range!.lt));
+      return matches ? [{ id, data, sort: plan.ordered ? at! : "" }] : [];
+    }).sort((left, right) => sign * (byText(left.sort, right.sort) || byText(left.id, right.id)));
   };
   /** Every refund id a payment provider gave, and the refund (its idempotency key) it named. */
   const refundIds = new Map<string, string>();
@@ -406,24 +396,6 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
   };
 
   const object = (name: string) => records.get(name) ?? refuse("object_undeclared_type", `Object type "${name}" is not declared in the manifest.`);
-  const indexFor = (name: string, where: Record<string, Scalar>, orderField: string | undefined) => {
-    const whereFields = Object.keys(where);
-    // A unique set answers an exact lookup on all its fields, every value given.
-    for (const entry of manifest.objects[name]!.unique) {
-      const fields = fieldsOf(entry);
-      if (fields.length === whereFields.length && fields.every((field) => whereFields.includes(field) && where[field] !== null && where[field] !== undefined)
-        && (orderField === undefined || orderField === "id" || fields.includes(orderField))) return true;
-    }
-    for (const entry of manifest.objects[name]!.indexes) {
-      const fields = fieldsOf(entry);
-      const fixed = fields.slice(0, whereFields.length);
-      if (whereFields.length > fields.length || fixed.length !== whereFields.length || !fixed.every((field) => whereFields.includes(field))) continue;
-      const exact = whereFields.length === fields.length;
-      if (orderField !== undefined && orderField !== "id" && (exact ? !fields.includes(orderField) : fields[whereFields.length] !== orderField)) continue;
-      return true;
-    }
-    return whereFields.length === 0 && (orderField === undefined || orderField === "id");
-  };
 
   // The store's per-app limits, enforced on every run as the host's bridge does.
   const caps = CAPACITY_LIMITS[options.capacity ?? "small"].plugins;
@@ -580,7 +552,9 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
           stagedMetadata.set(revisionKey(name, id), { handle, status } as { handle: string | null; status: "active" | "draft" | "published" });
           const checked = prepareObjectData(manifest.objects[name]!, record, codec, status as "active" | "draft" | "published");
           if (!checked.ok) refuse("object_invalid", checked.issues.map((issue) => `${issue.key}: ${issue.message}`).join("; "));
-          recordIndexColumns(manifest.objects[name]!, requireRecord(checked.data).data);
+          const { data } = requireRecord(checked.data);
+          recordIndexColumns(manifest.objects[name]!, data);
+          recordTotals(manifest.objects[name]!, data);
           store.set(id, wire(name, checked.data));
           touched.push({ name, id, written: true, existed: records.get(name)!.has(id) });
         }
@@ -592,14 +566,13 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
           if (handle && handles.has(handle)) refuse("object_unique_violation", "Another record already has this handle.");
           if (handle) handles.add(handle);
         }
-        for (const entry of manifest.objects[name]!.unique) {
-          const fields = fieldsOf(entry);
-          const values = new Set<string>();
-          for (const data of store.values()) {
-            if (fields.some((field) => scalar(data[field]) === null)) continue;
-            const key = JSON.stringify(fields.map((field) => scalar(data[field])));
-            if (values.has(key)) refuse("object_unique_violation", `Another record already has this ${fields.join(" + ")}.`);
-            values.add(key);
+        const taken = new Set<string>();
+        for (const data of store.values()) {
+          const { u1, u2 } = recordIndexColumns(manifest.objects[name]!, stored(name, data));
+          for (const [slot, value] of [u1, u2].entries()) {
+            if (!value) continue;
+            if (taken.has(`${slot}:${value}`)) refuse("object_unique_violation", `Another record already has this ${[manifest.objects[name]!.unique[slot]!].flat().join(" + ")}.`);
+            taken.add(`${slot}:${value}`);
           }
         }
       }
@@ -619,29 +592,36 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
     },
     objectsQuery: async (name, query) => {
       const { where: requested = {}, orderBy, limit = 50, cursor } = (query ?? {}) as { where?: Record<string, unknown>; orderBy?: { field: string; direction?: string }; limit?: number; cursor?: string | null };
-      const store = object(name);
-      const where = storedWhere(name, requested);
-      if (!indexFor(name, where, orderBy?.field)) refuse("object_unindexed_query", "Query by the leading fields of a declared index and order by its next field.");
-      const field = orderBy?.field ?? "id";
+      object(name);
+      const plan = planQuery(manifest.objects[name]!, storedWhere(manifest.objects[name]!, requested, codec), orderBy);
+      const all = found(name, plan, orderBy?.direction);
+      const from = cursor ? decodeCursor(plan, orderBy?.direction, cursor) : null;
       const sign = orderBy?.direction === "desc" ? -1 : 1;
-      const matches = [...store].filter(([, data]) => Object.entries(where).every(([key, value]) => compare(scalar(data[key]), scalar(value)) === 0))
-        .sort(([leftId, left], [rightId, right]) => sign * ((field === "id" ? 0 : compare(scalar(left[field]), scalar(right[field]))) || (leftId < rightId ? -1 : leftId > rightId ? 1 : 0)));
-      const offset = cursor ? Number(atob(cursor)) : 0;
-      const page = matches.slice(offset, offset + Math.min(Math.max(1, limit), 100));
+      const rest = from ? all.filter(({ id, sort }) => sign * (byText(sort, from.sort) || byText(id, from.id)) > 0) : all;
+      const page = rest.slice(0, Math.min(Math.max(1, limit), 100));
       return copy({
-        records: page.map(([id, data]) => ({ id, data, revision: revisions.get(revisionKey(name, id)) ?? 1, ...(metadata.get(revisionKey(name, id)) ?? { handle: null, status: defaultStatus(name) }) })),
-        nextCursor: offset + page.length < matches.length ? btoa(String(offset + page.length)) : null,
+        records: page.map(({ id, data }) => ({ id, data, revision: revisions.get(revisionKey(name, id)) ?? 1, ...(metadata.get(revisionKey(name, id)) ?? { handle: null, status: defaultStatus(name) }) })),
+        nextCursor: page.length < rest.length ? encodeCursor(plan, orderBy?.direction, page.at(-1)!) : null,
       });
     },
     objectsCount: async (name, where) => {
       object(name);
-      const filter = storedWhere(name, (where ?? {}) as Record<string, unknown>);
-      if (!indexFor(name, filter, undefined)) refuse("object_unindexed_query", "Count by the leading fields of a declared index.");
-      return [...object(name).values()].filter((data) => Object.entries(filter).every(([key, value]) => compare(scalar(data[key]), scalar(value)) === 0)).length;
+      return found(name, planQuery(manifest.objects[name]!, storedWhere(manifest.objects[name]!, where ?? {}, codec))).length;
     },
-    objectsTotals: async (name) => {
+    objectsTotals: async (name, total, query) => {
       object(name);
-      return refuse("object_unindexed_query", TOTALS_NOT_YET);
+      const declaration = manifest.objects[name]!;
+      const { where = {}, groupBy } = (query ?? {}) as { where?: unknown; groupBy?: unknown };
+      const plan = planTotals(declaration, total, storedWhere(declaration, where, codec), groupBy);
+      // The platform keeps these rows with every write; here each record is added up on the call.
+      const rows = new Map<string, { by: StoredTotal["by"]; n: number; s: bigint[] }>();
+      for (const data of object(name).values()) {
+        const added = recordTotals(declaration, stored(name, data))?.find((entry) => entry.t === plan.id);
+        if (!added || (plan.range && !(added.k >= plan.range.gte && added.k < plan.range.lt))) continue;
+        const row = rows.get(added.k) ?? { by: added.by, n: 0, s: [0n, 0n, 0n, 0n] };
+        rows.set(added.k, { by: row.by, n: row.n + 1, s: [added.s1, added.s2, added.s3, added.s4].map((amount, index) => BigInt(amount) + row.s[index]!) });
+      }
+      return copy({ rows: addTotals(declaration, plan, [...rows.values()].map(({ by, n, s }) => ({ by, n, s: s.map(String) })), codec) });
     },
     kvGet: async (key) => {
       const revision = kvLive(requireKvKey(key));
@@ -957,18 +937,9 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
           reads[read.as] = [];
           continue;
         }
-        const { where, orderBy, direction = "asc", from, limit } = list;
-        const type = manifest.objects[read.object]?.fields.find((field) => field.key === orderBy)?.type;
-        const at = orderBy && from === "now" ? (type === "integer" ? Date.parse(now) : now) : null;
-        const sign = direction === "desc" ? -1 : 1;
-        const order = (data: Record<string, unknown>) => (orderBy && type === "date_time" && typeof data[orderBy] === "string" ? Date.parse(data[orderBy] as string) : scalar(orderBy ? data[orderBy] : null));
-        const bound = at === null ? null : typeof at === "string" ? Date.parse(at) : at;
-        reads[read.as] = [...(records.get(read.object) ?? new Map())]
-          .filter(([, data]) => Object.entries(where).every(([field, expected]) => compare(scalar(data[field]), scalar(expected)) === 0))
-          .filter(([, data]) => bound === null || sign * compare(order(data), bound) >= 0)
-          .sort(([leftId, left], [rightId, right]) => sign * ((orderBy ? compare(order(left), order(right)) : 0) || (leftId < rightId ? -1 : leftId > rightId ? 1 : 0)))
-          .slice(0, limit)
-          .map(([id, data]) => copy({ id, revision: revisions.get(revisionKey(read.object, id)) ?? 1, data }));
+        reads[read.as] = found(read.object, planList(manifest.objects[read.object]!, list, now), list.direction)
+          .slice(0, list.limit)
+          .map(({ id, data }) => copy({ id, revision: revisions.get(revisionKey(read.object, id)) ?? 1, data }));
         continue;
       }
       if (isCustomFieldsRead(read)) {

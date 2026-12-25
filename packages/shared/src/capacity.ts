@@ -373,10 +373,17 @@ export const LIMITS = /* @__PURE__ */ (() => ({
       }),
     },
     indexWritesPerDay: limit({
-      means: "Rows a day all search-index work together may write, so it never takes the writes checkout needs.",
+      means: "Rows a day all index work together (search, app records) may write, so it never takes the writes checkout needs.",
       costs: { dbRowsWrittenPerDay: ofTheDay(INDEX_WRITES, 1) },
       from: "packages/core/src/search/index-write-budget.test.ts: a day can pass it by at most about 950 rows",
       floor: 1, ceiling: NO_LIMIT, ceilingWhy: "",
+    }),
+    /** Fills an index or total an app's update added, over the records there were. */
+    objectBuildPagesPerDrain: limit({
+      means: "Pages of 90 app records one drain indexes and adds up for an app's update.",
+      costs: { cpuMsPerRun: [5, 2], dbCallsPerRun: [TICK, 1] },
+      from: "packages/core/src/modules/objects/build.databases.test.ts: one database call a page. Estimate: 0.02 ms a record; its writes count against indexWritesPerDay",
+      floor: 1, ceiling: 200, ceilingWhy: TICK_WHY,
     }),
     catalogRebuildChunk: limit({
       means: "Products one step of a catalogue rebuild works out.",
