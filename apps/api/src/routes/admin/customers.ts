@@ -291,7 +291,7 @@ app.openapi(bulkDeleteRoute, async (c) => {
     assertContactSearchAllowed(c, "matching.filter.search", matching?.filter.search);
     const slice = matching ? await readCustomerSlice(db, matching, { trashed: permanent, deletableOnly: permanent }) : null;
     const customerIds = slice ? slice.ids : listed!;
-    if (customerIds.length > 0) await bulkDeleteCustomers(db, customerIds, permanent);
+    if (customerIds.length > 0) await bulkDeleteCustomers(db, customerIds, permanent, staffId(c));
     return ok(c, slice ? { matching: { processed: customerIds.length, skipped: 0, next: slice.next } satisfies MatchingResult } : {});
 });
 

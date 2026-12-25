@@ -20,8 +20,10 @@ import {
   getNotificationChannels,
 } from "../notifications";
 import {
+  buyerLiveReviewIdSql,
   DAY_SECONDS,
   nowSeconds,
+  orderReviewerKeySql,
   reviewableLineConditions,
 } from "./shared";
 
@@ -36,12 +38,7 @@ function openReviewableLineExists(now: number) {
     WHERE ${orderItems.orderId} = ${orders.id}
       AND ${and(...reviewableLineConditions(now))}
       AND NOT EXISTS (SELECT 1 FROM product_reviews own_review WHERE own_review.order_item_id = ${orderItems.id})
-      AND NOT EXISTS (
-        SELECT 1 FROM product_reviews live_review
-        WHERE live_review.product_id = ${orderItems.productId}
-          AND live_review.reviewer_key = coalesce(${orders.accountOwnerCustomerId}, ${orders.customerId}, 'order:' || ${orders.id})
-          AND live_review.status IN ('pending', 'published')
-      )
+      AND ${buyerLiveReviewIdSql(orderItems.productId, orderReviewerKeySql())} IS NULL
   )`;
 }
 
@@ -166,12 +163,7 @@ export async function reviewRequestSendCheck(db: Database, orderId: string): Pro
       eq(orders.id, orderId),
       ...reviewableLineConditions(now),
       sql`NOT EXISTS (SELECT 1 FROM product_reviews own_review WHERE own_review.order_item_id = ${orderItems.id})`,
-      sql`NOT EXISTS (
-        SELECT 1 FROM product_reviews live_review
-        WHERE live_review.product_id = ${orderItems.productId}
-          AND live_review.reviewer_key = coalesce(${orders.accountOwnerCustomerId}, ${orders.customerId}, 'order:' || ${orders.id})
-          AND live_review.status IN ('pending', 'published')
-      )`,
+      sql`${buyerLiveReviewIdSql(orderItems.productId, orderReviewerKeySql())} IS NULL`,
     ))
     .orderBy(asc(orderItems.id))
     .all();
