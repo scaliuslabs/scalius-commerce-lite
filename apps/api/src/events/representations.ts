@@ -187,6 +187,7 @@ export async function readOrderRepresentations(db: Database, ids: readonly strin
       sku: sql<string | null>`coalesce(${orderItems.sku}, (SELECT ${productVariants.sku} FROM ${productVariants} WHERE ${productVariants.id} = ${qualifiedColumn(orderItems.variantId)}))`,
       quantity: orderItems.quantity,
       fulfilledQuantity: orderItems.fulfilledQuantity,
+      addedAt: orderItems.createdAt,
       unitPriceMinor: orderItems.unitPriceMinor,
       subtotalMinor: orderItems.lineSubtotalMinor,
       discountMinor: orderItems.discountAmountMinor,
@@ -340,6 +341,7 @@ type OrderLineRow = {
   sku: string | null;
   quantity: number;
   fulfilledQuantity: number | null;
+  addedAt: Date;
   unitPriceMinor: number | null;
   subtotalMinor: number | null;
   discountMinor: number | null;
@@ -393,6 +395,7 @@ function orderFrom(
       discountMinor: line.discountMinor ?? 0,
       taxMinor: line.taxMinor ?? 0,
       fulfilledQuantity: line.fulfilledQuantity ?? 0,
+      addedAt: isoRequired(line.addedAt),
       };
     }),
     attributes: readCheckoutAttributes(order.attributes),

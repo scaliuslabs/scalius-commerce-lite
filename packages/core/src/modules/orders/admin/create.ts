@@ -372,7 +372,7 @@ export async function createManualOrder(
             ships: requiresShipping,
             skipValidation: data.skipAddressValidation === true,
         });
-        const paymentState = deriveOrderPaymentState({ totalAmountMinor: taxQuote.totalMinor, ledger: NO_PAYMENTS });
+        const paymentState = deriveOrderPaymentState({ totalAmountMinor: taxQuote.totalMinor, deferred: false, ledger: NO_PAYMENTS });
         // A method picked for an order with nothing physical is not used.
         const method = shippingMethod && deliveryMethodKind ? shippingMethod : null;
         const contact = { name: data.customerName, phone: data.customerPhone };

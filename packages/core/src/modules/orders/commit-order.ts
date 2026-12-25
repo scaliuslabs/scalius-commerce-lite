@@ -572,7 +572,8 @@ function orderRowStatements(db: Database, plan: OrderPlan, customer: OrderCustom
                 propertiesPriceMinor: count("pp"),
                 baseUnitPriceMinor: count("b"),
                 warrantyRevisionId: currentWarrantyRevisionSql(field("v")),
-                createdAt: sql`unixepoch()`,
+                // The order's own time, not this statement's: the clock may tick between them, and apps read a later time as a line added later.
+                createdAt: sql`(SELECT placed.created_at FROM orders AS placed WHERE placed.id = ${od.id})`,
             })} ${source}`));
             writes.push(db.insert(orderItemTaxSnapshots).select(sql`SELECT ${insertSelectColumns(orderItemTaxSnapshots, {
                 orderItemId: field("id"),

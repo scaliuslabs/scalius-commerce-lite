@@ -123,10 +123,7 @@ export function validateCODCollectionDetails(
 
   assertPositiveMinor(params.collectedAmountMinor);
 
-  // An order given money back owes nothing more, whatever it keeps.
-  const expectedAmountMinor = order.paymentStatus && closedOrderPaymentReason({ status: order.status ?? "", paymentStatus: order.paymentStatus })
-    ? 0
-    : Math.max(0, order.totalAmountMinor - order.paidAmountMinor);
+  const expectedAmountMinor = order.balanceDueMinor;
   if (params.collectedAmountMinor < expectedAmountMinor) {
     const expectedAmount = fromMinor(expectedAmountMinor, currency.decimalPlaces);
     throw new ValidationError(

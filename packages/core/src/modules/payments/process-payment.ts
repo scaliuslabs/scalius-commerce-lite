@@ -194,14 +194,11 @@ async function validateDepositPaymentState(
 
 /**
  * A balance with no payment plan is what the order still owes, whatever paid
- * the first part (a gift card, a recorded payment, cash, another gateway):
- * the charge is exactly the total less what was paid, as the order says it.
+ * the first part (a gift card, a recorded payment, cash, another gateway).
  */
 function planlessBalanceIssue(order: PayableOrderMoney, incomingAmountMinor: number): string | null {
-  const balanceDueMinor = order.totalAmountMinor - order.paidAmountMinor;
-  if (balanceDueMinor <= 0) return "No balance due";
-  if (order.balanceDueMinor !== balanceDueMinor) return "The order balance does not match its payments";
-  return incomingAmountMinor === balanceDueMinor ? null : "Balance payment amount must match the outstanding balance";
+  if (order.balanceDueMinor <= 0) return "No balance due";
+  return incomingAmountMinor === order.balanceDueMinor ? null : "Balance payment amount must match the outstanding balance";
 }
 
 async function validateBalancePaymentState(
@@ -239,9 +236,6 @@ async function validateBalancePaymentState(
   }
   if (balanceDueMinor !== order.balanceDueMinor) {
     return "Payment plan balance does not match the order balance";
-  }
-  if (balanceDueMinor !== Math.max(0, order.totalAmountMinor - order.paidAmountMinor)) {
-    return "Payment plan balance does not match the order payment state";
   }
   if (balanceDueMinor !== incomingAmountMinor) {
     return "Balance payment amount must match the outstanding balance";
