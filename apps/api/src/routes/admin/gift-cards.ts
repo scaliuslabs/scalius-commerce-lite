@@ -142,7 +142,7 @@ app.openapi(createRoute({
       content: { "application/json": { schema: successEnvelope(z.object({
         items: z.array(giftCardSummarySchema),
         nextCursor: z.string().nullable(),
-        total: z.number().int().nonnegative().openapi({ description: "Cards the filter matches: exact up to the count cap (1,000; 10,000 on a Paid deployment), else the cap with totalIsCapped." }),
+        total: z.number().int().nonnegative().openapi({ description: "Cards the filter matches: exact up to 1,000, else 1,000 with totalIsCapped." }),
         totalIsCapped: z.boolean(),
       })) } },
     },

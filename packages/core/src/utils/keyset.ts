@@ -16,6 +16,7 @@ import type { Database } from "@scalius/database/client";
 import { planLimits, type PlanLimits } from "@scalius/shared/plan-limits";
 import {
     InvalidCursorError,
+    LIST_COUNT_CAP,
     LIST_OFFSET_ERROR_CODE,
     LIST_CURSOR_ERROR_CODE,
     buildPageInfo,
@@ -108,7 +109,7 @@ export function keysetCondition(
 export function cappedCountQuery(
     db: Database,
     probe: SQLiteSelect,
-    cap: number = planLimits().lists.countCap,
+    cap: number = LIST_COUNT_CAP,
 ) {
     return db
         .select({ count: sql<number>`count(*)` })
@@ -339,7 +340,7 @@ export function planKeysetPage(
             const upToCursor = paging.mode === "offset" ? null : Number(positionCount ?? 0);
             const pageStart: number | null = paging.mode === "offset"
                 ? paging.offset
-                : upToCursor !== null && upToCursor <= lists.countCap
+                : upToCursor !== null && upToCursor <= LIST_COUNT_CAP
                     ? Math.max(0, upToCursor - (backward ? rows.length : 0))
                     : null;
             const pageInfo = buildPageInfo(
@@ -363,14 +364,19 @@ export function planKeysetPage(
     };
 }
 
-/** The `pagination` object of a keyset-paged list. */
+/**
+ * The `pagination` object of a list. `cap` is what it counted up to;
+ * `atLeast` says it stopped counting before that, with more rows to come.
+ */
 export function cappedPagination(
     counted: number,
     pageStart: number | null,
     limit: number,
-    cap: number = planLimits().lists.countCap,
+    { cap = LIST_COUNT_CAP, atLeast = false }: { cap?: number; atLeast?: boolean } = {},
 ) {
-    const { total, totalIsCapped } = capTotal(counted, cap);
+    const capped = capTotal(counted, cap);
+    const total = capped.total;
+    const totalIsCapped = capped.totalIsCapped || atLeast;
     return {
         total,
         /** `total` is a lower bound: more rows match than the count reads. */
@@ -382,4 +388,21 @@ export function cappedPagination(
         /** Zero-based index of the page's first row; null deeper than the count cap. */
         offset: pageStart,
     };
+}
+
+/**
+ * The `pagination` object of a list that pages by number without counting
+ * past the cap. Its last page comes from its total, so past the cap the total
+ * is the rows up to this page's end and, while more follow, one more: the
+ * next page is always reachable, however long the list.
+ */
+export function numberedPagination(
+    total: { counted: number; atLeast?: boolean },
+    page: { number: number; limit: number; rows: number; more: boolean },
+) {
+    const { total: counted, totalIsCapped } = capTotal(total.counted);
+    const capped = totalIsCapped || total.atLeast === true;
+    const shown = (page.number - 1) * page.limit + page.rows + (page.more ? 1 : 0);
+    const reached = capped && page.rows > 0 ? Math.max(counted, shown) : counted;
+    return { page: page.number, limit: page.limit, total: reached, totalIsCapped: capped, totalPages: Math.ceil(reached / page.limit) };
 }

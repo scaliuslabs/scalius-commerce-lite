@@ -133,12 +133,12 @@ app.openapi(listAbandonedCheckoutsRoute, async (c) => {
 
         // The count reads at most the plan's count cap + 1 index rows, never the table.
         const [counted, results] = await db.batch([
-            cappedCountQuery(db, db.select(COUNT_PROBE_COLUMN).from(abandonedCheckouts).where(combinedWhere).$dynamic()),
+            cappedCountQuery(db, db.select(COUNT_PROBE_COLUMN).from(abandonedCheckouts).where(combinedWhere).$dynamic(), planLimits().lists.countCap),
             db.select(abandonedCheckoutColumns).from(abandonedCheckouts).where(combinedWhere)
                 .orderBy(...abandonedCheckoutOrderBy(sort, order))
                 .limit(limit).offset(offset),
         ]);
-        const { total, totalIsCapped } = capTotal(Number(counted[0]?.count ?? 0));
+        const { total, totalIsCapped } = capTotal(Number(counted[0]?.count ?? 0), planLimits().lists.countCap);
 
         return ok(c, {
             checkouts: results,
@@ -199,7 +199,7 @@ app.openapi(listAbandonedCheckoutSummariesRoute, async (c) => {
     assertPageReachable(offset);
     const combinedWhere = abandonedCheckoutSearchCondition(db, search);
     const [counted, rows] = await db.batch([
-        cappedCountQuery(db, db.select(COUNT_PROBE_COLUMN).from(abandonedCheckouts).where(combinedWhere).$dynamic()),
+        cappedCountQuery(db, db.select(COUNT_PROBE_COLUMN).from(abandonedCheckouts).where(combinedWhere).$dynamic(), planLimits().lists.countCap),
         db.select({
             id: abandonedCheckouts.id,
             customerPhone: abandonedCheckouts.customerPhone,
@@ -210,7 +210,7 @@ app.openapi(listAbandonedCheckoutSummariesRoute, async (c) => {
             .orderBy(...abandonedCheckoutOrderBy("updatedAt", order))
             .limit(limit).offset(offset),
     ]);
-    const { total, totalIsCapped } = capTotal(Number(counted[0]?.count ?? 0));
+    const { total, totalIsCapped } = capTotal(Number(counted[0]?.count ?? 0), planLimits().lists.countCap);
 
     return ok(c, {
         checkouts: rows.map(({ checkoutData, customerPhone, ...row }) => ({

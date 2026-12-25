@@ -166,7 +166,7 @@ export interface PlanLimits {
     readonly retentionRowsPerDay: number;
   };
   readonly lists: {
-    /** Most rows a list counts for its total: `total` is exact up to it and reads "N+" beyond. */
+    /** Most rows a list that pages by number counts for its total (exact up to it, "N+" beyond); one that pages by cursor counts to LIST_COUNT_CAP. */
     readonly countCap: number;
     /** Deepest OFFSET a numbered page may read; deeper pages use the keyset cursor. */
     readonly maxOffset: number;

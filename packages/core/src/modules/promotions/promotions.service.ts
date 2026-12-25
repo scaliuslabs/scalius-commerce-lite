@@ -456,7 +456,8 @@ export async function listPromotionPage(
     const limit = Math.min(Math.max(input.limit ?? 50, 1), PROMOTION_LIST_LIMIT);
     const page = Math.max(1, Math.trunc(input.page ?? 1));
     const offset = (page - 1) * limit;
-    const { maxOffset } = planLimits().lists;
+    // Paged by number: counted as far as its pages reach.
+    const { maxOffset, countCap } = planLimits().lists;
     if (offset >= maxOffset) throw tooDeepPage(offset, maxOffset);
     const conditions = [
         ...(input.includeDeleted ? [] : [isNull(promotions.deletedAt)]),
@@ -470,10 +471,10 @@ export async function listPromotionPage(
             ? [desc(promotions.name), asc(promotions.id)]
             : [desc(promotions.updatedAt), asc(promotions.id)];
     const [counted, rows] = await db.batch([
-        cappedCountQuery(db, db.select(COUNT_PROBE_COLUMN).from(promotions).where(where).$dynamic()),
+        cappedCountQuery(db, db.select(COUNT_PROBE_COLUMN).from(promotions).where(where).$dynamic(), countCap),
         db.select().from(promotions).where(where).orderBy(...orderBy).limit(limit).offset(offset),
     ]);
-    const pagination = cappedPagination(Number(counted[0]?.count ?? 0), offset, limit);
+    const pagination = cappedPagination(Number(counted[0]?.count ?? 0), offset, limit, { cap: countCap });
     if (rows.length === 0) return { discounts: [], pagination };
 
     const ids = rows.map(({ id }) => id);

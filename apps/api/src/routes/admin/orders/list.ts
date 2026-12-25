@@ -429,6 +429,7 @@ app.openapi(exportOrdersRoute, async (c) => {
     exportPages: for (;;) {
         const result = await listOrders(db, {
             after,
+            withTotal: after === undefined,
             limit: ORDER_EXPORT_PAGE_SIZE,
             ids,
             search: ids ? "" : query.search || "",
@@ -449,7 +450,7 @@ app.openapi(exportOrdersRoute, async (c) => {
             startDate: parseStoreDateOnlyBoundary(query.startDate, "start", storeTimeZoneOf(c.env)),
             endDate: parseStoreDateOnlyBoundary(query.endDate, "end", storeTimeZoneOf(c.env)),
         });
-        counted = { total: result.pagination.total, totalIsCapped: result.pagination.totalIsCapped };
+        counted ??= { total: result.pagination.total, totalIsCapped: result.pagination.totalIsCapped };
         if (!providers && result.orders.some((order) => isAppPaymentMethod(order.paymentMethod))) providers = await requestPaymentProviders(c);
         const details = await loadOrderExportDetails(db, result.orders.map((order) => order.id));
         for (const order of result.orders) {
@@ -624,6 +625,7 @@ app.openapi(paymentRecoveryExportRoute, async (c) => {
     exportPages: for (;;) {
         const result = await listOrders(db, {
             after,
+            withTotal: after === undefined,
             limit: PAYMENT_RECOVERY_EXPORT_PAGE_SIZE,
             search: query.search || "",
             status: query.status || undefined,
@@ -637,7 +639,7 @@ app.openapi(paymentRecoveryExportRoute, async (c) => {
             startDate: parseStoreDateOnlyBoundary(query.startDate, "start", storeTimeZoneOf(c.env)),
             endDate: parseStoreDateOnlyBoundary(query.endDate, "end", storeTimeZoneOf(c.env)),
         });
-        counted = { total: result.pagination.total, totalIsCapped: result.pagination.totalIsCapped };
+        counted ??= { total: result.pagination.total, totalIsCapped: result.pagination.totalIsCapped };
         for (const order of result.orders) {
             if (exportedRows >= maxRows || !csvBuilder.append(order)) {
                 moreRows = true;

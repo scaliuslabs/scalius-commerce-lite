@@ -31,7 +31,7 @@ Code reads values from the profile and never branches on the plan name. Paid val
 | Maintenance jobs (the sweep rotation) | one a minute: each job every 23 minutes | every job every 15 minutes |
 | Expired reservations released per run | 4 | 50 |
 | Each sweep's row limit | 20% | 100% |
-| List total counted up to (`countCap`) | 1,000 | 10,000 |
+| Total of a list paged by number, counted up to (`countCap`) | 1,000 | 10,000 |
 | Deepest numbered page (`maxOffset`) | 1,000 rows | 10,000 rows |
 | Bulk-run and app-job chunks per drain (`bulkRunChunksPerDrain`) | 3 | 12 |
 | Items per app batch create (`batchCreates`: products, categories, brands) | 6, 12, 19 | 20, 50, 50 |
@@ -161,7 +161,7 @@ The storefront validates cached pages against the DVC change clock ([packages/co
 The contract (`@scalius/shared/pagination`, `@scalius/core/utils/keyset`):
 
 - `after` and `before` cursors, and `pageInfo` built from `limit + 1` rows.
-- `total` is exact up to `planLimits().lists.countCap`. Above it, `total` is the cap and `totalIsCapped` is true.
+- `total` is exact up to 1,000 rows on every plan (`LIST_COUNT_CAP`), or as far as the pages of a list paged by number reach (`countCap`). Above that, and for a search too common to read whole, `total` is a lower bound and `totalIsCapped` is true.
 - A numbered page works only below `maxOffset`. A deeper page is a typed 400 (`page_too_deep`).
 - Both plans use the same logic. Only the two numbers differ.
 
