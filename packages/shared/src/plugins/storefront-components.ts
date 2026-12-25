@@ -37,6 +37,7 @@ import {
 } from "./settings-schema";
 import { appWordsSchema } from "./reader-text-schema";
 import { PAGE_RECORD_KEYS, pageRecordKeySchema } from "./record-keys";
+import { STOREFRONT_SECTION_WORD_KEYS } from "../storefront-theme/sections";
 import { isStorefrontSkinTarget } from "../storefront-theme/skins";
 import { safeParseLeavingOutUnknownKeys } from "../unknown-keys";
 import { STOREFRONT_THEME_DOCUMENT_VERSION } from "../storefront-theme/version";
@@ -85,6 +86,14 @@ export const storefrontSkinDeclarationSchema = z.object({
    */
   // Only a header or footer skin draws there: install-time policy (manifest-policy.ts), never a stored read's.
   buyerPages: z.literal(true).optional(),
+  /**
+   * Written by the build, never by hand: which of the store's own words
+   * around a section's heading this design draws, found by rendering it
+   * (scripts/plugin-words.mjs). The theme editor offers a merchant no word
+   * his design does not draw. Absent on a release from before those words
+   * existed, which draws none.
+   */
+  draws: z.array(z.enum(STOREFRONT_SECTION_WORD_KEYS)).max(STOREFRONT_SECTION_WORD_KEYS.length).optional(),
 }).strict();
 export type StorefrontSkinDeclaration = z.infer<typeof storefrontSkinDeclarationSchema> & { target: StorefrontSkinTarget };
 

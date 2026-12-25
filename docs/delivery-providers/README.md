@@ -8,7 +8,7 @@ merchant adds a courier under Settings > Shipping > Couriers and enters its keys
 
 | Courier | Auth | Webhook callback | Lookup by order id |
 |---------|------|------------------|--------------------|
-| Pathao (`scalius.bangladesh:pathao`) | OAuth password grant; production `api-hermes.pathao.com` or sandbox `courier-api-sandbox.pathao.com` | `/api/v1/webhooks/couriers/scalius.bangladesh:pathao`, `X-PATHAO-Signature` | none |
+| Pathao (`scalius.bangladesh:pathao`) | API V2.0 key (an API token the app renews with its refresh token); production `courier-api.pathao.com` or sandbox `courier-api-sandbox.pathao.com` | `/api/v1/webhooks/couriers/scalius.bangladesh:pathao`, `X-PATHAO-Signature` | none |
 | Steadfast (`scalius.bangladesh:steadfast`) | `Api-Key` and `Secret-Key` headers; production only, no sandbox | `/api/v1/webhooks/couriers/scalius.bangladesh:steadfast`, `Authorization: Bearer` | by invoice |
 | Another courier app | the app's own settings | `/api/v1/webhooks/couriers/{id}` when the app implements `verifyWebhook` | when the app implements `findShipment` |
 
@@ -16,8 +16,8 @@ merchant adds a courier under Settings > Shipping > Couriers and enters its keys
 
 - Courier keys are dashboard data, never environment variables; the app's settings seal secrets with
   `CREDENTIAL_ENCRYPTION_KEY` (rotating it means entering every key again).
-- API keys and the webhook secret are different values: Pathao's webhook secret is not its OAuth client
-  secret. Without a webhook secret no push is accepted (503, so the courier retries after it is saved).
+- API keys and the webhook secret are different values: Pathao's webhook secret is not its API
+  token. Without a webhook secret no push is accepted (503, so the courier retries after it is saved).
 - A courier books only when its row is on and its app is active, approved for the courier port and set
   up (every key set, readable and not a placeholder).
 - Retry a booking only after an explicit rejection. An unknown outcome keeps the order locked until the

@@ -20,6 +20,8 @@ export const OBJECT_UNIQUE_COLUMNS = ["u1", "u2"] as const;
 
 const PLUGIN_KV_KEY_MAX_LENGTH = 256;
 const PLUGIN_KV_VALUE_MAX_BYTES = 64 * 1024;
+/** Encrypted text is longer than what it holds, and must fit the same row. */
+const PLUGIN_KV_SECRET_MAX_BYTES = 32 * 1024;
 const PLUGIN_KV_MAX_TTL_SECONDS = 365 * 24 * 60 * 60;
 /** Keys one `kv.list` answers. */
 export const PLUGIN_KV_LIST_LIMIT = 1000;
@@ -206,7 +208,7 @@ export function kvStorageRules(refuse: RefuseStorage<Extract<AppErrorCode, `kv_$
       return revision;
     },
     /** The JSON a value is kept as. */
-    requireKvValue(value: unknown): string {
+    requireKvValue(value: unknown, secret = false): string {
       let json: string | undefined;
       try {
         json = JSON.stringify(value);
@@ -214,8 +216,9 @@ export function kvStorageRules(refuse: RefuseStorage<Extract<AppErrorCode, `kv_$
         json = undefined;
       }
       if (json === undefined) refuse("kv_value_too_large", "KV values must be JSON-serializable.");
-      if (new TextEncoder().encode(json).byteLength > PLUGIN_KV_VALUE_MAX_BYTES) {
-        refuse("kv_value_too_large", `KV values are at most ${PLUGIN_KV_VALUE_MAX_BYTES} bytes of JSON.`);
+      const most = secret ? PLUGIN_KV_SECRET_MAX_BYTES : PLUGIN_KV_VALUE_MAX_BYTES;
+      if (new TextEncoder().encode(json).byteLength > most) {
+        refuse("kv_value_too_large", `${secret ? "Secret KV" : "KV"} values are at most ${most} bytes of JSON.`);
       }
       return json;
     },

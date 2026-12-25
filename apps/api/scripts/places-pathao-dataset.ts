@@ -11,8 +11,8 @@
  * dataset without calling Pathao (after a rule changes); a refresh refuses to
  * write a dataset that still breaks them.
  *
- * The credentials file holds { baseUrl, clientId, clientSecret, username,
- * password } of a Pathao merchant account; keep it outside the repository.
+ * The credentials file holds { baseUrl, apiToken } of a Pathao API V2.0 key
+ * with "Find locations" ticked; keep it outside the repository.
  * Places keep their key and legacy id; the manifest gets the new counts, date
  * and SHA-256. Review the diff, then commit it.
  */
@@ -21,7 +21,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { buildPathaoPlaceDataset, pathaoLocationClient } from "../../../plugins/bangladesh/src/pathao-places";
+import { buildPathaoPlaceDataset } from "../../../plugins/bangladesh/src/pathao-places";
 import { deactivatePlaceDatasetProblems, placeDatasetProblems } from "../../../plugins/bangladesh/src/place-rules";
 import {
   placeDatasetCounts,
@@ -43,7 +43,7 @@ async function main() {
   const credentialsPath = option("credentials");
   const recheck = process.argv.includes("--recheck");
   if (!credentialsPath && !recheck) {
-    throw new Error("Pass --credentials <file.json> (Pathao baseUrl, clientId, clientSecret, username, password), or --recheck.");
+    throw new Error("Pass --credentials <file.json> (Pathao baseUrl, apiToken), or --recheck.");
   }
   const dataset = fromRoot(option("dataset") ?? "plugins/bangladesh/places");
   const manifest = JSON.parse(readFileSync(join(dataset, "manifest.json"), "utf8")) as PlaceDatasetManifest;
@@ -54,11 +54,14 @@ async function main() {
   if (recheck) {
     places = deactivatePlaceDatasetProblems(previous);
   } else {
-    const account = JSON.parse(readFileSync(fromRoot(credentialsPath!), "utf8"));
-    const client = pathaoLocationClient(account, async (url, init) => {
-      const response = await fetch(url, init);
-      return { ok: response.ok, status: response.status, json: <T>() => response.json() as Promise<T> };
-    });
+    const { baseUrl, apiToken } = JSON.parse(readFileSync(fromRoot(credentialsPath!), "utf8")) as { baseUrl: string; apiToken: string };
+    const client = {
+      async get<T>(path: string): Promise<T> {
+        const response = await fetch(new URL(path, baseUrl), { headers: { Authorization: `Bearer ${apiToken}`, Accept: "application/json" } });
+        if (!response.ok) throw new Error(`Pathao answered HTTP ${response.status}`);
+        return await response.json() as T;
+      },
+    };
     places = await buildPathaoPlaceDataset(client, { legacyIds }) as PlaceDatasetEntry[];
   }
   const problems = placeDatasetProblems(places);

@@ -13,6 +13,8 @@ import SectionHeader from "@/components/ui/SectionHeader.astro";
 
 interface Props {
   title: string;
+  /** The section's settings, for the merchant's words around the heading. */
+  words?: object;
   products: Product[];
   href: string | null;
   hrefLabel?: string;
@@ -28,6 +30,7 @@ interface Props {
 
 const {
   title,
+  words,
   products,
   href,
   hrefLabel,
@@ -45,7 +48,7 @@ const sparse = products.length <= 2;
 {products.length > 0 && (
   <section class="home-section w-full" aria-labelledby={headingId}>
     <Container>
-      <SectionHeader id={headingId} title={title} subtitle={collection?.subtitle || null} href={href} linkLabel={hrefLabel} />
+      <SectionHeader id={headingId} title={title} words={words} subtitle={collection?.subtitle || null} href={href} linkLabel={hrefLabel} />
       <div class:list={[maxColumns && !sparse && "home-grid-capped", collection && "home-grid-phone-cap"]} style={maxColumns && !sparse ? `--home-grid-columns: ${maxColumns};` : undefined}>
         <ProductGrid sparse={sparse}>
           {products.map((product, index) => (

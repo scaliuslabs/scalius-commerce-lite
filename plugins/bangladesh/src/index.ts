@@ -41,8 +41,9 @@ import {
   type PluginManifestInput,
   type PluginRouteRequest,
 } from "@scalius/plugin-sdk";
-import { PATHAO_HOSTS, STATUS_WORDS, STEADFAST_HOSTS, courierProviders } from "./couriers";
+import { STATUS_WORDS, STEADFAST_HOSTS, courierProviders } from "./couriers";
 import { FRAUD_CHECKERS, fraudProviders } from "./fraud";
+import { PATHAO_HOSTS, keepPathaoKeyAlive } from "./pathao-client";
 import { continuePathaoRefresh, pathaoRefreshRunning, readPathaoRefresh, startPathaoRefresh, type PathaoRefreshState } from "./pathao-places";
 import { loadPlacesStep, PLACES_JOB, PLACES_TOTAL, PLACES_VERSION, placesCurrent, readPlacesState, runningPlacesLoad, startPlacesLoad, type PlacesState } from "./places";
 import { SMS_HOSTS, smsProviders } from "./sms";
@@ -102,16 +103,14 @@ const SETTINGS = [
   secret("ecourier", "ecourier_api_secret", "API secret"),
   text("ecourier", "ecourier_user_id", "User ID", 200),
   // Every provider starts on its test system: going live is the merchant's own switch, with live keys.
-  url("pathao", "pathao_base_url", "API address", "https://courier-api-sandbox.pathao.com", "Starts on Pathao's test system. For real deliveries, enter https://api-hermes.pathao.com with your live account's keys."),
-  text("pathao", "pathao_client_id", "Client ID", 500),
-  secret("pathao", "pathao_client_secret", "Client secret"),
-  text("pathao", "pathao_username", "Username (email)", 320),
-  secret("pathao", "pathao_password", "Password"),
+  url("pathao", "pathao_base_url", "API address", "https://courier-api-sandbox.pathao.com", "Starts on Pathao's test system. For real deliveries, enter https://courier-api.pathao.com with a key from your live account."),
+  secret("pathao", "pathao_api_token", "API token", "In Pathao's merchant panel open Developer's API, API V2.0, API Keys and make a key. Tick: Create orders, Check delivery prices, View stores, View orders, Find locations. Copy its API token here."),
+  secret("pathao", "pathao_refresh_token", "Refresh token", "Shown with the API token when you make the key (the sandbox gives none). Always save both from the same key. This store renews the key itself, so use it nowhere else: a second store or website needs its own key."),
   text("pathao", "pathao_store_id", "Store ID", 100, "The pickup store in your Pathao merchant account."),
   choice("pathao", "pathao_delivery_type", "Delivery type", [["48", "Regular"], ["12", "Express"]], "48"),
   choice("pathao", "pathao_item_type", "Item type", [["2", "Parcel"], ["1", "Document"]], "2"),
   { key: "pathao_item_weight", label: "Default weight (kg)", type: "number" as const, default: 0.5, min: 0.1, max: 50, group: "pathao" as const, help: "Used when a parcel has no weight. Pathao quotes and books at least 0.5 kg and carries up to 10 kg." },
-  secret("pathao", "pathao_webhook_secret", "Webhook secret", "A long random text. Enter the same in Pathao's webhook settings, with the URL from Settings → Shipping → Couriers."),
+  secret("pathao", "pathao_webhook_secret", "Webhook secret", "A text of 16 or more characters with upper and lower case letters, a number and a symbol. Enter the same in Pathao's webhook settings, with the URL from Settings → Shipping → Couriers."),
   url("steadfast", "steadfast_base_url", "API address", "https://portal.packzy.com/api/v1"),
   secret("steadfast", "steadfast_api_key", "API key"),
   secret("steadfast", "steadfast_secret_key", "Secret key"),
@@ -138,10 +137,12 @@ const BN_HELP: Record<string, string> = {
   "The sender name registered with MIM SMS.": "MIM SMS-এ রেজিস্টার করা প্রেরকের নাম।",
   "Your account's address, for example https://yourshop.gennet.com.bd.": "আপনার অ্যাকাউন্টের ঠিকানা, যেমন https://yourshop.gennet.com.bd।",
   "Change it only when the service gives you another address.": "সেবাটি অন্য ঠিকানা দিলে তবেই বদলান।",
-  "Starts on Pathao's test system. For real deliveries, enter https://api-hermes.pathao.com with your live account's keys.": "শুরুতে Pathao-র টেস্ট সিস্টেম। আসল ডেলিভারির জন্য লাইভ অ্যাকাউন্টের কী-সহ https://api-hermes.pathao.com দিন।",
+  "Starts on Pathao's test system. For real deliveries, enter https://courier-api.pathao.com with a key from your live account.": "শুরুতে Pathao-র টেস্ট সিস্টেম। আসল ডেলিভারির জন্য https://courier-api.pathao.com দিন, সাথে লাইভ অ্যাকাউন্টের কী।",
+  "In Pathao's merchant panel open Developer's API, API V2.0, API Keys and make a key. Tick: Create orders, Check delivery prices, View stores, View orders, Find locations. Copy its API token here.": "Pathao-র মার্চেন্ট প্যানেলে Developer's API, API V2.0, API Keys খুলে একটি কী বানান। টিক দিন: Create orders, Check delivery prices, View stores, View orders, Find locations। তার এপিআই টোকেন এখানে দিন।",
+  "Shown with the API token when you make the key (the sandbox gives none). Always save both from the same key. This store renews the key itself, so use it nowhere else: a second store or website needs its own key.": "কী বানানোর সময় এপিআই টোকেনের সাথে দেখায় (স্যান্ডবক্স দেয় না)। দুটোই সব সময় একই কী থেকে সেভ করুন। এই স্টোর নিজেই কী নবায়ন করে, তাই এটি আর কোথাও ব্যবহার করবেন না: আরেকটি স্টোর বা ওয়েবসাইটের জন্য আলাদা কী লাগবে।",
   "The pickup store in your Pathao merchant account.": "আপনার Pathao মার্চেন্ট অ্যাকাউন্টের পিকআপ স্টোর।",
   "Used when a parcel has no weight. Pathao quotes and books at least 0.5 kg and carries up to 10 kg.": "পার্সেলের ওজন না থাকলে এটি ব্যবহার হয়। Pathao কমপক্ষে ০.৫ কেজি ধরে দাম ও বুকিং করে, আর ১০ কেজি পর্যন্ত বহন করে।",
-  "A long random text. Enter the same in Pathao's webhook settings, with the URL from Settings → Shipping → Couriers.": "একটি লম্বা র‍্যান্ডম টেক্সট। Pathao-র ওয়েবহুক সেটিংসে একই টেক্সট দিন, সেটিংস → শিপিং → কুরিয়ার থেকে পাওয়া ইউআরএলসহ।",
+  "A text of 16 or more characters with upper and lower case letters, a number and a symbol. Enter the same in Pathao's webhook settings, with the URL from Settings → Shipping → Couriers.": "১৬ বা তার বেশি অক্ষরের একটি টেক্সট, যাতে বড় ও ছোট হাতের ইংরেজি অক্ষর, একটি সংখ্যা ও একটি চিহ্ন আছে। Pathao-র ওয়েবহুক সেটিংসে একই টেক্সট দিন, সেটিংস → শিপিং → কুরিয়ার থেকে পাওয়া ইউআরএলসহ।",
   "The Bearer token Steadfast sends with its updates. Left empty, the secret key is used.": "Steadfast তার আপডেটের সাথে যে বেয়ারার টোকেন পাঠায়। খালি রাখলে সিক্রেট কী ব্যবহার হয়।",
   "Sandbox uses SSLCommerz's test system. Switch to Live together with your live store ID and password.": "স্যান্ডবক্স SSLCommerz-এর টেস্ট সিস্টেম ব্যবহার করে। লাইভ স্টোর আইডি ও পাসওয়ার্ডের সাথে একসাথে লাইভে বদলান।",
   "Sandbox uses bKash's test system and test wallets. Switch to Live together with your live credentials.": "স্যান্ডবক্স বিকাশের টেস্ট সিস্টেম ও টেস্ট ওয়ালেট ব্যবহার করে। লাইভ ক্রেডেনশিয়ালের সাথে একসাথে লাইভে বদলান।",
@@ -179,14 +180,13 @@ const BN_LABELS: Record<string, string> = {
   "API address": "এপিআই ঠিকানা",
   "Account address": "অ্যাকাউন্টের ঠিকানা",
   "Bearer token": "বেয়ারার টোকেন",
-  "Client ID": "ক্লায়েন্ট আইডি",
-  "Client secret": "ক্লায়েন্ট সিক্রেট",
   "Default weight (kg)": "ডিফল্ট ওজন (কেজি)",
   "Delivery type": "ডেলিভারির ধরন",
   Environment: "পরিবেশ",
   "Store password": "স্টোর পাসওয়ার্ড",
   "Item type": "পার্সেলের ধরন",
   Password: "পাসওয়ার্ড",
+  "Refresh token": "রিফ্রেশ টোকেন",
   "Secret key": "সিক্রেট কী",
   "Sender ID": "সেন্ডার আইডি",
   "Sender ID (SID)": "সেন্ডার আইডি (SID)",
@@ -292,7 +292,7 @@ const feature = (id: keyof typeof FEATURES, parts: Omit<PluginFeatureInput, "id"
 export const manifest = {
   id: "scalius.bangladesh",
   name: "Bangladesh pack",
-  version: "2.1.7",
+  version: "2.2.0",
   apiVersion: PLUGIN_API_VERSION,
   description: "Everything a store in Bangladesh needs in one app, each service turned on by itself: take payments with bKash, Nagad or SSLCommerz (cards, wallets and internet banking); book, track and follow deliveries with Pathao and Steadfast; send order messages and sign-in codes through SMS.net.bd, BDBulkSMS, MIM SMS or GenNet; check a buyer's courier history with FraudBD, eCourier or FraudChecker from the order page; and load the City, Thana and Area list for addresses and shipping zones.",
   author: { name: "Scalius" },
@@ -331,7 +331,7 @@ export const manifest = {
       allowedHosts: PATHAO_HOSTS,
       scopes: ["write_places", ...PARCEL_RECIPIENT],
       routes: { admin: ["refresh-pathao-places"] },
-      cron: ["pathao_places"],
+      cron: ["pathao_places", "pathao_key"],
     }),
     feature("steadfast", { providers: ["steadfast"], allowedHosts: STEADFAST_HOSTS, scopes: [...PARCEL_RECIPIENT] }),
     feature("smsnetbd", { providers: ["smsnetbd"], allowedHosts: SMS_HOST(0), scopes: [...BUYER_PHONE] }),
@@ -370,7 +370,7 @@ export const manifest = {
         icon: "assets/pathao.svg",
         countries: ["BD"],
         operations: ["rates", "verifyWebhook", "testConnection"],
-        settings: ["pathao_base_url", "pathao_client_id", "pathao_client_secret", "pathao_username", "pathao_password", "pathao_store_id"],
+        settings: ["pathao_base_url", "pathao_api_token", "pathao_store_id"],
         trackingUrl: "https://merchant.pathao.com/tracking?consignment_id={trackingId}",
         statusWords: STATUS_WORDS.pathao,
         // Pathao books by its own city and zone (and area) ids, kept on the places.
@@ -421,6 +421,8 @@ export const manifest = {
     { name: "places_sync", schedule: "17 * * * *" },
     // Continues a Pathao refresh under way (a few dozen Pathao calls a run); otherwise it reads one KV key.
     { name: "pathao_places", schedule: "*/5 * * * *" },
+    // Renews Pathao's key before it dies unused, and tells staff when it stopped working.
+    { name: "pathao_key", schedule: "41 * * * *" },
   ],
   // A fraud service may take its full 10 s (standard capacity; small capacity caps every run at 10 s).
   limits: { wallMs: 30_000 },
@@ -613,6 +615,7 @@ export default definePlugin({
     pathao_places: async (ctx) => {
       if (pathaoRefreshRunning(await readPathaoRefresh(ctx))) await continuePathaoRefresh(ctx);
     },
+    pathao_key: (ctx) => keepPathaoKeyAlive(ctx),
   },
   lifecycle: {
     // Turning the places on starts their load; its steps run right after, and places_sync restarts a load that stopped.

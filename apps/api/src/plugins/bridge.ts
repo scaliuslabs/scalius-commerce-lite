@@ -73,6 +73,7 @@ export interface PluginHttpResult {
 
 export interface PluginKvSetOptions {
   ttlSeconds?: number;
+  secret?: boolean;
   expectedRevision?: number | null;
 }
 
@@ -298,21 +299,24 @@ export class PluginBridgeHost implements PluginBridgeApi {
   async kvGet(key: string): Promise<{ value: unknown; revision: number } | null> {
     return this.guard("kvGet", async () => {
       const { getPluginKvVersion } = await import("@scalius/core/modules/plugins");
-      return getPluginKvVersion(this.runtime.db(), this.pluginId, key);
+      return getPluginKvVersion(this.runtime.db(), this.pluginId, key, this.runtime.env.CREDENTIAL_ENCRYPTION_KEY);
     });
   }
 
   async kvSet(key: string, value: unknown, options: PluginKvSetOptions = {}): Promise<{ revision: number }> {
     return this.guard("kvSet", async () => {
       const { compareAndSetPluginKv, setPluginKv } = await import("@scalius/core/modules/plugins");
-      const { ttlSeconds, expectedRevision }: PluginKvSetOptions = isRecord(options) ? options : {};
+      const { ttlSeconds, secret, expectedRevision }: PluginKvSetOptions = isRecord(options) ? options : {};
       if (this.props.limits?.storageFull) {
         await this.overQuota("storage", "quota_storage", `The app's storage is full (${formatBytes(this.props.limits.storageBytes)}); delete keys or records to make room.`);
       }
-      const ttl = ttlSeconds === undefined ? {} : { ttlSeconds };
+      const write = {
+        ...(ttlSeconds === undefined ? {} : { ttlSeconds }),
+        ...(secret === true ? { secret, credentialEncryptionKey: this.runtime.env.CREDENTIAL_ENCRYPTION_KEY } : {}),
+      };
       return expectedRevision === undefined
-        ? setPluginKv(this.runtime.db(), this.pluginId, key, value, ttl)
-        : compareAndSetPluginKv(this.runtime.db(), this.pluginId, key, expectedRevision, value, ttl);
+        ? setPluginKv(this.runtime.db(), this.pluginId, key, value, write)
+        : compareAndSetPluginKv(this.runtime.db(), this.pluginId, key, expectedRevision, value, write);
     });
   }
 

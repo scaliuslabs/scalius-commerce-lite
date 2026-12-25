@@ -91,7 +91,7 @@ export interface PluginRuntimeBridge {
   objectsCount(object: string, where?: unknown): Promise<number>;
   /** `{ value, revision }` or null. */
   kvGet(key: string): Promise<unknown>;
-  kvSet(key: string, value: unknown, options?: { ttlSeconds?: number; expectedRevision?: number | null }): Promise<{ revision: number }>;
+  kvSet(key: string, value: unknown, options?: { ttlSeconds?: number; secret?: boolean; expectedRevision?: number | null }): Promise<{ revision: number }>;
   kvDelete(key: string): Promise<void>;
   kvList(prefix?: string): Promise<string[]>;
   httpFetch(url: string, init?: unknown): Promise<{ status: number; headers: Record<string, string>; body: string }>;
@@ -151,10 +151,11 @@ function rehydrate(error: unknown): Error {
 /** Read-check-write attempts of `update` and `increment` before they report the conflict. */
 const CAS_ATTEMPTS = 8;
 
-const ttlOf = (options: unknown): { ttlSeconds?: number } =>
-  typeof options === "object" && options !== null && "ttlSeconds" in options
-    ? { ttlSeconds: (options as { ttlSeconds?: number }).ttlSeconds }
-    : {};
+interface KvWrite { ttlSeconds?: number; secret?: boolean }
+const kvWriteOf = ({ ttlSeconds, secret }: KvWrite = {}): KvWrite => ({
+  ...(ttlSeconds === undefined ? {} : { ttlSeconds }),
+  ...(secret === undefined ? {} : { secret }),
+});
 
 const isConflict = (error: unknown): boolean => error instanceof PluginPlatformError && error.code === "object_conflict";
 
@@ -286,10 +287,10 @@ function createContext(seed: PluginContextSeed, bridge: PluginRuntimeBridge, log
     kv: Object.freeze({
       get: async (key: string) => ((await call(() => bridge.kvGet(key))) as { value: unknown } | null)?.value ?? null,
       getVersion: (key: string) => call(() => bridge.kvGet(key)),
-      set: (key: string, value: unknown, options?: { ttlSeconds?: number }) =>
-        call(() => bridge.kvSet(key, value, { ...ttlOf(options) })),
-      compareAndSet: (key: string, expectedRevision: number | null, value: unknown, options?: { ttlSeconds?: number }) =>
-        call(() => bridge.kvSet(key, value, { ...ttlOf(options), expectedRevision })),
+      set: (key: string, value: unknown, options?: KvWrite) =>
+        call(() => bridge.kvSet(key, value, kvWriteOf(options))),
+      compareAndSet: (key: string, expectedRevision: number | null, value: unknown, options?: KvWrite) =>
+        call(() => bridge.kvSet(key, value, { ...kvWriteOf(options), expectedRevision })),
       delete: (key: string) => call(() => bridge.kvDelete(key)),
       list: (prefix?: string) => call(() => bridge.kvList(prefix ?? "")),
     }),
