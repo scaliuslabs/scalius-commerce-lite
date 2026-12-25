@@ -7,11 +7,16 @@ import { useLocale, useMessages } from "~/i18n";
 import { appPermissionMessages } from "~/i18n/app-permissions";
 import { appScopeMessages } from "~/i18n/app-scopes";
 import { installedAppsMessages } from "~/i18n/apps";
-import type { AppPermissions } from "~/lib/api-query-options/rbac";
+import type { AppPermissions } from "~/lib/api-query-options/app-permissions";
 import { translationFor } from "../apps/app-text";
-import { PermissionSection, type PermissionBoxes } from "./UsersSettings";
+import type { PermissionBoxes, PermissionSection as Section } from "./UsersSettings";
 
-export default function AppPermissionSections({ id, apps, ...boxes }: PermissionBoxes & { id: string; apps: readonly AppPermissions[] }) {
+/** `PermissionSection` comes from the page, which has it: importing it here would tie the page's file to this one. */
+export default function AppPermissionSections({ id, apps, PermissionSection, ...boxes }: PermissionBoxes & {
+  id: string;
+  apps: readonly AppPermissions[];
+  PermissionSection: typeof Section;
+}) {
   const t = useMessages(appPermissionMessages);
   const scopeText = useMessages(appScopeMessages);
   const consent = useMessages(installedAppsMessages);

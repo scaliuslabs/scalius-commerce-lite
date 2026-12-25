@@ -22,8 +22,7 @@ export function appOfPermission(permission: string): string | null {
 
 /** Whether any of these belongs to this app (`true`: to any app). */
 export function holdsAppPermission(permissions: Iterable<string>, pluginId: string | true): boolean {
-  return [...permissions].some((permission) => {
-    const app = appOfPermission(permission);
-    return app !== null && (pluginId === true || app === pluginId);
-  });
+  const own = pluginId === true ? PREFIX : `${PREFIX}${pluginId}:`;
+  // `app:acme.pos` and `app:acme.pos:sell`, never `app:acme.posh`.
+  return [...permissions].some((permission) => `${permission}:`.startsWith(own));
 }

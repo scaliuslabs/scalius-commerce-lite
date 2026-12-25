@@ -14,8 +14,6 @@ export interface PagePermissionConfig {
   allOf?: string[];
   // Authenticated users with any admin access may open this page.
   allowAnyAdmin?: boolean;
-  /** Also open to whoever holds a permission of the app the address names; the API says which of its pages. */
-  orOfApp?: true;
 }
 
 const TEAM_PAGE_PERMISSIONS = [
@@ -296,13 +294,9 @@ const DYNAMIC_PAGE_PERMISSIONS: Array<{
     config: { permission: PERMISSIONS.CONVERSATIONS_VIEW },
   },
 
-  // Apps: one of its own pages (its actions need apps.use, checked by the
-  // API), then one app (activation, settings and removal are gated inside)
-  // and one section of its page.
-  {
-    pattern: /^\/admin\/apps\/[^/]+\/pages\/[^/]+$/,
-    config: { permission: PERMISSIONS.APPS_VIEW, orOfApp: true },
-  },
+  // Apps: one app (activation, settings and removal are gated inside), one
+  // section of its page, and one of its own pages (its actions need apps.use,
+  // checked by the API).
   {
     pattern: /^\/admin\/apps\/[^/]+(?:\/pages)?(?:\/[^/]+)?$/,
     config: { permission: PERMISSIONS.APPS_VIEW },
@@ -346,7 +340,7 @@ const DYNAMIC_PAGE_PERMISSIONS: Array<{
   },
 
   // An app's full screen (outside the shell): as the app's pages. The API also asks for the screen's own scope.
-  { pattern: /^\/app-screen\/[^/]+\/[^/]+$/, config: { permission: PERMISSIONS.APPS_VIEW, orOfApp: true } },
+  { pattern: /^\/app-screen\/[^/]+\/[^/]+$/, config: { permission: PERMISSIONS.APPS_VIEW } },
 
   // One market (saving needs settings.markets.edit, which settings.general.edit includes).
   {
@@ -370,6 +364,9 @@ const DYNAMIC_PAGE_PERMISSIONS: Array<{
     config: { anyOf: [PERMISSIONS.TEAM_MANAGE, PERMISSIONS.TEAM_MANAGE_ROLES] },
   },
 ];
+
+/** A page or a full screen of one app: a permission of that app opens it as well. Which of them it is, the API says. */
+const PAGE_OF_APP = /^\/(?:admin\/apps\/([^/]+)\/pages|app-screen\/([^/]+))\/[^/]+$/;
 
 const DEFAULT_ADMIN_PAGE_CANDIDATES = [
   "/admin",
@@ -427,8 +424,8 @@ export function hasPageAccess(
   const config = getPagePermission(pathname);
   if (!config) return false;
   if (config.allowAnyAdmin) return true;
-  // The app is the part of the address before `/pages/<page>` or `/<screen>`.
-  if (config.orOfApp && holdsAppPermission(permissions, pathname.replace("/pages/", "/").split("/").at(-2)!)) return true;
+  const app = PAGE_OF_APP.exec(pathname);
+  if (app && holdsAppPermission(permissions, (app[1] ?? app[2])!)) return true;
 
   if (config.permission) {
     return permissions.has(config.permission);
