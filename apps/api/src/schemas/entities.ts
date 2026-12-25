@@ -352,10 +352,11 @@ const orderAdminActionsSchema = z.object({
   deliver: orderActionStateSchema.openapi({ description: "`POST /{id}/mark-delivered`." }),
   pickupReady: orderActionStateSchema.openapi({ description: "`POST /{id}/pickup-ready`: tell the buyer a pickup order is ready to collect." }),
   cod: z.object({
+    start: orderActionStateSchema,
     collect: orderActionStateSchema,
     fail: orderActionStateSchema,
     return: orderActionStateSchema,
-  }).openapi({ description: "`POST /{id}/cod` actions: collected, failed, returned." }),
+  }).openapi({ description: "`POST /{id}/cod` actions: start (an unpaid online order becomes cash on delivery), collected, failed, returned." }),
   refund: orderActionStateSchema.openapi({ description: "`POST /{id}/refund`." }),
   next: z.enum(ORDER_NEXT_STEPS).nullable().openapi({
     description: "The one next step the order page offers: review_cancellation, confirm, send_rest, ship, mark_ready_for_pickup, mark_picked_up, mark_service_done, collect_cash, mark_delivered; null when nothing is waiting on staff (or a hold is).",

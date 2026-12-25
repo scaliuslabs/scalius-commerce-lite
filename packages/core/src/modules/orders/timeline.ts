@@ -17,6 +17,8 @@ export const ORDER_EVENT_KINDS = [
     "details_edited",
     "items_edited",
     "shipment_created",
+    /** The online payment never came and the buyer pays in cash at the door instead; `data`: amount, previousMethod. */
+    "cod_started",
     "cod_collected",
     "cod_failed",
     "cod_returned",

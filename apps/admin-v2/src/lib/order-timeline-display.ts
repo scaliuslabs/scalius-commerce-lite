@@ -92,6 +92,8 @@ export function describeTimelineEvent(
         detail: tracking ? t("timeline.tracking", { id: tracking }) : null,
       };
     }
+    case "cod_started":
+      return { text: t("timeline.codStarted", { amount: money(count(data.amount)) }), detail: null };
     case "cod_collected":
       return {
         text: t("timeline.codCollected", { amount: money(count(data.amount)) }),

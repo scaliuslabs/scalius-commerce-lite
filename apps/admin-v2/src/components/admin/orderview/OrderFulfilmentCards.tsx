@@ -43,7 +43,7 @@ import { formatSavedMajorAmount, formatSavedMinorAmount } from "~/lib/order-mone
 import { useCancelRequestGuard } from "./CancelRequestGuard";
 import { LineProperties } from "./LineProperties";
 import { returnedQuantities } from "./OrderItemsCard";
-import { BookCourier } from "./ShipmentCard";
+import { BookCourier, CashInstead } from "./ShipmentCard";
 import { DeliveryMessagesCard } from "./DeliveryMessagesCard";
 import { DigitalLinesCard } from "./DigitalLinesCard";
 import { formatOrderTimestamp } from "./formatters";
@@ -287,6 +287,7 @@ function UnfulfilledCard({ order, group, money, request, onAwaitingPayment }: {
   if (canAct && group.type === "ship" && (showBook || showSend)) {
     footer = (
       <div className="w-full space-y-3">
+        <CashInstead order={order} />
         {showBook ? (
           <BookCourier order={order} guard={(run) => cancelRequest.guard("send", run)} focusRequest={request?.action === "bookCourier" ? request.id : undefined} />
         ) : null}

@@ -447,7 +447,7 @@ export const useResolveUnknownShipment = () => useOrderCommand({
     })),
 });
 
-const COD_TOASTS: Partial<Record<string, OrderToastMessageKey>> = { collected: "toast.codCollected", failed: "toast.codFailed" };
+const COD_TOASTS: Partial<Record<string, OrderToastMessageKey>> = { start: "toast.codStarted", collected: "toast.codCollected", failed: "toast.codFailed" };
 
 /**
  * Cash collected, failed delivery or returned by the courier; dialogs show failures inline.
