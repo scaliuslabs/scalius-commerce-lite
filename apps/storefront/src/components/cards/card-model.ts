@@ -19,7 +19,7 @@ import { storefrontCopy, storefrontLanguage } from "@/lib/storefront-copy";
 import { pageLanguage } from "@/lib/store-time-zone";
 import type { StorefrontImageRatio } from "@scalius/shared/storefront-theme";
 
-export type ProductCardProduct = Product & { secondaryImageUrl?: string | null; imageAspect?: number | null };
+export type ProductCardProduct = Product & { secondaryImageUrl?: string | null; imageAspect?: number | null; chosenVariantId?: string };
 
 /** Colour swatches a card draws before "+N". */
 const SWATCHES_MAX = 5;
@@ -154,7 +154,8 @@ export function productCardModel(
   return {
     name: product.name,
     condition: cardCondition(product.productCondition) ? storefrontCopy(storefrontLanguage(pageLanguage())).card.condition[product.productCondition!] : null,
-    href: `/products/${product.slug}`,
+    // A listing filtered by a colour opens the product in that colour.
+    href: `/products/${product.slug}${product.chosenVariantId ? `?variant=${encodeURIComponent(product.chosenVariantId)}` : ""}`,
     soldOut,
     image: photo
       ? {

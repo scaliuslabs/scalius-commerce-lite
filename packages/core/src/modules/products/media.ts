@@ -173,9 +173,13 @@ function aspectOf(item: ProductMediaProjection | undefined): number | null {
 
 /**
  * The images a product card shows: the same primary representation as every
- * other image-only surface, plus the first other photo in gallery order.
+ * other image-only surface, plus the first other photo in gallery order. In a
+ * listing filtered by a colour, that colour's photo (`chosenImageId`) alone:
+ * the hover swap would show another colour.
  */
-export function resolveProductCardImages(items: readonly ProductMediaProjection[]): ProductCardImages {
+export function resolveProductCardImages(items: readonly ProductMediaProjection[], chosenImageId?: string | null): ProductCardImages {
+    const chosen = chosenImageId ? items.find((item) => item.id === chosenImageId && item.kind === "image" && item.url) : undefined;
+    if (chosen) return { imageUrl: chosen.url, imageMediaId: chosen.mediaId, imageAlt: chosen.altText, secondaryImageUrl: null, imageAspect: aspectOf(chosen) };
     const primary = resolveProductImageRepresentation(items);
     const secondary = primary
         ? ordered(items).find((item) =>
