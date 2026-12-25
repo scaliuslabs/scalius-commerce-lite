@@ -147,6 +147,14 @@ export interface InvalidatorOptions {
   dashboardWindowMs?: number;
 }
 
+/**
+ * Whether a query holds data read before `time`. One that holds none (off for
+ * this role, or still loading) has nothing to catch up on: its
+ * `dataUpdatedAt` is 0, which is not "very old".
+ */
+const readBefore = (query: { state: { dataUpdatedAt: number } }, time: number) =>
+  query.state.dataUpdatedAt > 0 && query.state.dataUpdatedAt < time;
+
 const documentHidden = () => typeof document !== "undefined" && document.visibilityState === "hidden";
 const documentVisibilityChange = (listener: () => void) => {
   if (typeof document === "undefined") return () => {};
@@ -219,7 +227,7 @@ export function createInvalidator(queryClient: QueryClient, delayMs = 250, optio
     // A catch-up (`staleBefore`) refreshes Home only when Home holds data that old; through the same throttle.
     const dashboardOlderThan = (staleBefore: number) => queryClient.getQueryCache()
       .findAll({ predicate: dashboardPredicate })
-      .some((query) => query.state.dataUpdatedAt < staleBefore);
+      .some((query) => readBefore(query, staleBefore));
     if (matches.some((match) => isDashboardMatch(match) && ("prefix" in match && match.staleBefore !== undefined ? dashboardOlderThan(match.staleBefore) : true))) refreshDashboard();
     if (matches.some((match) => "orderVersions" in match)) void refreshOpenOrders();
     const others = matches.filter((match) => !isDashboardMatch(match) && !("orderVersions" in match));
@@ -227,7 +235,7 @@ export function createInvalidator(queryClient: QueryClient, delayMs = 250, optio
     void queryClient.invalidateQueries({
       refetchType: "active",
       predicate: (query) => others.some((match) => "prefix" in match
-        ? partialMatchKey(query.queryKey, match.prefix) && (match.staleBefore === undefined || query.state.dataUpdatedAt < match.staleBefore)
+        ? partialMatchKey(query.queryKey, match.prefix) && (match.staleBefore === undefined || readBefore(query, match.staleBefore))
         : "orderId" in match && isOrderRead(query.queryKey, match.orderId)),
     });
   };

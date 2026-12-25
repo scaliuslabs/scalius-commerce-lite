@@ -12,6 +12,9 @@ import { formatCount, pageLanguage } from "./store-time-zone";
 interface StockWords {
   overLimit: (available: string, counted: string) => string;
   soldOut: string;
+  /** The rest of the cart holds the units this line lacks. */
+  overLimitHeld: (available: string, counted: string) => string;
+  heldInCart: string;
   unavailable: string;
 }
 
@@ -19,11 +22,15 @@ const WORDS: Record<"en" | "bn", StockWords> = {
   en: {
     overLimit: (available, counted) => `Only ${available} left. The subtotal counts ${counted}.`,
     soldOut: "Sold out. The subtotal leaves it out.",
+    overLimitHeld: (available, counted) => `Only ${available} more left beside the rest of your cart. The subtotal counts ${counted}.`,
+    heldInCart: "The last ones are already in your cart. The subtotal leaves this out.",
     unavailable: "No longer available. The subtotal leaves it out.",
   },
   bn: {
     overLimit: (available, counted) => `মাত্র ${available}টি আছে। সাবটোটালে ${counted}টি ধরা হয়েছে।`,
     soldOut: "স্টক শেষ। সাবটোটালে এটি ধরা হয়নি।",
+    overLimitHeld: (available, counted) => `কার্টের বাকিগুলোর পর আর মাত্র ${available}টি আছে। সাবটোটালে ${counted}টি ধরা হয়েছে।`,
+    heldInCart: "শেষগুলো আপনার কার্টেই আছে। সাবটোটালে এটি ধরা হয়নি।",
     unavailable: "এটি আর পাওয়া যাচ্ছে না। সাবটোটালে এটি ধরা হয়নি।",
   },
 };
@@ -35,8 +42,8 @@ export function cartLineStockText(view: Pick<CartLineView, "stock" | "countedQua
   const words = WORDS[storefrontLanguage(language)];
   switch (stock.state) {
     case "at-limit": return cartLineCopy(language).atLimit(formatCount(stock.available));
-    case "over-limit": return words.overLimit(formatCount(stock.available), formatCount(view.countedQuantity));
-    case "sold-out": return words.soldOut;
+    case "over-limit": return (stock.heldInCart ? words.overLimitHeld : words.overLimit)(formatCount(stock.available), formatCount(view.countedQuantity));
+    case "sold-out": return stock.heldInCart ? words.heldInCart : words.soldOut;
     case "unavailable": return words.unavailable;
   }
 }

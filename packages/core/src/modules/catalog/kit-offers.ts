@@ -13,6 +13,7 @@ import {
     kitComponentDeliverySql,
     kitComponentProblem,
     kitPrice,
+    ownStockFactsSql,
     parseKitComponentDelivery,
     parseVariantOptionValues,
     productPublishedToChannelSql,
@@ -84,6 +85,13 @@ function pageSkuIdsSql(productId: string): SQL {
 export function selectProductPageKitRows(db: Database, productId: string, pricing: MarketPricing | null, translation: TranslationScope | null) {
     const variantId = sql`page_variant.id`;
     const product = sql`page_product.id`;
+    const own = ownStockFactsSql({
+        id: variantId,
+        onHand: channelOnHandSql({ id: variantId, stock: sql`page_variant.stock` }),
+        reserved: sql`page_variant.reserved_stock`,
+        track: sql`page_variant.track_inventory`,
+        fulfillmentKind: sql`page_variant.fulfillment_kind`,
+    });
     return db.select({
         role: sql<string>`page_sku.role`.as("pk_role"),
         kitVariantId: sql<string | null>`page_sku.kit_variant_id`.as("pk_kit_variant_id"),
@@ -111,9 +119,9 @@ export function selectProductPageKitRows(db: Database, productId: string, pricin
         discountType: sql<string | null>`page_variant.discount_type`.as("pk_discount_type"),
         discountBps: sql<number | null>`page_variant.discount_bps`.as("pk_discount_bps"),
         discountAmountMinor: sql<number | null>`page_variant.discount_amount_minor`.as("pk_discount_amount_minor"),
-        stock: sql<number | null>`${channelOnHandSql({ id: variantId, stock: sql`page_variant.stock` })}`.as("pk_stock"),
-        reservedStock: sql<number | null>`page_variant.reserved_stock`.as("pk_reserved_stock"),
-        trackInventory: sql<number | null>`page_variant.track_inventory`.as("pk_track_inventory"),
+        stock: sql<number | null>`${own.stock}`.as("pk_stock"),
+        reservedStock: sql<number | null>`${own.reservedStock}`.as("pk_reserved_stock"),
+        trackInventory: sql<number | null>`${own.trackInventory}`.as("pk_track_inventory"),
         lowStockThreshold: sql<number | null>`COALESCE(page_variant.low_stock_threshold, ${storeDefaultLowStockThresholdSql()})`.as("pk_low_stock_threshold"),
         imageId: sql<string | null>`page_variant.image_id`.as("pk_image_id"),
         fulfillmentKind: sql<string | null>`page_variant.fulfillment_kind`.as("pk_fulfillment_kind"),
@@ -403,7 +411,8 @@ export function resolveProductPageKits(
             fulfillmentKind: kit ? kit.kit.fulfillmentKind : row.fulfillmentKind ?? "physical",
             cashPayable: kit ? kit.kit.cashPayable : cashPayable({ fulfillmentKind: row.fulfillmentKind, isGiftCard: Number(row.productGiftCard) === 1 }),
             price: kit ? kit.kit.price : money(unitMinor),
-            compareAtPrice: kit ? kit.kit.compareAtPrice : unit.compareAtMinor !== null ? money(unit.compareAtMinor) : null,
+            // Its own regular price, the one its card and page strike; a kit without one is weighed against its items.
+            compareAtPrice: unit.compareAtMinor !== null ? money(unit.compareAtMinor) : kit?.kit.compareAtPrice ?? null,
             requiresCustomization: requiresBuyerInput(row.productCustomization),
             availabilityBand,
             kit: kit?.kit ?? null,

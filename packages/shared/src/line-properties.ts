@@ -1,4 +1,5 @@
 import { appScopedKey, appScopedKeyAppId, isAppScopedKey } from "./plugins/ids";
+import { toLatinDigits } from "./phone-input";
 import { sha256HexSync } from "./hash";
 import { LINE_ADJUSTMENT_KEY, LINE_BUNDLE_KEY, LINE_ENTRY_WORDS_EN } from "./line-entry-words";
 import { ADD_ON_DETAILS_MAX, readAddOnDetails } from "./add-on-totals";
@@ -144,6 +145,8 @@ interface CustomizationFieldBase {
 export interface CustomizationTextField extends CustomizationFieldBase {
   type: "text" | "textarea";
   maxLength: number;
+  /** `text` only: the answer is numbers and nothing else (a player ID). Bangla digits and spaces are taken and stored as 0-9. */
+  digits?: true;
   /** Added once when the buyer fills the field. */
   priceMinor: number;
 }
@@ -328,10 +331,14 @@ function readField(
         ? CUSTOMIZATION_LIMITS.textMaxLength
         : CUSTOMIZATION_LIMITS.textareaMaxLength;
       if (raw.options !== undefined) issues.push(`${path}.options are only for select fields`);
+      if (raw.digits !== undefined && (typeof raw.digits !== "boolean" || (raw.digits && raw.type !== "text"))) {
+        issues.push(`${path}.digits is true or false, on text fields only`);
+      }
       return {
         ...base,
         type: raw.type,
         maxLength: readMaxLength(issues, `${path}.maxLength`, raw.maxLength, limit),
+        ...(raw.digits === true ? { digits: true as const } : {}),
         priceMinor: readPrice(issues, `${path}.priceMinor`, raw.priceMinor, options),
       };
     }
@@ -651,6 +658,8 @@ export interface AppLineInputDeclaration {
   help?: string;
   type: LineInputFieldType;
   maxLength?: number;
+  /** `text` only: numbers and nothing else (`CustomizationTextField.digits`). */
+  digits?: boolean;
   options?: ReadonlyArray<{ value: string; label: string; confirm?: LineInputConfirm }>;
   /** Cart-wide apply and clear actions the host draws. */
   bulk?: LineInputBulk;
@@ -834,7 +843,7 @@ export function withAppLineInputs(
         });
       } else {
         const limit = input.type === "text" ? CUSTOMIZATION_LIMITS.textMaxLength : CUSTOMIZATION_LIMITS.textareaMaxLength;
-        fields.push({ ...base, type: input.type, maxLength: Math.min(input.maxLength ?? limit, limit), priceMinor: 0 });
+        fields.push({ ...base, type: input.type, maxLength: Math.min(input.maxLength ?? limit, limit), ...(input.type === "text" && input.digits ? { digits: true as const } : {}), priceMinor: 0 });
       }
     }
   }
@@ -923,6 +932,7 @@ function fieldValue(field: CustomizationField, raw: string): string | null {
     const ids = parseBuyerUploadValue(value, field.maxFiles);
     return ids ? formatBuyerUploadValue(ids) : value;
   }
+  if (field.type === "text" && field.digits) return toLatinDigits(value).replace(/\s+/g, "");
   return value;
 }
 
@@ -968,6 +978,7 @@ function invalid(key: string | null, reason: string): ResolveLinePropertiesResul
 export type LineInputProblem =
   | { kind: "required" }
   | { kind: "too_long"; maxLength: number }
+  | { kind: "not_digits" }
   | { kind: "invalid" };
 
 /**
@@ -988,6 +999,9 @@ function fieldValueProblem(
       }
       if (hasControlCharacter(value) || (field.type === "text" && LINE_BREAKS.test(value))) {
         return { kind: "invalid", reason: "contains characters that are not allowed" };
+      }
+      if (field.type === "text" && field.digits && !/^[0-9]+$/.test(fieldValue(field, value)!)) {
+        return { kind: "not_digits", reason: "numbers only (0-9)" };
       }
       return null;
     case "checkbox":

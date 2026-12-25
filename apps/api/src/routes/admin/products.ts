@@ -971,6 +971,7 @@ const bulkDeleteRoute = createRoute({
     path: "/bulk-delete",
     operationId: "dashboard.products.bulk_delete",
     permission: PERMISSIONS.PRODUCTS_BULK_OPERATIONS,
+    optionPermissions: { permanent: PERMISSIONS.PRODUCTS_PERMANENT_DELETE },
     agent: { risk: "destructive", revision: "required" },
     when: "Use when moving several products to trash at once.",
     tags: ["Admin - Products"],

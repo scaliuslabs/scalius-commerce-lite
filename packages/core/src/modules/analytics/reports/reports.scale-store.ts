@@ -27,13 +27,13 @@ function pick<T>(rand: () => number, entries: ReadonlyArray<readonly [T, number]
 }
 
 /** Loads `orderCount` orders spread over the 365 days before `now`. */
-export function seedScaleStore(db: SqliteTestDatabase, orderCount: number, now: Date) {
+export function seedScaleStore(db: SqliteTestDatabase, orderCount: number, now: Date, options: { products?: number } = {}) {
   const { sqlite } = db;
   const rand = random(42);
   // Bulk-load source rows, then rebuild the same projections the migration installs.
   const triggers = sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'trigger'").all() as Array<{ name: string }>;
   for (const { name } of triggers) sqlite.exec(`DROP TRIGGER "${name}"`);
-  const products = Math.max(200, Math.round(orderCount / 20));
+  const products = options.products ?? Math.max(200, Math.round(orderCount / 20));
   const customers = Math.max(100, Math.round(orderCount / 3));
   const start = Math.floor(now.getTime() / 1000) - 365 * DAY;
   sqlite.exec("BEGIN");

@@ -15,7 +15,7 @@ export interface CatalogCopy {
     title: string;
     description: (names: string, more: boolean) => string;
     emptyDescription: string;
-    counts: (departments: Count, categories: Count) => string;
+    counts: (categories: Count) => string;
     departments: string;
     empty: string;
     browseAll: string;
@@ -277,11 +277,11 @@ const EN: CatalogCopy = {
     title: "All categories",
     description: (names, more) => `Shop ${names}${more ? " and more" : ""}.`,
     emptyDescription: "Browse every category in the store.",
-    counts: (departments, categories) => `${departments} departments · ${categories} categories`,
-    departments: "Departments",
+    counts: (categories) => `${categories} categories`,
+    departments: "Categories",
     empty: "No categories yet.",
     browseAll: "Browse all products",
-    truncated: "Deeper categories are listed on each department's page.",
+    truncated: "Deeper categories are listed on each category's page.",
   },
   search: {
     resultsTitle: "Search results",
@@ -474,7 +474,7 @@ const EN: CatalogCopy = {
   delivery: {
     free: "free",
     freeDelivery: "Free delivery",
-    freeDetail: "This item ships free. Other items in the order pay their own delivery.",
+    freeDetail: "Delivery of this item is free. Other items in the order pay their own delivery.",
     calculated: "Delivery calculated at checkout",
     calculatedDetail: "Price depends on your address and order.",
     freeInSomeAreas: "Free delivery in some areas",
@@ -496,8 +496,8 @@ const EN: CatalogCopy = {
     returnsAccepted: "Returns accepted",
     dayReturns: (days) => `${days}-day returns`,
     noReturns: "Returns are not accepted.",
-    freeReturn: "Free return shipping.",
-    buyerPaysReturn: "Return shipping is paid by the buyer.",
+    freeReturn: "Returning an item is free.",
+    buyerPaysReturn: "You pay to send a return back.",
   },
 };
 
@@ -507,11 +507,11 @@ const BN: CatalogCopy = {
     title: "সব ক্যাটাগরি",
     description: (names, more) => `${names}${more ? " এবং আরও" : ""} কিনুন।`,
     emptyDescription: "স্টোরের সব ক্যাটাগরি দেখুন।",
-    counts: (departments, categories) => `${departments}টি বিভাগ · ${categories}টি ক্যাটাগরি`,
-    departments: "বিভাগ",
+    counts: (categories) => `${categories}টি ক্যাটাগরি`,
+    departments: "ক্যাটাগরি",
     empty: "এখনো কোনো ক্যাটাগরি নেই।",
     browseAll: "সব পণ্য দেখুন",
-    truncated: "আরও ভেতরের ক্যাটাগরি প্রতিটি বিভাগের পেজে আছে।",
+    truncated: "আরও ভেতরের ক্যাটাগরি প্রতিটি ক্যাটাগরির পেজে আছে।",
   },
   search: {
     resultsTitle: "খোঁজের ফলাফল",

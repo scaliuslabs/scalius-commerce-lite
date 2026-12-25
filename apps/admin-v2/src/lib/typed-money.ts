@@ -1,4 +1,4 @@
-import { DEFAULT_CURRENCY, getDecimalPlaces } from "@scalius/shared/currency";
+import { getDecimalPlaces } from "@scalius/shared/currency";
 import { toMinor } from "@scalius/shared/money";
 
 /**
@@ -10,9 +10,4 @@ import { toMinor } from "@scalius/shared/money";
  */
 export function typedMinor(amount: number, currencyCode: string): number {
   return toMinor(amount, getDecimalPlaces(currencyCode));
-}
-
-/** The currency an existing order's amounts are in (the column's default for an order that names none). */
-export function orderCurrencyCode(order: { currencyCode?: string | null }): string {
-  return order.currencyCode || DEFAULT_CURRENCY.code;
 }

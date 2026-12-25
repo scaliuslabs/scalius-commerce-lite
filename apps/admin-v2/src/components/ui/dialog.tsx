@@ -6,6 +6,7 @@ import { cn } from "@scalius/shared/utils";
 import { useMessages } from "~/i18n";
 import { resourceMessages } from "~/i18n/resource";
 import { ModalInertBackground } from "./overlay";
+import { useToastsClearOfFooter } from "~/lib/toast-lift";
 import { focusPageQuietly, PAGE_REGION_ID } from "~/lib/page-focus";
 
 const Dialog = DialogPrimitive.Root;
@@ -182,7 +183,10 @@ export function useReturnFocus(
   const opener = React.useRef<OpenerRecord>({ element: null, key: null, overlay: null });
   return {
     onOpenAutoFocus: (event) => {
-      opener.current = recordOpener();
+      // A loading panel its loaded one replaces is gone by the second open, and
+      // focus with it: the first opener stands.
+      const next = recordOpener();
+      if (next.element || !opener.current.element) opener.current = next;
       onOpenAutoFocus?.(event);
     },
     onCloseAutoFocus: (event) => {
@@ -241,12 +245,14 @@ DialogHeader.displayName = "DialogHeader";
  * phones): the negative margin and sticky offset both equal that padding,
  * because sticky insets are measured inside the scroll container's padding.
  */
-export const dialogFooterClassName =
+const dialogFooterClassName =
   "sticky -bottom-5 z-10 -mx-5 -mb-5 flex flex-col-reverse gap-2 border-t bg-card px-5 pb-5 pt-4 max-sm:bottom-[calc(-1*max(1.25rem,env(safe-area-inset-bottom)))] max-sm:mb-[calc(-1*max(1.25rem,env(safe-area-inset-bottom)))] max-sm:pb-safe sm:flex-row sm:justify-end";
 
-const DialogFooter = ({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) => (
-  <div data-slot="dialog-footer" className={cn(dialogFooterClassName, className)} {...props} />
-);
+const DialogFooter = ({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) => {
+  const ref = React.useRef<HTMLDivElement>(null);
+  useToastsClearOfFooter(ref);
+  return <div ref={ref} data-slot="dialog-footer" className={cn(dialogFooterClassName, className)} {...props} />;
+};
 DialogFooter.displayName = "DialogFooter";
 
 const DialogTitle = React.forwardRef<

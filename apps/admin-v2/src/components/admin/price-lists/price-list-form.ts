@@ -185,15 +185,18 @@ export function gridRow(variant: PriceListVariant): GridRow {
   };
 }
 
-/** A SKU added from the picker: priced at its product price until the merchant types one. */
-export function newGridRow(variant: { id: string; productName: string | null; optionLabel: string | null; sku: string; price: number }): GridRow {
+/**
+ * A SKU added from the picker: priced at its product price until the merchant
+ * types one. A list in another currency starts empty: 1,200 taka is not 1,200 dollars.
+ */
+export function newGridRow(variant: { id: string; productName: string | null; optionLabel: string | null; sku: string; price: number }, inStoreCurrency: boolean): GridRow {
   return {
     variantId: variant.id,
     productName: variant.productName ?? "",
     variantLabel: variant.optionLabel,
     sku: variant.sku,
     basePrice: variant.price,
-    amount: variant.price,
+    amount: inStoreCurrency ? variant.price : null,
     compareAt: null,
     breaks: [],
   };

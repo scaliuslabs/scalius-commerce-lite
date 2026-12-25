@@ -2,7 +2,7 @@ import { toMinor } from "./money";
 
 interface InvoiceRefundDocument {
   order: {
-    currencyDecimalPlaces?: number | null;
+    currencyDecimalPlaces: number;
     totalAmount: number;
     totalAmountMinor?: number | null;
     refundedAmount?: number;
@@ -12,7 +12,7 @@ interface InvoiceRefundDocument {
 
 /** Original sale and separate refund annotations, in the issued currency's minor units. */
 export function invoiceRefundSummary({ order, refundedSinceIssue = 0 }: InvoiceRefundDocument) {
-  const decimalPlaces = order.currencyDecimalPlaces ?? 2;
+  const decimalPlaces = order.currencyDecimalPlaces;
   const totalMinor = order.totalAmountMinor ?? toMinor(order.totalAmount, decimalPlaces);
   const refundedMinor = toMinor(order.refundedAmount ?? 0, decimalPlaces);
   const refundedSinceIssueMinor = toMinor(refundedSinceIssue, decimalPlaces);

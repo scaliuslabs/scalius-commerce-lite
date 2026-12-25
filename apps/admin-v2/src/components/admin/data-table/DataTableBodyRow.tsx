@@ -1,6 +1,6 @@
 import { memo, type CSSProperties, type MouseEvent } from "react";
 import { cn } from "@scalius/shared/utils";
-import { flexRender, type Cell, type Column, type Header, type TableRowData } from "./table-config";
+import { flexRender, type Cell, type Column, type TableRowData } from "./table-config";
 import { columnAttributes, pinGeometry } from "./column-attributes";
 import { layoutColumnOf } from "./column-layout";
 import { DataTableColumnHeader, sortableHeaderTitle } from "./DataTableColumnHeader";
@@ -67,7 +67,7 @@ function DataTableBodyRowInner<TData extends TableRowData>({
 }
 
 /**
- * Rows re-render only when their cells (TanStack keeps cell objects while the
+ * Rows re-render only when their cells (a row keeps its cell objects while the
  * row data holds), selection or layout change: the cell list is rebuilt for
  * each render by the column layout, and the open handler is a fresh closure.
  */
@@ -91,18 +91,16 @@ export const DataTableBodyRow = memo(
 export function DataTableHeadCell<TData extends TableRowData>({
   column,
   previous,
-  header,
   hasSelect,
   holdWidth = false,
 }: {
   column: Column<TData, unknown>;
   /** The column shown just before this one. */
   previous?: Column<TData, unknown>;
-  header: Header<TData, unknown> | undefined;
   hasSelect: boolean;
   holdWidth?: boolean;
 }) {
-  const size = column.getSize();
+  const { size } = column.columnDef;
   const { style: _cap, className: _padding, ...attributes } = columnAttributes(column, hasSelect, previous);
   const pin = pinGeometry(attributes["data-pin"], hasSelect);
   const maxWidth = column.columnDef.meta?.maxWidth;
@@ -111,20 +109,18 @@ export function DataTableHeadCell<TData extends TableRowData>({
     <TableHead
       {...attributes}
       // INDEX_CELL's padding, written out for the class checker.
-      className={cn("px-1.5 first:ps-3 last:pe-3", size !== 150 && "w-(--column-width)", holdWidth && "min-w-(--column-min)")}
+      className={cn("px-1.5 first:ps-3 last:pe-3", size !== undefined && "w-(--column-width)", holdWidth && "min-w-(--column-min)")}
       style={{
         "--pin-min": pin["--pin-min"],
         "--pin-start": pin["--pin-start"],
-        "--column-width": `${size}px`,
+        "--column-width": size === undefined ? undefined : `${size}px`,
         "--column-max": maxWidth ? `${maxWidth}px` : undefined,
         "--column-min": holdWidth ? `${layoutColumnOf(column).minWidth}px` : undefined,
       } as CSSProperties}
     >
-      {header && !header.isPlaceholder ? (
-        sortTitle === undefined
-          ? flexRender(column.columnDef.header, header.getContext())
-          : <DataTableColumnHeader column={column} title={sortTitle} />
-      ) : null}
+      {sortTitle === undefined
+        ? flexRender(column.columnDef.header, { table: column.table, column })
+        : <DataTableColumnHeader column={column} title={sortTitle} />}
     </TableHead>
   );
 }
