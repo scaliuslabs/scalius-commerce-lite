@@ -21,7 +21,7 @@ interface TableSource {
   columns: Readonly<Record<string, string>>;
   /** The column the editor lists the resource by. */
   title: string;
-  /** A second line in the list (a page's type, a SKU's code). */
+  /** What tells it from another of its title, as SQL (a page's type, a delivery rate's zone). */
   subtitle?: string;
   slug?: string;
   /** Rows the editor lists (live, not trashed). */
@@ -38,9 +38,9 @@ export const TABLE_SOURCES: Readonly<Partial<Record<TranslatableResourceType, Ta
   collection: { table: "collections", title: "name", live: "deleted_at IS NULL", columns: { name: "name", description: "description", content: "content", ...SEO } },
   category: { table: "categories", title: "name", slug: "slug", live: "deleted_at IS NULL", columns: { name: "name", description: "description", content: "content", ...SEO } },
   brand: { table: "brands", title: "name", slug: "slug", live: "deleted_at IS NULL", columns: { name: "name", description: "description", ...SEO } },
-  page: { table: "pages", title: "title", subtitle: "content_type", slug: "slug", live: "deleted_at IS NULL", columns: { title: "title", content: "content", excerpt: "excerpt", ...SEO } },
-  menu: { table: "navigation_menus", title: "name", subtitle: "handle", live: "deleted_at IS NULL", columns: { title: "name" } },
-  shipping_method: { table: "shipping_methods", title: "name", subtitle: "kind", live: "deleted_at IS NULL", columns: { name: "name", description: "description", pickupHours: "pickup_hours" } },
+  page: { table: "pages", title: "title", subtitle: '"content_type"', slug: "slug", live: "deleted_at IS NULL", columns: { title: "title", content: "content", excerpt: "excerpt", ...SEO } },
+  menu: { table: "navigation_menus", title: "name", subtitle: '"handle"', live: "deleted_at IS NULL", columns: { title: "name" } },
+  shipping_method: { table: "shipping_methods", title: "name", subtitle: '(SELECT rate_zone."name" FROM "delivery_zones" AS rate_zone WHERE rate_zone."id" = "zone_id")', live: "deleted_at IS NULL", columns: { name: "name", description: "description", pickupHours: "pickup_hours" } },
 };
 
 /** A payment method's source text (built-in gateways and app providers are code). */
@@ -75,7 +75,7 @@ function columnNames(source: TableSource): string[] {
 
 function selectColumns(source: TableSource): SQL {
   const parts = [`"id" AS "id"`, `"${source.title}" AS "__title"`];
-  if (source.subtitle) parts.push(`"${source.subtitle}" AS "__subtitle"`);
+  if (source.subtitle) parts.push(`${source.subtitle} AS "__subtitle"`);
   if (source.slug) parts.push(`"${source.slug}" AS "__slug"`);
   for (const [field, column] of Object.entries(source.columns)) parts.push(`"${column}" AS "${field}"`);
   return sql.raw(parts.join(", "));
@@ -150,24 +150,27 @@ export async function pageTableSourcesAfter(
 }
 
 /**
- * A product's parts: its options and option values. A SKU shows buyers no
- * text of its own (its title is its option values), so the editor lists none.
+ * Each product's parts, by its id: its options and option values. A SKU shows
+ * buyers no text of its own (its title is its option values), so the editor
+ * lists none.
  */
-export async function readProductParts(db: Database, productId: string): Promise<ResourceSource[]> {
+export async function readProductParts(db: Database, productIds: readonly string[]): Promise<Map<string, ResourceSource[]>> {
+  const parts = new Map<string, ResourceSource[]>(productIds.map((id) => [id, []]));
+  if (productIds.length === 0) return parts;
+  const products = sql`(SELECT value FROM json_each(${JSON.stringify(productIds)}))`;
   const [options, values] = await Promise.all([
-    namedRows<Record<string, unknown>>(db.all(sql`SELECT ${selectColumns(TABLE_SOURCES.product_option!)} FROM "product_option_definitions"
-      WHERE "product_id" = ${productId} AND deleted_at IS NULL ORDER BY "position", "id"`), columnNames(TABLE_SOURCES.product_option!)),
+    namedRows<Record<string, unknown>>(db.all(sql`SELECT ${selectColumns(TABLE_SOURCES.product_option!)}, "product_id" AS "__product" FROM "product_option_definitions"
+      WHERE "product_id" IN ${products} AND deleted_at IS NULL ORDER BY "position", "id"`), [...columnNames(TABLE_SOURCES.product_option!), "__product"]),
     namedRows<Record<string, unknown>>(db.all(sql`SELECT option_value."id" AS "id", option_value."value" AS "__title", option_value."option_definition_id" AS "__subtitle",
-        option_value."value" AS "value"
+        option_value."value" AS "value", value_option."product_id" AS "__product"
       FROM "product_option_values" AS option_value
       JOIN "product_option_definitions" AS value_option ON value_option."id" = option_value."option_definition_id"
-      WHERE value_option."product_id" = ${productId} AND option_value.deleted_at IS NULL AND value_option.deleted_at IS NULL
-      ORDER BY value_option."position", option_value."position", option_value."id"`), ["id", "__title", "__subtitle", "value"]),
+      WHERE value_option."product_id" IN ${products} AND option_value.deleted_at IS NULL AND value_option.deleted_at IS NULL
+      ORDER BY value_option."position", option_value."position", option_value."id"`), ["id", "__title", "__subtitle", "value", "__product"]),
   ]);
-  return [
-    ...options.map((row) => toSource("product_option", TABLE_SOURCES.product_option!, row)),
-    ...values.map((row) => toSource("product_option_value", TABLE_SOURCES.product_option_value!, row)),
-  ];
+  for (const row of options) parts.get(String(row.__product))!.push(toSource("product_option", TABLE_SOURCES.product_option!, row));
+  for (const row of values) parts.get(String(row.__product))!.push(toSource("product_option_value", TABLE_SOURCES.product_option_value!, row));
+  return parts;
 }
 
 /**
