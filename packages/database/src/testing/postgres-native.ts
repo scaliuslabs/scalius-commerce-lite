@@ -26,7 +26,7 @@ import { createHash, randomUUID } from "node:crypto";
 import type { DatabaseSync, SQLOutputValue } from "node:sqlite";
 import { Client, Pool, type PoolClient, types } from "pg";
 
-import { connectNativePostgres, createPostgresDatabase, type NativePostgresConnectionOptions } from "../postgres-adapter";
+import { connectNativePostgres, createPostgresDatabase, type NativePostgresConnectionOptions, type PostgresHttpConnection } from "../postgres-adapter";
 import type { Database } from "../types";
 import { createMigratedSqlite } from "./sqlite-d1";
 
@@ -62,6 +62,8 @@ export interface NativePostgresOptions {
   seed?: boolean;
   /** An ICU locale for the database's default collation (default: "C", whatever the server's default). */
   icuLocale?: string;
+  /** Wraps the connection the application's database uses (fault injection). */
+  connection?: (connection: PostgresHttpConnection) => PostgresHttpConnection;
   /** Released only by its own `close()`, never by `closeNativePostgres` (a shadow store outlives a suite's stores). */
   detached?: boolean;
 }
@@ -275,7 +277,7 @@ type PooledSession = ReturnType<NonNullable<NativePostgresConnectionOptions["cre
  * `connectNativePostgres` with its own per-operation sessions stays proved by
  * the suites that pass it directly (postgres-chain, the race suites).
  */
-function pooledDatabase(url: string): { db: Database; pool: Pool } {
+function pooledDatabase(url: string, wrap: NonNullable<NativePostgresOptions["connection"]> = (connection) => connection): { db: Database; pool: Pool } {
   const pool = new Pool({ connectionString: url, max: POOL_SESSIONS });
   // A dropped database ends its idle sessions; that is not a test failure.
   pool.on("error", () => undefined);
@@ -298,7 +300,7 @@ function pooledDatabase(url: string): { db: Database; pool: Pool } {
       },
     };
   };
-  const db = createPostgresDatabase(url, { connect: (connectionString) => connectNativePostgres(connectionString, { createClient }) });
+  const db = createPostgresDatabase(url, { connect: (connectionString) => wrap(connectNativePostgres(connectionString, { createClient })) });
   return { db, pool };
 }
 
@@ -316,7 +318,7 @@ export async function createNativePostgres(options: NativePostgresOptions): Prom
   const url = new URL(serverUrl);
   url.pathname = `/${name}`;
   const client = new Client({ connectionString: url.toString(), types: { getTypeParser: parseBigint } });
-  const { db, pool } = pooledDatabase(url.toString());
+  const { db, pool } = pooledDatabase(url.toString(), options.connection);
   let created = false;
   let closing: Promise<void> | undefined;
   const close = (): Promise<void> => closing ??= (async () => {

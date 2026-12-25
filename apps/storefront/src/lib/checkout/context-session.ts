@@ -13,7 +13,7 @@ import {
   type StorefrontContextSession,
 } from "@scalius/shared/storefront-context-checkout";
 import { apiFetch } from "@/lib/api/transport";
-import { getRuntime } from "@/lib/api/runtime";
+import { getRuntime, getRuntimePresence } from "@/lib/api/runtime";
 
 export const STOREFRONT_CONTEXT_COOKIE = "scalius_checkout_context";
 /** The API keeps a browser's context for 7 days; the cookie lives as long. */
@@ -54,8 +54,10 @@ export interface StorefrontContextStepResult {
 
 /**
  * Puts the request's cart in the browser's context, then runs the step on
- * it. A step is never retried here: a submit replays only through its own
- * idempotency key, and a check the buyer repeats.
+ * it. A cart asked for by a server render (the no-JavaScript checkout) is in
+ * the render's presence; a browser's request names its page's. A step is never
+ * retried here: a submit replays only through its own idempotency key, and a
+ * check the buyer repeats.
  */
 export async function runStorefrontContextStep(
   step: StorefrontContextCheckoutStep,
@@ -75,11 +77,12 @@ export async function runStorefrontContextStep(
     );
   // A context an earlier call of this request started or used comes first (its cookie is not back yet).
   const runtime = getRuntime();
+  const presence = getRuntimePresence();
   const result = await runStorefrontContextCheckout(
     fetchApi,
     runtime?.storefrontContext ?? readStorefrontContextSession(options.cookieHeader),
     step,
-    request,
+    presence ? { presence, ...request } : request,
     {
       ...(options.headers ? { headers: options.headers } : {}),
       ...(options.expectedRevision !== undefined ? { expectedRevision: options.expectedRevision } : {}),

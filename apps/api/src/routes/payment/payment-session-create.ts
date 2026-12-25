@@ -24,7 +24,6 @@ import { isOrderPaymentRateExpired, orderPaymentRateDeadline } from "@scalius/sh
 import { readLinePurchaseOptions } from "@scalius/shared/line-properties";
 import { currencyDocument } from "@scalius/core/modules/settings";
 import {
-  getGatewayAmountIssue,
   getUnpayableOrderReason,
   isOnlinePaymentMethod,
   buildPaymentSessionAttemptIdentity,
@@ -371,13 +370,10 @@ async function planPaymentSession(
   }, checkoutFlowSettings, orderCurrency, currentCurrency.getCode));
   const currency = orderCurrency.code;
   const amountMinor = policy.chargeAmountMinor;
-  const amountIssue = getGatewayAmountIssue(gateway, amountMinor, currency);
-  if (amountIssue) throw new ValidationError(amountIssue);
-  // The provider's wire form, through the one payment amount codec (D2). A
-  // form that cannot carry the exact amount is refused here: the difference
-  // is never added to the charge.
-  const exactIssue = providers.amountIssue(gateway.id, amountMinor, currency);
-  if (exactIssue) throw new ValidationError(exactIssue);
+  // The provider's limits, then its wire form (the one payment amount codec, D2): an amount it
+  // cannot carry exactly is refused here, as the quote and the order refuse it (`payableMethods`).
+  const chargeIssue = providers.chargeIssue(gateway.id, amountMinor, currency);
+  if (chargeIssue) throw new ValidationError(chargeIssue);
   const { wire } = providers.encodeAmount(gateway.id, amountMinor, currency);
 
   const settings = await loadCheckoutGatewaySettings(db, encryptionKey, gateway);

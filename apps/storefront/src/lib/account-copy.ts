@@ -104,7 +104,7 @@ export interface AccountCopy {
     helpIntro: string;
     reason: string;
     note: string;
-    cancel: string;
+    close: string;
     submit: string;
     submitting: string;
     cancelReasons: readonly string[];
@@ -163,6 +163,9 @@ export interface AccountCopy {
     withCourier: (courier: string) => string;
     shipments: Record<"picked_up" | "in_transit" | "out_for_delivery" | "delivered" | "partial_delivered" | "delivery_failed" | "pickup_failed" | "on_hold" | "returned" | "cancelled", string>;
     booked: string;
+    /** A request's line, "Cancellation request submitted": its type, then its state. */
+    requestTypes: Record<"cancel_pre_shipment" | "return" | "refund", string>;
+    requestStates: Record<"submitted" | "under_review" | "approved" | "rejected" | "withdrawn" | "completed", string>;
     paymentReceived: string;
     paymentFailed: string;
   };
@@ -236,7 +239,6 @@ export interface AccountCopy {
     enterAddress: string;
     enterDeliveryAddress: string;
     completeAddress: (min: string) => string;
-    chooseCity: string;
     chooseArea: string;
     addressLabel: string;
     addressPlaceholder: string;
@@ -320,14 +322,14 @@ const EN: AccountCopy = {
     status: "Status",
     updates: "Updates",
     items: "Items",
-    shippingAddress: "Shipping address",
+    shippingAddress: "Delivery address",
     payment: "Payment",
     paymentMethod: "Payment method",
     help: "Order help",
-    helpIntro: "Send a request and the store will review it before changing payment, shipment, or inventory.",
+    helpIntro: "Send a request. The store reads it before anything about your order changes.",
     reason: "Reason",
     note: "Note (required for Other)",
-    cancel: "Cancel",
+    close: "Close",
     submit: "Submit request",
     submitting: "Submitting…",
     cancelReasons: ["Ordered by mistake", "Found a better price", "Delivery is too slow", "Need to change the address or items", "Other"],
@@ -385,6 +387,11 @@ const EN: AccountCopy = {
       on_hold: "Delayed", returned: "Returned to the store", cancelled: "Cancelled",
     },
     booked: "Booked with courier",
+    requestTypes: { cancel_pre_shipment: "Cancellation request", return: "Return request", refund: "Refund request" },
+    requestStates: {
+      submitted: "submitted", under_review: "under review", approved: "approved", rejected: "declined",
+      withdrawn: "withdrawn", completed: "completed",
+    },
     paymentReceived: "Payment received",
     paymentFailed: "Payment didn't go through",
   },
@@ -456,7 +463,6 @@ const EN: AccountCopy = {
     enterAddress: "Enter your address.",
     enterDeliveryAddress: "Enter your delivery address.",
     completeAddress: (min) => `Enter a complete delivery address (at least ${min} characters).`,
-    chooseCity: "Choose a city.",
     chooseArea: "Choose an area in this thana, or leave it empty.",
     addressLabel: "Address",
     addressPlaceholder: "House, road, area",
@@ -544,10 +550,10 @@ const BN: AccountCopy = {
     payment: "পেমেন্ট",
     paymentMethod: "পেমেন্টের মাধ্যম",
     help: "অর্ডার নিয়ে সাহায্য",
-    helpIntro: "অনুরোধ পাঠান, পেমেন্ট, শিপমেন্ট বা স্টকে কোনো পরিবর্তনের আগে স্টোর তা দেখে নেবে।",
+    helpIntro: "অনুরোধ পাঠান। অর্ডারে কোনো পরিবর্তনের আগে স্টোর তা দেখে নেবে।",
     reason: "কারণ",
     note: "নোট (অন্য কারণ হলে লিখতে হবে)",
-    cancel: "বাতিল",
+    close: "বন্ধ করুন",
     submit: "অনুরোধ পাঠান",
     submitting: "পাঠানো হচ্ছে…",
     cancelReasons: ["ভুল করে অর্ডার দিয়েছি", "অন্য কোথাও কম দামে পেয়েছি", "ডেলিভারিতে অনেক দেরি হচ্ছে", "ঠিকানা বা পণ্য বদলাতে চাই", "অন্য কারণ"],
@@ -605,6 +611,11 @@ const BN: AccountCopy = {
       on_hold: "দেরি হচ্ছে", returned: "স্টোরে ফেরত গেছে", cancelled: "বাতিল হয়েছে",
     },
     booked: "কুরিয়ারে বুক করা হয়েছে",
+    requestTypes: { cancel_pre_shipment: "বাতিলের অনুরোধ", return: "ফেরতের অনুরোধ", refund: "রিফান্ডের অনুরোধ" },
+    requestStates: {
+      submitted: "পাঠানো হয়েছে", under_review: "দেখা হচ্ছে", approved: "মঞ্জুর হয়েছে", rejected: "মঞ্জুর হয়নি",
+      withdrawn: "তুলে নেওয়া হয়েছে", completed: "সম্পন্ন হয়েছে",
+    },
     paymentReceived: "পেমেন্ট পাওয়া গেছে",
     paymentFailed: "পেমেন্ট হয়নি",
   },
@@ -676,7 +687,6 @@ const BN: AccountCopy = {
     enterAddress: "আপনার ঠিকানা লিখুন।",
     enterDeliveryAddress: "ডেলিভারির ঠিকানা লিখুন।",
     completeAddress: (min) => `ডেলিভারির পুরো ঠিকানা লিখুন (কমপক্ষে ${min} অক্ষর)।`,
-    chooseCity: "একটি শহর বেছে নিন।",
     chooseArea: "এই থানার একটি এলাকা বেছে নিন, অথবা খালি রাখুন।",
     addressLabel: "ঠিকানা",
     addressPlaceholder: "বাড়ি, রাস্তা, এলাকা",

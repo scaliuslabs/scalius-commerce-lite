@@ -1,7 +1,10 @@
 import { sql, type SQLWrapper } from "drizzle-orm";
 import { SQLiteAsyncDialect } from "drizzle-orm/sqlite-core";
 import { SQLiteRaw } from "drizzle-orm/sqlite-core/query-builders/raw";
-import type { SqliteRemoteDatabase } from "drizzle-orm/sqlite-proxy";
+import type { AsyncBatchRemoteCallback, AsyncRemoteCallback, SqliteRemoteDatabase } from "drizzle-orm/sqlite-proxy";
+import { drizzleRemote } from "./drizzle-clients";
+import { registerDatabaseProvider } from "./provider";
+import type { Database } from "./types";
 
 interface NamedRemoteResult {
   rows: unknown[];
@@ -22,7 +25,7 @@ function namedRows(result: NamedRemoteResult): Record<string, unknown>[] {
 }
 
 /** Raw all/get match D1's objects; mapped builders and values retain positional rows. */
-export function withNamedRawRows<TSchema extends Record<string, unknown>>(
+function withNamedRawRows<TSchema extends Record<string, unknown>>(
   db: SqliteRemoteDatabase<TSchema>,
   execute: (sql: string, params: unknown[], method: "all") => Promise<NamedRemoteResult>,
 ): SqliteRemoteDatabase<TSchema> {
@@ -41,4 +44,21 @@ export function withNamedRawRows<TSchema extends Record<string, unknown>>(
   db.all = <T = unknown>(query: SQLWrapper | string) => raw<T[]>(query, "all");
   db.get = <T = unknown>(query: SQLWrapper | string) => raw<T>(query, "get");
   return db;
+}
+
+/** How a remote driver runs one statement and one atomic batch. */
+export interface RemoteDatabaseCallbacks {
+  executeOne: (...call: Parameters<AsyncRemoteCallback>) => Promise<NamedRemoteResult>;
+  executeBatch: AsyncBatchRemoteCallback;
+}
+
+/**
+ * The client over a remote driver. The application keeps one SQLite-shaped
+ * query surface, typed after D1; this is its only transport cast.
+ */
+export function remoteDatabase(provider: "turso" | "postgres", { executeOne, executeBatch }: RemoteDatabaseCallbacks): Database {
+  return registerDatabaseProvider(
+    withNamedRawRows(drizzleRemote(executeOne as AsyncRemoteCallback, executeBatch), executeOne),
+    provider,
+  ) as unknown as Database;
 }

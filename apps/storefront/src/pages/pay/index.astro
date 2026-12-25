@@ -13,6 +13,8 @@ import StoreContact from "@/components/StoreContact.astro";
 import WindowGlobals from "@/components/WindowGlobals.astro";
 import { getAccountOwnerReceiptProof, getActiveCheckoutLanguage, getLayoutData } from "@/lib/api";
 import { getCheckoutConfig } from "@/lib/api/checkout";
+import { pageWords } from "@/lib/checkout/page-words";
+import { storeMethods } from "@/lib/checkout/what-can-pay";
 import { markPaymentPage } from "@/lib/analytics-csp";
 import { FORM_REQUEST_MAX_BYTES, readBoundedForm } from "@/lib/bounded-body";
 import { PRIVATE_NO_STORE_CACHE_CONTROL } from "@/lib/cache-policy";
@@ -76,7 +78,8 @@ const deadLink = Astro.url.searchParams.get("link");
 if (!orderId && (deadLink === "expired" || deadLink === "off" || deadLink === "unavailable")) state = { kind: "message", message: deadLink };
 
 const methods = view.link !== "active" || state.kind !== "form" ? [] : view.payment.gateways.map((id) => {
-  const configured = checkoutConfig.gateways.find((gateway) => gateway.id === id);
+  // The order may be in another currency than this page.
+  const configured = storeMethods(checkoutConfig).find((gateway) => gateway.id === id);
   return { id, configured, ...getGatewayPresentation(id, configured?.name ?? id, copy) };
 });
 const card = methods.find((method) => method.id === "stripe");
@@ -192,7 +195,17 @@ const row = "flex justify-between gap-4";
               </div>
             </fieldset>
           ) : (
-            <input type="hidden" name="gateway" value={chosen} />
+            <>
+              <input type="hidden" name="gateway" value={chosen} />
+              {/* One method is no choice, but the buyer should know where the button leads. */}
+              {methods[0] && (
+                <p class="mt-5 flex items-center gap-2 text-sm text-muted-foreground" data-pay-method>
+                  <span>{words.methods}</span>
+                  {methods[0].markSrc && <img src={methods[0].markSrc} alt="" width={methods[0].markKind === "wordmark" ? 52 : 20} height="20" class="h-5 w-auto max-w-16 object-contain" />}
+                  <span class="font-medium text-foreground">{methods[0].buyerLabel}</span>
+                </p>
+              )}
+            </>
           )}
           {publishableKey && (
             <div id="stripeSection" class="mt-4 hidden" data-publishable-key={publishableKey}>
@@ -235,7 +248,7 @@ const row = "flex justify-between gap-4";
       )}
     </div>
   </section>
-  {publishableKey && <WindowGlobals values={{ __CHECKOUT_LANGUAGE__: { languageData: copy } }} />}
+  {publishableKey && <WindowGlobals values={{ __CHECKOUT_LANGUAGE__: pageWords("pay/index", { languageData: copy }) }} />}
 </Layout>
 
 <script>

@@ -21,6 +21,8 @@ import {
   formatOrderPlaces,
   orderPaymentLine,
   presentOrderTracking,
+  requestLabel,
+  requestReason,
 } from "@/lib/account-format";
 import { accountCopy } from "@/lib/account-copy";
 import { formatCount, formatStoreDateTime, pageLanguage, storeRegion } from "@/lib/store-time-zone";
@@ -32,11 +34,10 @@ import { escapeHtml } from "@scalius/shared/html-escape";
 import { fromMinor } from "@scalius/shared/money";
 
 import { ENGLISH_CHECKOUT_LANGUAGE_DATA, type CheckoutLanguageData } from "@scalius/shared/checkout-language";
-import { summarizeOrderDiscounts } from "@/lib/order-discount-summary";
-import { orderDeliveryRow } from "@/lib/order-delivery-row";
+import { placedOrderRows } from "@/lib/placed-order-rows";
 import { isFreeOrderLine } from "@scalius/shared/order-money-presentation";
 import { orderShowsLineDiscounts, presentedLineTotalMinor } from "@/lib/order-line-discounts";
-import { readReceiptGiftCardTenders, receiptGiftCardTenderLabel } from "@/lib/order-success-state";
+import { readReceiptGiftCardTenders } from "@/lib/order-success-state";
 import { lineExtrasMarkup } from "@/lib/order-line-extras";
 import {
   orderProgressMarkup,
@@ -217,8 +218,8 @@ function renderSupport(detail: AccountOrderDetail): void {
   if (requests) {
     requests.innerHTML = detail.supportRequests.map((request) => `
       <article class="rounded-lg border border-border p-4 text-sm">
-        <h3 class="font-medium text-foreground">${escapeHtml(request.label)}</h3>
-        <p class="mt-1 text-muted-foreground">${escapeHtml(request.reason)}</p>
+        <h3 class="font-medium text-foreground">${escapeHtml(requestLabel(request.type, request.status))}</h3>
+        <p class="mt-1 text-muted-foreground">${escapeHtml(requestReason(request.reason))}</p>
         <time class="mt-1 block text-muted-foreground" datetime="${escapeHtml(request.submittedAt || request.createdAt || "")}">${escapeHtml(formatAccountDate(request.submittedAt || request.createdAt))}</time>
       </article>`).join("");
   }
@@ -310,7 +311,7 @@ function renderProgress(detail: AccountOrderDetail): void {
 
 function renderItemsAndSummary(detail: AccountOrderDetail): void {
   const { order } = detail;
-  const places = order.currencyDecimalPlaces ?? 2;
+  const places = order.currencyDecimalPlaces;
   const minor = (value: number) => accountMoney(fromMinor(value, places), order.currencyCode);
   const items = byId("orderItems");
   // An order-level promotion is one line in the summary, never a discount on each item.
@@ -460,42 +461,33 @@ function renderItemsAndSummary(detail: AccountOrderDetail): void {
     // <details>: so the summary is plain rows, never a <dl>, which holds only its terms and descriptions).
     const row = (label: string, valueHtml: string, kind: MoneySummaryRow) =>
       `<div class="flex justify-between gap-4 ${kind === "total" ? "border-t border-border pt-2 font-semibold text-foreground" : "text-muted-foreground"}" data-summary-row="${kind}"><span${kind === "total" ? ' data-part="summary-total-label"' : ""}>${escapeHtml(label)}</span><span class="text-end tabular-nums">${valueHtml}</span></div>`;
-    const major = (value: number) => fromMinor(value, places);
     const money = (value: number) => accountMoney(value, order.currencyCode);
     const tax = order.taxAmountMinor ?? 0;
-    const giftCardTenders = readReceiptGiftCardTenders(paymentFacts(detail));
     const paymentLine = orderPaymentLine(paymentFacts(detail), copy);
-    const { delivery, lines } = summarizeOrderDiscounts({
+    const { delivery, discounts, giftCards } = placedOrderRows(paymentFacts(detail), {
+      shippingMinor: order.shippingAmountMinor ?? 0,
+      discountMinor: order.discountAmountMinor ?? 0,
       discounts: detail.discounts,
-      shipping: major(order.shippingAmountMinor ?? 0),
-      deliveryFee: order.shippingMethodBaseAmountMinor != null ? major(order.shippingMethodBaseAmountMinor) : null,
-      discount: major(order.discountAmountMinor ?? 0),
       decimalPlaces: places,
-      discountText: copy.discountText,
-    });
-    const deliveryMode = resolveOrderDeliveryBlock(order, copy).mode;
-    // Nothing to deliver and nothing charged: no delivery row.
-    const showsDeliveryRow = !(deliveryMode === "none" && !order.shippingMethodName && delivery.charged === 0 && delivery.fee === 0);
-    const deliveryRow = orderDeliveryRow({ mode: deliveryMode, methodName: order.shippingMethodName, ...delivery }, copy, money);
+    }, copy, minor);
     summary.innerHTML = [
       row(words.subtotal, cell(minor(addOns.itemsSubtotalMinor)), "subtotal"),
       ...addOns.rows.map((addOn) => addOnRowHtml(addOn, addOn.amount, "account")),
-      !showsDeliveryRow ? "" : row(
-        deliveryRow.label,
+      !delivery ? "" : row(
+        delivery.label,
         [
-          deliveryRow.struck ? `<s class="me-1.5">${escapeHtml(deliveryRow.struck)}</s>` : "",
-          cell(deliveryRow.value, "text-foreground"),
-          deliveryRow.codes ? ` ${cell(`(${deliveryRow.codes})`)}` : "",
+          delivery.struck ? `<s class="me-1.5">${escapeHtml(delivery.struck)}</s>` : "",
+          cell(delivery.value, "text-foreground"),
+          delivery.codes ? ` ${cell(`(${delivery.codes})`)}` : "",
         ].join(""),
         "delivery",
       ),
-      ...lines.map((line) => row(line.label, cell(`−${money(line.amount)}`, "text-foreground"), "discount")),
+      ...discounts.map((line) => row(line.label, cell(line.value, "text-foreground"), "discount")),
       tax > 0 ? row(order.pricesIncludeTax ? words.taxIncluded(order.taxLabel || words.tax) : order.taxLabel || words.tax, cell(minor(tax)), "tax") : "",
       row(words.total, cell(minor(order.totalAmountMinor ?? 0)), "total"),
       // Gift cards are payment: one row per card after the total, then what is left.
-      ...giftCardTenders.map((tender) =>
-        row(receiptGiftCardTenderLabel(tender, copy), cell(`−${money(tender.amount)}`, "text-foreground"), "paid")),
-      giftCardTenders.length > 0 && paymentLine.balanceDue > 0
+      ...giftCards.map((card) => row(card.label, cell(card.value, "text-foreground"), "paid")),
+      giftCards.length > 0 && paymentLine.balanceDue > 0
         ? row(paymentLine.balanceLabel, cell(money(paymentLine.balanceDue), "font-medium text-foreground"), "due")
         : "",
     ].join("");
@@ -580,7 +572,7 @@ function renderPayment(detail: AccountOrderDetail): void {
     payment.innerHTML = [
       `<p class="font-medium text-foreground">${escapeHtml(line.method)}</p>`,
       `<p class="text-muted-foreground">${escapeHtml(line.state)}</p>`,
-      // An invoice still owed: "Payment due by November 20, 2026 (net 30)", as the receipt says it.
+      // An invoice still owed: "Payment due by November 20, 2026 (30 days to pay)", as the receipt says it.
       order.paymentTerms && line.balanceDue > 0
         ? `<p class="text-muted-foreground" data-payment-terms>${escapeHtml(checkoutText(order.paymentTerms.overdue ? copy.invoiceOverdueText : copy.invoiceDueText, {
           date: formatStoreDateTime(new Date(order.paymentTerms.dueAt), pageLanguage(), { dateStyle: "long" }),

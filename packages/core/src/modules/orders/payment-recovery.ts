@@ -8,6 +8,7 @@ import {
 } from "@scalius/database/schema";
 import { RateLimitError, ServiceUnavailableError, ValidationError } from "@scalius/core/errors";
 import { CODE_RECENTLY_SENT_REASON, type CustomerAuthOtpChannel } from "@scalius/shared/customer-auth-policy";
+import { toLatinDigits } from "@scalius/shared/phone-input";
 import type { EmailRuntimeContext } from "../../integrations/email";
 import type { AppProviders } from "../../integrations/provider-port";
 import {
@@ -22,8 +23,8 @@ import {
   otpDeliveryOwner,
   type OtpDelivery,
 } from "../customers";
-import { getUnpayableOrderReason } from "../payments/payable-order";
-import { createOrderReceiptToken, recordOrderReceipt } from "./receipts";
+import { getUnpayableOrderReason } from "../payments";
+import { createOrderReceiptToken, recordOrderReceipt } from "../order-kernel";
 import { encryptCredential, otpHmacSha256Hex, type CredentialOwner } from "../../utils/credential-encryption";
 
 const ORDER_PAYMENT_RECOVERY_PURPOSE = "order_payment_recovery";
@@ -471,7 +472,7 @@ export async function hashRecoveryOtpCode(
 ): Promise<string> {
     return otpHmacSha256Hex(
         requireOtpHashKey(encryptionKey),
-        `order-payment-recovery-code:${challengeKey}:${code.trim()}`,
+        `order-payment-recovery-code:${challengeKey}:${toLatinDigits(code.trim())}`,
     );
 }
 

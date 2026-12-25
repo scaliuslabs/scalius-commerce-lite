@@ -54,10 +54,11 @@ import {
   queryKeys,
 } from "./shared";
 
-type OrderShipmentRef = { orderId: string; shipmentId: string };
-export type UpdateOrderStatusInput = { orderId: string } &
+type OrderRef = { orderId: string };
+type OrderShipmentRef = OrderRef & { shipmentId: string };
+export type UpdateOrderStatusInput = OrderRef &
   ApiBody<typeof putApiV1AdminOrdersByIdStatus>;
-export type UpdateOrderDetailsInput = { orderId: string } &
+export type UpdateOrderDetailsInput = OrderRef &
   ApiBody<typeof putApiV1AdminOrdersByIdDetails>;
 export type ConfirmManualOrderAmendmentInput = { id: string } &
   ApiBody<typeof postApiV1AdminOrdersByIdAmendments>;
@@ -110,6 +111,29 @@ export function invalidateOrder(queryClient: QueryClient, orderId: string): Prom
   ]);
 }
 
+interface OrderCommandOptions<TInput, TData> extends CommandOptions<TInput, TData> {
+  order?: (input: NoInfer<TInput>) => string;
+  /** The success toast, or none. */
+  done?: OrderToastMessageKey | ((result: TData, input: TInput) => OrderToastMessageKey);
+  /**
+   * Whether it moved stock: `true` also after a failure, whose request may have
+   * landed; a function decides (its result is undefined after a failure).
+   */
+  stock?: boolean | ((input: TInput, result: TData | undefined) => boolean);
+  /**
+   * Where a failure is said: the page's `banner`, or the `dialog`, which shows
+   * the command's `error`. A refusal also reloads the order (`onOrderError`).
+   */
+  failure?: "banner" | "dialog";
+  /** Reload the order after any failure, not only a refusal. */
+  reloadOnFailure?: boolean;
+  /** Keep the server's reason for a 409 in the banner. */
+  explainConflict?: boolean;
+}
+
+/** `stock` for a command that moved it only if it went through. */
+const onceLanded = (_input: unknown, result: unknown) => result !== undefined;
+
 /**
  * A command on one order (`order`, default the input's `orderId`, else `id`).
  * Once it lands, every read of the order is reloaded and the command stays
@@ -117,13 +141,28 @@ export function invalidateOrder(queryClient: QueryClient, orderId: string): Prom
  * a page that shows what it changed, so the action just done is never offered
  * again on the old figures (ADM-07: a refund recorded twice).
  */
-export function useOrderCommand<TInput, TData = unknown>(
-  { order = subjectOf, onSuccess, ...options }: CommandOptions<TInput, TData> & { order?: (input: NoInfer<TInput>) => string },
-) {
+export function useOrderCommand<TInput, TData = unknown>({
+  order = subjectOf, done, stock = false, failure, reloadOnFailure, explainConflict, onSuccess, onError, ...options
+}: OrderCommandOptions<TInput, TData>) {
   const queryClient = useQueryClient();
+  const refreshStock = (input: TInput, result?: TData) => {
+    if (typeof stock === "function" ? stock(input, result) : stock) invalidateOrderInventoryQueries(queryClient);
+  };
   return useCommand<TInput, TData>({
     ...options,
-    onSuccess: (data, input) => Promise.all([invalidateOrder(queryClient, order(input)), onSuccess?.(data, input)]),
+    onSuccess: (result, input) => {
+      const reloaded = invalidateOrder(queryClient, order(input));
+      refreshStock(input, result);
+      if (done) toast.success(msg(typeof done === "function" ? done(result, input) : done));
+      return Promise.all([reloaded, onSuccess?.(result, input)]);
+    },
+    onError: (error, input) => {
+      const reloaded = failure && onOrderError(queryClient, order(input), error, {
+        banner: failure === "banner", refresh: reloadOnFailure, explainConflict,
+      });
+      refreshStock(input);
+      return Promise.all([reloaded, onError?.(error, input)]);
+    },
   });
 }
 
@@ -209,104 +248,57 @@ export function useCreateOrder() {
  * The edit page shows a failure inside its review dialog (`mutation.error`).
  * Success is announced by the order editor's save bar, like `useCreateOrder`.
  */
-export function useConfirmManualOrderAmendment() {
-  const queryClient = useQueryClient();
-  return useOrderCommand({
-    mutationFn: ({ id, ...body }: ConfirmManualOrderAmendmentInput) =>
-      apiData(postApiV1AdminOrdersByIdAmendments({ path: { id }, body })),
-    onSuccess: () => {
-      invalidateOrderInventoryQueries(queryClient);
-    },
-    onError: () => invalidateOrderInventoryQueries(queryClient),
-  });
-}
+export const useConfirmManualOrderAmendment = () => useOrderCommand({
+  stock: true,
+  mutationFn: ({ id, ...body }: ConfirmManualOrderAmendmentInput) =>
+    apiData(postApiV1AdminOrdersByIdAmendments({ path: { id }, body })),
+});
 
 /** Customer and delivery details of an order that hasn't shipped. */
-export function useUpdateOrderDetails() {
-  const queryClient = useQueryClient();
-  return useOrderCommand({
-    mutationFn: ({ orderId, ...body }: UpdateOrderDetailsInput) =>
-      apiData(putApiV1AdminOrdersByIdDetails({ path: { id: orderId }, body })),
-    onSuccess: () => {
-      toast.success(msg("toast.detailsSaved"));
-    },
-    onError: (err, variables) => onOrderError(queryClient, variables.orderId, err, { banner: false }),
-  });
-}
+export const useUpdateOrderDetails = () => useOrderCommand({
+  done: "toast.detailsSaved", failure: "dialog",
+  mutationFn: ({ orderId, ...body }: UpdateOrderDetailsInput) =>
+    apiData(putApiV1AdminOrdersByIdDetails({ path: { id: orderId }, body })),
+});
 
 /** A staff comment; one Idempotency-Key per draft, so a repeated Post adds it once. */
-export function useAddOrderComment() {
-  return useOrderCommand({
-    mutationFn: ({ orderId, ...body }: { orderId: string } & ApiBody<typeof postApiV1AdminOrdersByIdTimeline>, requestKey: string) =>
-      apiData(postApiV1AdminOrdersByIdTimeline({ path: { id: orderId }, body, headers: { "idempotency-key": requestKey } })),
-  });
-}
+export const useAddOrderComment = () => useOrderCommand({
+  mutationFn: ({ orderId, ...body }: OrderRef & ApiBody<typeof postApiV1AdminOrdersByIdTimeline>, requestKey: string) =>
+    apiData(postApiV1AdminOrdersByIdTimeline({ path: { id: orderId }, body, headers: { "idempotency-key": requestKey } })),
+});
 
 /** Deletes the viewer's own comment. */
-export function useDeleteOrderComment() {
-  const queryClient = useQueryClient();
-  return useOrderCommand({
-    mutationFn: ({ orderId, eventId }: { orderId: string; eventId: string }) =>
-      apiData(deleteApiV1AdminOrdersByIdTimelineByEventId({ path: { id: orderId, eventId } })),
-    onSuccess: () => {
-      toast.success(msg("toast.commentDeleted"));
-    },
-    onError: (err, variables) => onOrderError(queryClient, variables.orderId, err, { banner: true }),
-  });
-}
+export const useDeleteOrderComment = () => useOrderCommand({
+  done: "toast.commentDeleted", failure: "banner",
+  mutationFn: ({ orderId, eventId }: OrderRef & { eventId: string }) =>
+    apiData(deleteApiV1AdminOrdersByIdTimelineByEventId({ path: { id: orderId, eventId } })),
+});
 
 /**
  * Puts a cancelled order's held stock back (a refund's cancel its location
  * refused): the same status change to cancelled, which applies the cancel's
  * stock again and sends the customer nothing.
  */
-export function usePutOrderStockBack() {
-  const queryClient = useQueryClient();
-  return useOrderCommand({
-    mutationFn: ({ orderId }: { orderId: string }) =>
-      apiData(putApiV1AdminOrdersByIdStatus({ path: { id: orderId }, body: { status: "cancelled", notifyCustomer: false } })),
-    onSuccess: () => {
-      invalidateOrderInventoryQueries(queryClient);
-      toast.success(msg("toast.stockPutBack"));
-    },
-    onError: (err, variables) => onOrderError(queryClient, variables.orderId, err, { banner: true }),
-  });
-}
+export const usePutOrderStockBack = () => useOrderCommand({
+  done: "toast.stockPutBack", failure: "banner", stock: onceLanded,
+  mutationFn: ({ orderId }: OrderRef) =>
+    apiData(putApiV1AdminOrdersByIdStatus({ path: { id: orderId }, body: { status: "cancelled", notifyCustomer: false } })),
+});
 
-export function useUpdateOrderStatus() {
-  const queryClient = useQueryClient();
-  return useOrderCommand({
-    mutationFn: ({ orderId, ...body }: UpdateOrderStatusInput) =>
-      apiData(putApiV1AdminOrdersByIdStatus({ path: { id: orderId }, body })),
-    onSuccess: (_result, variables) => {
-      invalidateOrderInventoryQueries(queryClient);
-      toast.success(msg(STATUS_TOASTS[variables.status] ?? "toast.orderUpdated"));
-    },
-    onError: (err, variables) => onOrderError(queryClient, variables.orderId, err, { banner: true }),
-  });
-}
+export const useUpdateOrderStatus = () => useOrderCommand({
+  done: (_result, { status }) => STATUS_TOASTS[status] ?? "toast.orderUpdated", failure: "banner", stock: onceLanded,
+  mutationFn: ({ orderId, ...body }: UpdateOrderStatusInput) =>
+    apiData(putApiV1AdminOrdersByIdStatus({ path: { id: orderId }, body })),
+});
 
-/** Courier booking; the Delivery card shows a failure next to the Book button. */
-export function useCreateOrderShipment() {
-  const queryClient = useQueryClient();
-  return useOrderCommand({
-    mutationFn: ({ orderId, ...body }: { orderId: string } &
-      ApiBody<typeof postApiV1AdminOrdersByIdShipments>) =>
-      apiData(postApiV1AdminOrdersByIdShipments({ path: { id: orderId }, body })),
-    onSuccess: () => {
-      invalidateOrderInventoryQueries(queryClient);
-      toast.success(msg("toast.courierBooked"));
-    },
-    onError: (err, variables) => {
-      // The booking may have reached the courier: always reload the truth.
-      const refreshed = onOrderError(queryClient, variables.orderId, err, { banner: false, refresh: true });
-      invalidateOrderInventoryQueries(queryClient);
-      return refreshed;
-    },
-  });
-}
+/** Courier booking; the Delivery card shows a failure next to the Book button. It may have reached the courier: always reload the truth. */
+export const useCreateOrderShipment = () => useOrderCommand({
+  done: "toast.courierBooked", failure: "dialog", reloadOnFailure: true, stock: true,
+  mutationFn: ({ orderId, ...body }: OrderRef & ApiBody<typeof postApiV1AdminOrdersByIdShipments>) =>
+    apiData(postApiV1AdminOrdersByIdShipments({ path: { id: orderId }, body })),
+});
 
-export type CreateFulfillmentInput = { orderId: string } &
+export type CreateFulfillmentInput = OrderRef &
   Omit<ApiBody<typeof postApiV1AdminOrdersByIdFulfillments>, "requestKey">;
 
 const FULFILLMENT_TOASTS: Record<CreateFulfillmentInput["kind"], OrderToastMessageKey> = {
@@ -319,450 +311,268 @@ const FULFILLMENT_TOASTS: Record<CreateFulfillmentInput["kind"], OrderToastMessa
  * Hand units over: sent with your own rider, picked up at the counter, or a
  * service performed. One request key per intent, so a double click or a
  * retry replays the first fulfilment instead of recording a second one.
- * The dialog shows a failure inline.
+ * The dialog shows a failure inline; cash may be recorded by someone else.
  */
-export function useCreateFulfillment() {
-  const queryClient = useQueryClient();
-  return useOrderCommand({
-    name: "orders.fulfillment",
-    mutationFn: ({ orderId, ...body }: CreateFulfillmentInput, requestKey: string) =>
-      apiData(postApiV1AdminOrdersByIdFulfillments({ path: { id: orderId }, body: { ...body, requestKey } })),
-    onSuccess: (_data, variables) => {
-      invalidateOrderInventoryQueries(queryClient);
-      toast.success(msg(FULFILLMENT_TOASTS[variables.kind]));
-    },
-    // Recorded or not, the order may have moved: reload it; cash may be recorded by someone else.
-    onError: (err, variables) => {
-      const refreshed = onOrderError(queryClient, variables.orderId, err, { banner: false, explainConflict: true });
-      invalidateOrderInventoryQueries(queryClient);
-      return refreshed;
-    },
-  });
-}
+export const useCreateFulfillment = () => useOrderCommand({
+  name: "orders.fulfillment",
+  done: (_result, { kind }) => FULFILLMENT_TOASTS[kind], failure: "dialog", explainConflict: true, stock: true,
+  mutationFn: ({ orderId, ...body }: CreateFulfillmentInput, requestKey: string) =>
+    apiData(postApiV1AdminOrdersByIdFulfillments({ path: { id: orderId }, body: { ...body, requestKey } })),
+});
 
 /**
  * Void a fulfilment (an own-rider parcel that came back): its units go back
  * on the unsent list, still reserved.
  */
-export function useVoidFulfillment() {
-  const queryClient = useQueryClient();
-  return useOrderCommand({
-    subject: ({ fulfillmentId }) => fulfillmentId,
-    mutationFn: ({ orderId, fulfillmentId }: { orderId: string; fulfillmentId: string }, requestKey: string) =>
-      apiData(postApiV1AdminOrdersByIdFulfillmentsByFulfillmentIdVoid({
-        path: { id: orderId, fulfillmentId },
-        body: {},
-        headers: { "idempotency-key": requestKey },
-      })),
-    onSuccess: () => {
-      invalidateOrderInventoryQueries(queryClient);
-      toast.success(msg("toast.fulfillmentVoided"));
-    },
-    onError: (err, variables) => onOrderError(queryClient, variables.orderId, err, { banner: false, refresh: true }),
-  });
-}
+export const useVoidFulfillment = () => useOrderCommand({
+  subject: ({ fulfillmentId }) => fulfillmentId,
+  done: "toast.fulfillmentVoided", failure: "dialog", reloadOnFailure: true, stock: onceLanded,
+  mutationFn: ({ orderId, fulfillmentId }: OrderRef & { fulfillmentId: string }, requestKey: string) =>
+    apiData(postApiV1AdminOrdersByIdFulfillmentsByFulfillmentIdVoid({
+      path: { id: orderId, fulfillmentId }, body: {}, headers: { "idempotency-key": requestKey },
+    })),
+});
 
 /** Where an unshipped order's stock leaves from (an active location, or null for the default). */
-export function useSetOrderFulfillmentLocation() {
-  const queryClient = useQueryClient();
-  return useOrderCommand({
-    mutationFn: ({ orderId, locationId, expectedVersion }: { orderId: string; locationId: string | null; expectedVersion: number }) =>
-      apiData(putApiV1AdminOrdersByIdFulfillmentLocation({ path: { id: orderId }, body: { locationId, expectedVersion } })),
-    onSuccess: () => {
-      toast.success(msg("toast.fulfillmentLocationChanged"));
-    },
-    onError: (err, variables) => onOrderError(queryClient, variables.orderId, err, { banner: true, refresh: true }),
-  });
-}
+export const useSetOrderFulfillmentLocation = () => useOrderCommand({
+  done: "toast.fulfillmentLocationChanged", failure: "banner", reloadOnFailure: true,
+  mutationFn: ({ orderId, locationId, expectedVersion }: OrderRef & { locationId: string | null; expectedVersion: number }) =>
+    apiData(putApiV1AdminOrdersByIdFulfillmentLocation({ path: { id: orderId }, body: { locationId, expectedVersion } })),
+});
 
 /** Tell the buyer a pickup order is ready to collect. */
-export function useMarkPickupReady() {
-  const queryClient = useQueryClient();
-  return useOrderCommand({
-    mutationFn: ({ orderId }: { orderId: string }, requestKey: string) =>
-      apiData(postApiV1AdminOrdersByIdPickupReady({ path: { id: orderId }, body: {}, headers: { "idempotency-key": requestKey } })),
-    onSuccess: () => {
-      toast.success(msg("toast.pickupReady"));
-    },
-    onError: (err, variables) => onOrderError(queryClient, variables.orderId, err, { banner: true }),
-  });
-}
+export const useMarkPickupReady = () => useOrderCommand({
+  done: "toast.pickupReady", failure: "banner",
+  mutationFn: ({ orderId }: OrderRef, requestKey: string) =>
+    apiData(postApiV1AdminOrdersByIdPickupReady({ path: { id: orderId }, body: {}, headers: { "idempotency-key": requestKey } })),
+});
 
 /** A shipped, fully sent, already-paid order reached the buyer (Delivery card and next step). */
-export function useMarkOrderDelivered() {
-  const queryClient = useQueryClient();
-  return useOrderCommand({
-    mutationFn: ({ orderId }: { orderId: string }) =>
-      apiData(postApiV1AdminOrdersByIdMarkDelivered({ path: { id: orderId }, body: {} })),
-    onSuccess: () => {
-      toast.success(msg("toast.status.delivered"));
-    },
-    onError: (err, variables) => onOrderError(queryClient, variables.orderId, err, { banner: true }),
-  });
-}
+export const useMarkOrderDelivered = () => useOrderCommand({
+  done: "toast.status.delivered", failure: "banner",
+  mutationFn: ({ orderId }: OrderRef) => apiData(postApiV1AdminOrdersByIdMarkDelivered({ path: { id: orderId }, body: {} })),
+});
 
 /**
  * Release an app's hold after staff review (orders.change_status). The
  * confirm dialog closes on click, so a refusal goes to the page banner.
  */
-export function useReleaseOrderHold() {
-  const queryClient = useQueryClient();
-  return useOrderCommand({
-    mutationFn: ({ orderId, holdId }: { orderId: string; holdId: string }) =>
-      apiData(postApiV1AdminOrdersByIdHoldsByHoldIdRelease({ path: { id: orderId, holdId } })),
-    onSuccess: () => {
-      toast.success(msg("toast.holdReleased"));
-    },
-    onError: (err, variables) => onOrderError(queryClient, variables.orderId, err, { banner: true, refresh: true }),
-  });
+export const useReleaseOrderHold = () => useOrderCommand({
+  done: "toast.holdReleased", failure: "banner", reloadOnFailure: true,
+  mutationFn: ({ orderId, holdId }: OrderRef & { holdId: string }) =>
+    apiData(postApiV1AdminOrdersByIdHoldsByHoldIdRelease({ path: { id: orderId, holdId } })),
+});
+
+function warnOfRefundFollowUp({ sideEffectErrors }: { sideEffectErrors: number }): void {
+  if (sideEffectErrors > 0) toast.warning(msg("toast.refundFollowUp"), { description: msg("toast.refundFollowUpDetail") });
 }
 
 /** Refund dialog; a failure stays inside the dialog. */
-export function useRefundOrder() {
-  const queryClient = useQueryClient();
-  return useOrderCommand({
-    // `lines` names the order lines the refund is for (the amount stays the money);
-    // the intersection keeps this compiling before and after the SDK carries the field.
-    mutationFn: ({ orderId, ...body }: { orderId: string; lines?: Array<{ orderItemId: string; quantity: number }> } &
-      Omit<ApiBody<typeof postApiV1AdminOrdersByIdRefund>, "requestKey">, requestKey: string) =>
-      apiData(postApiV1AdminOrdersByIdRefund({ path: { id: orderId }, body: { ...body, requestKey } })),
-    onSuccess: (result) => {
-      if (result.isFullRefund) invalidateOrderInventoryQueries(queryClient);
-      // A refund the provider is still completing is worded by the dialog, with its amount on its way.
-      if (!((result.processingAmountMinor ?? 0) > 0)) {
-        toast.success(msg(result.manualSettlementRecorded ? "toast.cashRefundRecorded" : "toast.refunded"));
-      }
-      if (result.sideEffectErrors > 0) {
-        toast.warning(msg("toast.refundFollowUp"), { description: msg("toast.refundFollowUpDetail") });
-      }
-    },
-    onError: (err, variables) => onOrderError(queryClient, variables.orderId, err, { banner: false }),
-  });
-}
+export const useRefundOrder = () => useOrderCommand({
+  failure: "dialog", stock: (_input, result) => result?.isFullRefund === true,
+  // `lines` names the order lines the refund is for (the amount stays the money);
+  // the intersection keeps this compiling before and after the SDK carries the field.
+  mutationFn: ({ orderId, ...body }: OrderRef & { lines?: Array<{ orderItemId: string; quantity: number }> } &
+    Omit<ApiBody<typeof postApiV1AdminOrdersByIdRefund>, "requestKey">, requestKey: string) =>
+    apiData(postApiV1AdminOrdersByIdRefund({ path: { id: orderId }, body: { ...body, requestKey } })),
+  onSuccess: (result) => {
+    // A refund the provider is still completing is worded by the dialog, with its amount on its way.
+    if (!((result.processingAmountMinor ?? 0) > 0)) {
+      toast.success(msg(result.manualSettlementRecorded ? "toast.cashRefundRecorded" : "toast.refunded"));
+    }
+    warnOfRefundFollowUp(result);
+  },
+});
 
 /** A private link for the customer to pay the order: returned to copy, or sent to the order's contact. */
 export function useSendOrderPaymentLink() {
-  const queryClient = useQueryClient();
   const command = useOrderCommand({
+    failure: "dialog",
     // A copied link is a secret answered once, so its call is never replayed under a key; a message is sent once per key.
-    mutationFn: ({ orderId, ...body }: { orderId: string } & ApiBody<typeof postApiV1AdminOrdersByIdPaymentLink>, requestKey: string) =>
+    mutationFn: ({ orderId, ...body }: OrderRef & ApiBody<typeof postApiV1AdminOrdersByIdPaymentLink>, requestKey: string) =>
       apiData(postApiV1AdminOrdersByIdPaymentLink({
         path: { id: orderId }, body, ...(body.via === "copy" ? {} : { headers: { "idempotency-key": requestKey } }),
       })),
-    onSuccess: (_result, variables) => {
-      if (variables.via !== "copy") toast.success(msg("toast.paymentLinkSent"));
+    onSuccess: (_result, { via }) => {
+      if (via !== "copy") toast.success(msg("toast.paymentLinkSent"));
     },
-    onError: (err, variables) => onOrderError(queryClient, variables.orderId, err, { banner: false }),
   });
   return { ...command, copied: () => toast.success(msg("toast.paymentLinkCopied")) };
 }
 
-export function useTurnOffOrderPaymentLinks() {
-  const queryClient = useQueryClient();
-  return useOrderCommand({
-    mutationFn: ({ orderId }: { orderId: string }) => apiData(deleteApiV1AdminOrdersByIdPaymentLink({ path: { id: orderId } })),
-    onSuccess: () => { toast.success(msg("toast.paymentLinksOff")); },
-    onError: (err, variables) => onOrderError(queryClient, variables.orderId, err, { banner: true }),
-  });
-}
+export const useTurnOffOrderPaymentLinks = () => useOrderCommand({
+  done: "toast.paymentLinksOff", failure: "banner",
+  mutationFn: ({ orderId }: OrderRef) => apiData(deleteApiV1AdminOrdersByIdPaymentLink({ path: { id: orderId } })),
+});
 
-export function useReconcileRefundAttempt() {
-  const queryClient = useQueryClient();
-  return useOrderCommand({
-    mutationFn: ({ orderId, attemptId }: { orderId: string; attemptId: string }) =>
-      apiData(postApiV1AdminOrdersByIdRefundAttemptsByAttemptIdReconcile({
-        path: { id: orderId, attemptId },
-      })),
-    onSuccess: (result) => {
-      if (result.status === "finalized") {
-        invalidateOrderInventoryQueries(queryClient);
-        toast.success(msg("toast.refundCheckDone"));
-      } else if (result.status === "failed") {
-        toast.warning(msg("toast.refundCheckFailed"));
-      } else {
-        toast.info(msg("toast.refundCheckPending"));
-      }
-      if (result.sideEffectErrors > 0) {
-        toast.warning(msg("toast.refundFollowUp"), { description: msg("toast.refundFollowUpDetail") });
-      }
-    },
-    onError: (err, variables) => onOrderError(queryClient, variables.orderId, err, { banner: true }),
-  });
-}
+export const useReconcileRefundAttempt = () => useOrderCommand({
+  failure: "banner", stock: (_input, result) => result?.status === "finalized",
+  mutationFn: ({ orderId, attemptId }: OrderRef & { attemptId: string }) =>
+    apiData(postApiV1AdminOrdersByIdRefundAttemptsByAttemptIdReconcile({ path: { id: orderId, attemptId } })),
+  onSuccess: (result) => {
+    if (result.status === "finalized") toast.success(msg("toast.refundCheckDone"));
+    else if (result.status === "failed") toast.warning(msg("toast.refundCheckFailed"));
+    else toast.info(msg("toast.refundCheckPending"));
+    warnOfRefundFollowUp(result);
+  },
+});
 
-export function useReconcileShipment() {
-  const queryClient = useQueryClient();
-  return useOrderCommand({
-    // `courierReport`: staff's decision on a courier's report the shipment is held for.
-    // `report`: the courier's report staff saw (its state and words); a different one is refused as changed.
-    mutationFn: ({ orderId, shipmentId, courierReport, report }: OrderShipmentRef & { courierReport?: "apply" | "keep"; report?: { status: string; rawStatus: string } }) =>
-      apiData(postApiV1AdminOrdersByIdShipmentsByShipmentIdReconcile({
-        path: { id: orderId, shipmentId },
-        body: courierReport && report ? { courierReport, report } : {},
-      })),
-    onSuccess: () => {
-      invalidateOrderInventoryQueries(queryClient);
-      toast.success(msg("toast.shipmentRepaired"));
-    },
-    onError: (err, variables) => {
-      const refreshed = onOrderError(queryClient, variables.orderId, err, { banner: true });
-      invalidateOrderInventoryQueries(queryClient);
-      return refreshed;
-    },
-  });
-}
+export const useReconcileShipment = () => useOrderCommand({
+  done: "toast.shipmentRepaired", failure: "banner", stock: true,
+  // `courierReport`: staff's decision on a courier's report the shipment is held for.
+  // `report`: the courier's report staff saw (its state and words); a different one is refused as changed.
+  mutationFn: ({ orderId, shipmentId, courierReport, report }: OrderShipmentRef & { courierReport?: "apply" | "keep"; report?: { status: string; rawStatus: string } }) =>
+    apiData(postApiV1AdminOrdersByIdShipmentsByShipmentIdReconcile({
+      path: { id: orderId, shipmentId },
+      body: courierReport && report ? { courierReport, report } : {},
+    })),
+});
 
-export function useLookupUnknownShipment() {
-  const queryClient = useQueryClient();
-  return useOrderCommand({
-    subject: ({ shipmentId }) => shipmentId,
-    mutationFn: ({ orderId, shipmentId, expectedOrderVersion }: OrderShipmentRef &
-      Omit<ApiBody<typeof postApiV1AdminOrdersByIdShipmentsByShipmentIdResolveUnknownLookup>, "operationKey">, operationKey: string) =>
-      apiData(postApiV1AdminOrdersByIdShipmentsByShipmentIdResolveUnknownLookup({
-        path: { id: orderId, shipmentId },
-        body: { expectedOrderVersion, operationKey },
-      })),
-    onSuccess: () => {
-      invalidateOrderInventoryQueries(queryClient);
-      toast.success(msg("toast.courierChecked"));
-    },
-    onError: (err, variables) => onOrderError(queryClient, variables.orderId, err, { banner: true }),
-  });
-}
+export const useLookupUnknownShipment = () => useOrderCommand({
+  subject: ({ shipmentId }) => shipmentId,
+  done: "toast.courierChecked", failure: "banner", stock: onceLanded,
+  mutationFn: ({ orderId, shipmentId, expectedOrderVersion }: OrderShipmentRef &
+    Omit<ApiBody<typeof postApiV1AdminOrdersByIdShipmentsByShipmentIdResolveUnknownLookup>, "operationKey">, operationKey: string) =>
+    apiData(postApiV1AdminOrdersByIdShipmentsByShipmentIdResolveUnknownLookup({
+      path: { id: orderId, shipmentId }, body: { expectedOrderVersion, operationKey },
+    })),
+});
 
-export function useResolveUnknownShipment() {
-  const queryClient = useQueryClient();
-  return useOrderCommand({
-    subject: ({ shipmentId }) => shipmentId,
-    mutationFn: ({ orderId, shipmentId, ...body }: ResolveUnknownShipmentInput, operationKey: string) =>
-      apiData(postApiV1AdminOrdersByIdShipmentsByShipmentIdResolveUnknown({
-        path: { id: orderId, shipmentId },
-        body: { ...body, operationKey } as ResolveUnknownShipmentBody,
-      })),
-    onSuccess: (result) => {
-      if (result.status === "repaired") invalidateOrderInventoryQueries(queryClient);
-      toast.success(msg("toast.courierRecorded"));
-    },
-    onError: (err, variables) => onOrderError(queryClient, variables.orderId, err, { banner: false }),
-  });
-}
+export const useResolveUnknownShipment = () => useOrderCommand({
+  subject: ({ shipmentId }) => shipmentId,
+  done: "toast.courierRecorded", failure: "dialog", stock: (_input, result) => result?.status === "repaired",
+  mutationFn: ({ orderId, shipmentId, ...body }: ResolveUnknownShipmentInput, operationKey: string) =>
+    apiData(postApiV1AdminOrdersByIdShipmentsByShipmentIdResolveUnknown({
+      path: { id: orderId, shipmentId }, body: { ...body, operationKey } as ResolveUnknownShipmentBody,
+    })),
+});
 
-/** Cash collected, failed delivery or returned by the courier; dialogs show failures inline. */
-export function useUpdateOrderCod() {
-  const queryClient = useQueryClient();
-  return useOrderCommand({
-    mutationFn: ({ orderId, ...body }: { orderId: string } &
-      ApiBody<typeof postApiV1AdminOrdersByIdCod>) =>
-      apiData(postApiV1AdminOrdersByIdCod({ path: { id: orderId }, body })),
-    onSuccess: (_data, variables) => {
-      if (variables.action === "collected") invalidateOrderInventoryQueries(queryClient);
-      toast.success(msg(
-        variables.action === "collected" ? "toast.codCollected"
-          : variables.action === "failed" ? "toast.codFailed" : "toast.codReturned",
-      ));
-    },
-    // Already recorded in another tab: the dialog closes and the banner says by whom (R3-ORD-10).
-    onError: (err, variables) => {
-      const refreshed = onOrderError(queryClient, variables.orderId, err, { banner: false, explainConflict: true });
-      if (variables.action === "collected") invalidateOrderInventoryQueries(queryClient);
-      return refreshed;
-    },
-  });
-}
+const COD_TOASTS: Partial<Record<string, OrderToastMessageKey>> = { start: "toast.codStarted", collected: "toast.codCollected", failed: "toast.codFailed" };
+
+/**
+ * Cash collected, failed delivery or returned by the courier; dialogs show failures inline.
+ * Already recorded in another tab: the dialog closes and the banner says by whom (R3-ORD-10).
+ */
+export const useUpdateOrderCod = () => useOrderCommand({
+  done: (_result, { action }) => COD_TOASTS[action] ?? "toast.codReturned",
+  failure: "dialog", explainConflict: true, stock: ({ action }) => action === "collected",
+  mutationFn: ({ orderId, ...body }: OrderRef & ApiBody<typeof postApiV1AdminOrdersByIdCod>) =>
+    apiData(postApiV1AdminOrdersByIdCod({ path: { id: orderId }, body })),
+});
 
 /**
  * Money received against an invoice (net terms): a retry after a lost
  * answer records nothing twice.
  */
-export function useRecordOrderPayment() {
+export const useRecordOrderPayment = () => useOrderCommand({
+  done: "toast.paymentRecorded", failure: "dialog", explainConflict: true,
+  mutationFn: ({ orderId, ...body }: OrderRef & ApiBody<typeof postApiV1AdminResourcesOrdersByIdPayments>, requestKey: string) =>
+    apiData(postApiV1AdminResourcesOrdersByIdPayments({ path: { id: orderId }, headers: { "idempotency-key": requestKey }, body })),
+});
+
+function useReloadHomeDisputes() {
   const queryClient = useQueryClient();
-  return useOrderCommand({
-    mutationFn: ({ orderId, ...body }: { orderId: string } &
-      ApiBody<typeof postApiV1AdminResourcesOrdersByIdPayments>, requestKey: string) =>
-      apiData(postApiV1AdminResourcesOrdersByIdPayments({ path: { id: orderId }, headers: { "idempotency-key": requestKey }, body })),
-    onSuccess: () => {
-      toast.success(msg("toast.paymentRecorded"));
-    },
-    onError: (err, variables) => onOrderError(queryClient, variables.orderId, err, { banner: false, explainConflict: true }),
-  });
+  return () => void queryClient.invalidateQueries({ queryKey: [...queryKeys.dashboard.all, "home", "disputes"] });
 }
 
 /**
  * A chargeback recorded by hand on a payment whose gateway reports none: a
  * retry records nothing twice.
  */
-export function useRecordOrderDispute() {
-  const queryClient = useQueryClient();
-  return useOrderCommand({
-    subject: ({ paymentId }) => paymentId,
-    mutationFn: ({ orderId, paymentId, ...body }: { orderId: string; paymentId: string } &
-      ApiBody<typeof postApiV1AdminOrdersByIdPaymentsByPaymentIdDisputes>, requestKey: string) =>
-      apiData(postApiV1AdminOrdersByIdPaymentsByPaymentIdDisputes({ path: { id: orderId, paymentId }, headers: { "idempotency-key": requestKey }, body })),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: [...queryKeys.dashboard.all, "home", "disputes"] });
-      toast.success(msg("toast.disputeRecorded"));
-    },
-    onError: (err, variables) => onOrderError(queryClient, variables.orderId, err, { banner: false, explainConflict: true }),
-  });
-}
+export const useRecordOrderDispute = () => useOrderCommand({
+  subject: ({ paymentId }) => paymentId,
+  done: "toast.disputeRecorded", failure: "dialog", explainConflict: true, onSuccess: useReloadHomeDisputes(),
+  mutationFn: ({ orderId, paymentId, ...body }: OrderRef & { paymentId: string } &
+    ApiBody<typeof postApiV1AdminOrdersByIdPaymentsByPaymentIdDisputes>, requestKey: string) =>
+    apiData(postApiV1AdminOrdersByIdPaymentsByPaymentIdDisputes({ path: { id: orderId, paymentId }, headers: { "idempotency-key": requestKey }, body })),
+});
 
 /** The outcome of a chargeback recorded by hand: won gives the money back to the order, lost keeps it taken. */
-export function useResolveOrderDispute() {
-  const queryClient = useQueryClient();
-  return useOrderCommand({
-    mutationFn: ({ orderId, disputeId, outcome }: { orderId: string; disputeId: string; outcome: "won" | "lost" }) =>
-      apiData(postApiV1AdminOrdersByIdDisputesByDisputeIdOutcome({ path: { id: orderId, disputeId }, body: { outcome } })),
-    onSuccess: (_data, variables) => {
-      void queryClient.invalidateQueries({ queryKey: [...queryKeys.dashboard.all, "home", "disputes"] });
-      toast.success(msg(variables.outcome === "won" ? "toast.disputeWon" : "toast.disputeLost"));
-    },
-    onError: (err, variables) => onOrderError(queryClient, variables.orderId, err, { banner: true }),
-  });
-}
+export const useResolveOrderDispute = () => useOrderCommand({
+  done: (_result, { outcome }) => (outcome === "won" ? "toast.disputeWon" : "toast.disputeLost"),
+  failure: "banner", onSuccess: useReloadHomeDisputes(),
+  mutationFn: ({ orderId, disputeId, outcome }: OrderRef & { disputeId: string; outcome: "won" | "lost" }) =>
+    apiData(postApiV1AdminOrdersByIdDisputesByDisputeIdOutcome({ path: { id: orderId, disputeId }, body: { outcome } })),
+});
 
-export function useRetryOrderNotification() {
-  const queryClient = useQueryClient();
-  return useOrderCommand({
-    subject: ({ outboxId }) => outboxId,
-    mutationFn: ({ orderId, outboxId }: { orderId: string; outboxId: string }) =>
-      apiData(postApiV1AdminOrdersByIdNotificationsByOutboxIdRetry({
-        path: { id: orderId, outboxId },
-      })),
-    onSuccess: (result) => {
-      toast.success(msg(result.enqueued ? "toast.messageQueued" : "toast.messageLater"));
-    },
-    onError: (err, variables) => onOrderError(queryClient, variables.orderId, err, { banner: true }),
-  });
-}
+type OrderMessageRef = OrderRef & { outboxId: string };
+const messageToast = ({ enqueued }: { enqueued: boolean }) => (enqueued ? "toast.messageQueued" : "toast.messageLater");
 
-export function useResendOrderNotification() {
-  const queryClient = useQueryClient();
-  return useOrderCommand({
-    subject: ({ outboxId }) => outboxId,
-    mutationFn: ({ orderId, outboxId }: { orderId: string; outboxId: string }, resendRequestId: string) =>
-      apiData(postApiV1AdminOrdersByIdNotificationsByOutboxIdResend({
-        path: { id: orderId, outboxId },
-        body: { resendRequestId },
-      })),
-    onSuccess: (result) => {
-      toast.success(msg(result.enqueued ? "toast.messageQueued" : "toast.messageLater"));
-    },
-    onError: (err, variables) => onOrderError(queryClient, variables.orderId, err, { banner: true }),
-  });
-}
+export const useRetryOrderNotification = () => useOrderCommand({
+  subject: ({ outboxId }) => outboxId, done: messageToast, failure: "banner",
+  mutationFn: ({ orderId, outboxId }: OrderMessageRef) =>
+    apiData(postApiV1AdminOrdersByIdNotificationsByOutboxIdRetry({ path: { id: orderId, outboxId } })),
+});
+
+export const useResendOrderNotification = () => useOrderCommand({
+  subject: ({ outboxId }) => outboxId, done: messageToast, failure: "banner",
+  mutationFn: ({ orderId, outboxId }: OrderMessageRef, resendRequestId: string) =>
+    apiData(postApiV1AdminOrdersByIdNotificationsByOutboxIdResend({ path: { id: orderId, outboxId }, body: { resendRequestId } })),
+});
+
+type SupportRequestBody = ApiBody<typeof putApiV1AdminOrdersByIdSupportRequestsByRequestIdStatus>;
 
 /** Customer request review; accepting a cancellation cancels the order on the server. */
-export function useResolveOrderSupportRequest() {
-  const queryClient = useQueryClient();
-  return useOrderCommand({
-    subject: ({ requestId }) => requestId,
-    createKey: () => returnCommandKey("support-request"),
-    mutationFn: ({ orderId, requestId, status, note, returnRequest }: {
-      orderId: string;
-      requestId: string;
-      returnRequest?: Omit<SupportReturnRequest, "commandKey">;
-    } & Omit<ApiBody<typeof putApiV1AdminOrdersByIdSupportRequestsByRequestIdStatus>, "returnRequest">, commandKey: string) =>
-      apiData(putApiV1AdminOrdersByIdSupportRequestsByRequestIdStatus({
-        path: { id: orderId, requestId },
-        body: { status, note: note ?? null, returnRequest: returnRequest && { ...returnRequest, commandKey } },
-      })),
-    onSuccess: () => {
-      invalidateOrderInventoryQueries(queryClient);
-      toast.success(msg("toast.requestUpdated"));
-    },
-    onError: (err, variables) => onOrderError(queryClient, variables.orderId, err, { banner: false, refresh: true }),
-  });
-}
-
-type SupportReturnRequest = NonNullable<ApiBody<typeof putApiV1AdminOrdersByIdSupportRequestsByRequestIdStatus>["returnRequest"]>;
+export const useResolveOrderSupportRequest = () => useOrderCommand({
+  subject: ({ requestId }) => requestId,
+  createKey: () => returnCommandKey("support-request"),
+  done: "toast.requestUpdated", failure: "dialog", reloadOnFailure: true, stock: onceLanded,
+  mutationFn: ({ orderId, requestId, status, note, returnRequest }: OrderRef & Omit<SupportRequestBody, "returnRequest"> & {
+    requestId: string;
+    returnRequest?: Omit<NonNullable<SupportRequestBody["returnRequest"]>, "commandKey">;
+  }, commandKey: string) =>
+    apiData(putApiV1AdminOrdersByIdSupportRequestsByRequestIdStatus({
+      path: { id: orderId, requestId },
+      body: { status, note: note ?? null, returnRequest: returnRequest && { ...returnRequest, commandKey } },
+    })),
+});
 
 function returnCommandKey(action: string): string {
   return `return:${action}:${crypto.randomUUID()}`;
 }
 
-function useOrderReturnMutation<Input extends { orderId: string }, Result>(
-  action: string,
-  mutationFn: (input: Input, commandKey: string) => Promise<Result>,
-  onDone: (queryClient: QueryClient, result: Result, input: Input) => void,
-) {
-  const queryClient = useQueryClient();
-  return useOrderCommand({
-    // A new return belongs to its order; a command on one acts on that return.
-    subject: (input) => (input as { returnId?: string }).returnId ?? input.orderId,
-    createKey: () => returnCommandKey(action),
-    mutationFn,
-    onSuccess: (result: Result, input: Input) => {
-      onDone(queryClient, result, input);
-    },
-    // The return may have changed elsewhere: always reload it.
-    onError: (err: unknown, input: Input) => onOrderError(queryClient, input.orderId, err, { banner: false, refresh: true }),
-  });
-}
+/** A command on one return; it may have changed elsewhere, so a failure always reloads it. */
+const returnCommand = (action: string) => ({
+  // A new return belongs to its order; a command on one acts on that return.
+  subject: (input: OrderRef & { returnId?: string }) => input.returnId ?? input.orderId,
+  createKey: () => returnCommandKey(action),
+  failure: "dialog",
+  reloadOnFailure: true,
+}) as const;
 
-export function useCreateOrderReturn() {
-  return useOrderReturnMutation(
-    "create",
-    ({ orderId, ...body }: CreateOrderReturnInput, commandKey: string) =>
-      apiData(postApiV1AdminOrdersByIdReturns({ path: { id: orderId }, body: { ...body, commandKey } })),
-    () => toast.success(msg("toast.returnRequested")),
-  );
-}
+export const useCreateOrderReturn = () => useOrderCommand({
+  ...returnCommand("create"), done: "toast.returnRequested",
+  mutationFn: ({ orderId, ...body }: CreateOrderReturnInput, commandKey: string) =>
+    apiData(postApiV1AdminOrdersByIdReturns({ path: { id: orderId }, body: { ...body, commandKey } })),
+});
 
-export function useApproveOrderReturn() {
-  return useOrderReturnMutation(
-    "approve",
-    ({ orderId, returnId, ...body }: ApproveOrderReturnInput, commandKey: string) =>
-      apiData(postApiV1AdminOrdersByIdReturnsByReturnIdApprove({ path: { id: orderId, returnId }, body: { ...body, commandKey } })),
-    (_client, result) => toast.success(msg(result.status === "rejected" ? "toast.returnRejected" : "toast.returnApproved")),
-  );
-}
+export const useApproveOrderReturn = () => useOrderCommand({
+  ...returnCommand("approve"), done: ({ status }) => (status === "rejected" ? "toast.returnRejected" : "toast.returnApproved"),
+  mutationFn: ({ orderId, returnId, ...body }: ApproveOrderReturnInput, commandKey: string) =>
+    apiData(postApiV1AdminOrdersByIdReturnsByReturnIdApprove({ path: { id: orderId, returnId }, body: { ...body, commandKey } })),
+});
 
-export function useReceiveOrderReturn() {
-  return useOrderReturnMutation(
-    "receive",
-    ({ orderId, returnId, ...body }: ReceiveOrderReturnInput, commandKey: string) =>
-      apiData(postApiV1AdminOrdersByIdReturnsByReturnIdReceive({ path: { id: orderId, returnId }, body: { ...body, commandKey } })),
-    (queryClient, result, input) => {
-      if (input.lines.some((line) => line.restockQuantity > 0)) invalidateOrderInventoryQueries(queryClient);
-      toast.success(msg(result.status === "completed" ? "toast.returnReceived" : "toast.receiptRecorded"));
-    },
-  );
-}
+export const useReceiveOrderReturn = () => useOrderCommand({
+  ...returnCommand("receive"), done: ({ status }) => (status === "completed" ? "toast.returnReceived" : "toast.receiptRecorded"),
+  stock: ({ lines }, result) => result !== undefined && lines.some((line) => line.restockQuantity > 0),
+  mutationFn: ({ orderId, returnId, ...body }: ReceiveOrderReturnInput, commandKey: string) =>
+    apiData(postApiV1AdminOrdersByIdReturnsByReturnIdReceive({ path: { id: orderId, returnId }, body: { ...body, commandKey } })),
+});
 
-export function useCancelOrderReturn() {
-  return useOrderReturnMutation(
-    "cancel",
-    ({ orderId, returnId, ...body }: CancelOrderReturnInput, commandKey: string) =>
-      apiData(postApiV1AdminOrdersByIdReturnsByReturnIdCancel({ path: { id: orderId, returnId }, body: { ...body, commandKey } })),
-    () => toast.success(msg("toast.returnCancelled")),
-  );
-}
+export const useCancelOrderReturn = () => useOrderCommand({
+  ...returnCommand("cancel"), done: "toast.returnCancelled",
+  mutationFn: ({ orderId, returnId, ...body }: CancelOrderReturnInput, commandKey: string) =>
+    apiData(postApiV1AdminOrdersByIdReturnsByReturnIdCancel({ path: { id: orderId, returnId }, body: { ...body, commandKey } })),
+});
 
-export function useReconcileOrderReturn() {
-  const queryClient = useQueryClient();
-  return useOrderCommand({
-    mutationFn: ({ orderId, returnId }: ReconcileOrderReturnInput) =>
-      apiData(postApiV1AdminOrdersByIdReturnsByReturnIdReconcile({ path: { id: orderId, returnId } })),
-    onSuccess: () => {
-      invalidateOrderInventoryQueries(queryClient);
-      toast.success(msg("toast.receiptRecorded"));
-    },
-    onError: (err, variables) => {
-      const refreshed = onOrderError(queryClient, variables.orderId, err, { banner: true });
-      invalidateOrderInventoryQueries(queryClient);
-      return refreshed;
-    },
-  });
-}
+export const useReconcileOrderReturn = () => useOrderCommand({
+  done: "toast.receiptRecorded", failure: "banner", stock: true,
+  mutationFn: ({ orderId, returnId }: ReconcileOrderReturnInput) =>
+    apiData(postApiV1AdminOrdersByIdReturnsByReturnIdReconcile({ path: { id: orderId, returnId } })),
+});
 
-export function useRestoreOrder() {
-  const queryClient = useQueryClient();
-  return useOrderCommand({
-    mutationFn: ({ id, expectedVersion }: { id: string; expectedVersion: number }) =>
-      apiData(postApiV1AdminOrdersByIdRestore({ path: { id }, body: { expectedVersion } })),
-    onSuccess: () => {
-      toast.success(msg("toast.orderRestored"));
-    },
-    onError: (err, input) => onOrderError(queryClient, input.id, err, { banner: true }),
-  });
-}
+export const useRestoreOrder = () => useOrderCommand({
+  done: "toast.orderRestored", failure: "banner",
+  mutationFn: ({ id, expectedVersion }: { id: string; expectedVersion: number }) =>
+    apiData(postApiV1AdminOrdersByIdRestore({ path: { id }, body: { expectedVersion } })),
+});

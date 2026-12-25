@@ -72,15 +72,14 @@ export async function activePayLinks(
   return { count: rows.length, expiresAt: rows[0]?.expiresAt ?? null };
 }
 
-/** Turns off every link of the order; a payment already started with one still lands. */
-export async function turnOffPayLinks(
-  db: Database,
-  orderId: string,
-  nowSeconds = Math.floor(Date.now() / 1000),
-): Promise<number> {
-  const rows = await db.update(orderReceipts)
+/** Turns off every link of the order, in the batch of the change that ends paying it online; a payment already started with one still lands. */
+export function turnOffPayLinksStatement(db: Database, orderId: string, nowSeconds = Math.floor(Date.now() / 1000)) {
+  return db.update(orderReceipts)
     .set({ status: "cancelled", updatedAt: sql`unixepoch()` })
     .where(activeLinksOf(orderId, nowSeconds))
     .returning({ tokenHash: orderReceipts.tokenHash });
-  return rows.length;
+}
+
+export async function turnOffPayLinks(db: Database, orderId: string): Promise<number> {
+  return (await turnOffPayLinksStatement(db, orderId)).length;
 }

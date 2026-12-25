@@ -23,7 +23,6 @@ import {
   serviceUnavailableResponse,
   successEnvelope,
 } from "../schemas/responses";
-import { listOwnMarketCurrencies } from "@scalius/core/modules/markets";
 
 const app = new OpenAPIHono<{ Bindings: Env }>();
 
@@ -69,7 +68,7 @@ app.openapi(createRoute({
   path: "/apply",
   tags: ["Checkout"],
   summary: "Apply a gift card to checkout",
-  description: "Proves a gift-card code and returns an opaque apply handle for the tax quote and the order. A card in the shop currency or a market's own currency pays at the checkout's locked rate. Any unusable card (unknown, disabled, expired, spent or in a currency the store does not sell in) answers the same way.",
+  description: "Proves a gift-card code and returns an opaque apply handle for the tax quote and the order. A card in the shop currency or a market's own currency pays an order in any currency of the store, at the store's rates. Any unusable card (unknown, disabled, expired, spent or in a currency the store has no rate for) answers the same way.",
   request: { body: jsonBody(codeBodySchema) },
   responses: { 200: jsonResponse("The card can pay", successEnvelope(appliedGiftCardSchema)), ...errorResponses, 503: serviceUnavailableResponse },
 }), async (c) => {
@@ -77,12 +76,9 @@ app.openapi(createRoute({
   const masterSecret = readMasterSecret(c.env);
   if (!masterSecret) throw new ServiceUnavailableError("Gift cards are unavailable right now.");
   const db = c.get("db");
-  // A card in the shop currency or any market's own currency can pay; the
-  // order converts it at its locked rate (MARKETS-DESIGN step 6).
-  const [currency, marketCurrencies] = await Promise.all([getCurrencySettings(db), listOwnMarketCurrencies(db)]);
   const applied = await applyGiftCardCode(db, {
     code,
-    currencyCode: [currency.currencyCode, ...marketCurrencies],
+    shopCurrencyCode: (await getCurrencySettings(db)).currencyCode,
     credentialEncryptionKey: getCredentialEncryptionKey(c.env as unknown as Record<string, unknown>),
     masterSecret,
   });

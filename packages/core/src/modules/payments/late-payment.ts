@@ -85,6 +85,25 @@ export async function refundLatePayment(
   input: { orderId: string; paymentId: string },
   deps: { encryptionKey: string | undefined; providers: PaymentProvidersSource; lastAttempt?: boolean },
 ): Promise<LatePaymentRefundOutcome> {
+  try {
+    return await sendLateRefund(db, input, deps);
+  } catch (error: unknown) {
+    if (!deps.lastAttempt || isLateRefundWaitingForRefundError(error)) throw error;
+    // Its refund was sent and only writing that down failed: it is made or on its way, never asked of staff too.
+    const [sent] = await ownRefundAttempts(db, input);
+    if (sent?.status === "refunded") return { status: "refunded" };
+    if (isActiveRefund(sent)) return { status: "pending" };
+    return putLateRefundBeforeStaff(db, { ...input, ...await readLatePayment(db, input), reason: error instanceof Error ? error.message : "The refund failed", permanent: false });
+  }
+}
+
+const isActiveRefund = (attempt: { status: string } | undefined) => (ACTIVE_REFUND_ATTEMPT_STATUSES as readonly string[]).includes(attempt?.status ?? "");
+
+async function sendLateRefund(
+  db: Database,
+  input: { orderId: string; paymentId: string },
+  deps: { encryptionKey: string | undefined; providers: PaymentProvidersSource },
+): Promise<LatePaymentRefundOutcome> {
   const payment = await readLatePayment(db, input);
   // `permanent`: the provider has no refund at all; otherwise the failure may heal.
   const manual = (reason: string, permanent = false) => putLateRefundBeforeStaff(db, { ...input, ...payment, reason, permanent });
@@ -93,9 +112,8 @@ export async function refundLatePayment(
   const heldMinor = payment.amountMinor - refundedMinor - withdrawnMinor;
   // Staff returned it, or a bank took it back, before this ran. The bank may still give it back: the mark stays for that.
   if (heldMinor <= 0 && own[0]?.status !== "refunded") return { status: "refunded" };
-  const isActive = (attempt: { status: string } | undefined) => (ACTIVE_REFUND_ATTEMPT_STATUSES as readonly string[]).includes(attempt?.status ?? "");
   // Sent once, or put before staff: theirs to finish (through the provider or by hand), never sent again automatically.
-  if (payment.mark.asked && own.some(isActive)) return { status: "pending" };
+  if (payment.mark.asked && own.some(isActiveRefund)) return { status: "pending" };
   if (payment.mark.asked) return manual("This payment is left for staff to return.", payment.mark.refund === "manual");
   const gateway = (await paymentProvidersFor(deps.providers, payment.paymentMethod)).get(payment.paymentMethod);
   if (!gateway?.refund) return manual(`${gateway?.label ?? payment.paymentMethod} cannot refund payments`, true);
@@ -112,7 +130,7 @@ export async function refundLatePayment(
   } catch (error: unknown) {
     const attempt = (await ownRefundAttempts(db, input))[0];
     // Sent with an unknown outcome: the attempt stays claimed and reconciliation settles it.
-    if (isActive(attempt)) {
+    if (isActiveRefund(attempt)) {
       await markLateRefundSent(db, input.paymentId, payment);
       return { status: "pending" };
     }
@@ -120,7 +138,6 @@ export async function refundLatePayment(
     if (attempt?.status === "failed") return manual(attempt.lastError ?? (error instanceof Error ? error.message : "The refund failed"));
     if (error instanceof ValidationError) return manual(error.message);
     if (await anotherRefundInFlight(db, input.orderId)) throw new LateRefundWaitsForRefundError();
-    if (deps.lastAttempt) return manual(error instanceof Error ? error.message : "The refund failed");
     throw error;
   }
   // A replay of a refund that failed is not a refund.
@@ -239,7 +256,7 @@ export type LateHoldOutcome =
 export async function releaseLateHold(
   db: Database,
   input: { orderId: string; paymentId: string },
-  deps: Omit<AuthorizationCommandInput, "paymentId"> & { lastAttempt?: boolean },
+  deps: Omit<AuthorizationCommandInput, "paymentId" | "actor"> & { lastAttempt?: boolean },
 ): Promise<LateHoldOutcome> {
   const payment = await readLatePayment(db, input);
   const manual = async (reason: string, permanent = false): Promise<LateHoldOutcome> => {
@@ -261,7 +278,7 @@ export async function releaseLateHold(
   };
   try {
     const { lastAttempt: _lastAttempt, ...command } = deps;
-    const outcome = await voidAuthorizedPayment(db, { ...command, paymentId: input.paymentId });
+    const outcome = await voidAuthorizedPayment(db, { ...command, actor: { kind: "staff" }, paymentId: input.paymentId });
     if (outcome.outcome === "voided") return { status: "released" };
     if (outcome.outcome === "pending") return { status: "pending" };
     return await manual(outcome.declineReason ?? "The provider did not release the hold");

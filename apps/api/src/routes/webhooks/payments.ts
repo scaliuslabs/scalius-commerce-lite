@@ -6,6 +6,7 @@
 
 import { OpenAPIHono } from "@hono/zod-openapi";
 import { apiNotFoundResponse } from "../../runtime/not-found";
+import { afterResponse } from "../../background/after-response";
 import { requestPaymentProviders } from "../../plugins/providers/payment";
 import { claimAndApplyPaymentEvent, loadCallbackSettings, toGatewayRequest } from "../payment/payment-events";
 
@@ -18,10 +19,16 @@ app.post("/:provider", async (c) => {
   const db = c.get("db");
 
   const loaded = await loadCallbackSettings(gateway, db, c.env);
-  if (loaded.status === "unavailable") return c.json({ error: "Webhook settings unavailable" }, 503);
-  if (loaded.status === "skipped") {
-    console.warn(`[payment-webhook] ${gateway.id} is not configured to verify callbacks; ignoring event`);
-    return c.json({ received: true, skipped: true });
+  if (loaded.status !== "ready") {
+    // The event may be a real payment: never acknowledge it, so the gateway sends it again once the settings are back.
+    console.warn(`[payment-webhook] ${gateway.id} cannot verify callbacks: settings ${loaded.status === "skipped" ? "missing" : "unreadable"}`);
+    await afterResponse(c, "payment callback notice", async () => {
+      // A moment's database failure is not told: the second read finds the settings.
+      if ((await loadCallbackSettings(gateway, db, c.env)).status === "ready") return;
+      const { sendPaymentCallbacksRefusedNotice } = await import("@scalius/core/modules/notifications");
+      await sendPaymentCallbacksRefusedNotice(db, c.env, gateway);
+    });
+    return c.json({ error: "Webhook settings unavailable" }, 503);
   }
 
   const verification = await gateway.verifyWebhook(await toGatewayRequest(c), {

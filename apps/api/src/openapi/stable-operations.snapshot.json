@@ -24961,6 +24961,10 @@
            "note": {
             "type": "string",
             "maxLength": 500
+           },
+           "sendUnpaid": {
+            "type": "boolean",
+            "description": "Book the courier although the order still owes money the courier will not collect (an online order not paid in full). Without it such an order is refused."
            }
           },
           "additionalProperties": false
@@ -38162,12 +38166,6 @@
       "placeIds"
      ]
     },
-    "fulfillmentLocationId": {
-     "type": "string",
-     "nullable": true,
-     "minLength": 1,
-     "maxLength": 128
-    },
     "revision": {
      "type": "integer"
     },
@@ -38379,7 +38377,7 @@
            "kit"
           ]
          },
-         "kit": {
+         "parent": {
           "type": "object",
           "nullable": true,
           "properties": {
@@ -38419,7 +38417,7 @@
          "id",
          "title",
          "kind",
-         "kit",
+         "parent",
          "anchor",
          "units",
          "perUnit"
@@ -38641,7 +38639,6 @@
     "shippingMethodId",
     "shippingAddress",
     "billingAddress",
-    "fulfillmentLocationId",
     "revision",
     "lines",
     "attributes",

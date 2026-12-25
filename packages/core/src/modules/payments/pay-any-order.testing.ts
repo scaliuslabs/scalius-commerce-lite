@@ -9,7 +9,7 @@ export interface PayAnyOrderCase {
   name: string;
   order: { status: string; method: string; total: number; paid?: Paid[]; plan?: { deposit: number; status: "deposit_paid" | "completed"; total: number }; termsDays?: number };
   pays: { type: "full" | "deposit" | "balance"; amount: number };
-  /** What the order says once the payment landed; null: the order takes none of it, and it goes back to the buyer (`payments.money-asked-for-is-recorded`). */
+  /** What the order says once the payment landed; null: the order takes none of it, and it goes back to the buyer. */
   after: { paid: number; due: number; paymentStatus: string; method: string; plan?: string } | null;
 }
 

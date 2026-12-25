@@ -354,6 +354,8 @@ export interface StorefrontTaxQuoteOptions {
     /** The request's app providers: an app tax provider is reached through them (fail closed without). */
     apps?: AppProviders;
     signal?: AbortSignal;
+    /** The dashboard's sample order: what the saved rates would charge, also while tax is off. */
+    sample?: boolean;
 }
 
 /**
@@ -454,7 +456,7 @@ export async function calculateStorefrontTaxQuote(
         currencyCode: currency.code,
         decimalPlaces: currency.decimalPlaces,
         priceIncrementMinor: currency.priceIncrementMinor,
-        settings: authority.settings,
+        settings: options.sample ? { ...authority.settings, enabled: true } : authority.settings,
         pricesIncludeTax: pricesIncludeTaxFor(authority.markets, pricingCountry),
         classes: authority.classes,
         regions: authority.regions,

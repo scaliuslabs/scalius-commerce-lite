@@ -196,6 +196,8 @@ export interface OrderSupportRequest {
 
 export interface Order {
   relatedObjects?: RelatedObjectRecord[];
+  /** Placed to be paid in cash at the door, or by a plan: only such an order's courier was told to collect money. */
+  cashAtDoor?: boolean;
   /** An invoice's terms (pay later): due `dueAt`; null when the order is not paid by invoice. */
   paymentTerms?: { kind: "net"; days: number; dueAt: string; overdue: boolean } | null;
   attributes?: Record<string, string>;
@@ -248,7 +250,8 @@ export interface Order {
   updatedAt: OrderTimestamp;
   items: OrderItem[];
   totalAmount: number;
-  currencyCode?: string | null;
+  /** The order's own currency: every amount on it is in this one. */
+  currencyCode: string;
   /** A cancelled order that still holds its stock (a refund's cancel its location refused): why, and which SKUs. */
   stockHeld?: { reason: "location_short" | "stock_changed" | "refused"; skus: string[] } | null;
   /** Shop-currency amounts of an order paid in a market's own currency (MARKETS-DESIGN D3); null: same-currency. */
@@ -264,7 +267,7 @@ export interface Order {
     taxShopAmount: number;
     totalShopAmount: number;
   } | null;
-  currencyDecimalPlaces?: number | null;
+  currencyDecimalPlaces: number;
   subtotalAmountMinor?: number | null;
   shippingAmountMinor?: number | null;
   shippingMethodId?: string | null;

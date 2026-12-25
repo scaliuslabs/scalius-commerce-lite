@@ -18,5 +18,5 @@ export const Route = createFileRoute("/admin/discounts/$discountId")({
 function DiscountPage() {
   const { discountId } = Route.useParams();
   const { data: discount } = useSuspenseQuery(discountQueryOptions(discountId));
-  return <DiscountEditor key={discount.id} type={discountTypeOf(discount)} discount={discount} />;
+  return <DiscountEditor type={discountTypeOf(discount)} discount={discount} />;
 }

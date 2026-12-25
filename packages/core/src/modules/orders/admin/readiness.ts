@@ -9,7 +9,7 @@ import {
 } from "@scalius/database/schema";
 import { eq, isNull, and } from "drizzle-orm";
 import type { OrderEditLockReason, OrderEditReadiness } from "../types";
-import { OPEN_ORDER_STATUSES, orderEditEvidenceSelection } from "./shared";
+import { OPEN_ORDER_STATUSES, orderEditEvidenceSelection, PARCEL_OUT } from "./shared";
 
 const SENT_ORDER_STATUSES = new Set<string>([
     OrderStatus.SHIPPED,
@@ -31,7 +31,7 @@ export interface OrderEditSource {
     hasPaymentHistory: number | boolean;
     /** `paymentUnderwayCondition`: not a page the buyer left open, nor one that ended. */
     hasPaymentUnderway: number | boolean;
-    hasShipmentHistory: number | boolean;
+    parcels: number | null;
     hasRefundHistory: number | boolean;
     hasReturnHistory: number | boolean;
     hasInvoiceHistory: number | boolean;
@@ -46,7 +46,9 @@ function editState(reason: OrderEditLockReason | null) {
 }
 
 /**
- * Customer and delivery details stay editable until the order ships; items,
+ * Customer and delivery details stay editable until the order ships, and
+ * again once its parcel is cancelled, refused or back (a wrong address is why
+ * most are); items,
  * quantities and the delivery charge change through a quote-backed amendment
  * only on an unpaid, unshipped cash-on-delivery order with no discount code,
  * so its tax and line snapshots stay truthful (ORD-03).
@@ -59,7 +61,7 @@ export function buildOrderEditReadiness(order: OrderEditSource): OrderEditReadin
             : !OPEN_ORDER_STATUSES.has(order.status)
                 ? "closed"
                 : order.fulfillmentStatus !== FulfillmentStatus.PENDING
-                    || Boolean(order.hasShipmentHistory)
+                    || order.parcels === PARCEL_OUT
                     || Boolean(order.hasHandedOverItem)
                     // Still open with units out: said apart from a sent order, so staff see why Edit waits.
                     ? "part_sent"
@@ -67,6 +69,8 @@ export function buildOrderEditReadiness(order: OrderEditSource): OrderEditReadin
                         ? "busy"
                         : null;
     const itemsLock: OrderEditLockReason | null = detailsLock
+        // The fulfilment ledger keeps the lines of a parcel that came back.
+        ?? (order.parcels ? "part_sent" : null)
         ?? (order.paymentMethod !== PaymentMethod.COD
             ? "online_payment"
             : order.paymentStatus !== PaymentStatus.UNPAID

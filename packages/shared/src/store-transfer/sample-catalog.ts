@@ -21,25 +21,15 @@ import { z } from "zod";
 import { escapeHtml } from "../html-escape";
 import type { ProductImportItem } from "./products";
 import { trimCharacter } from "../text-scan";
+import { SAMPLE_SKU_PREFIX, SAMPLE_USD_TO_BDT, SAMPLE_PER_CATEGORY, SAMPLE_CATALOG_MAX, SAMPLE_STOCK } from "./sample-limits";
+
+export * from "./sample-limits";
 
 /** Where the sample products come from: every product, only the fields the mapping reads. */
 export const SAMPLE_CATALOG_SOURCE_URL =
   "https://dummyjson.com/products?limit=0&select=id,title,description,category,price,discountPercentage,brand,sku,weight,images,thumbnail";
 /** The source's host, as the dashboard credits it. */
 export const SAMPLE_CATALOG_SOURCE_HOST = "dummyjson.com";
-
-/** Every sample SKU starts with this. */
-export const SAMPLE_SKU_PREFIX = "SAMPLE-";
-/** The currency the sample catalog is priced in. */
-export const SAMPLE_CATALOG_CURRENCY = "BDT";
-/** Taka per US dollar for sample prices: a fixed, round placeholder rate, not a market quote. */
-export const SAMPLE_USD_TO_BDT = 120;
-/** Products per category. */
-export const SAMPLE_PER_CATEGORY = 2;
-/** At most this many sample products. */
-export const SAMPLE_CATALOG_MAX = 48;
-/** Units on hand for a sample SKU: none, so a sample is shown sold out and cannot be ordered. */
-export const SAMPLE_STOCK = 0;
 
 /**
  * The source's categories the sample uses, in menu order, with the names a

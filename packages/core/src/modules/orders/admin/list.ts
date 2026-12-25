@@ -19,6 +19,7 @@ import {
     PaymentStatus,
     FulfillmentStatus,
     ShipmentStatus,
+    webhookEvents,
 } from "@scalius/database/schema";
 import { and, asc, sql, desc, eq, inArray, notInArray, type SQL, type SQLWrapper } from "drizzle-orm";
 import { BULK_MATCHING_SLICE, matchingSliceCondition, nextMatchingCursor } from "../../../utils/bulk-matching";
@@ -59,6 +60,7 @@ import { activePaymentSessionAttemptExistsCondition, noActiveRefundAttemptForOrd
 import {
     onlinePaymentMethod,
     paymentRecoveryLifecycleCondition,
+    unappliedPaymentEventCondition,
     orderListFactsSelection,
     type OrderListFactsRow,
     type OrderListPaymentAttemptRow,
@@ -128,12 +130,17 @@ function paymentRecoveryFilterCondition(filter: OrderPaymentRecoveryFilter) {
     const activeAttempt = activePaymentSessionAttemptExistsCondition(orderIdSql);
     const staleOrFailedAttempt = staleOrFailedPaymentSessionAttemptExistsCondition(orderIdSql);
     const hostedMethod = onlinePaymentMethod(orders.paymentMethod);
+    // As the row's own summary says it (buildPaymentRecoverySummary): money the store could not apply counts on any
+    // order, one paid in cash or closed included.
     const needsAttention = sql`(
-        ${hostedMethod}
-        AND ${paymentRecoveryLifecycleCondition()} > 0
-        AND (
-          ${orders.paymentStatus} = ${PaymentStatus.FAILED}
-          OR ${staleOrFailedAttempt}
+        ${orders.id} IN (SELECT ${webhookEvents.orderId} FROM ${webhookEvents} WHERE ${unappliedPaymentEventCondition()})
+        OR (
+          ${hostedMethod}
+          AND ${paymentRecoveryLifecycleCondition()} > 0
+          AND (
+            ${orders.paymentStatus} = ${PaymentStatus.FAILED}
+            OR ${staleOrFailedAttempt}
+          )
         )
     )`;
     const awaitingPayment = sql`(
@@ -1058,14 +1065,15 @@ export async function loadOrderExportDetails(db: Database, orderIds: readonly st
         }
         for (const item of itemRows) {
             const currency = currencies.get(item.orderId);
-            const decimals = currency?.currencyDecimalPlaces ?? 2;
+            if (!currency) continue;
+            const decimals = currency.currencyDecimalPlaces;
             details.get(item.orderId)?.lines.push({
                 productName: item.productName,
                 variantLabel: item.variantLabel,
                 quantity: item.quantity,
                 unitPrice: fromMinor(item.unitPriceMinor, decimals),
                 lineTotal: fromMinor(item.lineSubtotalMinor, decimals),
-                properties: formatOrderCsvLineProperties(item.properties, currency?.currencyCode ?? "BDT", decimals),
+                properties: formatOrderCsvLineProperties(item.properties, currency.currencyCode, decimals),
             });
         }
     }

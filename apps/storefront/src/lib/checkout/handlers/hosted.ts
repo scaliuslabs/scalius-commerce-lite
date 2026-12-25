@@ -1,7 +1,6 @@
 import type { GatewayHandler, PaymentContext, PaymentResult } from "../types";
 import { createOrder } from "../create-order";
 import { CheckoutCopyError } from "../error-messages";
-import { resolveCheckoutPaymentRequest, resolveExplicitCheckoutPaymentRequest } from "../payment-mode";
 import { buildPaymentRecoveryUrl } from "../payment-recovery";
 import { fetchPaymentSessionWithProcessingRetry, paymentSessionRequest } from "../payment-session-retry";
 import { normalizeHostedCheckoutUrl } from "../redirect-url";
@@ -17,12 +16,11 @@ export function createHostedGatewayHandler(gateway: string): GatewayHandler {
 
     async processPayment(ctx: PaymentContext): Promise<PaymentResult> {
       let createdOrder: Awaited<ReturnType<typeof createOrder>> | null = null;
-      let paymentRequest: ReturnType<typeof resolveCheckoutPaymentRequest> | null = null;
       const recoveryUrl = (orderId: string, result?: "failed") => buildPaymentRecoveryUrl({
         orderId,
         gateway,
-        paymentType: paymentRequest?.paymentType,
-        depositAmount: paymentRequest?.paymentType === "deposit" ? paymentRequest.depositAmount : undefined,
+        paymentType: ctx.paymentType,
+        depositAmount: ctx.paymentType === "deposit" ? ctx.depositAmount : undefined,
         result,
       });
       try {
@@ -31,9 +29,6 @@ export function createHostedGatewayHandler(gateway: string): GatewayHandler {
           : await createOrder(ctx.checkoutData, gateway);
         const { orderId } = createdOrder;
         if (!ctx.orderId) ctx.onOrderCreated?.(orderId, gateway);
-        paymentRequest = ctx.paymentType
-          ? resolveExplicitCheckoutPaymentRequest(ctx.paymentType, ctx.depositAmount)
-          : resolveCheckoutPaymentRequest(ctx.config, createdOrder.totalAmount ?? ctx.totalAmount, ctx.lineTypes ?? []);
 
         const { data: sessionData, response: sessionRes } = await fetchPaymentSessionWithProcessingRetry(() => fetch(`/api/checkout/payment-session/${gateway}`, {
           method: "POST",

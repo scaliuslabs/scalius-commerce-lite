@@ -5276,7 +5276,7 @@ Body:
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
 | `providerId` | string | yes | 1 to 180 characters |
-| `options` | { bookingOptions?: Record<string, string \| number \| boolean>, itemWeight?: number, note?: string } |  |  |
+| `options` | { bookingOptions?: Record<string, string \| number \| boolean>, itemWeight?: number, note?: string, sendUnpaid?: boolean } |  |  |
 
 Response `data`:
 
@@ -7494,9 +7494,8 @@ Type: { type: "resource", resourceType: "page" | "category" | "collection" | "pr
 | `shippingMethodId` | string \| null | yes | 1 to 128 characters |
 | `shippingAddress` | { name: string \| null, phone: string \| null, company: string \| null, line1: string \| null, line2: string \| null, dependentLocality: string \| null, locality: string \| null, adminArea: string \| null, postalCode: string \| null, countryCode: string \| null, placeIds: { city, zone, area } } \| null | yes |  |
 | `billingAddress` | { name: string \| null, phone: string \| null, company: string \| null, line1: string \| null, line2: string \| null, dependentLocality: string \| null, locality: string \| null, adminArea: string \| null, postalCode: string \| null, countryCode: string \| null, placeIds: { city, zone, area } } \| null | yes |  |
-| `fulfillmentLocationId` | string \| null | yes | 1 to 128 characters |
 | `revision` | integer | yes |  |
-| `lines` | { id: string, productId: string, variantId: string \| null, title: string \| null, variantLabel: string \| null, sku: string \| null, quantity: integer, fulfilledQuantity: integer, unitPriceMinor: integer, subtotalMinor: integer, discountMinor: integer, taxMinor: integer, purchaseOptions: string[], properties: { key, label, value, displayValue, priceMinor, appId, textRevision?, revision?, confirmation? }[], addOns: { appId, title, totalMinor, amountMinor, per, units }[], bundle?: { id, title, kind, kit, anchor, units, perUnit } \| null }[] | yes |  |
+| `lines` | { id: string, productId: string, variantId: string \| null, title: string \| null, variantLabel: string \| null, sku: string \| null, quantity: integer, fulfilledQuantity: integer, unitPriceMinor: integer, subtotalMinor: integer, discountMinor: integer, taxMinor: integer, purchaseOptions: string[], properties: { key, label, value, displayValue, priceMinor, appId, textRevision?, revision?, confirmation? }[], addOns: { appId, title, totalMinor, amountMinor, per, units }[], bundle?: { id, title, kind, parent, anchor, units, perUnit } \| null }[] | yes |  |
 | `attributes` | Record<string, string> | yes | its keys are `<app id>.<key>`; an app reads and writes only its own |
 | `discountApplications` | { source: "store" \| "app", discountId: string \| null, appId: string \| null, title: string, code: string \| null, method: "automatic" \| "code", amountMinor: integer, shippingAmountMinor: integer, lines: { orderItemId, amountMinor }[] }[] | yes |  |
 | `pointOfSale` | { locationId: string, staffMemberId: string \| null, tenders: { via, amountMinor, reference }[], tenderedMinor: integer, changeMinor: integer } \| null | yes |  |
@@ -7867,6 +7866,7 @@ Type: { type: "resource", resourceType: "page" | "category" | "collection" | "pr
 | `published` | boolean | yes | Only a published language's market web addresses are served |
 | `isDefault` | boolean | yes | The default language: the store's own URL (the backup market's root) and the source text |
 | `presences` | string[] | yes | Market web addresses in this language (`en-in`; `''` is the store's own URL) |
+| `livePaths` | string[] | yes | Where buyers read it now, as subfolders of the store (`bn` is `/bn`; `''` is the store's own URL); empty while unpublished |
 | `translatedResources` | integer | yes | Resources with a translation in this language (any market); at least 0 |
 
 ### SupplierResource

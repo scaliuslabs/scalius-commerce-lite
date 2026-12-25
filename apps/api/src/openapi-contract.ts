@@ -269,7 +269,7 @@ function excludedMetadata(path: string, method: string): AgentOperationMetadata 
   };
 }
 
-function operationRbac(path: string, permission: OperationPolicy["permission"]): AgentOperationRbac {
+function operationRbac(path: string, { permission, optionPermissions }: Pick<OperationPolicy, "permission" | "optionPermissions">): AgentOperationRbac {
   if (path === "/agent-artifacts" || path.startsWith("/agent-artifacts/")) {
     return { type: "agentGrant" };
   }
@@ -300,16 +300,17 @@ function operationRbac(path: string, permission: OperationPolicy["permission"]):
     return { type: "public" };
   }
   if (!permission) return { type: "unmapped" };
+  const options = optionPermissions ? { options: { ...optionPermissions } } : {};
   const routePermission: RoutePermission = typeof permission === "string" ? { permission } : permission;
   if (routePermission.allowAnyAdmin) return { type: "allowAnyAdmin" };
   if (routePermission.permission) {
-    return { type: "permission", permission: routePermission.permission };
+    return { type: "permission", permission: routePermission.permission, ...options };
   }
   if (routePermission.anyOf) {
-    return { type: "anyOf", permissions: [...routePermission.anyOf].sort() };
+    return { type: "anyOf", permissions: [...routePermission.anyOf].sort(), ...options };
   }
   if (routePermission.allOf) {
-    return { type: "allOf", permissions: [...routePermission.allOf].sort() };
+    return { type: "allOf", permissions: [...routePermission.allOf].sort(), ...options };
   }
   return { type: "unmapped" };
 }
@@ -467,8 +468,8 @@ function applyOperationContract(spec: OpenApiDocument): void {
       }
 
       const operationId = operation.operationId ?? generatedOperationId(path, method);
-      const { permission, agent, when } = takeOperationPolicy(operation);
-      const rbac = operationRbac(path, permission);
+      const { permission, optionPermissions, agent, when } = takeOperationPolicy(operation);
+      const rbac = operationRbac(path, { permission, optionPermissions });
       const metadata = agent || when
         ? operationMetadata(operationId, method, { agent, when }, rbac)
         : excludedMetadata(path, method);

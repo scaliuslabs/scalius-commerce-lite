@@ -124,6 +124,8 @@
  * Browser checkout on the storefront context with unset admin push (2026-12-13): together they
  * move the small capacity full-refund drain's ordering by one read, order-full-refund-cancel-subscribers-1
  * 82 -> 83 rows read, the same calls and statements (each change alone stayed within 82).
+ * A refund names its amount (2026-12-25), which is checked against the order's price step first: one more call and
+ * statement in the full refund cases, as the part refunds always had.
  *
  * Recovery contacts (2026-11-23): a new buyer's email code also asks, in the round trip that
  * already asks whether the email is a closed account's, whether a sign-in reset named it
@@ -408,7 +410,7 @@ export interface Budget {
   meanRowsRead?: number;
 }
 
-export const BUDGETS: Record<Exclude<Capacity, "large">, Record<string, Budget>> = {
+export const BUDGETS: Record<Capacity, Record<string, Budget>> = {
   small: {
     // Cart check, 20 lines, one bundled app drawing under each line (2026-11-23): one run of the app for the
     // whole cart (never one per line) and one run of its own pricing for the offers; no write.
@@ -491,11 +493,11 @@ export const BUDGETS: Record<Exclude<Capacity, "large">, Record<string, Budget>>
     "order-refund-subscribers-3": { d1Calls: 35, d1Statements: 62, externalFetches: 2, rowsWritten: 61, rowsRead: 77, fullScans: 3 },
     "order-3-line-commit-app-subscriber": { d1Calls: 24, d1Statements: 77, externalFetches: 0, rowsWritten: 61, rowsRead: 57, fullScans: 13 },
     "order-cancel-stock-subscribers-0": { d1Calls: 22, d1Statements: 53, externalFetches: 0, rowsWritten: 22, rowsRead: 48, fullScans: 6 },
-    "order-full-refund-cancel-subscribers-0": { d1Calls: 25, d1Statements: 60, externalFetches: 0, rowsWritten: 30, rowsRead: 48, fullScans: 5 },
+    "order-full-refund-cancel-subscribers-0": { d1Calls: 26, d1Statements: 61, externalFetches: 0, rowsWritten: 30, rowsRead: 48, fullScans: 5 },
     "order-cancel-stock-subscribers-1": { d1Calls: 34, d1Statements: 72, externalFetches: 2, rowsWritten: 36, rowsRead: 68, fullScans: 6 },
-    "order-full-refund-cancel-subscribers-1": { d1Calls: 37, d1Statements: 79, externalFetches: 2, rowsWritten: 64, rowsRead: 83, fullScans: 5 },
+    "order-full-refund-cancel-subscribers-1": { d1Calls: 38, d1Statements: 80, externalFetches: 2, rowsWritten: 64, rowsRead: 83, fullScans: 5 },
     "order-cancel-stock-subscribers-3": { d1Calls: 33, d1Statements: 70, externalFetches: 2, rowsWritten: 40, rowsRead: 72, fullScans: 6 },
-    "order-full-refund-cancel-subscribers-3": { d1Calls: 36, d1Statements: 76, externalFetches: 2, rowsWritten: 78, rowsRead: 104, fullScans: 5 },
+    "order-full-refund-cancel-subscribers-3": { d1Calls: 37, d1Statements: 77, externalFetches: 2, rowsWritten: 78, rowsRead: 104, fullScans: 5 },
   },
   standard: {
     // Cart check, 20 lines, one bundled app drawing under each line (2026-11-23): one run of the app for the
@@ -579,11 +581,11 @@ export const BUDGETS: Record<Exclude<Capacity, "large">, Record<string, Budget>>
     "order-refund-subscribers-3": { d1Calls: 89, d1Statements: 152, externalFetches: 18, rowsWritten: 109, rowsRead: 153, fullScans: 3 },
     "order-3-line-commit-app-subscriber": { d1Calls: 24, d1Statements: 77, externalFetches: 0, rowsWritten: 61, rowsRead: 57, fullScans: 13 },
     "order-cancel-stock-subscribers-0": { d1Calls: 22, d1Statements: 53, externalFetches: 0, rowsWritten: 22, rowsRead: 48, fullScans: 6 },
-    "order-full-refund-cancel-subscribers-0": { d1Calls: 25, d1Statements: 60, externalFetches: 0, rowsWritten: 30, rowsRead: 48, fullScans: 5 },
+    "order-full-refund-cancel-subscribers-0": { d1Calls: 26, d1Statements: 61, externalFetches: 0, rowsWritten: 30, rowsRead: 48, fullScans: 5 },
     "order-cancel-stock-subscribers-1": { d1Calls: 34, d1Statements: 72, externalFetches: 2, rowsWritten: 36, rowsRead: 68, fullScans: 6 },
-    "order-full-refund-cancel-subscribers-1": { d1Calls: 58, d1Statements: 115, externalFetches: 7, rowsWritten: 79, rowsRead: 115, fullScans: 5 },
+    "order-full-refund-cancel-subscribers-1": { d1Calls: 59, d1Statements: 116, externalFetches: 7, rowsWritten: 79, rowsRead: 115, fullScans: 5 },
     "order-cancel-stock-subscribers-3": { d1Calls: 47, d1Statements: 93, externalFetches: 6, rowsWritten: 52, rowsRead: 94, fullScans: 6 },
-    "order-full-refund-cancel-subscribers-3": { d1Calls: 100, d1Statements: 185, externalFetches: 21, rowsWritten: 135, rowsRead: 199, fullScans: 5 },
+    "order-full-refund-cancel-subscribers-3": { d1Calls: 101, d1Statements: 186, externalFetches: 21, rowsWritten: 135, rowsRead: 199, fullScans: 5 },
   },
 };
 

@@ -78,12 +78,13 @@ export {
   RECORDED_PAYMENT_METHOD,
   paymentProvidersFor,
 } from "./gateways/registry";
-export type { CheckoutGatewayPrecommitInput, PaymentProviders, PaymentProvidersSource } from "./gateways/registry";
+export type { PaymentProviders, PaymentProvidersSource } from "./gateways/registry";
 
 // --- Gateway settings ---
 export {
   getStripeSettings,
   getActivePaymentMethods,
+  getCheckoutPaymentRules,
 } from "./gateway-settings";
 export type {
   StripeSettings,
@@ -132,6 +133,7 @@ export {
   type AppliedPaymentEventStatus,
   type ApplyProviderPaymentEvent,
   type ChargeSavedPaymentMethodInput,
+  type PaymentCommandActor,
   type PaymentCommandDeps,
   type PaymentCommandSweepOutcome,
   type SavedMethodPaymentOutcome,

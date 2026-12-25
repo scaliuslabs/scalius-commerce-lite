@@ -16,7 +16,6 @@ import {
 import { marketOfPresence } from "@scalius/shared/markets";
 import { getLayoutData } from "@/lib/api/storefront";
 import { getCdnBase, getSameOriginMediaSource } from "@/lib/media-url";
-import { PRIVATE_NO_STORE_CACHE_CONTROL } from "@/lib/cache-policy";
 import { setPageCspHeader } from "@/lib/middleware-helper/csp-handler";
 import { isPaymentPage, storeScriptSources } from "@/lib/analytics-csp";
 import { storefrontInlineScriptHashes } from "@/lib/inline-script-policy";
@@ -37,7 +36,8 @@ import { readStorefrontExtensions } from "@scalius/shared/plugins/storefront-com
 import { themeAppConnectHosts } from "@/lib/extensions/stylesheets";
 import { appendClearThemePreviewCookies, readThemePreviewCookie, THEME_PREVIEW_COOKIE_NAME } from "@/lib/theme-preview-cookie";
 import { catalogRedirectBeforeReads } from "@/lib/listing-url-redirect";
-import { presenceOfRenderRequest } from "@/lib/market-presence";
+import { gonePresenceResponse } from "@/lib/market-presence";
+import { presenceOfRenderRequest } from "@/lib/render-presence";
 import { buyerPageForbidsFraming } from "@/lib/middleware-helper/buyer-page-framing";
 import { themePreviewBuyerPageNotice } from "@/lib/middleware-helper/theme-preview-buyer-page";
 import { isBuyerOwnPagePath } from "@/lib/theme-preview-route";
@@ -108,15 +108,15 @@ const responsePolicyMiddleware = defineMiddleware(async (context, next) => {
   // loads; pages already awaited this read.
   const layout = await getLayoutData();
   // A subfolder presence no active market holds is not a page (MARKETS-DESIGN
-  // D4): the URL alone decides, so it is a 404 for every buyer. Astro renders
-  // the 404 page for this empty answer; that render is left alone.
+  // D4): the URL alone decides, the same for every buyer. Astro renders the
+  // 404 page for an empty 404; that render is left alone.
   const presence = getRuntimePresence();
   if (
     presence && layout && !marketOfPresence(layout.markets ?? { markets: [] }, presence)
     && context.routePattern !== "/404" && context.routePattern !== "/500"
   ) {
     await response.body?.cancel().catch(() => undefined);
-    return new Response(null, { status: 404, headers: { "Cache-Control": PRIVATE_NO_STORE_CACHE_CONTROL } });
+    return gonePresenceResponse(request.method, url);
   }
   response.headers.set("X-Storefront-Build", BUILD_ID);
   // The cache lane, decided in one place (response-cache-lane.ts): only a MISS is stored.

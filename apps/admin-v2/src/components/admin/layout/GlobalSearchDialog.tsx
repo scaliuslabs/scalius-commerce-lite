@@ -14,8 +14,10 @@ import {
   Inbox,
   Languages,
   Layers,
+  LogOut,
   PackageMinus,
   Plug,
+  Plus,
   Search,
   Settings,
   SunMoon,
@@ -31,6 +33,7 @@ import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { useDebounce } from "~/hooks/use-debounce";
 import { apiData } from "~/lib/api";
+import { toast } from "~/lib/toast";
 import { appSurfacesQueryOptions } from "~/lib/api-query-options/apps";
 import { writeListSearch } from "~/lib/list-search";
 import { orderMessages, orderStatusLabel } from "~/i18n/orders";
@@ -88,6 +91,11 @@ const MAX_PLACES = 7;
 const RECENT_KEY = "scalius.search.recent";
 /** Everyday tasks that live inside a page, found by name like the pages themselves. */
 const TASKS: ReadonlyArray<{ key: ShellKey & KeywordKey; to: string; search?: Record<string, string>; icon: Entry["icon"] }> = [
+  { key: "addProduct", to: "/admin/products/new", icon: Plus },
+  { key: "addOrder", to: "/admin/orders/new", icon: Plus },
+  { key: "addCustomer", to: "/admin/customers/new", icon: Plus },
+  { key: "addDiscount", to: "/admin/discounts/new", icon: Plus },
+  { key: "addCollection", to: "/admin/collections/new", icon: Plus },
   { key: "lowStock", to: "/admin/inventory", search: { section: "alerts" }, icon: PackageMinus },
   { key: "printLabels", to: "/admin/inventory/labels", icon: Barcode },
   { key: "suppliers", to: "/admin/inventory/suppliers", icon: Truck },
@@ -208,6 +216,11 @@ export function GlobalSearchDialog({ nav, canOpen, goKeys, open, setOpen }: Glob
     const found = (key: string) => matches(terms, pageWords(key));
     const tasks: Entry[] = TASKS.filter((task) => canOpen(task.to) && found(task.key))
       .map((task) => ({ id: `task:${task.key}`, label: t(task.key), to: task.to, search: task.search, icon: task.icon }));
+    if (found("signOut")) {
+      tasks.push({ id: "run:signOut", label: t("signOut"), icon: LogOut, run: () => {
+        void import("~/lib/end-session").then(({ signOutOfDashboard }) => signOutOfDashboard()).catch(() => toast.error(t("signOutFailed")));
+      } });
+    }
     // Settings share one index with the settings column's search: pages, cards
     // ("cod", "courier", "ভ্যাট") and things kept elsewhere (templates, language).
     const settings = searchSettings(needle);

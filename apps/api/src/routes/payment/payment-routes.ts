@@ -1,3 +1,4 @@
+import { presencePath } from "@scalius/shared/markets";
 import { trimTrailingCharacter } from "@scalius/shared/text-scan";
 // Public payment routes for every gateway, mounted at /payment:
 //   POST /{provider}/session    create (or replay) a buyer payment session
@@ -41,7 +42,7 @@ const app = new OpenAPIHono<{ Bindings: Env }>();
 const RECEIPT_TOKEN_HEADER = "X-Receipt-Token";
 const providerParamSchema = z.object({ provider: z.string().min(1).max(160) });
 
-/** The buyer's proof for paying the order: its receipt, or the pay link staff sent (`orders/pay-links.ts`). */
+/** The buyer's proof for paying the order: its receipt, or the pay link staff sent (`order-kernel/pay-links.ts`). */
 async function paymentProof(
   c: { req: { header: (name: string) => string | undefined } },
   db: Database,
@@ -218,16 +219,18 @@ async function buildReturnRedirectUrl(
   result?: HostedPaymentReturnResult,
 ): Promise<string> {
   const storefront = trimTrailingCharacter((c.env?.STOREFRONT_URL || new URL(c.req.url).origin), "/");
-  if (orderId) {
-    const order = await c.get("db").select({ id: orders.id }).from(orders).where(eq(orders.id, orderId)).get();
-    if (!order) return `${storefront}/checkout?error=invalid_order`;
-  }
+  const order = orderId
+    ? await c.get("db").select({ presence: orders.presence }).from(orders).where(eq(orders.id, orderId)).get()
+    : null;
+  if (orderId && !order) return `${storefront}/checkout?error=invalid_order`;
+  // Back into the presence the order was placed on: a buyer who paid from /bn reads a Bangla receipt.
+  const page = (path: string) => new URL(presencePath(order?.presence, path), storefront);
   const { query } = request;
   const returnTo = query.return_to ?? query.returnTo;
   const paymentType = callbackPaymentType(query);
 
   if (returnTo === "account" && orderId) {
-    const url = new URL(`${storefront}/account/orders/${encodeURIComponent(orderId)}`);
+    const url = page(`/account/orders/${encodeURIComponent(orderId)}`);
     url.searchParams.set("payment", provider);
     if (result) url.searchParams.set("result", result);
     if (paymentType) url.searchParams.set("paymentType", paymentType);
@@ -239,7 +242,7 @@ async function buildReturnRedirectUrl(
     return new URL(`/checkout/continue/${encodeURIComponent(continuationId)}`, storefront).toString();
   }
 
-  const url = new URL(returnTo === "pay" && orderId ? `${storefront}/pay` : `${storefront}/order-success`);
+  const url = page(returnTo === "pay" && orderId ? "/pay" : "/order-success");
   url.searchParams.set("orderId", orderId);
   url.searchParams.set("payment", provider);
   if (result) url.searchParams.set("result", result);

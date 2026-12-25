@@ -10,7 +10,7 @@ import { orderErrorMessage, useOrderCommand } from "~/lib/api-mutations/orders";
 import { Button } from "~/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
 import { useHydrated } from "~/hooks/use-hydrated";
-import { useCurrency } from "~/hooks/use-currency";
+import { useOrderMoney } from "~/hooks/use-order-currency";
 import { useOrderActionPermissions } from "~/hooks/use-order-action-permissions";
 import { useOpenedOnce } from "~/hooks/use-opened-once";
 import { useMessages } from "~/i18n";
@@ -40,7 +40,7 @@ const RETURNABLE_ORDER_STATUSES = new Set(["delivered", "completed"]);
 
 export function OrderReturnsCard({ order, onRefund }: { order: Order; onRefund: () => void }) {
   const t = useMessages(orderReturnMessages);
-  const { fmt } = useCurrency();
+  const { fmt } = useOrderMoney(order);
   const hydrated = useHydrated();
   const actions = useOrderActionPermissions();
   const canManage = actions.canChangeOrderStatus;

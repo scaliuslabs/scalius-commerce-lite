@@ -19,7 +19,7 @@ import {
   PLUGIN_FUNCTION_SCHEMAS,
   PLUGIN_MESSAGE_ANY_SCOPE,
   PLUGIN_MESSAGE_LIMITS,
-  PLUGIN_MESSAGE_RECIPIENT_RULE,
+  PLUGIN_MESSAGE_KEY_RULE, PLUGIN_MESSAGE_RECIPIENT_RULE,
   pluginMessageTextFits,
   parsePluginManifest,
   pluginHandlerInventory,
@@ -51,6 +51,7 @@ import {
 } from "@scalius/shared/plugins/customer-roles";
 import {
   checkPluginJobStep,
+  checkPluginJobTime,
   PLUGIN_JOB_ID_PATTERN,
   PLUGIN_JOB_INPUT_MAX_BYTES,
   PLUGIN_JOB_KEY_PATTERN,
@@ -77,7 +78,7 @@ import type { AppLineInputDeclaration } from "@scalius/shared/line-properties";
 import type { EventFacts, EventTopic } from "@scalius/shared/events";
 import type { AppErrorCode } from "@scalius/shared/plugins/app-errors";
 import { pluginUiFormInputs, pluginUiFormSubmission, type PluginUiFormSubmission, type PluginUiInputDraft } from "@scalius/shared/plugins/ui-form";
-import type { PluginApiCallInput, PluginApiResult, PluginEvent, PluginRouteRequest, PluginStoreInfo } from "./context";
+import type { PluginApiCallInput, PluginApiResult, PluginEvent, PluginMessageResult, PluginRouteRequest, PluginStoreInfo } from "./context";
 import {
   invokePluginDefinition,
   type PluginContextSeed,
@@ -148,7 +149,7 @@ export interface PluginTestHarnessOptions {
    * (every `ctx.*` call, `ctx.api.call` and `ctx.http.fetch` included; 50 at
    * `small`, 1,000 at `standard`), refused past the limit with `quota_subrequests`
    * and counted as a breach, and `ctx.api.call` and `ctx.http.fetch` at most
-   * 60 a minute each (`rate_limited`). Default `small`, the default
+   * `callsPerMinute` a minute each (`rate_limited`). Default `small`, the default
    * deploy: an app that passes its tests here runs on every store.
    */
   capacity?: Capacity;
@@ -191,11 +192,17 @@ export interface PluginTestHarnessOptions {
   customers?: string[];
   /**
    * The customers subscribed to marketing, by channel. A `marketing: true`
-   * email or SMS to anyone else answers `{ queued: false }` and sends
+   * email or SMS to anyone else answers `refused` and sends
    * nothing, as on the platform (consent is per customer and channel). By
    * default every customer is subscribed on both channels.
    */
   subscribed?: { email?: string[]; sms?: string[] };
+  /**
+   * Answers an email or SMS the platform would refuse (quiet hours, the
+   * week's limit, a provider that is down): `{ status: "later", reason, at }`.
+   * Return nothing to let it go. A refused message is not in `harness.sent`.
+   */
+  refuseMessage?: (channel: "email" | "sms", input: { customerId?: string; to?: string; marketing?: boolean; idempotencyKey?: string }) => PluginMessageResult | undefined | void;
 }
 
 /** One `harness.runJob` / `harness.jobStep` step: the run and the job after it. */
@@ -281,7 +288,7 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
   const revisionKey = (name: string, id: string) => `${name}\u0000${id}`;
   const customFields = new Map<string, Record<string, unknown>>();
   const logs: PluginLogRecord[] = [];
-  /** Email idempotency keys and whether their first send was queued (the platform keeps them 24 hours). */
+  /** Email idempotency keys and whether their first send went (the platform keeps them 24 hours). */
   const emailKeys = new Map<string, boolean>();
   /** SMS idempotency keys, the same way. */
   const smsKeys = new Map<string, boolean>();
@@ -293,7 +300,7 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
     .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))
     .map(([role, entry]) => ({ role, ref: entry.ref }));
   /** Background jobs the app started, by id (`runJob` and `jobStep` run their steps). */
-  type TestJob = { id: string; name: string; input: unknown; state: unknown; status: PluginJob["status"]; done: number; total: number; message: string | null; error: string | null; steps: number; attempts: number; key: string | null; createdAt: string; updatedAt: string; finishedAt: string | null };
+  type TestJob = { id: string; name: string; input: unknown; state: unknown; status: PluginJob["status"]; done: number; total: number; message: string | null; error: string | null; steps: number; attempts: number; dueAt: number | null; key: string | null; createdAt: string; updatedAt: string; finishedAt: string | null };
   const jobs = new Map<string, TestJob>();
   let jobSerial = 0;
   /** Files staff gave the app's admin forms (`harness.upload`), by id; `ctx.uploads` reads them as the host does. */
@@ -316,9 +323,13 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
     }
     return upload;
   };
+  const jobWaits = (job: TestJob) => job.status === "running" && job.dueAt !== null;
+  const jobDueIso = (job: TestJob) => (job.dueAt === null ? null : new Date(job.dueAt * 1000).toISOString());
+  /** Whether a drain would run the job's next step now, by the harness's clock. */
+  const jobIsDue = (job: TestJob) => job.status === "running" && (job.dueAt === null || clock() >= job.dueAt * 1000);
   const jobView = (job: TestJob): PluginJob => ({
-    id: job.id, name: job.name, status: job.status, progress: { done: job.done, total: job.total }, message: job.message, error: job.error,
-    steps: job.steps, createdAt: job.createdAt, updatedAt: job.updatedAt, finishedAt: job.finishedAt,
+    id: job.id, name: job.name, status: jobWaits(job) ? "waiting" : job.status, progress: { done: job.done, total: job.total }, message: job.message, error: job.error,
+    steps: job.steps, dueAt: jobWaits(job) ? jobDueIso(job) : null, createdAt: job.createdAt, updatedAt: job.updatedAt, finishedAt: job.finishedAt,
   });
   const finishJob = (job: TestJob, status: "done" | "failed", error: PluginJobErrorCode | null) => {
     job.status = status;
@@ -362,13 +373,12 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
   const clock = options.clock ?? Date.now;
   /** Limit breaches the app caused (the platform stops an app after `breachesBeforeStop` in an hour). */
   const breaches: Array<{ kind: "subrequests"; at: number }> = [];
-  /** `ctx.api.call` and `ctx.http.fetch` share the platform's standard limiter: 60 a minute each, per app. */
-  const RATE_PER_MINUTE = 60;
+  /** `ctx.api.call` and `ctx.http.fetch`: `callsPerMinute` each. */
   const recent: Record<"api" | "http", number[]> = { api: [], http: [] };
   const withinRate = (purpose: "api" | "http") => {
     const now = clock();
     recent[purpose] = recent[purpose].filter((at) => now - at < 60_000);
-    if (recent[purpose].length >= RATE_PER_MINUTE) return false;
+    if (recent[purpose].length >= caps.callsPerMinute) return false;
     recent[purpose].push(now);
     return true;
   };
@@ -385,9 +395,9 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
           refuse("quota_subrequests", `More than ${caps.subrequests} platform calls in one run.`);
         }
         if (name === "apiCall" && !withinRate("api")) {
-          return { ok: false, status: 429, data: null, error: { code: "rate_limited", message: "Operation rate limit exceeded" } } satisfies PluginApiResult;
+          return { ok: false, status: 429, data: null, error: { code: "rate_limited", message: `Over ${caps.callsPerMinute} calls a minute; try again in a minute.`, details: { retryAfterSeconds: 60 } } } satisfies PluginApiResult;
         }
-        if (name === "httpFetch" && !withinRate("http")) refuse("rate_limited", "Too many outbound requests; try again in a minute.");
+        if (name === "httpFetch" && !withinRate("http")) refuse("rate_limited", `Over ${caps.callsPerMinute} outbound requests a minute; try again in a minute.`);
         return (method as (...callArgs: unknown[]) => unknown)(...args);
       };
     }
@@ -417,6 +427,7 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
     if (message.marketing === true) {
       if (!permissions.has("marketing.send")) refuse("messaging_not_allowed", "Marketing messages need the write_marketing scope.");
       if (message.customerId === undefined) refuse("messaging_invalid", "Marketing messages go to a customerId (consent is per customer).");
+      if ((input as { idempotencyKey?: unknown }).idempotencyKey === undefined) refuse("messaging_invalid", PLUGIN_MESSAGE_KEY_RULE);
     } else {
       if ((message.customerId === undefined) === (message.to === undefined)) refuse("messaging_invalid", "Pass exactly one of customerId or to.");
       if (message.customerId !== undefined && !permissions.has("customers.view")) refuse("messaging_not_allowed", "Sending to customers needs the read_customers scope.");
@@ -428,6 +439,23 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
       if (typeof message.to !== "string" || !message.to.trim()) refuse("messaging_invalid", channel === "email" ? "to is an e-mail address." : "to is a phone number (+8801XXXXXXXXX).");
       if (!recipientAllowed(channel, message.to.trim())) refuse("messaging_recipient_not_allowed", PLUGIN_MESSAGE_RECIPIENT_RULE);
     }
+  };
+
+  /** One email or SMS as the platform answers it: once per key, to a subscriber when it is marketing, unless the test refuses it. */
+  const sendMessage = (input: unknown, channel: "email" | "sms", keys: Map<string, boolean>, outbox: unknown[]): PluginMessageResult => {
+    checkMessage(input, channel);
+    const key = (input as { idempotencyKey?: unknown }).idempotencyKey;
+    if (key !== undefined) {
+      if (typeof key !== "string" || !/^[\x20-\x7E]{8,200}$/u.test(key)) refuse("messaging_invalid", "idempotencyKey is 8 to 200 printable characters.");
+      // A repeat answers the first outcome and sends nothing.
+      if (keys.has(key)) return { status: "sent", duplicate: true };
+    }
+    if (!consented(input, channel)) return { status: "refused", reason: "no_consent" };
+    const refused = options.refuseMessage?.(channel, copy(input) as { customerId?: string });
+    if (refused) return refused;
+    if (typeof key === "string") keys.set(key, true);
+    outbox.push(copy(input));
+    return { status: "sent" };
   };
 
   /** A marketing message goes out only to a customer subscribed on its channel (apps/api/src/plugins/messaging.ts). */
@@ -616,32 +644,8 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
     // field's value or send_messages_any; a marketing one write_marketing and
     // a customerId (consent is per customer); otherwise exactly one recipient.
     // An idempotency key sends once (the platform keeps it 24 hours).
-    messagingEmail: async (input) => {
-      checkMessage(input, "email");
-      const key = (input as { idempotencyKey?: unknown }).idempotencyKey;
-      if (key !== undefined) {
-        if (typeof key !== "string" || !/^[\x20-\x7E]{8,200}$/u.test(key)) refuse("messaging_invalid", "idempotencyKey is 8 to 200 printable characters.");
-        // A repeat answers the first outcome and sends nothing.
-        if (emailKeys.has(key)) return { queued: emailKeys.get(key)!, duplicate: true };
-      }
-      const queued = consented(input, "email");
-      if (typeof key === "string") emailKeys.set(key, queued);
-      if (queued) sent.emails.push(copy(input));
-      return { queued };
-    },
-    messagingSms: async (input) => {
-      checkMessage(input, "sms");
-      const key = (input as { idempotencyKey?: unknown }).idempotencyKey;
-      if (key !== undefined) {
-        if (typeof key !== "string" || !/^[\x20-\x7E]{8,200}$/u.test(key)) refuse("messaging_invalid", "idempotencyKey is 8 to 200 printable characters.");
-        // A repeat answers the first outcome and sends nothing.
-        if (smsKeys.has(key)) return { queued: smsKeys.get(key)!, duplicate: true };
-      }
-      const queued = consented(input, "sms");
-      if (typeof key === "string") smsKeys.set(key, queued);
-      if (queued) sent.sms.push(copy(input));
-      return { queued };
-    },
+    messagingEmail: async (input) => sendMessage(input, "email", emailKeys, sent.emails),
+    messagingSms: async (input) => sendMessage(input, "sms", smsKeys, sent.sms),
     messagingNotifyStaff: async (input) => void sent.notices.push(copy(input)),
     messagingPush: async (input) => {
       if (!pluginScopePermissions(manifest.scopes).has("customers.view")) refuse("messaging_not_allowed", "Sending to customers needs the read_customers scope.");
@@ -720,38 +724,40 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
       const held = roles.get(customerId) ?? new Map<string, { ref: string | null; grantedAt: string }>();
       return rolesOf(customerId).map((entry) => ({ ...entry, grantedAt: held.get(entry.role)!.grantedAt }));
     },
-    // The host's checks (apps/api/src/plugins/jobs.ts): a declared job, 16 KiB of input, an idempotent key, the store's running jobs.
+    // The host's checks (apps/api/src/plugins/jobs.ts): a declared job, 16 KiB of input, an idempotent key, a time at most 60 days ahead, the jobs an app may have running or waiting.
     jobsStart: async (nameInput, optionsInput) => {
       if (typeof nameInput !== "string" || !manifest.jobs.some((job) => job.name === nameInput)) {
         refuse("jobs_undeclared", `Job ${String(nameInput).slice(0, 48)} is not declared in the manifest.`);
       }
-      const startOptions = (optionsInput ?? {}) as { input?: unknown; key?: unknown };
-      if (typeof startOptions !== "object" || Array.isArray(startOptions)) refuse("jobs_invalid", "options is { input?, key? }.");
+      const startOptions = (optionsInput ?? {}) as { input?: unknown; key?: unknown; at?: unknown };
+      if (typeof startOptions !== "object" || Array.isArray(startOptions)) refuse("jobs_invalid", "options is { input?, key?, at? }.");
       const input = startOptions.input === undefined ? null : startOptions.input;
       const bytes = pluginJsonBytes(input);
       if (bytes === null) refuse("jobs_invalid", "input must be JSON.");
       if (bytes > PLUGIN_JOB_INPUT_MAX_BYTES) refuse("jobs_invalid", `input is at most ${PLUGIN_JOB_INPUT_MAX_BYTES / 1024} KiB of JSON.`);
       const key = startOptions.key;
       if (key !== undefined && (typeof key !== "string" || !PLUGIN_JOB_KEY_PATTERN.test(key))) refuse("jobs_invalid", "key is 8 to 200 printable characters.");
+      const time = startOptions.at === undefined ? null : checkPluginJobTime(startOptions.at, clock());
+      if (time && !time.ok) refuse("jobs_invalid", time.message);
+      const dueAt = time ? time.seconds : null;
       if (typeof key === "string") {
         const earlier = [...jobs.values()].find((job) => job.name === nameInput && job.key === key);
         if (earlier) {
           if (JSON.stringify(earlier.input) !== JSON.stringify(input)) refuse("jobs_key_reused", "This key started the job with a different input.");
-          return { id: earlier.id, status: earlier.status };
+          return { id: earlier.id, status: jobView(earlier).status };
         }
       }
-      const limit = caps.runningJobs;
-      if ([...jobs.values()].filter((job) => job.status === "running").length >= limit) {
-        refuse("jobs_limit", `An app runs at most ${limit} jobs at once; wait for one to finish.`);
-      }
+      const open = [...jobs.values()].filter((job) => job.status === "running");
+      if (dueAt === null && open.filter((job) => !jobWaits(job)).length >= caps.runningJobs) refuse("jobs_limit", `An app runs at most ${caps.runningJobs} jobs at once; wait for one to finish.`);
+      if (open.length >= caps.waitingJobs) refuse("jobs_limit", `An app may have at most ${caps.waitingJobs} jobs that have not ended, waiting ones (at) included; cancel one, or let one end first.`);
       jobSerial += 1;
       const now = new Date().toISOString();
       const id = `job_${jobSerial.toString(16).padStart(32, "0")}`;
       jobs.set(id, {
         id, name: nameInput, input: copy(input), state: null, status: "running", done: 0, total: 0, message: null, error: null,
-        steps: 0, attempts: 0, key: typeof key === "string" ? key : null, createdAt: now, updatedAt: now, finishedAt: null,
+        steps: 0, attempts: 0, dueAt, key: typeof key === "string" ? key : null, createdAt: now, updatedAt: now, finishedAt: null,
       });
-      return { id, status: "running" };
+      return { id, status: dueAt === null ? "running" : "waiting" };
     },
     jobsGet: async (id) => {
       const job = typeof id === "string" && PLUGIN_JOB_ID_PATTERN.test(id) ? jobs.get(id) : undefined;
@@ -764,8 +770,15 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
       return [...jobs.values()].filter((job) => listOptions.name === undefined || job.name === listOptions.name)
         .reverse().slice(0, limit).map(jobView);
     },
-    jobsCancel: async (id) => {
-      const job = typeof id === "string" ? jobs.get(id) : undefined;
+    jobsCancel: async (which) => {
+      if (typeof which === "object" && which !== null) {
+        const { name, key } = which as { name?: unknown; key?: unknown };
+        if (typeof name !== "string" || typeof key !== "string" || !PLUGIN_JOB_KEY_PATTERN.test(key)) refuse("jobs_invalid", "Cancel a job by its id, or by { name, key }.");
+        const keyed = [...jobs.values()].find((entry) => entry.name === name && entry.key === key);
+        if (keyed?.status === "running") finishJob(keyed, "failed", "cancelled");
+        return keyed ? jobView(keyed) : null;
+      }
+      const job = typeof which === "string" ? jobs.get(which) : undefined;
       if (!job) refuse("jobs_not_found", "The job was not found.");
       if (job.status === "running") finishJob(job, "failed", "cancelled");
       return jobView(job);
@@ -837,9 +850,12 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
    * reads the test passed itself; the targets then take their revisions.
    */
   const resolveReads = (declarations: readonly FunctionReadDeclaration[], input: unknown, given: FunctionReads | undefined) => {
-    const value = input as { cart?: { customer?: { id?: string } | null; lines?: Array<{ variantId: string; productId: string }>; attributes?: Record<string, string> } | null; customer?: { id?: string } | null; attributes?: Record<string, string> };
+    type Sku = { variantId: string; productId: string };
+    type Line = Sku & { bundle?: { parent?: Sku | null } | null };
+    const value = input as { cart?: { customer?: { id?: string } | null; lines?: Line[]; attributes?: Record<string, string> } | null; order?: { lines?: Line[] } | null; customer?: { id?: string } | null; attributes?: Record<string, string> };
     const customerId = value.cart?.customer?.id ?? value.customer?.id ?? null;
-    const lines = value.cart?.lines ?? [];
+    // A bundle's own SKU and product (`bundle.parent`) are read beside its lines', as the host reads them.
+    const lines = (value.cart?.lines ?? value.order?.lines ?? []).flatMap((line) => [line, ...(line.bundle?.parent ? [line.bundle.parent] : [])]);
     // A checkout attribute's answer: `cart.attributes` by `<app id>.<key>`, a Buyer UI input's own `attributes` by bare key.
     const attribute = (key: string) => value.cart?.attributes?.[`${manifest.id}.${key}`] ?? value.attributes?.[key];
     const now = (input as { now?: string }).now ?? functionClock(clock());
@@ -926,15 +942,20 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
     return { ...input, cart: { ...cart, ...(attributes !== undefined ? { attributes } : {}), ...(customer !== undefined ? { customer } : {}) } } as T;
   };
 
+  const stoppedByLimit = (result: PluginInvocationResult | undefined) => result?.error?.code === "rate_limited" && !result.error.uncertain;
+
   /** Runs one step of a running job, as the platform's drain does (attempts, validation, done). */
   const stepJob = async (id: string): Promise<PluginJobTestStep> => {
     const job = jobs.get(id);
     if (!job) throw new Error(`No job ${id}.`);
     if (job.status !== "running") throw new Error(`Job ${id} is ${job.status}.`);
-    let result = await run({ kind: "job", name: job.name, job: { id, name: job.name, input: copy(job.input), state: copy(job.state), step: job.steps + 1 } });
+    if (!jobIsDue(job)) throw new Error(`Job ${id} waits until ${jobDueIso(job)}: move the harness's \`clock\` there first.`);
+    let result = await run({ kind: "job", name: job.name, job: { id, name: job.name, input: copy(job.input), state: copy(job.state), step: job.steps + 1, dueAt: jobDueIso(job) } });
     // Cancelled during the step: nothing commits.
     if (job.status !== "running") return { result, job: jobView(job) };
-    const checked = result.ok ? checkPluginJobStep(result.value) : null;
+    // Stopped by a minute's limit before it sent anything: the same step later, no attempt spent.
+    if (stoppedByLimit(result)) return { result, job: jobView(job) };
+    const checked = result.ok ? checkPluginJobStep(result.value, clock()) : null;
     if (!checked || !checked.ok) {
       const code: PluginJobErrorCode = checked ? "job_invalid_step" : "job_step_failed";
       if (checked && !checked.ok) result = { ...result, ok: false, value: null, error: { code, message: checked.message } };
@@ -946,6 +967,7 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
     const step = checked.value;
     job.steps += 1;
     job.attempts = 0;
+    job.dueAt = step.at;
     if (!step.state.keep) job.state = step.state.value;
     if (step.progress) {
       job.done = step.progress.done;
@@ -1200,19 +1222,22 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
     },
     /** The capacity the harness enforces (`options.capacity`, default `small`). */
     capacity: options.capacity ?? "small",
-    /** Runs one step of a job the app started, as the platform's drain does. */
+    /** Runs one step of a job the app started, as the platform's drain does; a waiting job runs once `clock` reaches its `dueAt`. */
     jobStep: (id: string) => stepJob(id),
     /**
      * Starts a declared job as `ctx.jobs.start` does and runs its steps until
-     * it is done or failed (or `maxSteps`, default 100): a failed step is
+     * it is done, failed or waiting for a time `clock` has not reached (or
+     * `maxSteps`, default 100): a failed step is
      * tried again right away, three attempts in all, as the platform tries it
-     * a minute later.
+     * a minute later. A step stopped by a minute's limit (`rate_limited`)
+     * before it sent anything ends the call and spends no attempt: move
+     * `clock` on and call `jobStep`.
      */
-    runJob: async (name: string, startOptions: { input?: unknown; key?: string; maxSteps?: number } = {}): Promise<{ job: PluginJob; steps: PluginJobTestStep[] }> => {
+    runJob: async (name: string, startOptions: { input?: unknown; key?: string; at?: string; maxSteps?: number } = {}): Promise<{ job: PluginJob; steps: PluginJobTestStep[] }> => {
       const { maxSteps = 100, ...start } = startOptions;
       const { id } = await bridge.jobsStart!(name, start);
       const steps: PluginJobTestStep[] = [];
-      while (jobs.get(id)!.status === "running" && steps.length < maxSteps) steps.push(await stepJob(id));
+      while (jobIsDue(jobs.get(id)!) && steps.length < maxSteps && !stoppedByLimit(steps.at(-1)?.result)) steps.push(await stepJob(id));
       return { job: jobView(jobs.get(id)!), steps };
     },
     cron: (name: string, scheduledAt = new Date().toISOString()) => run({ kind: "cron", name, scheduledAt }),
