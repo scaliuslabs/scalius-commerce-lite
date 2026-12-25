@@ -54,8 +54,9 @@ export function SignOutButton({ label = "signOut" }: { label?: AuthMessageKey })
     setBusy(true);
     clearPendingTwoFactorMethods();
     try {
-      const { endSession } = await import("@/lib/end-session");
-      await endSession();
+      const { signOutOfDashboard } = await import("@/lib/end-session");
+      if (!await signOutOfDashboard()) setBusy(false);
+      return;
     } catch {
       // The sign-in page reads the session again and sends a live one onward.
     }

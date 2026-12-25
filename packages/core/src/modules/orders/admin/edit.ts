@@ -1,52 +1,29 @@
 // Editing an order's customer and delivery details.
 import { buildBatchGuard, isBatchGuardError, safeBatch, type Database } from "@scalius/database/client";
-import { orders, customerAddresses, customers, deliveryShipments, firstCustomerAddressId, FulfillmentStatus } from "@scalius/database/schema";
+import { orders, orderItems, orderTaxSnapshots, customerAddresses, customers, deliveryShipments, firstCustomerAddressId, FulfillmentStatus } from "@scalius/database/schema";
 import { sql, eq, inArray, isNull, and } from "drizzle-orm";
 import { customerAddressColumns, guestRecordForContact, insertCustomer, resolveAddress } from "../../customers";
 import { orderAddressInput, orderShippingAddressColumns } from "../shipping-address";
 import { orderBillingAddressColumns, resolveStaffBillingAddress } from "../billing-address";
+import { fromMinor } from "@scalius/shared/money";
 import { nanoid } from "nanoid";
 import type { OrderDetailsEditInput } from "../validation";
+import { ledgerTotalsCondition, paymentLedgerTotalsSql, requestSessionCancelStatement, type PaymentLedgerTotals } from "../../payments";
 import { NotFoundError, ConflictError, OrderRevisionConflictError, ValidationError } from "@scalius/core/errors";
 import { orderWriteConflict } from "../../order-kernel";
 import { buildOrderEventInsert, newOrderEventId } from "../timeline";
 import { validateCustomerPhoneCountry } from "../../settings";
+import { readStoreCurrency } from "../../markets";
+import { priceIncrementForCurrency } from "../../settings";
 import { getOrderEditReadiness, orderEditLockMessage } from "./readiness";
+import {
+    deliveryChargeAt, deliveryChargeLockSql, deliveryDestinationOf, deliveryIsDiscounted, deliveryTimelineData,
+    offeredMethodColumns, rechargeOrder, type DeliveryChargeChange, type DeliveryChargeLock, type RechargedOrder,
+} from "./delivery-charge";
+import { changedOrderDetails } from "./detail-fields";
 import { type SQLiteBatchItem, OPEN_ORDER_STATUSES, parcelOutCondition } from "./shared";
 
 const ORDER_DETAILS_GUARD_MARKER = "order_details_conflict";
-
-const ORDER_DETAIL_FIELDS = [
-    "customerName",
-    "customerPhone",
-    "customerEmail",
-    "shippingAddress",
-    "shippingAddressLine2",
-    "shippingCountryCode",
-    "shippingDependentLocality",
-    "shippingLocality",
-    "shippingAdminArea",
-    "shippingPostalCode",
-    "shippingCompany",
-    "shippingName",
-    "shippingPhone",
-    "shippingValidationSkipped",
-    "city",
-    "zone",
-    "area",
-    "billingSameAsShipping",
-    "billingName",
-    "billingCompany",
-    "billingAddress",
-    "billingAddressLine2",
-    "billingCountryCode",
-    "billingDependentLocality",
-    "billingLocality",
-    "billingAdminArea",
-    "billingPostalCode",
-    "billingPhone",
-    "billingValidationSkipped",
-] as const;
 
 /** The input fields of the shipping address: any one sent replaces the order's address. */
 const SHIPPING_INPUT_FIELDS = [
@@ -64,10 +41,77 @@ const SHIPPING_INPUT_FIELDS = [
 ] as const satisfies ReadonlyArray<keyof OrderDetailsEditInput>;
 
 /**
+ * What the new address does to the order's delivery charge, whether or not
+ * the edit took it. All amounts are minor units of the order's currency.
+ */
+export interface OrderDeliveryChange extends DeliveryChargeChange {
+    /** The order after this edit: its new charge, or the one it kept. */
+    applied: boolean;
+    /** Why the total can't move although the address can; null when it can. */
+    locked: DeliveryChargeLock | null;
+    /** The order's money with the offered charge; null when there is no offer or it can't be taken. */
+    after: Pick<RechargedOrder, "totalAmountMinor" | "balanceDueMinor" | "giveBackMinor"> | null;
+}
+
+const DELIVERY_LOCK_MESSAGES: Record<DeliveryChargeLock, string> = {
+    invoice: "This order's invoice is issued, so its delivery charge can't change.",
+    deposit: "This order is paid with a deposit, so its delivery charge can't change.",
+    refunded: "This order has a refund or a return, so its delivery charge can't change.",
+    paying: "The customer is paying for this order right now. Try again in a few minutes.",
+    tax: "This order's tax was worked out by a tax app, so its delivery charge can't change.",
+    discount: "A discount pays for this order's delivery, so its delivery charge can't change.",
+    cash: "The new total can't be paid in cash, so the delivery charge can't change.",
+};
+
+/** The offer for the order at its new address, and its money with it. */
+async function planDeliveryChange(
+    db: Database,
+    order: typeof orders.$inferSelect,
+    address: Parameters<typeof deliveryDestinationOf>[0],
+): Promise<{ change: OrderDeliveryChange; recharged: RechargedOrder | null; ledger: PaymentLedgerTotals } | null> {
+    const lines = await db.select({
+        productId: orderItems.productId, variantId: orderItems.variantId, quantity: orderItems.quantity,
+        unitPriceMinor: orderItems.unitPriceMinor, fulfillmentType: orderItems.fulfillmentType,
+    }).from(orderItems).where(eq(orderItems.orderId, order.id));
+    const found = await deliveryChargeAt(db, order, deliveryDestinationOf(address), lines);
+    if (!found) return null;
+    const [facts, tax, store] = await Promise.all([
+        db.select({ locked: deliveryChargeLockSql(order.id), ...paymentLedgerTotalsSql(order.id) }).from(orders).where(eq(orders.id, order.id)).get(),
+        db.select({ rateSnapshot: orderTaxSnapshots.rateSnapshot, pricesIncludeTax: orderTaxSnapshots.pricesIncludeTax })
+            .from(orderTaxSnapshots).where(eq(orderTaxSnapshots.orderId, order.id)).get(),
+        readStoreCurrency(db),
+    ]);
+    const ledger = facts ?? { locked: null, receivedMinor: 0, returnedMinor: 0, withdrawnMinor: 0 };
+    // A discount that pays for delivery: its record holds the amount, and the buyer was promised it.
+    const fixed = ledger.locked ?? (!tax ? "tax" as const : deliveryIsDiscounted(tax.rateSnapshot) ? "discount" as const : null);
+    const asked = found.offered && !fixed && tax
+        ? rechargeOrder(order, tax, ledger, found.offered.amountMinor, priceIncrementForCurrency(store, order.currencyCode))
+        : null;
+    const locked = fixed ?? (asked?.cashIssue ? "cash" as const : null);
+    const recharged = locked ? null : asked;
+    return {
+        change: {
+            ...found,
+            applied: false,
+            locked,
+            after: recharged && {
+                totalAmountMinor: recharged.totalAmountMinor, balanceDueMinor: recharged.balanceDueMinor, giveBackMinor: recharged.giveBackMinor,
+            },
+        },
+        recharged,
+        ledger,
+    };
+}
+
+/**
  * Corrects the customer, delivery and billing details of an order that has
- * not shipped (the phone-confirmation call; an app's `orders.update`). Money,
- * items and tax snapshots are untouched: the delivery charge and tax stay as
- * placed. A changed phone links the order to that phone's customer. An
+ * not shipped (the phone-confirmation call; an app's `orders.update`). Items
+ * and their tax stay as placed. So does the delivery charge, unless the new
+ * address belongs to another delivery method and `deliveryCharge: "update"`
+ * takes its charge: the order's total, what is due or to give back and its
+ * payment state follow in the same batch, at the tax rates it was placed
+ * with. The answer says what the new address costs either way; `dryRun`
+ * answers it and writes nothing. A changed phone links the order to that phone's customer. An
  * omitted contact field keeps the order's; an edit that sends no shipping
  * field keeps the stored delivery address, and one that sends no billing
  * field keeps the billing address. The timeline line (`details_edited`,
@@ -79,7 +123,7 @@ export async function updateOrderDetails(
     orderId: string,
     data: OrderDetailsEditInput,
     actorId: string | null = null,
-): Promise<{ id: string; version: number; changedFields: string[] }> {
+): Promise<{ id: string; version: number; changedFields: string[]; deliveryChange: OrderDeliveryChange | null }> {
     const order = await db.select().from(orders)
         .where(and(eq(orders.id, orderId), isNull(orders.deletedAt)))
         .get();
@@ -130,9 +174,19 @@ export async function updateOrderDetails(
             billingPhone: order.billingPhone,
         } : {}),
     };
-    const changedFields = ORDER_DETAIL_FIELDS.filter((field) =>
-        field in next && (order[field] ?? null) !== ((next as Record<string, unknown>)[field] ?? null));
-    if (changedFields.length === 0) return { id: orderId, version: order.version, changedFields: [] };
+    const changedFields = changedOrderDetails(order, next);
+    const planned = address ? await planDeliveryChange(db, order, next as Parameters<typeof deliveryDestinationOf>[0]) : null;
+    if (data.dryRun) return { id: orderId, version: order.version, changedFields, deliveryChange: planned?.change ?? null };
+    const recharged = data.deliveryCharge === "update" ? planned?.recharged ?? null : null;
+    if (data.deliveryCharge === "update" && planned && !recharged) {
+        const { locked } = planned.change;
+        throw new ConflictError(locked ? DELIVERY_LOCK_MESSAGES[locked] : "No delivery method serves this address.", { reason: locked ? `delivery_charge_${locked}` : "delivery_charge_no_method" });
+    }
+    if (recharged && data.expectedDeliveryMinor !== undefined && data.expectedDeliveryMinor !== recharged.shippingAmountMinor) {
+        throw new ConflictError("The delivery charge for this address changed. Review it again.", { reason: "delivery_charge_changed" });
+    }
+    const deliveryChange = planned && { ...planned.change, applied: recharged !== null };
+    if (changedFields.length === 0 && !recharged) return { id: orderId, version: order.version, changedFields: [], deliveryChange };
     if (data.customerPhone !== undefined && data.customerPhone !== order.customerPhone) {
         await validateCustomerPhoneCountry(db, data.customerPhone);
     }
@@ -160,6 +214,8 @@ export async function updateOrderDetails(
         eq(orders.fulfillmentStatus, FulfillmentStatus.PENDING),
         isNull(orders.shipmentClaimId),
         sql`NOT EXISTS (SELECT 1 FROM ${deliveryShipments} WHERE ${deliveryShipments.orderId} = ${orderId} AND ${parcelOutCondition()})`,
+        // New money only on the payments and documents it was worked out from.
+        ...(recharged && planned ? [ledgerTotalsCondition(orderId, planned.ledger), sql`${deliveryChargeLockSql(orderId)} IS NULL`] : []),
     );
     const statements: SQLiteBatchItem[] = [
         buildBatchGuard(db, sql`EXISTS (SELECT 1 FROM ${orders} WHERE ${editable})`, ORDER_DETAILS_GUARD_MARKER),
@@ -187,10 +243,29 @@ export async function updateOrderDetails(
     }
     const updateIndex = statements.push(db.update(orders).set({
         ...next,
+        ...(recharged && planned?.change.offered ? {
+            ...offeredMethodColumns(planned.change.offered),
+            shippingAmountMinor: recharged.shippingAmountMinor,
+            taxAmountMinor: recharged.taxAmountMinor,
+            totalAmountMinor: recharged.totalAmountMinor,
+            ...recharged.shop,
+            paidAmountMinor: recharged.paidAmountMinor,
+            balanceDueMinor: recharged.balanceDueMinor,
+            disputedMinor: recharged.disputedMinor,
+            paymentStatus: recharged.paymentStatus,
+        } : {}),
         customerId,
         version: resultingVersion,
         updatedAt: sql`unixepoch()`,
     }).where(editable).returning({ id: orders.id })) - 1;
+    const landed = sql`EXISTS (SELECT 1 FROM ${orders} WHERE ${orders.id} = ${orderId} AND ${orders.version} = ${resultingVersion})`;
+    if (recharged) {
+        statements.push(
+            db.update(orderTaxSnapshots).set({ rateSnapshot: recharged.rateSnapshot }).where(and(eq(orderTaxSnapshots.orderId, orderId), landed)),
+            // A payment page the buyer left open asks for the old total: it closes with the change.
+            requestSessionCancelStatement(db, orderId, landed),
+        );
+    }
     statements.push(buildOrderEventInsert(db, {
         // Time-sortable, so it reads in order with the lines around it; the version guard
         // below (and the edit's own) lets it land once, with the revision this edit made.
@@ -198,8 +273,15 @@ export async function updateOrderDetails(
         orderId,
         kind: "details_edited",
         actorId,
-        data: { fields: changedFields },
-    }, sql`EXISTS (SELECT 1 FROM ${orders} WHERE ${orders.id} = ${orderId} AND ${orders.version} = ${resultingVersion})`));
+        data: {
+            fields: changedFields,
+            ...(recharged ? {
+                ...deliveryTimelineData(order, recharged.shippingAmountMinor, planned?.change.offered?.methodName ?? null),
+                previousTotal: fromMinor(order.totalAmountMinor, order.currencyDecimalPlaces),
+                total: fromMinor(recharged.totalAmountMinor, order.currencyDecimalPlaces),
+            } : {}),
+        },
+    }, landed));
     let results: unknown[][];
     try {
         results = await safeBatch(db, statements as never) as unknown[][];
@@ -212,5 +294,5 @@ export async function updateOrderDetails(
     if ((results[updateIndex] ?? []).length === 0) {
         throw await orderWriteConflict(db, orderId, data.expectedVersion);
     }
-    return { id: orderId, version: resultingVersion, changedFields: [...changedFields] };
+    return { id: orderId, version: resultingVersion, changedFields, deliveryChange };
 }

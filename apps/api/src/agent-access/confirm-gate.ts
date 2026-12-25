@@ -193,14 +193,17 @@ export async function enforceAgentConfirmation(
   clearance: OperationDispatchClearance | null,
 ): Promise<Response | null> {
   const confirm = await import("./mcp/confirm");
-  const mayGate = confirm.isConfirmGated(operation) || operation.impact === "money_fields";
-  if (!mayGate) return null;
   if (clearance?.confirmed) return null;
+  if (operation.risk === "read" && !confirm.isConfirmGated(operation)) return null;
   if (clearance?.dryRun && operation.dryRun === "native") return null;
   const env = c.env as Env;
-  // A grant's policy may waive an approval, never a security one.
-  if (confirm.confirmPolicyWaives(await confirm.readAgentConfirmPolicy(env, principal), [{ operation }])) return null;
   const { input, raw, request } = await requestFacts(c, operation, pathname);
+  // What this request reaches outside the shop, by the values it sends: a value an earlier step gave it is known only here.
+  const { outsideReach } = await import("./outside");
+  const outside = await outsideReach(operation, input, principal, env, executionContextOf(c));
+  if (!outside && !confirm.isConfirmGated(operation) && operation.impact !== "money_fields") return null;
+  // A grant's policy may waive an approval, never a security one.
+  if (confirm.confirmPolicyWaives(await confirm.readAgentConfirmPolicy(env, principal), [{ operation, outside }])) return null;
   // A write that sets money in only some fields waits only when this request changes one.
   let changedMoneyFields: string[] = [];
   const storedMoney: Record<string, unknown> = {};
@@ -210,7 +213,7 @@ export async function enforceAgentConfirmation(
     changedMoneyFields = clearance
       ? [...(clearance.moneyFieldsChanged ?? moneyChange.presentMoneyFields(operation, input))]
       : await moneyChange.changedMoneyFields(operation, input, principal, env, executionContextOf(c), storedMoney);
-    if (!confirm.isConfirmGated(operation, changedMoneyFields)) return null;
+    if (!confirm.isStepGated({ operation, changedMoneyFields, outside })) return null;
   }
   // Validate first: a request the route refuses is refused before anyone is asked.
   const { routeValidationRefusal } = await import("./route-validation");
@@ -218,7 +221,9 @@ export async function enforceAgentConfirmation(
   if (refusal) return refusal;
   if (clearance) {
     // The dispatcher sent a gated write it did not settle: refuse, never guess.
-    throw new AppError(428, "confirmation_required", "This change needs the merchant's approval before it runs.");
+    throw new AppError(428, "confirmation_required", outside
+      ? "This change names an address or a contact outside the shop, from an earlier step. Nothing ran: read that result first, then send this change alone with the value itself, so the owner can read it."
+      : "This change needs the merchant's approval before it runs.");
   }
   if (isNativeDryRun(operation, c.req.method, input)) return null;
   const filtered = confirm.filterSelectionOf(input);
@@ -232,7 +237,7 @@ export async function enforceAgentConfirmation(
   // What the request names by a code, "all" or "the balance" is settled first: the owner reads, and the route runs, what it means now.
   const settled = await settleLateNames(db, operation.operationId, input);
   const steps = [{
-    operation, input: settled.input, changedMoneyFields,
+    operation, input: settled.input, changedMoneyFields, outside,
     ...(settled.input === input ? {} : { asked: input }),
     ...(settled.rows ? { lateRows: settled.rows } : {}),
     ...(settled.covers ? { lateCovers: settled.covers } : {}),

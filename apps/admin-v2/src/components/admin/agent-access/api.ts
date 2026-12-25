@@ -1,5 +1,7 @@
 import {
+  deleteApiV1AdminAgentAccessAllowedHosts,
   deleteApiV1AdminAgentAccessConnectionsRevoked,
+  getApiV1AdminAgentAccessAllowedHosts,
   postApiV1AdminAgentAccessConnectionsByGrantIdDismissSecurityNotice,
   deleteApiV1AdminAgentAccessGrantsByGrantId,
   getApiV1AdminAgentAccessApprovals,
@@ -52,6 +54,15 @@ export function listAgentConnections(params?: {
   kind?: AgentGrantKind;
 }): Promise<AgentConnectionsPage> {
   return typed(apiData(getApiV1AdminAgentAccessConnections({ query: params })));
+}
+
+/** The sites outside the shop an owner allowed assistants to use without asking. */
+export async function listAllowedAgentHosts() {
+  return (await apiData(getApiV1AdminAgentAccessAllowedHosts())).hosts;
+}
+
+export function removeAllowedAgentHost(host: string) {
+  return apiData(deleteApiV1AdminAgentAccessAllowedHosts({ body: { host } }));
 }
 
 export async function countClearableAgentConnections(): Promise<AgentClearableConnections> {

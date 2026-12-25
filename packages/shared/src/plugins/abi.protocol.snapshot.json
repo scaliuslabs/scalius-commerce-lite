@@ -15723,6 +15723,17 @@
        ],
        "additionalProperties": false
       },
+      "service": {
+       "anyOf": [
+        {
+         "type": "string",
+         "maxLength": 128
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
       "options": {
        "type": "object",
        "propertyNames": {
@@ -16073,6 +16084,70 @@
           "updatedAt"
          ],
          "additionalProperties": false
+        },
+        "trackingId": {
+         "anyOf": [
+          {
+           "type": "string",
+           "minLength": 1,
+           "maxLength": 256
+          },
+          {
+           "type": "null"
+          }
+         ]
+        },
+        "chargeMinor": {
+         "anyOf": [
+          {
+           "type": "integer",
+           "minimum": 0,
+           "maximum": 9007199254740991
+          },
+          {
+           "type": "null"
+          }
+         ]
+        },
+        "label": {
+         "anyOf": [
+          {
+           "anyOf": [
+            {
+             "type": "object",
+             "properties": {
+              "url": {
+               "type": "string",
+               "maxLength": 2048,
+               "format": "uri"
+              }
+             },
+             "required": [
+              "url"
+             ],
+             "additionalProperties": false
+            },
+            {
+             "type": "object",
+             "properties": {
+              "pdfBase64": {
+               "type": "string",
+               "minLength": 8,
+               "maxLength": 1400000,
+               "pattern": "^[A-Za-z0-9+/]+={0,2}$"
+              }
+             },
+             "required": [
+              "pdfBase64"
+             ],
+             "additionalProperties": false
+            }
+           ]
+          },
+          {
+           "type": "null"
+          }
+         ]
         }
        },
        "required": [
@@ -24413,6 +24488,7 @@
    "order.updated": "order",
    "order.paid": "order",
    "order.cancelled": "order",
+   "order.expired": "order",
    "order.fulfilled": "order",
    "order.refunded": "order",
    "return.updated": "return",
@@ -24765,6 +24841,21 @@
     "required": [
      "orderId",
      "previousStatus"
+    ],
+    "additionalProperties": false
+   },
+   "order.expired": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "orderId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+     }
+    },
+    "required": [
+     "orderId"
     ],
     "additionalProperties": false
    },

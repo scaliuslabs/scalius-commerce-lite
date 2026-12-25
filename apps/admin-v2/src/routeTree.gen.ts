@@ -90,6 +90,7 @@ import { Route as AdminSettingsUsersRouteImport } from './routes/admin/settings/
 import { Route as AdminSettingsWebhooksRouteImport } from './routes/admin/settings/webhooks'
 import { Route as AdminTranslationsIndexRouteImport } from './routes/admin/translations/index'
 import { Route as AdminVariantsVariantIdRouteImport } from './routes/admin/variants/$variantId'
+import { Route as AppScreenAppIdScreenIdRouteImport } from './routes/app-screen.$appId.$screenId'
 import { Route as AdminAnalyticsReportsIndexRouteImport } from './routes/admin/analytics/reports/index'
 import { Route as AdminAnalyticsReportsReportIdRouteImport } from './routes/admin/analytics/reports/$reportId'
 import { Route as AdminAppsPluginIdSectionRouteImport } from './routes/admin/apps/$pluginId_.$section'
@@ -551,6 +552,11 @@ const AdminVariantsVariantIdRoute = AdminVariantsVariantIdRouteImport.update({
   path: '/variants/$variantId',
   getParentRoute: () => AdminRoute,
 } as any)
+const AppScreenAppIdScreenIdRoute = AppScreenAppIdScreenIdRouteImport.update({
+  id: '/app-screen/$appId/$screenId',
+  path: '/app-screen/$appId/$screenId',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AdminAnalyticsReportsIndexRoute =
   AdminAnalyticsReportsIndexRouteImport.update({
     id: '/analytics/reports/',
@@ -879,6 +885,7 @@ export interface FileRoutesByFullPath {
   '/admin/settings/users': typeof AdminSettingsUsersRoute
   '/admin/settings/webhooks': typeof AdminSettingsWebhooksRoute
   '/admin/variants/$variantId': typeof AdminVariantsVariantIdRoute
+  '/app-screen/$appId/$screenId': typeof AppScreenAppIdScreenIdRoute
   '/admin/analytics/': typeof AdminAnalyticsIndexRoute
   '/admin/apps/': typeof AdminAppsIndexRoute
   '/admin/articles/': typeof AdminArticlesIndexRoute
@@ -1004,6 +1011,7 @@ export interface FileRoutesByTo {
   '/admin/settings/users': typeof AdminSettingsUsersRoute
   '/admin/settings/webhooks': typeof AdminSettingsWebhooksRoute
   '/admin/variants/$variantId': typeof AdminVariantsVariantIdRoute
+  '/app-screen/$appId/$screenId': typeof AppScreenAppIdScreenIdRoute
   '/admin/analytics': typeof AdminAnalyticsIndexRoute
   '/admin/apps': typeof AdminAppsIndexRoute
   '/admin/articles': typeof AdminArticlesIndexRoute
@@ -1133,6 +1141,7 @@ export interface FileRoutesById {
   '/admin/settings/users': typeof AdminSettingsUsersRoute
   '/admin/settings/webhooks': typeof AdminSettingsWebhooksRoute
   '/admin/variants/$variantId': typeof AdminVariantsVariantIdRoute
+  '/app-screen/$appId/$screenId': typeof AppScreenAppIdScreenIdRoute
   '/admin/analytics/': typeof AdminAnalyticsIndexRoute
   '/admin/apps/': typeof AdminAppsIndexRoute
   '/admin/articles/': typeof AdminArticlesIndexRoute
@@ -1263,6 +1272,7 @@ export interface FileRouteTypes {
     | '/admin/settings/users'
     | '/admin/settings/webhooks'
     | '/admin/variants/$variantId'
+    | '/app-screen/$appId/$screenId'
     | '/admin/analytics/'
     | '/admin/apps/'
     | '/admin/articles/'
@@ -1388,6 +1398,7 @@ export interface FileRouteTypes {
     | '/admin/settings/users'
     | '/admin/settings/webhooks'
     | '/admin/variants/$variantId'
+    | '/app-screen/$appId/$screenId'
     | '/admin/analytics'
     | '/admin/apps'
     | '/admin/articles'
@@ -1516,6 +1527,7 @@ export interface FileRouteTypes {
     | '/admin/settings/users'
     | '/admin/settings/webhooks'
     | '/admin/variants/$variantId'
+    | '/app-screen/$appId/$screenId'
     | '/admin/analytics/'
     | '/admin/apps/'
     | '/admin/articles/'
@@ -1591,6 +1603,7 @@ export interface RootRouteChildren {
   InvoicesRoute: typeof InvoicesRoute
   ScannerRoute: typeof ScannerRoute
   InvoiceOrderIdRoute: typeof InvoiceOrderIdRoute
+  AppScreenAppIdScreenIdRoute: typeof AppScreenAppIdScreenIdRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -2161,6 +2174,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/admin/variants/$variantId'
       preLoaderRoute: typeof AdminVariantsVariantIdRouteImport
       parentRoute: typeof AdminRoute
+    }
+    '/app-screen/$appId/$screenId': {
+      id: '/app-screen/$appId/$screenId'
+      path: '/app-screen/$appId/$screenId'
+      fullPath: '/app-screen/$appId/$screenId'
+      preLoaderRoute: typeof AppScreenAppIdScreenIdRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/admin/analytics/reports/': {
       id: '/admin/analytics/reports/'
@@ -2782,6 +2802,7 @@ const rootRouteChildren: RootRouteChildren = {
   InvoicesRoute: InvoicesRoute,
   ScannerRoute: ScannerRoute,
   InvoiceOrderIdRoute: InvoiceOrderIdRoute,
+  AppScreenAppIdScreenIdRoute: AppScreenAppIdScreenIdRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

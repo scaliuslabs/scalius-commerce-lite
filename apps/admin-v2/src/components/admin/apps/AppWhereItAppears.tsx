@@ -7,13 +7,14 @@
 // nothing runs.
 import { Link } from "@tanstack/react-router";
 import { ChevronRight } from "lucide-react";
+import { isCameraDocumentPath } from "@scalius/shared/scanner-auth";
 import { Card, CardDescription, CardHeader, CardTitle } from "~/components/ui/card";
 import { useMessages } from "~/i18n";
 import { appSurfacesMessages } from "~/i18n/app-surfaces";
 import { shellMessages } from "~/i18n/shell";
 import type { AppDetail } from "~/lib/api-query-options/apps";
 import { APP_PLACEMENT_SECTION } from "../layout/AdminNav";
-import { appPagePath } from "./ui/surfaces";
+import { appPagePath, appScreenPath } from "./ui/surfaces";
 
 type Message = keyof (typeof appSurfacesMessages)["en"];
 type ShellKey = keyof (typeof shellMessages)["en"];
@@ -46,7 +47,7 @@ const GROUP_ORDER: readonly AppearsGroup[] = ["settings", "navigation", "resourc
 
 /**
  * Every place the app appears, in Polaris list order: its settings pages,
- * navigation pages, resource cards and actions, Home cards, storefront
+ * full screens and navigation pages, resource cards and actions, Home cards, storefront
  * sections and blocks. They link only while the app is active (they answer
  * only then).
  */
@@ -57,6 +58,9 @@ export function appearsEntries(app: AppDetail): AppearsEntry[] {
   const featurePages = new Set(app.features.flatMap((feature) => feature.pages));
   const pages = app.admin.pages.filter((page) => !featurePages.has(page.id));
   const entries: AppearsEntry[] = [];
+  for (const screen of app.admin.screens) {
+    entries.push({ key: `screen:${screen.id}`, group: "navigation", label: screen.title, detail: { message: "fullScreen" }, to: live(appScreenPath(app.id, screen.id)) });
+  }
   for (const page of pages.filter((entry) => entry.placement === "settings")) {
     entries.push({ key: `page:${page.id}`, group: "settings", label: page.title, detail: { message: "settingsPage" }, to: live(appPagePath(app.id, page.id)) });
   }
@@ -140,6 +144,7 @@ export function AppWhereItAppears({ app }: { app: AppDetail }) {
                     {entry.to ? (
                       <Link
                         to={entry.to}
+                        reloadDocument={isCameraDocumentPath(entry.to)}
                         className="flex min-h-12 items-center gap-3 px-4 py-2 outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                       >
                         {content}

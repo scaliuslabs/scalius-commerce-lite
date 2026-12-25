@@ -34,6 +34,7 @@ The code is the truth. When a page and the code disagree, the code wins. The ver
 - `@scalius/plugin-sdk/manifest`: `parsePluginManifest`, the strict manifest parser, and the contract's tables and schemas: `EVENT_TOPICS` and each topic's facts and representation, webhook signing, function input and output schemas, custom field types, resource states, provider operations and `translationCoverage`.
 - `@scalius/plugin-sdk/testing` and `@scalius/plugin-sdk/fixtures`: the test harness, the stable-API contract checker and typed fixtures.
 - `@scalius/plugin-sdk/storefront`, `@scalius/plugin-sdk/storefront/testing`, `@scalius/plugin-sdk/island` and `@scalius/plugin-sdk/pixel`: storefront modules, their tests, client islands and pixels (buyer events, [storefront.md](storefront.md#buyer-events)).
+- `@scalius/plugin-sdk/screen`: full screens of the dashboard ([apps.md](apps.md#full-screens)).
 - The generated [stable app API reference](operations.md) and [event reference](events.md).
 
 Contract version: `2026-10` (`PLUGIN_API_VERSION`). Within one version the contract only grows. See [What we promise](promise.md) for the policy and [The contract seal](commerce-hooks.md#8-the-contract-seal) for what the tests seal.

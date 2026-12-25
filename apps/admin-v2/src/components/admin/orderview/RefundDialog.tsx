@@ -32,7 +32,7 @@ import { clampQuantity, getOrderItemName } from "./order-returns/shared";
 import {
   asksWhatRefundIsFor,
   fullRefundCancelsOrder,
-  initialRefundAmount,
+  initialRefundAmount, overpaidAmount,
   owedLineQuantities,
   refundLinesBody,
   refundableLines,
@@ -112,11 +112,12 @@ export default function RefundDialog({ order, open, onOpenChange, paid: ownPaid,
   const g = useMessages(giftCardOrderMessages);
   const why = useMessages(refundRefusalMessages);
   const owed = initialRefundAmount(order);
+  const overpaid = overpaidAmount(order);
   // Money that came late is not the order's: it can go back whatever the order owes, and it goes back first when no units are named.
   const setAside = refundSources.reduce((sum, source) => source.setAside ? sum + source.refundable : sum, 0);
   const [amount, setAmount] = useState<number | null>(owed ?? (setAside > 0 ? setAside : null));
   const [amountError, setAmountError] = useState<string | null>(null);
-  const [reason, setReason] = useState<string>(owed === null ? "requested_by_customer" : "returned_items");
+  const [reason, setReason] = useState<string>(order.refundDue > 0 ? "returned_items" : "requested_by_customer");
   const [settlement, setSettlement] = useState<RefundSettlement>("original");
   // A late payment its provider could not refund: staff may decide to pay it back by hand instead.
   const [byHand, setByHand] = useState(false);
@@ -124,7 +125,7 @@ export default function RefundDialog({ order, open, onOpenChange, paid: ownPaid,
   const [confirmedManualMinor, setConfirmedManualMinor] = useState<number | null>(null);
   const queryClient = useQueryClient();
   // A refund of what came back starts with the returned lines named.
-  const [lineQuantities, setLineQuantities] = useState<Record<string, number>>(() => owed === null ? {} : owedLineQuantities(order.items));
+  const [lineQuantities, setLineQuantities] = useState<Record<string, number>>(() => order.refundDue > 0 ? owedLineQuantities(order.items) : {});
   const lineChoices = refundableLines(order.items);
   // Money that names no item: staff say it is goodwill, so an item that comes back later is still owed in full.
   const [goodwill, setGoodwill] = useState(false);
@@ -194,7 +195,8 @@ export default function RefundDialog({ order, open, onOpenChange, paid: ownPaid,
       amountMinor: typedMinor(value, order.currencyCode),
       reason,
       lines: refundLinesBody(order.items, lineQuantities),
-      ...(asksPurpose ? { goodwill: true } : {}),
+      // Money paid beyond the total settles no item either: one that comes back later is still owed in full.
+      ...(asksPurpose || (value <= overpaid && !refundLinesBody(order.items, lineQuantities)) ? { goodwill: true } : {}),
       manualSettlementConfirmed: manual ? true : undefined,
       ...(byHand && canReturnByHand ? { returnLatePaymentByHand: true } : {}),
       ...refundSettlementBody(settlement),
@@ -262,6 +264,8 @@ export default function RefundDialog({ order, open, onOpenChange, paid: ownPaid,
               ? (order.returnDeliveryShare ?? 0) > 0
                 ? t("refund.maxOwedDelivery", { owed: money(order.refundDue), delivery: money(order.returnDeliveryShare!), amount: money(limit) })
                 : t("refund.maxOwed", { owed: money(order.refundDue), amount: money(limit) })
+              : overpaid > 0
+                ? t("refund.maxOverpaid", { owed: money(overpaid), amount: money(limit) })
               : boundByGiftCards
                 ? why("giftCardLimit", { max: money(limit) })
                 : t("refund.max", { amount: money(limit) })}

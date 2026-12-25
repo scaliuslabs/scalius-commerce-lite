@@ -12,13 +12,14 @@
 //     provider ids and sales channel ids.
 
 import { z } from "zod";
+import { PLUGIN_URL_NAME_PATTERN } from "./ids";
+
+export { PLUGIN_URL_NAME_PATTERN };
 
 /** A manifest name or data key: snake_case, at most 48 characters. */
 export const PLUGIN_KEY_PATTERN = /^[a-z][a-z0-9_]{0,47}$/;
 export const PLUGIN_KEY_RULE = "Use snake_case: a lowercase letter, then at most 47 lowercase letters, digits or underscores.";
 
-/** A name that is also a URL path segment: snake_case or kebab-case, at most 48 characters. */
-export const PLUGIN_URL_NAME_PATTERN = /^[a-z][a-z0-9_-]{0,47}$/;
 export const PLUGIN_URL_NAME_RULE = "Use snake_case or kebab-case (this name is part of a URL): a lowercase letter, then at most 47 lowercase letters, digits, underscores or hyphens.";
 
 /** An object or custom field key: snake_case, at most 64 characters. */

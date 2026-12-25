@@ -12,11 +12,11 @@ ops: dashboard.navigation.resources_search -> dashboard.navigation.menus_create 
 - Resolve every internal link target before creating items.
 
 ### Update the storefront look (`dashboard.storefront-look`)
-ops: dashboard.theme.workspace_get -> dashboard.theme.document_get -> dashboard.media.list -> dashboard.theme.draft_save -> dashboard.theme.publish -> storefront.layout.get -> storefront.homepage.get
+ops: dashboard.theme.workspace_get -> dashboard.theme.document_get -> dashboard.media.list -> dashboard.theme.draft_save -> dashboard.theme.publish[approval] -> storefront.layout.get -> storefront.homepage.get
 - Every look choice is the theme document: brand (logo, footer logo, tab icon as media ids), topBar and footer settings, homepage sections (hero slid...
 
 ### Publish a theme draft (`dashboard.theme-publish`)
-ops: dashboard.theme.workspace_get -> dashboard.theme.document_get -> dashboard.theme.draft_save -> dashboard.theme.preview_session_create -> dashboard.theme.publish -> storefront.layout.get
+ops: dashboard.theme.workspace_get -> dashboard.theme.document_get -> dashboard.theme.draft_save -> dashboard.theme.preview_session_create -> dashboard.theme.publish[approval] -> storefront.layout.get
 - Read compact workspace revisions and the draft document JSON artifact before editing; preserve unrelated content.
 
 ### Manage theme history (`dashboard.theme-history`)
@@ -28,7 +28,7 @@ ops: dashboard.theme.workspace_get -> dashboard.theme.page_draft_update
 - Use the merchant-approved handle, title, description, sections and Files media IDs.
 
 ### Stage campaign (`dashboard.campaign-content-supported-setup`)
-ops: dashboard.content.list -> dashboard.navigation.placements_manifest -> dashboard.navigation.menus_list -> dashboard.navigation.items_search -> dashboard.theme.workspace_get -> dashboard.theme.document_get -> dashboard.media.list -> dashboard.media.import_url -> dashboard.content.create -> dashboard.content.get -> dashboard.content.bulk_publish -> dashboard.navigation.items_create -> dashboard.navigation.menus_publish -> dashboard.theme.draft_save -> dashboard.theme.publish -> storefront.pages.get_by_slug -> storefront.navigation.get -> storefront.homepage.get -> storefront.layout.get
+ops: dashboard.content.list -> dashboard.navigation.placements_manifest -> dashboard.navigation.menus_list -> dashboard.navigation.items_search -> dashboard.theme.workspace_get -> dashboard.theme.document_get -> dashboard.media.list -> dashboard.media.import_url -> dashboard.content.create -> dashboard.content.get -> dashboard.content.bulk_publish -> dashboard.navigation.items_create -> dashboard.navigation.menus_publish -> dashboard.theme.draft_save -> dashboard.theme.publish[approval] -> storefront.pages.get_by_slug -> storefront.navigation.get -> storefront.homepage.get -> storefront.layout.get
 - Require exact page/SEO/media/menu/topBar/slides; staged non-atomic acceptance. Active now; canonical: same-store route path; absolute/query/fragmen...
 
 ### Update business identity and SEO (`dashboard.business-seo-settings`)

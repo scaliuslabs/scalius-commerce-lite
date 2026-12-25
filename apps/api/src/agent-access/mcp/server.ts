@@ -49,7 +49,7 @@ import {
   filterSelectionOf,
   filterSelectionRefusal,
   consumeConfirmToken,
-  isConfirmGated,
+  isStepGated,
   mintConfirmToken,
   readAgentConfirmPolicy,
   confirmPolicyWaives,
@@ -60,6 +60,7 @@ import { summaryCurrencies } from "../summary-currencies";
 import { loadStoreContext, storeContextLine } from "./context";
 import { settleLateNames, type LateRow } from "../late-names";
 import { changedMoneyFields } from "../money-change";
+import { outsideReach, type OutsideReach } from "../outside";
 import { describeForAgent, describeOperationBrief, dryRunSupportOf, filledRepeatKey } from "./describe";
 import {
   agentErrorResult,
@@ -531,15 +532,17 @@ interface PreparedStep {
   /** For a `money_fields` write: the money fields this request changes. */
   changedMoneyFields?: string[];
   storedMoney?: Record<string, unknown>;
+  /** Addresses and contacts outside the shop that no owner allowed. */
+  outside?: OutsideReach | null;
   /** The input as sent, when a name in it was settled (../late-names.ts), and the records those names meant. */
   asked?: AgentOperationInput;
   lateRows?: readonly LateRow[];
   lateCovers?: readonly string[];
 }
 
-/** Whether this step needs a person's approval (the operation's class, or a money field it changes). */
-function stepGated(step: Pick<PreparedStep, "operation" | "changedMoneyFields">): boolean {
-  return isConfirmGated(step.operation, step.changedMoneyFields);
+/** Whether this step needs a person's approval (the operation's class, a money field it changes, or what it reaches outside the shop). */
+function stepGated(step: Pick<PreparedStep, "operation" | "changedMoneyFields" | "outside">): boolean {
+  return isStepGated(step);
 }
 
 async function prepareSteps(
@@ -804,7 +807,7 @@ async function auditConfirmationRequired(
   steps: readonly ConfirmStep[],
 ): Promise<void> {
   const backend = await loadAgentAccessBackend();
-  for (const { operation } of steps.filter((step) => isConfirmGated(step.operation, step.changedMoneyFields))) {
+  for (const { operation } of steps.filter(isStepGated)) {
     try {
       await backend.writeAudit({
         grantId: principal.grantId,
@@ -859,7 +862,7 @@ async function resolveConfirmation(
     const link = await tracePhase("approval.request", () => requestAgentApproval(getDb(deps.env), deps.env, principal, {
       binding,
       rows,
-      operationIds: steps.filter((step) => isConfirmGated(step.operation, step.changedMoneyFields)).map((step) => step.operation.operationId),
+      operationIds: steps.filter(isStepGated).map((step) => step.operation.operationId),
     }, deps.ctx));
     return {
       kind: "respond",
@@ -1209,6 +1212,7 @@ async function runWrite(deps: McpServerDependencies, args: WriteArgs, ctx: ToolC
       step.changedMoneyFields = await tracePhase("write.money_fields", () => changedMoneyFields(step.operation, step.input, principal, deps.env, deps.ctx, stored), { step: step.id, operationId: step.operation.operationId });
       if (Object.keys(stored).length > 0) step.storedMoney = stored;
     }
+    step.outside = await tracePhase("write.outside", () => outsideReach(step.operation, step.input, principal, deps.env, deps.ctx), { step: step.id, operationId: step.operation.operationId });
   }
   // A gated change that names records by a code, "all" or "the balance" is settled to what they are now: that is what the owner reads, and what runs.
   for (const step of prepared) {
@@ -1243,11 +1247,12 @@ async function runWrite(deps: McpServerDependencies, args: WriteArgs, ctx: ToolC
       return agentErrorResult(errorFromUnknown(filterSelectionRefusal(filtered.operation.operationId, filterSelectionOf(filtered.input)!), filtered.operation.operationId));
     }
   }
-  const confirmSteps: ConfirmStep[] = prepared.map(({ operation, input, changedMoneyFields: changed, storedMoney, asked, lateRows, lateCovers }) => ({
+  const confirmSteps: ConfirmStep[] = prepared.map(({ operation, input, changedMoneyFields: changed, storedMoney, asked, lateRows, lateCovers, outside }) => ({
     operation,
     input,
     ...(changed ? { changedMoneyFields: changed } : {}),
     ...(storedMoney ? { storedMoney } : {}),
+    ...(outside ? { outside } : {}),
     ...(asked ? { asked } : {}),
     ...(lateRows ? { lateRows } : {}),
     ...(lateCovers ? { lateCovers } : {}),
@@ -1275,7 +1280,7 @@ async function runWrite(deps: McpServerDependencies, args: WriteArgs, ctx: ToolC
         const link = await tracePhase("approval.request", async () => requestAgentApproval(getDb(deps.env), deps.env, principal, {
           binding: await confirmBinding(confirmSteps),
           rows,
-          operationIds: confirmSteps.filter((step) => isConfirmGated(step.operation, step.changedMoneyFields)).map((step) => step.operation.operationId),
+          operationIds: confirmSteps.filter(isStepGated).map((step) => step.operation.operationId),
         }, deps.ctx));
         confirmation = { ...link, approvalRequired: true, ...approvalReason(principal, confirmSteps) };
       } else {

@@ -7,6 +7,8 @@ import {
     ShipmentStatus,
 } from "@scalius/database/schema";
 import {
+  type BookedParcel,
+  courierFor,
   type CourierProvidersSource,
   lookupShipmentByMerchantOrderId,
   COURIER_REPORT_HELD,
@@ -183,8 +185,7 @@ async function persistConfirmedExistingShipment(
     evidence: UnknownShipmentResolutionEvidence,
     providerStatus: string,
     rawProviderStatus: string,
-    externalId?: string,
-    trackingId?: string,
+    booking: Pick<BookedParcel, "externalId" | "trackingId" | "trackingUrl" | "courierChargeMinor" | "labelUrl">,
 ): Promise<void> {
     const nextMetadata = {
         ...target.metadata,
@@ -197,8 +198,7 @@ async function persistConfirmedExistingShipment(
         unknownOutcomeResolution: evidence,
     };
     const result = await db.update(deliveryShipments).set({
-        externalId: externalId || sql`${deliveryShipments.externalId}`,
-        trackingId: trackingId || sql`${deliveryShipments.trackingId}`,
+        ...booking,
         rawStatus: "confirmed_existing_shipment",
         metadata: JSON.stringify(nextMetadata),
         updatedAt: sql`unixepoch()`,
@@ -216,6 +216,13 @@ async function persistConfirmedExistingShipment(
     if (result.length === 0) {
         throw new ConflictError("Order or shipment changed. Reload before resolving shipment recovery.");
     }
+}
+
+/** The booking staff found in the courier's own panel, with the courier's page for it. */
+async function confirmedByStaff(courierId: string, found: { externalId: string; trackingId?: string }, couriers?: CourierProvidersSource) {
+    const trackingId = found.trackingId ?? found.externalId;
+    const courier = await courierFor(couriers, courierId);
+    return { externalId: found.externalId, trackingId, ...(courier?.trackingUrl ? { trackingUrl: courier.trackingUrl(trackingId) } : {}) };
 }
 
 /** What the courier was told to call this booking: its own reference, never an earlier booking's of the same order. */
@@ -307,7 +314,7 @@ export async function lookupUnknownOrderShipment(
         },
         lookup.status,
         lookup.rawStatus,
-        lookup.externalId ?? undefined,
+        lookup.booking,
     );
     return finishConfirmedExistingShipment(db, input.orderId, input.shipmentId, "provider_confirmed_existing");
 }
@@ -394,8 +401,7 @@ export async function resolveUnknownOrderShipment(
             evidence,
             ShipmentStatus.PENDING,
             "merchant_confirmed_existing",
-            input.externalId,
-            input.trackingId,
+            await confirmedByStaff(target.shipment.providerType, input, input.couriers),
         );
         return finishConfirmedExistingShipment(db, input.orderId, input.shipmentId, "merchant_confirmed_existing");
     }
@@ -809,7 +815,8 @@ export async function reconcileOrderShipment(
         from: "reconcile_required",
         booking: {
             status: finalizedShipmentStatus.status,
-            rawStatus: finalizedShipmentStatus.status,
+            // The courier's own words, when it said any.
+            rawStatus: stringField(asRecord(metadata.reconciliation), "rawProviderStatus") ?? finalizedShipmentStatus.status,
             metadata: cleanShipmentRecoveryMetadata(metadata),
             ...(shipment.trackingId ? { trackingId: shipment.trackingId } : {}),
         },

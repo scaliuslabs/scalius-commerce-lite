@@ -188,7 +188,11 @@ export interface StorefrontDiscountInput {
 export const MAX_SUBMITTED_DISCOUNT_CODES = 5;
 const MAX_OFFER_PRODUCTS = 3;
 
-const ALREADY_USED_MESSAGE = "You have already used this discount.";
+/**
+ * One sentence for a use and for an unpaid order that still holds the code: a guest's phone number is
+ * only typed, so nobody learns whether its owner has an order waiting.
+ */
+const ALREADY_USED_MESSAGE = "This code is already on an order with this phone number. If that order's payment didn't go through, pay for that order or try again in a few hours.";
 /** `details.reason` of an order refused because its customer used a code as often as it allows. */
 const DISCOUNT_ALREADY_USED_REASON = "discount_already_used";
 const SEGMENT_SIGN_IN_MESSAGE = "This code is for selected customers. Sign in with an eligible account.";

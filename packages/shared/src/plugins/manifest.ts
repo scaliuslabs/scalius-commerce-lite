@@ -265,6 +265,9 @@ const settingsGroupSchema = z.object({
 const timelineSchema = z.array(z.object({ kind: key, title }).strict()).max(20).default([])
   .refine((kinds) => new Set(kinds.map((entry) => entry.kind)).size === kinds.length, "Timeline kinds must be unique.");
 
+/** Full screens one app may add. */
+export const PLUGIN_SCREENS_MAX = 5;
+
 const adminSchema = z.object({
   /** Full pages; their content is the declarative UI tree the plugin's admin route returns. */
   pages: z.array(z.object({
@@ -295,6 +298,21 @@ const adminSchema = z.object({
   }).strict()).max(20).default([]),
   /** Dashboard home widgets. */
   widgets: z.array(z.object({ id: key, title, route: urlName }).strict()).max(5).default([]),
+  /**
+   * Full screens (screens.ts): the app's own browser code over the whole
+   * window, for work a page of blocks cannot do (a till, a label station, a
+   * floor plan). `src/screens/<id>.ts` and its optional `<id>.css`, run in a
+   * sealed frame under a bar the dashboard draws; it reaches the app through
+   * its admin routes only.
+   */
+  screens: z.array(z.object({
+    /** Its dashboard address: `/app-screen/<plugin id>/<id>`; also its file's name. */
+    id: urlName,
+    title,
+    placement: z.enum(PLUGIN_NAV_PLACEMENTS).default("apps"),
+    /** A scope of the app that also gates the staff opening the screen, as a route's `scope` does. */
+    scope: scopeName.optional(),
+  }).strict()).max(PLUGIN_SCREENS_MAX).default([]),
   /** Columns (and filters) on the products, orders and customers lists. */
   listColumns: z.array(listColumnSchema).max(10).default([]),
   /** Sections of the app's settings page (`settings[].group`); presentation only. */
@@ -514,7 +532,7 @@ const nameTranslation = z.object({ name: title.optional(), description: z.string
 
 /**
  * The manifest's text in another language: the app's name, tagline and
- * description, its pages', cards', actions' and widgets' titles by id, its
+ * description, its pages', cards', actions', widgets' and screens' titles by id, its
  * settings, its objects, custom fields and jobs (the dashboard's language),
  * and its checkout attributes, line inputs and purchase options (the buyer's
  * page language). Anything left out shows in English; a buyer's page falls
@@ -531,6 +549,7 @@ const pluginTranslationSchema = z.object({
   salesChannels: z.record(urlName, title).optional(),
   actions: z.record(key, title).optional(),
   widgets: z.record(key, title).optional(),
+  screens: z.record(urlName, title).optional(),
   /** List column titles by id. */
   listColumns: z.record(key, title).optional(),
   /** Order timeline entry titles by kind. */
@@ -783,7 +802,7 @@ export const pluginManifestSchema = z.object({
    * only then do its providers, routes, jobs, events and surfaces run.
    */
   features: z.array(pluginFeatureSchema).max(PLUGIN_FEATURES_MAX).default([]),
-  admin: adminSchema.default({ pages: [], cards: [], actions: [], widgets: [], listColumns: [], settingsGroups: [], timeline: [] }),
+  admin: adminSchema.default({ pages: [], cards: [], actions: [], widgets: [], screens: [], listColumns: [], settingsGroups: [], timeline: [] }),
   storefront: storefrontSchema.default(emptyPluginStorefront),
   /** The dashboard text in other languages (additive; English is the manifest itself). */
   translations: z.record(z.string().regex(PLUGIN_TRANSLATION_LOCALE_PATTERN, "Use a BCP 47 language tag such as bn or pt-BR."), pluginTranslationSchema).optional()
@@ -805,6 +824,11 @@ export const pluginManifestSchema = z.object({
   manifest.routes.admin.forEach((route, index) => {
     if (route.scope && !manifest.scopes.includes(route.scope) && !featureScopes.has(route.scope)) {
       context.addIssue({ code: "custom", path: ["routes", "admin", index, "scope"], message: "An admin route scope must be among the app's scopes." });
+    }
+  });
+  manifest.admin.screens.forEach((screen, index) => {
+    if (screen.scope && !manifest.scopes.includes(screen.scope) && !featureScopes.has(screen.scope)) {
+      context.addIssue({ code: "custom", path: ["admin", "screens", index, "scope"], message: "A screen's scope must be among the app's scopes." });
     }
   });
   for (const issue of pluginFeatureIssues(manifest)) context.addIssue({ code: "custom", path: issue.path, message: issue.message });
@@ -895,7 +919,7 @@ export const pluginManifestSchema = z.object({
   manifest.admin.actions.forEach((action, index) => needAdminRoute(["admin", "actions", index, "route"], action.route));
   manifest.admin.widgets.forEach((widget, index) => needAdminRoute(["admin", "widgets", index, "route"], widget.route));
   for (const [locale, translation] of Object.entries(manifest.translations ?? {})) {
-    for (const surface of ["pages", "cards", "actions", "widgets", "listColumns"] as const) {
+    for (const surface of ["pages", "cards", "actions", "widgets", "screens", "listColumns"] as const) {
       const declared = new Set(manifest.admin[surface].map((entry) => entry.id));
       for (const id of Object.keys(translation[surface] ?? {})) {
         if (!declared.has(id)) {
@@ -1192,7 +1216,7 @@ export const pluginManifestSchema = z.object({
   if (extensionReads.size > FUNCTION_READS_MAX) {
     context.addIssue({ code: "custom", path: ["storefront", "extensions"], message: `An app's extensions declare at most ${FUNCTION_READS_MAX} reads together.` });
   }
-  unique([...manifest.admin.pages, ...manifest.admin.cards, ...manifest.admin.actions, ...manifest.admin.widgets].map((item) => item.id), ["admin"], "Admin ids");
+  unique([...manifest.admin.pages, ...manifest.admin.cards, ...manifest.admin.actions, ...manifest.admin.widgets, ...manifest.admin.screens].map((item) => item.id), ["admin"], "Admin ids");
 });
 
 export type PluginManifestInput = z.input<typeof pluginManifestSchema>;
@@ -1266,6 +1290,8 @@ export interface PluginGrantRequest {
   storefrontCode: boolean;
   /** Hosts the app's islands reach from the buyer's browser. */
   storefrontConnect: string[];
+  /** Runs its own code in full screens of the dashboard (`admin.screens`), each in a sealed frame. */
+  adminScreens: boolean;
   /** Runs a pixel (`storefront.pixel`) that hears buyer events on every page, checkout included, in a sandboxed frame. */
   storefrontPixel: boolean;
   /**
@@ -1310,14 +1336,14 @@ export const PLUGIN_GRANT_LIST_DIMENSIONS = [
   "messageRecipients", "providers", "requiredQuestions", "scopes", "storefrontConnect", "storefrontScripts",
 ] as const satisfies ReadonlyArray<keyof PluginGrantRequest>;
 /** The flag dimensions of a grant request, in key order. */
-export const PLUGIN_GRANT_FLAG_DIMENSIONS = ["buyerFiles", "publicRoutes", "storefrontBuyerPages", "storefrontCode", "storefrontPixel", "storefrontSurfaces"] as const satisfies ReadonlyArray<keyof PluginGrantRequest>;
+export const PLUGIN_GRANT_FLAG_DIMENSIONS = ["adminScreens", "buyerFiles", "publicRoutes", "storefrontBuyerPages", "storefrontCode", "storefrontPixel", "storefrontSurfaces"] as const satisfies ReadonlyArray<keyof PluginGrantRequest>;
 
 /** A grant request with every dimension at its default (asks for nothing). */
 export function emptyPluginGrantRequest(): PluginGrantRequest {
   return {
     scopes: [], allowedHosts: [], events: [], functions: [], extensions: [], blockingFunctions: [], providers: [],
     publicRoutes: false, storefrontScripts: [], storefrontSurfaces: false, customFieldOwners: [],
-    storefrontCode: false, storefrontConnect: [], storefrontPixel: false, storefrontBuyerPages: false, features: [], messageRecipients: [],
+    storefrontCode: false, storefrontConnect: [], storefrontPixel: false, storefrontBuyerPages: false, adminScreens: false, features: [], messageRecipients: [],
     deviceRoutes: [], buyerFiles: false, requiredQuestions: [],
   };
 }
@@ -1348,6 +1374,7 @@ export function pluginGrantRequest(declared: PluginManifest, features: Iterable<
     storefrontCode: pluginHasStorefrontModule(manifest.storefront) || manifest.storefront.islands.length > 0
       || Boolean(manifest.storefront.stylesheet),
     storefrontConnect: sorted(manifest.storefront.connect),
+    adminScreens: manifest.admin.screens.length > 0,
     storefrontPixel: manifest.storefront.pixel !== undefined,
     storefrontBuyerPages: manifest.storefront.skins.some((skin) => skin.buyerPages === true && (skin.target === "header" || skin.target === "footer")),
     features: enabled,
@@ -1412,6 +1439,7 @@ export function pluginGrantAdditions(granted: PluginGrantRequest | null, next: P
     customFieldOwners: added(granted.customFieldOwners, next.customFieldOwners),
     storefrontCode: next.storefrontCode && !granted.storefrontCode,
     storefrontConnect: added(granted.storefrontConnect, next.storefrontConnect),
+    adminScreens: next.adminScreens && !granted.adminScreens,
     storefrontPixel: next.storefrontPixel && !granted.storefrontPixel,
     storefrontBuyerPages: next.storefrontBuyerPages && !granted.storefrontBuyerPages,
     features: added(granted.features, next.features),

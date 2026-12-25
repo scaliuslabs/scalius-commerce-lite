@@ -27,7 +27,7 @@ import {
   productImportRights,
   remoteMediaImporter,
 } from "../store-transfer";
-import { requestActorId } from "../request-actor";
+import { requestActorId, requestStaffUser } from "../request-actor";
 import { ok } from "../../../utils/api-response";
 import { rebuildCatalogProjectionsAfterWrite } from "../../../background/catalog";
 import {
@@ -179,9 +179,10 @@ const applyStoreSetupRoute = createRoute({
 
 app.openapi(applyStoreSetupRoute, async (c) => {
   const { emailNewOrders, ...body } = c.req.valid("json");
+  const email = requestStaffUser(c)?.email?.toLowerCase();
   const result = await applyStoreSetup(c.get("db"), {
     ...body,
-    ...(emailNewOrders === undefined ? {} : { orderEmail: { email: c.get("user").email.toLowerCase(), on: emailNewOrders } }),
+    ...(emailNewOrders === undefined || !email ? {} : { orderEmail: { email, on: emailNewOrders } }),
   }, settingsMirror(c.env));
   // Card prices follow the price increment (cents instead of whole taka):
   // rebuild the catalogue projections off the request path.

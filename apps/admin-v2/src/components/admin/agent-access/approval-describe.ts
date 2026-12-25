@@ -9,6 +9,7 @@
 import { approvalAction, approvalChannelsEvent, approvalFieldKey, approvalFieldParentKey, approvalPercentOf, approvalValueKey } from "@scalius/shared/agent-approval";
 import { BUILT_IN_ROLE_NAMES } from "@scalius/shared/built-in-roles";
 import { getDecimalPlaces } from "@scalius/shared/currency";
+import { isSharedHost } from "@scalius/shared/outside-address";
 import { foreignHosts, visibleText, type ForeignHost } from "@scalius/shared/visible-text";
 import { dateLocale, formatDateTime as formatDateTimeIn, formatNumber as formatNumberIn, numberLocale } from "@scalius/shared/locale-format";
 import type { PermissionName } from "@scalius/core/auth/rbac/types";
@@ -39,7 +40,7 @@ function exactAmount(amount: number, currencyCode: string, number: (value: numbe
 
 /** One row of what the change does, as the platform wrote it from the operation's schema. */
 export interface ChangeRow {
-  kind: "change" | "price" | "money" | "target" | "setting" | "words" | "note";
+  kind: "change" | "address" | "price" | "money" | "target" | "setting" | "words" | "note";
   operationId: string;
   field: string | null;
   text: string;
@@ -73,7 +74,7 @@ export interface PriceLine {
 
 /** One fact the page shows: its label and its value, in words. */
 interface ApprovalLine {
-  kind: "money" | "setting" | "words" | "target" | "note" | "entry";
+  kind: "address" | "money" | "setting" | "words" | "target" | "note" | "entry";
   label: string;
   value: string;
   /** Too long to take in at a glance: shown whole, and opened before Approve is offered. */
@@ -87,6 +88,8 @@ export interface ApprovalDescription {
   /** What the assistant wants to do, one phrase per operation ("refund money on an order"). */
   actions: string[];
   lines: ApprovalLine[];
+  /** What approving allows from now on: whole sites, and on a site anyone can have a page on, the one address. */
+  allows: { hosts: string[]; addresses: string[] };
   /** Every price it changes, the largest change first. */
   prices: PriceLine[];
   /** Web addresses in it that are not the plain letters they look like. */
@@ -235,7 +238,7 @@ export function describeApproval(rows: readonly ChangeRow[], locale: Locale, tar
   }
   // Every value the owner reads: what it says a browser would open, by its real name.
   const hosts = new Map(rows.flatMap((row) => [...(row.values ?? []), row.before]).flatMap((value) => typeof value === "string" ? foreignHosts(value) : []).map((host) => [host.shown, host]));
-  return { actions, lines: withEntryLines(rows, lines), prices: priceLines(), hosts: [...hosts.values()], undescribed, reasons: [...reasons] };
+  return { actions, lines: withEntryLines(rows, lines), prices: priceLines(), hosts: [...hosts.values()], allows: allowed(), undescribed, reasons: [...reasons] };
 
   /** Every price, the one that moves most first: a wrong one is seen before the ordinary ones. */
   function priceLines(): PriceLine[] {
@@ -255,14 +258,29 @@ export function describeApproval(rows: readonly ChangeRow[], locale: Locale, tar
     })).sort((left, right) => right.size - left.size).map(({ size: _size, ...line }) => line);
   }
 
+  function allowed(): ApprovalDescription["allows"] {
+    const asked = rows.filter((row) => row.kind === "address");
+    return {
+      hosts: [...new Set(asked.filter((row) => !isSharedHost(row.text)).map((row) => row.text))],
+      addresses: [...new Set(asked.filter((row) => isSharedHost(row.text)).flatMap((row) => (row.values ?? []).map(String)))],
+    };
+  }
+
   function describeRow(row: ChangeRow, values: readonly unknown[]): void {
     switch (row.kind) {
       case "change": {
         const action = approvalAction(APPROVAL_ACTIONS[locale], row.operationId, rows);
         if (action) actions.push(action);
+        // A change that asks only for an address: the addresses below are what it asks for.
+        else if (rows.some((each) => each.kind === "address" && each.operationId === row.operationId)) actions.push(t("changeOutsideAction"));
         else cannot(`operation ${row.operationId}`, "changeWhyNoWords");
         break;
       }
+      case "address":
+        // Each address whole and as it is: what it carries out of the shop is in it.
+        for (const address of values) lines.push({ kind: "address", label: t("changeOutsideAddress", { host: row.text }), value: String(address) });
+        if (values.length === 0) cannot("address", "changeWhyNoWords");
+        break;
       case "money": {
         const amount = Number(row.amount);
         const code = row.currency ?? null;

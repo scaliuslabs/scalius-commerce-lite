@@ -634,6 +634,8 @@ export type OrderFacts = OrderShippingAddressFields & Partial<OrderBillingAddres
     shippingMethodDescription: string | null;
     shippingMethodBaseAmountMinor: number | null;
     shippingFeeWaived: boolean | null;
+    /** The courier rate chosen, JSON `{ courier, service }` (`orders.shipping_rate`). */
+    shippingRate?: string;
     requiresShipping?: boolean;
     shippingMethodKind?: DeliveryMethodKind | null;
     pickupAddress?: string | null;

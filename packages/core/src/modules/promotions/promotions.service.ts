@@ -90,7 +90,8 @@ export function promotionUsageOf(
  * customer (the others are left out). A redemption counts for its customer,
  * and for the customer its order is filed under now: a guest who signs up
  * brings their orders along (`buildVerifiedContactOrderLink`), and so what
- * they already used of a code. Read from the customer's own redemptions and
+ * they already used of a code. One given back (its order ended unpaid) is no
+ * use. Read from the customer's own redemptions and
  * orders, never the code's (CROSS JOIN keeps that order on SQLite). Both
  * arguments are parenthesised lists or subqueries.
  */
@@ -109,7 +110,9 @@ export function customerRedemptionsQuery(db: Database, promotionIds: SQL, custom
         CROSS JOIN promotion_redemptions AS filed
         WHERE ${limited} AND customer_order.customer_id IN ${customerIds}
           AND filed.order_id = customer_order.id AND filed.promotion_id = limited.id
-    ) AS customer_uses`).groupBy(sql`customer_uses.promotion_id`);
+    ) AS customer_uses`)
+        .where(sql`NOT EXISTS (SELECT 1 FROM promotion_redemption_releases AS released WHERE released.redemption_id = customer_uses.id)`)
+        .groupBy(sql`customer_uses.promotion_id`);
 }
 
 /** `customerRedemptionCount` counts only for a promotion limited per customer. */
@@ -572,7 +575,8 @@ const shopSavingSql = () => sql`coalesce((
 
 /**
  * Orders and savings (in the store's currency) per discount. Allocations cover code and automatic
- * discounts alike (a code order's allocations always sum to its claim).
+ * discounts alike (a code order's allocations always sum to its claim). An order whose code was given
+ * back was never placed.
  */
 function orderUsageQuery(db: Database, ids: string[]) {
     return db.select({
@@ -580,7 +584,13 @@ function orderUsageQuery(db: Database, ids: string[]) {
         redemptionCount: sql<number>`count(DISTINCT ${orderDiscountAllocations.orderId})`,
         discountSpendMinor: sql<number>`coalesce(sum(${shopSavingSql()}), 0)`,
     }).from(orderDiscountAllocations)
-        .where(inArray(orderDiscountAllocations.promotionId, ids))
+        .where(and(
+            inArray(orderDiscountAllocations.promotionId, ids),
+            sql`${orderDiscountAllocations.orderId} NOT IN (
+                SELECT given_back.order_id FROM promotion_redemption_releases AS released
+                JOIN promotion_redemptions AS given_back ON given_back.id = released.redemption_id
+            )`,
+        ))
         .groupBy(orderDiscountAllocations.promotionId);
 }
 

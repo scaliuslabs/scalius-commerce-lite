@@ -107,6 +107,12 @@ export function readAdminApiErrorCode(error: unknown): string | null {
   return readAdminApiError(error)?.code ?? null;
 }
 
+/** The API's `details.reason`, or null. */
+export function readAdminApiErrorReason(error: unknown): string | null {
+  const reason = (readAdminApiError(error)?.details as { reason?: unknown } | undefined)?.reason;
+  return typeof reason === "string" ? reason : null;
+}
+
 export function isAdminApiConflictError(error: unknown): boolean {
   return readAdminApiError(error)?.status === 409;
 }

@@ -4,8 +4,9 @@
 // through the dashboard's own edit (core `updateOrderDetails`): the same
 // address rules, the same states that allow it (until anything is sent), the
 // same customer re-filing on a new phone, one `details_edited` timeline line
-// and the `order.updated` webhook. The delivery charge and tax stay as placed
-// (items and money change through the dashboard's quote-backed amendment). An
+// and the `order.updated` webhook. Items and their tax stay as placed (they
+// change through the dashboard's quote-backed amendment); so does the delivery
+// charge unless `deliveryCharge: "update"` takes the new address's. An
 // app sets a contact field only with the read_customer_* scope that reads it.
 import { z } from "@hono/zod-openapi";
 import { createRoute } from "../../openapi/route";
@@ -13,6 +14,7 @@ import type { ProtectedCustomerData } from "@scalius/shared/plugins/protected-da
 import { orderDetailsEditSchema, updateOrderDetails } from "@scalius/core/modules/orders";
 import { adminRouter } from "./admin-router";
 import { assertContactWriteAllowed } from "./contact-access";
+import { orderDeliveryChangeSchema } from "./orders/delivery-change";
 import { idempotencyKeyHeaderSchema } from "./idempotency";
 import { OrderResource, readOrderResource } from "./order-resource";
 import { requestActorId } from "./request-actor";
@@ -40,6 +42,9 @@ const orderUpdateBody = z.object({
   }),
   billingAddress: orderBillingAddressInputSchema.nullable().optional().openapi({
     description: "Replaces the billing address; null makes the shipping address bill (an order that ships nothing then has none). `name` left out keeps the billing name it had. Needs read_customer_addresses, and read_customer_names to send `name`.",
+  }),
+  deliveryCharge: z.enum(["update", "keep"]).optional().openapi({
+    description: "For a shipping address of another delivery method: `update` moves the order to that method's charge (its total, what is due and what is to give back follow), `keep` leaves the charge. Left out: kept. The answer's `deliveryChange` says what the address costs either way.",
   }),
 }).strict();
 
@@ -96,6 +101,7 @@ function orderDetailsEditOf(body: OrderUpdateBody) {
     ...billing,
     // A billing name left out keeps the stored one (the core reads undefined as keep).
     ...(body.billingAddress?.name !== undefined ? { billingName } : {}),
+    ...(body.deliveryCharge !== undefined ? { deliveryCharge: body.deliveryCharge } : {}),
   });
   if (parsed.success) return parsed.data;
   const issues = parsed.error.issues.slice(0, 20).map((issue) => {
@@ -132,6 +138,7 @@ app.openapi(createRoute({
         "/body/shippingAddress/postalCode": "/data/order/shippingAddress/postalCode",
         "/body/shippingAddress/company": "/data/order/shippingAddress/company",
         "/body/shippingAddress/placeIds": "/data/order/shippingAddress/placeIds",
+        "/body/deliveryCharge": null,
       },
     },
   },
@@ -140,17 +147,17 @@ app.openapi(createRoute({
   path: "/orders/{id}",
   tags: ["App API - Orders"],
   summary: "Correct an order's contact and addresses",
-  description: "Changes the buyer's contact and the order's shipping and billing addresses under the order's revision, as staff do on the order page: only the fields sent change, and a request that changes nothing answers the order as it is. Allowed until anything is sent (no shipment, hand-over or courier booking; not archived, cancelled or completed); otherwise 409 `conflict` naming why. The delivery charge, tax, lines and market stay as placed (lines and money change through the order page's amendment). A refused address answers 400 `validation_error` with `reason` `address_invalid` (shipping) or `billing_address_invalid`, each issue naming the field within that address. Each contact field needs the read_customer_* scope that reads it, refused before the order is read with 403 `contact_scope_required` naming every field and scope missing. A new phone files a guest order under that phone's customer. The order's timeline records the edit (by the app) and `order.updated` follows. Answers the order.",
+  description: "Changes the buyer's contact and the order's shipping and billing addresses under the order's revision, as staff do on the order page: only the fields sent change, and a request that changes nothing answers the order as it is. Allowed until anything is sent (no shipment, hand-over or courier booking; not archived, cancelled or completed); otherwise 409 `conflict` naming why. Lines, their tax and the market stay as placed (they change through the order page's amendment). So does the delivery charge, unless the new shipping address belongs to another delivery method and `deliveryCharge` is `update`; `deliveryChange` answers what the address costs, and 409 `conflict` with a `delivery_charge_*` `reason` says why the total can't change. A refused address answers 400 `validation_error` with `reason` `address_invalid` (shipping) or `billing_address_invalid`, each issue naming the field within that address. Each contact field needs the read_customer_* scope that reads it, refused before the order is read with 403 `contact_scope_required` naming every field and scope missing. A new phone files a guest order under that phone's customer. The order's timeline records the edit (by the app) and `order.updated` follows. Answers the order.",
   request: { params: z.object({ id: z.string().min(1).max(128) }), headers: idempotencyKeyHeaderSchema, body: jsonBody(orderUpdateBody) },
-  responses: { 200: jsonResponse("The order", successEnvelope(z.object({ order: OrderResource }))) },
+  responses: { 200: jsonResponse("The order", successEnvelope(z.object({ order: OrderResource, deliveryChange: orderDeliveryChangeSchema.nullable() }))) },
   errors: [409],
 }), async (c) => {
   const body = c.req.valid("json");
   assertContactWriteAllowed(c, contactWrites(body));
   const db = c.get("db");
   const orderId = c.req.valid("param").id;
-  await updateOrderDetails(db, orderId, orderDetailsEditOf(body), requestActorId(c));
-  return ok(c, { order: await readOrderResource(db, orderId) });
+  const { deliveryChange } = await updateOrderDetails(db, orderId, orderDetailsEditOf(body), requestActorId(c));
+  return ok(c, { order: await readOrderResource(db, orderId), deliveryChange });
 });
 
 export { app as adminResourceOrderDetailsRoutes };

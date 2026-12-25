@@ -17,6 +17,7 @@ import { adminApiReadSignal } from "./admin-api-timeout";
 import { noticeAdminUnauthorized } from "./admin-session-lost";
 import { withDashboardBasePath } from "./dashboard-base-path";
 import { getLocale } from "~/i18n";
+import { APP_SCREEN_HEADER, appRoutePath, appScreenHeader } from "@scalius/shared/plugins/route-path";
 
 export type AppRouteMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
@@ -27,6 +28,10 @@ export interface AppRouteRequest {
   query?: Readonly<Record<string, string>>;
   /** Sent as JSON. */
   body?: unknown;
+  /** The work's own id: the app's route gets it as the `idempotency-key` header, the same on every try. */
+  id?: string;
+  /** A full screen's call, and whose work it is: the API refuses it outside the app's own routes, and (401 `other_person`) once another person is signed in. */
+  screenPersonId?: string;
   signal?: AbortSignal;
 }
 
@@ -39,11 +44,7 @@ export interface AppRouteResponse {
 
 /** Error codes this transport raises itself (the API's own codes pass through). */
 export const APP_ROUTE_BAD_ANSWER = "APP_BAD_ANSWER";
-
-export function appRoutePath(pluginId: string, route: string, subpath?: string): string {
-  const rest = subpath ? `/${subpath.split("/").map(encodeURIComponent).join("/")}` : "";
-  return `/api/v1/plugins/${encodeURIComponent(pluginId)}/admin/${encodeURIComponent(route)}${rest}`;
-}
+export const APP_ROUTE_BAD_ADDRESS = "APP_BAD_ADDRESS";
 
 /** The platform's failure envelope, exactly; an app's own body never matches by accident. */
 function platformFailure(body: unknown): { code: string; message: string } | null {
@@ -57,11 +58,15 @@ function platformFailure(body: unknown): { code: string; message: string } | nul
 
 export async function fetchAppRoute(pluginId: string, route: string, request: AppRouteRequest = {}): Promise<AppRouteResponse> {
   const method = request.method ?? "GET";
+  const path = appRoutePath(pluginId, route, request.subpath);
+  if (path === null) throw new AdminApiResponseError("", 400, APP_ROUTE_BAD_ADDRESS);
   const search = new URLSearchParams(request.query ?? {}).toString();
   // The dashboard's language: an app writes its screen in it (`adminContext().locale`).
   const headers: Record<string, string> = { Accept: "application/json", "Accept-Language": getLocale() };
   if (request.body !== undefined) headers["Content-Type"] = "application/json";
-  const response = await fetch(withDashboardBasePath(appRoutePath(pluginId, route, request.subpath)) + (search ? `?${search}` : ""), {
+  if (request.id !== undefined) headers["Idempotency-Key"] = request.id;
+  if (request.screenPersonId !== undefined) headers[APP_SCREEN_HEADER] = appScreenHeader(pluginId, request.screenPersonId);
+  const response = await fetch(withDashboardBasePath(path) + (search ? `?${search}` : ""), {
     method,
     headers,
     body: request.body === undefined ? undefined : JSON.stringify(request.body),

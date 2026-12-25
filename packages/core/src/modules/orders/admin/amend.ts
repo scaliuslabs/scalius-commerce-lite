@@ -59,7 +59,10 @@ import { orderItemTaxSnapshotColumns, orderTaxSnapshotColumns } from "../../tax"
 import { sha256Hex } from "@scalius/shared/hash";
 import { requireAttemptPrincipal, stableStringify } from "./create-attempts";
 import { type ManualOrderQuote, type PreparedManualOrderQuote, prepareManualOrderQuote } from "./quote";
+import { listDeliveryRatesForDestination } from "../../delivery";
 import { getOrderEditReadiness, orderEditLockMessage } from "./readiness";
+import { deliveryChargeAt, deliveryDestinationOf, deliveryTimelineData, NO_DELIVERY_METHOD, offeredMethodColumns, type DeliveryChargeChange } from "./delivery-charge";
+import { changedOrderDetails } from "./detail-fields";
 import { type SQLiteBatchItem } from "./shared";
 
 const ORDER_AMENDMENT_GUARD_MARKER = "order_amendment_conflict";
@@ -70,6 +73,8 @@ export interface ManualOrderAmendmentPreview extends ManualOrderQuote {
     resultingVersion: number;
     /** What is left to collect, in minor units. */
     balanceDueMinor: number;
+    /** The address belongs to another delivery method than the order's: its charge beside the one the order has. */
+    deliveryChange: DeliveryChargeChange | null;
     quoteFingerprint: string;
 }
 
@@ -125,6 +130,8 @@ function normalizeAmendmentRequest(
                 : {}),
         })),
         shippingMinor: data.shippingMinor,
+        // Only when sent, so earlier request hashes are unchanged.
+        ...(data.shippingMethodId !== undefined ? { shippingMethodId: data.shippingMethodId } : {}),
         discountMinor: data.discountMinor,
         quoteFingerprint: data.quoteFingerprint ?? null,
     };
@@ -252,6 +259,25 @@ function requireAmendmentAddress(
     );
 }
 
+/**
+ * The method columns an amendment writes: a delivery method of the address
+ * when the request names one, none for a charge set by hand, the order's own
+ * when it names neither. A method the address does not get is refused.
+ */
+async function amendedDeliveryMethod(
+    db: Database,
+    order: typeof orders.$inferSelect,
+    data: PreviewManualOrderAmendmentInput,
+    requiresShipping: boolean,
+): Promise<Partial<{ [Key in keyof ReturnType<typeof offeredMethodColumns>]: ReturnType<typeof offeredMethodColumns>[Key] | null }>> {
+    if (!requiresShipping || data.shippingMethodId === undefined || data.shippingMethodId === order.shippingMethodId) return {};
+    if (data.shippingMethodId === null) return NO_DELIVERY_METHOD;
+    const rate = (await listDeliveryRatesForDestination(db, deliveryDestinationOf(data)))
+        .find((candidate) => candidate.id === data.shippingMethodId && candidate.kind === "delivery");
+    if (!rate) throw new ConflictError("This delivery method isn't offered at the order's address any more. Reload and choose one again.");
+    return offeredMethodColumns({ methodId: rate.id, methodName: rate.name, methodDescription: rate.description, baseMinor: data.shippingMinor, amountMinor: data.shippingMinor });
+}
+
 export async function previewManualOrderAmendment(
     db: Database,
     orderId: string,
@@ -274,12 +300,16 @@ export async function previewManualOrderAmendment(
     requireAmendmentAddress(data, prepared);
     resolveStaffBillingAddress(amended, { ships: prepared.requiresShipping, skipValidation: data.skipAddressValidation === true });
     const quoteFingerprint = await buildManualOrderAmendmentQuoteFingerprint(prepared.taxQuote);
+    const deliveryChange = prepared.requiresShipping
+        ? await deliveryChargeAt(db, order, deliveryDestinationOf(data), prepared.trackedItems)
+        : null;
     return {
         ...prepared.quote,
         orderId,
         expectedVersion: data.expectedVersion,
         resultingVersion: data.expectedVersion + 1,
         balanceDueMinor: prepared.quote.totalMinor,
+        deliveryChange,
         quoteFingerprint,
     };
 }
@@ -389,6 +419,7 @@ export async function confirmManualOrderAmendment(
             "Prices or taxes changed after preview. Refresh the quote and review the updated COD total.",
         );
     }
+    const deliveryMethod = await amendedDeliveryMethod(db, order, data, prepared.requiresShipping);
     const existingItems = await db.select().from(orderItems)
         .where(eq(orderItems.orderId, orderId));
     const existingTaxSnapshot = await db.select().from(orderTaxSnapshots)
@@ -567,6 +598,7 @@ export async function confirmManualOrderAmendment(
             ),
             ...orderBillingAddressColumns(billing, { name: data.customerName, phone: data.customerPhone }),
             requiresShipping: prepared.requiresShipping,
+            ...deliveryMethod,
             notes: data.notes,
             currencyCode: prepared.taxQuote.currencyCode,
             currencyDecimalPlaces: prepared.taxQuote.decimalPlaces,
@@ -717,6 +749,16 @@ export async function confirmManualOrderAmendment(
         data: {
             previousTotal: fromMinor(order.totalAmountMinor, order.currencyDecimalPlaces),
             total: fromMinor(totalMinor, order.currencyDecimalPlaces),
+            fields: changedOrderDetails(order, {
+                customerName: data.customerName,
+                customerPhone: data.customerPhone,
+                customerEmail: data.customerEmail,
+                ...orderShippingAddressColumns(
+                    shippingAddress && { ...shippingAddress, name: order.shippingName, phone: order.shippingPhone },
+                    { name: data.customerName, phone: data.customerPhone },
+                ),
+            }),
+            ...deliveryTimelineData(order, prepared.taxQuote.shippingMinor, deliveryMethod.shippingMethodName ?? null),
         },
     });
     return response;

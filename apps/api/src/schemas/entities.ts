@@ -1060,6 +1060,8 @@ export const deliveryShipmentSchema = z.object({
   metadata: z.string().nullable(),
   lastChecked: nullableTimestampSchema,
   shipmentAmount: z.number().nullable(),
+  courierCharge: z.number().nullable().openapi({ description: "What the courier charges the store for this parcel, as it answered the booking." }),
+  labelUrl: z.string().nullable().openapi({ description: "The courier's printable label." }),
   isFinalShipment: z.boolean().nullable(),
   createdAt: timestampSchema,
   updatedAt: timestampSchema,

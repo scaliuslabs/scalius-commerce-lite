@@ -544,6 +544,10 @@ export const shipmentRepresentationSchema = z.object({
   courierName: text.nullable(),
   currency,
   amountMinor: minor.nullable(),
+  /** What the courier charges the store for this parcel, as it answered the booking. */
+  courierChargeMinor: minor.nullable(),
+  /** The courier's printable label. */
+  labelUrl: text.nullable(),
   isFinal: z.boolean(),
   lastCheckedAt: iso.nullable(),
   createdAt: iso,

@@ -38,7 +38,7 @@ import {
 import { translate } from "~/i18n";
 import { classifyAdminError, readAdminApiError } from "../admin-api-error";
 import { orderToastMessages, type OrderToastMessageKey } from "~/i18n/order-toasts";
-import { apiData, type ApiBody } from "../api";
+import { apiData, type ApiBody, type ApiResult } from "../api";
 import { subjectOf, useCommand, type CommandOptions } from "../use-command";
 import { showOrderNotice } from "../order-notice";
 import type {
@@ -261,6 +261,13 @@ export const useUpdateOrderDetails = () => useOrderCommand({
     apiData(putApiV1AdminOrdersByIdDetails({ path: { id: orderId }, body })),
 });
 
+/** Checks a details edit and says what delivery to its address costs; saves nothing. */
+export const useCheckOrderDetails = () => useCommand({
+  mutationFn: ({ orderId, ...body }: UpdateOrderDetailsInput & { dryRun: true }) =>
+    apiData(putApiV1AdminOrdersByIdDetails({ path: { id: orderId }, body })),
+});
+export type OrderDeliveryChange = NonNullable<ApiResult<typeof putApiV1AdminOrdersByIdDetails>["deliveryChange"]>;
+
 /** A staff comment; one Idempotency-Key per draft, so a repeated Post adds it once. */
 export const useAddOrderComment = () => useOrderCommand({
   mutationFn: ({ orderId, ...body }: OrderRef & ApiBody<typeof postApiV1AdminOrdersByIdTimeline>, requestKey: string) =>
@@ -428,7 +435,8 @@ export const useReconcileShipment = () => useOrderCommand({
 
 export const useLookupUnknownShipment = () => useOrderCommand({
   subject: ({ shipmentId }) => shipmentId,
-  done: "toast.courierChecked", failure: "banner", stock: onceLanded,
+  // The courier's answer is the point of the check: "no parcel for this order" is read as it said it.
+  done: "toast.courierChecked", failure: "banner", explainConflict: true, stock: onceLanded,
   mutationFn: ({ orderId, shipmentId, expectedOrderVersion }: OrderShipmentRef &
     Omit<ApiBody<typeof postApiV1AdminOrdersByIdShipmentsByShipmentIdResolveUnknownLookup>, "operationKey">, operationKey: string) =>
     apiData(postApiV1AdminOrdersByIdShipmentsByShipmentIdResolveUnknownLookup({

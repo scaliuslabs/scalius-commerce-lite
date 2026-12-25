@@ -35,6 +35,8 @@ export function describeAmendment(
   after: OrderSide,
   nameOf: (item: OrderItem) => string,
   money: (amount: number) => string,
+  /** What delivery to the new address costs, when it belongs to another method. */
+  deliveryThere: number | null = null,
 ): string[] {
   const t = (key: OrderFormMessageKey, vars?: Record<string, string | number>) =>
     translate(orderFormMessages, key, vars);
@@ -56,6 +58,8 @@ export function describeAmendment(
   const shippingAfter = after.shippingCharge ?? 0;
   if (shippingBefore !== shippingAfter) {
     changes.push(t("changeDelivery", { before: money(shippingBefore), after: money(shippingAfter) }));
+  } else if (deliveryThere !== null && deliveryThere !== shippingAfter) {
+    changes.push(t("deliveryKept", { kept: money(shippingAfter), there: money(deliveryThere) }));
   }
   const discountBefore = before.discountAmount ?? 0;
   const discountAfter = after.discountAmount ?? 0;

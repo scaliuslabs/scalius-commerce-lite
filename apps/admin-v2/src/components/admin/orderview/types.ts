@@ -427,6 +427,9 @@ export interface OrderShipment {
   note?: string | null;
   metadata?: ShipmentMetadata;
   shipmentAmount?: number | null;
+  /** What the courier charges the store for the parcel. */
+  courierCharge?: number | null;
+  labelUrl?: string | null;
   isFinalShipment?: boolean | null;
   createdAt: OrderTimestamp;
   updatedAt?: OrderTimestamp;

@@ -94,7 +94,7 @@ import {
   compiledPluginAsset,
   listingDetail,
   listingSummary,
-  pluginAssetKey,
+  installedPluginAsset,
   pluginAssetPath,
   pluginAssetResponse,
   providerIconUrl,
@@ -104,6 +104,7 @@ import { providerUse, publishedThemeAppReferences, putServicesToUse } from "../.
 import { providerConnections } from "../../plugins/provider-connection";
 import { takesDevices } from "../../plugins/app-sign-in";
 import { staffLanguage } from "../../plugins/providers/runtime";
+import { staffHoldsScope } from "../../plugins/staff-scope";
 
 import { canInstallLive } from "../../plugins/loaders/sandbox-availability";
 import { storeLimits } from "@scalius/shared/capacity";
@@ -115,6 +116,7 @@ import type { Database } from "@scalius/database/client";
 import { registerAppLifecycleRoutes } from "./apps-lifecycle";
 import { registerRemovedAppDataRoutes } from "./apps-removed-data";
 import { registerFunctionOrderRoutes } from "./apps-function-order";
+import { registerAppScreenRoutes } from "./apps-screens";
 import { registerAppUploadRoutes } from "./apps-uploads";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 import { ANY_STAFF } from "@scalius/core/auth/rbac/route-permissions/shared";
@@ -164,6 +166,7 @@ const grantSchema = z.object({
   customFieldOwners: z.array(z.string()),
   storefrontCode: z.boolean().openapi({ description: "Draws on the storefront with its own code: components, client islands or a stylesheet." }),
   storefrontConnect: z.array(z.string()).openapi({ description: "Hosts the app's storefront islands and pixel reach from the buyer's browser." }),
+  adminScreens: z.boolean().openapi({ description: "Runs its own code in full screens of the dashboard, each in a sealed frame without the dashboard's cookies, storage or network." }),
   storefrontPixel: z.boolean().openapi({ description: "Runs a pixel that hears buyer events on every page, checkout included, in a sandboxed frame, once the buyer's consent allows it." }),
   storefrontBuyerPages: z.boolean().openapi({ description: "Draws its header or footer on the buyer's account, receipt and order pages, rebuilt inert inside a shadow root: no app code runs there and nothing it draws takes input." }),
   buyerFiles: z.boolean().openapi({ description: "Asks buyers to upload files (a checkout attribute or line input of type file): it receives their files." }),
@@ -182,6 +185,7 @@ const appTranslationsSchema = z.record(z.string(), z.object({
     cards: z.record(z.string(), z.string()).optional(),
     actions: z.record(z.string(), z.string()).optional(),
     widgets: z.record(z.string(), z.string()).optional(),
+    screens: z.record(z.string(), z.string()).optional(),
     listColumns: z.record(z.string(), z.string()).optional(),
     timeline: z.record(z.string(), z.string()).optional(),
     tabs: z.record(z.string(), z.record(z.string(), z.string())).optional(),
@@ -283,6 +287,8 @@ const appPageSchema = z.object({
   tabs: pageTabsSchema,
 });
 
+const appScreenSchema = z.object({ id: z.string(), title: z.string(), placement: z.enum(PLUGIN_NAV_PLACEMENTS) });
+
 /** A provider the app offers, where the merchant sets it up (its capability's settings page). */
 const appProviderEntrySchema = z.object({
   id: z.string().openapi({ description: "<plugin id>:<provider id>, as the capability's settings store it." }),
@@ -314,6 +320,7 @@ const appFeatureSchema = z.object({
     publicRoutes: z.boolean().openapi({ description: "Receives requests from outside the dashboard (webhooks, public routes)." }),
     storefront: z.boolean().openapi({ description: "Adds to the storefront." }),
     admin: z.boolean().openapi({ description: "Adds pages, cards or actions to the dashboard." }),
+    screens: z.boolean().openapi({ description: "Adds a full screen that runs the app's own code in the dashboard, in a sealed frame." }),
     cron: z.array(z.string()).openapi({ description: "Scheduled jobs it runs." }),
   }).openapi({ description: "What turning this feature on asks for: only the feature's own part, never the app's base." }),
   grantKey: z.string().nullable().openapi({ description: "Send back to turn it on (the access shown); null while it is on." }),
@@ -435,6 +442,7 @@ const appDetailSchema = appSummarySchema.extend({
     cards: z.array(z.object({ id: z.string(), target: z.enum(PLUGIN_ADMIN_TARGETS), title: z.string() })),
     actions: z.array(z.object({ id: z.string(), target: z.enum(PLUGIN_ADMIN_TARGETS), label: z.string(), bulk: z.boolean() })),
     widgets: z.array(z.object({ id: z.string(), title: z.string() })),
+    screens: z.array(appScreenSchema),
   }),
   limits: z.object({
     cpuMs: z.number().int(),
@@ -550,6 +558,8 @@ function pageEntry(page: PluginManifest["admin"]["pages"][number]) {
     tabs: page.tabs ? page.tabs.map((tab) => ({ id: tab.id, title: tab.title, route: tab.route })) : null,
   };
 }
+
+const screenEntry = ({ id, title, placement }: PluginManifest["admin"]["screens"][number]) => ({ id, title, placement });
 
 function providerEntry(installation: PluginInstallation, provider: PluginManifest["providers"][number]) {
   return {
@@ -755,6 +765,7 @@ async function detail(c: Context<{ Bindings: Env }>, installation: PluginInstall
       cards: manifest.admin.cards.map((card) => ({ id: card.id, target: card.target, title: card.title })),
       actions: manifest.admin.actions.map((action) => ({ id: action.id, target: action.target, label: action.label, bulk: action.bulk })),
       widgets: manifest.admin.widgets.map((widget) => ({ id: widget.id, title: widget.title })),
+      screens: manifest.admin.screens.map(screenEntry),
     },
     limits: {
       cpuMs: Math.min(manifest.limits.cpuMs, caps.cpuMs),
@@ -949,15 +960,9 @@ app.openapi(assetRoute, async (c) => {
     const target = pluginAssetPath(installation.declaredManifest, asset);
     if (!target) return missing();
     const current = version.length >= 16 && installation.bundleSha256.startsWith(version);
-    if (installation.source === "bundled") {
-      // The deployed images belong to the deployed code; another installed version is not cached.
-      const deployed = Object.hasOwn(BUNDLED_PLUGINS, id) && BUNDLED_PLUGINS[id]!.sha256 === installation.bundleSha256;
-      const bytes = await compiledPluginAsset(id, target.path);
-      if (bytes) response = pluginAssetResponse(bytes, target.path, target.role, current && deployed);
-    } else {
-      const object = await c.env.BUCKET.get(pluginAssetKey(id, installation.version, installation.bundleSha256, target.path));
-      if (object && "arrayBuffer" in object) response = pluginAssetResponse(new Uint8Array(await object.arrayBuffer()), target.path, target.role, current);
-    }
+    const file = await installedPluginAsset(c.env, installation, target.path);
+    // The deployed images belong to the deployed code; another installed version is not cached.
+    if (file) response = pluginAssetResponse(file.bytes, target.path, target.role, current && file.deployed);
   } else {
     const entry = PLUGIN_CATALOG.find((candidate) => candidate.id === id);
     const target = entry ? pluginAssetPath(entry.listing, asset) : null;
@@ -990,6 +995,7 @@ const appAdminSurfacesSchema = z.object({
     destructive: z.boolean(),
   })),
   widgets: z.array(z.object({ id: z.string(), title: z.string(), route: z.string() })),
+  screens: z.array(appScreenSchema).openapi({ description: "Full screens (the app's own code in a sealed frame) the caller may open, each at /app-screen/<app id>/<screen id> of the dashboard." }),
   /** Columns (and filters) on the products, orders and customers lists; ask for them with appColumns / appFilter. */
   listColumns: z.array(z.object({
     key: z.string().openapi({ description: "<app id>/<column id>: what appColumns and appFilter name." }),
@@ -1016,13 +1022,14 @@ const surfacesRoute = createRoute({
   when: "Use when asked what pages, cards, actions or widgets active apps add to the dashboard.",
   tags: ["Admin - Apps"],
   summary: "List what active apps add to the dashboard",
-  description: "Pages (navigation entries, with their tabs), resource cards, actions, home widgets and providers of every active app, from their manifests. Their content comes from each app's own admin routes.",
+  description: "Pages (navigation entries, with their tabs), full screens, resource cards, actions, home widgets and providers of every active app, from their manifests. Their content comes from each app's own admin routes.",
   responses: { 200: jsonResponse("Dashboard surfaces of active apps", successEnvelope(z.object({ apps: z.array(appAdminSurfacesSchema) }))) },
   onlyErrors: [401, 403],
 });
 
 app.openapi(surfacesRoute, async (c) => {
   const installations = await listPluginInstallations(c.get("db"));
+  const staffPermissions = c.get("adminPermissions") as ReadonlySet<string> | undefined;
   const media = resolveMediaUrl("image", c.env.CDN_DOMAIN_URL);
   const mediaHosts = URL.canParse(media) ? [new URL(media).host] : [];
   const apps = installations
@@ -1043,6 +1050,7 @@ app.openapi(surfacesRoute, async (c) => {
           destructive: action.destructive,
         })),
         widgets: admin.widgets.map((widget) => ({ id: widget.id, title: widget.title, route: widget.route })),
+        screens: admin.screens.filter((screen) => staffHoldsScope(installation, screen.scope, staffPermissions)).map(screenEntry),
         listColumns: admin.listColumns.map((column) => ({
           key: `${installation.pluginId}/${column.id}`,
           id: column.id,
@@ -1058,7 +1066,7 @@ app.openapi(surfacesRoute, async (c) => {
       };
     })
     .filter((surfaces) => surfaces.pages.length + surfaces.cards.length + surfaces.actions.length + surfaces.widgets.length
-      + surfaces.listColumns.length + surfaces.providers.length > 0)
+      + surfaces.screens.length + surfaces.listColumns.length + surfaces.providers.length > 0)
     .sort((left, right) => left.name.localeCompare(right.name) || left.id.localeCompare(right.id));
   return ok(c, { apps });
 });
@@ -1131,6 +1139,10 @@ registerFunctionOrderRoutes(app);
 // ── Files staff give an app's admin form (apps-uploads.ts) ──
 
 registerAppUploadRoutes(app);
+
+// ── An app's full screens (apps-screens.ts) ──
+
+registerAppScreenRoutes(app);
 
 // ── Get ──
 

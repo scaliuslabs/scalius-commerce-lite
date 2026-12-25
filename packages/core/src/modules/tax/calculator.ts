@@ -112,9 +112,8 @@ function inclusiveComponentWeights(rates: readonly TaxRateDefinition[]): Array<{
 }
 
 function inclusiveTax(grossMinor: number, rates: readonly TaxRateDefinition[], unitMinor: number): AmountTax {
-    if (grossMinor === 0 || rates.length === 0) {
-        return { taxableAmountMinor: rates.length > 0 ? grossMinor : 0, taxMinor: 0, components: [] };
-    }
+    // Nothing to tax keeps its rates, as tax-exclusive prices do: a free delivery that later costs something is taxed by them.
+    if (grossMinor === 0) return { taxableAmountMinor: 0, taxMinor: 0, components: rates.map((rate) => ({ rate, amountMinor: 0 })) };
 
     let low = 0;
     let high = grossMinor;
@@ -146,6 +145,24 @@ function amountTax(netMinor: number, rates: readonly TaxRateDefinition[], prices
     if (pricesIncludeTax) return inclusiveTax(netMinor, rates, unitMinor);
     const components = exclusiveComponents(netMinor, rates, unitMinor);
     return { taxableAmountMinor: netMinor, taxMinor: componentTotal(components), components };
+}
+
+/**
+ * The tax of another amount under rates an order froze (its delivery charge
+ * moved to another address keeps the rates it was placed with).
+ */
+export function taxAtFrozenRates(
+    netMinor: number,
+    components: readonly TaxComponentSnapshot[],
+    pricesIncludeTax: boolean,
+    unitMinor: number,
+): { taxableAmountMinor: number; taxMinor: number; components: TaxComponentSnapshot[] } {
+    const frozen = new Map(components.map((component) => [component.rateId, component]));
+    const rates = components.map((component) => ({
+        id: component.rateId, name: component.name, rateBps: component.rateBps, priority: component.priority, isCompound: component.compound,
+    }) as TaxRateDefinition);
+    const tax = amountTax(netMinor, rates, pricesIncludeTax, unitMinor);
+    return { ...tax, components: tax.components.map(({ rate, amountMinor }) => ({ ...frozen.get(rate.id)!, amountMinor })) };
 }
 
 /**
