@@ -10,7 +10,7 @@ import { createRoute } from "../../openapi/route";
 import { adminRouter } from "./admin-router";
 import { nullableIsoTimestampSchema } from "../../schemas/timestamps";
 import type { Context } from "hono";
-import { and, desc, eq, lt, or } from "drizzle-orm";
+import { and, desc, eq, inArray, lt, or } from "drizzle-orm";
 import { bulkRuns, BULK_RUN_KINDS, type BulkRunKind } from "@scalius/database/schema";
 import { readStoreCurrency } from "@scalius/core/modules/markets";
 import { storeLimits } from "@scalius/shared/capacity";
@@ -44,7 +44,6 @@ import {
   presentBulkRun,
   previewBulkRun,
   readBulkRun,
-  staffBulkRunCondition,
   type BulkRunRow,
 } from "../../bulk-runs/engine";
 import { requestActorId } from "./request-actor";
@@ -228,6 +227,20 @@ app.openapi(createRoute({
 
 const readResponses = { 400: errorResponses[400], 401: errorResponses[401], 403: errorResponses[403], 404: errorResponses[404], 429: errorResponses[429], 500: errorResponses[500] };
 
+/** Reading a run needs what reading its items does: its sample and refusals name them. */
+const RUN_READ_PERMISSION: Record<BulkRunKind, string> = {
+  "variants.set_prices": PERMISSIONS.PRODUCTS_VIEW,
+  "variants.set_stock": PERMISSIONS.INVENTORY_VIEW,
+  "customers.tag": PERMISSIONS.CUSTOMERS_VIEW,
+  "products.set_status": PERMISSIONS.PRODUCTS_VIEW,
+  "products.publish": PERMISSIONS.PRODUCTS_VIEW,
+};
+
+function readableRunKinds(c: Context): BulkRunKind[] {
+  const permissions = c.get("adminPermissions") as ReadonlySet<string> | undefined;
+  return BULK_RUN_KINDS.filter((kind) => permissions?.has(RUN_READ_PERMISSION[kind]));
+}
+
 async function viewOf(c: Context<{ Bindings: Env }>, row: BulkRunRow & { kind: BulkRunKind }) {
   const currency = row.kind === "variants.set_prices" ? (await readStoreCurrency(c.get("db"))).code : null;
   return presentBulkRun(row, currency);
@@ -241,13 +254,13 @@ app.openapi(createRoute({
   path: "/bulk-runs/{id}",
   tags: ["Admin - Resources"],
   summary: "Get a bulk run's progress",
-  description: "The run's status and counts, the before/after of its first 50 changes and its first 50 refusals. A running run continues on its own; read again until it is done or failed.",
+  description: "The run's status and counts, the before/after of its first 50 changes and its first 50 refusals. A running run continues on its own; read again until it is done or failed. A price, status or publish run needs the right to read products, a stock run inventory, a tag run customers; without it the run is not found.",
   request: { params: z.object({ id: z.string().min(1).max(64) }) },
   responses: { 200: jsonResponse("The run", runEnvelope), ...readResponses },
 }), async (c) => {
   const row = await readBulkRun(c.get("db"), c.req.valid("param").id);
   // An app's background job is the app's, never a staff bulk run.
-  if (!row || !isStaffBulkRun(row)) throw new NotFoundError("Bulk run not found");
+  if (!row || !isStaffBulkRun(row) || !readableRunKinds(c).includes(row.kind)) throw new NotFoundError("Bulk run not found");
   return ok(c, { run: await viewOf(c, row) });
 });
 
@@ -261,6 +274,7 @@ app.openapi(createRoute({
   path: "/bulk-runs",
   tags: ["Admin - Resources"],
   summary: "List bulk runs, newest first",
+  description: "Only the runs over what you may read: price, status and publish runs with products, stock runs with inventory, tag runs with customers.",
   request: {
     query: z.object({
       status: z.enum(["running", "done", "failed"]).optional(),
@@ -278,11 +292,12 @@ app.openapi(createRoute({
 }), async (c) => {
   const db = c.get("db");
   const { status, cursor, limit } = c.req.valid("query");
+  const kinds = readableRunKinds(c);
   const anchor = cursor ? await readBulkRun(db, cursor) : undefined;
-  if (cursor && (!anchor || !isStaffBulkRun(anchor))) throw new ValidationError("This page cursor is not valid.", { field: "cursor" });
+  if (cursor && (!anchor || !isStaffBulkRun(anchor) || !kinds.includes(anchor.kind))) throw new ValidationError("This page cursor is not valid.", { field: "cursor" });
   const rows = (await db.select().from(bulkRuns)
     .where(and(
-      staffBulkRunCondition(),
+      inArray(bulkRuns.kind, kinds),
       status ? eq(bulkRuns.status, status) : undefined,
       anchor ? or(lt(bulkRuns.createdAt, anchor.createdAt), and(eq(bulkRuns.createdAt, anchor.createdAt), lt(bulkRuns.id, anchor.id))) : undefined,
     ))

@@ -310,7 +310,7 @@ const formDataProductSchema = z.object({
 const timelineEventSchema = z.object({
     id: z.string(),
     kind: z.enum(ORDER_EVENT_KINDS),
-    body: z.string().nullable(),
+    body: z.string().nullable().openapi({ description: "The line's words. On `request_submitted` they are the buyer's own: an app without `read_conversations` gets null, here and in `data.reason`." }),
     data: z.record(z.string(), z.unknown()).nullable(),
     actorName: z.string().nullable(),
     actorId: z.string().nullable().openapi({ description: "Who wrote the line: `app:<id>` for an app, the staff member's id for staff, null for the system." }),
@@ -344,7 +344,13 @@ app.openapi(getTimelineRoute, (async (c: AdminRouteContext<typeof getTimelineRou
     // `own` marks the viewer's comments: an app's own (app:<id>) or the staff member's.
     const query = c.req.valid("query");
     const page = await listOrderTimelinePage(c.get("db"), c.req.valid("param").id, requestActorId(c), query.cursor, query.limit);
-    return ok(c, { ...page, events: page.events.map((event) => ({ ...event, createdAt: event.createdAt.toISOString() })) });
+    // What a buyer wrote with a request is their message: an app reads it with the scope for messages.
+    const messages = !c.get("pluginPrincipal") || c.get("adminPermissions").has(PERMISSIONS.CONVERSATIONS_VIEW);
+    return ok(c, { ...page, events: page.events.map((event) => ({
+        ...event,
+        ...(event.kind === "request_submitted" && !messages ? { body: null, data: { ...event.data, reason: null } } : {}),
+        createdAt: event.createdAt.toISOString(),
+    })) });
 }) as unknown as AdminRouteHandler<typeof getTimelineRoute>);
 
 const addCommentRoute = createRoute({
