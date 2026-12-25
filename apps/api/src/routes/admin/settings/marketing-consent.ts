@@ -8,7 +8,7 @@ import { adminRouter } from "../admin-router";
 import { marketingConsentDocument } from "@scalius/core/modules/settings";
 import { marketingConsentSettingsSchema } from "@scalius/shared/customer-marketing";
 import { ok } from "../../../utils/api-response";
-import { conflictResponse, errorResponses, jsonBody, jsonResponse, successEnvelope } from "../../../schemas/responses";
+import { jsonBody, jsonResponse, successEnvelope } from "../../../schemas/responses";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
 const app = adminRouter();
@@ -27,7 +27,7 @@ const getRoute = createRoute({
     when: "Use when reading checkout's marketing opt-in settings.",
     tags: ["Admin - Settings"],
     summary: "Get marketing consent settings",
-    responses: { 200: jsonResponse("Marketing consent settings", successEnvelope(payloadSchema)), ...errorResponses },
+    responses: { 200: jsonResponse("Marketing consent settings", successEnvelope(payloadSchema)) },
 });
 
 app.openapi(getRoute, async (c) => {
@@ -50,7 +50,8 @@ const saveRoute = createRoute({
             expectedRevision: z.number().int().nonnegative(),
         }).strict()),
     },
-    responses: { 200: jsonResponse("Saved", successEnvelope(payloadSchema)), ...errorResponses, 409: conflictResponse },
+    responses: { 200: jsonResponse("Saved", successEnvelope(payloadSchema)) },
+    errors: [409],
 });
 
 app.openapi(saveRoute, async (c) => {

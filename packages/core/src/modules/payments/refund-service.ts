@@ -54,7 +54,7 @@ import {
   shipmentClaimShipmentStatusSql,
 } from "../order-kernel";
 import { fromMinor } from "@scalius/shared/money";
-import { isSetAside, latePaymentOf, mayReturnByHand, refundSourcePaymentId, returnedLatePayments, setAsideHeldSql, setAsideRowIds } from "./late-mark";
+import { isSetAside, lateMoneyOnItsWay, latePaymentOf, mayReturnByHand, refundSourcePaymentId, returnedLatePayments, setAsideHeldSql, setAsideRowIds } from "./late-mark";
 import { latePaymentEventStatement } from "./process-payment";
 import { DISPUTE_FUNDS_WITHDRAWN, heldMinor, deriveOrderPaymentState, ledgerTotalsCondition, paymentLedgerTotals, type DisputeLedgerRow, type PaymentLedgerRow, type PaymentLedgerTotals } from "./payment-state";
 import { OPEN_DISPUTE_STATUSES, PAYMENT_DISPUTED_REASON, PAYMENT_LOST_TO_DISPUTE_REASON, isOpenDispute, orderDisputeLedgerRead, parkedDisputeOnPaymentsSql, type OrderDisputeLedgerRow } from "./disputes";
@@ -451,10 +451,7 @@ async function findRefundRequestReplay(
     const storeCredit = settlement === "store_credit"
         ? await db.select({ id: giftCards.id, last4: giftCards.codeLast4, amountMinor: giftCards.initialAmountMinor })
             .from(giftCards)
-            .where(and(
-                eq(giftCards.source, "refund"),
-                inJsonArray(giftCards.sourceRefundAttemptId, rows.map((row) => row.id)),
-            ))
+            .where(creditCardsOf(rows.map((row) => row.id)))
             .get()
         : undefined;
     return { replay: {
@@ -712,10 +709,12 @@ export interface RefundSource {
  * whole payment ledger, in any order: it is read newest first, id breaking a
  * same-second tie, as `processRefund()` reads it; `disputes` are its
  * disputes (`orderDisputeLedgerRead`): a disputed payment is no source.
+ * `onItsWay` is `lateMoneyOnItsWay` of the same payments.
  */
 export function listRefundSources(
     ledgerRows: ReadonlyArray<RefundLedgerRow & Pick<OrderPayment, "createdAt">>,
     disputes: readonly OrderDisputeLedgerRow[],
+    onItsWay: ReadonlySet<string>,
 ): RefundSource[] {
     const newestFirst = [...ledgerRows].sort((left, right) =>
         right.createdAt.getTime() - left.createdAt.getTime() || (left.id < right.id ? 1 : left.id > right.id ? -1 : 0));
@@ -728,7 +727,7 @@ export function listRefundSources(
             paymentMethod: payment.paymentMethod,
             settlement,
             refundableMinor,
-            ...(mayReturnByHand(payment.metadata) ? { returnableByHand: true as const } : {}),
+            ...(mayReturnByHand(payment, onItsWay) ? { returnableByHand: true as const } : {}),
             ...(isSetAside(payment.metadata) ? { setAside: true as const } : {}),
         }));
 }
@@ -1228,6 +1227,15 @@ function attemptsStillAsRead(attempts: ReadonlyArray<{ id: string; status: strin
         ON json_extract(seen.value, '$.id') = ra.id AND json_extract(seen.value, '$.status') = ra.status) = ${attempts.length}`;
 }
 
+/**
+ * The store-credit cards these refund attempts issued. The source stands in
+ * the statement itself: PostgreSQL uses a partial index only for a condition
+ * it can read there, and scans every card for one whose value is bound.
+ */
+function creditCardsOf(attemptIds: readonly string[]): SQL {
+    return sql`${giftCards.source} = 'refund' AND ${inJsonArray(giftCards.sourceRefundAttemptId, attemptIds)}`;
+}
+
 /** Batch-guard marker: the order moved since finalization read it. */
 const REFUND_FINALIZE_CONFLICT = "refund_finalize_conflict";
 
@@ -1256,7 +1264,7 @@ async function buildRefundAnnouncement(
         .map((attempt) => attempt.id);
     const storeCredit = storeCreditAttemptIds.length > 0
         ? await db.select({ id: giftCards.id, last4: giftCards.codeLast4 }).from(giftCards)
-            .where(and(eq(giftCards.source, "refund"), inJsonArray(giftCards.sourceRefundAttemptId, storeCreditAttemptIds)))
+            .where(creditCardsOf(storeCreditAttemptIds))
             .get()
         : undefined;
     const notificationType: RefundCompletionNotificationType = input.isFullRefund ? "order_refunded" : "order_partially_refunded";
@@ -2071,7 +2079,8 @@ export async function prepareRefund(
         assertOrderPaymentCurrency(payment.currency, currency, "Order payment ledger");
     }
 
-    const setAsideMinor = Math.max(0, order.setAsideMinor);
+    // A refund that names units gives back what was paid for them: the order's own money, never what came late.
+    const setAsideMinor = refundLines.length > 0 ? 0 : Math.max(0, order.setAsideMinor);
     if (setAsideMinor === 0 && (order.paymentStatus === PaymentStatus.UNPAID || order.paymentStatus === PaymentStatus.FAILED)) {
         throw new ValidationError(
             order.paymentMethod === "cod"
@@ -2135,7 +2144,8 @@ export async function prepareRefund(
             paymentMethod: normalizePaymentGateway(payment.paymentMethod),
         }))
         .filter((payment) => !params.gateway || payment.paymentMethod === params.gateway)
-        .filter((payment) => !params.sourcePaymentId || payment.id === params.sourcePaymentId);
+        .filter((payment) => !params.sourcePaymentId || payment.id === params.sourcePaymentId)
+        .filter((payment) => refundLines.length === 0 || !isSetAside(payment.metadata));
     const priorRefundRows = paymentLedgerRows.filter(isRefundedPaymentRow);
     // Money set aside goes back first (`orderedRefundSources`); the rest is the order's own.
     const ownRefundMinor = Math.max(0, refundAmount - orderedRefundSources(capturedPayments, priorRefundRows, disputes)
@@ -2218,9 +2228,8 @@ export async function prepareRefund(
         : null;
     await assignAllocationSettlements(db, allocations, storeCredit?.giftCardId ?? null);
     // Staff decided to return a late payment by hand that the provider could still refund once it heals.
-    const returnedByHand = params.returnLatePaymentByHand === true
-        ? allocations.filter((allocation) => mayReturnByHand(allocation.sourcePayment.metadata))
-        : [];
+    const onItsWay = params.returnLatePaymentByHand === true ? await lateMoneyOnItsWay(db, params.orderId, capturedPayments) : null;
+    const returnedByHand = onItsWay ? allocations.filter((allocation) => mayReturnByHand(allocation.sourcePayment, onItsWay)) : [];
     if (params.returnLatePaymentByHand === true && returnedByHand.length === 0) {
         throw new ValidationError("Only a late payment its provider could not refund can be returned by hand instead.");
     }

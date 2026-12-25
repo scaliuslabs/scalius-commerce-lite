@@ -16,7 +16,7 @@ import type { NotificationSender } from "@scalius/core/modules/notifications";
 import { NotFoundError, ValidationError } from "../../utils/api-error";
 import { ok } from "../../utils/api-response";
 import { getCredentialEncryptionKey } from "../../utils/encryption-key";
-import { errorResponses, successEnvelope } from "../../schemas/responses";
+import { successEnvelope } from "../../schemas/responses";
 
 import {
     sendOrderRefundNotification,
@@ -48,12 +48,6 @@ const reconcileRefundAttemptResultSchema = successEnvelope(z.object({
     notificationCount: z.number(),
     sideEffectErrors: z.number(),
 }));
-
-const adminRefundRecoveryErrorResponses = {
-    401: errorResponses[401],
-    403: errorResponses[403],
-    404: errorResponses[404],
-} as const;
 
 /**
  * Records (idempotently, by its dedupe key) and sends one refund notice. A
@@ -287,8 +281,8 @@ const reconcileRefundAttemptRoute = createRoute({
             description: "Refund recovery check completed",
             content: { "application/json": { schema: reconcileRefundAttemptResultSchema } },
         },
-        ...adminRefundRecoveryErrorResponses,
     },
+    onlyErrors: [401, 403, 404],
 });
 
 app.openapi(reconcileRefundAttemptRoute, async (c) => {

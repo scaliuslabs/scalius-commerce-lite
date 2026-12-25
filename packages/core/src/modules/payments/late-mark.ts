@@ -2,8 +2,10 @@
 // for an order that could not take it. It lives in the payment row's
 // metadata, so the row, the list Money to return and the refund that sends
 // it back all read one fact, in TypeScript and in SQL.
-import { sql, type SQL } from "drizzle-orm";
-import { orderPayments, paymentDisputes, paymentSessionAttempts, PaymentRecordStatus, refundAttempts } from "@scalius/database/schema";
+import { eq, inArray, sql, type SQL } from "drizzle-orm";
+import type { Database } from "@scalius/database/client";
+import { orderPayments, paymentDisputes, paymentSessionAttempts, PaymentRecordStatus, refundAttempts, webhookEvents } from "@scalius/database/schema";
+import { ACTIVE_REFUND_ATTEMPT_STATUSES } from "../order-kernel";
 import { qualifiedColumn } from "../../utils/qualified-column";
 
 const LATE_PAYMENT_METADATA_KEY = "latePayment";
@@ -27,8 +29,13 @@ export interface LatePaymentMark {
    * back: no crash, spent retry or later refund can lose it.
    */
   refund?: "manual" | "retry";
-  /** Its one automatic refund was sent or given up on: if the money is still here, it is staff's to return. */
-  asked?: true;
+  /**
+   * The store itself sends it back, once: written as it lands, taken off when
+   * that refund (or release) is sent or given up on. Money whose mark does not
+   * say so is staff's to return, as every mark `refund` written before this
+   * word existed was.
+   */
+  sending?: true;
 }
 
 /** The most a card network lets a hold stand, for one whose provider did not say (`heldUntil`). */
@@ -44,7 +51,7 @@ export function latePaymentOf(metadata: string | null): LatePaymentMark | null {
       reason: value.reason,
       ...(value.counts === "no" ? { counts: "no" as const } : {}),
       ...(value.refund === "manual" || value.refund === "retry" ? { refund: value.refund } : {}),
-      ...(value.asked === true ? { asked: true as const } : {}),
+      ...(value.sending === true ? { sending: true as const } : {}),
     };
   } catch {
     return null;
@@ -56,10 +63,40 @@ export function withLateMark(metadata: string | null, mark: LatePaymentMark): st
   return JSON.stringify({ ...(metadata ? JSON.parse(metadata) as Record<string, unknown> : {}), [LATE_PAYMENT_METADATA_KEY]: mark });
 }
 
-/** The late payment's automatic refund is over, and its provider may still do it: staff refund it, or return it by hand and say so. */
-export function mayReturnByHand(metadata: string | null): boolean {
-  const mark = latePaymentOf(metadata);
-  return mark?.asked === true && mark.refund === "retry";
+/**
+ * Of an order's payments, the late ones still going back by themselves: the
+ * event that brought one is not over and the store sends it, or its refund or
+ * release is with the provider. Read from that work, never from the mark
+ * alone: a run that died, or a release given up on after days, takes nothing
+ * off a mark, and what nobody works on is staff's to return.
+ */
+export async function lateMoneyOnItsWay(
+  db: Database,
+  orderId: string,
+  payments: ReadonlyArray<{ id: string; metadata: string | null }>,
+): Promise<ReadonlySet<string>> {
+  const marked = new Map(payments.flatMap((payment) => {
+    const mark = latePaymentOf(payment.metadata);
+    return mark?.refund ? [[payment.id, mark] as const] : [];
+  }));
+  if (marked.size === 0) return new Set();
+  const id = qualifiedColumn(orderPayments.id);
+  const rows = await db.select({
+    id: orderPayments.id,
+    event: sql<number>`EXISTS (SELECT 1 FROM ${webhookEvents} WHERE ${qualifiedColumn(webhookEvents.orderId)} = ${orderId}
+      AND ${qualifiedColumn(webhookEvents.status)} IN ('processing', 'retrying')
+      AND json_extract(${qualifiedColumn(webhookEvents.payload)}, '$.event.providerRef') = ${qualifiedColumn(orderPayments.providerRef)})`,
+    sent: sql<number>`(EXISTS (SELECT 1 FROM ${refundAttempts} WHERE ${qualifiedColumn(refundAttempts.sourcePaymentId)} = ${id}
+        AND ${inArray(qualifiedColumn(refundAttempts.status), [...ACTIVE_REFUND_ATTEMPT_STATUSES])})
+      OR (${qualifiedColumn(orderPayments.status)} = ${PaymentRecordStatus.AUTHORIZED} AND EXISTS (SELECT 1 FROM ${paymentSessionAttempts}
+        WHERE ${qualifiedColumn(paymentSessionAttempts.attemptKey)} = 'void:' || ${id} AND ${qualifiedColumn(paymentSessionAttempts.status)} IN ('uncertain', 'pending'))))`,
+  }).from(orderPayments).where(eq(orderPayments.orderId, orderId)).all();
+  return new Set(rows.filter((row) => marked.has(row.id) && (Number(row.sent) === 1 || (Number(row.event) === 1 && marked.get(row.id)!.sending === true))).map((row) => row.id));
+}
+
+/** Nothing sends the late payment back any more, and its provider may still do it: staff refund it, or return it by hand and say so. */
+export function mayReturnByHand(payment: { id: string; metadata: string | null }, onItsWay: ReadonlySet<string>): boolean {
+  return latePaymentOf(payment.metadata)?.refund === "retry" && !onItsWay.has(payment.id);
 }
 
 /**
@@ -73,7 +110,7 @@ export function returnedLatePayments(payments: ReadonlyArray<{ id: string; payme
     const refundedMinor = payments
       .filter((row) => row.paymentType === "refund" && row.status === PaymentRecordStatus.REFUNDED && refundSourcePaymentId(row.metadata) === payment.id)
       .reduce((sum, row) => sum + row.amountMinor, 0);
-    const { refund: _refund, asked: _asked, ...kept } = mark;
+    const { refund: _refund, sending: _sending, ...kept } = mark;
     return refundedMinor >= payment.amountMinor ? [{ id: payment.id, metadata: withLateMark(payment.metadata, kept) }] : [];
   });
 }
@@ -81,7 +118,12 @@ export function returnedLatePayments(payments: ReadonlyArray<{ id: string; payme
 /** A late payment's metadata once a refund that completed is turned back: staff return the money again. Null for any other payment. */
 export function lateReturnDueAgain(metadata: string | null): string | null {
   const mark = latePaymentOf(metadata);
-  return mark ? withLateMark(metadata, { ...mark, refund: mark.refund ?? "retry", asked: true }) : null;
+  return mark ? withLateMark(metadata, leftToStaff(mark, mark.refund ?? "retry")) : null;
+}
+
+/** The mark once the store no longer sends the money itself: what is still here is staff's to return. */
+export function leftToStaff({ sending: _sending, ...mark }: LatePaymentMark, refund: "manual" | "retry"): LatePaymentMark {
+  return { ...mark, refund };
 }
 
 /** The payment is money set aside for its order (`counts: "no"`). */
@@ -190,7 +232,7 @@ export interface LateMoney {
   amountMinor: number;
   /** Money held at the provider, not taken: it is let go, not refunded. */
   held: boolean;
-  /** Nothing sends it back automatically any more: staff do. */
+  /** Nothing sends it back by itself (`lateMoneyOnItsWay`): staff do. */
   asked: boolean;
   heldUntil: number | null;
 }
@@ -199,6 +241,7 @@ export interface LateMoney {
 export function listLateMoney(
   payments: ReadonlyArray<{ id: string; paymentType: string; paymentMethod: string; status: string; amountMinor: number; metadata: string | null }>,
   disputes: ReadonlyArray<{ paymentId: string; funds: string; countedMinor: number }>,
+  onItsWay: ReadonlySet<string>,
   nowSeconds = Math.floor(Date.now() / 1000),
 ): LateMoney[] {
   return payments.flatMap((payment) => {
@@ -213,7 +256,7 @@ export function listLateMoney(
       + disputes.filter((dispute) => dispute.paymentId === payment.id && dispute.funds === "withdrawn").reduce((sum, dispute) => sum + dispute.countedMinor, 0);
     const amountMinor = payment.amountMinor - wentBack;
     return amountMinor > 0
-      ? [{ paymentId: payment.id, paymentMethod: payment.paymentMethod, amountMinor, held, asked: mark.asked === true, heldUntil: held ? heldUntil : null }]
+      ? [{ paymentId: payment.id, paymentMethod: payment.paymentMethod, amountMinor, held, asked: !onItsWay.has(payment.id), heldUntil: held ? heldUntil : null }]
       : [];
   });
 }

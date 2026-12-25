@@ -1,0 +1,49 @@
+/**
+ * A banner's chosen look (`look` on a hero or a banner section) as inline
+ * styles on the words (HeroCopy): only a banner that sets one carries them.
+ */
+import {
+  storefrontBannerAlignment,
+  storefrontBannerColors,
+  storefrontBannerHeightFactor,
+  storefrontThemeContrast,
+  storefrontThemeMix,
+  type StorefrontBannerLook,
+  type StorefrontThemeTokens,
+} from "@scalius/shared/storefront-theme";
+
+/** A button in the theme's colour that is this close to the shade under it looks like bare words. */
+const MIN_BUTTON_CONTRAST = 1.6;
+
+const channels = (hex: string) => [1, 3, 5].map((at) => Number.parseInt(hex.slice(at, at + 2), 16)).join(" ");
+
+/** The words' box and body styles; `pager`: the slides' dots sit under them. */
+export function bannerCopyStyles(look: StorefrontBannerLook | undefined, tokens: Pick<StorefrontThemeTokens, "colors" | "darkColors">, pager = false): { box: string | undefined; body: string | undefined } {
+  const { ink, shade, percent } = storefrontBannerColors(look);
+  const box: string[] = [];
+  const body: string[] = [];
+  const paint = `rgb(${channels(shade)} / ${percent / 100})`;
+  if (look?.words || look?.shade) box.push(`color:${ink}`, `--copy-shade:${paint}`);
+  // The theme's button would vanish into the shade: it takes the words' colour instead.
+  const under = storefrontThemeMix("#808080", shade, percent / 100);
+  if ([tokens.colors, tokens.darkColors].some((colors) => colors && storefrontThemeContrast(colors.primary, under) < MIN_BUTTON_CONTRAST)) {
+    box.push(`--primary:${ink}`, `--primary-foreground:${shade}`, `--primary-hover:${storefrontThemeMix(ink, shade, 0.12)}`);
+  }
+  if (look?.placement || look?.behind) {
+    const { block, inline } = storefrontBannerAlignment(look.placement ?? "bottom-start");
+    const under = pager && block === "end" ? "3.5rem" : "1rem";
+    box.push(`inset-block-start:0;display:flex;align-items:${block};justify-content:${inline};padding:1rem 1rem ${under}`);
+    if (look.behind) box.push(`background:${paint}`);
+    body.push(
+      `max-inline-size:min(100%,36rem);padding:${look.behind ? "0" : "1rem 1.25rem"};align-items:${inline};text-align:${inline}`,
+      look.behind ? "background:none" : "border-radius:var(--radius)",
+    );
+  }
+  return { box: box.join(";") || undefined, body: body.join(";") || undefined };
+}
+
+/** A frame's CSS height as the look asks for it. */
+export function bannerFrameHeight(height: string, look: StorefrontBannerLook | undefined): string {
+  const factor = storefrontBannerHeightFactor(look);
+  return factor === 1 ? height : `calc((${height}) * ${factor})`;
+}

@@ -15,7 +15,7 @@ import { productFacetSchema } from "../schemas/catalog-facets";
 import { NotFoundError } from "../utils/api-error";
 
 import { ok } from "../utils/api-response";
-import { errorResponses, jsonResponse, successEnvelope } from "../schemas/responses";
+import { jsonResponse, successEnvelope } from "../schemas/responses";
 import { normalizePublicFtsSearchQuery } from "../utils/public-search-query";
 import { getPublicCategoryById } from "@scalius/core/modules/categories";
 import { deps } from "@scalius/core/cache-deps";
@@ -28,35 +28,6 @@ const publicAttributeCategorySlugSchema = z
   .min(3)
   .max(100)
   .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
-
-// GET /attributes/category/:categoryId
-const categoryAttributesRoute = createRoute({
-  method: "get",
-  path: "/category/{categoryId}",
-  operationId: "storefront.attributes.category_id_alias",
-  agent: {
-    exposure: "excluded",
-    limits: { request: 16_384 },
-    reason: "ID compatibility alias; use storefront.attributes.list_for_category with the public category slug.",
-  },
-  tags: ["Attributes"],
-  summary: "Get the facets of a category by ID",
-  request: {
-    params: z.object({
-      categoryId: z.string().trim().min(1).max(180),
-    }),
-  },
-  responses: { 200: jsonResponse("Category-specific filterable attributes", filterResponseSchema), 500: errorResponses[500] }
-});
-
-app.openapi(categoryAttributesRoute, async (c) => {
-  const db = c.get("db");
-  const { categoryId } = c.req.valid("param");
-  if (!await getPublicCategoryById(db, categoryId)) {
-    throw new NotFoundError("Category not found");
-  }
-  return ok(c, await getPublicCategoryFacets(db, categoryId));
-});
 
 // GET /attributes/category-slug/:categorySlug
 const categorySlugAttributesRoute = createRoute({
@@ -74,11 +45,8 @@ const categorySlugAttributesRoute = createRoute({
       categorySlug: publicAttributeCategorySlugSchema,
     }),
   },
-  responses: {
-    200: jsonResponse("Category-specific filterable attributes", filterResponseSchema),
-    404: errorResponses[404],
-    500: errorResponses[500],
-  }
+  responses: { 200: jsonResponse("Category-specific filterable attributes", filterResponseSchema) },
+  onlyErrors: [404, 500],
 });
 
 app.openapi(categorySlugAttributesRoute, async (c) => {
@@ -117,7 +85,8 @@ const searchFiltersRoute = createRoute({
       categoryId: z.string().trim().min(1).max(180).optional().openapi({ description: "Optional category filter" })
     })
   },
-  responses: { 200: jsonResponse("Search-specific filterable attributes", filterResponseSchema), 500: errorResponses[500] }
+  responses: { 200: jsonResponse("Search-specific filterable attributes", filterResponseSchema) },
+  onlyErrors: [500],
 });
 
 app.openapi(searchFiltersRoute, async (c) => {

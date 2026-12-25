@@ -324,8 +324,10 @@ export function variantOptionLabelSql(column: SQLWrapper): SQL<string | null> {
 
 /** A variant's place in its product's own option order (first option first), for sorting one product's variants. */
 export function variantOptionRankSql(column: SQLWrapper): SQL<number | null> {
+    // Each option weighs more than all after it: a place is below 150, and five options fit a double exactly.
+    const weights = Array.from({ length: MAX_PRODUCT_OPTION_AXES - 1 }, (_, place) => `WHEN ${place} THEN ${1000 ** (MAX_PRODUCT_OPTION_AXES - 1 - place)}`).join(" ");
     return sql<number | null>`(
-        SELECT sum(pov.position * CASE pod.position WHEN 0 THEN 1000000 WHEN 1 THEN 1000 ELSE 1 END)
+        SELECT sum(pov.position * CASE pod.position ${sql.raw(weights)} ELSE 1 END)
         FROM product_variant_option_values pvov
         JOIN product_option_definitions pod ON pod.id = pvov.option_definition_id
         JOIN product_option_values pov ON pov.id = pvov.option_value_id

@@ -16,7 +16,7 @@ import { EVENT_REPRESENTATION_SCHEMAS } from "@scalius/shared/events";
 import { adminRouter } from "./admin-router";
 import { ok } from "../../utils/api-response";
 import { NotFoundError } from "../../utils/api-error";
-import { errorResponses, jsonResponse, namedSharedSchema, successEnvelope } from "../../schemas/responses";
+import { jsonResponse, namedSharedSchema, successEnvelope } from "../../schemas/responses";
 import { nextCursorSchema } from "../../utils/bounded-page";
 import { epochSeconds, resourcePage, resourcePageQuery, updatedOrder } from "../../utils/resource-page";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
@@ -24,7 +24,6 @@ import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 const app = adminRouter();
 
 const AbandonedCheckout = namedSharedSchema(EVENT_REPRESENTATION_SCHEMAS.checkout, "AbandonedCheckout");
-const readResponses = { 400: errorResponses[400], 401: errorResponses[401], 403: errorResponses[403], 429: errorResponses[429], 500: errorResponses[500] };
 const runtime = (env: Env) => ({ env, storefrontUrl: env.STOREFRONT_URL });
 
 app.openapi(createRoute({
@@ -46,8 +45,8 @@ app.openapi(createRoute({
   },
   responses: {
     200: jsonResponse("A page of abandoned checkouts", successEnvelope(z.object({ abandonedCheckouts: z.array(AbandonedCheckout), nextCursor: nextCursorSchema }))),
-    ...readResponses,
   },
+  onlyErrors: [400, 401, 403, 429, 500],
 }), async (c) => {
   const query = c.req.valid("query");
   const db = c.get("db");
@@ -60,7 +59,7 @@ app.openapi(createRoute({
     cursor: query.cursor,
     limit: query.limit,
     where,
-    ids: (condition, limit) => db.select({ id: abandonedCheckouts.id }).from(abandonedCheckouts).where(condition).orderBy(...keysetOrderBy(order)).limit(limit).all(),
+    ids: (fields, condition, limit) => db.select(fields).from(abandonedCheckouts).where(condition).orderBy(...keysetOrderBy(order)).limit(limit).all(),
     load: (ids) => readAbandonedCheckoutRepresentations(db, ids, runtime(c.env)),
   });
   return ok(c, { abandonedCheckouts: page.items, nextCursor: page.nextCursor });
@@ -76,11 +75,7 @@ app.openapi(createRoute({
   summary: "Get one abandoned checkout",
   description: "One checkout as the checkout.abandoned webhook carries it. Not found once it became an order (recovered) or aged out: read it right before a reminder, and send nothing then.",
   request: { params: z.object({ id: z.string().min(1).max(128) }) },
-  responses: {
-    200: jsonResponse("The checkout", successEnvelope(z.object({ abandonedCheckout: AbandonedCheckout }))),
-    404: errorResponses[404],
-    ...readResponses,
-  },
+  responses: { 200: jsonResponse("The checkout", successEnvelope(z.object({ abandonedCheckout: AbandonedCheckout }))) },
 }), async (c) => {
   const [abandonedCheckout] = await readAbandonedCheckoutRepresentations(c.get("db"), [c.req.valid("param").id], runtime(c.env));
   if (!abandonedCheckout) throw new NotFoundError("Abandoned checkout not found.");

@@ -35,7 +35,7 @@ import { CATEGORY_NAVIGATION_LAYOUT_NODES } from "@scalius/core/modules/navigati
 import { EMPTY_PLATFORM_CONFIG } from "@scalius/shared/platform-config";
 import { storeLimits } from "@scalius/shared/capacity";
 import { PRODUCT_PAGE_COPY_KEYS, type ProductPageCopyKey } from "@scalius/shared/checkout-language";
-import { NotFoundError, ValidationError } from "../utils/api-error";
+import { NotFoundError } from "../utils/api-error";
 import {
   HOME_BRAND_LIMIT,
   HOME_MAX_CATEGORIES,
@@ -70,7 +70,7 @@ import { serveCacheFrontierCheck, serveCacheFrontierDelta } from "../cache-front
 const MAX_BATCH_PART_RENDERS = MAX_STOREFRONT_BATCH_PARTS;
 
 import { ok } from "../utils/api-response";
-import { errorResponses, jsonBody, jsonResponse, successEnvelope } from "../schemas/responses";
+import { jsonBody, jsonResponse, successEnvelope } from "../schemas/responses";
 import { storeShapeApiSchema, storefrontSectionListApiSchema, storefrontThemeDocumentApiSchema } from "../schemas/storefront-theme";
 import { optionalProductCardFacts } from "../schemas/product-card-facts";
 import { marketMatrixSchema, marketPresenceQuerySchema } from "../schemas/markets";
@@ -119,7 +119,7 @@ const collectionConfigSchema = z.object({
   subtitle: z.string(),
 });
 const homepageProductListSchema = z.object({
-  /** `storefrontProductSourceKey(source)`: newest, on-sale, popular, collection:<id>, category:<id>. */
+  /** `storefrontProductSourceKey(source)`: newest, on-sale, popular, collection:<id>, category:<id>, products:<id>,<id>. */
   key: z.string(),
   products: z.array(storefrontProductCardSchema).max(HOME_PRODUCT_LIST_LIMIT),
   /** The category a category list reads (published categories only). */
@@ -508,7 +508,8 @@ const homepageRoute = createRoute({
   description:
     "Takes only the page's market presence (`presence`, such as `en-in`; none: the root, the backup market), whose market prices the cards: any other query string is rejected, so the cached read has one entry per presence and callers cannot choose which products it reads.",
   request: { query: marketPresenceQuerySchema },
-  responses: { 200: jsonResponse("Homepage data", successEnvelope(homepageDataSchema)), 400: errorResponses[400], 500: errorResponses[500] }
+  responses: { 200: jsonResponse("Homepage data", successEnvelope(homepageDataSchema)) },
+  onlyErrors: [400, 500],
 });
 
 /**
@@ -567,10 +568,8 @@ const landingPageRoute = createRoute({
       description: z.string(),
       sections: homepageSectionsSchema,
     }))),
-    400: errorResponses[400],
-    404: errorResponses[404],
-    500: errorResponses[500],
   },
+  onlyErrors: [400, 404, 500],
 });
 app.openapi(landingPageRoute, async (c) => {
   assertOnlyPresenceQuery(c.req.url, "The landing page read takes no query parameters");
@@ -596,11 +595,8 @@ const templateSectionsRoute = createRoute({
   description:
     "The published theme's sections around a page's fixed content. Accepts its market presence and an optional public resource selector for dynamic bindings; a template without sections answers empty sections.",
   request: { params: z.object({ kind: z.enum(STOREFRONT_PAGE_TEMPLATES) }), query: marketPresenceQuerySchema.extend({ resource: z.string().refine((value) => Boolean(parseBindingResourceSelector(value)), "Use a public resource type and id.").optional() }).strict() },
-  responses: {
-    200: jsonResponse("The template's section data", successEnvelope(z.object({ sections: homepageSectionsSchema }))),
-    400: errorResponses[400],
-    500: errorResponses[500],
-  },
+  responses: { 200: jsonResponse("The template's section data", successEnvelope(z.object({ sections: homepageSectionsSchema }))) },
+  onlyErrors: [400, 500],
 });
 app.openapi(templateSectionsRoute, async (c) => {
   const sections = await getTemplateSectionsData(c.get("db"), c.req.valid("param").kind, { renderApps: homeAppRenderer(c), pricing: publicMarketPricing(c), resource: parseBindingResourceSelector(c.req.valid("query").resource) });
@@ -639,8 +635,8 @@ const extensionFileRoute = createRoute({
         "image/svg+xml": { schema: z.string().openapi({ format: "binary" }) },
       },
     },
-    404: errorResponses[404],
   },
+  onlyErrors: [404],
 });
 app.openapi(extensionFileRoute, async (c) => {
   const { pluginId, release } = c.req.valid("param");
@@ -685,9 +681,8 @@ const pageBySlugRoute = createRoute({
     200: jsonResponse("Page render data", successEnvelope(z.object({
       page: publicPageDetailSchema,
     }))),
-    404: errorResponses[404],
-    500: errorResponses[500],
-  }
+  },
+  onlyErrors: [404, 500],
 });
 
 app.openapi(pageBySlugRoute, async (c) => {
@@ -707,7 +702,8 @@ const layoutRoute = createRoute({
   when: "Use when reading the storefront's shared layout: menus, footer, currency, branding.",
   tags: ["Storefront"],
   summary: "Get consolidated layout data (analytics, navigation, footer menus, currency, theme and its brand images, business identity)",
-  responses: { 200: jsonResponse("Layout data", successEnvelope(layoutDataSchema)), 500: errorResponses[500] }
+  responses: { 200: jsonResponse("Layout data", successEnvelope(layoutDataSchema)) },
+  onlyErrors: [500],
 });
 
 app.openapi(layoutRoute, async (c) => {
@@ -769,7 +765,8 @@ const marketsRoute = createRoute({
   tags: ["Storefront"],
   summary: "Get the active markets with their countries and URL presences",
   description: "Every active market, backup first: the countries it sells to and its subfolder presences (`/en-in`). The root URL is the backup market's. Draft markets are left out.",
-  responses: { 200: jsonResponse("The active presence matrix", successEnvelope(marketMatrixSchema)), 500: errorResponses[500] },
+  responses: { 200: jsonResponse("The active presence matrix", successEnvelope(marketMatrixSchema)) },
+  onlyErrors: [500],
 });
 
 app.openapi(marketsRoute, async (c) => ok(c, await readMarketMatrix(c.get("db"))));
@@ -785,10 +782,8 @@ const redirectRoute = createRoute({
   summary: "Where an old store address leads",
   description: "The URL redirect of a store path (`/products/old-name`): its target path, or null. The storefront asks only when a page answers 404.",
   request: { query: z.object({ path: z.string().min(1).max(512) }) },
-  responses: {
-    200: jsonResponse("The redirect target, or null", successEnvelope(z.object({ toPath: z.string().nullable() }))),
-    500: errorResponses[500],
-  },
+  responses: { 200: jsonResponse("The redirect target, or null", successEnvelope(z.object({ toPath: z.string().nullable() }))) },
+  onlyErrors: [500],
 });
 
 app.openapi(redirectRoute, async (c) => ok(c, { toPath: await resolveUrlRedirect(c.get("db"), c.req.valid("query").path) }));
@@ -831,11 +826,8 @@ const batchRoute = createRoute({
       ]).openapi({ description: "Part path and query, repeated once per part" }),
     }),
   },
-  responses: {
-    200: jsonResponse("Each part's status and body, in request order", successEnvelope(z.object({ parts: z.array(batchPartSchema) }))),
-    400: errorResponses[400],
-    500: errorResponses[500],
-  },
+  responses: { 200: jsonResponse("Each part's status and body, in request order", successEnvelope(z.object({ parts: z.array(batchPartSchema) }))) },
+  onlyErrors: [400, 500],
 });
 
 app.openapi(batchRoute, async (c) => {
@@ -895,9 +887,8 @@ const resolveThemePreviewRoute = createRoute({
       basePublishedRevision: z.number().int().nonnegative(),
       expiresAt: z.any(),
     }))),
-    404: errorResponses[404],
-    500: errorResponses[500],
   },
+  onlyErrors: [404, 500],
 });
 
 app.openapi(resolveThemePreviewRoute, async (c) => {
@@ -939,11 +930,8 @@ const themePreviewHomepageRoute = createRoute({
             resource: z.string().refine((value) => Boolean(parseBindingResourceSelector(value)), "Use a public resource type and id.").optional(),
           }).strict()),
   },
-  responses: {
-    200: jsonResponse("The draft's homepage section data", successEnvelope(homepageSectionsSchema)),
-    404: errorResponses[404],
-    500: errorResponses[500],
-  },
+  responses: { 200: jsonResponse("The draft's homepage section data", successEnvelope(homepageSectionsSchema)) },
+  onlyErrors: [404, 500],
 });
 
 app.openapi(themePreviewHomepageRoute, async (c) => {

@@ -346,7 +346,7 @@ export async function sendConversationNotification(
     return { kind: "dispatched", result: await sendReplyToBuyer(db, claim, thread, options) };
   }
   if (!buyerLine) return { kind: "nothing_to_send", reason: "not_a_buyer_message" };
-  return { kind: "dispatched", result: await sendMessageToStaff(db, claim, thread, options) };
+  return { kind: "dispatched", result: await sendMessageToStaff(db, { ...claim, notificationType: "conversation_message" }, thread, options) };
 }
 
 async function sendReplyToBuyer(
@@ -580,7 +580,7 @@ async function sendReplySms(
 
 async function sendMessageToStaff(
   db: Database,
-  claim: ConversationNotificationClaim,
+  claim: ConversationNotificationClaim & { notificationType: "conversation_message" },
   thread: ThreadFacts,
   options: ConversationNotificationOptions,
 ): Promise<OrderNotificationDispatchResult> {

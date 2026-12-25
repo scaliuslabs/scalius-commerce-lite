@@ -10,6 +10,7 @@ export {
   heldUntilOf,
   isSetAside,
   lateMoneyToReturnSql,
+  lateMoneyOnItsWay,
   lateReturnDueSql,
   latePaymentOf,
   listLateMoney,
@@ -78,12 +79,13 @@ export {
   RECORDED_PAYMENT_METHOD,
   paymentProvidersFor,
 } from "./gateways/registry";
-export type { CheckoutGatewayPrecommitInput, PaymentProviders, PaymentProvidersSource } from "./gateways/registry";
+export type { PaymentProviders, PaymentProvidersSource } from "./gateways/registry";
 
 // --- Gateway settings ---
 export {
   getStripeSettings,
   getActivePaymentMethods,
+  getCheckoutPaymentRules,
 } from "./gateway-settings";
 export type {
   StripeSettings,

@@ -18,7 +18,7 @@ import { fromMinor } from "@scalius/shared/money";
 import { ACTIVE_REFUND_ATTEMPT_STATUSES, assertNoActiveRefundAttempt } from "../order-kernel";
 import { createOrderNotificationOutboxInsertValues } from "../notifications";
 import { paymentProvidersFor, type PaymentProvidersSource } from "./gateways/registry";
-import { heldUntilOf, latePaymentOf, withLateMark, type LatePaymentMark } from "./late-mark";
+import { heldUntilOf, latePaymentOf, leftToStaff, withLateMark, type LatePaymentMark } from "./late-mark";
 import { DISPUTE_FUNDS_WITHDRAWN } from "./payment-state";
 import { latePaymentEventStatement } from "./process-payment";
 import { processRefund, refundNotificationOutboxId, refundRequestAttemptKeyPrefix, type RefundResult } from "./refund-service";
@@ -113,8 +113,9 @@ async function sendLateRefund(
   // Staff returned it, or a bank took it back, before this ran. The bank may still give it back: the mark stays for that.
   if (heldMinor <= 0 && own[0]?.status !== "refunded") return { status: "refunded" };
   // Sent once, or put before staff: theirs to finish (through the provider or by hand), never sent again automatically.
-  if (payment.mark.asked && own.some(isActiveRefund)) return { status: "pending" };
-  if (payment.mark.asked) return manual("This payment is left for staff to return.", payment.mark.refund === "manual");
+  const staffs = payment.mark.refund !== undefined && !payment.mark.sending;
+  if (staffs && own.some(isActiveRefund)) return { status: "pending" };
+  if (staffs) return manual("This payment is left for staff to return.", payment.mark.refund === "manual");
   const gateway = (await paymentProvidersFor(deps.providers, payment.paymentMethod)).get(payment.paymentMethod);
   if (!gateway?.refund) return manual(`${gateway?.label ?? payment.paymentMethod} cannot refund payments`, true);
   let result: RefundResult;
@@ -183,7 +184,7 @@ async function anotherRefundInFlight(db: Database, orderId: string): Promise<boo
  */
 async function markLateRefundSent(db: Database, paymentId: string, payment: { metadata: string | null; mark: LatePaymentMark }): Promise<void> {
   await db.update(orderPayments)
-    .set({ metadata: withLateMark(payment.metadata, { ...payment.mark, refund: payment.mark.refund ?? "retry", asked: true }), updatedAt: sql`unixepoch()` })
+    .set({ metadata: withLateMark(payment.metadata, leftToStaff(payment.mark, payment.mark.refund ?? "retry")), updatedAt: sql`unixepoch()` })
     .where(and(eq(orderPayments.id, paymentId), sql`json_extract(${orderPayments.metadata}, '$.latePayment.refund') IS NOT NULL`));
 }
 
@@ -230,7 +231,7 @@ async function askStaffStatements(
   const { statement: line } = await latePaymentEventStatement(db, { orderId: input.orderId, paymentId: input.paymentId, refund: "failed", data: input.data });
   return [
     db.update(orderPayments).set({
-      metadata: withLateMark(input.metadata, { ...input.mark, refund: input.permanent ? "manual" : "retry", asked: true }),
+      metadata: withLateMark(input.metadata, leftToStaff(input.mark, input.permanent ? "manual" : "retry")),
       updatedAt: sql`unixepoch()`,
     }).where(eq(orderPayments.id, input.paymentId)),
     db.update(orders).set({ deletedAt: null, version: sql`${orders.version} + 1`, updatedAt: sql`unixepoch()` })

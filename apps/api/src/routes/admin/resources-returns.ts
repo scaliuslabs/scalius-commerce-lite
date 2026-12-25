@@ -25,12 +25,9 @@ import { EVENT_REPRESENTATION_SCHEMAS } from "@scalius/shared/events";
 import { created, ok } from "../../utils/api-response";
 import { NotFoundError } from "../../utils/api-error";
 import {
-  conflictResponse,
-  errorResponses,
   jsonBody,
   jsonResponse,
   namedSharedSchema,
-  serviceUnavailableResponse,
   successEnvelope,
 } from "../../schemas/responses";
 import { readReturnRepresentation } from "../../events/representations";
@@ -49,8 +46,6 @@ const app = adminRouter();
 const ReturnResource = namedSharedSchema(EVENT_REPRESENTATION_SCHEMAS.return, "ReturnResource");
 const idParam = z.object({ id: z.string().min(1).max(128) });
 const returnEnvelope = successEnvelope(z.object({ return: ReturnResource }));
-const writeResponses = { ...errorResponses, 409: conflictResponse, 503: serviceUnavailableResponse };
-
 const returnHeaders = z.object({
   "idempotency-key": idempotencyKeyHeaderSchema.shape["idempotency-key"].unwrap().openapi({
     description: "Required: one key makes one return command; a repeat returns the first result.",
@@ -106,7 +101,8 @@ app.openapi(createRoute({
   summary: "Request an item return",
   description: "Requests the return of a delivered order's lines (`orderItemId` and quantity, at most what is still returnable) with a reason. No stock moves until the return is received. The order timeline records it. Send the order's `revision` as expectedRevision and an Idempotency-Key: a repeat returns the first return.",
   request: { params: idParam, headers: returnHeaders, body: jsonBody(createBody) },
-  responses: { 201: jsonResponse("The return, requested", returnEnvelope), ...writeResponses },
+  responses: { 201: jsonResponse("The return, requested", returnEnvelope) },
+  errors: [409, 503],
 }), async (c) => {
   const { expectedRevision, ...body } = c.req.valid("json");
   const result = await runCreateOrderReturn(c as unknown as ReturnCommandContext, c.req.valid("param").id, {
@@ -128,7 +124,8 @@ app.openapi(createRoute({
   summary: "Approve or reject an item return",
   description: "Decides every line of a requested return: its approved and rejected units add up to the units requested. A return with no unit approved is rejected. The customer is told once that it was approved and to send the items. Send the return's `revision` as expectedRevision and an Idempotency-Key.",
   request: { params: idParam, headers: returnHeaders, body: jsonBody(approveBody) },
-  responses: { 200: jsonResponse("The return, decided", returnEnvelope), ...writeResponses },
+  responses: { 200: jsonResponse("The return, decided", returnEnvelope) },
+  errors: [409, 503],
 }), async (c) => {
   const returnId = c.req.valid("param").id;
   const { expectedRevision, ...body } = c.req.valid("json");
@@ -151,7 +148,8 @@ app.openapi(createRoute({
   summary: "Receive returned items",
   description: "Records units of an approved return arriving back, per line: how many were received, restocked and written off as damaged (a tracked item's received units are each restocked or damaged). Restocked units go to `restockLocationId` (an active location) or, omitted, back to where they were sent from, through the stock ledger. The customer is told once that they arrived; a return that brings the whole order back marks it returned. Send the return's `revision` as expectedRevision and an Idempotency-Key.",
   request: { params: idParam, headers: returnHeaders, body: jsonBody(receiveBody) },
-  responses: { 200: jsonResponse("The return, received", returnEnvelope), ...writeResponses },
+  responses: { 200: jsonResponse("The return, received", returnEnvelope) },
+  errors: [409, 503],
 }), async (c) => {
   const returnId = c.req.valid("param").id;
   const { expectedRevision, ...body } = c.req.valid("json");
@@ -174,7 +172,8 @@ app.openapi(createRoute({
   summary: "Cancel an item return",
   description: "Cancels a return before any unit is received; no stock moves. Send the return's `revision` as expectedRevision and an Idempotency-Key.",
   request: { params: idParam, headers: returnHeaders, body: jsonBody(cancelBody) },
-  responses: { 200: jsonResponse("The return, cancelled", returnEnvelope), ...writeResponses },
+  responses: { 200: jsonResponse("The return, cancelled", returnEnvelope) },
+  errors: [409, 503],
 }), async (c) => {
   const returnId = c.req.valid("param").id;
   const { expectedRevision, ...body } = c.req.valid("json");

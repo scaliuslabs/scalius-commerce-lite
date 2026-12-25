@@ -248,7 +248,7 @@ One module and one handler contract run in both loaders. Harness tests prove the
 
 Code outside your handlers runs once, when a file of your app is first loaded, and not inside a request. There Cloudflare refuses `crypto.randomUUID()` and other random values from `crypto`, timers and `fetch`. A file that does one of these at its top level never loads: the app is marked failed and everything it offers, a payment method included, is gone until it is fixed.
 
-```ts
+```ts fragment
 const id = crypto.randomUUID();            // refused: runs while the file loads
 
 function requestId() { return crypto.randomUUID(); } // fine: runs when a handler calls it
@@ -508,7 +508,7 @@ An admin action one run cannot finish is a job. Declare it (`jobs: [{ name, titl
 
 ### Timed jobs
 
-```ts
+```ts fragment
 // On order.created: remind in a day, if it is still unpaid then.
 await ctx.jobs.start("payment_reminder", {
   input: { orderId },
@@ -532,7 +532,7 @@ await ctx.jobs.cancel({ name: "payment_reminder", key: `payment-reminder:${order
 
 ## Cron
 
-A schedule has five fields and runs in the store's time zone. The platform checks schedules every 15 minutes at standard capacity and about every 23 minutes at small capacity. A slot runs once and never overlaps the job's previous run. After downtime only the latest missed slot runs, within 24 hours. Use `scheduledAt`, not the clock, for time windows.
+A schedule has five fields and runs in the store's time zone. The platform checks schedules every 15 minutes at standard capacity and about every 20 minutes at small capacity. A slot runs once and never overlaps the job's previous run. After downtime only the latest missed slot runs, within 24 hours. Use `scheduledAt`, not the clock, for time windows. A scheduled run has the limits of any run, so start a job for work that grows with the store, one record a step: ``ctx.jobs.start("settle_sellers", { key: `settle:${run.scheduledAt}` })``.
 
 ## Events
 

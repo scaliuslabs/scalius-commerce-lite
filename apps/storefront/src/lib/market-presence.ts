@@ -22,7 +22,6 @@
 import {
   MARKET_SELECTION_COOKIE,
   isCrawlerUserAgent,
-  isMarketSubfolder,
   isPresenceServedPath,
   isStorefrontPagePath,
   isTopLevelNavigation,
@@ -35,15 +34,7 @@ import {
 } from "@scalius/shared/markets";
 import { PRIVATE_NO_STORE_CACHE_CONTROL } from "./cache-policy";
 import { canonicalRedirect } from "./canonical-redirect";
-
-/** The presence of a render request. Only the gateway sets it; an inbound copy is dropped. */
-export const PRESENCE_HEADER = "X-Scalius-Presence";
-
-/** The subfolder presence a render request is in, or null for the root. */
-export function presenceOfRenderRequest(request: Request): string | null {
-  const value = request.headers.get(PRESENCE_HEADER);
-  return isMarketSubfolder(value) ? value : null;
-}
+import { PRESENCE_HEADER } from "./render-presence";
 
 /** The request without any presence header a client sent. */
 export function withoutInboundPresence(request: Request): Request {

@@ -1,16 +1,20 @@
-/** Constant-time comparison of two secrets: both are hashed first, so neither length nor content leaks through timing. */
-export async function timingSafeCompare(a: string, b: string): Promise<boolean> {
-  const encoder = new TextEncoder();
-  const [hashA, hashB] = await Promise.all([
-    crypto.subtle.digest("SHA-256", encoder.encode(a)),
-    crypto.subtle.digest("SHA-256", encoder.encode(b)),
-  ]);
-  const viewA = new Uint8Array(hashA);
-  const viewB = new Uint8Array(hashB);
-  if (viewA.length !== viewB.length) return false;
-  let result = 0;
-  for (let i = 0; i < viewA.length; i++) {
-    result |= (viewA[i] ?? 0) ^ (viewB[i] ?? 0);
+import { sha256Hex } from "@scalius/shared/hash";
+
+const encoder = new TextEncoder();
+
+/** Compares two strings without leaking where they differ (their lengths may): for digests and signatures of a fixed length. */
+export function constantTimeEqual(a: string, b: string): boolean {
+  const left = encoder.encode(a);
+  const right = encoder.encode(b);
+  let difference = left.length ^ right.length;
+  for (let index = 0; index < Math.max(left.length, right.length); index += 1) {
+    difference |= (left[index] ?? 0) ^ (right[index] ?? 0);
   }
-  return result === 0;
+  return difference === 0;
+}
+
+/** Compares two secrets: both are hashed first, so neither length nor content leaks through timing. */
+export async function timingSafeCompare(a: string, b: string): Promise<boolean> {
+  const [left, right] = await Promise.all([sha256Hex(a), sha256Hex(b)]);
+  return constantTimeEqual(left, right);
 }
