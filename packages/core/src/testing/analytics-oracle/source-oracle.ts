@@ -59,7 +59,8 @@ function overviewStatement(ctx: AnalyticsContext, range: AnalyticsRange): SQL {
           when dz.id is null then '__everywhere_else'
           else dz.id
         end as zone_key,
-        coalesce(dz.name, '') as zone_label,
+        -- An order nothing is delivered for has no zone, whatever rate it once chose.
+        case when om.requires_shipping = 0 or om.shipping_method_kind = 'pickup' then '' else coalesce(dz.name, '') end as zone_label,
         coalesce(om.fulfillment_location_id, (
           select dl.id from inventory_locations dl where dl.is_default = 1
         ), '') as location_key

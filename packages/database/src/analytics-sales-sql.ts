@@ -96,8 +96,7 @@ export function lineKeptTaxSql(tax: string, quantity: string, returned: string):
  * migration 0239 filled the ones placed before it was kept).
  */
 export function orderMoneyBackSql(o: string): string {
-  const lacks = `(${o}.total_amount_minor - ${o}.balance_due_minor - ${o}.paid_amount_minor + ${o}.disputed_minor)`;
-  return `(case when ${lacks} > 0 then ${lacks} else 0 end)`;
+  return `max(${o}.total_amount_minor - ${o}.balance_due_minor - ${o}.paid_amount_minor + ${o}.disputed_minor, 0)`;
 }
 
 /**

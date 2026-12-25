@@ -83,8 +83,10 @@ function orderState(o: string, from = ""): string {
     `${o}.shipping_amount_minor as order_shipping`, `${o}.discount_amount_minor as order_discount`, `${o}.tax_amount_minor as order_tax`,
     `${orderMoneyBackSql(o)} as given_sum`,
   ];
-  const outer = ORDER_COLUMNS.map((c) => c.startsWith("order_") && c !== "order_id" && c !== "order_count" ? `${shop(`s.${c}`, "s")} as ${c}` : `s.${c}`);
-  return `select ${outer.join(", ")} from (select ${inner.join(", ")}${from}) as s`;
+  // The multiplier once, beside the row: these triggers are near D1's statement limit.
+  const converted = (c: string) => `(case when s.fx_shift is null then s.${c} else cast(round(s.${c} * s.fxm, 0) as bigint) end) as ${c}`;
+  const outer = ORDER_COLUMNS.map((c) => c.startsWith("order_") && c !== "order_id" && c !== "order_count" ? converted(c) : `s.${c}`);
+  return `select ${outer.join(", ")} from (select i.*, ${fxm("i")} as fxm from (select ${inner.join(", ")}${from}) as i) as s`;
 }
 
 /** Accepted return units of an order line: approved units of its own order's counted return cases. */
@@ -448,7 +450,8 @@ export function generateAnalyticsRollupTriggers(): AnalyticsRollupTrigger[] {
 
   return [
     trigger("analytics_orders_insert", "INSERT", "orders", upsertOrder),
-    trigger("analytics_orders_update", `UPDATE OF ${orderColumns.join(", ")}`, "orders", upsertOrder, changed(orderColumns)),
+    // Every order update asks the guard alone: naming the columns again would pass D1's statement limit.
+    trigger("analytics_orders_update", "UPDATE", "orders", upsertOrder, changed(orderColumns)),
     // A payment or a sealed day's order edited changes no fact until money was given back.
     trigger("analytics_orders_money", "UPDATE OF total_amount_minor, balance_due_minor, paid_amount_minor, disputed_minor", "orders",
       `UPDATE analytics_order_facts SET given_sum = ${orderMoneyBackSql("NEW")} WHERE order_id = NEW.id`,
