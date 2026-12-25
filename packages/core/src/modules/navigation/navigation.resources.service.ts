@@ -1,12 +1,11 @@
 import { categories, collections, pages, products } from "@scalius/database/schema";
 import type { Database } from "@scalius/database/client";
 import type { NavigationResourceType } from "@scalius/shared/navigation-target";
-import { normalizeResourceCanonicalPath } from "@scalius/shared/seo-canonical";
+import { contentEntryPath, normalizeResourceCanonicalPath } from "@scalius/shared/seo-canonical";
 import { and, asc, eq, gt, isNull, or, sql, type SQL } from "drizzle-orm";
 import type { AnySQLiteColumn } from "drizzle-orm/sqlite-core";
 import { ValidationError } from "@scalius/core/errors";
 import { searchMatch } from "../../search";
-import { contentEntryPath } from "../pages";
 import { publicCategoryConditions } from "../categories";
 
 const DEFAULT_RESOURCE_PAGE_SIZE = 20;
