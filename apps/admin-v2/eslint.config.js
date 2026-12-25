@@ -61,6 +61,15 @@ const designRules = [
     selector: "JSXElement[openingElement.name.name='Card'] JSXElement[openingElement.name.name='Card']",
     message: "Never stack a Card inside a Card; use sections, dividers or a Table inside one card.",
   },
+  // A typed date or time is the store's (DESIGN.md Type), never the laptop's.
+  {
+    selector: "Literal[value='datetime-local'], JSXAttribute[name.name='type'] Literal[value='date']",
+    message: "Use DateInput, DateTimeInput or StoreInstantInput: a browser's own date field follows the laptop's clock.",
+  },
+  {
+    selector: "MemberExpression[property.name=/^(getTimezoneOffset|getHours|getMinutes|setHours)$/], NewExpression[callee.name='Date'] > TemplateLiteral > TemplateElement[tail=true][value.raw=/T\\d\\d:\\d\\d(:\\d\\d)?$/]",
+    message: "This reads the laptop's clock: use storeWallTime, storeInstant or storeDayEnd (lib/store-wall-time.ts).",
+  },
   {
     selector: "JSXOpeningElement[name.name='select']",
     message: "Use SearchableSelect for fixed choices and options from data (DESIGN.md).",

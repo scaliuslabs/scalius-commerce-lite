@@ -26,7 +26,8 @@ const RESUMABLE = new Set<MediaUploadSession["state"]>(["initiated", "uploading"
 
 interface UseMediaUploadOptions {
   capability: MediaCapability;
-  folderId?: string | null;
+  /** The open folder: files added now land there, whatever is opened while they wait. */
+  folderId: string | null;
   onUploadComplete?: (files: LibraryMediaFile[]) => void;
 }
 
@@ -136,7 +137,7 @@ export function useMediaUpload({ capability, folderId, onUploadComplete }: UseMe
           filename: file.name,
           mimeType: file.type,
           size: file.size,
-          folderId: folderId ?? null,
+          folderId: item.folderId,
         });
       }
       if (!stillWanted()) {
@@ -204,7 +205,7 @@ export function useMediaUpload({ capability, folderId, onUploadComplete }: UseMe
       if (!stillWanted() || (error instanceof DOMException && error.name === "AbortError")) return;
       mutate(id, { status: "failed", error: serverError(error, item, capability, rejectsContent) });
     }
-  }, [capability, folderId, mutate, remove]);
+  }, [capability, mutate, remove]);
 
   const pump = useCallback(() => {
     if (!aliveRef.current) return;
@@ -235,6 +236,7 @@ export function useMediaUpload({ capability, folderId, onUploadComplete }: UseMe
         return {
           id: queueId(),
           file,
+          folderId,
           kind: error ? null : file.type.startsWith("video/") ? "video" : "image",
           status: error ? "failed" : "queued",
           progress: 0,
@@ -252,7 +254,7 @@ export function useMediaUpload({ capability, folderId, onUploadComplete }: UseMe
     } finally {
       if (aliveRef.current) setValidating((count) => count - 1);
     }
-  }, [capability, commit]);
+  }, [capability, commit, folderId]);
 
   const retry = useCallback((id: string) => {
     if (byId(queueRef.current, id)?.error !== "failed") return;

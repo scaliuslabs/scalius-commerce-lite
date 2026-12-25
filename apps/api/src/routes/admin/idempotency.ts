@@ -1,6 +1,8 @@
 // `Idempotency-Key`: the one retry contract of the stable app API
 // (operation-registry/README.md). Every stable mutating operation accepts the
-// header (8 to 200 printable characters) and keeps its first response for 24
+// header (8 to 200 printable characters), and so does every other write with
+// no retry rule of its own (`replaysFirstResponse`: the dashboard sends a key
+// with each create, apps/admin-v2/src/lib/create-attempts.ts). It keeps its first response for 24
 // hours in `system_kv`: the same caller repeating the same operation with the
 // same key gets that response again (`Idempotent-Replayed: true`) instead of
 // acting twice. While the first is still running any repeat waits for nothing
@@ -257,10 +259,22 @@ const REPLAYED_BETA_OPERATIONS: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * Replays a stable mutating operation's first response for a repeated
- * `Idempotency-Key`. Mounted on /admin/*; it acts only on stable operations
- * (and the beta writes in `REPLAYED_BETA_OPERATIONS`), and only when the
- * caller sent a key (other beta routes keep their own rules).
+ * Whether a repeated key gets the first response here: every stable write,
+ * every write that declares no retry rule of its own (the dashboard's creates
+ * among them), and the beta writes above. One with its own (an order, a gift
+ * card, an import) keeps its key in its own record.
+ */
+export function replaysFirstResponse(
+  operation: Pick<AgentOperationPolicy, "operationId" | "stability" | "idempotency" | "risk" | "transport">,
+): boolean {
+  if (operation.stability === "stable" || REPLAYED_BETA_OPERATIONS.has(operation.operationId)) return true;
+  return operation.idempotency === "none" && operation.risk !== "read" && operation.transport === "json";
+}
+
+/**
+ * Replays a write's first response for a repeated `Idempotency-Key`
+ * (`replaysFirstResponse`). Mounted on /admin/*; it acts only when the caller
+ * sent a key.
  */
 export const idempotentReplay: MiddlewareHandler<{ Bindings: Env }> = async (c, next) => {
   const key = c.req.header("Idempotency-Key");
@@ -268,7 +282,7 @@ export const idempotentReplay: MiddlewareHandler<{ Bindings: Env }> = async (c, 
   // The operation catalog loads only for a request that sent a key (route families never initialize it).
   const { resolveDirectAgentOperation } = await import("../../agent-access/direct-operation");
   const operation = resolveDirectAgentOperation(c.req.method, routedApiPath(c));
-  if (!operation || (operation.stability !== "stable" && !REPLAYED_BETA_OPERATIONS.has(operation.operationId))) return next();
+  if (!operation || !replaysFirstResponse(operation)) return next();
   if (!IDEMPOTENCY_KEY_PATTERN.test(key)) {
     refuse(400, "idempotency_key_invalid", `Idempotency-Key is ${MIN_KEY} to ${MAX_KEY} printable characters.`);
   }
@@ -336,7 +350,8 @@ export const idempotentReplay: MiddlewareHandler<{ Bindings: Env }> = async (c, 
     await db.delete(systemKv).where(mine);
     return;
   }
-  const secret = c.get("idempotencySecretResponse") === true && c.res.status < 300;
+  const showsSecret = operation.oneTimeSecretOutput || (operation.stability !== "stable" && operation.sensitiveOutput);
+  const secret = (showsSecret || c.get("idempotencySecretResponse") === true) && c.res.status < 300;
   const done: Stored = {
     state: "done",
     request,
