@@ -239,12 +239,12 @@ export const getApiV1AnalyticsConfigurations = <ThrowOnError extends boolean = f
 /**
  * Send a Meta Conversions API event
  */
-export const postApiV1MetaEvents = <ThrowOnError extends boolean = false>(options?: Options<PostApiV1MetaEventsData, ThrowOnError>): RequestResult<PostApiV1MetaEventsResponses, PostApiV1MetaEventsErrors, ThrowOnError> => (options?.client ?? client).post<PostApiV1MetaEventsResponses, PostApiV1MetaEventsErrors, ThrowOnError>({
+export const postApiV1MetaEvents = <ThrowOnError extends boolean = false>(options: Options<PostApiV1MetaEventsData, ThrowOnError>): RequestResult<PostApiV1MetaEventsResponses, PostApiV1MetaEventsErrors, ThrowOnError> => (options.client ?? client).post<PostApiV1MetaEventsResponses, PostApiV1MetaEventsErrors, ThrowOnError>({
     url: '/api/v1/meta/events',
     ...options,
     headers: {
         'Content-Type': 'application/json',
-        ...options?.headers
+        ...options.headers
     }
 });
 
@@ -308,12 +308,12 @@ export const getApiV1StorefrontBatch = <ThrowOnError extends boolean = false>(op
 /**
  * Resolve a short-lived storefront theme preview cookie to the current saved draft
  */
-export const postApiV1StorefrontThemePreviewResolve = <ThrowOnError extends boolean = false>(options?: Options<PostApiV1StorefrontThemePreviewResolveData, ThrowOnError>): RequestResult<PostApiV1StorefrontThemePreviewResolveResponses, PostApiV1StorefrontThemePreviewResolveErrors, ThrowOnError> => (options?.client ?? client).post<PostApiV1StorefrontThemePreviewResolveResponses, PostApiV1StorefrontThemePreviewResolveErrors, ThrowOnError>({
+export const postApiV1StorefrontThemePreviewResolve = <ThrowOnError extends boolean = false>(options: Options<PostApiV1StorefrontThemePreviewResolveData, ThrowOnError>): RequestResult<PostApiV1StorefrontThemePreviewResolveResponses, PostApiV1StorefrontThemePreviewResolveErrors, ThrowOnError> => (options.client ?? client).post<PostApiV1StorefrontThemePreviewResolveResponses, PostApiV1StorefrontThemePreviewResolveErrors, ThrowOnError>({
     url: '/api/v1/storefront/theme-preview/resolve',
     ...options,
     headers: {
         'Content-Type': 'application/json',
-        ...options?.headers
+        ...options.headers
     }
 });
 
@@ -322,12 +322,12 @@ export const postApiV1StorefrontThemePreviewResolve = <ThrowOnError extends bool
  *
  * What a draft page's sections show (product lists, images and hero slides, category tiles, collections, brands, deal promotions and a product homepage's product), for the storefront preview behind a live preview cookie. The reads come from the current saved draft, or from `sections`: the theme editor's unsaved sections of the page, validated with the same section schema. Only a live preview token (a staff preview session) is answered; the answer is private and never cached. `presence` prices the lists in that market.
  */
-export const postApiV1StorefrontThemePreviewHomepage = <ThrowOnError extends boolean = false>(options?: Options<PostApiV1StorefrontThemePreviewHomepageData, ThrowOnError>): RequestResult<PostApiV1StorefrontThemePreviewHomepageResponses, PostApiV1StorefrontThemePreviewHomepageErrors, ThrowOnError> => (options?.client ?? client).post<PostApiV1StorefrontThemePreviewHomepageResponses, PostApiV1StorefrontThemePreviewHomepageErrors, ThrowOnError>({
+export const postApiV1StorefrontThemePreviewHomepage = <ThrowOnError extends boolean = false>(options: Options<PostApiV1StorefrontThemePreviewHomepageData, ThrowOnError>): RequestResult<PostApiV1StorefrontThemePreviewHomepageResponses, PostApiV1StorefrontThemePreviewHomepageErrors, ThrowOnError> => (options.client ?? client).post<PostApiV1StorefrontThemePreviewHomepageResponses, PostApiV1StorefrontThemePreviewHomepageErrors, ThrowOnError>({
     url: '/api/v1/storefront/theme-preview/homepage',
     ...options,
     headers: {
         'Content-Type': 'application/json',
-        ...options?.headers
+        ...options.headers
     }
 });
 
@@ -788,24 +788,24 @@ export const postApiV1CheckoutGiftCardsBalance = <ThrowOnError extends boolean =
 /**
  * Send a sign-in code (the same call for new and returning buyers)
  */
-export const postApiV1CustomerAuthSendOtp = <ThrowOnError extends boolean = false>(options?: Options<PostApiV1CustomerAuthSendOtpData, ThrowOnError>): RequestResult<PostApiV1CustomerAuthSendOtpResponses, PostApiV1CustomerAuthSendOtpErrors, ThrowOnError> => (options?.client ?? client).post<PostApiV1CustomerAuthSendOtpResponses, PostApiV1CustomerAuthSendOtpErrors, ThrowOnError>({
+export const postApiV1CustomerAuthSendOtp = <ThrowOnError extends boolean = false>(options: Options<PostApiV1CustomerAuthSendOtpData, ThrowOnError>): RequestResult<PostApiV1CustomerAuthSendOtpResponses, PostApiV1CustomerAuthSendOtpErrors, ThrowOnError> => (options.client ?? client).post<PostApiV1CustomerAuthSendOtpResponses, PostApiV1CustomerAuthSendOtpErrors, ThrowOnError>({
     url: '/api/v1/customer-auth/send-otp',
     ...options,
     headers: {
         'Content-Type': 'application/json',
-        ...options?.headers
+        ...options.headers
     }
 });
 
 /**
  * Check a sign-in code; signs in, or asks a new buyer for their details
  */
-export const postApiV1CustomerAuthVerifyOtp = <ThrowOnError extends boolean = false>(options?: Options<PostApiV1CustomerAuthVerifyOtpData, ThrowOnError>): RequestResult<PostApiV1CustomerAuthVerifyOtpResponses, PostApiV1CustomerAuthVerifyOtpErrors, ThrowOnError> => (options?.client ?? client).post<PostApiV1CustomerAuthVerifyOtpResponses, PostApiV1CustomerAuthVerifyOtpErrors, ThrowOnError>({
+export const postApiV1CustomerAuthVerifyOtp = <ThrowOnError extends boolean = false>(options: Options<PostApiV1CustomerAuthVerifyOtpData, ThrowOnError>): RequestResult<PostApiV1CustomerAuthVerifyOtpResponses, PostApiV1CustomerAuthVerifyOtpErrors, ThrowOnError> => (options.client ?? client).post<PostApiV1CustomerAuthVerifyOtpResponses, PostApiV1CustomerAuthVerifyOtpErrors, ThrowOnError>({
     url: '/api/v1/customer-auth/verify-otp',
     ...options,
     headers: {
         'Content-Type': 'application/json',
-        ...options?.headers
+        ...options.headers
     }
 });
 
@@ -824,12 +824,12 @@ export const postApiV1CustomerAuthLogout = <ThrowOnError extends boolean = false
  *
  * Changes the account's name and WhatsApp number (an empty string clears it; read as checkout reads it). The WhatsApp number is kept only when the store collects one apart from the phone (else 400 `whatsapp_not_collected`; a stored one is dropped on the next save), and the phone's own number is stored as none. A session never changes the phone: a different `phone` is a 409 with `details.reason` `phone_change_needs_codes`. To change it, `POST /customer-auth/phone/send-code` with `phone` (a code to how the account signs in now, one to the new number), then `/phone/verify` with `phone`, `code` and `currentCode`; a buyer who cannot get the first code asks the store. Addresses are in the address book (/customer-auth/addresses).
  */
-export const putApiV1CustomerAuthProfile = <ThrowOnError extends boolean = false>(options?: Options<PutApiV1CustomerAuthProfileData, ThrowOnError>): RequestResult<PutApiV1CustomerAuthProfileResponses, PutApiV1CustomerAuthProfileErrors, ThrowOnError> => (options?.client ?? client).put<PutApiV1CustomerAuthProfileResponses, PutApiV1CustomerAuthProfileErrors, ThrowOnError>({
+export const putApiV1CustomerAuthProfile = <ThrowOnError extends boolean = false>(options: Options<PutApiV1CustomerAuthProfileData, ThrowOnError>): RequestResult<PutApiV1CustomerAuthProfileResponses, PutApiV1CustomerAuthProfileErrors, ThrowOnError> => (options.client ?? client).put<PutApiV1CustomerAuthProfileResponses, PutApiV1CustomerAuthProfileErrors, ThrowOnError>({
     url: '/api/v1/customer-auth/profile',
     ...options,
     headers: {
         'Content-Type': 'application/json',
-        ...options?.headers
+        ...options.headers
     }
 });
 
@@ -853,12 +853,12 @@ export const postApiV1CustomerAuthPhoneSendCode = <ThrowOnError extends boolean 
 /**
  * Make a proven number the account's sign-in phone (two codes); signs out every session and sets a new one
  */
-export const postApiV1CustomerAuthPhoneVerify = <ThrowOnError extends boolean = false>(options?: Options<PostApiV1CustomerAuthPhoneVerifyData, ThrowOnError>): RequestResult<PostApiV1CustomerAuthPhoneVerifyResponses, PostApiV1CustomerAuthPhoneVerifyErrors, ThrowOnError> => (options?.client ?? client).post<PostApiV1CustomerAuthPhoneVerifyResponses, PostApiV1CustomerAuthPhoneVerifyErrors, ThrowOnError>({
+export const postApiV1CustomerAuthPhoneVerify = <ThrowOnError extends boolean = false>(options: Options<PostApiV1CustomerAuthPhoneVerifyData, ThrowOnError>): RequestResult<PostApiV1CustomerAuthPhoneVerifyResponses, PostApiV1CustomerAuthPhoneVerifyErrors, ThrowOnError> => (options.client ?? client).post<PostApiV1CustomerAuthPhoneVerifyResponses, PostApiV1CustomerAuthPhoneVerifyErrors, ThrowOnError>({
     url: '/api/v1/customer-auth/phone/verify',
     ...options,
     headers: {
         'Content-Type': 'application/json',
-        ...options?.headers
+        ...options.headers
     }
 });
 
@@ -950,47 +950,6 @@ export const postApiV1CustomerAuthConversationsByIdMessages = <ThrowOnError exte
 });
 
 /**
- * Mark a conversation read up to a message
- */
-export const postApiV1CustomerAuthConversationsByIdRead = <ThrowOnError extends boolean = false>(options: Options<PostApiV1CustomerAuthConversationsByIdReadData, ThrowOnError>): RequestResult<PostApiV1CustomerAuthConversationsByIdReadResponses, PostApiV1CustomerAuthConversationsByIdReadErrors, ThrowOnError> => (options.client ?? client).post<PostApiV1CustomerAuthConversationsByIdReadResponses, PostApiV1CustomerAuthConversationsByIdReadErrors, ThrowOnError>({
-    url: '/api/v1/customer-auth/conversations/{id}/read',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Read an owned order's conversation, or null before anyone wrote
- */
-export const getApiV1CustomerAuthOrdersByIdConversation = <ThrowOnError extends boolean = false>(options: Options<GetApiV1CustomerAuthOrdersByIdConversationData, ThrowOnError>): RequestResult<GetApiV1CustomerAuthOrdersByIdConversationResponses, GetApiV1CustomerAuthOrdersByIdConversationErrors, ThrowOnError> => (options.client ?? client).get<GetApiV1CustomerAuthOrdersByIdConversationResponses, GetApiV1CustomerAuthOrdersByIdConversationErrors, ThrowOnError>({ url: '/api/v1/customer-auth/orders/{id}/conversation', ...options });
-
-/**
- * Post on an owned order's conversation (starts it on the first message)
- */
-export const postApiV1CustomerAuthOrdersByIdConversation = <ThrowOnError extends boolean = false>(options: Options<PostApiV1CustomerAuthOrdersByIdConversationData, ThrowOnError>): RequestResult<PostApiV1CustomerAuthOrdersByIdConversationResponses, PostApiV1CustomerAuthOrdersByIdConversationErrors, ThrowOnError> => (options.client ?? client).post<PostApiV1CustomerAuthOrdersByIdConversationResponses, PostApiV1CustomerAuthOrdersByIdConversationErrors, ThrowOnError>({
-    url: '/api/v1/customer-auth/orders/{id}/conversation',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Mark an owned order's conversation read up to a displayed message
- */
-export const postApiV1CustomerAuthOrdersByIdConversationRead = <ThrowOnError extends boolean = false>(options: Options<PostApiV1CustomerAuthOrdersByIdConversationReadData, ThrowOnError>): RequestResult<PostApiV1CustomerAuthOrdersByIdConversationReadResponses, PostApiV1CustomerAuthOrdersByIdConversationReadErrors, ThrowOnError> => (options.client ?? client).post<PostApiV1CustomerAuthOrdersByIdConversationReadResponses, PostApiV1CustomerAuthOrdersByIdConversationReadErrors, ThrowOnError>({
-    url: '/api/v1/customer-auth/orders/{id}/conversation/read',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
  * Upload one image (JPEG, PNG or WebP, 5 MB or less) for a conversation
  *
  * Multipart form with `file` and either `conversationId` or `orderId` (the owned order whose thread to use). The image is re-encoded to WebP (metadata removed) and stays private; attach it by id on the next post within an hour.
@@ -1018,7 +977,19 @@ export const deleteApiV1CustomerAuthConversationAttachmentsByAttachmentId = <Thr
 export const getApiV1CustomerAuthConversationsByIdAttachmentsByAttachmentId = <ThrowOnError extends boolean = false>(options: Options<GetApiV1CustomerAuthConversationsByIdAttachmentsByAttachmentIdData, ThrowOnError>): RequestResult<GetApiV1CustomerAuthConversationsByIdAttachmentsByAttachmentIdResponses, GetApiV1CustomerAuthConversationsByIdAttachmentsByAttachmentIdErrors, ThrowOnError> => (options.client ?? client).get<GetApiV1CustomerAuthConversationsByIdAttachmentsByAttachmentIdResponses, GetApiV1CustomerAuthConversationsByIdAttachmentsByAttachmentIdErrors, ThrowOnError>({ url: '/api/v1/customer-auth/conversations/{id}/attachments/{attachmentId}', ...options });
 
 /**
- * Withdraw the shared cart for a conversation
+ * Mark the conversation of one of the account's threads read up to a displayed message
+ */
+export const postApiV1CustomerAuthConversationsByIdRead = <ThrowOnError extends boolean = false>(options: Options<PostApiV1CustomerAuthConversationsByIdReadData, ThrowOnError>): RequestResult<PostApiV1CustomerAuthConversationsByIdReadResponses, PostApiV1CustomerAuthConversationsByIdReadErrors, ThrowOnError> => (options.client ?? client).post<PostApiV1CustomerAuthConversationsByIdReadResponses, PostApiV1CustomerAuthConversationsByIdReadErrors, ThrowOnError>({
+    url: '/api/v1/customer-auth/conversations/{id}/read',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Withdraw the shared cart for one of the account's threads
  */
 export const deleteApiV1CustomerAuthConversationsByIdCartShare = <ThrowOnError extends boolean = false>(options: Options<DeleteApiV1CustomerAuthConversationsByIdCartShareData, ThrowOnError>): RequestResult<DeleteApiV1CustomerAuthConversationsByIdCartShareResponses, DeleteApiV1CustomerAuthConversationsByIdCartShareErrors, ThrowOnError> => (options.client ?? client).delete<DeleteApiV1CustomerAuthConversationsByIdCartShareResponses, DeleteApiV1CustomerAuthConversationsByIdCartShareErrors, ThrowOnError>({
     url: '/api/v1/customer-auth/conversations/{id}/cart-share',
@@ -1030,15 +1001,27 @@ export const deleteApiV1CustomerAuthConversationsByIdCartShare = <ThrowOnError e
 });
 
 /**
- * Read the explicitly shared cart for a conversation
+ * Read the explicitly shared cart for one of the account's threads
  */
 export const getApiV1CustomerAuthConversationsByIdCartShare = <ThrowOnError extends boolean = false>(options: Options<GetApiV1CustomerAuthConversationsByIdCartShareData, ThrowOnError>): RequestResult<GetApiV1CustomerAuthConversationsByIdCartShareResponses, GetApiV1CustomerAuthConversationsByIdCartShareErrors, ThrowOnError> => (options.client ?? client).get<GetApiV1CustomerAuthConversationsByIdCartShareResponses, GetApiV1CustomerAuthConversationsByIdCartShareErrors, ThrowOnError>({ url: '/api/v1/customer-auth/conversations/{id}/cart-share', ...options });
 
 /**
- * Explicitly share or update cart details for a conversation
+ * Explicitly share or update cart details for one of the account's threads
  */
 export const putApiV1CustomerAuthConversationsByIdCartShare = <ThrowOnError extends boolean = false>(options: Options<PutApiV1CustomerAuthConversationsByIdCartShareData, ThrowOnError>): RequestResult<PutApiV1CustomerAuthConversationsByIdCartShareResponses, PutApiV1CustomerAuthConversationsByIdCartShareErrors, ThrowOnError> => (options.client ?? client).put<PutApiV1CustomerAuthConversationsByIdCartShareResponses, PutApiV1CustomerAuthConversationsByIdCartShareErrors, ThrowOnError>({
     url: '/api/v1/customer-auth/conversations/{id}/cart-share',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Mark the conversation of an owned order read up to a displayed message
+ */
+export const postApiV1CustomerAuthOrdersByIdConversationRead = <ThrowOnError extends boolean = false>(options: Options<PostApiV1CustomerAuthOrdersByIdConversationReadData, ThrowOnError>): RequestResult<PostApiV1CustomerAuthOrdersByIdConversationReadResponses, PostApiV1CustomerAuthOrdersByIdConversationReadErrors, ThrowOnError> => (options.client ?? client).post<PostApiV1CustomerAuthOrdersByIdConversationReadResponses, PostApiV1CustomerAuthOrdersByIdConversationReadErrors, ThrowOnError>({
+    url: '/api/v1/customer-auth/orders/{id}/conversation/read',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -1068,6 +1051,23 @@ export const getApiV1CustomerAuthOrdersByIdConversationCartShare = <ThrowOnError
  */
 export const putApiV1CustomerAuthOrdersByIdConversationCartShare = <ThrowOnError extends boolean = false>(options: Options<PutApiV1CustomerAuthOrdersByIdConversationCartShareData, ThrowOnError>): RequestResult<PutApiV1CustomerAuthOrdersByIdConversationCartShareResponses, PutApiV1CustomerAuthOrdersByIdConversationCartShareErrors, ThrowOnError> => (options.client ?? client).put<PutApiV1CustomerAuthOrdersByIdConversationCartShareResponses, PutApiV1CustomerAuthOrdersByIdConversationCartShareErrors, ThrowOnError>({
     url: '/api/v1/customer-auth/orders/{id}/conversation/cart-share',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Read the conversation of an owned order, or null before anyone wrote
+ */
+export const getApiV1CustomerAuthOrdersByIdConversation = <ThrowOnError extends boolean = false>(options: Options<GetApiV1CustomerAuthOrdersByIdConversationData, ThrowOnError>): RequestResult<GetApiV1CustomerAuthOrdersByIdConversationResponses, GetApiV1CustomerAuthOrdersByIdConversationErrors, ThrowOnError> => (options.client ?? client).get<GetApiV1CustomerAuthOrdersByIdConversationResponses, GetApiV1CustomerAuthOrdersByIdConversationErrors, ThrowOnError>({ url: '/api/v1/customer-auth/orders/{id}/conversation', ...options });
+
+/**
+ * Post on the conversation of an owned order (starts it on the first message)
+ */
+export const postApiV1CustomerAuthOrdersByIdConversation = <ThrowOnError extends boolean = false>(options: Options<PostApiV1CustomerAuthOrdersByIdConversationData, ThrowOnError>): RequestResult<PostApiV1CustomerAuthOrdersByIdConversationResponses, PostApiV1CustomerAuthOrdersByIdConversationErrors, ThrowOnError> => (options.client ?? client).post<PostApiV1CustomerAuthOrdersByIdConversationResponses, PostApiV1CustomerAuthOrdersByIdConversationErrors, ThrowOnError>({
+    url: '/api/v1/customer-auth/orders/{id}/conversation',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -1329,12 +1329,12 @@ export const getApiV1CheckoutLanguagesActive = <ThrowOnError extends boolean = f
 /**
  * Save or update an abandoned checkout
  */
-export const postApiV1AbandonedCheckouts = <ThrowOnError extends boolean = false>(options?: Options<PostApiV1AbandonedCheckoutsData, ThrowOnError>): RequestResult<PostApiV1AbandonedCheckoutsResponses, PostApiV1AbandonedCheckoutsErrors, ThrowOnError> => (options?.client ?? client).post<PostApiV1AbandonedCheckoutsResponses, PostApiV1AbandonedCheckoutsErrors, ThrowOnError>({
+export const postApiV1AbandonedCheckouts = <ThrowOnError extends boolean = false>(options: Options<PostApiV1AbandonedCheckoutsData, ThrowOnError>): RequestResult<PostApiV1AbandonedCheckoutsResponses, PostApiV1AbandonedCheckoutsErrors, ThrowOnError> => (options.client ?? client).post<PostApiV1AbandonedCheckoutsResponses, PostApiV1AbandonedCheckoutsErrors, ThrowOnError>({
     url: '/api/v1/abandoned-checkouts',
     ...options,
     headers: {
         'Content-Type': 'application/json',
-        ...options?.headers
+        ...options.headers
     }
 });
 
@@ -1343,24 +1343,24 @@ export const postApiV1AbandonedCheckouts = <ThrowOnError extends boolean = false
  *
  * The storefront's /cart/recover/{token} page posts the link's token (cr1.…) here. A valid, unexpired token of a checkout that still exists answers its lines (product, variant, quantity, title, slug) and market presence: no contact, no prices (the cart prices them again). Anything else is not found.
  */
-export const postApiV1AbandonedCheckoutsRecover = <ThrowOnError extends boolean = false>(options?: Options<PostApiV1AbandonedCheckoutsRecoverData, ThrowOnError>): RequestResult<PostApiV1AbandonedCheckoutsRecoverResponses, PostApiV1AbandonedCheckoutsRecoverErrors, ThrowOnError> => (options?.client ?? client).post<PostApiV1AbandonedCheckoutsRecoverResponses, PostApiV1AbandonedCheckoutsRecoverErrors, ThrowOnError>({
+export const postApiV1AbandonedCheckoutsRecover = <ThrowOnError extends boolean = false>(options: Options<PostApiV1AbandonedCheckoutsRecoverData, ThrowOnError>): RequestResult<PostApiV1AbandonedCheckoutsRecoverResponses, PostApiV1AbandonedCheckoutsRecoverErrors, ThrowOnError> => (options.client ?? client).post<PostApiV1AbandonedCheckoutsRecoverResponses, PostApiV1AbandonedCheckoutsRecoverErrors, ThrowOnError>({
     url: '/api/v1/abandoned-checkouts/recover',
     ...options,
     headers: {
         'Content-Type': 'application/json',
-        ...options?.headers
+        ...options.headers
     }
 });
 
 /**
  * Delete abandoned checkout after successful order
  */
-export const postApiV1AbandonedCheckoutsCleanup = <ThrowOnError extends boolean = false>(options?: Options<PostApiV1AbandonedCheckoutsCleanupData, ThrowOnError>): RequestResult<PostApiV1AbandonedCheckoutsCleanupResponses, PostApiV1AbandonedCheckoutsCleanupErrors, ThrowOnError> => (options?.client ?? client).post<PostApiV1AbandonedCheckoutsCleanupResponses, PostApiV1AbandonedCheckoutsCleanupErrors, ThrowOnError>({
+export const postApiV1AbandonedCheckoutsCleanup = <ThrowOnError extends boolean = false>(options: Options<PostApiV1AbandonedCheckoutsCleanupData, ThrowOnError>): RequestResult<PostApiV1AbandonedCheckoutsCleanupResponses, PostApiV1AbandonedCheckoutsCleanupErrors, ThrowOnError> => (options.client ?? client).post<PostApiV1AbandonedCheckoutsCleanupResponses, PostApiV1AbandonedCheckoutsCleanupErrors, ThrowOnError>({
     url: '/api/v1/abandoned-checkouts/cleanup',
     ...options,
     headers: {
         'Content-Type': 'application/json',
-        ...options?.headers
+        ...options.headers
     }
 });
 
@@ -1495,7 +1495,7 @@ export const getApiV1AddressRulesByCountryCode = <ThrowOnError extends boolean =
 /**
  * List the delivery rates offered for a destination
  *
- * With a destination, returns the rates of the shipping zone it belongs to plus every local pickup rate (`kind: "pickup"`); no delivery rate means the store doesn't deliver there. A destination is Bangladesh's cityId (plus zoneId/areaId when chosen), or another country's countryCode with its adminArea and postalCode when known. Its zone is the most specific match: Bangladesh location, then postal-code prefix, then admin area, then the whole country. Without a destination, returns every active rate. `fee` is the rate's charge; checkout charges nothing once the items subtotal (before discounts) reaches `freeOver`. `countries` are the countries the rate's zone serves, `entire` when every address there gets this zone.
+ * With a destination, returns the rates of the shipping zone it belongs to plus every local pickup rate (`kind: "pickup"`); no delivery rate means the store doesn't deliver there. A destination is Bangladesh's cityId (plus zoneId/areaId when chosen), or another country's countryCode with its adminArea and postalCode when known. Its zone is the most specific match: Bangladesh location, then postal-code prefix, then admin area, then the whole country. Without a destination, returns every active rate. `fee` is the rate's charge; checkout charges nothing once the items subtotal (before discounts) reaches `freeOver`. `countries` are the countries the rate's zone serves, `entire` when every address there gets this zone. Amounts are in `currencyCode`, as checkout charges them: delivery in the currency of the market selling to the destination (without one, the presence's market's), pickup in the store's own.
  */
 export const getApiV1ShippingMethods = <ThrowOnError extends boolean = false>(options?: Options<GetApiV1ShippingMethodsData, ThrowOnError>): RequestResult<GetApiV1ShippingMethodsResponses, GetApiV1ShippingMethodsErrors, ThrowOnError> => (options?.client ?? client).get<GetApiV1ShippingMethodsResponses, GetApiV1ShippingMethodsErrors, ThrowOnError>({ url: '/api/v1/shipping-methods', ...options });
 
@@ -1709,35 +1709,6 @@ export const postApiV1OrdersReceiptByIdSupportRequests = <ThrowOnError extends b
 });
 
 /**
- * Read the order's conversation with a receipt proof (header only)
- */
-export const getApiV1OrdersReceiptByIdConversation = <ThrowOnError extends boolean = false>(options: Options<GetApiV1OrdersReceiptByIdConversationData, ThrowOnError>): RequestResult<GetApiV1OrdersReceiptByIdConversationResponses, GetApiV1OrdersReceiptByIdConversationErrors, ThrowOnError> => (options.client ?? client).get<GetApiV1OrdersReceiptByIdConversationResponses, GetApiV1OrdersReceiptByIdConversationErrors, ThrowOnError>({ url: '/api/v1/orders/receipt/{id}/conversation', ...options });
-
-/**
- * Post a message on the order's conversation with a receipt proof
- */
-export const postApiV1OrdersReceiptByIdConversation = <ThrowOnError extends boolean = false>(options: Options<PostApiV1OrdersReceiptByIdConversationData, ThrowOnError>): RequestResult<PostApiV1OrdersReceiptByIdConversationResponses, PostApiV1OrdersReceiptByIdConversationErrors, ThrowOnError> => (options.client ?? client).post<PostApiV1OrdersReceiptByIdConversationResponses, PostApiV1OrdersReceiptByIdConversationErrors, ThrowOnError>({
-    url: '/api/v1/orders/receipt/{id}/conversation',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Mark the order's conversation read up to a message
- */
-export const postApiV1OrdersReceiptByIdConversationRead = <ThrowOnError extends boolean = false>(options: Options<PostApiV1OrdersReceiptByIdConversationReadData, ThrowOnError>): RequestResult<PostApiV1OrdersReceiptByIdConversationReadResponses, PostApiV1OrdersReceiptByIdConversationReadErrors, ThrowOnError> => (options.client ?? client).post<PostApiV1OrdersReceiptByIdConversationReadResponses, PostApiV1OrdersReceiptByIdConversationReadErrors, ThrowOnError>({
-    url: '/api/v1/orders/receipt/{id}/conversation/read',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
  * Upload one image (JPEG, PNG or WebP, 5 MB or less) for the order's conversation
  *
  * Multipart form with `file`. The image is re-encoded to WebP (metadata removed) and stays private; attach it by id on the next post within an hour.
@@ -1765,7 +1736,19 @@ export const deleteApiV1OrdersReceiptByIdConversationAttachmentsByAttachmentId =
 export const getApiV1OrdersReceiptByIdConversationAttachmentsByAttachmentId = <ThrowOnError extends boolean = false>(options: Options<GetApiV1OrdersReceiptByIdConversationAttachmentsByAttachmentIdData, ThrowOnError>): RequestResult<GetApiV1OrdersReceiptByIdConversationAttachmentsByAttachmentIdResponses, GetApiV1OrdersReceiptByIdConversationAttachmentsByAttachmentIdErrors, ThrowOnError> => (options.client ?? client).get<GetApiV1OrdersReceiptByIdConversationAttachmentsByAttachmentIdResponses, GetApiV1OrdersReceiptByIdConversationAttachmentsByAttachmentIdErrors, ThrowOnError>({ url: '/api/v1/orders/receipt/{id}/conversation/attachments/{attachmentId}', ...options });
 
 /**
- * Withdraw the order conversation cart with receipt proof (header only)
+ * Mark the conversation of the receipt's order (receipt proof in the header) read up to a displayed message
+ */
+export const postApiV1OrdersReceiptByIdConversationRead = <ThrowOnError extends boolean = false>(options: Options<PostApiV1OrdersReceiptByIdConversationReadData, ThrowOnError>): RequestResult<PostApiV1OrdersReceiptByIdConversationReadResponses, PostApiV1OrdersReceiptByIdConversationReadErrors, ThrowOnError> => (options.client ?? client).post<PostApiV1OrdersReceiptByIdConversationReadResponses, PostApiV1OrdersReceiptByIdConversationReadErrors, ThrowOnError>({
+    url: '/api/v1/orders/receipt/{id}/conversation/read',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Withdraw the shared cart for the receipt's order (receipt proof in the header)
  */
 export const deleteApiV1OrdersReceiptByIdConversationCartShare = <ThrowOnError extends boolean = false>(options: Options<DeleteApiV1OrdersReceiptByIdConversationCartShareData, ThrowOnError>): RequestResult<DeleteApiV1OrdersReceiptByIdConversationCartShareResponses, DeleteApiV1OrdersReceiptByIdConversationCartShareErrors, ThrowOnError> => (options.client ?? client).delete<DeleteApiV1OrdersReceiptByIdConversationCartShareResponses, DeleteApiV1OrdersReceiptByIdConversationCartShareErrors, ThrowOnError>({
     url: '/api/v1/orders/receipt/{id}/conversation/cart-share',
@@ -1777,15 +1760,32 @@ export const deleteApiV1OrdersReceiptByIdConversationCartShare = <ThrowOnError e
 });
 
 /**
- * Read the order conversation cart with receipt proof (header only)
+ * Read the explicitly shared cart for the receipt's order (receipt proof in the header)
  */
 export const getApiV1OrdersReceiptByIdConversationCartShare = <ThrowOnError extends boolean = false>(options: Options<GetApiV1OrdersReceiptByIdConversationCartShareData, ThrowOnError>): RequestResult<GetApiV1OrdersReceiptByIdConversationCartShareResponses, GetApiV1OrdersReceiptByIdConversationCartShareErrors, ThrowOnError> => (options.client ?? client).get<GetApiV1OrdersReceiptByIdConversationCartShareResponses, GetApiV1OrdersReceiptByIdConversationCartShareErrors, ThrowOnError>({ url: '/api/v1/orders/receipt/{id}/conversation/cart-share', ...options });
 
 /**
- * Explicitly share or update the order conversation cart with receipt proof (header only)
+ * Explicitly share or update cart details for the receipt's order (receipt proof in the header)
  */
 export const putApiV1OrdersReceiptByIdConversationCartShare = <ThrowOnError extends boolean = false>(options: Options<PutApiV1OrdersReceiptByIdConversationCartShareData, ThrowOnError>): RequestResult<PutApiV1OrdersReceiptByIdConversationCartShareResponses, PutApiV1OrdersReceiptByIdConversationCartShareErrors, ThrowOnError> => (options.client ?? client).put<PutApiV1OrdersReceiptByIdConversationCartShareResponses, PutApiV1OrdersReceiptByIdConversationCartShareErrors, ThrowOnError>({
     url: '/api/v1/orders/receipt/{id}/conversation/cart-share',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Read the conversation of the receipt's order (receipt proof in the header), or null before anyone wrote
+ */
+export const getApiV1OrdersReceiptByIdConversation = <ThrowOnError extends boolean = false>(options: Options<GetApiV1OrdersReceiptByIdConversationData, ThrowOnError>): RequestResult<GetApiV1OrdersReceiptByIdConversationResponses, GetApiV1OrdersReceiptByIdConversationErrors, ThrowOnError> => (options.client ?? client).get<GetApiV1OrdersReceiptByIdConversationResponses, GetApiV1OrdersReceiptByIdConversationErrors, ThrowOnError>({ url: '/api/v1/orders/receipt/{id}/conversation', ...options });
+
+/**
+ * Post on the conversation of the receipt's order (receipt proof in the header) (starts it on the first message)
+ */
+export const postApiV1OrdersReceiptByIdConversation = <ThrowOnError extends boolean = false>(options: Options<PostApiV1OrdersReceiptByIdConversationData, ThrowOnError>): RequestResult<PostApiV1OrdersReceiptByIdConversationResponses, PostApiV1OrdersReceiptByIdConversationErrors, ThrowOnError> => (options.client ?? client).post<PostApiV1OrdersReceiptByIdConversationResponses, PostApiV1OrdersReceiptByIdConversationErrors, ThrowOnError>({
+    url: '/api/v1/orders/receipt/{id}/conversation',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -5192,12 +5192,12 @@ export const getApiV1AdminInventory = <ThrowOnError extends boolean = false>(opt
 /**
  * Generate a bounded inventory movement CSV artifact
  */
-export const postApiV1AdminInventoryMovementsExport = <ThrowOnError extends boolean = false>(options?: Options<PostApiV1AdminInventoryMovementsExportData, ThrowOnError>): RequestResult<PostApiV1AdminInventoryMovementsExportResponses, PostApiV1AdminInventoryMovementsExportErrors, ThrowOnError> => (options?.client ?? client).post<PostApiV1AdminInventoryMovementsExportResponses, PostApiV1AdminInventoryMovementsExportErrors, ThrowOnError>({
+export const postApiV1AdminInventoryMovementsExport = <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminInventoryMovementsExportData, ThrowOnError>): RequestResult<PostApiV1AdminInventoryMovementsExportResponses, PostApiV1AdminInventoryMovementsExportErrors, ThrowOnError> => (options.client ?? client).post<PostApiV1AdminInventoryMovementsExportResponses, PostApiV1AdminInventoryMovementsExportErrors, ThrowOnError>({
     url: '/api/v1/admin/inventory/movements/export',
     ...options,
     headers: {
         'Content-Type': 'application/json',
-        ...options?.headers
+        ...options.headers
     }
 });
 
@@ -5223,24 +5223,24 @@ export const patchApiV1AdminInventoryAlerts = <ThrowOnError extends boolean = fa
 /**
  * Get exact SKU facts for a barcode label batch
  */
-export const postApiV1AdminInventoryLabelsPreview = <ThrowOnError extends boolean = false>(options?: Options<PostApiV1AdminInventoryLabelsPreviewData, ThrowOnError>): RequestResult<PostApiV1AdminInventoryLabelsPreviewResponses, PostApiV1AdminInventoryLabelsPreviewErrors, ThrowOnError> => (options?.client ?? client).post<PostApiV1AdminInventoryLabelsPreviewResponses, PostApiV1AdminInventoryLabelsPreviewErrors, ThrowOnError>({
+export const postApiV1AdminInventoryLabelsPreview = <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminInventoryLabelsPreviewData, ThrowOnError>): RequestResult<PostApiV1AdminInventoryLabelsPreviewResponses, PostApiV1AdminInventoryLabelsPreviewErrors, ThrowOnError> => (options.client ?? client).post<PostApiV1AdminInventoryLabelsPreviewResponses, PostApiV1AdminInventoryLabelsPreviewErrors, ThrowOnError>({
     url: '/api/v1/admin/inventory/labels/preview',
     ...options,
     headers: {
         'Content-Type': 'application/json',
-        ...options?.headers
+        ...options.headers
     }
 });
 
 /**
  * Generate a bounded barcode-label CSV, printable HTML, or PDF artifact
  */
-export const postApiV1AdminInventoryLabelsArtifact = <ThrowOnError extends boolean = false>(options?: Options<PostApiV1AdminInventoryLabelsArtifactData, ThrowOnError>): RequestResult<PostApiV1AdminInventoryLabelsArtifactResponses, PostApiV1AdminInventoryLabelsArtifactErrors, ThrowOnError> => (options?.client ?? client).post<PostApiV1AdminInventoryLabelsArtifactResponses, PostApiV1AdminInventoryLabelsArtifactErrors, ThrowOnError>({
+export const postApiV1AdminInventoryLabelsArtifact = <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminInventoryLabelsArtifactData, ThrowOnError>): RequestResult<PostApiV1AdminInventoryLabelsArtifactResponses, PostApiV1AdminInventoryLabelsArtifactErrors, ThrowOnError> => (options.client ?? client).post<PostApiV1AdminInventoryLabelsArtifactResponses, PostApiV1AdminInventoryLabelsArtifactErrors, ThrowOnError>({
     url: '/api/v1/admin/inventory/labels/artifact',
     ...options,
     headers: {
         'Content-Type': 'application/json',
-        ...options?.headers
+        ...options.headers
     }
 });
 
@@ -6061,7 +6061,7 @@ export const deleteApiV1AdminAnalyticsByIdPermanent = <ThrowOnError extends bool
 /**
  * Get dashboard home metrics and recent orders
  *
- * Answer current-month order-count, customer and recent-order questions. Revenue values are null unless the caller may view sales numbers; order counts are null and recent orders empty unless the caller may view orders.
+ * Answer current-month order-count and recent-order questions. Revenue values are null unless the caller may view sales numbers; order counts are null and recent orders empty unless the caller may view orders.
  */
 export const getApiV1AdminDashboardHomeSummary = <ThrowOnError extends boolean = false>(options?: Options<GetApiV1AdminDashboardHomeSummaryData, ThrowOnError>): RequestResult<GetApiV1AdminDashboardHomeSummaryResponses, unknown, ThrowOnError> => (options?.client ?? client).get<GetApiV1AdminDashboardHomeSummaryResponses, unknown, ThrowOnError>({ url: '/api/v1/admin/dashboard/home-summary', ...options });
 
@@ -6170,12 +6170,12 @@ export const postApiV1AdminFraudCheckerByIdTest = <ThrowOnError extends boolean 
 /**
  * Lookup fraud data for a phone number
  */
-export const postApiV1AdminFraudCheckerLookup = <ThrowOnError extends boolean = false>(options?: Options<PostApiV1AdminFraudCheckerLookupData, ThrowOnError>): RequestResult<PostApiV1AdminFraudCheckerLookupResponses, PostApiV1AdminFraudCheckerLookupErrors, ThrowOnError> => (options?.client ?? client).post<PostApiV1AdminFraudCheckerLookupResponses, PostApiV1AdminFraudCheckerLookupErrors, ThrowOnError>({
+export const postApiV1AdminFraudCheckerLookup = <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminFraudCheckerLookupData, ThrowOnError>): RequestResult<PostApiV1AdminFraudCheckerLookupResponses, PostApiV1AdminFraudCheckerLookupErrors, ThrowOnError> => (options.client ?? client).post<PostApiV1AdminFraudCheckerLookupResponses, PostApiV1AdminFraudCheckerLookupErrors, ThrowOnError>({
     url: '/api/v1/admin/fraud-checker/lookup',
     ...options,
     headers: {
         'Content-Type': 'application/json',
-        ...options?.headers
+        ...options.headers
     }
 });
 
@@ -6399,12 +6399,12 @@ export const postApiV1AdminSettingsThemeDiscard = <ThrowOnError extends boolean 
 /**
  * Create a short-lived storefront preview session of the saved draft or of one published version
  */
-export const postApiV1AdminSettingsThemePreviewSession = <ThrowOnError extends boolean = false>(options?: Options<PostApiV1AdminSettingsThemePreviewSessionData, ThrowOnError>): RequestResult<PostApiV1AdminSettingsThemePreviewSessionResponses, PostApiV1AdminSettingsThemePreviewSessionErrors, ThrowOnError> => (options?.client ?? client).post<PostApiV1AdminSettingsThemePreviewSessionResponses, PostApiV1AdminSettingsThemePreviewSessionErrors, ThrowOnError>({
+export const postApiV1AdminSettingsThemePreviewSession = <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminSettingsThemePreviewSessionData, ThrowOnError>): RequestResult<PostApiV1AdminSettingsThemePreviewSessionResponses, PostApiV1AdminSettingsThemePreviewSessionErrors, ThrowOnError> => (options.client ?? client).post<PostApiV1AdminSettingsThemePreviewSessionResponses, PostApiV1AdminSettingsThemePreviewSessionErrors, ThrowOnError>({
     url: '/api/v1/admin/settings/theme/preview-session',
     ...options,
     headers: {
         'Content-Type': 'application/json',
-        ...options?.headers
+        ...options.headers
     }
 });
 
@@ -7683,12 +7683,12 @@ export const getApiV1AdminOrdersPaymentRecoveryExport = <ThrowOnError extends bo
 /**
  * Preview authoritative money and tax for a manual order
  */
-export const postApiV1AdminOrdersQuote = <ThrowOnError extends boolean = false>(options?: Options<PostApiV1AdminOrdersQuoteData, ThrowOnError>): RequestResult<PostApiV1AdminOrdersQuoteResponses, PostApiV1AdminOrdersQuoteErrors, ThrowOnError> => (options?.client ?? client).post<PostApiV1AdminOrdersQuoteResponses, PostApiV1AdminOrdersQuoteErrors, ThrowOnError>({
+export const postApiV1AdminOrdersQuote = <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminOrdersQuoteData, ThrowOnError>): RequestResult<PostApiV1AdminOrdersQuoteResponses, PostApiV1AdminOrdersQuoteErrors, ThrowOnError> => (options.client ?? client).post<PostApiV1AdminOrdersQuoteResponses, PostApiV1AdminOrdersQuoteErrors, ThrowOnError>({
     url: '/api/v1/admin/orders/quote',
     ...options,
     headers: {
         'Content-Type': 'application/json',
-        ...options?.headers
+        ...options.headers
     }
 });
 
@@ -7697,12 +7697,12 @@ export const postApiV1AdminOrdersQuote = <ThrowOnError extends boolean = false>(
  *
  * What the order form asks so the apps' checkout rules can pass on a staff order (their `cart.validate` runs on it, as at checkout): every question an app's checkout block draws, with the choices it computes now (open delivery days and windows), then every required one it declares. Labels in `language`. Reads only.
  */
-export const postApiV1AdminOrdersAppFields = <ThrowOnError extends boolean = false>(options?: Options<PostApiV1AdminOrdersAppFieldsData, ThrowOnError>): RequestResult<PostApiV1AdminOrdersAppFieldsResponses, PostApiV1AdminOrdersAppFieldsErrors, ThrowOnError> => (options?.client ?? client).post<PostApiV1AdminOrdersAppFieldsResponses, PostApiV1AdminOrdersAppFieldsErrors, ThrowOnError>({
+export const postApiV1AdminOrdersAppFields = <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminOrdersAppFieldsData, ThrowOnError>): RequestResult<PostApiV1AdminOrdersAppFieldsResponses, PostApiV1AdminOrdersAppFieldsErrors, ThrowOnError> => (options.client ?? client).post<PostApiV1AdminOrdersAppFieldsResponses, PostApiV1AdminOrdersAppFieldsErrors, ThrowOnError>({
     url: '/api/v1/admin/orders/app-fields',
     ...options,
     headers: {
         'Content-Type': 'application/json',
-        ...options?.headers
+        ...options.headers
     }
 });
 
@@ -8519,12 +8519,12 @@ export const postApiV1AdminAuthUsersByIdRemove = <ThrowOnError extends boolean =
 /**
  * Change current user password
  */
-export const postApiV1AdminAuthChangePassword = <ThrowOnError extends boolean = false>(options?: Options<PostApiV1AdminAuthChangePasswordData, ThrowOnError>): RequestResult<PostApiV1AdminAuthChangePasswordResponses, PostApiV1AdminAuthChangePasswordErrors, ThrowOnError> => (options?.client ?? client).post<PostApiV1AdminAuthChangePasswordResponses, PostApiV1AdminAuthChangePasswordErrors, ThrowOnError>({
+export const postApiV1AdminAuthChangePassword = <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminAuthChangePasswordData, ThrowOnError>): RequestResult<PostApiV1AdminAuthChangePasswordResponses, PostApiV1AdminAuthChangePasswordErrors, ThrowOnError> => (options.client ?? client).post<PostApiV1AdminAuthChangePasswordResponses, PostApiV1AdminAuthChangePasswordErrors, ThrowOnError>({
     url: '/api/v1/admin/auth/change-password',
     ...options,
     headers: {
         'Content-Type': 'application/json',
-        ...options?.headers
+        ...options.headers
     }
 });
 
@@ -8595,24 +8595,24 @@ export const getApiV1AdminAuth2FaInfo = <ThrowOnError extends boolean = false>(o
 /**
  * Start a staged two-factor method change
  */
-export const postApiV1AdminAuth2FaMethodChallenge = <ThrowOnError extends boolean = false>(options?: Options<PostApiV1AdminAuth2FaMethodChallengeData, ThrowOnError>): RequestResult<PostApiV1AdminAuth2FaMethodChallengeResponses, PostApiV1AdminAuth2FaMethodChallengeErrors, ThrowOnError> => (options?.client ?? client).post<PostApiV1AdminAuth2FaMethodChallengeResponses, PostApiV1AdminAuth2FaMethodChallengeErrors, ThrowOnError>({
+export const postApiV1AdminAuth2FaMethodChallenge = <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminAuth2FaMethodChallengeData, ThrowOnError>): RequestResult<PostApiV1AdminAuth2FaMethodChallengeResponses, PostApiV1AdminAuth2FaMethodChallengeErrors, ThrowOnError> => (options.client ?? client).post<PostApiV1AdminAuth2FaMethodChallengeResponses, PostApiV1AdminAuth2FaMethodChallengeErrors, ThrowOnError>({
     url: '/api/v1/admin/auth/2fa/method-challenge',
     ...options,
     headers: {
         'Content-Type': 'application/json',
-        ...options?.headers
+        ...options.headers
     }
 });
 
 /**
  * Update 2FA method
  */
-export const postApiV1AdminAuth2FaMethod = <ThrowOnError extends boolean = false>(options?: Options<PostApiV1AdminAuth2FaMethodData, ThrowOnError>): RequestResult<PostApiV1AdminAuth2FaMethodResponses, PostApiV1AdminAuth2FaMethodErrors, ThrowOnError> => (options?.client ?? client).post<PostApiV1AdminAuth2FaMethodResponses, PostApiV1AdminAuth2FaMethodErrors, ThrowOnError>({
+export const postApiV1AdminAuth2FaMethod = <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminAuth2FaMethodData, ThrowOnError>): RequestResult<PostApiV1AdminAuth2FaMethodResponses, PostApiV1AdminAuth2FaMethodErrors, ThrowOnError> => (options.client ?? client).post<PostApiV1AdminAuth2FaMethodResponses, PostApiV1AdminAuth2FaMethodErrors, ThrowOnError>({
     url: '/api/v1/admin/auth/2fa/method',
     ...options,
     headers: {
         'Content-Type': 'application/json',
-        ...options?.headers
+        ...options.headers
     }
 });
 
@@ -8621,24 +8621,24 @@ export const postApiV1AdminAuth2FaMethod = <ThrowOnError extends boolean = false
  *
  * Needs the password and a current code of the account's method (an emailed code is sent with Better Auth's send-otp first). Removes the authenticator key and recovery codes. Refused with 403 TWO_FACTOR_REQUIRED for staff the store invited, who must keep it on.
  */
-export const postApiV1AdminAuth2FaDisable = <ThrowOnError extends boolean = false>(options?: Options<PostApiV1AdminAuth2FaDisableData, ThrowOnError>): RequestResult<PostApiV1AdminAuth2FaDisableResponses, PostApiV1AdminAuth2FaDisableErrors, ThrowOnError> => (options?.client ?? client).post<PostApiV1AdminAuth2FaDisableResponses, PostApiV1AdminAuth2FaDisableErrors, ThrowOnError>({
+export const postApiV1AdminAuth2FaDisable = <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminAuth2FaDisableData, ThrowOnError>): RequestResult<PostApiV1AdminAuth2FaDisableResponses, PostApiV1AdminAuth2FaDisableErrors, ThrowOnError> => (options.client ?? client).post<PostApiV1AdminAuth2FaDisableResponses, PostApiV1AdminAuth2FaDisableErrors, ThrowOnError>({
     url: '/api/v1/admin/auth/2fa/disable',
     ...options,
     headers: {
         'Content-Type': 'application/json',
-        ...options?.headers
+        ...options.headers
     }
 });
 
 /**
  * Verify 2FA code
  */
-export const postApiV1AdminAuth2FaVerify = <ThrowOnError extends boolean = false>(options?: Options<PostApiV1AdminAuth2FaVerifyData, ThrowOnError>): RequestResult<PostApiV1AdminAuth2FaVerifyResponses, PostApiV1AdminAuth2FaVerifyErrors, ThrowOnError> => (options?.client ?? client).post<PostApiV1AdminAuth2FaVerifyResponses, PostApiV1AdminAuth2FaVerifyErrors, ThrowOnError>({
+export const postApiV1AdminAuth2FaVerify = <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminAuth2FaVerifyData, ThrowOnError>): RequestResult<PostApiV1AdminAuth2FaVerifyResponses, PostApiV1AdminAuth2FaVerifyErrors, ThrowOnError> => (options.client ?? client).post<PostApiV1AdminAuth2FaVerifyResponses, PostApiV1AdminAuth2FaVerifyErrors, ThrowOnError>({
     url: '/api/v1/admin/auth/2fa/verify',
     ...options,
     headers: {
         'Content-Type': 'application/json',
-        ...options?.headers
+        ...options.headers
     }
 });
 
@@ -10638,12 +10638,12 @@ export const getApiV1Setup = <ThrowOnError extends boolean = false>(options?: Op
 /**
  * Initial admin setup (first user only)
  */
-export const postApiV1Setup = <ThrowOnError extends boolean = false>(options?: Options<PostApiV1SetupData, ThrowOnError>): RequestResult<PostApiV1SetupResponses, PostApiV1SetupErrors, ThrowOnError> => (options?.client ?? client).post<PostApiV1SetupResponses, PostApiV1SetupErrors, ThrowOnError>({
+export const postApiV1Setup = <ThrowOnError extends boolean = false>(options: Options<PostApiV1SetupData, ThrowOnError>): RequestResult<PostApiV1SetupResponses, PostApiV1SetupErrors, ThrowOnError> => (options.client ?? client).post<PostApiV1SetupResponses, PostApiV1SetupErrors, ThrowOnError>({
     url: '/api/v1/setup',
     ...options,
     headers: {
         'Content-Type': 'application/json',
-        ...options?.headers
+        ...options.headers
     }
 });
 

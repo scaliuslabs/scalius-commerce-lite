@@ -10,7 +10,8 @@ import { getBuyerConversationView } from "../../utils/conversation-view";
 //   POST /orders/receipt/{id}/warranty-claims/{claimId}/messages          reply in the thread
 //   POST /orders/receipt/{id}/warranty-claims/{claimId}/attachments       photo for a reply
 //   GET  /orders/receipt/{id}/warranty-claims/{claimId}/attachments/{attachmentId}
-import { OpenAPIHono, createRoute, z } from "@hono/zod-openapi";
+import { OpenAPIHono, z } from "@hono/zod-openapi";
+import { createRoute } from "../../openapi/route";
 import type { Context } from "hono";
 import {
   markBuyerRead,
@@ -55,6 +56,8 @@ import {
 } from "../../utils/conversation-http";
 import { notificationSender } from "../../background/notification-sender";
 
+const NOT_FOR_AGENTS = "Warranty claims are the buyer's own description and photos, written from the hosted account or receipt page; agents never read a buyer's warranties or open, answer or read a claim. Guest routes require raw receipt proof in a header.";
+
 const app = new OpenAPIHono<{ Bindings: Env }>();
 
 const RECEIPT_TOKEN_HEADER = "X-Receipt-Token";
@@ -63,11 +66,6 @@ const orderId = z.string().trim().min(1).max(128);
 const warrantyParams = z.object({ id: orderId, warrantyId: warrantyIdSchema });
 const claimParams = z.object({ id: orderId, claimId: warrantyClaimIdSchema });
 const writeResponses = { ...errorResponses, 409: conflictResponse, 503: serviceUnavailableResponse };
-
-function noStore(c: Context) {
-  c.header("Cache-Control", "private, no-cache, no-store, must-revalidate");
-  c.header("Pragma", "no-cache");
-}
 
 /** Validates the receipt proof for this order and returns the guest actor. */
 async function receiptActor(c: Context<{ Bindings: Env }>, order: string): Promise<ConversationActor & { kind: "guest_receipt" }> {
@@ -89,6 +87,7 @@ const claimThreadEnvelope = successEnvelope(z.object({
 }));
 
 app.openapi(createRoute({
+  agent: { exposure: "excluded", principals: ["visitor"], sensitive: true, reason: NOT_FOR_AGENTS },
   method: "post",
   path: "/receipt/{id}/warranties/{warrantyId}/claim-attachments",
   tags: ["Orders"],
@@ -99,7 +98,6 @@ app.openapi(createRoute({
     ...writeResponses,
   },
 }), async (c) => {
-  noStore(c);
   const { id, warrantyId } = c.req.valid("param");
   const actor = await receiptActor(c, id);
   const form = await readAttachmentForm(c);
@@ -122,6 +120,7 @@ app.openapi(createRoute({
 });
 
 app.openapi(createRoute({
+  agent: { exposure: "excluded", principals: ["visitor"], sensitive: true, reason: NOT_FOR_AGENTS, idempotency: "required" },
   method: "post",
   path: "/receipt/{id}/warranties/{warrantyId}/claims",
   tags: ["Orders"],
@@ -136,7 +135,6 @@ app.openapi(createRoute({
     ...writeResponses,
   },
 }), async (c) => {
-  noStore(c);
   const { id, warrantyId } = c.req.valid("param");
   const actor = await receiptActor(c, id);
   const body = c.req.valid("json");
@@ -153,6 +151,7 @@ app.openapi(createRoute({
 });
 
 app.openapi(createRoute({
+  agent: { exposure: "excluded", principals: ["visitor"], sensitive: true, reason: NOT_FOR_AGENTS },
   method: "get",
   path: "/receipt/{id}/warranty-claims/{claimId}",
   tags: ["Orders"],
@@ -163,7 +162,6 @@ app.openapi(createRoute({
     ...errorResponses,
   },
 }), async (c) => {
-  noStore(c);
   const { id, claimId } = c.req.valid("param");
   const actor = await receiptActor(c, id);
   const db = c.get("db");
@@ -175,6 +173,7 @@ app.openapi(createRoute({
 });
 
 app.openapi(createRoute({
+  agent: { exposure: "excluded", principals: ["visitor"], sensitive: true, reason: NOT_FOR_AGENTS, idempotency: "required" },
   method: "post",
   path: "/receipt/{id}/warranty-claims/{claimId}/messages",
   tags: ["Orders"],
@@ -189,7 +188,6 @@ app.openapi(createRoute({
     ...writeResponses,
   },
 }), async (c) => {
-  noStore(c);
   const { id, claimId } = c.req.valid("param");
   const actor = await receiptActor(c, id);
   const db = c.get("db");
@@ -207,6 +205,7 @@ app.openapi(createRoute({
 });
 
 app.openapi(createRoute({
+  agent: { exposure: "excluded", principals: ["visitor"], sensitive: true, reason: NOT_FOR_AGENTS },
   method: "post",
   path: "/receipt/{id}/warranty-claims/{claimId}/read",
   tags: ["Orders"],
@@ -221,7 +220,6 @@ app.openapi(createRoute({
     ...errorResponses,
   },
 }), async (c) => {
-  noStore(c);
   const { id, claimId } = c.req.valid("param");
   const actor = await receiptActor(c, id);
   const db = c.get("db");
@@ -230,6 +228,7 @@ app.openapi(createRoute({
 });
 
 app.openapi(createRoute({
+  agent: { exposure: "excluded", principals: ["visitor"], sensitive: true, reason: NOT_FOR_AGENTS },
   method: "post",
   path: "/receipt/{id}/warranty-claims/{claimId}/attachments",
   tags: ["Orders"],
@@ -240,7 +239,6 @@ app.openapi(createRoute({
     ...writeResponses,
   },
 }), async (c) => {
-  noStore(c);
   const { id, claimId } = c.req.valid("param");
   const actor = await receiptActor(c, id);
   const db = c.get("db");
@@ -253,6 +251,7 @@ app.openapi(createRoute({
 });
 
 app.openapi(createRoute({
+  agent: { exposure: "excluded", principals: ["visitor"], sensitive: true, reason: NOT_FOR_AGENTS },
   method: "get",
   path: "/receipt/{id}/warranty-claims/{claimId}/attachments/{attachmentId}",
   tags: ["Orders"],

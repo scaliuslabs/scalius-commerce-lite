@@ -140,6 +140,42 @@ async function passwordCost(request: Request): Promise<Response> {
   });
 }
 
+/** What one item of a limit costs (packages/shared/src/capacity.ts): the limit's own work, `count` items of it. */
+async function limitWork(request: Request, env: Env): Promise<Response> {
+  const url = new URL(request.url);
+  const count = Number(url.searchParams.get("count"));
+  const { getDb } = await import("@scalius/database/client");
+  const db = getDb(env);
+  switch (url.searchParams.get("job")) {
+    case "recommendations": {
+      const { refreshProductRecommendations } = await import("@scalius/core/modules/catalog");
+      return Response.json(await refreshProductRecommendations(db, await request.json() as string[]));
+    }
+    case "rebuild": {
+      const { rebuildCatalogProjections } = await import("@scalius/core/modules/products");
+      return Response.json(await rebuildCatalogProjections(db, { afterProductId: null, limit: count }));
+    }
+    case "search": {
+      const { reindexFts5Slice } = await import("@scalius/core/search");
+      return Response.json(await reindexFts5Slice(db, { writes: count * 5, reads: count }));
+    }
+    case "events": {
+      const [{ dispatchPendingEvents }, { API_EVENT_FAN_OUT_TARGETS }] = await Promise.all([import("@scalius/core/modules/events"), import("../events/targets")]);
+      const result = await dispatchPendingEvents({ db, targets: API_EVENT_FAN_OUT_TARGETS, limit: count });
+      return Response.json({ dispatched: result.dispatched });
+    }
+    case "upload": {
+      // As the upload routes: the form, the type check and the hash of the whole file.
+      const [{ sniffAdminUploadType }, { sha256Hex }] = await Promise.all([import("@scalius/shared/buyer-uploads"), import("@scalius/shared/hash")]);
+      const file = (await request.formData()).get("file") as unknown as File;
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      return Response.json({ type: sniffAdminUploadType(bytes), sha256: await sha256Hex(bytes.buffer as ArrayBuffer) });
+    }
+    default:
+      return new Response("Unknown job", { status: 404 });
+  }
+}
+
 const limiter = { limit: async () => ({ success: true }) };
 
 export default class HarnessWorker extends ApiWorker {
@@ -187,6 +223,11 @@ export default class HarnessWorker extends ApiWorker {
     if (pathname === "/__harness/last") return Response.json(lastTiming);
     if (pathname === "/__harness/password") return passwordCost(request);
     if (pathname === "/__harness/auth-construct") return authConstructCost(this.env as unknown as Record<string, unknown>);
+    if (pathname === "/__harness/limit") {
+      // The body has arrived before the clock starts: a transfer is a wait, not CPU.
+      const held = new Request(request.url, { method: "POST", headers: request.headers, body: await request.arrayBuffer() });
+      return this.timed("fetch", () => limitWork(held, this.env as unknown as Env));
+    }
     return this.timed("fetch", async () => {
       const response = await super.fetch(request);
       // A streamed body is part of the invocation: read it here.

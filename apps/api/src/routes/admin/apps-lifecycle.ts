@@ -8,7 +8,8 @@
 // unsigned package and changing the trusted keys are a Super Admin's, in the
 // dashboard (never an agent's or an app's).
 
-import { createRoute, z, type OpenAPIHono } from "@hono/zod-openapi";
+import { z, type OpenAPIHono } from "@hono/zod-openapi";
+import { createRoute } from "../../openapi/route";
 import type { Context } from "hono";
 import {
   PluginError,
@@ -28,9 +29,18 @@ import { OFFICIAL_PLUGIN_REGISTRY, trustedKeyFrom } from "@scalius/shared/plugin
 import { pluginCompatibility, PLUGIN_ID_PATTERN } from "@scalius/shared/plugins";
 import { ForbiddenError, ValidationError } from "../../utils/api-error";
 import { ok } from "../../utils/api-response";
-import { conflictResponse, errorResponseSchema, errorResponses, serviceUnavailableResponse, successEnvelope } from "../../schemas/responses";
+import {
+  conflictResponse,
+  errorResponses,
+  errorResponseSchema,
+  jsonBody,
+  jsonResponse,
+  serviceUnavailableResponse,
+  successEnvelope,
+} from "../../schemas/responses";
 import { canInstallLive } from "../../plugins/loaders/sandbox-availability";
 import { PLUGIN_PACKAGE_MAX_BYTES } from "@scalius/shared/plugins/package-limits";
+import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
 type AppContext = Context<{ Bindings: Env }>;
 
@@ -49,8 +59,8 @@ const registryIdSchema = z.string().regex(/^[a-z0-9][a-z0-9-]{0,31}$/).openapi({
 const versionSchema = z.string().min(5).max(80).optional().openapi({ description: "A listed version; left out, the newest one." });
 
 /** A release whose hash, signature or package does not check out. */
-const unverifiable = { description: "The release failed verification", content: { "application/json": { schema: errorResponseSchema } } } as const;
-const registryUnavailable = { description: "The registry could not be read", content: { "application/json": { schema: errorResponseSchema } } } as const;
+const unverifiable = jsonResponse("The release failed verification", errorResponseSchema);
+const registryUnavailable = jsonResponse("The registry could not be read", errorResponseSchema);
 
 const mutationErrors = {
   400: errorResponses[400],
@@ -60,10 +70,6 @@ const mutationErrors = {
   409: conflictResponse,
   503: serviceUnavailableResponse,
 } as const;
-
-function noStore(c: { header(name: string, value: string): void }) {
-  c.header("Cache-Control", "private, no-store");
-}
 
 function liveInstalls(c: AppContext): boolean {
   try {
@@ -128,28 +134,28 @@ export function registerAppLifecycleRoutes(app: OpenAPIHono<{ Bindings: Env }>, 
     method: "get",
     path: "/registry",
     operationId: "dashboard.apps.registry_list",
+    // Registries, installs from them or from a package, updates and the
+    // emergency stop. Trusting a developer or an unsigned package and changing
+    // the trusted keys are also Super Admin only (enforced by the routes).
+    permission: PERMISSIONS.APPS_VIEW,
+    // Registries, installs, updates and the emergency stop
+    // (packages/plugin-sdk/docs/apps.md, "Registry", "Quotas and kill switch").
+    agent: { openWorld: true, limits: { response: 65_536 }, stability: "internal" },
+    when: "Use when browsing apps available to install from the store's app registries.",
     tags: ["Admin - Apps"],
     summary: "Browse the app registries this store uses",
     description: "Reads each configured registry's signed index on the server. Signatures are verified when an app is installed; a listing only says whether its key is trusted. Where live installs are off, each app shows its install command.",
     responses: {
-      200: {
-        description: "Registry apps",
-        content: {
-          "application/json": {
-            schema: successEnvelope(z.object({
-              officialConfigured: z.boolean().openapi({ description: "False until the official registry and its key are published." }),
-              liveInstalls: z.boolean().openapi({ description: "True: install and update apps here while the store runs. False: run an app's installCommand, then deploy." }),
-              registries: z.array(registryStateSchema),
-              apps: z.array(registryAppSchema),
-            })),
-          },
-        },
-      },
+      200: jsonResponse("Registry apps", successEnvelope(z.object({
+        officialConfigured: z.boolean().openapi({ description: "False until the official registry and its key are published." }),
+        liveInstalls: z.boolean().openapi({ description: "True: install and update apps here while the store runs. False: run an app's installCommand, then deploy." }),
+        registries: z.array(registryStateSchema),
+        apps: z.array(registryAppSchema),
+      }))),
       401: errorResponses[401],
       403: errorResponses[403],
     },
   }), async (c) => {
-    noStore(c);
     const db = c.get("db");
     const { fetchRegistryIndex, readRegistrySettings, hasUpdate } = await releases();
     const settings = await readRegistrySettings(db);
@@ -238,15 +244,13 @@ export function registerAppLifecycleRoutes(app: OpenAPIHono<{ Bindings: Env }>, 
     method: "get",
     path: "/registry/settings",
     operationId: "dashboard.apps.registry_settings_get",
+    permission: PERMISSIONS.APPS_VIEW,
+    agent: { limits: { response: 65_536 }, stability: "internal" },
+    when: "Use when checking which app registries the store browses and which developer keys it trusts.",
     tags: ["Admin - Apps"],
     summary: "The registries this store browses and the developer keys it trusts",
-    responses: {
-      200: { description: "Registry settings", content: { "application/json": { schema: successEnvelope(registrySettingsView) } } },
-      401: errorResponses[401],
-      403: errorResponses[403],
-    },
+    responses: { 200: jsonResponse("Registry settings", successEnvelope(registrySettingsView)), 401: errorResponses[401], 403: errorResponses[403] },
   }), async (c) => {
-    noStore(c);
     return ok(c, await registrySettingsResponse(c));
   });
 
@@ -254,29 +258,28 @@ export function registerAppLifecycleRoutes(app: OpenAPIHono<{ Bindings: Env }>, 
     method: "put",
     path: "/registry/settings",
     operationId: "dashboard.apps.registry_settings_update",
+    permission: PERMISSIONS.APPS_MANAGE,
+    agent: {
+      exposure: "excluded",
+      risk: "security",
+      batch: "forbidden",
+      revision: "required",
+      limits: { request: 65_536, response: 65_536 },
+      reason: "Choosing which developers and registries the store trusts is a Super Admin's decision in the dashboard; agents can read it.",
+      stability: "internal",
+    },
     tags: ["Admin - Apps"],
     summary: "Change the registries and trusted developer keys (Super Admin)",
     description: "The whole list of the store's own registries and trusted keys. A key is the developer's base64 Ed25519 public key; its id is derived. The official registry and key are pinned in code and cannot be changed here.",
     request: {
-      body: {
-        required: true,
-        content: {
-          "application/json": {
-            schema: z.object({
-              expectedRevision: z.number().int().min(0),
-              registries: z.array(z.object({ id: registryIdSchema, name: z.string().trim().min(1).max(80), indexUrl: z.string().url().max(500) })).max(10),
-              trustedKeys: z.array(z.object({ name: z.string().trim().min(1).max(80), publicKey: z.string().min(40).max(64) })).max(50),
-            }),
-          },
-        },
-      },
+      body: jsonBody(z.object({
+        expectedRevision: z.number().int().min(0),
+        registries: z.array(z.object({ id: registryIdSchema, name: z.string().trim().min(1).max(80), indexUrl: z.string().url().max(500) })).max(10),
+        trustedKeys: z.array(z.object({ name: z.string().trim().min(1).max(80), publicKey: z.string().min(40).max(64) })).max(50),
+      })),
     },
-    responses: {
-      200: { description: "Saved", content: { "application/json": { schema: successEnvelope(registrySettingsView) } } },
-      ...mutationErrors,
-    },
+    responses: { 200: jsonResponse("Saved", successEnvelope(registrySettingsView)), ...mutationErrors },
   }), async (c) => {
-    noStore(c);
     if (!isSuperAdminPerson(c)) throw new ForbiddenError("Only the store owner can change which developers this store trusts.");
     const body = c.req.valid("json");
     const keys = [];
@@ -299,23 +302,20 @@ export function registerAppLifecycleRoutes(app: OpenAPIHono<{ Bindings: Env }>, 
     method: "post",
     path: "/registry/install",
     operationId: "dashboard.apps.registry_install",
+    permission: PERMISSIONS.APPS_MANAGE,
+    agent: { risk: "security", openWorld: true, batch: "forbidden", limits: { request: 16_384, response: 65_536 }, stability: "internal" },
+    when: "Use when installing a new app from the app registry where live installs are on; activation still needs a Super Admin.",
     tags: ["Admin - Apps"],
     summary: "Install an app from a registry",
     description: "Downloads the release, verifies its SHA-256, its compatibility and its signature against the trusted keys, stores it, and installs it. Nothing runs until a Super Admin approves its access (dashboard.apps.activate).",
-    request: {
-      body: {
-        required: true,
-        content: { "application/json": { schema: z.object({ registryId: registryIdSchema, id: z.string().regex(PLUGIN_ID_PATTERN), version: versionSchema }) } },
-      },
-    },
+    request: { body: jsonBody(z.object({ registryId: registryIdSchema, id: z.string().regex(PLUGIN_ID_PATTERN), version: versionSchema })) },
     responses: {
-      200: { description: "Installed, waiting for approval", content: { "application/json": { schema: detailEnvelope() } } },
+      200: jsonResponse("Installed, waiting for approval", detailEnvelope()),
       ...mutationErrors,
       422: unverifiable,
       502: registryUnavailable,
     },
   }), async (c) => {
-    noStore(c);
     requireLiveInstalls(c);
     const db = c.get("db");
     const body = c.req.valid("json");
@@ -334,31 +334,30 @@ export function registerAppLifecycleRoutes(app: OpenAPIHono<{ Bindings: Env }>, 
     method: "post",
     path: "/{id}/update",
     operationId: "dashboard.apps.update",
+    permission: PERMISSIONS.APPS_MANAGE,
+    agent: {
+      risk: "security",
+      openWorld: true,
+      batch: "forbidden",
+      revision: "required",
+      limits: { request: 16_384, response: 65_536 },
+      stability: "internal",
+    },
+    when: "Use when updating an installed app to its newest registry release where live installs are on.",
     tags: ["Admin - Apps"],
     summary: "Update an app from its registry",
     description: "Verifies and stores the new release, then replaces the code. An update runs with the access already approved; new access it asks for stays off until a Super Admin approves it (needsApproval). An active app loads the new code and runs its data updates at once; when either fails, the previous version comes back (rolledBack) and the reason is reported.",
     request: {
       params: idParams,
-      body: {
-        required: true,
-        content: {
-          "application/json": {
-            schema: z.object({ expectedRevision: z.number().int().min(1), registryId: registryIdSchema, version: versionSchema }),
-          },
-        },
-      },
+      body: jsonBody(z.object({ expectedRevision: z.number().int().min(1), registryId: registryIdSchema, version: versionSchema })),
     },
     responses: {
-      200: {
-        description: "Updated, waiting for approval, or rolled back",
-        content: { "application/json": { schema: detailEnvelope({ rolledBack: z.boolean(), error: z.string().nullable() }) } },
-      },
+      200: jsonResponse("Updated, waiting for approval, or rolled back", detailEnvelope({ rolledBack: z.boolean(), error: z.string().nullable() })),
       ...mutationErrors,
       422: unverifiable,
       502: registryUnavailable,
     },
   }), async (c) => {
-    noStore(c);
     requireLiveInstalls(c);
     const db = c.get("db");
     const { id } = c.req.valid("param");
@@ -390,6 +389,12 @@ export function registerAppLifecycleRoutes(app: OpenAPIHono<{ Bindings: Env }>, 
     method: "post",
     path: "/upload",
     operationId: "dashboard.apps.upload",
+    permission: PERMISSIONS.APPS_MANAGE,
+    agent: {
+      exposure: "excluded",
+      reason: "A package file upload, and the trust choices that may come with it, are a person's in the dashboard; agents install from a registry (dashboard.apps.registry_install).",
+      stability: "internal",
+    },
     tags: ["Admin - Apps"],
     summary: "Install or update an app from a package file",
     description: "A ZIP of what `pnpm plugin pack` writes (manifest.json, plugin.js, assets/, signature.json when signed). It goes through the registry's checks. An unsigned package (allowUnsigned) or one signed by a developer the store does not trust yet (trustDeveloper) needs a Super Admin's explicit choice.",
@@ -404,19 +409,11 @@ export function registerAppLifecycleRoutes(app: OpenAPIHono<{ Bindings: Env }>, 
       },
     },
     responses: {
-      200: {
-        description: "Installed (waiting for approval), updated, or rolled back",
-        content: {
-          "application/json": {
-            schema: detailEnvelope({ updated: z.boolean(), rolledBack: z.boolean(), error: z.string().nullable() }),
-          },
-        },
-      },
+      200: jsonResponse("Installed (waiting for approval), updated, or rolled back", detailEnvelope({ updated: z.boolean(), rolledBack: z.boolean(), error: z.string().nullable() })),
       ...mutationErrors,
       422: unverifiable,
     },
   }), async (c) => {
-    noStore(c);
     requireLiveInstalls(c);
     const query = c.req.valid("query");
     const trust = { allowUnsigned: query.allowUnsigned === "true", trustDeveloper: query.trustDeveloper === "true" };
@@ -458,15 +455,14 @@ export function registerAppLifecycleRoutes(app: OpenAPIHono<{ Bindings: Env }>, 
     method: "post",
     path: "/stop-third-party",
     operationId: "dashboard.apps.stop_third_party",
+    permission: PERMISSIONS.APPS_MANAGE,
+    agent: { risk: "security", batch: "forbidden", limits: { request: 4096, response: 16_384 }, stability: "internal" },
+    when: "Use when every third-party app must stop at once (incident response).",
     tags: ["Admin - Apps"],
     summary: "Emergency stop: every running third-party app",
     description: "Stops every active app not published by Scalius at once, without running their code. Their data and settings stay; a Super Admin starts each again by approving it.",
-    responses: {
-      200: { description: "Stopped", content: { "application/json": { schema: successEnvelope(z.object({ stopped: z.array(z.string()) })) } } },
-      ...mutationErrors,
-    },
+    responses: { 200: jsonResponse("Stopped", successEnvelope(z.object({ stopped: z.array(z.string()) }))), ...mutationErrors },
   }), async (c) => {
-    noStore(c);
     const stopped = await stopThirdPartyPlugins(c.get("db"), "Stopped with the emergency switch for all third-party apps.");
     return ok(c, { stopped });
   });
@@ -475,16 +471,15 @@ export function registerAppLifecycleRoutes(app: OpenAPIHono<{ Bindings: Env }>, 
     method: "post",
     path: "/{id}/stop",
     operationId: "dashboard.apps.stop",
+    permission: PERMISSIONS.APPS_MANAGE,
+    agent: { risk: "security", batch: "forbidden", limits: { request: 4096, response: 65_536 }, stability: "internal" },
+    when: "Use when one app misbehaves and must stop at once (emergency stop, no revision check).",
     tags: ["Admin - Apps"],
     summary: "Emergency stop: one app, at once",
     description: "Stops the app without running its code and without a revision check. Its data and settings stay; a Super Admin starts it again by approving it.",
     request: { params: idParams },
-    responses: {
-      200: { description: "Stopped", content: { "application/json": { schema: detailEnvelope({ stopped: z.boolean() }) } } },
-      ...mutationErrors,
-    },
+    responses: { 200: jsonResponse("Stopped", detailEnvelope({ stopped: z.boolean() })), ...mutationErrors },
   }), async (c) => {
-    noStore(c);
     const db = c.get("db");
     const { id } = c.req.valid("param");
     await requirePluginInstallation(db, id);

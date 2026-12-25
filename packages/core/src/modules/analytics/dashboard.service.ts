@@ -3,10 +3,9 @@
 // Extracted from src/lib/admin.ts.
 
 import { safeBatch, type Database } from "@scalius/database/client";
-import { products, customers, orders } from "@scalius/database/schema";
+import { customers, orders } from "@scalius/database/schema";
 import { and, sql, desc } from "drizzle-orm";
 import { fromMinor } from "@scalius/shared/money";
-import { capTotal } from "@scalius/shared/pagination";
 import { DEFAULT_CURRENCY, getDecimalPlaces } from "@scalius/shared/currency";
 import {
     commerceCalendarDateKey,
@@ -20,7 +19,6 @@ import { merchantDaySql } from "./reports/sales-sql";
 import { createAnalyticsContext, num } from "./reports/context";
 import { salesOverTimeSql } from "./reports/sales-over-time-sql";
 import { retryTransientD1 } from "../../utils/transient-d1";
-import { COUNT_PROBE_COLUMN, cappedCountQuery } from "../../utils/keyset";
 
 const DASHBOARD_QUERY_RETRY_DELAYS_MS = [150, 350, 750] as const;
 
@@ -74,7 +72,6 @@ async function runDashboardQuery<T>(
     }
 }
 
-type CountRow = { count: number };
 type CurrentMonthRow = {
     count: number;
     delivered: number;
@@ -145,20 +142,6 @@ function getDashboardSummaryQueries(
     }: ReturnType<typeof getDashboardMonthBounds>,
 ) {
     return [
-        // Totals read at most the store's count cap + 1 index entries, never the
-        // whole catalogue or customer list (Home loads them on every visit).
-        cappedCountQuery(
-            db,
-            db.select(COUNT_PROBE_COLUMN).from(products)
-                .where(sql`${products.deletedAt} is null AND ${products.isActive} = 1`)
-                .$dynamic(),
-        ),
-        cappedCountQuery(
-            db,
-            db.select(COUNT_PROBE_COLUMN).from(customers)
-                .where(sql`${customers.deletedAt} is null`)
-                .$dynamic(),
-        ),
         db
             .select({
                 count: sql<number>`count(*)`,
@@ -208,14 +191,9 @@ function mapRecentOrders(recentOrders: RecentOrderRow[]) {
 }
 
 function mapDashboardSummaryStats([
-    totalProductsArr,
-    totalCustomersArr,
     currentMonthArr,
     lastMonthArr,
-]: [CountRow[], CountRow[], CurrentMonthRow[], MonthComparisonRow[]], currentRevenue: number, lastRevenue: number) {
-    // Exact up to the store's count cap; above it the cap, flagged.
-    const { total: totalProducts, totalIsCapped: totalProductsIsCapped } = capTotal(totalProductsArr[0]?.count ?? 0);
-    const { total: totalCustomers, totalIsCapped: totalCustomersIsCapped } = capTotal(totalCustomersArr[0]?.count ?? 0);
+]: [CurrentMonthRow[], MonthComparisonRow[]], currentRevenue: number, lastRevenue: number) {
     const currentMonthStats = currentMonthArr[0];
     const lastMonthStats = lastMonthArr[0];
 
@@ -226,10 +204,6 @@ function mapDashboardSummaryStats([
     const revenueGrowth = calculateGrowth(currentRevenue, lastRevenue);
 
     return {
-        totalProducts,
-        totalProductsIsCapped,
-        totalCustomers,
-        totalCustomersIsCapped,
         currentMonth: {
             orders: currentMonthStats?.count ?? 0,
             revenue: currentRevenue,
@@ -264,8 +238,6 @@ export async function getDashboardHomeSummary(db: Database, recentOrderLimit: nu
         readTotalSales(db, timeZone, { from: lastMonthKey, to: today }, "month", now));
     const queries = getDashboardSummaryQueries(db, monthBounds);
     const [
-        totalProductsArr,
-        totalCustomersArr,
         currentMonthArr,
         lastMonthArr,
         recentOrders = [],
@@ -273,8 +245,6 @@ export async function getDashboardHomeSummary(db: Database, recentOrderLimit: nu
         safeBatch(db, recentOrderLimit > 0
             ? [...queries, getRecentOrdersQuery(db, recentOrderLimit)]
             : queries) as unknown as Promise<[
-            CountRow[],
-            CountRow[],
             CurrentMonthRow[],
             MonthComparisonRow[],
             RecentOrderRow[]?,
@@ -283,8 +253,6 @@ export async function getDashboardHomeSummary(db: Database, recentOrderLimit: nu
 
     return {
         stats: mapDashboardSummaryStats([
-            totalProductsArr,
-            totalCustomersArr,
             currentMonthArr,
             lastMonthArr,
         ], revenue.get(analyticsEpochDay(currentMonthKey)) ?? 0, revenue.get(analyticsEpochDay(lastMonthKey)) ?? 0),

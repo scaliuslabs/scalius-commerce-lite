@@ -3,7 +3,8 @@
 // write keeps them current in its own batch; this heals drift and fills
 // them the first time (a release that adds them runs it once before the
 // readers depend on them). The nightly cron queues the same rebuild.
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
+import { createRoute } from "../../openapi/route";
 import { adminRouter } from "./admin-router";
 import {
     CATALOG_PROJECTION_REBUILD_DEFAULT_LIMIT,
@@ -13,7 +14,8 @@ import {
 
 import { maintainDerivedProjections } from "../../scheduled/derived-projections";
 import { ok } from "../../utils/api-response";
-import { errorResponses, successEnvelope } from "../../schemas/responses";
+import { errorResponses, jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
+import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
 const app = adminRouter();
 
@@ -21,6 +23,10 @@ const rebuildRoute = createRoute({
     method: "post",
     path: "/projections/rebuild",
     operationId: "dashboard.catalog_projections.rebuild",
+    permission: PERMISSIONS.PRODUCTS_EDIT,
+    // Maintenance, not a merchant intent: the nightly cron queues the same rebuild.
+    agent: { stability: "internal", batch: "forbidden" },
+    when: "Use when product listings, filters or counts look wrong after a bulk change: recomputes the stored catalogue projections.",
     tags: ["Admin - Catalog"],
     summary: "Rebuild the catalogue listing projections",
     description:
@@ -28,33 +34,19 @@ const rebuildRoute = createRoute({
         + "(product id order). Send `{}` to start, then call again with the returned cursor until `done`; the "
         + "database triggers invalidate rebuilt rows. Stock and checkout are unaffected.",
     request: {
-        body: {
-            required: true,
-            content: {
-                "application/json": {
-                    schema: z.object({
-                        afterProductId: z.string().trim().min(1).max(180).nullable().optional()
-                            .openapi({ description: "Cursor from the previous call; omit or null to start." }),
-                        limit: z.number().int().min(1).max(CATALOG_PROJECTION_REBUILD_MAX_LIMIT).optional()
-                            .openapi({ description: `Products this call recomputes (default ${CATALOG_PROJECTION_REBUILD_DEFAULT_LIMIT}).` }),
-                    }).strict(),
-                },
-            },
-        },
+        body: jsonBody(z.object({
+            afterProductId: z.string().trim().min(1).max(180).nullable().optional()
+                .openapi({ description: "Cursor from the previous call; omit or null to start." }),
+            limit: z.number().int().min(1).max(CATALOG_PROJECTION_REBUILD_MAX_LIMIT).optional()
+                .openapi({ description: `Products this call recomputes (default ${CATALOG_PROJECTION_REBUILD_DEFAULT_LIMIT}).` }),
+        }).strict()),
     },
     responses: {
-        200: {
-            description: "One rebuild chunk committed",
-            content: {
-                "application/json": {
-                    schema: successEnvelope(z.object({
-                        processed: z.number().int().nonnegative(),
-                        nextAfterProductId: z.string().nullable(),
-                        done: z.boolean(),
-                    })),
-                },
-            },
-        },
+        200: jsonResponse("One rebuild chunk committed", successEnvelope(z.object({
+            processed: z.number().int().nonnegative(),
+            nextAfterProductId: z.string().nullable(),
+            done: z.boolean(),
+        }))),
         ...errorResponses,
     },
 });
@@ -75,6 +67,10 @@ const derivedRoute = createRoute({
     method: "post",
     path: "/projections/derived",
     operationId: "dashboard.derived_projections.maintain",
+    permission: PERMISSIONS.ANALYTICS_EDIT,
+    // Projection drift repair; nightly maintenance runs the sampled check.
+    agent: { stability: "internal", batch: "forbidden" },
+    when: "Use when analytics or recommendations look out of date: checks, repairs or rebuilds the derived order projections.",
     tags: ["Admin - Catalog"],
     summary: "Check, repair or rebuild the derived order projections",
     description:
@@ -82,32 +78,18 @@ const derivedRoute = createRoute({
         + "pairs and inbox counters with their sources and rewrites what differs. `rebuild` recomputes the next 500 "
         + "orders after `afterOrderId` instead of a sample: call again with the returned cursor until `done`.",
     request: {
-        body: {
-            required: true,
-            content: {
-                "application/json": {
-                    schema: z.object({
-                        rebuild: z.boolean().optional(),
-                        afterOrderId: z.string().trim().min(1).max(180).nullable().optional(),
-                    }).strict(),
-                },
-            },
-        },
+        body: jsonBody(z.object({
+            rebuild: z.boolean().optional(),
+            afterOrderId: z.string().trim().min(1).max(180).nullable().optional(),
+        }).strict()),
     },
     responses: {
-        200: {
-            description: "Projections checked",
-            content: {
-                "application/json": {
-                    schema: successEnvelope(z.object({
-                        sealedDays: z.number().int().nonnegative(),
-                        analytics: checked, recommendations: checked, inbox: checked,
-                        nextAfterOrderId: z.string().nullable().optional(),
-                        done: z.boolean().optional(),
-                    })),
-                },
-            },
-        },
+        200: jsonResponse("Projections checked", successEnvelope(z.object({
+            sealedDays: z.number().int().nonnegative(),
+            analytics: checked, recommendations: checked, inbox: checked,
+            nextAfterOrderId: z.string().nullable().optional(),
+            done: z.boolean().optional(),
+        }))),
         ...errorResponses,
     },
 });

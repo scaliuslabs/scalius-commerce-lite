@@ -5,7 +5,8 @@ import { FEED_FILE_START_PATTERN } from "@scalius/shared/catalog-feed-files";
 /** Feed files the dashboard lists at most: 2,000 files hold 2M products at small capacity, 10M at standard capacity. */
 const FEED_FILES_MAX = 2_000;
 import type { Database } from "@scalius/database/client";
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
+import { createRoute } from "../../../openapi/route";
 import { adminRouter } from "../admin-router";
 
 import {
@@ -81,10 +82,12 @@ import {
 import { ok } from "../../../utils/api-response";
 import { rebuildCatalogProjectionsAfterWrite } from "../../../background/catalog";
 import {
-  successEnvelope,
-  errorResponses,
   conflictResponse,
+  errorResponses,
+  jsonBody,
+  jsonResponse,
   serviceUnavailableResponse,
+  successEnvelope,
 } from "../../../schemas/responses";
 import {
   storeShapeApiSchema,
@@ -111,6 +114,8 @@ import {
 import { STOREFRONT_COMPONENT_TARGETS, pluginSurfaceKey, storefrontSettingNeeds, type PluginSettingsSchema } from "@scalius/shared/plugins";
 import { projectSeoSettings, saveSeoSchema, seoSettingsSchema } from "../../../schemas/seo-settings";
 import { requestActorId } from "../request-actor";
+import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
+import { ANY_STAFF } from "@scalius/core/auth/rbac/route-permissions/shared";
 const app = adminRouter();
 const revisionSchema = z.number().int().nonnegative();
 /** A save answers with the document revision the next save must send back. */
@@ -146,15 +151,12 @@ const getCurrencyRoute = createRoute({
   tags: ["Admin - Settings"],
   summary: "Get currency settings",
   operationId: "dashboard.settings.currency_get",
-  responses: {
-    200: {
-      description: "Currency settings",
-      content: {
-        "application/json": { schema: successEnvelope(currencySettingsSchema) },
-      },
-    },
-    ...errorResponses,
-  },
+  // Store-wide display facts (money format, store address, search listing
+  // defaults) are already public on the storefront; every staff screen needs them.
+  permission: { anyOf: ANY_STAFF },
+  agent: { limits: { request: 16_384, response: 8192 } },
+  when: "Use when asked which currency the store prices in and how amounts show.",
+  responses: { 200: jsonResponse("Currency settings", successEnvelope(currencySettingsSchema)), ...errorResponses },
 });
 
 app.openapi(getCurrencyRoute, async (c) => {
@@ -186,20 +188,11 @@ const saveCurrencyRoute = createRoute({
   tags: ["Admin - Settings"],
   summary: "Save currency settings",
   operationId: "dashboard.settings.currency_update",
-  request: {
-    body: {
-      required: true,
-      content: { "application/json": { schema: saveCurrencySchema } },
-    },
-  },
-  responses: {
-    200: {
-      description: "Settings saved",
-      content: { "application/json": { schema: savedRevisionResponse } },
-    },
-    409: conflictResponse,
-    ...errorResponses,
-  },
+  permission: PERMISSIONS.SETTINGS_GENERAL_EDIT,
+  agent: { impact: "money", revision: "required", limits: { request: 16_384, response: 8192 } },
+  when: "Use when changing the shop currency or its display format.",
+  request: { body: jsonBody(saveCurrencySchema) },
+  responses: { 200: jsonResponse("Settings saved", savedRevisionResponse), 409: conflictResponse, ...errorResponses },
 });
 
 app.openapi(saveCurrencyRoute, async (c) => {
@@ -239,7 +232,7 @@ const draftReceipt = themeDraftReceipt;
 const boundedStatus = boundedThemeStatus;
 
 const themeStatusResponses = {
-  200: { description: "Theme revisions", content: { "application/json": { schema: successEnvelope(themeStatusSchema) } } },
+  200: jsonResponse("Theme revisions", successEnvelope(themeStatusSchema)),
   409: conflictResponse,
   ...errorResponses,
 };
@@ -415,48 +408,46 @@ const getThemeEditorRoute = createRoute({
   tags: ["Admin - Settings"],
   summary: "Get what the theme editor opens with: live and draft documents, store shape, images and app surfaces",
   operationId: "dashboard.theme.editor_get",
+  permission: PERMISSIONS.SETTINGS_GENERAL_VIEW,
+  agent: {
+    exposure: "excluded",
+    reason: "The editor's opening bundle (both documents, image previews, app surfaces); agents read workspace_get and document_get.",
+  },
   responses: {
-    200: {
-      description: "Theme editor workspace",
-      content: {
-        "application/json": {
-          schema: successEnvelope(themeStatusSchema.extend({
-            published: z.object({
-              theme: storefrontThemeDocumentApiSchema,
-              revision: revisionSchema,
-              /** The stored live theme did not read, and why: `theme` is the default one shoppers see. */
-              unreadable: z.string().max(500).nullable(),
-              /** What the read of the stored live theme repaired (a link or a tab left out, an unknown member): shoppers see it repaired. */
-              repairs: z.array(z.object({ path: z.string().max(240), reason: z.string().max(48) })).max(50),
-            }),
-            /**
-             * The shared draft, and who saved it last (the editor's conflict notice names them):
-             * the staff member's name, or the plugin id of the app that saved it. A staff id is never sent.
-             */
-            draft: themeDraftReceiptSchema.extend({
-              theme: storefrontThemeDocumentApiSchema,
-              updatedByName: z.string().max(200).nullable(),
-              updatedByApp: z.string().max(160).nullable(),
-            }),
-            /** What the theme's fit rules read, as the storefront reads it. */
-            storeShape: storeShapeApiSchema,
-            /** Every image the draft names (brand, hero slides, section images), for the editor's previews. */
-            media: z.array(z.object({
-              id: z.string(),
-              url: z.string(),
-              alt: z.string(),
-              width: z.number().int().nullable(),
-              height: z.number().int().nullable(),
-            })),
-            /** Sections and product blocks the store's active apps offer (the editor adds them; the apps draw them). */
-            apps: z.array(themeAppSurfacesSchema),
-            /** Templates whose last design the store keeps: switching to one brings that design back. */
-            templateDesigns: z.array(z.object({ template: z.string().max(200), updatedAt: dateTimeSchema })).max(THEME_TEMPLATE_DESIGN_LIMIT),
-            /** Active apps' AI providers (Draft with AI); empty when no app provides one. */
-          })),
-        },
-      },
-    },
+    200: jsonResponse("Theme editor workspace", successEnvelope(themeStatusSchema.extend({
+      published: z.object({
+        theme: storefrontThemeDocumentApiSchema,
+        revision: revisionSchema,
+        /** The stored live theme did not read, and why: `theme` is the default one shoppers see. */
+        unreadable: z.string().max(500).nullable(),
+        /** What the read of the stored live theme repaired (a link or a tab left out, an unknown member): shoppers see it repaired. */
+        repairs: z.array(z.object({ path: z.string().max(240), reason: z.string().max(48) })).max(50),
+      }),
+      /**
+       * The shared draft, and who saved it last (the editor's conflict notice names them):
+       * the staff member's name, or the plugin id of the app that saved it. A staff id is never sent.
+       */
+      draft: themeDraftReceiptSchema.extend({
+        theme: storefrontThemeDocumentApiSchema,
+        updatedByName: z.string().max(200).nullable(),
+        updatedByApp: z.string().max(160).nullable(),
+      }),
+      /** What the theme's fit rules read, as the storefront reads it. */
+      storeShape: storeShapeApiSchema,
+      /** Every image the draft names (brand, hero slides, section images), for the editor's previews. */
+      media: z.array(z.object({
+        id: z.string(),
+        url: z.string(),
+        alt: z.string(),
+        width: z.number().int().nullable(),
+        height: z.number().int().nullable(),
+      })),
+      /** Sections and product blocks the store's active apps offer (the editor adds them; the apps draw them). */
+      apps: z.array(themeAppSurfacesSchema),
+      /** Templates whose last design the store keeps: switching to one brings that design back. */
+      templateDesigns: z.array(z.object({ template: z.string().max(200), updatedAt: dateTimeSchema })).max(THEME_TEMPLATE_DESIGN_LIMIT),
+      /** Active apps' AI providers (Draft with AI); empty when no app provides one. */
+    }))),
     ...errorResponses,
   },
 });
@@ -506,18 +497,14 @@ app.openapi(createRoute({
   tags: ["Admin - Settings"],
   summary: "Get the live and draft theme revisions, who published last and the landing pages",
   operationId: "dashboard.theme.workspace_get",
+  permission: PERMISSIONS.SETTINGS_GENERAL_VIEW,
+  agent: { limits: { response: 16_384 } },
+  when: "Use when starting a theme edit: live and draft revisions, last publisher, landing pages.",
   responses: {
-    200: {
-      description: "Theme status",
-      content: {
-        "application/json": {
-          schema: successEnvelope(themeStatusSchema.extend({
-            /** The draft's landing pages (`/pages/<slug>`). */
-            landingPages: z.array(z.object({ slug: z.string().max(100), title: z.string().max(120), sections: z.number().int().nonnegative() })).max(20),
-          })),
-        },
-      },
-    },
+    200: jsonResponse("Theme status", successEnvelope(themeStatusSchema.extend({
+      /** The draft's landing pages (`/pages/<slug>`). */
+      landingPages: z.array(z.object({ slug: z.string().max(100), title: z.string().max(120), sections: z.number().int().nonnegative() })).max(20),
+    }))),
     ...errorResponses,
   },
 }), async (c) => {
@@ -535,6 +522,19 @@ app.openapi(createRoute({
   tags: ["Admin - Settings"],
   summary: "Read the whole draft, live, one published version's or one restore point's theme document",
   operationId: "dashboard.theme.document_get",
+  permission: PERMISSIONS.SETTINGS_GENERAL_VIEW,
+  agent: {
+    batch: "forbidden",
+    artifact: {
+      mediaTypes: ["application/json"],
+      disposition: "inline",
+      filenamePolicy: "content-disposition",
+      maxArtifactBytes: 1024 * 1024,
+      delivery: "authenticated-handle",
+      inlineMaxBytes: 65_536,
+    },
+  },
+  when: "Use when reading the whole theme draft or live theme as a file (colours, fonts, every page and template).",
   request: {
     query: z.object({
       source: z.enum(["draft", "published", "version", "restore-point"]).default("draft"),
@@ -545,18 +545,11 @@ app.openapi(createRoute({
     }),
   },
   responses: {
-    200: {
-      description: "Theme document",
-      content: {
-        "application/json": {
-          schema: successEnvelope(z.object({
-            source: z.enum(["draft", "published", "version", "restore-point"]),
-            revision: revisionSchema,
-            document: storefrontThemeDocumentApiSchema,
-          })),
-        },
-      },
-    },
+    200: jsonResponse("Theme document", successEnvelope(z.object({
+      source: z.enum(["draft", "published", "version", "restore-point"]),
+      revision: revisionSchema,
+      document: storefrontThemeDocumentApiSchema,
+    }))),
     ...errorResponses,
   },
 }), async (c) => {
@@ -575,7 +568,6 @@ app.openapi(createRoute({
       : (await getThemeWorkspace(db))[query.source];
   // Agents receive this as an authenticated artifact; the editor reads it as JSON.
   c.header("Content-Disposition", `inline; filename="theme-${query.source}-${query.id ?? source.revision}.json"`);
-  c.header("Cache-Control", "private, no-store");
   return ok(c, { source: query.source, revision: source.revision, document: source.theme });
 });
 
@@ -592,23 +584,19 @@ app.openapi(createRoute({
   summary: "Read the homepage sections or one landing page of the shared draft, with the revisions a save and a publish need",
   description: "The read half of `page_draft_update`: change a section's settings in `value` and send it back with `expectedDraftRevision` and `basePublishedRevision` as returned; `publish` then takes `publishedRevision` as `expectedPublishedRevision`. A landing page that does not exist reads null.",
   operationId: "dashboard.theme.page_draft_get",
+  permission: PERMISSIONS.SETTINGS_GENERAL_VIEW,
+  agent: { limits: { response: 65_536 } },
+  when: "Use when reading the homepage sections or a landing page to change a section (the hero headline, a banner, a collection row) before saving it.",
   request: { query: themePageQuerySchema },
   responses: {
-    200: {
-      description: "The draft page",
-      content: {
-        "application/json": {
-          schema: successEnvelope(z.discriminatedUnion("page", [
-            z.object({ page: z.literal("home"), value: storefrontSectionListApiSchema }),
-            z.object({ page: z.literal("landing"), slug: storefrontLandingSlugSchema, value: z.union([storefrontLandingPageApiSchema, z.null()]) }),
-          ]).and(z.object({
-            expectedDraftRevision: revisionSchema,
-            basePublishedRevision: revisionSchema,
-            publishedRevision: revisionSchema,
-          }))),
-        },
-      },
-    },
+    200: jsonResponse("The draft page", successEnvelope(z.discriminatedUnion("page", [
+      z.object({ page: z.literal("home"), value: storefrontSectionListApiSchema }),
+      z.object({ page: z.literal("landing"), slug: storefrontLandingSlugSchema, value: z.union([storefrontLandingPageApiSchema, z.null()]) }),
+    ]).and(z.object({
+      expectedDraftRevision: revisionSchema,
+      basePublishedRevision: revisionSchema,
+      publishedRevision: revisionSchema,
+    })))),
     ...errorResponses,
   },
 }), async (c) => {
@@ -646,6 +634,9 @@ app.openapi(createRoute({
   tags: ["Admin - Settings"],
   summary: "List published theme versions, newest first: who, when, what changed and the note",
   operationId: "dashboard.theme.versions_list",
+  permission: PERMISSIONS.SETTINGS_GENERAL_VIEW,
+  agent: { limits: { request: 16_384, response: 65_536 } },
+  when: "Use when listing published theme versions and who published them.",
   request: {
     query: z.object({
       limit: z.coerce.number().int().min(1).max(THEME_VERSION_PAGE_LIMIT).default(THEME_VERSION_PAGE_LIMIT),
@@ -653,20 +644,13 @@ app.openapi(createRoute({
     }),
   },
   responses: {
-    200: {
-      description: "A page of theme versions",
-      content: {
-        "application/json": {
-          schema: successEnvelope(z.object({
-            versions: z.array(themeVersionSummarySchema).max(THEME_VERSION_PAGE_LIMIT),
-            /** Pass as `beforeRevision` for the next page; null on the last. */
-            nextBeforeRevision: z.number().int().positive().nullable(),
-            /** How many versions publishing keeps. */
-            retained: z.number().int().positive(),
-          })),
-        },
-      },
-    },
+    200: jsonResponse("A page of theme versions", successEnvelope(z.object({
+      versions: z.array(themeVersionSummarySchema).max(THEME_VERSION_PAGE_LIMIT),
+      /** Pass as `beforeRevision` for the next page; null on the last. */
+      nextBeforeRevision: z.number().int().positive().nullable(),
+      /** How many versions publishing keeps. */
+      retained: z.number().int().positive(),
+    }))),
     ...errorResponses,
   },
 }), async (c) => {
@@ -694,14 +678,11 @@ app.openapi(createRoute({
   tags: ["Admin - Settings"],
   summary: "Save the whole theme document as the shared draft",
   operationId: "dashboard.theme.draft_save",
-  request: {
-    body: { required: true, content: { "application/json": { schema: z.object({ theme: storefrontThemeDocumentApiSchema, ...draftRevisionFields }) } } },
-  },
-  responses: {
-    200: { description: "Draft saved", content: { "application/json": { schema: successEnvelope(themeDraftReceiptSchema) } } },
-    409: conflictResponse,
-    ...errorResponses,
-  },
+  permission: PERMISSIONS.SETTINGS_THEME_EDIT,
+  agent: { revision: "required", limits: { response: 4096 } },
+  when: "Use when replacing the whole theme document (colours, fonts, every page) in the shared draft; for one or a few values use dashboard.theme.draft_patch.",
+  request: { body: jsonBody(z.object({ theme: storefrontThemeDocumentApiSchema, ...draftRevisionFields })) },
+  responses: { 200: jsonResponse("Draft saved", successEnvelope(themeDraftReceiptSchema)), 409: conflictResponse, ...errorResponses },
 }), async (c) => {
   const body = c.req.valid("json");
   const actor = requestActorId(c);
@@ -717,24 +698,16 @@ app.openapi(createRoute({
   tags: ["Admin - Settings"],
   summary: "Replace the homepage sections or one landing page in the shared draft (null removes the landing page)",
   operationId: "dashboard.theme.page_draft_update",
+  permission: PERMISSIONS.SETTINGS_THEME_EDIT,
+  agent: { revision: "required", limits: { response: 4096 } },
+  when: "Use when changing the homepage sections (hero headline, banners, rows) or one landing page in the theme draft.",
   request: {
-    body: {
-      required: true,
-      content: {
-        "application/json": {
-          schema: z.discriminatedUnion("page", [
-            z.object({ ...draftRevisionFields, page: z.literal("home"), value: storefrontSectionListApiSchema }).strict(),
-            z.object({ ...draftRevisionFields, page: z.literal("landing"), slug: storefrontLandingSlugSchema, value: z.union([storefrontLandingPageApiSchema, z.null()]) }).strict(),
-          ]),
-        },
-      },
-    },
+    body: jsonBody(z.discriminatedUnion("page", [
+      z.object({ ...draftRevisionFields, page: z.literal("home"), value: storefrontSectionListApiSchema }).strict(),
+      z.object({ ...draftRevisionFields, page: z.literal("landing"), slug: storefrontLandingSlugSchema, value: z.union([storefrontLandingPageApiSchema, z.null()]) }).strict(),
+    ])),
   },
-  responses: {
-    200: { description: "Page saved to the draft", content: { "application/json": { schema: successEnvelope(themeDraftReceiptSchema) } } },
-    409: conflictResponse,
-    ...errorResponses,
-  },
+  responses: { 200: jsonResponse("Page saved to the draft", successEnvelope(themeDraftReceiptSchema)), 409: conflictResponse, ...errorResponses },
 }), async (c) => {
   const body = c.req.valid("json");
   const actor = requestActorId(c);
@@ -759,28 +732,20 @@ app.openapi(createRoute({
   summary: "Set a few values in the theme draft by path (a colour, the top bar text) without sending the whole theme",
   description: "Each `set` item puts `value` at `path`, an RFC 6901 JSON Pointer into the theme document (/tokens/colors/primary, /blocks/topBar/settings/text). The path must exist up to its last segment; a list takes an existing index, or a dash (-) to add at the end. The changed draft is checked exactly as a whole-theme save is.",
   operationId: "dashboard.theme.draft_patch",
+  permission: PERMISSIONS.SETTINGS_THEME_EDIT,
+  agent: { revision: "required", limits: { response: 4096 } },
+  when: "Use when changing one or a few theme values (a colour, the top bar text, the footer tagline) without resending the whole theme.",
   request: {
-    body: {
-      required: true,
-      content: {
-        "application/json": {
-          schema: z.object({
-            expectedDraftRevision: z.number().int().min(1),
-            basePublishedRevision: revisionSchema,
-            set: z.array(z.object({
-              path: z.string().min(1).max(512).describe("RFC 6901 JSON Pointer into the theme document, such as /tokens/colors/primary"),
-              value: themeSetValueSchema.describe("The JSON value to put at the path"),
-            }).strict()).min(1).max(THEME_SET_OPS_MAX),
-          }).strict(),
-        },
-      },
-    },
+    body: jsonBody(z.object({
+      expectedDraftRevision: z.number().int().min(1),
+      basePublishedRevision: revisionSchema,
+      set: z.array(z.object({
+        path: z.string().min(1).max(512).describe("RFC 6901 JSON Pointer into the theme document, such as /tokens/colors/primary"),
+        value: themeSetValueSchema.describe("The JSON value to put at the path"),
+      }).strict()).min(1).max(THEME_SET_OPS_MAX),
+    }).strict()),
   },
-  responses: {
-    200: { description: "Values set in the draft", content: { "application/json": { schema: successEnvelope(themeDraftReceiptSchema) } } },
-    409: conflictResponse,
-    ...errorResponses,
-  },
+  responses: { 200: jsonResponse("Values set in the draft", successEnvelope(themeDraftReceiptSchema)), 409: conflictResponse, ...errorResponses },
 }), async (c) => {
   const body = c.req.valid("json");
   const actor = requestActorId(c);
@@ -809,19 +774,17 @@ app.openapi(createRoute({
   tags: ["Admin - Settings"],
   summary: "Publish the exact saved draft revision, with an optional note for the version history",
   operationId: "dashboard.theme.publish",
+  permission: PERMISSIONS.SETTINGS_THEME_EDIT,
+  // No app publishes the theme: write_themes changes the draft only, so even a
+  // bundled first-party app holding settings.theme.edit cannot call this (agents ignore the tier).
+  agent: { stability: "internal", revision: "required", limits: { response: 4096 } },
+  when: "Use when the theme draft (hero headline, sections, look) should go live: publishes it.",
   request: {
-    body: {
-      required: true,
-      content: {
-        "application/json": {
-          schema: z.object({
-            expectedPublishedRevision: revisionSchema,
-            expectedDraftRevision: z.number().int().positive(),
-            note: z.string().trim().max(THEME_PUBLISH_NOTE_MAX).optional(),
-          }),
-        },
-      },
-    },
+    body: jsonBody(z.object({
+      expectedPublishedRevision: revisionSchema,
+      expectedDraftRevision: z.number().int().positive(),
+      note: z.string().trim().max(THEME_PUBLISH_NOTE_MAX).optional(),
+    })),
   },
   responses: themeStatusResponses,
 }), async (c) => {
@@ -840,19 +803,15 @@ app.openapi(createRoute({
   summary: "Put a published version in the draft (it goes live only when the draft is published)",
   description: "A version that names images deleted from Files since is refused with theme_version_images_missing (details.missingImages: how many); send withoutMissingImages to restore it without them (slides, cards and tiles showing one are left out, other images become empty).",
   operationId: "dashboard.theme.version_restore",
+  permission: PERMISSIONS.SETTINGS_THEME_EDIT,
+  agent: { revision: "required", limits: { response: 4096 } },
+  when: "Use when putting an earlier published theme back into the draft.",
   request: {
-    body: {
-      required: true,
-      content: {
-        "application/json": {
-          schema: z.object({
-            ...draftRevisionFields,
-            sourceRevision: z.number().int().positive(),
-            withoutMissingImages: z.boolean().optional(),
-          }),
-        },
-      },
-    },
+    body: jsonBody(z.object({
+      ...draftRevisionFields,
+      sourceRevision: z.number().int().positive(),
+      withoutMissingImages: z.boolean().optional(),
+    })),
   },
   responses: themeStatusResponses,
 }), async (c) => {
@@ -870,9 +829,10 @@ app.openapi(createRoute({
   tags: ["Admin - Settings"],
   summary: "Discard the draft's unpublished changes: the draft becomes the live theme again",
   operationId: "dashboard.theme.draft_discard",
-  request: {
-    body: { required: true, content: { "application/json": { schema: z.object(draftRevisionFields) } } },
-  },
+  permission: PERMISSIONS.SETTINGS_THEME_EDIT,
+  agent: { risk: "destructive", revision: "required", limits: { response: 4096 } },
+  when: "Use when throwing away unpublished theme changes.",
+  request: { body: jsonBody(z.object(draftRevisionFields)) },
   responses: themeStatusResponses,
 }), async (c) => {
   const body = c.req.valid("json");
@@ -888,45 +848,47 @@ const createThemePreviewRoute = createRoute({
   tags: ["Admin - Settings"],
   summary: "Create a short-lived storefront preview session of the saved draft or of one published version",
   operationId: "dashboard.theme.preview_session_create",
-  request: {
-    body: {
-      content: {
-        "application/json": {
-          schema: z.object({
-            expectedDraftRevision: revisionSchema,
-            /** A published version to preview instead of the draft. */
-            sourceRevision: z.number().int().positive().max(2_147_483_647).optional(),
-            path: z.string().trim().min(1).max(512).default("/"),
-            device: z.enum(["full", "desktop", "mobile"]).default("full"),
-          }),
-        },
-      },
+  permission: PERMISSIONS.SETTINGS_GENERAL_VIEW,
+  agent: {
+    exposure: "continuation",
+    risk: "read",
+    transport: "continuation",
+    limits: { request: 65_536, response: 8192 },
+    sensitive: true,
+    continuation: {
+      method: "POST",
+      urlJsonPointer: "/data/continuation/url",
+      fieldsJsonPointer: "/data/continuation/fields",
+      sensitiveFields: ["continuationCode"],
     },
   },
+  when: "Use when the merchant wants to preview the theme draft on the storefront.",
+  request: {
+    body: jsonBody(z.object({
+      expectedDraftRevision: revisionSchema,
+      /** A published version to preview instead of the draft. */
+      sourceRevision: z.number().int().positive().max(2_147_483_647).optional(),
+      path: z.string().trim().min(1).max(512).default("/"),
+      device: z.enum(["full", "desktop", "mobile"]).default("full"),
+    })),
+  },
   responses: {
-    200: {
-      description: "Preview handoff",
-      content: {
-        "application/json": {
-          schema: successEnvelope(
-            z.object({
-              continuation: z.object({
-                url: z.url().max(512),
-                method: z.literal("POST"),
-                fields: z.object({
-                  continuationCode: z.string().length(52).regex(/^tpc_[A-Za-z0-9_-]{48}$/),
-                  path: z.string().min(1).max(512),
-                  device: z.enum(["full", "desktop", "mobile"]),
-                }),
-              }),
-              draftRevision: z.number().int().positive(),
-              basePublishedRevision: z.number().int().nonnegative(),
-              expiresAt: dateTimeSchema,
-            }),
-          ),
-        },
-      },
-    },
+    200: jsonResponse("Preview handoff", successEnvelope(
+      z.object({
+        continuation: z.object({
+          url: z.url().max(512),
+          method: z.literal("POST"),
+          fields: z.object({
+            continuationCode: z.string().length(52).regex(/^tpc_[A-Za-z0-9_-]{48}$/),
+            path: z.string().min(1).max(512),
+            device: z.enum(["full", "desktop", "mobile"]),
+          }),
+        }),
+        draftRevision: z.number().int().positive(),
+        basePublishedRevision: z.number().int().nonnegative(),
+        expiresAt: dateTimeSchema,
+      }),
+    )),
     503: serviceUnavailableResponse,
     ...errorResponses,
   },
@@ -1017,17 +979,10 @@ const getMediaOptimizationRoute = createRoute({
   tags: ["Admin - Settings"],
   summary: "Get media delivery host settings",
   operationId: "dashboard.settings.media_delivery_get",
-  responses: {
-    200: {
-      description: "Media settings",
-      content: {
-        "application/json": {
-          schema: successEnvelope(mediaOptimizationDocumentSchema),
-        },
-      },
-    },
-    ...errorResponses,
-  },
+  permission: PERMISSIONS.SETTINGS_GENERAL_VIEW,
+  agent: { limits: { request: 16_384, response: 16_384 } },
+  when: "Use when reading the media delivery host settings.",
+  responses: { 200: jsonResponse("Media settings", successEnvelope(mediaOptimizationDocumentSchema)), ...errorResponses },
 });
 
 app.openapi(getMediaOptimizationRoute, async (c) => {
@@ -1041,25 +996,12 @@ const saveMediaOptimizationRoute = createRoute({
   tags: ["Admin - Settings"],
   summary: "Save media delivery host settings",
   operationId: "dashboard.settings.media_delivery_update",
-  request: {
-    body: {
-      required: true,
-      content: {
-        "application/json": {
-          schema: mediaOptimizationSchema.partial().extend({ expectedRevision: revisionSchema }),
-        },
-      },
-    },
-  },
+  permission: PERMISSIONS.SETTINGS_GENERAL_EDIT,
+  agent: { revision: "required", limits: { request: 16_384, response: 16_384 } },
+  when: "Use when changing the media delivery host.",
+  request: { body: jsonBody(mediaOptimizationSchema.partial().extend({ expectedRevision: revisionSchema })) },
   responses: {
-    200: {
-      description: "Media settings saved",
-      content: {
-        "application/json": {
-          schema: successEnvelope(mediaOptimizationSaveResponseSchema),
-        },
-      },
-    },
+    200: jsonResponse("Media settings saved", successEnvelope(mediaOptimizationSaveResponseSchema)),
     ...errorResponses,
     409: conflictResponse,
   },
@@ -1086,15 +1028,10 @@ const getSeoRoute = createRoute({
   tags: ["Admin - Settings"],
   summary: "Get SEO settings",
   operationId: "dashboard.seo.settings_get",
-  responses: {
-    200: {
-      description: "SEO settings",
-      content: {
-        "application/json": { schema: successEnvelope(seoSettingsSchema) },
-      },
-    },
-    ...errorResponses,
-  },
+  permission: { anyOf: ANY_STAFF },
+  agent: { limits: { request: 16_384 } },
+  when: "Use when reading SEO settings: homepage title, social image, feeds, return policy schema.",
+  responses: { 200: jsonResponse("SEO settings", successEnvelope(seoSettingsSchema)), ...errorResponses },
 });
 
 app.openapi(getSeoRoute, async (c) => {
@@ -1270,20 +1207,11 @@ const getSeoFeedDiagnosticsRoute = createRoute({
   tags: ["Admin - Settings"],
   summary: "Get product feed diagnostics",
   operationId: "dashboard.seo.feed_diagnostics",
-  request: {
-    query: productFeedDiagnosticsQuerySchema,
-  },
-  responses: {
-    200: {
-      description: "Product feed diagnostics",
-      content: {
-        "application/json": {
-          schema: successEnvelope(productFeedDiagnosticsSchema),
-        },
-      },
-    },
-    ...errorResponses,
-  },
+  permission: PERMISSIONS.SETTINGS_GENERAL_VIEW,
+  agent: { limits: { request: 16_384 } },
+  when: "Use when asked why products are missing from the Google or Meta product feed.",
+  request: { query: productFeedDiagnosticsQuerySchema },
+  responses: { 200: jsonResponse("Product feed diagnostics", successEnvelope(productFeedDiagnosticsSchema)), ...errorResponses },
 });
 
 app.openapi(getSeoFeedDiagnosticsRoute, async (c) => {
@@ -1318,21 +1246,15 @@ const registerSeoFeedFilesRoute = createRoute({
   summary: "Confirm feed file links were added to Google and Meta",
   description: "A person confirms they added these files' links in Google Merchant Center and Meta Commerce Manager; the home to-do counts the links nobody has confirmed. Only listed file starts are accepted, and a repeat changes nothing.",
   operationId: "dashboard.seo.feed_files_register",
+  permission: PERMISSIONS.SETTINGS_SEO_EDIT,
+  agent: { limits: { request: 16_384 } },
+  when: "Use when the merchant says they added product feed file links to Google Merchant Center and Meta Commerce Manager.",
   request: {
-    body: {
-      required: true,
-      content: { "application/json": { schema: z.object({
-        starts: z.array(z.string().max(80).regex(FEED_FILE_START_PATTERN)).min(1).max(FEED_FILES_MAX).openapi({ description: "The files' starts (`from`) whose links were added." }),
-      }).strict() } },
-    },
+    body: jsonBody(z.object({
+      starts: z.array(z.string().max(80).regex(FEED_FILE_START_PATTERN)).min(1).max(FEED_FILES_MAX).openapi({ description: "The files' starts (`from`) whose links were added." }),
+    }).strict()),
   },
-  responses: {
-    200: {
-      description: "The feed files after the confirmation",
-      content: { "application/json": { schema: successEnvelope(feedFilesSchema) } },
-    },
-    ...errorResponses,
-  },
+  responses: { 200: jsonResponse("The feed files after the confirmation", successEnvelope(feedFilesSchema)), ...errorResponses },
 });
 
 app.openapi(registerSeoFeedFilesRoute, async (c) => {
@@ -1347,17 +1269,10 @@ const getSeoLiveProbeRoute = createRoute({
   tags: ["Admin - Settings"],
   summary: "Probe bounded public discovery resources",
   operationId: "dashboard.seo.live_probe",
-  responses: {
-    200: {
-      description: "Bounded live discovery probe",
-      content: {
-        "application/json": {
-          schema: successEnvelope(seoDiscoveryLiveProbeResultSchema),
-        },
-      },
-    },
-    ...errorResponses,
-  },
+  permission: PERMISSIONS.SETTINGS_GENERAL_VIEW,
+  agent: { openWorld: true, batch: "sequential", limits: { request: 16_384 } },
+  when: "Use when checking the live robots.txt, sitemap and product feed.",
+  responses: { 200: jsonResponse("Bounded live discovery probe", successEnvelope(seoDiscoveryLiveProbeResultSchema)), ...errorResponses },
 });
 
 app.openapi(getSeoLiveProbeRoute, async (c) => {
@@ -1366,7 +1281,6 @@ app.openapi(getSeoLiveProbeRoute, async (c) => {
     getDiscoveryPolicy: async () => getSeoSettings(db),
     getStorefrontUrl: async () => getStorefrontUrlSetting(db),
   });
-  c.header("Cache-Control", "private, no-store");
   return ok(c, result);
 });
 
@@ -1377,20 +1291,11 @@ const saveSeoRoute = createRoute({
   tags: ["Admin - Settings"],
   summary: "Save SEO settings",
   operationId: "dashboard.seo.settings_update",
-  request: {
-    body: {
-      required: true,
-      content: { "application/json": { schema: saveSeoSchema } },
-    },
-  },
-  responses: {
-    200: {
-      description: "SEO saved",
-      content: { "application/json": { schema: savedRevisionResponse } },
-    },
-    ...errorResponses,
-    409: conflictResponse,
-  },
+  permission: PERMISSIONS.SETTINGS_SEO_EDIT,
+  agent: { revision: "required", limits: { request: 65_536, response: 16_384 } },
+  when: "Use when changing store SEO settings: homepage title and description, social image, feed options.",
+  request: { body: jsonBody(saveSeoSchema) },
+  responses: { 200: jsonResponse("SEO saved", savedRevisionResponse), ...errorResponses, 409: conflictResponse },
 });
 
 app.openapi(saveSeoRoute, async (c) => {
@@ -1419,13 +1324,11 @@ const getCatalogSettingsRoute = createRoute({
   tags: ["Admin - Settings"],
   summary: "Get catalogue settings",
   operationId: "dashboard.catalog.settings_get",
-  responses: {
-    200: {
-      description: "Catalogue settings",
-      content: { "application/json": { schema: successEnvelope(catalogSettingsSchema) } },
-    },
-    ...errorResponses,
-  },
+  // Online store -> Preferences, beside the SEO settings: the same people save the page.
+  permission: { anyOf: ANY_STAFF },
+  agent: { limits: { request: 16_384 } },
+  when: "Use when reading how storefront listings behave: the order listings open in.",
+  responses: { 200: jsonResponse("Catalogue settings", successEnvelope(catalogSettingsSchema)), ...errorResponses },
 });
 
 app.openapi(getCatalogSettingsRoute, async (c) => {
@@ -1439,24 +1342,11 @@ const saveCatalogSettingsRoute = createRoute({
   tags: ["Admin - Settings"],
   summary: "Save catalogue settings",
   operationId: "dashboard.catalog.settings_update",
-  request: {
-    body: {
-      required: true,
-      content: {
-        "application/json": {
-          schema: z.object({ expectedRevision: revisionSchema, defaultListingSort: defaultListingSortSchema }).strict(),
-        },
-      },
-    },
-  },
-  responses: {
-    200: {
-      description: "Catalogue settings saved",
-      content: { "application/json": { schema: savedRevisionResponse } },
-    },
-    ...errorResponses,
-    409: conflictResponse,
-  },
+  permission: PERMISSIONS.SETTINGS_SEO_EDIT,
+  agent: { revision: "required", limits: { request: 16_384, response: 16_384 } },
+  when: "Use when changing the order category, collection, brand and search listings open in.",
+  request: { body: jsonBody(z.object({ expectedRevision: revisionSchema, defaultListingSort: defaultListingSortSchema }).strict()) },
+  responses: { 200: jsonResponse("Catalogue settings saved", savedRevisionResponse), ...errorResponses, 409: conflictResponse },
 });
 
 app.openapi(saveCatalogSettingsRoute, async (c) => {
@@ -1478,26 +1368,22 @@ const getStorefrontUrlRoute = createRoute({
   tags: ["Admin - Settings"],
   summary: "Get storefront URL",
   operationId: "dashboard.settings.storefront_url_get",
+  permission: { anyOf: ANY_STAFF },
+  agent: { limits: { request: 16_384, response: 8192 } },
+  when: "Use when reading the storefront URL.",
   responses: {
-    200: {
-      description: "Storefront URL",
-      content: {
-        "application/json": {
-          schema: successEnvelope(
-            z.object({
-              storefrontUrl: z.string().max(STOREFRONT_URL_MAX_LENGTH),
-              /**
-               * The store's public name (Business settings), "" while unset. Buyers
-               * see it on every page, so every signed-in staff member may read it here.
-               */
-              storeName: z.string().max(STORE_NAME_MAX_LENGTH),
-              /** The platform document's revision (the storefront origin lives there). */
-              revision: revisionSchema,
-            }),
-          ),
-        },
-      },
-    },
+    200: jsonResponse("Storefront URL", successEnvelope(
+      z.object({
+        storefrontUrl: z.string().max(STOREFRONT_URL_MAX_LENGTH),
+        /**
+         * The store's public name (Business settings), "" while unset. Buyers
+         * see it on every page, so every signed-in staff member may read it here.
+         */
+        storeName: z.string().max(STORE_NAME_MAX_LENGTH),
+        /** The platform document's revision (the storefront origin lives there). */
+        revision: revisionSchema,
+      }),
+    )),
     ...errorResponses,
   },
 });
@@ -1538,20 +1424,11 @@ const saveStorefrontUrlRoute = createRoute({
   tags: ["Admin - Settings"],
   summary: "Save storefront URL",
   operationId: "dashboard.settings.storefront_url_update",
-  request: {
-    body: {
-      required: true,
-      content: { "application/json": { schema: saveStorefrontUrlSchema } },
-    },
-  },
-  responses: {
-    200: {
-      description: "URL saved",
-      content: { "application/json": { schema: savedRevisionResponse } },
-    },
-    ...errorResponses,
-    409: conflictResponse,
-  },
+  permission: PERMISSIONS.SETTINGS_GENERAL_EDIT,
+  agent: { impact: "security", revision: "required", limits: { request: 16_384, response: 8192 } },
+  when: "Use when changing the storefront URL.",
+  request: { body: jsonBody(saveStorefrontUrlSchema) },
+  responses: { 200: jsonResponse("URL saved", savedRevisionResponse), ...errorResponses, 409: conflictResponse },
 });
 
 app.openapi(saveStorefrontUrlRoute, async (c) => {
@@ -1594,25 +1471,21 @@ const getAllowedCountriesRoute = createRoute({
   tags: ["Admin - Settings"],
   summary: "Get allowed countries for phone numbers",
   operationId: "dashboard.settings.customer_countries_get",
+  permission: PERMISSIONS.SETTINGS_GENERAL_VIEW,
+  agent: { limits: { request: 16_384, response: 16_384 } },
+  when: "Use when asked which countries' phone numbers checkout accepts.",
   responses: {
-    200: {
-      description: "Allowed countries list",
-      content: {
-        "application/json": {
-          schema: successEnvelope(
-            z
-              .object({
-                allowedCountries: z
-                  .array(countryCodeSchema)
-                  .max(COUNTRY_CODE_MAX_COUNT),
-                allowedCountriesMode: z.enum(["include", "exclude"]),
-                revision: revisionSchema,
-              })
-              .strict(),
-          ),
-        },
-      },
-    },
+    200: jsonResponse("Allowed countries list", successEnvelope(
+      z
+        .object({
+          allowedCountries: z
+            .array(countryCodeSchema)
+            .max(COUNTRY_CODE_MAX_COUNT),
+          allowedCountriesMode: z.enum(["include", "exclude"]),
+          revision: revisionSchema,
+        })
+        .strict(),
+    )),
     ...errorResponses,
   },
 });
@@ -1629,30 +1502,19 @@ const saveAllowedCountriesRoute = createRoute({
   tags: ["Admin - Settings"],
   summary: "Save allowed countries for phone numbers",
   operationId: "dashboard.settings.customer_countries_update",
+  permission: PERMISSIONS.SETTINGS_GENERAL_EDIT,
+  agent: { revision: "required", limits: { request: 16_384, response: 8192 } },
+  when: "Use when changing which countries' phone numbers checkout accepts.",
   request: {
-    body: {
-      required: true,
-      content: {
-        "application/json": {
-          schema: z.object({
-            allowedCountries: z
-              .array(countryCodeSchema)
-              .max(COUNTRY_CODE_MAX_COUNT),
-            mode: z.enum(["include", "exclude"]).optional().default("include"),
-            expectedRevision: revisionSchema,
-          }),
-        },
-      },
-    },
+    body: jsonBody(z.object({
+      allowedCountries: z
+        .array(countryCodeSchema)
+        .max(COUNTRY_CODE_MAX_COUNT),
+      mode: z.enum(["include", "exclude"]).optional().default("include"),
+      expectedRevision: revisionSchema,
+    })),
   },
-  responses: {
-    200: {
-      description: "Countries saved",
-      content: { "application/json": { schema: savedRevisionResponse } },
-    },
-    ...errorResponses,
-    409: conflictResponse,
-  },
+  responses: { 200: jsonResponse("Countries saved", savedRevisionResponse), ...errorResponses, 409: conflictResponse },
 });
 
 app.openapi(saveAllowedCountriesRoute, async (c) => {

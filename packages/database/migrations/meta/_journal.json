@@ -1657,8 +1657,22 @@
     {
       "idx": 236,
       "version": "6",
+      "when": 1798146321309,
+      "tag": "0236_unused_order_indexes",
+      "breakpoints": true
+    },
+    {
+      "idx": 237,
+      "version": "6",
+      "when": 1798149600000,
+      "tag": "0237_promotion_budget_currency",
+      "breakpoints": true
+    },
+    {
+      "idx": 238,
+      "version": "6",
       "when": 1798161076217,
-      "tag": "0236_bulk_runs_due",
+      "tag": "0238_bulk_runs_due",
       "breakpoints": true
     }
   ]

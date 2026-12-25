@@ -18,11 +18,13 @@ pnpm run deploy --yes                        # small: every Cloudflare account c
 pnpm run deploy --capacity standard --yes    # or SCALIUS_CAPACITY=standard in the deploy shell
 ```
 
-- **small** is the default and the committed Wrangler configs. Everything fits 10 ms of CPU and 50 database calls a run.
+- **small** is the default and the committed Wrangler configs. Every run fits 50 database calls, and ordinary work is sized for 10 ms of CPU. A 5 MB upload takes 15 to 25 ms and the first page of a fresh copy more: Cloudflare lets a run go over now and then, and stops a Worker that does it all the time.
 - **standard** needs an account that accepts a CPU limit; Cloudflare refuses `limits.cpu_ms` on any other. The deploy adds the CPU limit, larger limits and live installs.
 - **large** is standard with five minutes of CPU a run. Choose it for heavy bulk work.
 
 The deploy writes the choice into a generated config (`scripts/capacity.mjs`). With your own `--wrangler-config`, set `limits.cpu_ms`, `define.__SCALIUS_CAPACITY__` and `worker_loaders` there. `--host` names the host; `cloudflare` is the default and today the only one.
+
+**On your own servers, today:** the database can already be yours ([DATABASE-PORTABILITY.md](./DATABASE-PORTABILITY.md)), but the shop cannot. `pnpm dev` runs both Workers in `workerd`, for development only. A server still needs its own file storage, page cache, rate limits, live updates, email and minute schedule in place of Cloudflare's, and a row of facts; none exists yet. Node cannot run the Workers.
 
 The database has facts of its own, read from what the Worker is bound to:
 
@@ -63,7 +65,7 @@ pnpm limits --capacity standard --file shop.limits.json --value \
 - **A wrong value never stops the store.** That limit keeps its derived value, the Worker logs why, and the operator's `/readyz` read shows it under `limits`.
 - **To go back:** `wrangler secret delete SCALIUS_LIMITS`.
 
-A value checks one run at a time. Many raised drains can still meet in one scheduled run, so raise one, watch the cron's CPU and database calls, then the next.
+A limit bounds one job. The sum is bounded too: a scheduled run that has spent four fifths of its database calls starts no further job, logs `the run is full`, and leaves the rest due for the next minute. If you see that line often, lower a raised limit.
 
 ## Live installs
 
@@ -86,7 +88,7 @@ A store has no queue. Work that must survive a failure is a database row first; 
 | Payment events | `webhook_events` | 6 attempts, 1 to 16 minutes apart; then `failed`, an issue on the order page |
 | Sign-in codes | `auth_otp_delivery_receipts` | 3 attempts within 6 seconds; the buyer asks for a new code |
 | Bulk runs and app jobs | `bulk_runs` | the cron continues from the run's cursor; a job step is tried 3 times; a finished app job is deleted after 90 days |
-| Catalogue rebuild, recommendations | cursors in `system_kv` | each drain continues the lap |
+| Catalogue rebuild, recommendations | cursors in `system_kv` | each drain continues the lap; a recommendation lap starts at most once a day, only after something it reads changed, and once a week anyway |
 
 - A run takes at most its limit (`background.*`) and leaves the rest due. Rows are claimed with a lease and handlers are idempotent, so nothing is sent twice and a crashed run is picked up again.
 - Maintenance jobs rotate (`MAINTENANCE_SWEEPS`): at small one job a minute, so each runs every 23 minutes; at standard every job runs every 15 minutes. The 02:00 store-time minute runs only the nightly pass.

@@ -128,7 +128,7 @@
       "name": "RL_STANDARD",
       "namespace_id": "95462026",
       "simple": {
-        "limit": 60,
+        "limit": 6000,
         "period": 60
       }
     }

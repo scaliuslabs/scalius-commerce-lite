@@ -2,7 +2,8 @@
 // Admin OpenAPI routes for categories.
 // All DB logic is delegated to src/modules/categories/categories.service.ts.
 
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
+import { createRoute } from "../../openapi/route";
 import { adminRouter } from "./admin-router";
 import { ok, created, noContent } from "../../utils/api-response";
 import { NotFoundError } from "../../utils/api-error";
@@ -41,14 +42,17 @@ import { idempotencyKeyHeaderSchema } from "./idempotency";
 import { batchItemKeySchema, batchRequestSchema, batchResultSchema, runBatchCreate, type BatchCreateData } from "./resources-batch";
 import { CategoryResource, readCategoryResource, readCategoryResources, type CategoryResourceData } from "./resources-catalog-content";
 import {
-    successEnvelope,
-    paginatedEnvelope,
-    errorResponses,
-    conflictResponse,
-    noContentResponse,
+  conflictResponse,
+  errorResponses,
+  jsonBody,
+  jsonResponse,
+  noContentResponse,
+  paginatedEnvelope,
+  successEnvelope,
 } from "../../schemas/responses";
 import { categoryDetailSchema, categorySummarySchema } from "../../schemas/entities";
 import { categoryStatusSchema } from "@scalius/shared/category-publication";
+import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
 const app = adminRouter();
 const categoryIdSchema = z.string().trim().min(1).max(180);
@@ -85,21 +89,20 @@ const formOptionsRoute = createRoute({
     method: "get",
     path: "/form-options",
     operationId: "dashboard.categories.form_options",
+    permission: { anyOf: [PERMISSIONS.CATEGORIES_VIEW, PERMISSIONS.PRODUCTS_VIEW, PERMISSIONS.SETTINGS_GENERAL_VIEW, PERMISSIONS.SETTINGS_HEADER_EDIT] },
+    when: "Use when finding a category id by name, for example to assign products to it.",
     tags: ["Admin - Categories"],
     summary: "Get active categories for form dropdowns",
     responses: {
-        200: {
-            description: "Category options",
-            content: { "application/json": { schema: successEnvelope(z.object({
-                categories: z.array(z.object({
-                    id: z.string(),
-                    name: z.string(),
-                    status: categoryStatusSchema,
-                    parentId: z.string().nullable(),
-                    depth: z.number().int().min(0).max(3),
-                })),
-            })) } },
-        },
+        200: jsonResponse("Category options", successEnvelope(z.object({
+            categories: z.array(z.object({
+                id: z.string(),
+                name: z.string(),
+                status: categoryStatusSchema,
+                parentId: z.string().nullable(),
+                depth: z.number().int().min(0).max(3),
+            })),
+        }))),
         ...errorResponses,
     }
 });
@@ -137,6 +140,8 @@ const listChildrenRoute = createRoute({
     method: "get",
     path: "/children",
     operationId: "dashboard.categories.list_children",
+    permission: PERMISSIONS.CATEGORIES_VIEW,
+    when: "Use when browsing the category tree one level at a time.",
     tags: ["Admin - Categories"],
     summary: "List one level of the category tree",
     description: "Live categories directly under `parentId` (omitted: the top level), in name order, each with its live child count.",
@@ -147,12 +152,9 @@ const listChildrenRoute = createRoute({
         }),
     },
     responses: {
-        200: {
-            description: "Child categories",
-            content: { "application/json": { schema: successEnvelope(z.object({
-                categories: z.array(treeNodeSchema).max(CATEGORY_CHILDREN_LIMIT),
-            })) } },
-        },
+        200: jsonResponse("Child categories", successEnvelope(z.object({
+            categories: z.array(treeNodeSchema).max(CATEGORY_CHILDREN_LIMIT),
+        }))),
         ...errorResponses,
     },
 });
@@ -168,6 +170,11 @@ const listRoute = createRoute({
     method: "get",
     path: "/",
     operationId: "dashboard.categories.list",
+    // =============================================
+    // Categories API
+    // =============================================
+    permission: PERMISSIONS.CATEGORIES_VIEW,
+    agent: { exposure: "excluded", reason: "Legacy dashboard list may include oversized category rich text; use dashboard.categories.list_summaries." },
     tags: ["Admin - Categories"],
     summary: "List all categories",
     request: {
@@ -181,13 +188,7 @@ const listRoute = createRoute({
             order: z.enum(["asc", "desc"]).optional().default("desc").openapi({ description: "Sort order" })
         })
     },
-    responses: {
-        200: {
-            description: "Category list with pagination",
-            content: { "application/json": { schema: paginatedEnvelope("categories", categorySummarySchema) } },
-        },
-        ...errorResponses,
-    }
+    responses: { 200: jsonResponse("Category list with pagination", paginatedEnvelope("categories", categorySummarySchema)), ...errorResponses }
 });
 
 app.openapi(listRoute, async (c) => {
@@ -209,6 +210,9 @@ const listAgentSummariesRoute = createRoute({
     method: "get",
     path: "/summaries",
     operationId: "dashboard.categories.list_summaries",
+    permission: PERMISSIONS.CATEGORIES_VIEW,
+    // Page-numbered (dashboard-shaped): beta until a cursor list joins the stable API.
+    when: "Use when listing or searching categories with their status and product counts.",
     tags: ["Admin - Categories"],
     summary: "List bounded category summaries",
     request: {
@@ -223,10 +227,7 @@ const listAgentSummariesRoute = createRoute({
         }),
     },
     responses: {
-        200: {
-            description: "Bounded category summaries with pagination",
-            content: { "application/json": { schema: paginatedEnvelope("categories", categoryAgentSummarySchema) } },
-        },
+        200: jsonResponse("Bounded category summaries with pagination", paginatedEnvelope("categories", categoryAgentSummarySchema)),
         ...errorResponses,
     },
 });
@@ -248,6 +249,9 @@ const getCategorySectionRoute = createRoute({
     method: "get",
     path: "/{id}/sections/{section}",
     operationId: "dashboard.categories.get_section",
+    permission: PERMISSIONS.CATEGORIES_VIEW,
+    // Editor-shaped (offset into one rich-text field): beta.
+    when: "Use when reading one part of a category (details, SEO, media) before editing it.",
     tags: ["Admin - Categories"],
     summary: "Get a bounded category section",
     request: {
@@ -258,38 +262,35 @@ const getCategorySectionRoute = createRoute({
         }),
     },
     responses: {
-        200: {
-            description: "Bounded category section",
-            content: { "application/json": { schema: successEnvelope(z.union([
-                z.object({
-                    section: z.literal("summary"),
-                    category: z.object({
-                        id: z.string().max(180),
-                        name: z.string().max(100),
-                        slug: z.string().max(100),
-                        imageUrl: z.string().max(2048).nullable(),
-                        metaTitle: z.string().max(70).nullable(),
-                        metaDescription: z.string().max(200).nullable(),
-                        canonicalPath: z.string().max(120).nullable(),
-                        noIndex: z.boolean(),
-                        excludeFromSitemap: z.boolean(),
-                        status: categoryStatusSchema,
-                        revision: z.number().int().min(1),
-                        descriptionCharacters: z.number().int().nonnegative(),
-                        contentCharacters: z.number().int().nonnegative(),
-                    }),
+        200: jsonResponse("Bounded category section", successEnvelope(z.union([
+            z.object({
+                section: z.literal("summary"),
+                category: z.object({
+                    id: z.string().max(180),
+                    name: z.string().max(100),
+                    slug: z.string().max(100),
+                    imageUrl: z.string().max(2048).nullable(),
+                    metaTitle: z.string().max(70).nullable(),
+                    metaDescription: z.string().max(200).nullable(),
+                    canonicalPath: z.string().max(120).nullable(),
+                    noIndex: z.boolean(),
+                    excludeFromSitemap: z.boolean(),
+                    status: categoryStatusSchema,
+                    revision: z.number().int().min(1),
+                    descriptionCharacters: z.number().int().nonnegative(),
+                    contentCharacters: z.number().int().nonnegative(),
                 }),
-                z.object({
-                    section: z.literal("text"),
-                    field: categoryTextFieldSchema,
-                    value: z.string().max(12_000),
-                    totalCharacters: z.number().int().nonnegative(),
-                    offset: z.number().int().nonnegative(),
-                    nextOffset: z.number().int().nonnegative().nullable(),
-                    isNull: z.boolean(),
-                }),
-            ])) } },
-        },
+            }),
+            z.object({
+                section: z.literal("text"),
+                field: categoryTextFieldSchema,
+                value: z.string().max(12_000),
+                totalCharacters: z.number().int().nonnegative(),
+                offset: z.number().int().nonnegative(),
+                nextOffset: z.number().int().nonnegative().nullable(),
+                isNull: z.boolean(),
+            }),
+        ]))),
         ...errorResponses,
     },
 });
@@ -305,16 +306,12 @@ const publishReadinessRoute = createRoute({
     method: "get",
     path: "/{id}/publish-readiness",
     operationId: "dashboard.categories.publish_readiness",
+    permission: PERMISSIONS.CATEGORIES_VIEW,
+    when: "Use when checking whether a category can be published and what is missing.",
     tags: ["Admin - Categories"],
     summary: "Get category publication readiness",
     request: { params: z.object({ id: categoryIdSchema }) },
-    responses: {
-        200: {
-            description: "Category publication readiness",
-            content: { "application/json": { schema: successEnvelope(categoryPublishReadinessSchema) } },
-        },
-        ...errorResponses,
-    },
+    responses: { 200: jsonResponse("Category publication readiness", successEnvelope(categoryPublishReadinessSchema)), ...errorResponses },
 });
 
 app.openapi(publishReadinessRoute, async (c) => {
@@ -327,23 +324,22 @@ const ancestorsRoute = createRoute({
     method: "get",
     path: "/{id}/ancestors",
     operationId: "dashboard.categories.get_ancestors",
+    permission: PERMISSIONS.CATEGORIES_VIEW,
+    when: "Use when asked where a category sits in the tree (its parents up to the top).",
     tags: ["Admin - Categories"],
     summary: "Get a category's place in the tree",
     description: "The category's ancestors, root first, ending with the category (at most four).",
     request: { params: z.object({ id: categoryIdSchema }) },
     responses: {
-        200: {
-            description: "Ancestors, root first",
-            content: { "application/json": { schema: successEnvelope(z.object({
-                ancestors: z.array(z.object({
-                    id: z.string(),
-                    name: z.string(),
-                    slug: z.string(),
-                    canonicalPath: z.string().nullable(),
-                    depth: z.number().int().min(0).max(3),
-                })).min(1).max(4),
-            })) } },
-        },
+        200: jsonResponse("Ancestors, root first", successEnvelope(z.object({
+            ancestors: z.array(z.object({
+                id: z.string(),
+                name: z.string(),
+                slug: z.string(),
+                canonicalPath: z.string().nullable(),
+                depth: z.number().int().min(0).max(3),
+            })).min(1).max(4),
+        }))),
         ...errorResponses,
     },
 });
@@ -358,23 +354,20 @@ const moveRoute = createRoute({
     method: "patch",
     path: "/{id}/parent",
     operationId: "dashboard.categories.move",
+    permission: PERMISSIONS.CATEGORIES_EDIT,
+    agent: { revision: "required" },
+    when: "Use when moving a category (and its subcategories) under another parent.",
     tags: ["Admin - Categories"],
     summary: "Move a category in the tree",
     description:
         "Moves the category and its whole subtree under `parentId` (null: the top level). Refused (400 category_placement_refused) for a cycle, a fifth level, or a trashed or missing parent.",
-    request: {
-        params: z.object({ id: categoryIdSchema }),
-        body: { content: { "application/json": { schema: moveCategorySchema } } },
-    },
+    request: { params: z.object({ id: categoryIdSchema }), body: jsonBody(moveCategorySchema) },
     responses: {
-        200: {
-            description: "Category moved (or already there)",
-            content: { "application/json": { schema: successEnvelope(z.object({
-                revision: z.number().int().min(1),
-                parentId: z.string().nullable(),
-                changed: z.boolean(),
-            })) } },
-        },
+        200: jsonResponse("Category moved (or already there)", successEnvelope(z.object({
+            revision: z.number().int().min(1),
+            parentId: z.string().nullable(),
+            changed: z.boolean(),
+        }))),
         ...errorResponses,
         409: conflictResponse,
     },
@@ -392,18 +385,12 @@ const getByIdRoute = createRoute({
     method: "get",
     path: "/{id}",
     operationId: "dashboard.categories.get",
+    permission: PERMISSIONS.CATEGORIES_VIEW,
+    agent: { exposure: "excluded", reason: "Legacy oversized category aggregate; use dashboard.categories.get_section." },
     tags: ["Admin - Categories"],
     summary: "Get a single category by ID",
-    request: {
-        params: z.object({ id: categoryIdSchema }),
-    },
-    responses: {
-        200: {
-            description: "Category details",
-            content: { "application/json": { schema: successEnvelope(categoryDetailSchema) } },
-        },
-        ...errorResponses,
-    }
+    request: { params: z.object({ id: categoryIdSchema }) },
+    responses: { 200: jsonResponse("Category details", successEnvelope(categoryDetailSchema)), ...errorResponses }
 });
 
 app.openapi(getByIdRoute, async (c) => {
@@ -420,19 +407,12 @@ const createCategoryRoute = createRoute({
     method: "post",
     path: "/",
     operationId: "dashboard.categories.create",
+    permission: PERMISSIONS.CATEGORIES_CREATE,
+    when: "Use when creating a product category (optionally under a parent category).",
     tags: ["Admin - Categories"],
     summary: "Create a category",
-    request: {
-        body: { content: { "application/json": { schema: createCategorySchema } } }
-    },
-    responses: {
-        201: {
-            description: "The new category",
-            content: { "application/json": { schema: categoryEnvelope } },
-        },
-        ...errorResponses,
-        409: conflictResponse,
-    }
+    request: { body: jsonBody(createCategorySchema) },
+    responses: { 201: jsonResponse("The new category", categoryEnvelope), ...errorResponses, 409: conflictResponse }
 });
 
 app.openapi(createCategoryRoute, async (c) => {
@@ -457,15 +437,17 @@ const batchCreateRoute = createRoute({
     method: "post",
     path: "/batch",
     operationId: "dashboard.categories.batch_create",
+    // Many creates in one call (stable app API), under the permission of one.
+    permission: PERMISSIONS.CATEGORIES_CREATE,
+    // Many creates per call for importers: per-item keys, bounded by capacity (resources-batch.ts).
+    agent: { idempotency: "supported", batch: "forbidden" },
+    when: "Use when an importer or app adds many product categories at once, parents before children; each item has its own key, so a retry never duplicates.",
     tags: ["Admin - Categories"],
     summary: "Create many categories in one call",
     description: "Creates up to the store's bound of categories (50 at standard capacity, fewer at small capacity), each the body of `categories.create` plus a `key` of yours. Items run in order (put a parent before its children) and one refusal never stops the others: each result is `created`, `replayed` (that key already created its category earlier; nothing is created again) or `failed` with the refusal's code. Each result carries the category as `categories.get` reads it. Send an Idempotency-Key too: a repeat of the whole request returns the first response.",
-    request: {
-        headers: idempotencyKeyHeaderSchema,
-        body: { required: true, content: { "application/json": { schema: batchCreateBody } } },
-    },
+    request: { headers: idempotencyKeyHeaderSchema, body: jsonBody(batchCreateBody) },
     responses: {
-        200: { description: "One result per item, in request order", content: { "application/json": { schema: successEnvelope(batchResultSchema("category", CategoryResource)) } } },
+        200: jsonResponse("One result per item, in request order", successEnvelope(batchResultSchema("category", CategoryResource))),
         ...errorResponses,
         409: conflictResponse,
     },
@@ -494,25 +476,18 @@ const bulkDeleteRoute = createRoute({
     method: "post",
     path: "/bulk-delete",
     operationId: "dashboard.categories.bulk_delete",
+    permission: PERMISSIONS.CATEGORIES_DELETE,
+    agent: { risk: "destructive", revision: "required" },
+    when: "Use when moving several categories to trash at once.",
     tags: ["Admin - Categories"],
     summary: "Bulk delete categories",
     request: {
-        body: {
-            content: {
-                "application/json": {
-                    schema: z.object({
-                        categories: categoryIdsSchema,
-                        permanent: z.boolean().default(false)
-                    })
-                }
-            }
-        }
+        body: jsonBody(z.object({
+            categories: categoryIdsSchema,
+            permanent: z.boolean().default(false)
+        }))
     },
-    responses: {
-        204: noContentResponse,
-        ...errorResponses,
-        409: conflictResponse,
-    }
+    responses: { 204: noContentResponse, ...errorResponses, 409: conflictResponse }
 });
 
 app.openapi(bulkDeleteRoute, async (c) => {
@@ -529,22 +504,13 @@ const bulkRestoreRoute = createRoute({
     method: "post",
     path: "/bulk-restore",
     operationId: "dashboard.categories.bulk_restore",
+    permission: PERMISSIONS.CATEGORIES_RESTORE,
+    agent: { revision: "required" },
+    when: "Use when restoring several trashed categories at once.",
     tags: ["Admin - Categories"],
     summary: "Bulk restore categories",
-    request: {
-        body: {
-            content: {
-                "application/json": {
-                    schema: z.object({ categories: categoryIdsSchema })
-                }
-            }
-        }
-    },
-    responses: {
-        204: noContentResponse,
-        ...errorResponses,
-        409: conflictResponse,
-    }
+    request: { body: jsonBody(z.object({ categories: categoryIdsSchema })) },
+    responses: { 204: noContentResponse, ...errorResponses, 409: conflictResponse }
 });
 
 app.openapi(bulkRestoreRoute, async (c) => {
@@ -561,20 +527,13 @@ const updateCategoryRoute = createRoute({
     method: "put",
     path: "/{id}",
     operationId: "dashboard.categories.update",
+    permission: PERMISSIONS.CATEGORIES_EDIT,
+    agent: { revision: "required" },
+    when: "Use when editing a category's name, description, image or SEO fields.",
     tags: ["Admin - Categories"],
     summary: "Update a category",
-    request: {
-        params: z.object({ id: categoryIdSchema }),
-        body: { content: { "application/json": { schema: updateCategorySchema } } }
-    },
-    responses: {
-        200: {
-            description: "The category as updated",
-            content: { "application/json": { schema: categoryEnvelope } },
-        },
-        ...errorResponses,
-        409: conflictResponse,
-    }
+    request: { params: z.object({ id: categoryIdSchema }), body: jsonBody(updateCategorySchema) },
+    responses: { 200: jsonResponse("The category as updated", categoryEnvelope), ...errorResponses, 409: conflictResponse }
 });
 
 app.openapi(updateCategoryRoute, async (c) => {
@@ -588,20 +547,13 @@ const updateStatusRoute = createRoute({
     method: "patch",
     path: "/{id}/status",
     operationId: "dashboard.categories.set_status",
+    permission: PERMISSIONS.CATEGORIES_EDIT,
+    agent: { revision: "required" },
+    when: "Use when publishing, unpublishing (draft) or hiding (internal) a category.",
     tags: ["Admin - Categories"],
     summary: "Change category publication status",
-    request: {
-        params: z.object({ id: categoryIdSchema }),
-        body: { content: { "application/json": { schema: updateCategoryStatusSchema } } },
-    },
-    responses: {
-        200: {
-            description: "The category with its new status",
-            content: { "application/json": { schema: categoryEnvelope } },
-        },
-        ...errorResponses,
-        409: conflictResponse,
-    },
+    request: { params: z.object({ id: categoryIdSchema }), body: jsonBody(updateCategoryStatusSchema) },
+    responses: { 200: jsonResponse("The category with its new status", categoryEnvelope), ...errorResponses, 409: conflictResponse },
 });
 
 app.openapi(updateStatusRoute, async (c) => {
@@ -617,6 +569,9 @@ const deleteCategoryRoute = createRoute({
     method: "delete",
     path: "/{id}",
     operationId: "dashboard.categories.trash",
+    permission: PERMISSIONS.CATEGORIES_DELETE,
+    agent: { risk: "destructive", revision: "required" },
+    when: "Use when moving one category to trash.",
     tags: ["Admin - Categories"],
     summary: "Move a category to the trash",
     description: "The category goes to the trash (and becomes a draft); its products stay. Answers the trashed category.",
@@ -624,14 +579,7 @@ const deleteCategoryRoute = createRoute({
         params: z.object({ id: categoryIdSchema }),
         query: z.object({ expectedRevision: z.coerce.number().int().min(1).openapi({ description: "The category's `revision` you read; a category changed since is refused with 409 and nothing changes." }) }),
     },
-    responses: {
-        200: {
-            description: "The trashed category",
-            content: { "application/json": { schema: categoryEnvelope } },
-        },
-        ...errorResponses,
-        409: conflictResponse,
-    }
+    responses: { 200: jsonResponse("The trashed category", categoryEnvelope), ...errorResponses, 409: conflictResponse }
 });
 
 app.openapi(deleteCategoryRoute, async (c) => {
@@ -647,19 +595,18 @@ const permanentDeleteRoute = createRoute({
     method: "delete",
     path: "/{id}/permanent",
     operationId: "dashboard.categories.delete_permanently",
+    permission: PERMISSIONS.CATEGORIES_PERMANENT_DELETE,
+    agent: { risk: "destructive", revision: "required" },
+    when: "Use when a trashed category must be deleted for good.",
     tags: ["Admin - Categories"],
     summary: "Permanently delete a category",
     request: {
         params: z.object({ id: categoryIdSchema }),
-        body: { content: { "application/json": { schema: z.object({
+        body: jsonBody(z.object({
             expectedRevision: z.number().int().min(1),
-        }) } } },
+        })),
     },
-    responses: {
-        204: noContentResponse,
-        ...errorResponses,
-        409: conflictResponse,
-    }
+    responses: { 204: noContentResponse, ...errorResponses, 409: conflictResponse }
 });
 
 app.openapi(permanentDeleteRoute, async (c) => {
@@ -677,23 +624,19 @@ const restoreCategoryRoute = createRoute({
     method: "post",
     path: "/{id}/restore",
     operationId: "dashboard.categories.restore",
+    permission: PERMISSIONS.CATEGORIES_RESTORE,
+    agent: { revision: "required" },
+    when: "Use when bringing one trashed category back (it returns as draft).",
     tags: ["Admin - Categories"],
     summary: "Restore a category from the trash",
     description: "The category comes back as a draft. Answers the restored category.",
     request: {
         params: z.object({ id: categoryIdSchema }),
-        body: { content: { "application/json": { schema: z.object({
+        body: jsonBody(z.object({
             expectedRevision: expectedRevisionField,
-        }) } } },
+        })),
     },
-    responses: {
-        200: {
-            description: "The restored category",
-            content: { "application/json": { schema: categoryEnvelope } },
-        },
-        ...errorResponses,
-        409: conflictResponse,
-    }
+    responses: { 200: jsonResponse("The restored category", categoryEnvelope), ...errorResponses, 409: conflictResponse }
 });
 
 app.openapi(restoreCategoryRoute, async (c) => {

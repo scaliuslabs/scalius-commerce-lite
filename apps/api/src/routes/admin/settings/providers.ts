@@ -7,7 +7,8 @@
 // stay in the app's own settings (encrypted, masked); nothing here reads or
 // returns them.
 
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
+import { createRoute } from "../../../openapi/route";
 import { adminRouter } from "../admin-router";
 import { listPluginInstallations, type PluginInstallation } from "@scalius/core/modules/plugins";
 import {
@@ -22,11 +23,12 @@ import { getCredentialEncryptionKey } from "../../../utils/encryption-key";
 import { canUseProviderPort } from "@scalius/core/auth/rbac/provider-permissions";
 import { ForbiddenError, NotFoundError, ValidationError } from "../../../utils/api-error";
 import { ok } from "../../../utils/api-response";
-import { errorResponses, successEnvelope } from "../../../schemas/responses";
+import { errorResponses, jsonResponse, successEnvelope } from "../../../schemas/responses";
 import { readAppProviderSettings, requestProviderRuntime } from "../../../plugins/providers/runtime";
 import { pluginAssetUrl, providerIconUrl } from "../../../plugins/listing";
 import { providerConnectionSchema } from "../../../schemas/app-settings";
 import { failedConnectionTest, providerConnections, recordProviderConnectionTest } from "../../../plugins/provider-connection";
+import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
 const app = adminRouter();
 
@@ -68,16 +70,16 @@ const listRoute = createRoute({
   method: "get",
   path: "/providers",
   operationId: "dashboard.settings_providers.list",
+  // App providers are offered on the settings pages of their port and answer
+  // to that port's built-in permissions (provider-permissions.ts): the route
+  // admits any of them, the handler checks the port asked for.
+  permission: { anyOf: [PERMISSIONS.SETTINGS_GENERAL_VIEW, PERMISSIONS.SETTINGS_DELIVERY_PROVIDERS_VIEW, PERMISSIONS.SETTINGS_FRAUD_CHECKER_VIEW, PERMISSIONS.TAXES_VIEW, PERMISSIONS.SETTINGS_MARKETS_EDIT] },
+  agent: { limits: { request: 16_384, response: 65_536 } },
+  when: "Use when listing the app providers (email, SMS, tax...) of a port and whether each is ready.",
   tags: ["Admin - Settings"],
   summary: "List the app providers of a port with their readiness",
   request: { query: z.object({ kind: z.enum(PROVIDER_KINDS) }) },
-  responses: {
-    200: {
-      description: "App providers",
-      content: { "application/json": { schema: successEnvelope(z.object({ providers: z.array(appProviderSchema) })) } },
-    },
-    ...errorResponses,
-  },
+  responses: { 200: jsonResponse("App providers", successEnvelope(z.object({ providers: z.array(appProviderSchema) }))), ...errorResponses },
 });
 
 app.openapi(listRoute, async (c) => {
@@ -126,22 +128,18 @@ const testRoute = createRoute({
   method: "post",
   path: "/providers/{id}/test",
   operationId: "dashboard.settings_providers.test",
+  permission: { anyOf: [PERMISSIONS.SETTINGS_GENERAL_EDIT, PERMISSIONS.SETTINGS_NOTIFICATIONS_EDIT, PERMISSIONS.SETTINGS_DELIVERY_PROVIDERS_EDIT, PERMISSIONS.SETTINGS_FRAUD_CHECKER_VIEW, PERMISSIONS.TAXES_MANAGE, PERMISSIONS.SETTINGS_MARKETS_EDIT] },
+  agent: { risk: "security", openWorld: true, limits: { request: 16_384, response: 8192 } },
+  when: "Use when checking an app provider's connection.",
   tags: ["Admin - Settings"],
   summary: "Test an app provider's connection",
   request: { params: z.object({ id: z.string().max(160) }) },
   responses: {
-    200: {
-      description: "The provider's answer",
-      content: {
-        "application/json": {
-          schema: successEnvelope(z.object({
-            ok: z.boolean(),
-            message: z.string(),
-            timedOut: z.boolean().optional().openapi({ description: "True when the provider gave no answer in time (nothing in the answer to fix)." }),
-          })),
-        },
-      },
-    },
+    200: jsonResponse("The provider's answer", successEnvelope(z.object({
+      ok: z.boolean(),
+      message: z.string(),
+      timedOut: z.boolean().optional().openapi({ description: "True when the provider gave no answer in time (nothing in the answer to fix)." }),
+    }))),
     ...errorResponses,
   },
 });

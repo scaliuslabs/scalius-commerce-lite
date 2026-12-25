@@ -88,6 +88,23 @@ export function collectResourceBindingViolations(configPath, config) {
   });
 }
 
+/**
+ * What each limiter counts to in 60 s. `RL_STANDARD` is in units: a call costs
+ * 6,000 / its budget a minute (apps/api/src/utils/rate-limit.ts), so a config
+ * that still says 60 calls would allow about one call a minute.
+ */
+export const RATE_LIMITS = Object.freeze({ RL_STRICT: 5, RL_STANDARD: 6_000 });
+
+export function collectRateLimitViolations(configPath, config) {
+  return (config?.ratelimits ?? []).flatMap(({ name, simple }) => {
+    const limit = RATE_LIMITS[name];
+    return limit === undefined || (simple?.limit === limit && simple?.period === 60) ? [] : [
+      `${configPath} gives ${name} "simple": ${JSON.stringify(simple)}; it must be { "limit": ${limit}, "period": 60 }`
+      + `${name === "RL_STANDARD" ? ", counted in units, not calls: a lower limit refuses nearly every caller" : ""}.`,
+    ];
+  });
+}
+
 // Every public API and storefront cache key carries the Worker version beside
 // the store's cache generation (`readWorkerVersion` in
 // @scalius/shared/cache-generation), so a deploy never serves the previous
@@ -438,6 +455,7 @@ export function runWorkerEnvCheck({ readTextImpl = readText } = {}) {
       errors.push(...collectWranglerVarsViolations(configPath, config));
       errors.push(...collectResourceBindingViolations(configPath, config));
       errors.push(...collectDurableObjectViolations(configPath, config));
+      errors.push(...collectRateLimitViolations(configPath, config));
       for (const name of collectConfigNames(config)) {
         expected.add(name);
       }

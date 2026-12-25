@@ -21,12 +21,6 @@ export const customerAuthProfileSchema = z.object({
   profileComplete: z.boolean(),
 });
 
-export function setPrivateNoStoreHeaders(c: Context) {
-  c.header("Cache-Control", "private, no-cache, no-store, must-revalidate");
-  c.header("Pragma", "no-cache");
-  c.header("Expires", "0");
-}
-
 export async function requireCustomerSession(c: Context<{ Bindings: Env }>) {
   const cookieHeader = c.req.header("Cookie") || null;
   const token = getSessionCookie(cookieHeader);

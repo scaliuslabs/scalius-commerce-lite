@@ -20,7 +20,8 @@
 //     reach every type without the resources' own permissions; no other
 //     scope reaches these operations (staff translate in the dashboard,
 //     `dashboard.translations.*`, with either).
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
+import { createRoute } from "../../openapi/route";
 import type { Context } from "hono";
 import { adminRouter } from "./admin-router";
 import {
@@ -36,17 +37,17 @@ import { TRANSLATABLE_RESOURCE_TYPES, type TranslatableResourceType } from "@sca
 import { encodeListCursorOrNull, type ListCursorShape } from "@scalius/shared/pagination";
 import { readListCursor } from "@scalius/core/utils/keyset";
 import { ok } from "../../utils/api-response";
-import { conflictResponse, errorResponses, successEnvelope } from "../../schemas/responses";
+import { conflictResponse, errorResponses, jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
 import { nullableIsoTimestampSchema } from "../../schemas/timestamps";
 import { nextCursorSchema } from "../../utils/bounded-page";
 import { idempotencyKeyHeaderSchema } from "./idempotency";
 import { paymentMethodSources } from "./translations";
+import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
 const app = adminRouter();
 
 app.use("*", async (c, next) => {
   await next();
-  c.header("Cache-Control", "private, no-store");
 });
 
 const TAGS = ["App API - Translations"];
@@ -118,6 +119,14 @@ const translationEnvelope = successEnvelope(z.object({ translation: TranslationR
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.translations.list",
+  // The stable app API's translations (resources-translations.ts): the
+  // translation permissions only (read_translations, write_translations), so
+  // no other scope reaches them; staff translate in the dashboard above.
+  permission: PERMISSIONS.TRANSLATIONS_VIEW,
+  // Translations (routes/admin/resources-translations.ts, read_translations /
+  // write_translations): a resource's text in a language; a list page stops
+  // at its byte budget.
+  when: "Use when an app lists products, pages or other text with their translation status in a store language, to sync or find what is missing.",
   method: "get",
   path: "/translations",
   tags: TAGS,
@@ -131,7 +140,7 @@ app.openapi(createRoute({
     }),
   },
   responses: {
-    200: { description: "A page of translations", content: { "application/json": { schema: successEnvelope(z.object({ translations: z.array(TranslationResource), nextCursor: nextCursorSchema })) } } },
+    200: jsonResponse("A page of translations", successEnvelope(z.object({ translations: z.array(TranslationResource), nextCursor: nextCursorSchema }))),
     ...readResponses,
   },
 }), async (c) => {
@@ -165,16 +174,15 @@ app.openapi(createRoute({
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.translations.get",
+  permission: PERMISSIONS.TRANSLATIONS_VIEW,
+  when: "Use when an app reads one product's, page's or menu's source text and its translation in a language.",
   method: "get",
   path: "/translations/{resourceType}/{resourceId}",
   tags: TAGS,
   summary: "Get one resource's translation in a language",
   description: "Its source text, its translation in `locale` (and `marketId`'s adaptation), the Outdated fields, its web address handle in the language and the revision to change it at.",
   request: { params: resourceParams, query: contextQuery },
-  responses: {
-    200: { description: "The translation", content: { "application/json": { schema: translationEnvelope } } },
-    ...readResponses,
-  },
+  responses: { 200: jsonResponse("The translation", translationEnvelope), ...readResponses },
 }), async (c) => {
   const db = c.get("db");
   const { resourceType, resourceId } = c.req.valid("param");
@@ -204,20 +212,16 @@ const setBody = z.object({
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.translations.set",
+  permission: PERMISSIONS.TRANSLATIONS_EDIT,
+  agent: { revision: "required", batch: "forbidden" },
+  when: "Use when an app saves a translation of a product, collection, page, menu or delivery method in a store language.",
   method: "put",
   path: "/translations/{resourceType}/{resourceId}",
   tags: TAGS,
   summary: "Set one resource's translation in a language under the revision you read",
   description: "Replaces the resource's translation in `locale` (and `marketId`'s adaptation) in one write; buyers read it at once. Each field records the source it was translated from, so a later source edit marks it Outdated. Empty `fields` with no `slug` removes the translation.",
-  request: {
-    params: resourceParams,
-    headers: idempotencyKeyHeaderSchema,
-    body: { required: true, content: { "application/json": { schema: setBody } } },
-  },
-  responses: {
-    200: { description: "The translation", content: { "application/json": { schema: translationEnvelope } } },
-    ...writeResponses,
-  },
+  request: { params: resourceParams, headers: idempotencyKeyHeaderSchema, body: jsonBody(setBody) },
+  responses: { 200: jsonResponse("The translation", translationEnvelope), ...writeResponses },
 }), async (c) => {
   const db = c.get("db");
   const { resourceType, resourceId } = c.req.valid("param");
@@ -242,6 +246,9 @@ app.openapi(createRoute({
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.translations.delete",
+  permission: PERMISSIONS.TRANSLATIONS_EDIT,
+  agent: { risk: "destructive", revision: "required", batch: "forbidden" },
+  when: "Use when an app removes a resource's translation in a language so buyers read the original text.",
   method: "delete",
   path: "/translations/{resourceType}/{resourceId}",
   tags: TAGS,
@@ -255,20 +262,13 @@ app.openapi(createRoute({
     }),
   },
   responses: {
-    200: {
-      description: "Deleted",
-      content: {
-        "application/json": {
-          schema: successEnvelope(z.object({
-            resourceType: resourceTypeSchema,
-            resourceId: z.string(),
-            locale: z.string(),
-            marketId: z.string().nullable(),
-            deleted: z.literal(true),
-          })),
-        },
-      },
-    },
+    200: jsonResponse("Deleted", successEnvelope(z.object({
+      resourceType: resourceTypeSchema,
+      resourceId: z.string(),
+      locale: z.string(),
+      marketId: z.string().nullable(),
+      deleted: z.literal(true),
+    }))),
     ...writeResponses,
   },
 }), async (c) => {

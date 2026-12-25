@@ -141,7 +141,7 @@ Other code reaches a domain only through these entries: `../<domain>` or `../<do
 ### How the boundaries are enforced
 
 1. **Exports map.** `packages/core/package.json` exports `./modules/<domain>`, `./modules/<domain>/browser` where it exists, and the shared areas. `apps/api` and `apps/admin-v2` resolve `@scalius/core` through this map with no `tsconfig` alias, so `@scalius/core/modules/<domain>/<file>` fails to compile and to resolve in tests.
-2. **Source policies** (`scripts/check-source-policies.mjs`; run by the API build and the test suite). They forbid deep `@scalius/core/modules` paths, dashboard imports of non-browser entries, mutable module variables, and `drizzle-orm/d1` or `D1Database` in core.
+2. **Source policies** (`scripts/check-source-policies.mjs`; run by `pnpm lint`, the API build and the test suite). They forbid deep `@scalius/core/modules` paths, dashboard imports of non-browser entries, mutable module variables, and `drizzle-orm/d1` or `D1Database` in core.
 3. **Core boundaries** (`scripts/core-boundaries.mjs`, run by the source policies):
    - the exports map matches the domain directories;
    - every import of a domain from another domain or a shared area resolves to that domain's `index.ts` or `browser.ts`;
@@ -168,8 +168,7 @@ The edges are `scripts/core-domain-graph.allow.json`. Rules that keep it acyclic
 
 Shared composition files are split so that features in different domains never edit the same file.
 
-- Route permissions: `packages/core/src/auth/rbac/route-permissions/<area>.ts`, merged by `index.ts`. A path pattern belongs to exactly one file, and `route-permissions.test.ts` checks that no two files tie on a path.
-- Agent operation registry: `apps/api/src/openapi/operation-registry/<surface>-<area>.ts`, merged by `index.ts` (row shape in `entry.ts`). An operation id belongs to exactly one file (`agent-operation-contract.test.ts`).
+- An operation's policy sits in its route: `createRoute` (`apps/api/src/openapi/route.ts`) takes the staff `permission`, the `agent` deviations from the defaults (`operation-registry/entry.ts`) and the "Use when" line beside the path and schemas. `pnpm generate:sdk` writes the contract, the agent manifest and the permission table every admin lane asks (`packages/core/src/auth/rbac/route-permissions/routes.gen.ts`) from them; a dashboard route without a permission answers 404 and fails `agent-operation-contract.test.ts`.
 - Order routes: `routes/storefront-orders/`, `routes/customer-auth/` and `routes/admin/orders/` under `apps/api/src`, one router per flow. Each `index.ts` mounts them in registration order, which is also the published OpenAPI path order, so reordering changes the published contract.
 - Order-line extras: `apps/api/src/routes/shared/order-line-extras.ts` composes each item's review, download, licence-key, gift-card and warranty facts at the API layer. `warranty` sits above `orders`, so `orders` cannot import it.
 - Automatic fulfilment: `apps/api/src/background/auto-fulfil.ts` runs after a write that settles payment (checkout commit, payment confirmation, cash collection), after the response. It never throws. The scheduled `auto_fulfil_sweep` is the backstop.
@@ -398,15 +397,14 @@ The stable app API pages every list one way: `cursor` and `limit` in, `{ <plural
 ### Add a feature to an existing domain
 
 1. Put the code in the owning domain. Export what other code may call from `index.ts`. Export pure types and policies from `browser.ts` and keep it closed.
-2. Add routes in the owning route file, permissions in `route-permissions/<area>.ts` and agent operations in `operation-registry/<surface>-<area>.ts`.
+2. Add routes in the owning route file, each with its `permission`, `agent` and `when`, and run `pnpm generate:sdk`.
 3. If one domain imports another for the first time, run `node scripts/core-boundaries.mjs --write-allowlist` and justify the edge in review. Prefer moving the code.
 
 ### Add a domain
 
 1. Create `packages/core/src/modules/<domain>/index.ts`, and `browser.ts` if other code needs pure types or policies.
 2. Add `./modules/<domain>` (and `/browser`) to the `packages/core/package.json` exports. `scripts/core-boundaries.mjs` fails until the map and the directories agree.
-3. Add its route permission file and registry files.
-4. Add its mounts to `apps/api/src/runtime/route-table.ts` and its routers to the matching `apps/api/src/runtime/<group>-app.ts` (the contract app reads both).
+3. Add its mounts to `apps/api/src/runtime/route-table.ts` and its routers to the matching `apps/api/src/runtime/<group>-app.ts` (the contract app reads both).
 5. Record its domain edges in the allowlist.
 
 ### Add a built-in payment gateway

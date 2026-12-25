@@ -220,6 +220,11 @@ const choice = (spec: Choice): Choice => spec;
 
 const TICK_TEST = "apps/api/src/maintenance-budget.test.ts";
 const BUDGETS = "apps/api/src/testing/capacity-budgets.ts";
+/** CPU of one item, in workerd (`pnpm capacity:budget --workerd`): the best of 20 runs, on 2026-12-25. */
+const CPU_TEST = "apps/api/src/capacity-workerd.test.ts";
+/** One recommendation refresh: five database calls and up to 17,000 rows read, then up to 800 rows a product. */
+const RANKING_ROWS = [17_000, 800] as const;
+const RANKING_CPU = `${CPU_TEST}: 0.5 to 0.8 ms each, 2 to 5 ms where nearly every product shares a list with 1,000 others`;
 
 /**
  * Database calls a request keeps for itself: the platform's own around it (6)
@@ -252,8 +257,8 @@ export const LIMITS = /* @__PURE__ */ (() => ({
   background: {
     eventsPerDrain: limit({
       means: "Due events one drain hands to their webhooks and apps.",
-      costs: { cpuMsPerRun: [6, 0.2] },
-      from: `Estimate: about 0.2 ms each; the database calls do not grow with the count (${BUDGETS}, event-drain)`,
+      costs: { cpuMsPerRun: [6, 0.05] },
+      from: `${CPU_TEST}: 0.02 to 0.04 ms each with three webhooks; the database calls do not grow with the count (${BUDGETS}, event-drain)`,
       floor: 1, ceiling: 50, ceilingWhy: TICK_WHY,
     }),
     isolatedEventsPerDrain: limit({
@@ -300,20 +305,20 @@ export const LIMITS = /* @__PURE__ */ (() => ({
     }),
     recommendationProductsAfterWrite: limit({
       means: "Products whose recommendations a product save works out again right after it.",
-      costs: { cpuMsPerRun: [5, 1], dbCallsPerRun: [35, 1], dbRowsReadPerDay: [900_000, 50 * 16_200] },
-      from: `${BUDGETS}, admin-bulk-edit-20 (one call each); 16,200 rows read each (apps/api/src/testing/capacity-rows-read.ts). Estimate: 1 ms each, 50 saves a day`,
+      costs: { cpuMsPerRun: [5, 1], dbRowsReadPerDay: [900_000 + 50 * RANKING_ROWS[0], 50 * RANKING_ROWS[1]] },
+      from: `${RANKING_CPU}. Estimate: 50 saves a day`,
       floor: 1, ceiling: 40, ceilingWhy: "the daily round refreshes the rest",
     }),
     recommendationRotationPerRun: limit({
       means: "Products one step of the daily recommendation round visits.",
-      costs: { cpuMsPerRun: [6, 1], dbCallsPerRun: [TICK, 1], dbRowsReadPerDay: [900_000, 63 * 16_200] },
+      costs: { cpuMsPerRun: [6, 1], dbRowsReadPerDay: [900_000 + 63 * RANKING_ROWS[0], 63 * RANKING_ROWS[1]] },
       from: "As recommendationProductsAfterWrite, 63 steps a day",
       floor: 1, ceiling: 32, ceilingWhy: "a round of 3,000 products a day needs no more",
     }),
     nightlySoldRecommendationLimit: limit({
       means: "Products sold in the last day whose recommendations the nightly run works out again.",
-      costs: { cpuMsPerRun: [5, 1], dbCallsPerRun: [25, 1] },
-      from: `${BUDGETS}, cron-nightly. Estimate: 1 ms each`,
+      costs: { cpuMsPerRun: [5, 1] },
+      from: RANKING_CPU,
       floor: 1, ceiling: 200, ceilingWhy: "the daily round visits every product anyway",
     }),
     /** Fills the search text of rows that have none (older rows, and rows SQL wrote), last in the tick. */
@@ -348,14 +353,14 @@ export const LIMITS = /* @__PURE__ */ (() => ({
       }),
       writes: limit({
         means: "Rows one slice of the search-index fill writes, about five for each row it changes.",
-        costs: { cpuMsPerRun: [5, 0.02] },
-        from: "Estimate: 0.1 ms a changed row",
+        costs: { dbRowsWrittenPerDay: [76_000, 96] },
+        from: `${CPU_TEST}: under 1 ms of CPU for 1,000 rows, so the day's index writes decide, over 96 slices`,
         floor: 5, ceiling: 4_000, ceilingWhy: TICK_WHY,
       }),
       reads: limit({
         means: "Rows one slice of the search-index fill reads.",
         costs: { cpuMsPerRun: [6, 0.002], dbRowsReadPerDay: [4_000_000, 96] },
-        from: "Estimate: 0.002 ms a row, 96 slices a day",
+        from: `${CPU_TEST}: under 1 ms for 1,000 rows; 96 slices a day`,
         floor: 1, ceiling: 20_000, ceilingWhy: TICK_WHY,
       }),
     },
@@ -368,13 +373,13 @@ export const LIMITS = /* @__PURE__ */ (() => ({
     catalogRebuildChunk: limit({
       means: "Products one step of a catalogue rebuild works out.",
       costs: { cpuMsPerRun: [5.5, 0.05] },
-      from: "Estimate: 0.05 ms each",
+      from: `${CPU_TEST}: 0.02 to 0.04 ms each`,
       floor: 1, ceiling: 900, ceilingWhy: "a step commits as one batch, which must end within 30 seconds",
     }),
     catalogRebuildChunksPerDrain: limit({
       means: "Rebuild steps one drain runs.",
       costs: { cpuMsPerRun: [5, 5], dbCallsPerRun: [TICK, REQUEST] },
-      from: "Estimate: 10 database calls and 5 ms a step",
+      from: `${CPU_TEST}: up to 3.5 ms before the first product. Estimate: 10 database calls a step`,
       floor: 1, ceiling: 10, ceilingWhy: TICK_WHY,
     }),
     catalogBandRefreshChunk: limit({
@@ -513,8 +518,8 @@ export const LIMITS = /* @__PURE__ */ (() => ({
   bulkOrders: {
     confirm: limit({
       means: "Orders one request confirms.",
-      costs: { cpuMsPerRun: [7, 0.1] },
-      from: `${BUDGETS}, bulk-confirm (one batch for 30 orders). Estimate: 0.1 ms each`,
+      costs: { cpuMsPerRun: [4, 0.3] },
+      from: `${CPU_TEST}: 0.3 ms each and 2 to 4 ms before the first; ${BUDGETS}, bulk-confirm: one batch for 30 orders`,
       floor: 1, ceiling: 90, ceilingWhy: STATEMENT_WHY, fixed: true,
     }),
     confirmStockRepairs: limit({
@@ -540,9 +545,10 @@ export const LIMITS = /* @__PURE__ */ (() => ({
   uploads: {
     maxBytes: limit({
       means: "Largest file a buyer can send.",
-      costs: { cpuMsPerRun: [5, 1 / MIB] },
-      from: "Estimate: 1 ms of checking a megabyte",
-      floor: MIB, ceiling: 20 * MIB, ceilingWhy: "a file is read whole into memory", step: MIB, fixed: true,
+      costs: { cpuMsPerRun: [5, 5 / MIB] },
+      // 5 MB is dearer than a run of 10 ms, but the host lets a rare run go over, and less refuses phone photos.
+      from: `${CPU_TEST}: 3 to 5 ms a megabyte. Never under 5 MB, the size of a phone's photo`,
+      floor: 5 * MIB, ceiling: 20 * MIB, ceilingWhy: "a file is read whole into memory", step: MIB, fixed: true,
     }),
     maxFiles: limit({
       means: "Files one answer holds.",
@@ -566,7 +572,7 @@ export const LIMITS = /* @__PURE__ */ (() => ({
   batchCreates: {
     products: limit({
       means: "Products one create request takes.",
-      costs: { dbCallsPerRun: [REQUEST + 8, 6] },
+      costs: { dbCallsPerRun: [REQUEST + 8, 5] },
       from: "apps/api/src/routes/admin/resources-batch.d1.test.ts",
       floor: 1, ceiling: 20, ceilingWhy: API_WHY, fixed: true,
     }),
@@ -761,7 +767,8 @@ function derived(name: string, spec: Limit | Choice, facts: Facts): { value: num
   return { value, origin: by! };
 }
 
-const count = (value: number) => (value === NO_LIMIT ? "no limit" : value.toLocaleString("en-US", { maximumFractionDigits: 6 }));
+/** A number for an operator to read, thousands apart: 100,000 or 0.005. */
+const count = (value: number) => (value === NO_LIMIT ? "no limit" : String(value).replace(/\B(?<!\.\d*)(?=(\d{3})+(?!\d))/g, ","));
 
 /** A fact in a few words, the same for every database. */
 export function factMeans(fact: keyof Facts): string {
@@ -855,6 +862,11 @@ let database: StoreDatabase = "d1";
 let own: Readonly<Record<string, unknown>> = {};
 let ownRefused: readonly RefusedLimit[] = [];
 const resolved = new Map<Capacity, StoreLimits>();
+
+/** Database calls after which a scheduled tick starts no further job: four fifths of a run (a busy small tick spends 41 of 50). A limit bounds one job; this bounds their sum. */
+export function tickCallRoom(facts: Facts = storeFacts()): number {
+  return Math.floor(facts[facts.dbCallsPaidFrom] * 0.8);
+}
 
 /** What this store may do. */
 export function storeFacts(): Facts {

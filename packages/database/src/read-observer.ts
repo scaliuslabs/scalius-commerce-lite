@@ -63,21 +63,20 @@ export interface DatabaseCalls {
   made: number;
 }
 
-const callStorage = new AsyncLocalStorage<DatabaseCalls>();
+const callStorage = new AsyncLocalStorage<readonly DatabaseCalls[]>();
 
 /**
  * Run `callback` with `calls` counting each trip to the database its async
- * context makes: a statement or a whole batch is one, a retry another. Apart
- * from the observer, which nested scopes replace.
+ * context makes: a statement or a whole batch is one, a retry another. A
+ * scope inside counts for this one too (an observer inside replaces the outer).
  */
 export function runCountingDatabaseCalls<T>(calls: DatabaseCalls, callback: () => T): T {
-  return callStorage.run(calls, callback);
+  return callStorage.run([...(callStorage.getStore() ?? []), calls], callback);
 }
 
 /** Transport hook, once a trip. */
 export function countDatabaseCall(): void {
-  const calls = callStorage.getStore();
-  if (calls !== undefined) calls.made += 1;
+  for (const calls of callStorage.getStore() ?? []) calls.made += 1;
 }
 
 /** The observer and tables of a statement the observer wants bound values for. */
