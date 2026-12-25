@@ -44,6 +44,17 @@
   --tw-prose-td-borders: var(--border);
 }
 
+/* The page has its title: a "Heading 1" in the text is one step above its
+   sections, never above that title, and headings take the theme's weight
+   (Typography's 700 and 800 smear a serif that has one). */
+.prose h1 {
+  font-size: calc(var(--text-2xl) * 1.12);
+}
+
+.prose :is(h1, h2, h3, h4) {
+  font-weight: var(--theme-heading-weight, 650);
+}
+
 /* Rich content table fixes — ensure side-by-side layouts work in prose */
 .prose table {
   table-layout: fixed;

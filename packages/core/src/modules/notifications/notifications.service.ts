@@ -4,7 +4,7 @@
 import { replaceEmailAddresses } from "@scalius/shared/text-scan";
 import { staffPermissionSql, type StaffPermissionRequirement } from "@scalius/core/auth/rbac/helpers";
 import { recordStaffAlert } from "./staff-alerts";
-import { staffPushPermission } from "./staff-push-policy";
+import { staffPushPermission, type StaffPushData, type StaffPushType } from "./staff-push-policy";
 import type { Database } from "@scalius/database/client";
 import { adminFcmTokens } from "@scalius/database/schema";
 import { isReady } from "@scalius/shared/readiness";
@@ -315,7 +315,7 @@ export async function sendOrderNotification(
 /** Where a staff push lands and what its delivery receipts are keyed by. */
 export interface AdminPushSpec {
     outboxId?: string;
-    receipt: DeliveryReceiptSubject & { notificationType: NotificationType };
+    receipt: DeliveryReceiptSubject & { notificationType: Extract<NotificationType, StaffPushType> };
     /** Receipt recipient for a setup failure (one per outbox row). */
     setupRecipient: string;
     /** Ids only, for logs. */
@@ -336,10 +336,9 @@ export interface AdminPushSpec {
 export async function sendAdminPushNotice(
     db: Database,
     env: Env,
-    notice: { title: string; body: string; link: string | null; data: Record<string, string> },
+    notice: { title: string; body: string; link: string | null; data: StaffPushData },
 ): Promise<void> {
     const permission = staffPushPermission(notice.data.notificationType);
-    if (!permission) return;
     await Promise.all([
         sendAdminFcmNotice(db, env, notice, permission),
         sendStaffWebPushNotice(db, env, notice, permission).catch(() => undefined),
@@ -433,7 +432,6 @@ export async function sendAdminPush(
     spec: AdminPushSpec,
 ): Promise<OrderNotificationDispatchResult> {
     const permission = staffPushPermission(spec.receipt.notificationType);
-    if (!permission) return EMPTY_DISPATCH_RESULT;
     // The dispatcher recorded the staff alert (`recordStaffAlert`) before any staff channel.
     const [fcm, web] = await Promise.all([sendAdminFcmPush(db, env, spec, permission), sendStaffWebPush(db, env, spec, permission)]);
     return buildDispatchResult([...fcm.outcomes, ...web]);

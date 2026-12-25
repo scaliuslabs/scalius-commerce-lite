@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "66fc393e-2c8f-41e9-beba-71bfc4fab145",
-  "prevId": "55ff686f-d2ec-469d-a3f4-aeb843627849",
+  "id": "0cadbe14-8cec-4c59-8a9b-5a7020bf5ab2",
+  "prevId": "465ae9ac-2d5f-46d7-83c1-9d6f97dec12f",
   "tables": {
     "account": {
       "name": "account",
@@ -13931,12 +13931,12 @@
           ],
           "isUnique": false
         },
-        "orders_list_total_idx": {
-          "name": "orders_list_total_idx",
+        "orders_list_shop_total_idx": {
+          "name": "orders_list_shop_total_idx",
           "columns": [
             "deleted_at",
             "archived_at",
-            "total_amount_minor",
+            "total_shop_minor",
             "id"
           ],
           "isUnique": false
@@ -14750,15 +14750,6 @@
             "provider_session_id"
           ],
           "isUnique": false
-        },
-        "payment_session_attempts_idle_idx": {
-          "name": "payment_session_attempts_idle_idx",
-          "columns": [
-            "status",
-            "updated_at"
-          ],
-          "isUnique": false,
-          "where": "\"payment_session_attempts\".\"status\" IN ('created', 'failed')"
         }
       },
       "foreignKeys": {
@@ -17783,6 +17774,13 @@
         "sent_at": {
           "name": "sent_at",
           "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "outcomes": {
+          "name": "outcomes",
+          "type": "text",
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
@@ -35592,6 +35590,14 @@
         },
         "cod_collected": {
           "name": "cod_collected",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "given_sum": {
+          "name": "given_sum",
           "type": "integer",
           "primaryKey": false,
           "notNull": true,

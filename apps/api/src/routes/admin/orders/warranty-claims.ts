@@ -6,22 +6,16 @@
 import { z } from "@hono/zod-openapi";
 import { createRoute } from "../../../openapi/route";
 import { adminRouter } from "../admin-router";
-import type { Context } from "hono";
+import type {  } from "hono";
 import { getWarrantyClaim, openWarrantyClaim } from "@scalius/core/modules/warranty";
 import { created } from "../../../utils/api-response";
-import { conflictResponse, errorResponses, jsonBody, jsonResponse, successEnvelope } from "../../../schemas/responses";
+import { jsonBody, jsonResponse, successEnvelope } from "../../../schemas/responses";
 import { presentStaffClaim, staffOpenClaimBodySchema, staffWarrantyClaimSchema } from "../../../schemas/warranty";
-import { UnauthorizedError } from "../../../utils/api-error";
 import { notificationSender } from "../../../background/notification-sender";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
+import { requireStaffId } from "../request-actor";
 
 const app = adminRouter();
-
-function staffUserId(c: Context<{ Bindings: Env }>): string {
-  const user = c.get("user") as { id?: string } | undefined;
-  if (!user?.id) throw new UnauthorizedError("Sign in again to open a claim.");
-  return user.id;
-}
 
 app.openapi(createRoute({
   operationId: "dashboard.orders.warranty_claim_open",
@@ -36,18 +30,15 @@ app.openapi(createRoute({
   tags: ["Admin - Warranty claims"],
   summary: "Open a warranty claim for a line of this order (goodwill allowed after expiry)",
   request: { params: z.object({ id: z.string().trim().min(1).max(128) }), body: jsonBody(staffOpenClaimBodySchema) },
-  responses: {
-    201: jsonResponse("The claim", successEnvelope(z.object({ claim: staffWarrantyClaimSchema }))),
-    ...errorResponses,
-    409: conflictResponse,
-  },
+  responses: { 201: jsonResponse("The claim", successEnvelope(z.object({ claim: staffWarrantyClaimSchema }))) },
+  errors: [409],
 }), async (c) => {
   const orderId = c.req.valid("param").id;
   const body = c.req.valid("json");
   const db = c.get("db");
   const opened = await openWarrantyClaim(db, {
     warrantyId: body.warrantyId,
-    actor: { kind: "staff", userId: staffUserId(c) },
+    actor: { kind: "staff", userId: requireStaffId(c, "Sign in again to open a claim.") },
     description: body.description,
     clientKey: body.requestKey,
     quantity: body.quantity,

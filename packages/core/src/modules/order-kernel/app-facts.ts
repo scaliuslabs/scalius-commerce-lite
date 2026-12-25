@@ -12,6 +12,7 @@ import { orderEvents, orders } from "@scalius/database/schema";
 import type { AppliedAppDiscount, AppDiscountTarget } from "@scalius/shared/checkout-app-facts";
 import { sha256Hex } from "@scalius/shared/hash";
 import { filterNull } from "../../utils/in-json-array";
+import { isRecord } from "@scalius/shared/record";
 
 export const ORDER_APP_FACT_KINDS = ["app_discount", "app_risk"] as const;
 export type OrderAppFactKind = (typeof ORDER_APP_FACT_KINDS)[number];
@@ -81,10 +82,6 @@ export function buildAppDiscountFactInserts(
     };
   });
   return chunkRowsForD1(rows, ORDER_EVENT_PARAMETERS_PER_ROW).map((chunk) => db.insert(orderEvents).values(chunk));
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function safeMinor(value: unknown): number | null {

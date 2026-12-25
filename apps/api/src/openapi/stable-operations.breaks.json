@@ -4674,5 +4674,75 @@
   "change": "payments.charge input body.amountMinor: a new required field.",
   "reason": "Pre-release (left-out fields, Dec 25, 2026): leaving `amountMinor` out charged the card the whole balance. Send the amount in minor units, or `\"balance\"`.",
   "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "discounts.activate output data.discount.customerSegmentIds: the answer had one shape and may now have another (variant 0).",
+  "reason": "Pre-release (left-out fields, Dec 25, 2026): `customerSegmentIds` answered `[]` for a discount every customer gets, and the same `[]` sent back meant every customer, so an emptied list opened a discount to all. It now answers `\"all\"`, the word a write takes. Read it before you count or map it: `\"all\"`, or a list of segment ids.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "discounts.archive output data.discount.customerSegmentIds: the answer had one shape and may now have another (variant 0).",
+  "reason": "Pre-release (left-out fields, Dec 25, 2026): `customerSegmentIds` answered `[]` for a discount every customer gets, and the same `[]` sent back meant every customer, so an emptied list opened a discount to all. It now answers `\"all\"`, the word a write takes. Read it before you count or map it: `\"all\"`, or a list of segment ids.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "discounts.create output data.discount.customerSegmentIds: the answer had one shape and may now have another (variant 0).",
+  "reason": "Pre-release (left-out fields, Dec 25, 2026): `customerSegmentIds` answered `[]` for a discount every customer gets, and the same `[]` sent back meant every customer, so an emptied list opened a discount to all. It now answers `\"all\"`, the word a write takes. Read it before you count or map it: `\"all\"`, or a list of segment ids.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "discounts.get output data.discount.customerSegmentIds: the answer had one shape and may now have another (variant 0).",
+  "reason": "Pre-release (left-out fields, Dec 25, 2026): `customerSegmentIds` answered `[]` for a discount every customer gets, and the same `[]` sent back meant every customer, so an emptied list opened a discount to all. It now answers `\"all\"`, the word a write takes. Read it before you count or map it: `\"all\"`, or a list of segment ids.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "discounts.pause output data.discount.customerSegmentIds: the answer had one shape and may now have another (variant 0).",
+  "reason": "Pre-release (left-out fields, Dec 25, 2026): `customerSegmentIds` answered `[]` for a discount every customer gets, and the same `[]` sent back meant every customer, so an emptied list opened a discount to all. It now answers `\"all\"`, the word a write takes. Read it before you count or map it: `\"all\"`, or a list of segment ids.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "discounts.update output data.discount.customerSegmentIds: the answer had one shape and may now have another (variant 0).",
+  "reason": "Pre-release (left-out fields, Dec 25, 2026): `customerSegmentIds` answered `[]` for a discount every customer gets, and the same `[]` sent back meant every customer, so an emptied list opened a discount to all. It now answers `\"all\"`, the word a write takes. Read it before you count or map it: `\"all\"`, or a list of segment ids.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "tax_classifications.set input body.items[].variantId: a new required field.",
+  "reason": "Pre-release (left-out fields, Dec 25, 2026): an item without `variantId` classed the product and every SKU without a class of its own, so a SKU's id lost on the way changed the tax of all of them. Send the SKU's id, or `null` for the product itself.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "behaviour: variants.bulk_set_prices refuses a percent or amount change identical to one that failed part way within seven days (409 bulk_run_unfinished).",
+  "reason": "Pre-release (failed bulk changes, Dec 25, 2026): sending the same change again under a new key changed the SKUs already done a second time (+10% twice is +21%). Finish the failed run: send its request again with `continueRunId` set to `details.runId`. A change to a fixed price, and every other bulk write, sets a target and may be repeated as before.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "behaviour: bulk_runs.get and bulk_runs.list answer only the runs over what the app may read; any other run is 404 and on no list.",
+  "reason": "Pre-release (what a run shows, Dec 25, 2026): a run's sample and refusals name the products, stock or customers it changed, so reading it needs the right to read them: `read_products` for price, status and publish runs, `read_inventory` for stock runs, `read_customers` for tag runs. Declare the scope beside the write scope that starts the run.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "behaviour: order_timeline.list answers `body` and `data.reason` of a `request_submitted` event as null to an app without read_conversations.",
+  "reason": "Pre-release (a buyer's own words, Dec 25, 2026): what a buyer writes with a request is what they write in a conversation, which an app reads only with `read_conversations`. The event, its time and its kind stay for every app that reads the order's timeline.",
+  "type": "break"
  }
 ]

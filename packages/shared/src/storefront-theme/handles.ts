@@ -21,6 +21,7 @@
 // caller provides; nothing here reads a database.
 
 import { HANDLE_MAX_LENGTH, HANDLE_PATTERN } from "../handle-rules";
+import { isRecord } from "../record";
 
 export const STOREFRONT_HANDLE_KINDS = ["category", "collection"] as const;
 export type StorefrontHandleKind = (typeof STOREFRONT_HANDLE_KINDS)[number];
@@ -36,10 +37,6 @@ export type StorefrontHandleLookup = (ref: StorefrontHandleRef) => string | null
 
 const ID_REFERENCE = /^@(category|collection):([a-z0-9]+(?:-[a-z0-9]+)*)$/;
 const LINK_REFERENCE = /^\/(collections|categories)\/@([a-z0-9]+(?:-[a-z0-9]+)*)([?#].*)?$/s;
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 function validHandle(handle: string): boolean {
   return handle.length <= HANDLE_MAX_LENGTH && HANDLE_PATTERN.test(handle);

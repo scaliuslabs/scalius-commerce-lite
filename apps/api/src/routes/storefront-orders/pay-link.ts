@@ -19,7 +19,7 @@ import { publishedMediaObjectKey } from "@scalius/core/modules/media-references"
 import { storedObjectKeyUrl } from "@scalius/core/integrations/storage";
 import { fromMinor } from "@scalius/shared/money";
 import { authMiddleware } from "../../middleware/auth";
-import { errorResponses, serviceUnavailableResponse, successEnvelope } from "../../schemas/responses";
+import { successEnvelope } from "../../schemas/responses";
 import { ok } from "../../utils/api-response";
 import { validateReceiptToken } from "../../utils/order-receipt-token";
 import { NotFoundError } from "../../utils/api-error";
@@ -93,9 +93,8 @@ app.openapi(createRoute({
         },
       },
     },
-    ...errorResponses,
-    503: serviceUnavailableResponse,
   },
+  errors: [503],
 }), async (c) => {
   const db = c.get("db");
   c.header("Cache-Control", "private, no-cache, no-store, must-revalidate");

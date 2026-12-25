@@ -21,7 +21,7 @@ import {
 import { NotFoundError, ServiceUnavailableError, UnauthorizedError } from "../../utils/api-error";
 import { requireWithinRateLimit } from "../../utils/rate-limit";
 import { noContent, ok } from "../../utils/api-response";
-import { errorResponses, jsonBody, jsonResponse, noContentResponse, successEnvelope } from "../../schemas/responses";
+import { jsonBody, jsonResponse, noContentResponse, successEnvelope } from "../../schemas/responses";
 
 const app = adminRouter();
 const TAG = "Admin - Web Push";
@@ -63,7 +63,6 @@ app.openapi(createRoute({
       available: z.boolean(),
       devices: z.array(deviceSchema),
     }))),
-    ...errorResponses,
   },
 }), async (c) => {
   const [publicKey, sender, devices] = await Promise.all([
@@ -108,7 +107,6 @@ app.openapi(createRoute({
     200: jsonResponse("What the push service answered", successEnvelope(z.object({
       outcome: z.enum(["sent", "failed", "gone"]).openapi({ description: "`gone`: the browser dropped the subscription, so it was removed." }),
     }))),
-    ...errorResponses,
   },
 }), async (c) => {
   const userId = staffId(c);
@@ -130,7 +128,7 @@ app.openapi(createRoute({
   tags: [TAG],
   summary: "Subscribe this browser to staff notifications",
   request: { body: jsonBody(subscriptionBody) },
-  responses: { 200: jsonResponse("Subscribed", successEnvelope(z.object({ id: z.string() }))), ...errorResponses },
+  responses: { 200: jsonResponse("Subscribed", successEnvelope(z.object({ id: z.string() }))) },
 }), async (c) => {
   const saved = await savePushSubscription(c.get("db"), { audience: "staff", userId: staffId(c) }, parsePushSubscription(c.req.valid("json")));
   return ok(c, saved);
@@ -145,7 +143,7 @@ app.openapi(createRoute({
   tags: [TAG],
   summary: "Unsubscribe this browser",
   request: { body: jsonBody(z.object({ endpoint: z.string().max(2048) })) },
-  responses: { 204: noContentResponse, ...errorResponses },
+  responses: { 204: noContentResponse },
 }), async (c) => {
   await deletePushSubscription(c.get("db"), { audience: "staff", userId: staffId(c) }, c.req.valid("json").endpoint);
   return noContent(c);
@@ -164,7 +162,7 @@ app.openapi(createRoute({
   tags: [TAG],
   summary: "Remove one of this staff member's browsers",
   request: { params: z.object({ id: z.string().min(1).max(68) }) },
-  responses: { 204: noContentResponse, ...errorResponses },
+  responses: { 204: noContentResponse },
 }), async (c) => {
   if (!(await deleteStaffPushDevice(c.get("db"), staffId(c), c.req.valid("param").id))) throw new NotFoundError("Device not found");
   return noContent(c);

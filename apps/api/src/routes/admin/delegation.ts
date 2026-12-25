@@ -1,6 +1,8 @@
 // Whose authority a staff, role or permission write delegates.
 import type { Context } from "hono";
+import { eq } from "drizzle-orm";
 import { getUserPermissions, isSuperAdmin } from "@scalius/core/auth/rbac/helpers";
+import { user } from "@scalius/database/schema";
 import { getAllPermissionNames } from "@scalius/core/auth/rbac/permissions";
 import { ForbiddenError } from "../../utils/api-error";
 
@@ -32,6 +34,19 @@ export function assertPermissionSubset(
 }
 
 /**
+ * What the caller holds at this moment. The rights the request came in with
+ * may have been taken since, and an account suspended, before it writes.
+ */
+export async function callerPermissionsNow(c: Context): Promise<ReadonlySet<string>> {
+    const db = c.get("db");
+    const id = c.get("user").id;
+    const account = await db.select({ banned: user.banned }).from(user).where(eq(user.id, id)).get();
+    if (!account || account.banned) return new Set();
+    const [granted, now] = [c.get("adminPermissions") as ReadonlySet<string> | undefined, await getUserPermissions(db, id)];
+    return new Set([...now].filter((name) => granted?.has(name)));
+}
+
+/**
  * Suspending, restoring or removing someone takes away or gives back all
  * they may do, so it needs all of it. The store owner's account is left to
  * the route's own refusal.
@@ -43,7 +58,7 @@ export async function assertMayChangeStaff(c: Context, userId: string): Promise<
     if (await isSuperAdmin(db, userId)) return;
     assertPermissionSubset(
         delegator,
-        c.get("adminPermissions"),
+        await callerPermissionsNow(c),
         await getUserPermissions(db, userId),
         "You cannot change the access of someone with permissions you do not have",
     );

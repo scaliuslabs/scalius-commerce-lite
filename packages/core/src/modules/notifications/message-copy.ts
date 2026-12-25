@@ -214,7 +214,7 @@ const EN: MessageCopy = {
   },
   paymentCallbacksRefused: {
     title: (gateway) => `${gateway} payments are not being recorded`,
-    body: (gateway) => `${gateway} is reporting payments, but its settings are missing or cannot be read, so orders stay unpaid. Save them again in Settings → Payments. ${gateway} sends the payments again after that.`,
+    body: (gateway) => `${gateway} is reporting payments, but its key is missing or cannot be read. Orders paid with ${gateway} stay unpaid until the key is corrected in Settings → Payments. If you cannot change it, tell the store's owner. ${gateway} sends the payments again after that.`,
   },
   channelBlocked: {
     channel: { email: "Email", sms: "SMS", whatsapp: "WhatsApp", push: "Push" },
@@ -354,7 +354,7 @@ const BN: MessageCopy = {
   },
   paymentCallbacksRefused: {
     title: (gateway) => `${gateway} পেমেন্ট রেকর্ড হচ্ছে না`,
-    body: (gateway) => `${gateway} পেমেন্টের খবর পাঠাচ্ছে, কিন্তু এর সেটিংস নেই বা পড়া যাচ্ছে না, তাই অর্ডার অপরিশোধিত থাকছে। সেটিংস → পেমেন্ট থেকে আবার সেভ করুন। এরপর ${gateway} পেমেন্টের খবর আবার পাঠাবে।`,
+    body: (gateway) => `${gateway} পেমেন্টের খবর পাঠাচ্ছে, কিন্তু এর কী নেই বা পড়া যাচ্ছে না। সেটিংস → পেমেন্ট থেকে কী ঠিক না করা পর্যন্ত ${gateway} দিয়ে পরিশোধ করা অর্ডার অপরিশোধিত থাকবে। আপনি বদলাতে না পারলে স্টোরের মালিককে জানান। এরপর ${gateway} পেমেন্টের খবর আবার পাঠাবে।`,
   },
   channelBlocked: {
     channel: { email: "ইমেইল", sms: "এসএমএস", whatsapp: "হোয়াটসঅ্যাপ", push: "পুশ" },

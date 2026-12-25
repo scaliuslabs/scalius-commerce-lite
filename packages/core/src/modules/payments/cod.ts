@@ -302,7 +302,7 @@ export async function prepareCODCollection(
   // What is above counts as received, like any money that comes late, unless the order was given money back.
   const countsAbove = countsLateMoney({ status: order.status, paymentStatus: stateAfter(paysMinor).paymentStatus });
   const next = stateAfter(countsAbove ? collection.collectedAmountMinor : paysMinor);
-  const isBalanceCollection = paymentPlan !== undefined && paysMinor > 0 && paymentPlan.status !== PaymentPlanStatus.COMPLETED;
+  const isBalanceCollection = paymentPlan != null && paysMinor > 0 && paymentPlan.status !== PaymentPlanStatus.COMPLETED;
   if (isBalanceCollection) {
     if (paymentPlan.status !== PaymentPlanStatus.DEPOSIT_PAID) {
       throw new ValidationError(

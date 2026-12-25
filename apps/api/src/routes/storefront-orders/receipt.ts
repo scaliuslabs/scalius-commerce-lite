@@ -80,9 +80,6 @@ import { validateReceiptToken } from "../../utils/order-receipt-token";
 import { ok } from "../../utils/api-response";
 import {
   successEnvelope,
-  errorResponses,
-  serviceUnavailableResponse,
-  conflictResponse,
 } from "../../schemas/responses";
 import { authMiddleware } from "../../middleware/auth";
 import { getTrustedClientIp } from "../../utils/client-ip";
@@ -300,7 +297,6 @@ const orderLookupStatusRoute = createRoute({
       description: "Where the order is",
       content: { "application/json": { schema: successEnvelope(z.object({ order: orderLookupStatusSchema })) } },
     },
-    ...errorResponses,
   },
 });
 
@@ -442,10 +438,8 @@ const sendOrderLookupOtpRoute = createRoute({
         },
       },
     },
-    409: conflictResponse,
-    503: serviceUnavailableResponse,
-    ...errorResponses,
   },
+  errors: [409, 503],
 });
 
 app.openapi(sendOrderLookupOtpRoute, async (c) => {
@@ -507,7 +501,6 @@ const verifyOrderLookupOtpRoute = createRoute({
         },
       },
     },
-    ...errorResponses,
   },
 });
 
@@ -559,8 +552,8 @@ const getOrderReceiptRoute = createRoute({
         },
       },
     },
-    404: errorResponses[404],
   },
+  onlyErrors: [404],
 });
 
 app.openapi(getOrderReceiptRoute, async (c) => {
@@ -842,7 +835,6 @@ const createOwnerReceiptProofRoute = createRoute({
         },
       },
     },
-    ...errorResponses,
   },
 });
 

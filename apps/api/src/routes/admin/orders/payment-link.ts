@@ -18,7 +18,7 @@ import { isReady } from "@scalius/shared/readiness";
 import { SETTLED_SHIPMENT_STATUSES } from "@scalius/shared/shipment-state";
 import { notificationSender } from "../../../background/notification-sender";
 import { requestAppProviders } from "../../../plugins/providers/app-providers";
-import { serviceUnavailableResponse, successEnvelope } from "../../../schemas/responses";
+import { successEnvelope } from "../../../schemas/responses";
 import { isoTimestampSchema, nullableIsoTimestampSchema } from "../../../schemas/timestamps";
 import { AppError, NotFoundError, ServiceUnavailableError, ValidationError } from "../../../utils/api-error";
 import { ok } from "../../../utils/api-response";
@@ -27,7 +27,6 @@ import { resolvePaymentSessionRecovery } from "../../payment/payment-session-cre
 import { adminRouter } from "../admin-router";
 import { idempotencyKeyHeaderSchema, scopedRequestKey } from "../idempotency";
 import { requestActorId } from "../request-actor";
-import { adminOrderResourceMutationErrorResponses } from "./shared";
 
 const app = adminRouter();
 const paramsSchema = z.object({ id: z.string() });
@@ -54,10 +53,8 @@ const paymentLinkSchema = z.object({
   }),
 }).openapi("OrderPaymentLink");
 
-const errors = { ...adminOrderResourceMutationErrorResponses, 503: serviceUnavailableResponse };
 const response = (description: string) => ({
   200: { description, content: { "application/json": { schema: successEnvelope(paymentLinkSchema) } } },
-  ...errors,
 });
 
 type LinkContext = Parameters<typeof resolvePaymentSessionRecovery>[0];
@@ -133,6 +130,7 @@ const paymentLinkRoute = createRoute({
   summary: "Check whether an order can be paid online and how a payment link would be sent",
   request: { params: paramsSchema },
   responses: response("Whether a payment link would work, the amount, and where it can be sent"),
+  errors: [409, 503],
 });
 
 app.openapi(paymentLinkRoute, async (c) => ok(c, (await readPaymentLink(c, c.req.valid("param").id)).link));
@@ -177,8 +175,8 @@ const sendPaymentLinkRoute = createRoute({
         },
       },
     },
-    ...errors,
   },
+  errors: [409, 503],
 });
 
 app.openapi(sendPaymentLinkRoute, async (c) => {
@@ -244,6 +242,7 @@ const turnOffPaymentLinkRoute = createRoute({
   description: "The links stop opening the order at once, no order email carries one, and a message with one that is still waiting is not sent, until staff send a new link. A payment the buyer already started still lands on the order.",
   request: { params: paramsSchema },
   responses: response("The order's payment link state, with no active links"),
+  errors: [409, 503],
 });
 
 app.openapi(turnOffPaymentLinkRoute, async (c) => {
