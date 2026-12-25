@@ -274,7 +274,11 @@ function moneylessConditions<Count extends z.ZodType<number | null | undefined>>
   ] as const;
 }
 
-function checkRange(min: number | null | undefined, max: number | null | undefined, context: z.RefinementCtx): void {
+type RangeEnd = number | null | undefined;
+/** A condition's ends, in either contract's spelling. Read loosely: narrowing by `field` does not reach a generic condition's own keys. */
+type Ends = { field: string; min?: RangeEnd; max?: RangeEnd; minMinor?: RangeEnd; maxMinor?: RangeEnd };
+
+function checkRange(min: RangeEnd, max: RangeEnd, context: z.RefinementCtx): void {
   if (min == null && max == null) {
     context.addIssue({ code: "custom", message: "Give a minimum, a maximum or both." });
   } else if (min != null && max != null && min > max) {
@@ -294,7 +298,8 @@ function conditionSchema<Money extends z.ZodType<number | null | undefined>, Cou
     ...moneylessConditions(count),
   ]).superRefine((condition, context) => {
     checkCustomField(condition, context);
-    if (condition.field === "amount_spent" || condition.field === "orders_count") checkRange(condition.min, condition.max, context);
+    const { field, min, max } = condition as Ends;
+    if (field === "amount_spent" || field === "orders_count") checkRange(min, max, context);
   });
 }
 
@@ -379,8 +384,9 @@ function appConditionSchema<Money extends z.ZodType<number | null | undefined>, 
     ...moneylessConditions(count),
   ]).superRefine((condition, context) => {
     checkCustomField(condition, context);
-    if (condition.field === "amount_spent") checkRange(condition.minMinor, condition.maxMinor, context);
-    if (condition.field === "orders_count") checkRange(condition.min, condition.max, context);
+    const { field, min, max, minMinor, maxMinor } = condition as Ends;
+    if (field === "amount_spent") checkRange(minMinor, maxMinor, context);
+    if (field === "orders_count") checkRange(min, max, context);
   });
 }
 const spentMinor = /* @__PURE__ */ (() => minorMoney(z.number().int().min(0).max(MONEY_MINOR_MAX)))();

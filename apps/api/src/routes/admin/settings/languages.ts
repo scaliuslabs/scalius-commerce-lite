@@ -18,7 +18,7 @@ import {
 } from "@scalius/core/modules/translations";
 import { created, ok } from "../../../utils/api-response";
 import { boundedPage, boundedPageQuery, nextCursorSchema } from "../../../utils/bounded-page";
-import { conflictResponse, errorResponses, jsonBody, jsonResponse, successEnvelope } from "../../../schemas/responses";
+import { jsonBody, jsonResponse, successEnvelope } from "../../../schemas/responses";
 import {
   createStoreLanguageSchema,
   storeLanguageLocaleParam,
@@ -34,8 +34,6 @@ const TAG = "Admin - Languages";
 /** ISO 639-1 has fewer two-letter codes than this. */
 const LANGUAGES_BOUND = 200;
 const languageEnvelope = successEnvelope(z.object({ language: storeLanguageSchema }));
-const writeResponses = { ...errorResponses, 409: conflictResponse };
-
 app.openapi(createRoute({
   operationId: "dashboard.languages.list",
   // Settings → Languages (MARKETS-DESIGN D9): the store's languages, publishing and the default language.
@@ -48,10 +46,7 @@ app.openapi(createRoute({
   summary: "The store's languages: the default first",
   description: "Each language with whether it is published, whether it is the default (the store's own URL and the source text), the market web addresses in it and how many resources have a translation in it. The default comes first, then the others by code.",
   request: { query: z.object(boundedPageQuery(LANGUAGES_BOUND)) },
-  responses: {
-    200: jsonResponse("Languages", successEnvelope(z.object({ languages: z.array(storeLanguageSchema), nextCursor: nextCursorSchema }))),
-    ...errorResponses,
-  },
+  responses: { 200: jsonResponse("Languages", successEnvelope(z.object({ languages: z.array(storeLanguageSchema), nextCursor: nextCursorSchema }))) },
 }), async (c) => {
   const query = c.req.valid("query");
   const order = (language: { isDefault: boolean; locale: string }) => `${language.isDefault ? 0 : 1}:${language.locale}`;
@@ -77,7 +72,8 @@ app.openapi(createRoute({
   summary: "Add a language",
   description: "A new language is unpublished unless `published` is true: translate the store first, then publish it and give a market a web address in it (Settings → Markets). At most 20 published languages.",
   request: { body: jsonBody(createStoreLanguageSchema) },
-  responses: { 201: jsonResponse("The new language", languageEnvelope), ...writeResponses },
+  responses: { 201: jsonResponse("The new language", languageEnvelope) },
+  errors: [409],
 }), async (c) => {
   return created(c, { language: await addStoreLanguage(c.get("db"), c.req.valid("json")) });
 });
@@ -92,7 +88,8 @@ app.openapi(createRoute({
   summary: "Publish, unpublish or make a language the default",
   description: "`published: false` takes the language's market web addresses offline (the default language is always published). `isDefault: true` makes it the language of the store's own URL and publishes it; the checkout copy in use follows it.",
   request: { params: storeLanguageLocaleParam, body: jsonBody(updateStoreLanguageSchema) },
-  responses: { 200: jsonResponse("The language", languageEnvelope), ...writeResponses },
+  responses: { 200: jsonResponse("The language", languageEnvelope) },
+  errors: [409],
 }), async (c) => {
   const db = c.get("db");
   const { locale } = c.req.valid("param");
@@ -113,7 +110,8 @@ app.openapi(createRoute({
   summary: "Remove a language with its translations",
   description: "Deletes the language, every translation and localized web address in it. Refused while a market's web address uses it (409).",
   request: { params: storeLanguageLocaleParam },
-  responses: { 200: jsonResponse("Removed", successEnvelope(z.object({ locale: z.string() }))), ...writeResponses },
+  responses: { 200: jsonResponse("Removed", successEnvelope(z.object({ locale: z.string() }))) },
+  errors: [409],
 }), async (c) => {
   const { locale } = c.req.valid("param");
   await removeStoreLanguage(c.get("db"), locale);

@@ -14,6 +14,8 @@ import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { approvalClassOf } from "../../shared/src/agent-approval-class.ts";
 
+export { approvalClassOf };
+
 const packageRoot = fileURLToPath(new URL("..", import.meta.url));
 export const MANIFEST_PATH = join(packageRoot, "../../apps/api/src/generated/agent-operations.gen.txt");
 export const SOURCE_PATH = join(packageRoot, "scripts/recipes.source.json");

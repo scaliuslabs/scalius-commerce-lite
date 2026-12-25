@@ -1,6 +1,7 @@
 export declare const MANIFEST_PATH: string;
 export declare const SOURCE_PATH: string;
 export declare const REFERENCE_MAX_BYTES: number;
+export declare function approvalClassOf(operation: unknown, sent?: readonly string[]): string | null;
 export declare function loadManifest(path?: string): unknown;
 export declare function loadSource(path?: string): unknown;
 export declare function requiredInputs(manifest: unknown, operation: unknown): string[];

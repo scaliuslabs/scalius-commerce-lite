@@ -10,6 +10,7 @@ import { z } from "zod";
 
 import type { Database } from "@scalius/database/client";
 
+import { PROMOTION_LIMIT_FIELDS } from "./promotions.evaluator";
 import { createPromotionDraft, getPromotionAggregate, updatePromotionDraft } from "./promotions.service";
 import {
     promotionConditionInputSchema,

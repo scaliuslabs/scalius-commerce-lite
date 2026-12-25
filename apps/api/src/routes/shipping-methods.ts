@@ -12,7 +12,7 @@ import { getCurrencyConfig } from "@scalius/core/modules/settings";
 import { fromMinor } from "@scalius/shared/money";
 
 import { ok } from "../utils/api-response";
-import { errorResponses, jsonResponse, successEnvelope } from "../schemas/responses";
+import { jsonResponse, successEnvelope } from "../schemas/responses";
 const app = new OpenAPIHono<{ Bindings: Env }>();
 
 const locationId = z.string().trim().min(1).max(128).optional();
@@ -75,9 +75,8 @@ const listShippingMethodsRoute = createRoute({
         }),
       })).max(100),
     }))),
-    400: errorResponses[400],
-    500: errorResponses[500],
-  }
+  },
+  onlyErrors: [400, 500],
 });
 
 app.openapi(listShippingMethodsRoute, async (c) => {

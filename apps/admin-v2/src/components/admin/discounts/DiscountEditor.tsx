@@ -24,7 +24,6 @@ import {
   exceedsEveryPrice,
   generateDiscountCode,
   hasNoStart,
-  latinDigits,
   summarizeDraft,
   sameDiscountDraft,
   validateDraft,
@@ -42,6 +41,7 @@ import { Button } from "~/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
 import { Checkbox } from "~/components/ui/checkbox";
 import { Input } from "~/components/ui/input";
+import { NumberTextInput } from "~/components/ui/number-input";
 import { ChoiceField, Field, FieldAction, FieldRow, FieldSet } from "~/components/ui/field";
 import { RadioGroup, RadioGroupItem } from "~/components/ui/radio-group";
 import { SearchableSelect } from "~/components/ui/searchable-select";
@@ -67,26 +67,6 @@ import {
 import { DateInput } from "~/components/ui/date-input";
 
 type NumericField = "value" | "freeShippingMinimum" | "freeShippingMaxRate" | "minimumValue" | "buyValue" | "getQuantity" | "getValue" | "usesPerOrder" | "totalUses";
-
-/** A number field that takes Bangla digits too (typed ১০ becomes 10); the symbol or "%" sits inside it (F3). */
-function NumberInput({ value, whole, prefix, suffix, onValue }: {
-  value: string;
-  whole?: boolean;
-  prefix?: string;
-  suffix?: string;
-  onValue: (value: string) => void;
-}) {
-  return (
-    <Input
-      inputMode={whole ? "numeric" : "decimal"}
-      autoComplete="off"
-      prefix={prefix}
-      suffix={suffix}
-      value={value}
-      onChange={(event) => onValue(latinDigits(event.target.value))}
-    />
-  );
-}
 
 function CheckRow({ id, label, checked, onChange }: {
   id: string;
@@ -246,12 +226,12 @@ function EditorPage({ type, discount }: { type: DiscountType; discount?: Discoun
     { whole, help, money, percent }: { whole?: boolean; help?: string; money?: boolean; percent?: boolean } = {},
   ) => (
     <Field id={id} label={label} help={help} error={shown(field)}>
-      <NumberInput
-        whole={whole}
+      <NumberTextInput
+        integer={whole}
         prefix={money ? symbol : undefined}
         suffix={percent ? "%" : undefined}
         value={draft[field]}
-        onValue={(value) => update({ [field]: value })}
+        onValueChange={(value) => update({ [field]: value })}
       />
     </Field>
   );
@@ -465,11 +445,11 @@ function EditorPage({ type, discount }: { type: DiscountType; discount?: Discoun
                       error={shown("value")}
                       help={aboveEveryPrice ? <span className="text-warning">{t("warnAboveEveryPrice")}</span> : undefined}
                     >
-                      <NumberInput
+                      <NumberTextInput
                         prefix={draft.valueKind === "percentage" ? undefined : symbol}
                         suffix={draft.valueKind === "percentage" ? "%" : undefined}
                         value={draft.value}
-                        onValue={(value) => update({ value })}
+                        onValueChange={(value) => update({ value })}
                       />
                     </Field>
                   </FieldRow>

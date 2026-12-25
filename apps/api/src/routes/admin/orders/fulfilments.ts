@@ -28,14 +28,12 @@ import {
   jsonBody,
   jsonResponse,
   namedSharedSchema,
-  serviceUnavailableResponse,
   successEnvelope,
 } from "../../../schemas/responses";
 import {
     fulfillmentTypeSchema,
     orderFulfilmentLineSchema,
 } from "../../../schemas/order-lines";
-import { adminOrderResourceMutationErrorResponses } from "./shared";
 import { optionalOrderRevisionSchema, orderResourceSchema, readOrderResource } from "../order-resource";
 import { readFulfillmentRepresentation } from "../../../events/representations";
 import { EVENT_REPRESENTATION_SCHEMAS } from "@scalius/shared/events";
@@ -50,10 +48,6 @@ import { MAX_MINOR_AMOUNT } from "@scalius/shared/money";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
 const app = adminRouter();
-
-function actorIdOf(c: Parameters<typeof requestStaffId>[0]): string | null {
-    return requestStaffId(c);
-}
 
 const requestKeySchema = z.string().uuid().openapi({
     description: "Retry key: repeating the request returns the first result instead of acting twice.",
@@ -122,11 +116,8 @@ const createFulfilmentRoute = createRoute({
     summary: "Hand over order lines: send with your own rider, picked up at the counter, or service done",
     description: "The only way units are marked handed over. When the last line that blocks delivery is handed over and the money is settled, the order becomes delivered (pickup and service); the last ship line makes it shipped.",
     request: { params: z.object({ id: z.string() }), body: jsonBody(createFulfilmentBodySchema) },
-    responses: {
-        201: jsonResponse("Fulfilment recorded", successEnvelope(fulfilmentResultSchema)),
-        ...adminOrderResourceMutationErrorResponses,
-        503: serviceUnavailableResponse,
-    },
+    responses: { 201: jsonResponse("Fulfilment recorded", successEnvelope(fulfilmentResultSchema)) },
+    onlyErrors: [400, 401, 403, 404, 409, 503],
 });
 
 app.openapi(createFulfilmentRoute, async (c) => {
@@ -178,7 +169,7 @@ export interface HandOverInput {
  */
 export async function handOverOrderLines(c: Context<{ Bindings: Env }>, orderId: string, body: HandOverInput) {
     const db = c.get("db");
-    const actorId = actorIdOf(c);
+    const actorId = requestStaffId(c);
     const result = await recordOrderFulfilment(db, orderId, fulfilmentInputOf(c, body), { type: "admin", id: actorId });
 
     // Cash taken at the counter settled the order in the same batch.
@@ -256,9 +247,8 @@ const voidFulfilmentRoute = createRoute({
             quantity: z.number().int(),
             replayed: z.boolean(),
         }))),
-        ...adminOrderResourceMutationErrorResponses,
-        503: serviceUnavailableResponse,
     },
+    onlyErrors: [400, 401, 403, 404, 409, 503],
 });
 
 app.openapi(voidFulfilmentRoute, async (c) => {
@@ -269,7 +259,7 @@ app.openapi(voidFulfilmentRoute, async (c) => {
         await recordOrderEvent(db, {
             orderId,
             kind: "parcel_returned",
-            actorId: actorIdOf(c),
+            actorId: requestStaffId(c),
             requestKey: `void:${fulfillmentId}`,
             data: { quantity: result.quantity },
         });
@@ -306,9 +296,8 @@ const pickupReadyRoute = createRoute({
             pickupReadyAt: isoTimestampSchema,
             replayed: z.boolean(),
         }))),
-        ...adminOrderResourceMutationErrorResponses,
-        503: serviceUnavailableResponse,
     },
+    onlyErrors: [400, 401, 403, 404, 409, 503],
 });
 
 app.openapi(pickupReadyRoute, async (c) => {
@@ -319,7 +308,7 @@ app.openapi(pickupReadyRoute, async (c) => {
         await recordOrderEvent(db, {
             orderId,
             kind: "status_changed",
-            actorId: actorIdOf(c),
+            actorId: requestStaffId(c),
             requestKey: `pickup-ready:${orderId}`,
             data: { pickupReady: true },
         });

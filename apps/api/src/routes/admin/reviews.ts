@@ -21,7 +21,7 @@ import {
 } from "@scalius/core/modules/reviews";
 import { storedObjectKeyUrl } from "@scalius/core/integrations/storage";
 import { created, ok } from "../../utils/api-response";
-import { conflictResponse, errorResponses, jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
+import { jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
 import {
   adminReviewListQuerySchema,
   adminReviewPageSchema,
@@ -34,7 +34,6 @@ import {
   reviewSettingsSchema,
 } from "../../schemas/reviews";
 
-import { UnauthorizedError } from "../../utils/api-error";
 import { requireStaffId } from "./request-actor";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
@@ -42,8 +41,6 @@ const app = adminRouter();
 
 const TAG = "Admin - Reviews";
 const reviewParam = z.object({ id: z.string().trim().min(1).max(80) });
-const writeResponses = { ...errorResponses, 409: conflictResponse };
-
 function staffUserId(c: Context<{ Bindings: Env }>): string {
   return requireStaffId(c, "Sign in again to moderate reviews.");
 }
@@ -63,7 +60,7 @@ app.openapi(createRoute({
   tags: [TAG],
   summary: "The review moderation queue, newest first (25 per page)",
   request: { query: adminReviewListQuerySchema },
-  responses: { 200: jsonResponse("Reviews", successEnvelope(adminReviewPageSchema)), ...errorResponses },
+  responses: { 200: jsonResponse("Reviews", successEnvelope(adminReviewPageSchema)) },
 }), async (c) => {
   const page = await listAdminReviews(c.get("db"), c.req.valid("query"));
   return ok(c, { items: page.items.map(presentReview), nextCursor: page.nextCursor });
@@ -79,7 +76,7 @@ app.openapi(createRoute({
   tags: [TAG],
   summary: "Review counts per status, and one product's rating stats when asked",
   request: { query: z.object({ productId: z.string().trim().min(1).max(128).optional() }) },
-  responses: { 200: jsonResponse("Counts", successEnvelope(adminReviewSummarySchema)), ...errorResponses },
+  responses: { 200: jsonResponse("Counts", successEnvelope(adminReviewSummarySchema)) },
 }), async (c) => {
   return ok(c, await getAdminReviewSummary(c.get("db"), { productId: c.req.valid("query").productId }));
 });
@@ -93,7 +90,7 @@ app.openapi(createRoute({
   path: "/settings",
   tags: [TAG],
   summary: "Review settings: on or off, moderation mode, review requests and block words",
-  responses: { 200: jsonResponse("Settings", successEnvelope(reviewSettingsSchema)), ...errorResponses },
+  responses: { 200: jsonResponse("Settings", successEnvelope(reviewSettingsSchema)) },
 }), async (c) => {
   return ok(c, await getReviewSettingsForAdmin(c.get("db")));
 });
@@ -108,7 +105,8 @@ app.openapi(createRoute({
   tags: [TAG],
   summary: "Save review settings against the revision the editor loaded",
   request: { body: jsonBody(reviewSettingsBodySchema) },
-  responses: { 200: jsonResponse("Saved settings", successEnvelope(reviewSettingsSchema)), ...writeResponses },
+  responses: { 200: jsonResponse("Saved settings", successEnvelope(reviewSettingsSchema)) },
+  errors: [409],
 }), async (c) => {
   const { expectedRevision, ...patch } = c.req.valid("json");
   const saved = await saveReviewSettings(c.get("db"), patch, expectedRevision);
@@ -127,7 +125,8 @@ app.openapi(createRoute({
   tags: [TAG],
   summary: "Publish, reject (with a content reason) or restore up to 90 reviews",
   request: { body: jsonBody(moderateReviewsBodySchema) },
-  responses: { 200: jsonResponse("Moderated", successEnvelope(moderateReviewsResultSchema)), ...writeResponses },
+  responses: { 200: jsonResponse("Moderated", successEnvelope(moderateReviewsResultSchema)) },
+  errors: [409],
 }), async (c) => {
   const body = c.req.valid("json");
   const result = await moderateReviews(c.get("db"), { reviews: body.reviews, action: body.action, reason: body.reason });
@@ -145,7 +144,7 @@ app.openapi(createRoute({
   tags: [TAG],
   summary: "One review with its product, order, reply and reviewer thread",
   request: { params: reviewParam },
-  responses: { 200: jsonResponse("Review", successEnvelope(adminReviewSchema)), ...errorResponses },
+  responses: { 200: jsonResponse("Review", successEnvelope(adminReviewSchema)) },
 }), async (c) => {
   return ok(c, presentReview(await getAdminReview(c.get("db"), c.req.valid("param").id)));
 });
@@ -160,7 +159,8 @@ app.openapi(createRoute({
   tags: [TAG],
   summary: "Set or remove the store's public reply (guarded by the review version)",
   request: { params: reviewParam, body: jsonBody(reviewReplyBodySchema) },
-  responses: { 200: jsonResponse("The review", successEnvelope(adminReviewSchema)), ...writeResponses },
+  responses: { 200: jsonResponse("The review", successEnvelope(adminReviewSchema)) },
+  errors: [409],
 }), async (c) => {
   const body = c.req.valid("json");
   const result = await setReviewReply(c.get("db"), {
@@ -183,7 +183,8 @@ app.openapi(createRoute({
   tags: [TAG],
   summary: "Open (or reuse) the private conversation with the reviewer",
   request: { params: reviewParam },
-  responses: { 201: jsonResponse("The review's thread", successEnvelope(z.object({ conversationId: z.string() }))), ...writeResponses },
+  responses: { 201: jsonResponse("The review's thread", successEnvelope(z.object({ conversationId: z.string() }))) },
+  errors: [409],
 }), async (c) => {
   staffUserId(c);
   return created(c, await openReviewThread(c.get("db"), c.req.valid("param").id));

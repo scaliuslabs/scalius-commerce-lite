@@ -34,8 +34,6 @@ import { adminRouter } from "./admin-router";
 import { idempotencyKeyHeaderSchema } from "./idempotency";
 import { requestAppId } from "./request-actor";
 import {
-  conflictResponse,
-  errorResponses,
   jsonBody,
   jsonResponse,
   namedSharedSchema,
@@ -56,9 +54,6 @@ app.use("*", async (c, next) => {
 const TAG = "App API - Warranties";
 const WarrantyResource = namedSharedSchema(EVENT_REPRESENTATION_SCHEMAS.warranty, "WarrantyResource");
 const idParam = z.object({ id: z.string().min(1).max(128) });
-const readResponses = { 400: errorResponses[400], 401: errorResponses[401], 403: errorResponses[403], 404: errorResponses[404], 429: errorResponses[429], 500: errorResponses[500] };
-const writeResponses = { ...errorResponses, 409: conflictResponse };
-
 /** The calling app: coverage is issued and voided by apps only. */
 function appIdOf(c: Context): string {
   const appId = requestAppId(c);
@@ -93,10 +88,7 @@ app.openapi(createRoute({
       policyKey: z.string().regex(/^[a-z0-9][a-z0-9_-]{0,63}$/).optional().openapi({ description: "Only records of this plan (`warranties.issue` `policy.key`)." }),
     }),
   },
-  responses: {
-    200: jsonResponse("A page of warranty records", successEnvelope(z.object({ warranties: z.array(WarrantyResource), nextCursor: nextCursorSchema }))),
-    ...readResponses,
-  },
+  responses: { 200: jsonResponse("A page of warranty records", successEnvelope(z.object({ warranties: z.array(WarrantyResource), nextCursor: nextCursorSchema }))) },
 }), async (c) => {
   const query = c.req.valid("query");
   const db = c.get("db");
@@ -144,7 +136,7 @@ app.openapi(createRoute({
   summary: "Get a warranty record",
   description: "One warranty record, as `warranty.issued` and `warranty.voided` deliveries carry it, with its latest claim.",
   request: { params: idParam },
-  responses: { 200: jsonResponse("The warranty record", successEnvelope(z.object({ warranty: WarrantyResource }))), ...readResponses },
+  responses: { 200: jsonResponse("The warranty record", successEnvelope(z.object({ warranty: WarrantyResource }))) },
 }), async (c) => {
   const [warranty] = await readWarrantyRepresentations(c.get("db"), [c.req.valid("param").id]);
   if (!warranty) throw new NotFoundError("Warranty not found");
@@ -188,7 +180,8 @@ app.openapi(createRoute({
       policy: PlanInput,
     }).strict()),
   },
-  responses: { 200: jsonResponse("The line's records from this app", linePage("issued")), ...writeResponses },
+  responses: { 200: jsonResponse("The line's records from this app", linePage("issued")) },
+  errors: [409],
 }), async (c) => {
   const appId = appIdOf(c);
   const body = c.req.valid("json");
@@ -224,7 +217,8 @@ app.openapi(createRoute({
       quantity: z.number().int().min(0).max(APP_WARRANTY_UNITS_MAX).openapi({ description: "The units of the line whose cover has ended in all." }),
     }).strict()),
   },
-  responses: { 200: jsonResponse("The line's records from this app", linePage("voided")), ...writeResponses },
+  responses: { 200: jsonResponse("The line's records from this app", linePage("voided")) },
+  errors: [409],
 }), async (c) => {
   const appId = appIdOf(c);
   const body = c.req.valid("json");

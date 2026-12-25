@@ -36,8 +36,12 @@ function limited<Field extends string, Shape extends Record<Field, z.ZodType>>(
 const codeInput = z.object({
   code: z.string().trim().min(3).max(50).regex(/^[A-Za-z0-9_-]+$/u, "Codes may contain letters, numbers, underscores, and hyphens only.")
     .openapi({ description: "Saved upper-case." }),
-  isActive: z.boolean().optional().openapi({ description: "Whether buyers can use it. Left out: on for a new code; one the discount has keeps its own." }),
+  isActive: z.boolean().default(true).openapi({ description: "Whether buyers can use it." }),
 }).strict();
+/** A code in an edit: `isActive` left out keeps the one a code the discount has holds. */
+const codeEdit = codeInput.extend({
+  isActive: z.boolean().optional().openapi({ description: "Whether buyers can use it. Left out: on for a new code; one the discount has keeps its own." }),
+});
 
 const conditionInput = z.discriminatedUnion("kind", [
   z.object({
@@ -168,6 +172,7 @@ export const createDiscountBody = z.object(ruleShape).strict().superRefine(refus
 export const updateDiscountBody = z.object({
   expectedRevision: z.number().int().positive().openapi({ description: "The discount's `revision` you read; a discount changed since is refused with 409 and nothing changes." }),
   ...edited(ruleShape),
+  codes: z.array(codeEdit).max(90).optional(),
 }).strict().superRefine(refuseUnscopedProductValue);
 
 type WireRule = z.output<typeof createDiscountBody>;

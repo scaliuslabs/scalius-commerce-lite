@@ -126,9 +126,6 @@ export const OPERATION_PREPARES: Readonly<Record<string, Prepare>> = {
     const { readRefundAttemptForOrder } = await import("@scalius/core/modules/payments");
     if (!await readRefundAttemptForOrder(db, param.id, param.attemptId)) throw new NotFoundError("Refund attempt not found");
   },
-  // Only an app sends or takes back a payout: an agent is told so before anyone is asked.
-  "dashboard.resources.payouts.create": async (c) => { (await import("../routes/admin/resources-payouts")).appIdOf(c); },
-  "dashboard.resources.payouts.reverse": async (c) => { (await import("../routes/admin/resources-payouts")).appIdOf(c); },
   "dashboard.resources.gift_cards.adjust": async (c, db, { param, json, header }) => {
     const [{ prepareGiftCardAdjustment }, { appGiftCardAdjustment }] = await Promise.all([
       import("@scalius/core/modules/gift-cards"),

@@ -46,7 +46,7 @@ import {
 import type { Context } from "hono";
 import { ok, created } from "../../utils/api-response";
 import { NotFoundError } from "../../utils/api-error";
-import { conflictResponse, errorResponses, jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
+import { jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 import type { PermissionName } from "@scalius/core/auth/rbac/types";
 
@@ -101,8 +101,6 @@ function valuesFor(c: Context, values: OwnerValuesWire): OwnerValuesWire {
 }
 
 const idParams = z.object({ id: customFieldDefinitionIdSchema });
-const definitionErrors = { ...errorResponses, 409: conflictResponse };
-
 // ─────────────────────────────────────────
 // Definitions
 // ─────────────────────────────────────────
@@ -122,10 +120,7 @@ const listRoute = createRoute({
   summary: "List custom field definitions",
   description: "Definitions by owner type, in their display order, optionally for one owner type, each with how many owners hold a value. Follow nextCursor for the next page.",
   request: { query: z.object({ ownerType: customFieldOwnerTypeSchema.optional(), ...boundedPageQuery(DEFINITIONS_BOUND) }) },
-  responses: {
-    200: jsonResponse("A page of definitions", successEnvelope(z.object({ definitions: z.array(definitionListItemSchema), nextCursor: nextCursorSchema }))),
-    ...errorResponses,
-  },
+  responses: { 200: jsonResponse("A page of definitions", successEnvelope(z.object({ definitions: z.array(definitionListItemSchema), nextCursor: nextCursorSchema }))) },
 });
 
 customFieldDefinitionRoutes.openapi(listRoute, async (c) => {
@@ -151,7 +146,7 @@ const getRoute = createRoute({
   tags: DEFINITION_TAGS,
   summary: "Get a custom field definition",
   request: { params: idParams },
-  responses: { 200: jsonResponse("Definition", successEnvelope(z.object({ definition: customFieldDefinitionSchema }))), ...errorResponses },
+  responses: { 200: jsonResponse("Definition", successEnvelope(z.object({ definition: customFieldDefinitionSchema }))) },
 });
 
 customFieldDefinitionRoutes.openapi(getRoute, async (c) => {
@@ -170,7 +165,8 @@ const createDefinitionRoute = createRoute({
   summary: "Create a custom field definition",
   description: "Adds a field at the end of its owner type's order. Owner type, namespace, key and type are fixed once created.",
   request: { body: jsonBody(createCustomFieldDefinitionSchema) },
-  responses: { 201: jsonResponse("Definition created", successEnvelope(z.object({ definition: customFieldDefinitionSchema }))), ...definitionErrors },
+  responses: { 201: jsonResponse("Definition created", successEnvelope(z.object({ definition: customFieldDefinitionSchema }))) },
+  errors: [409],
 });
 
 customFieldDefinitionRoutes.openapi(createDefinitionRoute, async (c) => {
@@ -188,10 +184,8 @@ const reorderRoute = createRoute({
   summary: "Reorder the custom fields of an owner type",
   description: "Takes every definition of the owner type, each at its current revision, in the new order (all or none).",
   request: { body: jsonBody(reorderCustomFieldDefinitionsSchema) },
-  responses: {
-    200: jsonResponse("Definitions in their new order", successEnvelope(z.object({ definitions: z.array(definitionListItemSchema) }))),
-    ...definitionErrors,
-  },
+  responses: { 200: jsonResponse("Definitions in their new order", successEnvelope(z.object({ definitions: z.array(definitionListItemSchema) }))) },
+  errors: [409],
 });
 
 customFieldDefinitionRoutes.openapi(reorderRoute, async (c) => {
@@ -209,7 +203,8 @@ const updateRoute = createRoute({
   summary: "Edit a custom field definition",
   description: "Changes the name, description, validations or storefront visibility under the definition's revision. Existing values are not re-validated.",
   request: { params: idParams, body: jsonBody(updateCustomFieldDefinitionSchema) },
-  responses: { 200: jsonResponse("Definition saved", successEnvelope(z.object({ definition: customFieldDefinitionSchema }))), ...definitionErrors },
+  responses: { 200: jsonResponse("Definition saved", successEnvelope(z.object({ definition: customFieldDefinitionSchema }))) },
+  errors: [409],
 });
 
 customFieldDefinitionRoutes.openapi(updateRoute, async (c) => {
@@ -226,10 +221,8 @@ const deleteRoute = createRoute({
   tags: DEFINITION_TAGS,
   summary: "Delete a custom field definition and every value of it",
   request: { params: idParams, query: z.object({ expectedRevision: z.coerce.number().int().min(1) }) },
-  responses: {
-    200: jsonResponse("Definition deleted", successEnvelope(z.object({ id: z.string(), deletedValueCount: z.number().int().min(0) }))),
-    ...definitionErrors,
-  },
+  responses: { 200: jsonResponse("Definition deleted", successEnvelope(z.object({ id: z.string(), deletedValueCount: z.number().int().min(0) }))) },
+  errors: [409],
 });
 
 customFieldDefinitionRoutes.openapi(deleteRoute, async (c) => {
@@ -277,7 +270,7 @@ function registerOwnerValueRoutes(ownerType: CustomFieldOwnerType): void {
     tags: DEFINITION_TAGS,
     summary: `Get a ${label}'s custom fields`,
     request: { params },
-    responses: { ...responses, ...errorResponses },
+    responses,
   });
   customFieldValueRoutes.openapi(getValuesRoute, async (c) => {
     // `value` is opaque JSON on both sides; the schema's type is the contract.
@@ -297,7 +290,8 @@ function registerOwnerValueRoutes(ownerType: CustomFieldOwnerType): void {
     summary: `Set or clear a ${label}'s custom fields`,
     description: "Validates every value and writes them in one batch (all or none). Null, an empty string or an empty list clears a value. Only `custom` namespace fields are writable here.",
     request: { params, body: jsonBody(setCustomFieldValuesSchema) },
-    responses: { ...responses, ...errorResponses, 409: conflictResponse },
+    responses,
+    errors: [409],
   });
   customFieldValueRoutes.openapi(setValuesRoute, async (c) => {
     const values: OwnerValuesWire = await setCustomFieldValues(c.get("db"), ownerType, c.req.valid("param").ownerId, c.req.valid("json"), merchant);

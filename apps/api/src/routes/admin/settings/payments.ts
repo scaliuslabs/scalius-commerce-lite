@@ -7,11 +7,8 @@ import { ValidationError } from "../../../utils/api-error";
 import { getCredentialEncryptionKey, requireEncryptionKey } from "../../../utils/encryption-key";
 
 import {
-  conflictResponse,
-  errorResponses,
   jsonBody,
   jsonResponse,
-  serviceUnavailableResponse,
   successEnvelope,
 } from "../../../schemas/responses";
 import {
@@ -245,7 +242,7 @@ const getPaymentMethodsRoute = createRoute({
     when: "Use when reading the payment methods: cash on delivery (COD), bKash, SSLCommerz, Stripe... and their countries.",
     tags: ["Admin - Settings"],
     summary: "Get active payment methods",
-    responses: { 200: jsonResponse("Payment methods config", successEnvelope(paymentMethodsResponseSchema)), ...errorResponses }
+    responses: { 200: jsonResponse("Payment methods config", successEnvelope(paymentMethodsResponseSchema)) }
 });
 
 app.openapi(getPaymentMethodsRoute, async (c) => {
@@ -363,7 +360,8 @@ const savePaymentMethodsRoute = createRoute({
     tags: ["Admin - Settings"],
     summary: "Save payment methods configuration",
     request: { body: jsonBody(updateMethodsSchema) },
-    responses: { 200: jsonResponse("Payment methods saved", savedRevisionResponse), ...errorResponses, 409: conflictResponse }
+    responses: { 200: jsonResponse("Payment methods saved", savedRevisionResponse) },
+    errors: [409],
 });
 
 app.openapi(savePaymentMethodsRoute, async (c) => {
@@ -471,7 +469,7 @@ const getStripeRoute = createRoute({
     when: "Use when reading Stripe card payment settings.",
     tags: ["Admin - Settings"],
     summary: "Get Stripe settings",
-    responses: { 200: jsonResponse("Stripe settings", successEnvelope(stripeSettingsResponseSchema)), ...errorResponses }
+    responses: { 200: jsonResponse("Stripe settings", successEnvelope(stripeSettingsResponseSchema)) }
 });
 
 app.openapi(getStripeRoute, async (c) => {
@@ -497,12 +495,8 @@ const saveStripeRoute = createRoute({
     tags: ["Admin - Settings"],
     summary: "Save Stripe settings",
     request: { body: jsonBody(saveStripeSchema) },
-    responses: {
-        200: jsonResponse("Stripe settings saved", savedRevisionResponse),
-        ...errorResponses,
-        409: conflictResponse,
-        503: serviceUnavailableResponse,
-    }
+    responses: { 200: jsonResponse("Stripe settings saved", savedRevisionResponse) },
+    errors: [409, 503],
 });
 
 app.openapi(saveStripeRoute, async (c) => {
@@ -578,7 +572,6 @@ app.openapi(createRoute({
             mode: z.enum(["test", "live"]).nullable().openapi({ description: "test: no real money moves. null while the keys are missing or do not belong together." }),
             message: z.string(),
         }))),
-        ...errorResponses,
     },
 }), async (c) => ok(c, await checkStripeKeys(await getStripeSettings(c.get("db"), getCredentialEncryptionKey(c.env as Record<string, unknown>)))));
 
@@ -634,7 +627,8 @@ for (const gateway of ["stripe"] as const) {
         tags: ["Admin - Settings"],
         summary: `Remove the saved ${label} keys and turn ${label} off`,
         request: { body: jsonBody(removeKeysSchema) },
-        responses: { 200: jsonResponse(`${label} keys removed`, savedRevisionResponse), ...errorResponses, 409: conflictResponse },
+        responses: { 200: jsonResponse(`${label} keys removed`, savedRevisionResponse) },
+        errors: [409],
     }), async (c) => {
         const { expectedRevision } = c.req.valid("json");
         const revision = await removeGatewayKeys(c.get("db"), c.env, gateway, expectedRevision, await requestPaymentProviders(c));

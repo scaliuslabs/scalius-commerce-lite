@@ -34,12 +34,9 @@ import { adminRouter } from "./admin-router";
 import { idempotencyKeyHeaderSchema } from "./idempotency";
 import { requestAppId } from "./request-actor";
 import {
-  conflictResponse,
-  errorResponses,
   jsonBody,
   jsonResponse,
   namedSharedSchema,
-  serviceUnavailableResponse,
   successEnvelope,
 } from "../../schemas/responses";
 import { nextCursorSchema } from "../../utils/bounded-page";
@@ -65,8 +62,6 @@ const TAG = "App API - Payouts";
 const PayoutResource = namedSharedSchema(EVENT_REPRESENTATION_SCHEMAS.payout, "PayoutResource");
 const payoutEnvelope = successEnvelope(z.object({ payout: PayoutResource }));
 const idParam = z.object({ id: z.string().min(1).max(128) });
-const readResponses = { 400: errorResponses[400], 401: errorResponses[401], 403: errorResponses[403], 404: errorResponses[404], 429: errorResponses[429], 500: errorResponses[500] };
-
 /** The calling app: payouts are sent and read by apps only. */
 export function appIdOf(c: Context): string {
   const appId = requestAppId(c);
@@ -99,10 +94,7 @@ app.openapi(createRoute({
       status: z.enum(PAYOUT_STATUSES).optional().openapi({ description: "Only payouts in this status." }),
     }),
   },
-  responses: {
-    200: jsonResponse("A page of payouts", successEnvelope(z.object({ payouts: z.array(PayoutResource), nextCursor: nextCursorSchema }))),
-    ...readResponses,
-  },
+  responses: { 200: jsonResponse("A page of payouts", successEnvelope(z.object({ payouts: z.array(PayoutResource), nextCursor: nextCursorSchema }))) },
 }), async (c) => {
   const appId = appIdOf(c);
   const query = c.req.valid("query");
@@ -137,7 +129,7 @@ app.openapi(createRoute({
   summary: "Get one of the app's payouts",
   description: "A payout this app sent, as `payout.created` and `payout.updated` deliveries carry it. Another app's payout reads as 404.",
   request: { params: idParam },
-  responses: { 200: jsonResponse("The payout", payoutEnvelope), ...readResponses },
+  responses: { 200: jsonResponse("The payout", payoutEnvelope) },
 }), async (c) => {
   const db = c.get("db");
   const row = await getAppPayout(db, appIdOf(c), c.req.valid("param").id);
@@ -175,10 +167,8 @@ app.openapi(createRoute({
   responses: {
     200: jsonResponse("The payout this key already sent", payoutEnvelope),
     201: jsonResponse("The payout", payoutEnvelope),
-    ...errorResponses,
-    409: conflictResponse,
-    503: serviceUnavailableResponse,
   },
+  errors: [409, 503],
 }), async (c) => {
   const appId = appIdOf(c);
   const body = c.req.valid("json");
@@ -234,10 +224,8 @@ app.openapi(createRoute({
   responses: {
     200: jsonResponse("The payout, with the reversal this key already made", reversalEnvelope),
     201: jsonResponse("The payout, with the new reversal", reversalEnvelope),
-    ...errorResponses,
-    409: conflictResponse,
-    503: serviceUnavailableResponse,
   },
+  errors: [409, 503],
 }), async (c) => {
   const appId = appIdOf(c);
   const body = c.req.valid("json");

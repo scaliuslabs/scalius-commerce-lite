@@ -4,7 +4,7 @@ import { search } from "@scalius/core/modules/catalog";
 import { isSearchableQuery } from "@scalius/shared/search-query";
 
 import { ok } from "../utils/api-response";
-import { errorResponses, jsonResponse, successEnvelope } from "../schemas/responses";
+import { jsonResponse, successEnvelope } from "../schemas/responses";
 import {
   normalizePublicFtsSearchQuery,
 } from "../utils/public-search-query";
@@ -137,10 +137,8 @@ const searchRoute = createRoute({
         description: "Set when `q` matched nothing and these results are for the closest catalog words instead (typo or Bangla correction).",
       }),
     }))),
-    400: errorResponses[400],
-    429: errorResponses[429],
-    500: errorResponses[500],
-  }
+  },
+  onlyErrors: [400, 429, 500],
 });
 
 app.openapi(searchRoute, async (c) => {

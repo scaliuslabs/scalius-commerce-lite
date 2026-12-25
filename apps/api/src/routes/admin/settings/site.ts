@@ -82,11 +82,8 @@ import {
 import { ok } from "../../../utils/api-response";
 import { rebuildCatalogProjectionsAfterWrite } from "../../../background/catalog";
 import {
-  conflictResponse,
-  errorResponses,
   jsonBody,
   jsonResponse,
-  serviceUnavailableResponse,
   successEnvelope,
 } from "../../../schemas/responses";
 import {
@@ -156,7 +153,7 @@ const getCurrencyRoute = createRoute({
   permission: { anyOf: ANY_STAFF },
   agent: { limits: { request: 16_384, response: 8192 } },
   when: "Use when asked which currency the store prices in and how amounts show.",
-  responses: { 200: jsonResponse("Currency settings", successEnvelope(currencySettingsSchema)), ...errorResponses },
+  responses: { 200: jsonResponse("Currency settings", successEnvelope(currencySettingsSchema)) },
 });
 
 app.openapi(getCurrencyRoute, async (c) => {
@@ -192,7 +189,8 @@ const saveCurrencyRoute = createRoute({
   agent: { impact: "money", revision: "required", limits: { request: 16_384, response: 8192 } },
   when: "Use when changing the shop currency or its display format.",
   request: { body: jsonBody(saveCurrencySchema) },
-  responses: { 200: jsonResponse("Settings saved", savedRevisionResponse), 409: conflictResponse, ...errorResponses },
+  responses: { 200: jsonResponse("Settings saved", savedRevisionResponse) },
+  errors: [409],
 });
 
 app.openapi(saveCurrencyRoute, async (c) => {
@@ -233,8 +231,6 @@ const boundedStatus = boundedThemeStatus;
 
 const themeStatusResponses = {
   200: jsonResponse("Theme revisions", successEnvelope(themeStatusSchema)),
-  409: conflictResponse,
-  ...errorResponses,
 };
 
 /** An active app's storefront sections and product blocks, with the settings the editor draws for each. */
@@ -448,7 +444,6 @@ const getThemeEditorRoute = createRoute({
       templateDesigns: z.array(z.object({ template: z.string().max(200), updatedAt: dateTimeSchema })).max(THEME_TEMPLATE_DESIGN_LIMIT),
       /** Active apps' AI providers (Draft with AI); empty when no app provides one. */
     }))),
-    ...errorResponses,
   },
 });
 
@@ -505,7 +500,6 @@ app.openapi(createRoute({
       /** The draft's landing pages (`/pages/<slug>`). */
       landingPages: z.array(z.object({ slug: z.string().max(100), title: z.string().max(120), sections: z.number().int().nonnegative() })).max(20),
     }))),
-    ...errorResponses,
   },
 }), async (c) => {
   const workspace = await getThemeWorkspace(c.get("db"));
@@ -550,7 +544,6 @@ app.openapi(createRoute({
       revision: revisionSchema,
       document: storefrontThemeDocumentApiSchema,
     }))),
-    ...errorResponses,
   },
 }), async (c) => {
   const query = c.req.valid("query");
@@ -597,7 +590,6 @@ app.openapi(createRoute({
       basePublishedRevision: revisionSchema,
       publishedRevision: revisionSchema,
     })))),
-    ...errorResponses,
   },
 }), async (c) => {
   const query = c.req.valid("query");
@@ -651,7 +643,6 @@ app.openapi(createRoute({
       /** How many versions publishing keeps. */
       retained: z.number().int().positive(),
     }))),
-    ...errorResponses,
   },
 }), async (c) => {
   const { limit, beforeRevision } = c.req.valid("query");
@@ -682,7 +673,8 @@ app.openapi(createRoute({
   agent: { revision: "required", limits: { response: 4096 } },
   when: "Use when replacing the whole theme document (colours, fonts, every page) in the shared draft; for one or a few values use dashboard.theme.draft_patch.",
   request: { body: jsonBody(z.object({ theme: storefrontThemeDocumentApiSchema, ...draftRevisionFields })) },
-  responses: { 200: jsonResponse("Draft saved", successEnvelope(themeDraftReceiptSchema)), 409: conflictResponse, ...errorResponses },
+  responses: { 200: jsonResponse("Draft saved", successEnvelope(themeDraftReceiptSchema)) },
+  errors: [409],
 }), async (c) => {
   const body = c.req.valid("json");
   const actor = requestActorId(c);
@@ -707,7 +699,8 @@ app.openapi(createRoute({
       z.object({ ...draftRevisionFields, page: z.literal("landing"), slug: storefrontLandingSlugSchema, value: z.union([storefrontLandingPageApiSchema, z.null()]) }).strict(),
     ])),
   },
-  responses: { 200: jsonResponse("Page saved to the draft", successEnvelope(themeDraftReceiptSchema)), 409: conflictResponse, ...errorResponses },
+  responses: { 200: jsonResponse("Page saved to the draft", successEnvelope(themeDraftReceiptSchema)) },
+  errors: [409],
 }), async (c) => {
   const body = c.req.valid("json");
   const actor = requestActorId(c);
@@ -745,7 +738,8 @@ app.openapi(createRoute({
       }).strict()).min(1).max(THEME_SET_OPS_MAX),
     }).strict()),
   },
-  responses: { 200: jsonResponse("Values set in the draft", successEnvelope(themeDraftReceiptSchema)), 409: conflictResponse, ...errorResponses },
+  responses: { 200: jsonResponse("Values set in the draft", successEnvelope(themeDraftReceiptSchema)) },
+  errors: [409],
 }), async (c) => {
   const body = c.req.valid("json");
   const actor = requestActorId(c);
@@ -787,6 +781,7 @@ app.openapi(createRoute({
     })),
   },
   responses: themeStatusResponses,
+  errors: [409],
 }), async (c) => {
   const body = c.req.valid("json");
   const actor = requestActorId(c);
@@ -814,6 +809,7 @@ app.openapi(createRoute({
     })),
   },
   responses: themeStatusResponses,
+  errors: [409],
 }), async (c) => {
   const body = c.req.valid("json");
   const actor = requestActorId(c);
@@ -834,6 +830,7 @@ app.openapi(createRoute({
   when: "Use when throwing away unpublished theme changes.",
   request: { body: jsonBody(z.object(draftRevisionFields)) },
   responses: themeStatusResponses,
+  errors: [409],
 }), async (c) => {
   const body = c.req.valid("json");
   const actor = requestActorId(c);
@@ -889,9 +886,8 @@ const createThemePreviewRoute = createRoute({
         expiresAt: dateTimeSchema,
       }),
     )),
-    503: serviceUnavailableResponse,
-    ...errorResponses,
   },
+  errors: [503],
 });
 
 app.openapi(createThemePreviewRoute, async (c) => {
@@ -982,7 +978,7 @@ const getMediaOptimizationRoute = createRoute({
   permission: PERMISSIONS.SETTINGS_GENERAL_VIEW,
   agent: { limits: { request: 16_384, response: 16_384 } },
   when: "Use when reading the media delivery host settings.",
-  responses: { 200: jsonResponse("Media settings", successEnvelope(mediaOptimizationDocumentSchema)), ...errorResponses },
+  responses: { 200: jsonResponse("Media settings", successEnvelope(mediaOptimizationDocumentSchema)) },
 });
 
 app.openapi(getMediaOptimizationRoute, async (c) => {
@@ -1003,11 +999,8 @@ const saveMediaOptimizationRoute = createRoute({
     // A field left out stays as it is: neither may fall back to a default (`.partial()` would keep one).
     body: jsonBody(z.object({ ...mediaHostFields, expectedRevision: revisionSchema }).partial({ canonicalCdnUrl: true, canonicalHostAliases: true })),
   },
-  responses: {
-    200: jsonResponse("Media settings saved", successEnvelope(mediaOptimizationSaveResponseSchema)),
-    ...errorResponses,
-    409: conflictResponse,
-  },
+  responses: { 200: jsonResponse("Media settings saved", successEnvelope(mediaOptimizationSaveResponseSchema)) },
+  errors: [409],
 });
 
 app.openapi(saveMediaOptimizationRoute, async (c) => {
@@ -1034,7 +1027,7 @@ const getSeoRoute = createRoute({
   permission: { anyOf: ANY_STAFF },
   agent: { limits: { request: 16_384 } },
   when: "Use when reading SEO settings: homepage title, social image, feeds, return policy schema.",
-  responses: { 200: jsonResponse("SEO settings", successEnvelope(seoSettingsSchema)), ...errorResponses },
+  responses: { 200: jsonResponse("SEO settings", successEnvelope(seoSettingsSchema)) },
 });
 
 app.openapi(getSeoRoute, async (c) => {
@@ -1214,7 +1207,7 @@ const getSeoFeedDiagnosticsRoute = createRoute({
   agent: { limits: { request: 16_384 } },
   when: "Use when products do not show in Google or Facebook shopping: what is wrong in the product feed.",
   request: { query: productFeedDiagnosticsQuerySchema },
-  responses: { 200: jsonResponse("Product feed diagnostics", successEnvelope(productFeedDiagnosticsSchema)), ...errorResponses },
+  responses: { 200: jsonResponse("Product feed diagnostics", successEnvelope(productFeedDiagnosticsSchema)) },
 });
 
 app.openapi(getSeoFeedDiagnosticsRoute, async (c) => {
@@ -1257,7 +1250,7 @@ const registerSeoFeedFilesRoute = createRoute({
       starts: z.array(z.string().max(80).regex(FEED_FILE_START_PATTERN)).min(1).max(FEED_FILES_MAX).openapi({ description: "The files' starts (`from`) whose links were added." }),
     }).strict()),
   },
-  responses: { 200: jsonResponse("The feed files after the confirmation", successEnvelope(feedFilesSchema)), ...errorResponses },
+  responses: { 200: jsonResponse("The feed files after the confirmation", successEnvelope(feedFilesSchema)) },
 });
 
 app.openapi(registerSeoFeedFilesRoute, async (c) => {
@@ -1275,7 +1268,7 @@ const getSeoLiveProbeRoute = createRoute({
   permission: PERMISSIONS.SETTINGS_GENERAL_VIEW,
   agent: { openWorld: true, batch: "sequential", limits: { request: 16_384 } },
   when: "Use when checking the live robots.txt, sitemap and product feed.",
-  responses: { 200: jsonResponse("Bounded live discovery probe", successEnvelope(seoDiscoveryLiveProbeResultSchema)), ...errorResponses },
+  responses: { 200: jsonResponse("Bounded live discovery probe", successEnvelope(seoDiscoveryLiveProbeResultSchema)) },
 });
 
 app.openapi(getSeoLiveProbeRoute, async (c) => {
@@ -1298,7 +1291,8 @@ const saveSeoRoute = createRoute({
   agent: { revision: "required", limits: { request: 65_536, response: 16_384 } },
   when: "Use when changing store SEO settings: homepage title and description, social image, feed options.",
   request: { body: jsonBody(saveSeoSchema) },
-  responses: { 200: jsonResponse("SEO saved", savedRevisionResponse), ...errorResponses, 409: conflictResponse },
+  responses: { 200: jsonResponse("SEO saved", savedRevisionResponse) },
+  errors: [409],
 });
 
 app.openapi(saveSeoRoute, async (c) => {
@@ -1331,7 +1325,7 @@ const getCatalogSettingsRoute = createRoute({
   permission: { anyOf: ANY_STAFF },
   agent: { limits: { request: 16_384 } },
   when: "Use when reading how storefront listings behave: the order listings open in.",
-  responses: { 200: jsonResponse("Catalogue settings", successEnvelope(catalogSettingsSchema)), ...errorResponses },
+  responses: { 200: jsonResponse("Catalogue settings", successEnvelope(catalogSettingsSchema)) },
 });
 
 app.openapi(getCatalogSettingsRoute, async (c) => {
@@ -1349,7 +1343,8 @@ const saveCatalogSettingsRoute = createRoute({
   agent: { revision: "required", limits: { request: 16_384, response: 16_384 } },
   when: "Use when changing the order category, collection, brand and search listings open in.",
   request: { body: jsonBody(z.object({ expectedRevision: revisionSchema, defaultListingSort: defaultListingSortSchema }).strict()) },
-  responses: { 200: jsonResponse("Catalogue settings saved", savedRevisionResponse), ...errorResponses, 409: conflictResponse },
+  responses: { 200: jsonResponse("Catalogue settings saved", savedRevisionResponse) },
+  errors: [409],
 });
 
 app.openapi(saveCatalogSettingsRoute, async (c) => {
@@ -1387,7 +1382,6 @@ const getStorefrontUrlRoute = createRoute({
         revision: revisionSchema,
       }),
     )),
-    ...errorResponses,
   },
 });
 
@@ -1431,7 +1425,8 @@ const saveStorefrontUrlRoute = createRoute({
   agent: { impact: "security", revision: "required", limits: { request: 16_384, response: 8192 } },
   when: "Use when the shop's web address or domain changed.",
   request: { body: jsonBody(saveStorefrontUrlSchema) },
-  responses: { 200: jsonResponse("URL saved", savedRevisionResponse), ...errorResponses, 409: conflictResponse },
+  responses: { 200: jsonResponse("URL saved", savedRevisionResponse) },
+  errors: [409],
 });
 
 app.openapi(saveStorefrontUrlRoute, async (c) => {
@@ -1489,7 +1484,6 @@ const getAllowedCountriesRoute = createRoute({
         })
         .strict(),
     )),
-    ...errorResponses,
   },
 });
 
@@ -1517,7 +1511,8 @@ const saveAllowedCountriesRoute = createRoute({
       expectedRevision: revisionSchema,
     })),
   },
-  responses: { 200: jsonResponse("Countries saved", savedRevisionResponse), ...errorResponses, 409: conflictResponse },
+  responses: { 200: jsonResponse("Countries saved", savedRevisionResponse) },
+  errors: [409],
 });
 
 app.openapi(saveAllowedCountriesRoute, async (c) => {

@@ -25,8 +25,6 @@ import { createDiscountBody, serviceRule, serviceUpdate, updateDiscountBody, wir
 
 import {
   cappedPaginationSchema,
-  conflictResponse,
-  errorResponses,
   jsonBody,
   jsonResponse,
   successEnvelope,
@@ -146,7 +144,6 @@ app.openapi(createRoute({
             })),
             pagination: cappedPaginationSchema,
         }))),
-        ...errorResponses,
     },
 }), async (c) => {
     const query = c.req.valid("query");
@@ -172,7 +169,8 @@ app.openapi(createRoute({
     tags: [TAG],
     summary: "Create a draft discount",
     request: { body: jsonBody(createDiscountBody) },
-    responses: { 201: mutationResponse("The new draft discount"), 409: conflictResponse, ...errorResponses },
+    responses: { 201: mutationResponse("The new draft discount") },
+    errors: [409],
 }), async (c) => {
     const db = c.get("db");
     const { id } = await withWireRefusals(() => createPromotionDraft(db, serviceRule(c.req.valid("json"))));
@@ -188,7 +186,7 @@ app.openapi(createRoute({
     tags: [TAG],
     summary: "Get a discount",
     request: { params: idParam },
-    responses: { 200: jsonResponse("The discount", discountEnvelope), ...errorResponses },
+    responses: { 200: jsonResponse("The discount", discountEnvelope) },
 }), async (c) => {
     const db = c.get("db");
     const { id } = c.req.valid("param");
@@ -207,7 +205,8 @@ app.openapi(createRoute({
     summary: "Change a discount's rules (revision-checked)",
     description: "Send only what changes: a field left out stays as it is, null or an empty list clears it. A list sent (effects, conditions, codes, segments) replaces the stored one.",
     request: { params: idParam, body: jsonBody(updateDiscountBody) },
-    responses: { 200: mutationResponse("The discount as updated"), 409: conflictResponse, ...errorResponses },
+    responses: { 200: mutationResponse("The discount as updated") },
+    errors: [409],
 }), async (c) => {
     const db = c.get("db");
     const { id } = c.req.valid("param");
@@ -243,9 +242,8 @@ app.openapi(createRoute({
             assumedActive: z.boolean(),
             promotionRevision: z.number().int().positive(),
         }))),
-        409: conflictResponse,
-        ...errorResponses,
     },
+    errors: [409],
 }), async (c) => {
     const body = c.req.valid("json");
     return ok(c, await previewPersistedPromotion(c.get("db"), {
@@ -270,7 +268,8 @@ for (const [command, summary, agent, when, run] of [
         tags: [TAG],
         summary,
         request: { params: idParam, body: jsonBody(revisionBody) },
-        responses: { 200: mutationResponse(summary), 409: conflictResponse, ...errorResponses },
+        responses: { 200: mutationResponse(summary) },
+        errors: [409],
     }), async (c) => {
         const db = c.get("db");
         const { id } = c.req.valid("param");
@@ -293,7 +292,8 @@ app.openapi(createRoute({
         params: idParam,
         query: z.object({ expectedRevision: z.coerce.number().int().positive().openapi({ description: "The discount's `revision` you read; a discount changed since is refused with 409 and nothing changes." }) }),
     },
-    responses: { 200: mutationResponse("The archived discount"), 409: conflictResponse, ...errorResponses },
+    responses: { 200: mutationResponse("The archived discount") },
+    errors: [409],
 }), async (c) => {
     const db = c.get("db");
     const { id } = c.req.valid("param");

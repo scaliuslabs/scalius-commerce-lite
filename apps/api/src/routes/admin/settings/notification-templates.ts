@@ -26,7 +26,7 @@ import { getActiveSmsProvider } from "@scalius/core/integrations/sms";
 import { normalizeBdMobile } from "@scalius/shared/phone-input";
 import { MARKET_LOCALE_PATTERN } from "@scalius/shared/markets";
 import { ok } from "../../../utils/api-response";
-import { conflictResponse, errorResponses, jsonBody, jsonResponse, successEnvelope } from "../../../schemas/responses";
+import { jsonBody, jsonResponse, successEnvelope } from "../../../schemas/responses";
 import { getCredentialEncryptionKey } from "../../../utils/encryption-key";
 import { ValidationError } from "../../../utils/api-error";
 import { requireWithinRateLimit } from "../../../utils/rate-limit";
@@ -86,10 +86,7 @@ app.openapi(createRoute({
     tags: ["Admin - Settings"],
     summary: "Get customer notification templates",
     request: { query: z.object({ locale: localeSchema.optional() }) },
-    responses: {
-        200: jsonResponse("Templates", successEnvelope(templatesInLanguageSchema.extend({ store: previewStoreSchema }))),
-        ...errorResponses,
-    },
+    responses: { 200: jsonResponse("Templates", successEnvelope(templatesInLanguageSchema.extend({ store: previewStoreSchema }))) },
 }), async (c) => {
     const db = c.get("db");
     const { locale } = c.req.valid("query");
@@ -123,7 +120,8 @@ app.openapi(createRoute({
             expectedRevision: z.number().int().nonnegative(),
         }).strict()),
     },
-    responses: { 200: jsonResponse("Saved templates", successEnvelope(templatesSchema)), ...errorResponses, 409: conflictResponse },
+    responses: { 200: jsonResponse("Saved templates", successEnvelope(templatesSchema)) },
+    errors: [409],
 }), async (c) => {
     const { expectedRevision, ...input } = c.req.valid("json");
     return ok(c, await saveNotificationTemplate(c.get("db"), input, { expectedRevision }));
@@ -156,7 +154,7 @@ app.openapi(createRoute({
     tags: ["Admin - Settings"],
     summary: "Send a draft template with sample data (email to yourself, SMS to a number you enter)",
     request: { body: jsonBody(testSendSchema) },
-    responses: { 200: jsonResponse("Test sent", successEnvelope(z.object({ sentTo: z.string() }))), ...errorResponses },
+    responses: { 200: jsonResponse("Test sent", successEnvelope(z.object({ sentTo: z.string() }))) },
 }), async (c) => {
     const db = c.get("db");
     const input = c.req.valid("json");

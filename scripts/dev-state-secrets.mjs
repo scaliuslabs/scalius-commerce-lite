@@ -18,10 +18,10 @@
  */
 
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { devStateDir } from "./dev-ports.mjs";
+import { devStateDir, STACK_PORTS_FILE } from "./dev-ports.mjs";
 import { readEnvVarsIfExists } from "./dev-local-utils.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -57,6 +57,31 @@ export function stateHasDatabase(stateDir) {
   const walk = (dir) => readdirSync(dir, { withFileTypes: true })
     .some((entry) => entry.isDirectory() ? walk(join(dir, entry.name)) : entry.name.endsWith(".sqlite"));
   return walk(d1);
+}
+
+/** What Wrangler (`v3`), this file and dev-ports.mjs write into a state folder, and Finder's own file. */
+const STATE_ENTRIES = new Set(["v3", STATE_SECRETS_FILE, STACK_PORTS_FILE, ".DS_Store"]);
+const WRANGLER_STORES = ["cache", "d1", "do", "kv", "r2"];
+
+/**
+ * Deletes a local state folder, and nothing else: the path must not lead
+ * through a link, and the folder must hold only what a local stack writes.
+ * Returns false when there is none.
+ */
+export function deleteLocalState(stateDir) {
+  const refuse = (reason) => {
+    throw new Error(`Refusing to delete ${stateDir}: ${reason}. Give --state a folder that a local stack created, or delete it yourself.`);
+  };
+  const found = lstatSync(stateDir, { throwIfNoEntry: false });
+  if (!found) return false;
+  if (found.isSymbolicLink() || realpathSync(stateDir) !== resolve(stateDir)) refuse(`its path goes through a link, to ${realpathSync(stateDir)}`);
+  if (!found.isDirectory()) refuse("it is not a folder");
+  const entries = readdirSync(stateDir);
+  const foreign = entries.filter((name) => !STATE_ENTRIES.has(name));
+  if (foreign.length > 0) refuse(`it is not a local state folder (it holds ${foreign.slice(0, 3).join(", ")}${foreign.length > 3 ? " and more" : ""})`);
+  if (entries.includes("v3") && !WRANGLER_STORES.some((name) => existsSync(join(stateDir, "v3", name)))) refuse("its v3 folder is not Wrangler's");
+  rmSync(stateDir, { recursive: true, force: true });
+  return true;
 }
 
 function readRecord(stateDir) {

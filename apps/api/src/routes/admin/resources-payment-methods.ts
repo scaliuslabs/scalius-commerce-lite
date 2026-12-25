@@ -46,12 +46,10 @@ import { AppError, NotFoundError } from "../../utils/api-error";
 import { created, ok } from "../../utils/api-response";
 import { getCredentialEncryptionKey } from "../../utils/encryption-key";
 import {
-  conflictResponse,
   errorResponses,
   jsonBody,
   jsonResponse,
   namedSharedSchema,
-  serviceUnavailableResponse,
   successEnvelope,
 } from "../../schemas/responses";
 import { boundedPage, boundedPageQuery, nextCursorSchema } from "../../utils/bounded-page";
@@ -134,10 +132,7 @@ const requiredKeyHeaders = z.object({
 });
 
 const writeResponses = {
-  ...errorResponses,
   422: jsonResponse("Declined by the provider (`payment_declined`), or a key reused for another request", errorResponses[400].content["application/json"].schema),
-  409: conflictResponse,
-  503: serviceUnavailableResponse,
 };
 
 /**
@@ -193,7 +188,6 @@ app.openapi(createRoute({
   request: { query: z.object({ customerId: z.string().min(1).max(128), ...boundedPageQuery(CUSTOMER_PAYMENT_METHODS_LIST_LIMIT) }) },
   responses: {
     200: jsonResponse("The saved methods, oldest first", successEnvelope(z.object({ paymentMethods: z.array(PaymentMethodResource), nextCursor: nextCursorSchema }))),
-    ...errorResponses,
   },
 }), async (c) => {
   const db = c.get("db");
@@ -223,6 +217,7 @@ app.openapi(createRoute({
   description: "Detaches the method at its provider, then removes it: it can no longer be charged. A repeat returns the removed method. Send an Idempotency-Key.",
   request: { params: z.object({ id: z.string().min(1).max(128) }), headers: requiredKeyHeaders },
   responses: { 200: jsonResponse("The removed method", successEnvelope(z.object({ paymentMethod: PaymentMethodResource }))), ...writeResponses },
+  errors: [409, 503],
 }), async (c) => {
   const removed = await removeCustomerPaymentMethod(c.get("db"), {
     methodId: c.req.valid("param").id,
@@ -268,6 +263,7 @@ app.openapi(createRoute({
   description: "Charges the order's customer's saved payment method without the buyer (a subscription renewal). An app may charge only a method kept for its own purchase option (`ownerAppId`); any other reads as 404. The order must have money due, not be cancelled, and take a provider payment (its own provider, or an invoice with nothing paid yet, which the payment switches to the provider). The payment lands through the same kernel as a webhook: `payment.updated`, and `order.paid` once nothing is due. A decline is 422 `payment_declined`. When the provider gave no answer, 503 `payment_outcome_unknown`: send the same request again with the same Idempotency-Key; until then the order takes no other charge. Amounts are minor units of the order's currency.",
   request: { params: z.object({ id: z.string().min(1).max(128) }), headers: requiredKeyHeaders, body: jsonBody(chargeBody) },
   responses: { 201: jsonResponse("The outcome", successEnvelope(paymentOutcomeSchema)), ...writeResponses },
+  errors: [409, 503],
 }), async (c) => {
   const outcome = await chargeSavedPaymentMethod(c.get("db"),
     await savedMethodChargeOf(c, c.req.valid("param").id, c.req.valid("json"), c.req.valid("header")["idempotency-key"]));
@@ -307,6 +303,7 @@ app.openapi(createRoute({
   description: "Captures an authorization in full: the payment becomes `succeeded` and is credited to its order (`payment.updated`, `order.paid` once nothing is due). One capture per authorization whatever the key: a repeat answers the first outcome. An app captures only what its own payments.charge holds; any other payment reads as 404. Send an Idempotency-Key.",
   request: { params: paymentIdParam, headers: requiredKeyHeaders },
   responses: { 200: jsonResponse("The outcome", successEnvelope(paymentOutcomeSchema)), ...writeResponses },
+  errors: [409, 503],
 }), async (c) => {
   const outcome = await captureAuthorizedPayment(c.get("db"), { paymentId: c.req.valid("param").id, actor: actorOf(c), ...deps(c) });
   return ok(c, await outcomeBody(c, outcome));
@@ -324,6 +321,7 @@ app.openapi(createRoute({
   description: "Releases an authorization at its provider: the payment becomes `cancelled` (`payment.updated`) and the order stays unpaid. A captured payment is refunded instead. An app releases only what its own payments.charge holds; any other payment reads as 404. Send an Idempotency-Key.",
   request: { params: paymentIdParam, headers: requiredKeyHeaders },
   responses: { 200: jsonResponse("The outcome", successEnvelope(paymentOutcomeSchema)), ...writeResponses },
+  errors: [409, 503],
 }), async (c) => {
   const outcome = await voidAuthorizedPayment(c.get("db"), { paymentId: c.req.valid("param").id, actor: actorOf(c), ...deps(c) });
   return ok(c, await outcomeBody(c, outcome));

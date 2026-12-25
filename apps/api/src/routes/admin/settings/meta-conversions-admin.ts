@@ -15,12 +15,9 @@ import { metaConversionsDocument, type MetaConversionsSettings } from "@scalius/
 import { ok, created } from "../../../utils/api-response";
 import { ValidationError } from "../../../utils/api-error";
 import {
-  conflictResponse,
-  errorResponses,
   jsonBody,
   jsonResponse,
   messageResponse,
-  serviceUnavailableResponse,
   successEnvelope,
 } from "../../../schemas/responses";
 
@@ -136,7 +133,6 @@ const getSettingsRoute = createRoute({
             pixelParity: metaPixelParityResponseSchema,
             revision: z.number().int().nonnegative(),
         }))),
-        ...errorResponses,
     }
 });
 
@@ -176,10 +172,8 @@ const saveSettingsRoute = createRoute({
     responses: {
         200: jsonResponse("Settings saved", successEnvelope(savedMetaConversionsSchema)),
         201: jsonResponse("Settings created", successEnvelope(savedMetaConversionsSchema)),
-        ...errorResponses,
-        409: conflictResponse,
-        503: serviceUnavailableResponse,
-    }
+    },
+    errors: [409, 503],
 });
 
 app.openapi(saveSettingsRoute, (async (c: AppRouteContext<typeof saveSettingsRoute>) => {
@@ -286,7 +280,6 @@ const getLogsRoute = createRoute({
             pagination: z.object({ page: z.number(), limit: z.number(), total: z.number(), totalPages: z.number() }),
             retention: z.object({ days: z.number(), hours: z.number() }),
         }))),
-        ...errorResponses,
     }
 });
 
@@ -333,7 +326,7 @@ const clearLogsRoute = createRoute({
     when: "Use when every Meta Conversions API log should be cleared.",
     tags: ["Admin - Meta Conversions"],
     summary: "Clear all Meta Conversions API logs",
-    responses: { 200: jsonResponse("Logs cleared", messageResponse), ...errorResponses }
+    responses: { 200: jsonResponse("Logs cleared", messageResponse) }
 });
 
 app.openapi(clearLogsRoute, async (c) => {
@@ -353,7 +346,7 @@ const manualCleanupRoute = createRoute({
     when: "Use when old Meta Conversions API logs should be trimmed now.",
     tags: ["Admin - Meta Conversions"],
     summary: "Trigger manual log cleanup",
-    responses: { 200: jsonResponse("Cleanup result", messageResponse), ...errorResponses }
+    responses: { 200: jsonResponse("Cleanup result", messageResponse) }
 });
 
 app.openapi(manualCleanupRoute, async (c) => {

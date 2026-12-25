@@ -12,7 +12,7 @@ import {
   URL_REDIRECT_PATH_MAX,
 } from "@scalius/core/modules/products";
 import { ok, created } from "../../utils/api-response";
-import { conflictResponse, errorResponses, jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
+import { jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
 const app = adminRouter();
@@ -42,10 +42,7 @@ app.openapi(createRoute({
   summary: "List URL redirects",
   description: `The newest ${URL_REDIRECT_LIST_MAX} redirects, optionally those whose old or new path contains \`search\`; \`truncated\` says more exist.`,
   request: { query: z.object({ search: z.string().trim().max(URL_REDIRECT_PATH_MAX).optional() }) },
-  responses: {
-    200: jsonResponse("URL redirects", successEnvelope(z.object({ redirects: z.array(UrlRedirectResource), truncated: z.boolean() }))),
-    ...errorResponses,
-  },
+  responses: { 200: jsonResponse("URL redirects", successEnvelope(z.object({ redirects: z.array(UrlRedirectResource), truncated: z.boolean() }))) },
 }), async (c) => ok(c, await listUrlRedirects(c.get("db"), { search: c.req.valid("query").search })));
 
 app.openapi(createRoute({
@@ -63,11 +60,8 @@ app.openapi(createRoute({
       toPath: z.string().trim().min(1).max(2048),
     }).strict()),
   },
-  responses: {
-    201: jsonResponse("The redirect", successEnvelope(z.object({ redirect: UrlRedirectResource }))),
-    ...errorResponses,
-    409: conflictResponse,
-  },
+  responses: { 201: jsonResponse("The redirect", successEnvelope(z.object({ redirect: UrlRedirectResource }))) },
+  errors: [409],
 }), async (c) => created(c, { redirect: await createUrlRedirect(c.get("db"), c.req.valid("json")) }));
 
 app.openapi(createRoute({
@@ -80,7 +74,7 @@ app.openapi(createRoute({
   tags: TAGS,
   summary: "Delete a URL redirect",
   request: { params: z.object({ id: z.string().min(1).max(64) }) },
-  responses: { 200: jsonResponse("Deleted", successEnvelope(z.object({ id: z.string() }))), ...errorResponses },
+  responses: { 200: jsonResponse("Deleted", successEnvelope(z.object({ id: z.string() }))) },
 }), async (c) => {
   const { id } = c.req.valid("param");
   await deleteUrlRedirect(c.get("db"), id);
