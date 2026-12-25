@@ -23,7 +23,7 @@ const { menus, label } = Astro.props;
 
 {
   menus.length > 0 && (
-    <nav class="footer-menus" aria-label={label} data-footer-menus style={`--footer-columns:${balancedColumns(menus.length, 4, 1)}`}>
+    <nav class="footer-menus" aria-label={label} data-footer-menus style={`--footer-columns:${balancedColumns(menus.length, 4)}`}>
       {menus.map((menu) => (
         <details class="footer-menu" open>
           <summary>
