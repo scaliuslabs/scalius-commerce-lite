@@ -948,9 +948,9 @@ export async function listOrders(db: Database, options: {
             keysetValue: _keysetValue,
             codStatus: _codStatus,
             codDeliveryAttempts: _codDeliveryAttempts,
-            returnedValueMinor: _returnedValueMinor,
+            returnOwedValueMinor: _returnOwedValueMinor,
+            returnSettledMinor: _returnSettledMinor,
             refundedMinor: _refundedMinor,
-            keptMinor: _keptMinor,
             ...publicOrder
         } = withoutActionFacts(order, ownColumns);
         const shipmentRecovery = buildShipmentRecoverySummary(order, latestShipment, nowSeconds);

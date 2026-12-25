@@ -167,7 +167,7 @@ export function describeTimelineEvent(
     }
     case "refund_recorded":
       return {
-        text: t("timeline.refunded", { amount: money(count(data.amount)) }),
+        text: t(data.cancelled === true ? "timeline.refundedAndCancelled" : "timeline.refunded", { amount: money(count(data.amount)) }),
         detail: body ? orderDetailLabel(t, "refund.reason.", body) : null,
       };
     case "return_created":

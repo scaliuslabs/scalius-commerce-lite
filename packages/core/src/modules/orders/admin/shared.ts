@@ -6,7 +6,6 @@ import {
     orderItems,
     orderInvoices,
     orderReturns,
-    orderReturnLines,
     orderSupportRequests,
     orderHolds,
     orderTaxSnapshots,
@@ -23,7 +22,6 @@ import {
     paymentDisputes,
     OrderStatus,
     PaymentMethod,
-    PaymentRecordStatus,
     PaymentStatus,
     ShipmentStatus,
 } from "@scalius/database/schema";
@@ -46,7 +44,7 @@ import type {
     OrderShipmentRecoverySummary,
     OrderShipmentSummary,
 } from "../types";
-import { hasActiveShipmentClaim, isShipmentClaimHeld, isShipmentClaimLeaseLive, noActiveRefundAttemptForOrderColumnCondition } from "../../order-kernel";
+import { hasActiveShipmentClaim, isShipmentClaimHeld, isShipmentClaimLeaseLive, noActiveRefundAttemptForOrderColumnCondition, refundedMinorSql, returnOwedMinor, returnOwedValueSql, returnSettledSql } from "../../order-kernel";
 import { COURIER_REPORT_HELD, PROVIDER_OUTCOME_UNKNOWN } from "../../delivery";
 
 // ─────────────────────────────────────────
@@ -512,10 +510,10 @@ export interface OrderListFactsRow {
     onHold: number | boolean;
     codStatus: string | null;
     codDeliveryAttempts: number | null;
-    returnedValueMinor: number;
+    /** Value of the returned units no refund names yet, and the money that settles it otherwise (order-kernel/return-owed.ts). */
+    returnOwedValueMinor: number;
+    returnSettledMinor: number;
     refundedMinor: number;
-    /** Return value staff chose to keep (a restocking fee), from `refund_kept` timeline entries. */
-    keptMinor: number;
     /** Money banks withdrew in disputes and kept (`orders.disputed_minor`). */
     disputedMinor: number;
     /** A dispute on the order is still open (the bank has not decided): nothing is lost yet. */
@@ -527,9 +525,8 @@ export interface OrderListFactsRow {
 
 /**
  * Per-order facts the list and detail both show: where the order came from,
- * the open customer request, the cash-on-delivery state, and the value of
- * received returns versus what was already refunded (the "refund owed"
- * amount, ORD-05).
+ * the open customer request, the cash-on-delivery state, and what is owed for
+ * returned goods (order-kernel/return-owed.ts).
  */
 export function orderListFactsSelection() {
     const outerOrderId = sql`${orders.id}`;
@@ -564,31 +561,9 @@ export function orderListFactsSelection() {
         )`,
         codStatus: codTracking.codStatus,
         codDeliveryAttempts: codTracking.deliveryAttempts,
-        returnedValueMinor: sql<number>`COALESCE((
-            SELECT SUM(
-                (${orderItems.lineSubtotalMinor} - ${orderItems.discountAmountMinor}
-                  + CASE WHEN ${orders.pricesIncludeTax} = 1 THEN 0 ELSE ${orderItems.taxAmountMinor} END)
-                * ${orderReturnLines.receivedQuantity} / ${orderItems.quantity}
-            )
-            FROM ${orderReturnLines}
-            INNER JOIN ${orderReturns} ON ${orderReturns.id} = ${orderReturnLines.returnId}
-            INNER JOIN ${orderItems} ON ${orderItems.id} = ${orderReturnLines.orderItemId}
-            WHERE ${orderReturnLines.orderId} = ${outerOrderId}
-              AND ${orderReturns.status} NOT IN ('cancelled', 'rejected')
-              AND ${orderItems.quantity} > 0
-        ), 0)`,
-        refundedMinor: sql<number>`COALESCE((
-            SELECT SUM(${orderPayments.amountMinor}) FROM ${orderPayments}
-            WHERE ${orderPayments.orderId} = ${outerOrderId}
-              AND ${orderPayments.paymentType} = 'refund'
-              AND ${orderPayments.status} = ${PaymentRecordStatus.REFUNDED}
-        ), 0)`,
-        // Through order_events(order_id, created_at): an order has few entries.
-        keptMinor: sql<number>`COALESCE((
-            SELECT SUM(CAST(json_extract(${orderEvents.data}, '$.amountMinor') AS INTEGER)) FROM ${orderEvents}
-            WHERE ${orderEvents.orderId} = ${outerOrderId}
-              AND ${orderEvents.kind} = 'refund_kept'
-        ), 0)`,
+        returnOwedValueMinor: returnOwedValueSql(),
+        refundedMinor: refundedMinorSql(),
+        returnSettledMinor: returnSettledSql(),
     };
 }
 
@@ -598,11 +573,6 @@ export function presentOrderListFacts(order: OrderListFactsRow & {
     currencyDecimalPlaces: number;
 }) {
     const refundedMinor = Number(order.refundedMinor) || 0;
-    const capturedMinor = order.paidAmountMinor + refundedMinor;
-    const refundDueMinor = Math.max(
-        0,
-        Math.min(Number(order.returnedValueMinor) || 0, capturedMinor) - refundedMinor - (Number(order.keptMinor) || 0),
-    );
     return {
         orderNumber: order.orderNumber,
         currencyCode: order.listCurrencyCode,
@@ -615,7 +585,7 @@ export function presentOrderListFacts(order: OrderListFactsRow & {
         cod: order.paymentMethod === PaymentMethod.COD && order.codStatus
             ? { status: order.codStatus, deliveryAttempts: order.codDeliveryAttempts ?? 0 }
             : null,
-        refundDue: fromMinor(refundDueMinor, order.currencyDecimalPlaces),
+        refundDue: fromMinor(returnOwedMinor(order), order.currencyDecimalPlaces),
         refundedAmount: fromMinor(refundedMinor, order.currencyDecimalPlaces),
         // The store's loss to disputes, never owed by the buyer.
         disputedAmount: fromMinor(Number(order.disputedMinor) || 0, order.currencyDecimalPlaces),

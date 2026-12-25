@@ -40,6 +40,7 @@ import {
   type GiftCardClawbackSettlement,
 } from "./refund-gift-card-clawback";
 import {
+  EXTERNAL_REFUND_SOURCE,
   noActiveRefundAttemptForOrderIdCondition,
   REFUND_ATTEMPT_CLAIM_LOST,
   refundAttemptHeldCondition,
@@ -54,7 +55,6 @@ const REFUND_RECONCILIATION_MANUAL_REVIEW_SECONDS = 6 * 60 * 60;
 const MAX_REFUND_RECONCILIATION_ERROR_LENGTH = 500;
 /** webhook_events.event_type of a provider-reported refund awaiting import. */
 export const REFUND_OBSERVED_EVENT_TYPE = "refund.observed";
-const EXTERNAL_REFUND_SOURCE = "external_refund_webhook";
 /**
  * Why a provider-reported refund still waits: one of the order's own refunds
  * is in flight (its provider refund id not yet recorded). Not a merchant

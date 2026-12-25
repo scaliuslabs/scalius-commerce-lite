@@ -46,6 +46,7 @@ import {
   canTransitionTo,
   noActivePaymentSessionAttemptForOrderIdCondition,
   noActiveRefundAttemptForOrderIdCondition,
+  owedReturnRefund,
   REFUND_ATTEMPT_CLAIM_LOST,
   REFUND_IN_PROGRESS_MESSAGE,
   RefundAttemptClaimLostError,
@@ -55,6 +56,7 @@ import {
 } from "../order-kernel";
 import { fromMinor } from "@scalius/shared/money";
 import { latePaymentEventStatement, latePaymentOf } from "./process-payment";
+import { assertTypedRefundAmount } from "./refund-amount";
 import { DISPUTE_FUNDS_WITHDRAWN, heldMinor, deriveOrderPaymentState, ledgerTotalsCondition, paymentLedgerTotals, type DisputeLedgerRow, type PaymentLedgerTotals } from "./payment-state";
 import { OPEN_DISPUTE_STATUSES, PAYMENT_DISPUTED_REASON, PAYMENT_LOST_TO_DISPUTE_REASON, isOpenDispute, orderDisputeLedgerRead, parkedDisputeOnPaymentsSql, type OrderDisputeLedgerRow } from "./disputes";
 import {
@@ -136,9 +138,13 @@ export interface RefundRequest {
      * its claim batch and carried by its `refund.*` events, so an app can
      * tell which lines (a seller's, a subscription's) the money was for.
      * Quantities only: `amount` stays the money. Each line at most its
-     * quantity less what refunds that did not fail already named.
+     * quantity less what refunds that did not fail already named. A refund
+     * naming none of exactly what is owed for returned goods is for those
+     * goods, and is recorded with their lines.
      */
     lines?: readonly RefundLineInput[];
+    /** A person typed the amount: unless it is owed or names lines, it is on the store's price increment. */
+    typedAmount?: boolean;
 }
 
 /** One order line a refund is for. */
@@ -406,7 +412,8 @@ async function findRefundRequestReplay(
     const orderRefundId = rows[0]!.refundGroupId;
     const recordedLines = await db.select({ orderItemId: orderRefundLines.orderItemId, quantity: orderRefundLines.quantity })
         .from(orderRefundLines).where(eq(orderRefundLines.refundId, orderRefundId)).all();
-    if (!sameRefundLines(normalizeRefundLines(params.lines), normalizeRefundLines(recordedLines))) {
+    // A request that named none may have been recorded with the returned lines it was for.
+    if (params.lines?.length && !sameRefundLines(normalizeRefundLines(params.lines), normalizeRefundLines(recordedLines))) {
         throw keyReused("This refund request key was already used for different order lines. Use a new key.");
     }
     // A replay answers what the request did: while any money moved or may still move
@@ -956,6 +963,7 @@ export async function finalizeAcceptedRefundAttemptIds(
                     orderId,
                     attempts: announced,
                     isFullRefund: paymentState.isFullRefund,
+                    cancelsOrder: nextOrderStatus === OrderStatus.CANCELLED,
                     currency,
                     actorUserId: options.actorUserId ?? null,
                 })
@@ -1218,6 +1226,8 @@ async function buildRefundAnnouncement(
         orderId: string;
         attempts: ReadonlyArray<{ id: string; amountMinor: number; providerRefundId: string | null; gateway: string; reason: string | null; metadata: string | null }>;
         isFullRefund: boolean;
+        /** The refund closed an order nothing had left yet. */
+        cancelsOrder: boolean;
         currency: OrderCurrencySnapshot;
         actorUserId: string | null;
     },
@@ -1257,6 +1267,7 @@ async function buildRefundAnnouncement(
     const eventData = orderEventData({
         amount,
         full: input.isFullRefund,
+        ...(input.cancelsOrder ? { cancelled: true } : {}),
         ...(storeCredit ? { settlement: "store_credit", giftCardId: storeCredit.id, giftCardLast4: storeCredit.last4 } : {}),
     });
     // A staff account only; an agent, app or the sweep records no name.
@@ -1995,7 +2006,7 @@ export async function prepareRefund(
         throw new ValidationError(`Unsupported refund settlement: ${String(settlement)}`);
     }
     const currency = resolveOrderCurrencySnapshot(order);
-    const refundLines = normalizeRefundLines(params.lines);
+    let refundLines = normalizeRefundLines(params.lines);
     const requestKey = params.requestKey?.trim();
     if (requestKey) {
         const replay = await findRefundRequestReplay(db, { ...params, requestKey }, order, currency);
@@ -2079,7 +2090,7 @@ export async function prepareRefund(
         throw new ValidationError("Refund amount must be a whole number of minor units greater than zero");
     }
     // Any whole amount up to what was paid: a late payment, a line's exact total or tax goes back as it
-    // was paid. The price increment binds only what a person types (assertTypedRefundAmount, at the route).
+    // was paid. The price increment binds only what a person types.
     const refundAmount = params.amountMinor ?? paidAmount;
 
     if (refundAmount <= 0) {
@@ -2094,6 +2105,11 @@ export async function prepareRefund(
                 : `Refund amount (${display(refundAmount)}) exceeds paid amount (${display(paidAmount)})`,
             { maxRefundMinor: paidAmount, ...(order.disputedMinor > 0 ? { reason: PAYMENT_LOST_TO_DISPUTE_REASON } : {}) },
         );
+    }
+    if (refundLines.length === 0 && params.amountMinor !== undefined && !params.sourcePaymentId) {
+        const owed = await owedReturnRefund(db, params.orderId);
+        if (owed.amountMinor === refundAmount) refundLines = normalizeRefundLines(owed.lines);
+        else if (params.typedAmount) await assertTypedRefundAmount(db, params.orderId, refundAmount);
     }
     await assertRefundableLines(db, params.orderId, refundLines);
 

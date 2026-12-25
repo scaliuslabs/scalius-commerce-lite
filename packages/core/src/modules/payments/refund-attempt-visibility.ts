@@ -1,6 +1,7 @@
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import type { Database } from "@scalius/database/client";
-import { refundAttempts } from "@scalius/database/schema";
+import { orderRefundLines, refundAttempts } from "@scalius/database/schema";
+import { qualifiedColumn } from "../../utils/qualified-column";
 import { ACTIVE_REFUND_ATTEMPT_STATUSES, REFUND_TAKEN_STATUS } from "../order-kernel";
 import { paymentMethodLabel } from "./gateways/registry";
 import { getDecimalPlaces } from "@scalius/shared/currency";
@@ -37,6 +38,8 @@ export interface RefundAttemptVisibilityRow {
   failedAt: number | null;
   createdAt: number | null;
   updatedAt: number | null;
+  /** The refund's order lines as JSON (its first attempt, staff reads only). */
+  linesJson?: string | null;
 }
 
 function timestampToIso(timestamp: number | null | undefined): string | null {
@@ -187,6 +190,7 @@ export function formatRefundAttemptForVisibility(
     providerProcessing: taken,
     locksOrder: active && !taken,
     reason: row.reason,
+    ...(row.linesJson ? { lines: JSON.parse(row.linesJson) as NonNullable<OrderRefundAttemptView["lines"]> } : {}),
     refundPaymentId: row.refundPaymentId,
     sourcePaymentId: row.sourcePaymentId,
     sourceTransactionId: row.sourceTransactionId,
@@ -370,6 +374,12 @@ export async function listOrderRefundAttempts(
       failedAt: sql<number | null>`CAST(${refundAttempts.failedAt} AS INTEGER)`,
       createdAt: sql<number | null>`CAST(${refundAttempts.createdAt} AS INTEGER)`,
       updatedAt: sql<number | null>`CAST(${refundAttempts.updatedAt} AS INTEGER)`,
+      ...(audience === "admin" ? {
+        linesJson: sql<string | null>`CASE WHEN ${refundAttempts.allocationIndex} = 0 THEN (
+          SELECT json_group_array(json_object('orderItemId', line.order_item_id, 'quantity', line.quantity))
+          FROM ${orderRefundLines} AS line WHERE line.refund_id = ${qualifiedColumn(refundAttempts.refundGroupId)}
+        ) END`,
+      } : {}),
     })
     .from(refundAttempts)
     .where(eq(refundAttempts.orderId, orderId))

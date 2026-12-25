@@ -43,6 +43,7 @@ import { paymentBadge, statusBadgeVariant } from "./status-badges";
 import { resolveOrderPrimaryAction, type OrderActionRequest } from "./primary-action";
 import { isOffered, listedActions } from "./order-actions";
 import { giftCardTenderLines } from "./gift-card-tender-lines";
+import { getOrderItemName } from "./order-returns/shared";
 import { OrderSummaryRows } from "./OrderItemsCard";
 import type { Order, OrderRefundAttempt, OrderTimestamp } from "./types";
 import { fromMinor } from "@scalius/shared/money";
@@ -335,10 +336,11 @@ export function PaymentCard({ order, request }: { order: Order; request?: OrderA
           ) : order.paymentMethod === "gift_card" && giftCardHeldMinor > 0 ? null : (
             <Row label={t("payment.method")} value={methodLabel(order.paymentMethod ?? "cod")} />
           )}
-          {giftCardLines.length > 0 ? <Suspense fallback={null}><GiftCardTenderRows order={order} payments={payments} /></Suspense> : null}
+          {giftCardLines.some((line) => line.kind === "tender") ? <Suspense fallback={null}><GiftCardTenderRows order={order} payments={payments} kind="tender" /></Suspense> : null}
           {refundedAmount > 0 ? (
             <>
               <Row label={t("payment.refunded")} value={`−${money(refundedAmount)}`} />
+              {giftCardLines.some((line) => line.kind === "storeCredit") ? <Suspense fallback={null}><GiftCardTenderRows order={order} payments={payments} kind="storeCredit" /></Suspense> : null}
               <div className="flex justify-between gap-4 border-t pt-1 font-medium">
                 <dt>{t("payment.net")}</dt>
                 <dd>{money(paid)}</dd>
@@ -542,6 +544,11 @@ export function PaymentCard({ order, request }: { order: Order; request?: OrderA
                     <p className="text-muted-foreground">
                       {[attempt.reason ? orderDetailLabel(t, "refund.reason.", attempt.reason) : null, when].filter(Boolean).join(" · ")}
                     </p>
+                    {attempt.lines?.length ? (
+                      <p className="text-muted-foreground">
+                        {attempt.lines.map((line) => `${formatNumber(line.quantity)} × ${getOrderItemName(order.items.find((item) => item.id === line.orderItemId))}`).join(", ")}
+                      </p>
+                    ) : null}
                     {canRefund && attempt.active && MANUAL_REFUND_CHECK_STATUSES.has(attempt.status) ? (
                       <Button
                         type="button"

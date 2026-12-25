@@ -6,7 +6,6 @@ import type { Context } from "hono";
 import type { Database } from "@scalius/database/client";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 import {
-  assertTypedRefundAmount,
   isPaymentMethodId,
   prepareRefund,
   type RefundCaller,
@@ -47,7 +46,7 @@ const refundLinesSchema = z.array(z.object({
   orderItemId: z.string().min(1).max(180),
   quantity: z.number().int().min(1).max(MAX_LINE_QUANTITY),
 }).strict()).min(1).max(MAX_ORDER_LINES).openapi({
-  description: "Which order lines (and how many units of each) the refund is for; each at most its quantity less what earlier refunds named. Omit for an amount-only refund.",
+  description: "Which order lines (and how many units of each) the refund is for; each at most its quantity less what earlier refunds named. A unit named counts as refunded, whatever the amount, so name the returned items a refund is for: a refund naming none is goodwill and leaves them owed.",
 });
 
 const refundResultSchema = z.object({
@@ -77,7 +76,7 @@ const refundResultSchema = z.object({
 
 const refundOrderBodySchema = z.object({
   amountMinor: minorMoney(z.number().int().min(1).max(MAX_MINOR_AMOUNT), "order").optional().openapi({
-    description: "What goes back, in minor units of the order's currency; at most what was paid less what was refunded. Omit to refund everything still refundable. An amount naming no lines is on the store's price increment (whole taka in a BDT store) unless it is everything still paid.",
+    description: "What goes back, in minor units of the order's currency; at most what was paid less what was refunded. Omit to refund everything still refundable. An amount naming no lines is on the store's price increment (whole taka in a BDT store) unless it is everything still paid, or exactly the order's refundDue.",
   }),
   reason: z.string().optional(),
   gateway: z.string().max(160)
@@ -132,15 +131,15 @@ export const ORDER_REFUND = defineOperation({
   // Money that leaves through a gateway can't be taken back: one key per refund.
   agent: { risk: "financial", openWorld: true, idempotency: "required", batch: "forbidden" },
   when: "Use when refunding money on an order (part or full amount, to the original payment or as cash).",
-  input: async (c, db, { param, json, header }: { param: { id: string }; json: z.infer<typeof refundOrderBodySchema>; header: { "idempotency-key"?: string } }) => {
+  input: async (c, _db, { param, json, header }: { param: { id: string }; json: z.infer<typeof refundOrderBodySchema>; header: { "idempotency-key"?: string } }) => {
     const orderId = param.id;
     // A refund with no key is refused: its retry would refund again.
     const requestKey = await requiredRequestKey(c, "dashboard.orders.refund", header["idempotency-key"], json.requestKey, "requestKey");
-    // A free amount a person typed is on the store's price increment; one naming lines may be
-    // their exact total, and the app API's refund (an exact amount) is never held to it.
-    if (json.amountMinor !== undefined && !json.lines) await assertTypedRefundAmount(db, orderId, json.amountMinor);
     return {
       orderId,
+      // Held to the store's price increment unless it names lines or is what the order owes for
+      // returned goods; the app API's refund (an exact amount) never is.
+      typedAmount: true,
       ...(json.amountMinor !== undefined ? { amountMinor: json.amountMinor } : {}),
       reason: json.reason ?? "Refund requested",
       gateway: json.gateway,

@@ -2,16 +2,17 @@
 // showing as owed. What was kept is a timeline entry (`refund_kept`,
 // data.amountMinor) that the order's refund-owed facts subtract, so the
 // decision and its amount stay on the record. Two kinds of owed money: a
-// return refunded only in part (a restocking fee kept), and refunds that
-// ended without all their money going back (`failedRefundOwedSql`).
+// return the store does not refund (a refund that names the returned lines
+// settles them itself, whatever its amount), and refunds that ended without
+// all their money going back (`failedRefundOwedSql`).
 import { orderEventData } from "../../../utils/agent-attribution";
 import { eq, sql, type SQL } from "drizzle-orm";
-import { codTracking, orderEvents, orderRefunds, orders, refundAttempts } from "@scalius/database/schema";
+import { orderEvents, orderRefunds, orders, refundAttempts } from "@scalius/database/schema";
 import type { Database } from "@scalius/database/client";
 import { fromMinor } from "@scalius/shared/money";
 import { NotFoundError, ValidationError } from "@scalius/core/errors";
+import { refundedMinorSql, returnOwedMinor, returnOwedValueSql, returnSettledSql } from "../../order-kernel";
 import { knownStaffId, orderEventIdForRequest } from "../timeline";
-import { orderListFactsSelection, presentOrderListFacts } from "./shared";
 
 export interface KeepOwedRefundResult {
     keptMinor: number;
@@ -58,25 +59,23 @@ export function failedRefundOwedSql(orderIdColumn: SQL): SQL<number> {
 /** Keeps the whole refund owed on an order now; refused when nothing is owed. */
 export async function keepOwedRefund(db: Database, orderId: string, actorId: string | null): Promise<KeepOwedRefundResult> {
     const order = await db.select({
-        ...orderListFactsSelection(),
-        paymentMethod: orders.paymentMethod,
+        returnOwedValueMinor: returnOwedValueSql(),
+        returnSettledMinor: returnSettledSql(),
+        refundedMinor: refundedMinorSql(),
         paidAmountMinor: orders.paidAmountMinor,
         disputedMinor: orders.disputedMinor,
         currencyDecimalPlaces: orders.currencyDecimalPlaces,
         deletedAt: orders.deletedAt,
         failedRefundOwedMinor: failedRefundOwedSql(sql`${orders.id}`),
     }).from(orders)
-        .leftJoin(codTracking, eq(codTracking.orderId, orders.id))
         .where(eq(orders.id, orderId))
         .get();
     if (!order || order.deletedAt) throw new NotFoundError("Order not found");
-    const facts = presentOrderListFacts(order);
-    const returnOwedMinor = Math.round(facts.refundDue * 10 ** order.currencyDecimalPlaces);
     // A refund that failed is owed only while the store still holds that money.
     const failedOwedMinor = Math.min(Math.max(0, Number(order.failedRefundOwedMinor) || 0), Math.max(0, order.paidAmountMinor - order.disputedMinor));
-    const owedMinor = Math.max(returnOwedMinor, failedOwedMinor);
+    const owedMinor = Math.max(returnOwedMinor(order), failedOwedMinor);
     // The same state (refunded and kept so far) names the same entry: a retry keeps nothing twice.
-    const key = `refund-kept:${Number(order.refundedMinor) || 0}:${Number(order.keptMinor) || 0}`;
+    const key = `refund-kept:${Number(order.refundedMinor) || 0}:${Number(order.returnSettledMinor) || 0}`;
     const id = await orderEventIdForRequest(orderId, "refund_kept", key);
     if (owedMinor <= 0) {
         const existing = await db.select({ data: orderEvents.data }).from(orderEvents).where(eq(orderEvents.id, id)).get();

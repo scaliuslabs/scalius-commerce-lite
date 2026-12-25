@@ -277,7 +277,7 @@ export interface OrderListItem {
     /** An app put the order on hold for staff review: nothing ships or moves on until it is released. */
     onHold: boolean;
     cod: { status: string; deliveryAttempts: number } | null;
-    /** Value of received returns not yet given back (major units). */
+    /** Value of the returned units no refund names yet, less what was kept (major units; order-kernel/return-owed.ts). */
     refundDue: number;
     refundedAmount: number;
     /** Money banks withdrew in disputes and kept: the store's loss, never owed by the buyer (major units). */
@@ -296,13 +296,15 @@ export interface OrderListItem {
 
 export interface OrderDetails extends OrderListItem, OrderBillingAddressFields {
     /**
-     * The delivery the received returns' items were charged (major units), a
-     * suggestion beside `refundDue` for the refund; 0 without received returns.
+     * The delivery the returned units still owed for were charged (major
+     * units), a suggestion beside `refundDue` for the refund.
      */
     returnDeliveryShare?: number;
     /** An invoice's terms (pay later): null when the order is not paid by invoice. */
     paymentTerms?: { kind: "net"; days: number; dueAt: string; overdue: boolean } | null;
     /** A cancelled order that still holds its stock (the location refused it back): why, and which SKUs; null otherwise. */
+    /** The newest line of the order's timeline. */
+    latestEventId?: string | null;
     stockHeld?: { reason: "location_short" | "stock_changed" | "refused"; skus: string[] } | null;
     /** Shop-currency amounts of an order paid in a market's own currency (MARKETS-DESIGN D3); null: same-currency. */
     moneyChain?: {
@@ -407,6 +409,9 @@ export interface OrderDetails extends OrderListItem, OrderBillingAddressFields {
         unitPriceMinor: number | null;
         lineSubtotalMinor: number | null;
         discountAmountMinor: number | null;
+        /** Units refunds already name, and units back that none names yet. */
+        refundedQuantity: number;
+        returnOwedQuantity: number;
         taxableAmountMinor: number | null;
         taxAmountMinor: number;
     })[];
