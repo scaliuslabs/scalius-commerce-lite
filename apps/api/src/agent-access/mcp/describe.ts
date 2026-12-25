@@ -419,9 +419,11 @@ export type AgentOperationDescription =
 
 /** One operation at the requested detail. A full schema over 32 KiB becomes a resource reference. */
 export function describeForAgent(operation: AgentOperationManifestEntry, detail: AgentDescribeDetail): AgentOperationDescription {
+  const rules = writeRules(operation);
   const full = {
-    ...describeOperation(operation, true),
+    ...describeOperation(operation),
     dryRun: dryRunSupportOf(operation),
+    ...(rules.length > 0 ? { rules } : {}),
     example: exampleInput(operation, false),
   };
   const fullBytes = bytes(full);
