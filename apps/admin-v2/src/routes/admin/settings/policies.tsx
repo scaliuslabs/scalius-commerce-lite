@@ -25,6 +25,7 @@ import { settingsMessages } from "~/i18n/settings";
 import { policiesMessages } from "~/i18n/settings-policies";
 import { FieldRow } from "~/components/ui/field";
 import { formMessages } from "~/i18n/forms";
+import { problemsAt } from "~/components/admin/shared/SaveBar";
 
 // The return policy lives in the SEO settings document; only its
 // `returnPolicy` part is read and written here (the POST is partial).
@@ -69,15 +70,16 @@ function ReturnPolicyCard({ canEdit }: { canEdit: boolean }) {
     defaultValues: {} as SeoReturnPolicySettings,
     errorMessage: common("saveFailed"),
     canEdit,
-    isValid: (draft) =>
-      isValidSeoReturnPolicyUrl(draft.policyUrl) && (!draft.enabled || draft.category !== "finite" || validDays(draft.returnWindowDays)),
+    problems: (draft) => draft.category === undefined ? [] : problemsAt({
+      "return-days": draft.enabled && draft.category === "finite" && !validDays(draft.returnWindowDays) && t("daysInvalid"),
+      "return-url": !isValidSeoReturnPolicyUrl(draft.policyUrl) && t("policyUrlInvalid"),
+    }),
   });
   if (isLoadError) return <SettingsLoadFailure title={t("load")} onRetry={refetch} />;
   if (values.category === undefined) return <SettingsCardLoading />;
 
   const choice: Choice = values.enabled ? values.category : "not_set";
   const accepts = values.enabled && values.category !== "no_returns";
-  const urlValid = isValidSeoReturnPolicyUrl(values.policyUrl);
   const choices: Array<[Choice, "notSet" | "finite" | "unlimited" | "noReturns"]> = [
     ["not_set", "notSet"],
     ["finite", "finite"],
@@ -110,7 +112,7 @@ function ReturnPolicyCard({ canEdit }: { canEdit: boolean }) {
         ))}
       </RadioGroup>
       {values.enabled && values.category === "finite" ? (
-        <SettingsField id="return-days" label={t("days")} error={validDays(values.returnWindowDays) ? null : t("daysInvalid")}>
+        <SettingsField id="return-days" label={t("days")}>
           <NumberInput
             id="return-days"
             integer
@@ -118,7 +120,6 @@ function ReturnPolicyCard({ canEdit }: { canEdit: boolean }) {
             suffix={forms("daysUnit")}
             disabled={!canEdit}
             value={values.returnWindowDays}
-            aria-invalid={!validDays(values.returnWindowDays)}
             aria-describedby="return-days-note"
             onValueChange={(days) => setValue("returnWindowDays", days)}
           />
@@ -149,7 +150,7 @@ function ReturnPolicyCard({ canEdit }: { canEdit: boolean }) {
         </FieldRow>
       ) : null}
       {values.enabled ? (
-        <SettingsField id="return-url" label={t("policyUrl")} help={t("policyUrlHelp")} error={urlValid ? null : t("policyUrlInvalid")}>
+        <SettingsField id="return-url" label={t("policyUrl")} help={t("policyUrlHelp")}>
           <StorePagePicker
             id="return-url"
             value={values.policyUrl}

@@ -26,6 +26,7 @@ import {
   SaveBarProvider,
   SaveConflict,
   SaveErrorBanner,
+  SaveNeedsFixes,
   SaveNotCompleted,
   useSaveBar,
   useSaveScope,
@@ -102,7 +103,7 @@ import {
   type AddressProblem,
 } from "./address/address-draft";
 import { BillingSection } from "./order-form/BillingSection";
-import { useFormDirty } from "./shared/use-form-save-bar";
+import { formProblems, useFormDirty } from "./shared/use-form-save-bar";
 import { addressMessages } from "@/i18n/address";
 import { locationMessages } from "@/i18n/location";
 import { addressRulesQueryOptions } from "@/lib/api-query-options/address-rules";
@@ -719,12 +720,12 @@ function OrderEditor({
       const problems = result.outcome === "error" ? readAddressProblems(result.error) : null;
       if (problems) {
         showAddressProblems(problems, enrichedValues.shippingCountryCode || "BD");
-        throw new SaveNotCompleted(r("fixFields"));
+        throw new SaveNeedsFixes();
       }
       const billingRefusal = result.outcome === "error" ? readBillingAddressProblems(result.error) : null;
       if (billingRefusal) {
         setBillingProblems(billingRefusal);
-        throw new SaveNotCompleted(r("fixFields"));
+        throw new SaveNeedsFixes();
       }
       throw result.outcome === "wait"
         // No answer yet whether the order was made: the same Save checks again, never twice.
@@ -738,13 +739,15 @@ function OrderEditor({
   /** Validates what the form holds, then saves it. */
   const submit = () =>
     new Promise<void>((resolve, reject) => {
+      let refused = false;
       void form.handleSubmit(
         (values) => saveValues(values).then(resolve, reject),
         (errors) => {
           focusFirstError(errors);
-          reject(new SaveNotCompleted(r("fixFields")));
+          refused = true;
         },
-      )();
+      // Once the form has marked its fields: Save names them.
+      )().then(() => { if (refused) reject(new SaveNeedsFixes()); });
     });
 
   // Pressing Save while the total is being worked out waits for it, then saves the form as it is by then.
@@ -804,7 +807,8 @@ function OrderEditor({
     // Every value compared with the loaded order (or the empty draft).
     dirty: formDirty,
     saving: isSubmitting,
-    invalid: !canSave || Object.keys(form.formState.errors).length > 0,
+    locked: !canSave,
+    problems: formProblems(form.formState.errors),
     save,
     discard: () => {
       form.reset();
