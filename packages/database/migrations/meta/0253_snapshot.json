@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "2e0653e3-6eca-447b-a2ba-0438dec7b641",
-  "prevId": "4d863053-df30-46a2-b605-8a03e487b6a3",
+  "id": "3bf399b9-8a21-4793-8c8d-76f35cb61801",
+  "prevId": "2e0653e3-6eca-447b-a2ba-0438dec7b641",
   "tables": {
     "account": {
       "name": "account",
@@ -14056,6 +14056,14 @@
           ],
           "isUnique": false,
           "where": "\"orders\".\"status\" = 'cancelled' AND \"orders\".\"paid_amount_minor\" > \"orders\".\"disputed_minor\""
+        },
+        "orders_overpaid_idx": {
+          "name": "orders_overpaid_idx",
+          "columns": [
+            "id"
+          ],
+          "isUnique": false,
+          "where": "\"orders\".\"paid_amount_minor\" > \"orders\".\"total_amount_minor\""
         },
         "orders_payment_due_idx": {
           "name": "orders_payment_due_idx",
@@ -30183,6 +30191,14 @@
           ],
           "isUnique": false
         },
+        "gift_cards_created_idx": {
+          "name": "gift_cards_created_idx",
+          "columns": [
+            "created_at",
+            "id"
+          ],
+          "isUnique": false
+        },
         "gift_cards_live_idx": {
           "name": "gift_cards_live_idx",
           "columns": [
@@ -36113,6 +36129,15 @@
             "created_at"
           ],
           "isUnique": false
+        },
+        "bulk_runs_staff_created_idx": {
+          "name": "bulk_runs_staff_created_idx",
+          "columns": [
+            "created_at",
+            "id"
+          ],
+          "isUnique": false,
+          "where": "\"bulk_runs\".\"kind\" <> 'app.job'"
         }
       },
       "foreignKeys": {},

@@ -45,6 +45,7 @@ import { eq } from "drizzle-orm";
 import { autoFulfilAfterResponse } from "../../../background/auto-fulfil";
 import { notificationSender } from "../../../background/notification-sender";
 import { sendOrderNotification } from "../../../utils/order-notifications";
+import { deliveryChangeSchema } from "./delivery-change";
 import { resolveCanonicalIdempotencyKey } from "../idempotency-key";
 import { createCheckoutAppFunctions } from "../../../plugins/checkout-functions";
 import { getOptionalExecutionContext } from "../../../utils/execution-context";
@@ -122,6 +123,7 @@ const manualOrderAmendmentPreviewSchema = manualOrderQuoteSchema.extend({
     expectedVersion: z.number().int().min(1),
     resultingVersion: z.number().int().min(2),
     balanceDueMinor: quoteMinor("What is left to collect once amended."),
+    deliveryChange: deliveryChangeSchema.nullable(),
     quoteFingerprint: z.string().regex(/^[a-f0-9]{64}$/),
 });
 

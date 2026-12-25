@@ -16,6 +16,7 @@ export * from "./admin/point-of-sale";
 export * from "./commit-order";
 export * from "./admin/amend";
 export * from "./admin/edit";
+export { DELIVERY_CHARGE_LOCKS, type DeliveryChargeChange, type DeliveryChargeLock } from "./admin/delivery-charge";
 export * from "./admin/readiness";
 export * from "./admin/fulfillment-location";
 export * from "./admin/archive";

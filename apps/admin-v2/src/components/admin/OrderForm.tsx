@@ -257,12 +257,14 @@ function answeredAttributes(attributes: Record<string, string> | undefined): { a
   return Object.keys(answered).length > 0 ? { attributes: answered } : {};
 }
 
-function toManualOrderAmendmentInput(values: OrderFormValues, id: string, currencyCode: string): ManualOrderAmendmentInput {
+function toManualOrderAmendmentInput(values: OrderFormValues, id: string, currencyCode: string, savedMethodId: string | null): ManualOrderAmendmentInput {
   if (!values.version) throw new MerchantError(translate(orderFormMessages, "reloadToSave"));
   return {
     id,
     expectedVersion: values.version,
     ...toOrderBaseContentInput(values, currencyCode),
+    // The method the charge is now of; a charge set by hand names none.
+    ...((values.shippingMethodId ?? null) !== savedMethodId ? { shippingMethodId: values.shippingMethodId ?? null } : {}),
     items: values.items.map((item) => ({
       orderItemId: item.orderItemId,
       productId: item.productId,
@@ -658,7 +660,7 @@ function OrderEditor({
       if (!id || !values.version || !quote || !("quoteFingerprint" in quote) || !quote.quoteFingerprint) {
         throw new SaveNotCompleted(t("reloadToSave")).as("refused");
       }
-      const input = toManualOrderAmendmentInput(enrichedValues, id, currencyCode);
+      const input = toManualOrderAmendmentInput(enrichedValues, id, currencyCode, defaultValues?.shippingMethodId ?? null);
       const payload = JSON.stringify({ ...input, quoteFingerprint: quote.quoteFingerprint });
       if (amendmentRequest.current?.payload !== payload) {
         amendmentRequest.current = { key: crypto.randomUUID(), payload };
@@ -669,7 +671,8 @@ function OrderEditor({
         quoteFingerprint: quote.quoteFingerprint,
         requestKey: amendmentRequest.current.key,
         cashAfter: fromMinor(quote.balanceDueMinor, quote.decimalPlaces),
-        changes: describeAmendment(defaultValues ?? {}, enrichedValues, lineName, fmt),
+        changes: describeAmendment(defaultValues ?? {}, enrichedValues, lineName, fmt,
+          quote.deliveryChange?.offered ? fromMinor(quote.deliveryChange.offered.amountMinor, quote.decimalPlaces) : null),
       });
       setConfirmOpen(true);
       return new Promise<void>((resolve, reject) => {

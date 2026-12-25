@@ -18361,6 +18361,14 @@
           ],
           "additionalProperties": false,
           "description": "Replaces the billing address; null makes the shipping address bill (an order that ships nothing then has none). `name` left out keeps the billing name it had. Needs read_customer_addresses, and read_customer_names to send `name`."
+         },
+         "deliveryCharge": {
+          "type": "string",
+          "enum": [
+           "update",
+           "keep"
+          ],
+          "description": "For a shipping address of another delivery method: `update` moves the order to that method's charge (its total, what is due and what is to give back follow), `keep` leaves the charge. Left out: kept. The answer's `deliveryChange` says what the address costs either way."
          }
         },
         "required": [
@@ -18386,10 +18394,145 @@
       "properties": {
        "order": {
         "$ref": "#/components/schemas/OrderResource"
+       },
+       "deliveryChange": {
+        "type": "object",
+        "nullable": true,
+        "properties": {
+         "currencyCode": {
+          "type": "string",
+          "description": "The order's currency, of every amount here."
+         },
+         "currentMinor": {
+          "type": "integer",
+          "minimum": 0,
+          "x-scalius-money": {
+           "unit": "minor",
+           "currency": "order"
+          },
+          "description": "The delivery charge the order has. Integer minor units (100 = 1.00 in a two-decimal currency) of the order currency."
+         },
+         "currentMethodName": {
+          "type": "string",
+          "nullable": true,
+          "description": "Its delivery method; null for a charge set by hand."
+         },
+         "offered": {
+          "type": "object",
+          "nullable": true,
+          "properties": {
+           "methodId": {
+            "type": "string"
+           },
+           "methodName": {
+            "type": "string"
+           },
+           "methodDescription": {
+            "type": "string",
+            "nullable": true
+           },
+           "baseMinor": {
+            "type": "integer",
+            "minimum": 0,
+            "x-scalius-money": {
+             "unit": "minor",
+             "currency": "order"
+            },
+            "description": "The fee before its free-delivery amount. Integer minor units (100 = 1.00 in a two-decimal currency) of the order currency."
+           },
+           "amountMinor": {
+            "type": "integer",
+            "minimum": 0,
+            "x-scalius-money": {
+             "unit": "minor",
+             "currency": "order"
+            },
+            "description": "What checkout charges the order's items at the new address. Integer minor units (100 = 1.00 in a two-decimal currency) of the order currency."
+           }
+          },
+          "required": [
+           "methodId",
+           "methodName",
+           "methodDescription",
+           "baseMinor",
+           "amountMinor"
+          ],
+          "description": "The new address's delivery method and charge; null when no method serves it."
+         },
+         "applied": {
+          "type": "boolean",
+          "description": "Whether this edit moved the order to the offered charge."
+         },
+         "locked": {
+          "type": "string",
+          "nullable": true,
+          "enum": [
+           "invoice",
+           "deposit",
+           "refunded",
+           "paying",
+           "tax",
+           "discount",
+           "cash",
+           null
+          ],
+          "description": "Why the order's total can't change although its address can: an issued invoice, a deposit, a refund or return, a payment running now, tax a tax app worked out, a discount that pays for the delivery, or a total cash on delivery can't collect."
+         },
+         "after": {
+          "type": "object",
+          "nullable": true,
+          "properties": {
+           "totalAmountMinor": {
+            "type": "integer",
+            "minimum": 0,
+            "x-scalius-money": {
+             "unit": "minor",
+             "currency": "order"
+            },
+            "description": "The order's total with the offered charge. Integer minor units (100 = 1.00 in a two-decimal currency) of the order currency."
+           },
+           "balanceDueMinor": {
+            "type": "integer",
+            "minimum": 0,
+            "x-scalius-money": {
+             "unit": "minor",
+             "currency": "order"
+            },
+            "description": "What the customer then still owes. Integer minor units (100 = 1.00 in a two-decimal currency) of the order currency."
+           },
+           "giveBackMinor": {
+            "type": "integer",
+            "minimum": 0,
+            "x-scalius-money": {
+             "unit": "minor",
+             "currency": "order"
+            },
+            "description": "What was paid beyond the new total: the store's to give back. Refund it marked `goodwill`: it is for no item. Integer minor units (100 = 1.00 in a two-decimal currency) of the order currency."
+           }
+          },
+          "required": [
+           "totalAmountMinor",
+           "balanceDueMinor",
+           "giveBackMinor"
+          ],
+          "description": "The order's money with the offered charge; null when it can't be taken."
+         }
+        },
+        "required": [
+         "currencyCode",
+         "currentMinor",
+         "currentMethodName",
+         "offered",
+         "applied",
+         "locked",
+         "after"
+        ],
+        "description": "Set when the address belongs to another delivery method than the order's; null otherwise."
        }
       },
       "required": [
-       "order"
+       "order",
+       "deliveryChange"
       ]
      }
     },

@@ -149,6 +149,24 @@ function amountTax(netMinor: number, rates: readonly TaxRateDefinition[], prices
 }
 
 /**
+ * The tax of another amount under rates an order froze (its delivery charge
+ * moved to another address keeps the rates it was placed with).
+ */
+export function taxAtFrozenRates(
+    netMinor: number,
+    components: readonly TaxComponentSnapshot[],
+    pricesIncludeTax: boolean,
+    unitMinor: number,
+): { taxableAmountMinor: number; taxMinor: number; components: TaxComponentSnapshot[] } {
+    const frozen = new Map(components.map((component) => [component.rateId, component]));
+    const rates = components.map((component) => ({
+        id: component.rateId, name: component.name, rateBps: component.rateBps, priority: component.priority, isCompound: component.compound,
+    }) as TaxRateDefinition);
+    const tax = amountTax(netMinor, rates, pricesIncludeTax, unitMinor);
+    return { ...tax, components: tax.components.map(({ rate, amountMinor }) => ({ ...frozen.get(rate.id)!, amountMinor })) };
+}
+
+/**
  * The system provider's `calculate`: for each line, the rates of its tax
  * class at the destination (`ratesForTaxClass`); an exempt or unknown class
  * pays none. Every tax line names its rate (`rateRef`) and region.

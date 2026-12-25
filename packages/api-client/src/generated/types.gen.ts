@@ -30857,6 +30857,10 @@ export type PatchApiV1AdminResourcesOrdersByIdData = {
             };
             name?: string | null;
         } | null;
+        /**
+         * For a shipping address of another delivery method: `update` moves the order to that method's charge (its total, what is due and what is to give back follow), `keep` leaves the charge. Left out: kept. The answer's `deliveryChange` says what the address costs either way.
+         */
+        deliveryCharge?: 'update' | 'keep';
     };
     headers?: {
         /**
@@ -30923,6 +30927,64 @@ export type PatchApiV1AdminResourcesOrdersByIdResponses = {
         success: true;
         data: {
             order: OrderResource;
+            /**
+             * Set when the address belongs to another delivery method than the order's; null otherwise.
+             */
+            deliveryChange: {
+                /**
+                 * The order's currency, of every amount here.
+                 */
+                currencyCode: string;
+                /**
+                 * The delivery charge the order has. Integer minor units (100 = 1.00 in a two-decimal currency) of the order currency.
+                 */
+                currentMinor: number;
+                /**
+                 * Its delivery method; null for a charge set by hand.
+                 */
+                currentMethodName: string | null;
+                /**
+                 * The new address's delivery method and charge; null when no method serves it.
+                 */
+                offered: {
+                    methodId: string;
+                    methodName: string;
+                    methodDescription: string | null;
+                    /**
+                     * The fee before its free-delivery amount. Integer minor units (100 = 1.00 in a two-decimal currency) of the order currency.
+                     */
+                    baseMinor: number;
+                    /**
+                     * What checkout charges the order's items at the new address. Integer minor units (100 = 1.00 in a two-decimal currency) of the order currency.
+                     */
+                    amountMinor: number;
+                } | null;
+                /**
+                 * Whether this edit moved the order to the offered charge.
+                 */
+                applied: boolean;
+                /**
+                 * Why the order's total can't change although its address can: an issued invoice, a deposit, a refund or return, a payment running now, tax a tax app worked out, a discount that pays for the delivery, or a total cash on delivery can't collect.
+                 */
+                locked: 'invoice' | 'deposit' | 'refunded' | 'paying' | 'tax' | 'discount' | 'cash' | null;
+                /**
+                 * The order's money with the offered charge; null when it can't be taken.
+                 */
+                after: {
+                    /**
+                     * The order's total with the offered charge. Integer minor units (100 = 1.00 in a two-decimal currency) of the order currency.
+                     */
+                    totalAmountMinor: number;
+                    /**
+                     * What the customer then still owes. Integer minor units (100 = 1.00 in a two-decimal currency) of the order currency.
+                     */
+                    balanceDueMinor: number;
+                    /**
+                     * What was paid beyond the new total: the store's to give back. Refund it marked `goodwill`: it is for no item. Integer minor units (100 = 1.00 in a two-decimal currency) of the order currency.
+                     */
+                    giveBackMinor: number;
+                } | null;
+            } | null;
         };
     };
 };
@@ -70172,6 +70234,10 @@ export type PostApiV1AdminSettingsStoreSetupData = {
          * The unit the dashboard shows and accepts weights in: kg or g for metric, lb or oz for imperial. Weights are stored in grams.
          */
         weightUnit?: 'g' | 'kg' | 'oz' | 'lb';
+        /**
+         * Whether the signed-in person gets each new order by email (Settings → Notifications).
+         */
+        emailNewOrders?: boolean;
     };
     path?: never;
     query?: never;
@@ -70970,7 +71036,7 @@ export type PutApiV1AdminSettingsShippingMethodsTemplateData = {
     body: {
         template: 'dhaka_two_zone' | 'dhaka_three_zone';
         /**
-         * The language of the zone names and delivery promises; default the store's default language (English when it is neither).
+         * The language of the zone names; default the store's default language (English when it is neither).
          */
         language?: 'en' | 'bn';
         /**
@@ -70989,6 +71055,14 @@ export type PutApiV1AdminSettingsShippingMethodsTemplateData = {
              * Decimal major units (12.50 means 12.50, not minor units) of the store currency.
              */
             outside?: number;
+        };
+        /**
+         * How long delivery takes, in the merchant's words ("1–2 days"): buyers read it at checkout and in their messages. Left out, nothing is promised.
+         */
+        deliveryTimes?: {
+            inside?: string;
+            near?: string;
+            outside?: string;
         };
     };
     path?: never;
@@ -79535,6 +79609,7 @@ export type PostApiV1AdminOrdersByIdAmendmentsPreviewData = {
          */
         shippingMinor: number;
         expectedVersion: number;
+        shippingMethodId?: string | null;
         items: Array<{
             productId: string;
             variantId: string | null;
@@ -79669,6 +79744,39 @@ export type PostApiV1AdminOrdersByIdAmendmentsPreviewResponses = {
              * What is left to collect once amended. Integer minor units (100 = 1.00 in a two-decimal currency) of the named currency.
              */
             balanceDueMinor: number;
+            /**
+             * Set when the address belongs to another delivery method than the order's; null otherwise.
+             */
+            deliveryChange: {
+                /**
+                 * The order's currency, of every amount here.
+                 */
+                currencyCode: string;
+                /**
+                 * The delivery charge the order has. Integer minor units (100 = 1.00 in a two-decimal currency) of the order currency.
+                 */
+                currentMinor: number;
+                /**
+                 * Its delivery method; null for a charge set by hand.
+                 */
+                currentMethodName: string | null;
+                /**
+                 * The new address's delivery method and charge; null when no method serves it.
+                 */
+                offered: {
+                    methodId: string;
+                    methodName: string;
+                    methodDescription: string | null;
+                    /**
+                     * The fee before its free-delivery amount. Integer minor units (100 = 1.00 in a two-decimal currency) of the order currency.
+                     */
+                    baseMinor: number;
+                    /**
+                     * What checkout charges the order's items at the new address. Integer minor units (100 = 1.00 in a two-decimal currency) of the order currency.
+                     */
+                    amountMinor: number;
+                } | null;
+            } | null;
             quoteFingerprint: string;
         };
     };
@@ -79716,6 +79824,7 @@ export type PostApiV1AdminOrdersByIdAmendmentsData = {
          */
         shippingMinor: number;
         expectedVersion: number;
+        shippingMethodId?: string | null;
         items: Array<{
             productId: string;
             variantId: string | null;
@@ -80797,6 +80906,16 @@ export type PutApiV1AdminOrdersByIdDetailsData = {
         billingAdminArea?: string | null;
         billingPostalCode?: string | null;
         expectedVersion: number;
+        deliveryCharge?: 'update' | 'keep';
+        /**
+         * Integer minor units (100 = 1.00 in a two-decimal currency) of the order currency.
+         */
+        expectedDeliveryMinor?: number;
+        dryRun?: boolean;
+        /**
+         * Send the customer the updated order (order_updated) when its total changed. Default false.
+         */
+        notifyCustomer?: boolean;
     };
     path: {
         id: string;
@@ -80850,6 +80969,64 @@ export type PutApiV1AdminOrdersByIdDetailsResponses = {
         data: {
             id: string;
             version: number;
+            /**
+             * Set when the address belongs to another delivery method than the order's; null otherwise.
+             */
+            deliveryChange: {
+                /**
+                 * The order's currency, of every amount here.
+                 */
+                currencyCode: string;
+                /**
+                 * The delivery charge the order has. Integer minor units (100 = 1.00 in a two-decimal currency) of the order currency.
+                 */
+                currentMinor: number;
+                /**
+                 * Its delivery method; null for a charge set by hand.
+                 */
+                currentMethodName: string | null;
+                /**
+                 * The new address's delivery method and charge; null when no method serves it.
+                 */
+                offered: {
+                    methodId: string;
+                    methodName: string;
+                    methodDescription: string | null;
+                    /**
+                     * The fee before its free-delivery amount. Integer minor units (100 = 1.00 in a two-decimal currency) of the order currency.
+                     */
+                    baseMinor: number;
+                    /**
+                     * What checkout charges the order's items at the new address. Integer minor units (100 = 1.00 in a two-decimal currency) of the order currency.
+                     */
+                    amountMinor: number;
+                } | null;
+                /**
+                 * Whether this edit moved the order to the offered charge.
+                 */
+                applied: boolean;
+                /**
+                 * Why the order's total can't change although its address can: an issued invoice, a deposit, a refund or return, a payment running now, tax a tax app worked out, a discount that pays for the delivery, or a total cash on delivery can't collect.
+                 */
+                locked: 'invoice' | 'deposit' | 'refunded' | 'paying' | 'tax' | 'discount' | 'cash' | null;
+                /**
+                 * The order's money with the offered charge; null when it can't be taken.
+                 */
+                after: {
+                    /**
+                     * The order's total with the offered charge. Integer minor units (100 = 1.00 in a two-decimal currency) of the order currency.
+                     */
+                    totalAmountMinor: number;
+                    /**
+                     * What the customer then still owes. Integer minor units (100 = 1.00 in a two-decimal currency) of the order currency.
+                     */
+                    balanceDueMinor: number;
+                    /**
+                     * What was paid beyond the new total: the store's to give back. Refund it marked `goodwill`: it is for no item. Integer minor units (100 = 1.00 in a two-decimal currency) of the order currency.
+                     */
+                    giveBackMinor: number;
+                } | null;
+            } | null;
         };
     };
 };
@@ -94369,7 +94546,7 @@ export type GetApiV1AdminAgentAccessApprovalsResponses = {
             approvals: Array<{
                 approvalId: string;
                 rows: Array<{
-                    kind: 'change' | 'money' | 'target' | 'setting' | 'words' | 'note';
+                    kind: 'change' | 'price' | 'money' | 'target' | 'setting' | 'words' | 'note';
                     operationId: string;
                     field: string | null;
                     text: string;
@@ -94382,6 +94559,11 @@ export type GetApiV1AdminAgentAccessApprovalsResponses = {
                     count?: number;
                     record?: 'product' | 'variant' | 'order' | 'order_item' | 'customer' | 'saved_payment_method' | 'discount' | 'category' | 'collection' | 'brand' | 'page' | 'menu' | 'staff' | 'role' | 'payment' | 'dispute' | 'delivery_zone' | 'shipping_method' | 'shipping_profile' | 'place' | 'market' | 'location' | 'sales_channel' | 'price_list' | 'segment' | 'tax_class' | 'tax_region' | 'tax_rate' | 'webhook' | 'gift_card' | 'warranty_policy' | 'app' | 'agent_connection' | 'supplier' | 'purchase_order' | 'transfer' | 'media' | 'analytics_tag' | 'checkout_language' | 'custom_field' | 'digital_asset' | 'delivery_provider' | 'attribute' | 'attribute_group' | 'media_folder' | 'url_redirect' | 'order_return' | 'shopping_session' | 'part';
                     entries?: Array<number>;
+                    prices?: Array<[
+                        string | null | string | number,
+                        string | null | string | number,
+                        string | null | string | number
+                    ]>;
                 }>;
                 operationIds: Array<string>;
                 expiresAt: string;
@@ -94446,7 +94628,7 @@ export type GetApiV1AdminAgentAccessApprovalsByApprovalIdResponses = {
             status: 'pending' | 'approved';
             summary: string;
             rows: Array<{
-                kind: 'change' | 'money' | 'target' | 'setting' | 'words' | 'note';
+                kind: 'change' | 'price' | 'money' | 'target' | 'setting' | 'words' | 'note';
                 operationId: string;
                 field: string | null;
                 text: string;
@@ -94459,6 +94641,11 @@ export type GetApiV1AdminAgentAccessApprovalsByApprovalIdResponses = {
                 count?: number;
                 record?: 'product' | 'variant' | 'order' | 'order_item' | 'customer' | 'saved_payment_method' | 'discount' | 'category' | 'collection' | 'brand' | 'page' | 'menu' | 'staff' | 'role' | 'payment' | 'dispute' | 'delivery_zone' | 'shipping_method' | 'shipping_profile' | 'place' | 'market' | 'location' | 'sales_channel' | 'price_list' | 'segment' | 'tax_class' | 'tax_region' | 'tax_rate' | 'webhook' | 'gift_card' | 'warranty_policy' | 'app' | 'agent_connection' | 'supplier' | 'purchase_order' | 'transfer' | 'media' | 'analytics_tag' | 'checkout_language' | 'custom_field' | 'digital_asset' | 'delivery_provider' | 'attribute' | 'attribute_group' | 'media_folder' | 'url_redirect' | 'order_return' | 'shopping_session' | 'part';
                 entries?: Array<number>;
+                prices?: Array<[
+                    string | null | string | number,
+                    string | null | string | number,
+                    string | null | string | number
+                ]>;
             }>;
             operationIds: Array<string>;
             expiresAt: string;

@@ -104,6 +104,8 @@ import {
   type AdminRouteContext,
   type AdminRouteHandler,
 } from "./shared";
+import { sendOrderNotification } from "../../../utils/order-notifications";
+import { orderDeliveryChangeSchema } from "./delivery-change";
 import { notificationSender } from "../../../background/notification-sender";
 import { autoFulfilAfterResponse } from "../../../background/auto-fulfil";
 import { requestActorId, requestStaffId } from "../request-actor";
@@ -438,10 +440,15 @@ app.openapi(getOrderRoute, (async (c: AdminRouteContext<typeof getOrderRoute>) =
 
 // ─── PUT /:id/details ───────────────────────────────────────────────────────
 
+const updateOrderDetailsBody = updateOrderDetailsSchema.safeExtend({
+    notifyCustomer: z.boolean().optional().openapi({ description: "Send the customer the updated order (order_updated) when its total changed. Default false." }),
+});
+
 const updateOrderDetailsRoute = createRoute({
     operationId: "dashboard.orders.update_details",
     permission: PERMISSIONS.ORDERS_EDIT,
     agent: {
+      dryRun: "native",
       revision: "required",
       moneyFields: {
         read: "dashboard.orders.get",
@@ -460,6 +467,9 @@ const updateOrderDetailsRoute = createRoute({
           "/body/city": "/data/city",
           "/body/zone": "/data/zone",
           "/body/area": "/data/area",
+          // Takes the new address's delivery charge: the order's total moves.
+          "/body/deliveryCharge": null,
+          "/body/expectedDeliveryMinor": null,
         },
       },
     },
@@ -468,17 +478,29 @@ const updateOrderDetailsRoute = createRoute({
     path: "/{id}/details",
     tags: ["Admin - Orders"],
     summary: "Edit the customer and delivery details of an order that has not shipped",
-    request: { params: z.object({ id: z.string() }), body: jsonBody(updateOrderDetailsSchema) },
-    responses: { 200: jsonResponse("Details saved", successEnvelope(z.object({ id: z.string(), version: z.number().int().min(1) }))) },
+    description: "When the new address belongs to another delivery method, the answer's `deliveryChange` says what the order charges and what the address costs. The order keeps its charge unless `deliveryCharge` is `update`: its total, what is due, the courier's cash and what is to give back then follow. `dryRun` answers without saving.",
+    request: { params: z.object({ id: z.string() }), body: jsonBody(updateOrderDetailsBody) },
+    responses: { 200: jsonResponse("Details saved", successEnvelope(z.object({ id: z.string(), version: z.number().int().min(1), deliveryChange: orderDeliveryChangeSchema.nullable() }))) },
     onlyErrors: [400, 401, 403, 404, 409],
 });
 
 app.openapi(updateOrderDetailsRoute, async (c) => {
-    const body = c.req.valid("json");
+    const { notifyCustomer, ...body } = c.req.valid("json");
     // An app sets no contact field it may not read (as orders.update).
     // The timeline line is written in the same batch as the change, by staff or the calling app.
     const result = await updateOrderDetails(c.get("db"), c.req.valid("param").id, body, requestActorId(c));
-    return ok(c, { id: result.id, version: result.version });
+    // The buyer hears a new total, once per change.
+    if (notifyCustomer && !body.dryRun && result.deliveryChange?.applied) {
+        await sendOrderNotification({
+            db: c.get("db"),
+            send: notificationSender(c),
+            orderId: result.id,
+            notificationType: "order_updated",
+            dedupeKey: `order_updated:${result.id}:${result.version}`,
+            source: "orders-details",
+        });
+    }
+    return ok(c, { id: result.id, version: result.version, deliveryChange: result.deliveryChange });
 });
 
 // ─── GET /:id/fulfillment-location ──────────────────────────────────────────

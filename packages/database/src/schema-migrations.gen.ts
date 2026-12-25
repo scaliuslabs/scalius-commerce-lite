@@ -203,4 +203,5 @@ export const SCHEMA_MIGRATIONS = [
   { version: 250, name: "0250_idle_payment_pages", sourceSha256: "9eaf329c23771f5a4a7b0bd0219caa43f7516a0bffaabad8cfd018d18ef52ff7" },
   { version: 251, name: "0251_returns_owe_refund", sourceSha256: "6ba45ad09076bf149b22b2857e98cc4801b0510228ebdad8e4f9042a9fa80204" },
   { version: 252, name: "0252_newest_first_lists", sourceSha256: "126b8290bf797f8c761f486eb7d9d2367bf1f9dde6992b1a7246cec424a7ac68" },
+  { version: 253, name: "0253_orders_paid_beyond_total", sourceSha256: "e5b4c9f2f6b5ce96fd6017b209074ef20ccac0395ea078dcf81c10fb0bdf1789" },
 ] as const;

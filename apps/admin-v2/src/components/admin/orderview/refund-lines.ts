@@ -35,14 +35,24 @@ export function owedLineQuantities(items: readonly OrderItem[]): Record<string, 
     .map((item) => [item.id, item.returnOwedQuantity!]));
 }
 
+/** Money paid beyond the order's total and still held (its delivery charge came down since): to give back, major units. */
+export function overpaidAmount(order: Pick<Order, "status" | "paidAmount" | "disputedAmount" | "totalAmount">): number {
+  if (order.status.trim().toLowerCase() === "cancelled") return 0;
+  return Math.max(0, Number((Number(order.paidAmount ?? 0) - (order.disputedAmount ?? 0) - order.totalAmount).toFixed(6)));
+}
+
+type Owed = Pick<Order, "refundDue" | "paidAmount" | "returnDeliveryShare" | "status" | "disputedAmount" | "totalAmount">;
+
 /**
  * Only what came back is owed, with the delivery its items were charged
  * (their shipping profile's share, suggested: the merchant edits it); the
- * rest of a refund is the merchant's call.
+ * rest of a refund is the merchant's call. With nothing back, what was paid
+ * beyond the total is.
  */
-export function initialRefundAmount(order: Pick<Order, "refundDue" | "paidAmount" | "returnDeliveryShare">): number | null {
+export function initialRefundAmount(order: Owed): number | null {
   const items = Number(order.refundDue ?? 0);
-  const delivery = items > 0 ? Number(order.returnDeliveryShare ?? 0) : 0;
+  if (!(items > 0)) return overpaidAmount(order) || null;
+  const delivery = Number(order.returnDeliveryShare ?? 0);
   const owed = Math.min(Number((items + delivery).toFixed(6)), Number(order.paidAmount ?? 0));
   return owed > 0 ? owed : null;
 }
@@ -53,7 +63,7 @@ export function initialRefundAmount(order: Pick<Order, "refundDue" | "paidAmount
  * when no line is named.
  */
 export function suggestedRefundAmount(
-  order: Pick<Order, "refundDue" | "paidAmount" | "returnDeliveryShare" | "items" | "pricesIncludeTax" | "currencyDecimalPlaces">,
+  order: Owed & Pick<Order, "items" | "pricesIncludeTax" | "currencyDecimalPlaces">,
   quantities: Readonly<Record<string, number>>,
 ): number | null {
   const lines = refundLinesBody(order.items, quantities) ?? [];
@@ -77,9 +87,9 @@ export function suggestedRefundAmount(
  * Refunding everything leaves nothing to ask for, and money still owed for
  * items earlier refunds named (a fee held back) has its answer.
  */
-export function asksWhatRefundIsFor(order: Pick<Order, "status" | "items" | "paidAmount" | "refundDue">, amount: number | null): boolean {
+export function asksWhatRefundIsFor(order: Owed & Pick<Order, "items">, amount: number | null): boolean {
   const restOwed = Object.keys(owedLineQuantities(order.items)).length === 0 ? Number(order.refundDue ?? 0) : 0;
-  if (amount !== null && amount <= restOwed) return false;
+  if (amount !== null && amount <= Math.max(restOwed, overpaidAmount(order))) return false;
   return order.status.trim().toLowerCase() !== "cancelled"
     && !(amount !== null && amount >= Number(order.paidAmount ?? 0))
     && refundableLines(order.items).some((item) => (item.fulfillmentType === "ship" || item.fulfillmentType === "pickup") && unitsLeftToRefund(item) > 0);

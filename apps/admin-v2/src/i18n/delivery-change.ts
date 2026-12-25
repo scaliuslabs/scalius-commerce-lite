@@ -1,0 +1,43 @@
+import { defineMessages } from "./index";
+
+/** The question an order asks when its new address has another delivery charge. */
+export const deliveryChangeMessages = defineMessages({
+  en: {
+    title: "Delivery to this address ({method}) costs {amount}",
+    update: "Charge {amount}",
+    keep: "Keep {amount}",
+    noMethod: "No delivery method covers this address. The order keeps its {current} delivery charge.",
+    newTotal: "New total: {total}",
+    stillDue: "The customer still owes {amount}.",
+    giveBack: "The customer paid {amount} more than the new total. Refund it from the Payment card.",
+    keptOnly: "Delivery to this address ({method}) costs {amount}. The order keeps {current}.",
+    "locked.invoice": "Its invoice is issued, so the total can't change.",
+    "locked.deposit": "It is paid with a deposit, so the total can't change.",
+    "locked.refunded": "It has a refund or a return, so the total can't change.",
+    "locked.paying": "The customer is paying right now, so the total can't change. Try again in a few minutes.",
+    "locked.tax": "A tax app worked out its tax, so the total can't change.",
+    "locked.discount": "A discount pays for its delivery, so the total can't change.",
+    "locked.cash": "The new total can't be paid in cash.",
+    tell: "Tell the customer the new total",
+    changed: "The delivery charge for this address just changed. Check it and save again.",
+  },
+  bn: {
+    title: "এই ঠিকানায় ডেলিভারি ({method}) খরচ {amount}",
+    update: "{amount} নিন",
+    keep: "{amount} রাখুন",
+    noMethod: "এই ঠিকানার জন্য কোনো ডেলিভারি পদ্ধতি নেই। অর্ডারের ডেলিভারি চার্জ {current} থাকবে।",
+    newTotal: "নতুন মোট: {total}",
+    stillDue: "কাস্টমারের কাছে এখনো {amount} বাকি।",
+    giveBack: "কাস্টমার নতুন মোটের চেয়ে {amount} বেশি দিয়েছেন। পেমেন্ট কার্ড থেকে ফেরত দিন।",
+    keptOnly: "এই ঠিকানায় ডেলিভারি ({method}) খরচ {amount}। অর্ডারে {current} থাকবে।",
+    "locked.invoice": "এর ইনভয়েস দেওয়া হয়ে গেছে, তাই মোট বদলানো যাবে না।",
+    "locked.deposit": "এটির জন্য অগ্রিম নেওয়া হয়েছে, তাই মোট বদলানো যাবে না।",
+    "locked.refunded": "এতে রিফান্ড বা রিটার্ন আছে, তাই মোট বদলানো যাবে না।",
+    "locked.paying": "কাস্টমার এখন পেমেন্ট করছেন, তাই মোট বদলানো যাবে না। কয়েক মিনিট পরে আবার চেষ্টা করুন।",
+    "locked.tax": "একটি ট্যাক্স অ্যাপ এর ট্যাক্স হিসাব করেছে, তাই মোট বদলানো যাবে না।",
+    "locked.discount": "একটি ডিসকাউন্ট এর ডেলিভারি চার্জ দিচ্ছে, তাই মোট বদলানো যাবে না।",
+    "locked.cash": "নতুন মোট ক্যাশে দেওয়া যাবে না।",
+    tell: "কাস্টমারকে নতুন মোট জানান",
+    changed: "এই ঠিকানার ডেলিভারি চার্জ এইমাত্র বদলেছে। দেখে আবার সেভ করুন।",
+  },
+});

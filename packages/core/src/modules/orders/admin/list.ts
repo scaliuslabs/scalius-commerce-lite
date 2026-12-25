@@ -271,6 +271,7 @@ function openCustomerRequestExists(db: Database): SQL {
  * - a payment that came late has not gone back in full, or a hold the order
  *   could not take is still held (`lateMoneyToReturnSql`), whatever the order
  *   is and whether or not that money counts as paid on it;
+ * - it was paid more than its total (its delivery charge came down since);
  * - it owes for returned goods (`returnOwedMinorSql`).
  */
 function moneyToReturnCondition(db: Database): SQL {
@@ -280,12 +281,14 @@ function moneyToReturnCondition(db: Database): SQL {
         AND ((${orders.status} = ${OrderStatus.CANCELLED} AND ${orders.paidAmountMinor} > ${orders.disputedMinor})
             OR (${failedRefundOwedSql(orderId)} > 0 AND ${orders.paidAmountMinor} - ${orders.disputedMinor} + ${setAsideHeldSql(orderId)} > 0)
             OR ${lateMoneyToReturnSql(orderId)}
+            OR (${orders.paidAmountMinor} > ${orders.totalAmountMinor} AND ${orders.paidAmountMinor} - ${orders.disputedMinor} > ${orders.totalAmountMinor})
             OR ${returnOwedMinorSql()} > 0)`;
 }
 
 /**
  * The orders Money to return may list, each part from its own partial index:
  * cancelled orders the store holds money on (`orders_money_to_return_idx`),
+ * orders paid beyond their total (`orders_overpaid_idx`),
  * late payments and holds not gone back (`order_payments_late_refund_idx`, both
  * 0220), refunds that ended failed or partial (`order_refunds_unsettled_idx`, 0222) and
  * returns that may owe money (`order_returns_owes_refund_idx`). The read is proportional to these,
@@ -294,6 +297,9 @@ function moneyToReturnCondition(db: Database): SQL {
 function moneyToReturnCandidateIds(): SQL {
     return sql`SELECT ${orders.id} AS order_id FROM ${orders}
         WHERE ${orders.status} = 'cancelled' AND ${orders.paidAmountMinor} > ${orders.disputedMinor}
+        UNION
+        SELECT ${orders.id} AS order_id FROM ${orders}
+        WHERE ${orders.paidAmountMinor} > ${orders.totalAmountMinor}
         UNION
         SELECT ${orderPayments.orderId} AS order_id FROM ${orderPayments}
         WHERE json_extract(${orderPayments.metadata}, '$.latePayment.refund') IN ('manual', 'retry')

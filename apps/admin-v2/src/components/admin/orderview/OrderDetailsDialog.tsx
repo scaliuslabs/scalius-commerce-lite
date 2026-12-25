@@ -34,9 +34,15 @@ import { useMessages } from "~/i18n";
 import { orderAddressEditMessages as orderDetailMessages } from "~/i18n/order-address-edit";
 import { realtimeMergeMessages } from "~/i18n/realtime-merge";
 import { resourceMessages } from "~/i18n/resource";
-import { isOrderConflict, orderErrorMessage, useUpdateOrderDetails } from "~/lib/api-mutations/orders";
+import { isOrderConflict, orderErrorMessage, useCheckOrderDetails, useUpdateOrderDetails, type OrderDeliveryChange } from "~/lib/api-mutations/orders";
+import { readAdminApiErrorReason } from "~/lib/admin-api-error";
+import { fromMinor } from "@scalius/shared/money";
+import { useOrderCurrency } from "~/hooks/use-order-currency";
+import { Checkbox } from "~/components/ui/checkbox";
+import { deliveryChangeMessages } from "~/i18n/delivery-change";
+import { DeliveryChargeChoice, type DeliveryChoice } from "~/components/admin/order-form/DeliveryChargeChoice";
 import type { Order } from "./types";
-import { Field } from "~/components/ui/field";
+import { ChoiceField, Field } from "~/components/ui/field";
 import { countryName } from "~/lib/country-name";
 import { sameFormValue } from "~/lib/form-values";
 import { formatAddressLines } from "~/lib/location-presentation";
@@ -57,6 +63,9 @@ const DETAIL_LABELS = {
 } as const satisfies Record<keyof OrderDetails, string>;
 const DETAILS = Object.keys(DETAIL_LABELS) as Array<keyof OrderDetails>;
 
+/** The new address costs another amount than the order charges, or no method serves it: staff decide or are told. */
+const asks = (change: OrderDeliveryChange) => !change.offered || change.offered.amountMinor !== change.currentMinor;
+
 /**
  * Customer, delivery and billing details of an order that hasn't shipped
  * (Shopify's address modal). An order that ships nothing has no delivery
@@ -69,8 +78,15 @@ export function OrderDetailsDialog({ order, open, onOpenChange }: {
 }) {
   const t = useMessages(orderDetailMessages);
   const r = useMessages(resourceMessages);
+  const { fmtIn } = useOrderCurrency();
   const merge = useMessages(realtimeMergeMessages);
   const mutation = useUpdateOrderDetails();
+  // An address of another delivery method: the server's answer to a check that saves nothing, asked once per address.
+  const check = useCheckOrderDetails();
+  const d = useMessages(deliveryChangeMessages);
+  const [delivery, setDelivery] = useState<{ address: string; change: OrderDeliveryChange } | null>(null);
+  const [deliveryChoice, setDeliveryChoice] = useState<DeliveryChoice>("update");
+  const [tellCustomer, setTellCustomer] = useState(true);
   const schema = useMemo(() => z.object({
     customerName: z.string().trim().min(1, t("details.nameInvalid")).max(100, t("details.nameInvalid")),
     customerPhone: adminPhoneSchema(),
@@ -118,7 +134,9 @@ export function OrderDetailsDialog({ order, open, onOpenChange }: {
     setBillingSame(!order.billingCountryCode);
     setBillingDirty(false);
     setBillingProblems(null);
+    setDelivery(null);
     mutation.reset();
+    check.reset();
     // Start from the saved order every time the dialog opens.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
@@ -165,7 +183,7 @@ export function OrderDetailsDialog({ order, open, onOpenChange }: {
     const errors = ships ? checkAddress(address) : {};
     setLocalErrors(errors);
     if (Object.keys(errors).length > 0) return;
-    mutation.mutate({
+    const body = {
       orderId: order.id,
       expectedVersion: changed.length === 0 || warned ? order.version : base.version,
       customerName: data.customerName.trim(),
@@ -174,15 +192,40 @@ export function OrderDetailsDialog({ order, open, onOpenChange }: {
       ...(ships ? orderAddressInput(address) : {}),
       ...(billingDirty ? orderBillingInput(billing, ships && billingSame) : {}),
       ...(skipValidation ? { skipAddressValidation: true } : {}),
-    }, {
-      onSuccess: () => onOpenChange(false),
-      onError: (error) => {
-        if (isOrderConflict(error)) setWarned(true);
-        setProblems(readAddressProblems(error));
-        setBillingProblems(readBillingAddressProblems(error));
+    };
+    const refused = (error: Error) => {
+      if (readAdminApiErrorReason(error) === "delivery_charge_changed") setDelivery(null);
+      else if (isOrderConflict(error)) setWarned(true);
+      setProblems(readAddressProblems(error));
+      setBillingProblems(readBillingAddressProblems(error));
+    };
+    const save = (change: OrderDeliveryChange | null) => {
+      const update = change?.after && deliveryChoice === "update";
+      mutation.mutate({
+        ...body,
+        ...(update ? { deliveryCharge: "update" as const, expectedDeliveryMinor: change.offered!.amountMinor } : change ? { deliveryCharge: "keep" as const } : {}),
+        ...(update && asks(change) && tellCustomer && canTell ? { notifyCustomer: true } : {}),
+      }, { onSuccess: () => onOpenChange(false), onError: refused });
+    };
+    const key = JSON.stringify(address);
+    if (!ships || sameFormValue(address, details.shipping)) return save(null);
+    if (delivery?.address === key) return save(delivery.change);
+    check.mutate({ ...body, dryRun: true }, {
+      onSuccess: ({ deliveryChange }) => {
+        setProblems(null);
+        setBillingProblems(null);
+        setDeliveryChoice("update");
+        // Nothing to ask: the same charge, or none of the store's methods involved.
+        if (!deliveryChange || (deliveryChange.offered && !asks(deliveryChange))) return save(deliveryChange);
+        setDelivery({ address: key, change: deliveryChange });
       },
+      onError: refused,
     });
   });
+  const asked = delivery && delivery.address === JSON.stringify(address) ? delivery.change : null;
+  const canTell = Boolean(order.customerEmail || order.customerPhone);
+  const money = (minor: number) => fmtIn(fromMinor(minor, order.currencyDecimalPlaces), order.currencyCode);
+  const busy = mutation.isPending || check.isPending;
   const addressErrors = { ...serverErrors, ...localErrors };
 
   return (
@@ -194,10 +237,11 @@ export function OrderDetailsDialog({ order, open, onOpenChange }: {
         </DialogHeader>
         <Form {...form}>
           <form id="order-details-form" method="post" className="space-y-4" onSubmit={(event) => void submit(event)} noValidate>
-            {mutation.isError && !problems && !billingProblems ? <Alert variant="destructive"><AlertDescription>
+            {(mutation.isError || check.isError) && !problems && !billingProblems ? <Alert variant="destructive"><AlertDescription>
               {warned && changed.length > 0
                 ? t("details.changedMeanwhile", { changes: changed.map((key) => `${t(DETAIL_LABELS[key])}: ${shown(key)}`).join(" · ") })
-                : orderErrorMessage(mutation.error)}
+                : readAdminApiErrorReason(mutation.error) === "delivery_charge_changed" ? d("changed")
+                  : orderErrorMessage(mutation.error ?? check.error)}
             </AlertDescription></Alert> : null}
             <FormField
               control={form.control}
@@ -231,7 +275,7 @@ export function OrderDetailsDialog({ order, open, onOpenChange }: {
                   if (Object.keys(localErrors).length > 0) setLocalErrors(checkAddress(next));
                 }}
                 errors={addressErrors}
-                disabled={mutation.isPending}
+                disabled={busy}
               />
             ) : null}
             <BillingAddressFields
@@ -248,23 +292,48 @@ export function OrderDetailsDialog({ order, open, onOpenChange }: {
                 setBillingDirty(true);
               }}
               errors={billingErrors}
-              disabled={mutation.isPending}
+              disabled={busy}
             />
+            {asked ? (
+              <div className="space-y-2 border-t pt-4" aria-live="polite">
+                {asked.locked && asked.offered ? (
+                  <p className="text-body">
+                    {d("keptOnly", { method: asked.offered.methodName, amount: money(asked.offered.amountMinor), current: money(asked.currentMinor) })} {d(`locked.${asked.locked}`)}
+                  </p>
+                ) : (
+                  <DeliveryChargeChoice change={asked} value={deliveryChoice} onChange={setDeliveryChoice} money={money} disabled={busy} />
+                )}
+                {asked.after && deliveryChoice === "update" ? (
+                  <>
+                    <p className="text-body font-medium tabular-nums">{d("newTotal", { total: money(asked.after.totalAmountMinor) })}</p>
+                    {asked.after.giveBackMinor > 0 ? <p className="text-body">{d("giveBack", { amount: money(asked.after.giveBackMinor) })}</p>
+                      : asked.after.balanceDueMinor > 0 ? <p className="text-body">{d("stillDue", { amount: money(asked.after.balanceDueMinor) })}</p> : null}
+                    {canTell ? (
+                      <ChoiceField
+                        id="order-details-tell"
+                        label={d("tell")}
+                        control={<Checkbox id="order-details-tell" checked={tellCustomer} disabled={busy} onCheckedChange={(checked) => setTellCustomer(checked === true)} />}
+                      />
+                    ) : null}
+                  </>
+                ) : null}
+              </div>
+            ) : null}
             {problems || billingProblems ? (
               <SkipAddressValidation
                 id="order-details-skip-validation"
                 checked={skipValidation}
                 onCheckedChange={setSkipValidation}
-                disabled={mutation.isPending}
+                disabled={busy}
               />
             ) : null}
           </form>
         </Form>
         <DialogFooter>
-          <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={mutation.isPending}>
+          <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
             {r("cancel")}
           </Button>
-          <Button type="submit" form="order-details-form" loading={mutation.isPending}>{r("save")}</Button>
+          <Button type="submit" form="order-details-form" loading={busy}>{r("save")}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

@@ -38,7 +38,7 @@ import {
 import { translate } from "~/i18n";
 import { classifyAdminError, readAdminApiError } from "../admin-api-error";
 import { orderToastMessages, type OrderToastMessageKey } from "~/i18n/order-toasts";
-import { apiData, type ApiBody } from "../api";
+import { apiData, type ApiBody, type ApiResult } from "../api";
 import { subjectOf, useCommand, type CommandOptions } from "../use-command";
 import { showOrderNotice } from "../order-notice";
 import type {
@@ -260,6 +260,13 @@ export const useUpdateOrderDetails = () => useOrderCommand({
   mutationFn: ({ orderId, ...body }: UpdateOrderDetailsInput) =>
     apiData(putApiV1AdminOrdersByIdDetails({ path: { id: orderId }, body })),
 });
+
+/** Checks a details edit and says what delivery to its address costs; saves nothing. */
+export const useCheckOrderDetails = () => useCommand({
+  mutationFn: ({ orderId, ...body }: UpdateOrderDetailsInput & { dryRun: true }) =>
+    apiData(putApiV1AdminOrdersByIdDetails({ path: { id: orderId }, body })),
+});
+export type OrderDeliveryChange = NonNullable<ApiResult<typeof putApiV1AdminOrdersByIdDetails>["deliveryChange"]>;
 
 /** A staff comment; one Idempotency-Key per draft, so a repeated Post adds it once. */
 export const useAddOrderComment = () => useOrderCommand({

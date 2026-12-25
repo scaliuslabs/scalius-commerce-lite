@@ -3731,12 +3731,14 @@ Body:
 | `contact` | { name?: string, email?: string \| null, phone?: string } |  | The buyer's contact: only the fields sent change |
 | `shippingAddress` | { countryCode: string, company?: string \| null, line1: string, line2?: string \| null, dependentLocality?: string \| null, locality?: string \| null, adminArea?: string \| null, postalCode?: string \| null, placeIds?: { city?, zone?, area? } } |  | Replaces where the order ships, checked by its country's rules (the store's delivery places under `placeIds`); the recipient stays as it was. Only for an order that ships (`requiresShipping`). Needs read_customer_addresses |
 | `billingAddress` | { countryCode: string, company?: string \| null, line1?: string \| null, line2?: string \| null, dependentLocality?: string \| null, locality?: string \| null, adminArea?: string \| null, postalCode?: string \| null, placeIds?: { city?, zone?, area? }, name?: string \| null } \| null |  | Replaces the billing address; null makes the shipping address bill (an order that ships nothing then has none). `name` left out keeps the billing name it had. Needs read_customer_addresses, and read_customer_names to send `name` |
+| `deliveryCharge` | "update" \| "keep" |  | For a shipping address of another delivery method: `update` moves the order to that method's charge (its total, what is due and what is to give back follow), `keep` leaves the charge. Left out: kept. The answer's `deliveryChange` says what the address costs either way |
 
 Response `data`:
 
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
 | `order` | [OrderResource](#orderresource) | yes |  |
+| `deliveryChange` | { currencyCode: string, currentMinor: integer, currentMethodName: string \| null, offered: { methodId, methodName, methodDescription, baseMinor, amountMinor } \| null, applied: boolean, locked: "invoice" \| "deposit" \| "refunded" \| "paying" \| "tax" \| "discount" \| "cash" \| null \| null, after: { totalAmountMinor, balanceDueMinor, giveBackMinor } \| null } \| null | yes | Set when the address belongs to another delivery method than the order's; null otherwise |
 
 ## pages
 
