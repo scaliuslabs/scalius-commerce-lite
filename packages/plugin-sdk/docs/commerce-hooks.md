@@ -244,10 +244,10 @@ A stable operation named literally is typed from the sealed contract: TypeScript
 | Tier | Who calls it | Change rule |
 | --- | --- | --- |
 | `stable` | Any app | Additive only; sealed |
-| `beta` | Bundled first-party apps | May change in any release |
+| `beta` | No app | May change in any release |
 | `internal` | No app | Private |
 
-A third-party app calling a beta or internal operation gets `api_operation_not_stable`. One its approved scopes do not cover gets `api_operation_forbidden`. The whole storefront API is beta or internal for now.
+The apps Scalius ships follow the same table: whatever they do, yours can do. An app calling a beta or internal operation gets `api_operation_not_stable`. One its approved scopes do not cover gets `api_operation_forbidden`. The whole storefront API is beta or internal for now.
 
 ### Rules every stable operation follows
 
@@ -262,7 +262,7 @@ A third-party app calling a beta or internal operation gets `api_operation_not_s
   - The same key for a different request is 422 `idempotency_key_reused`. One still running is 409 `idempotency_in_progress`.
   - If the first answer was lost, a repeat after two minutes never acts twice: a keyed write answers its first result (and refuses another request under the key with 422 `idempotency_key_reused`), a revision-guarded write refuses as stale, and a create with no key of its own answers 409 `idempotency_outcome_unknown` (read to check, and create with a new key only if it is missing).
   - No request body carries a key.
-- **The most is said in words.** A field you leave out never means the largest effect; a misspelled or `undefined` one reads as left out. `fulfillments.create` takes `lines`: a list, or `"all"` for every unit not handed over yet. `payments.charge` takes `amountMinor`: an amount, or `"balance"`. `discounts.create` and `discounts.update` take `customerSegmentIds`: a list, or `"all"` for every customer; a product discount (`target: "line"`) names its products or collections; and an update sends every limit (`startsAt`, `endsAt`, the redemption and spend caps, `conditions`), `null` or `[]` for none. A bulk write needs ids or a filter with a condition in it.
+- **The most is said in words.** A field you leave out never means the largest effect; a misspelled or `undefined` one reads as left out. `fulfillments.create` takes `lines`: a list, or `"all"` for every unit not handed over yet. `payments.charge` takes `amountMinor`: an amount, or `"balance"`. `discounts.create` takes `customerSegmentIds`: a list, or `"all"` for every customer; a product discount (`target: "line"`) names its products or collections; and `discounts.update` keeps every field it leaves out (`null` or `[]` takes a limit off). A list you send replaces the stored one: where an entry of it had a limit (a discount's `buy` or `maxRateMinor`, a rate's `maxWeightGrams`, a segment's `maxMinor`), send the limit as you read it, or `null` to take it off; without it the write is refused and names the field. A bulk write needs ids or a filter with a condition in it.
 - **Revision preconditions.** A write that is not a create takes the revision it was based on (`expectedRevision`, or `expectedStockVersion` for a SKU's stock). A stale value is 409 and changes nothing. On the order's commands (`orders.set_status`, `orders.mark_delivered`, `orders.mark_pickup_ready`, `fulfillments.void`, `payments.create`, `payments.charge`) and the stock writes (`inventory.adjust`, `inventory.set_stock`) it is optional, and stays so: given and stale, it is refused with `order_revision_conflict` or `stock_version_conflict`; omitted, the write acts on the record as it is (the order's own states still refuse a move they do not allow). The bulk writes leave a changed record alone and list it in their failures. A few writes take none yet; adding one later is additive.
 - **Contact data.** Protected fields read `null` without their scope; filtering by them or setting them is refused (`contact_scope_required`).
 - **Named refusals.** A refusal names what happened, so an app can tell a stale read from a lost race from a mistake:

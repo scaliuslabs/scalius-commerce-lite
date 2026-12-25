@@ -15,7 +15,7 @@ import {
   PaymentStatus,
   settings,
 } from "@scalius/database/schema";
-import { ConflictError, NotFoundError, ValidationError } from "@scalius/core/errors";
+import { ConflictError, ValidationError } from "@scalius/core/errors";
 import { listOrderRefundAttempts, summarizeActiveRefundOperation } from "../payments";
 import { noActiveRefundAttemptForOrderIdCondition } from "../order-kernel";
 import {
@@ -278,12 +278,6 @@ export function normalizeAdminSupportRequestStatus(
   throw new ValidationError("Unsupported support request status.");
 }
 
-export function getOrderSupportRequestTypeLabel(type: string): string {
-  return isSupportRequestType(type)
-    ? CUSTOMER_REQUEST_ACTION_COPY[type].label
-    : "Support request";
-}
-
 export function getOrderSupportRequestStatusLabel(status: string): string {
   return STATUS_COPY[status]?.label ?? status;
 }
@@ -453,21 +447,6 @@ export async function listOrderSupportRequests(
     .orderBy(desc(orderSupportRequests.createdAt), desc(orderSupportRequests.id));
 
   return rows.map(formatOrderSupportRequest);
-}
-
-export async function getReceiptOrderSupportRequestState(
-  db: Database,
-  orderId: string,
-): Promise<{
-  supportRequests: OrderSupportRequestView[];
-  supportRequestActions: CustomerOrderSupportRequestAction[];
-  supportRequestIntro: string;
-}> {
-  const order = await selectSupportRequestOrderState(db, orderId);
-  if (!order) {
-    throw new NotFoundError("Order not found");
-  }
-  return getReceiptOrderSupportRequestStateForOrder(db, order);
 }
 
 export async function getReceiptOrderSupportRequestStateForOrder(

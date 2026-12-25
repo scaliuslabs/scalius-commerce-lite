@@ -258,7 +258,7 @@ This holds in both loaders, and for the packages your app imports. A deploy load
 
 A store without the sandbox cannot run uploaded apps: their calls fail as `unavailable` (provider calls as `misconfigured`).
 
-Third-party apps call only `stable` app API operations. A bundled first-party app may also call `beta` ones. No app calls `internal` ones.
+Apps call only `stable` app API operations. The apps Scalius ships are held to the same list.
 
 ## Signing and trust
 
@@ -465,6 +465,10 @@ translations: {
 - **Your checkout functions** hear the buyer's language as `input.language` ([Commerce hooks](commerce-hooks.md#the-buyers-language)): answer add-on titles and error messages in it with `textFor(input.language, { en, bn })`.
 - `translationCoverage(manifest, "bn").missing` (`@scalius/plugin-sdk/manifest`) lists every word still English; a first-party app ships with none.
 
+
+### A sentence in several languages
+
+Wherever the contract takes an `AppText`, write one string (English, as the manifest is) or the sentence by language with English among them: `{ en: "Enter the API key.", bn: "এপিআই কী দিন।" }`. The platform shows each reader their exact language (`pt-BR`), else its base language (`pt`), else English.
 
 ### Merchant text in the store's languages
 

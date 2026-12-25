@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useWatch, type UseFormReturn } from "react-hook-form";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { FormField } from "@/components/ui/form";
-import { CostInput, MoneyInput } from "@/components/admin/shared/MoneyInput";
+import { CostInput, MoneyInput, useWholeUnitPrices } from "@/components/admin/shared/MoneyInput";
 import { formatMargin } from "@/components/admin/inventory/cost-fields";
 import { useCurrency } from "@/hooks/use-currency";
 import { costMargin, costProblem } from "@/lib/api-query-options/inventory-costs";
@@ -88,6 +88,7 @@ export function PricingCard({ form, variantPrices, readOnly = false }: {
 function PriceFields({ form, compareAtAllowed }: { form: UseFormReturn<ProductFormValues>; compareAtAllowed: boolean }) {
   const t = useMessages(productMessages);
   const { code, salePrice } = useCurrency();
+  const wholePrices = useWholeUnitPrices();
   const decimalPlaces = getDecimalPlaces(code);
   const [price, discountType, discountPercentage, discountAmount] = useWatch({
     control: form.control,
@@ -135,7 +136,8 @@ function PriceFields({ form, compareAtAllowed }: { form: UseFormReturn<ProductFo
       form.setValue("discountPercentage", nextPercentage, options("discountPercentage"));
       form.setValue("discountAmount", nextAmount, options("discountAmount"));
     }
-    form.setValue("compareAtProblem", out.problem, { shouldValidate: Boolean(form.getFieldState("compareAtProblem").error) });
+    const problem = out.problem === "invalid" && wholePrices && Number.isNaN(next.compareAt) ? "notWhole" : out.problem;
+    form.setValue("compareAtProblem", problem, { shouldValidate: Boolean(form.getFieldState("compareAtProblem").error) });
     setSyncedKey(touchesDiscount
       ? keyOf(out.price, nextType, nextPercentage, nextAmount)
       : keyOf(out.price, discountType, discountPercentage, discountAmount));

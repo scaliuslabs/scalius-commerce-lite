@@ -536,8 +536,7 @@ export function requireInstallableManifest(value: unknown, source: PluginInstall
     });
   }
   // Only code compiled into the deployment may use the first-party id space,
-  // whatever path it arrives by (audit R2 F6): first-party standing (beta
-  // operations, surviving the emergency stop) goes by this prefix.
+  // whatever path it arrives by (audit R2 F6): nobody else may pose as us.
   if (source !== "bundled" && manifest.id.startsWith(`${FIRST_PARTY_PLUGIN_VENDOR}.`)) {
     throw new PluginError("manifest_reserved_vendor", `Plugin ids under ${FIRST_PARTY_PLUGIN_VENDOR}.* are reserved for apps bundled with Scalius.`);
   }

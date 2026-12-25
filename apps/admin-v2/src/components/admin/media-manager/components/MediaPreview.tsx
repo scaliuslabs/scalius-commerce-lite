@@ -296,6 +296,7 @@ export function MediaPreview({ open, file, files, onOpenChange, onNavigate, onUp
             {file?.kind === "image" ? <span className={original?.status === "error" ? "w-full text-body text-muted-foreground" : "sr-only"} role="status">{original?.status === "error" ? t("originalPreviewFailed") : null}</span> : null}
             {file?.kind === "image" ? (
               <Button ref={originalButtonRef} type="button" variant="outline" className="me-auto" aria-busy={original?.active && original.status === "loading" || undefined} onClick={original?.active ? showFit : inspectOriginal}>
+                {/* eslint-disable-next-line no-restricted-syntax -- a press while it loads goes back to the fitted picture */}
                 {original?.active && original.status === "loading" ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : null}
                 {t(original?.active ? "fitPreview" : "originalSize")}
               </Button>

@@ -28,6 +28,7 @@ import { Client, Pool, type PoolClient, types } from "pg";
 
 import { connectNativePostgres, createPostgresDatabase, type NativePostgresConnectionOptions } from "../postgres-adapter";
 import type { Database } from "../types";
+import "./statement-writers";
 import { createMigratedSqlite } from "./sqlite-d1";
 
 /**

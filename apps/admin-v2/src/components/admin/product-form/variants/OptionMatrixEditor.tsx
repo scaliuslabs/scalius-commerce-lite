@@ -4,6 +4,7 @@ import { KitSkuIdsContext } from "../kits/kit-sku-ids";
 import { readKitRefusal } from "~/lib/kit-refusal";
 import { seededName } from "~/lib/seeded-names";
 import { WeightInput, useWeightUnit } from "./WeightInput";
+import { useWholeUnitPrices } from "@/components/admin/shared/MoneyInput";
 import { formatWeight } from "./weight-format";
 import { createPortal } from "react-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -193,6 +194,7 @@ const OptionMatrix = React.forwardRef<OptionMatrixEditorHandle, OptionMatrixEdit
   const { salePrice, code: currencyCode } = useCurrency();
   const decimalPlaces = getDecimalPlaces(currencyCode);
   const weightUnit = useWeightUnit();
+  const wholePrices = useWholeUnitPrices();
   const d = useMessages(digitalMessages);
   const queryClient = useQueryClient();
   const defaultSku = savedVariants.find((variant) => variant.isDefault && !variant.deletedAt);
@@ -378,6 +380,7 @@ const OptionMatrix = React.forwardRef<OptionMatrixEditorHandle, OptionMatrixEdit
     allowSavedImageRemovalConfirmation: !dirty,
     requirePositivePrice,
     weightUnit,
+    wholePrices,
   });
   // A product without options sells one hidden SKU; edit its inventory directly.
   const simpleMode = options.length === 0 && savedOptions.length === 0 && (!productId || Boolean(defaultSku));

@@ -132,6 +132,8 @@ export type {
   PluginUiTarget,
 } from "@scalius/shared/plugins";
 export { adminContext, adminLocale, adminNumber, ui, wantsPage, type PluginAdminContext, type PluginAdminLocale } from "./ui";
+/** A sentence you write for a reader: one string (English, as your manifest is) or by language (`{ en, bn }`); the platform picks. */
+export type { AppText } from "@scalius/shared/plugins/reader-text";
 /** Your words in the buyer's or staff member's language (`input.language`, `adminContext(request).locale`), else English. */
 export { moneyFor, textFor } from "./text";
 /** The cart a checkout function sees (`cart` in every point's input). */

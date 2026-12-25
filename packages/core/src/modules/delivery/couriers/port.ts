@@ -6,7 +6,7 @@
 //
 // Every courier is an app's: a merchant uses one through a
 // `delivery_providers` row whose `type` is `<plugin id>:<provider id>`
-// (`scalius.bangladesh:pathao`). Its credentials live in the app's own
+// (`acme.parcels:express`). Its credentials live in the app's own
 // settings; the row carries none.
 //
 // Port failures are the port's `ProviderError`: a certain refusal (declined,

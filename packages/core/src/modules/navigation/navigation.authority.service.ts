@@ -1773,8 +1773,9 @@ export async function saveNavigationPlacement(
                 slot: definition.slot,
                 position: input.position,
                 menuId: input.menuId,
-                labelOverride,
-                isEnabled: input.isEnabled !== false,
+                // Left out: the label and the switch stay as they are.
+                ...(input.labelOverride === undefined ? {} : { labelOverride }),
+                ...(input.isEnabled === undefined ? {} : { isEnabled: input.isEnabled }),
                 revision: sql`${navigationPlacements.revision} + 1`,
                 updatedAt: sql`unixepoch()`,
             })

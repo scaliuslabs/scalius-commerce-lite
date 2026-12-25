@@ -35,7 +35,7 @@ Never edit `src/generated/**` or the contract by hand. Only routes defined with 
 | `@scalius/api-client/types` | Request and response types |
 | `@scalius/api-client/sdk` | SDK functions |
 | `@scalius/api-client/client` | `client` (the default instance) and the `CreateClientConfig` type |
-| `@scalius/api-client/factory` | `createServiceBindingClient`, `createHttpClient`, `createClient`, `createConfig` and the `Client`, `Config`, `ServiceBindingOptions` and `HttpOptions` types |
+| `@scalius/api-client/factory` | `createClient`, `createConfig` and the `Client` and `Config` types |
 
 ## Use the SDK
 
@@ -65,6 +65,4 @@ The API answers `{ success, data }`, and the generated types keep that envelope.
 
 ### Client factory
 
-`createServiceBindingClient({ serviceBinding: env.BACKEND_API, headers })` sends requests through a Cloudflare service binding to the fixed origin `https://api.internal`. `createHttpClient({ baseUrl, headers })` uses standard `fetch`. The factory never mints credentials: the caller supplies the headers the operation needs.
-
-To control `fetch` yourself, pass it to `createConfig({ baseUrl, fetch })`, as `apps/storefront/src/lib/api/transport.ts` does. The dashboard configures the default instance once with `client.setConfig()` in `apps/admin-v2/src/lib/api.ts`.
+`createClient(createConfig({ baseUrl, headers }))` uses standard `fetch` and never mints credentials: the caller supplies the headers the operation needs. To control `fetch` yourself, pass it to `createConfig({ baseUrl, fetch })`, as `apps/storefront/src/lib/api/transport.ts` does. The dashboard configures the default instance once with `client.setConfig()` in `apps/admin-v2/src/lib/api.ts`.

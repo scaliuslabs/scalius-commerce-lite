@@ -167,7 +167,7 @@ export const objectMessages = defineMessages({
     yes: "হ্যাঁ",
     no: "না",
     referenceType: "যে অবজেক্ট টাইপের রেফারেন্স",
-    "fieldType.customer_reference": "গ্রাহকের রেফারেন্স",
+    "fieldType.customer_reference": "কাস্টমারের রেফারেন্স",
     "fieldType.order_reference": "অর্ডারের রেফারেন্স",
     "fieldType.object_reference": "অবজেক্টের রেফারেন্স",
     "fieldType.list.object_reference": "অবজেক্ট রেফারেন্সের তালিকা",

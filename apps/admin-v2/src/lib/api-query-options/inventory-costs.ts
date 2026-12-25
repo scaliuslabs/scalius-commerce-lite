@@ -59,8 +59,7 @@ export interface CostMargin {
 
 /**
  * Profit and margin of selling at `price` (what the customer pays) with this
- * unit cost, in exact minor units; the margin rounds like the API's
- * `marginPercent`. Null without a cost or a usable price.
+ * unit cost, in exact minor units; the margin has one decimal. Null without a cost or a usable price.
  */
 export function costMargin(
   price: number | null | undefined,

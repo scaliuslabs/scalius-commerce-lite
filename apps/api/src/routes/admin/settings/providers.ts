@@ -109,7 +109,7 @@ const listRoute = createRoute({
   // admits any of them, the handler checks the port asked for.
   permission: { anyOf: [PERMISSIONS.SETTINGS_GENERAL_VIEW, PERMISSIONS.SETTINGS_DELIVERY_PROVIDERS_VIEW, PERMISSIONS.SETTINGS_FRAUD_CHECKER_VIEW, PERMISSIONS.TAXES_VIEW, PERMISSIONS.SETTINGS_MARKETS_EDIT] },
   agent: { limits: { request: 16_384, response: 65_536 } },
-  when: "Use when listing the app providers (email, SMS, tax...) of a port and whether each is ready.",
+  when: "Use when listing the installed app providers of one kind (courier, email, SMS, tax...) and whether each is ready; empty means no app for it is installed.",
   tags: ["Admin - Settings"],
   summary: "List the app providers of a port with their readiness",
   request: { query: z.object({ kind: z.enum(PROVIDER_KINDS) }) },

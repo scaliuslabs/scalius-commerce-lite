@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { Loader2 } from "lucide-react";
 import { toast } from "~/lib/toast";
 
 import { SettingsCard, SettingsCardLoading, SettingsField } from "~/components/admin/settings/SettingsPage";
@@ -139,8 +138,7 @@ export function AuthorizationApprovalPage({
           <Button type="button" variant="outline" disabled={decide.isPending} onClick={() => decide.mutate(false)}>
             {t("dontConnect")}
           </Button>
-          <Button type="button" disabled={decide.isPending} onClick={() => decide.mutate(true)}>
-            {decide.isPending ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : null}
+          <Button type="button" loading={decide.isPending} onClick={() => decide.mutate(true)}>
             {t("connect")}
           </Button>
         </div>

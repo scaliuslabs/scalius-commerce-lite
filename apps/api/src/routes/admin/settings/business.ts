@@ -118,7 +118,7 @@ const saveBusinessRoute = createRoute({
     operationId: "dashboard.settings.business_update",
     permission: PERMISSIONS.SETTINGS_GENERAL_EDIT,
     agent: { revision: "required", limits: { request: 16_384, response: 8192 } },
-    when: "Use when changing the business name, legal name, address or contact details.",
+    when: "Use when changing the shop's own phone number, address, email, name or legal name, as the website and invoices show them.",
     request: { body: jsonBody(saveBusinessSchema) },
     responses: { 200: jsonResponse("Business settings saved", successEnvelope(businessDocumentSchema)) },
     errors: [409],
