@@ -23,12 +23,21 @@ const num = (value: unknown) => Number(value ?? 0);
 
 type Cells = Record<string, number | string | null>;
 
+/** Stock as it is now has no history to recount (inventory's own tests hold it). */
+const STOCK_SNAPSHOTS: readonly AnalyticsReportId[] = ["inventory_by_location", "inventory_on_hand"];
+const SURFACES = [
+  "Overview", "Overview days", "Overview series", "Overview channel", "Overview payment method", "Overview city", "Overview delivery zone", "Overview location",
+  ...ANALYTICS_REPORTS.map(({ id }) => id).filter((id) => !STOCK_SNAPSHOTS.includes(id)), "Report CSV", "Home", "Home days", "Order page", "Customer page",
+];
+
 /** Collects the differences and says which surfaces and measures they are on. */
 export class Agreement {
   checked = 0;
+  private readonly surfaces = new Set<string>();
   readonly differences = new Map<string, { count: number; example: string }>();
   same(surface: string, measure: string, expected: unknown, actual: unknown, where: string): void {
     this.checked += 1;
+    this.surfaces.add(surface);
     const close = typeof expected === "number" && typeof actual === "number" ? Math.abs(expected - actual) < 1e-6 : expected === actual;
     if (close) return;
     const key = `${surface} / ${measure}`;
@@ -47,8 +56,10 @@ export class Agreement {
       for (const [key, value] of Object.entries(want)) this.same(surface, key, value, shown[key], `${where} ${id}`);
     }
   }
+  /** What is wrong, and which surface the history never reached. */
   report(): string {
-    return [...this.differences].map(([key, { count, example }]) => `${key}: ${count} wrong; ${example}`).join("\n");
+    const unreached = SURFACES.filter((surface) => !this.surfaces.has(surface)).map((surface) => `${surface}: never compared`);
+    return [...unreached, ...[...this.differences].map(([key, { count, example }]) => `${key}: ${count} wrong; ${example}`)].join("\n");
   }
 }
 
@@ -226,7 +237,7 @@ function parseCsv(body: string): string[][] {
 async function compareReports(agreement: Agreement, recount: Recount, ctx: AnalyticsContext, range: AnalyticsRange, granularity: AnalyticsGranularity, where: string): Promise<void> {
   const whole = recount.measures(recount.sales(range));
   for (const { id } of ANALYTICS_REPORTS) {
-    if (id === "inventory_by_location" || id === "inventory_on_hand") continue;
+    if (STOCK_SNAPSHOTS.includes(id)) continue;
     const report = analyticsReport(id);
     const query = { ...range, granularity, pageSize: 100 };
     const page = await getAnalyticsReportPage(ctx, id, query, ACCESS);
@@ -322,7 +333,7 @@ async function compareHome(agreement: Agreement, recount: Recount, db: Database,
 async function comparePages(agreement: Agreement, recount: Recount, store: HistoryStore): Promise<void> {
   for (const order of recount.orders) {
     // Once a paid order gave money back, its total sales is what its page says the store kept.
-    const paid = total(recount.rows.payments.filter((entry) => entry.order_id === order.id && entry.payment_type !== "refund" && entry.status === "succeeded"), (entry) => num(entry.amount_minor));
+    const paid = total(recount.rows.payments.filter((entry) => entry.order_id === order.id && entry.payment_type !== "refund" && entry.status === "confirmed"), (entry) => num(entry.amount_minor));
     const back = total(recount.rows.payments.filter((entry) => entry.order_id === order.id && entry.payment_type === "refund" && entry.status === "refunded"), (entry) => num(entry.amount_minor));
     const plain = order.row.currency_code === order.row.shop_currency && !order.reversed && recount.isSale(order) && order.lines.length === recount.rows.items.filter((item) => item.order_id === order.id).length
       && !recount.rows.returnLines.some((line) => line.order_id === order.id) && !recount.rows.disputes.some((entry) => entry.order_id === order.id);

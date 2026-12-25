@@ -87,7 +87,7 @@ async function openShop(store: HistoryStore, dice: Dice, at: number): Promise<vo
     }));
   }
   for (let n = 0; n < CUSTOMERS; n += 1) {
-    statements.push(insert("customers", { id: `cus_${n}`, name: `Buyer ${n}`, phone: `+8801700000${String(n).padStart(3, "0")}`, created_at: at }));
+    statements.push(insert("customers", { id: `cus_${n}`, name: `Buyer ${n}`, phone: `+8801700000${String(n).padStart(3, "0")}`, created_at: at - (n % 3) * 5 * DAY }));
   }
   for (const statement of statements) await store.run(statement);
 }
@@ -191,7 +191,7 @@ export async function writeHistory(store: HistoryStore, seed: string, options: {
       }
     }
     if (method === "cod") await store.run(insert("cod_tracking", { id: `cod_${orderId}`, order_id: orderId, cod_status: "pending" }));
-    else await store.run(insert("order_payments", { id: `pay_${orderId}`, order_id: orderId, amount_minor: total, currency, payment_method: method, payment_type: "full", status: paid ? "succeeded" : "pending", created_at: at, updated_at: at }));
+    else await store.run(insert("order_payments", { id: `pay_${orderId}`, order_id: orderId, amount_minor: total, currency, payment_method: method, payment_type: "full", status: paid ? "confirmed" : "pending", created_at: at, updated_at: at }));
     placed.push({ id: orderId, at, total, method, currency, status, paid, given: 0, lines: lines.filter((line) => !line.card).map((line) => ({ id: line.id, quantity: line.quantity, accepted: 0 })) });
     // A shopper's checkouts left behind first, sometimes two before one order.
     if (dice.chance(0.3)) {
@@ -225,13 +225,13 @@ export async function writeHistory(store: HistoryStore, seed: string, options: {
       if (order.method !== "cod" || order.paid > 0 || order.status === "cancelled") return;
       order.paid = order.total;
       await store.run(`UPDATE cod_tracking SET cod_status = 'collected', collected_amount_minor = ${order.total}, collected_at = ${order.at + 3 * DAY} WHERE order_id = ${q(order.id)}`);
-      await store.run(insert("order_payments", { id: `pay_${order.id}`, order_id: order.id, amount_minor: order.total, currency: order.currency, payment_method: "cod", payment_type: "full", status: "succeeded", created_at: order.at, updated_at: order.at }));
+      await store.run(insert("order_payments", { id: `pay_${order.id}`, order_id: order.id, amount_minor: order.total, currency: order.currency, payment_method: "cod", payment_type: "full", status: "confirmed", created_at: order.at, updated_at: order.at }));
       await setPaid(order);
     },
     async finishPayment(order) {
       if (order.status !== "incomplete") return;
       order.paid = order.total;
-      await store.run(`UPDATE order_payments SET status = 'succeeded' WHERE id = 'pay_${order.id}'`);
+      await store.run(`UPDATE order_payments SET status = 'confirmed' WHERE id = 'pay_${order.id}'`);
       await setStatus(order, "confirmed");
       await setPaid(order);
     },
