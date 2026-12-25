@@ -7,7 +7,7 @@
 import { PLUGIN_ID_PATTERN, PLUGIN_URL_NAME_PATTERN } from "./ids";
 
 /** Plain parts after a route's name (`orders/17`): letters, digits, `.`, `_`, `~` and `-`, none starting with a dot. So no `..`, nothing encoded, no query and no other address. */
-export const APP_ROUTE_SUBPATH_PATTERN = /^[A-Za-z0-9_~-][A-Za-z0-9._~-]*(?:\/[A-Za-z0-9_~-][A-Za-z0-9._~-]*)*$/;
+export const APP_ROUTE_SUBPATH_PATTERN = /^(?:[A-Za-z0-9_~-][A-Za-z0-9._~-]*)(?:\/[A-Za-z0-9_~-][A-Za-z0-9._~-]*)*$/;
 export const APP_ROUTE_SUBPATH_MAX = 256;
 
 /** Whether text is plain parts after a route's name, or none. */

@@ -327,6 +327,8 @@ export const policies = [
       "packages/shared/src/html-parse.browser.ts": "the dashboard's parser for the sanitizer: it reads untrusted markup into plain nodes through an inert createHTMLDocument (no browsing context: nothing runs or loads) and never inserts anything into a page",
       "packages/shared/src/html-sanitize.corpus.ts": "a test corpus: it reads sanitized output into a detached DOM to prove the output inert; never shipped",
       "apps/admin-v2/src/lib/safe-html.ts": "the dashboard's one sink helper, innerHtml(html: SafeHtml)",
+      "apps/admin-v2/src/lib/app-screen-print.ts": "an app's page to print, in a hidden sandboxed frame of its own: no script runs in it, nothing leaves it, and pictures load only from the app's approved hosts",
+      "packages/plugin-sdk/examples/pos/src/screens/till.ts": "the example till's constant markup, no value in it, in the sealed frame an app's screen has",
       "apps/admin-v2/src/routes/invoices.tsx": "a constant print stylesheet",
       "apps/admin-v2/src/routes/invoice.$orderId.tsx": "a constant print stylesheet",
       "apps/admin-v2/test-support/polish.browser.mjs": "a browser test harness page, not shipped",
