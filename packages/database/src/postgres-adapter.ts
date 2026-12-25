@@ -1,6 +1,6 @@
 // The whole PostgreSQL adapter, for scripts and tests. The Worker loads its
 // parts one by one (`getDb`, client.ts): a store uses one transport, and the
-// other is the larger half of this.
+// other is a third to a half of this.
 import { postgresCallbacks, type PostgresAdapterOptions, type PostgresHttpConnection } from "./postgres-callbacks";
 import { connectNativePostgres } from "./postgres-native";
 import { connectNeonPostgres } from "./postgres-neon";
