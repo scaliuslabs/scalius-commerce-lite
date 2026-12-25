@@ -108,7 +108,7 @@ async function askStripe(name: string, key: string, read: (stripe: Stripe) => Pr
     const { errors } = Stripe;
     if (error instanceof errors.StripeAuthenticationError) {
       return { ok: false, // Stripe quotes the key it refused.
-        reason: `${name}: ${safeProviderText(error.message.split(key).join("…")) ?? "Stripe does not know this key."}` };
+        reason: `${name}: ${safeProviderText(error.message, [key]) ?? "Stripe does not know this key."}` };
     }
     if (!(error instanceof errors.StripePermissionError || error instanceof errors.StripeInvalidRequestError)) {
       return { ok: false, reason: "", timedOut: true };
