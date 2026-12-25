@@ -4,6 +4,7 @@
 
 import type { Database } from "@scalius/database/client";
 import { MESSAGE_COPY } from "./message-copy";
+import { takeNotificationProviderBlockNotice, type NotificationProviderHealthChannel } from "./notification-provider-health";
 import { readStoreIdentity } from "./store-messages";
 import { resolveDashboardLink, sendAdminPushNotice } from "./notifications.service";
 
@@ -26,6 +27,26 @@ export async function sendWebhookDisabledNotice(
     body: copy.body(host),
     link: resolveDashboardLink(env, "/admin/settings/webhooks"),
     data: { webhookId: input.subscriptionId, notificationType: "webhook_disabled" },
+  });
+}
+
+/**
+ * A message channel was blocked: the provider refused the store's own setup,
+ * so buyers' messages wait. Once per block; best effort, like the others.
+ */
+export async function sendChannelBlockedNotice(
+  db: Database,
+  env: Env,
+  block: { channel: NotificationProviderHealthChannel; provider: string },
+): Promise<void> {
+  if (!(await takeNotificationProviderBlockNotice(db, block))) return;
+  const store = await readStoreIdentity(db);
+  const copy = MESSAGE_COPY[store.language].channelBlocked;
+  await sendAdminPushNotice(db, env, {
+    title: copy.title(copy.channel[block.channel]),
+    body: copy.body(copy.channel[block.channel]),
+    link: resolveDashboardLink(env, "/admin/settings/notifications"),
+    data: { channel: block.channel, notificationType: "message_channel_blocked" },
   });
 }
 

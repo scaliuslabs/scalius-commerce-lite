@@ -55,7 +55,8 @@ import {
   emailResultToDeliveryResult,
   maskEmail,
   maskPhone,
-  recordProviderBlockedDeliveryIfNeeded,
+  notReadyDelivery,
+  pausedDelivery,
   recordSkippedDelivery,
   sendAdminPush,
   type DeliveryReceiptSubject,
@@ -404,7 +405,7 @@ async function sendReplyToBuyer(
       }));
     } else {
       const target = { ...base, channel: "email" as const, provider: "email", recipient: email, recipientMasked: maskEmail(email), receiptKey: await replyReceiptKey(db, claim.outboxId, thread, "email", email, CONVERSATION_EMAIL_COALESCE_SECONDS) };
-      const blocked = await recordProviderBlockedDeliveryIfNeeded(target);
+      const blocked = await pausedDelivery(target);
       outcomes.push(blocked ?? await dispatchWithReceipt({
         ...target,
         send: async (delivery) => {
@@ -528,7 +529,7 @@ async function sendReplySms(
     const readiness = await getSmsProviderReadiness(db, options.encryptionKey, options.appProviders);
     const providerName = readiness.activeProvider ?? "sms";
     if (!isReady(readiness)) {
-      return recordSkippedDelivery({
+      return notReadyDelivery({
         ...base,
         channel: "sms",
         provider: providerName,
@@ -539,7 +540,7 @@ async function sendReplySms(
     }
     const provider = await getActiveSmsProvider(db, options.encryptionKey, options.appProviders);
     const target = { ...base, channel: "sms" as const, provider: provider?.id ?? providerName, recipient: phone, recipientMasked: maskPhone(phone), receiptKey: await replyReceiptKey(db, base.outboxId, thread, "sms", phone, CONVERSATION_SMS_COALESCE_SECONDS) };
-    const blocked = await recordProviderBlockedDeliveryIfNeeded(target);
+    const blocked = await pausedDelivery(target);
     if (blocked) return blocked;
     return await dispatchWithReceipt({
       ...target,
@@ -627,9 +628,10 @@ async function sendMessageToStaff(
         channel: "email" as const,
         provider: "email",
         recipient: `staff:${recipient}`,
+        forStaff: true,
         recipientMasked: `staff ${maskEmail(recipient)}`,
       };
-      const blocked = await recordProviderBlockedDeliveryIfNeeded(target);
+      const blocked = await pausedDelivery(target);
       outcomes.push(blocked ?? await dispatchWithReceipt({
         ...target,
         send: async (delivery) => emailResultToDeliveryResult(await sendEmail({

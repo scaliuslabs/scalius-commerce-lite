@@ -16,7 +16,7 @@ import {
   orderHistoryRowsDeleted,
   pruneOrderHistory,
 } from "@scalius/core/modules/orders";
-import { notificationOutboxDueProbes, pruneStaffAlerts } from "@scalius/core/modules/notifications";
+import { notificationOutboxDueProbes, pruneStaffAlerts, sweepHeldNotifications } from "@scalius/core/modules/notifications";
 import { sealAnalyticsDays } from "@scalius/core/modules/analytics";
 import { sweepAutoFulfilment, sweepExpiredShipmentClaims } from "@scalius/core/modules/fulfilment";
 import { sweepOrphanConversationAttachments } from "@scalius/core/modules/conversations";
@@ -316,7 +316,8 @@ export const MAINTENANCE_SWEEPS: readonly MaintenanceSweep[] = [
     },
   },
   {
-    // Due review requests become outbox rows before the next notification flush sends them.
+    // Due review requests become outbox rows, and messages that wait for a blocked
+    // channel are tried or let go, before the next notification flush sends them.
     name: "review_request_sweep",
     async run({ db, timed }) {
       const reviewRequests = await timed("review_request_sweep", () =>
@@ -327,6 +328,8 @@ export const MAINTENANCE_SWEEPS: readonly MaintenanceSweep[] = [
           `[scheduled] Review request sweep: queued=${reviewRequests.queued}, skipped=${reviewRequests.skipped}`,
         );
       }
+      const held = await timed("held_notification_sweep", () => sweepHeldNotifications(db));
+      if (held > 0) console.log(`[scheduled] Held notification sweep: released=${held}`);
     },
   },
   {

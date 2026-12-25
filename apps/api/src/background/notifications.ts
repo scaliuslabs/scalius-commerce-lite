@@ -11,18 +11,23 @@ import { eq } from "drizzle-orm";
 import {
   claimNotificationOutboxForProcessing,
   findOrderMessageContext,
+  heldNotificationVerdict,
+  holdNotificationOutbox,
   listDueNotificationOutbox,
   markNotificationOutboxDeadLettered,
   markNotificationOutboxProcessingFailed,
   markNotificationOutboxSent,
   readEmailSettingsOnce,
+  recordHeldNotificationNotSent,
   recordNothingToSend,
+  sendChannelBlockedNotice,
   sendConversationNotification,
   sendOrderNotificationEmail,
   sendOrderStaffNotifications,
   sendResolvedNotification,
   sendStaffAlertNotification,
   type ClaimedNotificationOutbox,
+  type NotificationProviderHealthChannel,
   type OrderMessageContext,
 } from "@scalius/core/modules/notifications";
 import { withScopedReads } from "@scalius/core/settings-store";
@@ -44,7 +49,9 @@ import { logOpsEvent } from "../utils/ops-log";
 
 type Db = ReturnType<typeof getDb>;
 
-type DispatchOutcome = { channel: string; provider: string; error?: string; providerStatus?: string | null; retryable: boolean };
+type DispatchOutcome = { channel: string; provider: string; status: string; error?: string; providerStatus?: string | null; retryable: boolean };
+/** A blocked channel the message waits for. */
+type HeldChannel = { channel: NotificationProviderHealthChannel; provider: string };
 
 /**
  * What a notification send needs besides its content: the env, the
@@ -61,7 +68,7 @@ function messagingRuntime(db: Db, env: Env) {
  * Dispatches one order notification to buyer channels, staff push and staff
  * email. Every channel shares the dispatch's reads: the order's message
  * context with its documents (one batch) and the email settings. Returns
- * retryable failures.
+ * retryable failures, and the blocked channels the message waits for.
  */
 async function dispatchOrderNotification(
   db: Db,
@@ -74,7 +81,7 @@ async function dispatchOrderNotification(
     notificationType: OrderNotificationType;
     data?: Record<string, unknown>;
   },
-): Promise<string[]> {
+): Promise<{ failures: string[]; held: HeldChannel[] }> {
   const { encryptionKey, appProviders } = messagingRuntime(db, env);
   const runtimeEnv = env as unknown as Record<string, unknown>;
   const shared = {
@@ -129,12 +136,18 @@ async function dispatchOrderNotification(
     retryableFailures.push("staff channels: settings read or staff alert failed");
   }
 
-  return retryableFailures;
+  return { failures: retryableFailures, held: heldChannels(customerNotificationResult?.outcomes ?? []) };
+}
+
+function heldChannels(outcomes: readonly DispatchOutcome[]): HeldChannel[] {
+  return outcomes.filter((outcome) => outcome.status === "held")
+    .map(({ channel, provider }) => ({ channel: channel as NotificationProviderHealthChannel, provider }));
 }
 
 /**
  * Sends one outbox row. A delivery failure marks the row failed with backoff:
- * the row is the retry authority, and the scheduled drain sends it again.
+ * the row is the retry authority, and the scheduled drain sends it again. A
+ * blocked channel is no failure: the row waits for it (held-notifications.ts).
  */
 export async function deliverNotification(
   outboxId: string,
@@ -149,7 +162,23 @@ export async function deliverNotification(
 
   try {
     // One dispatch reads each settings document and provider's health once.
-    const outcome = await dispatchClaimedNotification(claim, withScopedReads(db), env);
+    const scoped = withScopedReads(db);
+    const verdict = await heldNotificationVerdict(scoped, claim);
+    if (verdict) {
+      await recordHeldNotificationNotSent(scoped, claim, verdict);
+      await markNotificationOutboxSent(db, claim.outboxId, claim.claimId);
+      return;
+    }
+    const outcome = await dispatchClaimedNotification(claim, scoped, env);
+    if (outcome.kind === "held") {
+      await holdNotificationOutbox(db, claim.outboxId, claim.claimId, outcome.held.map(({ channel }) => channel));
+      for (const block of outcome.held) {
+        await sendChannelBlockedNotice(scoped, env, block).catch((error: unknown) => {
+          console.error(`[notifications] Staff notice of the ${block.channel} block failed:`, error instanceof Error ? error.name : "error");
+        });
+      }
+      return;
+    }
     if (outcome.kind === "retry") {
       throw new Error(`Notification delivery failed for outbox ${claim.outboxId}: ${outcome.failures.join("; ")}`);
     }
@@ -169,12 +198,17 @@ export async function deliverNotification(
 type DispatchResult =
   | { kind: "done" }
   | { kind: "retry"; failures: string[] }
+  | { kind: "held"; held: HeldChannel[] }
   | { kind: "unsupported"; reason: string };
 
 function fromDispatch(result: { outcomes: DispatchOutcome[]; hasRetryableFailure: boolean }): DispatchResult {
-  return result.hasRetryableFailure
-    ? { kind: "retry", failures: [summarizeNotificationFailures(result.outcomes)] }
-    : { kind: "done" };
+  return settled(result.hasRetryableFailure ? [summarizeNotificationFailures(result.outcomes)] : [], heldChannels(result.outcomes));
+}
+
+/** A failure retries first; a message only its blocked channels keep waits for them. */
+function settled(failures: string[], held: HeldChannel[]): DispatchResult {
+  if (failures.length > 0) return { kind: "retry", failures };
+  return held.length > 0 ? { kind: "held", held } : { kind: "done" };
 }
 
 /**
@@ -298,7 +332,7 @@ async function dispatchClaimedNotification(
       data: claim.data,
       storefrontUrl: env.STOREFRONT_URL,
     }, db));
-    const failures = await dispatchOrderNotification(db, env, {
+    const sent = await dispatchOrderNotification(db, env, {
       outboxId: claim.outboxId,
       orderId: claim.subjectId,
       orderContext: async () => {
@@ -311,7 +345,7 @@ async function dispatchClaimedNotification(
     });
     // A deleted order is dead-lettered, whatever its channels made of it.
     if (contextRead && await contextRead.catch(() => undefined) === null) return { kind: "unsupported", reason: "order_missing" };
-    return failures.length > 0 ? { kind: "retry", failures } : { kind: "done" };
+    return settled(sent.failures, sent.held);
   }
 
   if (claim.subjectType === "customer") {
@@ -346,9 +380,7 @@ async function dispatchClaimedNotification(
       console.log(`[notifications] Conversation notification ${claim.outboxId} had nothing to send: ${outcome.reason}`);
       return { kind: "done" };
     }
-    return outcome.result.hasRetryableFailure
-      ? { kind: "retry", failures: [summarizeNotificationFailures(outcome.result.outcomes)] }
-      : { kind: "done" };
+    return fromDispatch(outcome.result);
   }
 
   return { kind: "unsupported", reason: `unsupported_notification_subject: ${claim.subjectType}` };

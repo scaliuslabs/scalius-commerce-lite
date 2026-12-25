@@ -9,11 +9,15 @@
 //      ▲                    │
 //      └── failed ◀─────────┤ (backoff in next_attempt_at)
 //                           └──▶ dead_lettered (8 attempts, or nothing it can send)
+//
+// A row whose channel is blocked goes back to `pending` with no next attempt
+// and waits there (held-notifications.ts).
 
 import type { Database } from "@scalius/database/client";
 import { notificationOutbox, type NotificationOutboxStatus } from "@scalius/database/schema";
-import { asc, eq, getTableColumns, or, sql, type SQL } from "drizzle-orm";
-import { leasedQueue } from "../../utils/leased-queue";
+import { and, asc, eq, getTableColumns, or, sql, type SQL } from "drizzle-orm";
+import { leasedQueue, NEVER_DUE } from "../../utils/leased-queue";
+import { containsText } from "../../utils/text-match";
 import type {
     NotificationAudience,
     NotificationSubjectType,
@@ -84,6 +88,10 @@ export interface ClaimedNotificationOutbox {
     audience: NotificationAudience;
     notificationType: OutboxNotificationType;
     data: NotificationData;
+    /** Epoch second the row was written. */
+    createdAt: number;
+    /** Set when the row waited for a blocked channel: since when, and which channels. */
+    held: { since: number; channels: string[] } | null;
 }
 
 export type NotificationOutboxRow = typeof notificationOutbox.$inferSelect;
@@ -106,8 +114,9 @@ export const NOTIFICATION_QUEUE = leasedQueue(notificationOutbox, {
     doneAt: "sentAt",
     errorLength: 500,
     capReason: "notification_attempt_limit_reached",
-    clearErrorOnClaim: true,
+    // The claim reads which channels a held row waited for.
     requeues: true,
+    holds: true,
     staffRetry: true,
 });
 
@@ -290,6 +299,9 @@ export async function claimNotificationOutboxForProcessing(
             audience: notificationOutbox.audience,
             notificationType: notificationOutbox.notificationType,
             payload: notificationOutbox.payload,
+            createdAt: notificationOutbox.createdAt,
+            heldAt: notificationOutbox.heldAt,
+            lastError: notificationOutbox.lastError,
         });
 
     const row = rows[0];
@@ -306,6 +318,8 @@ export async function claimNotificationOutboxForProcessing(
             audience: row.audience,
             notificationType: row.notificationType as OutboxNotificationType,
             data: payload.data ?? {},
+            createdAt: Number(row.createdAt),
+            held: row.heldAt === null ? null : { since: Number(row.heldAt), channels: heldChannels(row.lastError) },
         };
     }
 
@@ -333,6 +347,32 @@ export async function markNotificationOutboxProcessingFailed(
     error: unknown,
 ): Promise<void> {
     await NOTIFICATION_QUEUE.fail(db, eq(notificationOutbox.id, outboxId), NOTIFICATION_QUEUE.heldBy(claimId), attempts, error).statement;
+}
+
+const HELD_PREFIX = "held: ";
+
+function heldChannels(lastError: string | null): string[] {
+    return lastError?.startsWith(HELD_PREFIX) ? lastError.slice(HELD_PREFIX.length).split(" ").filter(Boolean) : [];
+}
+
+/** A claimed row's channels are blocked: it waits, its attempt given back, until `releaseHeldNotifications`. */
+export async function holdNotificationOutbox(db: Database, outboxId: string, claimId: string, channels: readonly string[]): Promise<void> {
+    await NOTIFICATION_QUEUE.release(db, eq(notificationOutbox.id, outboxId), NOTIFICATION_QUEUE.heldBy(claimId), `${HELD_PREFIX}${[...new Set(channels)].join(" ")}`, {
+        delaySeconds: null,
+        waiting: true,
+        set: { heldAt: sql`COALESCE(${notificationOutbox.heldAt}, unixepoch())` },
+    });
+}
+
+/** The rows that wait for a blocked channel: one range of the due index, empty on a store with no block. */
+export const heldNotifications = () => and(eq(notificationOutbox.status, "pending"), eq(notificationOutbox.nextAttemptAt, NEVER_DUE))!;
+
+export const heldFor = (channel: string) => and(heldNotifications(), containsText(notificationOutbox.lastError, channel))!;
+
+/** Makes held rows due now; the scheduled drain sends them, within its limit. */
+export function releaseHeldNotifications(db: Database, which: SQL) {
+    // The error still names the channels: the send reads them.
+    return NOTIFICATION_QUEUE.requeue(db, which, { nextAttemptAt: sql`unixepoch()`, lastError: sql`${notificationOutbox.lastError}` });
 }
 
 /** Gives up on a claimed row (nothing it can send): only while `claimId` still holds it. */
@@ -415,7 +455,7 @@ function valuesToRow(values: NotificationOutboxInsert): NotificationOutboxRow {
         claimId: null,
         claimExpiresAt: null,
         lastError: null,
-        queuedAt: null,
+        heldAt: null,
         sentAt: null,
         createdAt: 0,
         updatedAt: 0,

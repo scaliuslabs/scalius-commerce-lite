@@ -1,6 +1,9 @@
 import type { Database } from "@scalius/database/client";
+import { safeBatch } from "@scalius/database/client";
 import { settings } from "@scalius/database/schema";
 import { and, eq, sql } from "drizzle-orm";
+import type { BatchItem } from "drizzle-orm/batch";
+import { heldFor, releaseHeldNotifications } from "./notification-outbox";
 import { startsWithText } from "../../utils/text-match";
 import { forgetScopedRead, readOnce } from "../../settings-store";
 
@@ -12,6 +15,8 @@ export interface NotificationProviderBlock {
     reason: string;
     /** When it was set, or last given a trial send (epoch seconds). */
     blockedAt: number;
+    /** When staff were told of it; absent until then. */
+    noticedAt?: number;
 }
 
 /** A block lets one message through this long after it was set or last tried: a provider that works again resumes by itself. */
@@ -84,6 +89,30 @@ export async function resumeNotificationProvider(
     if (await getNotificationProviderBlock(db, options)) await clearNotificationProviderBlocks(db, options);
 }
 
+/** Whether this caller is the one that tells staff of a block: once from when it is set until it ends. */
+export async function takeNotificationProviderBlockNotice(
+  db: Database,
+  options: {
+    channel: NotificationProviderHealthChannel;
+    provider: string;
+  },
+): Promise<boolean> {
+    const marker = await readMarker(db, options);
+    if (!marker || marker.block.noticedAt) return false;
+    const taken = await db.update(settings)
+        .set({ value: JSON.stringify({ ...marker.block, noticedAt: Math.floor(Date.now() / 1000) }), updatedAt: sql`unixepoch()` })
+        .where(and(blockRow(options), eq(settings.value, marker.stored)))
+        .returning({ id: settings.id });
+    forgetScopedRead(db, providerHealthReadKey(options.channel, options.provider));
+    return taken.length > 0;
+}
+
+/** Every block that stands (the sweep of waiting messages). */
+export async function listNotificationProviderBlocks(db: Database): Promise<NotificationProviderBlock[]> {
+    const rows = await db.select({ value: settings.value }).from(settings).where(eq(settings.category, PROVIDER_HEALTH_CATEGORY));
+    return rows.flatMap((row) => parseProviderBlock(row.value) ?? []);
+}
+
 const blockRow = (options: { channel: NotificationProviderHealthChannel; provider: string }) => and(
     eq(settings.category, PROVIDER_HEALTH_CATEGORY),
     eq(settings.key, providerHealthKey(options.channel, options.provider)),
@@ -102,11 +131,14 @@ export async function markNotificationProviderBlocked(
   },
 ): Promise<void> {
     const now = Math.floor(Date.now() / 1000);
+    // A block set again after a failed trial is the one staff already heard of.
+    const { noticedAt } = await getNotificationProviderBlock(db, options) ?? {};
     const value: NotificationProviderBlock = {
         channel: options.channel,
         provider: normalizeProvider(options.provider),
         reason: normalizeReason(options.reason),
         blockedAt: now,
+        ...(noticedAt ? { noticedAt } : {}),
     };
 
     await db
@@ -132,26 +164,27 @@ export async function clearNotificationProviderBlocks(
     provider?: string;
   },
 ): Promise<void> {
-    await buildClearNotificationProviderBlocksStatement(db, options);
+    await safeBatch(db, buildClearNotificationProviderBlocksStatements(db, options));
     if (options.provider) forgetScopedRead(db, providerHealthReadKey(options.channel, options.provider));
 }
 
-export function buildClearNotificationProviderBlocksStatement(
+/** The statements that end a channel's blocks and make the messages that waited for it due (a settings save runs them in its batch). */
+export function buildClearNotificationProviderBlocksStatements(
   db: Database,
   options: {
     channel: NotificationProviderHealthChannel;
     provider?: string;
   },
-) {
-
-    return db
-        .delete(settings)
-        .where(and(
+): [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]] {
+    return [
+        db.delete(settings).where(and(
             eq(settings.category, PROVIDER_HEALTH_CATEGORY),
             options.provider
                 ? eq(settings.key, providerHealthKey(options.channel, options.provider))
                 : startsWithText(settings.key, `${options.channel}:`),
-        ));
+        )),
+        releaseHeldNotifications(db, heldFor(options.channel)),
+    ];
 }
 
 /**
@@ -212,6 +245,7 @@ function parseProviderBlock(value: string): NotificationProviderBlock | null {
             blockedAt: Number.isFinite(Number(parsed.blockedAt))
                 ? Number(parsed.blockedAt)
                 : 0,
+            ...(Number(parsed.noticedAt) > 0 ? { noticedAt: Number(parsed.noticedAt) } : {}),
         };
     } catch {
         return null;

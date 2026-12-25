@@ -29,6 +29,8 @@ import {
     markOrderNotificationDeliveryReceiptFailed,
     markOrderNotificationDeliveryReceiptSkipped,
     recordSkippedOrderNotificationDeliveryReceipt,
+    returnOrderNotificationDeliveryReceipt,
+    settledOrderNotificationDelivery,
     type OrderNotificationDeliveryChannel,
     type OrderNotificationDeliveryReceiptClaim,
     type OrderNotificationDeliveryTarget,
@@ -58,6 +60,8 @@ export interface DeliveryReceiptSubject {
     orderId?: string | null;
     subjectType?: NotificationSubjectType;
     subjectId?: string;
+    /** A staff copy: skipped while its channel is blocked, never held (the staff bell already has the fact). */
+    forStaff?: boolean;
 }
 
 interface OrderNotificationData {
@@ -119,7 +123,8 @@ export interface OrderNotificationChannelOutcome {
     channel: OrderNotificationDeliveryChannel;
     provider: string;
     recipientMasked: string;
-    status: "accepted" | "delivered" | "skipped" | "failed";
+    /** `held`: the channel is blocked for the store's own setup, so the message waits (held-notifications.ts). */
+    status: "accepted" | "delivered" | "skipped" | "failed" | "held";
     providerMessageId?: string | null;
     providerStatus?: string | null;
     error?: string;
@@ -488,7 +493,7 @@ async function sendAdminFcmPush(
 ): Promise<OrderNotificationDispatchResult> {
     const outcomes: OrderNotificationChannelOutcome[] = [];
     const options = { outboxId: spec.outboxId };
-    const receiptFields = { ...spec.receipt, channel: "push" as const, provider: "fcm" };
+    const receiptFields = { ...spec.receipt, channel: "push" as const, provider: "fcm", forStaff: true };
 
     try {
         let serviceAccountJson: string | undefined;
@@ -505,7 +510,7 @@ async function sendAdminFcmPush(
             );
         }
         if (options.outboxId) {
-            const blocked = await recordProviderBlockedDeliveryIfNeeded({
+            const blocked = await pausedDelivery({
                 db,
                 outboxId: options.outboxId,
                 ...receiptFields,
@@ -869,7 +874,7 @@ export async function sendOrderNotificationEmail(
                 }));
             }
         } else if (outboxId) {
-            const blocked = await recordProviderBlockedDeliveryIfNeeded({
+            const blocked = await pausedDelivery({
                 db,
                 outboxId,
                 orderId,
@@ -939,7 +944,7 @@ export async function sendOrderNotificationEmail(
                 if (!isReady(smsReadiness)) {
                     const reason = smsReadiness.issues[0]?.message ?? "SMS provider is not configured";
                     if (outboxId) {
-                        const blocked = await recordProviderBlockedDeliveryIfNeeded({
+                        outcomes.push(await notReadyDelivery({
                             db,
                             outboxId,
                             orderId,
@@ -948,27 +953,8 @@ export async function sendOrderNotificationEmail(
                             provider: readinessProviderName,
                             recipient: `sms-setup:${orderId}:${type}`,
                             recipientMasked: "sms-setup",
-                        });
-                        if (blocked) {
-                            outcomes.push(blocked);
-                        } else {
-                            await blockProviderForMerchantActionableFailure(db, {
-                                channel: "sms",
-                                provider: readinessProviderName,
-                                reason,
-                            });
-                            outcomes.push(await recordSkippedDelivery({
-                                db,
-                                outboxId,
-                                orderId,
-                                notificationType: type,
-                                channel: "sms",
-                                provider: readinessProviderName,
-                                recipient: `sms-setup:${orderId}:${type}`,
-                                recipientMasked: "sms-setup",
-                                reason,
-                            }));
-                        }
+                            reason,
+                        }));
                     } else {
                         console.warn(
                             `[Notifications] SMS channel enabled for ${type} but provider is not ready: ${compactProviderLogDetail(reason)}`,
@@ -979,7 +965,7 @@ export async function sendOrderNotificationEmail(
                     const providerName = smsProvider?.id ?? readinessProviderName;
 
                     if (outboxId) {
-                        const blocked = await recordProviderBlockedDeliveryIfNeeded({
+                        const blocked = await pausedDelivery({
                             db,
                             outboxId,
                             orderId,
@@ -1049,12 +1035,7 @@ export async function sendOrderNotificationEmail(
             if (outboxId) {
                 const reason = normalizeError(smsError);
                 if (isNonRetryableDispatchStatus(reason)) {
-                    await blockProviderForMerchantActionableFailure(db, {
-                        channel: "sms",
-                        provider: "sms",
-                        reason,
-                    });
-                    outcomes.push(await recordSkippedDelivery({
+                    outcomes.push(await notReadyDelivery({
                         db,
                         outboxId,
                         orderId,
@@ -1151,7 +1132,7 @@ export async function sendOrderNotificationEmail(
                         });
 
                         if (outboxId) {
-                            const blocked = await recordProviderBlockedDeliveryIfNeeded({
+                            const blocked = await pausedDelivery({
                                 db,
                                 outboxId,
                                 orderId,
@@ -1441,8 +1422,8 @@ export async function sendStaffOrderEmails(
             }
             continue;
         }
-        const receipt = { db, outboxId: options.outboxId, orderId: order.id, notificationType: order.notificationType, ...target };
-        const blocked = await recordProviderBlockedDeliveryIfNeeded(receipt);
+        const receipt = { db, outboxId: options.outboxId, orderId: order.id, notificationType: order.notificationType, forStaff: true, ...target };
+        const blocked = await pausedDelivery(receipt);
         outcomes.push(blocked ?? await dispatchWithReceipt({
             ...receipt,
             send: async (delivery) => emailResultToDeliveryResult(await sendEmail({
@@ -1510,14 +1491,18 @@ function templateText(value: unknown, fallback: string, maxLength: number): stri
     return resolved.length > maxLength ? resolved.slice(0, maxLength) : resolved;
 }
 
-export async function dispatchWithReceipt(options: DeliveryReceiptSubject & {
+/** One channel to one recipient of one outbox row. */
+export interface DeliveryReceiptTarget extends DeliveryReceiptSubject {
     db: Database;
     outboxId: string;
     notificationType: OutboxNotificationType;
     channel: OrderNotificationDeliveryChannel;
     provider: string;
     recipient: string;
-    recipientMasked?: string | null;
+    recipientMasked: string;
+}
+
+export async function dispatchWithReceipt(options: DeliveryReceiptTarget & {
     /** Shares one receipt across outbox rows (`OrderNotificationDeliveryTargetInput.receiptKey`). */
     receiptKey?: string;
     send: (target: OrderNotificationDeliveryTarget) => Promise<DeliverySendResult>;
@@ -1541,18 +1526,7 @@ export async function dispatchWithReceipt(options: DeliveryReceiptSubject & {
         const result = await send(target);
         if (!result.success) {
             if (!isDeliveryFailureRetryable(result)) {
-                await blockProviderForMerchantActionableFailure(options.db, {
-                    channel: options.channel,
-                    provider: options.provider,
-                    reason: result.providerStatus ?? result.rawResponse ?? "provider_non_retryable_failure",
-                });
-                return await markSkippedOutcome(
-                    options.db,
-                    target,
-                    claim.receipt,
-                    result.providerStatus ?? result.rawResponse ?? "provider_non_retryable_failure",
-                    result,
-                );
+                return await refusedOutcome(options, target, claim.receipt, result.providerStatus ?? result.rawResponse ?? "provider_non_retryable_failure", result);
             }
             return await markFailedOutcome(options.db, target, claim.receipt, new Error(result.rawResponse ?? result.providerStatus ?? "Provider send failed"), result);
         }
@@ -1560,25 +1534,27 @@ export async function dispatchWithReceipt(options: DeliveryReceiptSubject & {
     } catch (error: unknown) {
         if (isNonRetryableDispatchError(error)) {
             const status = normalizeError(error);
-            await blockProviderForMerchantActionableFailure(options.db, {
-                channel: options.channel,
-                provider: options.provider,
-                reason: status,
-            });
-            return await markSkippedOutcome(
-                options.db,
-                target,
-                claim.receipt,
-                status,
-                {
-                    provider: options.provider,
-                    providerStatus: status,
-                    rawResponse: status,
-                },
-            );
+            return await refusedOutcome(options, target, claim.receipt, status, { provider: options.provider, providerStatus: status, rawResponse: status });
         }
         return await markFailedOutcome(options.db, target, claim.receipt, error);
     }
+}
+
+/** A refusal no retry fixes: about the store's sender it blocks the channel and the message waits; about this message it ends here. */
+async function refusedOutcome(
+    options: DeliveryReceiptTarget,
+    target: OrderNotificationDeliveryTarget,
+    receipt: OrderNotificationDeliveryReceiptClaim,
+    reason: string,
+    result: Omit<DeliverySendResult, "success">,
+): Promise<OrderNotificationChannelOutcome> {
+    const blocked = await blockProviderForMerchantActionableFailure(options.db, { channel: options.channel, provider: options.provider, reason });
+    if (!blocked || options.forStaff) return markSkippedOutcome(options.db, target, receipt, reason, result);
+    // Best effort: a receipt left claimed is free again after its lease.
+    await returnOrderNotificationDeliveryReceipt(options.db, receipt, buildProviderBlockedReason(reason)).catch((error: unknown) => {
+        console.error(`[Notifications] Failed to return the ${target.channel} receipt:`, error instanceof Error ? error.name : "error");
+    });
+    return heldOutcome(target, reason);
 }
 
 const REDACTED = "[redacted]";
@@ -1618,36 +1594,48 @@ function redactingSend(
     };
 }
 
-export async function recordProviderBlockedDeliveryIfNeeded(options: DeliveryReceiptSubject & {
-    db: Database;
-    outboxId: string;
-    notificationType: OutboxNotificationType;
-    channel: OrderNotificationDeliveryChannel;
-    provider: string;
-    recipient: string;
-    recipientMasked: string;
-}): Promise<OrderNotificationChannelOutcome | null> {
+/**
+ * The outcome of a target whose channel is blocked, or null when it may be
+ * sent. A buyer's message waits for the channel; a staff copy is recorded
+ * skipped. A target the provider took before keeps that answer.
+ */
+export async function pausedDelivery(options: DeliveryReceiptTarget): Promise<OrderNotificationChannelOutcome | null> {
     const block = await notificationProviderPause(options.db, {
         channel: options.channel,
         provider: options.provider,
     });
     if (!block) return null;
-
-    return await recordSkippedDelivery({
-        db: options.db,
-        outboxId: options.outboxId,
-        orderId: options.orderId,
-        subjectType: options.subjectType,
-        subjectId: options.subjectId,
-        notificationType: options.notificationType,
-        channel: options.channel,
-        provider: options.provider,
-        recipient: options.recipient,
-        recipientMasked: options.recipientMasked,
-        reason: buildProviderBlockedReason(block.reason),
-    });
+    return blockedOutcome(options, block.reason);
 }
 
+/** A channel that is not set up any more: blocked, and the target waits like any other's (`pausedDelivery`). */
+export async function notReadyDelivery(options: DeliveryReceiptTarget & { reason: string }): Promise<OrderNotificationChannelOutcome> {
+    const paused = await pausedDelivery(options);
+    if (paused) return paused;
+    return await blockProviderForMerchantActionableFailure(options.db, options)
+        ? blockedOutcome(options, options.reason)
+        : recordSkippedDelivery(options);
+}
+
+async function blockedOutcome(options: DeliveryReceiptTarget, reason: string): Promise<OrderNotificationChannelOutcome> {
+    if (options.forStaff) return recordSkippedDelivery({ ...options, reason: buildProviderBlockedReason(reason) });
+    const target = await createOrderNotificationDeliveryTarget(options);
+    const settled = await settledOrderNotificationDelivery(options.db, target.receiptKey);
+    return settled ? outcomeFromUnclaimedReceipt(target, settled) : heldOutcome(target, reason);
+}
+
+function heldOutcome(target: Pick<OrderNotificationDeliveryTarget, "channel" | "provider" | "recipientMasked">, reason: string): OrderNotificationChannelOutcome {
+    return {
+        channel: target.channel,
+        provider: target.provider,
+        recipientMasked: target.recipientMasked,
+        status: "held",
+        error: reason,
+        retryable: false,
+    };
+}
+
+/** Whether the refusal blocked the channel (it is about the store's own sender). */
 async function blockProviderForMerchantActionableFailure(
     db: Database,
     options: {
@@ -1655,8 +1643,8 @@ async function blockProviderForMerchantActionableFailure(
         provider: string;
         reason: string;
     },
-): Promise<void> {
-    if (!isNotificationProviderBreakerFailure(options.reason)) return;
+): Promise<boolean> {
+    if (!isNotificationProviderBreakerFailure(options.reason)) return false;
 
     await markNotificationProviderBlocked(db, {
         channel: options.channel,
@@ -1668,18 +1656,10 @@ async function blockProviderForMerchantActionableFailure(
             error instanceof Error ? error.message : error,
         );
     });
+    return true;
 }
 
-export async function recordSkippedDelivery(options: DeliveryReceiptSubject & {
-    db: Database;
-    outboxId: string;
-    notificationType: OutboxNotificationType;
-    channel: OrderNotificationDeliveryChannel;
-    provider: string;
-    recipient: string;
-    recipientMasked: string;
-    reason: string;
-}): Promise<OrderNotificationChannelOutcome> {
+export async function recordSkippedDelivery(options: DeliveryReceiptTarget & { reason: string }): Promise<OrderNotificationChannelOutcome> {
     const target = await createOrderNotificationDeliveryTarget(options);
     let recorded: Awaited<ReturnType<typeof recordSkippedOrderNotificationDeliveryReceipt>>;
     try {

@@ -68,6 +68,12 @@ export interface MessageCopy {
   };
   /** Staff push when a webhook endpoint is disabled after sustained failure. `host` is the endpoint's host name. */
   webhookDisabled: { title: string; body: (host: string) => string };
+  /** Staff push when a provider refused the store's own setup, so the channel's messages wait. */
+  channelBlocked: {
+    channel: Record<"email" | "sms" | "whatsapp" | "push", string>;
+    title: (channel: string) => string;
+    body: (channel: string) => string;
+  };
   /** Staff push when the platform revoked an AI connection because one of its refresh tokens was used twice. `name` is the connection's name. */
   agentRefreshTokenReused: { title: string; body: (name: string) => string };
   /** Thread notifications: a reply to the buyer, a new buyer message to staff. `order` is "#1057" or null. */
@@ -186,6 +192,11 @@ const EN: MessageCopy = {
   agentRefreshTokenReused: {
     title: "AI connection revoked: possible stolen key",
     body: (name) => `A sign-in key of ${name} was used twice, which means someone else may have a copy. The connection was revoked and no longer has access. Review its activity in Settings → AI and apps, then connect the assistant again if you trust it.`,
+  },
+  channelBlocked: {
+    channel: { email: "Email", sms: "SMS", whatsapp: "WhatsApp", push: "Push" },
+    title: (channel) => `${channel} messages are not going out`,
+    body: (channel) => `The ${channel} provider refused your store's settings. Customer messages are waiting and go out once it works again. Check it in Settings → Notifications.`,
   },
   webhookDisabled: {
     title: "Webhook turned off",
@@ -307,6 +318,11 @@ const BN: MessageCopy = {
   agentRefreshTokenReused: {
     title: "এআই সংযোগ বাতিল: কী চুরি হয়ে থাকতে পারে",
     body: (name) => `${name}-এর একটি সাইন-ইন কী দুবার ব্যবহার করা হয়েছে, অর্থাৎ অন্য কারও কাছে এর একটি কপি থাকতে পারে। সংযোগটি বাতিল করা হয়েছে এবং এর আর কোনো অ্যাক্সেস নেই। সেটিংস → এআই ও অ্যাপস থেকে এর কার্যকলাপ দেখুন, তারপর বিশ্বাস করলে অ্যাসিস্ট্যান্টটি আবার সংযুক্ত করুন।`,
+  },
+  channelBlocked: {
+    channel: { email: "ইমেইল", sms: "এসএমএস", whatsapp: "হোয়াটসঅ্যাপ", push: "পুশ" },
+    title: (channel) => `${channel} মেসেজ যাচ্ছে না`,
+    body: (channel) => `${channel} সেবাদাতা আপনার স্টোরের সেটিংস গ্রহণ করেনি। ক্রেতাদের মেসেজ অপেক্ষায় আছে, আবার ঠিক হলে চলে যাবে। সেটিংস → নোটিফিকেশন থেকে দেখে নিন।`,
   },
   webhookDisabled: {
     title: "ওয়েবহুক বন্ধ করা হয়েছে",

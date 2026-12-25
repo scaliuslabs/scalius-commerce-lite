@@ -25,6 +25,7 @@ import {
   markNotificationProviderBlocked,
   notificationProviderPause,
   resumeNotificationProvider,
+  sendChannelBlockedNotice,
 } from "@scalius/core/modules/notifications";
 import { sendEmail } from "@scalius/core/integrations/email";
 import { getActiveSmsProvider } from "@scalius/core/integrations/sms";
@@ -311,7 +312,7 @@ export async function deliverAuthOtp(
     const failureResult = getAuthOtpDeliveryFailureResult(error);
     if (isAuthOtpTerminalDeliveryFailure(error, failureResult)) {
       const reason = getAuthOtpTerminalDeliveryReason(error, failureResult);
-      await blockAuthOtpProviderForMerchantActionableFailure(db, target, error, failureResult);
+      await blockAuthOtpProviderForMerchantActionableFailure(db, env, target, error, failureResult);
       await markAuthOtpDeliveryReceiptSkippedWithRetries(
         db,
         claim.receipt,
@@ -688,6 +689,7 @@ async function resumeAuthOtpProvider(db: ReturnType<typeof getDb>, channel: Auth
 
 async function blockAuthOtpProviderForMerchantActionableFailure(
   db: ReturnType<typeof getDb>,
+  env: Env,
   target: { channel: AuthOtpDeliveryChannel; provider: string },
   error: unknown,
   result: AuthOtpDeliveryReceiptResult,
@@ -703,7 +705,7 @@ async function blockAuthOtpProviderForMerchantActionableFailure(
 
   if (!isNotificationProviderBreakerFailure(candidate.reason)) return;
 
-  await markNotificationProviderBlocked(db, candidate).catch((blockError: unknown) => {
+  await markNotificationProviderBlocked(db, candidate).then(() => sendChannelBlockedNotice(db, env, candidate)).catch((blockError: unknown) => {
     console.error(
       `[otp] Failed to block OTP ${candidate.channel}/${candidate.provider} provider after setup failure:`,
       blockError instanceof Error ? blockError.name : "error",
