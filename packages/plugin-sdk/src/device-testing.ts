@@ -58,15 +58,16 @@ export function createDeviceTestHarness(app: PluginTestHarness) {
     if (url.origin !== ADDRESS) return refused(404, "not_found", `This harness answers at ${ADDRESS}.`);
     const raw = await request.text();
     let body: unknown = null;
+    let malformed = false;
     try {
       body = raw ? JSON.parse(raw) : null;
     } catch {
-      return refused(400, "invalid_json", "The request body is not valid JSON.");
+      malformed = true;
     }
     const bearer = /^Bearer (\S+)$/.exec(request.headers.get(call.header) ?? "")?.[1] ?? "";
 
     if (request.method === "POST" && url.pathname === start.path) {
-      if (!sends(body, start.sends)) return refused(400, "invalid_request", `Send ${start.sends.join(" and ")}.`);
+      if (!sends(body, start.sends)) return refused(400, malformed ? "invalid_request" : "validation_error", `Send ${start.sends.join(" and ")}.`);
       if (body.appId !== appId || !routes.admin.some((route) => route.external)) return refused(404, "not_found", "This store has no app with this id that takes devices.");
       made += 1;
       const deviceCode = `device-code-${made}`;
@@ -75,7 +76,7 @@ export function createDeviceTestHarness(app: PluginTestHarness) {
       return json(200, { deviceCode, userCode, verificationUri: `${ADDRESS}/device`, intervalSeconds: INTERVAL_SECONDS, expiresInSeconds: EXPIRES_SECONDS });
     }
     if (request.method === "POST" && url.pathname === token.path) {
-      if (!sends(body, token.sends)) return refused(400, "invalid_request", `Send ${token.sends.join(" and ")}.`);
+      if (!sends(body, token.sends)) return refused(400, malformed ? "invalid_request" : "validation_error", `Send ${token.sends.join(" and ")}.`);
       const state = codes.get(body.deviceCode!)?.state ?? "over";
       if (state === "waiting") return json(202, { status: token.status[202], intervalSeconds: INTERVAL_SECONDS });
       if (state === "over") return refused(token.over.status, token.over.code, "This code is over. Ask for a new one.");
@@ -96,6 +97,7 @@ export function createDeviceTestHarness(app: PluginTestHarness) {
     const methods: readonly string[] = route.methods;
     if (!methods.includes(request.method)) return refused(405, "method_not_allowed", `Use ${methods.join(", ")}.`);
     if (!route.external) return refused(403, "forbidden", "This route answers only in the dashboard.");
+    if (malformed) return refused(400, "invalid_json", "The request body is not valid JSON.");
     const headers = Object.fromEntries([...request.headers].filter(([header]) => header !== "authorization"));
     const run = await app.route("admin", name, { method: request.method, subpath, query: Object.fromEntries(url.searchParams), headers, body, staffId });
     const value = (run.value ?? {}) as { status?: number; body?: unknown };

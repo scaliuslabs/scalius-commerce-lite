@@ -1751,6 +1751,13 @@
       "when": 1798171800156,
       "tag": "0249_tax_reverses_the_sale",
       "breakpoints": true
+    },
+    {
+      "idx": 250,
+      "version": "6",
+      "when": 1798171800157,
+      "tag": "0250_app_sign_ins",
+      "breakpoints": true
     }
   ]
 }
