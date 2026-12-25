@@ -19,6 +19,7 @@ import type { Database } from "../types";
 import { compiledMigrationSql, migratedImage, restoreMigratedImage } from "./migrated-image";
 import { applicationStatements, shadowFromEnvironment } from "./shadow";
 import { recordCensusStatement } from "./statement-census";
+import "./statement-writers";
 
 export { createSqliteClock, type SqliteClock } from "./sqlite-clock";
 

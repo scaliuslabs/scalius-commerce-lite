@@ -4,10 +4,11 @@
  * Drizzle's own writer returns an object for every fragment and copies the bound values of each nesting level into the
  * one above, and it asks each fragment for its class about ten times, each a walk up the class chain. A checkout builds
  * some sixty statements, so that was the largest fixed part of its CPU. This one appends to a single string and list,
- * and remembers the answer for each class. The text and the values are Drizzle's, which drizzle-sql-text.test.ts holds
- * them to.
+ * and remembers the answer for each class. The text and the values are Drizzle's: every test database writes each
+ * statement both ways and refuses a difference (testing/statement-writers.ts).
  */
 import { Column, is, isSQLWrapper, Name, Param, Placeholder, SQL, StringChunk, Subquery, Table, View, ViewBaseConfig } from "drizzle-orm";
+import { npmVersion } from "drizzle-orm/version";
 
 interface Config {
   casing: { getColumnCasing(column: Column): string };
@@ -150,15 +151,37 @@ function write(text: Text, chunks: readonly unknown[], config: Config, inline: b
   }
 }
 
-type Writer = { buildQueryFromSourceParams(chunks: readonly unknown[], config: Config): Text };
-const prototype = SQL.prototype as unknown as Writer & Inline;
+export type StatementWriter = (this: Inline, chunks: readonly unknown[], config: Config) => Text;
 
-/** Drizzle's writer, for the test that compares the two and for a dialect that types its values (PostgreSQL's own, not used here). */
-export const drizzleWriter = prototype.buildQueryFromSourceParams;
+/** Kept on Drizzle's own class, so that a second copy of this module still finds Drizzle's writer and not the first copy's. */
+const DRIZZLES = Symbol.for("scalius:drizzle-statement-writer");
+const statements = SQL.prototype as unknown as { buildQueryFromSourceParams: StatementWriter; [DRIZZLES]?: StatementWriter };
 
-prototype.buildQueryFromSourceParams = function buildInOnePass(this: Inline, chunks, config) {
+/** Drizzle's own writer: the text every other writer must equal. */
+export const drizzleWriter: StatementWriter = statements[DRIZZLES] ??= statements.buildQueryFromSourceParams;
+
+export const onePassWriter: StatementWriter = function onePass(chunks, config) {
+  // Only Drizzle's PostgreSQL drivers type their values, and the store uses none of them.
   if (config.prepareTyping) return drizzleWriter.call(this, chunks, config);
   const text: Text = { sql: "", params: [] };
   write(text, chunks, config, config.inlineParams === true || this.shouldInlineParams, config.paramStartIndex ?? { value: 0 }, this);
   return text;
 };
+
+/**
+ * The Drizzle this writer was written against. Any other keeps its own writer: slower, never other SQL. The bundler
+ * shortens the function's text, so a Worker compares the version, and drizzle-sql-text.test.ts the text itself.
+ */
+export const WRITTEN_FOR_DRIZZLE = "0.45.4";
+
+/** The writer a store on this version of Drizzle uses. */
+export const writerFor = (version: string): StatementWriter => version === WRITTEN_FOR_DRIZZLE ? onePassWriter : drizzleWriter;
+
+/** Changes how every statement is written; returns the writer used until now. */
+export function useStatementWriter(writer: StatementWriter): StatementWriter {
+  const before = statements.buildQueryFromSourceParams;
+  statements.buildQueryFromSourceParams = writer;
+  return before;
+}
+
+useStatementWriter(writerFor(npmVersion));
