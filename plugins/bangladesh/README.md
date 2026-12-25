@@ -9,7 +9,7 @@ Every service is a **feature** (`manifest.features`, `packages/plugin-sdk/docs/a
 | Payments | bKash (Tokenized Checkout: execute on return, status query, refunds), Nagad (unverified: no refunds) and SSLCommerz (sessions, IPN and return validation, transaction query, refunds) as hosted payment providers | `bkash`, `nagad`, `sslcommerz` | `src/bkash/`, `src/nagad/`, `src/sslcommerz.ts` |
 | Couriers | Pathao and Steadfast as courier providers: booking, tracking, Steadfast's lookup by order number, tracking pushes | `pathao`, `steadfast` | `src/couriers.ts` |
 | SMS | SMS.net.bd, BDBulkSMS (GreenWeb), MIM SMS and GenNet iSMS as SMS providers | `smsnetbd`, `bdbulksms`, `mimsms`, `gennet` | `src/sms.ts` |
-| Fraud checks | FraudBD, FraudGuard, eCourier Fraud Alert and the custom fraudchecker.link API as courier-history providers (`courier_history`), for Bangladesh buyers only | `fraudbd`, `fraudguard`, `ecourier`, `fraudchecker` | `src/fraud.ts` |
+| Fraud checks | FraudBD, eCourier Fraud Alert and the custom fraudchecker.link API as courier-history providers (`courier_history`), for Bangladesh buyers only | `fraudbd`, `ecourier`, `fraudchecker` | `src/fraud.ts` |
 | Places | The City, Thana and Area list: 66 cities, 1,258 thanas, 10,226 areas from Pathao's delivery places (recommended during setup); Refresh from Pathao is part of the `pathao` feature | `places` | `src/places.ts`, `src/pathao-places.ts`, `places/` |
 
 RedX joins when RedX publishes API documentation that can be read (its developer page renders no documentation).
@@ -47,8 +47,7 @@ Every key is in the pack's settings. Secrets are sealed with `CREDENTIAL_ENCRYPT
 | BDBulkSMS | Token |
 | MIM SMS | Username (email), API key, sender name |
 | GenNet iSMS | API token, account address (`https://<name>.gennet.com.bd`), SID |
-| FraudBD | API URL, API key, username, password |
-| FraudGuard | API URL, API key, API secret |
+| FraudBD | API URL, API key |
 | eCourier Fraud Alert | API URL, API key, API secret, user ID |
 | FraudChecker (custom API) | API URL, bearer token |
 | SSLCommerz | Environment (sandbox by default), store ID, store password |
@@ -119,7 +118,7 @@ Every key is in the pack's settings. Secrets are sealed with `CREDENTIAL_ENCRYPT
 
 ## Fraud checks
 
-- The requests and the normalization of each answer are the same as the built-in checkers made (`src/fraud.ts`). The phone goes out in national form (`01XXXXXXXXX`).
+- The phone goes out in national form (`01XXXXXXXXX`).
 - A check has 10 seconds. A refusal is a `ProviderError` with a merchant-safe message. It never carries the service's body or the buyer's phone.
 - Answers are cut to the port's limits (status 80 characters, message 500).
 - `testConnection` looks up `+8801700000000`.

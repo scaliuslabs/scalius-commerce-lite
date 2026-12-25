@@ -44,7 +44,16 @@ export class ProviderTimeoutError extends Error {
   }
 }
 
-export async function providerFetch(input: string | URL, init: RequestInit, options: ProviderFetchOptions): Promise<Response> {
+/**
+ * What the platform calls itself to a provider. Workers' fetch sends no
+ * User-Agent, and some refuse a request without one (Resend answers 403).
+ */
+const USER_AGENT = "Scalius";
+
+/** Headers are a plain object, so the platform's name can stand beside them; a caller's own User-Agent wins. */
+export type ProviderRequestInit = Omit<RequestInit, "headers"> & { headers?: Record<string, string> };
+
+export async function providerFetch(input: string | URL, init: ProviderRequestInit, options: ProviderFetchOptions): Promise<Response> {
   const { timeoutMs } = options;
   const ceiling = options.withinRequest ? MAX_IN_REQUEST_TIMEOUT_MS : MAX_PROVIDER_TIMEOUT_MS;
   if (!Number.isFinite(timeoutMs) || timeoutMs <= 0 || timeoutMs > ceiling) {
@@ -52,9 +61,10 @@ export async function providerFetch(input: string | URL, init: RequestInit, opti
   }
   const deadline = AbortSignal.timeout(timeoutMs);
   const signal = options.signal ? AbortSignal.any([options.signal, deadline]) : deadline;
+  const headers = new Headers(init.headers).has("User-Agent") ? init.headers : { "User-Agent": USER_AGENT, ...init.headers };
   countOutsideRequest();
   try {
-    return await (options.fetcher ?? fetch)(input, { ...init, signal });
+    return await (options.fetcher ?? fetch)(input, { ...init, headers, signal });
   } catch (error) {
     if (deadline.aborted && !options.signal?.aborted) throw new ProviderTimeoutError(timeoutMs);
     throw error;

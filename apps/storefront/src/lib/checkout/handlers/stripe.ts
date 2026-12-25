@@ -1,4 +1,5 @@
 import type { CheckoutLanguageData, CheckoutLanguageKey } from "@scalius/shared/checkout-language";
+import { STRIPE_JS_URL } from "@scalius/shared/stripe-webhook";
 import type { GatewayHandler, PaymentContext, PaymentResult } from "../types";
 import { createOrder } from "../create-order";
 import { CheckoutCopyError } from "../error-messages";
@@ -83,7 +84,7 @@ function loadStripeScript(): Promise<void> {
       reject(new CheckoutCopyError("cardFormFailedText", detail));
     };
     const deadline = setTimeout(() => fail("Stripe.js did not load in time"), STRIPE_FORM_DEADLINE_MS);
-    script.src = "https://js.stripe.com/v3/";
+    script.src = STRIPE_JS_URL;
     script.onload = () => {
       clearTimeout(deadline);
       if (window.Stripe) resolve();

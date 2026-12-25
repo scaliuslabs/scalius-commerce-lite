@@ -10,7 +10,7 @@
 // - SMS (sms.ts): SMS.net.bd, BDBulkSMS, MIM SMS and GenNet iSMS as SMS
 //   providers. The merchant chooses one in Settings → Notifications; order
 //   messages and sign-in codes go through it.
-// - Fraud checks (fraud.ts): FraudBD, FraudGuard, eCourier Fraud Alert and
+// - Fraud checks (fraud.ts): FraudBD, eCourier Fraud Alert and
 //   the custom fraudchecker.link API on the order page (advice, never
 //   blocking), for Bangladesh buyers only.
 // - Payments: bKash (bkash/) and Nagad (nagad/, unverified) as hosted
@@ -55,7 +55,7 @@ import { NAGAD_HOSTS, NAGAD_PROVIDER, NAGAD_SETTINGS, NAGAD_SETTINGS_BN, NAGAD_O
 // shows it only in that provider's setup sheet, where the provider is in
 // Settings (Notifications, Shipping, Payments, Apps and integrations), so the
 // labels need no provider prefix.
-type Group = "smsnetbd" | "bdbulksms" | "mimsms" | "gennet" | "fraudchecker" | "fraudbd" | "fraudguard" | "ecourier" | "pathao" | "steadfast" | "sslcommerz";
+type Group = "smsnetbd" | "bdbulksms" | "mimsms" | "gennet" | "fraudchecker" | "fraudbd" | "ecourier" | "pathao" | "steadfast" | "sslcommerz";
 const secret = (group: Group, key: string, label: string, help?: string) => ({ key, label, type: "secret" as const, group, ...(help ? { help } : {}) });
 const text = (group: Group, key: string, label: string, maxLength: number, help?: string) =>
   ({ key, label, type: "text" as const, maxLength, group, ...(help ? { help } : {}) });
@@ -98,11 +98,6 @@ const SETTINGS = [
   secret("fraudchecker", "fraudchecker_token", "Bearer token"),
   url("fraudbd", "fraudbd_api_url", "API URL", "https://fraudbd.com/api/check-courier-info"),
   secret("fraudbd", "fraudbd_api_key", "API key"),
-  text("fraudbd", "fraudbd_username", "Username", 200),
-  secret("fraudbd", "fraudbd_password", "Password"),
-  url("fraudguard", "fraudguard_api_url", "API URL", "https://fraudguard.slope.com.bd/api/v1/fraud-check"),
-  secret("fraudguard", "fraudguard_api_key", "API key"),
-  secret("fraudguard", "fraudguard_api_secret", "API secret"),
   url("ecourier", "ecourier_api_url", "API URL", "https://backoffice.ecourier.com.bd/api/fraud-status-check"),
   secret("ecourier", "ecourier_api_key", "API key"),
   secret("ecourier", "ecourier_api_secret", "API secret"),
@@ -275,11 +270,6 @@ const FEATURES = {
     description: "Check a Bangladesh buyer's courier history with FraudBD from the order page. Needs its API key. Advice only: it never blocks an order.",
     bn: { name: "FraudBD", description: "অর্ডার পেজ থেকে FraudBD দিয়ে কাস্টমারের কুরিয়ার ইতিহাস দেখুন। এর API কী লাগবে। শুধু পরামর্শ: কোনো অর্ডার আটকায় না।" },
   },
-  fraudguard: {
-    name: "FraudGuard",
-    description: "Check a Bangladesh buyer's courier history with FraudGuard from the order page. Needs its API key. Advice only: it never blocks an order.",
-    bn: { name: "FraudGuard", description: "অর্ডার পেজ থেকে FraudGuard দিয়ে কাস্টমারের কুরিয়ার ইতিহাস দেখুন। এর API কী লাগবে। শুধু পরামর্শ: কোনো অর্ডার আটকায় না।" },
-  },
   ecourier: {
     name: "eCourier Fraud Alert",
     description: "Check a Bangladesh buyer's courier history with eCourier from the order page. Needs its API key. Advice only: it never blocks an order.",
@@ -304,7 +294,7 @@ export const manifest = {
   name: "Bangladesh pack",
   version: "2.2.0",
   apiVersion: PLUGIN_API_VERSION,
-  description: "Everything a store in Bangladesh needs in one app, each service turned on by itself: take payments with bKash, Nagad or SSLCommerz (cards, wallets and internet banking); book, track and follow deliveries with Pathao and Steadfast; send order messages and sign-in codes through SMS.net.bd, BDBulkSMS, MIM SMS or GenNet; check a buyer's courier history with FraudBD, FraudGuard, eCourier or FraudChecker from the order page; and load the City, Thana and Area list for addresses and shipping zones.",
+  description: "Everything a store in Bangladesh needs in one app, each service turned on by itself: take payments with bKash, Nagad or SSLCommerz (cards, wallets and internet banking); book, track and follow deliveries with Pathao and Steadfast; send order messages and sign-in codes through SMS.net.bd, BDBulkSMS, MIM SMS or GenNet; check a buyer's courier history with FraudBD, eCourier or FraudChecker from the order page; and load the City, Thana and Area list for addresses and shipping zones.",
   author: { name: "Scalius" },
   icon: "assets/icon.svg",
   tagline: "bKash, Nagad, SSLCommerz, couriers, SMS, fraud checks and places",
@@ -349,7 +339,6 @@ export const manifest = {
     feature("mimsms", { providers: ["mimsms"], allowedHosts: SMS_HOST(2), scopes: [...BUYER_PHONE] }),
     feature("gennet", { providers: ["gennet"], allowedHosts: SMS_HOST(3), scopes: [...BUYER_PHONE] }),
     feature("fraudbd", { providers: ["fraudbd"], allowedHosts: FRAUD_HOSTS("fraudbd"), scopes: [...BUYER_PHONE] }),
-    feature("fraudguard", { providers: ["fraudguard"], allowedHosts: FRAUD_HOSTS("fraudguard"), scopes: [...BUYER_PHONE] }),
     feature("ecourier", { providers: ["ecourier"], allowedHosts: FRAUD_HOSTS("ecourier"), scopes: [...BUYER_PHONE] }),
     feature("fraudchecker", { providers: ["fraudchecker"], allowedHosts: FRAUD_HOSTS("fraudchecker"), scopes: [...BUYER_PHONE] }),
   ],
@@ -411,8 +400,7 @@ export const manifest = {
       { id: "gennet", name: "GenNet iSMS", dedupesOnIdempotencyKey: true, settings: ["gennet_api_token", "gennet_base_url", "gennet_sid"] },
     ],
     courier_history: [
-      { id: "fraudbd", name: "FraudBD", countries: ["BD"], operations: ["testConnection"], settings: ["fraudbd_api_url", "fraudbd_api_key", "fraudbd_username", "fraudbd_password"] },
-      { id: "fraudguard", name: "FraudGuard", countries: ["BD"], operations: ["testConnection"], settings: ["fraudguard_api_url", "fraudguard_api_key", "fraudguard_api_secret"] },
+      { id: "fraudbd", name: "FraudBD", countries: ["BD"], operations: ["testConnection"], settings: ["fraudbd_api_url", "fraudbd_api_key"] },
       { id: "ecourier", name: "eCourier Fraud Alert", countries: ["BD"], operations: ["testConnection"], settings: ["ecourier_api_url", "ecourier_api_key", "ecourier_api_secret", "ecourier_user_id"] },
       { id: "fraudchecker", name: "FraudChecker (custom API)", countries: ["BD"], operations: ["testConnection"], settings: ["fraudchecker_api_url", "fraudchecker_token"] },
     ],
@@ -442,7 +430,7 @@ export const manifest = {
     bn: {
       name: "বাংলাদেশ প্যাক",
       tagline: "বিকাশ, নগদ, SSLCommerz, কুরিয়ার, এসএমএস, ফ্রড চেক ও এলাকা",
-      description: "বাংলাদেশের দোকানের যা দরকার, এক অ্যাপে, প্রতিটি সেবা আলাদা করে চালু হয়: বিকাশ, নগদ বা SSLCommerz দিয়ে পেমেন্ট নিন (কার্ড, ওয়ালেট ও ইন্টারনেট ব্যাংকিং); Pathao আর Steadfast দিয়ে ডেলিভারি বুক করুন ও ট্র্যাক করুন; SMS.net.bd, BDBulkSMS, MIM SMS বা GenNet দিয়ে অর্ডারের মেসেজ আর সাইন-ইন কোড পাঠান; অর্ডার পেজ থেকে FraudBD, FraudGuard, eCourier বা FraudChecker দিয়ে কাস্টমারের কুরিয়ার ইতিহাস দেখুন; আর ঠিকানা ও শিপিং জোনের জন্য শহর, থানা ও এলাকার তালিকা লোড করুন।",
+      description: "বাংলাদেশের দোকানের যা দরকার, এক অ্যাপে, প্রতিটি সেবা আলাদা করে চালু হয়: বিকাশ, নগদ বা SSLCommerz দিয়ে পেমেন্ট নিন (কার্ড, ওয়ালেট ও ইন্টারনেট ব্যাংকিং); Pathao আর Steadfast দিয়ে ডেলিভারি বুক করুন ও ট্র্যাক করুন; SMS.net.bd, BDBulkSMS, MIM SMS বা GenNet দিয়ে অর্ডারের মেসেজ আর সাইন-ইন কোড পাঠান; অর্ডার পেজ থেকে FraudBD, eCourier বা FraudChecker দিয়ে কাস্টমারের কুরিয়ার ইতিহাস দেখুন; আর ঠিকানা ও শিপিং জোনের জন্য শহর, থানা ও এলাকার তালিকা লোড করুন।",
       pages: { places: "বাংলাদেশের এলাকা" },
       jobs: { load_places: "বাংলাদেশের এলাকা লোড করুন" },
       providers: {
