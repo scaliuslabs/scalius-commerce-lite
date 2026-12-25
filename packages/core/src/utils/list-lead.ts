@@ -160,6 +160,8 @@ export function listTotal(
     },
 ): { counted: number; atLeast?: boolean } {
     const { counted, walked, page } = read;
+    // The page that ends the list says how long it is.
+    if (lead && !lead.first && page.start !== null && !page.more && (page.rows > 0 || page.start === 0)) return { counted: page.start + page.rows };
     const shown = (page.start ?? 0) + page.rows + (page.more ? 1 : 0);
     if (!lead) return counted === undefined ? { counted: shown, atLeast: true } : { counted };
     if (lead.first) return { counted: lead.matching };

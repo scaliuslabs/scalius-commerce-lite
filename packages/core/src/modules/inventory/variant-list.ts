@@ -18,10 +18,10 @@ import { listTotal, planListRead, walkMatches, type ListSearch, type NamedSet } 
 import {
     buildInventoryLowStockCondition,
     operationalSkuRowPredicate,
+    productVariantBarcodeIdentityEquals,
     storeDefaultLowStockThresholdSql,
     variantOptionLabelSql,
 } from "../products";
-import { productVariantBarcodeIdentityEquals } from "../products/variant-identity";
 import { storeCurrencyCodeSql, storeDecimalPlacesFromCode } from "../settings";
 import { incomingUnitsSql } from "./inventory-insights";
 import { locationOnHandSql } from "./locations";
@@ -48,8 +48,8 @@ function variantSearch(db: Database, term: string): ListSearch<{ productName: st
     const sources: SQL[] = [
         ...(skuKeys ? [skuKeys] : []),
         ...(nameKeys ? [sql`SELECT named_sku.${key} FROM products AS named_product
-            CROSS JOIN product_variants AS named_sku ON named_sku.product_id = named_product.id
-            WHERE named_product.${key} IN (${nameKeys})`] : []),
+            CROSS JOIN product_variants AS named_sku
+            WHERE named_sku.product_id = named_product.id AND named_product.${key} IN (${nameKeys})`] : []),
         ...(barcode ? [sql`SELECT ${productVariants}.${key} FROM ${productVariants} WHERE ${productVariantBarcodeIdentityEquals(barcode)}`] : []),
     ];
     return {
@@ -131,7 +131,7 @@ export async function listInventoryVariants(db: Database, options: {
         ...[SORT_COLUMNS[sort], ...(sort === "productName" ? [products.id] : []), productVariants.id].map((column) => byDirection(column)),
     ];
     // A walk by name goes through the products in their name index's order, each with its SKUs.
-    const pageRead = <Fields extends SelectedFields>(fields: Fields, where: SQL) => (sort === "productName" && where === read.where && !read.lead?.first
+    const pageRead = (fields: SelectedFields, where: SQL) => (sort === "productName" && where === read.where && !read.lead?.first
         ? db.select(fields).from(products).crossJoin(productVariants).where(and(eq(productVariants.productId, products.id), where))
         : db.select(fields).from(productVariants).crossJoin(products).where(and(eq(products.id, productVariants.productId), where)))
         .orderBy(...orderBy);
@@ -140,7 +140,7 @@ export async function listInventoryVariants(db: Database, options: {
     const walked = read.walk && await walkMatches(
         offset + limit + 1,
         (window) => pageRead({ id: productVariants.id, productName: products.name, sku: productVariants.sku, barcode: productVariants.barcode }, read.where)
-            .limit(window.limit).offset(window.offset),
+            .limit(window.limit).offset(window.offset) as unknown as Promise<Array<{ id: string; productName: string; sku: string; barcode: string | null }>>,
         read.walk.matches,
     );
     const where = walked ? read.where : read.walk?.where ?? read.where;

@@ -352,7 +352,7 @@ export async function listCustomers(
 
     // The page's ids first, from the sort index; the address, latest order
     // and spend are then read for those ids only (a 200,000-customer store).
-    const pageRead = <Fields extends SelectedFields>(fields: Fields, where: SQL) => (statsDriven
+    const pageRead = (fields: SelectedFields, where: SQL) => (statsDriven
         ? db
             .select(fields)
             .from(customerOrderStats)
@@ -368,7 +368,7 @@ export async function listCustomers(
     const walked = read.walk && await walkMatches(
         plan.offset + plan.fetchLimit,
         ({ limit: rows, offset }) => pageRead({ id: customers.id, name: customers.name, phone: customers.phone, email: customers.email }, read.where)
-            .limit(rows).offset(offset),
+            .limit(rows).offset(offset) as unknown as Promise<Array<{ id: string; name: string; phone: string | null; email: string | null }>>,
         read.walk.matches,
     );
     const whereClause = walked ? read.where : read.walk?.where ?? read.where;

@@ -90,17 +90,18 @@ function columnIndex(source: SearchSource, column: string | undefined): number |
 /**
  * The index terms of buyer/admin input, as FTS5 reads `token*`: each token's
  * words (a non-ASCII separator inside a token splits it, as FTS5 splits it
- * into a phrase), the last a prefix. Null when the input has no token, and
- * [] when a token has no word (FTS5 then matches nothing).
+ * into a phrase), the last a prefix. A token without a word (a dash) asks
+ * for nothing, as FTS5 leaves an empty phrase out of an implicit AND. Null
+ * when the input has no token, and [] when no token has a word (FTS5 then
+ * matches nothing).
  */
-function indexQuery(input: string): IndexQuery | null {
+function indexQuery(input: string, wordsOf: (token: string) => string[] = searchTerms): IndexQuery | null {
   const tokens = sanitizeSearchTokens(input);
   if (tokens.length === 0) return null;
   const query: IndexQuery = [];
   for (const token of tokens) {
-    const words = searchTerms(token);
-    if (words.length === 0) return [];
-    query.push(words.map((term, index) => ({ term, prefix: index === words.length - 1 })));
+    const words = wordsOf(token);
+    if (words.length > 0) query.push(words.map((term, index) => ({ term, prefix: index === words.length - 1 })));
   }
   return query;
 }
@@ -195,9 +196,10 @@ const ASTRAL_SEPARATOR = /[^\0-\uFFFF\p{L}\p{N}\p{Co}\p{Mc}\p{Mn}]/gu;
  * query has no word.
  */
 export function searchMatcher(db: Database, query: string): ((columns: RowText) => boolean) | undefined {
-  const words = indexQuery(query);
-  if (!words) return undefined;
   const fts5 = isFts5SearchEnabled(db);
+  const wordsOf = (text: string) => searchTerms(fts5 ? text.replace(ASTRAL_SEPARATOR, " ") : text);
+  const words = indexQuery(query, wordsOf);
+  if (!words) return undefined;
   const has = (term: string | undefined, wanted: IndexTerm) =>
     term !== undefined && (wanted.prefix ? term.startsWith(wanted.term) : term === wanted.term);
   const hasWord = (terms: string[], word: IndexTerm[]) => fts5
@@ -205,7 +207,7 @@ export function searchMatcher(db: Database, query: string): ((columns: RowText) 
     : word.every((wanted) => terms.some((term) => has(term, wanted)));
   return (columns) => {
     if (words.length === 0) return false;
-    const terms = columns.map((text) => text === null ? [] : searchTerms(fts5 ? text.replace(ASTRAL_SEPARATOR, " ") : text));
+    const terms = columns.map((text) => text === null ? [] : wordsOf(text));
     return words.every((word) => terms.some((column) => hasWord(column, word)));
   };
 }

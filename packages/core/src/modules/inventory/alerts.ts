@@ -358,7 +358,7 @@ export async function listRestockAlerts(db: Database, options: {
   );
   const available = sql<number>`(${productVariants.stock} - ${productVariants.reservedStock})`;
   const order = [asc(available), asc(products.name), asc(productVariants.id)];
-  const matching = <Fields extends SelectedFields>(fields: Fields) => db
+  const matching = (fields: SelectedFields) => db
     .select(fields)
     .from(productVariants)
     .innerJoin(products, eq(products.id, productVariants.productId))
@@ -366,7 +366,7 @@ export async function listRestockAlerts(db: Database, options: {
     .leftJoin(inventoryRestock, eq(inventoryRestock.variantId, productVariants.id));
   const counted = matching({ productId: productVariants.productId }).where(where).limit(LIST_COUNT_CAP + 1).as("counted_alerts");
   const [rows, [totals]] = await db.batch([
-    matching({
+    db.select({
       id: sql<string>`COALESCE(${productLowStockAlerts.id}, ${productVariants.id})`,
       variantId: productVariants.id,
       productId: productVariants.productId,
@@ -382,6 +382,10 @@ export async function listRestockAlerts(db: Database, options: {
       variantSku: productVariants.sku,
       variantLabel: variantOptionLabelSql(productVariants.id),
     })
+      .from(productVariants)
+      .innerJoin(products, eq(products.id, productVariants.productId))
+      .leftJoin(productLowStockAlerts, eq(productLowStockAlerts.variantId, productVariants.id))
+      .leftJoin(inventoryRestock, eq(inventoryRestock.variantId, productVariants.id))
       // The page's ids first, on the narrow row: the option label runs for the page only.
       .where(inArray(productVariants.id, matching({ id: productVariants.id }).where(where).orderBy(...order).limit(limit + 1).offset((page - 1) * limit)))
       .orderBy(...order),

@@ -437,8 +437,8 @@ function orderSearch(db: Database, term: string): OrderSearch {
         ...(emailCondition ? [sql`SELECT ${key} FROM ${orders} WHERE ${emailCondition}`] : []),
         ...(words ? [words] : []),
         ...(phoneTerms.length > 0 ? [searchPrefixKeys(db, "orders", "customer_phone", phoneTerms)] : []),
-        ...(code ? [sql`SELECT ${key} FROM ${orders} WHERE ${orders.id} IN (${redeemedCodeOrderIds(code)})`] : []),
-        sql`SELECT ${key} FROM ${orders} WHERE ${orders.id} IN (SELECT ${deliveryShipments.orderId} FROM ${deliveryShipments} WHERE ${tracked})`,
+        // One source: D1 takes five terms in a compound SELECT, and the list's plan adds one.
+        sql`SELECT ${key} FROM ${orders} WHERE ${orders.id} IN (${code ? sql`${redeemedCodeOrderIds(code)} UNION ALL ` : sql``}SELECT ${deliveryShipments.orderId} FROM ${deliveryShipments} WHERE ${tracked})`,
     ];
     const identities: SQL[] = [
         ...(orderNumberCondition ? [orderNumberCondition] : []),
