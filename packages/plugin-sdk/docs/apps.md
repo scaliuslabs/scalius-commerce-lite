@@ -194,7 +194,7 @@ Nothing of the app runs after an install. Install refuses a manifest built for a
 
 ### Activate
 
-A Super Admin reviews the access and activates the app. Required settings must be filled first. The platform then runs pending data updates, then `lifecycle.activate`. Only events after the first activation reach the app.
+A Super Admin reviews the access and activates the app. Required settings must be filled first. The platform then runs pending data updates, then `lifecycle.activate`. The store may still be empty then (no products, no delivery places), and no event tells you when its places are loaded. Only events after the first activation reach the app.
 
 ### Update
 
@@ -359,7 +359,7 @@ Money crosses every app boundary as integer minor units with an ISO 4217 code. A
 
 Declare versioned updates of your own data in `manifest.migrations` and one handler each (`migrations: { "1": async (ctx) => { … } }`).
 
-- Each pending update runs once, in order, before the app's next run after an install or update. Checkout functions do not wait for them.
+- Each pending update runs once, in order, before the app's next run after an install or update. It is one run with a run's [limits](#limits): change more records than fit in a background job it starts. Checkout functions do not wait for updates.
 - A failed update stops the run. A dashboard update then restores the previous version; a bundled app becomes `failed` until fixed.
 - A rollback does not reverse data. Make each update safe to run again, and keep the previous version able to read the result: add first, remove in a later version.
 - Never renumber or remove a declared update.
@@ -414,7 +414,7 @@ if (answer.status === 200) save((await answer.json()).token);
 
 Admin pages, cards, actions and widgets are drawn by the dashboard from a declarative UI tree your admin route answers. No app code runs in the dashboard's own page: no HTML, style or JavaScript of yours. Work a page of blocks cannot do is a [full screen](#full-screens).
 
-- **Pages** (10) appear under a navigation group (`apps`, `orders`, `products`, `customers`, `marketing`, `content`, `analytics`, `settings`), optionally with 2 to 8 tabs, each its own route.
+- **Pages** (10) appear under the navigation group their `placement` names (`apps` (default), `orders`, `products`, `customers`, `marketing`, `content`, `analytics`, `settings`), optionally with 2 to 8 tabs, each its own route.
 - **Cards** (20) and **actions** (20) appear on a resource's detail page: `product`, `variant`, `order`, `customer`, `category`, `collection`, `brand`, `page` or `return`. An action may be `bulk` (up to 250 ids) or `destructive`.
 - **Widgets** (5) appear on the dashboard home.
 - **The dashboard's language.** `adminLocale(request)` is `en` or `bn`; write your words for both, and numbers in your text with `adminNumber(value, locale)` ("1,250", "১,২৫০"), never `Intl` directly. Money and date cells of a `ui.table` are formatted by the dashboard.
@@ -432,6 +432,7 @@ Admin pages, cards, actions and widgets are drawn by the dashboard from a declar
 ### Forms
 
 - Inputs belong in a `ui.form(ui.route(name), submitLabel, children)`; the form sends `{ values }` (by input name) to that admin route, which answers `ui.result(...)` (a toast, `errors` by input name, `refresh`, `navigate` or a new `ui`). The dashboard checks what it can first (required, lengths, bounds, formats); check again in your route.
+- A form about one record carries its id in `body`: `ui.route("save", { body: { id, revision } })` arrives as `request.body.id` and `request.body.revision`, beside `adminContext(request).values`. Link from a list to one record of the same page with `ui.to.page("charts", { chart: id })`, read as `request.query.chart`.
 - `ui.multiSelect(name, label, options, { min?, max? })`: ticks for up to 7 options, a searched list with chips beyond. Sends the chosen values in the options' order.
 - `ui.moneyField(name, label, { currency?, value?, min?, max? })`: typed and shown as the dashboard types money (the currency's symbol and decimals, the store's whole-unit rule for its own currency). `value`, `min` (default 0) and `max` are integer minor units of `currency` (default: the store's). Sends `{ amountMinor, currency }` or null.
 - `ui.colorField(name, label, { value? })`: a swatch that opens the system colour picker beside a `#rrggbb` field. Sends `#rrggbb` in lower case, or null.
@@ -553,7 +554,7 @@ A recipient field is a `single_line_text` field of your own object that leads an
 
 ## Customer roles
 
-`ctx.customers.roles` (`read_customers`) keeps your app's own roles on a customer: `grant(customerId, role, { ref? })`, `revoke(customerId, role)` and `list(customerId)`.
+`ctx.customers.roles` (`read_customers`) keeps your app's own roles on a customer: `grant(customerId, role, { ref? })`, `revoke(customerId, role)` and `list(customerId)`. The signed-in buyer of an order is its `accountCustomerId` (null for a guest), the id checkout functions see as `cart.customer.id`.
 
 - A role is a lower-case letter, then up to 31 letters, digits, `_` or `-`. `ref` is your own id, 1 to 128 printable characters.
 - At most 10 roles per app and customer (`customer_roles_limit`). A missing or deleted customer is refused (`customers_not_found`).
