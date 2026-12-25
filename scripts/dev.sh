@@ -19,7 +19,9 @@
 # 4. Fail closed: a service that exits or does not answer before it is ready
 #    stops the whole stack with an error, and so does one that exits later,
 #    so a half-up stack never looks healthy.
-# 5. Cron: `wrangler dev` never fires its configured `* * * * *` trigger, so
+# 5. Network: every server listens on this computer alone. --open-to-network
+#    lets other devices in the same network open the storefront, nothing else.
+# 6. Cron: `wrangler dev` never fires its configured `* * * * *` trigger, so
 #    once the API is ready a one-minute tick calls its local scheduled handler
 #    (`scripts/dev-ports.mjs scheduled-tick`) and retries, the outbox and app
 #    crons run as they do deployed. It belongs to the stack and stops with it.
@@ -37,6 +39,7 @@ validate_port_setting() {
 }
 
 PASSTHROUGH_ARGS=()
+STOREFRONT_ARGS=(--ignore-lock)
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --api-port|--storefront-port|--admin-port|--state)
@@ -52,6 +55,11 @@ while [ "$#" -gt 0 ]; do
       option="${1%%=*}"
       value="${1#*=}"
       shift
+      ;;
+    --open-to-network)
+      STOREFRONT_ARGS+=(--host)
+      shift
+      continue
       ;;
     *)
       PASSTHROUGH_ARGS+=("$1")
@@ -401,7 +409,7 @@ start_admin() {
 start_storefront() {
   echo "Starting storefront (port $STOREFRONT_PORT)..."
   if [ "$DRY_RUN" = "1" ]; then
-    echo "[dry-run] cd apps/storefront && $PNPM_BIN dev --ignore-lock"
+    echo "[dry-run] cd apps/storefront && $PNPM_BIN dev ${STOREFRONT_ARGS[*]}"
     return
   fi
 
@@ -410,7 +418,7 @@ start_storefront() {
   # the process tree this wrapper stops, so it outlived the stack.
   (
     cd "$ROOT_DIR/apps/storefront" || exit 1
-    exec "$PNPM_BIN" dev --ignore-lock
+    exec "$PNPM_BIN" dev "${STOREFRONT_ARGS[@]}"
   ) &
   STOREFRONT_PID=$!
 }
