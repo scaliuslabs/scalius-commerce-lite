@@ -20,7 +20,7 @@ import type { Context } from "hono";
 import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { Database } from "@scalius/database/client";
 import { deliveryProviders, deliveryShipments, ShipmentStatus } from "@scalius/database/schema";
-import { applyCourierReport, courierFor, updateOrderStatusFromShipment } from "@scalius/core/modules/delivery";
+import { applyCourierReport, COURIER_REFERENCE_CODE_LENGTH, courierFor, updateOrderStatusFromShipment } from "@scalius/core/modules/delivery";
 import { settleShipmentClaimForCourierPush, syncCourierFulfilmentFromShipment } from "@scalius/core/modules/fulfilment";
 import {
   isQualifiedProviderId,
@@ -121,7 +121,7 @@ async function findPushShipment(
   if (!orderId) return { shipment: null };
 
   const recovered = await db.select().from(deliveryShipments)
-    .where(and(inArray(deliveryShipments.orderId, [orderId, orderId.replace(/-\d+$/, "")]), eq(bookingReference, orderId), scope, confirmedExisting))
+    .where(and(inArray(deliveryShipments.orderId, [orderId, orderId.slice(0, -COURIER_REFERENCE_CODE_LENGTH - 1)]), eq(bookingReference, orderId), scope, confirmedExisting))
     .limit(2);
   if (recovered.length !== 1) {
     return { shipment: null, rejection: recovered.length > 1 ? "ambiguous_recovery" : undefined };

@@ -106,7 +106,7 @@ Every key is in the pack's settings. Secrets are sealed with `CREDENTIAL_ENCRYPT
 
 - The requests, the answers and the status mapping are the same as the built-in couriers made (`src/couriers.ts`). The transport is `ctx.http`.
 - Pathao books by its own city, zone and area ids, which the places carry (`externalIds.pathao`). The pack declares this (`locations`), so the platform refuses a booking without a city or zone id before it writes anything and passes the ids to the pack. Cash on delivery must be whole taka; weight is in kg.
-- Steadfast takes the full address as text and cash in taka (with paisa). It takes an invoice once, so an order's second booking is sent as `<order id>-2` (the platform numbers them). A lost booking answer is found again by that number (`findShipment`, positive answers only).
+- Steadfast takes the full address as text and cash in taka (with paisa). It takes an invoice once, so the platform gives each later booking of an order its own ID (`<order id>-<code>`). A lost booking answer is found again by that ID (`findShipment`, positive answers only).
 - A booking that may have reached the courier without an answer is uncertain: the platform keeps it for reconciliation and never books twice. Only an explicit rejection (HTTP 400, 401, 403, 404, 422) is a certain refusal.
 - Shipment details keep no buyer name, phone or address.
 - Tracking pushes go to the platform's courier route: `/api/v1/webhooks/couriers/scalius.bangladesh:pathao` and `…:steadfast`. The URLs from before the pack (`/api/v1/webhooks/pathao`, `/api/v1/webhooks/steadfast`) answer 404: enter the new one in the courier's portal.

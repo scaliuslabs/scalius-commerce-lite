@@ -66,16 +66,6 @@ type DeliveryProviderActionReadiness =
     message: string;
   };
 
-const EXPIRED_CLAIM_DELETABLE_STATUSES = new Set<string>([
-  ShipmentStatus.FAILED,
-  ShipmentStatus.CANCELLED,
-]);
-
-const DELETABLE_SHIPMENT_STATUSES = new Set<string>([
-  ShipmentStatus.FAILED,
-  ShipmentStatus.CANCELLED,
-]);
-
 export const ORDER_SHIPMENT_LIST_LIMIT = 100;
 
 function mergeShipmentMetadata(
@@ -516,11 +506,12 @@ export function refusedBookingOptions(
 /**
  * The order ID a courier records with a booking. A courier takes one only
  * once (Steadfast refuses a repeated invoice) and looks a booking up by it,
- * so an order's second booking adds "-2", its third "-3".
+ * so a booking after the order's first adds the end of its own shipment id.
  */
-function courierReference(orderId: string, booking: number): string {
-  return booking > 1 ? `${orderId}-${booking}` : orderId;
+function courierReference(orderId: string, shipmentId: string, first: boolean): string {
+  return first ? orderId : `${orderId}-${shipmentId.slice(-COURIER_REFERENCE_CODE_LENGTH)}`;
 }
+export const COURIER_REFERENCE_CODE_LENGTH = 8;
 
 export async function createShipment(
   db: Database,
@@ -576,11 +567,11 @@ export async function createShipment(
     readCourierItems(db, orderId),
     db.$count(deliveryShipments, eq(deliveryShipments.orderId, orderId)),
   ]);
-  const reference = courierReference(order.id, earlier + 1);
 
   // The local shipment id is the booking's idempotency key: a retry after a
   // lost answer names the same booking.
   const shipmentId = internalOptions?.shipmentId ?? nanoid();
+  const reference = courierReference(order.id, shipmentId, earlier === 0);
 
   // Provider money and contents are order authority, never browser/provider-
   // form authority. Keep only genuine merchant choices from the caller and
@@ -970,7 +961,7 @@ export async function deleteShipmentRecord(db: Database, id: string) {
     }
 
     if (orderClaim.shipmentClaimId === shipment.id) {
-      if (!EXPIRED_CLAIM_DELETABLE_STATUSES.has(shipment.status)) {
+      if (shipment.status !== ShipmentStatus.FAILED) {
         throw new ConflictError("Cannot delete a shipment linked to an unresolved expired shipment claim");
       }
 
@@ -988,9 +979,10 @@ export async function deleteShipmentRecord(db: Database, id: string) {
     }
   }
 
-  if (!DELETABLE_SHIPMENT_STATUSES.has(shipment.status)) {
+  // A cancelled one the courier did book: its order ID stays used, and it may yet be picked up.
+  if (shipment.status !== ShipmentStatus.FAILED) {
     throw new ConflictError(
-      "Only failed or cancelled shipment attempts can be deleted. Active and fulfilled shipment history must be preserved.",
+      "Only a booking the courier refused can be deleted. Active and fulfilled shipment history must be preserved.",
     );
   }
 

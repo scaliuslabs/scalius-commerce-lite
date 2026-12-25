@@ -26,7 +26,7 @@ type EvidenceSource = "courier_portal" | "courier_support";
 const OUTCOMES: Outcome[] = ["confirmed_existing", "confirmed_not_created", "confirmed_cancelled"];
 const EVIDENCE_SOURCES: EvidenceSource[] = ["courier_portal", "courier_support"];
 
-/** The order ID the courier was given for this booking: the order's own, with "-2" on its second. */
+/** The order ID the courier was given for this booking: the order's own, with a code on a later one. */
 function bookedOrderId(order: Order, shipmentId: string): string {
   const metadata = order.shipments?.find((shipment) => shipment.id === shipmentId)?.metadata;
   try {
