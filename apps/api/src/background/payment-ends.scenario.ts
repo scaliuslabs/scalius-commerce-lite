@@ -201,10 +201,16 @@ export async function turnRefundBack(world: EndsWorld, provider: EndsProvider, k
   refund.state = "refused";
   provider.turnedBack.add(key);
   const sourceRef = `txn_${refund.txn}`;
-  await applyProviderRefundChanges(world.db, { provider: FAKE_GATEWAY_ID, secondaryRef: sourceRef }, {
-    providers: provider.providers,
-    listed: [{ id: refund.id, succeeded: false, status: "failed", sourceRef, amountMinor: refund.amountMinor, currency: "BDT" }],
-  });
+  try {
+    await applyProviderRefundChanges(world.db, { provider: FAKE_GATEWAY_ID, secondaryRef: sourceRef }, {
+      providers: provider.providers,
+      listed: [{ id: refund.id, succeeded: false, status: "failed", sourceRef, amountMinor: refund.amountMinor, currency: "BDT" }],
+    });
+  } catch (error) {
+    // A run that died still holds the refund: the event is tried again.
+    if (error instanceof Error && error.message.includes("still being recorded")) return;
+    throw error;
+  }
   provider.turnedBack.delete(key);
 }
 
@@ -466,16 +472,17 @@ async function liveOneOrder(world: EndsWorld, seed: number, steps: number, seen:
     }).from(refundAttempts).where(eq(refundAttempts.orderId, id)).all()).filter((row) => !FINAL_REFUNDS.includes(row.status)),
     events: await db.select({ status: webhookEvents.status, attempts: webhookEvents.attempts, result: webhookEvents.result }).from(webhookEvents)
       .where(and(eq(webhookEvents.orderId, id), inArray(webhookEvents.status, ["retrying", "processing"]))).all(),
+    reports: [...provider.unanswered.keys(), ...provider.turnedBack],
   });
   for (let round = 1; round <= 40; round += 1) {
     await resendReports(world, provider);
     await reconcileEnds(world, provider, 100 * round);
     await drainEnds(world);
-    const { refunds, events } = await waiting();
-    if (refunds.length === 0 && events.length === 0) break;
+    const { refunds, events, reports } = await waiting();
+    if (refunds.length === 0 && events.length === 0 && reports.length === 0) break;
   }
   const end = `seed ${seed} (${shape}), the end: ${history.join(" > ")}`;
-  expect(await waiting(), end).toEqual({ refunds: [], events: [] });
+  expect(await waiting(), end).toEqual({ refunds: [], events: [], reports: [] });
   await assertPaymentEnds(world, provider, id, end);
   const charges = await db.select().from(orderPayments).where(and(eq(orderPayments.orderId, id), eq(orderPayments.status, "succeeded"))).all();
   for (const row of charges) {

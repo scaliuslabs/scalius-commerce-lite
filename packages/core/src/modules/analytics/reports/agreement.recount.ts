@@ -3,6 +3,7 @@
 // ../README.md, sharing no SQL and no formula with the readers, so a mistake
 // in either side shows as a difference.
 import { analyticsBuckets, type AnalyticsGranularity, type AnalyticsRange } from "@scalius/shared/analytics-period";
+import { dateTimeFormatter } from "@scalius/shared/locale-format";
 
 type Row = Record<string, string | number | null>;
 const num = (value: unknown) => Number(value ?? 0);
@@ -53,7 +54,7 @@ export class Recount {
   readonly orders: Counted[];
   private readonly dayOf: (at: number) => string;
   constructor(readonly rows: SourceRows, readonly currency: string, timeZone: string) {
-    const format = new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" });
+    const format = dateTimeFormatter("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" });
     this.dayOf = (at) => format.format(new Date(at * 1000));
     this.orders = rows.orders.filter((row) => row.deleted_at === null).map((row) => this.count(row));
   }

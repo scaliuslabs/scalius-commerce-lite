@@ -16,6 +16,7 @@ import { parseCheckoutAttributes } from "./tax-quote-contract";
 import { marketingConsentOrderField } from "./marketing-consent";
 import { termsAcceptedOrderField } from "./terms-text";
 import { isRecord } from "@/lib/is-record";
+import { currentPresence } from "@/lib/presence-url";
 
 /**
  * The order body the storefront sends: the generated request plus the
@@ -174,6 +175,8 @@ export async function createOrder(
     : undefined;
   const attributes = parseCheckoutAttributes(checkoutData.attributes);
 
+  const presence = currentPresence();
+
   const payload: CheckoutOrderRequest = {
     checkoutRequestId,
     expectedQuoteFingerprint,
@@ -200,6 +203,8 @@ export async function createOrder(
     discountCodes: readDiscountCodes(checkoutData),
     paymentMethod,
     ...tender,
+    // The page's presence: a context started for the order (the quote's expired) keeps the buyer's language and market.
+    ...(presence ? { presence } : {}),
     // Only when the buyer ticked the marketing consent box on the cart page.
     ...marketingConsentOrderField(checkoutData),
     // The terms box beside Pay, when the store asks for it.

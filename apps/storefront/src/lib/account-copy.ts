@@ -104,7 +104,7 @@ export interface AccountCopy {
     helpIntro: string;
     reason: string;
     note: string;
-    cancel: string;
+    close: string;
     submit: string;
     submitting: string;
     cancelReasons: readonly string[];
@@ -329,7 +329,7 @@ const EN: AccountCopy = {
     helpIntro: "Send a request. The store reads it before anything about your order changes.",
     reason: "Reason",
     note: "Note (required for Other)",
-    cancel: "Cancel",
+    close: "Close",
     submit: "Submit request",
     submitting: "Submitting…",
     cancelReasons: ["Ordered by mistake", "Found a better price", "Delivery is too slow", "Need to change the address or items", "Other"],
@@ -553,7 +553,7 @@ const BN: AccountCopy = {
     helpIntro: "অনুরোধ পাঠান। অর্ডারে কোনো পরিবর্তনের আগে স্টোর তা দেখে নেবে।",
     reason: "কারণ",
     note: "নোট (অন্য কারণ হলে লিখতে হবে)",
-    cancel: "বাতিল",
+    close: "বন্ধ করুন",
     submit: "অনুরোধ পাঠান",
     submitting: "পাঠানো হচ্ছে…",
     cancelReasons: ["ভুল করে অর্ডার দিয়েছি", "অন্য কোথাও কম দামে পেয়েছি", "ডেলিভারিতে অনেক দেরি হচ্ছে", "ঠিকানা বা পণ্য বদলাতে চাই", "অন্য কারণ"],
