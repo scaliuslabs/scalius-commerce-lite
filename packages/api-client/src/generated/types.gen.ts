@@ -2415,7 +2415,7 @@ export type BuyerOrderView = {
     /**
      * The order's one status word key, by where it is and how it reaches the buyer.
      */
-    status: 'awaiting_payment' | 'checkout_expired' | 'placed' | 'confirmed' | 'shipped' | 'ready_for_pickup' | 'preparing' | 'delivered' | 'picked_up' | 'completed' | 'cancelled' | 'returned' | 'refunded';
+    status: 'awaiting_payment' | 'checkout_expired' | 'placed' | 'confirmed' | 'shipped' | 'coming_back' | 'ready_for_pickup' | 'preparing' | 'delivered' | 'picked_up' | 'completed' | 'cancelled' | 'returned' | 'refunded';
     /**
      * The shared payment word key (`orderPaymentWord`); null for a payment status the platform does not write. A lookup never sees a dispute.
      */
@@ -5088,6 +5088,10 @@ export type PaymentLinkOrder = {
     total: number;
     paid: number;
     balanceDue: number;
+    /**
+     * What the items that came back before they were paid for were worth: no part of what the buyer pays.
+     */
+    returnedNotCharged: number;
     items: Array<{
         productName: string | null;
         variantLabel: string | null;
@@ -5346,7 +5350,7 @@ export type ShipmentResource = {
     orderId: string;
     providerId: string | null;
     providerType: string;
-    status: 'pending' | 'pickup_assigned' | 'picked_up' | 'pickup_failed' | 'in_transit' | 'out_for_delivery' | 'delivered' | 'partial_delivered' | 'delivery_failed' | 'on_hold' | 'failed' | 'cancelled' | 'returned' | 'unknown' | 'creating' | 'reconcile_required';
+    status: 'pending' | 'pickup_assigned' | 'picked_up' | 'pickup_failed' | 'in_transit' | 'out_for_delivery' | 'delivered' | 'partial_delivered' | 'delivery_failed' | 'on_hold' | 'returning' | 'failed' | 'cancelled' | 'returned' | 'unknown' | 'creating' | 'reconcile_required';
     rawStatus: string | null;
     externalId: string | null;
     trackingId: string | null;
@@ -8037,6 +8041,9 @@ export type TranslatableResource = {
      * The resource's source title.
      */
     title: string;
+    /**
+     * What tells it from another of the same title: a page's type, a menu's handle, a delivery rate's zone.
+     */
     subtitle: string | null;
     /**
      * Source text by field.
@@ -8078,6 +8085,9 @@ export type TranslatableResource = {
      * The localized URL handle in this language, or null.
      */
     slug: string | null;
+    /**
+     * How it stands in this language; a product with its options and values, except in a walk of one type's resources, where each stands for itself.
+     */
     status: 'translated' | 'outdated' | 'partial' | 'untranslated';
 };
 
@@ -9183,6 +9193,14 @@ export type AppSummary = {
         on: number;
         total: number;
     };
+    /**
+     * The features that load a country's delivery places (regions, cities, areas) into the store when they are turned on.
+     */
+    deliveryPlaces: Array<{
+        feature: string;
+        countries: Array<string>;
+        on: boolean;
+    }>;
     /**
      * The checkout function points the app implements (cart rules, prices, discounts, delivery options, payment methods).
      */
@@ -18910,6 +18928,10 @@ export type GetApiV1CustomerAuthOrdersByIdResponses = {
                 totalAmount: number;
                 paidAmount: number;
                 balanceDue: number;
+                /**
+                 * What the items that came back before they were paid for were worth: no part of what the buyer pays.
+                 */
+                returnedNotCharged: number;
                 shippingCharge: number;
                 discountAmount: number | null;
                 currencyCode: string | null;
@@ -23843,11 +23865,15 @@ export type GetApiV1LocationsAreasResponse = GetApiV1LocationsAreasResponses[key
 export type GetApiV1LocationsAreasSummariesData = {
     body?: never;
     path?: never;
-    query: {
+    query?: {
         page?: number;
         limit?: number;
         search?: string;
-        zoneId: string;
+        zoneId?: string;
+        /**
+         * Search every zone of this city; each area's `parentId` is its zone. Send it instead of `zoneId`.
+         */
+        cityId?: string;
     };
     url: '/api/v1/locations/areas/summaries';
 };
@@ -26911,6 +26937,10 @@ export type PostApiV1OrdersLookupStatusResponses = {
                 total: number;
                 paid: number;
                 balanceDue: number;
+                /**
+                 * What the items that came back before they were paid for were worth: no part of what the buyer pays.
+                 */
+                returnedNotCharged: number;
                 items: Array<{
                     productName: string | null;
                     variantLabel: string | null;
@@ -28213,6 +28243,10 @@ export type GetApiV1OrdersReceiptByIdResponses = {
                 paymentStatus: string;
                 paidAmount: number;
                 balanceDue: number;
+                /**
+                 * What the items that came back before they were paid for were worth: no part of what the buyer pays.
+                 */
+                returnedNotCharged: number;
                 paymentTerms: {
                     kind: 'net';
                     days: number;
@@ -47649,7 +47683,7 @@ export type GetApiV1AdminCustomersResponses = {
                 page: number;
                 limit: number;
                 /**
-                 * Matching rows: exact up to the store's count cap, otherwise the cap with totalIsCapped true.
+                 * Matching rows: exact, or a lower bound with totalIsCapped true.
                  */
                 total: number;
                 totalPages: number;
@@ -47663,7 +47697,7 @@ export type GetApiV1AdminCustomersResponses = {
                 offset: number | null;
             };
             /**
-             * Large lists are walked with opaque cursors: pass pageInfo.endCursor as `after` for the next page and pageInfo.startCursor as `before` for the previous one. `page` still works for the first rows, up to the store's count cap. `total` is exact up to that many rows and a lower bound above it (see totalIsCapped).
+             * Large lists are walked with opaque cursors: pass pageInfo.endCursor as `after` for the next page and pageInfo.startCursor as `before` for the previous one. `page` still works for the first rows, up to the store's limit. `total` is exact up to 1,000 rows and a lower bound above that, or for a search that matches thousands of rows (see totalIsCapped).
              */
             pageInfo: {
                 hasNextPage: boolean;
@@ -50299,7 +50333,7 @@ export type GetApiV1AdminDiscountsResponses = {
                 page: number;
                 limit: number;
                 /**
-                 * Matching rows: exact up to the store's count cap, otherwise the cap with totalIsCapped true.
+                 * Matching rows: exact, or a lower bound with totalIsCapped true.
                  */
                 total: number;
                 totalPages: number;
@@ -56966,7 +57000,7 @@ export type GetApiV1AdminInventoryData = {
          */
         section?: 'variants' | 'movements' | 'alerts';
         /**
-         * Product or SKU search term
+         * Words of the product name or the SKU (each from its start), or an exact barcode
          */
         search?: string;
         /**
@@ -57014,7 +57048,7 @@ export type GetApiV1AdminInventoryData = {
          */
         movementHealthOnly?: 'true';
         /**
-         * Sort field
+         * Sort field of the variants section. `available` reads every SKU: use `status` to find what is low or sold out.
          */
         sort?: 'productName' | 'sku' | 'available';
         /**
@@ -57140,14 +57174,24 @@ export type GetApiV1AdminInventoryResponses = {
                 limit: number;
                 total: number;
                 totalPages: number;
+                /**
+                 * More rows match than were counted (up to 1,000, or to the page shown when that is further): show "1,000+".
+                 */
+                totalIsCapped: boolean;
             };
-            stats?: {
-                totalVariants: number;
-                totalOnHand: number;
-                totalReserved: number;
-                totalAvailable: number;
-                outOfStockCount: number;
-                lowStockCount: number;
+            totals?: {
+                /**
+                 * Products with at least one SKU in this status: what a merchant restocks.
+                 */
+                products: number;
+                /**
+                 * SKUs in this status (every alert, not only the listed ones), counted up to 1,000.
+                 */
+                skus: number;
+                /**
+                 * More SKUs are in this status than were counted: show both numbers as "1,000+".
+                 */
+                atLeast: boolean;
             };
             ledgerHealth?: {
                 v2Rows: number;
@@ -57279,9 +57323,13 @@ export type GetApiV1AdminInventoryAlertsResponses = {
                  */
                 products: number;
                 /**
-                 * SKUs in this status (every alert, not only the first 50).
+                 * SKUs in this status (every alert, not only the listed ones), counted up to 1,000.
                  */
                 skus: number;
+                /**
+                 * More SKUs are in this status than were counted: show both numbers as "1,000+".
+                 */
+                atLeast: boolean;
             };
         };
     };
@@ -63992,15 +64040,27 @@ export type GetApiV1AdminDashboardSetupGuideResponses = {
              */
             testOrderUrl: string | null;
             /**
-             * A live delivery rate serves Bangladesh but buyers there have no City and Thana to choose: load Bangladesh's places (the Bangladesh pack's places feature).
+             * A live delivery rate serves Bangladesh but buyers there have no City and Thana to choose: load Bangladesh's places.
              */
             shippingNeedsPlaces: boolean;
             /**
-             * The Bangladesh pack, for a Bangladesh store whose deployment includes it; null otherwise.
+             * The apps made for the store's country (`countries` in their manifest), whoever made them; empty when the store has no country.
              */
-            bangladeshPack: {
-                active: boolean;
-            } | null;
+            countryApps: Array<{
+                id: string;
+                name: string;
+                tagline: string | null;
+                translations: {
+                    [key: string]: {
+                        name?: string;
+                        tagline?: string;
+                    };
+                };
+                /**
+                 * off: installed, not turned on (or waiting for approval); available: a deploy adds it.
+                 */
+                status: 'active' | 'off' | 'available';
+            }>;
             /**
              * Whether buyers can pay for the products cash on delivery can't take.
              */
@@ -64109,11 +64169,23 @@ export type GetApiV1AdminDashboardSetupChecklistResponses = {
                 operationId: string;
             }>;
             /**
-             * The Bangladesh pack, for a Bangladesh store whose deployment includes it; null otherwise.
+             * The apps made for the store's country (`countries` in their manifest), whoever made them; empty when the store has no country.
              */
-            bangladeshPack: {
-                active: boolean;
-            } | null;
+            countryApps: Array<{
+                id: string;
+                name: string;
+                tagline: string | null;
+                translations: {
+                    [key: string]: {
+                        name?: string;
+                        tagline?: string;
+                    };
+                };
+                /**
+                 * off: installed, not turned on (or waiting for approval); available: a deploy adds it.
+                 */
+                status: 'active' | 'off' | 'available';
+            }>;
         };
     };
 };
@@ -64626,6 +64698,10 @@ export type GetApiV1AdminReportsByReportIdResponses = {
                 [key: string]: number | string | null;
             };
             notes: Array<string>;
+            /**
+             * Orders of the range placed in another shop currency: in no row and no total.
+             */
+            otherCurrencyOrders: number;
         };
     };
 };
@@ -69160,6 +69236,10 @@ export type PostApiV1AdminSettingsStripeResponses = {
         data: {
             message: string;
             revision: number;
+            /**
+             * The service that did not answer when its new keys were tried: they are saved, and it stays off until it is turned on again.
+             */
+            notOn?: string;
         };
     };
 };
@@ -69949,6 +70029,10 @@ export type PostApiV1AdminSettingsEmailResponses = {
         data: {
             message: string;
             revision: number;
+            /**
+             * The service that did not answer when its new keys were tried: they are saved, and it stays off until it is turned on again.
+             */
+            notOn?: string;
         };
     };
 };
@@ -73633,6 +73717,10 @@ export type PostApiV1AdminSettingsMetaConversionsResponses = {
             testEventCode: string | null;
             isEnabled: boolean;
             logRetentionDays: number;
+            /**
+             * The service that did not answer when its new keys were tried: they are saved, and it stays off until it is turned on again.
+             */
+            notOn?: string;
             revision: number;
         };
     };
@@ -73647,6 +73735,10 @@ export type PostApiV1AdminSettingsMetaConversionsResponses = {
             testEventCode: string | null;
             isEnabled: boolean;
             logRetentionDays: number;
+            /**
+             * The service that did not answer when its new keys were tried: they are saved, and it stays off until it is turned on again.
+             */
+            notOn?: string;
             revision: number;
         };
     };
@@ -74035,6 +74127,10 @@ export type PostApiV1AdminSettingsTrackingResponses = {
                 testEventCode: string | null;
                 revision: number;
             };
+            /**
+             * The service that did not answer when its new keys were tried: they are saved, and it stays off until it is turned on again.
+             */
+            notOn?: string;
         };
     };
 };
@@ -77574,9 +77670,20 @@ export type GetApiV1AdminOrdersByIdInvoiceResponses = {
             };
             issuedAt: number | null;
             contentHash: string | null;
-            renderVersion: 'invoice-v1';
+            /**
+             * How it prints, as on the day it was issued: `invoice-v1` writes numbers and dates in the language of its words, `invoice-v2` as `buyerReader` does.
+             */
+            renderVersion: 'invoice-v1' | 'invoice-v2';
             orderVersion: number;
             refundedSinceIssue?: number;
+            /**
+             * What the items that came back before they were paid for were worth: no part of what the buyer pays
+             */
+            returnedNotCharged?: number;
+            /**
+             * What was paid for items that came back and is not given back yet
+             */
+            returnedToRefund?: number;
             /**
              * The order was cancelled or came back since; nothing unpaid on it is due
              */
@@ -77599,6 +77706,13 @@ export type GetApiV1AdminOrdersByIdInvoiceResponses = {
                 itemId: string;
                 quantity: number;
             }>;
+            /**
+             * Whose numbers, money and dates the buyer's copy writes: the language and country of the page the order was placed on (`de`, `DE`), also where its words are English.
+             */
+            buyerReader: {
+                language: string;
+                region: string | null;
+            };
             /**
              * The language the buyer's copy prints in: the order's presence's, else the store's (as the buyer's emails speak it). A staff copy prints in the staff member's.
              */
@@ -77845,9 +77959,20 @@ export type PostApiV1AdminOrdersByIdInvoiceResponses = {
             };
             issuedAt: number | null;
             contentHash: string | null;
-            renderVersion: 'invoice-v1';
+            /**
+             * How it prints, as on the day it was issued: `invoice-v1` writes numbers and dates in the language of its words, `invoice-v2` as `buyerReader` does.
+             */
+            renderVersion: 'invoice-v1' | 'invoice-v2';
             orderVersion: number;
             refundedSinceIssue?: number;
+            /**
+             * What the items that came back before they were paid for were worth: no part of what the buyer pays
+             */
+            returnedNotCharged?: number;
+            /**
+             * What was paid for items that came back and is not given back yet
+             */
+            returnedToRefund?: number;
             /**
              * The order was cancelled or came back since; nothing unpaid on it is due
              */
@@ -77870,6 +77995,13 @@ export type PostApiV1AdminOrdersByIdInvoiceResponses = {
                 itemId: string;
                 quantity: number;
             }>;
+            /**
+             * Whose numbers, money and dates the buyer's copy writes: the language and country of the page the order was placed on (`de`, `DE`), also where its words are English.
+             */
+            buyerReader: {
+                language: string;
+                region: string | null;
+            };
             /**
              * The language the buyer's copy prints in: the order's presence's, else the store's (as the buyer's emails speak it). A staff copy prints in the staff member's.
              */
@@ -78853,7 +78985,7 @@ export type GetApiV1AdminOrdersCatalogProductsResponses = {
                 page: number;
                 limit: number;
                 /**
-                 * Matching rows: exact up to the store's count cap, otherwise the cap with totalIsCapped true.
+                 * Matching rows: exact, or a lower bound with totalIsCapped true.
                  */
                 total: number;
                 totalPages: number;
@@ -78867,7 +78999,7 @@ export type GetApiV1AdminOrdersCatalogProductsResponses = {
                 offset: number | null;
             };
             /**
-             * Large lists are walked with opaque cursors: pass pageInfo.endCursor as `after` for the next page and pageInfo.startCursor as `before` for the previous one. `page` still works for the first rows, up to the store's count cap. `total` is exact up to that many rows and a lower bound above it (see totalIsCapped).
+             * Large lists are walked with opaque cursors: pass pageInfo.endCursor as `after` for the next page and pageInfo.startCursor as `before` for the previous one. `page` still works for the first rows, up to the store's limit. `total` is exact up to 1,000 rows and a lower bound above that, or for a search that matches thousands of rows (see totalIsCapped).
              */
             pageInfo: {
                 hasNextPage: boolean;
@@ -79040,6 +79172,10 @@ export type GetApiV1AdminOrdersResponses = {
                 paymentStatus: string | null;
                 paidAmount: number;
                 /**
+                 * What the order still owes. Never the total less what was paid: items that came back and money let off are not owed.
+                 */
+                balanceDue: number;
+                /**
                  * How the buyer pays: `cod` is cash paid where the order is handed over ("Cash on delivery"; "Pay at pickup" when `shippingMethodKind` is `pickup`; "Pay on service" when nothing ships), `net_terms` an invoice paid later, `manual` paid to the store, `gift_card`, `stripe`, or an app's method `<plugin id>:<provider id>`.
                  */
                 paymentMethod: string | null;
@@ -79182,7 +79318,7 @@ export type GetApiV1AdminOrdersResponses = {
                 page: number;
                 limit: number;
                 /**
-                 * Matching rows: exact up to the store's count cap, otherwise the cap with totalIsCapped true.
+                 * Matching rows: exact, or a lower bound with totalIsCapped true.
                  */
                 total: number;
                 totalPages: number;
@@ -79196,7 +79332,7 @@ export type GetApiV1AdminOrdersResponses = {
                 offset: number | null;
             };
             /**
-             * Large lists are walked with opaque cursors: pass pageInfo.endCursor as `after` for the next page and pageInfo.startCursor as `before` for the previous one. `page` still works for the first rows, up to the store's count cap. `total` is exact up to that many rows and a lower bound above it (see totalIsCapped).
+             * Large lists are walked with opaque cursors: pass pageInfo.endCursor as `after` for the next page and pageInfo.startCursor as `before` for the previous one. `page` still works for the first rows, up to the store's limit. `total` is exact up to 1,000 rows and a lower bound above that, or for a search that matches thousands of rows (see totalIsCapped).
              */
             pageInfo: {
                 hasNextPage: boolean;
@@ -79591,6 +79727,10 @@ export type GetApiV1AdminOrdersPaymentRecoveryResponses = {
                 paymentStatus: string | null;
                 paidAmount: number;
                 /**
+                 * What the order still owes. Never the total less what was paid: items that came back and money let off are not owed.
+                 */
+                balanceDue: number;
+                /**
                  * How the buyer pays: `cod` is cash paid where the order is handed over ("Cash on delivery"; "Pay at pickup" when `shippingMethodKind` is `pickup`; "Pay on service" when nothing ships), `net_terms` an invoice paid later, `manual` paid to the store, `gift_card`, `stripe`, or an app's method `<plugin id>:<provider id>`.
                  */
                 paymentMethod: string | null;
@@ -79733,7 +79873,7 @@ export type GetApiV1AdminOrdersPaymentRecoveryResponses = {
                 page: number;
                 limit: number;
                 /**
-                 * Matching rows: exact up to the store's count cap, otherwise the cap with totalIsCapped true.
+                 * Matching rows: exact, or a lower bound with totalIsCapped true.
                  */
                 total: number;
                 totalPages: number;
@@ -79747,7 +79887,7 @@ export type GetApiV1AdminOrdersPaymentRecoveryResponses = {
                 offset: number | null;
             };
             /**
-             * Large lists are walked with opaque cursors: pass pageInfo.endCursor as `after` for the next page and pageInfo.startCursor as `before` for the previous one. `page` still works for the first rows, up to the store's count cap. `total` is exact up to that many rows and a lower bound above it (see totalIsCapped).
+             * Large lists are walked with opaque cursors: pass pageInfo.endCursor as `after` for the next page and pageInfo.startCursor as `before` for the previous one. `page` still works for the first rows, up to the store's limit. `total` is exact up to 1,000 rows and a lower bound above that, or for a search that matches thousands of rows (see totalIsCapped).
              */
             pageInfo: {
                 hasNextPage: boolean;
@@ -81343,6 +81483,10 @@ export type GetApiV1AdminOrdersByIdResponses = {
              * To give back beside `refundDue`: held beyond the total.
              */
             overpaid?: number;
+            /**
+             * What the items that came back before they were paid for were worth: no part of what the buyer pays, so `balanceDue` is that much less.
+             */
+            returnedNotCharged?: number;
             editReadiness: {
                 items: {
                     allowed: boolean;
@@ -85664,7 +85808,7 @@ export type GetApiV1AdminProductsResponses = {
                 page: number;
                 limit: number;
                 /**
-                 * Matching rows: exact up to the store's count cap, otherwise the cap with totalIsCapped true.
+                 * Matching rows: exact, or a lower bound with totalIsCapped true.
                  */
                 total: number;
                 totalPages: number;
@@ -85678,7 +85822,7 @@ export type GetApiV1AdminProductsResponses = {
                 offset: number | null;
             };
             /**
-             * Large lists are walked with opaque cursors: pass pageInfo.endCursor as `after` for the next page and pageInfo.startCursor as `before` for the previous one. `page` still works for the first rows, up to the store's count cap. `total` is exact up to that many rows and a lower bound above it (see totalIsCapped).
+             * Large lists are walked with opaque cursors: pass pageInfo.endCursor as `after` for the next page and pageInfo.startCursor as `before` for the previous one. `page` still works for the first rows, up to the store's limit. `total` is exact up to 1,000 rows and a lower bound above that, or for a search that matches thousands of rows (see totalIsCapped).
              */
             pageInfo: {
                 hasNextPage: boolean;
@@ -86058,7 +86202,7 @@ export type GetApiV1AdminProductsSummariesResponses = {
                 page: number;
                 limit: number;
                 /**
-                 * Matching rows: exact up to the store's count cap, otherwise the cap with totalIsCapped true.
+                 * Matching rows: exact, or a lower bound with totalIsCapped true.
                  */
                 total: number;
                 totalPages: number;
@@ -86072,7 +86216,7 @@ export type GetApiV1AdminProductsSummariesResponses = {
                 offset: number | null;
             };
             /**
-             * Large lists are walked with opaque cursors: pass pageInfo.endCursor as `after` for the next page and pageInfo.startCursor as `before` for the previous one. `page` still works for the first rows, up to the store's count cap. `total` is exact up to that many rows and a lower bound above it (see totalIsCapped).
+             * Large lists are walked with opaque cursors: pass pageInfo.endCursor as `after` for the next page and pageInfo.startCursor as `before` for the previous one. `page` still works for the first rows, up to the store's limit. `total` is exact up to 1,000 rows and a lower bound above that, or for a search that matches thousands of rows (see totalIsCapped).
              */
             pageInfo: {
                 hasNextPage: boolean;
@@ -96595,6 +96739,10 @@ export type PostApiV1AdminAppsStopAllResponses = {
                 id: string;
                 kind: 'payment' | 'courier' | 'sms';
                 name: string;
+                /**
+                 * false: its keys are missing, so it is not working today either.
+                 */
+                ready: boolean;
             }>;
             /**
              * The apps that draw parts of the published theme; the store's own design shows instead.
@@ -97620,6 +97768,10 @@ export type PutApiV1AdminAppsByIdSettingsResponses = {
         success: true;
         data: {
             app: AppDetail;
+            /**
+             * The service that did not answer when its new keys were tried: they are saved, and it stays off until it is turned on again.
+             */
+            notOn?: string;
         };
     };
 };
@@ -101663,7 +101815,7 @@ export type GetApiV1AdminGiftCardsResponses = {
             items: Array<AdminGiftCardSummary>;
             nextCursor: string | null;
             /**
-             * Cards the filter matches: exact up to the store's count cap, else the cap with totalIsCapped.
+             * Cards the filter matches: exact up to 1,000, else 1,000 with totalIsCapped.
              */
             total: number;
             totalIsCapped: boolean;

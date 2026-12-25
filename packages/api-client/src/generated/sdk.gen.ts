@@ -1461,9 +1461,9 @@ export const getApiV1LocationsZonesSummaries = <ThrowOnError extends boolean = f
 export const getApiV1LocationsAreas = <ThrowOnError extends boolean = false>(options: Options<GetApiV1LocationsAreasData, ThrowOnError>): RequestResult<GetApiV1LocationsAreasResponses, GetApiV1LocationsAreasErrors, ThrowOnError> => (options.client ?? client).get<GetApiV1LocationsAreasResponses, GetApiV1LocationsAreasErrors, ThrowOnError>({ url: '/api/v1/locations/areas', ...options });
 
 /**
- * Search bounded active area summaries for a zone
+ * Search bounded active area summaries for a zone or a whole city
  */
-export const getApiV1LocationsAreasSummaries = <ThrowOnError extends boolean = false>(options: Options<GetApiV1LocationsAreasSummariesData, ThrowOnError>): RequestResult<GetApiV1LocationsAreasSummariesResponses, GetApiV1LocationsAreasSummariesErrors, ThrowOnError> => (options.client ?? client).get<GetApiV1LocationsAreasSummariesResponses, GetApiV1LocationsAreasSummariesErrors, ThrowOnError>({ url: '/api/v1/locations/areas/summaries', ...options });
+export const getApiV1LocationsAreasSummaries = <ThrowOnError extends boolean = false>(options?: Options<GetApiV1LocationsAreasSummariesData, ThrowOnError>): RequestResult<GetApiV1LocationsAreasSummariesResponses, GetApiV1LocationsAreasSummariesErrors, ThrowOnError> => (options?.client ?? client).get<GetApiV1LocationsAreasSummariesResponses, GetApiV1LocationsAreasSummariesErrors, ThrowOnError>({ url: '/api/v1/locations/areas/summaries', ...options });
 
 /**
  * Address suggestions for what the buyer typed
@@ -2559,7 +2559,7 @@ export const postApiV1AdminResourcesOrdersByIdPaymentsCharge = <ThrowOnError ext
 /**
  * Capture an authorized payment
  *
- * Captures an authorization in full: the payment becomes `succeeded` and is credited to its order (`payment.updated`, `order.paid` once nothing is due). One capture per authorization whatever the key: a repeat answers the first outcome. An app captures only what its own payments.charge holds; any other payment reads as 404. Send an Idempotency-Key.
+ * Captures an authorization for what its order still owes, at most what is held (less when goods came back since; `amountMinor` says what was taken): the payment becomes `succeeded` and is credited to its order (`payment.updated`, `order.paid` once nothing is due). When the order owes nothing any more the hold is released instead: `voided`. One capture per authorization whatever the key: a repeat answers the first outcome. An app captures only what its own payments.charge holds; any other payment reads as 404. Send an Idempotency-Key.
  */
 export const postApiV1AdminResourcesPaymentsByIdCapture = <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminResourcesPaymentsByIdCaptureData, ThrowOnError>): RequestResult<PostApiV1AdminResourcesPaymentsByIdCaptureResponses, PostApiV1AdminResourcesPaymentsByIdCaptureErrors, ThrowOnError> => (options.client ?? client).post<PostApiV1AdminResourcesPaymentsByIdCaptureResponses, PostApiV1AdminResourcesPaymentsByIdCaptureErrors, ThrowOnError>({ url: '/api/v1/admin/resources/payments/{id}/capture', ...options });
 
