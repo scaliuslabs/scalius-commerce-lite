@@ -13,6 +13,7 @@ import { TableRow } from "@tiptap/extension-table/row";
 import { TableHeader } from "@tiptap/extension-table/header";
 import { TableCell } from "@tiptap/extension-table/cell";
 import { ResizableImage } from "../tiptap-extensions/resizable-image";
+import { Details, DetailsSummary } from "../tiptap-extensions/details";
 import { VideoEmbed } from "../tiptap-extensions/video-embed";
 
 /**
@@ -63,20 +64,21 @@ const SanitizedPaste = Extension.create({
   },
 });
 
+/**
+ * Every part a stored text may have must be here, or editing any of it drops
+ * that part: the toolbar offers fewer (headings 1 to 3), the editor keeps
+ * them all. What is still missing, `losesFormatting` notices before an edit.
+ */
 export function createTiptapExtensions(placeholder: string): Extensions {
   return [
     SanitizedPaste,
     StarterKit.configure({
-      heading: {
-        levels: [1, 2, 3],
-      },
       link: {
         openOnClick: false,
         HTMLAttributes: {
           class: "text-primary underline",
         },
       },
-      underline: {},
       bulletList: {
         HTMLAttributes: {
           class: "list-disc ps-5",
@@ -87,12 +89,9 @@ export function createTiptapExtensions(placeholder: string): Extensions {
           class: "list-decimal ps-5",
         },
       },
-      listItem: {},
-      code: false,
-      codeBlock: false,
-      strike: false,
-      horizontalRule: false,
     }),
+    Details,
+    DetailsSummary,
     ResizableImage,
     VideoEmbed,
     Placeholder.configure({
