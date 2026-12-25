@@ -604,7 +604,7 @@ A setting with `public: true` reaches your storefront components as `context.app
 
 `ctx.messaging` sends `email`, `sms` and `push`, and `notifyStaff`. It is refused inside a provider operation. `to` names one person; the platform finds the address and never returns it:
 
-```ts
+```ts fragment
 await ctx.messaging.sms({ to: { order: event.resource.id }, text: { en: "Your order is ready.", bn: "আপনার অর্ডার তৈরি।" }, idempotencyKey: `ready-${event.resource.id}` });
 ```
 
