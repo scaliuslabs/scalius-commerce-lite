@@ -2999,6 +2999,7 @@ export interface PluginTestHarnessOptions {
         email?: string[];
         sms?: string[];
     };
+    unplacedOrders?: string[];
     refuseMessage?: (channel: "email" | "sms", input: {
         to: Person;
         marketing?: boolean;
