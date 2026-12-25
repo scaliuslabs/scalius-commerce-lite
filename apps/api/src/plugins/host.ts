@@ -610,9 +610,10 @@ export class PluginHost {
     let failure: PluginInvocationFailure = "error";
     try {
       const running = this.loaderFor(installation).invoke({ installation, invocation, seed, bridgeProps: this.bridgeProps(installation, mode) });
-      // Nobody may be waiting any more (the buyer left, checkout's time ran out), but what the
-      // provider just answered may exist nowhere else: a booking, a renewed one-use token.
-      if (invocation.kind === "provider") this.ctx.waitUntil(running.catch(() => undefined));
+      // Nobody may be waiting any more (a closed tab, a time limit), but what an outside service
+      // just answered may exist nowhere else: a booking, a renewed one-use token. The other two
+      // kinds reach no service.
+      if (invocation.kind !== "function" && invocation.kind !== "check") this.ctx.waitUntil(untilOver(running));
       result = await Promise.race([running, timeout]);
     } catch (thrown) {
       if (thrown instanceof PluginTimeoutError && budgetCut) {
@@ -843,6 +844,24 @@ function providerFailureOf(outcome: Extract<RunOutcome, { ok: false }>, provider
       // A throw that was not a ProviderError: the provider may have acted before it.
       return new ProviderError("retryable", { en: `${providerName} could not complete the operation.`, bn: `${providerName} কাজটি শেষ করতে পারেনি।` }, { uncertain: true, code: "provider_error" });
   }
+}
+
+/**
+ * Longer than any run's wall limit and one outside call at its longest. A queue batch and a scheduled
+ * tick are over only when all they hold is, so a run that never ends must not hold them for good.
+ */
+const RUN_HELD_MS = 45_000;
+
+/** Settles with the run, however it ends, and at the latest after RUN_HELD_MS. */
+function untilOver(running: Promise<unknown>): Promise<void> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(resolve, RUN_HELD_MS);
+    const over = () => {
+      clearTimeout(timer);
+      resolve();
+    };
+    running.then(over, over);
+  });
 }
 
 /**

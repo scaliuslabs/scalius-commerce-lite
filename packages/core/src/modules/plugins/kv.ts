@@ -6,15 +6,20 @@
 //
 // A value written with `secret` is sealed at rest as the settings' secrets are
 // (settings-crypto.ts), bound to its app and key, and opened on every read.
+// Its row says so by a leading space: JSON allows one, and `JSON.stringify`
+// never writes one, so no plain value is ever taken for a sealed one.
+//
+// A run may outlive its app (host.ts holds it to its end), so a write adds an
+// entry only while the app is installed.
 
 import type { Database } from "@scalius/database/client";
 import { buildBatchGuard, isBatchGuardError, safeBatch } from "@scalius/database/client";
-import { pluginKv } from "@scalius/database/schema";
+import { pluginInstallations, pluginKv } from "@scalius/database/schema";
 import { and, asc, eq, gt, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import { kvStorageRules, PLUGIN_KV_LIST_LIMIT } from "@scalius/shared/plugins/app-storage";
 import { startsWithText } from "../../utils/text-match";
 import { PluginError } from "./errors";
-import { derivePluginSettingsKey, isSealedPluginSecret, openPluginSecret, sealPluginSecret } from "./settings-crypto";
+import { derivePluginSettingsKey, openPluginSecret, sealPluginSecret } from "./settings-crypto";
 
 const PRUNE_PER_WRITE = 20;
 const { requireKvKey, requireKvPrefix, requireKvRevision, requireKvValue, requireKvTtl } = kvStorageRules((code, message) => {
@@ -28,6 +33,7 @@ export interface PluginKvWriteOptions {
   credentialEncryptionKey?: string | null;
 }
 
+const SEALED = " ";
 /** What a sealed entry is bound to beside its app: never a setting's name, which holds no control character. */
 const sealedField = (key: string) => `kv\u0000${key}`;
 
@@ -44,9 +50,9 @@ export async function getPluginKvVersion(
     .get();
   if (!row) return null;
   const value = JSON.parse(row.valueJson) as unknown;
-  if (!isSealedPluginSecret(value)) return { value, revision: row.revision };
+  if (!row.valueJson.startsWith(SEALED)) return { value, revision: row.revision };
   // As a secret setting does, one that no longer opens (a replaced key) reads as null; its revision still allows a new write.
-  const opened = await openPluginSecret(await derivePluginSettingsKey(credentialEncryptionKey), pluginId, sealedField(key), value);
+  const opened = await openPluginSecret(await derivePluginSettingsKey(credentialEncryptionKey), pluginId, sealedField(key), String(value));
   return { value: opened === null ? null : JSON.parse(opened) as unknown, revision: row.revision };
 }
 
@@ -55,6 +61,7 @@ export async function getPluginKv(db: Database, pluginId: string, key: string): 
 }
 
 const CONFLICT_MARKER = "plugin_kv_conflict";
+const GONE_MARKER = "plugin_kv_app_gone";
 
 export async function setPluginKv(
   db: Database,
@@ -92,18 +99,25 @@ async function writePluginKv(
   const kvKey = requireKvKey(key);
   const plain = requireKvValue(value, options.secret === true);
   const json = options.secret === true
-    ? JSON.stringify(await sealPluginSecret(await derivePluginSettingsKey(options.credentialEncryptionKey), pluginId, sealedField(kvKey), plain))
+    ? SEALED + JSON.stringify(await sealPluginSecret(await derivePluginSettingsKey(options.credentialEncryptionKey), pluginId, sealedField(kvKey), plain))
     : plain;
   const ttl = requireKvTtl(options.ttlSeconds);
   const expiresAt = ttl === null ? null : sql`unixepoch() + ${ttl}`;
   const entry = and(eq(pluginKv.pluginId, pluginId), eq(pluginKv.key, kvKey));
-  const guards = expectedRevision === undefined ? [] : [buildBatchGuard(
+  const guards = [];
+  // An entry that is there needs no app: data kept from a removed app stays current.
+  if (typeof expectedRevision !== "number") guards.push(buildBatchGuard(
+    db,
+    sql`EXISTS (SELECT 1 FROM ${pluginInstallations} WHERE ${pluginInstallations.pluginId} = ${pluginId}) OR EXISTS (SELECT 1 FROM ${pluginKv} WHERE ${entry})`,
+    GONE_MARKER,
+  ));
+  if (expectedRevision !== undefined) guards.push(buildBatchGuard(
     db,
     expectedRevision === null
       ? sql`NOT EXISTS (SELECT 1 FROM ${pluginKv} WHERE ${entry} AND ${live()})`
       : sql`EXISTS (SELECT 1 FROM ${pluginKv} WHERE ${entry} AND ${live()} AND ${pluginKv.revision} = ${expectedRevision})`,
     CONFLICT_MARKER,
-  )];
+  ));
   let results: unknown[];
   try {
     results = await safeBatch(db, [
@@ -127,7 +141,10 @@ async function writePluginKv(
       )),
     ] as never) as unknown[];
   } catch (error) {
-    if (guards.length > 0 && isBatchGuardError(error, CONFLICT_MARKER)) {
+    if (isBatchGuardError(error, GONE_MARKER)) {
+      throw new PluginError("installation_inactive", "The app is no longer installed, so nothing is kept for it.");
+    }
+    if (isBatchGuardError(error, CONFLICT_MARKER)) {
       throw new PluginError("kv_conflict", `${kvKey} changed since it was read: read it again and retry.`);
     }
     throw error;
