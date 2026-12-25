@@ -81,6 +81,12 @@ export function appTextIn(text: AppText, reader?: TextReader): string {
   });
 }
 
+/** The English words alone, `{marks}` unfilled: writing values takes the currency table, which no app need carry for a refusal. */
+export function englishWords(text: AppText): string {
+  const words = typeof text === "object" && isValued(text) ? text.words : text;
+  return typeof words === "string" ? words : words.en;
+}
+
 function mapSentence<T extends string | AppSentence>(text: T, change: (words: string) => string): string | AppSentence {
   if (typeof text === "string") return change(text);
   const changed: { en: string; [locale: string]: string } = { en: change(text.en) };

@@ -109,10 +109,9 @@ export const SDK_SIZE_BUDGETS_KIB = {
     // The root re-exports the sealed scope and error tables whole: they grew with the stable API wave's
     // scopes and codes (+5.2), the dashboard UI builders (+1.9) and the code names the runtime reads (+4.4).
     // An app route open to devices, and full screens in the manifest's types and rules (+2).
-    ".": 95.5, // 93.7 (94.9)
-    // A provider's refusal is a sentence that may hold amounts (`AppText`), so the wrapper writes them too: the
-    // currency table and the two number formats (+10.3).
-    "./runtime": 48.5, // 46.8 (52.3)
+    ".": 95.5, // 94.2 (94.9)
+    // Counts the whole chunk it shares with the root, money formats included; the wrapper the sandbox loads has none.
+    "./runtime": 48.5, // 47.1 (52.3)
     // Image's phone density cap (@scalius/shared/responsive-sizes, +3.1 unminified, about 1 minified in a theme)
     // keeps a DPR 3 phone from fetching 3x photo bytes from every theme.
     "./storefront": 45.5, // 43.6 (42.9)
@@ -144,7 +143,7 @@ export const SDK_SIZE_BUDGETS_KIB = {
     "example cart-recovery plugin.js": 15, // 12.7 (32.8)
     "example chat plugin.js": 16, // 13.7 (33.9)
     "example delivery-slots plugin.js": 25, // 23.0 (41.3)
-    "example marketplace plugin.js": 43, // 41.3 (52.9)
+    "example marketplace plugin.js": 36, // 33.8 (52.9)
     "example pixel plugin.js": 12, // 9.9 (30.1)
     "example pos plugin.js": 16.5, // 14.4 (33.8)
     "example reviews plugin.js": 24, // 21.8 (40.1)
