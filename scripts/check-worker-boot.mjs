@@ -16,6 +16,10 @@
 //                                             exist: `node scripts/deploy.mjs --only api --dry-run`
 //                                             with SCALIUS_DEPLOY_BUNDLES_DIR=<dir> leaves them there
 //   pnpm check:worker-boot --only api         one Worker
+//   ... --only api --parts-only --config <wrangler config>
+//                                             only that every chunk loads, as this config
+//                                             bundles it: what each deploy runs before it changes
+//                                             anything
 //
 // Needs the apps built (the dashboard for the API's assets, the Storefront for
 // dist/server): it runs after `pnpm build`. Nothing here deploys or uploads.
@@ -33,11 +37,12 @@
 // store works (the suites do that).
 
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, rmSync, statSync } from "node:fs";
-import { createRequire } from "node:module";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
+import { createRequire, SourceMap } from "node:module";
 import { availableParallelism, loadavg, tmpdir } from "node:os";
 import { basename, extname, join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { readLockfile } from "./plugin-build.mjs";
 import { splitApiBundle } from "./split-api-bundle.mjs";
 
 const root = resolve(import.meta.dirname, "..");
@@ -79,7 +84,7 @@ export const WORKERS = {
 };
 
 export function parseArgs(argv) {
-  const options = { only: Object.keys(WORKERS), bundles: null, budgetMs: STARTUP_BUDGET_MS };
+  const options = { only: Object.keys(WORKERS), bundles: null, budgetMs: STARTUP_BUDGET_MS, partsOnly: false, config: null };
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
     const value = () => {
@@ -91,11 +96,14 @@ export function parseArgs(argv) {
       options.only = value().split(",").map((name) => name.trim()).filter(Boolean);
       for (const name of options.only) if (!WORKERS[name]) throw new Error(`No Worker "${name}". Workers: ${Object.keys(WORKERS).join(", ")}`);
     } else if (arg === "--bundles") options.bundles = resolve(value());
+    else if (arg === "--parts-only") options.partsOnly = true;
+    else if (arg === "--config") options.config = resolve(value());
     else if (arg === "--budget-ms") {
       options.budgetMs = Number(value());
       if (!Number.isFinite(options.budgetMs) || options.budgetMs <= 0) throw new Error("--budget-ms needs a positive number");
     } else throw new Error(`Unknown option ${arg}. See the header of scripts/check-worker-boot.mjs.`);
   }
+  if ((options.config || options.partsOnly) && options.only.join() !== "api") throw new Error("--config and --parts-only are for --only api");
   return options;
 }
 
@@ -230,7 +238,7 @@ export async function bootWorker({ workerOptions, probes, budgetMs = STARTUP_BUD
   return { ok: problems.length === 0, problems, warnings, startupMs, firstRequestMs };
 }
 
-/** The Worker's JavaScript modules that fail to load, each imported once from a running request: `name: reason`. */
+/** The Worker's JavaScript modules that fail to load, each imported once from a running request: `{ name, message, stack }`. */
 export async function brokenModules({ workerOptions, miniflare = loadModules().miniflare }) {
   const { Miniflare, Log, LogLevel, convertV4MiniflareOptions } = miniflare;
   const directory = workerOptions.modulesRoot;
@@ -239,7 +247,7 @@ export async function brokenModules({ workerOptions, miniflare = loadModules().m
   const contents = `const names = ${JSON.stringify(names)};
 export default { async fetch() {
   const broken = [];
-  for (const name of names) await import("./" + name).catch((error) => broken.push(name + ": " + (error?.message ?? error)));
+  for (const name of names) await import("./" + name).catch((error) => broken.push({ name, message: String(error?.message ?? error), stack: String(error?.stack ?? "") }));
   return Response.json(broken);
 } };`;
   const mf = new Miniflare(convertV4MiniflareOptions({
@@ -255,9 +263,36 @@ export default { async fetch() {
   }
 }
 
+/** The source file and line a bundled stack trace starts at, through the chunks' source maps; null when no frame maps. */
+function sourceOf(stack, directory) {
+  for (const [, file, line, column] of stack.matchAll(/([\w.-]+\.js):(\d+):(\d+)/g)) {
+    const map = join(directory, `${file}.map`);
+    if (!existsSync(map)) continue;
+    const { originalSource, originalLine } = new SourceMap(JSON.parse(readFileSync(map, "utf8"))).findEntry(Number(line) - 1, Number(column) - 1);
+    if (originalSource) return { path: relative(root, resolve(directory, originalSource)), line: originalLine + 1 };
+  }
+  return null;
+}
+
+/** `brokenModules` in words: each cause once, by its source line and the built-in app it belongs to. */
+export function describeBroken(broken, directory, apps = readLockfile().plugins) {
+  const causes = new Map();
+  for (const { name, message, stack } of broken) {
+    const source = sourceOf(stack, directory);
+    const where = source ? `${source.path}:${source.line}` : name;
+    if (causes.has(where)) continue;
+    const app = source && apps.find((entry) => source.path.startsWith(`${relative(root, resolve(root, entry.source))}/`));
+    const why = /global scope/i.test(message)
+      ? "This line makes a random value, sets a timer or calls the network while its file loads, which Cloudflare allows only inside a function that handles a request. Move it into the function that uses it."
+      : message.split("\n")[0];
+    causes.set(where, `${app ? `The built-in app ${app.id} cannot load, so the store would run without it` : "A part of the Worker cannot load"}: ${where}. ${why}`);
+  }
+  return [...causes.values()];
+}
+
 /** The bundle a deploy would upload, uploading nothing. */
-function bundle(worker, outdir) {
-  if (worker.split) return void splitApiBundle({ outdir });
+function bundle(worker, outdir, config) {
+  if (worker.split) return void splitApiBundle({ outdir, ...(config ? { config } : {}) });
   execFileSync(process.env.SCALIUS_PNPM_BIN ?? "pnpm", ["exec", "wrangler", "deploy", ...worker.buildArgs, "--dry-run", "--outdir", outdir], {
     cwd: join(root, worker.cwd),
     stdio: ["ignore", "ignore", "inherit"],
@@ -272,13 +307,14 @@ async function check(name, worker, options, scratch) {
   if (directory && !statSync(directory, { throwIfNoEntry: false })?.isDirectory()) directory = null;
   if (!directory) {
     directory = join(scratch, name);
-    bundle(worker, directory);
+    bundle(worker, directory, options.config);
   }
   const { miniflare, wranglerPath } = loadModules();
   const wrangler = await import(pathToFileURL(wranglerPath).href);
   // Production's flags, bindings and assets from the config (no .dev.vars: the env file named here does not exist).
-  const { modulesRules: _rules, ...configured } = wrangler.unstable_getMiniflareWorkerOptions(join(root, worker.config), undefined, { envFiles: [join(scratch, "none.env")] }).workerOptions;
-  const main = wrangler.unstable_readConfig({ config: join(root, worker.config) }).main ?? "";
+  const config = options.config ?? join(root, worker.config);
+  const { modulesRules: _rules, ...configured } = wrangler.unstable_getMiniflareWorkerOptions(config, undefined, { envFiles: [join(scratch, "none.env")] }).workerOptions;
+  const main = wrangler.unstable_readConfig({ config }).main ?? "";
   const mainStem = basename(main, extname(main));
   const workerOptions = {
     ...configured,
@@ -291,10 +327,16 @@ async function check(name, worker, options, scratch) {
       ? { serviceBindings: Object.fromEntries(Object.keys(configured.serviceBindings).map((binding) => [binding, () => new Response("backend stub", { status: 503 })])) }
       : {}),
   };
+  if (options.partsOnly) {
+    const problems = describeBroken(await brokenModules({ workerOptions, miniflare }), directory);
+    if (problems.length > 0) console.error(`✗ ${problems.join("\n✗ ")}`);
+    else console.log(`✓ Every part of the ${worker.label} loads (${workerOptions.modules.filter((module) => module.type === "ESModule").length} files).`);
+    return problems.length === 0;
+  }
   const result = await bootWorker({ workerOptions, probes: worker.probes, budgetMs: options.budgetMs, miniflare });
   if (result.ok && worker.split) {
-    const broken = await brokenModules({ workerOptions, miniflare });
-    if (broken.length > 0) Object.assign(result, { ok: false, problems: broken.map((problem) => `a chunk does not load: ${problem}`) });
+    const problems = describeBroken(await brokenModules({ workerOptions, miniflare }), directory);
+    if (problems.length > 0) Object.assign(result, { ok: false, problems });
   }
   const timing = `startup ${result.startupMs.join("/")} ms net of an empty Worker (limit ${options.budgetMs} ms), cold first request ${result.firstRequestMs.join("/")} ms`;
   for (const warning of result.warnings ?? []) console.warn(`! ${worker.label}: ${warning}`);
@@ -305,7 +347,8 @@ async function check(name, worker, options, scratch) {
 
 async function main() {
   const options = parseArgs(process.argv.slice(2));
-  const scratch = mkdtempSync(join(tmpdir(), "scalius-worker-boot-"));
+  // Real, so the source maps' relative paths lead back to this checkout.
+  const scratch = realpathSync(mkdtempSync(join(tmpdir(), "scalius-worker-boot-")));
   let ok = true;
   try {
     for (const name of options.only) ok = (await check(name, WORKERS[name], options, scratch)) && ok;

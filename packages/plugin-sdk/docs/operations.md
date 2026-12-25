@@ -5276,7 +5276,7 @@ Body:
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
 | `providerId` | string | yes | 1 to 180 characters |
-| `options` | { bookingOptions?: Record<string, string \| number \| boolean>, itemWeight?: number, note?: string } |  |  |
+| `options` | { bookingOptions?: Record<string, string \| number \| boolean>, itemWeight?: number, note?: string, sendUnpaid?: boolean } |  |  |
 
 Response `data`:
 
@@ -7866,6 +7866,7 @@ Type: { type: "resource", resourceType: "page" | "category" | "collection" | "pr
 | `published` | boolean | yes | Only a published language's market web addresses are served |
 | `isDefault` | boolean | yes | The default language: the store's own URL (the backup market's root) and the source text |
 | `presences` | string[] | yes | Market web addresses in this language (`en-in`; `''` is the store's own URL) |
+| `livePaths` | string[] | yes | Where buyers read it now, as subfolders of the store (`bn` is `/bn`; `''` is the store's own URL); empty while unpublished |
 | `translatedResources` | integer | yes | Resources with a translation in this language (any market); at least 0 |
 
 ### SupplierResource
