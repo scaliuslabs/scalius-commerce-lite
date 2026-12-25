@@ -5,7 +5,7 @@
   "license": "MIT",
   "private": true,
   "scripts": {
-    "dev": "node scripts/generate-build-id.js && astro dev --host",
+    "dev": "node scripts/generate-build-id.js && astro dev",
     "start": "node ./dist/server/entry.mjs",
     "build": "node scripts/generate-build-id.js && astro build",
     "preview": "astro preview",

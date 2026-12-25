@@ -803,6 +803,24 @@ export const policies = [
     sample: "name: z.string().trim().min(3).max(100),",
   },
   {
+    rule: "a local server listens on this computer alone; the network gets in only through `pnpm dev --open-to-network`",
+    why: "an open dev store, with its test sign-ins, is in reach of everyone in the same network, and of the internet on a machine with a public address",
+    paths: [
+      "scripts",
+      "package.json",
+      "apps/api/package.json",
+      "apps/admin-v2/package.json",
+      "apps/storefront/package.json",
+      "apps/storefront/scripts",
+      "apps/admin-v2/vite.config.ts",
+      "apps/storefront/astro.config.mjs",
+    ],
+    extensions: [".mjs", ".js", ".ts", ".sh", ".json"],
+    allow: { "scripts/check-source-policies.mjs": "states this policy and its sample" },
+    forbid: [/\b(?:astro|vite|wrangler) (?:dev|preview)\b[^\n]*--(?:host|ip)\b/, /\bhost: true\b/, /\b0\.0\.0\.0\b/],
+    sample: '"dev": "astro dev --host",',
+  },
+  {
     rule: "request-scoped state never lives in known module globals",
     why: "Workers reuse isolates across requests and merchants; cached auth/clients/URLs leak between them",
     paths: [
