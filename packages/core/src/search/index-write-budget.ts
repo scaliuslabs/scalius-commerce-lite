@@ -1,7 +1,7 @@
 // One daily ceiling over the background work that writes search index rows
 // (the search-text backfill and the FTS5 fill), on plans that set one
-// (`planLimits().background.indexWritesPerDay`: within a quarter of Workers
-// Free's 100,000 daily writes, with room for the overshoot below). Over D1's
+// (`storeLimits().background.indexWritesPerDay`: within a quarter of Workers
+// small capacity's 100,000 daily writes, with room for the overshoot below). Over D1's
 // daily limit every write is refused until UTC midnight, checkout included,
 // so this work never takes more than its share. The count is one `settings` row (category `maintenance`, key
 // `index-writes`, value `<UTC day>:<rows>`); migration 0219 writes its own
@@ -27,8 +27,8 @@ export function indexWritesDay(at: number): string {
   return new Date(at).toISOString().slice(0, 10);
 }
 
-export async function readIndexWriteBudget(db: Database, at: number, perDay: number | null): Promise<IndexWriteBudget> {
-  if (perDay === null) return { remaining: Number.POSITIVE_INFINITY, charge: async () => undefined };
+export async function readIndexWriteBudget(db: Database, at: number, perDay: number): Promise<IndexWriteBudget> {
+  if (perDay === Number.POSITIVE_INFINITY) return { remaining: Number.POSITIVE_INFINITY, charge: async () => undefined };
   const day = indexWritesDay(at);
   const rows = await db.all<{ value: string } | [string]>(
     sql`SELECT value FROM settings WHERE key = ${FTS5_INDEX_WRITES_KEY} AND category = 'maintenance'`,

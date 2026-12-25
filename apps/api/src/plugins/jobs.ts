@@ -23,7 +23,7 @@ import { buildBatchGuard, isBatchGuardError, safeBatch } from "@scalius/database
 import { APP_JOB_RUN_KIND, bulkRuns } from "@scalius/database/schema";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { appJobKeyPrefix, appJobRowsCondition, getPluginInstallation, PluginError, type PluginInstallation } from "@scalius/core/modules/plugins";
-import { planLimits } from "@scalius/shared/plan-limits";
+import { storeLimits } from "@scalius/shared/capacity";
 import {
   PLUGIN_JOB_ID_PATTERN,
   PLUGIN_JOB_INPUT_MAX_BYTES,
@@ -121,7 +121,7 @@ function jobIdOf(value: unknown): string | null {
  * Starts one of the app's declared jobs, or answers the job an earlier start
  * under the same `key` started (a different input under it is refused).
  * Refuses an undeclared job, an input over 16 KiB and a start beyond the
- * plan's running jobs per app (counted and inserted in one guarded batch).
+ * store's running jobs per app (counted and inserted in one guarded batch).
  */
 export async function startPluginJob(
   db: Database,
@@ -163,7 +163,7 @@ export async function startPluginJob(
     const earlier = await existing();
     if (earlier) return earlier;
   }
-  const limit = planLimits().plugins.runningJobs;
+  const limit = storeLimits().plugins.runningJobs;
   try {
     await safeBatch(db, [
       buildBatchGuard(db, sql`(SELECT count(*) FROM ${bulkRuns} WHERE ${appJobRowsCondition(pluginId)} AND ${bulkRuns.status} = 'running') < ${limit}`, JOB_START_LIMIT),
@@ -365,7 +365,7 @@ export async function advanceAppJob(db: Database, id: string, maxSteps: number, 
 export async function drainAfterJobStart(db: Database, runtime: AppJobRuntime): Promise<void> {
   try {
     const { drainBulkRuns } = await import("../bulk-runs/engine");
-    await drainBulkRuns(db, planLimits().background.bulkRunChunksPerDrain, runtime);
+    await drainBulkRuns(db, storeLimits().background.bulkRunChunksPerDrain, runtime);
   } catch (error) {
     console.warn("[plugins] job drain failed", { error: error instanceof Error ? error.name : typeof error });
   }

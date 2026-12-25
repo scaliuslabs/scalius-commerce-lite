@@ -111,7 +111,7 @@ export function nextBulkRequest(queue: readonly string[]): { sent: string[]; nex
 
 /**
  * The queue after a request: what the server left (`remaining`, a per-request
- * plan size) goes first, then the rest. Null when the request handled none of
+ * limit) goes first, then the rest. Null when the request handled none of
  * what it was sent, so the run never asks for the same orders forever.
  */
 export function queueAfterBulkResponse(

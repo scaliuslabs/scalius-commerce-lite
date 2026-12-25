@@ -249,9 +249,9 @@ const setupGuideSchema = z.object({
     })).openapi({ description: "Active apps keeping checkout from taking orders: a function approved as blocking that is failing, or a cart rule refusing every recent checkout (a delivery-slot app with no open slot); empty otherwise. One per app, a failing function first." }),
     databaseStorage: z.object({
         usedBytes: z.number().int().min(0),
-        capBytes: z.number().int().min(0).openapi({ description: "The largest D1 database the deployment's Workers plan allows." }),
+        capBytes: z.number().int().min(0).openapi({ description: "The largest D1 database the deployment's capacity allows." }),
         state: z.enum(["ok", "warning", "critical"]).openapi({ description: "warning from 70% of the cap, critical from 90%. At the cap D1 refuses writes, orders included." }),
-    }).nullable().openapi({ description: "The D1 database's size against the plan's cap; null on Turso and PostgreSQL, or when D1 reports no size." }),
+    }).nullable().openapi({ description: "The D1 database's size against the store's cap; null on Turso and PostgreSQL, or when D1 reports no size." }),
 });
 
 const setupGuideRoute = createRoute({

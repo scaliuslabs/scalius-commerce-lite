@@ -34,6 +34,8 @@ export {
   getNotificationProviderBlock,
   isNotificationProviderBreakerFailure,
   markNotificationProviderBlocked,
+  notificationProviderPause,
+  resumeNotificationProvider,
 } from "./notification-provider-health";
 export type {
   NotificationProviderBlock,

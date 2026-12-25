@@ -34,7 +34,7 @@ import {
 import { processExistingMetaPurchaseOutboxForOrder } from "@scalius/core/integrations/meta/purchase-outbox";
 import { processTrackingDeliveriesForOrder } from "@scalius/core/integrations/tracking/deliveries";
 import type { NotificationSender } from "@scalius/core/modules/notifications";
-import { planLimits } from "@scalius/shared/plan-limits";
+import { storeLimits } from "@scalius/shared/capacity";
 import { getCredentialEncryptionKey } from "../utils/encryption-key";
 import {
   claimDuePaymentEvent,
@@ -123,7 +123,7 @@ export async function applyClaimedPaymentEvent(
  * next look, then the payment sessions to close at their provider (an
  * unpaid checkout's hold ended, a newer session replaced them, or a placed
  * order's page sat idle past its bound), each
- * within the plan's limit. A command is settled from the ledger, looked up
+ * within the store's limit. A command is settled from the ledger, looked up
  * at its gateway, or expired (core saved-method-charges.ts); a session is
  * closed through the port, or locally when its provider cannot
  * (core session-lifecycle.ts). The counts cover all three.
@@ -132,7 +132,7 @@ export async function drainPaymentEvents(db: Database, env: Env, ctx: ExecutionC
   const events = await drainDuePaymentEvents(db, env, ctx);
   const commands = await reconcileDuePaymentCommands(db, env, ctx);
   // A placed order's payment page the buyer left idle is closed like a replaced one (in the same read batch).
-  const sessions = await cancelDueSessions(db, paymentCommandDeps(db, env, ctx), planLimits().background.paymentEventsPerDrain);
+  const sessions = await cancelDueSessions(db, paymentCommandDeps(db, env, ctx), storeLimits().background.paymentEventsPerDrain);
   return {
     scanned: events.scanned + commands.scanned + sessions.scanned,
     processed: events.processed + commands.processed + sessions.closed,
@@ -152,7 +152,7 @@ function paymentCommandDeps(db: Database, env: Env, ctx: ExecutionContext): Paym
 }
 
 async function reconcileDuePaymentCommands(db: Database, env: Env, ctx: ExecutionContext): Promise<{ scanned: number; processed: number }> {
-  const due = await listDuePaymentCommands(db, planLimits().background.paymentEventsPerDrain);
+  const due = await listDuePaymentCommands(db, storeLimits().background.paymentEventsPerDrain);
   if (due.length === 0) return { scanned: 0, processed: 0 };
   const deps = paymentCommandDeps(db, env, ctx);
   let processed = 0;
@@ -168,7 +168,7 @@ async function reconcileDuePaymentCommands(db: Database, env: Env, ctx: Executio
 }
 
 async function drainDuePaymentEvents(db: Database, env: Env, ctx: ExecutionContext): Promise<{ scanned: number; processed: number }> {
-  const due = await listDuePaymentEvents(db, planLimits().background.paymentEventsPerDrain);
+  const due = await listDuePaymentEvents(db, storeLimits().background.paymentEventsPerDrain);
   let processed = 0;
   for (const id of due) {
     const claim = await claimDuePaymentEvent(db, id);

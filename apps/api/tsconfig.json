@@ -18,6 +18,7 @@
     ],
     "module": "ESNext",
     "noEmit": true,
+    "incremental": true,
     "declaration": false,
     "declarationMap": false,
     "tsBuildInfoFile": "../../node_modules/.cache/tsbuild/api.tsbuildinfo"

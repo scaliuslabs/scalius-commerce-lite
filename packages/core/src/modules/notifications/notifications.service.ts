@@ -34,9 +34,10 @@ import {
     type OrderNotificationDeliveryTarget,
 } from "./order-notification-delivery-receipts";
 import {
-    getNotificationProviderBlock,
     isNotificationProviderBreakerFailure,
     markNotificationProviderBlocked,
+    notificationProviderPause,
+    resumeNotificationProvider,
 } from "./notification-provider-health";
 import {
     ORDER_NOTIFICATION_LABELS,
@@ -1626,24 +1627,11 @@ export async function recordProviderBlockedDeliveryIfNeeded(options: DeliveryRec
     recipient: string;
     recipientMasked: string;
 }): Promise<OrderNotificationChannelOutcome | null> {
-    const block = await getNotificationProviderBlock(options.db, {
+    const block = await notificationProviderPause(options.db, {
         channel: options.channel,
         provider: options.provider,
     });
     if (!block) return null;
-
-    if (block.source === "receipt") {
-        await markNotificationProviderBlocked(options.db, {
-            channel: block.channel,
-            provider: block.provider,
-            reason: block.reason,
-        }).catch((error: unknown) => {
-            console.error(
-                `[Notifications] Failed to restore ${block.channel}/${block.provider} provider block from delivery history:`,
-                error instanceof Error ? error.message : error,
-            );
-        });
-    }
 
     return await recordSkippedDelivery({
         db: options.db,
@@ -1727,6 +1715,10 @@ async function markAcceptedOutcome(
     receipt: OrderNotificationDeliveryReceiptClaim,
     result: DeliverySendResult,
 ): Promise<OrderNotificationChannelOutcome> {
+    // A trial send the provider took ends its channel's block. Best effort: the next trial ends it otherwise.
+    await resumeNotificationProvider(db, { channel: target.channel, provider: target.provider }).catch((error: unknown) => {
+        console.error(`[Notifications] Failed to end the ${target.channel} block:`, error instanceof Error ? error.name : "error");
+    });
     try {
         await markOrderNotificationDeliveryReceiptAccepted(db, receipt, {
             provider: result.provider,

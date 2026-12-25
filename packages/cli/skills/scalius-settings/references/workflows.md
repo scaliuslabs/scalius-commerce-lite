@@ -69,6 +69,6 @@ ops: dashboard.webhooks.list -> dashboard.webhooks.get -> dashboard.webhooks.cre
 
 ### Install, update or stop apps (`dashboard.apps-install`)
 ops: dashboard.apps.registry_list -> dashboard.apps.registry_settings_get -> dashboard.apps.registry_install -> dashboard.apps.update -> dashboard.apps.stop -> dashboard.apps.stop_third_party -> dashboard.apps.function_blocking_update -> dashboard.apps.get
-- Install and update only when installMode is dashboard (Workers Paid); otherwise give the merchant the installCommand.
+- Install and update only when liveInstalls is true; otherwise give the merchant the installCommand.
 
 More: [workflows-2.md](workflows-2.md)
