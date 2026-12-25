@@ -149,7 +149,7 @@ export const paymentProviderDescriptorSchema = z.object({
       }
     }
   }
-  // A hosted page returns the buyer, and a buyer may ask whether it went through.
+  // A hosted page returns the buyer; one who paid may never come back, and no notice may say so: the store asks.
   if (descriptor.flow === "hosted" && (!has("verifyReturn") || !has("queryPayment"))) {
     context.addIssue({ code: "custom", path: ["operations"], message: "A hosted payment provider implements verifyReturn and queryPayment." });
   }
