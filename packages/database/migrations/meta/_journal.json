@@ -1716,6 +1716,13 @@
       "when": 1798149600003,
       "tag": "0244_tax_reverses_the_sale",
       "breakpoints": true
+    },
+    {
+      "idx": 245,
+      "version": "6",
+      "when": 1798149600004,
+      "tag": "0245_inventory_restock",
+      "breakpoints": true
     }
   ]
 }

@@ -39,4 +39,4 @@ WHERE deleted_at IS NULL AND track_inventory <> 0
   AND stock - reserved_stock <= COALESCE(low_stock_threshold,
     (SELECT CAST(json_extract(value, '$.defaultLowStockThreshold') AS INTEGER) FROM settings WHERE category = 'inventory' AND key = 'document' AND json_valid(value)), 0);
 --> statement-breakpoint
-INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (238, '0238_inventory_restock', '2f0e0c570d23827b23763157b80626d31b6c36b1f5df5d736f9dfedd470a0e67');
+INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (245, '0245_inventory_restock', '2f0e0c570d23827b23763157b80626d31b6c36b1f5df5d736f9dfedd470a0e67');
