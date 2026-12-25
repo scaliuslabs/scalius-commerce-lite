@@ -1,5 +1,5 @@
 // A complete app that asks the buyer one line input, prices it and reads it back on the order.
-import { defineManifest, definePlugin, PLUGIN_API_VERSION, textFor } from "@scalius/plugin-sdk";
+import { defineManifest, definePlugin, PLUGIN_API_VERSION, t } from "@scalius/plugin-sdk";
 
 const APP_ID = "acme.engraving";
 const TEXT = `${APP_ID}.text`;
@@ -56,7 +56,7 @@ export default definePlugin({
           const letters = (line.properties[TEXT] ?? "").replace(/\s/gu, "").length;
           if (letters === 0) return [];
           // The add-on's title is the buyer's, in their language (`input.language`).
-          const title = textFor(language, { en: `Engraving, ${letters} letters`, bn: `খোদাই, ${letters}টি অক্ষর` });
+          const title = t(language, { words: { en: "Engraving, {letters} letters", bn: "খোদাই, {letters}টি অক্ষর" }, values: { letters } });
           return [{ lineId: line.lineId, amountMinor: perLetter * letters, currency: "store" as const, title }];
         }),
       };

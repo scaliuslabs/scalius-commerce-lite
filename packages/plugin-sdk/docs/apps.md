@@ -381,7 +381,7 @@ Small things most apps that talk to a service need, exported by the SDK root:
 - `decimalToMinor("125.50", "BDT")`: a service's decimal amount as exact integer minor units (`12550`) in the currency's own decimals; null for anything that is not exactly an amount.
 - `sameSecret(presented, expected)`: compares a webhook's token or signature in constant time; an empty expected secret never matches.
 - `multipartForm({ api_key, to })`: `{ headers, body }` of a `multipart/form-data` request, for `ctx.http.fetch(url, { method: "POST", ...multipartForm(fields) })`.
-- `textFor`, `moneyFor`: your words and amounts in a reader's language.
+- `t`, `moneyFor`: your words and amounts for a reader ([below](#a-sentence-in-several-languages)).
 
 ## Storage
 
@@ -586,13 +586,30 @@ translations: {
 
 - **Staff** read the dashboard's language: your name, pages, settings, objects, their fields and your custom fields. Your own admin screens pick theirs from `adminContext(request).locale`.
 - **Buyers** read the page's language: the product page, the cart, checkout (no-script and quick checkout included) and the order line draw your line inputs, checkout attributes and purchase options in it. A word you leave out falls back like every buyer word (`translationChain()`): the page's language, then the store's default, then your English. The order line keeps the words the buyer saw; the stored values never change.
-- **Your checkout functions** hear the buyer's language as `input.language` ([Commerce hooks](commerce-hooks.md#the-buyers-language)): answer add-on titles and error messages in it with `textFor(input.language, { en, bn })`.
-- `translationCoverage(manifest, "bn").missing` (`@scalius/plugin-sdk/manifest`) lists every word still English; a first-party app ships with none.
+- **Your checkout functions** hear the buyer's language as `input.language` ([Commerce hooks](commerce-hooks.md#the-buyers-language)): answer add-on titles and error messages in it with `t(input, { en, bn })`.
+- `translationCoverage(manifest, "bn")` (`@scalius/plugin-sdk/manifest`) lists every word still English (`missing`) and every sentence whose `{marks}` do not fit (`errors`); a first-party app ships with none.
 
 
 ### A sentence in several languages
 
-Wherever the contract takes an `AppText`, write one string (English, as the manifest is) or the sentence by language with English among them: `{ en: "Enter the API key.", bn: "এপিআই কী দিন।" }`. The platform shows each reader their exact language (`pt-BR`), else its base language (`pt`), else English.
+Wherever the contract takes an `AppText`, hand it over as it is; the platform shows each reader their exact language (`pt-BR`), else its base language (`pt`), else English. Write:
+
+- one string, in English as the manifest is;
+- the sentence by language, English among them: `{ en: "Points", bn: "পয়েন্ট" }`;
+- that with values, because digits, grouping and money differ by language:
+
+  ```ts fragment
+  {
+    words: { en: "Use {points} points (−{off})", bn: "{points} পয়েন্ট ব্যবহার করুন (−{off})" },
+    values: { points: 1250, off: { amountMinor: 25_000, currency: "BDT" } },
+  } // "Use 1,250 points (−৳250)", "১,২৫০ পয়েন্ট ব্যবহার করুন (−৳২৫০)"
+  ```
+
+  A value is a number, an amount in minor units, a string shown as it is (a courier's name), or words by language. Numbers and amounts are written as the rest of the reader's page, also where your words fall back to English ("1.250 left at 18,99 € off" on a German page). Never format a number into the words yourself: a translator cannot move it, and its digits stay in one language.
+
+Your own markup needs a plain string: `t(where, text)` reads an `AppText` for a storefront context, a handler's `ctx`, a function's input, an `adminContext(request)` or a language tag.
+
+An app others may translate names its sentences once: `const words = defineWords({ points: { en: "{n} points", bn: "{n} পয়েন্ট" } })`. They stay `AppText` (`{ words: words.points, values: { n } }`), and the names are the keys a word pack translates, so a key never changes its meaning. Test both: `translationCoverage(manifest, "bn", words)` answers what is `missing` in a language and the `errors` of its marks (one without a value, or one a language leaves out).
 
 ### Merchant text in the store's languages
 

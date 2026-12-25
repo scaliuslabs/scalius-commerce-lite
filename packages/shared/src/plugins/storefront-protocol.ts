@@ -76,7 +76,7 @@ export function storefrontComponentProductSlot(targets: readonly string[]): Stor
 }
 
 /** Where an app component renders: a component slot, or `page` (an app page its proxy route answers). */
-export const STOREFRONT_COMPONENT_TARGETS = [...STOREFRONT_COMPONENT_SLOTS, "page"] as const;
+export const STOREFRONT_COMPONENT_TARGETS = /* @__PURE__ */ (() => [...STOREFRONT_COMPONENT_SLOTS, "page"] as const)();
 export type StorefrontComponentTarget = (typeof STOREFRONT_COMPONENT_TARGETS)[number];
 
 /** Slots on the buyer's own pages that storefront extensions (`storefront.extensions`) fill, with the page group that draws each. */
@@ -112,7 +112,7 @@ export const STOREFRONT_UI_SLOT_PAGES = {
 } as const;
 export type StorefrontUiSlot = keyof typeof STOREFRONT_UI_SLOT_PAGES;
 export type StorefrontUiSlotPage = (typeof STOREFRONT_UI_SLOT_PAGES)[StorefrontUiSlot];
-export const STOREFRONT_UI_SLOTS = Object.keys(STOREFRONT_UI_SLOT_PAGES) as [StorefrontUiSlot, ...StorefrontUiSlot[]];
+export const STOREFRONT_UI_SLOTS = /* @__PURE__ */ Object.keys(STOREFRONT_UI_SLOT_PAGES) as [StorefrontUiSlot, ...StorefrontUiSlot[]];
 
 /**
  * The UI slots drawn under each line: a cart's (`cart.line.after`, one run
@@ -315,7 +315,7 @@ export const STOREFRONT_STYLE_FUNCTIONS = [
 ] as const;
 
 /** Budgets the packer and the upload enforce, and the storefront holds a render to. */
-export const STOREFRONT_COMPONENT_LIMITS = {
+export const STOREFRONT_COMPONENT_LIMITS = /* @__PURE__ */ (() => ({
   /** The compiled module (server side; loaded on an isolate's first render). */
   moduleBytes: 512 * 1024,
   /** The one stylesheet. */
@@ -361,7 +361,7 @@ export const STOREFRONT_COMPONENT_LIMITS = {
   batchJobs: 120,
   /** `image` settings one unit skin (header, footer, card, product page, listing) declares; they resolve with the layout read. */
   skinImages: 8,
-} as const;
+} as const))();
 
 /** Public file types an app may ship (fonts and images). */
 export const STOREFRONT_PUBLIC_FILE_TYPES: Readonly<Record<string, string>> = {

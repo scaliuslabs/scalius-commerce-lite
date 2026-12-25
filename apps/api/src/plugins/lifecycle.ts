@@ -35,12 +35,15 @@ import type { PluginManifest } from "@scalius/shared/plugins";
 import { deleteAppDataAround } from "./app-data";
 import { PluginHost, type PluginHostOptions } from "./host";
 import { putServicesToUse } from "./provider-adoption";
+import type { ServiceAnswer } from "../schemas/service-answers";
 
 export interface LifecycleContext {
   db: Database;
   env: Env;
   ctx: ExecutionContext;
   loaderFor?: PluginHostOptions["loaderFor"];
+  /** The staff member's language, for a service's own words. */
+  language?: string | null;
 }
 
 function hostFor(context: LifecycleContext): PluginHost {
@@ -51,7 +54,7 @@ export async function activatePluginWithHooks(
   context: LifecycleContext,
   pluginId: string,
   options: { actorUserId: string; expectedRevision: number; expectedGrantKey: string; features?: readonly string[] },
-): Promise<{ installation: PluginInstallation; hookError: string | null }> {
+): Promise<{ installation: PluginInstallation; hookError: string | null; services: ServiceAnswer[] }> {
   const before = await requirePluginInstallation(context.db, pluginId);
   let installation: PluginInstallation;
   try {
@@ -61,7 +64,7 @@ export async function activatePluginWithHooks(
     const failed = await requirePluginInstallation(context.db, pluginId);
     const restored = startsWaitingRelease(before)
       ? await rollBackWaitingRelease(context, failed, error.message) : null;
-    return { installation: restored ?? failed, hookError: restored ? `The update was undone. ${error.message}` : error.message };
+    return { installation: restored ?? failed, hookError: restored ? `The update was undone. ${error.message}` : error.message, services: [] };
   }
   const turnedOn = installation.features.filter((feature) => !before.features.includes(feature));
   const host = hostFor(context);
@@ -73,9 +76,9 @@ export async function activatePluginWithHooks(
     const failure = await startNewRelease(host, installation);
     if (failure) {
       const restored = await rollBackWaitingRelease(context, installation, failure);
-      if (restored) return { installation: restored, hookError: `The update was undone. ${failure}` };
+      if (restored) return { installation: restored, hookError: `The update was undone. ${failure}`, services: [] };
       await markPluginFailed(context.db, pluginId, failure);
-      return { installation: await requirePluginInstallation(context.db, pluginId), hookError: failure };
+      return { installation: await requirePluginInstallation(context.db, pluginId), hookError: failure, services: [] };
     }
     // It started: the release it replaced can no longer come back.
     await forgetRollbackPoint(context.env, pluginId);
@@ -94,8 +97,8 @@ export async function activatePluginWithHooks(
   }
   const running = await requirePluginInstallation(context.db, pluginId);
   // Approved features adopt like ones turned on later (provider-adoption.ts).
-  await putServicesToUse(context, running, { turnedOn, restarted: before.status !== "active" });
-  return { installation: running, hookError };
+  const services = await putServicesToUse(context, running, { turnedOn, started: true });
+  return { installation: running, hookError, services };
 }
 
 /** An activation that starts stored code the app was not running (bundled code starts with the deployment). */
@@ -107,7 +110,7 @@ export async function setPluginFeatureWithHooks(
   context: LifecycleContext,
   pluginId: string,
   options: { feature: string; enabled: boolean; expectedRevision: number; expectedGrantKey?: string; actorUserId?: string },
-): Promise<{ installation: PluginInstallation; changed: boolean; hookError: string | null }> {
+): Promise<{ installation: PluginInstallation; changed: boolean; hookError: string | null; services: ServiceAnswer[] }> {
   let hookError: string | null = null;
   if (!options.enabled) {
     const current = await requirePluginInstallation(context.db, pluginId);
@@ -123,10 +126,10 @@ export async function setPluginFeatureWithHooks(
     if (!outcome.ok) hookError = outcome.error;
     const running = await requirePluginInstallation(context.db, pluginId);
     // Its payment providers join checkout, a ready SMS provider becomes the SMS service (provider-adoption.ts).
-    await putServicesToUse(context, running, { turnedOn: [options.feature] });
-    return { installation: running, changed: true, hookError };
+    const services = await putServicesToUse(context, running, { turnedOn: [options.feature] });
+    return { installation: running, changed: true, hookError, services };
   }
-  return { ...result, hookError };
+  return { ...result, hookError, services: [] };
 }
 
 export async function deactivatePluginWithHooks(
@@ -163,7 +166,7 @@ export async function updatePluginToRelease(
   current: PluginInstallation,
   release: { manifest: PluginManifest; sha256: string; signerKeyId: string | null; source: "registry" | "upload" },
   options: { expectedRevision: number; acceptedSignerKeyId?: string | null },
-): Promise<{ installation: PluginInstallation; rolledBack: boolean; error: string | null }> {
+): Promise<{ installation: PluginInstallation; rolledBack: boolean; error: string | null; services: ServiceAnswer[] }> {
   if (current.source === "bundled") {
     throw new PluginError("installation_source_conflict", `${current.manifest.name} is compiled into this deployment: update it with pnpm plugin add, then deploy.`);
   }
@@ -183,25 +186,26 @@ export async function updatePluginToRelease(
       undoing: release.sha256,
       reason: `Update to ${release.manifest.version} was rolled back. ${error.message}`,
     });
-    return { installation: restored, rolledBack: true, error: error.message };
+    return { installation: restored, rolledBack: true, error: error.message, services: [] };
   }
   if (updated.status !== "active") {
     // An app that is not running starts the release later: keep the one it last ran, guarding exactly this release.
     await saveRollbackPoint(context.env, current, updated.bundleSha256);
-    return { installation: updated, rolledBack: false, error: null };
+    return { installation: updated, rolledBack: false, error: null, services: [] };
   }
   // It runs now: no saved release can come back over it.
   await forgetRollbackPoint(context.env, current.pluginId);
   const host = hostFor(context);
   const failure = await startNewRelease(host, updated);
   if (!failure) {
-    return { installation: await requirePluginInstallation(context.db, current.pluginId), rolledBack: false, error: null };
+    const running = await requirePluginInstallation(context.db, current.pluginId);
+    return { installation: running, rolledBack: false, error: null, services: await putServicesToUse(context, running, { started: true }) };
   }
   const restored = await restorePluginRelease(context.db, current, {
     undoing: updated.bundleSha256,
     reason: `Update to ${release.manifest.version} was rolled back. ${failure}`,
   });
-  return { installation: restored, rolledBack: true, error: failure };
+  return { installation: restored, rolledBack: true, error: failure, services: [] };
 }
 
 /** Loads a new release without running it, then runs its pending data updates; the failure in plain words, or null. */

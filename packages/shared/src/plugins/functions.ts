@@ -364,7 +364,7 @@ const now = z.iso.datetime().optional();
  * The buyer's language (a BCP 47 tag, `bn`): the language of the storefront
  * presence the order or quote comes from, else the store's default, as the
  * buyer's emails speak it. Answer an add-on's title or an error's message in
- * it (`textFor(input.language, { en, bn })`). The host always sends it.
+ * it (`t(input, { en, bn })`). The host always sends it.
  */
 const language = z.string().min(2).max(35).regex(/^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{1,8})*$/).optional();
 
