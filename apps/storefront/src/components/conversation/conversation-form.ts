@@ -3,6 +3,7 @@
 // fetch, asks for JSON, and merges new rows into the thread. The message text
 // stays in the request body and is never logged or sent to analytics.
 
+import { sayInvalidInPageWords } from "@/lib/invalid-in-page-words";
 import {
   checkAttachmentFiles,
   conversationCopy,
@@ -221,6 +222,7 @@ let identityBound = false;
 
 /** Enhances every conversation form on the page once. */
 export function bindConversationForms(): void {
+  sayInvalidInPageWords();
   if (!identityBound) {
     identityBound = true;
     const changed = () => {

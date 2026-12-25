@@ -10,11 +10,9 @@ import { defaultPriceIncrementMinor, type PricingCurrency } from "@scalius/share
 import { isDepositPaymentRequired } from "@scalius/shared/checkout-payment";
 import { fromMinor, toMinor } from "@scalius/shared/money";
 import {
-    convertStoreCurrencyMinor,
     isForeignPresentment,
     presentmentFx,
     type PresentmentMoney,
-    type StoreCurrencyRate,
 } from "@scalius/shared/presentment";
 import {
   buildStorefrontTaxAllocationLineId,
@@ -595,15 +593,11 @@ export async function quoteStorefrontGiftCardTender(
     input: {
         handles: readonly string[];
         masterSecret: string | null;
-        taxQuote: Pick<TaxQuote, "currencyCode" | "totalMinor" | "lines">;
+        taxQuote: Pick<TaxQuote, "totalMinor" | "lines">;
         /** Tax allocation line ids of the gift-card lines. */
         giftCardLineIds: ReadonlySet<string>;
-        /**
-         * The order's currency and rate (MARKETS-DESIGN step 6): a card in the
-         * shop currency or the order's pays at the locked rate (Shopify's rule).
-         * Absent: only cards in the order's currency pay.
-         */
-        money?: PresentmentMoney;
+        /** The order's currency and rate: a card in any currency of the store pays at the store's rates (MARKETS-DESIGN step 6). */
+        money: PresentmentMoney;
     },
 ): Promise<StorefrontGiftCardTenderSummary> {
     const giftCardLineTotalMinor = input.taxQuote.lines
@@ -621,12 +615,10 @@ export async function quoteStorefrontGiftCardTender(
     };
     if (handles.length === 0) return none;
 
-    const rates = giftCardTenderRates(input.money);
     const quote = await quoteGiftCardTender(db, {
         handles,
         masterSecret: input.masterSecret,
-        currencyCode: input.taxQuote.currencyCode,
-        ...(rates ? { rates } : {}),
+        money: input.money,
         totalMinor: input.taxQuote.totalMinor,
         giftCardLineTotalMinor,
         // A deposit plan is never made for an order with gift cards: the
@@ -666,28 +658,14 @@ export async function quoteStorefrontGiftCardTender(
         giftCardLineTotalMinor,
         applied: quote.tender.applied.map((application) => {
             const card = cardById.get(application.id)!;
-            // A card in another currency is debited the application converted
-            // up at the locked rate, never above its balance (recorded as the
-            // tender's settlement).
-            const cardRate = card.cardCurrencyCode !== input.taxQuote.currencyCode
-                ? rates?.find((rate) => rate.code === card.cardCurrencyCode)
-                : undefined;
-            const orderRate = rates?.find((rate) => rate.code === input.taxQuote.currencyCode);
             return {
                 giftCardId: application.id,
                 handle: card.handle,
                 last4: card.last4,
                 appliedMinor: application.appliedMinor,
                 balanceMinor: card.balanceMinor,
-                ...(cardRate && orderRate ? {
-                    card: {
-                        currencyCode: card.cardCurrencyCode,
-                        debitMinor: Math.min(
-                            card.cardBalanceMinor,
-                            convertStoreCurrencyMinor(application.appliedMinor, orderRate, cardRate, "up"),
-                        ),
-                    },
-                } : {}),
+                // Recorded as the tender's settlement.
+                ...(card.debit ? { card: card.debit(application.appliedMinor) } : {}),
             };
         }),
         appliedTotalMinor: quote.tender.appliedTotalMinor,
@@ -695,19 +673,6 @@ export async function quoteStorefrontGiftCardTender(
         unusableHandles: quote.unusableHandles,
         issues,
     };
-}
-
-/**
- * The store currencies a gift card may be in for an order in `money`'s
- * currency: the order's own and the shop currency, with their rates (units
- * per shop unit). Null for a shop-currency order (only its own currency).
- */
-export function giftCardTenderRates(money: PresentmentMoney | undefined): StoreCurrencyRate[] | null {
-    if (!money || !isForeignPresentment(money)) return null;
-    return [
-        { code: money.currencyCode, decimalPlaces: money.decimalPlaces, rate: money.rate },
-        { code: money.shopCurrencyCode, decimalPlaces: money.shopDecimalPlaces, rate: "1" },
-    ];
 }
 
 /**

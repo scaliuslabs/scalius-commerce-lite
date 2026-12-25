@@ -51,7 +51,7 @@
 //   a style target names is drawn by a row of that target); with no tokens,
 //   to a surface the anatomy names, and the page shows no paint of its own;
 // - every text at its contrast floor against its worst pixel behind it, no
-//   budget (the text hidden, the page photographed); a field's value or
+//   budget (the text hidden, the page photographed, blanks left out); a field's value or
 //   placeholder at its 5th-percentile pixel less 0.05 (its box holds its ring);
 // - every text whole: nothing cut sideways, no glyph cut by a clip, no word
 //   broken inside itself that fits whole on a line of its box; an app's
@@ -493,6 +493,17 @@ const REGRESSIONS = {
   } }, tokens: { cart: {
     "@outer": { background: "muted", padding: 48 }, "@inner": { background: "card", padding: 48, "border-width": 4, radius: 32 }, "@line": { columns: [40, "1fr", "min-content"], gap: 0 },
     "summary-total-label": { size: 20 }, action: { size: 20, weight: "700" }, "ui.row": { gap: 48 },
+  } } } },
+  "weekly seeds 108 and 114: columns in a narrower column, and a word longer than the page": { viewports: [{ width: 320, scheme: "dark" }, { width: 1280, scheme: "light" }], privatePages: { pages: { cart: { layout: [
+    { type: "part", part: "notices" },
+    { type: "layout", layout: "columns", hook: "outer", children: [
+      { type: "layout", layout: "columns", hook: "inner", children: [{ type: "layout", layout: "fold", children: [{ type: "part", part: "lines" }, { type: "part", part: "summary" }, { type: "target", target: "cart.page.summary" }] }, { type: "target", target: "cart.page.below" }] },
+      { type: "part", part: "details" },
+    ] },
+  ] } }, tokens: { cart: { "@outer": { "columns-wide": [480, "auto"] }, "@inner": { "columns-wide": ["2fr", "2fr"], background: "card", padding: 48 } } }, labels: { "cart.intro": { en: "W".repeat(200) } } } },
+  // The offer's sentence ends a line in a blank that hangs over its row's border: nothing a buyer reads.
+  "weekly seed 229: a sentence that fills its row to the border": { states: ["customer"], viewports: [{ width: 390, scheme: "dark" }], request: { palette: "fresh" }, privatePages: { pages: { cart: { frame: "narrow" } }, tokens: { cart: {
+    lines: { background: "background", padding: 0 }, line: { background: "#f8f5ff", radius: 22, padding: 48, "border-width": 3, "border-style": "solid" }, "line-image": { width: 40, height: 40, "width-wide": 40 }, "ui.stack": { background: "#fffbeb", text: "#111111", radius: 7, padding: 4, gap: 1 },
   } } } },
   "a line's details as its values on one line": { privatePages: { pages: { cart: { items: { line: [{ type: "part", part: "image" }, { type: "layout", layout: "stack", children: [{ type: "part", part: "details", variant: "values" }, { type: "part", part: "title" }, { type: "part", part: "inputs" }, { type: "target", target: "cart.line.after" }, { type: "part", part: "price" }, { type: "part", part: "quantity" }, { type: "part", part: "remove" }, { type: "part", part: "limit" }, { type: "part", part: "issue" }, { type: "part", part: "rule" }] }] } } } } },
   // Where the theme places the store's controls (`privatePages.controls`), in a store with the light or dark switch
@@ -1338,6 +1349,18 @@ function prominence(scope) {
   return problems;
 }
 
+/** A text's boxes, word by word: a blank draws nothing, and the one that ends a `pre-wrap` line hangs over whatever is beside it. */
+function installWordBoxes() {
+  window.__ptWordBoxes = (node) => {
+    const range = document.createRange();
+    return [...node.data.matchAll(/\S+/g)].flatMap((word) => {
+      range.setStart(node, word.index);
+      range.setEnd(node, word.index + word[0].length);
+      return [...range.getClientRects()];
+    });
+  };
+}
+
 /**
  * Installed in every page before its scripts: whether a filled action (Place order, Pay, Confirm) is found on what is
  * behind it (WCAG 1.4.11), as the save's `boundary: "fill"` rows are: by its fill at 3:1, or by a drawn edge, every
@@ -1865,8 +1888,6 @@ async function textContrast(page, texts) {
           const pad = (side) => Number.parseFloat(style[`padding${side}`]) + Number.parseFloat(style[`border${side}Width`]);
           return { element, rects: [{ x: box.left + pad("Left"), y: box.top + pad("Top"), w: box.width - pad("Left") - pad("Right") - (field.tagName === "SELECT" ? 24 : 0), h: box.height - pad("Top") - pad("Bottom") }].filter((rect) => rect.w >= 4 && rect.h >= 4) };
         }
-        const range = document.createRange();
-        range.selectNodeContents(node);
         // Only what is drawn: each line cut to the boxes that clip it (a clamped title's hidden lines are not words a buyer reads).
         const clips = [];
         for (let at = element; at && at !== document.body; at = at.parentElement) {
@@ -1875,7 +1896,7 @@ async function textContrast(page, texts) {
         }
         return {
           element,
-          rects: [...range.getClientRects()].map((rect) => {
+          rects: window.__ptWordBoxes(node).map((rect) => {
             let [left, top, right, bottom] = [rect.left, rect.top, rect.right, rect.bottom];
             for (const clip of clips) [left, top, right, bottom] = [Math.max(left, clip.left), Math.max(top, clip.top), Math.min(right, clip.right), Math.min(bottom, clip.bottom)];
             return { x: left, y: top, w: right - left, h: bottom - top };
@@ -2099,11 +2120,9 @@ async function hovers(page, controls) {
       for (let node = walker.nextNode(); node; node = walker.nextNode()) {
         const parent = node.parentElement;
         if (!node.textContent.trim() || !parent || parent.closest(".sr-only") || getComputedStyle(parent).clipPath !== "none") continue;
-        const range = document.createRange();
-        range.selectNodeContents(node);
         const style = getComputedStyle(parent);
         const size = Number.parseFloat(style.fontSize);
-        const rects = [...range.getClientRects()].map((rect) => ({ x: rect.left - clip.x, y: rect.top - clip.y, w: rect.width, h: rect.height })).filter((rect) => rect.w >= 2 && rect.h >= 4);
+        const rects = window.__ptWordBoxes(node).map((rect) => ({ x: rect.left - clip.x, y: rect.top - clip.y, w: rect.width, h: rect.height })).filter((rect) => rect.w >= 2 && rect.h >= 4);
         if (rects.length > 0) out.push({ text: node.textContent.trim().slice(0, 30), color: style.color, large: size >= 24 || (size >= 18.6 && Number(style.fontWeight) >= 700), rects });
       }
       return { words: out, underlined };
@@ -2871,6 +2890,7 @@ try {
           if (plan.length === 0) continue;
           const context = await browser.newContext({ colorScheme: scheme, viewport: { width: 1280, height: 900 }, hasTouch: touch });
           await context.addInitScript(installActionFound);
+          await context.addInitScript(installWordBoxes);
           await context.addInitScript(installLayoutShifts);
           await context.addInitScript((entries) => { for (const [key, value] of Object.entries(entries)) localStorage.setItem(key, value); }, storage);
           for (const each of plan) {

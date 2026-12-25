@@ -1548,6 +1548,7 @@ export type AgentContextCart = {
         variantLabel: string | null;
         requestedQuantity: number;
         availableQuantity?: number;
+        heldInCart?: boolean;
         submittedPrice?: number;
         currentPrice?: number;
     }>;
@@ -1739,6 +1740,7 @@ export type StorefrontCartIssue = {
     variantLabel: string | null;
     requestedQuantity: number;
     availableQuantity?: number;
+    heldInCart?: boolean;
     submittedPrice?: number;
     currentPrice?: number;
     propertyKey?: string | null;
@@ -8330,6 +8332,10 @@ export type StoreLanguage = {
      * Market web addresses in this language (`en-in`; `''` is the store's own URL).
      */
     presences: Array<string>;
+    /**
+     * Where buyers read it now, as subfolders of the store (`bn` is `/bn`; `''` is the store's own URL); empty while unpublished.
+     */
+    livePaths: Array<string>;
     /**
      * Resources with a translation in this language (any market).
      */
@@ -57411,6 +57417,10 @@ export type GetApiV1AdminInventoryLevelsResponses = {
                 variantId: string;
                 locationId: string;
                 onHand: number;
+                /**
+                 * Of those, the units a transfer can take: never ones open orders hold
+                 */
+                movable: number;
             }>;
             /**
              * Units coming to each location (not on hand); rows with nothing incoming are omitted
@@ -63151,12 +63161,6 @@ export type GetApiV1AdminDashboardHomeSummaryResponses = {
                     revenue: number | null;
                     orderGrowth: number | null;
                     revenueGrowth: number | null;
-                    orderStatus: {
-                        delivered: number;
-                        processing: number;
-                        shipping: number;
-                        cancelled: number;
-                    } | null;
                 };
                 lastMonth: {
                     orders: number | null;
@@ -63200,7 +63204,7 @@ export type GetApiV1AdminDashboardActivityResponses = {
                 date: string;
                 orders: number | null;
                 revenue: number | null;
-                newCustomers: number;
+                newCustomers: number | null;
             }>;
         };
     };
@@ -75203,6 +75207,18 @@ export type GetApiV1AdminSettingsProvidersResponses = {
                 environment: 'test' | 'live' | 'unknown';
                 connection: AppProviderConnection;
             }>;
+            /**
+             * The port's services in installed apps whose feature is off (turned on with dashboard.apps.feature_enable).
+             */
+            switchedOff: Array<{
+                id: string;
+                pluginId: string;
+                appName: string;
+                featureId: string;
+                appActive: boolean;
+                name: string;
+                icon: string | null;
+            }>;
         };
     };
 };
@@ -77697,11 +77713,11 @@ export type GetApiV1AdminOrdersCatalogProductsResponses = {
                  */
                 onHand: number | null;
                 /**
-                 * Units tracked SKUs can still sell: on hand minus open orders, never below 0 per SKU; null when no SKU tracks quantity.
+                 * Units the SKUs can still sell: on hand minus open orders, never below 0 per SKU, a bundle's from its items; null when nothing limits them.
                  */
                 available: number | null;
                 /**
-                 * Some SKUs carry their own discount.
+                 * Some SKUs are on sale and others are not.
                  */
                 hasVariantDiscount: boolean;
                 /**
@@ -84209,11 +84225,11 @@ export type GetApiV1AdminProductsResponses = {
                  */
                 onHand: number | null;
                 /**
-                 * Units tracked SKUs can still sell: on hand minus open orders, never below 0 per SKU; null when no SKU tracks quantity.
+                 * Units the SKUs can still sell: on hand minus open orders, never below 0 per SKU, a bundle's from its items; null when nothing limits them.
                  */
                 available: number | null;
                 /**
-                 * Some SKUs carry their own discount.
+                 * Some SKUs are on sale and others are not.
                  */
                 hasVariantDiscount: boolean;
                 /**
@@ -90369,7 +90385,6 @@ export type PostApiV1AdminAttributesBulkDeleteResponse = PostApiV1AdminAttribute
 export type PostApiV1AdminAttributesBulkRestoreData = {
     body: {
         ids: Array<string>;
-        permanent?: boolean;
     };
     path?: never;
     query?: never;
@@ -91511,7 +91526,14 @@ export type GetApiV1AdminTaxesRatesResponse = GetApiV1AdminTaxesRatesResponses[k
 
 export type PostApiV1AdminTaxesRatesData = {
     body: {
-        taxClassId: string;
+        /**
+         * The rate's tax class. Send it or `newTaxClassName`, one of the two.
+         */
+        taxClassId?: string;
+        /**
+         * Starts a tax class of this name with the rate, in one step; the store's default class when it has none.
+         */
+        newTaxClassName?: string;
         taxRegionId: string;
         name: string;
         rateBps: number;

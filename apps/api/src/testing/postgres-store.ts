@@ -29,7 +29,7 @@ interface TestWorker {
 type Json = any;
 export interface Answer { status: number; data: Json; error: { code?: string; message: string; details?: unknown } | undefined; text: string }
 
-/** What every flow sells and where it goes: two products, a service, a courier and a counter to collect at. */
+/** What every flow sells and where it goes: two products, a service, a courier and a counter to collect at, in taka. */
 const SEED = `
   INSERT INTO places (id, name, country_code, level, parent_id, external_ids, metadata, is_active) VALUES
     ('city_1', 'Dhaka', 'BD', 1, NULL, '{}', '{}', 1), ('zone_1', 'Gulshan', 'BD', 2, 'city_1', '{}', '{}', 1);
@@ -43,6 +43,10 @@ const SEED = `
   INSERT INTO product_variants (id, product_id, sku, price_minor, stock, is_default, track_inventory, fulfillment_kind) VALUES
     ('v_tea', 'p_tea', 'TEA-1', 50000, 50, 1, 1, 'physical'), ('v_mug', 'p_mug', 'MUG-1', 30000, 50, 1, 1, 'physical'),
     ('v_fit', 'p_fit', 'FIT-1', 20000, 0, 1, 0, 'service');
+  INSERT INTO settings (id, key, value, type, category) VALUES
+    ('s_currency', 'document', '{"currencyCode":"BDT","currencySymbol":"৳","usdExchangeRate":"1"}', 'json', 'currency'),
+    ('s_email', 'document', '{"provider":"cloudflare","sender":"shop@shop.test","resendApiKey":""}', 'json', 'email'),
+    ('s_auth', 'document', '{"email":"optional","whatsapp":"off","channels":["email"]}', 'json', 'customer_auth');
 `;
 const PRICE: Record<string, { productId: string; price: number }> = {
   v_tea: { productId: "p_tea", price: 500 }, v_mug: { productId: "p_mug", price: 300 }, v_fit: { productId: "p_fit", price: 200 },
@@ -53,7 +57,7 @@ export const lines = (cart: Record<string, number>) =>
   Object.entries(cart).map(([variantId, quantity]) => ({ productId: PRICE[variantId]!.productId, variantId, quantity }));
 
 export async function createPostgresStore(label: string) {
-  const { client, url } = await createNativePostgres({ label });
+  const { client, url } = await createNativePostgres({ label, icuLocale: "en-US" });
   await client.query(SEED);
   const problems: string[] = [];
   const spy = vi.spyOn(console, "error").mockImplementation((...parts: unknown[]) => {

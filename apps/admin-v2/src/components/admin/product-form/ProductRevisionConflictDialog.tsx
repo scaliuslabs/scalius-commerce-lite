@@ -9,13 +9,13 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "~/components/ui/alert-dialog";
-import type { ProductRevisionConflict } from "~/lib/admin-api-conflicts";
+import type { RevisionConflict } from "~/lib/admin-api-conflicts";
 import { useMessages } from "~/i18n";
 import { productLaterMessages } from "~/i18n/products-later";
 
 interface ProductRevisionConflictDialogProps {
   open: boolean;
-  conflict: ProductRevisionConflict | null;
+  conflict: RevisionConflict | null;
   isReloading: boolean;
   reloadError: string | null;
   onOpenChange: (open: boolean) => void;

@@ -219,6 +219,12 @@ export const PERMISSIONS = {
   SETTINGS_FRAUD_CHECKER_EDIT: "settings.fraud_checker.edit",
 
   // =============================================
+  // Settings - Payment Keys (1 permission) - SENSITIVE: whose account card
+  // payments go to
+  // =============================================
+  SETTINGS_PAYMENT_KEYS_EDIT: "settings.payment_keys.edit",
+
+  // =============================================
   // Settings - Cache (2 permissions)
   // =============================================
   SETTINGS_CACHE_MANAGE: "settings.cache.manage",

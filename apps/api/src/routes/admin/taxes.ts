@@ -367,7 +367,9 @@ app.openapi(deleteClassRoute, async (c) => {
 });
 
 const rateBodySchema = z.object({
-  taxClassId: z.string().min(1).max(180),
+  taxClassId: z.string().min(1).max(180).optional().openapi({ description: "The rate's tax class. Send it or `newTaxClassName`, one of the two." }),
+  newTaxClassName: z.string().trim().min(1).max(120).optional()
+    .openapi({ description: "Starts a tax class of this name with the rate, in one step; the store's default class when it has none." }),
   taxRegionId: z.string().min(1).max(180),
   name: z.string().trim().min(1).max(120),
   rateBps: z.number().int().min(0).max(10_000),
@@ -753,7 +755,7 @@ const previewRoute = createRoute({
   when: "Use when checking what tax a sample order at an address would pay.",
   tags: ["Admin - Taxes"],
   summary: "Preview the tax of a sample order at an address, server-side",
-  description: "Uses the saved regions, rates and provider, and the market of the address's country for whether prices include tax. A Bangladesh address names its City and Thana (and Area); another country's names its admin area or postal code. Without an address the order is taxed where the store ships from.",
+  description: "Uses the saved regions, rates and provider, also while tax is turned off, and the market of the address's country for whether prices include tax. A Bangladesh address names its City and Thana (and Area); another country's names its admin area or postal code. Without an address the order is taxed where the store ships from.",
   request: { body: jsonBody(z.object({
     amount: majorMoney(z.number().min(0).max(1_000_000_000)),
     quantity: z.number().int().min(1).max(MAX_LINE_QUANTITY).default(1),
@@ -820,7 +822,7 @@ app.openapi(previewRoute, async (c) => {
     shippingMinor: toMinor(body.shippingAmount, currency.decimalPlaces),
     discountMinor: toMinor(body.discountAmount, currency.decimalPlaces),
     currency: { code: currency.code, decimalPlaces: currency.decimalPlaces, priceIncrementMinor: currency.priceIncrementMinor },
-  }, undefined, { apps: requestAppProviders(c) });
+  }, undefined, { apps: requestAppProviders(c), sample: true });
   return ok(c, {
     displayLabel: quote.displayLabel,
     pricesIncludeTax: quote.pricesIncludeTax,

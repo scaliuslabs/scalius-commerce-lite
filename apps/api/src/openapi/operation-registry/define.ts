@@ -18,7 +18,8 @@ export interface ValidatedRequest {
 }
 /* eslint-enable @typescript-eslint/no-explicit-any */
 
-export interface OperationDeclaration<R extends RouteConfig & { operationId: string }, Input> extends Required<OperationPolicy> {
+export interface OperationDeclaration<R extends RouteConfig & { operationId: string }, Input>
+  extends Required<Omit<OperationPolicy, "optionPermissions">>, Pick<OperationPolicy, "optionPermissions"> {
   /** As `createRoute` takes it; `summary` is the approval's change row (mcp/confirm-summary.ts). */
   route: R;
   /** The validated request as the service's input: the handler and the prepare both run it. */
@@ -29,9 +30,9 @@ export interface OperationDeclaration<R extends RouteConfig & { operationId: str
 
 /** Declares one operation (see the top of this file). */
 export function defineOperation<const R extends RouteConfig & { operationId: string }, Input>(
-  { route, permission, agent, when, ...declaration }: OperationDeclaration<R, Input>,
+  { route, permission, optionPermissions, agent, when, ...declaration }: OperationDeclaration<R, Input>,
 ) {
-  return { ...declaration, route: createRoute({ ...route, permission, agent, when }) };
+  return { ...declaration, route: createRoute({ ...route, permission, ...(optionPermissions ? { optionPermissions } : {}), agent, when }) };
 }
 
 /** The validated request of a declared operation's route, for its `input`. */

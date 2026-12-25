@@ -58,6 +58,7 @@ import { useSaveBar } from "../shared/SaveBar";
 import { OfficialProviderMark, type ProviderMarkId } from "./provider-marks";
 import { SettingsLoadFailure } from "./SettingsLoadFailure";
 import { SettingsCard, SettingsCardLoading, SettingsDialog, SettingsField, SettingsRow } from "./SettingsPage";
+import { SwitchedOffServices, useSwitchedOffServices } from "./SwitchedOffServices";
 import { sameFormValue } from "~/lib/form-values";
 import { useCommand } from "~/lib/use-command";
 
@@ -786,6 +787,7 @@ function FraudCardBody() {
   const { data, isError, refetch } = useQuery(fraudCheckerProvidersQueryOptions());
   // Installed apps' fraud providers sit beside the built-in checkers.
   const apps = useQuery({ ...appProvidersQuery("courier_history"), enabled: useProviderPortAccess("courier_history").canView }).data ?? [];
+  const switchedOff = useSwitchedOffServices("courier_history");
   if (isError) return <SettingsLoadFailure title={t("fraudTitle")} onRetry={refetch} />;
   if (!data) return <SettingsCardLoading />;
   // Each installed app provider, saved or not, and saved checkers whose app is gone.
@@ -825,7 +827,8 @@ function FraudCardBody() {
         );
       }) : undefined}
     >
-      {appRows.length === 0 ? <p className="text-body text-muted-foreground">{t("noFraudCheckers")}</p> : null}
+      {switchedOff.length > 0 ? <SwitchedOffServices kind="courier_history" />
+        : appRows.length === 0 ? <p className="text-body text-muted-foreground">{t("noFraudCheckers")}</p> : null}
     </SettingsCard>
   );
 }

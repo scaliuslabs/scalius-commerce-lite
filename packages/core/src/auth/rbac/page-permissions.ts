@@ -114,7 +114,8 @@ const PAGE_PERMISSION_MAP: Record<string, PagePermissionConfig> = {
   "/admin/articles": { permission: PERMISSIONS.PAGES_VIEW },
   "/admin/articles/new": { permission: PERMISSIONS.PAGES_CREATE },
 
-  // Online store
+  // Online store: the section itself only sends on to the first of its pages the viewer may open.
+  "/admin/online-store": { allowAnyAdmin: true },
   "/admin/online-store/theme": { permission: PERMISSIONS.SETTINGS_GENERAL_VIEW },
   "/admin/online-store/theme/editor": { permission: PERMISSIONS.SETTINGS_GENERAL_VIEW },
   "/admin/online-store/navigation": {
@@ -263,6 +264,10 @@ const DYNAMIC_PAGE_PERMISSIONS: Array<{
 
   // Orders
   {
+    pattern: /^\/admin\/orders\/abandoned\/[^/]+$/,
+    config: { permission: PERMISSIONS.ORDERS_VIEW },
+  },
+  {
     pattern: /^\/admin\/orders\/[^/]+\/edit$/,
     config: { permission: PERMISSIONS.ORDERS_EDIT },
   },
@@ -288,10 +293,11 @@ const DYNAMIC_PAGE_PERMISSIONS: Array<{
     config: { permission: PERMISSIONS.CONVERSATIONS_VIEW },
   },
 
-  // Apps: one app (activation, settings and removal are gated inside), and
-  // one of an app's own pages (its actions need apps.use, checked by the API).
+  // Apps: one app (activation, settings and removal are gated inside), one
+  // section of its page, and one of its own pages (its actions need apps.use,
+  // checked by the API).
   {
-    pattern: /^\/admin\/apps\/[^/]+(?:\/pages\/[^/]+)?$/,
+    pattern: /^\/admin\/apps\/[^/]+(?:\/pages)?(?:\/[^/]+)?$/,
     config: { permission: PERMISSIONS.APPS_VIEW },
   },
 

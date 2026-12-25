@@ -57,15 +57,23 @@ function understood(text: string, wholeUnitsMessage: string | undefined): number
  * A text field for money and quantities. Unlike `type="number"` it keeps
  * Bangla digits and commas instead of silently discarding them, and it never
  * reports a change unless the number itself changed (focus and Tab alone do
- * nothing).
+ * nothing). Typing is never rewritten: a form that answers it with another
+ * value (empty as 0, 15 as the 10 there are) or refuses it shows what it holds
+ * once the field is left.
  */
 export const NumberInput = React.forwardRef<HTMLInputElement, NumberInputProps>(
   ({ value, onValueChange, integer = false, wholeUnitsMessage, onRefusal, display, onBlur, onFocus, onMouseUp, className, ...props }, ref) => {
     const settled = (number: number) => (display ? display(number) : String(number));
     const shown = value === null || value === undefined || Number.isNaN(value) ? "" : settled(value);
     const [text, setText] = React.useState(shown);
-    // Follow outside changes (discard, bulk edit) unless the text already means that number.
-    if (!sameNumber(understood(text, wholeUnitsMessage), value ?? null) && text !== shown) setText(shown);
+    // The value the text was last settled against; `typed` marks the render that carries the form's answer to a keystroke.
+    const [seen, setSeen] = React.useState({ value: value ?? null, typed: false });
+    const agrees = sameNumber(understood(text, wholeUnitsMessage), value ?? null);
+    if (seen.typed || !sameNumber(seen.value, value ?? null)) {
+      setSeen({ value: value ?? null, typed: false });
+      // Follow outside changes (discard, bulk edit) unless the text already means that number.
+      if (!seen.typed && !agrees && text !== shown) setText(shown);
+    }
     return (
       <Input
         ref={ref}
@@ -93,6 +101,7 @@ export const NumberInput = React.forwardRef<HTMLInputElement, NumberInputProps>(
           // Never rewrite what was typed: dropping a decimal point turns
           // "1234.50" into 123450 as the merchant keeps typing.
           setText(next);
+          setSeen({ value: value ?? null, typed: true });
           const number = understood(next, wholeUnitsMessage);
           const fractional = Boolean(wholeUnitsMessage) && hasFraction(parseLocaleNumber(next));
           if (fractional) {
@@ -110,8 +119,9 @@ export const NumberInput = React.forwardRef<HTMLInputElement, NumberInputProps>(
           // a fraction in a whole-unit amount stays as typed, still flagged.
           const number = parseLocaleNumber(text);
           const fractional = Boolean(wholeUnitsMessage) && hasFraction(number);
-          if (number !== null && !Number.isNaN(number) && !fractional) setText(settled(number));
-          if (!fractional) event.currentTarget.setCustomValidity("");
+          if (!agrees) setText(shown);
+          else if (number !== null && !Number.isNaN(number) && !fractional) setText(settled(number));
+          if (!fractional || !agrees) event.currentTarget.setCustomValidity("");
           onBlur?.(event);
         }}
       />

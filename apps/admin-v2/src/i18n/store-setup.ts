@@ -157,5 +157,3 @@ export const storeSetupMessages = defineMessages({
     sampleStop: "থামান",
   },
 });
-
-export type StoreSetupMessageKey = keyof (typeof storeSetupMessages)["en"];

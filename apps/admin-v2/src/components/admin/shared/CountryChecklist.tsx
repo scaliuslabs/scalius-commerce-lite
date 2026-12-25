@@ -8,6 +8,7 @@ import { useMemo, useState } from "react";
 import { Search, X } from "lucide-react";
 import { Input } from "~/components/ui/input";
 import { countryName } from "~/lib/country-name";
+import { getStoreRegion } from "~/lib/store-time-zone";
 
 export interface CountryChecklistCopy {
   search: string;
@@ -44,7 +45,9 @@ export function CountryChecklist({
 }) {
   const [search, setSearch] = useState("");
   const named = useMemo(
-    () => countries.map((code) => ({ code, name: countryName(code) })).sort((left, right) => left.name.localeCompare(right.name)),
+    () => countries.map((code) => ({ code, name: countryName(code) })).sort((left, right) =>
+      // The store's own country leads: it is the one most stores choose.
+      Number(right.code === getStoreRegion()) - Number(left.code === getStoreRegion()) || left.name.localeCompare(right.name)),
     [countries],
   );
   const needle = search.trim().toLocaleLowerCase();

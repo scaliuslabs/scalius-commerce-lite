@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "4591a14a-ecd9-46f3-b868-3cb0a5f2d079",
-  "prevId": "03750d8d-d951-48f4-9ddd-56f702f17b09",
+  "id": "49dc0ffa-6342-45f4-a5bd-a729f2f14982",
+  "prevId": "4591a14a-ecd9-46f3-b868-3cb0a5f2d079",
   "tables": {
     "account": {
       "name": "account",
@@ -34185,6 +34185,13 @@
           "notNull": true,
           "autoincrement": false
         },
+        "search_name": {
+          "name": "search_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
         "source_digest": {
           "name": "source_digest",
           "type": "text",
@@ -34226,6 +34233,14 @@
             "market_id"
           ],
           "isUnique": false
+        },
+        "translations_search_name_pending_idx": {
+          "name": "translations_search_name_pending_idx",
+          "columns": [
+            "id"
+          ],
+          "isUnique": false,
+          "where": "\"translations\".\"search_name\" IS NULL AND \"translations\".\"resource_type\" IN ('product', 'category', 'page')"
         }
       },
       "foreignKeys": {

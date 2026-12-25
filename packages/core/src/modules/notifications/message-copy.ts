@@ -20,8 +20,12 @@ export interface MessageCopy {
   /** "Quantity: 2", the count already in the message's digits. */
   quantity: (quantity: string) => string;
   subtotal: string;
-  shipping: string;
-  /** One discount line: the promotion name and its code, or just "Discount". */
+  delivery: string;
+  pickup: string;
+  /** One gift card that paid part of the order, from its masked number; also store credit. */
+  giftCard: (card: string) => string;
+  /** What is left to pay after the gift cards. */
+  amountDue: string;
   /** One discount line's word; the name follows via the shared discount name rule. */
   discount: string;
   /** Delivery that cost the buyer nothing. */
@@ -44,10 +48,11 @@ export interface MessageCopy {
   /** Cash still due, named for where it is paid (`cashCollectionPoint`): on delivery, at pickup, on service. */
   cod: (due: string | null, partiallyPaid: boolean, at: CashCollectionPoint) => string;
   /** An invoice (net terms): what is left to pay and the date it is due by. */
-  invoice: (due: string | null, dueDate: string, days: number, partiallyPaid: boolean) => string;
+  invoice: (due: string | null, dueDate: string, partiallyPaid: boolean) => string;
   paymentNotCompleted: string;
   deliveryAddress: string;
-  deliveryMethod: string;
+  /** Heads the buyer's name and phone when nothing is delivered. */
+  contact: string;
   viewOrder: string;
   trackOrder: string;
   visitStore: string;
@@ -142,7 +147,10 @@ const EN: MessageCopy = {
   itemUnavailable: "Item name unavailable",
   quantity: (quantity) => `Quantity: ${quantity}`,
   subtotal: "Subtotal",
-  shipping: "Delivery",
+  delivery: "Delivery",
+  pickup: "Pickup",
+  giftCard: (card) => `Gift card ${card}`,
+  amountDue: "Amount due",
   discount: "Discount",
   free: "Free",
   was: (amount) => `(was ${amount})`,
@@ -161,11 +169,11 @@ const EN: MessageCopy = {
     const when = { delivery: "on delivery", pickup: "at pickup", service: "on service" }[at];
     return `${partiallyPaid ? "Partially paid." : `${CASH_PAYMENT_LABELS_EN[at]}.`} ${due ? `${due} due ${when}.` : `Payment is due ${when}.`}`;
   },
-  invoice: (due, dueDate, days, partiallyPaid) =>
-    `${partiallyPaid ? "Partially paid." : `Invoice, net ${formatNumber(days, "en")}.`} ${due ? `${due} due by ${dueDate}.` : `Payment is due by ${dueDate}.`}`,
+  invoice: (due, dueDate, partiallyPaid) =>
+    `${partiallyPaid ? "Partially paid." : "Pay later by invoice."} ${due ? `${due} due by ${dueDate}.` : `Payment is due by ${dueDate}.`}`,
   paymentNotCompleted: "Payment not completed",
   deliveryAddress: "Delivery address",
-  deliveryMethod: "Delivery method",
+  contact: "Contact",
   viewOrder: "View your order",
   trackOrder: "Track your order",
   visitStore: "Visit store",
@@ -271,7 +279,10 @@ const BN: MessageCopy = {
   itemUnavailable: "পণ্যের নাম পাওয়া যায়নি",
   quantity: (quantity) => `পরিমাণ: ${quantity}`,
   subtotal: "সাবটোটাল",
-  shipping: "ডেলিভারি চার্জ",
+  delivery: "ডেলিভারি",
+  pickup: "সংগ্রহ",
+  giftCard: (card) => `গিফট কার্ড ${card}`,
+  amountDue: "পরিশোধযোগ্য টাকা",
   discount: "ছাড়",
   free: "ফ্রি",
   was: (amount) => `(আগে ছিল ${amount})`,
@@ -291,11 +302,11 @@ const BN: MessageCopy = {
     const when = { delivery: "ডেলিভারির সময়", pickup: "সংগ্রহের সময়", service: "সেবার সময়" }[at];
     return `${partiallyPaid ? "আংশিক পরিশোধিত।" : `${name}।`} ${due ? `${when} ${due} দিতে হবে।` : `${when} টাকা দিতে হবে।`}`;
   },
-  invoice: (due, dueDate, days, partiallyPaid) =>
-    `${partiallyPaid ? "আংশিক পরিশোধিত।" : `ইনভয়েস, ${formatNumber(days, "bn-BD")} দিনের মধ্যে পরিশোধ।`} ${due ? `${dueDate}-এর মধ্যে ${due} পরিশোধ করুন।` : `${dueDate}-এর মধ্যে পরিশোধ করুন।`}`,
+  invoice: (due, dueDate, partiallyPaid) =>
+    `${partiallyPaid ? "আংশিক পরিশোধিত।" : "পরে ইনভয়েসে পরিশোধ।"} ${due ? `${dueDate}-এর মধ্যে ${due} পরিশোধ করুন।` : `${dueDate}-এর মধ্যে পরিশোধ করুন।`}`,
   paymentNotCompleted: "পেমেন্ট সম্পন্ন হয়নি",
   deliveryAddress: "ডেলিভারি ঠিকানা",
-  deliveryMethod: "ডেলিভারি পদ্ধতি",
+  contact: "যোগাযোগ",
   viewOrder: "আপনার অর্ডার দেখুন",
   trackOrder: "অর্ডার ট্র্যাক করুন",
   visitStore: "স্টোরে যান",

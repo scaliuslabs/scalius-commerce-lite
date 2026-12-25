@@ -10,14 +10,16 @@ import { Input } from "~/components/ui/input";
 import { Skeleton } from "~/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "~/components/ui/table";
 import { useDebounce } from "~/hooks/use-debounce";
-import { useCurrency } from "~/hooks/use-currency";
+import { useOrderCurrency } from "~/hooks/use-order-currency";
 import { formatNumber, useMessages } from "~/i18n";
 import { priceListMessages } from "~/i18n/price-lists";
 import { PRICE_LIST_PAGE_SIZE, priceListPricesQueryOptions, type PriceList } from "~/lib/api-query-options/price-lists";
 
 export function PriceListPrices({ list, canEdit, onEdit }: { list: PriceList; canEdit: boolean; onEdit: () => void }) {
   const t = useMessages(priceListMessages);
-  const { fmt } = useCurrency();
+  // Product prices are in the store's currency, list prices in the list's.
+  const { fmtIn, storeCurrencyCode } = useOrderCurrency();
+  const listMoney = (amount: number) => fmtIn(amount, list.currencyCode);
   const [page, setPage] = useState(1);
   const [typed, setTyped] = useState("");
   const search = useDebounce(typed.trim(), 300);
@@ -36,7 +38,7 @@ export function PriceListPrices({ list, canEdit, onEdit }: { list: PriceList; ca
         {canEdit ? <Button type="button" variant="outline" size="sm" onClick={onEdit}>{t("editPrices")}</Button> : null}
       </CardHeader>
       <CardContent className="space-y-3">
-        {list.variantCount > PRICE_LIST_PAGE_SIZE || search ? (
+        {pages > 1 || search ? (
           <div className="relative">
             <Search aria-hidden="true" className="pointer-events-none absolute inset-s-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input
@@ -85,10 +87,10 @@ export function PriceListPrices({ list, canEdit, onEdit }: { list: PriceList; ca
                           {variant.variantLabel ? `${variant.variantLabel} · ` : ""}{variant.sku}
                         </span>
                       </TableCell>
-                      <TableCell data-numeric=""><span className="text-muted-foreground">{fmt(variant.basePrice)}</span></TableCell>
+                      <TableCell data-numeric=""><span className="text-muted-foreground">{fmtIn(variant.basePrice, storeCurrencyCode)}</span></TableCell>
                       <TableCell data-numeric="">
-                        {unit ? fmt(unit.amount) : t("noBreaks")}
-                        {unit?.compareAt ? <s className="block text-muted-foreground">{fmt(unit.compareAt)}</s> : null}
+                        {unit ? listMoney(unit.amount) : <span className="text-muted-foreground">{t("notPricedIn", { currency: list.currencyCode })}</span>}
+                        {unit?.compareAt ? <s className="block text-muted-foreground">{listMoney(unit.compareAt)}</s> : null}
                       </TableCell>
                       <TableCell>
                         {breaks.length === 0 ? (
@@ -96,7 +98,7 @@ export function PriceListPrices({ list, canEdit, onEdit }: { list: PriceList; ca
                         ) : (
                           <ul>
                             {breaks.map((price) => (
-                              <li key={price.minQuantity}>{t("fromUnits", { count: price.minQuantity, price: fmt(price.amount) })}</li>
+                              <li key={price.minQuantity}>{t("fromUnits", { count: price.minQuantity, price: listMoney(price.amount) })}</li>
                             ))}
                           </ul>
                         )}
