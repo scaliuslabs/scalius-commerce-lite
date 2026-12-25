@@ -1245,8 +1245,7 @@ export const CUSTOMER_UPDATE_ALLOW = {
   "packages/core/src/modules/customers/customer-auth.service.ts": "the buyer's own name and WhatsApp number on their profile",
   "packages/core/src/modules/customers/customer-identity.ts": "retires the guest records a proven contact merges into an account",
   "packages/core/src/modules/customers/customers.service.ts": "restores a trashed customer and deletes one with no orders for good",
-  "packages/core/src/modules/orders/admin/shared.ts": "a customer's order count and last order time",
-  "packages/core/src/modules/orders/commit-order.ts": "a customer's order count and last order time",
+  "packages/core/src/modules/orders/commit-order.ts": "the time a customer last changed, when an order is placed",
 };
 /** Test-only seeders that write customers straight into a test database, each with why. */
 export const SIGN_IN_TEST_SEEDERS = {
