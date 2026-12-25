@@ -224,16 +224,15 @@ export function owesMoneyBackSql(): SQL<number> {
  * Marks the order's returns and refunds by whether it still owes money, so
  * Money to return reads the marked few (`order_returns_owes_refund_idx`,
  * `order_refunds_owes_rest_idx`) and never every return and refund there was.
- * Goods received, a refund and money kept end with it. A trigger marks the
- * returns again when the store holds more of the order's money
- * (`order_returns_owe_again`); a refund made beside a dispute stays marked,
- * since the bank may give that money back. A mark is only a candidate:
- * readers check what is owed.
+ * Goods received, a refund and money kept end with it; triggers mark them
+ * again when the store holds more of the order's money
+ * (`order_returns_owe_again`, `order_refunds_owe_again`). A mark is only a
+ * candidate: readers check what is owed.
  */
 export function markMoneyOwedBack(db: Database, orderId: string) {
-  const answer = (owes: SQL) => sql`(SELECT ${owes} FROM ${orders} WHERE ${qualifiedColumn(orders.id)} = ${orderId})`;
+  const owes = sql`(SELECT ${owesMoneyBackSql()} FROM ${orders} WHERE ${qualifiedColumn(orders.id)} = ${orderId})`;
   return [
-    db.update(orderReturns).set({ owesRefund: answer(owesMoneyBackSql()) }).where(eq(orderReturns.orderId, orderId)),
-    db.update(orderRefunds).set({ owesRest: answer(sql`CASE WHEN ${qualifiedColumn(orders.disputedMinor)} > 0 THEN 1 ELSE ${owesMoneyBackSql()} END`) }).where(eq(orderRefunds.orderId, orderId)),
+    db.update(orderReturns).set({ owesRefund: owes }).where(eq(orderReturns.orderId, orderId)),
+    db.update(orderRefunds).set({ owesRest: owes }).where(eq(orderRefunds.orderId, orderId)),
   ] as const;
 }
