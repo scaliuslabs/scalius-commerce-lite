@@ -9,11 +9,12 @@ interface CodeEntry {
  * Every screen in the dashboard sidebar, by the path that guards it and the
  * route ids whose code it needs (layout first). Their code is not in the
  * first download; it is fetched once the first page has settled (this list
- * too: `use-warm-route-code.ts` loads it then), so the first
- * visit to each is as quick as a return visit. Only code: no data is read.
+ * too: `use-warm-route-code.ts` loads it then), so the first visit to each
+ * after a release waits for no download. Only code: no data is read.
  * A sidebar item missing here fails warm-route-code.test.ts.
  */
 export const EVERYDAY_ROUTES: ReadonlyArray<CodeEntry> = [
+  // First: the screen opened most, ready ahead on every open.
   { path: "/admin/orders", ids: ["/admin/orders/_list", "/admin/orders/_list/", "/admin/orders/$orderId/"] },
   { path: "/admin/inbox", ids: ["/admin/inbox/"] },
   { path: "/admin/products", ids: ["/admin/products/", "/admin/products/$productId/edit"] },
@@ -68,10 +69,30 @@ async function quiet(router: RouteChunkLoader): Promise<void> {
   } while (router.state.isLoading);
 }
 
+/** The build whose code this browser has fetched already: its entry file, whose name changes with any file it leads to. */
+const FETCHED_BUILD = "scalius.dashboard.code";
+const build = () => document.querySelector<HTMLScriptElement>('script[type="module"][src]')?.src ?? "";
+function isFetched(): boolean {
+  try {
+    return localStorage.getItem(FETCHED_BUILD) === build();
+  } catch {
+    return false;
+  }
+}
+function noteFetched(): void {
+  try {
+    localStorage.setItem(FETCHED_BUILD, build());
+  } catch {
+    // Storage blocked: every open fetches ahead again, in its quiet moments.
+  }
+}
+
 /**
  * One screen's code after another, each in a quiet moment. All at once they
  * filled a slow line for three seconds and a cheap phone's processor for two,
- * on every open, just when the person taps their first link.
+ * on every open, just when the person taps their first link. Loading a file
+ * also runs it, and that is the lasting cost: once a build's files are in the
+ * browser's cache, only the screen opened most is made ready ahead.
  */
 export async function warmEverydayRouteCode(
   router: RouteChunkLoader,
@@ -79,7 +100,8 @@ export async function warmEverydayRouteCode(
   routes: ReadonlyArray<CodeEntry> = EVERYDAY_ROUTES,
   stopped: () => boolean = () => false,
 ): Promise<void> {
-  for (const { path, ids, chunks = [] } of routes) {
+  let failed = false;
+  for (const { path, ids, chunks = [] } of isFetched() ? routes.slice(0, 1) : routes) {
     if (!canOpen(path)) continue;
     const loads = [
       ...ids.map((id) => () => {
@@ -92,7 +114,8 @@ export async function warmEverydayRouteCode(
       await quiet(router);
       if (stopped()) return;
       // A failed fetch here only means the page loads its code when opened, as before.
-      await Promise.resolve(load()).catch(() => {});
+      await Promise.resolve(load()).catch(() => { failed = true; });
     }
   }
+  if (!failed) noteFetched();
 }
