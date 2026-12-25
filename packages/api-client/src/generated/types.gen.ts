@@ -91082,6 +91082,10 @@ export type PostApiV1AdminCatalogProjectionsDerivedResponses = {
                 drift: number;
                 repaired: boolean;
             };
+            discountUses: {
+                drift: number;
+                repaired: boolean;
+            };
             nextAfterOrderId?: string | null;
             done?: boolean;
         };
