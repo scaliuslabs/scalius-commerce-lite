@@ -135,7 +135,7 @@ export interface OrderNotificationChannelOutcome {
     recipientMasked: string;
     /**
      * `held`: the channel is blocked for the store's own setup, so the message waits (held-notifications.ts).
-     * `waits`: an earlier message of the order is still to go there.
+     * `waits`: an earlier message of the order is still to go there, or the order it was given on is not placed yet.
      */
     status: "accepted" | "delivered" | "skipped" | "failed" | "held" | "waits";
     providerMessageId?: string | null;

@@ -99,6 +99,8 @@ export type ConsentChange =
          * stays spent while the same checkout gives it again.
          */
         checkoutSessionId?: string;
+        /** The order it was given on, while that one waits for its payment: the confirmation link goes once it is placed. */
+        waitsForOrder?: string;
     })
     | (ConsentAuthor & {
         channel: MarketingChannel;
@@ -267,9 +269,11 @@ function subscribeStatement(db: Database, customerId: string, change: Extract<Co
             : { ...shared, state: "subscribed", subscribedAt: excluded("subscribed_at") },
         setWhere: pending
             // Never back to pending from a subscription of this address; a
-            // repeat request inside the resend window keeps the earlier link.
+            // repeat request inside the resend window keeps the earlier link
+            // (an unsubmitted checkout's was never sent one).
             ? sql`NOT (${consents.state} = 'subscribed' AND ${consents.contact} = excluded.contact)
-                AND NOT (${consents.state} = 'pending' AND ${consents.contact} = excluded.contact AND ${consents.requestedAt} > ${at - MARKETING_OPT_IN_RESEND_SECONDS})`
+                AND NOT (${consents.state} = 'pending' AND ${consents.contact} = excluded.contact AND ${consents.requestedAt} > ${at - MARKETING_OPT_IN_RESEND_SECONDS}
+                    AND (${consents.source} <> 'unsubmitted_checkout' OR excluded.source = 'unsubmitted_checkout'))`
             : sql`${consents.state} <> 'subscribed' OR ${consents.contact} <> excluded.contact
                 OR (${consents.source} = 'unsubmitted_checkout' AND (excluded.source <> 'unsubmitted_checkout'
                     OR ${consents.checkoutSessionId} <> excluded.checkout_session_id))`,
@@ -329,8 +333,11 @@ function unsubscribeStatements(db: Database, customerId: string, change: Extract
     ];
 }
 
+/** When an order that waits for its payment is first looked at again: most are paid by then. */
+const PLACED_FIRST_CHECK_SECONDS = 5 * 60;
+
 /** The opt-in outbox row, written only when the pending row carries this request's hash. */
-function optInOutboxStatement(db: Database, customerId: string, nonce: string, confirmationHash: string, source: string) {
+function optInOutboxStatement(db: Database, customerId: string, nonce: string, confirmationHash: string, { source, waitsForOrder }: Extract<ConsentChange, { action: "subscribe" }>, at: number) {
     return buildNotificationOutboxInsertWhen(db, {
         subjectType: "customer",
         subjectId: customerId,
@@ -338,7 +345,8 @@ function optInOutboxStatement(db: Database, customerId: string, nonce: string, c
         notificationType: MARKETING_OPT_IN_NOTIFICATION,
         dedupeKey: `marketing_opt_in:${customerId}:${nonce}`,
         source,
-        data: { nonce },
+        data: { nonce, ...(waitsForOrder ? { orderId: waitsForOrder } : {}) },
+        ...(waitsForOrder ? { notBefore: at + PLACED_FIRST_CHECK_SECONDS } : {}),
     }, sql`EXISTS (SELECT 1 FROM ${consents} WHERE ${consents.customerId} = ${customerId} AND ${consents.channel} = 'email' AND ${consents.confirmationHash} = ${confirmationHash})`);
 }
 
@@ -384,11 +392,14 @@ export async function prepareConsentChanges(
         }
         const nonce = newOptInNonce();
         const confirmationHash = await hashOptInToken(await deriveOptInToken(input.env, { customerId: input.customerId, nonce }));
-        resultIndexes.push({ channel: change.channel, index: offset + statements.length, pending: true });
+        const mailed = change.source !== "unsubmitted_checkout";
+        resultIndexes.push({ channel: change.channel, index: offset + statements.length, pending: mailed });
         statements.push(subscribeStatement(db, input.customerId, change, at, confirmationHash, keys));
-        const outbox = optInOutboxStatement(db, input.customerId, nonce, confirmationHash, change.source);
+        // A box ticked on a checkout nobody placed is kept, and mailed nothing: the order sends the one link, or the newsletter form does.
+        if (!mailed) continue;
+        const outbox = optInOutboxStatement(db, input.customerId, nonce, confirmationHash, change, at);
         statements.push(outbox.statement);
-        outboxIds.push(outbox.outboxId);
+        if (!change.waitsForOrder) outboxIds.push(outbox.outboxId);
     }
     return { statements, outboxIds, resultIndexes };
 }
