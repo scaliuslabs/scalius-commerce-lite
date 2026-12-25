@@ -113,12 +113,12 @@ export async function refreshFromLedger(db: Database, row: CommandAttemptRow, st
   const kind = commandKindOf(row.attemptKey);
   const providerRef = row.providerSessionId ?? stored.providerRef;
   if (!kind || stored.outcome !== "pending" || !providerRef) return stored;
-  const payment = await db.select({ id: orderPayments.id, orderId: orderPayments.orderId, status: orderPayments.status })
+  const payment = await db.select({ id: orderPayments.id, orderId: orderPayments.orderId, status: orderPayments.status, amountMinor: orderPayments.amountMinor })
     .from(orderPayments)
     .where(and(eq(orderPayments.paymentMethod, row.gateway), eq(orderPayments.providerRef, providerRef)))
     .get();
   const verdict = payment && payment.orderId === row.orderId ? commandOutcomeFromLedger(kind, payment.status) : null;
-  return verdict ? { ...stored, ...verdict, paymentId: payment!.id, providerRef } : stored;
+  return verdict ? { ...stored, ...verdict, amountMinor: amountOf(verdict, payment!, stored), paymentId: payment!.id, providerRef } : stored;
 }
 
 export function isOpenCommandStatus(status: string): boolean {
@@ -148,14 +148,18 @@ export function commandOutcomeFromLedger(kind: CommandKind, paymentStatus: strin
   }
 }
 
+/** What a command took: what its payment row says, which can be more than was asked (a provider that captures only the whole hold). */
+const amountOf = (verdict: LedgerVerdict, payment: { amountMinor: number }, asked: { amountMinor: number }) =>
+  verdict.outcome === "succeeded" ? payment.amountMinor : asked.amountMinor;
+
 /** The outcome an open attempt closes with, built from its own row (an `uncertain` one has no payload). */
-export function commandOutcomeOf(row: CommandAttemptRow, verdict: LedgerVerdict, payment: { id: string } | null, providerRef: string | null): StoredCommandOutcome {
+export function commandOutcomeOf(row: CommandAttemptRow, verdict: LedgerVerdict, payment: { id: string; amountMinor: number } | null, providerRef: string | null): StoredCommandOutcome {
   return {
     ...verdict,
     orderId: row.orderId,
     providerId: row.gateway,
     paymentId: payment?.id ?? null,
-    amountMinor: row.amountMinor,
+    amountMinor: payment ? amountOf(verdict, payment, row) : row.amountMinor,
     currency: row.currency,
     providerRef,
   };
@@ -204,7 +208,7 @@ export async function settleCommandFromLedger(
   if (!kind || !isOpenCommandStatus(row.status)) return null;
   const providerRef = row.providerSessionId ?? options.providerRef ?? null;
   const payment = providerRef
-    ? await db.select({ id: orderPayments.id, orderId: orderPayments.orderId, status: orderPayments.status })
+    ? await db.select({ id: orderPayments.id, orderId: orderPayments.orderId, status: orderPayments.status, amountMinor: orderPayments.amountMinor })
       .from(orderPayments)
       .where(and(eq(orderPayments.paymentMethod, row.gateway), eq(orderPayments.providerRef, providerRef)))
       .get()

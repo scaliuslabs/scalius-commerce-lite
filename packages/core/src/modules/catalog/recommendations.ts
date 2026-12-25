@@ -66,7 +66,10 @@ import {
     buyerStateCardSkuJoin,
     buyerStatePricingSelection,
 } from "./buyer-state";
-import { categoryScope, declareProductCards, declareRequestedProducts, deps } from "./declare-deps";
+import { publishedCardReads, NO_CARD_READS, type CardReads } from "./card-fields";
+import { completeListedCards, selectListedCards, type StorefrontProductCard } from "./cards-by-slug";
+import { readCatalogCardRows } from "./card-facts";
+import { categoryScope, declareRequestedProducts, deps } from "./declare-deps";
 import { requestRecommendationRefresh } from "./recommendation-queue";
 
 export const MAX_RECOMMENDATION_SOURCE_IDS = 20;
@@ -92,31 +95,6 @@ export const RELATED_CANDIDATE_LIMIT = 1_000;
 
 export type ProductRecommendationReason = "also_bought" | "similar" | "popular" | "new_arrivals";
 
-export interface ProductRecommendationItem {
-    id: string;
-    name: string;
-    slug: string;
-    price: number;
-    discountType: string | null;
-    discountPercentage: number;
-    discountAmount: number;
-    discountedPrice: number;
-    priceVaries: boolean;
-    freeDelivery: boolean;
-    categoryId: string | null;
-    hasVariants: boolean;
-    availableForSale: boolean;
-    quickAddEligible: boolean;
-    imageUrl: string | null;
-    imageMediaId: string | null;
-    imageAlt: string | null;
-    secondaryImageUrl: string | null;
-    imageAspect: number | null;
-    createdAt: string | null;
-    /** Published-review average and count; null without a published review. */
-    rating: CardRating;
-}
-
 export interface ProductRecommendations {
     /**
      * What the list mostly is, so the storefront can title it honestly:
@@ -125,7 +103,7 @@ export interface ProductRecommendations {
      * lists without source products `popular` or `new_arrivals`.
      */
     reason: ProductRecommendationReason;
-    products: ProductRecommendationItem[];
+    products: StorefrontProductCard[];
 }
 
 export interface ProductRecommendationInput {
@@ -133,6 +111,12 @@ export interface ProductRecommendationInput {
     limit?: number;
     /** A market-keyed read's market pricing (null at the root). */
     pricing?: MarketPricing | null;
+    /**
+     * What the cards read beside name, photo and price: nothing by default (the
+     * cart drawer draws no more), what a page's own theme read says, or
+     * `theme`, which reads the published theme for it.
+     */
+    card?: CardReads | "theme";
 }
 
 export function normalizeRecommendationSourceIds(ids: readonly string[] | string | undefined): string[] {
@@ -156,27 +140,6 @@ function activeCollectionSql(collection: string, dynamic: boolean): string {
     const source = `COALESCE(CASE WHEN json_valid(${collection}.config) THEN json_extract(${collection}.config, '$.source') END, 'manual')`;
     return `${collection}.is_active = 1 AND ${collection}.deleted_at IS NULL AND ${source} ${dynamic ? "=" : "<>"} 'dynamic'`;
 }
-
-type RecommendationCardRow = {
-    id: string;
-    name: string;
-    slug: string;
-    basePriceMinor: number;
-    discountType: string | null;
-    discountBps: number;
-    discountAmountMinor: number;
-    effectivePriceMinor: number;
-    maxBuyerPriceMinor: number;
-    freeDelivery: boolean;
-    categoryId: string | null;
-    hasCustomerOptions: number | boolean;
-    availableForSale: number | boolean;
-    quickAddEligible: number | boolean;
-    createdAt: number;
-    storeCurrencyCode: string | null;
-    ratingAvgCenti: number | null;
-    reviewCount: number | null;
-};
 
 /** One ranked product: its id and the signals that placed it (no card columns). */
 type RankedRecommendationRow = {
@@ -592,44 +555,6 @@ export async function rankRecommendationLists(
     return rankings;
 }
 
-/** Card columns of the given public products (at most 24 ids, one JSON parameter). */
-async function loadRecommendationCards(
-    db: Database,
-    ids: readonly string[],
-    translation: TranslationScope | null,
-): Promise<Map<string, RecommendationCardRow>> {
-    if (ids.length === 0) return new Map();
-    const cardSku = buyerStateCardSku();
-    const rows = await db
-        .select({
-            id: products.id,
-            name: products.name,
-            slug: products.slug,
-            ...translationColumns(translation, "product", products.id, { fields: PRODUCT_CARD_FIELDS }),
-            ...buyerStatePricingSelection(cardSku),
-            freeDelivery: products.freeDelivery,
-            categoryId: products.categoryId,
-            hasCustomerOptions: buyerState.hasCustomerOptions,
-            availableForSale: buyerState.availableForSale,
-            quickAddEligible: quickAddEligibleSql({
-                availableForSale: buyerState.availableForSale,
-                hasCustomerOptions: buyerState.hasCustomerOptions,
-                effectivePriceMinor: buyerState.fromMinor,
-            }).as("recommendation_quick_add_eligible"),
-            createdAt: sql<number>`CAST(${products.createdAt} AS INTEGER)`.as("rec_created_at"),
-            storeCurrencyCode: storeCurrencyCodeSql().as("rec_store_currency_code"),
-            ratingAvgCenti: reviewStats.ratingAvgCenti,
-            reviewCount: reviewStats.reviewCount,
-        })
-        .from(buyerState)
-        .innerJoin(products, eq(products.id, buyerState.productId))
-        .leftJoin(cardSku, buyerStateCardSkuJoin(cardSku))
-        .leftJoin(reviewStats, reviewStatsJoin(products.id))
-        .where(sql`${buyerState.productId} IN (SELECT CAST(value AS TEXT) FROM json_each(${JSON.stringify(ids)}))`)
-        .all() as RecommendationCardRow[];
-    return new Map(rows.map((row) => [row.id, row]));
-}
-
 /** Why one ranked row is on the list, as stored in `product_recommendations.reason`. */
 export function recommendationRowReason(row: {
     alsoBoughtBuyers: number;
@@ -656,78 +581,6 @@ export function recommendationReason(
     // A source product with nothing related falls back to the store's newest
     // products; saying "You might also like" would still be honest there.
     return hasSources ? "similar" : "new_arrivals";
-}
-
-/**
- * The list reason from stored per-row reasons, by the same "at least half"
- * rules as a live ranking (a stored list always has its source product).
- */
-function storedRecommendationReason(reasons: readonly ProductRecommendationReason[]): ProductRecommendationReason {
-    const atLeastHalf = (count: number) => count > 0 && count * 2 >= reasons.length;
-    const alsoBought = reasons.filter((reason) => reason === "also_bought").length;
-    if (atLeastHalf(alsoBought)) return "also_bought";
-    return "similar";
-}
-
-type StoredRecommendationRow = RecommendationCardRow & {
-    reason: ProductRecommendationReason;
-    isPublic: number | boolean | null;
-};
-
-/**
- * One product's stored rows (at most 24, by primary key), with each
- * recommended product's current buyer state; null when never computed.
- */
-async function readStoredRecommendations(
-    db: Database,
-    productId: string,
-    limit: number,
-    translation: TranslationScope | null,
-): Promise<{ reason: ProductRecommendationReason; rows: RecommendationCardRow[] } | null> {
-    deps.recommendations(productId);
-    const cardSku = buyerStateCardSku();
-    const stored = await db
-        .select({
-            id: products.id,
-            name: products.name,
-            slug: products.slug,
-            ...translationColumns(translation, "product", products.id, { fields: PRODUCT_CARD_FIELDS }),
-            ...buyerStatePricingSelection(cardSku),
-            freeDelivery: products.freeDelivery,
-            categoryId: products.categoryId,
-            hasCustomerOptions: buyerState.hasCustomerOptions,
-            availableForSale: buyerState.availableForSale,
-            quickAddEligible: quickAddEligibleSql({
-                availableForSale: buyerState.availableForSale,
-                hasCustomerOptions: buyerState.hasCustomerOptions,
-                effectivePriceMinor: buyerState.fromMinor,
-            }).as("stored_recommendation_quick_add_eligible"),
-            isPublic: buyerState.isPublic,
-            createdAt: sql<number>`CAST(${products.createdAt} AS INTEGER)`.as("rec_created_at"),
-            reason: productRecommendations.reason,
-            storeCurrencyCode: storeCurrencyCodeSql().as("rec_store_currency_code"),
-            ratingAvgCenti: reviewStats.ratingAvgCenti,
-            reviewCount: reviewStats.reviewCount,
-        })
-        .from(productRecommendations)
-        .leftJoin(buyerState, eq(buyerState.productId, productRecommendations.recommendedProductId))
-        .leftJoin(products, eq(products.id, productRecommendations.recommendedProductId))
-        .leftJoin(cardSku, buyerStateCardSkuJoin(cardSku))
-        .leftJoin(reviewStats, reviewStatsJoin(productRecommendations.recommendedProductId))
-        .where(eq(productRecommendations.productId, productId))
-        .orderBy(asc(productRecommendations.position))
-        .all() as StoredRecommendationRow[];
-    if (stored.length === 0) return null;
-    // A stored product hidden now (not public, sold out) shows again when its
-    // own buyer state changes; rec:<source> covers the stored order.
-    deps.products(stored.map((row) => row.id));
-    const shown = stored
-        .filter((row) => Boolean(row.isPublic) && Boolean(row.availableForSale) && row.id !== null)
-        .slice(0, limit);
-    return {
-        reason: storedRecommendationReason(shown.map((row) => row.reason)),
-        rows: shown.map(({ reason: _reason, isPublic: _isPublic, ...row }) => row),
-    };
 }
 
 /**
@@ -941,10 +794,10 @@ export async function recommendedProductIds(
 }
 
 /**
- * Recommendations as product cards. One source product reads its stored
- * list and then its card media (two statements, two waves). Several sources
- * read their stored ids; a source without a list, or no source, adds the
- * fallback; then the kept rows' cards and media are read together.
+ * Recommendations as the store's product cards (cards-by-slug.ts reads every
+ * card a list names). One source product's stored list is read with its cards
+ * in one statement. Several sources, or a source without a list, pick ids
+ * first; their rows and card data then go together.
  */
 export async function getStorefrontProductRecommendations(
     db: Database,
@@ -952,65 +805,41 @@ export async function getStorefrontProductRecommendations(
 ): Promise<ProductRecommendations> {
     const sourceIds = normalizeRecommendationSourceIds(input.productIds);
     const limit = normalizeLimit(input.limit);
-    // A presence page's cards in its language (MARKETS-DESIGN D9).
-    const translation = translationScopeOf(input.pricing);
-    const stored = sourceIds.length === 1
-        ? await readStoredRecommendations(db, sourceIds[0]!, limit, translation)
-        : null;
-    let reason: ProductRecommendationReason;
-    let rows: RecommendationCardRow[];
-    let mediaMap: Awaited<ReturnType<typeof loadProductMediaProjections>>;
-    if (stored) {
-        ({ reason, rows } = stored);
-        if (rows.length === 0) return { reason, products: [] };
-        const storedRows = rows;
-        // A market's list prices (only when one is live) ride beside the media.
-        [mediaMap, rows] = await Promise.all([
-            loadProductMediaProjections(db, storedRows.map((row) => row.id)),
-            marketPriceContextOf(input.pricing).then((market) => priceProductCards(db, market, storedRows)),
-        ]);
-    } else {
-        let ids: string[];
-        if (sourceIds.length === 1) {
-            // Never computed: serve the fallback until its list is stored
-            // (rec:<id>), and queue it when it is a public product.
-            const picked = await withFallback(db, sourceIds, [], limit, sourceIds);
-            reason = pickedReason(picked, true);
-            ids = picked.map((row) => row.id);
-        } else {
-            ({ reason, ids } = await recommendedProductIds(db, { productIds: sourceIds, limit }));
+    const pricing = input.pricing ?? null;
+    const translation = translationScopeOf(pricing);
+    const readsPromise = input.card === "theme" ? publishedCardReads(db) : Promise.resolve(input.card ?? NO_CARD_READS);
+    if (sourceIds.length === 1) {
+        const [listed, reads] = await Promise.all([readStoredCards(db, sourceIds[0]!, translation), readsPromise]);
+        if (listed.length > 0) {
+            const shown = listed.filter((row) => Boolean(row.isPublic) && Boolean(row.availableForSale) && row.id !== null).slice(0, limit);
+            return {
+                reason: pickedReason(shown.map((row) => ({ id: row.id, reason: row.note as ProductRecommendationReason })), true),
+                products: await completeListedCards(db, shown, pricing, reads),
+            };
         }
-        if (ids.length === 0) return { reason, products: [] };
-        const [cards, media] = await Promise.all([
-            loadRecommendationCards(db, ids, translation),
-            loadProductMediaProjections(db, ids),
-        ]);
-        rows = await priceProductCards(db, await marketPriceContextOf(input.pricing), ids.flatMap((id) => cards.get(id) ?? []));
-        mediaMap = media;
     }
-    if (rows.length === 0) return { reason, products: [] };
-    declareProductCards(rows.map((row) => row.id), mediaMap);
-    const decimalPlaces = storeDecimalPlacesFromCode(rows[0]?.storeCurrencyCode);
-    return {
-        reason,
-        products: translateRows(translation, "product", rows as Array<RecommendationCardRow & TranslatedRowColumns>, PRODUCT_CARD_FIELDS).map(({
-            hasCustomerOptions,
-            availableForSale,
-            quickAddEligible,
-            createdAt,
-            storeCurrencyCode: _storeCurrencyCode,
-            ratingAvgCenti,
-            reviewCount,
-            ...row
-        }) => ({
-            ...presentBuyerPricing(row, decimalPlaces),
-            rating: presentCardRating(ratingAvgCenti, reviewCount),
-            freeDelivery: Boolean(row.freeDelivery),
-            hasVariants: Boolean(hasCustomerOptions),
-            availableForSale: Boolean(availableForSale),
-            quickAddEligible: Boolean(quickAddEligible),
-            ...resolveProductCardImages(mediaMap.get(row.id) ?? []),
-            createdAt: unixToDate(createdAt)?.toISOString() ?? null,
-        })),
-    };
+    const [{ reason, ids }, reads] = await Promise.all([
+        // Never computed: the fallback until its list is stored (rec:<id>), queued when it is a public product.
+        sourceIds.length === 1
+            ? withFallback(db, sourceIds, [], limit, sourceIds).then((picked) => ({ reason: pickedReason(picked, true), ids: picked.map((row) => row.id) }))
+            : recommendedProductIds(db, { productIds: sourceIds, limit }),
+        readsPromise,
+    ]);
+    if (ids.length === 0) return { reason, products: [] };
+    const [rows, cardRows] = await Promise.all([
+        selectListedCards(db, sql`SELECT CAST(value AS TEXT) AS product_id, CAST(key AS INTEGER) AS position, NULL AS note FROM json_each(${JSON.stringify(ids)})`, translation),
+        readCatalogCardRows(db, ids, pricing?.presence ?? null, reads),
+    ]);
+    return { reason, products: await completeListedCards(db, rows.filter((row) => row.id !== null && row.isPublic !== null), pricing, reads, cardRows) };
+}
+
+/** One product's stored rows (at most 24, by primary key) with each recommended product's card row; none when never computed. */
+async function readStoredCards(db: Database, productId: string, translation: TranslationScope | null) {
+    deps.recommendations(productId);
+    const listed = await selectListedCards(db, sql`SELECT recommended_product_id AS product_id, position, reason AS note
+        FROM product_recommendations WHERE product_id = ${productId}`, translation);
+    // A stored product hidden now (not public, sold out) shows again when its
+    // own buyer state changes; rec:<source> covers the stored order.
+    deps.products(listed.map((row) => row.listedId));
+    return listed;
 }

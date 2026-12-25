@@ -37,6 +37,8 @@ const SAFE_METADATA_KEYS = new Set([
   "approvalId",
   "approvedBy",
   "batchStepCount",
+  "change",
+  "changeKeys",
   "confirmedBy",
   "dryRun",
   "resultCount",

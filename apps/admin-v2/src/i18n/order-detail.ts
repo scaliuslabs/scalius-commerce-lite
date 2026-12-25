@@ -1,3 +1,4 @@
+import { RETURNED_NOT_CHARGED_TEXT } from "@scalius/shared/order-summary-rows";
 import { catalogLabel, defineMessages, hasMessage } from "./index";
 
 /** Order page, its cards and dialogs, order toasts, and the printable invoice. */
@@ -91,9 +92,9 @@ export const orderDetailMessages = defineMessages({
     "payment.title": "Payment",
     "payment.method": "Payment method",
     "payment.appInactive": "Activate {app} in Apps to refund or check this {method} payment.",
-    "payment.bangladeshPack": "Bangladesh pack",
     "payment.paidWith": "Paid · {method}",
     "payment.refunded": "Refunded",
+    "payment.returnedNotCharged": RETURNED_NOT_CHARGED_TEXT.en,
     "payment.net": "Net payment",
     "payment.lostToDisputes": "Lost to disputes",
     "payment.storeHolds": "The store holds",
@@ -309,6 +310,7 @@ export const orderDetailMessages = defineMessages({
     "cancelRequest.send": "The customer asked to cancel this order. Send it anyway?",
     "refund.reason.returned_items": "Returned items",
     "items.returned": "{count} returned",
+    "items.buyerName": "The buyer reads: {name}",
     "items.refunded": "{count} refunded",
     "items.alreadySent": "{count} already handed over",
     "delivery.free": "Free",
@@ -476,9 +478,9 @@ export const orderDetailMessages = defineMessages({
     "payment.title": "পেমেন্ট",
     "payment.method": "পেমেন্ট মাধ্যম",
     "payment.appInactive": "এই {method} পেমেন্ট রিফান্ড বা যাচাই করতে অ্যাপে গিয়ে {app} চালু করুন।",
-    "payment.bangladeshPack": "বাংলাদেশ প্যাক",
     "payment.paidWith": "পরিশোধ · {method}",
     "payment.refunded": "রিফান্ড",
+    "payment.returnedNotCharged": RETURNED_NOT_CHARGED_TEXT.bn,
     "payment.net": "নিট পেমেন্ট",
     "payment.lostToDisputes": "বিরোধে হারানো",
     "payment.storeHolds": "স্টোরের কাছে আছে",
@@ -694,6 +696,7 @@ export const orderDetailMessages = defineMessages({
     "cancelRequest.send": "কাস্টমার এই অর্ডারটি বাতিল করতে চেয়েছেন। তবুও পাঠাবেন?",
     "refund.reason.returned_items": "ফেরত আসা প্রোডাক্ট",
     "items.returned": "{count}টি ফেরত এসেছে",
+    "items.buyerName": "ক্রেতা দেখেন: {name}",
     "items.refunded": "{count}টির টাকা ফেরত দেওয়া হয়েছে",
     "items.alreadySent": "{count}টি আগেই দেওয়া হয়েছে",
     "delivery.free": "ফ্রি",

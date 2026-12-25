@@ -14,6 +14,7 @@ import { isAppPaymentMethod } from "@scalius/core/modules/payments";
 import { requestPaymentProviders } from "../../plugins/providers/payment";
 import { checkoutAttributeAppsSchema } from "../../schemas/checkout-attribute-apps";
 import { NotFoundError } from "../../utils/api-error";
+import { buyerText } from "@scalius/shared/buyer-text";
 import { appOwnedField, protectedField as pii } from "../../schemas/protected";
 import { ok } from "../../utils/api-response";
 import {
@@ -37,6 +38,7 @@ const orderItemSchema = z.object({
   price: z.number(),
   productName: z.string().nullable(),
   variantLabel: z.string().nullable(),
+  buyerText: z.string().optional().openapi({ description: "The names the buyer read, when not these (JSON: `name`, `label`): the buyer's copy prints them." }),
   unitPriceMinor: nullableMoneySchema,
   lineSubtotalMinor: nullableMoneySchema,
   discountAmountMinor: nullableMoneySchema,
@@ -90,9 +92,9 @@ const invoiceOrderSchema = z.object({
   shippingAddressLine2: pii("address", z.string().nullable()).optional(),
   shippingCountryCode: z.string().nullable().optional(),
   shippingDependentLocality: pii("address", z.string().nullable()).optional(),
-  shippingLocality: z.string().nullable().optional(),
-  shippingAdminArea: z.string().nullable().optional(),
-  shippingPostalCode: z.string().nullable().optional(),
+  shippingLocality: buyerText(z.string().nullable()).optional(),
+  shippingAdminArea: buyerText(z.string().nullable()).optional(),
+  shippingPostalCode: buyerText(z.string().nullable()).optional(),
   shippingCompany: pii("address", z.string().nullable()).optional(),
   shippingName: pii("name", z.string().nullable()).optional(),
   shippingPhone: pii("phone", z.string().nullable()).optional(),
@@ -104,9 +106,9 @@ const invoiceOrderSchema = z.object({
   billingAddressLine2: pii("address", z.string().nullable()).optional(),
   billingCountryCode: z.string().nullable().optional(),
   billingDependentLocality: pii("address", z.string().nullable()).optional(),
-  billingLocality: z.string().nullable().optional(),
-  billingAdminArea: z.string().nullable().optional(),
-  billingPostalCode: z.string().nullable().optional(),
+  billingLocality: buyerText(z.string().nullable()).optional(),
+  billingAdminArea: buyerText(z.string().nullable()).optional(),
+  billingPostalCode: buyerText(z.string().nullable()).optional(),
   city: z.string().nullable(),
   zone: z.string().nullable(),
   area: z.string().nullable(),
@@ -187,10 +189,12 @@ const invoiceDataSchema = z.object({
   businessInfo: businessInfoSchema,
   issuedAt: z.number().int().nullable(),
   contentHash: z.string().length(64).nullable(),
-  renderVersion: z.literal("invoice-v1"),
+  renderVersion: z.enum(["invoice-v1", "invoice-v2"]).openapi({ description: "How it prints, as on the day it was issued: `invoice-v1` writes numbers and dates in the language of its words, `invoice-v2` as `buyerReader` does." }),
   orderVersion: z.number().int().positive(),
   /** Refunds made after the invoice was issued; the issued invoice itself never changes. */
   refundedSinceIssue: z.number().optional(),
+  returnedNotCharged: z.number().optional().openapi({ description: "What the items that came back before they were paid for were worth: no part of what the buyer pays" }),
+  returnedToRefund: z.number().optional().openapi({ description: "What was paid for items that came back and is not given back yet" }),
   orderClosedAs: z.enum(["cancelled", "returned"]).optional().openapi({ description: "The order was cancelled or came back since; nothing unpaid on it is due" }),
   deliveryNote: pii("address", z.string()).optional().openapi({ description: "The buyer's note on the order, for the packing slip" }),
   refundedUnits: z.array(z.object({ itemId: z.string(), quantity: z.number().int().positive() })).optional()

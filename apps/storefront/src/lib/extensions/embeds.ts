@@ -52,11 +52,6 @@ export function placedBuyFormParts(parts: readonly StorefrontMarkupPart[]): Set<
   }));
 }
 
-/** Whether a markup's `description` module asks to leave the description out of the details tabs (`description={false}`). */
-export function placedDescriptionOmitted(parts: readonly StorefrontMarkupPart[]): boolean {
-  return parts.some((part) => part.kind === "embed" && part.embed === "product_module" && part.data.name === "description" && part.data.description === "false");
-}
-
 /** The option layout an embed names (`STOREFRONT_BUY_FORM_OPTION_LAYOUTS`); undefined for any other word. */
 export function buyFormOptionLayoutOf(value: string | undefined): StorefrontBuyFormOptionLayout | undefined {
   return value && (STOREFRONT_BUY_FORM_OPTION_LAYOUTS as readonly string[]).includes(value) ? value as StorefrontBuyFormOptionLayout : undefined;

@@ -10,6 +10,7 @@ import { createRoute } from "../../../openapi/route";
 import { adminRouter } from "../admin-router";
 import {
     getNotificationSettings,
+    offersOrderSms,
     updateNotificationChannels,
     updateAdminNotificationChannels,
     getWhatsAppSender,
@@ -101,6 +102,8 @@ const notificationSettingsSchema = z.object({
     /** Buyers' browser notifications: Web Push (built in, ready when the Worker can sign) or the chosen app push provider. */
     customerPush: readinessSchema,
     pushProvider: z.string(),
+    /** SMS works and the merchant has not said yet whether buyers get one when an order is sent and delivered. */
+    smsOffer: z.boolean(),
     revision: z.number().int().nonnegative(),
 });
 
@@ -144,6 +147,7 @@ function rulesForAudience(rules: Readonly<Record<string, string[]>>, channelsFor
 async function readNotificationSettings(db: Database, env: Env, appProviders: AppProviders) {
     const encryptionKey = getCredentialEncryptionKey(env as Record<string, unknown>);
     const settings = await getNotificationSettings(db);
+    const sms = await getSmsNotificationReadiness(db, encryptionKey, appProviders);
     return {
         channels: rulesForAudience(settings.orderChannels, customerChannelsForType),
         adminChannels: rulesForAudience(settings.adminChannels, adminChannelsForType),
@@ -154,10 +158,11 @@ async function readNotificationSettings(db: Database, env: Env, appProviders: Ap
         },
         whatsapp: await getWhatsAppNotificationReadiness(db, encryptionKey, appProviders),
         email: await getEmailNotificationReadiness(db, encryptionKey, env, appProviders),
-        sms: await getSmsNotificationReadiness(db, encryptionKey, appProviders),
+        sms,
         push: await getPushNotificationReadiness(db, encryptionKey, env),
         customerPush: await customerPushReadiness(settings.pushProvider, env, appProviders),
         pushProvider: settings.pushProvider,
+        smsOffer: offersOrderSms(settings, isReady(sms)),
         revision: settings.revision,
     };
 }

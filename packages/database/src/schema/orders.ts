@@ -348,6 +348,8 @@ export const orders = sqliteTable("orders", {
     index("orders_sales_rollup_idx").on(table.deletedAt, table.createdAt, table.status, table.totalShopMinor, table.shopCurrency),
     // Proven-contact sign-in must seek the latest live order without planner statistics.
     index("orders_customer_phone_lookup_idx").on(table.customerPhone, table.deletedAt, table.createdAt, table.id),
+    // A caller reads out the last digits of a phone: the search seeks its last four (core search/people-search.ts).
+    index("orders_phone_end_idx").on(sql`substr(${table.customerPhone}, length(${table.customerPhone}) - 3)`),
     index("orders_customer_email_lookup_idx").on(sql`lower(trim(${table.customerEmail}))`, table.deletedAt, table.createdAt, table.id),
     index("orders_shipment_claim_idx")
         .on(table.shipmentClaimId, table.shipmentClaimExpiresAt)
@@ -499,6 +501,14 @@ export const orderItems = sqliteTable("order_items", {
     quantity: integer("quantity").notNull(),
     productName: text("product_name"),
     variantLabel: text("variant_label"),
+    /**
+     * The line's names as its buyer read them where the order was placed, when
+     * they are not the merchant's above: `{name, label, kit}` (JSON, `kit` the
+     * title of the kit it was sold in; a long name is cut, `orderLineBuyerText`). Written with the names it stands
+     * beside, by the read that priced the line. Every buyer surface reads it
+     * through `buyerLineNames`; staff, reports and apps read `product_name`.
+     */
+    buyerText: text("buyer_text"),
     /**
      * The SKU code when this line was created (migration 0179), so an ERP
      * posts the sale by the code it was sold under even after the SKU is

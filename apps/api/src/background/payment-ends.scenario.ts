@@ -15,9 +15,10 @@
 import { and, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import { expect } from "vitest";
 import { AppError } from "@scalius/core/errors";
-import { archiveStaleIncompleteOrders, listOrders, updateOrderStatus } from "@scalius/core/modules/orders";
+import { approveOrderReturn, archiveStaleIncompleteOrders, createOrderReturn, getOrderReturn, listOrders, receiveOrderReturn, updateOrderStatus } from "@scalius/core/modules/orders";
 import {
   applyProviderRefundChanges,
+  captureAuthorizedPayment,
   createPaymentProviders,
   deriveOrderPaymentState,
   lateMoneyOnItsWay,
@@ -56,7 +57,7 @@ export function createEndsProvider(life = "one", closesPages = false) {
   const captures = new Map<string, { amountMinor: number; returnedMinor: number }>();
   const holds = new Map<string, { amountMinor: number; released: boolean }>();
   const refunds = new Map<string, { id: string; txn: string; amountMinor: number; state: "done" | "processing" | "refused" }>();
-  const next = { refund: "done" as RefundAnswer, void: "done" as VoidAnswer, asked: "done" as "done" | "lost", refundIdRepeats: false };
+  const next = { refund: "done" as RefundAnswer, void: "done" as VoidAnswer, asked: "done" as "done" | "lost", refundIdRepeats: false, capturesWhole: false };
   const calls = { refunds: 0, voids: 0 };
   /** Payments no notice ever told of: the provider says so only when it is asked. */
   const silent = new Set<string>();
@@ -115,7 +116,12 @@ export function createEndsProvider(life = "one", closesPages = false) {
       return { outcome: "processing", providerRefundId: refund.id, providerStatus: "pending" };
     },
     listRefunds: async () => [],
-    async capture() { throw new Error("not used"); },
+    async capture(input) {
+      const hold = holds.get(input.providerRef)!;
+      const amountMinor = next.capturesWhole ? hold.amountMinor : input.amountMinor;
+      captures.set(input.providerRef, { amountMinor, returnedMinor: 0 });
+      return { status: "event", event: paidEvent(input.orderId, input.providerRef, amountMinor) };
+    },
     async void(input) {
       calls.voids += 1;
       on.answered();
@@ -283,7 +289,83 @@ export async function readEndsOrder(db: Database, orderId: string) {
   }).from(orders).where(eq(orders.id, orderId)).get())!;
 }
 
+const STAFF = { type: "admin", id: null } as const;
 const FINAL_REFUNDS = ["refunded", "failed", "cancelled"];
+/**
+ * A card held for 1,500 (three items of 500), whose goods come back while it is only held: the order is charged what
+ * it owes then, whoever captures and whatever the provider can capture, and a hold nothing is owed on is released.
+ * A payment or a hold asked for before the return and landing after it is kept, and the rest is money to return.
+ */
+export async function assertHeldAfterReturn(world: EndsWorld, provider: EndsProvider): Promise<void> {
+  const { db } = world;
+  await world.exec("INSERT INTO products (id, name, slug, price_minor) VALUES ('kurta', 'Kurta', 'kurta', 50000)");
+  const capture = async (paymentId: string) => {
+    const captured = await captureAuthorizedPayment(db, {
+      paymentId, actor: { kind: "staff" }, providers: provider.providers, encryptionKey: undefined,
+      applyEvent: ({ provider: gateway, event, source }) => claimAndApplyPaymentEventNow({ db, env: ENDS_ENV, ctx: world.ctx, provider: gateway, event, source }),
+    });
+    await world.settle();
+    return captured;
+  };
+  const payment = async (id: string) => (await db.select().from(orderPayments).where(eq(orderPayments.orderId, id)).all())[0]!;
+  const heldAndBack = async (id: string, units: number, held = true) => {
+    await seedEndsOrder(db, { id, total: 150_000 });
+    await world.exec(`INSERT INTO order_items (id, order_id, product_id, quantity, fulfilled_quantity, fulfillment_type, product_name, inventory_tracked, unit_price_minor, line_subtotal_minor)
+        VALUES ('item_${id}', '${id}', 'kurta', 3, 3, 'ship', 'Kurta', 0, 50000, 150000);
+      UPDATE orders SET status = 'delivered', fulfillment_status = 'complete' WHERE id = '${id}';`);
+    await openEndsSession(db, id, id, 150_000, "full");
+    if (held) await providerPays(world, provider, { orderId: id, ref: id, amountMinor: 150_000, kind: "authorized" });
+    const { version: expectedOrderVersion } = (await db.select({ version: orders.version }).from(orders).where(eq(orders.id, id)).get())!;
+    const { returnId } = await createOrderReturn(db, id, { commandKey: `return-${id}`, expectedOrderVersion, reason: "Size", lines: [{ orderItemId: `item_${id}`, quantity: units }] }, STAFF);
+    const asked = await getOrderReturn(db, id, returnId);
+    const lineId = asked.lines[0]!.id;
+    const { version } = await approveOrderReturn(db, id, returnId, { commandKey: `approve-${id}`, expectedVersion: asked.version, lines: [{ lineId, approvedQuantity: units, rejectedQuantity: 0 }] }, STAFF);
+    await receiveOrderReturn(db, id, returnId, { commandKey: `receive-${id}`, expectedVersion: version, lines: [{ lineId, receivedQuantity: units, restockQuantity: 0, damagedQuantity: 0 }] }, STAFF);
+    return payment(id);
+  };
+  const charged = async (id: string) => {
+    const { status, amountMinor } = await payment(id);
+    const { paid, due, paymentStatus } = await readEndsOrder(db, id);
+    return { status, amountMinor, paid, due, paymentStatus, toReturn: await listedToReturn(db, id), refunds: [...provider.refunds.values()].some((refund) => refund.txn === id) };
+  };
+
+  // Asked by staff, an app or an assistant: what is owed now, and nothing goes back.
+  expect(await capture((await heldAndBack("held_due", 1)).id)).toMatchObject({ outcome: "succeeded", amountMinor: 100_000 });
+  expect(provider.captures.get("held_due")).toMatchObject({ amountMinor: 100_000 });
+  expect(await charged("held_due")).toEqual({ status: "succeeded", amountMinor: 100_000, paid: 100_000, due: 0, paymentStatus: "paid", toReturn: false, refunds: false });
+
+  // A provider that captures only the whole hold, or staff who captured it there: the order is paid, and the rest is money to return.
+  const whole = { status: "succeeded", amountMinor: 150_000, paid: 150_000, due: 0, paymentStatus: "paid", toReturn: true, refunds: false };
+  provider.next.capturesWhole = true;
+  expect(await capture((await heldAndBack("held_whole", 1)).id)).toMatchObject({ outcome: "succeeded", amountMinor: 150_000 });
+  expect(await charged("held_whole")).toEqual(whole);
+  await heldAndBack("held_there", 1);
+  await providerPays(world, provider, { orderId: "held_there", ref: "held_there", amountMinor: 150_000 });
+  expect(await charged("held_there")).toEqual(whole);
+
+  provider.next.capturesWhole = false;
+
+  // Paid, or held, for the amount before the return: never bounced for the buyer to pay again.
+  await heldAndBack("paid_after", 1, false);
+  await providerPays(world, provider, { orderId: "paid_after", ref: "paid_after", amountMinor: 150_000, paymentType: "full" });
+  expect(await charged("paid_after")).toEqual(whole);
+  await heldAndBack("held_after", 1, false);
+  await providerPays(world, provider, { orderId: "held_after", ref: "held_after", amountMinor: 150_000, kind: "authorized" });
+  expect(await capture((await payment("held_after")).id)).toMatchObject({ outcome: "succeeded", amountMinor: 100_000 });
+
+  // Everything back: nothing is charged, whoever asks first, the drain or a capture.
+  const drained = await heldAndBack("held_none", 3);
+  expect(latePaymentOf(drained.metadata)).toMatchObject({ counts: "no", sending: true });
+  await drainEnds(world);
+  const asked = await heldAndBack("held_asked", 3);
+  expect(await capture(asked.id)).toMatchObject({ outcome: "voided" });
+  for (const id of ["held_none", "held_asked"]) {
+    expect(provider.captures.has(id), id).toBe(false);
+    expect(provider.holds.get(id), id).toMatchObject({ released: true });
+    expect(await charged(id), id).toMatchObject({ status: "cancelled", paid: 0, due: 0, toReturn: false });
+  }
+}
+
 /** What each run of the walk met, so a test can prove it went through the cases it claims. */
 export interface EndsSeen { late: number; aside: number; parked: number; asked: number; heldLate: number; released: number; recordedTwice: number; returned: number; returnedWhileHeld: number; silent: number; silentLate: number; sweptOwing: number; sweptThenOwing: number; faults: number; faultsAfterAnswer: number }
 export const nothingSeen = (): EndsSeen => ({ late: 0, aside: 0, parked: 0, asked: 0, heldLate: 0, released: 0, recordedTwice: 0, returned: 0, returnedWhileHeld: 0, silent: 0, silentLate: 0, sweptOwing: 0, sweptThenOwing: 0, faults: 0, faultsAfterAnswer: 0 });
@@ -317,7 +399,7 @@ async function assertPaymentEnds(world: EndsWorld, provider: EndsProvider, order
   const ownIds = new Set(own.map((row) => row.id));
   const notForgivenMinor = rows.filter((row) => row.paymentType === "refund" && row.status === "refunded" && ownIds.has(source(row) ?? ""))
     .reduce((sum, row) => sum + row.notForgivenMinor, 0);
-  const state = deriveOrderPaymentState({ totalAmountMinor: order.total, deferred: false, ledger: { receivedMinor, returnedMinor, notForgivenMinor, withdrawnMinor: 0 } });
+  const state = deriveOrderPaymentState({ totalAmountMinor: order.total, deferred: false, ledger: { receivedMinor, returnedMinor, notForgivenMinor, withdrawnMinor: 0, unsettledGoodsMinor: 0 } });
   expect({ paid: order.paid, due: order.due }, step).toEqual({ paid: state.paidAmountMinor, due: state.balanceDueMinor });
   if (receivedMinor > 0) expect(order.paymentStatus, step).toBe(state.paymentStatus);
   // The reports take off the sale only what of its own money went back: nothing for late money, or for a second payment returned.
@@ -417,7 +499,6 @@ export async function seedEndsUnits(world: EndsWorld, orderId: string, unitMinor
     ${seedOrderReservationSql({ orderId, variantId: `var_${orderId}`, quantity: UNITS })}`);
 }
 
-const STAFF = { type: "admin", id: null } as const;
 export const sendOneUnit = (db: Database, orderId: string, requestKey: string) =>
   recordOrderFulfilment(db, orderId, { kind: "ship", requestKey, lines: [{ itemId: `item_${orderId}`, quantity: 1 }] }, STAFF);
 

@@ -6,7 +6,7 @@ import { asc, sql } from "drizzle-orm";
 import { expect } from "vitest";
 import { orders } from "@scalius/database/schema";
 import type { Database } from "@scalius/database/client";
-import { beyondTotalMinorSql, markMoneyOwedBack, owesMoneyBackSql, returnOwedMinorSql } from "../../order-kernel";
+import { beyondTotalMinorSql, markMoneyOwedBack, owesLessForReturnedGoods, owesMoneyBackSql, returnOwedMinorSql } from "../../order-kernel";
 import { processRefund, recordOrderPayment } from "../../payments";
 import { getOrderDetails } from "./detail";
 import { listOrders } from "./list";
@@ -296,6 +296,39 @@ export async function assertDepositPartSettlesNoGoods(db: Database, run: (statem
   await run(`INSERT INTO order_return_lines (id, return_id, order_id, order_item_id, inventory_tracked, requested_quantity, approved_quantity, received_quantity, untracked_quantity)
     VALUES ('deposit_back_tea', 'deposit_back', 'deposit', 'deposit_tea', 0, 1, 1, 1, 1)`);
   expect(await getOrderDetails(db, "deposit")).toMatchObject({ paidAmount: 950, balanceDue: 0, refundDue: 500, overpaid: 0 });
+}
+
+/** An invoice of 1,000 in two items, `paid` of it, one item of 500 back: what is due and what goes back, on every surface. */
+const PART_PAID_RETURNS = [
+  { id: "paid_none", paid: 0, due: 500, back: 0, status: "unpaid" },
+  { id: "paid_some", paid: 10_000, due: 400, back: 0, status: "partial" },
+  { id: "paid_half", paid: 50_000, due: 0, back: 0, status: "paid" },
+  { id: "paid_most", paid: 90_000, due: 0, back: 400, status: "paid" },
+  { id: "paid_all", paid: 100_000, due: 0, back: 500, status: "paid" },
+] as const;
+
+export async function assertReturnLowersDue(db: Database, run: (statement: string) => Promise<unknown>): Promise<void> {
+  await run("INSERT INTO products (id, name, slug, price_minor) VALUES ('tea', 'Tea', 'tea', 50000)");
+  for (const { id, paid, due, back, status } of PART_PAID_RETURNS) {
+    await run(`INSERT INTO orders (id, customer_name, customer_phone, currency_code, currency_decimal_places, requires_shipping, subtotal_amount_minor, total_amount_minor,
+        status, payment_method, payment_status, paid_amount_minor, balance_due_minor, payment_terms_days, payment_due_at, fulfillment_status)
+      VALUES ('${id}', 'Buyer', '+8801711000000', 'BDT', 2, 0, 100000, 100000, 'delivered', 'manual', 'unpaid', 0, 100000, 30, 4000000000, 'complete')`);
+    await run(`INSERT INTO order_items (id, order_id, product_id, quantity, product_name, unit_price_minor, line_subtotal_minor, fulfillment_type, fulfilled_quantity)
+      VALUES ('${id}_tea', '${id}', 'tea', 2, 'Tea', 50000, 100000, 'ship', 2)`);
+    if (paid > 0) await recordOrderPayment(db, { orderId: id, amountMinor: paid, via: "bank_transfer", recordedBy: "staff", requestKey: `part-${id}` });
+    await run(`INSERT INTO order_returns (id, order_id, status, reason, actor_type, source) VALUES ('${id}_back', '${id}', 'completed', 'Size', 'admin', 'admin')`);
+    await run(`INSERT INTO order_return_lines (id, return_id, order_id, order_item_id, inventory_tracked, requested_quantity, approved_quantity, received_quantity, untracked_quantity)
+      VALUES ('${id}_back_tea', '${id}_back', '${id}', '${id}_tea', 0, 1, 1, 1, 1)`);
+    await owesLessForReturnedGoods(db, id);
+    for (const mark of markMoneyOwedBack(db, id)) await mark;
+    expect(await getOrderDetails(db, id), id).toMatchObject({ balanceDue: due, refundDue: back, overpaid: 0, paymentStatus: status });
+  }
+  // The rest paid settles it: nothing is asked again, nothing goes back.
+  await recordOrderPayment(db, { orderId: "paid_some", amountMinor: 40_000, via: "cash", recordedBy: "staff", requestKey: "part-rest" });
+  expect(await getOrderDetails(db, "paid_some")).toMatchObject({ balanceDue: 0, refundDue: 0, overpaid: 0, paymentStatus: "paid" });
+  // What was owed back goes back, and that is all.
+  await processRefund(db, { orderId: "paid_most", amountMinor: 40_000, reason: "x", manualSettlementConfirmed: true, requestKey: "part-back", lines: [{ orderItemId: "paid_most_tea", quantity: 1 }] });
+  expect(await getOrderDetails(db, "paid_most")).toMatchObject({ paidAmount: 500, balanceDue: 0, refundDue: 0, overpaid: 0 });
 }
 
 export async function assertReturnWalks(db: Database): Promise<void> {

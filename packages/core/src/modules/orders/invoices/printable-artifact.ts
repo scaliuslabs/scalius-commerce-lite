@@ -1,3 +1,4 @@
+import { asBuyerReads } from "../../order-kernel";
 import { countryDisplayName } from "@scalius/shared/address";
 import { formatOrderShippingAddress } from "../shipping-address";
 import { formatOrderBillingAddress } from "../billing-display";
@@ -82,19 +83,27 @@ export function renderPrintableInvoice(
    * the staff member's for a staff copy.
    */
   language: InvoiceLanguage = "en",
-  /** Whose numbers, money and dates it writes (`readerFormat`): the order's page's, also where its words fall back. */
-  reader: ReaderLocale = { language, region: null },
+  /**
+   * The buyer's copy: whose numbers, money and dates it writes (`readerFormat`), the order's page's, also where
+   * its words fall back; its items are named as that page named them. Absent: a staff copy, by the merchant's names.
+   */
+  buyer?: ReaderLocale,
   /** What an installed app calls the order's payment method; null for the platform's own. */
   appMethodName: string | null = null,
 ): string {
   const { order, businessInfo } = document;
   const decimals = order.currencyDecimalPlaces;
   const copy = INVOICE_COPY[language];
+  // Issued as `invoice-v1`, it is the same paper as then (`INVOICE_RENDER_VERSION`).
+  const first = document.renderVersion === "invoice-v1";
+  const reader = first || !buyer ? { language, region: null } : buyer;
+  const items = buyer ? order.items.map(asBuyerReads) : order.items;
   const format = readerFormat(reader);
+  const dates = first && language === "en" ? readerFormat({ language, region: "GB" }) : format;
   const money = (minor: number) => html(format.codedMoney(fromMinor(minor, decimals), order.currencyCode?.trim().toUpperCase() || "BDT", decimals));
   const number = format.count;
   // The store's calendar day.
-  const day = (value: Date) => format.date(value, { timeZone, dateStyle: "medium" });
+  const day = (value: Date) => dates.date(value, { timeZone, dateStyle: "medium" });
   // A Bangladesh address reads as it always has (line, area, thana, city);
   // another country's adds its region, postal code and country name.
   const address = html(formatOrderShippingAddress(order, { countryName: (code) => countryDisplayName(code, language) }));
@@ -139,11 +148,11 @@ export function renderPrintableInvoice(
   const addOns = addOnDocumentRows(subtotalMinor, order.addOnRows, {
     money,
     language,
-    lines: order.items.map((item) => ({ grossSubtotalMinor: itemTotal(item, decimals), addOns: item.addOns })),
+    lines: items.map((item) => ({ grossSubtotalMinor: itemTotal(item, decimals), addOns: item.addOns })),
   });
   const addOnsInSummary = addOns.rows.length > 0;
   const addOnRows = addOns.rows.map((row) => `<div><span>${html(row.title)}${row.details.map((line) => `<small>${html(line)}</small>`).join("")}</span><span>${row.amount}</span></div>`).join("");
-  const rows = order.items.map((item) => {
+  const rows = items.map((item) => {
     const own = rowItemsOnly({
       unitPriceMinor: item.unitPriceMinor ?? Math.round(item.price * (10 ** decimals)),
       grossSubtotalMinor: itemTotal(item, decimals),
@@ -167,7 +176,7 @@ export function renderPrintableInvoice(
       : null,
   ].filter((value): value is string => Boolean(value)).join(" · ");
   const discountMinor = order.discountAmountMinor ?? Math.round((order.discountAmount ?? 0) * (10 ** decimals));
-  const { totalMinor, refundedMinor, refundedSinceIssueMinor, totalRefundedMinor, netTotalMinor } = invoiceRefundSummary(document);
+  const { totalMinor, refundedMinor, refundedSinceIssueMinor, returnedNotChargedMinor, returnedToRefundMinor, reduced, netTotalMinor } = invoiceRefundSummary(document);
 
   const payment = order.paymentMethod === "cod" ? copy.cash[cashPoint] : order.paymentMethod ? appMethodName ?? paymentMethodLabel(order.paymentMethod) : null;
   const paymentStatus = nothingDue ? copy.nothingDue : order.paymentStatus ? copy.paymentStatus[order.paymentStatus] ?? order.paymentStatus : null;
@@ -181,7 +190,7 @@ export function renderPrintableInvoice(
 <div><strong>${html(document.invoiceNumber ?? copy.draft)}</strong><p>${date}</p><p>${html(copy.order(orderNumber))}</p>${document.orderClosedAs ? `<p><strong>${copy.closed[document.orderClosedAs]}</strong></p>` : ""}</div></header>
 <section class="meta"><div><strong>${copy.billTo}</strong>${billTo}</div><div><strong>${shipToHeading}</strong><p>${shipToText}</p><p>${copy.payment}: ${html(payment)}${paymentStatus ? ` (${html(paymentStatus)})` : ""}</p>${terms}${appAnswers}</div></section>
 <table><thead><tr><th>${copy.item}</th><th>${copy.qty}</th><th>${copy.unitPrice}</th><th>${copy.amount}</th></tr></thead><tbody>${rows}</tbody></table>
-<section class="totals"><div><span>${copy.subtotal}</span><span>${money(addOns.itemsSubtotalMinor)}</span></div>${addOnRows}<div><span>${html(shippingLabel)}${shippingDetails ? `<small>${html(shippingDetails)}</small>` : ""}</span><span>${money(shippingMinor)}</span></div>${discountMinor > 0 ? `<div><span>${copy.discount}</span><span>-${money(discountMinor)}</span></div>` : ""}<div><span>${html(order.taxLabel && order.taxLabel.trim().toLowerCase() !== "tax" ? order.taxLabel : copy.tax)}</span><span>${money(order.taxAmountMinor)}</span></div><div class="total"><span>${copy.total}</span><span>${money(totalMinor)}</span></div>${refundedMinor > 0 ? `<div><span>${copy.refunded}</span><span>-${money(refundedMinor)}</span></div>` : ""}${refundedSinceIssueMinor > 0 ? `<div><span>${copy.refundedSinceIssue}</span><span>-${money(refundedSinceIssueMinor)}</span></div>` : ""}${totalRefundedMinor > 0 ? `<div class="total"><span>${copy.totalAfterRefunds}</span><span>${money(netTotalMinor)}</span></div>` : ""}</section>
+<section class="totals"><div><span>${copy.subtotal}</span><span>${money(addOns.itemsSubtotalMinor)}</span></div>${addOnRows}<div><span>${html(shippingLabel)}${shippingDetails ? `<small>${html(shippingDetails)}</small>` : ""}</span><span>${money(shippingMinor)}</span></div>${discountMinor > 0 ? `<div><span>${copy.discount}</span><span>-${money(discountMinor)}</span></div>` : ""}<div><span>${html(order.taxLabel && order.taxLabel.trim().toLowerCase() !== "tax" ? order.taxLabel : copy.tax)}</span><span>${money(order.taxAmountMinor)}</span></div><div class="total"><span>${copy.total}</span><span>${money(totalMinor)}</span></div>${refundedMinor > 0 ? `<div><span>${copy.refunded}</span><span>-${money(refundedMinor)}</span></div>` : ""}${refundedSinceIssueMinor > 0 ? `<div><span>${copy.refundedSinceIssue}</span><span>-${money(refundedSinceIssueMinor)}</span></div>` : ""}${returnedNotChargedMinor > 0 ? `<div><span>${copy.returnedNotCharged}</span><span>-${money(returnedNotChargedMinor)}</span></div>` : ""}${returnedToRefundMinor > 0 ? `<div><span>${copy.returnedToRefund}</span><span>-${money(returnedToRefundMinor)}</span></div>` : ""}${reduced ? `<div class="total"><span>${copy.totalAfterRefunds}</span><span>${money(netTotalMinor)}</span></div>` : ""}</section>
 <footer><p>${html(businessInfo.invoiceFooterText)}</p><p>${copy.noSignature}</p></footer></main></body></html>`;
 
   if (new TextEncoder().encode(output).byteLength > MAX_PRINTABLE_INVOICE_BYTES) {

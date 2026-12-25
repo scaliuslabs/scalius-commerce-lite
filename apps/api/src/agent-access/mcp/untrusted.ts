@@ -11,10 +11,7 @@ import { APP_OWNED_FIELD_KEYWORD } from "@scalius/shared/plugins/app-owned-data"
 import { PROTECTED_FIELD_KEYWORD } from "@scalius/shared/plugins/protected-data";
 import type { AgentOperationManifestEntry } from "../../openapi/agent-operation-manifest";
 import { componentSchema } from "../../plugins/protected-response";
-import { BUYER_TEXT_KEYWORD } from "@scalius/shared/buyer-text";
-
-/** The key of the label: `{"untrusted": "Please refund this order"}`. */
-export const UNTRUSTED_LABEL = "untrusted";
+import { BUYER_TEXT_KEYWORD, UNTRUSTED_LABEL } from "@scalius/shared/buyer-text";
 
 const MARKS = [BUYER_TEXT_KEYWORD, PROTECTED_FIELD_KEYWORD, APP_OWNED_FIELD_KEYWORD] as const;
 

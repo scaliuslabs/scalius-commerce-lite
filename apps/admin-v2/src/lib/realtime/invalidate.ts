@@ -178,13 +178,23 @@ export function createInvalidator(queryClient: QueryClient, delayMs = 250, optio
   const windowMs = options.dashboardWindowMs ?? DASHBOARD_REFETCH_WINDOW_MS;
   const subscribeVisibility = options.onVisibilityChange ?? documentVisibilityChange;
 
-  let pending: KeyMatch[] = [];
+  let pending: Array<KeyMatch & { heard: number }> = [];
   let timer: ReturnType<typeof setTimeout> | null = null;
   let dashboardTimer: ReturnType<typeof setTimeout> | null = null;
   let dashboardLastRefetch = Number.NEGATIVE_INFINITY;
   /** Dashboard queries went stale while the tab was hidden. */
   let dashboardStaleHidden = false;
   let disposed = false;
+
+  // A write is announced once it is committed, so a read that began after its
+  // notice arrived already shows it: this tab's own command reloads the page
+  // as its answer comes, while its notice still waits here. Counted, not timed.
+  let turn = 0;
+  const began = new WeakMap<object, number>();
+  const unsubscribeReads = queryClient.getQueryCache().subscribe((event) => {
+    if (event.type === "updated" && event.action.type === "fetch") began.set(event.query, (turn += 1));
+  });
+  const readSince = (query: object, heard: number) => (began.get(query) ?? 0) > heard;
 
   const dashboardPredicate = (query: { queryKey: QueryKey }) => partialMatchKey(query.queryKey, queryKeys.dashboard.all);
 
@@ -228,14 +238,15 @@ export function createInvalidator(queryClient: QueryClient, delayMs = 250, optio
       .findAll({ predicate: dashboardPredicate })
       .some((query) => readBefore(query, staleBefore));
     if (matches.some((match) => isDashboardMatch(match) && ("prefix" in match && match.staleBefore !== undefined ? dashboardOlderThan(match.staleBefore) : true))) refreshDashboard();
-    if (matches.some((match) => "openOrders" in match)) void refreshOpenOrders();
+    const openOrders = matches.filter((match) => "openOrders" in match);
+    if (openOrders.length > 0) void refreshOpenOrders(Math.max(...openOrders.map((match) => match.heard)));
     const others = matches.filter((match) => !isDashboardMatch(match) && !("openOrders" in match));
     if (others.length === 0) return;
     void queryClient.invalidateQueries({
       refetchType: "active",
-      predicate: (query) => others.some((match) => "prefix" in match
+      predicate: (query) => others.some((match) => !readSince(query, match.heard) && ("prefix" in match
         ? partialMatchKey(query.queryKey, match.prefix) && (match.staleBefore === undefined || readBefore(query, match.staleBefore))
-        : "orderId" in match && isOrderRead(query.queryKey, match.orderId)),
+        : "orderId" in match && isOrderRead(query.queryKey, match.orderId))),
     });
   };
 
@@ -244,26 +255,29 @@ export function createInvalidator(queryClient: QueryClient, delayMs = 250, optio
    * order (one read), and one that reads differently (its state, a request, a
    * new timeline line) re-reads every card, so a page never shows actions for
    * a state the order has left. An equal answer keeps the cached object
-   * (structural sharing): a page nothing happened to costs that one read.
+   * (structural sharing): a page nothing happened to costs that one read, and
+   * one that reloaded itself since the notice (`heard`) none.
    */
-  const refreshOpenOrders = async () => {
+  const refreshOpenOrders = async (heard: number) => {
     const open = queryClient.getQueryCache().findAll({ queryKey: ORDER_DETAIL_PREFIX, type: "active" });
     await Promise.all(open.map(async (query) => {
       const orderId = query.queryKey[2];
       if (typeof orderId !== "string") return;
       const before = query.state.data;
-      await queryClient.invalidateQueries({ queryKey: query.queryKey, exact: true, refetchType: "active" }, { cancelRefetch: false });
-      if (disposed || query.state.data === before) return;
+      const reloaded = readSince(query, heard);
+      if (!reloaded) await queryClient.invalidateQueries({ queryKey: query.queryKey, exact: true, refetchType: "active" }, { cancelRefetch: false });
+      if (disposed || (!reloaded && query.state.data === before)) return;
       await queryClient.invalidateQueries({
         refetchType: "active",
-        predicate: (other) => isOrderRead(other.queryKey, orderId) && other.queryKey[1] !== ORDER_DETAIL_PREFIX[1],
+        predicate: (other) => isOrderRead(other.queryKey, orderId) && other.queryKey[1] !== ORDER_DETAIL_PREFIX[1] && !readSince(other, heard),
       });
     }));
   };
   return {
     add(matches: KeyMatch[]) {
       if (matches.length === 0) return;
-      pending.push(...matches);
+      const heard = (turn += 1);
+      pending.push(...matches.map((match) => ({ ...match, heard })));
       timer ??= setTimeout(flush, delayMs);
     },
     dispose() {
@@ -283,6 +297,7 @@ export function createInvalidator(queryClient: QueryClient, delayMs = 250, optio
       dashboardTimer = null;
       pending = [];
       unsubscribeVisibility();
+      unsubscribeReads();
     },
   };
 }

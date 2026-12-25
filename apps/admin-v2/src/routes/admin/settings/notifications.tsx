@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import {
   CustomerNotificationsCard,
   SendingCard,
+  SmsOffer,
   StaffNotificationsCard,
   WebPushAddressNotice,
 } from "~/components/admin/settings/NotificationSettings";
@@ -56,6 +57,7 @@ function NotificationsPage() {
     return (
       <SettingsPage page="notifications" subPage="customerMessages" readOnly={!canEdit}>
         <WebPushAddressNotice />
+        <SmsOffer />
         <CustomerNotificationsCard />
         <BrowserNotificationsCard />
       </SettingsPage>
@@ -72,6 +74,7 @@ function NotificationsPage() {
   if (key === "sending") {
     return (
       <SettingsPage page="notifications" subPage="sending" readOnly={!canEdit}>
+        <SmsOffer />
         <SendingCard />
         <AppKindCard kind="messaging" />
       </SettingsPage>
@@ -91,6 +94,7 @@ function NotificationsList() {
   return (
     <SettingsPage page="notifications">
       <WebPushAddressNotice />
+      <SmsOffer />
       <SettingsSubPages
         page="notifications"
         states={summary ? {

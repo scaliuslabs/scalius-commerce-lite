@@ -1,5 +1,6 @@
 /* eslint-disable shadcn/no-unknown-classes -- the invoice is a white paper document (screen and
    print) that must not follow the dashboard theme, so it carries its own stylesheet and classes. */
+import { asBuyerReads } from "@scalius/core/modules/order-kernel/browser";
 import type { getApiV1AdminOrdersByIdInvoice } from "@scalius/api-client/sdk";
 import { formatOrderNumberIn } from "@scalius/shared/order-utils";
 import { localeDigits } from "@scalius/shared/locale-format";
@@ -48,7 +49,12 @@ function localPhone(phone: string, digits: string): string {
  * The order's printable document: the invoice, or the packing slip that goes
  * in the parcel (items, quantities and where it goes; no prices).
  */
-export function InvoiceSheet({ document, packingSlip = false }: { document: InvoiceDocument; packingSlip?: boolean }) {
+export function InvoiceSheet({ document, packingSlip = false, buyerCopy = false }: {
+  document: InvoiceDocument;
+  packingSlip?: boolean;
+  /** Names the items as the buyer read them; a staff copy and a packing slip by the merchant's names. */
+  buyerCopy?: boolean;
+}) {
   // Written for its `LocaleScope`'s reader: the buyer on a buyer's invoice, the staff member on a staff copy.
   const t = useMessages(orderDetailMessages);
   const o = useMessages(orderMessages);
@@ -57,6 +63,7 @@ export function InvoiceSheet({ document, packingSlip = false }: { document: Invo
   const countryName = (code: string) => countryNameIn(code, locale);
   const lineWords = lineEntryWords(locale);
   const { order, businessInfo } = document;
+  const items = buyerCopy ? order.items.map(asBuyerReads) : order.items;
   const saved = resolveSavedOrderMoneySummary(order);
   const refunds = invoiceRefundSummary(document);
   const decimals = refunds.decimalPlaces;
@@ -96,7 +103,7 @@ export function InvoiceSheet({ document, packingSlip = false }: { document: Invo
     ? addOnDocumentRows(saved.subtotalMinor, order.addOnRows, {
         money: minor,
         language: locale,
-        lines: order.items.map((item) => ({ grossSubtotalMinor: resolveSavedOrderLineMoney(item, saved)?.grossSubtotalMinor ?? null, addOns: item.addOns })),
+        lines: items.map((item) => ({ grossSubtotalMinor: resolveSavedOrderLineMoney(item, saved)?.grossSubtotalMinor ?? null, addOns: item.addOns })),
       })
     : null;
   const addOnsInSummary = (addOns?.rows.length ?? 0) > 0;
@@ -224,7 +231,7 @@ export function InvoiceSheet({ document, packingSlip = false }: { document: Invo
           </tr>
         </thead>
         <tbody>
-          {order.items.map((item) => {
+          {items.map((item) => {
             const refunded = refundedUnits.get(item.id) ?? 0;
             const sent = sentUnits.get(item.id) ?? 0;
             const quantity = Math.max(0, item.quantity - refunded - sent);
@@ -286,7 +293,19 @@ export function InvoiceSheet({ document, packingSlip = false }: { document: Invo
             <dd>−{amount(refunds.refundedSinceIssueMinor)}</dd>
           </div>
         ) : null}
-        {refunds.totalRefundedMinor > 0 ? (
+        {refunds.returnedNotChargedMinor > 0 ? (
+          <div>
+            <dt>{t("payment.returnedNotCharged")}</dt>
+            <dd>−{amount(refunds.returnedNotChargedMinor)}</dd>
+          </div>
+        ) : null}
+        {refunds.returnedToRefundMinor > 0 ? (
+          <div>
+            <dt>{t("invoice.returnedToRefund")}</dt>
+            <dd>−{amount(refunds.returnedToRefundMinor)}</dd>
+          </div>
+        ) : null}
+        {refunds.reduced ? (
           <div className="strong">
             <dt>{t("invoice.netPaid")}</dt>
             <dd>{amount(refunds.netTotalMinor)}</dd>

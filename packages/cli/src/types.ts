@@ -154,6 +154,8 @@ export interface OpenApiRequestBody {
 
 export interface OpenApiDocument {
   openapi?: string;
+  /** `x-scalius-gone`: each operation that left, with the one to use instead. */
+  info?: { "x-scalius-gone"?: Record<string, string> };
   paths?: Record<string, OpenApiPathItem>;
   components?: Record<string, unknown>;
 }

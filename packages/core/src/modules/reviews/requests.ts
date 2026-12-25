@@ -5,6 +5,7 @@
 // delay after delivery) into `review_request` outbox rows, one per order, and
 // the send-time check decides again whether there is anything to ask about.
 // Links point at the order page or /track-order, never at a token.
+import { buyerLineNames } from "../order-kernel";
 import { and, asc, eq, lte, sql } from "drizzle-orm";
 import { inJsonArray } from "../../utils/in-json-array";
 import { safeBatch, type Database } from "@scalius/database/client";
@@ -158,7 +159,7 @@ export async function reviewRequestSendCheck(db: Database, orderId: string): Pro
   const now = nowSeconds();
   const rows = await db
     .select({
-      productName: sql<string>`coalesce(${orderItems.productName}, '')`,
+      productName: sql<string>`coalesce(${buyerLineNames().productName}, '')`,
       accountOwnerCustomerId: orders.accountOwnerCustomerId,
       presence: orders.presence,
     })

@@ -2,6 +2,7 @@
 // order's language (`buyerLanguage`, as the buyer's emails speak it), a staff
 // copy in the staff member's. The packing slip goes in the parcel, so it is
 // the buyer's too.
+import type { ReaderLocale } from "@scalius/shared/reader-format";
 import { Link } from "@tanstack/react-router";
 import { Button } from "~/components/ui/button";
 import { LOCALES, useMessages, type Locale } from "~/i18n";
@@ -10,6 +11,11 @@ import { orderInvoiceMessages } from "~/i18n/order-invoice";
 /** The language a sheet prints in. */
 export function invoiceLanguage(buyerLanguage: Locale, staffCopy: boolean, dashboard: Locale): Locale {
   return staffCopy ? dashboard : buyerLanguage;
+}
+
+/** Whose numbers and dates a sheet writes: the buyer's on the buyer's copy; none on a staff copy, or on one issued before invoices did so. */
+export function invoiceReader(document: { renderVersion: string; buyerReader: ReaderLocale }, staffCopy: boolean): ReaderLocale | undefined {
+  return staffCopy || document.renderVersion === "invoice-v1" ? undefined : document.buyerReader;
 }
 
 const languageName = (locale: Locale) => LOCALES.find((entry) => entry.value === locale)?.label ?? locale;

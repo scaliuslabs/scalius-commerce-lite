@@ -21,6 +21,8 @@ export interface OrderItem {
   productName: string | null;
   productImage: string | null;
   variantLabel: string | null;
+  /** The line as its buyer read it, when the order was placed in another language. */
+  buyerName?: string | null;
   /** How the line reaches the buyer, frozen when the order was placed. */
   fulfillmentType: FulfillmentType;
   /** Units handed over so far (sent, picked up, performed or delivered digitally). */
@@ -337,6 +339,8 @@ export interface Order {
   returnDeliveryShare?: number;
   /** Held beyond what the order may keep: to give back beside `refundDue`. */
   overpaid?: number;
+  /** Items that came back before they were paid for: no part of what the buyer pays. */
+  returnedNotCharged?: number;
   refundedAmount: number;
   /** Money banks withdrew in disputes and kept (major units): the store's loss, never owed by the buyer. */
   disputedAmount?: number;

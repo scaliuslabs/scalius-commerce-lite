@@ -11,6 +11,8 @@
 // - `custom.<key>` is the merchant's own field namespace: no other store has it;
 // - the app's own name written as shop copy shows on every store as if it
 //   were the store's;
+// - a customer's words, stars, a number of customers or a phone number are
+//   true of one store at most (storefront-claims.ts);
 // - bundled artwork is downloaded by every store, and a file named after a
 //   third-party mark (a game, console, publisher or brand) is a licence the
 //   developer must hold for every merchant.
@@ -20,6 +22,7 @@
 // developer's, `warn` where it depends on the store or on a judgement.
 
 import type { PluginManifest } from "./manifest";
+import { storefrontClaim } from "./storefront-claims";
 
 export type StorefrontPortabilityRule =
   | "catalog_link"
@@ -27,6 +30,7 @@ export type StorefrontPortabilityRule =
   | "header_link"
   | "merchant_field"
   | "fixed_identity"
+  | "buyer_claim"
   | "artwork_size"
   | "artwork_mark";
 
@@ -171,12 +175,12 @@ function identityNote(value: string, appName: string): Omit<StorefrontPortabilit
   };
 }
 
-/** The value's strings with where they sit; `skip` leaves out a path (template card fields have their own check). */
-function eachString(value: unknown, visit: (text: string) => void, skip?: (path: readonly string[]) => boolean, path: string[] = []): void {
+/** The value's strings and numbers with where they sit; `skip` leaves out a path (template card fields have their own check). */
+function eachValue(value: unknown, visit: (value: string | number, path: readonly string[]) => void, skip?: (path: readonly string[]) => boolean, path: string[] = []): void {
   if (skip?.(path)) return;
-  if (typeof value === "string") visit(value);
-  else if (Array.isArray(value)) value.forEach((item, index) => eachString(item, visit, skip, [...path, String(index)]));
-  else if (isRecord(value)) for (const [key, child] of Object.entries(value)) eachString(child, visit, skip, [...path, key]);
+  if (typeof value === "string" || typeof value === "number") visit(value, path);
+  else if (Array.isArray(value)) value.forEach((item, index) => eachValue(item, visit, skip, [...path, String(index)]));
+  else if (isRecord(value)) for (const [key, child] of Object.entries(value)) eachValue(child, visit, skip, [...path, key]);
 }
 
 type PortabilityManifest = Pick<PluginManifest, "id" | "name"> & {
@@ -200,7 +204,9 @@ export function storefrontPortabilityNotes(
     seen.add(key);
     notes.push({ ...note, where });
   };
-  const check = (value: unknown, place: Place, skip?: (path: readonly string[]) => boolean) => eachString(value, (text) => {
+  const check = (value: unknown, place: Place, skip?: (path: readonly string[]) => boolean) => eachValue(value, (text, path) => {
+    add(place.where, storefrontClaim(path, text));
+    if (typeof text === "number") return;
     if (isStorePath(text)) add(place.where, linkNote(text, place, manifest.id));
     add(place.where, merchantFieldNote(text, manifest.id));
     add(place.where, identityNote(text, manifest.name));
@@ -234,7 +240,7 @@ export function storefrontPortabilityNotes(
   const defaults = (kind: string, id: string, settings: ReadonlyArray<{ key: string; default?: unknown }>, header: boolean) => {
     for (const setting of settings) {
       if (setting.default === undefined) continue;
-      check(setting.default, { where: `${kind} ${id} setting ${setting.key}`, section: false, header, default: true });
+      check({ [setting.key]: setting.default }, { where: `${kind} ${id} setting ${setting.key}`, section: false, header, default: true });
     }
   };
   for (const section of storefront.sections) defaults("section", section.type, section.settings, false);

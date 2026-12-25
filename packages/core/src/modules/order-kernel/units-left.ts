@@ -11,7 +11,7 @@
 // units a refund's gift-card settlement withheld. A buyer's return leaves
 // them as they are: what comes back is owed money, never another unit.
 import type { Database } from "@scalius/database/client";
-import { orderItems, orderRefundLines, orderRefunds, orders, orderWithheldUnits } from "@scalius/database/schema";
+import { orderFulfillmentLines, orderItems, orderRefundLines, orderRefunds, orderReturnLines, orderReturns, orders, orderWithheldUnits } from "@scalius/database/schema";
 import { and, eq, sql, type SQL } from "drizzle-orm";
 import type { SQLiteColumn } from "drizzle-orm/sqlite-core";
 import { qualifiedColumn } from "../../utils/qualified-column";
@@ -28,6 +28,20 @@ export function unitsNeverSentSql(): SQL<number> {
 /** Units of the `order_items` row that had left when they were refunded: kept back once they are in the store again without a return. */
 export function unitsRefundedAfterSql(): SQL<number> {
   return refundedUnitsSql(qualifiedColumn(orderItems.id), UNITS_THAT_HAD_LEFT);
+}
+
+/**
+ * A hand-over with an item of which units came back, or are coming back, on a
+ * return: undone, they could be back in the store twice. No record says which
+ * parcel a returned unit was in, so none that holds the item is undone,
+ * whatever its courier says later; its units come back on a return too.
+ */
+export function handOverReturnedSql(fulfillmentId: SQLiteColumn): SQL<boolean> {
+  return sql<boolean>`EXISTS (SELECT 1 FROM ${orderFulfillmentLines}
+    INNER JOIN ${orderReturnLines} ON ${qualifiedColumn(orderReturnLines.orderItemId)} = ${qualifiedColumn(orderFulfillmentLines.orderItemId)}
+    INNER JOIN ${orderReturns} ON ${qualifiedColumn(orderReturns.id)} = ${qualifiedColumn(orderReturnLines.returnId)}
+    WHERE ${qualifiedColumn(orderFulfillmentLines.fulfillmentId)} = ${qualifiedColumn(fulfillmentId)} AND ${qualifiedColumn(orderReturns.status)} NOT IN ('cancelled', 'rejected')
+      AND CASE WHEN ${qualifiedColumn(orderReturns.status)} = 'requested' THEN ${qualifiedColumn(orderReturnLines.requestedQuantity)} ELSE ${qualifiedColumn(orderReturnLines.approvedQuantity)} END > 0)`;
 }
 
 /** Units of the `order_items` row that must not be handed over. Correlated to it. */

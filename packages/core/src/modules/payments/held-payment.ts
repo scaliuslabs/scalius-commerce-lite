@@ -1,8 +1,8 @@
 // A payment held at its provider (a card authorized, not charged). While an
 // order has one, no other payment is asked for, and the order keeps its
 // method. Money that lands any other way (another payment, cash, a recorded
-// payment), and an order changed to cash, leave the hold nothing to pay: the
-// same batch marks it late (`letHoldGoStatements`), and the drain has its
+// payment), an order changed to cash, and goods back until nothing is due,
+// leave the hold nothing to pay: the same batch marks it late (`letHoldGoStatements`), and the drain has its
 // provider release it (`releaseDueHolds`, late-payment.ts).
 import { and, eq, sql, type SQL } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
@@ -24,17 +24,14 @@ type SQLiteBatchItem = BatchItem<"sqlite">;
  */
 export async function latePaymentEventStatement(
   db: Database,
-  input: { orderId: string; paymentId: string; refund: "automatic" | "failed" | "by_hand"; data: Record<string, unknown> },
+  input: { orderId: string; paymentId: string; refund: "automatic" | "failed" | "by_hand"; data: Record<string, unknown>; when?: SQL },
 ): Promise<{ statement: SQLiteBatchItem }> {
   const id = `oev_k${(await sha256Hex(`order-event\0${input.orderId}\0late_payment\0${input.paymentId}:${input.refund}`)).slice(0, 32)}`;
   // Wrapped: a query builder handed through a promise would run on its own.
-  return { statement: db.insert(orderEvents).values({
-    id,
-    orderId: input.orderId,
-    kind: "late_payment",
-    data: orderEventData({ ...input.data, refund: input.refund }),
-    createdAt: sql`unixepoch()`,
-  }).onConflictDoNothing() as unknown as SQLiteBatchItem };
+  return { statement: db.insert(orderEvents).select(sql`
+    SELECT ${id}, ${input.orderId}, 'late_payment', NULL, ${orderEventData({ ...input.data, refund: input.refund })}, NULL, NULL, unixepoch()
+    WHERE ${input.when ?? sql`1 = 1`}
+  `).onConflictDoNothing() as unknown as SQLiteBatchItem };
 }
 
 /**
@@ -56,11 +53,12 @@ export function paymentHeldSql(orderId: string): SQL<number> {
  * What lets an order's hold go, for the batch that leaves it nothing to pay:
  * the hold is set aside and to be released, and the timeline says so. Nothing
  * for an order without one, or when the hold is `landing`: the payment the
- * batch records. The batch proves the order's version it read `heldPaymentId` with.
+ * batch records. The batch proves the order's version it read `heldPaymentId`
+ * with, or gives `when`: what must be true, as the batch runs, for the hold to go.
  */
 export async function letHoldGoStatements(
   db: Database,
-  input: { orderId: string; heldPaymentId: string | null; landing?: string; reason: string },
+  input: { orderId: string; heldPaymentId: string | null; landing?: string; reason: string; when?: SQL },
 ): Promise<SQLiteBatchItem[]> {
   if (!input.heldPaymentId || input.heldPaymentId === input.landing) return [];
   const hold = await db.select({ amountMinor: orderPayments.amountMinor, currency: orderPayments.currency, provider: orderPayments.paymentMethod, metadata: orderPayments.metadata })
@@ -72,12 +70,13 @@ export async function letHoldGoStatements(
     paymentId: input.heldPaymentId,
     refund: "automatic",
     data: { amount: fromMinor(hold.amountMinor, getDecimalPlaces(hold.currency)), provider: hold.provider, held: true, ...(heldUntil ? { heldUntil } : {}) },
+    when: input.when,
   });
   return [
     db.update(orderPayments).set({
       metadata: withLateMark(hold.metadata, { reason: input.reason, counts: "no", refund: "retry", sending: true }),
       updatedAt: sql`unixepoch()`,
-    }).where(and(eq(orderPayments.id, input.heldPaymentId), eq(orderPayments.status, PaymentRecordStatus.AUTHORIZED))) as unknown as SQLiteBatchItem,
+    }).where(and(eq(orderPayments.id, input.heldPaymentId), eq(orderPayments.status, PaymentRecordStatus.AUTHORIZED), input.when)) as unknown as SQLiteBatchItem,
     line,
   ];
 }

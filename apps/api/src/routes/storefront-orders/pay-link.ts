@@ -12,7 +12,7 @@ import { createRoute } from "../../openapi/route";
 import { eq } from "drizzle-orm";
 import { media, orderItems, orders } from "@scalius/database/schema";
 import { maskPhone } from "@scalius/core/modules/notifications";
-import { foldBuyerOrderLines } from "@scalius/core/modules/order-kernel";
+import { buyerLineNames, foldBuyerOrderLines, returnedNotChargedMinorSql } from "@scalius/core/modules/order-kernel";
 import { isPayLinkToken, orderLineTypesSql, readPayLink, startCheckoutOver } from "@scalius/core/modules/orders";
 import { orderMoneyAmounts, orderMoneySelection } from "@scalius/core/modules/orders/browser";
 import { publishedMediaObjectKey } from "@scalius/core/modules/media-references";
@@ -46,6 +46,7 @@ const payOrderSchema = z.object({
   total: z.number(),
   paid: z.number(),
   balanceDue: z.number(),
+  returnedNotCharged: z.number().openapi({ description: "What the items that came back before they were paid for were worth: no part of what the buyer pays." }),
   items: z.array(z.object({
     productName: z.string().nullable(),
     variantLabel: z.string().nullable(),
@@ -134,6 +135,7 @@ app.openapi(createRoute({
       taxAmountMinor: orders.taxAmountMinor,
       deletedAt: orders.deletedAt,
       lineTypes: orderLineTypesSql(),
+      returnedMinor: returnedNotChargedMinorSql(),
       ...orderMoneySelection(orders),
     }).from(orders).where(eq(orders.id, orderId)).get(),
     db.select({
@@ -141,8 +143,7 @@ app.openapi(createRoute({
       variantId: orderItems.variantId,
       properties: orderItems.properties,
       unitPriceMinor: orderItems.unitPriceMinor,
-      productName: orderItems.productName,
-      variantLabel: orderItems.variantLabel,
+      ...buyerLineNames(),
       quantity: orderItems.quantity,
       imageKey: publishedMediaObjectKey(),
       imageStatus: media.status,
@@ -174,6 +175,7 @@ app.openapi(createRoute({
       total: money.totalAmount,
       paid: money.paidAmount,
       balanceDue: money.balanceDue,
+      returnedNotCharged: fromMinor(order.returnedMinor, places),
       // A kit's item split into two lines is one row.
       items: foldBuyerOrderLines(items).map((item) => ({
         productName: item.productName,

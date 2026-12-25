@@ -70,6 +70,8 @@ function productParts(): string[] {
     `/api/v1/products/sitemap?page=2&limit=100&after=${signedSitemapAfter(2, 100)}`,
     "/api/v1/products/recommendations?limit=8",
     "/api/v1/products/recommendations?productIds=p_linen&limit=8",
+    // With what the published theme's card shows: its facts and fields.
+    "/api/v1/products/recommendations?productIds=p_linen&limit=8&card=theme",
     "/api/v1/products/compare?ids=p_linen,p_cotton,p_silk",
     "/api/v1/products/by-slugs?slugs=linen-panjabi,cotton-panjabi,silk-panjabi,missing-slug",
     "/api/v1/products/linen-panjabi/sections/variants",
@@ -188,7 +190,7 @@ function presenceParts(): string[] {
     `/api/v1/products/search?search=linen&${presence}`,
     `/api/v1/search?q=panjabi&${presence}`,
     `/api/v1/products/feed?${presence}`,
-    `/api/v1/products/recommendations?productIds=p_linen&limit=8&${presence}`,
+    `/api/v1/products/recommendations?productIds=p_linen&limit=8&card=theme&${presence}`,
     `/api/v1/products/compare?ids=p_linen,p_cotton,p_silk&${presence}`,
     `/api/v1/products/by-slugs?slugs=linen-panjabi,cotton-panjabi,silk-panjabi&${presence}`,
     `/api/v1/products/linen-panjabi/sections/variants?${presence}`,

@@ -14,6 +14,8 @@
  *   painted by the preview-only paint route (both same-origin POSTs that
  *   carry the preview cookie);
  * - scrolls only when the editor asks to reveal a part outside the view;
+ * - measures how a banner's words read on the photo under them when the
+ *   merchant chose no shade (`words`), so the editor can warn;
  * - acknowledges each command (`ack` with its `seq`) once applied, so the
  *   editor sends again what a navigation or reload lost.
  *
@@ -122,6 +124,76 @@ export const THEME_PREVIEW_BRIDGE_SCRIPT = `(() => {
       if (rect.width > 0 && rect.height > 0) field = { ...selectedField, rect: [rect.left, rect.top, rect.width, rect.height] };
     }
     post({ type: "layout", rects, field, scrollY: Math.round(window.scrollY), height: document.documentElement.scrollHeight });
+    void readWords();
+  };
+  // Banner words with no shade (HeroCopy's data-words-bare) against the photo
+  // under them: the contrast nine tenths of it reach, per section, worst
+  // banner first. The photo is read from this origin (/media, whatever host the
+  // page took it from), where a canvas may; one from elsewhere is not judged.
+  const PHOTO = /\\/media\\/[^/]+(?:\\/\\d+\\.webp)?$/;
+  const photos = new Map();
+  const judged = new WeakMap();
+  let told = "{}";
+  let reading = 0;
+  const photoAt = (path) => {
+    if (!photos.has(path)) photos.set(path, fetch(path).then((response) => response.ok ? response.blob() : Promise.reject()).then((blob) => createImageBitmap(blob)).catch(() => null));
+    return photos.get(path);
+  };
+  const light = (rgb) => [0.2126, 0.7152, 0.0722].reduce((sum, weight, index) => {
+    const value = rgb[index] / 255;
+    return sum + weight * (value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);
+  }, 0);
+  const readWords = async () => {
+    const mine = ++reading;
+    const ratios = {};
+    for (const copy of document.querySelectorAll("[data-words-bare]")) {
+      const section = owner(copy);
+      const id = section && !section.closest("[hidden]") && valid(section.getAttribute(MARK));
+      const image = copy.parentElement.querySelector("img");
+      const path = image && (PHOTO.exec(new URL(image.currentSrc || image.src, location.href).pathname) || [])[0];
+      const lines = Array.from(copy.querySelectorAll(".hero-copy-heading, .hero-copy-text"), (line) => line.getBoundingClientRect()).filter((rect) => rect.width && rect.height);
+      if (!id || !path || !lines.length) continue;
+      const frame = image.getBoundingClientRect();
+      const { color } = getComputedStyle(copy);
+      const { objectPosition } = getComputedStyle(image);
+      const boxes = lines.map((rect) => [rect.left - frame.left, rect.top - frame.top, rect.width, rect.height].map(Math.round));
+      const key = [path, color, objectPosition, Math.round(frame.width), Math.round(frame.height), boxes].join("|");
+      let known = judged.get(copy);
+      if (!known || known.key !== key) {
+        const photo = await photoAt(path);
+        if (mine !== reading) return;
+        if (!photo) continue;
+        // As object-fit: cover draws it.
+        const scale = Math.max(frame.width / photo.width, frame.height / photo.height);
+        const at = objectPosition.split(" ").map((value) => parseFloat(value) / 100);
+        const left = (photo.width * scale - frame.width) * at[0];
+        const top = (photo.height * scale - frame.height) * at[1];
+        const ink = light(color.match(/[0-9.]+/g).map(Number));
+        const contrasts = [];
+        for (const [x, y, width, height] of boxes) {
+          // One cell about every 12px: a letter's surroundings, not a pixel's noise.
+          const canvas = document.createElement("canvas");
+          canvas.width = Math.min(64, Math.ceil(width / 12));
+          canvas.height = Math.min(32, Math.ceil(height / 12));
+          const context = canvas.getContext("2d");
+          context.imageSmoothingQuality = "high";
+          context.drawImage(photo, (x + left) / scale, (y + top) / scale, width / scale, height / scale, 0, 0, canvas.width, canvas.height);
+          const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
+          for (let cell = 0; cell < data.length; cell += 4) {
+            const under = light(data.subarray(cell, cell + 3));
+            contrasts.push((Math.max(ink, under) + 0.05) / (Math.min(ink, under) + 0.05));
+          }
+        }
+        contrasts.sort((a, b) => a - b);
+        known = { key, ratio: Math.floor(contrasts[Math.floor(contrasts.length / 10)] * 10) / 10 };
+        judged.set(copy, known);
+      }
+      ratios[id] = Math.min(ratios[id] || Infinity, known.ratio);
+    }
+    const now = JSON.stringify(ratios);
+    if (now === told) return;
+    told = now;
+    post({ type: "words", ratios });
   };
   // Scrolls and resizes report once per frame. A hidden frame (a reload
   // waiting to swap in) may get no animation frames: a timer stands in.
@@ -139,6 +211,7 @@ export const THEME_PREVIEW_BRIDGE_SCRIPT = `(() => {
   };
   // The first layout goes with ready: outlines never wait for a frame.
   const ready = () => {
+    told = "{}";
     post({ type: "ready", path: location.pathname, marks: marks(), fields: 1 });
     observe();
     measure();
@@ -464,6 +537,8 @@ export const THEME_PREVIEW_BRIDGE_SCRIPT = `(() => {
   }, true);
   window.addEventListener("scroll", report, { passive: true });
   window.addEventListener("resize", report);
+  // A photo that arrives (the next slide's) may carry words to measure.
+  document.addEventListener("load", report, true);
   post({ type: "hello", path: location.pathname });
 })();`;
 
