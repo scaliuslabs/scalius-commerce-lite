@@ -6,7 +6,7 @@ import {
 } from "@scalius/shared/fulfilment";
 import { isMarketSubfolder } from "@scalius/shared/markets";
 import type { OrderDue } from "@scalius/shared/checkout-payment";
-import { readNoPaymentMethod, type NoMethodFacts } from "@/lib/cart-payment-copy";
+import { readNoPaymentMethod, type NoMethodFacts } from "./no-payment-method";
 import { parseCheckoutAttributeValues } from "@/lib/buyer-ui/checkout-attributes";
 import { ADD_ON_ROWS_MAX, ADD_ON_TITLE_MAX, readAddOnDetails, type AddOnTotalRow, type AddOnTotals } from "@scalius/shared/add-on-totals";
 import { LINE_ADD_ONS_MAX } from "@scalius/shared/line-identity";

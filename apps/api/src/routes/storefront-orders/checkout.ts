@@ -42,6 +42,7 @@ import {
     methodRefusal,
     PAYMENT_METHOD_UNAVAILABLE_REASON,
     payableMethods,
+    paymentCountryIsStore,
     paymentCountryOf,
     type OrderPaymentFacts,
     resolveOrderDeferredTerms,
@@ -447,6 +448,12 @@ export function readStorefrontTrackingSignals(value: string | undefined) {
 
 export type CheckoutSubmitBody = z.infer<typeof checkoutSubmitBodySchema>;
 
+/** Refuses a method the order's facts rule out, with the words and the reason the checkout page repairs. */
+function assertMethodPays(method: string, facts: OrderPaymentFacts, providers: PaymentProviders): void {
+  const refusal = methodRefusal(method, facts, providers);
+  if (refusal) throw new ValidationError(refusal.message, { reason: PAYMENT_METHOD_UNAVAILABLE_REASON });
+}
+
 const checkoutCreatedPayloadSchema = z.object({
   status: z.literal("complete"),
   /** The context revision after the order (its cart is now empty). */
@@ -671,6 +678,19 @@ export async function submitContextCheckout(
     });
     diagnostics?.mark("policy");
 
+    // The quote's own rule (`payableMethods`): what it offered is taken here. What needs no total is
+    // refused before anything is prepared; gift cards may still cover the order whatever method was sent.
+    const knownFacts: OrderPaymentFacts = {
+      flow,
+      currencyCode: orderCurrencyCode,
+      cashFits: deliveryPreflight.fulfilment.allowsCashOnDelivery,
+      paymentCountryCode: paymentCountryOf(deliveryPreflight.fulfilment, deliveryPreflight.address?.countryCode, checkoutAuthority.taxAuthority.originCountry),
+      handedOverAtStore: paymentCountryIsStore(deliveryPreflight.fulfilment),
+      deferredOffered: deferredTerms ? offeredDeferredMethods(deferredTerms.eligibility) : undefined,
+      due: null,
+    };
+    if (!data.giftCards?.length && data.paymentMethod !== GIFT_CARD_PAYMENT_METHOD) assertMethodPays(data.paymentMethod, knownFacts, paymentProviders);
+
     // This remains memory-only until the authoritative order batch. The
     // idempotency row, order, inventory mutation, and receipt either all commit
     // or all roll back together.
@@ -769,19 +789,8 @@ export async function submitContextCheckout(
     // Then the gift cards: still usable, and the amount due the buyer reviewed.
     assertStorefrontGiftCardTenderReviewed(result.giftCardTender, data.expectedAmountDueMinor);
 
-    // The quote's own rule, with the order's facts (`payableMethods`): what it offered is taken here.
-    const paymentFacts: OrderPaymentFacts = {
-      flow,
-      currencyCode: result.taxQuote.currencyCode,
-      cashFits: deliveryPreflight.fulfilment.allowsCashOnDelivery,
-      paymentCountryCode: paymentCountryOf(deliveryPreflight.fulfilment, deliveryPreflight.address?.countryCode, checkoutAuthority.taxAuthority.originCountry),
-      deferredOffered: deferredTerms ? offeredDeferredMethods(deferredTerms.eligibility) : undefined,
-      due: result.due,
-    };
-    if (result.paymentMethod !== GIFT_CARD_PAYMENT_METHOD) {
-      const refusal = methodRefusal(result.paymentMethod, paymentFacts, paymentProviders);
-      if (refusal) throw new ValidationError(refusal.message, { reason: PAYMENT_METHOD_UNAVAILABLE_REASON });
-    }
+    const paymentFacts = { ...knownFacts, due: result.due };
+    if (result.paymentMethod !== GIFT_CARD_PAYMENT_METHOD) assertMethodPays(result.paymentMethod, paymentFacts, paymentProviders);
     // An app may have hidden the chosen method for this cart. An invoice the
     // merchant lets apps decide must have been allowed by one.
     const gatedTerms = deferredTerms?.eligibility.gated.has(result.paymentMethod) === true;

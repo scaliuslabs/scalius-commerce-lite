@@ -7,7 +7,6 @@ import {
   removeCartItemByKey,
   addToCart,
   cartLineKeyFor,
-  undoCartChange,
   cartLinePropertyInputs,
   adoptCheckedLinePrices,
   repriceCartForCurrency,
@@ -45,6 +44,7 @@ import { renderBuyerUiWhenNeeded } from "@/lib/buyer-ui/lazy";
 import { readCartDrawerPlan, type CartDrawerNode } from "@/lib/cart/drawer-plan";
 import { orderClass, reordered, titleFirst, type OrderedLineNode } from "@/lib/cart/line-reading-order";
 import { cartLineInputFacts, NO_LINE_INPUTS, type CartLineInputFacts } from "@/lib/cart/line-inputs";
+import { undoCartChange } from "@/lib/cart/undo";
 import { cartEstimate, cartHasMixedFulfilment, cartLineDiscountsOf, cartLineEntries, cartLineIssues, cartLineView, type CartLineDiscount } from "@/lib/cart/line-view";
 
 /** The drawer's suggestions: a chunk of their own, loaded with the open drawer (never with the first add to cart). */

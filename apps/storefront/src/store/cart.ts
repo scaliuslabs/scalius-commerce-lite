@@ -743,7 +743,8 @@ export async function cartLineKeyFor(
   });
 }
 
-function commitNonLineCartState(state: CartStore): CartStore {
+/** Writes a cart made from the store's own lines (a code, an undo): totals worked out, told to every surface. */
+export function commitNonLineCartState(state: CartStore): CartStore {
   const next = normalizeCartTotals(state);
   cartStore.set(next);
   emitCartUpdated();
@@ -1251,30 +1252,6 @@ export function removeDiscountCode(code: string): void {
   const next = current.discountCodes.filter((applied) => applied !== code);
   if (next.length === current.discountCodes.length) return;
   commitNonLineCartState({ ...current, discountCodes: next });
-}
-
-/**
- * Takes back one change of the cart (undo): the units it took are added again, the units it added
- * leave, and the codes it dropped return. What the buyer did since then stays.
- */
-export function undoCartChange(before: CartStore, after: CartStore): void {
-  ensureCartHydrated();
-  const current = cartStore.get();
-  const items: CartStore["items"] = {};
-  for (const key of new Set([...Object.keys(before.items), ...Object.keys(current.items)])) {
-    const line = current.items[key] ?? before.items[key]!;
-    const units = (cart: CartStore) => cart.items[key]?.quantity ?? 0;
-    const quantity = Math.min(MAX_CART_QUANTITY, units(current) + units(before) - units(after));
-    if (quantity > 0) items[key] = { ...line, quantity };
-  }
-  const dropped = before.discountCodes.filter((code) => !after.discountCodes.includes(code));
-  commitNonLineCartState({
-    ...current,
-    items,
-    discountCodes: normalizeDiscountCodes([...current.discountCodes, ...dropped]),
-    ...currencyOf(current.currency ?? before.currency),
-    ...(before.accountCart ? { accountCart: true as const } : {}),
-  });
 }
 
 /**
