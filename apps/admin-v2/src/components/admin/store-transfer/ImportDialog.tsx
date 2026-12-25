@@ -121,6 +121,12 @@ export function ImportDialog({ kind, open, onOpenChange }: { kind: ImportKind; o
     return line ? t("fileBroken", { line, message }) : known[message] ?? message;
   };
 
+  // Wherever a file is asked for or refused, the file to start from is one click away.
+  const sampleLink = (
+    <div>
+      <Button type="button" variant="link" size="sm" onClick={() => { const sample = sampleCsv(kind); saveCsv(sample.csv, sample.filename); }}>{t("sampleFile")}</Button>
+    </div>
+  );
   const picker = (
     <div
       onDragOver={(event) => {
@@ -212,6 +218,7 @@ export function ImportDialog({ kind, open, onOpenChange }: { kind: ImportKind; o
               ? t("unknownFormatBody", { columns: plan.detection.missing.join(", ") })
               : t("unknownFormatNoColumns")}</p>
           </Alert>
+          {sampleLink}
         </div>
       );
       footer = <Button type="button" variant="outline" onClick={() => close(false)}>{r("cancel")}</Button>;
@@ -295,7 +302,6 @@ export function ImportDialog({ kind, open, onOpenChange }: { kind: ImportKind; o
       );
     }
   } else {
-    const sample = sampleCsv(kind);
     body = (
       <div className="space-y-4">
         {picker}
@@ -309,9 +315,7 @@ export function ImportDialog({ kind, open, onOpenChange }: { kind: ImportKind; o
           <Alert variant="destructive">{fileErrorText(fileState.message, fileState.line)}</Alert>
         ) : null}
         <p className="text-body text-muted-foreground">{t("fileHelp")}</p>
-        <div>
-          <Button type="button" variant="link" size="sm" onClick={() => saveCsv(sample.csv, sample.filename)}>{t("sampleFile")}</Button>
-        </div>
+        {sampleLink}
       </div>
     );
     footer = <Button type="button" variant="outline" onClick={() => close(false)}>{r("cancel")}</Button>;

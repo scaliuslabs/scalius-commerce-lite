@@ -124,6 +124,16 @@ function SectionSketch({ type }: { type: StorefrontSectionType | "app" }): React
   }
 }
 
+/** What merchants call a section that its name does not say, in both languages. */
+const LIBRARY_WORDS: Partial<Record<string, string>> = {
+  hero: "slideshow slider carousel slide hero স্লাইডশো স্লাইডার",
+  editorial: "testimonials reviews customer quotes about us story রিভিউ মতামত ক্রেতার কথা আমাদের কথা",
+  usp_strip: "trust badges icons features ট্রাস্ট ব্যাজ",
+  brand_wall: "logos লোগো",
+  newsletter: "email signup subscribe ইমেইল সাবস্ক্রাইব",
+  faq: "questions answers প্রশ্ন উত্তর",
+};
+
 export function SectionLibrary({ open, onOpenChange, theme, samples, options, apps, preview, aiAvailable, onAdd, onDraftWithAi }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -168,6 +178,7 @@ export function SectionLibrary({ open, onOpenChange, theme, samples, options, ap
         key: type,
         name: store(`section_${type}` as MessageKey),
         description: t(`sectionDescription_${type}`),
+        words: LIBRARY_WORDS[type] ?? "",
         category: CATEGORY_OF[type as keyof typeof CATEGORY_OF] ?? "text",
         sketch: type as StorefrontSectionType | "app",
         app: null as null | { id: string; name: string },
@@ -179,6 +190,7 @@ export function SectionLibrary({ open, onOpenChange, theme, samples, options, ap
       key: option.choice.app,
       name: entry?.section.name ?? option.choice.app,
       description: entry?.section.description ?? "",
+      words: "",
       category: "apps" as Category,
       sketch: "app" as const,
       app: entry ? { id: entry.app.id, name: entry.app.name } : null,
@@ -188,7 +200,7 @@ export function SectionLibrary({ open, onOpenChange, theme, samples, options, ap
   const needle = query.trim().toLowerCase();
   const shown = entries.filter((entry) =>
     (category === "all" || entry.category === category)
-    && (!needle || `${entry.name} ${entry.description} ${entry.app?.name ?? ""}`.toLowerCase().includes(needle)));
+    && (!needle || `${entry.name} ${entry.description} ${entry.words} ${entry.app?.name ?? ""}`.toLowerCase().includes(needle)));
   const categories: Category[] = ["all", "banners", "products", "text", ...(entries.some((entry) => entry.category === "apps") ? ["apps" as const] : [])];
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>

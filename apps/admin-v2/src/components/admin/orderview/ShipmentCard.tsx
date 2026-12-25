@@ -27,7 +27,6 @@ import {
 import { couriersForCountry } from "~/lib/courier-countries";
 import { countryName } from "~/lib/country-name";
 import { useOrderActionPermissions } from "~/hooks/use-order-action-permissions";
-import { useHydrated } from "~/hooks/use-hydrated";
 import { useOpenedOnce } from "~/hooks/use-opened-once";
 import { formatNumber, useMessages } from "~/i18n";
 import { orderDetailLabel, orderDetailMessages, shipmentRecoveryCopy } from "~/i18n/order-detail";
@@ -476,7 +475,6 @@ export function BookCourier({ order, focusRequest, guard }: {
 export function ShipmentCard({ order }: { order: Order }) {
   const t = useMessages(orderDetailMessages);
   const queryClient = useQueryClient();
-  const hydrated = useHydrated();
   const [courierCheckOpen, setCourierCheckOpen] = useState(false);
   const courierCheckShown = courierCheckOpen && Boolean(order.shipmentRecovery?.shipmentId);
   const courierCheckMounted = useOpenedOnce(courierCheckShown);
@@ -498,10 +496,10 @@ export function ShipmentCard({ order }: { order: Order }) {
   const outForDelivery = status === "shipped" || partSent;
   const codQuery = useQuery({
     ...orderCodQueryOptions(order.id),
-    enabled: hydrated && order.paymentMethod === "cod" && outForDelivery,
+    enabled: order.paymentMethod === "cod" && outForDelivery,
     staleTime: ORDER_DETAIL_PREFETCH_STALE_MS,
   });
-  const cod = hydrated && outForDelivery ? codQuery.data?.tracking ?? null : null;
+  const cod = outForDelivery ? codQuery.data?.tracking ?? null : null;
   const failure = cod?.codStatus === "failed" ? cod : null;
   const openShipmentId = shipments.find((shipment) => !isSettledShipment(shipment.status))?.id;
   const openLabel = status === "returned"
@@ -521,7 +519,7 @@ export function ShipmentCard({ order }: { order: Order }) {
     <Card id="order-shipments" className="scroll-mt-4">
       {/* The fulfilment status is the page title's badge and each fulfilment card's: not repeated here. */}
       <CardHeader>
-        <CardTitle as="h2">{t("shipments.title")}</CardTitle>
+        <CardTitle>{t("shipments.title")}</CardTitle>
       </CardHeader>
       <CardContent className="space-y-4">
         <ShipmentRecoveryNotice order={order} canManage={canManage} onCourierCheck={() => setCourierCheckOpen(true)} />

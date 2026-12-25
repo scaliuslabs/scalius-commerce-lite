@@ -32,6 +32,7 @@ import {
   type CustomerListSearch,
 } from "~/components/admin/customers/customer-list-search";
 import { useMessages } from "~/i18n";
+import { toast } from "~/lib/toast";
 import { customersMessages } from "~/i18n/customers";
 import { getCustomerColumns, type CustomerListItem } from "~/components/admin/customers/customer-columns";
 import { pageHead } from "~/i18n/page-titles";
@@ -126,7 +127,7 @@ function CustomersPage() {
             {hasPermission(PERMISSIONS.CUSTOMERS_CREATE) || canEdit ? (
               <Button variant="outline" onClick={() => setImporting(true)}>{r("import")}</Button>
             ) : null}
-            {canExport ? <Button variant="outline" onClick={() => setExporting({ open: true, ids: [] })}>{t("export")}</Button> : null}
+            <Button variant="outline" onClick={() => canExport ? setExporting({ open: true, ids: [] }) : toast.error(t("exportNeedsRight"), { duration: 10_000 })}>{t("export")}</Button>
             {hasPermission(PERMISSIONS.CUSTOMERS_CREATE) ? <Button asChild><Link to="/admin/customers/new">{t("addCustomer")}</Link></Button> : null}
           </>
         }

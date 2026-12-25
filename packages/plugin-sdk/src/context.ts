@@ -213,7 +213,8 @@ export interface PluginMessaging {
    * Sends through the store's configured providers, from the store's sender. `to` names one person;
    * the platform finds the address and never returns it:
    * - `{ customer: id }` (needs `read_customers`): their own address;
-   * - `{ order: id }` (needs `read_orders` too): the contact of that order, a guest's included;
+   * - `{ order: id }` (needs `read_orders` too): the contact of that placed order, a guest's
+   *   included (a checkout never paid answers `no_contact`);
    * - `{ address }`: a staff member's email, or an address held in a `messaging.recipients` field of
    *   your own records, exactly as the record holds it; any other address needs the sensitive
    *   `send_messages_any` scope (`messaging_recipient_not_allowed` otherwise).
