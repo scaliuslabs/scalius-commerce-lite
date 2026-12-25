@@ -69,7 +69,7 @@ export function normalizeGiftCardRecipient(input: {
     name?: unknown;
     email?: unknown;
     phone?: unknown;
-} | null | undefined): GiftCardRecipient | null {
+} | null | undefined, country: string | null): GiftCardRecipient | null {
     if (!input) return null;
     const name = cleanText(input.name, 120);
     const rawEmail = cleanText(input.email, 254)?.toLowerCase() ?? null;
@@ -78,7 +78,7 @@ export function normalizeGiftCardRecipient(input: {
     const rawPhone = cleanText(input.phone, 40);
     if (!email && rawPhone) {
         try {
-            phone = validateAndFormatPhone(rawPhone);
+            phone = validateAndFormatPhone(rawPhone, { country });
         } catch {
             phone = null;
         }
@@ -97,7 +97,7 @@ export function parseGiftCardRecipientStrict(input: {
     name?: string | null;
     email?: string | null;
     phone?: string | null;
-} | null | undefined): GiftCardRecipient | null {
+} | null | undefined, country: string | null): GiftCardRecipient | null {
     if (!input) return null;
     const name = cleanText(input.name, 120);
     const rawEmail = cleanText(input.email, 254)?.toLowerCase() ?? null;
@@ -111,7 +111,7 @@ export function parseGiftCardRecipientStrict(input: {
     let phone: string | null = null;
     if (rawPhone) {
         try {
-            phone = validateAndFormatPhone(rawPhone);
+            phone = validateAndFormatPhone(rawPhone, { country });
         } catch (error) {
             throw new ValidationError(
                 error instanceof Error && error.message ? error.message : "Enter a valid recipient phone number.",

@@ -10,7 +10,7 @@ export interface ConsentCopy {
   noticeText: string;
   accept: string;
   reject: string;
-  ok: string;
+  allow: string;
   manage: string;
   choices: string;
   necessary: string;
@@ -32,7 +32,7 @@ const EN: ConsentCopy = {
   accept: "Accept all",
   reject: "Reject all",
   // Notice: the button keeps every category on, and says so (it once read "OK").
-  ok: "Allow all",
+  allow: "Allow all",
   manage: "Choose",
   choices: "What you allow",
   necessary: "Necessary",
@@ -53,7 +53,7 @@ const BN: ConsentCopy = {
   noticeText: "ভিজিট পরিমাপ করতে এবং প্রাসঙ্গিক বিজ্ঞাপন দেখাতে আমরা কুকি ব্যবহার করি। যেকোনো সময় এটি বদলাতে পারবেন।",
   accept: "সব মেনে নিন",
   reject: "সব বাতিল করুন",
-  ok: "সব চালু রাখুন",
+  allow: "সব চালু রাখুন",
   manage: "বেছে নিন",
   choices: "আপনি যা চালু রাখবেন",
   necessary: "প্রয়োজনীয়",

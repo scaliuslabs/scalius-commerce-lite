@@ -8,6 +8,7 @@ import { createRoute } from "../openapi/route";
 import {
     confirmMarketingOptIn,
     describeUnsubscribeLink,
+    MARKETING_LINK_TOKEN_MAX,
     subscribeToNewsletter,
     unsubscribeWithLink,
     verifyUnsubscribeToken,
@@ -28,7 +29,7 @@ const app = new OpenAPIHono<{ Bindings: Env }>();
 
 app.use("*", authMiddleware);
 
-const tokenBody = z.object({ token: z.string().min(1).max(400) }).strict();
+const tokenBody = z.object({ token: z.string().min(1).max(MARKETING_LINK_TOKEN_MAX) }).strict();
 
 // ── POST /subscribe ──
 
@@ -80,7 +81,7 @@ const confirmRoute = createRoute({
 });
 
 app.openapi(confirmRoute, async (c) => {
-    const { status } = await confirmMarketingOptIn(c.get("db"), c.req.valid("json").token);
+    const { status } = await confirmMarketingOptIn(c.get("db"), c.req.valid("json").token, c.env as never);
     return ok(c, { status });
 });
 
@@ -112,7 +113,7 @@ const unsubscribePreviewRoute = createRoute({
 app.openapi(unsubscribePreviewRoute, async (c) => {
     const link = await verifyUnsubscribeToken(c.env as never, c.req.valid("json").token);
     if (!link) return ok(c, { valid: false, channel: null, status: null, contactMasked: null });
-    const view = await describeUnsubscribeLink(c.get("db"), link);
+    const view = await describeUnsubscribeLink(c.get("db"), link, c.env as never);
     return ok(c, { valid: true, channel: view.channel, status: view.status, contactMasked: view.contactMasked });
 });
 
@@ -142,7 +143,7 @@ const unsubscribeRoute = createRoute({
 app.openapi(unsubscribeRoute, async (c) => {
     const link = await verifyUnsubscribeToken(c.env as never, c.req.valid("json").token);
     if (!link) return ok(c, { status: "invalid" as const, channel: null });
-    await unsubscribeWithLink(c.get("db"), link);
+    await unsubscribeWithLink(c.get("db"), link, { env: c.env as never });
     return ok(c, { status: "unsubscribed" as const, channel: link.channel });
 });
 

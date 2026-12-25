@@ -23,6 +23,9 @@ export const customerPageMessages = defineMessages({
 
     // How an account signs in: a proven phone or email changes only by a sign-in reset
     signInLocked: "Used to sign in. Reset sign-in to change it.",
+    phoneUnconfirmed: "This may be someone else's number. It was saved as a Bangladeshi number, but this customer seems to live in another country. Ask the customer, then correct it or confirm it.",
+    phoneIsRight: "The number is right",
+    phoneConfirmFailed: "Couldn't confirm the number. Try again.",
     signInRecoveryPhone: "Recovery: the customer can sign in with a code to this phone until {date}",
     signInRecoveryEmail: "Recovery: the customer can sign in with a code to this email until {date}",
     contactIsSignInPhone: "The customer signs in with this phone, so it can't be changed here. Reset sign-in to change it.",
@@ -117,6 +120,9 @@ export const customerPageMessages = defineMessages({
 
     // How an account signs in: a proven phone or email changes only by a sign-in reset
     signInLocked: "সাইন ইনে ব্যবহার হয়। বদলাতে সাইন ইন রিসেট করুন।",
+    phoneUnconfirmed: "নম্বরটি অন্য কারও হতে পারে। এটি বাংলাদেশের নম্বর হিসেবে সেভ হয়েছিল, কিন্তু এই কাস্টমার সম্ভবত অন্য দেশে থাকেন। কাস্টমারকে জিজ্ঞেস করে নম্বরটি ঠিক করুন বা নিশ্চিত করুন।",
+    phoneIsRight: "নম্বরটি ঠিক আছে",
+    phoneConfirmFailed: "নম্বরটি নিশ্চিত করা যায়নি। আবার চেষ্টা করুন।",
     signInRecoveryPhone: "রিকভারি: {date} পর্যন্ত কাস্টমার এই ফোনে পাঠানো কোড দিয়ে সাইন ইন করতে পারবেন",
     signInRecoveryEmail: "রিকভারি: {date} পর্যন্ত কাস্টমার এই ইমেইলে পাঠানো কোড দিয়ে সাইন ইন করতে পারবেন",
     contactIsSignInPhone: "কাস্টমার এই ফোন দিয়ে সাইন ইন করেন, তাই এখানে এটি বদলানো যাবে না। বদলাতে সাইন ইন রিসেট করুন।",

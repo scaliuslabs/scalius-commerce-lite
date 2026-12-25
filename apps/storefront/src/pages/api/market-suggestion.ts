@@ -1,6 +1,7 @@
 /**
- * The geo hint (MARKETS-DESIGN D4): which market the buyer's location
- * (`cf-ipcountry`) suggests for a page, or none. Only a suggestion: the
+ * The geo hint (MARKETS-DESIGN D4): the visitor's country (`cf-ipcountry`),
+ * which presets a phone field's country choice, and which market it suggests
+ * for a page, or none. Only a suggestion: the
  * banner asks, the buyer chooses. Private, never cached, and never asked by
  * a buyer who already chose a market.
  */
@@ -19,10 +20,10 @@ export const prerender = false;
 const HEADERS = { "Content-Type": "application/json", "Cache-Control": "private, no-store" };
 
 export const GET: APIRoute = async ({ request, url }) => {
-  const none = new Response(JSON.stringify({ suggestion: null }), { headers: HEADERS });
   const geoCountry = normalizeMarketCountry(
     (request as Request & { cf?: { country?: string } }).cf?.country ?? request.headers.get("CF-IPCountry"),
   );
+  const none = new Response(JSON.stringify({ suggestion: null, country: geoCountry }), { headers: HEADERS });
   const path = url.searchParams.get("path") ?? "/";
   const matrix = (await getLayoutData())?.markets;
   if (!geoCountry || !matrix || !path.startsWith("/") || path.length > 2_048) return none;
@@ -36,6 +37,7 @@ export const GET: APIRoute = async ({ request, url }) => {
   });
   if (!resolution.suggestion || !resolution.market) return none;
   return new Response(JSON.stringify({
+    country: geoCountry,
     suggestion: {
       market: { id: resolution.suggestion.market.id, name: resolution.suggestion.market.name },
       country: geoCountry,

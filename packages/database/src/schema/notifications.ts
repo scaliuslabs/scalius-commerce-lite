@@ -63,6 +63,10 @@ export const notificationOutbox = sqliteTable("notification_outbox", {
     index("notification_outbox_conversation_id_idx")
         .on(table.conversationId)
         .where(sql`${table.conversationId} IS NOT NULL`),
+    // A message about a customer or a gift card, for the buyer's erasure; no order's message is in it.
+    index("notification_outbox_person_idx")
+        .on(table.subjectId)
+        .where(sql`${table.subjectType} IN ('customer', 'gift_card')`),
     check("notification_outbox_subject_type_check", sql`${table.subjectType} IN ('order', 'conversation', 'gift_card', 'digital', 'customer', 'marketing_run')`),
     check("notification_outbox_audience_check", sql`${table.audience} IN ('customer', 'staff')`),
     check("notification_outbox_subject_shape", sql`(${table.subjectType} <> 'order' OR ${table.orderId} IS ${table.subjectId}) AND (${table.subjectType} <> 'conversation' OR ${table.conversationId} IS ${table.subjectId})`),

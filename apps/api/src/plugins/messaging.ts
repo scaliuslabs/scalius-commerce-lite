@@ -28,7 +28,8 @@
 
 import { customers, orders, systemKv, user } from "@scalius/database/schema";
 import { sha256Hex } from "@scalius/shared/hash";
-import { compactPhone, normalizeBdMobile } from "@scalius/shared/phone-input";
+import { compactPhone } from "@scalius/shared/phone-input";
+import { readPhoneNumber } from "@scalius/core/utils/store-country";
 import { storeLimits } from "@scalius/shared/capacity";
 import { PLUGIN_MARKETING_KEY_SECONDS, PLUGIN_MESSAGE_KEY_SECONDS, PLUGIN_MESSAGE_LIMITS, PLUGIN_MESSAGE_RECIPIENT_RULE, pluginMessageProblem, pluginMessageTextFits, pluginMessageTexts, type Buyer, type Person, type PluginMessageHtml, type PluginMessageRefusal, type PluginMessageResult } from "@scalius/shared/plugins/messaging";
 import type { AppText } from "@scalius/shared/plugins/reader-text";
@@ -425,10 +426,10 @@ export async function sendPluginEmail(context: PluginMessagingContext, input: Em
   }), "email", staff ? null : to);
 }
 
-/** A phone number the SMS providers take (E.164, or a Bangladesh mobile), or null. */
-function smsNumber(raw: string | null | undefined): string | null {
+/** A phone number the SMS providers take (E.164), or null; one without its country code is read in the main market's only one. */
+async function smsNumber(context: PluginMessagingContext, raw: string | null | undefined): Promise<string | null> {
   const compact = typeof raw === "string" ? compactPhone(raw) : "";
-  return E164.test(compact) ? compact : normalizeBdMobile(compact);
+  return E164.test(compact) ? compact : readPhoneNumber(context.runtime.db(), compact);
 }
 
 export type SmsInput = Addressed & { text: AppText } & Translated<{ text: string }>;
@@ -441,13 +442,13 @@ export async function sendPluginSms(context: PluginMessagingContext, input: SmsI
   let phone: string | null;
   let words: string;
   if ("address" in person) {
-    phone = smsNumber(person.address);
+    phone = await smsNumber(context, person.address);
     if (!phone) throw new PluginError("messaging_invalid", "to: { address } is a phone number (+8801XXXXXXXXX).");
     await requireRecipient(context, "sms", person.address.trim());
     words = textsIn("sms", input, await storeLanguage(context)).text!;
   } else {
     const { phone: raw, language } = allowed ? { phone: allowed.permission.contact, language: allowed.permission.language } : await contactOf(context, person);
-    phone = smsNumber(raw);
+    phone = await smsNumber(context, raw);
     if (!phone) return refused(allowed ? "no_consent" : "no_contact");
     words = textsIn("sms", allowed ? translated(input, language) : input, language).text!;
   }

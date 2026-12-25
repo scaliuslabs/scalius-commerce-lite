@@ -15,6 +15,7 @@ import { notificationOutbox, orderPayments, orders, paymentDisputes, PaymentReco
 import { ConflictError, NotFoundError, ValidationError } from "@scalius/core/errors";
 import { getDecimalPlaces } from "@scalius/shared/currency";
 import { fromMinor } from "@scalius/shared/money";
+import { LATE_PAYMENT_REFUND_REASON } from "@scalius/shared/refund-reasons";
 import { ACTIVE_REFUND_ATTEMPT_STATUSES, assertNoActiveRefundAttempt } from "../order-kernel";
 import { createOrderNotificationOutboxInsertValues } from "../notifications";
 import { paymentProvidersFor, type PaymentProvidersSource } from "./gateways/registry";
@@ -23,9 +24,6 @@ import { DISPUTE_FUNDS_WITHDRAWN } from "./payment-state";
 import { dueHoldReleases, latePaymentEventStatement } from "./held-payment";
 import { processRefund, refundNotificationOutboxId, refundRequestAttemptKeyPrefix, type RefundResult } from "./refund-service";
 import { voidAuthorizedPayment, type AuthorizationCommandInput } from "./saved-method-charges";
-
-/** The refund reason of an automatic late-payment refund (the dashboard words it). */
-export const LATE_PAYMENT_REFUND_REASON = "late_payment";
 
 /** The refund request key of one late payment: one refund per payment row, ever. */
 export function latePaymentRefundKey(paymentId: string): string {

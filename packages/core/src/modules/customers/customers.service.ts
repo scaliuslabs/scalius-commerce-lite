@@ -21,8 +21,11 @@ import { alias, type SelectedFields } from "drizzle-orm/sqlite-core";
 import { nanoid } from "nanoid";
 import { currencyExponent } from "@scalius/shared/currency-policy";
 import { fromMinor } from "@scalius/shared/money";
-import { customerKind, guestRecordForContact, normalizeContactEmail } from "./customer-identity";
+import { buyerContacts } from "./buyer-contacts";
+import { eraseOptOutContacts } from "./marketing-opt-outs";
+import { customerKind, findContactCustomer, guestRecordForContact, normalizeContactEmail, trustOrderPhones } from "./customer-identity";
 import { insertCustomer, isSignInChangedError, SIGN_IN_RECOVERY_DAYS, signInChangedConflict, trashCustomers, writeCustomerWhere, writeSignIn } from "./sign-in-writes";
+import type { MasterSecretEnvironment } from "@scalius/shared/runtime-secrets";
 import { storedPhone } from "@scalius/shared/customer-auth-policy";
 import { currentMarketingContactSql, segmentWhereSql } from "./customer-segments";
 import {
@@ -47,7 +50,7 @@ import {
 import { buildBatchGuard, type Database, getDatabaseProviderForClient, isBatchGuardError, safeBatch } from "@scalius/database/client";
 import { customerNotErasedGuard, erasedCustomerConflict, isCustomerErasedError } from "./erased-guard";
 import { AppError, ConflictError, NotFoundError, ValidationError } from "@scalius/core/errors";
-import { customerAuthDocument, validateCustomerPhoneCountry } from "../settings";
+import { customerAuthDocument, readTypedPhone } from "../settings";
 import { customerAddressColumns, listCustomerAddresses, resolveAddress } from "./addresses";
 
 // Re-export schemas from the canonical validation module
@@ -479,11 +482,11 @@ export async function listCustomers(
 
 export async function createCustomer(
     db: Database,
-    data: CreateCustomerInput,
+    input: CreateCustomerInput,
     actorId: string | null = null,
 ): Promise<{ id: string }> {
+    const data = input.phone ? { ...input, phone: await readTypedPhone(db, input.phone) } : input;
     if (data.phone) {
-        await validateCustomerPhoneCountry(db, data.phone);
         const existing = await findActiveCustomerWithPhone(db, data.phone);
         if (existing) throw new ValidationError("Customer with this phone number already exists", { customer: existing });
     } else {
@@ -598,15 +601,16 @@ export async function getCustomerDetail(db: Database, id: string, relatedObjects
 export async function updateCustomer(
     db: Database,
     id: string,
-    data: UpdateCustomerInput,
+    input: UpdateCustomerInput,
     actorId: string | null = null,
 ) {
     const existing = await getCustomerById(db, id);
     if (!existing) throw new NotFoundError("Customer not found");
     if (existing.erasedAt) throw erasedCustomerConflict();
 
+    // The phone the customer has is kept as it is, even from a country the store no longer accepts.
+    const data = input.phone && input.phone !== existing.phone ? { ...input, phone: await readTypedPhone(db, input.phone) } : input;
     if (data.phone && data.phone !== existing.phone) {
-        await validateCustomerPhoneCountry(db, data.phone);
         const phoneConflict = await findActiveCustomerWithPhone(db, data.phone, id);
         if (phoneConflict) {
             throw new ValidationError("Another customer with this phone number already exists", { customer: phoneConflict });
@@ -660,6 +664,8 @@ export async function updateCustomer(
     // Only the fields the caller sent: a field another writer changed since the read keeps its value.
     const fields = {
         ...(data.name != null ? { name: data.name } : {}),
+        // The doubt was about the number that goes.
+        ...(phoneMoved ? { phoneUnconfirmed: false } : {}),
         ...(data.taxExempt !== undefined || data.taxExemptionId !== undefined ? tax : {}),
         // Naming a checkout guest record in the dashboard makes it the merchant's customer.
         ...(!existing.accountClaimedAt && next.name !== existing.name ? { origin: "merchant" as const } : {}),
@@ -695,6 +701,26 @@ export async function updateCustomer(
         }
         throw error;
     }
+}
+
+/**
+ * Staff checked that the saved number is this customer's: from now on whoever
+ * proves it gets the record (`phoneUnconfirmed`) and its orders with that number. Not for apps (the route).
+ */
+export async function confirmCustomerPhone(db: Database, id: string, actorId: string): Promise<void> {
+    const existing = await db.select({ phone: customers.phone, unconfirmed: customers.phoneUnconfirmed }).from(customers)
+        .where(and(eq(customers.id, id), isNull(customers.deletedAt))).get();
+    if (!existing) throw new NotFoundError("Customer not found");
+    if (!existing.unconfirmed) return;
+    // The number as read: one saved since is not what staff looked at.
+    const asRead = and(eq(customers.id, id), isNull(customers.erasedAt), eq(customers.phone, existing.phone))!;
+    await writeUnlessErased(db, id, [
+        customerNotErasedGuard(db, id),
+        writeCustomerWhere(db, asRead, { phoneUnconfirmed: false, updatedAt: sql`unixepoch()` }),
+        // The same question of its orders with that number, answered with it.
+        trustOrderPhones(db, sql`SELECT "orders"."id" FROM ${orders} INNER JOIN ${customers} ON ${customers.id} = "orders"."customer_id" WHERE ${asRead} AND "orders"."customer_phone" = ${customers.phone}`),
+        historyFromLiveRow(db, id, "updated", actorId, asRead),
+    ]);
 }
 
 /** Who a dashboard change was made by, from its actor id: `app:<plugin id>`, `agent:<grant>:<owner>`, else a staff member's user id. */
@@ -788,8 +814,8 @@ export async function deleteCustomer(db: Database, id: string, actorId: string |
 }
 
 /** Deletes one customer for good, as `bulkDeleteCustomers` does. */
-export async function permanentlyDeleteCustomer(db: Database, id: string, actorId: string | null): Promise<void> {
-    await bulkDeleteCustomers(db, [id], true, actorId);
+export async function permanentlyDeleteCustomer(db: Database, id: string, actorId: string | null, env: MasterSecretEnvironment): Promise<void> {
+    await bulkDeleteCustomers(db, [id], true, actorId, env);
 }
 
 /**
@@ -873,23 +899,18 @@ async function assertPhonelessCustomerAllowed(db: Database, email: string | null
     }
 }
 
-/** The active customer already using a phone, for a dashboard "uses this phone" link. */
+/** The customer a phone already belongs to, for a dashboard "uses this phone" link; an account that only typed it is not in the way. */
 async function findActiveCustomerWithPhone(db: Database, phone: string, exceptId?: string) {
-    const row = await db
-        .select({ id: customers.id, name: customers.name, phone: customers.phone, accountClaimedAt: customers.accountClaimedAt, origin: customers.origin })
-        .from(customers)
-        .where(and(
-            eq(customers.phone, phone),
-            isNull(customers.deletedAt),
-            exceptId ? sql`${customers.id} != ${exceptId}` : undefined,
-        ))
-        // The account before the guest record that shares its phone.
-        .orderBy(sql`${customers.accountClaimedAt} DESC NULLS LAST`)
-        .get();
-    return row ? { id: row.id, name: row.name, phone: row.phone, kind: customerKind(row) } : null;
+    const row = await findContactCustomer(db, { phone });
+    return row && row.id !== exceptId ? { id: row.id, name: row.name, phone: row.phone, kind: customerKind(row) } : null;
 }
 
-export async function bulkDeleteCustomers(db: Database, ids: string[], permanent = false, actorId: string | null = null): Promise<void> {
+/**
+ * Trashes customers, or with `permanent` deletes them for good: nothing readable
+ * of them stays, so an address that said no to marketing is left as its digest,
+ * as an erasure leaves it (`env` holds the key; without it such a delete is refused).
+ */
+export async function bulkDeleteCustomers(db: Database, ids: string[], permanent = false, actorId: string | null = null, env: MasterSecretEnvironment = {}): Promise<void> {
     if (ids.length === 0) return;
     // One bound value for the whole id set: a list of 90 ids used twice would
     // bind 180 values, over D1's 100.
@@ -905,12 +926,15 @@ export async function bulkDeleteCustomers(db: Database, ids: string[], permanent
         if (referencedOrder) {
             throw new ValidationError("Customers with order history cannot be permanently deleted. Keep those customers archived.");
         }
+        const records = await db.select({ phone: customers.phone, email: customers.email }).from(customers).where(inSet(customers.id)).all();
+        const optOuts = await eraseOptOutContacts(db, env, await buyerContacts(db, records, inSet));
         await db.batch([
+            ...optOuts,
             permanentDeleteRecord(db, actorId, inSet(customers.id)),
             db.delete(customerSessions).where(inSet(customerSessions.customerId)),
             db.delete(customerHistory).where(inSet(customerHistory.customerId)),
             db.delete(customers).where(inSet(customers.id)),
-        ] as Parameters<Database["batch"]>[0]);
+        ] as unknown as Parameters<Database["batch"]>[0]);
     } else {
         // Already trashed, merged or erased records keep their own last word; logged before the write that hides who was live.
         const live = and(inSet(customers.id), isNull(customers.deletedAt), isNull(customers.erasedAt))!;

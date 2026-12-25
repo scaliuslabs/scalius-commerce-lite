@@ -99,7 +99,7 @@ export function resolveBillingAddress(
     let phone: string | null = null;
     if (phoneRaw) {
         try {
-            phone = validateAndFormatPhone(phoneRaw, undefined, { defaultCountry: countryCode });
+            phone = validateAndFormatPhone(phoneRaw, { country: countryCode });
         } catch {
             problems.push({ field: "phone", code: "invalid" });
         }

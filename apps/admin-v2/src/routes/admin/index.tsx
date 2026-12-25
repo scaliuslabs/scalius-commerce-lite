@@ -1,7 +1,7 @@
 import { Suspense, type ReactNode } from "react";
 import { createFileRoute, lazyRouteComponent, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { CalendarClock, ChevronRight, CreditCard, ImageOff, Inbox, Link2, Menu, Package, TriangleAlert } from "lucide-react";
+import { CalendarClock, ChevronRight, Code2, CreditCard, ImageOff, Inbox, Link2, Menu, Package, TriangleAlert } from "lucide-react";
 import { formatOrderNumber } from "~/lib/order-number";
 import { unixToDate } from "@scalius/shared/timestamps";
 import { Button } from "~/components/ui/button";
@@ -139,6 +139,10 @@ function HomePage() {
   const needsHeaderMenu = placements.data !== undefined && !placements.data.some(({ placement, menuDeletedAt, publicationItemCount }) =>
     placement.surface === "header" && placement.isEnabled && !menuDeletedAt && (publicationItemCount ?? 0) > 0);
   const smsBlocked = Boolean(sms.data?.activeProvider) && sms.data?.activeProviderConfigured === false;
+  // Custom code saved before the store asked what it is for waits for the visitor's permission now:
+  // whoever can answer hears it here, not only on the tracking page.
+  const canAnswerScripts = isSuperAdmin || (permissions.has(ADMIN_PERMISSIONS.ANALYTICS_VIEW) && permissions.has(ADMIN_PERMISSIONS.ANALYTICS_EDIT));
+  const waitingScripts = canAnswerScripts ? setupGuide.data?.waitingScripts ?? 0 : 0;
   // Active digital products and gift cards a cash-on-delivery-only checkout can't take.
   const onlinePaymentBlocked = setupGuide.data?.onlinePayment?.blockedProducts ?? 0;
   // An active app keeping checkout from taking orders (a blocking function failing, or a cart rule
@@ -153,7 +157,7 @@ function HomePage() {
   const checks = [homeOrders, lowStock, feed, placements, sms, setupGuide].filter((query) => query.isEnabled);
   const unchecked = checks.filter((query) => query.isError);
   const checking = checks.some((query) => query.data === undefined && !query.isError);
-  const caughtUp = !checking && unchecked.length === 0 && orderWork.length === 0 && disputeCount === 0 && lowProducts === 0 && feedGaps === 0 && newFeedLinks === 0 && !needsHeaderMenu && !smsBlocked && onlinePaymentBlocked === 0 && refusingApps.length === 0 && !storageFilling;
+  const caughtUp = !checking && unchecked.length === 0 && orderWork.length === 0 && disputeCount === 0 && lowProducts === 0 && feedGaps === 0 && newFeedLinks === 0 && !needsHeaderMenu && !smsBlocked && waitingScripts === 0 && onlinePaymentBlocked === 0 && refusingApps.length === 0 && !storageFilling;
 
   return (
     <div className="space-y-4 pb-8">
@@ -288,6 +292,11 @@ function HomePage() {
             {smsBlocked ? (
               <TodoLink to="/admin/settings/notifications" icon={<TriangleAlert className="h-4 w-4" />}>
                 {t("smsCannotSend", { reason: sms.data?.activeProviderError ?? "" })}
+              </TodoLink>
+            ) : null}
+            {waitingScripts > 0 ? (
+              <TodoLink to="/admin/settings/integrations" search={{ part: "tracking" }} icon={<Code2 className="h-4 w-4" />}>
+                {t("scriptsWait", { count: waitingScripts })}
               </TodoLink>
             ) : null}
             {storageFilling ? (

@@ -24,6 +24,7 @@ import {
     updateAnalyticsSchema,
 } from "@scalius/core/modules/analytics/browser";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
+import { SCRIPT_CONSENT_TYPES } from "@scalius/shared/tracking-consent";
 import { NotFoundError, ValidationError } from "../../utils/api-error";
 import { created, ok } from "../../utils/api-response";
 import { getCredentialEncryptionKey } from "../../utils/encryption-key";
@@ -44,6 +45,7 @@ const analyticsSummarySchema = z.object({
     isActive: z.boolean(),
     usePartytown: z.boolean(),
     location: z.string(),
+    consentType: z.enum(SCRIPT_CONSENT_TYPES).nullable(),
     revision: z.number().int().min(1),
     identifier: z.string().nullable(),
     readiness: z.string(),
@@ -99,7 +101,7 @@ const createRouteDefinition = createRoute({
     operationId: "dashboard.analytics.create",
     permission: PERMISSIONS.ANALYTICS_CREATE,
     agent: { impact: "security" },
-    when: "Use when adding a tracking or analytics script (GA4 from its G- ID alone, Google Tag Manager, TikTok pixel, Cloudflare Web Analytics, custom snippet); a tag waits for the buyer's consent.",
+    when: "Use when adding a tracking script (GA4 from its G- ID alone, Google Tag Manager, TikTok pixel, Cloudflare Web Analytics, custom snippet). A tag waits for the buyer's consent; ask what a custom snippet is for and send it as consentType.",
     tags: ["Admin - Analytics"],
     summary: "Create an inactive analytics draft",
     request: { body: jsonBody(createAnalyticsSchema) },

@@ -8,6 +8,7 @@
 // guide is the staff-setup-guide document (modules/settings).
 import { sql } from "drizzle-orm";
 import {
+    analytics,
     deliveryZoneLocations,
     deliveryZoneRegions,
     deliveryZones,
@@ -56,6 +57,8 @@ export interface SetupGuideFacts {
      * cash on delivery never fits). Counted up to {@link ONLINE_PAID_PRODUCT_COUNT_CAP}.
      */
     onlinePaidProducts: number;
+    /** The merchant's own running code that waits for marketing consent, because nobody said what it is for (`scriptNeedsConsentType`). */
+    waitingScripts: number;
 }
 
 /** Home says "1,000+": the count stops there so the statement stays bounded. */
@@ -139,6 +142,8 @@ export async function getSetupGuideFacts(db: Database): Promise<SetupGuideFacts>
                   )
                 LIMIT ${ONLINE_PAID_PRODUCT_COUNT_CAP}
             ))`,
+            waitingScripts: sql<number>`(SELECT COUNT(*) FROM ${analytics} WHERE ${analytics.type} = 'custom'
+                AND ${analytics.consentType} IS NULL AND ${analytics.isActive} = 1 AND ${analytics.deletedAt} IS NULL)`,
         })
         .from(sql`(SELECT 1 AS one) AS setup_guide_state`)
         .get();
@@ -153,5 +158,6 @@ export async function getSetupGuideFacts(db: Database): Promise<SetupGuideFacts>
         shippingNeedsPlaces: Boolean(Number(row?.shippingNeedsPlaces ?? 0)),
         hasOrders: Boolean(Number(row?.hasOrders ?? 0)),
         onlinePaidProducts: Number(row?.onlinePaidProducts ?? 0),
+        waitingScripts: Number(row?.waitingScripts ?? 0),
     };
 }

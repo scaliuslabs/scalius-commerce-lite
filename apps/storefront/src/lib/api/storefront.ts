@@ -4,7 +4,8 @@
 
 import { getConfiguredSdkClient } from "./transport";
 import { coalesceRead } from "@/lib/api/transport";
-import { applyPlatformOrigins, getRuntime } from "./runtime";
+import { getRuntime } from "./runtime";
+import { applyPlatformOrigins } from "./runtime-seed";
 import { unwrapEnvelope } from "./unwrap";
 import type {
   CollectionWithProducts,

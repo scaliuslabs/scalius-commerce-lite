@@ -60,6 +60,9 @@ const storeDefaultsReadSchema = storeDefaultsSchema.extend({
   countryCode: z.string().length(2).nullable().openapi({
     description: "The store's country (the backup market's, ISO 3166-1 alpha-2): numbers and dates are written, and weeks start, as there (CLDR). Null before the store has a market country.",
   }),
+  phoneCountries: z.array(z.string().length(2)).openapi({
+    description: "The countries the main market sells to. With one, a phone typed without its country code is read in it; with several the number must name its country (`+33…`).",
+  }),
 });
 
 // ─────────────────────────────────────────

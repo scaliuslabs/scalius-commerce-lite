@@ -1,12 +1,12 @@
 // What the Issue and Adjust dialogs send, as pure functions (tested without a DOM).
 import type { GiftCardMessageKey } from "~/i18n/gift-cards";
+import { adminPhoneProblem } from "~/components/admin/shared/AdminPhoneInput";
 import type { AdjustGiftCardInput, IssueGiftCardInput } from "./use-gift-card-mutations";
 import {
   giftCardAmountMinor,
   giftCardExpiresAtFromDay,
   isValidExpiryDay,
   isValidRecipientEmail,
-  isValidRecipientPhone,
 } from "./gift-card-format";
 
 type DeliverBy = "email" | "sms";
@@ -52,7 +52,8 @@ export function validateIssueDraft(draft: IssueDraft, currencyCode: string, now:
   const contact = draft.contact.trim();
   if (contact) {
     if (draft.deliverBy === "email" && !isValidRecipientEmail(contact)) errors.contact = "emailInvalid";
-    if (draft.deliverBy === "sms" && !isValidRecipientPhone(contact)) errors.contact = "phoneInvalid";
+    const phone = draft.deliverBy === "sms" ? adminPhoneProblem(contact) : null;
+    if (phone) errors.contact = phone === "phoneCodeMissing" ? phone : "phoneInvalid";
   }
   if (draft.notify && !hasDeliveryTarget(draft)) errors.notify = "notifyNeedsTarget";
   return errors;

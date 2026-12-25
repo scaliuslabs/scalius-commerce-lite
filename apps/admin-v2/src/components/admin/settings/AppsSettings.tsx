@@ -1,4 +1,5 @@
 import { lazy, useEffect, useState, type ReactNode } from "react";
+import { scriptNeedsConsentType } from "@scalius/shared/tracking-consent";
 import { providerLabel } from "~/i18n/provider-copy";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "~/lib/toast";
@@ -15,6 +16,7 @@ import {
 } from "@scalius/api-client/sdk";
 import { SCANNER_TOKEN_TTL_SECONDS } from "@scalius/shared/scanner-auth";
 import { toLatinDigits } from "@scalius/shared/phone-input";
+import { Alert, AlertDescription, AlertTitle } from "~/components/ui/alert";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
@@ -173,8 +175,20 @@ export function ScriptList({ types, emptyLabel, addLabel }: {
       <ArrivingForm><AddScript scripts={all} types={types} /></ArrivingForm>
     </SettingsDialog>
   );
+  // Custom code saved before the question was asked: it waits as marketing until the merchant answers.
+  const unanswered = scripts.filter(scriptNeedsConsentType);
   return (
     <div className="flex flex-col">
+      {unanswered.length > 0 ? (
+        <div className="px-4 py-3">
+          <Alert variant="warning">
+            <AlertTitle>{t("sayWhatCodeIsFor")}</AlertTitle>
+            <AlertDescription>
+              {t("codeWaits", { names: unanswered.map((script) => script.name).join(", ") })}
+            </AlertDescription>
+          </Alert>
+        </div>
+      ) : null}
       {scripts.map((script) => (
         <div key={script.id} className="flex items-center border-t border-border first:border-t-0">
           <SettingsDialog
@@ -185,7 +199,7 @@ export function ScriptList({ types, emptyLabel, addLabel }: {
                 label={<MarkLabel mark={<ScriptMark type={script.type} />}>{script.name}</MarkLabel>}
                 value={script.configIssue
                   ? `${t(scriptType(script.type))} · ${t("needsRealId")}`
-                  : [t(scriptType(script.type)), script.identifier].filter(Boolean).join(" · ")}
+                  : [t(scriptType(script.type)), script.identifier, scriptNeedsConsentType(script) ? t("needsCodeFor") : null].filter(Boolean).join(" · ")}
               />
             }
           >

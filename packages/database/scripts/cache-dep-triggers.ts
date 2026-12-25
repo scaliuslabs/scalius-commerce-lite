@@ -186,6 +186,8 @@ export const CACHE_DEP_LATER_TRIGGERS: Readonly<Record<string, string>> = {
   cdep_products_srch: "0219_search_plain_text_and_unicode_fold",
   cdep_categories_srch: "0219_search_plain_text_and_unicode_fold",
   cdep_pages_srch: "0219_search_plain_text_and_unicode_fold",
+  // What a custom script is for (0246) is a visible column of its row.
+  cdep_analytics_upd: "0279_script_consent_type",
 };
 
 /**
@@ -238,6 +240,11 @@ export const CACHE_DEP_BASELINE_WHERE: Readonly<Record<string, NonNullable<Cache
 };
 
 export const CACHE_DEP_BASELINE_COLUMNS: Readonly<Record<string, readonly string[]>> = {
+  // 0241 adds what a custom script is for.
+  analytics: [
+    "id", "name", "type", "is_active", "use_partytown", "config", "location", "revision", "created_at", "updated_at",
+    "deleted_at",
+  ],
   // 0219 adds the search text of a category's description and a page's content, and their revisions.
   categories: [
     "id", "name", "slug", "description", "content", "image_url", "meta_title", "meta_description", "canonical_path",

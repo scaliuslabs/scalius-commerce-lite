@@ -1314,6 +1314,16 @@ export const orderSupportRequests = sqliteTable("order_support_requests", {
 ]);
 
 /** The order timeline: staff comments and what happened to the order, newest first. */
+/**
+ * Orders whose own phone may be somebody else's: a foreign number typed without
+ * its country code and once read as a Bangladeshi one. Such an order joins no
+ * account by its phone (`orderPhoneIs`), whatever became of the customer record;
+ * a corrected or confirmed number takes the row away. Nearly always empty.
+ */
+export const orderPhoneDoubts = sqliteTable("order_phone_doubts", {
+    orderId: text("order_id").primaryKey().references(() => orders.id, { onDelete: "cascade" }),
+});
+
 export const orderEvents = sqliteTable("order_events", {
     id: text("id").primaryKey(),
     orderId: text("order_id")

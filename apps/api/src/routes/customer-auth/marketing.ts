@@ -8,6 +8,8 @@ import {
 import { MARKETING_CHANNELS, MARKETING_CONSENT_STATUSES } from "@scalius/shared/customer-marketing";
 import { jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
 import { ok } from "../../utils/api-response";
+import { getTrustedClientIp } from "../../utils/client-ip";
+import { getCredentialEncryptionKey } from "../../utils/encryption-key";
 import { requireAccountId } from "./shared";
 import { notificationSender } from "../../background/notification-sender";
 
@@ -70,6 +72,8 @@ app.openapi(updateRoute, async (c) => {
     const result = await updateAccountMarketingPreferences(c.get("db"), customerId, c.req.valid("json"), {
         env: c.env as never,
         send: notificationSender(c),
+        ip: getTrustedClientIp(c),
+        rateLimitKey: getCredentialEncryptionKey(c.env as unknown as Record<string, unknown>),
     });
     return ok(c, result);
 });

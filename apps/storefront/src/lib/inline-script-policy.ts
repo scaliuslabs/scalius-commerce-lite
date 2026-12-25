@@ -44,7 +44,7 @@ import { PARTYTOWN_BOOTSTRAP_SCRIPT } from "./partytown-config";
 import { RECENTLY_VIEWED_RECORD_SCRIPT, RECENTLY_VIEWED_RENDER_SCRIPT } from "./recently-viewed";
 import { LIBRARY_PREVIEW_SCRIPT } from "./theme-preview-library";
 import { THEME_PREVIEW_BRIDGE_SCRIPT } from "./theme-preview-bridge";
-import { CONSENT_RUNTIME_SCRIPT, consentBootScript } from "@/components/consent/consent-scripts";
+import { CONSENT_HELD_CODE_SCRIPT, CONSENT_RUNTIME_SCRIPT, consentBootScript } from "@/components/consent/consent-scripts";
 
 /** The `client:` directives the storefront's islands use; each adds Astro's directive script. */
 export const ISLAND_DIRECTIVES = ["load"] as const;
@@ -81,6 +81,7 @@ export function storefrontInlineScripts(development = import.meta.env.DEV): stri
     PARTYTOWN_BOOTSTRAP_SCRIPT,
     THEME_PREVIEW_BRIDGE_SCRIPT,
     LIBRARY_PREVIEW_SCRIPT,
+    CONSENT_HELD_CODE_SCRIPT,
     CONSENT_RUNTIME_SCRIPT,
     ...CONSENT_REGIMES.flatMap((regime) => BOOLEANS.map((google) => consentBootScript(regime, { google }))),
     ...BOOLEANS.flatMap((toggle) => BOOLEANS.map((remember) => colorSchemeBootScript({ scheme: "system", toggle }, remember))),

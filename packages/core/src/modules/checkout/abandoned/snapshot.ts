@@ -1,4 +1,5 @@
 import { validateAndFormatPhone } from "@scalius/shared/customer-utils";
+import { normalizeMarketCountry } from "@scalius/shared/markets";
 import { fromMinor } from "@scalius/shared/money";
 import { MAX_ORDER_LINES } from "@scalius/shared/order-limits";
 import { readSavedCart } from "@scalius/shared/saved-cart";
@@ -55,7 +56,7 @@ export function projectAbandonedCheckoutAgentSummary(
     checkoutData: string,
     storedPhone: string | null | undefined,
 ): AbandonedCheckoutAgentSummary {
-    const hasStoredPhone = normalizeOptionalPhone(storedPhone) !== undefined;
+    const hasStoredPhone = normalizeOptionalPhone(storedPhone, null) !== undefined;
     try {
         const data = asRecord(JSON.parse(checkoutData));
         if (!data) throw new Error("Checkout data is not an object");
@@ -76,7 +77,7 @@ export function projectAbandonedCheckoutAgentSummary(
                     : 0,
                 currencyCode: cleanText(data.currencyCode, 3) ?? null,
                 hasCustomerContact: hasStoredPhone || Boolean(
-                    normalizeOptionalPhone(data.customerPhone) || cleanText(data.customerEmail, 320),
+                    normalizeOptionalPhone(data.customerPhone, null) || cleanText(data.customerEmail, 320),
                 ),
                 orderId,
                 paymentMethod,
@@ -89,7 +90,7 @@ export function projectAbandonedCheckoutAgentSummary(
             ? Math.min(MAX_ORDER_LINES, cart.items.length)
             : 0;
         const hasCustomerContact = hasStoredPhone || Boolean(
-            normalizeOptionalPhone(data.customerPhone)
+            normalizeOptionalPhone(data.customerPhone, null)
             || cleanText(data.customerEmail, 320)
             || cleanText(data.customerName, 160)
             || cleanText(data.shippingAddress, MAX_TEXT_LENGTH),
@@ -130,13 +131,13 @@ function cleanText(value: unknown, maxLength = MAX_TEXT_LENGTH): string | undefi
     return normalized || undefined;
 }
 
-function normalizeOptionalPhone(value: unknown): string | undefined {
+function normalizeOptionalPhone(value: unknown, country: string | null): string | undefined {
     if (typeof value !== "string") return undefined;
     const normalized = value.trim();
     if (!normalized || normalized.length > 32) return undefined;
 
     try {
-        return validateAndFormatPhone(normalized);
+        return validateAndFormatPhone(normalized, { country });
     } catch {
         return undefined;
     }
@@ -153,12 +154,12 @@ function compact<T extends UnknownRecord>(value: T): T {
     ) as T;
 }
 
-function normalizeCheckoutData(value: UnknownRecord): UnknownRecord {
+function normalizeCheckoutData(value: UnknownRecord, storeCountry: string | null): UnknownRecord {
     const shipping = asRecord(value.shipping);
 
     return compact({
         customerName: cleanText(value.customerName, 160),
-        customerPhone: normalizeOptionalPhone(value.customerPhone),
+        customerPhone: normalizeOptionalPhone(value.customerPhone, normalizeMarketCountry(value.shippingCountryCode) ?? storeCountry),
         customerEmail: cleanText(value.customerEmail, 320),
         shippingCountryCode: cleanText(value.shippingCountryCode, 2)?.toUpperCase(),
         shippingAddress: cleanText(value.shippingAddress, MAX_TEXT_LENGTH),
@@ -213,13 +214,15 @@ export function abandonedCheckoutConsentBox(value: UnknownRecord | null | undefi
 
 export function normalizeAbandonedCheckoutSnapshot(
     input: AbandonedCheckoutSnapshotInput,
+    /** The store's country: a phone typed without its code, on an address that names no country, is read in it. */
+    storeCountry: string | null,
 ): NormalizedAbandonedCheckoutSnapshot {
     const checkoutId = input.checkoutId.trim();
     if (!/^chk_session_[A-Za-z0-9_-]{16,64}$/.test(checkoutId)) {
         throw new Error("Invalid checkout session identifier");
     }
 
-    const checkoutData = normalizeCheckoutData(input.checkoutData);
+    const checkoutData = normalizeCheckoutData(input.checkoutData, storeCountry);
     const checkoutDataString = JSON.stringify(checkoutData);
     if (new TextEncoder().encode(checkoutDataString).byteLength > MAX_SNAPSHOT_BYTES) {
         throw new Error("Checkout snapshot is too large");
@@ -227,8 +230,8 @@ export function normalizeAbandonedCheckoutSnapshot(
 
     return {
         checkoutId,
-        customerPhone: normalizeOptionalPhone(input.customerPhone)
-            ?? normalizeOptionalPhone(checkoutData.customerPhone)
+        customerPhone: normalizeOptionalPhone(input.customerPhone, normalizeMarketCountry(checkoutData.shippingCountryCode) ?? storeCountry)
+            ?? normalizeOptionalPhone(checkoutData.customerPhone, null)
             ?? null,
         checkoutData,
         checkoutDataString,
