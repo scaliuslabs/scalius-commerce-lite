@@ -3866,6 +3866,15 @@
        "default": false,
        "type": "boolean"
       },
+      "deliveryPlaces": {
+       "minItems": 1,
+       "maxItems": 250,
+       "type": "array",
+       "items": {
+        "type": "string",
+        "pattern": "^[A-Z]{2}$"
+       }
+      },
       "scopes": {
        "default": [],
        "maxItems": 50,

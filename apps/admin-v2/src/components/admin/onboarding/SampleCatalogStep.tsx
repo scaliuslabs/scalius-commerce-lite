@@ -97,7 +97,7 @@ export function SampleCatalogStep({ onDone }: { onDone: () => void }) {
         {state.status === "running" ? (
           <Button type="button" variant="ghost" onClick={() => abort.current?.abort()}>{t("sampleStop")}</Button>
         ) : state.status === "done" ? (
-          <Button type="button" onClick={onDone}>{t("bdPackDone")}</Button>
+          <Button type="button" onClick={onDone}>{t("countryAppsDone")}</Button>
         ) : (
           <>
             <Button type="button" variant="ghost" onClick={onDone}>{t("skip")}</Button>

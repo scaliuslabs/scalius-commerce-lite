@@ -27,7 +27,8 @@ import { queryKeys } from "~/lib/query-keys";
 import { setStoreTimeZone } from "~/lib/store-time-zone";
 import { browserTimeZone, timeZoneOptions } from "~/lib/time-zone-options";
 import type { StoreSetupStatus } from "~/lib/api-query-options/store-defaults";
-import { BangladeshPackStep } from "./BangladeshPackStep";
+import { appsQueryOptions } from "~/lib/api-query-options/apps";
+import { appsOfCountry, CountryAppsStep } from "./CountryAppsStep";
 import { SampleCatalogStep } from "./SampleCatalogStep";
 import { usePermissions } from "~/contexts/PermissionContext";
 import { ADMIN_PERMISSIONS } from "~/lib/admin-permissions";
@@ -75,7 +76,7 @@ export function StoreSetupForm({ status }: { status: StoreSetupStatus }) {
   const [nameError, setNameError] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [step, setStep] = useState<"form" | "pack" | "sample">("form");
+  const [step, setStep] = useState<"form" | "apps" | "sample">("form");
   const { hasPermission } = usePermissions();
   // The sample is priced in taka and written through the product import (its permissions; samples hold no stock).
   const canAddSamples = [ADMIN_PERMISSIONS.PRODUCTS_CREATE, ADMIN_PERMISSIONS.PRODUCTS_EDIT, ADMIN_PERMISSIONS.MEDIA_UPLOAD, ADMIN_PERMISSIONS.CATEGORIES_CREATE]
@@ -118,7 +119,7 @@ export function StoreSetupForm({ status }: { status: StoreSetupStatus }) {
     await navigate({ to: "/admin" });
   }
 
-  /** After the store's details (and Bangladesh's pack): sample products for a taka store, else Home. */
+  /** After the store's details (and its country's apps): sample products for a taka store, else Home. */
   async function next(currencyCode: string) {
     if (currencyCode === SAMPLE_CATALOG_CURRENCY && canAddSamples) {
       setStep("sample");
@@ -150,10 +151,12 @@ export function StoreSetupForm({ status }: { status: StoreSetupStatus }) {
         },
       }));
       setStoreTimeZone(saved.timeZone);
-      // Bangladesh: the regional pack (SMS, fraud checks, places) before Home.
-      if (draft.countryCode === "BD") {
+      // The apps made for this country (payments, couriers, places) before Home.
+      const list = hasPermission(ADMIN_PERMISSIONS.APPS_VIEW) ? await queryClient.fetchQuery(appsQueryOptions()).catch(() => undefined) : undefined;
+      const ofCountry = appsOfCountry(list, draft.countryCode);
+      if (ofCountry.installed.length + ofCountry.available.length > 0) {
         await queryClient.invalidateQueries({ queryKey: queryKeys.settings.all });
-        setStep("pack");
+        setStep("apps");
         setBusy(false);
         return;
       }
@@ -165,7 +168,7 @@ export function StoreSetupForm({ status }: { status: StoreSetupStatus }) {
     }
   }
 
-  if (step === "pack") return <BangladeshPackStep onDone={() => void next(draft.currencyCode)} />;
+  if (step === "apps") return <CountryAppsStep country={draft.countryCode} onDone={() => void next(draft.currencyCode)} />;
   if (step === "sample") return <SampleCatalogStep onDone={() => void finish()} />;
 
   return (

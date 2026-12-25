@@ -268,6 +268,8 @@ features: [{
 }]
 ```
 
+An app for one country names it (`countries: ["IN"]`): a store set up there is offered the app in its first steps, with the recommended features ticked. A feature that loads a country's delivery places (regions, cities, areas) says so with `deliveryPlaces: ["IN"]` and asks for `write_places`: the shipping screens then offer it wherever those places are missing.
+
 - Every feature starts **off**. What no feature claims is the app's base and runs whenever the app runs. The top-level `scopes` and `allowedHosts` are the base; the consent screen shows the union with each feature's part beside it.
 - Turning a feature on asks a Super Admin to approve **that feature's** scopes and hosts only (`dashboard.apps.feature_enable`, a person's step, never an agent's). Turning it off revokes them at once (`dashboard.apps.feature_disable`; agents may). `dashboard.apps.features_list` lists them with their state and request.
 - An off feature costs nothing: its providers, routes, cron jobs, event subscriptions and functions are not registered, its settings are hidden and not in `ctx.settings`, and its scopes and hosts are not granted. Its handlers must still be in the module; the runtime refuses to run them. Its saved settings stay for when it is turned on again.

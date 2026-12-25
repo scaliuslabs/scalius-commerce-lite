@@ -62,6 +62,23 @@ export function useAppMutationResult(app: Pick<AppDetail, "id" | "name">) {
   };
 }
 
+/** What a person agrees to by turning an app on: where it runs and who made it, then all it may do. */
+export function ActivationConsent({ app }: { app: AppDetail }) {
+  const t = useMessages(installedAppsMessages);
+  return (
+    <>
+      {/* A built-in app runs in the store's own Workers, with no sandbox, whoever made it. */}
+      {app.runtime === "bundled" ? (
+        <Alert variant="info">
+          <AlertDescription>{t("trustedCode", { author: app.author.name })}</AlertDescription>
+        </Alert>
+      ) : null}
+      {/* "Read and change" only for an app granted store data; its changes are then recorded as the approver's. */}
+      <AppAccess app={app} consent={<p className="text-body">{t(app.scopes.length > 0 ? "consentWarning" : "consentListed", { name: app.name })}</p>} />
+    </>
+  );
+}
+
 export function ActivateAppDialog({ app, open, onOpenChange }: DialogProps) {
   const t = useMessages(installedAppsMessages);
   const queryClient = useQueryClient();
@@ -92,14 +109,7 @@ export function ActivateAppDialog({ app, open, onOpenChange }: DialogProps) {
           <DialogTitle>{t(update ? "approveTitle" : "activateTitle", { name: app.name })}</DialogTitle>
           <DialogDescription>{t(update ? "approveIntro" : "activateIntro", { name: app.name })}</DialogDescription>
         </DialogHeader>
-        {/* A built-in app runs in the store's own Workers, with no sandbox, whoever made it. */}
-        {app.runtime === "bundled" ? (
-          <Alert variant="info">
-            <AlertDescription>{t("trustedCode", { author: app.author.name })}</AlertDescription>
-          </Alert>
-        ) : null}
-        {/* "Read and change" only for an app granted store data; its changes are then recorded as the approver's. */}
-        <AppAccess app={app} consent={<p className="text-body">{t(app.scopes.length > 0 ? "consentWarning" : "consentListed", { name: app.name })}</p>} />
+        <ActivationConsent app={app} />
         {missing.length > 0 ? (
           <Alert variant="warning">
             <TriangleAlert aria-hidden="true" />

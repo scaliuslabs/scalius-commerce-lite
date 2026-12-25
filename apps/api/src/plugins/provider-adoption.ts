@@ -139,7 +139,7 @@ export async function putServicesToUse(
 }
 
 const runningProviders = (installations: readonly PluginInstallation[]) => installations.flatMap((installation) =>
-  installation.manifest.providers.map((provider) => ({ id: qualifiedProviderId(installation.pluginId, provider.id), provider })));
+  installation.manifest.providers.map((provider) => ({ id: qualifiedProviderId(installation.pluginId, provider.id), provider, installation })));
 
 /**
  * Whether a running provider is used by the store, for its status on the app
@@ -180,14 +180,18 @@ export async function publishedThemeAppReferences(db: Database) {
   return theme ? storefrontThemeAppReferences(theme).filter((reference) => !reference.hidden) : [];
 }
 
-export type AppService = { id: string; kind: "payment" | "courier" | "sms"; name: string };
+export type AppService = { id: string; kind: "payment" | "courier" | "sms"; name: string; ready: boolean };
 
 /**
  * What the store loses when these running apps stop: the payment methods
  * checkout offers, the couriers it books with, its SMS service, and the apps
- * that draw its published theme.
+ * that draw its published theme. One without its keys is `ready: false`:
+ * buyers never had it, so nothing is lost there.
  */
-export async function servicesOf(db: Database, installations: readonly PluginInstallation[]): Promise<{ services: AppService[]; themeApps: string[] }> {
+export async function servicesOf(
+  { db, env, ctx }: { db: Database; env: Env; ctx: ExecutionContext },
+  installations: readonly PluginInstallation[],
+): Promise<{ services: AppService[]; themeApps: string[] }> {
   const running = runningProviders(installations);
   const courierIds = running.flatMap(({ id, provider }) => provider.kind === "courier" ? [id] : []);
   const [use, couriers, references] = await Promise.all([
@@ -197,10 +201,17 @@ export async function servicesOf(db: Database, installations: readonly PluginIns
     publishedThemeAppReferences(db),
   ]);
   const booked = new Set(couriers.map((row) => row.type));
+  const used = running.filter(({ id, provider: { kind } }) =>
+    (kind === "payment" && use.get(id) === "offered") || (kind === "sms" && use.get(id) === "chosen") || (kind === "courier" && booked.has(id)));
+  const runtime = createAppProviderRuntime({ env, db, ctx });
+  const encryptionKey = getCredentialEncryptionKey(env as unknown as Record<string, unknown>);
   return {
-    services: running.flatMap(({ id, provider: { kind, name } }): AppService[] =>
-      (kind === "payment" && use.get(id) === "offered") || (kind === "sms" && use.get(id) === "chosen") || (kind === "courier" && booked.has(id))
-        ? [{ id, kind, name }] : []),
+    services: await Promise.all(used.map(async ({ id, provider, installation }) => ({
+      id,
+      kind: provider.kind as AppService["kind"],
+      name: provider.name,
+      ready: await providerReady(runtime, installation, provider, encryptionKey),
+    }))),
     themeApps: installations.map((installation) => installation.pluginId)
       .filter((pluginId) => references.some((reference) => reference.pluginId === pluginId)),
   };

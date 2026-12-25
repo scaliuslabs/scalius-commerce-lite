@@ -41,7 +41,7 @@ function StopAllLoses({ apps }: { apps: AppSummary[] }) {
   const locale = useLocale();
   const { data, isPending } = useQuery(stopAllPreviewQueryOptions());
   if (isPending) return <p className="text-body text-muted-foreground" role="status">{t("stopAllChecking")}</p>;
-  const named = (kind: "payment" | "courier" | "sms") => formatList((data?.services ?? []).filter((service) => service.kind === kind).map((service) => service.name), locale);
+  const named = (kind: "payment" | "courier" | "sms") => formatList((data?.services ?? []).filter((service) => service.kind === kind).map((service) => service.ready ? service.name : t("stopAllNotSetUp", { name: service.name })), locale);
   const themes = apps.filter((app) => data?.themeApps.includes(app.id)).map((app) => localizedApp(app, locale).name);
   const lines = data ? [
     ["stopAllPayments", named("payment")],
