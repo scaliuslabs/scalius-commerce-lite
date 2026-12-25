@@ -296,9 +296,10 @@ export interface PlanLimits {
     /** Background jobs (`ctx.jobs.start`) one app may have running at once; a start beyond it is refused. */
     readonly runningJobs: number;
     /**
-     * Jobs one app may have waiting for their time (`at`); a start beyond it
-     * is refused. Each start counts them, so it is also the most rows a
-     * start reads.
+     * Jobs one app may have waiting for their time (`at`), its running ones
+     * counted with them because a step can turn one into the other; a start
+     * beyond it is refused. Each start counts them, so it is also the most
+     * rows a start reads.
      */
     readonly waitingJobs: number;
     /**

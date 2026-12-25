@@ -10,7 +10,8 @@
 // seconds) until that step commits, and its lease until then: the drains take
 // a run whose lease has passed, so nothing else tells time. While its app is
 // not running it is held, as its events are, and gets its own time back when
-// the app runs again.
+// the app runs again. While its app is on but cannot run here, all of them
+// are put off together, a few minutes at a time.
 import { and, eq, gte, lt, notExists, sql, type SQL } from "drizzle-orm";
 import type { Database } from "@scalius/database/client";
 import { APP_JOB_RUN_KIND, bulkRuns, pluginInstallations } from "@scalius/database/schema";
@@ -38,6 +39,12 @@ export function openAppJobsCondition(pluginId: string): SQL {
 
 /** The time a job's next step was set for (unix seconds), or null for a job that does not wait. */
 export const appJobDueAt = sql<number | null>`CAST(json_extract(${bulkRuns.results}, '$.dueAt') AS INTEGER)`;
+
+/** Puts every timed job of the app off until `until` (unix seconds), those due later kept: a backlog costs the drains one look, not one a job. */
+export function postponeTimedAppJobsStatement(db: Database, pluginId: string, until: number) {
+  return db.update(bulkRuns).set({ leaseUntil: until, stalls: 0 })
+    .where(and(openAppJobsCondition(pluginId), sql`${appJobDueAt} IS NOT NULL`, lt(bulkRuns.leaseUntil, until)));
+}
 
 /**
  * Holds every timed job of an app that is not running until it runs again

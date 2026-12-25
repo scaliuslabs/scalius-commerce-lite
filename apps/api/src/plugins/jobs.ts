@@ -18,7 +18,10 @@
 // its lease set to that time, which a drain takes only once it has passed;
 // `results.dueAt` keeps the time until the step commits. Until then the job
 // counts as waiting, not as running, and an app that is off keeps it
-// (`holdTimedAppJobsStatement`) instead of failing it.
+// (`holdTimedAppJobsStatement`) instead of failing it. An app that is on but
+// cannot run here keeps it too, asked again every few minutes, all its jobs at
+// once. A step can turn a running job into a waiting one, so the most an app
+// may have waiting bounds the two together, at the start of either.
 //
 // Jobs run right after the request that started them (`ctx.jobs.start`
 // schedules a drain after the response) and on the every-minute
@@ -28,7 +31,7 @@ import type { Database } from "@scalius/database/client";
 import { buildBatchGuard, isBatchGuardError, safeBatch } from "@scalius/database/client";
 import { APP_JOB_RUN_KIND, bulkRuns } from "@scalius/database/schema";
 import { and, desc, eq, sql, type SQL } from "drizzle-orm";
-import { appJobDueAt, appJobKeyPrefix, appJobRowsCondition, getPluginInstallation, holdTimedAppJobsStatement, openAppJobsCondition, PluginError, type PluginInstallation } from "@scalius/core/modules/plugins";
+import { appJobDueAt, appJobKeyPrefix, appJobRowsCondition, getPluginInstallation, holdTimedAppJobsStatement, openAppJobsCondition, postponeTimedAppJobsStatement, PluginError, type PluginInstallation } from "@scalius/core/modules/plugins";
 import { planLimits } from "@scalius/shared/plan-limits";
 import {
   checkPluginJobTime,
@@ -55,7 +58,12 @@ export interface AppJobRuntime {
 
 /** A step that failed waits this long before a drain takes the job again. */
 const RETRY_AFTER_SECONDS = 60;
-const JOB_START_LIMIT = "APP_JOB_START_LIMIT";
+/** Timed jobs of an app that is on but cannot run here are looked at again after this long, together. */
+const LOOK_AGAIN_SECONDS = 5 * 60;
+/** Waits after a minute's limit stopped a step, each twice the last; stopped again after them (an hour), it is a failed attempt. */
+const LIMITED_WAITS = 6;
+const JOBS_RUNNING_LIMIT = "APP_JOBS_RUNNING_LIMIT";
+const JOBS_OPEN_LIMIT = "APP_JOBS_OPEN_LIMIT";
 const PLUGIN_JOB_NAME_PATTERN = /^[a-z][a-z0-9_]{0,47}$/u;
 
 const nowSeconds = () => Math.floor(Date.now() / 1000);
@@ -73,6 +81,8 @@ interface StoredJobResults {
   message: string | null;
   /** Failed attempts of the next step so far. */
   attempts: number;
+  /** Times on end the next step was stopped by a minute's limit. */
+  limited: number;
   /** The time the next step was set for (unix seconds); null for one that runs as soon as it can. */
   dueAt: number | null;
 }
@@ -90,10 +100,11 @@ function jobResultsOf(row: AppJobRow): StoredJobResults {
       failures: [],
       message: typeof parsed.message === "string" ? parsed.message : null,
       attempts: typeof parsed.attempts === "number" ? parsed.attempts : 0,
+      limited: typeof parsed.limited === "number" ? parsed.limited : 0,
       dueAt: typeof parsed.dueAt === "number" ? parsed.dueAt : null,
     };
   } catch {
-    return { sample: [], failures: [], message: null, attempts: 0, dueAt: null };
+    return { sample: [], failures: [], message: null, attempts: 0, limited: 0, dueAt: null };
   }
 }
 
@@ -145,8 +156,8 @@ function jobIdOf(value: unknown): string | null {
  * under the same `key` started (a different input under it is refused; its
  * time stands, so an event told twice moves nothing). Refuses an undeclared
  * job, an input over 16 KiB, a time over 60 days ahead and a start beyond
- * the jobs one app may have running, or waiting for their time (counted and
- * inserted in one guarded batch).
+ * the jobs one app may have running, or in all with those that wait (counted
+ * and inserted in one guarded batch).
  */
 export async function startPluginJob(
   db: Database,
@@ -188,14 +199,14 @@ export async function startPluginJob(
     const earlier = await existing();
     if (earlier) return earlier;
   }
-  const limits = planLimits().plugins;
-  const limit = dueAt === null ? limits.runningJobs : limits.waitingJobs;
-  const alike = db.select({ id: bulkRuns.id }).from(bulkRuns)
-    .where(and(openAppJobsCondition(pluginId), dueAt === null ? sql`${appJobDueAt} IS NULL` : sql`${appJobDueAt} IS NOT NULL`))
-    .limit(limit);
+  const { runningJobs, waitingJobs } = planLimits().plugins;
+  const fewerThan = (limit: number, scope?: SQL) => sql`(SELECT count(*) FROM (${
+    db.select({ id: bulkRuns.id }).from(bulkRuns).where(and(openAppJobsCondition(pluginId), scope)).limit(limit)
+  }) AS open_jobs) < ${limit}`;
   try {
     await safeBatch(db, [
-      buildBatchGuard(db, sql`(SELECT count(*) FROM (${alike}) AS alike) < ${limit}`, JOB_START_LIMIT),
+      ...(dueAt === null ? [buildBatchGuard(db, fewerThan(runningJobs, sql`${appJobDueAt} IS NULL`), JOBS_RUNNING_LIMIT)] : []),
+      buildBatchGuard(db, fewerThan(waitingJobs), JOBS_OPEN_LIMIT),
       db.insert(bulkRuns).values({
         id,
         kind: APP_JOB_RUN_KIND,
@@ -203,19 +214,20 @@ export async function startPluginJob(
         requestHash,
         input: JSON.stringify(stored),
         total: 0,
-        results: JSON.stringify({ sample: [], failures: [], message: null, attempts: 0, dueAt } satisfies StoredJobResults),
+        results: JSON.stringify({ sample: [], failures: [], message: null, attempts: 0, limited: 0, dueAt } satisfies StoredJobResults),
         leaseUntil: dueAt,
         createdBy: `app:${pluginId}`,
       }).onConflictDoNothing(),
     ] as never);
   } catch (error) {
-    if (!isBatchGuardError(error, JOB_START_LIMIT)) throw error;
+    const tooManyRun = isBatchGuardError(error, JOBS_RUNNING_LIMIT);
+    if (!tooManyRun && !isBatchGuardError(error, JOBS_OPEN_LIMIT)) throw error;
     // A start under a key that already ran answers that job, even at the limit.
     const earlier = key !== undefined ? await existing() : null;
     if (earlier) return earlier;
-    throw new PluginError("jobs_limit", dueAt === null
-      ? `An app runs at most ${limit} jobs at once; wait for one to finish.`
-      : `An app may have at most ${limit} jobs waiting for their time (at); cancel one, or let one run first.`);
+    throw new PluginError("jobs_limit", tooManyRun
+      ? `An app runs at most ${runningJobs} jobs at once; wait for one to finish.`
+      : `An app may have at most ${waitingJobs} jobs that have not ended, waiting ones (at) included; cancel one, or let one end first.`);
   }
   const row = await db.select().from(bulkRuns).where(eq(bulkRuns.operationKey, operationKey)).get();
   if (!row) throw new PluginError("internal_error", "The job could not be started.");
@@ -303,13 +315,14 @@ async function failJob(db: Database, row: AppJobRow, code: PluginJobErrorCode): 
 }
 
 /**
- * The app cannot run the job now. A timed one waits for it: held while the
- * app is off, else looked at again in a minute. Any other fails.
+ * The app cannot run the job now. A timed one waits for it with the app's
+ * others: held while the app is off, else asked again in a few minutes. Any
+ * other fails.
  */
 async function appCannotRun(db: Database, row: AppJobRow, pluginId: string): Promise<void> {
   if (jobResultsOf(row).dueAt === null) return failJob(db, row, "app_inactive");
   await safeBatch(db, [
-    db.update(bulkRuns).set(handBack(nowSeconds() + RETRY_AFTER_SECONDS)).where(atStep(row)),
+    postponeTimedAppJobsStatement(db, pluginId, nowSeconds() + LOOK_AGAIN_SECONDS),
     holdTimedAppJobsStatement(db, pluginId),
   ] as never);
 }
@@ -323,8 +336,22 @@ async function failedAttempt(db: Database, row: AppJobRow, code: PluginJobErrorC
     return;
   }
   await db.update(bulkRuns).set({
-    results: JSON.stringify({ ...results, attempts }),
+    results: JSON.stringify({ ...results, attempts, limited: 0 }),
     ...handBack(nowSeconds() + RETRY_AFTER_SECONDS),
+    updatedAt: sql`unixepoch()`,
+  }).where(atStep(row));
+}
+
+/**
+ * A minute's limit stopped the next step before it sent anything (the app's
+ * runs, messages or requests a minute): the same step later, no attempt spent.
+ */
+async function limitedStep(db: Database, row: AppJobRow): Promise<void> {
+  const results = jobResultsOf(row);
+  if (results.limited >= LIMITED_WAITS) return failedAttempt(db, row, "job_step_failed");
+  await db.update(bulkRuns).set({
+    results: JSON.stringify({ ...results, limited: results.limited + 1 }),
+    ...handBack(nowSeconds() + RETRY_AFTER_SECONDS * 2 ** results.limited),
     updatedAt: sql`unixepoch()`,
   }).where(atStep(row));
 }
@@ -369,13 +396,26 @@ export async function advanceAppJob(db: Database, id: string, maxSteps: number, 
     if (!outcome.ok || !outcome.value) {
       switch (outcome.failure) {
         case "outdated":
-        case "limited":
-          // Updated to the deployed build just now, or over its runs a minute: the same step later, no attempt spent.
+          // Updated to the deployed build just now: the same step later, no attempt spent.
           await db.update(bulkRuns).set(handBack(nowSeconds() + RETRY_AFTER_SECONDS)).where(atStep(row));
           deferred = true;
           break;
-        case "inactive":
+        case "limited":
+          await limitedStep(db, row);
+          deferred = true;
+          break;
         case "unavailable":
+          if (jobResultsOf(row).dueAt !== null) {
+            host.noticeStaff(runner, "jobs", {
+              title: `${runner.manifest.name} is on but cannot run`,
+              body: "Its reminders and other timed work wait. They go out by themselves once the store can run the app again. The app's page says why it cannot.",
+              repeatMs: 24 * 60 * 60 * 1000,
+            });
+          }
+          await appCannotRun(db, row, stored.pluginId);
+          deferred = true;
+          break;
+        case "inactive":
         case "load_failed":
         case "migration_failed":
         case "settings_unreadable":
@@ -403,7 +443,7 @@ export async function advanceAppJob(db: Database, id: string, maxSteps: number, 
       stalls: 0,
       ...(answer.state.keep ? {} : { cursor: answer.state.value === null ? null : JSON.stringify(answer.state.value) }),
       ...(answer.progress ? { processed: answer.progress.done, total: answer.progress.total } : {}),
-      results: JSON.stringify({ ...results, message: answer.message ?? results.message, attempts: 0, dueAt: answer.at } satisfies StoredJobResults),
+      results: JSON.stringify({ ...results, message: answer.message ?? results.message, attempts: 0, limited: 0, dueAt: answer.at } satisfies StoredJobResults),
       ...(answer.at === null ? {} : { leaseUntil: answer.at }),
       ...(answer.done ? { status: "done" as const, finishedAt: sql`unixepoch()`, leaseUntil: null } : {}),
       updatedAt: sql`unixepoch()`,

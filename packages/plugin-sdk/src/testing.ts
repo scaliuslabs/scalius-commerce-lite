@@ -748,10 +748,9 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
           return { id: earlier.id, status: jobView(earlier).status };
         }
       }
-      const limit = dueAt === null ? caps.runningJobs : caps.waitingJobs;
-      if ([...jobs.values()].filter((job) => job.status === "running" && jobWaits(job) === (dueAt !== null)).length >= limit) {
-        refuse("jobs_limit", dueAt === null ? `An app runs at most ${limit} jobs at once; wait for one to finish.` : `An app may have at most ${limit} jobs waiting for their time (at); cancel one, or let one run first.`);
-      }
+      const open = [...jobs.values()].filter((job) => job.status === "running");
+      if (dueAt === null && open.filter((job) => !jobWaits(job)).length >= caps.runningJobs) refuse("jobs_limit", `An app runs at most ${caps.runningJobs} jobs at once; wait for one to finish.`);
+      if (open.length >= caps.waitingJobs) refuse("jobs_limit", `An app may have at most ${caps.waitingJobs} jobs that have not ended, waiting ones (at) included; cancel one, or let one end first.`);
       jobSerial += 1;
       const now = new Date().toISOString();
       const id = `job_${jobSerial.toString(16).padStart(32, "0")}`;
@@ -941,6 +940,8 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
     return { ...input, cart: { ...cart, ...(attributes !== undefined ? { attributes } : {}), ...(customer !== undefined ? { customer } : {}) } } as T;
   };
 
+  const stoppedByLimit = (result: PluginInvocationResult | undefined) => result?.error?.code === "rate_limited" && !result.error.uncertain;
+
   /** Runs one step of a running job, as the platform's drain does (attempts, validation, done). */
   const stepJob = async (id: string): Promise<PluginJobTestStep> => {
     const job = jobs.get(id);
@@ -950,6 +951,8 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
     let result = await run({ kind: "job", name: job.name, job: { id, name: job.name, input: copy(job.input), state: copy(job.state), step: job.steps + 1, dueAt: jobDueIso(job) } });
     // Cancelled during the step: nothing commits.
     if (job.status !== "running") return { result, job: jobView(job) };
+    // Stopped by a minute's limit before it sent anything: the same step later, no attempt spent.
+    if (stoppedByLimit(result)) return { result, job: jobView(job) };
     const checked = result.ok ? checkPluginJobStep(result.value, clock()) : null;
     if (!checked || !checked.ok) {
       const code: PluginJobErrorCode = checked ? "job_invalid_step" : "job_step_failed";
@@ -1224,13 +1227,15 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
      * it is done, failed or waiting for a time `clock` has not reached (or
      * `maxSteps`, default 100): a failed step is
      * tried again right away, three attempts in all, as the platform tries it
-     * a minute later.
+     * a minute later. A step stopped by a minute's limit (`rate_limited`)
+     * before it sent anything ends the call and spends no attempt: move
+     * `clock` on and call `jobStep`.
      */
     runJob: async (name: string, startOptions: { input?: unknown; key?: string; at?: string; maxSteps?: number } = {}): Promise<{ job: PluginJob; steps: PluginJobTestStep[] }> => {
       const { maxSteps = 100, ...start } = startOptions;
       const { id } = await bridge.jobsStart!(name, start);
       const steps: PluginJobTestStep[] = [];
-      while (jobIsDue(jobs.get(id)!) && steps.length < maxSteps) steps.push(await stepJob(id));
+      while (jobIsDue(jobs.get(id)!) && steps.length < maxSteps && !stoppedByLimit(steps.at(-1)?.result)) steps.push(await stepJob(id));
       return { job: jobView(jobs.get(id)!), steps };
     },
     cron: (name: string, scheduledAt = new Date().toISOString()) => run({ kind: "cron", name, scheduledAt }),

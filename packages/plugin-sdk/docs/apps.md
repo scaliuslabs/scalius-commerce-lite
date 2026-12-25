@@ -287,7 +287,7 @@ The plan sets each app's ceilings. Your manifest's `limits` apply inside them.
 | Event, route and cron runs per minute | 600 | 6,000 |
 | Messages per minute | 60 | 300 |
 | Running background jobs | 3 | 10 |
-| Jobs waiting for their time | 1,000 | 10,000 |
+| Jobs waiting for their time, running ones included | 1,000 | 10,000 |
 | Job steps per drain | 3 | 12 |
 | Held events while not running | 7 days, 2,000 | 30 days, 50,000 |
 
@@ -462,7 +462,8 @@ An admin action one run cannot finish is a job. Declare it (`jobs: [{ name, titl
 - The platform runs `jobs[name](ctx, job)` one step at a time: right after the response, then every minute. Each step is a run with the normal run limits.
 - A step gets `{ id, name, input, state, step, dueAt }` and answers `{ state?, progress?: { done, total }, message?, done?, at? }`. `state` is at most 64 KiB, `input` 16 KiB, `message` 200 characters (never buyer contact data).
 - A step commits with a compare-and-set on the step counter, so a crash repeats at most that step. Derive idempotency keys from `job.id` and `job.step`.
-- A failing step is tried three times, then the job fails with `job_step_failed` or `job_invalid_step`.
+- A failing step is tried three times, a minute apart, then the job fails with `job_step_failed` or `job_invalid_step`.
+- A step stopped by a limit a minute (it does not catch a `rate_limited` error from `ctx.messaging` or `ctx.http.fetch`) before it sent anything spends no try: it runs again after a minute, then after longer waits, for about an hour. A step that had already sent something spends one, because it would send that again. So send one message a step, or catch the error and answer your place: `{ state, at }` with the next minute.
 - A second start with the same `key` answers the first job (`jobs_key_reused` for another input). Too many running jobs is `jobs_limit`.
 - `get`, `list` and `cancel` see only your own jobs. Show progress with `ui.progress(...)`; while a live progress is on screen the dashboard re-reads the page every 3 seconds, for at most 10 minutes.
 
@@ -485,9 +486,9 @@ await ctx.jobs.cancel({ name: "payment_reminder", key: `payment-reminder:${order
 - **Check before you act.** Between the start and the step, the order may be paid, changed or cancelled: read it again in the step. `job.dueAt` is the time that was asked for; when the clock is far past it, leave out what no longer makes sense. Quiet hours are your rule too: answer `{ at }` with the next morning.
 - `ctx.jobs.cancel` takes an id, or the `{ name, key }` the job was started under and answers `null` when there is none. Events may arrive out of order, so a cancel can come before its start: the check in the step is what keeps the reminder from going out.
 - **Two bounds.** A time is at most 60 days ahead. A `key` lives as long as its job is kept: while it waits or runs, and at least 90 days after it ends, a cancelled one included. In that time a second start under it answers the first job and does not move its time, so to start again use another key. After that the job may be gone and the same key starts a new one: for "once ever", keep a record of your own.
-- While its time has not come and its step has not run, a job is `waiting` (`dueAt` says until when) and does not count as running. An app may have [so many waiting](#limits); one more is refused with `jobs_limit`, whose message names the limit.
+- While its time has not come and its step has not run, a job is `waiting` (`dueAt` says until when) and does not count as running. An app may have [so many jobs](#limits) waiting and running together; one more is refused with `jobs_limit`, whose message names the limit.
 - Several of your jobs may run at the same moment, two reminders of one buyer included: a step must not assume it is the only one.
-- While the app is off, stopped or failed, its timed jobs wait; those whose time has passed run when it is back. Uninstalling it ends them.
+- While the app is off, stopped or failed, its timed jobs wait; those whose time has passed run when it is back. When it is on but the store cannot run it, they wait too, staff are told, and they run within minutes of it working again. Uninstalling it ends them.
 - One job per buyer or order suits a message about that order. For many at once ("everyone who has not bought for 30 days"), use a cron job over an indexed `ctx.objects.query`, many buyers a step.
 
 ## Cron

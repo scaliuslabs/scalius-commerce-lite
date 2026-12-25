@@ -131,10 +131,12 @@ export default definePlugin({
       const done = offset + batch.length;
       return { state: { offset: done }, progress: { done, total: customers.length }, message: `${done} of ${customers.length} imported`, done: done >= customers.length };
     },
-    flaky: async (_ctx, job) => {
+    flaky: async (ctx, job) => {
       const mode = ((job.input ?? {}) as { mode?: string }).mode;
       if (mode === "throw") throw new Error("The step broke.");
       if (mode === "invalid") return { done: "yes" } as never;
+      if (mode === "message") await ctx.messaging.notifyStaff({ title: "Members imported" });
+      if (mode === "messages") for (const title of ["First", "Second"]) await ctx.messaging.notifyStaff({ title });
       return { done: true };
     },
     follow_up: async (_ctx, job) => {
