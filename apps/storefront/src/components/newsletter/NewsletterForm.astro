@@ -63,6 +63,7 @@ const inline = layout === "inline";
         id={ids.phone}
         name="phone"
         type="tel"
+        data-phone-country-choice
         inputmode="tel"
         autocomplete="tel"
         required
@@ -193,7 +194,7 @@ const inline = layout === "inline";
       message?.focus();
       return;
     }
-    const invalid = status === "invalid"
+    const invalid = status === "invalid" || status === "country_missing"
       ? form.querySelector<HTMLInputElement>(`input[name="${outcome.field === "email" ? "email" : outcome.field === "channel" ? "channel" : "phone"}"]`)
       : null;
     if (invalid) {

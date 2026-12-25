@@ -74,8 +74,8 @@ export interface CustomerMappingResult {
 export interface CustomerMappingOptions {
   /** The store's phone country policy (e.g. only BD). */
   allowedPhoneCountries?: readonly string[];
-  /** The store's country: a number without its country code, on a row that names no country, is read in it. */
-  storeCountry: string | null;
+  /** The main market's one country: a number without its country code, on a row that names no country, is read in it. Null: such a row is refused. */
+  phoneCountry: string | null;
 }
 
 const FORMAT_LABEL: Record<CustomerSourceFormat, string> = {
@@ -227,7 +227,7 @@ export function mapCustomers(table: CsvTable, format: CustomerSourceFormat, opti
     if (note) unsupported.add("customer_notes", "Customer notes.", null);
     const fullName = (name || `${first} ${last}`).replace(/\s+/g, " ").trim();
     const ref = email || phoneRaw || fullName || `line ${row.line}`;
-    const phone = importPhone(phoneRaw, address?.countryCode ?? options.storeCountry, options.allowedPhoneCountries);
+    const phone = importPhone(phoneRaw, address?.countryCode ?? options.phoneCountry, options.allowedPhoneCountries);
     if (!phone.ok) {
       issues.push({ severity: "error", code: phone.code, message: phone.message, line: row.line, subject: ref, column: "Phone" });
       failed += 1;

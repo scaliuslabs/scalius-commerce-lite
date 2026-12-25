@@ -79,8 +79,9 @@ export async function subscribeToNewsletter(
     let phone: string;
     try {
         phone = await readTypedPhone(db, input.phone);
-    } catch {
-        throw new ValidationError("Enter a valid phone number.", { field: "phone" });
+    } catch (error) {
+        const reason = error instanceof ValidationError && (error.details as { reason?: string } | undefined)?.reason === "country_missing" ? "country_missing" : undefined;
+        throw new ValidationError(reason ? (error as ValidationError).message : "Enter a valid phone number.", { field: "phone", ...(reason && { reason }) });
     }
     const email = normalizeEmail(input.email);
     await enforceNewsletterSignupRateLimits(db, {

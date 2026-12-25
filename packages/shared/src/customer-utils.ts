@@ -113,15 +113,20 @@ export { formatBdLandline, storeLandline } from "./bd-landline";
 
 /**
  * How a typed number is read. `country` is required on purpose: a number typed
- * without its country code belongs to the address's country, else the store's,
- * and a reader that knows neither (null) takes only `+` numbers. Guessing a
- * country here would send a code, a message or a courier to a stranger.
+ * without its country code belongs to the address's country, else to the one
+ * country the store's main market sells to. A reader that knows neither, or a
+ * main market of several countries (null), takes only `+` numbers and says that
+ * the code is missing. Guessing a country here would send a code, a message or
+ * a courier to a stranger.
  */
 export interface PhoneReading {
   country: string | null;
   /** The countries a number may come from; absent: every country. */
   accepted?: PhoneCountryPolicyInput;
 }
+
+/** Why a number without its country code is refused where no one country is known. */
+export const PHONE_COUNTRY_MISSING_MESSAGE = "Add the number's country code: start with + (for example +33)";
 
 /** Whether a typed number names its own country (`+44 …`), so no country is needed to read it. */
 export function phoneNamesItsCountry(input: string): boolean {
@@ -138,6 +143,7 @@ export function validateAndFormatPhone(input: string, { country, accepted }: Pho
   const mobile = home === "BD" || international ? normalizeBdMobile(input) : null;
   const trimmed = mobile ?? toLatinDigits(input).trim();
   if (!trimmed) throw new Error("Phone number is required");
+  if (!home && !international) throw new Error(PHONE_COUNTRY_MISSING_MESSAGE);
   // Bangladesh numbers must be mobile numbers: couriers call and codes are sent by SMS.
   if (!mobile && (home === "BD" ? isBangladeshNumber(trimmed) : /^\+880/.test(compactPhone(trimmed)))) {
     throw new Error(BD_MOBILE_REQUIRED_MESSAGE);
@@ -159,7 +165,7 @@ export function validateAndFormatPhone(input: string, { country, accepted }: Pho
   return parsed.format("E.164");
 }
 
-export type ContactPhoneProblem = "too_short" | "bd_mobile_required" | "invalid" | "country_not_accepted";
+export type ContactPhoneProblem = "too_short" | "country_missing" | "bd_mobile_required" | "invalid" | "country_not_accepted";
 export type ContactPhoneResult =
   | { ok: true; value: string }
   | { ok: false; reason: ContactPhoneProblem; message: string };
@@ -177,6 +183,7 @@ export function parseContactPhone(input: string, reading: PhoneReading): Contact
     return { ok: true, value: validateAndFormatPhone(raw, reading) };
   } catch (error) {
     const message = error instanceof Error ? error.message : "";
+    if (message === PHONE_COUNTRY_MISSING_MESSAGE) return { ok: false, reason: "country_missing", message };
     if (message === BD_MOBILE_REQUIRED_MESSAGE) return { ok: false, reason: "bd_mobile_required", message };
     if (message.includes("not accepted")) return { ok: false, reason: "country_not_accepted", message };
     return { ok: false, reason: "invalid", message: "Enter a valid phone number" };
@@ -203,7 +210,7 @@ export function formatPhoneForProvider(e164: string): string {
 
 // A phone as a request carries it: a number with its country code comes out in
 // E.164; one without is only trimmed to Latin digits, because a schema knows no
-// country: the service that takes it reads it in the address's or the store's
+// country: the service that takes it reads it in the address's or the main market's
 // (`readTypedPhone`, core).
 // Pure-annotated so browser bundles that only need the phone helpers above
 // tree-shake Zod away instead of shipping it.

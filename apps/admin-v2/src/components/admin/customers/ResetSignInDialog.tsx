@@ -28,7 +28,7 @@ import { resourceMessages } from "~/i18n/resource";
 import { apiData, type ApiBody } from "~/lib/api";
 import { getServerFnError } from "~/lib/api-helpers";
 import { isCustomerSignInChanged, readCustomerSignInRefusal } from "~/lib/admin-api-conflicts";
-import { toE164Phone } from "~/lib/admin-phone-schema";
+import { phoneProblemKey, toE164Phone } from "~/lib/admin-phone-schema";
 import { queryKeys } from "~/lib/query-keys";
 import { toast } from "~/lib/toast";
 import { useCommand } from "~/lib/use-command";
@@ -44,10 +44,10 @@ type ContactKind = "phone" | "email";
 type ResetBody = ApiBody<typeof postApiV1AdminCustomersByIdResetSignIn>;
 
 /** The request body for a typed contact, or which problem stops it. */
-export function recoveryContactBody(kind: ContactKind, phone: string, email: string): ResetBody | "phoneInvalid" | "emailInvalid" {
+export function recoveryContactBody(kind: ContactKind, phone: string, email: string): ResetBody | "phoneInvalid" | "phoneCodeMissing" | "emailInvalid" {
   if (kind === "phone") {
     const e164 = toE164Phone(phone);
-    return e164 ? { phone: e164 } : "phoneInvalid";
+    return e164 ? { phone: e164 } : phoneProblemKey(phone);
   }
   const trimmed = email.trim();
   return z.email().safeParse(trimmed).success ? { email: trimmed } : "emailInvalid";
@@ -122,7 +122,7 @@ function RecoveryContactForm({ savedPhone, savedEmail, pending, error, onEdit, o
   const [kind, setKind] = useState<ContactKind>(savedPhone || !savedEmail ? "phone" : "email");
   const [phone, setPhone] = useState(normalizeAdminPhone(savedPhone ?? ""));
   const [email, setEmail] = useState(savedEmail ?? "");
-  const [problem, setProblem] = useState<"phoneInvalid" | "emailInvalid" | null>(null);
+  const [problem, setProblem] = useState<"phoneInvalid" | "phoneCodeMissing" | "emailInvalid" | null>(null);
   const refusal = readCustomerSignInRefusal(error);
   const taken = refusal?.reason === "recovery_contact_taken" && refusal.field === kind;
   const fieldError = problem

@@ -1,6 +1,7 @@
 ---
 // src/layouts/Layout.astro
 import { DEFAULT_STORE_TIME_ZONE } from "@scalius/shared/commerce-time";
+import { pagePhoneCountriesAttribute } from "@/lib/phone-countries-attribute";
 import { storeRegion, storeTimeZone } from "@/lib/store-time-zone";
 import { DEFAULT_STORE_REGION, textDirection } from "@scalius/shared/locale-format";
 import "../styles/global.css";
@@ -287,6 +288,8 @@ setExtensionPage(Astro.locals, { language: pageLanguage, storeName: storeDisplay
 // The page's country: the store's (the backup market's). Numbers and dates are
 // written as there; Open Graph names the presence's country, else the store's.
 const pageRegion = storeRegion();
+// Which country a phone typed here without its code is of, when the API could not tell by itself.
+const phoneCountries = pagePhoneCountriesAttribute(marketMatrix, marketPresence);
 const ogLocale = presenceEntry
   ? `${presenceEntry.presence.locale}_${presenceCountry(presenceEntry.presence.value) ?? pageRegion}`
   : `${pageLanguage}_${pageRegion}`;
@@ -530,6 +533,7 @@ const pageStoreTimeZone = storeTimeZone();
   dir={textDirection(pageLanguage) === "rtl" ? "rtl" : undefined}
   data-market-presence={marketPresence ?? undefined}
   data-store-region={pageRegion === DEFAULT_STORE_REGION ? undefined : pageRegion}
+  data-phone-countries={phoneCountries}
   data-store-time-zone={pageStoreTimeZone === DEFAULT_STORE_TIME_ZONE ? undefined : pageStoreTimeZone}
   data-theme-preview={isThemePreview ? "true" : undefined}
   data-mobile-nav={showMobileTabs ? "tabs" : undefined}
@@ -737,11 +741,15 @@ const pageStoreTimeZone = storeTimeZone();
       import { installLazyGlobalUi } from "@/scripts/lazy-global-ui";
       import { installStorefrontActions } from "@/scripts/storefront-actions";
       import { installStorefrontChrome } from "@/scripts/storefront-chrome";
+      import { loadLazyScript } from "@/scripts/lazy-script";
       import { scheduleRum } from "@/scripts/rum-schedule";
       if (!document.documentElement.hasAttribute("data-library-preview")) {
         installLazyGlobalUi();
         installStorefrontActions();
         installStorefrontChrome();
+        if (document.documentElement.dataset.phoneCountries) {
+          void loadLazyScript(() => import("@/scripts/phone-country-choice")).then((choice) => choice.installPhoneCountryChoice()).catch(() => undefined);
+        }
         scheduleRum();
       }
     </script>

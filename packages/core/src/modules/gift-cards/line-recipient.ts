@@ -16,7 +16,7 @@ export const GIFT_CARD_LINE_PROPERTY_KEYS = {
 /**
  * Why a gift-card line's recipient can't be used (a malformed email or phone,
  * or both an email and a phone), naming the property to fix; null when it is
- * fine or absent. `country`: the store's, for a phone typed without its code.
+ * fine or absent. `country`: the one a phone typed without its code is read in (`phoneCountrySql`).
  */
 export function giftCardLineRecipientIssue(
     properties: ReadonlyArray<{ key: string; value: string }>,

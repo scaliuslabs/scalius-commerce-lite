@@ -18,7 +18,7 @@ import { nanoid } from "nanoid";
 import { validateAndFormatPhone } from "@scalius/shared/customer-utils";
 import { escapeHtml } from "@scalius/shared/html-escape";
 import type { ShippingMethod } from "@/lib/api/types";
-import { storeRegion } from "@/lib/store-time-zone";
+import { pagePhoneCountry } from "@/lib/phone-countries";
 import { parseCheckoutAttributes, type CheckoutTaxQuote } from "./tax-quote-contract";
 import {
   FOREIGN_ADDRESS_FIELDS,
@@ -239,14 +239,14 @@ export function chooseQuickCheckoutRate(
 
 /**
  * The country a phone number typed without a country code is read in: the
- * delivery address's, and Bangladesh for pickup and services (the order form
- * posts a country only for a delivery abroad, so the server reads it so too).
+ * delivery address's; for pickup and services the page market's one country,
+ * null when it has several (the number then names its own).
  */
 export function quickCheckoutPhoneCountry(
   form: Pick<QuickCheckoutForm, "shippingCountryCode">,
   mode: QuickCheckoutMode,
-): string {
-  if (mode !== "delivery") return storeRegion();
+): string | null {
+  if (mode !== "delivery") return pagePhoneCountry();
   return isQuickCheckoutAbroad(form) ? form.shippingCountryCode : LOCATION_COUNTRY;
 }
 

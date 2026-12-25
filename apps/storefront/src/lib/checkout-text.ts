@@ -1,7 +1,8 @@
 import { formatCheckoutLanguageText } from "@scalius/shared/checkout-language-format";
 import { formatOrderNumber } from "@scalius/shared/order-utils";
 import { formatBdMobile } from "@scalius/shared/phone-input";
-import { formatCount, formatPageNumber, pageLanguage, storeRegion } from "@/lib/store-time-zone";
+import { formatCount, formatPageNumber, pageLanguage } from "@/lib/store-time-zone";
+import { pagePhoneCountry } from "@/lib/phone-countries";
 
 /**
  * A catalogue template filled for the page: `{name}` placeholders take their
@@ -43,7 +44,7 @@ export function pagePhone(phone: string, language?: string): string {
  * sends. Without its country code only in the country the field is read in.
  */
 export function fieldPhone(phone: string): string {
-  return storeRegion() === "BD" ? formatBdMobile(phone) : phone;
+  return pagePhoneCountry() === "BD" ? formatBdMobile(phone) : phone;
 }
 
 /**

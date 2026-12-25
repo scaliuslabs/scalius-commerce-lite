@@ -305,7 +305,7 @@ const row = "flex items-start justify-between gap-4 py-4 first:pt-0 last:pb-0";
                 {collectsWhatsapp && (
                   <div>
                     <label for="fieldWhatsapp" class={ui.label}>{words.whatsapp}</label>
-                    <input id="fieldWhatsapp" name="whatsapp" type="tel" inputmode="tel" autocomplete="tel" maxlength="32" value={whatsappValue} data-saved={savedWhatsapp} aria-invalid={fieldErrors.whatsapp ? "true" : undefined} aria-describedby={fieldErrors.whatsapp ? "whatsappError whatsappHint" : "whatsappHint"} class={ui.field} autofocus={Boolean(fieldErrors.whatsapp)} />
+                    <input id="fieldWhatsapp" name="whatsapp" type="tel" data-phone-country-choice inputmode="tel" autocomplete="tel" maxlength="32" value={whatsappValue} data-saved={savedWhatsapp} aria-invalid={fieldErrors.whatsapp ? "true" : undefined} aria-describedby={fieldErrors.whatsapp ? "whatsappError whatsappHint" : "whatsappHint"} class={ui.field} autofocus={Boolean(fieldErrors.whatsapp)} />
                     <p id="whatsappHint" class="mt-1 text-sm text-muted-foreground">{words.whatsappHint}</p>
                     {fieldErrors.whatsapp && <p id="whatsappError" class={ui.fieldError}>{fieldErrors.whatsapp}</p>}
                   </div>

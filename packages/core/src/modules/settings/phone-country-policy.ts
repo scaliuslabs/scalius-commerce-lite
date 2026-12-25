@@ -1,11 +1,11 @@
 import { settings } from "@scalius/database/schema";
 import type { Database } from "@scalius/database/client";
 import { ValidationError } from "@scalius/core/errors";
-import { acceptedPhoneCountryPolicy, validateAndFormatPhone, type PhoneReading } from "@scalius/shared/customer-utils";
+import { acceptedPhoneCountryPolicy, PHONE_COUNTRY_MISSING_MESSAGE, validateAndFormatPhone, type PhoneReading } from "@scalius/shared/customer-utils";
 import { sql } from "drizzle-orm";
 import { settingsDocumentsJoin, type SettingsDocumentRow } from "../../settings-store";
 import { sellingCountriesFromSql, sellingCountriesSql } from "../../utils/selling-countries";
-import { storeCountrySql } from "../../utils/store-country";
+import { phoneCountrySql } from "../../utils/store-country";
 import { customerCountriesDocument, type CustomerCountries } from "./documents";
 
 /**
@@ -28,17 +28,17 @@ export function acceptedCustomerCountries(
 }
 
 /**
- * Settings documents beside the countries the active markets sell to and the
- * store's own, in ONE statement (a one-row source joined with the documents), so a read that needs
+ * Settings documents beside the countries the active markets sell to and the one a
+ * phone typed without its code is read in (`phoneCountrySql`), in ONE statement (a one-row source joined with the documents), so a read that needs
  * both costs the call it already made. Declares `mk:selling`.
  */
 export async function selectDocumentsWithSellingCountries(
     db: Database,
     documents: readonly { key: string }[],
-): Promise<{ rows: SettingsDocumentRow[]; sellingCountries: string[]; storeCountry: string | null }> {
+): Promise<{ rows: SettingsDocumentRow[]; sellingCountries: string[]; phoneCountry: string | null }> {
     const found = await db.select({
         selling: sellingCountriesSql(),
-        storeCountry: storeCountrySql(),
+        phoneCountry: phoneCountrySql(),
         category: settings.category,
         value: settings.value,
         revision: settings.revision,
@@ -51,24 +51,24 @@ export async function selectDocumentsWithSellingCountries(
             ? []
             : [{ category: row.category, value: row.value, revision: row.revision ?? 0 }]),
         sellingCountries: sellingCountriesFromSql(list[0]?.selling),
-        storeCountry: list[0]?.storeCountry ?? null,
+        phoneCountry: list[0]?.phoneCountry ?? null,
     };
 }
 
 /** The accepted countries as a phone reader takes them. */
-export function phoneReadingOf(storeCountry: string | null, accepted: CustomerCountries): PhoneReading {
-    return { country: storeCountry, accepted: { countries: accepted.allowedCountries, mode: accepted.allowedCountriesMode } };
+export function phoneReadingOf(country: string | null, accepted: CustomerCountries): PhoneReading {
+    return { country, accepted: { countries: accepted.allowedCountries, mode: accepted.allowedCountriesMode } };
 }
 
 /**
  * How the store reads a typed number, in one statement: one without its country
- * code in the store's own country, from the countries it accepts (the merchant's
+ * code in the main market's one country, from the countries it accepts (the merchant's
  * policy and the market countries).
  */
 export async function readPhoneReading(db: Database): Promise<PhoneReading> {
-    const { rows, sellingCountries, storeCountry } = await selectDocumentsWithSellingCountries(db, [customerCountriesDocument]);
+    const { rows, sellingCountries, phoneCountry } = await selectDocumentsWithSellingCountries(db, [customerCountriesDocument]);
     const { value } = await customerCountriesDocument.fromRows(rows);
-    return phoneReadingOf(storeCountry, acceptedCustomerCountries(value, sellingCountries));
+    return phoneReadingOf(phoneCountry, acceptedCustomerCountries(value, sellingCountries));
 }
 
 /**
@@ -81,8 +81,7 @@ export async function readTypedPhone(db: Database, phone: string): Promise<strin
     try {
         return validateAndFormatPhone(phone, reading);
     } catch (error) {
-        throw new ValidationError(
-            error instanceof Error ? error.message : "Phone number is not accepted.",
-        );
+        const message = error instanceof Error ? error.message : "Phone number is not accepted.";
+        throw new ValidationError(message, message === PHONE_COUNTRY_MISSING_MESSAGE ? { field: "phone", reason: "country_missing" } : undefined);
     }
 }

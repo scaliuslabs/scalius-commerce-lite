@@ -10,7 +10,7 @@ import {
   noDeletingMediaReferences,
   urlsNotReadyFilesImages,
 } from "../media-references";
-import { storeLandline, validateAndFormatPhone } from "@scalius/shared/customer-utils";
+import { PHONE_COUNTRY_MISSING_MESSAGE, storeLandline, validateAndFormatPhone } from "@scalius/shared/customer-utils";
 import { normalizeBdMobile } from "@scalius/shared/phone-input";
 import { normalizePublicMediaUrl } from "@scalius/shared/media-url";
 import {
@@ -94,7 +94,7 @@ async function requireFilesIcons(db: Database, links: readonly BusinessSocialLin
 }
 
 /**
- * The store's contact phone, read in the store's country: a Bangladesh mobile
+ * The store's contact phone, read in the main market's one country: a Bangladesh mobile
  * in any typing becomes 01XXXXXXXXX (as printed on invoices); a Bangladesh
  * landline (02-9876543) or any other number from a country the store accepts
  * is stored as E.164.
@@ -111,12 +111,12 @@ async function normalizeBusinessPhone(db: Database, value: string): Promise<stri
         const mobile = normalizeBdMobile(e164);
         return mobile ? `0${mobile.slice(4)}` : e164;
     } catch (error) {
-        const notAccepted = error instanceof Error && error.message.includes("not accepted");
+        const reason = error instanceof Error ? error.message : "";
         return {
             path: ["phone"],
-            message: notAccepted
+            message: reason.includes("not accepted")
                 ? "Numbers from this country aren't accepted. Change it in Customer countries."
-                : "Enter a number like 01712-345678 or 02-9876543, or a full number starting with +.",
+                : reason === PHONE_COUNTRY_MISSING_MESSAGE ? `${reason}.` : "Enter a number like 01712-345678 or 02-9876543, or a full number starting with +.",
         };
     }
 }

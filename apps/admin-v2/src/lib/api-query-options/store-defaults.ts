@@ -35,7 +35,7 @@ export const storeSetupQueryOptions = () =>
 export async function syncStoreDefaults(queryClient: QueryClient): Promise<void> {
   const defaults = await queryClient.fetchQuery(storeDefaultsQueryOptions());
   setStoreTimeZone(defaults.timeZone);
-  setStoreRegion(defaults.countryCode);
+  setStoreRegion(defaults.countryCode, defaults.phoneCountries);
 }
 
 /** The store's unit system and default weight unit (metric grams until the read returns). */

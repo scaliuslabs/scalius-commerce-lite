@@ -9,10 +9,12 @@ import {
   type CustomerIdentitySettings,
   type FieldNeed,
 } from "@scalius/shared/customer-auth-policy";
-import type { PhoneReading } from "@scalius/shared/customer-utils";
+import { phoneNamesItsCountry, type PhoneReading } from "@scalius/shared/customer-utils";
 import { isBangladeshNumber } from "@scalius/shared/phone-input";
+import { phoneCountryWords } from "@/lib/phone-countries";
 import { validateStorefrontPhone } from "@/lib/phone-country-policy";
 import { SIGN_IN_EN, type SignInCheckCopy } from "@/lib/sign-in-copy";
+import { pageLanguage } from "@/lib/store-time-zone";
 
 interface CustomerAuthRequestOption {
   channel: CustomerAuthOtpChannel;
@@ -72,7 +74,8 @@ export type ContactCheck = { ok: true; value: string } | { ok: false; message: s
 
 /**
  * Accepts Bangla digits and any spacing; returns what the API expects. A number
- * typed without its country code is read in the page's country (`reading`).
+ * typed without its country code is read in the page's one country, or the one
+ * chosen (`reading`); without either the buyer is asked for it.
  * `words` are the page's (lib/sign-in-copy.ts), `example` a number in its digits.
  */
 function checkPhone(
@@ -84,6 +87,7 @@ function checkPhone(
   if (!value.trim()) return { ok: false, message: words.enterPhone };
   const result = validateStorefrontPhone(value, reading);
   if (result.ok) return { ok: true, value: result.value };
+  if (!reading.country && !phoneNamesItsCountry(value)) return { ok: false, message: phoneCountryWords(pageLanguage()).missing };
   if (reading.country !== "BD") return { ok: false, message: words.invalidPhoneAnywhere };
   return { ok: false, message: isBangladeshNumber(value) ? words.bangladeshMobile : words.invalidPhone(example) };
 }

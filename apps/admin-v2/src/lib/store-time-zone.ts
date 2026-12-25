@@ -60,4 +60,19 @@ export const setStoreTimeZone: (zone: string | null | undefined) => void = timeZ
 
 /** The store's country (ISO 3166-1 alpha-2): Bangladesh until the store-defaults read says otherwise. */
 export const getStoreRegion: () => string = region.get;
-export const setStoreRegion: (country: string | null | undefined) => void = region.set;
+
+/** The countries the store's main market sells to, as one text. */
+const phoneCountries = storeSetting("scalius.dashboard.phoneCountries", (value): value is string => typeof value === "string" && /^[A-Z]{2}(,[A-Z]{2})*$/.test(value), "BD");
+
+/** The countries a phone typed in the dashboard can be of (`AdminPhoneInput` asks when there are several). */
+export const getPhoneCountries = (): string[] => phoneCountries.get().split(",");
+/** The one country a phone typed without its country code is read in; null when there are several: nobody guesses. */
+export const getPhoneCountry = (): string | null => {
+  const countries = getPhoneCountries();
+  return countries.length === 1 ? countries[0]! : null;
+};
+
+export function setStoreRegion(country: string | null | undefined, phones: readonly string[] = country ? [country] : []): void {
+  region.set(country);
+  phoneCountries.set(phones.join(","));
+}

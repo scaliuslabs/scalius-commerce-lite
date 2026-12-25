@@ -48,7 +48,7 @@ import {
     signInWithLinkedIdentity,
     writeSignIn,
 } from "./sign-in-writes";
-import { parseContactPhone, validateAndFormatPhone, type PhoneReading } from "@scalius/shared/customer-utils";
+import { parseContactPhone, PHONE_COUNTRY_MISSING_MESSAGE, validateAndFormatPhone, type PhoneReading } from "@scalius/shared/customer-utils";
 import { isQualifiedProviderId, type IdentityExchangeOutput } from "@scalius/shared/plugins/providers";
 import {
     newAccountPhoneNeed,
@@ -258,7 +258,8 @@ function normalizePhoneOrThrow(phone: string, phoneReading: PhoneReading): strin
     try {
         return validateAndFormatPhone(phone, phoneReading);
     } catch (error) {
-        throw new ValidationError(error instanceof Error ? error.message : "Valid phone number required");
+        const message = error instanceof Error ? error.message : "Valid phone number required";
+        throw new ValidationError(message, message === PHONE_COUNTRY_MISSING_MESSAGE ? { field: "phone", reason: "country_missing" } : undefined);
     }
 }
 
@@ -1504,7 +1505,7 @@ export async function updateCustomerProfile(
 function contactNumberOrThrow(value: string, field: "phone" | "whatsapp", reading: PhoneReading): string {
     const parsed = parseContactPhone(value, reading);
     if (parsed.ok) return parsed.value;
-    throw new ValidationError(field === "whatsapp" ? "Enter a valid WhatsApp number." : parsed.message, { field, reason: parsed.reason });
+    throw new ValidationError(field === "whatsapp" && parsed.reason !== "country_missing" ? "Enter a valid WhatsApp number." : parsed.message, { field, reason: parsed.reason });
 }
 
 /** The signed-in customer's fresh profile (one statement, the default address joined). */

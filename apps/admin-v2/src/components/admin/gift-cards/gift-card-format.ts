@@ -2,7 +2,6 @@
 // code material ever passes through here: staff see the last 4 only.
 import { isEmailAddress } from "@scalius/shared/text-scan";
 import { commerceCalendarDateKey, commerceCalendarDayBounds } from "@scalius/shared/commerce-time";
-import { toE164Phone } from "~/lib/admin-phone-schema";
 import { getStoreTimeZone } from "~/lib/store-time-zone";
 import { getDecimalPlaces } from "@scalius/shared/currency";
 import { toMinor } from "@scalius/shared/money";
@@ -93,9 +92,4 @@ export function giftCardAmountMinor(amount: number | null, currencyCode: string)
 
 export function isValidRecipientEmail(value: string): boolean {
   return isEmailAddress(value.trim());
-}
-
-/** A number of the store's country in any format, or a full international number. The API checks it again. */
-export function isValidRecipientPhone(value: string): boolean {
-  return toE164Phone(value) !== null;
 }

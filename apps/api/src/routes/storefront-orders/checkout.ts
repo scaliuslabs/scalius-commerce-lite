@@ -364,7 +364,8 @@ type CreateOrderInput = Omit<z.infer<typeof createOrderSchema>, "customerPhone">
  * The order with its phone and WhatsApp number in E.164. The phone is customer
  * identity and the code-sign-in channel, so a number typed without its country
  * code is read in the address country (MARKETS-DESIGN D7), an order that ships
- * nothing in its billing country, and without either in the store's. Whether
+ * nothing in its billing country, and without either in the main market's one
+ * country. Whether
  * this order may go without a phone is the shared contact rule, applied once
  * its lines and payment are known (core checkout `assertOrderContact`); a
  * WhatsApp number that can't be read is refused there, if the store takes one.
@@ -382,7 +383,7 @@ async function readOrderNumbers(db: Database, order: z.infer<typeof createOrderS
   throw new ValidationError("Invalid input data", [{
     code: "custom",
     path: ["customerPhone"],
-    message: phone.reason === "too_short" || phone.reason === "bd_mobile_required" ? phone.message : "Enter a valid phone number",
+    message: phone.reason === "too_short" || phone.reason === "country_missing" || phone.reason === "bd_mobile_required" ? phone.message : "Enter a valid phone number",
   }]);
 }
 

@@ -20,6 +20,7 @@ const NEWSLETTER_STATUSES = [
   "subscribed",
   "pending",
   "invalid",
+  "country_missing",
   "rate_limited",
   "error",
   "confirmed",
@@ -144,6 +145,10 @@ const ENGLISH: NewsletterCopy = {
       title: "You're unsubscribed",
       text: "You won't get these messages any more. Order and delivery updates still reach you.",
     },
+    country_missing: {
+      title: "Which country is your number from?",
+      text: "Choose its country, or start the number with + and the country code (for example +33).",
+    },
     link_invalid: {
       title: "This link no longer works",
       text: "It may have expired or been used already.",
@@ -215,6 +220,10 @@ const BANGLA: NewsletterCopy = {
     unsubscribed: {
       title: "আনসাবস্ক্রাইব হয়েছে",
       text: "আপনাকে আর এই বার্তা পাঠানো হবে না। অর্ডার ও ডেলিভারির খবর আগের মতোই পাবেন।",
+    },
+    country_missing: {
+      title: "আপনার নম্বরটি কোন দেশের?",
+      text: "দেশ বেছে নিন, বা নম্বরটি + আর দেশের কোড দিয়ে শুরু করুন (যেমন +33)।",
     },
     link_invalid: {
       title: "লিংকটি আর কাজ করছে না",

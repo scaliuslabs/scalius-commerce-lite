@@ -3,18 +3,23 @@
 // spacing and Bangla digits, or a full international number; saved as E.164. Its messages say how to write the number (never a schema's own
 // wording) and are read when validation runs, so they follow the language.
 import { z } from "zod";
-import { validateAndFormatPhone } from "@scalius/shared/customer-utils";
+import { phoneNamesItsCountry, validateAndFormatPhone } from "@scalius/shared/customer-utils";
 import { translate } from "~/i18n";
 import { formMessages } from "~/i18n/forms";
-import { getStoreRegion } from "~/lib/store-time-zone";
+import { getPhoneCountry } from "~/lib/store-time-zone";
 
 /** The E.164 number for a typed phone, or null when it isn't one. */
 export function toE164Phone(raw: string): string | null {
   try {
-    return validateAndFormatPhone(raw, { country: getStoreRegion() });
+    return validateAndFormatPhone(raw, { country: getPhoneCountry() });
   } catch {
     return null;
   }
+}
+
+/** What is wrong with a typed phone, as a `formMessages` key: its country is not known, or it is not a number. */
+export function phoneProblemKey(raw: string): "phoneCodeMissing" | "phoneInvalid" {
+  return getPhoneCountry() === null && !phoneNamesItsCountry(raw) ? "phoneCodeMissing" : "phoneInvalid";
 }
 
 /**
@@ -30,12 +35,12 @@ export function adminPhoneSchema({ optional = false }: { optional?: boolean } = 
     }
     const phone = toE164Phone(raw);
     if (phone) return phone;
-    context.addIssue({ code: "custom", message: translate(formMessages, "phoneInvalid") });
+    context.addIssue({ code: "custom", message: translate(formMessages, phoneProblemKey(raw)) });
     return z.NEVER;
   });
 }
 
 /** The message for a typed phone that can't be saved, or null (empty is the caller's to judge). */
 export function adminPhoneError(raw: string): string | null {
-  return raw.trim() && !toE164Phone(raw) ? translate(formMessages, "phoneInvalid") : null;
+  return raw.trim() && !toE164Phone(raw) ? translate(formMessages, phoneProblemKey(raw)) : null;
 }

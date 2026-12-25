@@ -10,7 +10,7 @@ import {
   putApiV1AdminSettingsPlatform,
 } from "@scalius/api-client/sdk";
 import { formatBdLandline, storeLandline } from "@scalius/shared/customer-utils";
-import { getStoreRegion } from "~/lib/store-time-zone";
+import { getPhoneCountry } from "~/lib/store-time-zone";
 import {
   SUPPORTED_CURRENCY_CODES,
   normalizeSupportedCurrencyCode,
@@ -114,7 +114,7 @@ const EMAIL = z.email();
  * same. The store's own phone may also be a landline (02-9876543).
  */
 function contactProblem(key: keyof Business, value: string, policy?: PhoneCountryPolicy) {
-  if (key === "phone") return storeLandline(value, getStoreRegion()) ? null : adminPhoneProblem(value, policy);
+  if (key === "phone") return storeLandline(value, getPhoneCountry()) ? null : adminPhoneProblem(value, policy);
   if (key === "email") return value.trim() && !EMAIL.safeParse(value.trim()).success ? "emailInvalid" : null;
   return null;
 }
@@ -128,7 +128,7 @@ function useBusinessForm() {
     saveFn: (values, expectedRevision) =>
       apiData(postApiV1AdminSettingsBusiness({ body: { ...values, expectedRevision } })),
     defaultValues: BUSINESS_DEFAULTS,
-    toDraft: (values) => ({ ...values, phone: storeLandline(values.phone, getStoreRegion()) ?? normalizeAdminPhone(values.phone) }),
+    toDraft: (values) => ({ ...values, phone: storeLandline(values.phone, getPhoneCountry()) ?? normalizeAdminPhone(values.phone) }),
     errorMessage: common("saveFailed"),
     canEdit: useCanEditStore(),
     isValid: (values) =>
@@ -159,12 +159,12 @@ export function BusinessFields({ fields }: { fields: Array<{ key: BusinessKey; l
         {key === "phone" ? (
           <AdminPhoneInput
             id={id}
-            value={getStoreRegion() === "BD" ? formatBdLandline(values.phone) : values.phone}
+            value={getPhoneCountry() === "BD" ? formatBdLandline(values.phone) : values.phone}
             aria-describedby={describedBy}
             onChange={(next) => setValue("phone", next)}
             // Like a mobile, a landline settles into one shape on leaving: +880…, shown as 02-9876543.
             onBlur={(event) => {
-              const landline = storeLandline(event.target.value, getStoreRegion());
+              const landline = storeLandline(event.target.value, getPhoneCountry());
               if (landline) setValue("phone", landline);
             }}
           />

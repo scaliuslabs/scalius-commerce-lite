@@ -14,7 +14,7 @@ import {
 } from "@scalius/shared/store-defaults";
 import { ValidationError } from "@scalius/core/errors";
 import type { SettingsStoreKv } from "../../settings-store";
-import { readStoreCountry } from "../../utils/store-country";
+import { readMainMarketCountries } from "../../utils/store-country";
 import { platformDocument } from "./document";
 
 export interface StoreDefaults {
@@ -61,11 +61,12 @@ export async function getStoreDefaults(db: Database): Promise<StoreDefaults & { 
 
 /**
  * The store defaults with the store's country (the backup market's), which
- * every staff screen formats numbers and dates and starts its weeks by.
+ * every staff screen formats numbers and dates and starts its weeks by, and the
+ * countries a phone typed there can be of: one is read in it, several are asked.
  */
-export async function getStoreFormatting(db: Database): Promise<StoreDefaults & { revision: number; countryCode: string | null }> {
-  const [defaults, countryCode] = await Promise.all([getStoreDefaults(db), readStoreCountry(db)]);
-  return { ...defaults, countryCode };
+export async function getStoreFormatting(db: Database): Promise<StoreDefaults & { revision: number; countryCode: string | null; phoneCountries: string[] }> {
+  const [defaults, phoneCountries] = await Promise.all([getStoreDefaults(db), readMainMarketCountries(db)]);
+  return { ...defaults, countryCode: phoneCountries[0] ?? null, phoneCountries };
 }
 
 /** Saves a patch against the platform revision the editor loaded; the mirror is written through. */

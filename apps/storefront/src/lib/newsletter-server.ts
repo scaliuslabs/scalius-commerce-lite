@@ -91,7 +91,7 @@ export function readNewsletterSignup(form: FormData): NewsletterSignup {
 
 export interface NewsletterOutcome {
   status: NewsletterStatus;
-  /** The field the API refused (`invalid` only). */
+  /** The field the API refused. */
   field?: "phone" | "email" | "channel";
   retryAfterSeconds?: number;
 }
@@ -142,6 +142,7 @@ function failure(answer: ApiAnswer | null, refused: NewsletterStatus): Newslette
   }
   if (answer?.status === 400 || answer?.status === 422) {
     const field = answer.details.field;
+    if (answer.details.reason === "country_missing") return { status: "country_missing", field: "phone" };
     return { status: refused, ...(field === "phone" || field === "email" || field === "channel" ? { field } : {}) };
   }
   return { status: "error" };
@@ -230,6 +231,7 @@ function wantsNewsletterJson(request: Request): boolean {
 
 const JSON_STATUS: Partial<Record<NewsletterStatus, number>> = {
   invalid: 400,
+  country_missing: 400,
   link_invalid: 400,
   rate_limited: 429,
   error: 502,

@@ -22,7 +22,7 @@ import {
     normalizeGiftCardRecipient,
     type GiftCardRecipient,
 } from "../../gift-cards";
-import { readStoreCountry } from "../../../utils/store-country";
+import { readPhoneCountry } from "../../../utils/store-country";
 import { buildNotificationOutboxInsert } from "../../notifications";
 import { readGiftCardSettings } from "../../settings";
 import { ServiceUnavailableError } from "../../../errors";
@@ -83,9 +83,9 @@ export const giftCardFulfiller: AutoFulfiller = {
             properties: orderItems.properties,
         }).from(orderItems).where(inJsonArray(orderItems.id, context.lines.map((line) => line.orderItemId))).all();
         const itemById = new Map(items.map((item) => [item.id, item]));
-        // A recipient's phone typed without its country code is read in the store's, as the cart checked it.
+        // A recipient's phone typed without its country code is read as the cart checked it.
         const country = items.some((item) => item.properties?.includes(GIFT_CARD_LINE_PROPERTY_KEYS.recipientPhone))
-            ? await readStoreCountry(db)
+            ? await readPhoneCountry(db)
             : null;
         const expiresAt = giftCardExpiryFromMonths(settings.value.defaultExpiryMonths);
 
