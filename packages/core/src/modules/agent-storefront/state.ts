@@ -6,9 +6,6 @@ import type { LinePropertyInput } from "@scalius/shared/line-identity";
 export const AGENT_STOREFRONT_MAX_CART_LINES = MAX_ORDER_LINES;
 /** What an agent's cart operations accept for one line; a browser cart line takes up to MAX_LINE_QUANTITY. */
 export const AGENT_STOREFRONT_MAX_LINE_QUANTITY = 99;
-/** The discount codes a context holds at once (the checkout's own limit). */
-export const STOREFRONT_CONTEXT_MAX_DISCOUNT_CODES = 10;
-
 /**
  * One line of a context's cart. An agent's line is a variant and a quantity;
  * a browser's line also carries its cart key, the buyer's inputs and purchase
@@ -176,15 +173,6 @@ export function parseStorefrontContextDiscountCodes(value: string): string[] {
     // Fails closed below.
   }
   throw new ConflictError("This storefront context has invalid discount state. Close it and start a new context.");
-}
-
-/** Codes trimmed, upper-cased and de-duplicated, as a context stores them. */
-export function normalizeStorefrontContextDiscountCodes(codes: readonly string[]): string[] {
-  const normalized = [...new Set(codes.map(normalizeAgentStorefrontDiscountCode))];
-  if (normalized.length > STOREFRONT_CONTEXT_MAX_DISCOUNT_CODES) {
-    throw new ValidationError(`Apply at most ${STOREFRONT_CONTEXT_MAX_DISCOUNT_CODES} discount codes.`);
-  }
-  return normalized;
 }
 
 export function addAgentStorefrontCartLine(

@@ -35,10 +35,6 @@ export function checkMediaDimensions(value: { width?: number | null; height?: nu
     }
 }
 
-export const mediaVersionCommandSchema = z.object({
-    expectedVersion: z.number().int().min(1),
-});
-
 export const moveMediaSchema = z.object({
     items: z.array(z.object({
         id: resourceId,
