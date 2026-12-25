@@ -6,10 +6,11 @@
 // contrast over any photo; one without a photo is a colour banner on the
 // theme's secondary colour. Photos have a fixed ratio, so nothing shifts
 // while they load.
-import type { StorefrontSectionOf } from "@scalius/shared/storefront-theme";
+import { storefrontBannerHeightFactor, type StorefrontSectionOf } from "@scalius/shared/storefront-theme";
 import type { HomepageMediaAsset } from "@/lib/api/storefront";
 import { bannerRowLayout } from "@/lib/homepage-sections";
 import { mediaImageSrcSet, mediaImageUrl } from "@/lib/media-url";
+import { coverSizes } from "@scalius/shared/responsive-sizes";
 import { currentRequestTheme } from "@/lib/storefront-theme-context";
 import { storefrontCopy } from "@/lib/storefront-copy";
 import Container from "@/components/ui/Container.astro";
@@ -37,10 +38,23 @@ const RATIO = {
   "four-up": "aspect-[4/5]",
 } as const;
 const SIZES = {
-  full: "(max-width: 1279px) calc(100vw - 2rem), 1216px",
+  full: "(max-width: 639px) calc(100vw - 2rem), (max-width: 1279px) calc(100vw - 2rem), 1216px",
   "two-up": "(max-width: 639px) calc(100vw - 2rem), (max-width: 1279px) 50vw, 600px",
   "three-up": "(max-width: 639px) calc(100vw - 2rem), (max-width: 1279px) 33vw, 400px",
   "four-up": "(max-width: 1023px) 50vw, 300px",
+} as const;
+// Each entry's own frame (RATIO).
+const FRAMES = {
+  full: [4 / 3, 16 / 7, 18 / 5],
+  "two-up": [4 / 3, 16 / 9, 16 / 9],
+  "three-up": [4 / 3, 4 / 5, 4 / 5],
+  "four-up": [4 / 5, 4 / 5],
+} as const;
+// A height one banner of the row chose is the row's, so its banners stay level.
+const height = banners.find(({ section }) => section.settings.look?.height)?.section.settings.look?.height;
+const HEIGHT = {
+  short: layout === "full" ? "clamp(10rem,22vw,18rem)" : "clamp(9rem,18vw,15rem)",
+  tall: layout === "full" ? "clamp(20rem,42vw,38rem)" : "clamp(18rem,38vw,34rem)",
 } as const;
 const columns = {
   full: "",
@@ -71,6 +85,7 @@ const columns = {
               "group relative block overflow-hidden rounded-xl",
               photo ? `${RATIO[layout]} bg-muted` : "flex min-h-40 flex-col justify-center bg-secondary p-6 md:min-h-56 md:p-10",
             ]}
+            style={height && photo ? `aspect-ratio:auto;height:${HEIGHT[height]}` : undefined}
             data-home-section={grouped ? "banner" : undefined}
             data-section-id={grouped ? section.id : undefined}
             data-theme-section-id={grouped && previewMarks ? section.id : undefined}
@@ -79,7 +94,7 @@ const columns = {
               <img
                 src={mediaImageUrl(photo.url, 960)}
                 srcset={mediaImageSrcSet(photo.url)}
-                sizes={SIZES[layout]}
+                sizes={coverSizes(SIZES[layout], FRAMES[layout].map((frame) => frame / storefrontBannerHeightFactor({ height })), photo)}
                 alt={title ? "" : photo.alt}
                 width={photo.width ?? 1600}
                 height={photo.height ?? 600}
@@ -97,6 +112,7 @@ const columns = {
               size={layout === "four-up" || layout === "three-up" ? "md" : "lg"}
               headingId={headingId}
               headingLevel="h2"
+              look={section.settings.look}
             />
           </Frame>
         );

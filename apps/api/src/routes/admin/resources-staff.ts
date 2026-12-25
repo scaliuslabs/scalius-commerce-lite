@@ -145,7 +145,7 @@ app.openapi(createRoute({
     cursor: query.cursor,
     limit: query.limit,
     where,
-    ids: (condition, limit) => db.select({ id: user.id }).from(user).where(condition).orderBy(...keysetOrderBy(order)).limit(limit).all(),
+    ids: (fields, condition, limit) => db.select(fields).from(user).where(condition).orderBy(...keysetOrderBy(order)).limit(limit).all(),
     load: (ids) => readStaffMembers(db, ids),
   });
   return ok(c, { staffMembers: page.items, nextCursor: page.nextCursor });

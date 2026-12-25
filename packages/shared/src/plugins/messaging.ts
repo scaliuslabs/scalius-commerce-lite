@@ -23,6 +23,11 @@ export const PLUGIN_MESSAGE_LIMITS = {
   smsChars: 1000,
 } as const;
 
+/** How long a sent email's or SMS's idempotency key is remembered: a repeat within it sends nothing. */
+export const PLUGIN_MESSAGE_KEY_SECONDS = 24 * 60 * 60;
+/** A marketing message's key is remembered this long, claimed or sent: no buyer gets one message twice. */
+export const PLUGIN_MARKETING_KEY_SECONDS = 90 * 24 * 60 * 60;
+
 /** The scope that lets an app message any address (`PLUGIN_SCOPES.send_messages_any`). */
 export const PLUGIN_MESSAGE_ANY_SCOPE = "send_messages_any" as const;
 

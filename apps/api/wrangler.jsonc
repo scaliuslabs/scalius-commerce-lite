@@ -11,18 +11,10 @@
   // The small capacity's config: no `limits` (a small account refuses limits.cpu_ms). A deploy with
   // `--capacity standard` generates one beside it with the CPU limit, the capacity and the Worker
   // Loader (scripts/capacity.mjs); `pnpm check:env` keeps this file small.
-  // Run the API's fetch handler next to its D1 primary instead of next to the
-  // visitor. Every storefront page render is one service-binding call here,
-  // and a render's D1 queries come in several dependent waves: from a far
-  // colo each wave costs a full round trip to the database (measured ~200 ms
-  // per wave from Europe, 1-5 ms beside it). This database lives in APAC and
-  // is served from Hong Kong (`wrangler d1 execute ... --remote --json`
-  // reports `served_by_colo` HKG); change the region if the database moves.
-  // The storefront Worker stays unplaced, so cached pages are still served at
-  // the visitor's edge.
-  "placement": {
-    "region": "aws:ap-east-1"
-  },
+  // A deploy puts the API beside the store's own database (scripts/api-region.mjs); where it cannot
+  // tell, Cloudflare finds the place from the traffic. The storefront Worker stays unplaced, so
+  // cached pages are served at the visitor's edge.
+  "placement": { "mode": "smart" },
   // The Worker version isolates dependency-validated entries across deploys.
   "version_metadata": {
     "binding": "CF_VERSION_METADATA"
