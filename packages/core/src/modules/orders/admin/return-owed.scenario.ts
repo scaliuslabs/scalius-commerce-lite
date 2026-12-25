@@ -6,7 +6,7 @@ import { asc, sql } from "drizzle-orm";
 import { expect } from "vitest";
 import { orders } from "@scalius/database/schema";
 import type { Database } from "@scalius/database/client";
-import { beyondTotalMinorSql, markReturnDebt, returnOwedMinorSql } from "../../order-kernel";
+import { beyondTotalMinorSql, markReturnDebt, owesMoneyBackSql, returnOwedMinorSql } from "../../order-kernel";
 import { getOrderDetails } from "./detail";
 import { listOrders } from "./list";
 import { keepOwedRefund } from "./refund-kept";
@@ -227,14 +227,14 @@ export async function assertReturnOwedEverywhere(db: Database): Promise<void> {
 }
 
 export async function assertReturnWalks(db: Database): Promise<void> {
-  const read = await db.select({ id: orders.id, owedMinor: returnOwedMinorSql(), beyondMinor: beyondTotalMinorSql() }).from(orders).orderBy(asc(orders.id));
-  const owed = new Map(read.map((row) => [row.id, { owed: row.owedMinor, giveBack: row.beyondMinor }]));
+  const read = await db.select({ id: orders.id, owedMinor: returnOwedMinorSql(), beyondMinor: beyondTotalMinorSql(), owes: owesMoneyBackSql() }).from(orders).orderBy(asc(orders.id));
+  const owed = new Map(read.map((row) => [row.id, { owed: row.owedMinor, giveBack: row.beyondMinor, owes: row.owes }]));
   let [owing, giving] = [0, 0];
   for (const { id, lines, delivery, paid, steps } of WALKS) {
     const expected = modelMinor(lines, steps, delivery, paid);
     if (expected.owed > 0) owing += 1;
     if (expected.giveBack > 0) giving += 1;
-    expect(owed.get(id), `${id} ${JSON.stringify({ lines, delivery, paid, steps })}`).toEqual(expected);
+    expect(owed.get(id), `${id} ${JSON.stringify({ lines, delivery, paid, steps })}`).toEqual({ ...expected, owes: expected.owed > 0 || expected.giveBack > 0 ? 1 : 0 });
   }
   // The walks do reach debts, not only settled orders.
   expect(owing).toBeGreaterThan(WALKS.length / 5);
