@@ -9294,6 +9294,7 @@ export interface PluginGrantRequest {
     storefrontBuyerPages: boolean;
     features: string[];
     messageRecipients: string[];
+    deviceRoutes: string[];
     buyerFiles: boolean;
     requiredQuestions: string[];
 }

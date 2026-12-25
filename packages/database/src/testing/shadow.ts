@@ -99,6 +99,7 @@ type Step = { replay: true } | { replay: false; stop?: string; skip?: string };
 
 const TRANSACTION_CONTROL = /^\s*(?:begin|commit|end|rollback|savepoint|release)\b/i;
 const SQLITE_INTERNAL = /\b(?:sqlite_master|sqlite_schema|sqlite_sequence|sqlite_temp_master|total_changes\s*\(|last_insert_rowid\s*\(|sqlite_version\s*\(|sqlite_compileoption_used\s*\()/i;
+const MIGRATION_LEDGER = /\bscalius_schema_migrations\b/i;
 const FTS = /\b\w*_fts\w*\b|\bfts5\b/i;
 
 function step(sql: string, provider: ShadowProvider): Step {
@@ -111,6 +112,8 @@ function step(sql: string, provider: ShadowProvider): Step {
   if (/^(?:vacuum|analyze|reindex|explain)\b/i.test(text)) return { replay: false, skip: "maintenance" };
   if (/^(?:attach|detach)\b/i.test(text)) return { replay: false, stop: "attached database" };
   if (SQLITE_INTERNAL.test(text)) return { replay: false, skip: "sqlite-internal" };
+  // Which migrations ran: a shadow's schema comes as one finished image, so it recorded none.
+  if (MIGRATION_LEDGER.test(text)) return { replay: false, skip: "migration ledger" };
   // FTS5 is a D1 capability (provider.ts): neither the Turso engine nor PostgreSQL has it.
   if (FTS.test(text)) return { replay: false, skip: "fts5" };
   // The application writes cache_dep its own way on PostgreSQL (a change log: cache-dep-writes.ts),
@@ -260,7 +263,7 @@ function multiset(rows: readonly (readonly unknown[])[]): string[] {
   return rows.map(rowKey).sort();
 }
 
-function compare(entry: Captured, shadow: Outcome): Verdict {
+function compare(entry: Captured, shadow: Outcome, behindSeconds: number): Verdict {
   const primary = entry.outcome;
   if (!primary.ok || !shadow.ok) {
     if (primary.ok || shadow.ok) return { same: false, reason: primary.ok ? "the shadow engine refused a statement the primary ran" : "the shadow engine ran a statement the primary refused" };
@@ -293,7 +296,7 @@ function compare(entry: Captured, shadow: Outcome): Verdict {
   const a = multiset(mine);
   const b = multiset(theirs);
   const sameSet = a.length === b.length && a.every((key, index) => key === b[index]);
-  if (!sameSet && entry.wallClock && mine.length === theirs.length && mine.every((row, index) => sameRowWithinASecond(row, theirs[index]!))) return { same: true };
+  if (!sameSet && entry.wallClock && mine.length === theirs.length && mine.every((row, index) => sameRowWithin(1 + behindSeconds, row, theirs[index]!))) return { same: true };
   if (!sameSet) {
     if (limitsRows(entry.sql) && mine.length === theirs.length) return { same: false, review: true, reason: "LIMIT picked different rows (ties or no order?)" };
     return { same: false, reason: "rows differ" };
@@ -305,12 +308,13 @@ function compare(entry: Captured, shadow: Outcome): Verdict {
 
 /**
  * Without a test clock each engine reads the wall clock itself: a statement that ran across a second
- * boundary on one of them reads the next second. Integers in the epoch-seconds range one apart match.
+ * boundary on one of them, or was replayed later, reads a later time. Integers in the epoch-seconds
+ * range at most `seconds` apart match.
  */
-function sameRowWithinASecond(mine: readonly unknown[], theirs: readonly unknown[]): boolean {
+function sameRowWithin(seconds: number, mine: readonly unknown[], theirs: readonly unknown[]): boolean {
   return mine.length === theirs.length && mine.every((value, index) => {
     const other = theirs[index];
-    if (typeof value === "number" && typeof other === "number" && Number.isInteger(value) && value > 1e9 && value < 1e10) return Math.abs(value - other) <= 1;
+    if (typeof value === "number" && typeof other === "number" && Number.isInteger(value) && value > 1e9 && value < 1e10) return Math.abs(value - other) <= seconds;
     return rowKey([value]) === rowKey([other]);
   });
 }
@@ -426,6 +430,8 @@ class Shadow {
   private readonly backend: Promise<Backend>;
   private stopped: string | undefined;
   private clock: (() => number) | undefined;
+  /** The longest a statement waited for its replay, in seconds: the Turso engine starts beside the test and reads its own clock. */
+  private behindSeconds = 0;
 
   constructor(readonly provider: ShadowProvider, readonly origin: string) {
     this.backend = provider === "postgres" ? postgresBackend() : tursoBackend();
@@ -487,6 +493,7 @@ class Shadow {
   private async replay(entry: Captured): Promise<void> {
     if (!this.active) return;
     const backend = await this.backend;
+    if (this.provider === "turso") this.behindSeconds = Math.max(this.behindSeconds, (wallClock() - entry.now) / 1_000);
     let shadow: Outcome;
     try {
       shadow = await backend.execute(entry);
@@ -499,7 +506,7 @@ class Shadow {
       this.stop(`fixture SQL the shadow engine cannot run (${shadow.kind}: ${shadow.message.slice(0, 160)})`, entry.sql);
       return;
     }
-    const verdict = compare(entry, shadow);
+    const verdict = compare(entry, shadow, this.behindSeconds);
     if (verdict.same) return;
     if (verdict.review) {
       registry().notes.push({ provider: this.provider, origin: this.origin, kind: "review", reason: verdict.reason, sql: entry.sql.slice(0, 300) });
