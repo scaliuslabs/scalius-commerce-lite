@@ -1,5 +1,6 @@
 import { sql, type SQL } from "drizzle-orm";
 import { orderPayments, paymentDisputes, PaymentRecordStatus, PaymentStatus, type PaymentStatusType } from "@scalius/database/schema";
+import { disputeOfSetAsideSql, setAsideRowIds, setAsideRowSql } from "./late-mark";
 
 /** Order payment state; every amount is integer minor units of the order currency. */
 export interface ComputedOrderPaymentState {
@@ -21,9 +22,12 @@ export interface OrderPaymentState extends ComputedOrderPaymentState {
 
 /** One `order_payments` row as the payment state reads it. */
 export interface PaymentLedgerRow {
+  id: string;
   paymentType: string;
   status: string;
   amountMinor: number;
+  /** Its late mark (`late-mark.ts`), and a refund row's `sourcePaymentId`. */
+  metadata: string | null;
 }
 
 /**
@@ -32,6 +36,7 @@ export interface PaymentLedgerRow {
  * funds are withdrawn.
  */
 export interface DisputeLedgerRow {
+  paymentId: string;
   funds: string;
   countedMinor: number;
 }
@@ -45,6 +50,10 @@ export interface DisputeLedgerRow {
  * failed and cancelled rows hold no money. Money a bank took back in a
  * dispute (`funds = 'withdrawn'`) is `withdrawnMinor`: not given back by the
  * store, and no longer the store's.
+ *
+ * Money set aside (a payment that came for something the order did not owe,
+ * `late-mark.ts`) is none of the three, nor is its refund or a dispute of it:
+ * it goes back whatever the order does, and the order owes what it owed.
  */
 export interface PaymentLedgerTotals {
   receivedMinor: number;
@@ -55,7 +64,9 @@ export interface PaymentLedgerTotals {
 export function paymentLedgerTotals(payments: readonly PaymentLedgerRow[], disputes: readonly DisputeLedgerRow[]): PaymentLedgerTotals {
   let receivedMinor = 0;
   let returnedMinor = 0;
+  const aside = setAsideRowIds(payments);
   for (const payment of payments) {
+    if (aside.has(payment.id)) continue;
     if (payment.paymentType === "refund") {
       if (payment.status === PaymentRecordStatus.REFUNDED) returnedMinor += payment.amountMinor;
       continue;
@@ -68,7 +79,7 @@ export function paymentLedgerTotals(payments: readonly PaymentLedgerRow[], dispu
   }
   let withdrawnMinor = 0;
   for (const dispute of disputes) {
-    if (dispute.funds === DISPUTE_FUNDS_WITHDRAWN) withdrawnMinor += dispute.countedMinor;
+    if (dispute.funds === DISPUTE_FUNDS_WITHDRAWN && !aside.has(dispute.paymentId)) withdrawnMinor += dispute.countedMinor;
   }
   return { receivedMinor, returnedMinor, withdrawnMinor };
 }
@@ -77,17 +88,17 @@ export function paymentLedgerTotals(payments: readonly PaymentLedgerRow[], dispu
 export const DISPUTE_FUNDS_WITHDRAWN = "withdrawn";
 
 /**
- * The same totals as `paymentLedgerTotals`, summed in SQL for one order (the
- * order id is bound as a value), so a writer reads them with the order row in
- * one statement, under the version its CAS then pins.
+ * The same totals as `paymentLedgerTotals`, summed in SQL for one order (its
+ * id bound as a value, or the outer order row's id), so a writer reads them
+ * with the order row in one statement, under the version its CAS then pins.
  */
-export function paymentLedgerTotalsSql(orderId: string): { receivedMinor: SQL<number>; returnedMinor: SQL<number>; withdrawnMinor: SQL<number> } {
-  const sum = (expression: SQL) => sql<number>`(SELECT coalesce(sum(${expression}), 0) FROM ${orderPayments} WHERE ${orderPayments.orderId} = ${orderId})`.mapWith(Number);
+export function paymentLedgerTotalsSql(orderId: string | SQL): { receivedMinor: SQL<number>; returnedMinor: SQL<number>; withdrawnMinor: SQL<number> } {
+  const sum = (expression: SQL) => sql<number>`(SELECT coalesce(sum(${expression}), 0) FROM ${orderPayments} WHERE ${orderPayments.orderId} = ${orderId} AND NOT ${setAsideRowSql()})`.mapWith(Number);
   return {
     receivedMinor: sum(sql`CASE WHEN ${orderPayments.paymentType} <> 'refund' AND ${orderPayments.status} IN (${PaymentRecordStatus.SUCCEEDED}, ${PaymentRecordStatus.REFUNDED}) THEN ${orderPayments.amountMinor} ELSE 0 END`),
     returnedMinor: sum(sql`CASE WHEN ${orderPayments.status} = ${PaymentRecordStatus.REFUNDED} THEN ${orderPayments.amountMinor} ELSE 0 END`),
     withdrawnMinor: sql<number>`(SELECT coalesce(sum(CASE WHEN ${paymentDisputes.funds} = ${DISPUTE_FUNDS_WITHDRAWN} THEN ${paymentDisputes.countedMinor} ELSE 0 END), 0)
-      FROM ${paymentDisputes} WHERE ${paymentDisputes.orderId} = ${orderId})`.mapWith(Number),
+      FROM ${paymentDisputes} WHERE ${paymentDisputes.orderId} = ${orderId} AND NOT ${disputeOfSetAsideSql()})`.mapWith(Number),
   };
 }
 

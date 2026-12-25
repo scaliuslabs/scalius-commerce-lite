@@ -7,17 +7,19 @@ import { orders, settings } from "@scalius/database/schema";
 import { backupPriceIncrementSql, storeCurrencyOf } from "../markets";
 import { currencyDocument, onStoreIncrementMinor, orderPricePolicy } from "../settings";
 import { settingsDocumentsJoin } from "../../settings-store";
+import { setAsideHeldSql } from "./late-mark";
 
 /**
  * Refuses a free amount a person typed (the dashboard's refund, naming no
  * lines) unless it is on the store's price increment in the order's currency:
  * "Taka amounts are whole numbers." in a whole-taka store. Everything still
- * paid is always allowed, whatever it is; an unknown order is left to the
- * refund to refuse. One statement: the order beside the store currency.
+ * held, and all the money set aside, is always allowed, whatever it is; an
+ * unknown order is left to the refund to refuse. One statement: the order beside the store currency.
  */
 export async function assertTypedRefundAmount(db: Database, orderId: string, amountMinor: number): Promise<void> {
     const rows = await db.select({
         paidMinor: orders.paidAmountMinor,
+        setAsideMinor: setAsideHeldSql(orderId),
         code: orders.currencyCode,
         decimalPlaces: orders.currencyDecimalPlaces,
         backupPriceIncrementMinor: backupPriceIncrementSql(),
@@ -26,7 +28,7 @@ export async function assertTypedRefundAmount(db: Database, orderId: string, amo
         revision: settings.revision,
     }).from(orders).leftJoin(settings, settingsDocumentsJoin([currencyDocument])).where(eq(orders.id, orderId));
     const order = rows[0];
-    if (!order || amountMinor >= order.paidMinor) return;
+    if (!order || amountMinor >= order.paidMinor + order.setAsideMinor || amountMinor === order.setAsideMinor) return;
     const storeDocument = (await currencyDocument.fromRows(rows.flatMap((row) => row.category === null || row.value === null
         ? []
         : [{ category: row.category, value: row.value, revision: row.revision ?? 0 }]))).value;

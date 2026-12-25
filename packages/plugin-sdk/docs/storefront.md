@@ -17,8 +17,8 @@ Your storefront module is compiled once, when you pack the app. It is not rebuil
 
 The store runs your module in one of two loaders, with the same input and output:
 
-- **Bundled** (every plan): compiled into the storefront Worker and shipped by the store's next deploy.
-- **Isolate** (Workers Paid): an uploaded or registry app runs in a Dynamic Worker with no network at all and a 50 ms CPU limit per batch. Upload, activate, done.
+- **Bundled** (every host): compiled into the storefront Worker and shipped by the store's next deploy.
+- **Isolate** (live installs): an uploaded or registry app runs in a Dynamic Worker with no network at all and a 50 ms CPU limit per batch. Upload, activate, done.
 
 Set `"jsxImportSource": "@scalius/plugin-sdk/storefront"` in your `tsconfig.json` (the scaffold does).
 
@@ -437,7 +437,7 @@ The store adds kinds, module names and error codes over time: `StorefrontEmbedKi
 
 ### Your own SKU controls
 
-A product page skin can offer the SKUs its own way (denomination cards, a comparison table, a row per plan). The store's buy form still does the buying.
+A product page skin can offer the SKUs its own way (denomination cards, a comparison table, a row per capacity). The store's buy form still does the buying.
 
 ```tsx fragment
 {data.product.variants.map((variant) => (

@@ -9,7 +9,7 @@ export interface PayAnyOrderCase {
   name: string;
   order: { status: string; method: string; total: number; paid?: Paid[]; plan?: { deposit: number; status: "deposit_paid" | "completed"; total: number }; termsDays?: number };
   pays: { type: "full" | "deposit" | "balance"; amount: number };
-  /** What the order says once the payment landed; null: it is refused and nothing changes. */
+  /** What the order says once the payment landed; null: the order takes none of it, and it goes back to the buyer (`payments.money-asked-for-is-recorded`). */
   after: { paid: number; due: number; paymentStatus: string; method: string; plan?: string } | null;
 }
 
@@ -59,13 +59,13 @@ export const PAY_ANY_ORDER_CASES: PayAnyOrderCase[] = [
     after: { paid: 170_000, due: 0, paymentStatus: "paid", method: P, plan: "completed" },
   },
   {
-    name: "less than the rest is refused",
+    name: "less than the rest pays nothing",
     order: { status: "delivered", method: "net_terms", total: 290_050, termsDays: 30, paid: [{ method: "manual", amount: 100_000 }] },
     pays: { type: "balance", amount: 190_000 },
     after: null,
   },
   {
-    name: "the whole total of a partly paid order is refused",
+    name: "the whole total of a partly paid order pays nothing",
     order: { status: "confirmed", method: "cod", total: 150_000, paid: [{ method: "gift_card", amount: 40_000 }] },
     pays: { type: "full", amount: 150_000 },
     after: null,

@@ -61,7 +61,7 @@ async function runBulkChunk(input: BulkInput, orderIds: string[]): Promise<BulkR
 
 /**
  * Confirm, "Mark as sent" and courier booking for many orders. Each request
- * sends up to 90; the server handles its plan's share (fewer on Free) and
+ * sends up to 90; the server handles its share (fewer at small capacity) and
  * returns the rest as `remaining`, which go first in the next request.
  * Resolves with every order's outcome; a request that fails outright reports
  * its orders as not done, and earlier requests keep their results.

@@ -50,3 +50,11 @@ export function getUnpayableOrderReason(order: PayableOrderState): string | null
 
   return closedOrderPaymentReason(order);
 }
+
+/**
+ * The order is open and not paid in full: what it owes stays owed, whatever
+ * else a provider takes for it (such money is set aside, `late-mark.ts`).
+ */
+export function orderStillOwes(order: Pick<PayableOrderState, "status" | "paymentStatus">): boolean {
+  return order.paymentStatus !== PaymentStatus.PAID && closedOrderPaymentReason(order) === null;
+}

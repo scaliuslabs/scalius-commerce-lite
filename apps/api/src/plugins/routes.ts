@@ -167,7 +167,7 @@ function jsonError(status: number, code: string, message: string, headers: Recor
 const FAILURE_STATUS: Record<PluginInvocationFailure, { status: number; code: string; message: string }> = {
   inactive: { status: 404, code: "not_found", message: "This app is not available." },
   outdated: { status: 503, code: "app_updating", message: "The app was just updated. Try again in a few seconds." },
-  unavailable: { status: 503, code: "app_unavailable", message: "The app cannot run on this store's plan." },
+  unavailable: { status: 503, code: "app_unavailable", message: "The app cannot run on this store now." },
   load_failed: { status: 502, code: "app_failed", message: "The app could not be loaded." },
   settings_unreadable: { status: 503, code: "app_unavailable", message: "The app's settings cannot be read. Save them again in the dashboard." },
   timeout: { status: 504, code: "app_timeout", message: "The app took too long to answer." },

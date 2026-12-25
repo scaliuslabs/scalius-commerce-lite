@@ -19,6 +19,7 @@ import {
   notInArray,
   sql,
 } from "drizzle-orm";
+import { setAsideRowSql } from "./late-mark";
 import type { PaymentType } from "./types";
 import { PAYMENT_HOLDING_STATUSES, PAYMENT_IN_FLIGHT_STATUSES } from "@scalius/shared/payment-record-state";
 import { noActiveShipmentClaimCondition } from "../order-kernel";
@@ -124,6 +125,7 @@ export async function reconcileHostedPaymentReturn(
         WHERE ${orderPayments.orderId} = ${order.id}
           AND ${orderPayments.paymentType} = ${input.paymentType}
           AND ${inArray(orderPayments.status, blockingPaymentStatuses(order))}
+          AND NOT ${setAsideRowSql()}
       )
       AND EXISTS (
         SELECT 1 FROM ${paymentSessionAttempts}
@@ -222,6 +224,7 @@ async function loadHostedReturnSnapshot(
       eq(orderPayments.orderId, input.orderId),
       eq(orderPayments.paymentType, input.paymentType),
       inArray(orderPayments.status, blockingPaymentStatuses(order)),
+      sql`NOT ${setAsideRowSql()}`,
     ))
     .get();
 

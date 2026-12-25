@@ -152,6 +152,11 @@ export interface OrderActionFacts extends OrderMoneyFacts {
   paymentRecordsSettled: boolean;
   /** The order's money is gift-card tender only, which cancelling gives back. */
   giftCardOnly: boolean;
+  /**
+   * Money the store holds that is no part of what the order was paid (it came
+   * late, for something the order did not owe): it goes back whatever the order owes.
+   */
+  setAside?: number;
   /** The order's payment plan status (a deposit online, the balance in cash); null without a plan. */
   paymentPlanStatus: string | null;
 }
@@ -316,7 +321,8 @@ function refundState(facts: OrderActionFacts): OrderActionState {
   const lock = orderLock(facts);
   if (lock) return blocked(lock);
   const status = (facts.paymentStatus ?? "").trim().toLowerCase();
-  const refundable = orderHeldAmount(facts) > 0 && status !== "refunded" && status !== "unpaid" && status !== "failed";
+  const refundable = (facts.setAside ?? 0) > 0
+    || (orderHeldAmount(facts) > 0 && status !== "refunded" && status !== "unpaid" && status !== "failed");
   return refundable ? OK : blocked("nothing_to_refund");
 }
 

@@ -21,9 +21,10 @@ import {
   buyerMessageScope,
   composeAuthOtpMessage,
   readStoreIdentity,
-  getNotificationProviderBlock,
   isNotificationProviderBreakerFailure,
   markNotificationProviderBlocked,
+  notificationProviderPause,
+  resumeNotificationProvider,
 } from "@scalius/core/modules/notifications";
 import { sendEmail } from "@scalius/core/integrations/email";
 import { getActiveSmsProvider } from "@scalius/core/integrations/sms";
@@ -43,6 +44,7 @@ import {
   type OtpDelivery,
 } from "@scalius/core/modules/customers";
 import { readStoredCredentialStrict } from "@scalius/core/utils/credential-encryption";
+import { withScopedReads } from "@scalius/core/settings-store";
 import { detachedAppProviders } from "../plugins/providers/app-providers";
 import { getCredentialEncryptionKey } from "../utils/encryption-key";
 
@@ -295,7 +297,10 @@ export async function deliverAuthOtp(
       deliveryKey: resolved.deliveryKey,
       encryptionKey: getCredentialEncryptionKey(env as unknown as Record<string, unknown>),
     });
-    const result = await sendAuthOtpByChannel(resolved, code, target, db, env);
+    // One attempt reads each provider's block once.
+    const scoped = withScopedReads(db);
+    const result = await sendAuthOtpByChannel(resolved, code, target, scoped, env);
+    await resumeAuthOtpProvider(scoped, target.channel, result.provider ?? target.provider);
     await markAuthOtpDeliveryReceiptAcceptedWithRetries(db, claim.receipt, result).catch((markError: unknown) => {
       // The provider took the code but the receipt could not say so: it stays
       // claimed until its lease ends, so no further attempt sends it again.
@@ -379,7 +384,7 @@ async function sendAuthOtpEmail(
   db: ReturnType<typeof getDb>,
   env: Env,
 ): Promise<AuthOtpDeliveryReceiptResult> {
-  const block = await getNotificationProviderBlock(db, {
+  const block = await notificationProviderPause(db, {
     channel: "email",
     provider: "email",
   });
@@ -452,7 +457,7 @@ async function sendAuthOtpWhatsApp(
     encryptionKey,
     appProviders: detachedAppProviders(env, db, encryptionKey),
   });
-  const block = await getNotificationProviderBlock(db, {
+  const block = await notificationProviderPause(db, {
     channel: "whatsapp",
     provider: sender.provider,
   });
@@ -513,7 +518,8 @@ async function sendAuthOtpWhatsApp(
       blockProvider: {
         channel: "whatsapp",
         provider: sender.provider,
-        reason: `${result.rawStatus} ${result.rawResponse ?? ""}`.trim(),
+        // The status alone: it says whether the sender or this one message was refused, and the raw answer repeats the HTTP status.
+        reason: result.rawStatus,
       },
     });
   }
@@ -549,10 +555,10 @@ async function sendAuthOtpSms(
     );
   }
 
-  const block = await getNotificationProviderBlock(db, {
+  const block = await notificationProviderPause(db, {
     channel: "sms",
     provider: smsProvider.id,
-  }) ?? await getNotificationProviderBlock(db, {
+  }) ?? await notificationProviderPause(db, {
     channel: "sms",
     provider: "sms",
   });
@@ -670,6 +676,16 @@ function isAuthOtpNonRetryableStatus(value: string | null | undefined): boolean 
   return AUTH_OTP_NON_RETRYABLE_PATTERNS.some((pattern) => pattern.test(status));
 }
 
+/** A trial code the provider took ends the block it was sent through (its own, or the channel's for SMS). Best effort. */
+async function resumeAuthOtpProvider(db: ReturnType<typeof getDb>, channel: AuthOtpDeliveryChannel, provider: string): Promise<void> {
+  const blocked = channel === "email" ? ["email"] : channel === "sms" ? [provider, "sms"] : [provider];
+  try {
+    for (const name of blocked) await resumeNotificationProvider(db, { channel, provider: name });
+  } catch (error) {
+    console.error(`[otp] Failed to end the ${channel} block:`, error instanceof Error ? error.name : "error");
+  }
+}
+
 async function blockAuthOtpProviderForMerchantActionableFailure(
   db: ReturnType<typeof getDb>,
   target: { channel: AuthOtpDeliveryChannel; provider: string },
@@ -685,7 +701,7 @@ async function blockAuthOtpProviderForMerchantActionableFailure(
     reason: getAuthOtpTerminalDeliveryReason(error, result),
   };
 
-  if (!isAuthOtpProviderSetupFailure(candidate.reason)) return;
+  if (!isNotificationProviderBreakerFailure(candidate.reason)) return;
 
   await markNotificationProviderBlocked(db, candidate).catch((blockError: unknown) => {
     console.error(
@@ -693,13 +709,6 @@ async function blockAuthOtpProviderForMerchantActionableFailure(
       blockError instanceof Error ? blockError.name : "error",
     );
   });
-}
-
-function isAuthOtpProviderSetupFailure(value: string | null | undefined): boolean {
-  const status = value?.trim();
-  if (!status) return false;
-  return isNotificationProviderBreakerFailure(status)
-    || AUTH_OTP_PROVIDER_SETUP_PATTERNS.some((pattern) => pattern.test(status));
 }
 
 function buildAuthOtpProviderBlockedReason(reason: string): string {
@@ -720,7 +729,7 @@ function redactAuthOtpLogText(value: string): string {
 function authOtpLogCode(reason: string): string {
   const text = reason.trim();
   if (/^[a-z][a-z0-9_.-]{0,63}$/i.test(text)) return text;
-  return isAuthOtpProviderSetupFailure(text) ? "provider_setup_failure" : "provider_non_retryable_failure";
+  return isNotificationProviderBreakerFailure(text) ? "provider_setup_failure" : "provider_non_retryable_failure";
 }
 
 function getAuthOtpRecipientHashPrefix(identifierHash: string): string {
@@ -752,30 +761,5 @@ const AUTH_OTP_NON_RETRYABLE_PATTERNS = [
   /invalid\s+(?:number|mobile|recipient|msisdn)/i,
   /blacklist/i,
   /message\s+(?:empty|too\s+long|length)/i,
-  /\bpaused\b/i,
-];
-
-const AUTH_OTP_PROVIDER_SETUP_PATTERNS = [
-  /no configured .*provider/i,
-  /no active .*provider/i,
-  /provider .*not ready/i,
-  /not configured/i,
-  /missing[_\s-]?credentials/i,
-  /could not be decrypted/i,
-  /credential/i,
-  /auth(?:orization|entication)?\s+(?:required|failed|error)/i,
-  /unauthori[sz]ed/i,
-  /forbidden/i,
-  /invalid\s+(?:api\s*)?(?:key|token|credential)/i,
-  /api\s*(?:key|token)\s+(?:invalid|expired|missing|not configured)/i,
-  /\b(?:http|status|code|error)?\s*(?:401|402|403|405)\b/i,
-  /permission/i,
-  /sender/i,
-  /invalid[_\s-]?grant/i,
-  /private key/i,
-  /service account/i,
-  /insufficient\s+(?:balance|credit)/i,
-  /\bbalance\b/i,
-  /account\s+(?:expired|suspended|inactive|disabled)/i,
   /\bpaused\b/i,
 ];

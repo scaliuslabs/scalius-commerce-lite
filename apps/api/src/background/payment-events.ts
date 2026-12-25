@@ -18,6 +18,7 @@ import {
   listObservedRefunds,
   cancelDueSessions,
   isDisputeWaitingForRefundError,
+  isLateRefundWaitingForRefundError,
   listDuePaymentCommands,
   markSessionProcessing,
   processPaymentAuthorized,
@@ -25,6 +26,7 @@ import {
   processPaymentFailed,
   reconcilePaymentCommand,
   refundLatePayment,
+  releaseLateHold,
   verifyObservedRefund,
   type PaymentCommandDeps,
   type PaymentEvent,
@@ -32,7 +34,7 @@ import {
 import { processExistingMetaPurchaseOutboxForOrder } from "@scalius/core/integrations/meta/purchase-outbox";
 import { processTrackingDeliveriesForOrder } from "@scalius/core/integrations/tracking/deliveries";
 import type { NotificationSender } from "@scalius/core/modules/notifications";
-import { planLimits } from "@scalius/shared/plan-limits";
+import { storeLimits } from "@scalius/shared/capacity";
 import { getCredentialEncryptionKey } from "../utils/encryption-key";
 import {
   claimDuePaymentEvent,
@@ -42,6 +44,7 @@ import {
   markWebhookEventProcessed,
   parkPaymentEventForRefund,
   parkPaymentEventForShipmentClaim,
+  PAYMENT_EVENT_MAX_ATTEMPTS,
 } from "../utils/webhook-idempotency";
 import { isShipmentClaimConflictError } from "@scalius/core/modules/order-kernel";
 import { createEventWriteObserver } from "../middleware/event-dispatch";
@@ -79,13 +82,15 @@ export async function applyClaimedPaymentEvent(
   const writes = createEventWriteObserver();
   let outcome: Outcome;
   try {
-    outcome = await runWithReadObserver(writes, () => applyPaymentEvent(db, env, ctx, send, claim.payload));
+    outcome = await runWithReadObserver(writes, () => applyPaymentEvent(db, env, ctx, send, claim.payload, claim.attempts >= PAYMENT_EVENT_MAX_ATTEMPTS));
   } catch (error) {
     const message = error instanceof Error ? error.message : "unknown error";
-    if (isDisputeWaitingForRefundError(error) || isRefundChangeWaitingForRefundError(error)) {
+    const late = isLateRefundWaitingForRefundError(error);
+    if (late || isDisputeWaitingForRefundError(error) || isRefundChangeWaitingForRefundError(error)) {
       // A refund on the order is in flight: the event waits for it, uncounted; its settling makes it due.
-      // A dispute names its payment (refunds on it wait too); a provider's refund change names none.
-      await parkPaymentEventForRefund(db, claim, claim.attempts, message, isDisputeWaitingForRefundError(error) ? error.paymentId : null);
+      // A dispute names its payment (refunds on it wait too); a late payment to give back and a provider's
+      // refund change name none.
+      await parkPaymentEventForRefund(db, claim, claim.attempts, message, isDisputeWaitingForRefundError(error) ? { paymentId: error.paymentId } : { late });
       console.warn(`[payments] Event ${claim.id} waits for a refund on its order; retrying`);
       return "retrying";
     }
@@ -118,7 +123,7 @@ export async function applyClaimedPaymentEvent(
  * next look, then the payment sessions to close at their provider (an
  * unpaid checkout's hold ended, a newer session replaced them, or a placed
  * order's page sat idle past its bound), each
- * within the plan's limit. A command is settled from the ledger, looked up
+ * within the store's limit. A command is settled from the ledger, looked up
  * at its gateway, or expired (core saved-method-charges.ts); a session is
  * closed through the port, or locally when its provider cannot
  * (core session-lifecycle.ts). The counts cover all three.
@@ -127,7 +132,7 @@ export async function drainPaymentEvents(db: Database, env: Env, ctx: ExecutionC
   const events = await drainDuePaymentEvents(db, env, ctx);
   const commands = await reconcileDuePaymentCommands(db, env, ctx);
   // A placed order's payment page the buyer left idle is closed like a replaced one (in the same read batch).
-  const sessions = await cancelDueSessions(db, paymentCommandDeps(db, env, ctx), planLimits().background.paymentEventsPerDrain);
+  const sessions = await cancelDueSessions(db, paymentCommandDeps(db, env, ctx), storeLimits().background.paymentEventsPerDrain);
   return {
     scanned: events.scanned + commands.scanned + sessions.scanned,
     processed: events.processed + commands.processed + sessions.closed,
@@ -147,7 +152,7 @@ function paymentCommandDeps(db: Database, env: Env, ctx: ExecutionContext): Paym
 }
 
 async function reconcileDuePaymentCommands(db: Database, env: Env, ctx: ExecutionContext): Promise<{ scanned: number; processed: number }> {
-  const due = await listDuePaymentCommands(db, planLimits().background.paymentEventsPerDrain);
+  const due = await listDuePaymentCommands(db, storeLimits().background.paymentEventsPerDrain);
   if (due.length === 0) return { scanned: 0, processed: 0 };
   const deps = paymentCommandDeps(db, env, ctx);
   let processed = 0;
@@ -163,7 +168,7 @@ async function reconcileDuePaymentCommands(db: Database, env: Env, ctx: Executio
 }
 
 async function drainDuePaymentEvents(db: Database, env: Env, ctx: ExecutionContext): Promise<{ scanned: number; processed: number }> {
-  const due = await listDuePaymentEvents(db, planLimits().background.paymentEventsPerDrain);
+  const due = await listDuePaymentEvents(db, storeLimits().background.paymentEventsPerDrain);
   let processed = 0;
   for (const id of due) {
     const claim = await claimDuePaymentEvent(db, id);
@@ -188,6 +193,8 @@ async function applyPaymentEvent(
   ctx: ExecutionContext,
   send: NotificationSender,
   { provider, event }: PaymentEventPayload,
+  /** No attempt follows this one: what still cannot be done is put before staff now. */
+  lastAttempt: boolean,
 ): Promise<Outcome> {
   const refs = { gateway: provider, orderId: event.orderId, providerRef: event.providerRef, secondaryRef: event.secondaryRef ?? null };
 
@@ -220,26 +227,29 @@ async function applyPaymentEvent(
         throw new Error(`${provider} payment confirmation failed for order ${event.orderId}: ${result.error ?? "unknown error"}`);
       }
       if (result.latePayment) {
-        // The order could no longer take it: recorded as received, refunded
-        // now, exactly once (a failed refund fails this attempt, and the
-        // event's retry replays the same refund).
+        // The order cannot take it: recorded, marked to be returned, and
+        // refunded now, exactly once (another refund on its way parks the
+        // event; a failed one fails this attempt, and the retry replays it).
+        // Whatever ends without the money going back stays in Money to return.
         const refund = await refundLatePayment(db, { orderId: event.orderId, paymentId: result.latePayment.paymentId }, {
           encryptionKey: getCredentialEncryptionKey(env as unknown as Record<string, unknown>),
           providers: appPaymentProvidersLoader(env, db, ctx),
+          lastAttempt,
         });
         if (refund.status === "manual") {
-          // It cannot go back automatically: staff return it (this event's
-          // manual-reconciliation state, the order's timeline line), and the
-          // buyer's refund_failed notice, which reaches staff too, goes now.
+          // It cannot go back automatically: staff return it (Money to return,
+          // the order's payment card and timeline), and the buyer's
+          // refund_failed notice, which reaches staff too, goes now. The event
+          // itself is done: the money it brought is on the order.
           await send([refund.notificationOutboxId]);
-          console.warn(`[payments] ${provider} payment for closed order ${event.orderId} was recorded but could not be refunded automatically`);
+          console.warn(`[payments] ${provider} payment the order ${event.orderId} could not take was recorded but could not be refunded automatically`);
           return {
-            status: "manual_reconciliation",
+            status: "processed",
             result: { ...refs, outcome: "late_payment_refund_failed", reason: result.latePayment.reason, error: refund.reason },
           };
         }
-        if (refund.status === "refunded" && refund.result.notificationOutboxIds?.length) await send(refund.result.notificationOutboxIds);
-        console.warn(`[payments] ${provider} payment for closed order ${event.orderId} was recorded and refunded (${refund.status})`);
+        if (refund.status === "refunded" && refund.result?.notificationOutboxIds?.length) await send(refund.result.notificationOutboxIds);
+        console.warn(`[payments] ${provider} payment the order ${event.orderId} could not take was recorded and refunded (${refund.status})`);
         return {
           status: "processed",
           result: { ...refs, outcome: refund.status === "refunded" ? "late_payment_refunded" : "late_payment_refund_pending", reason: result.latePayment.reason },
@@ -299,6 +309,7 @@ async function applyPaymentEvent(
         metadata: { ...event.details },
         savedPaymentMethod: event.savedPaymentMethod ?? null,
         review: event.review ?? null,
+        heldUntil: event.heldUntil ? Math.floor(Date.parse(event.heldUntil) / 1000) : null,
       });
       if (!result.success) {
         if (result.shipmentClaim) throw new ParkedForShipmentClaim(result.error ?? "shipment claim");
@@ -307,6 +318,18 @@ async function applyPaymentEvent(
           return { status: "manual_reconciliation", result: { ...refs, outcome: "manual_reconciliation", error: result.error ?? null } };
         }
         throw new Error(`${provider} authorization failed for order ${event.orderId}: ${result.error ?? "unknown error"}`);
+      }
+      if (result.lateHold) {
+        // The order cannot take it: its provider lets it go now, or staff are asked (Money to return).
+        const release = await releaseLateHold(db, { orderId: event.orderId, paymentId: result.lateHold.paymentId }, {
+          ...paymentCommandDeps(db, env, ctx),
+          lastAttempt,
+        });
+        console.warn(`[payments] ${provider} hold the order ${event.orderId} could not take: ${release.status}`);
+        return {
+          status: "processed",
+          result: { ...refs, outcome: `late_hold_${release.status}`, reason: result.lateHold.reason, ...(release.status === "manual" ? { error: release.reason } : {}) },
+        };
       }
       // The placement message the batch committed, on a retry too.
       if (result.notificationOutboxId) await send([result.notificationOutboxId]);

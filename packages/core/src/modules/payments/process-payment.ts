@@ -54,9 +54,11 @@ import { chargeKind, PAYMENT_MACHINE } from "@scalius/shared/payment-record-stat
 import { buildMetaPurchaseOutboxClaimInsert } from "../../integrations/meta/purchase-outbox";
 import {
   getUnpayableOrderReason,
+  orderStillOwes,
   PAYMENT_BLOCKED_ORDER_STATUSES,
   PAYMENT_BLOCKED_PAYMENT_STATUSES,
 } from "./payable-order";
+import { latePaymentOf, setAsideRowSql, withLateMark } from "./late-mark";
 import { deriveOrderPaymentState, ledgerTotalsCondition, paymentLedgerTotalsSql, withReceived } from "./payment-state";
 import { sessionNamedBy, sessionTransition } from "./session-lifecycle";
 import { paymentSettlement, presentedSettlement } from "@scalius/shared/money-chain";
@@ -117,19 +119,6 @@ function inferFailedPaymentType(input: {
   }
   if (input.paymentPlanStatus === PaymentPlanStatus.PENDING) return "deposit";
   return "full";
-}
-
-/**
- * Whether a confirmed payment may land on the row its provider reference
- * already has: a failed attempt, the same amount, or the capture of an
- * authorization (at most what was held; the rest is released at the provider).
- */
-function failedAttemptCanBePromoted(
-  record: { amountMinor: number; status: string },
-  incomingAmountMinor: number,
-): boolean {
-  if (record.status === PaymentRecordStatus.AUTHORIZED) return incomingAmountMinor <= record.amountMinor;
-  return record.status === PaymentRecordStatus.FAILED || record.amountMinor === incomingAmountMinor;
 }
 
 /** The row states a confirmed payment may promote to `succeeded` (the payment machine's `confirmed` move). */
@@ -369,8 +358,6 @@ async function landedPaymentReplay(db: Database, orderId: string, paymentId: str
   };
 }
 
-export const LATE_PAYMENT_METADATA_KEY = "latePayment";
-
 /**
  * The order's `late_payment` timeline line for one payment: `automatic` when
  * it is recorded, `failed` when its refund could not be made. One id per
@@ -411,33 +398,13 @@ const paymentPromotable = (orderId: string, paymentId: string) => sql`EXISTS (
 )`;
 
 /**
- * The late-payment marker a payment row carries, if any. Once its automatic
- * refund could not be made: `refund: "manual"` when its provider has no
- * refund at all (staff return it by hand), `refund: "retry"` when the
- * failure may heal (the provider stays the default; staff may decide to
- * return it by hand instead).
- */
-export function latePaymentOf(metadata: string | null): { reason: string; refund?: "manual" | "retry" } | null {
-  if (!metadata) return null;
-  try {
-    const value = (JSON.parse(metadata) as Record<string, unknown>)[LATE_PAYMENT_METADATA_KEY];
-    return value && typeof value === "object" && typeof (value as { reason?: unknown }).reason === "string"
-      ? {
-        reason: (value as { reason: string }).reason,
-        ...((value as { refund?: unknown }).refund === "manual" ? { refund: "manual" as const } : {}),
-        ...((value as { refund?: unknown }).refund === "retry" ? { refund: "retry" as const } : {}),
-      }
-      : null;
-  } catch {
-    return null;
-  }
-}
-
-/**
- * Money a provider took for an order that can no longer take it: the payment
- * row becomes `succeeded` (money is a fact, marked late) and the order's money
- * follows its ledger, in one batch under the order's version. Nothing else
- * moves: no status, no stock, no message, no plan. The caller refunds it.
+ * Money a provider took that the order cannot take: the payment row becomes
+ * `succeeded` (money is a fact), marked late and to be returned, in one batch
+ * under the order's version. An order that still owes is not paid by it: the
+ * money is set aside and the order's own stays as it was. A closed or paid
+ * order counts it as received until it goes back. Nothing else moves: no
+ * status, no stock, no message, no plan. The caller refunds it
+ * (late-payment.ts); until a refund has it, Money to return lists the order.
  */
 async function landLatePayment(
   db: Database,
@@ -449,10 +416,6 @@ async function landLatePayment(
     reason: string;
   },
 ): Promise<{ success: boolean; error?: string; retryable?: boolean; alreadyProcessed?: boolean; notificationOutboxId?: string; latePayment?: { paymentId: string; reason: string } }> {
-  const metadata = JSON.stringify({
-    ...(paymentMetadataJson(params) ? JSON.parse(paymentMetadataJson(params)!) as Record<string, unknown> : {}),
-    [LATE_PAYMENT_METADATA_KEY]: { reason: input.reason },
-  });
   let paymentId = input.paymentId;
   if (!paymentId) {
     paymentId = crypto.randomUUID();
@@ -468,7 +431,7 @@ async function landLatePayment(
         status: PaymentRecordStatus.PENDING,
         providerRef: params.providerRef,
         providerSecondaryRef: params.secondaryRef ?? null,
-        metadata,
+        metadata: paymentMetadataJson(params),
         createdAt: sql`unixepoch()`,
         updatedAt: sql`unixepoch()`,
       });
@@ -483,12 +446,15 @@ async function landLatePayment(
     if (landedBefore) return landedBefore;
     const order = await db.select({
       version: orders.version,
+      status: orders.status,
+      paymentStatus: orders.paymentStatus,
       totalAmountMinor: orders.totalAmountMinor,
       paymentTermsDays: orders.paymentTermsDays,
       currencyDecimalPlaces: orders.currencyDecimalPlaces,
       ...paymentLedgerTotalsSql(params.orderId),
     }).from(orders).where(eq(orders.id, params.orderId)).get();
     if (!order) return { success: false, error: `Order ${params.orderId} not found` };
+    const setAside = orderStillOwes(order);
     const next = deriveOrderPaymentState({
       totalAmountMinor: order.totalAmountMinor,
       deferred: order.paymentTermsDays !== null,
@@ -512,16 +478,16 @@ async function landLatePayment(
       await safeBatch(db, [
         orderStillIs(db, claim),
         db.update(orders).set({
-          paidAmountMinor: next.paidAmountMinor,
-          balanceDueMinor: next.balanceDueMinor,
-          paymentStatus: next.paymentStatus,
+          ...(setAside ? {} : { paidAmountMinor: next.paidAmountMinor, balanceDueMinor: next.balanceDueMinor, paymentStatus: next.paymentStatus }),
           version: order.version + 1,
           updatedAt: sql`unixepoch()`,
         }).where(claim),
         paymentMove(db, "confirmed", eq(orderPayments.id, paymentId), {
           amountMinor: params.amountMinor,
+          currency: input.currency,
+          ...input.settlement,
           providerSecondaryRef: sql`coalesce(${params.secondaryRef ?? null}, ${orderPayments.providerSecondaryRef})`,
-          metadata,
+          metadata: withLateMark(paymentMetadataJson(params), { reason: input.reason, ...(setAside ? { counts: "no" as const } : {}), refund: "retry" }),
         }),
         line,
         // The session this payment names is paid (it holds nothing any more).
@@ -574,10 +540,10 @@ export async function processPaymentConfirmed(
    */
   notificationOutboxId?: string;
   /**
-   * The money arrived for an order that can no longer take it (cancelled,
-   * archived, returned, refunded, or already paid): it was recorded against
-   * the order as received, and must be refunded (`refundLatePayment`). A
-   * replay names it again until the refund exists.
+   * The order cannot take the money (it is closed or already paid, or owes
+   * another amount): it was recorded on the order all the same, and must be
+   * refunded (`refundLatePayment`). A replay names it again until the refund
+   * exists.
    */
   latePayment?: { paymentId: string; reason: string };
 }> {
@@ -654,10 +620,12 @@ export async function processPaymentConfirmed(
           error: `The provider confirmed a payment the store had already recorded as ${existing.status}. Check it with the provider, and refund the money if it was taken.`,
         };
       }
-      if (!failedAttemptCanBePromoted(existing, incomingAmountMinor)) {
-        return { success: false, error: "Existing provider payment amount does not match the confirmed amount" };
-      }
       if (existing.status === PaymentRecordStatus.SUCCEEDED) {
+        // Counted already, for another amount: no retry changes what either event says, so staff ask the provider.
+        // A row not counted yet takes the amount the provider confirms now.
+        if (existing.amountMinor !== incomingAmountMinor) {
+          return { success: false, retryable: false, error: "Existing provider payment amount does not match the confirmed amount" };
+        }
         const late = latePaymentOf(existing.metadata);
         // Money that came late: an earlier attempt recorded it; its refund is the caller's to (re)start.
         if (late) return { success: true, alreadyProcessed: true, latePayment: { paymentId: existing.id, reason: late.reason } };
@@ -701,42 +669,32 @@ export async function processPaymentConfirmed(
       return { success: false, error: `Order ${params.orderId} not found` };
     }
 
-    const initialUnpayableReason = getUnpayableOrderReason(initialOrder);
-    if (initialUnpayableReason) {
-      if (incomingAmountMinor <= 0) return { success: false, error: initialUnpayableReason, retryable: false };
-      // Money for an order that can no longer take it is refunded from any
-      // provider the store opened a payment with for this order (a gateway
-      // the buyer switched away from included); one it never opened is refused.
-      const refusal = await providerPaymentRefusal(db, initialOrder, params.provider, "Confirmed");
-      if (refusal) return { success: false, retryable: false, error: refusal };
-      // The order can no longer take money: the money is recorded as received
-      // and refunded, never dropped (late-payment.ts).
+    const refusedByProvider = getUnpayableOrderReason(initialOrder)
+      ?? await providerPaymentRefusal(db, initialOrder, params.provider, "Confirmed");
+    const paymentType = params.paymentType ?? await inferPaymentType(db, initialOrder, incomingAmountMinor);
+    const initialRefusal = refusedByProvider ?? (paymentType
+      ? await validateIncomingPaymentState(db, initialOrder, paymentType, incomingAmountMinor)
+      : "Confirmed payment amount does not match any payable amount on the order");
+    // Money this store asked for is always recorded: what the order cannot take (it is closed or paid, or owes
+    // another amount) lands late and goes back (late-payment.ts), from any provider the store opened a payment
+    // with for this order, one the buyer switched away from included. A payment it never opened is refused.
+    const recordLate = async (reason: string) => {
+      if (incomingAmountMinor <= 0) return { success: false, retryable: false, error: reason };
+      if (!await storeOpenedPaymentWith(db, initialOrder, params.provider)) {
+        return {
+          success: false,
+          retryable: false,
+          error: `${reason}. The ${params.provider} payment names no payment this store opened with that provider for the order`,
+        };
+      }
       return await landLatePayment(db, params, {
         paymentId,
         currency: currency.code,
         settlement: paymentSettlement({ amountMinor: incomingAmountMinor, currency: currency.code, settlement: params.settlement, order: initialOrder }),
-        reason: initialUnpayableReason,
+        reason,
       });
-    }
-    const initialProviderRefusal = await providerPaymentRefusal(db, initialOrder, params.provider, "Confirmed");
-    if (initialProviderRefusal) {
-      return { success: false, retryable: false, error: initialProviderRefusal };
-    }
-
-    const paymentType = params.paymentType ?? await inferPaymentType(db, initialOrder, incomingAmountMinor);
-    if (!paymentType) {
-      return { success: false, retryable: false, error: "Confirmed payment amount does not match any payable amount on the order" };
-    }
-
-    const initialPaymentStateError = await validateIncomingPaymentState(
-      db,
-      initialOrder,
-      paymentType,
-      incomingAmountMinor,
-    );
-    if (initialPaymentStateError) {
-      return { success: false, error: initialPaymentStateError, retryable: false };
-    }
+    };
+    if (initialRefusal || !paymentType) return await recordLate(initialRefusal!);
     // A balance with no open plan has none to complete; the CAS re-proves there is still none.
     const balancePlanExists = paymentType === "balance"
       ? Boolean(await db
@@ -814,16 +772,11 @@ export async function processPaymentConfirmed(
         const landed = await landedPaymentReplay(db, params.orderId, paymentId);
         if (landed) return landed;
         // The order took this payment when it was first read and no longer does (closed by the stale sweep
-        // or staff, or another payment took its place). The provider has the money all the same: recorded,
-        // seen and given back, as long as this store opened a payment with that provider for the order.
+        // or staff, or another payment took its place).
         const refusal = getUnpayableOrderReason(order)
           ?? await providerPaymentRefusal(db, order, params.provider, "Confirmed")
           ?? await validateIncomingPaymentState(db, order, paymentType, incomingAmountMinor);
-        if (refusal) {
-          return await storeOpenedPaymentWith(db, initialOrder, params.provider)
-            ? await landLatePayment(db, params, { paymentId, currency: currency.code, settlement, reason: refusal })
-            : { success: false, retryable: false, error: refusal };
-        }
+        if (refusal) return await recordLate(refusal);
       }
 
       const nextPaymentState = deriveOrderPaymentState({
@@ -1213,6 +1166,7 @@ async function applyFailedPayment(
             FROM ${orderPayments}
             WHERE ${orderPayments.orderId} = ${orderId}
               AND ${orderPayments.status} = ${PaymentRecordStatus.SUCCEEDED}
+              AND NOT ${setAsideRowSql()}
           )`,
         ))
         .returning({ id: orders.id }),
@@ -1291,6 +1245,68 @@ export async function releaseAuthorization(
 }
 
 /**
+ * Record a hold the order cannot take, set aside and to be let go: the row is
+ * `authorized` (nothing paid) and the order only learns of it (its version and
+ * a timeline line).
+ */
+async function landLateHold(
+  db: Database,
+  params: ProcessPaymentParams,
+  input: { paymentId: string; existing: boolean; currency: { code: string; decimalPlaces: number }; reason: string; metadata: string | null },
+): Promise<{ success: boolean; error?: string; lateHold?: { paymentId: string; reason: string } }> {
+  const hold = {
+    amountMinor: params.amountMinor,
+    currency: input.currency.code,
+    ...presentedSettlement(params.amountMinor, input.currency.code),
+    providerSecondaryRef: params.secondaryRef ?? null,
+    metadata: withLateMark(input.metadata, { reason: input.reason, counts: "no", refund: "retry" }),
+  };
+  const { statement: line } = await latePaymentEventStatement(db, {
+    orderId: params.orderId,
+    paymentId: input.paymentId,
+    refund: "automatic",
+    data: { amount: fromMinor(params.amountMinor, input.currency.decimalPlaces), provider: params.provider, held: true },
+  });
+  try {
+    await safeBatch(db, [
+      ...(input.existing ? [buildBatchGuard(db, sql`EXISTS (
+        SELECT 1 FROM ${orderPayments} WHERE ${orderPayments.id} = ${input.paymentId}
+          AND ${orderPayments.status} IN (${PaymentRecordStatus.PENDING}, ${PaymentRecordStatus.FAILED})
+      )`, PAYMENT_LANDING_GUARD)] : []),
+      input.existing
+        ? paymentMove(db, "authorized", eq(orderPayments.id, input.paymentId), { ...hold, paymentType: chargeKind(params.paymentType ?? "full") })
+        : db.insert(orderPayments).values({
+          id: input.paymentId,
+          orderId: params.orderId,
+          ...hold,
+          paymentMethod: params.provider,
+          paymentType: chargeKind(params.paymentType ?? "full"),
+          status: PaymentRecordStatus.AUTHORIZED,
+          providerRef: params.providerRef,
+          createdAt: sql`unixepoch()`,
+          updatedAt: sql`unixepoch()`,
+        }),
+      db.update(orders).set({ version: sql`${orders.version} + 1`, updatedAt: sql`unixepoch()` }).where(eq(orders.id, params.orderId)),
+      line,
+      // A manual-capture charge waiting for this authorization ends with it.
+      buildSettlePendingCommands(db, {
+        orderId: params.orderId,
+        provider: params.provider,
+        providerRef: params.providerRef,
+        correlationId: params.correlationId ?? null,
+        chargesOnly: true,
+      }),
+    ] as unknown as [SQLiteBatchItem, ...SQLiteBatchItem[]]);
+  } catch (error) {
+    if (isBatchGuardError(error, PAYMENT_LANDING_GUARD) || isDatabaseError(error, CONSTRAINT_KINDS)) {
+      return { success: false, error: "Payment is already being processed. Please retry shortly." };
+    }
+    throw error;
+  }
+  return { success: true, lateHold: { paymentId: input.paymentId, reason: input.reason } };
+}
+
+/**
  * Apply a provider-authorized payment: money held at the provider, not
  * captured. The row is recorded `authorized` (it counts as nothing paid; the
  * ledger counts `succeeded` only), the order switches to the provider and,
@@ -1304,6 +1320,11 @@ export async function releaseAuthorization(
  * released stock is gone keeps the authorization recorded but is not placed
  * (`inventoryShortfall`: staff resolve it). The batch also closes a pending
  * manual-capture charge of this reference (`authorized`).
+ *
+ * A hold the order cannot take (it is closed or paid, owes another amount, or
+ * has a payment held already) is recorded set aside, and the caller has its
+ * provider let it go (`lateHold`, `releaseLateHold`): the buyer's money is
+ * never left blocked for nothing.
  */
 export async function processPaymentAuthorized(
   db: Database,
@@ -1324,6 +1345,8 @@ export async function processPaymentAuthorized(
    * send it by id after every attempt; the sender skips a row already sent.
    */
   notificationOutboxId?: string;
+  /** The order cannot take this hold: it was recorded set aside, and its provider must let it go (`releaseLateHold`). A replay names it again while it is held. */
+  lateHold?: { paymentId: string; reason: string };
 }> {
   try {
     const order = await db
@@ -1362,7 +1385,7 @@ export async function processPaymentAuthorized(
     }
 
     const existing = await db
-      .select({ id: orderPayments.id, orderId: orderPayments.orderId, status: orderPayments.status })
+      .select({ id: orderPayments.id, orderId: orderPayments.orderId, status: orderPayments.status, metadata: orderPayments.metadata })
       .from(orderPayments)
       .where(and(eq(orderPayments.paymentMethod, params.provider), eq(orderPayments.providerRef, params.providerRef)))
       .get();
@@ -1370,6 +1393,9 @@ export async function processPaymentAuthorized(
       if (existing.orderId !== params.orderId) {
         return { success: false, retryable: false, error: "Provider payment reference already belongs to another order" };
       }
+      const late = existing.status === PaymentRecordStatus.AUTHORIZED ? latePaymentOf(existing.metadata) : null;
+      // Recorded by an earlier attempt, and still to be let go.
+      if (late) return { success: true, alreadyProcessed: true, lateHold: { paymentId: existing.id, reason: late.reason } };
       // Held, captured, released or refunded already: a late or replayed authorization changes nothing.
       // An earlier attempt's batch wrote the placement message, if it placed the order: this one sends it.
       if (existing.status !== PaymentRecordStatus.PENDING && existing.status !== PaymentRecordStatus.FAILED) {
@@ -1377,23 +1403,39 @@ export async function processPaymentAuthorized(
       }
     }
 
-    const unpayableReason = getUnpayableOrderReason(order);
-    if (unpayableReason) return { success: false, retryable: false, error: unpayableReason };
-    const providerRefusal = await providerPaymentRefusal(db, order, params.provider, "Authorized");
-    if (providerRefusal) return { success: false, retryable: false, error: providerRefusal };
-    const paymentType = params.paymentType ?? await inferPaymentType(db, order, amountMinor);
-    if (!paymentType) {
-      return { success: false, retryable: false, error: "Authorized amount does not match any payable amount on the order" };
-    }
-    const stateError = await validateIncomingPaymentState(db, order, paymentType, amountMinor);
-    if (stateError) return { success: false, retryable: false, error: stateError };
-
     const paymentId = existing?.id ?? crypto.randomUUID();
+    const paymentType = params.paymentType ?? await inferPaymentType(db, order, amountMinor);
+    // One authorization in flight per order, and nothing captured meanwhile for this payment type.
+    const alreadyTaken = sql`EXISTS (
+      SELECT 1 FROM order_payments
+      WHERE order_id = ${params.orderId}
+        AND id <> ${paymentId}
+        AND NOT ${setAsideRowSql()}
+        AND (status = ${PaymentRecordStatus.AUTHORIZED}
+          OR (status = ${PaymentRecordStatus.SUCCEEDED} AND payment_type = ${paymentType ?? "full"}))
+    )`;
+    const refusal = getUnpayableOrderReason(order)
+      ?? await providerPaymentRefusal(db, order, params.provider, "Authorized")
+      ?? (paymentType
+        ? await validateIncomingPaymentState(db, order, paymentType, amountMinor)
+        : "Authorized amount does not match any payable amount on the order")
+      ?? (await db.select({ id: orders.id }).from(orders).where(and(eq(orders.id, params.orderId), alreadyTaken)).get()
+        ? "The order already has a payment held or taken for this"
+        : null);
+    const metadata = paymentMetadataJson({
+      ...params,
+      metadata: { currency: currency.code, ...(params.heldUntil ? { heldUntil: params.heldUntil } : {}), ...(params.metadata ?? {}) },
+    });
+    if (refusal || !paymentType) {
+      return await storeOpenedPaymentWith(db, order, params.provider)
+        ? await landLateHold(db, params, { paymentId, existing: Boolean(existing), currency, reason: refusal!, metadata })
+        : { success: false, retryable: false, error: refusal! };
+    }
+
     const inventoryShortfall = order.status === OrderStatus.INCOMPLETE && order.inventoryAction === "restored";
     const placed = order.status === OrderStatus.INCOMPLETE && !inventoryShortfall;
     const newStatus = placed ? OrderStatus.PENDING : order.status;
     validateTransition("order", order.status, newStatus);
-    const metadata = paymentMetadataJson({ ...params, metadata: { currency: currency.code, ...(params.metadata ?? {}) } });
 
     const claim = and(
       eq(orders.id, params.orderId),
@@ -1403,14 +1445,7 @@ export async function processPaymentAuthorized(
       notInArray(orders.paymentStatus, [...PAYMENT_BLOCKED_PAYMENT_STATUSES]),
       noActiveShipmentClaimCondition(),
       providerMayPayOrderCondition(params.orderId, params.provider),
-      // One authorization in flight per order, and nothing captured meanwhile for this payment type.
-      sql`NOT EXISTS (
-        SELECT 1 FROM order_payments
-        WHERE order_id = ${params.orderId}
-          AND id <> ${paymentId}
-          AND (status = ${PaymentRecordStatus.AUTHORIZED}
-            OR (status = ${PaymentRecordStatus.SUCCEEDED} AND payment_type = ${paymentType}))
-      )`,
+      sql`NOT ${alreadyTaken}`,
       // A row this authorization resumes is still the one read (a capture may have landed on it).
       existing ? sql`EXISTS (
         SELECT 1 FROM order_payments WHERE id = ${existing.id} AND status = ${existing.status}

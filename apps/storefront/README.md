@@ -29,7 +29,7 @@ Astro 7 with `@astrojs/cloudflare` (passthrough image service), React 19 (one As
 | `CF_VERSION_METADATA` | The Worker version. It is part of every page cache key. Without it, pages render uncached. |
 | `SCALIUS_SECRET` | The only installed secret. The Worker derives `API_TOKEN` from it on every request (HKDF, `@scalius/shared/runtime-secrets`). |
 
-There are no Wrangler `vars`, no KV and no `workers_dev` URL. `pnpm check:env` enforces the binding set. The committed config is the Free config: `pnpm run deploy --plan paid` adds `limits.cpu_ms` to the generated file ([docs/FREE-PLAN.md](../../docs/FREE-PLAN.md)).
+There are no Wrangler `vars`, no KV and no `workers_dev` URL. `pnpm check:env` enforces the binding set. The committed config is the small capacity config: `pnpm run deploy --capacity standard` adds `limits.cpu_ms` to the generated file ([docs/HOSTING.md](../../docs/HOSTING.md)).
 
 The entry is `src/worker.ts` (`StorefrontGateway`). For each request it:
 

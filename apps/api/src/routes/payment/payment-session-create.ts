@@ -47,6 +47,7 @@ import {
   requestSessionCancelStatement,
   retireOpenSessions,
   sessionTransition,
+  setAsideRowSql,
   type PaymentGateway,
   type PaymentProviders,
 } from "@scalius/core/modules/payments";
@@ -434,7 +435,7 @@ function orderPlanReads(db: Database, orderId: string): OrderPlanReads {
     policy: (resolve) => (policy ??= resolve()),
     inFlight: once(async () => await hasProviderProcessingSession(db, orderId) || await hasActivePaymentSessionSetup(db, orderId)),
     paymentRows: once(() => db.select({ paymentMethod: orderPayments.paymentMethod, status: orderPayments.status })
-      .from(orderPayments).where(eq(orderPayments.orderId, orderId)).all()),
+      .from(orderPayments).where(and(eq(orderPayments.orderId, orderId), sql`NOT ${setAsideRowSql()}`)).all()),
     sessionRows: once(() => db.select({ gateway: paymentSessionAttempts.gateway, status: paymentSessionAttempts.status })
       .from(paymentSessionAttempts).where(eq(paymentSessionAttempts.orderId, orderId)).all()),
     hostedSessionCount: once(async () => (await db.select({ total: sql<number>`count(*)`.mapWith(Number) })
@@ -941,6 +942,7 @@ async function applyGatewayChange(
           SELECT 1 FROM ${orderPayments}
           WHERE ${orderPayments.orderId} = ${order.id}
             AND ${inArray(orderPayments.status, [...PAYMENT_HOLDING_STATUSES])}
+            AND NOT ${setAsideRowSql()}
         )
         AND (
           EXISTS (
@@ -1023,6 +1025,7 @@ async function applyGatewayChange(
         SELECT 1 FROM ${orderPayments}
         WHERE ${orderPayments.orderId} = ${order.id}
           AND ${inArray(orderPayments.status, [...PAYMENT_HOLDING_STATUSES])}
+          AND NOT ${setAsideRowSql()}
       )`,
       sql`EXISTS (
         SELECT 1 FROM ${orderPayments}

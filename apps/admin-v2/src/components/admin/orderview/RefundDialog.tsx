@@ -97,11 +97,11 @@ function manualRefundShareMinor(sources: readonly RefundSource[], amountMinor: n
  * refund starts from what is owed and carries its own request key: a repeated
  * submit replays the first refund.
  */
-export default function RefundDialog({ order, open, onOpenChange, paid, money, locked, refundSources, refundLimit = null }: {
+export default function RefundDialog({ order, open, onOpenChange, paid: ownPaid, money, locked, refundSources, refundLimit = null }: {
   order: Order;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** What the order has been paid, net of refunds: the most that can go back. */
+  /** What the store holds of the order's own money: with the money set aside among the sources, the most that can go back. */
   paid: number;
   money: (major: number) => string;
   /** A refund is already running at the provider. */
@@ -116,7 +116,10 @@ export default function RefundDialog({ order, open, onOpenChange, paid, money, l
   const g = useMessages(giftCardOrderMessages);
   const why = useMessages(refundRefusalMessages);
   const owed = initialRefundAmount(order);
-  const [amount, setAmount] = useState<number | null>(owed);
+  // Money that came late is not the order's: it can go back whatever the order owes, and it goes back first.
+  const setAside = refundSources.reduce((sum, source) => source.setAside ? sum + source.refundable : sum, 0);
+  const paid = Number((ownPaid + setAside).toFixed(6));
+  const [amount, setAmount] = useState<number | null>(owed ?? (setAside > 0 ? setAside : null));
   const [amountError, setAmountError] = useState<string | null>(null);
   const [reason, setReason] = useState<string>(owed === null ? "requested_by_customer" : "returned_items");
   const [settlement, setSettlement] = useState<RefundSettlement>("original");

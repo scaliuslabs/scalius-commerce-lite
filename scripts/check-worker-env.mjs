@@ -3,7 +3,7 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { collectCommittedPlanViolations } from "./plan.mjs";
+import { committedCapacityProblems } from "./capacity.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 
@@ -25,7 +25,7 @@ export const ALLOWED_WRANGLER_VARS = Object.freeze({
 // dashboard browser pipeline (or the CLI), never by a Worker.
 // Durable Objects: only the realtime hub (WebSockets on Workers need one;
 // docs/ARCHITECTURE.md, "Realtime hub"). It must be SQLite-backed, which is
-// what Workers Free allows.
+// what small capacity allows.
 export const ALLOWED_RESOURCE_BINDINGS = Object.freeze({
   kv_namespaces: Object.freeze([]),
   r2_buckets: Object.freeze(["BUCKET"]),
@@ -36,7 +36,7 @@ export const ALLOWED_RESOURCE_BINDINGS = Object.freeze({
   images: Object.freeze([]),
 });
 
-/** Durable Object classes a config may create; each must be a SQLite class (Workers Free has no KV-backed objects). */
+/** Durable Object classes a config may create; each must be a SQLite class (small capacity has no KV-backed objects). */
 export const ALLOWED_DURABLE_OBJECT_CLASSES = Object.freeze({ REALTIME_HUB: "RealtimeHub" });
 
 export function collectDurableObjectViolations(configPath, config) {
@@ -47,7 +47,7 @@ export function collectDurableObjectViolations(configPath, config) {
     for (const name of migration.new_sqlite_classes ?? []) sqliteClasses.add(name);
     for (const name of migration.deleted_classes ?? []) deleted.add(name);
     if ((migration.new_classes ?? []).length > 0) {
-      errors.push(`${configPath} migration ${migration.tag} creates KV-backed Durable Object classes; use new_sqlite_classes (Workers Free).`);
+      errors.push(`${configPath} migration ${migration.tag} creates KV-backed Durable Object classes; use new_sqlite_classes (small capacity).`);
     }
   }
   for (const binding of config?.durable_objects?.bindings ?? []) {
@@ -84,6 +84,23 @@ export function collectResourceBindingViolations(configPath, config) {
         : ALLOWED_RESOURCE_BINDINGS[kind].length === 0
         ? `A store has none of these; keep the work in durable rows instead.`
         : `Only ${ALLOWED_RESOURCE_BINDINGS[kind].join(", ")} may exist; share them by key prefix instead.`),
+    ];
+  });
+}
+
+/**
+ * What each limiter counts to in 60 s. `RL_STANDARD` is in units: a call costs
+ * 6,000 / its budget a minute (apps/api/src/utils/rate-limit.ts), so a config
+ * that still says 60 calls would allow about one call a minute.
+ */
+export const RATE_LIMITS = Object.freeze({ RL_STRICT: 5, RL_STANDARD: 6_000 });
+
+export function collectRateLimitViolations(configPath, config) {
+  return (config?.ratelimits ?? []).flatMap(({ name, simple }) => {
+    const limit = RATE_LIMITS[name];
+    return limit === undefined || (simple?.limit === limit && simple?.period === 60) ? [] : [
+      `${configPath} gives ${name} "simple": ${JSON.stringify(simple)}; it must be { "limit": ${limit}, "period": 60 }`
+      + `${name === "RL_STANDARD" ? ", counted in units, not calls: a lower limit refuses nearly every caller" : ""}.`,
     ];
   });
 }
@@ -131,6 +148,8 @@ export const apps = [
       // Installed secrets.
       "SCALIUS_SECRET",
       "CREDENTIAL_ENCRYPTION_KEY",
+      // Optional: the store's own limits (packages/shared/src/capacity.ts).
+      "SCALIUS_LIMITS",
       // Optional non-D1 relational provider selection.
       "DATABASE_PROVIDER",
       "TURSO_DATABASE_URL",
@@ -160,10 +179,10 @@ export const apps = [
       "LOCAL_MAILPIT_URL",
     ],
     // Operator-enabled bindings: declared optional in Env, absent from the
-    // committed configs (Workers Free deploys unchanged) and added only to a
+    // committed configs (small capacity deploys unchanged) and added only to a
     // generated deploy/dev config (`pnpm plugin wrangler-config`).
     optionalBindings: [
-      // Dynamic Worker loader for sandboxed plugins (Workers Paid).
+      // The Worker Loader that runs added apps (live installs).
       "LOADER",
     ],
   },
@@ -431,11 +450,12 @@ export function runWorkerEnvCheck({ readTextImpl = readText } = {}) {
       const config = readJsoncWith(configPath);
       errors.push(...collectVersionMetadataViolations(configPath, config));
       errors.push(...collectWorkersCacheViolations(configPath, config));
-      // The committed configs are the Free config; Paid is a deploy-time profile.
-      errors.push(...collectCommittedPlanViolations(configPath, config));
+      // The committed configs are the small capacity config; standard capacity is a deploy-time profile.
+      errors.push(...committedCapacityProblems(configPath, config));
       errors.push(...collectWranglerVarsViolations(configPath, config));
       errors.push(...collectResourceBindingViolations(configPath, config));
       errors.push(...collectDurableObjectViolations(configPath, config));
+      errors.push(...collectRateLimitViolations(configPath, config));
       for (const name of collectConfigNames(config)) {
         expected.add(name);
       }

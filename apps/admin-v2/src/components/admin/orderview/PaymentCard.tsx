@@ -54,7 +54,7 @@ const RecordPaymentDialog = lazy(() => import("./RecordPaymentDialog").then((mod
 const PaymentLinkDialog = lazy(() => import("./PaymentLinkDialog").then((module) => ({ default: module.PaymentLinkDialog })));
 // Gift-card tender rows (and their words) load only for an order a gift card paid.
 const GiftCardTenderRows = lazy(() => import("./GiftCardTenderRows").then((module) => ({ default: module.GiftCardTenderRows })));
-// Payment updates that failed or wait (and their words) load only for an order that has one.
+// Late money to return and payment updates that failed or wait (and their words) load only for an order that has one.
 const PaymentIssues = lazy(() => import("./PaymentIssues").then((module) => ({ default: module.PaymentIssues })));
 // Disputes (and their words) load only for an order that has one, or a payment one may be recorded on.
 const DisputesSection = lazy(() => import("./DisputesSection").then((module) => ({ default: module.DisputesSection })));
@@ -132,6 +132,7 @@ export function PaymentCard({ order, request }: { order: Order; request?: OrderA
   const payments = paymentsResult?.payments ?? [];
   const sessionAttempts = paymentsResult?.paymentSessionAttempts ?? [];
   const webhookIssues = paymentsResult?.paymentWebhookIssues ?? [];
+  const lateMoney = paymentsResult?.lateMoney ?? [];
   const refundAttempts: OrderRefundAttempt[] = paymentsResult?.refundAttempts ?? order.refundAttempts ?? [];
   const activeRefund = paymentsResult?.activeRefundOperation ?? order.activeRefundOperation ?? null;
   // An app's method reads as its provider's name (orders store `<plugin id>:<provider id>`).
@@ -400,9 +401,9 @@ export function PaymentCard({ order, request }: { order: Order; request?: OrderA
           </Button>
         ) : null}
 
-        {webhookIssues.length > 0 ? (
+        {webhookIssues.length > 0 || lateMoney.length > 0 ? (
           <Suspense fallback={null}>
-            <PaymentIssues issues={webhookIssues} methodLabel={methodLabel} refreshButton={refreshButton} />
+            <PaymentIssues issues={webhookIssues} lateMoney={lateMoney} money={money} methodLabel={methodLabel} refreshButton={refreshButton} />
           </Suspense>
         ) : null}
 

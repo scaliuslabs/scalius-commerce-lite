@@ -229,7 +229,7 @@ async function index(distDirs, flags) {
   const baseUrl = flags.get("--base-url");
   if (typeof baseUrl === "string") {
     const indexUrl = `${baseUrl.replace(/\/+$/, "")}/index.json`;
-    console.log(`Serve the folder over https at ${baseUrl}. Stores add ${indexUrl}; on Workers Free: pnpm plugin add <vendor.name> --registry ${indexUrl}`);
+    console.log(`Serve the folder over https at ${baseUrl}. Stores add ${indexUrl}; a store without live installs: pnpm plugin add <vendor.name> --registry ${indexUrl}`);
   }
 }
 
@@ -309,7 +309,7 @@ export function addThroughCheckout(target, flags) {
   const checkout = flags.get("--scalius");
   const app = appPath(target);
   if (typeof checkout !== "string") {
-    throw new Error(`add installs the app into a Scalius store you run: ${CLI} add [app] --scalius <your Scalius checkout> (it runs pnpm --dir <checkout> plugin add ${shellPath(app)}). On a Workers Paid store, upload the ZIP that ${CLI} pack wrote on the Apps page instead.`);
+    throw new Error(`add installs the app into a Scalius store you run: ${CLI} add [app] --scalius <your Scalius checkout> (it runs pnpm --dir <checkout> plugin add ${shellPath(app)}). On a store with live installs, upload the ZIP that ${CLI} pack wrote on the Apps page instead.`);
   }
   const result = spawnSync(process.platform === "win32" ? "pnpm.cmd" : "pnpm", ["--dir", userPath(checkout), "plugin", "add", app], { stdio: "inherit", shell: process.platform === "win32" });
   if (result.error) throw new Error(`Could not run pnpm in ${shellPath(userPath(checkout))}: ${result.error.message}`);

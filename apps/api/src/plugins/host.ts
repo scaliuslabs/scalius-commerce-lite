@@ -26,7 +26,7 @@ import {
   type PluginInstallation,
   type PluginLogInput,
 } from "@scalius/core/modules/plugins";
-import { planLimits } from "@scalius/shared/plan-limits";
+import { storeLimits } from "@scalius/shared/capacity";
 import { isWithinRateLimit } from "../utils/rate-limit";
 import { readStoreIdentity } from "@scalius/core/modules/notifications";
 import { readStoreCurrency } from "@scalius/core/modules/markets";
@@ -411,7 +411,7 @@ export class PluginHost {
   }
 
   private bridgeProps(installation: PluginInstallation, mode: BridgeMode): PluginBridgeProps {
-    const caps = planLimits().plugins;
+    const caps = storeLimits().plugins;
     return {
       pluginId: installation.pluginId,
       version: installation.version,
@@ -503,7 +503,7 @@ export class PluginHost {
       const outcome = await recordPluginBreach(this.db, installation.pluginId, {
         kind,
         detail,
-        threshold: planLimits().plugins.breachesBeforeStop,
+        threshold: storeLimits().plugins.breachesBeforeStop,
       });
       if (outcome.stopped) await noticeStoppedPlugin(this.db, this.env, installation);
     } catch {
@@ -525,7 +525,7 @@ export class PluginHost {
     if (installation.status !== "active") {
       return { ok: false, value: null, error: `${installation.pluginId} is not active.`, failure: "inactive" };
     }
-    const caps = planLimits().plugins;
+    const caps = storeLimits().plugins;
     const wallMs = Math.min(requestedWallMs, caps.wallMs);
     // Runs the app starts or that come from outside are paced per app; checkout
     // functions and provider operations are paced by the platform.

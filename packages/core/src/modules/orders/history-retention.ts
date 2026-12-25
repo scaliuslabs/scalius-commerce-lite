@@ -1,6 +1,6 @@
 // Retention of the per-order history that only grows: checkout idempotency
 // rows, order receipt proofs, sent notifications and finished review
-// requests. Workers Free caps a D1 database at 500 MB, so each is deleted once
+// requests. small capacity caps a D1 database at 500 MB, so each is deleted once
 // every window that reads it has closed. Each statement walks an index range
 // that starts at the oldest expired row and stops at its limit, so a run
 // reads about the rows it deletes, never the store's history.
@@ -42,13 +42,13 @@ export const ORDER_HISTORY_RETENTION_DAYS = {
 } as const;
 
 /**
- * Rows of each table one run deletes at most (Paid; Free scales it to 50).
- * The job runs about 63 times a day on Free, so a table can lose about 3,100
- * rows a day: more than the notifications (the busiest table) of the Free
- * order ceiling. Free also caps the rows deleted a day
- * (`planLimits().maintenance.retentionRowsPerDay`, `orderHistoryDailyAllowance`),
+ * Rows of each table one run deletes at most (standard capacity; small capacity scales it to 50).
+ * The job runs about 63 times a day at small capacity, so a table can lose about 3,100
+ * rows a day: more than the notifications (the busiest table) of the small capacity
+ * order ceiling. Small capacity also caps the rows deleted a day
+ * (`storeLimits().maintenance.retentionRowsPerDay`, `orderHistoryDailyAllowance`),
  * so catching up on a long history takes a bounded share of the day's writes
- * (scripts/free-plan-budget.test.mjs, apps/api/src/sweep-rows-read.test.ts).
+ * (scripts/capacity-budget.test.mjs, apps/api/src/sweep-rows-read.test.ts).
  * Every delete is one statement of the job's one batch.
  */
 export const ORDER_HISTORY_RETENTION_LIMIT = 250;
@@ -148,7 +148,7 @@ const ROWS_PER_LIMIT = 6;
 
 /**
  * A pass's per-table limit under a daily allowance of deleted rows (`rowsPerDay`,
- * from the plan profile): what is left of today's allowance (the saved `day`
+ * from the capacity): what is left of today's allowance (the saved `day`
  * and `spent`), split so a full pass cannot overshoot it. Zero: today's share
  * is spent, the pass waits for tomorrow.
  */
