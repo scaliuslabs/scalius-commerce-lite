@@ -131,21 +131,22 @@ export async function sendAgentRefreshTokenReusedNotice(
 /**
  * Changes an AI connection asked for wait for `ownerUserId`, the only person
  * who can approve them: a push to their own devices, or an email to them when
- * no device took it, each only while the staff notification settings leave it
- * on. It says who asks and how many wait, never what: the page shows that to
- * a signed-in owner. Returns the channel that took it.
+ * no device took it (never with `pushOnly`), each only while the staff
+ * notification settings leave it on. It names who asks and, in the store's
+ * own words, what for; never a record or an amount, which the page shows to a
+ * signed-in owner. Returns the channel that took it.
  */
 export async function sendAgentApprovalWaitingNotice(
   db: Database,
   env: Env,
-  input: { ownerUserId: string; connection: string | null; count: number; path: string },
-  runtime: { encryptionKey?: string; appProviders?: AppProviders } = {},
+  input: { ownerUserId: string; connection: string | null; wants: string | null; count: number; path: string },
+  runtime: { pushOnly?: boolean; encryptionKey?: string; appProviders?: AppProviders } = {},
 ): Promise<"push" | "email" | null> {
   const channels = (await getAdminNotificationChannels(db)).agent_approval_waiting ?? [];
   if (channels.length === 0) return null;
   const store = await readStoreIdentity(db);
   const copy = MESSAGE_COPY[store.language].agentApprovalWaiting;
-  const body = copy.body(input.connection, input.count);
+  const body = copy.body(input.connection, input.count, input.wants);
   const link = resolveDashboardLink(env, input.path);
   if (channels.includes("push")) {
     const reached = await sendAdminPushNotice(db, env, {
@@ -158,7 +159,7 @@ export async function sendAgentApprovalWaitingNotice(
     });
     if (reached > 0) return "push";
   }
-  if (!channels.includes("email")) return null;
+  if (runtime.pushOnly || !channels.includes("email")) return null;
   const owner = await db.select({ email: user.email }).from(user)
     .where(and(eq(user.id, input.ownerUserId), staffPermissionSql(user.id, PERMISSIONS.AGENT_ACCESS_MANAGE)))
     .get();

@@ -87,8 +87,8 @@ export interface MessageCopy {
   paymentCallbacksRefused: { title: (gateway: string) => string; body: (gateway: string) => string };
   /** Staff push when the platform revoked an AI connection because one of its refresh tokens was used twice. `name` is the connection's name. */
   agentRefreshTokenReused: { title: string; body: (name: string) => string };
-  /** To the owner of an AI connection whose changes wait for their approval. `name` is the connection, null when several wait. */
-  agentApprovalWaiting: { title: string; body: (name: string | null, count: number) => string; action: string };
+  /** To the owner of an AI connection whose changes wait for their approval. `name` is the connection, null when several wait; `wants` is one change's English action phrase ("refund money on an order"). */
+  agentApprovalWaiting: { title: string; body: (name: string | null, count: number, wants: string | null) => string; action: string };
   /** Thread notifications: a reply to the buyer, a new buyer message to staff. `order` is "#1057" or null. */
   conversation: {
     sharedProducts: (count: number) => string;
@@ -211,7 +211,7 @@ const EN: MessageCopy = {
   },
   agentApprovalWaiting: {
     title: "An AI assistant is waiting for your approval",
-    body: (name, count) => `${name ?? "Your AI assistants"} asked for ${count === 1 ? "a change" : `${formatNumber(count, "en")} changes`} that only you can approve. Nothing has changed yet. Open the request to approve or decline it: a request ends 30 minutes after it was made.`,
+    body: (name, count, wants) => `${name ?? "Your AI assistants"} ${wants ? `wants to ${wants}` : `asked for ${count === 1 ? "a change" : `${formatNumber(count, "en")} changes`}`}. Only you can approve it, and nothing has changed yet. Open to approve or decline: a request ends 30 minutes after it was made.`,
     action: "Review the request",
   },
   paymentCallbacksRefused: {
