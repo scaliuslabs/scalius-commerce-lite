@@ -90,23 +90,25 @@ function OpenScreen({ app, screen, person }: { app: AppAdminSurfaces; screen: Ap
           {view.queue.refused > 0 ? (
             <>
               <Badge variant="destructive" title={t("refusedHelp", names)}>{t("refused", { count: view.queue.refused })}</Badge>
-              <Button type="button" variant="ghost" size="sm" className="hover:bg-sidebar-hover hover:text-sidebar-foreground" title={t("refusedHelp", names)} onClick={view.retryRefused}>{t("tryAgain")}</Button>
+              <Button type="button" variant="ghost" size="sm" title={t("refusedHelp", names)} onClick={view.retryRefused}>{t("tryAgain")}</Button>
             </>
           ) : null}
         </div>
         <span className="hidden max-w-48 truncate text-body text-sidebar-muted-foreground sm:inline" title={t("signedInAs", { name: person.name })}>{person.name}</span>
-        <Button type="button" variant="ghost" size="sm" className="hover:bg-sidebar-hover hover:text-sidebar-foreground" onClick={leaveScreen}>
+        <Button type="button" variant="ghost" size="sm" onClick={leaveScreen}>
           <X aria-hidden />
           {t("close")}
         </Button>
       </header>
       {signedOut ? (
         <Alert variant="warning" className="m-3 w-auto shrink-0">
-          <AlertDescription className="flex flex-wrap items-center gap-3">
-            {t("signedOut")}
-            <Button asChild size="sm" variant="outline">
-              <a href={signInHref()} target="_blank" rel="noreferrer" onClick={() => setSignedOut(false)}>{t("signInAgain")}</a>
-            </Button>
+          <AlertDescription>
+            <div className="flex flex-wrap items-center gap-3">
+              {t("signedOut")}
+              <Button asChild size="sm" variant="outline">
+                <a href={signInHref()} target="_blank" rel="noreferrer" onClick={() => setSignedOut(false)}>{t("signInAgain")}</a>
+              </Button>
+            </div>
           </AlertDescription>
         </Alert>
       ) : null}

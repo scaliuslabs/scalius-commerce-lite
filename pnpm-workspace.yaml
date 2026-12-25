@@ -70,6 +70,11 @@ overrides:
   esbuild: "catalog:"
   # @hey-api/json-schema-ref-parser pins js-yaml 4.2.0, below the 4.3.2 fix.
   js-yaml: "4.3.2"
+  # Build tools' copies below their fixes (advisories of December 2026): svgo's DOM helpers, eslint's and Babel's parsers.
+  "domutils@<4.1.0": "4.1.0"
+  "semver@>=7.0.0 <7.8.6": "7.8.6"
+  "semver@>=6.0.0 <6.3.2": "6.3.2"
+  "postcss-selector-parser@>=7.0.0 <7.1.8": "7.1.8"
   # Wrangler pins an exact Miniflare, which pins the workerd build and its own
   # @cloudflare/workers-types. Move the catalog's wrangler and workers-types and the
   # root miniflare together (a caret there would add a second copy). The Vite plugin pins its own (older) Miniflare: this keeps Astro's
