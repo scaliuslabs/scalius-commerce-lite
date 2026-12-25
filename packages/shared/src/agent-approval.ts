@@ -220,7 +220,7 @@ const RECORD_SEGMENTS: Readonly<Record<string, ApprovalRecordKind>> = {
  */
 export const APPROVAL_PART_IDS: ReadonlySet<string> = new Set([
   "path.addressId", "path.deliveryId", "path.featureId", "path.holdId", "path.returnId", "path.shipmentId",
-  "path.eventId", "path.attemptId", "path.valueId", "path.credentialId",
+  "path.eventId", "path.attemptId", "path.issueId", "path.valueId", "path.credentialId",
   "options.*.id", "options.*.values.*.id", "optionMatrix.options.*.id", "optionMatrix.options.*.values.*.id",
   "optionMatrix.variants.*.id", "media.*.id", "additionalInfo.*.id", "contentBlocks.*.id", "blocks.*.id",
   "plans.*.id", "items.*.id", "itemId", "selectedOptionValueIds", "acknowledgedSkuImageRemovalIds", "mergeIntoValueId",
