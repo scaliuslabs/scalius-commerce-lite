@@ -124,7 +124,7 @@ function orderStatements(id: string, lines: readonly Line[], steps: readonly Ste
         ];
       }
       return "kept" in step
-        ? [`INSERT INTO order_events (id, order_id, kind, data) VALUES ('${key}', '${id}', 'refund_kept', '{"amountMinor":${step.kept},"returnedMinor":${step.kept}}')`]
+        ? [`INSERT INTO order_events (id, order_id, kind, data, created_at) VALUES ('${key}', '${id}', 'refund_kept', '{"amountMinor":${step.kept},"returnedMinor":${step.kept}}', ${1_000 + n})`]
         : [];
     }),
   ];
@@ -154,6 +154,10 @@ const CASES: ReadonlyArray<{ id: string; why: string; lines?: readonly Line[]; d
   { id: "with_delivery", why: "the shirt refunded with its 60 delivery, then the mug: its whole 500", delivery: 6_000, steps: [{ back: shirt }, { refund: 86_000, names: shirt }, { back: mug }], owed: 50_000 },
   { id: "with_too_much", why: "200 more than the shirt's worth: 60 of it can be delivery, 140 came off the mug", delivery: 6_000, steps: [{ back: shirt }, { refund: 100_000, names: shirt }, { back: mug }], owed: 36_000 },
   { id: "delivery_twice", why: "delivery is given back once, however many refunds include it", delivery: 6_000, steps: [{ back: shirt }, { refund: 86_000, names: shirt }, { back: mug }, { refund: 56_000, names: mug }, { back: cap }], owed: 24_000 },
+  { id: "fee_then_rest", why: "100 short for the shirt, then that 100 with the mug's 500: nothing, and no delivery", delivery: 6_000, steps: [{ back: { shirt: 1, mug: 1 } }, { refund: 70_000, names: shirt }, { refund: 60_000, names: mug }], owed: 0 },
+  { id: "fee_rest_delivery", why: "and the 60 of delivery too: nothing, then the cap: its whole 300", delivery: 6_000, steps: [{ back: { shirt: 1, mug: 1 } }, { refund: 70_000, names: shirt }, { refund: 66_000, names: mug }, { back: cap }], owed: 30_000 },
+  { id: "fee_kept_delivery", why: "the 100 kept first: the 60 beside the mug is delivery", delivery: 6_000, steps: [{ back: { shirt: 1, mug: 1 } }, { refund: 70_000, names: shirt }, { kept: 10_000 }, { refund: 56_000, names: mug }, { back: cap }], owed: 30_000 },
+  { id: "fee_after_delivery", why: "delivery given back with the shirt, then 100 short for the mug: that 100", delivery: 6_000, steps: [{ back: { shirt: 1, mug: 1 } }, { refund: 86_000, names: shirt }, { refund: 40_000, names: mug }], owed: 10_000 },
   { id: "never_paid", why: "cash never collected: nothing to give back", paid: 0, steps: [{ back: shirt }], owed: 0 },
   // Delivery was 130 when it was paid and is 70 since the address moved: 60 beyond the total.
   { id: "moved", why: "nothing back: the 60", delivery: 7_000, paid: 173_000, steps: [], owed: 0, giveBack: 6_000 },
@@ -187,14 +191,16 @@ const CASES: ReadonlyArray<{ id: string; why: string; lines?: readonly Line[]; d
  * The rule in plain numbers. A refund is for the goods it names, else for
  * those back and not paid for; what it gives beyond them returns money paid
  * beyond the total first. The rest settles returned goods, less gifts and
- * the delivery given back beside items. A unit that came back is owed unless
+ * the delivery given back beside items: that is only what is left once it made
+ * up for what refunds before fell short of, less what was kept or paid naming
+ * nothing by then. A unit that came back is owed unless
  * a refund was for it, and only as far as the buyer paid for more units than
  * they have. A bank's money settles goods first.
  */
 function modelMinor(lines: readonly Line[], steps: readonly Step[], deliveryMinor = 0, paidMinor = goodsMinor(lines) + deliveryMinor, notForgiven = notForgivenMinor(lines, steps, deliveryMinor, paidMinor)): { owed: number; giveBack: number } {
   const value = (line: Line, units: number) => Math.floor(line.netMinor * units / line.units);
   const back = (line: Line) => steps.reduce((sum, step) => sum + ("back" in step ? step.back[line.id] ?? 0 : 0), 0);
-  let [settled, held, taken, kept, besideItems, beyond] = [0, paidMinor, 0, 0, 0, paidMinor - goodsMinor(lines) - deliveryMinor];
+  let [settled, held, taken, kept, besideItems, short, asDelivery, beyond] = [0, paidMinor, 0, 0, 0, 0, 0, paidMinor - goodsMinor(lines) - deliveryMinor];
   const madeOf = refundLinesOf(lines, steps, paidMinor);
   const sum = (pick: (step: RefundStep, made: RefundOfUnits) => number | undefined) => steps.reduce((total, step, n) => total + ("refund" in step ? pick(step, madeOf[n]!) ?? 0 : 0), 0);
   const offOrder = (line: Line) => sum((_step, made) => made.off[line.id]);
@@ -210,7 +216,7 @@ function modelMinor(lines: readonly Line[], steps: readonly Step[], deliveryMino
   const reductionsGone = Object.fromEntries(lines.map((line) => [line.id, -sum((_step, made) => Math.min(0, made.lowered[line.id] ?? 0))]));
   for (const [n, step] of steps.entries()) {
     if ("bankTook" in step) taken += step.bankTook;
-    if ("kept" in step) kept += step.kept;
+    if ("kept" in step) { kept += step.kept; short -= step.kept; }
     if (!("refund" in step)) continue;
     held -= step.refund;
     beyond -= notForgiven[n]!;
@@ -247,9 +253,13 @@ function modelMinor(lines: readonly Line[], steps: readonly Step[], deliveryMino
     letOff = Math.max(0, letOff);
     if (step.goodwill) continue;
     settled += withBuyer > 0 ? Math.min(letOff, backValue) : letOff;
-    if (withBuyer === 0 && backValue > 0) besideItems += Math.max(0, letOff - backValue);
+    const names = Object.values(step.names ?? {}).some((units) => units! > 0);
+    if (!names) short -= step.external ? 0 : letOff;
+    else short += Math.max(0, backValue - letOff);
+    if (names && withBuyer === 0) besideItems += Math.max(0, letOff - backValue);
+    asDelivery = Math.max(asDelivery, besideItems - Math.max(0, short));
   }
-  settled -= Math.min(besideItems, deliveryMinor);
+  settled -= Math.min(asDelivery, deliveryMinor);
   const returned = lines.reduce((sum, line) => sum + value(line, back(line)), 0);
   const goods = Math.min(returned - settled, held) - kept;
   return { owed: Math.max(0, goods - taken), giveBack: Math.max(0, Math.min(beyond - Math.max(0, taken - Math.max(0, goods)), held - Math.max(goods, taken))) };
