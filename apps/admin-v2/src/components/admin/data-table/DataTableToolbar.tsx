@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useMessages } from "~/i18n";
 import { resourceMessages } from "~/i18n/resource";
+import { useToastsAboveBar } from "~/lib/toast-lift";
 import { useColumnMenu } from "./DataTableColumnMenu";
 import { matchesShortcut, typingIn } from "../layout/shortcuts";
 
@@ -31,7 +32,8 @@ interface DataTableToolbarProps {
  * The one list toolbar (T2, Polaris IndexFilters): search, "Filters", the sort
  * menu and the columns menu, in that order on every list. The filter fields
  * open in a panel under it. While rows are selected, the bulk bar takes its
- * place at the same height, so the table under it never moves.
+ * place at the same height, so the table under it never moves; on a phone the
+ * bar is at the bottom of the screen and the toolbar stays.
  */
 export function DataTableToolbar({
   searchValue,
@@ -109,7 +111,7 @@ export function DataTableToolbar({
   return (
     <>
       {bulkBar}
-      <div data-bulk-hidden={bulk ? "" : undefined} className="px-2 py-2 data-[bulk-hidden]:hidden">
+      <div data-bulk-hidden={bulk ? "" : undefined} className="px-2 py-2 sm:data-[bulk-hidden]:hidden">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           {/* Phones: the search has its own row, the buttons share the next (N5). */}
           <div className="relative min-w-[220px] flex-1 max-sm:basis-full">
@@ -180,10 +182,16 @@ export function DataTableToolbar({
   );
 }
 
+/** The bar covers the bottom of the screen only where it is fixed there: on a phone. */
+const bottomBarHeight = (bar: HTMLElement) => getComputedStyle(bar).position === "fixed" ? bar.offsetHeight : 0;
+
 /**
  * The bulk bar (T10): with rows selected it takes the toolbar's place and
  * sticks under the top bar while the list scrolls, so the actions stay in
  * reach on row 50. The table's header sticks under it (`--index-sticky-top`).
+ * On a phone it is fixed at the bottom, by the thumb, in two lines, and the
+ * list ends above it. Cards have no header to tick, so there the bar offers
+ * the whole page itself.
  * `status` is the selection ("3 selected", "All 1,000+ matching products")
  * with its "Select all" link; `actions` the buttons.
  */
@@ -202,26 +210,37 @@ export function IndexBulkBar({
     const bar = ref.current;
     const list = bar?.closest<HTMLElement>("[data-slot=index-table]");
     if (!bar || !list) return;
-    const measure = () => list.style.setProperty("--index-sticky-top", `${bar.offsetHeight}px`);
+    const measure = () => {
+      list.style.setProperty("--index-sticky-top", `${bar.offsetHeight}px`);
+      list.style.setProperty("--index-bottom-bar", `${bottomBarHeight(bar)}px`);
+    };
     measure();
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
     observer?.observe(bar);
     return () => {
       observer?.disconnect();
       list.style.removeProperty("--index-sticky-top");
+      list.style.removeProperty("--index-bottom-bar");
     };
   }, []);
+  useToastsAboveBar(ref, bottomBarHeight);
+  const { selectPage } = useColumnMenu();
   return (
     <div
       ref={ref}
       data-slot="bulk-bar"
       role="toolbar"
       aria-label={t("bulkActions")}
-      className="sticky top-0 z-30 flex items-center gap-2 border-b bg-card px-2 py-2"
+      className="sticky top-0 z-30 flex items-center gap-2 border-b bg-card px-2 py-2 max-sm:fixed max-sm:inset-x-0 max-sm:top-auto max-sm:bottom-0 max-sm:flex-wrap max-sm:border-t max-sm:border-b-0"
     >
-      <div className="flex shrink-0 items-center gap-1 text-body font-medium">{status}</div>
+      <div className="flex shrink-0 items-center gap-1 text-body font-medium max-sm:min-w-0 max-sm:flex-1 max-sm:flex-wrap max-sm:gap-x-3 max-sm:ps-1">
+        {status}
+        {selectPage && actions ? (
+          <Button type="button" variant="link" onClick={selectPage.select}>{t("selectAllOnPage", { count: selectPage.count })}</Button>
+        ) : null}
+      </div>
       {/* The buttons keep their width and the row scrolls: a button may shrink to a bare 24px otherwise. */}
-      <div className="scrollbar-none flex min-w-0 flex-1 flex-nowrap items-center gap-2 overflow-x-auto whitespace-nowrap *:shrink-0">
+      <div className="scrollbar-none flex min-w-0 flex-1 flex-nowrap items-center gap-2 overflow-x-auto whitespace-nowrap empty:hidden max-sm:order-last max-sm:basis-full *:shrink-0">
         {actions}
       </div>
       <Button type="button" variant="ghost" size="icon" className="shrink-0" aria-label={t("clearSelection")} title={t("clearSelection")} onClick={onClear}>

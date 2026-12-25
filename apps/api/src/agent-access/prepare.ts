@@ -20,7 +20,7 @@ import type { z } from "@hono/zod-openapi";
 import type { Database } from "@scalius/database/client";
 import type { AgentOperationPolicy } from "../openapi/agent-operation-manifest";
 import type { AgentOperationInput } from "./dispatch-error";
-import { NotFoundError } from "../utils/api-error";
+import { NotFoundError, ValidationError } from "../utils/api-error";
 import { getCredentialEncryptionKey } from "../utils/encryption-key";
 import { routeConfigForOperation } from "./route-validation";
 import type { ValidatedRequest } from "../openapi/operation-registry/define";
@@ -89,6 +89,8 @@ export const OPERATION_PREPARES: Readonly<Record<string, Prepare>> = {
   },
   "dashboard.orders.bulk_fulfill": async (_c, db, { json }) => {
     const { prepareBulkFulfillOrders } = await import("@scalius/core/modules/fulfilment");
+    // Whoever approves this sees which orders it sends: a filter names none.
+    if (!json.orderIds) throw new ValidationError("List the orders to mark as sent.", { field: "orderIds" });
     await prepareBulkFulfillOrders(db, json.orderIds);
   },
   "dashboard.price_lists.create": prepareNewPriceList,

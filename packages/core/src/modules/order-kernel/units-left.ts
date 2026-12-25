@@ -56,6 +56,16 @@ export function unitsLeftSql(allMoneyBack = false): SQL<number> {
 }
 
 /**
+ * The order still has ship units to send: what a courier parcel carries (a
+ * pickup, a service or a digital line never ships), as the order's listed
+ * `send` action says. `order` is its id, or the outer query's id column.
+ */
+export function shipUnitsLeftCondition(order: string | SQL): SQL {
+  return sql`EXISTS (SELECT 1 FROM ${orderItems} WHERE ${qualifiedColumn(orderItems.orderId)} = ${order}
+    AND ${qualifiedColumn(orderItems.fulfillmentType)} = 'ship' AND ${unitsLeftSql()} > 0)`;
+}
+
+/**
  * `orders.fulfillment_status`, the one definition every writer uses: a
  * projection of the committed ledger and refunds (nothing left to hand over →
  * complete, or refunded when nothing ever left; nothing handed over →

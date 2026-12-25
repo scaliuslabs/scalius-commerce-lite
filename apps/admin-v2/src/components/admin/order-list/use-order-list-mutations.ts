@@ -11,6 +11,7 @@ import { apiData } from "~/lib/api";
 import { getServerFnError } from "~/lib/api-helpers";
 import { queryKeys } from "~/lib/query-keys";
 import { useCommand } from "~/lib/use-command";
+import type { BulkRun } from "~/components/admin/data-table/BulkSelection";
 import { useMessages } from "~/i18n";
 import { orderArchiveMessages } from "~/i18n/order-archive";
 import {
@@ -37,26 +38,30 @@ function invalidateAfterOrderChange(queryClient: QueryClient): Promise<unknown> 
  * when the merchant retries the orders that failed: the server reports an
  * order it already handled for that key as done instead of doing it again.
  */
-type BulkInput =
-  | { action: "confirm"; orderIds: string[]; requestKey: string }
-  | { action: "send"; orderIds: string[]; requestKey: string; courierName?: string; note?: string }
-  | { action: "ship"; orderIds: string[]; providerId: string };
+type BulkCommand =
+  | { action: "confirm"; requestKey: string }
+  | { action: "send"; requestKey: string; courierName?: string; note?: string }
+  | { action: "ship"; providerId: string };
+type BulkInput = BulkCommand & { orderIds: string[] };
 
-async function runBulkChunk(input: BulkInput, orderIds: string[]): Promise<BulkRequestResult> {
-  if (input.action === "confirm") {
-    return apiData(postApiV1AdminOrdersBulkConfirm({ body: { orderIds, requestKey: input.requestKey } }));
+/** One request of a bulk action: some orders, or one slice of every order the list's filter matches. */
+async function bulkRequest(
+  command: BulkCommand,
+  selection: { orderIds: string[] } | { matching: { filter: never; cursor?: string } },
+): Promise<BulkRequestResult> {
+  if (command.action === "confirm") {
+    return apiData(postApiV1AdminOrdersBulkConfirm({ body: { ...selection, requestKey: command.requestKey } }));
   }
-  if (input.action === "send") {
+  if (command.action === "send") {
     const body = {
-      orderIds,
-      requestKey: input.requestKey,
-      courierName: input.courierName || undefined,
-      note: input.note || undefined,
+      ...selection,
+      requestKey: command.requestKey,
+      courierName: command.courierName || undefined,
+      note: command.note || undefined,
     };
     return apiData(postApiV1AdminOrdersBulkFulfill({ body }));
   }
-  const body = { orderIds, providerId: input.providerId, options: {} };
-  return apiData(postApiV1AdminOrdersBulkShip({ body }));
+  return apiData(postApiV1AdminOrdersBulkShip({ body: { ...selection, providerId: command.providerId, options: {} } }));
 }
 
 /**
@@ -76,7 +81,7 @@ export function useOrderBulkRun() {
       while (queue.length > 0) {
         const { sent, next } = nextBulkRequest(queue);
         try {
-          const response = await runBulkChunk(input, sent);
+          const response = await bulkRequest(input, { orderIds: sent });
           const part = summarizeBulkResults(response.results, t("bulkFailedGeneric"));
           outcome.succeeded.push(...part.succeeded);
           outcome.failures.push(...part.failures);
@@ -98,6 +103,52 @@ export function useOrderBulkRun() {
           outcome.failures.push(...sent.map((orderId) => ({ orderId, error: message })));
           queue = next;
         }
+      }
+      return outcome;
+    },
+    onSettled: () => invalidateAfterOrderChange(queryClient),
+  });
+}
+
+/** What an "all matching" run did. `error`: a request failed and the orders after it were not reached. */
+export interface MatchingOrdersOutcome {
+  processed: number;
+  skipped: number;
+  stopped: boolean;
+  failures: OrderBulkOutcome["failures"];
+  error?: string;
+}
+
+/**
+ * A bulk action on every order the list's filter matches, a slice a request
+ * (`run`, whose progress the bulk bar shows). The server reads the orders at
+ * the action's stage itself; those it refuses come back with their reason.
+ */
+export function useMatchingOrdersRun(run: BulkRun["matching"]) {
+  const queryClient = useQueryClient();
+  const t = useMessages(orderArchiveMessages);
+  return useCommand({
+    mutationFn: async ({ label, filter, command }: {
+      label: string;
+      filter: Record<string, unknown>;
+      command: BulkCommand | { action: "archive" };
+    }): Promise<MatchingOrdersOutcome> => {
+      const outcome: MatchingOrdersOutcome = { processed: 0, skipped: 0, stopped: false, failures: [] };
+      try {
+        const totals = await run(label, async (cursor) => {
+          const matching = { filter: filter as never, ...(cursor ? { cursor } : {}) };
+          const answer: Partial<BulkRequestResult> = command.action === "archive"
+            ? await apiData(postApiV1AdminOrdersArchive({ body: { matching } }))
+            : await bulkRequest(command, { matching });
+          const slice = answer.matching ?? { processed: 0, skipped: 0, next: null };
+          outcome.processed += slice.processed;
+          outcome.skipped += slice.skipped;
+          outcome.failures.push(...summarizeBulkResults(answer.results ?? [], t("bulkFailedGeneric")).failures);
+          return slice;
+        });
+        outcome.stopped = totals.stopped;
+      } catch (error) {
+        outcome.error = getServerFnError(error, t("matchingCutOff"));
       }
       return outcome;
     },

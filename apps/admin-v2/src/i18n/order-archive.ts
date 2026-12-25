@@ -9,6 +9,7 @@ export const orderArchiveMessages = defineMessages({
   en: {
     bulkFailedGeneric: "Couldn't update this order.",
     bulkRequestFailed: "Couldn't reach the server. Nothing changed for these orders. Try again.",
+    matchingCutOff: "The connection broke. Run it again for the rest.",
     archivedOne: "Order archived",
     archivedOther: "{count} orders archived",
     archiveSkipped: "{count} skipped (still open)",
@@ -21,6 +22,7 @@ export const orderArchiveMessages = defineMessages({
   bn: {
     bulkFailedGeneric: "এই অর্ডারটি আপডেট করা যায়নি।",
     bulkRequestFailed: "সার্ভারের সাথে যোগাযোগ হয়নি। এই অর্ডারগুলোর কিছুই বদলায়নি। আবার চেষ্টা করুন।",
+    matchingCutOff: "সংযোগ কেটে গেছে। বাকিগুলোর জন্য আবার চালান।",
     archivedOne: "অর্ডার আর্কাইভ হয়েছে",
     archivedOther: "{count}টি অর্ডার আর্কাইভ হয়েছে",
     archiveSkipped: "{count}টি বাদ গেছে (এখনো চলছে)",

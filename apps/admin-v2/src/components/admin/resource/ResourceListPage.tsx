@@ -7,6 +7,7 @@ import { toast } from "~/lib/toast";
 import { Button } from "~/components/ui/button";
 import { DataTable } from "~/components/admin/data-table/DataTable";
 import { DataTableToolbar, IndexBulkBar } from "~/components/admin/data-table/DataTableToolbar";
+import { BulkSelectionStatus, useMatchingRun, type BulkRun } from "~/components/admin/data-table/BulkSelection";
 import type { RowDensity } from "~/components/admin/data-table/DataTableBodyRow";
 import type { ExtraAction } from "~/components/admin/data-table/DataTableRowActions";
 import { useServerTable } from "~/components/admin/data-table/useServerTable";
@@ -20,7 +21,7 @@ import {
   resetCursorUnlessPaging,
   type ListSearchParams,
 } from "~/lib/list-helpers";
-import { runMatching, type BulkTarget, type MatchingSlice, type MatchingTotals } from "~/lib/bulk-selection";
+import type { BulkTarget, MatchingSlice } from "~/lib/bulk-selection";
 import { listSearchKey, useListSearch } from "~/lib/list-search";
 import { useOpenedOnce } from "~/hooks/use-opened-once";
 import { getServerFnError } from "~/lib/api-helpers";
@@ -73,12 +74,6 @@ export interface ResourceLifecycle<T> {
    * for resources whose restore needs nothing from the trashed rows (no revision claim).
    */
   undoTrash?: boolean;
-}
-
-/** What a list's bulk buttons get besides the target: a runner that shows progress in the bulk bar. */
-export interface BulkRun {
-  /** Runs a matching action slice by slice with its progress in the bulk bar; resolves with the totals. */
-  matching: (label: string, slice: (cursor: string | undefined) => Promise<MatchingSlice>) => Promise<MatchingTotals>;
 }
 
 export interface ResourceListPageProps<T extends { id: string }> {
@@ -213,24 +208,13 @@ export function ResourceListPage<T extends { id: string }>(props: ResourceListPa
     ? Boolean(lifecycle?.canRestore || lifecycle?.canDelete)
     : Boolean(lifecycle?.canTrash || props.bulkActions || hasAppBulkActions);
 
-  // A matching action's progress, shown in the bulk bar while it runs.
-  const [progress, setProgress] = useState<{ label: string; done: number } | null>(null);
-  const stopRef = useRef(false);
   const invalidateAll = useCallback(() => {
     for (const queryKey of props.invalidate) void queryClient.invalidateQueries({ queryKey });
   }, [props.invalidate, queryClient]);
-  const bulkRun = useMemo<BulkRun>(() => ({
-    matching: async (label, slice) => {
-      stopRef.current = false;
-      setProgress({ label, done: 0 });
-      try {
-        return await runMatching(slice, (totals) => setProgress({ label, done: totals.processed + totals.skipped }), () => stopRef.current);
-      } finally {
-        setProgress(null);
-        invalidateAll();
-      }
-    },
-  }), [invalidateAll]);
+  // A matching action's progress shows in the bulk bar while it runs.
+  const run = useMatchingRun(invalidateAll);
+  const { matching: runAllMatching } = run;
+  const bulkRun = useMemo<BulkRun>(() => ({ matching: runAllMatching }), [runAllMatching]);
 
   const mutation = useCommand({
     mutationFn: async ({ action, target }: { action: ResourceAction; target: BulkTarget<T> }) => {
@@ -382,24 +366,17 @@ export function ResourceListPage<T extends { id: string }>(props: ResourceListPa
     />
   ) : null;
 
-  const running = progress !== null;
+  const running = run.progress !== null;
   const someDeletable = target.kind === "matching" || !lifecycle?.canDeleteRow || target.rows.some((row) => lifecycle.canDeleteRow!(row));
-  const selectionStatus = running ? (
-    <span className="flex items-center gap-2" role="status" aria-live="polite">
-      {t("bulkProgress", { label: progress.label, count: progress.done })}
-      <Button variant="link" onClick={() => { stopRef.current = true; }}>{t("stop")}</Button>
-    </span>
-  ) : allMatching ? (
-    <span>{t(capped ? "allMatchingSelectedCapped" : "allMatchingSelected", { count: pagination.total })}</span>
-  ) : (
-    <>
-      <span>{t("selected", { count: selectedRows.length })}</span>
-      {canSelectAll ? (
-        <Button variant="link" onClick={() => setAllMatching(true)}>
-          {t(capped ? "selectAllMatchingCapped" : "selectAllMatching", { count: pagination.total })}
-        </Button>
-      ) : null}
-    </>
+  const selectionStatus = (
+    <BulkSelectionStatus
+      run={run}
+      selected={selectedRows.length}
+      total={pagination.total}
+      capped={capped}
+      allMatching={allMatching}
+      onSelectAllMatching={canSelectAll ? () => setAllMatching(true) : undefined}
+    />
   );
   const bulkButtons = (
     <>
@@ -415,9 +392,9 @@ export function ResourceListPage<T extends { id: string }>(props: ResourceListPa
         </Button>
       ) : null}
       {!trashed ? props.bulkActions?.(target, clearAll, bulkRun) : null}
-      {!trashed && props.appActions && hasAppBulkActions && target.kind === "rows" ? (
+      {!trashed && props.appActions && hasAppBulkActions ? (
         <Suspense fallback={null}>
-          <AppBulkActionsMenu target={props.appActions} ids={target.rows.map((row) => row.id)} onDone={clearAll} />
+          <AppBulkActionsMenu target={props.appActions} ids={target.kind === "rows" ? target.rows.map((row) => row.id) : null} onDone={clearAll} />
         </Suspense>
       ) : null}
       {!trashed && lifecycle?.canTrash && (target.kind === "rows" || lifecycle.runMatching) ? (
@@ -428,7 +405,7 @@ export function ResourceListPage<T extends { id: string }>(props: ResourceListPa
     </>
   );
   const bulkBar = selectedRows.length > 0 || running ? (
-    <IndexBulkBar status={selectionStatus} actions={running ? null : bulkButtons} onClear={() => { stopRef.current = true; clearAll(); }} />
+    <IndexBulkBar status={selectionStatus} actions={running ? null : bulkButtons} onClear={() => { run.stop(); clearAll(); }} />
   ) : undefined;
 
   const confirmTarget = confirm?.target;

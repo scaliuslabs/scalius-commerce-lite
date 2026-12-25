@@ -1,5 +1,6 @@
 import { isOrderArchiveStatusEligible } from "@scalius/core/modules/orders/browser";
 import type { OrderActionBlock, OrderAdminActions } from "@scalius/shared/order-admin-actions";
+import type { MatchingSlice } from "~/lib/bulk-selection";
 import { listedActions } from "~/components/admin/orderview/order-actions";
 
 /** confirm: bulk Confirm · send: own courier "Mark as sent" · ship: book a courier · archive. */
@@ -99,7 +100,9 @@ export function chunk<T>(items: readonly T[], size = BULK_REQUEST_MAX_ORDERS): T
 
 /** One per-row bulk request's answer: the orders it handled, and those it left for the next request. */
 export interface BulkRequestResult {
-  results: ReadonlyArray<{ orderId: string; success: boolean; error?: string | null }>;
+  results: ReadonlyArray<{ orderId: string; orderNumber?: number | null; success: boolean; error?: string | null }>;
+  /** Where an "all matching" request's next slice starts, and what this one did. */
+  matching?: MatchingSlice;
   /** Absent from an API older than per-request plan sizes: it handled everything it was sent. */
   remaining?: readonly string[];
 }
@@ -135,11 +138,14 @@ export function unansweredBulkOrders(sent: readonly string[], response: BulkRequ
 /** What a bulk run did: the orders it finished and a short plain reason for each one it couldn't. */
 export interface OrderBulkOutcome {
   succeeded: string[];
-  failures: Array<{ orderId: string; error: string }>;
+  /** On an "all matching" run, how many went through: their ids never travel. */
+  done?: number;
+  /** `orderNumber`: on an "all matching" run, whose orders the page may not have. */
+  failures: Array<{ orderId: string; orderNumber?: number | null; error: string }>;
 }
 
 export function summarizeBulkResults(
-  results: ReadonlyArray<{ orderId: string; success: boolean; error?: string | null }>,
+  results: BulkRequestResult["results"],
   fallbackError: string,
 ): OrderBulkOutcome {
   return {
@@ -148,6 +154,7 @@ export function summarizeBulkResults(
       .filter((item) => !item.success)
       .map((item) => ({
         orderId: item.orderId,
+        ...(item.orderNumber ? { orderNumber: item.orderNumber } : {}),
         error: typeof item.error === "string" && item.error.trim()
           ? item.error.replace(/\s+/g, " ").slice(0, 160)
           : fallbackError,

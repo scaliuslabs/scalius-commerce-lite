@@ -24,7 +24,9 @@ import {
   DropdownMenuTrigger,
 } from "~/components/ui/dropdown-menu";
 import { SearchableSelect } from "~/components/ui/searchable-select";
-import { inChunks, useResourceMutation, type BulkRun } from "~/components/admin/resource/ResourceListPage";
+import { inChunks, useResourceMutation } from "~/components/admin/resource/ResourceListPage";
+import { BulkMenuItem } from "~/components/admin/data-table/BulkMenuItem";
+import type { BulkRun } from "~/components/admin/data-table/BulkSelection";
 import type { BulkTarget } from "~/lib/bulk-selection";
 import { ConfirmDialog } from "~/components/admin/shared/ConfirmDialog";
 import { MAX_LABEL_SKUS } from "~/components/admin/barcode-labels/barcode-label-search";
@@ -79,6 +81,8 @@ export function ProductBulkActions({ target, filter, done, run }: {
   const [choice, setChoice] = useState("");
   const rows = target.kind === "rows" ? target.rows : [];
   const matching = target.kind === "matching";
+  // Collections, labels, the editor and the file take the ticked rows: on every match they stay, and say so.
+  const tickedOnly = matching ? r("tickedRowsOnly") : undefined;
   const count = matching ? target.count : rows.length;
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -224,21 +228,14 @@ export function ProductBulkActions({ target, filter, done, run }: {
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
-          {matching ? null : (
-            <>
-              <DropdownMenuItem onSelect={() => open("addToCollection")}>{t("addToCollection")}</DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => open("removeFromCollection")}>{t("removeFromCollection")}</DropdownMenuItem>
-            </>
-          )}
+          {matching ? <BulkMenuItem label={t("bulkEdit")} hint={tickedOnly} onSelect={openBulkEditor} /> : null}
+          <BulkMenuItem label={t("addToCollection")} hint={tickedOnly} onSelect={() => open("addToCollection")} />
+          <BulkMenuItem label={t("removeFromCollection")} hint={tickedOnly} onSelect={() => open("removeFromCollection")} />
           <DropdownMenuItem onSelect={() => open("category")}>{t("changeCategory")}</DropdownMenuItem>
           <DropdownMenuItem onSelect={() => setPublishing("publish")}>{t("makeAvailable")}</DropdownMenuItem>
           <DropdownMenuItem onSelect={() => setPublishing("unpublish")}>{t("makeUnavailable")}</DropdownMenuItem>
-          {matching ? null : (
-            <DropdownMenuItem disabled={printLabels.isPending} onSelect={() => printLabels.mutate()}>{t("printLabels")}</DropdownMenuItem>
-          )}
-          {matching ? null : (
-            <DropdownMenuItem disabled={exporting.isPending} onSelect={() => exporting.mutate()}>{t("exportSelected")}</DropdownMenuItem>
-          )}
+          <BulkMenuItem label={t("printLabels")} hint={tickedOnly} disabled={printLabels.isPending} onSelect={() => printLabels.mutate()} />
+          <BulkMenuItem label={t("exportSelected")} hint={tickedOnly} disabled={exporting.isPending} onSelect={() => exporting.mutate()} />
         </DropdownMenuContent>
       </DropdownMenu>
 

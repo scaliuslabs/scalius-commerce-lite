@@ -43,6 +43,8 @@ import { peopleSearch, searchKeyColumn } from "../../../search";
 import { fromMinor } from "@scalius/shared/money";
 import { unixToDate } from "@scalius/shared/utils";
 import type { OrderChannel } from "@scalius/shared/order-channel";
+import { ORDER_STATUSES } from "@scalius/shared/order-state";
+import { isGenericAdminOrderStatusTransitionAllowed } from "@scalius/shared/order-admin-actions";
 import type { OrderBillingAddressFields, OrderPaymentRecoveryFilter, OrderShipmentSummary } from "../types";
 import { orderBillingAddressFields, orderBillingAddressSelection } from "../billing-address";
 import { orderNumberSearchCondition } from "../number";
@@ -59,7 +61,7 @@ import {
   setAsideHeldSql,
     lateRefundMarkedSql,
 } from "../../payments";
-import { activePaymentSessionAttemptExistsCondition, noActiveRefundAttemptForOrderColumnCondition, noActiveShipmentClaimCondition, refundsNeedingStaffOrderIds, owesMoneyBackSql } from "../../order-kernel";
+import { activePaymentSessionAttemptExistsCondition, noActiveRefundAttemptForOrderColumnCondition, noActiveShipmentClaimCondition, refundsNeedingStaffOrderIds, shipUnitsLeftCondition, owesMoneyBackSql } from "../../order-kernel";
 import {
     onlinePaymentMethod,
     paymentRecoveryLifecycleCondition,
@@ -489,6 +491,8 @@ export interface OrderListFilter {
     channelSource?: string;
     /** Orders that redeemed this discount code (`redeemedCodeOrderIds`). */
     discountCode?: string;
+    /** Only orders at the stage this bulk action takes (`matchingActionCondition`). */
+    readyFor?: MatchingOrderAction;
     showArchived?: boolean;
     startDate?: Date;
     endDate?: Date;
@@ -536,6 +540,7 @@ function orderListConditions(db: Database, filter: OrderListFilter): OrderListCo
     const sets: NamedSet[] = [];
 
     if (filter.appCondition) whereConditions.push(filter.appCondition);
+    if (filter.readyFor) whereConditions.push(matchingActionCondition(filter.readyFor));
     if (ids) {
         // An explicit selection is exported as picked, archived or not.
         whereConditions.push(ids.length > 0 ? inJsonArray(orders.id, ids) : sql`1 = 0`);
@@ -642,39 +647,54 @@ export function orderViewWhere(db: Database, view: "unfulfilled" | "overdue" | "
 
 /** The rows of a list's order a walk tests against its search. */
 const readForSearch = (db: Database, search: OrderSearch, where: SQL | undefined, orderBy: SQL[], window: { limit: number; offset: number }) => db
-    .select({ ...orderSearchText, version: orders.version, identified: search.identified })
+    .select({ ...orderSearchText, version: orders.version, orderNumber: orders.orderNumber, identified: search.identified })
     .from(orders).where(where).orderBy(...orderBy).limit(window.limit).offset(window.offset);
 
+/** What staff do to every order a list's filter matches. */
+export const MATCHING_ORDER_ACTIONS = ["archive", "confirm", "send", "ship"] as const;
+export type MatchingOrderAction = (typeof MATCHING_ORDER_ACTIONS)[number];
+
+/** The statuses the Confirmed move starts from. */
+const CONFIRMABLE_STATUSES = ORDER_STATUSES.filter((status) => status !== "confirmed" && isGenericAdminOrderStatusTransitionAllowed(status, "confirmed"));
+
 /**
- * One slice of "archive all matching orders" (`utils/bulk-matching.ts`): the
- * next `limit` orders the list's filter matches after `cursor`, in id order,
- * that archiving could take (a finished status, no live shipment claim),
- * with the version each write claims.
+ * The orders an "all matching" action reads: those at its stage. The action
+ * itself still decides each one, so an order at the right stage that is held,
+ * being refunded or being booked comes back refused with its reason.
  */
-export async function listMatchingArchivableOrders(
+function matchingActionCondition(action: MatchingOrderAction): SQL {
+    if (action === "archive") {
+        // The archive write's own claim guard, so the prefilter offers only what it will archive.
+        return and(inArray(orders.status, [...ARCHIVABLE_ORDER_STATUSES]), noActiveShipmentClaimCondition())!;
+    }
+    if (action === "confirm") return inArray(orders.status, CONFIRMABLE_STATUSES);
+    return and(eq(orders.status, OrderStatus.CONFIRMED), shipUnitsLeftCondition(qualifiedColumn(orders.id)))!;
+}
+
+/**
+ * One slice of a bulk action on all matching orders (`utils/bulk-matching.ts`):
+ * the next `limit` orders the list's filter matches after `cursor`, in id
+ * order, that are at the action's stage.
+ */
+export async function listMatchingOrders(
     db: Database,
     filter: OrderListFilter,
+    action: MatchingOrderAction,
     cursor: string | undefined,
     limit: number = BULK_MATCHING_SLICE,
-): Promise<{ claims: Array<{ id: string; expectedVersion: number }>; next: string | null }> {
-    const list = orderListConditions(db, { ...filter, showArchived: false, ids: undefined });
+): Promise<{ orders: Array<{ id: string; version: number; orderNumber: number | null }>; next: string | null }> {
+    const list = orderListConditions(db, { ...filter, readyFor: action, showArchived: false, ids: undefined });
     const read = await planOrderListRead(db, list);
-    const slice = (where: SQL) => and(
-        where,
-        matchingSliceCondition(orders.id, cursor),
-        inArray(orders.status, [...ARCHIVABLE_ORDER_STATUSES]),
-        // The archive write's own claim guard, so the prefilter offers only what it will archive.
-        noActiveShipmentClaimCondition(),
-    );
+    const slice = (where: SQL) => and(where, matchingSliceCondition(orders.id, cursor));
     const walked = read.walk && await walkMatches(limit, (window) => readForSearch(db, list.search!, slice(read.where), [asc(orders.id)], window), read.walk.matches);
     const rows = walked?.rows.slice(0, limit) ?? await db
-        .select({ id: orders.id, version: orders.version })
+        .select({ id: orders.id, version: orders.version, orderNumber: orders.orderNumber })
         .from(orders)
         .where(slice(read.walk?.where ?? read.where))
         .orderBy(asc(orders.id))
         .limit(limit);
     return {
-        claims: rows.map((row) => ({ id: row.id, expectedVersion: row.version })),
+        orders: rows.map(({ id, version, orderNumber }) => ({ id, version, orderNumber })),
         next: nextMatchingCursor(rows, limit),
     };
 }
@@ -698,6 +718,7 @@ export async function listOrders(db: Database, options: {
     channelSource?: string;
     /** Orders that redeemed this discount code. */
     discountCode?: string;
+    readyFor?: MatchingOrderAction;
     openRequest?: boolean;
     /** Exactly these orders (an export of a page or a selection). */
     ids?: string[];
@@ -764,6 +785,7 @@ export async function listOrders(db: Database, options: {
         startDate,
         endDate,
         appCondition: options.appCondition,
+        readyFor: options.readyFor,
     });
     const { rankExpression } = list;
     const read = await planOrderListRead(db, list);

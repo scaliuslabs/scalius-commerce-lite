@@ -16,12 +16,15 @@ import { Input } from "~/components/ui/input";
 import { Textarea } from "~/components/ui/textarea";
 import { SearchableSelect } from "~/components/ui/searchable-select";
 import { deliveryProvidersQueryOptions, type DeliveryProviderRecord } from "~/lib/api-query-options/delivery";
+import { ordersQueryOptions, type OrdersQuery } from "~/lib/api-query-options/orders";
+import { getServerFnError } from "~/lib/api-helpers";
+import { cn } from "@scalius/shared/utils";
 import { courierServesCountry } from "~/lib/courier-countries";
 import {
   getProviderReadinessMessage,
   resolveProviderReadiness,
 } from "~/components/admin/delivery-providers/provider-readiness";
-import { useMessages } from "~/i18n";
+import { formatNumber, useMessages } from "~/i18n";
 import { resourceMessages } from "~/i18n/resource";
 import { orderMessages, orderStatusLabel } from "~/i18n/orders";
 import { orderListMessages, pluralKey } from "~/i18n/order-list";
@@ -33,12 +36,12 @@ export type BulkRunExtras = { courierName?: string; note?: string; providerId?: 
 
 interface BulkOrdersDialogProps {
   action: OrderBulkAction | null;
-  /** The orders the action is about; null while "all matching orders" are still loading. */
+  /** The ticked orders the action is about; null for every order that matches. */
   orders: OrderListItem[] | null;
-  /** How many orders the merchant selected (all matching orders counts every one); the title's count until the orders load. */
+  /** The list's query when the action is about every order it matches: the server counts and reads them. */
+  matching: OrdersQuery | null;
+  /** How many orders the merchant selected, every match included. */
   selectedCount: number;
-  /** One extra line under the preview, e.g. that only the first 1,000 orders are included. */
-  note?: string;
   running: boolean;
   outcome: OrderBulkOutcome | null;
   onOpenChange: (open: boolean) => void;
@@ -95,15 +98,15 @@ function CourierPicker({ value, onChange, disabled }: { value: string; onChange:
 }
 
 /**
- * Confirm, Mark as sent, Book courier and Archive (all matching orders) for a
- * selection: previews which orders will change and which are skipped, then
- * reports each order that failed by its number.
+ * Confirm, Mark as sent and Book courier for the ticked orders or for every
+ * matching one, and Archive for every matching one: previews which orders will
+ * change and which are skipped, then reports each order that failed by its number.
  */
 export function BulkOrdersDialog({
   action,
   orders,
+  matching,
   selectedCount,
-  note,
   running,
   outcome,
   onOpenChange,
@@ -134,16 +137,28 @@ export function BulkOrdersDialog({
   const plan = basePlan && outsideCourier.length > 0
     ? { ...basePlan, eligible: basePlan.eligible.filter((order) => !outsideCourier.includes(order)) }
     : basePlan;
-  const eligibleCount = plan?.eligible.length ?? 0;
-  const numberOf = (orderId: string) => {
-    const order = orders?.find((candidate) => candidate.id === orderId);
-    return formatOrderNumber(order?.orderNumber, orderId);
-  };
+  // Every match: the server counts those at the action's stage, as its run will read them.
+  const ready = useQuery({
+    ...ordersQueryOptions({ ...matching, readyFor: current, page: 1, limit: 1 }),
+    enabled: action !== null && matching !== null && !outcome,
+    staleTime: 0,
+  });
+  const readyCount = matching ? ready.data?.pagination.total : plan?.eligible.length;
+  const readyCapped = matching !== null && ready.data?.pagination.totalIsCapped === true;
+  const eligibleCount = readyCount ?? 0;
+  // The refused orders of a run over every match: nothing here to run again, the list has the rest.
+  const report = matching !== null && outcome !== null;
+  const numberOf = (failure: OrderBulkOutcome["failures"][number]) => formatOrderNumber(
+    failure.orderNumber ?? orders?.find((candidate) => candidate.id === failure.orderId)?.orderNumber,
+    failure.orderId,
+  );
+  const succeeded = outcome ? outcome.done ?? outcome.succeeded.length : 0;
   const visibleFailures = outcome?.failures.slice(0, 5) ?? [];
   const hiddenFailures = (outcome?.failures.length ?? 0) - visibleFailures.length;
-  const blocked = !plan || eligibleCount === 0 || (current === "ship" && !providerId);
+  const blocked = eligibleCount === 0 || (current === "ship" && !providerId);
   // The title counts only the orders the action will change ("Confirm 3 orders", not the 5 selected).
   const titleCount = eligibleCount > 0 ? eligibleCount : selectedCount;
+  const shownCount = readyCapped ? `${formatNumber(titleCount)}+` : titleCount;
 
   return (
     <Dialog
@@ -154,17 +169,27 @@ export function BulkOrdersDialog({
     >
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>{t(dialogPluralKey(`bulkTitle.${current}`, titleCount), { count: titleCount })}</DialogTitle>
+          <DialogTitle>
+            {report
+              ? t("bulkResult", { done: succeeded, total: succeeded + outcome.failures.length })
+              : t(dialogPluralKey(`bulkTitle.${current}`, titleCount), { count: shownCount })}
+          </DialogTitle>
           <DialogDescription>
-            {plan
-              ? eligibleCount > 0
-                ? t(dialogPluralKey(`bulkWill.${current}`, eligibleCount), { count: eligibleCount })
-                : t(`bulkNone.${current}`)
-              : t("loadingOrders")}
+            {report
+              ? t(dialogPluralKey("bulkFailed", outcome.failures.length), { count: outcome.failures.length })
+              : readyCount === undefined
+                ? ready.error ? getServerFnError(ready.error, tl("loadOrdersFailed")) : t("loadingOrders")
+                : eligibleCount > 0
+                  ? t(dialogPluralKey(`bulkWill.${current}`, eligibleCount), { count: shownCount })
+                  : t(`bulkNone.${current}`)}
           </DialogDescription>
         </DialogHeader>
 
-        {note ? <p className="text-body text-muted-foreground">{note}</p> : null}
+        {matching && !report && !readyCapped && eligibleCount > 0 && selectedCount > eligibleCount ? (
+          <p className="text-body text-muted-foreground">
+            {t(dialogPluralKey("matchingStay", selectedCount - eligibleCount), { count: selectedCount - eligibleCount })}
+          </p>
+        ) : null}
         {plan && plan.skipped.length > 0 ? (
           <ul className="space-y-1 text-body text-muted-foreground">
             {plan.skipped.map((group) => (
@@ -180,7 +205,7 @@ export function BulkOrdersDialog({
           </ul>
         ) : null}
 
-        {current === "send" ? (
+        {current === "send" && !report ? (
           <div className="space-y-3">
             <Field id="bulk-send-courier" label={t("courierNameOptional")}>
               <Input
@@ -202,7 +227,7 @@ export function BulkOrdersDialog({
             </Field>
           </div>
         ) : null}
-        {current === "ship" && action !== null ? (
+        {current === "ship" && action !== null && !report ? (
           <CourierPicker value={providerId} onChange={setProviderId} disabled={running} />
         ) : null}
         {courier && outsideCourier.length > 0 ? (
@@ -212,15 +237,17 @@ export function BulkOrdersDialog({
         ) : null}
 
         {outcome && outcome.failures.length > 0 ? (
-          <div className="space-y-1 border-t pt-4 text-body" role="status">
-            <p className="font-medium">
-              {t("bulkResult", { done: outcome.succeeded.length, total: outcome.succeeded.length + outcome.failures.length })}
-            </p>
-            <p className="text-muted-foreground">{t(dialogPluralKey("bulkFailedStay", outcome.failures.length), { count: outcome.failures.length })}</p>
+          <div className={cn("space-y-1 text-body", !report && "border-t pt-4")} role="status">
+            {report ? null : (
+              <>
+                <p className="font-medium">{t("bulkResult", { done: succeeded, total: succeeded + outcome.failures.length })}</p>
+                <p className="text-muted-foreground">{t(dialogPluralKey("bulkFailedStay", outcome.failures.length), { count: outcome.failures.length })}</p>
+              </>
+            )}
             <ul className="space-y-1 text-muted-foreground">
               {visibleFailures.map((failure) => (
                 <li key={failure.orderId} className="break-words">
-                  <span className="font-medium text-foreground">{numberOf(failure.orderId)}</span>: {failure.error}
+                  <span className="font-medium text-foreground">{numberOf(failure)}</span>: {failure.error}
                 </li>
               ))}
             </ul>
@@ -230,18 +257,17 @@ export function BulkOrdersDialog({
 
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={running}>
-            {tr("cancel")}
+            {tr(report ? "close" : "cancel")}
           </Button>
-          <Button
-            variant={current === "archive" ? "outline" : "default"}
+          {report ? null : <Button
             loading={running}
             disabled={blocked}
             onClick={() => {
-              if (plan && !blocked && !running) onRun(plan.eligible, { courierName, note: sendNote, providerId });
+              if (!blocked && !running) onRun(plan?.eligible ?? [], { courierName, note: sendNote, providerId });
             }}
           >
             {t(dialogPluralKey(`bulkRun.${current}`, titleCount))}
-          </Button>
+          </Button>}
         </DialogFooter>
       </DialogContent>
     </Dialog>
