@@ -11,7 +11,7 @@
 // units a refund's gift-card settlement withheld. A buyer's return leaves
 // them as they are: what comes back is owed money, never another unit.
 import type { Database } from "@scalius/database/client";
-import { orderItems, orderRefundLines, orderRefunds, orders, orderWithheldUnits } from "@scalius/database/schema";
+import { orderFulfillmentLines, orderItems, orderRefundLines, orderRefunds, orderReturnLines, orderReturns, orders, orderWithheldUnits } from "@scalius/database/schema";
 import { and, eq, sql, type SQL } from "drizzle-orm";
 import type { SQLiteColumn } from "drizzle-orm/sqlite-core";
 import { qualifiedColumn } from "../../utils/qualified-column";
@@ -28,6 +28,20 @@ export function unitsNeverSentSql(): SQL<number> {
 /** Units of the `order_items` row that had left when they were refunded: kept back once they are in the store again without a return. */
 export function unitsRefundedAfterSql(): SQL<number> {
   return refundedUnitsSql(qualifiedColumn(orderItems.id), UNITS_THAT_HAD_LEFT);
+}
+
+/**
+ * A hand-over whose units came back, or are coming back, on a return: undone,
+ * the same units would be back in the store twice. It was carried, whatever
+ * its courier says later, and the rest of it comes back on a return too.
+ */
+export function handOverReturnedSql(fulfillmentId: SQLiteColumn): SQL<boolean> {
+  return sql<boolean>`EXISTS (SELECT 1 FROM ${orderFulfillmentLines} INNER JOIN ${orderItems} ON ${qualifiedColumn(orderItems.id)} = ${qualifiedColumn(orderFulfillmentLines.orderItemId)}
+    WHERE ${qualifiedColumn(orderFulfillmentLines.fulfillmentId)} = ${qualifiedColumn(fulfillmentId)}
+      AND ${qualifiedColumn(orderItems.fulfilledQuantity)} - ${qualifiedColumn(orderFulfillmentLines.quantity)} < COALESCE((
+        SELECT SUM(CASE WHEN ${qualifiedColumn(orderReturns.status)} = 'requested' THEN ${qualifiedColumn(orderReturnLines.requestedQuantity)} ELSE ${qualifiedColumn(orderReturnLines.approvedQuantity)} END)
+        FROM ${orderReturnLines} INNER JOIN ${orderReturns} ON ${qualifiedColumn(orderReturns.id)} = ${qualifiedColumn(orderReturnLines.returnId)}
+        WHERE ${qualifiedColumn(orderReturnLines.orderItemId)} = ${qualifiedColumn(orderItems.id)} AND ${qualifiedColumn(orderReturns.status)} NOT IN ('cancelled', 'rejected')), 0))`;
 }
 
 /** Units of the `order_items` row that must not be handed over. Correlated to it. */
