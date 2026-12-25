@@ -11162,7 +11162,16 @@ interface InputBase {
     visibleWhen?: PluginUiCondition;
 }
 export type JsonPrimitive = string | number | boolean | null;
-export declare function parsePluginUiActionResult(value: unknown): PluginUiActionResult;
+export declare function parsePluginUiActionResult(value: unknown): {
+    ok: true;
+    result: PluginUiActionResult;
+} | {
+    ok: false;
+    issues: Array<{
+        path: string;
+        message: string;
+    }>;
+};
 export declare function parsePluginUiDocument(value: unknown, surface?: PluginUiSurface): PluginUiParseResult;
 export declare const PLUGIN_UI_CHART_FORMATS: readonly [
     "number",

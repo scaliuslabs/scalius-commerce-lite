@@ -3,6 +3,7 @@
 import { z } from "zod";
 import { serializeSchemaJsonLd } from "./html";
 import { pluginKeySchema } from "./manifest-patterns";
+import { nameKnownKeys } from "./unknown-keys";
 
 export { serializeJsonLd } from "./html";
 
@@ -138,4 +139,13 @@ export function parsePluginPageOutput(value: unknown): PluginPageOutput | null {
   if (!("page" in value) && !("redirect" in value)) return null;
   const parsed = pluginPageOutputSchema.safeParse(value);
   return parsed.success ? parsed.data : null;
+}
+
+/** Why an answer that means to be a page or a redirect is neither; null for a good one and for plain JSON. */
+export function pluginPageOutputProblem(value: unknown): string | null {
+  if (typeof value !== "object" || value === null) return null;
+  const [page, redirect] = pluginPageOutputSchema.options;
+  const schema = "page" in value ? page : "redirect" in value ? redirect : null;
+  const issue = schema?.safeParse(value, { error: nameKnownKeys }).error?.issues[0];
+  return issue ? `${issue.path.join(".") || "(root)"}: ${issue.message}` : null;
 }

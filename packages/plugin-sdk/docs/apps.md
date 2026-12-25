@@ -431,7 +431,7 @@ Admin pages, cards, actions and widgets are drawn by the dashboard from a declar
 
 ### Forms
 
-- Inputs belong in a `ui.form(ui.route(name), submitLabel, children)`; the form sends `{ values }` (by input name) to that admin route, which answers `ui.result(...)` (a toast, `errors` by input name, `refresh`, `navigate` or a new `ui`). The dashboard checks what it can first (required, lengths, bounds, formats); check again in your route.
+- Inputs belong in a `ui.form(ui.route(name), submitLabel, children)`; the form sends `{ values }` (by input name) to that admin route, which answers `ui.result(...)` (a toast, `errors` by input name, `refresh`, `navigate` or a new `ui`), or an empty body when there is nothing to say. The dashboard checks what it can first (required, lengths, bounds, formats); check again in your route.
 - A form about one record carries its id in `body`: `ui.route("save", { body: { id, revision } })` arrives as `request.body.id` and `request.body.revision`, beside `adminContext(request).values`. Link from a list to one record of the same page with `ui.to.page("charts", { chart: id })`, read as `request.query.chart`.
 - `ui.multiSelect(name, label, options, { min?, max? })`: ticks for up to 7 options, a searched list with chips beyond. Sends the chosen values in the options' order.
 - `ui.moneyField(name, label, { currency?, value?, min?, max? })`: typed and shown as the dashboard types money (the currency's symbol and decimals, the store's whole-unit rule for its own currency). `value`, `min` (default 0) and `max` are integer minor units of `currency` (default: the store's). Sends `{ amountMinor, currency }` or null.
@@ -652,6 +652,7 @@ With the Sensitive `write_webhooks` scope, an app keeps up to 5 webhook endpoint
 | Event handler throws or times out | Retried on the schedule above; then exhausted and retryable by the merchant |
 | App not running | Events wait (bounded); routes do not answer; jobs fail with `app_inactive` |
 | Checkout function throws, times out, answers invalidly or exceeds its reads | Left out (`onError: "skip"`), or checkout stops with the store's buyer-safe text (`onError: "block"`, four points only) |
+| An admin route answers something the dashboard cannot read | Staff are told: for a button or form also that it may have been done. The reason is in the app's log |
 | Buyer UI extension fails | Omitted; it never blocks checkout |
 | Storefront component or skin fails or is late | Core draws its own unit (or nothing for a section); the page is not cached |
 | Provider operation fails | Follows the `ProviderError` category: `declined`, `retryable` (with `uncertain`), `misconfigured`. Anything else counts as retryable and uncertain. |
