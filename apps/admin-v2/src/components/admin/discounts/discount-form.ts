@@ -491,6 +491,17 @@ export function draftToInput(draft: DiscountDraft, currencyCode: string): Discou
   };
 }
 
+/**
+ * What an edit sends of the codes: none unless the code or the method
+ * changed. The form shows the first code of a discount that can hold
+ * thousands, and a list sent replaces them all.
+ */
+export function withoutUnchangedCodes<Input extends { codes?: unknown }>(input: Input, draft: DiscountDraft, saved: DiscountDraft): Omit<Input, "codes"> & Partial<Pick<Input, "codes">> {
+  if (draft.method !== saved.method || draft.code !== saved.code) return input;
+  const { codes: _unchanged, ...rest } = input;
+  return rest;
+}
+
 /** Classes this draft may combine with (its own class never; nor shipping when it bundles free shipping). */
 export function combinableClasses(draft: DiscountDraft): DiscountClass[] {
   return (["product", "order", "shipping"] as const).filter((item) =>
