@@ -1394,3 +1394,11 @@ export async function applyDeliveryZoneTemplate(
         rethrowZoneWriteConflict(error);
     }
 }
+
+/** Whether the store offers local pickup (one indexed probe): without it, a cart that ships is handed over in its delivery country. */
+export async function storeOffersPickup(db: Database): Promise<boolean> {
+    const row = await db.select({ id: shippingMethods.id }).from(shippingMethods)
+        .where(and(eq(shippingMethods.kind, "pickup"), eq(shippingMethods.isActive, true), isNull(shippingMethods.deletedAt)))
+        .limit(1).get();
+    return row !== undefined;
+}

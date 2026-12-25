@@ -16,6 +16,16 @@ const ATTEMPTS = 3;
 export type AccessStep = readonly unknown[];
 
 /**
+ * The count alone, for a write that asks nobody: the identity provider's
+ * handoff and the code's own roles. It opens their batch, so a change checked
+ * before them is refused.
+ */
+export function accessMoved(db: Database) {
+  return db.insert(systemKv).values({ key: REVISION_KEY, value: "1" })
+    .onConflictDoUpdate({ target: systemKv.key, set: { value: sql`CAST(CAST(${systemKv.value} AS INTEGER) + 1 AS TEXT)` } });
+}
+
+/**
  * Runs `change`: it checks, then writes everything in one batch that begins
  * with `step`. Nothing is written when access moved in between, so `change`
  * runs again; it must do nothing else that lasts before its batch.
@@ -27,8 +37,7 @@ export async function inAccessStep<T>(db: Database, change: (step: AccessStep) =
     try {
       return await change([
         buildBatchGuard(db, sql`${stored} = ${revision}`, MOVED),
-        db.insert(systemKv).values({ key: REVISION_KEY, value: "1" })
-          .onConflictDoUpdate({ target: systemKv.key, set: { value: String(Number(revision) + 1) } }),
+        accessMoved(db),
       ]);
     } catch (error) {
       if (!isBatchGuardError(error, MOVED)) throw error;

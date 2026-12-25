@@ -54,7 +54,6 @@ export const translationsMessages = defineMessages({
     machineTitle: "Machine translation",
     machineDescription: "An app can translate your text in the editor for you to check. Scalius has no built-in translation service.",
     machineEmpty: "No app offers machine translation yet. Type each translation yourself.",
-    machineLoadFailed: "Couldn't load the translation apps.",
     // Translate & adapt
     translateTitle: "Translate & adapt",
     translateDescription: "Write your store's text in each language. A missing translation shows the default language.",
@@ -186,7 +185,6 @@ export const translationsMessages = defineMessages({
     machineTitle: "মেশিন অনুবাদ",
     machineDescription: "একটি অ্যাপ এডিটরে আপনার লেখা অনুবাদ করে দিতে পারে, আপনি দেখে নেবেন। Scalius-এ নিজস্ব অনুবাদ সেবা নেই।",
     machineEmpty: "এখনো কোনো অ্যাপ মেশিন অনুবাদ দেয় না। প্রতিটি অনুবাদ নিজে লিখুন।",
-    machineLoadFailed: "অনুবাদ অ্যাপগুলো লোড করা যায়নি।",
     translateTitle: "অনুবাদ ও মানিয়ে নেওয়া",
     translateDescription: "প্রতিটি ভাষায় আপনার স্টোরের লেখা লিখুন। অনুবাদ না থাকলে ডিফল্ট ভাষা দেখায়।",
     translateLoadFailed: "অনুবাদ লোড করা যায়নি",

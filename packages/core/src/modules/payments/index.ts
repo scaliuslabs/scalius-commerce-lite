@@ -67,7 +67,7 @@ export {
   RECORDED_PAYMENT_METHOD,
   paymentProvidersFor,
 } from "./gateways/registry";
-export type { CheckoutGatewayPrecommitInput, PaymentProviders, PaymentProvidersSource } from "./gateways/registry";
+export type { PaymentProviders, PaymentProvidersSource } from "./gateways/registry";
 
 export { checkStripeKeys } from "./gateways/stripe";
 
@@ -75,6 +75,7 @@ export { checkStripeKeys } from "./gateways/stripe";
 export {
   getStripeSettings,
   getActivePaymentMethods,
+  getCheckoutPaymentRules,
 } from "./gateway-settings";
 export type {
   StripeSettings,

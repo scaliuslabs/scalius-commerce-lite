@@ -483,6 +483,7 @@ app.openapi(movementsExportRoute, async (c) => {
     c.header("X-Content-Type-Options", "nosniff");
     c.header("X-Export-Max-Rows", String(input.maxRows));
     c.header("X-Export-Row-Count", String(artifact.rowCount));
+    c.header("X-Export-Limited", artifact.limited ? "true" : "false");
     c.header("X-Artifact-Max-Bytes", String(INVENTORY_MOVEMENT_EXPORT_MAX_BYTES));
     return c.body(artifact.body);
 });

@@ -186,7 +186,7 @@ app.openapi(createRoute({
     cursor: query.cursor,
     limit: query.limit,
     where,
-    ids: (condition, limit) => db.select({ id: customerSegments.id }).from(customerSegments).where(condition).orderBy(...keysetOrderBy(order)).limit(limit).all(),
+    ids: (fields, condition, limit) => db.select(fields).from(customerSegments).where(condition).orderBy(...keysetOrderBy(order)).limit(limit).all(),
     load: async (ids) => (await getCustomerSegmentsByIds(db, ids)).map((record) => segmentResource(record, currency)),
   });
   return ok(c, { segments: page.items, nextCursor: page.nextCursor });

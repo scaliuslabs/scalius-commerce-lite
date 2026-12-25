@@ -128,7 +128,7 @@ export async function getStorefrontProductCardsBySlugs(
     const decimalPlaces = marketDecimalPlaces(market, storeDecimalPlacesFromCode(rows[0]?.storeCurrencyCode));
     const [priced, cardData] = await Promise.all([
         priceProductCards(db, market, rows),
-        loadCatalogCardData(db, rows, decimalPlaces, marketShopAmounts(market, "fee")),
+        loadCatalogCardData(db, rows, pricing?.presence ?? null, decimalPlaces, marketShopAmounts(market, "fee")),
     ]);
 
     // Each card (its product, SKUs, stock band, prices and images), its handles, and for a handle

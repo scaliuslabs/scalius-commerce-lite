@@ -8841,7 +8841,8 @@
           },
           "body": {
            "type": "string",
-           "nullable": true
+           "nullable": true,
+           "description": "The line's words. On `request_submitted` they are the buyer's own: an app without `read_conversations` gets null, here and in `data.reason`."
           },
           "data": {
            "type": "object",
