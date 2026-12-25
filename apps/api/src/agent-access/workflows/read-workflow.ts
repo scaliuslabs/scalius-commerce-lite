@@ -2,6 +2,7 @@
 // lists fixed read steps and the fields each answers with. The catalogue is
 // checked when it is generated (catalog.ts); here a card's steps get their
 // inputs, and an answer is cut to its reviewed fields.
+import type { AgentOperationInput } from "../dispatch-error";
 import type { AgentWorkflowCard, AgentWorkflowCatalog, AgentWorkflowIntentRoute, AgentWorkflowOutputField, AgentWorkflowOutputProjection } from "./types";
 
 type Scalar = string | number | boolean | null;
@@ -12,7 +13,7 @@ export interface WorkflowReadStep {
   /** `<phase>.<step>`: the key of its answer. */
   namespace: string;
   operationId: string;
-  input: { path?: Record<string, string | number | boolean>; query?: Record<string, unknown>; body?: unknown };
+  input: Pick<AgentOperationInput, "path" | "query" | "body">;
   output: AgentWorkflowOutputProjection;
 }
 
