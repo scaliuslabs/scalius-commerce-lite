@@ -654,7 +654,7 @@ export const MERCHANT_TASKS: readonly MerchantTask[] = [
   },
   {
     n: 23,
-    budget: { calls: 11, describes: 1, resultBytes: 13200 },
+    budget: { calls: 11, describes: 1, resultBytes: 15300 },
     prompt: () => "Charge 5% VAT on Bangladesh orders",
     ops: ["dashboard.resources.tax_regions.create", "dashboard.resources.tax_rates.create"],
     grant: "full",

@@ -67,7 +67,7 @@ export interface StableSchemas {
   StoreLanguage: { locale: string; published: boolean; isDefault: boolean; presences: Array<string>; livePaths: Array<string>; translatedResources: number };
   SupplierResource: { id: string; name: string; contactName: string | null; phone: string | null; email: string | null; notes: string | null; status: "active" | "archived" | (string & {}); revision: number; createdAt: string; updatedAt: string };
   TaxClassResource: { id: string; name: string; description: string | null; isExempt: boolean; revision: number; createdAt: string; updatedAt: string };
-  TaxClassificationResource: { kind: "product" | "variant" | (string & {}); id: string; productId: string; taxClassId: string | null; revision: number; updatedAt: string };
+  TaxClassificationResource: { kind: "product" | "variant" | (string & {}); id: string; productId: string; productName: string; variantLabel: string | null; sku: string | null; taxClassId: string | null; revision: number; updatedAt: string };
   TaxRateResource: { id: string; taxRegionId: string; name: string; taxClass: { id: string; name: string; isExempt: boolean }; rateBps: number; priority: number; isCompound: boolean; combinable: boolean; isActive: boolean; revision: number; createdAt: string; updatedAt: string };
   TaxRegionResource: { id: string; countryCode: string; kind: "country" | "admin_area" | "postal_prefix" | "place" | (string & {}); adminArea: string | null; postalPrefix: string | null; place: { id: string; type: "city" | "zone" | "area" | (string & {}); name: string | null } | null; providerId: string | null; revision: number; taxEnabled: boolean; taxShipping: boolean; rates: Array<{ id: string; name: string; taxClass: { id: string; name: string; isExempt: boolean }; rateBps: number; priority: number; isCompound: boolean; combinable: boolean; isActive: boolean; revision: number }>; createdAt: string; updatedAt: string };
   TaxSettingsResource: { enabled: boolean; taxShipping: boolean; defaultTaxClassId: string | null; shippingTaxClassId: string | null; displayLabel: string; providerId: string; revision: number; createdAt: string | null; updatedAt: string | null };
@@ -1224,7 +1224,7 @@ export interface StableOperations {
   };
   /** GET /api/v1/admin/resources/tax-classifications */
   "tax_classifications.list": {
-    input: { query?: { cursor?: string; limit?: number; updatedSince?: string; kind?: "product" | "variant"; productId?: string; taxClassId?: string } };
+    input: { query?: { cursor?: string; limit?: number; updatedSince?: string; kind?: "product" | "variant"; productId?: string; taxClassId?: string; search?: string; order?: "oldest" | "newest" } };
     data: { taxClassifications: Array<StableSchemas["TaxClassificationResource"]>; nextCursor: string | null };
   };
   /** PUT /api/v1/admin/resources/tax-classifications */
@@ -1234,7 +1234,7 @@ export interface StableOperations {
   };
   /** POST /api/v1/admin/resources/tax-rates */
   "tax_rates.create": {
-    input: { body: { taxRegionId: string; taxClassId: string; name: string; rateBps: number; priority?: number; isCompound?: boolean; combinable?: boolean; isActive?: boolean }; idempotencyKey?: string };
+    input: { body: { taxRegionId: string; taxClassId?: string; name: string; rateBps: number; priority?: number; isCompound?: boolean; combinable?: boolean; isActive?: boolean; newTaxClassName?: string }; idempotencyKey?: string };
     data: { taxRate: StableSchemas["TaxRateResource"] };
   };
   /** DELETE /api/v1/admin/resources/tax-rates/{id} */

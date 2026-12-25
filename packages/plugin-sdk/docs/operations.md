@@ -5817,6 +5817,8 @@ Parameters:
 | `kind` | query | "product" \| "variant" |  | default `"product"` |
 | `productId` | query | string |  | Only this product (kind product) or its SKUs (kind variant); 1 to 180 characters |
 | `taxClassId` | query | string |  | Only products or SKUs put in this class; 1 to 180 characters |
+| `search` | query | string |  | Only products whose name or slug holds it, or SKUs whose code, options or product name does; 1 to 180 characters |
+| `order` | query | "oldest" \| "newest" |  | `oldest`: least recently updated first, for a sync; `newest`: the latest change first; default `"oldest"` |
 
 Response `data`:
 
@@ -5857,13 +5859,14 @@ Body:
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
 | `taxRegionId` | string | yes | The region it applies in; 1 to 180 characters |
-| `taxClassId` | string | yes | An active tax class (tax_classes.list); 1 to 180 characters |
+| `taxClassId` | string |  | An active tax class (tax_classes.list). Send it or `newTaxClassName`, one of the two; 1 to 180 characters |
 | `name` | string | yes | 1 to 120 characters |
 | `rateBps` | number | yes | Basis points, 0 to 10000 with up to two decimals: 1500 is 15%, 997.5 is 9.975%; 0 to 10000 |
 | `priority` | integer |  | Lower first (default 0); a compound rate applies on top of the tax before it; 0 to 1000; default `0` |
 | `isCompound` | boolean |  | default `false` |
 | `combinable` | boolean |  | Applies with the broader regions' rates of its class instead of replacing them (default false); default `false` |
 | `isActive` | boolean |  | default `true` |
+| `newTaxClassName` | string |  | Starts a tax class of this name with the rate, in one step; the store's default class when it has none; 1 to 120 characters |
 
 Response `data`:
 
@@ -7925,6 +7928,9 @@ Type: { type: "resource", resourceType: "page" | "category" | "collection" | "pr
 | `kind` | "product" \| "variant" | yes | A product, or one of its SKUs |
 | `id` | string | yes | The product's id, or the SKU's |
 | `productId` | string | yes |  |
+| `productName` | string | yes |  |
+| `variantLabel` | string \| null | yes | A SKU's options (`Red / M`); null for a product and for a product's only SKU |
+| `sku` | string \| null | yes | A SKU's code; null for a product |
 | `taxClassId` | string \| null | yes | Its class; null: a product uses the store's default class (tax_settings), a SKU its product's class |
 | `revision` | integer | yes | The product's revision (a SKU's is its product's): send it as `expectedRevision`. Any product write advances it; at least 0 |
 | `updatedAt` | string | yes | ISO 8601 date-time |
