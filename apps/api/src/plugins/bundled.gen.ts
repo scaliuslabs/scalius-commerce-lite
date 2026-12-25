@@ -7,7 +7,7 @@ import type { BundledPluginEntry } from "./loaders/bundled";
 export const BUNDLED_PLUGINS: Readonly<Record<string, BundledPluginEntry>> = {
   "scalius.bangladesh": {
     version: "2.1.6",
-    sha256: "2b5a638ecca372e77a12b1d2256134bc1ca3ebe8e1fd9650ba8f00895410f8a5",
+    sha256: "8def39dcd8e8662f8338c184ab1b2f498f545befcc7ae94c2d255cf4deaf179e",
     load: () => import("../../../../plugins/bangladesh/src/index"),
   },
   "scalius.noor": {

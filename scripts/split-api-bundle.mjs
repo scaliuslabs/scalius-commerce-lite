@@ -24,6 +24,24 @@ const root = resolve(import.meta.dirname, "..");
 const apiDir = join(root, "apps/api");
 const DIST = join(apiDir, "dist");
 
+/** Workers from this compatibility date compile a module when something first imports it. */
+export const LAZY_MODULES_DATE = "2026-11-17";
+
+/**
+ * Why `config` cannot upload the split bundle, or null. Under the older module
+ * registry an isolate compiles every uploaded module at its start, so the
+ * split would save nothing. The flags override the date either way.
+ */
+export function splitRefusal(config, path) {
+  const flags = config.compatibility_flags ?? [];
+  if (flags.includes("legacy_module_registry")) {
+    return `${path} has the compatibility flag "legacy_module_registry", so every isolate would compile the whole API Worker at its start. Remove the flag.`;
+  }
+  if (flags.includes("new_module_registry") || String(config.compatibility_date ?? "") >= LAZY_MODULES_DATE) return null;
+  const current = JSON.parse(stripJsonc(readFileSync(join(apiDir, "wrangler.jsonc"), "utf8"))).compatibility_date;
+  return `${path} has ${config.compatibility_date ? `"compatibility_date": "${config.compatibility_date}"` : "no compatibility_date"}. Before ${LAZY_MODULES_DATE} every isolate compiles the whole API Worker at its start. Set "compatibility_date": "${current}", the date this release is tested with.`;
+}
+
 /** The generated config that uploads the split bundle of `config`. */
 export function splitConfigPath(config = join(apiDir, "wrangler.jsonc")) {
   return join(dirname(resolve(apiDir, config)), "wrangler.split.gen.json");
