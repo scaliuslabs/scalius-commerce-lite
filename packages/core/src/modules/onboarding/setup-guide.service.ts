@@ -89,7 +89,7 @@ export async function getSetupGuideFacts(db: Database): Promise<SetupGuideFacts>
             draftProducts: sql<number>`(SELECT COUNT(*) FROM (
                 SELECT 1 FROM ${products} WHERE ${products.isActive} = 0 AND ${products.deletedAt} IS NULL
                 LIMIT ${DRAFT_PRODUCT_COUNT_CAP}
-            ))`,
+            ) AS draft_rows)`,
             // The newest by products_public_newest_idx alone: an id tie-break sorted every product
             // an import created in the same second before taking one.
             newestDraftProductId: sql<string | null>`(SELECT ${products.id} FROM ${products}
@@ -138,7 +138,7 @@ export async function getSetupGuideFacts(db: Database): Promise<SetupGuideFacts>
                     )
                   )
                 LIMIT ${ONLINE_PAID_PRODUCT_COUNT_CAP}
-            ))`,
+            ) AS online_paid_rows)`,
         })
         .from(sql`(SELECT 1 AS one) AS setup_guide_state`)
         .get();
