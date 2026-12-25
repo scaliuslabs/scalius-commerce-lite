@@ -3,6 +3,7 @@
 // The buyer is on the cart already: the words say what to change here, never
 // "return to your cart" (the checkout's own wording, for the payment step).
 // `storeCantTakePaymentText` is said on both: nothing the buyer changes helps.
+import { currencyName } from "./country-name";
 import type { NoMethodFacts } from "./checkout/no-payment-method";
 import { formatMoney } from "./currency";
 import { isPayLaterMethod, openPaymentMethods } from "@scalius/shared/open-payment";
@@ -61,16 +62,6 @@ export function storeCantTakePaymentText(
   return [words.storeCantTakePayment, ...(later ? [words.payLaterSignIn(later.name?.trim() || later.id || "")] : [])].join(" ");
 }
 
-/** "British Pound (GBP)": a currency by its name in the page's language. */
-function currencyName(code: string, language: string): string {
-  try {
-    const name = new Intl.DisplayNames([language, "en"], { type: "currency" }).of(code);
-    return name && name !== code ? `${name} (${code})` : code;
-  } catch {
-    return code;
-  }
-}
-
 /** What to do where the order's currency or amount is why nothing can pay; null for every other reason. */
 export function noMethodText(
   none: NoMethodFacts | null,
@@ -78,7 +69,7 @@ export function noMethodText(
   language: string = pageLanguage(),
 ): string | null {
   const words = cartPaymentCopy(language);
-  if (none?.reason === "currency") return words.noMethodForCurrency(currencyName(order.currency, language || "en"));
+  if (none?.reason === "currency") return words.noMethodForCurrency(currencyName(order.currency, storefrontLanguage(language)));
   if (none?.reason !== "amount" || order.amount === undefined) return null;
   const money = (amount: number) => formatMoney(amount, { code: order.currency });
   if (none.atLeast !== null && order.amount < none.atLeast) return words.tooSmallToPay(money(none.atLeast));

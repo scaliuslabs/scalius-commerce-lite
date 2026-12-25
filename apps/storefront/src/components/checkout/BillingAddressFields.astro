@@ -10,8 +10,8 @@
 // `path`. Either way CSS alone shows it, so the form works without
 // JavaScript; with it, the country's rules hide the fields it does not use.
 // The API decides either way.
+import { countryChoices } from "@/lib/country-name";
 import { billingAddressNeed } from "@scalius/shared/billing-address";
-import { shippingCountryName } from "@/lib/checkout/shipping-country";
 import { BILLING_ADDRESS_FIELDS, BILLING_FIELD_RULE, MINIMAL_BILLING_FIELDS, type BillingAddressField } from "@/lib/checkout/billing-address";
 
 interface Props {
@@ -21,7 +21,7 @@ interface Props {
   /** Settings → Checkout: every order asks for a full billing address. */
   requireFull: boolean;
   labels: Record<BillingAddressField | "heading" | "sameAsShipping" | "help" | "country", string>;
-  language?: string;
+  language: string;
   labelClass: string;
   fieldClass: string;
   /** A page that knows its path renders it as is (the cart page follows its root's data attributes). */
@@ -38,14 +38,12 @@ interface Props {
 }
 
 const {
-  countries, selected, requireFull, labels, language = "en", labelClass, fieldClass, path, values = {}, sameAsShipping = true,
+  countries, selected, requireFull, labels, language, labelClass, fieldClass, path, values = {}, sameAsShipping = true,
   requiredFields = [], errors = {}, focusFirstError = false,
 } = Astro.props;
 // With a known path, the section shows only when checkout asks for a billing address.
 const need = path ? billingAddressNeed({ path, requireFullBillingAddress: requireFull }) : null;
-const options = countries
-  .map((code) => ({ code, name: shippingCountryName(code, language) }))
-  .sort((left, right) => left.name.localeCompare(right.name, language));
+const options = countryChoices(countries, language);
 // A minimal billing address keeps only what tax regions match on.
 const fields: readonly BillingAddressField[] = requireFull ? BILLING_ADDRESS_FIELDS : MINIMAL_BILLING_FIELDS;
 const firstError = focusFirstError ? fields.find((field) => errors[field]) : undefined;

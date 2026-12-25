@@ -1,9 +1,8 @@
 // The page the buyer opened decides the country of the address form. A saved
 // address in another country never moves it: it is offered under the country,
 // and only the buyer's press fills it in. Loaded when there is one to offer.
-import { storefrontLanguage } from "@/lib/storefront-language";
-import { pageLanguage } from "@/lib/store-time-zone";
-import { FOREIGN_ADDRESS_FIELDS, FOREIGN_FIELD_RULE, savedAddressCountry, shippingCountryName } from "./shipping-country";
+import { builtInWords, countryName } from "@/lib/country-name";
+import { FOREIGN_ADDRESS_FIELDS, FOREIGN_FIELD_RULE, savedAddressCountry } from "./shipping-country";
 
 export interface SavedAddress {
   countryCode?: string | null;
@@ -31,8 +30,7 @@ export function offerSavedAddress(saved: SavedAddress, edited: Set<string>, keep
   const country = select && savedAddressCountry(saved, [...select.options].map((option) => option.value));
   if (!select || !country || select.value === country) return;
 
-  // The country is named in the sentence's language: a German page of an English store reads "Germany".
-  const language = storefrontLanguage(pageLanguage());
+  const language = builtInWords();
   const copy = COPY[language];
   const offer = document.createElement("p");
   offer.id = OFFER_ID;
@@ -43,7 +41,7 @@ export function offerSavedAddress(saved: SavedAddress, edited: Set<string>, keep
   use.className = "min-h-11 font-medium text-foreground underline underline-offset-2 sm:min-h-0";
   use.textContent = copy.use;
   const sentence = document.createElement("span");
-  sentence.textContent = copy.elsewhere(shippingCountryName(country, language));
+  sentence.textContent = copy.elsewhere(countryName(country, language));
   offer.append(sentence, " ", use);
   // It names the account's address: gone with the account, and once the form stands there.
   const done = new AbortController();
