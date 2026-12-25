@@ -8,7 +8,7 @@
 // API's description of the app; no app code runs here.
 import { useEffect, useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { postApiV1AdminSettingsProvidersByIdTest } from "@scalius/api-client/sdk";
+import { postApiV1AdminSettingsProvidersByIdTest, postApiV1AdminSettingsProvidersByIdTurnOn } from "@scalius/api-client/sdk";
 import { Link } from "@tanstack/react-router";
 import { formatList } from "@scalius/shared/locale-words";
 import { apiData } from "~/lib/api";
@@ -57,6 +57,8 @@ import { AppIcon } from "./AppIcon";
 import { AppSettingControl, settingFieldId, type AppSettingsDraftApi } from "./AppSettingsForm";
 import { appPagePath } from "./ui/surfaces";
 import { useCommand } from "~/lib/use-command";
+import { turnOnRefusalText } from "~/i18n/service-answers";
+import { getServerFnError } from "~/lib/api-helpers";
 
 /** Provider kinds the store uses as soon as they are on (`apps/api/src/plugins/provider-adoption.ts`). */
 const USED_WHEN_ON: ReadonlySet<string> = new Set(["payment", "sms"]);
@@ -260,7 +262,7 @@ export function RunningDetail({ app, item, form, canManage, health, inRow = true
   );
   const links = [
     ...(unused === "hidden" ? [settingsLink("payment", t("showAtCheckout"))] : []),
-    ...(unused === "notChosen" ? [settingsLink("sms", t("chooseIn", { page: settingsPage(PROVIDER_CAPABILITY.sms.page) }))] : []),
+    ...(unused === "notChosen" && providers.some((provider) => provider.kind === "sms") ? [settingsLink("sms", t("chooseIn", { page: settingsPage(PROVIDER_CAPABILITY.sms.page) }))] : []),
     ...kinds.map((kind) => (
       <Link key={kind} to={PROVIDER_CAPABILITY[kind].to} search={PROVIDER_CAPABILITY[kind].search} className="text-link hover:underline">{t("chooseIn", { page: settingsPage(PROVIDER_CAPABILITY[kind].page) })}</Link>
     )),
@@ -308,6 +310,16 @@ function ConnectionCheck({ app, provider, named }: { app: AppDetail; provider: A
       void queryClient.invalidateQueries({ queryKey: queryKeys.apps.detail(app.id) });
     },
   });
+  const turnOn = useCommand({
+    mutationFn: () => apiData(postApiV1AdminSettingsProvidersByIdTurnOn({ path: { id: provider.id } })),
+    onSuccess: () => toast.success(t("turnedOnForBuyers", { name: provider.name })),
+    // The service's own words, when it refused.
+    onError: (error) => toast.error(turnOnRefusalText(error, provider.name) ?? getServerFnError(error, t("turnOnFailed"))),
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.apps.detail(app.id) });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.settings.all });
+    },
+  });
   const { connection } = provider;
   const prefix = named ? `${provider.name}: ` : "";
   return (
@@ -322,9 +334,14 @@ function ConnectionCheck({ app, provider, named }: { app: AppDetail; provider: A
         <p className="text-body text-muted-foreground">{prefix}{t("connectionUntested")}</p>
       )}
       {canManage ? (
-        <Button type="button" variant="outline" size="sm" loading={test.isPending} onClick={() => test.mutate()}>
-          {t(connection.status === "untested" ? "testConnection" : "testAgain")}
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          {provider.use === "hidden" || provider.use === "not_chosen" ? (
+            <Button type="button" size="sm" loading={turnOn.isPending} onClick={() => turnOn.mutate()}>{t("turnOnForBuyers")}</Button>
+          ) : null}
+          <Button type="button" variant="outline" size="sm" loading={test.isPending} onClick={() => test.mutate()}>
+            {t(connection.status === "untested" ? "testConnection" : "testAgain")}
+          </Button>
+        </div>
       ) : null}
       <span role="status" className="sr-only">
         {test.data ? test.data.message : test.isError ? t("testError") : ""}

@@ -6646,6 +6646,15 @@ export type TaxClassificationResource = {
      */
     id: string;
     productId: string;
+    productName: string;
+    /**
+     * A SKU's options (`Red / M`); null for a product and for a product's only SKU.
+     */
+    variantLabel: string | null;
+    /**
+     * A SKU's code; null for a product.
+     */
+    sku: string | null;
     /**
      * Its class; null: a product uses the store's default class (tax_settings), a SKU its product's class.
      */
@@ -9790,7 +9799,7 @@ export type AppDetail = AppSummary & {
         required: Array<string>;
         connection: AppProviderConnection;
         /**
-         * Whether the store uses it: a payment method checkout lists (offered), one hidden in Settings, Payments (hidden) or one that cannot charge the store currency (currency); the notification SMS service (chosen) or another one (not_chosen). Null for other kinds.
+         * Whether the store uses it: a payment method checkout lists (offered), one hidden in Settings, Payments (hidden) or one that cannot charge the store currency (currency); the SMS, e-mail or WhatsApp sender the store chose (chosen) or one it does not send through (not_chosen). Null for other kinds.
          */
         use: 'offered' | 'hidden' | 'currency' | 'chosen' | 'not_chosen' | null;
     }>;
@@ -10122,6 +10131,35 @@ export type ThemeAppPart = {
      * The app's name for the part; absent when it no longer declares it.
      */
     name?: string;
+};
+
+export type ServiceAnswer = {
+    /**
+     * <plugin id>:<provider id>.
+     */
+    id: string;
+    name: string;
+    kind: 'payment' | 'sms' | 'email' | 'messaging';
+    /**
+     * true: it gave no answer; false: it refused its keys.
+     */
+    silent: boolean;
+    /**
+     * The service's own words when it refused; empty when it was silent.
+     */
+    reason: string;
+    /**
+     * off: buyers do not meet it until it is turned on again. replaced: `standIn` sends in its place. accepted_before: it stays on, with keys it accepted earlier. only_code_sender: it stays on, because nothing else can send the codes buyers sign in with; those codes fail until it answers.
+     */
+    state: 'off' | 'replaced' | 'accepted_before' | 'only_code_sender';
+    /**
+     * The sender that took its place.
+     */
+    standIn: string | null;
+    /**
+     * Buyers get their sign-in codes through this kind of sender.
+     */
+    signInCodes: boolean;
 };
 
 export type RemovedAppData = {
@@ -40062,9 +40100,9 @@ export type PostApiV1AdminResourcesTaxRatesData = {
          */
         taxRegionId: string;
         /**
-         * An active tax class (tax_classes.list).
+         * An active tax class (tax_classes.list). Send it or `newTaxClassName`, one of the two.
          */
-        taxClassId: string;
+        taxClassId?: string;
         name: string;
         /**
          * Basis points, 0 to 10000 with up to two decimals: 1500 is 15%, 997.5 is 9.975%.
@@ -40080,6 +40118,10 @@ export type PostApiV1AdminResourcesTaxRatesData = {
          */
         combinable?: boolean;
         isActive?: boolean;
+        /**
+         * Starts a tax class of this name with the rate, in one step; the store's default class when it has none.
+         */
+        newTaxClassName?: string;
     };
     headers?: {
         /**
@@ -40530,6 +40572,14 @@ export type GetApiV1AdminResourcesTaxClassificationsData = {
          * Only products or SKUs put in this class.
          */
         taxClassId?: string;
+        /**
+         * Only products whose name or slug holds it, or SKUs whose code, options or product name does.
+         */
+        search?: string;
+        /**
+         * `oldest`: least recently updated first, for a sync; `newest`: the latest change first.
+         */
+        order?: 'oldest' | 'newest';
     };
     url: '/api/v1/admin/resources/tax-classifications';
 };
@@ -76273,6 +76323,66 @@ export type PostApiV1AdminSettingsProvidersByIdTestResponses = {
 
 export type PostApiV1AdminSettingsProvidersByIdTestResponse = PostApiV1AdminSettingsProvidersByIdTestResponses[keyof PostApiV1AdminSettingsProvidersByIdTestResponses];
 
+export type PostApiV1AdminSettingsProvidersByIdTurnOnData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/settings/providers/{id}/turn-on';
+};
+
+export type PostApiV1AdminSettingsProvidersByIdTurnOnErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Conflict
+     */
+    409: ErrorResponse;
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+    /**
+     * Service unavailable
+     */
+    503: ErrorResponse;
+};
+
+export type PostApiV1AdminSettingsProvidersByIdTurnOnError = PostApiV1AdminSettingsProvidersByIdTurnOnErrors[keyof PostApiV1AdminSettingsProvidersByIdTurnOnErrors];
+
+export type PostApiV1AdminSettingsProvidersByIdTurnOnResponses = {
+    /**
+     * On
+     */
+    200: {
+        success: true;
+        data: {
+            id: string;
+        };
+    };
+};
+
+export type PostApiV1AdminSettingsProvidersByIdTurnOnResponse = PostApiV1AdminSettingsProvidersByIdTurnOnResponses[keyof PostApiV1AdminSettingsProvidersByIdTurnOnResponses];
+
 export type PutApiV1AdminOrdersByIdStatusData = {
     body: {
         /**
@@ -92589,1394 +92699,14 @@ export type GetApiV1AdminTaxesResponses = {
     200: {
         success: true;
         data: {
-            settings: {
-                id: 'default';
-                enabled: boolean;
-                taxShipping: boolean;
-                defaultTaxClassId: string | null;
-                shippingTaxClassId: string | null;
-                displayLabel: string;
-                providerId: string;
-                version: number;
-                createdAt: string | number | null;
-                updatedAt: string | number | null;
-            };
-            classes: Array<{
-                id: string;
-                name: string;
-                description: string | null;
-                isExempt: boolean;
-                version: number;
-                createdAt: string | number | null;
-                updatedAt: string | number | null;
-                deletedAt: string | number | null;
-            }>;
-            regions: Array<{
-                id: string;
-                countryCode: string;
-                /**
-                 * `country` is where the store collects tax; the others are regions of it.
-                 */
-                kind: 'country' | 'admin_area' | 'postal_prefix' | 'place';
-                adminArea: string | null;
-                postalPrefix: string | null;
-                placeType: 'city' | 'zone' | 'area' | null;
-                placeId: string | null;
-                placeName: string | null;
-                /**
-                 * A country's tax provider; null uses the store-wide one.
-                 */
-                providerId: string | null;
-                rateCount: number;
-                version: number;
-                createdAt: string | number | null;
-                updatedAt: string | number | null;
-            }>;
-            rates: Array<{
-                id: string;
-                taxClassId: string;
-                /**
-                 * The region the rate applies in.
-                 */
-                taxRegionId: string;
-                name: string;
-                rateBps: number;
-                priority: number;
-                isCompound: boolean;
-                /**
-                 * Applies with the broader regions' rates of its class instead of replacing them.
-                 */
-                combinable: boolean;
-                isActive: boolean;
-                version: number;
-                createdAt: string | number | null;
-                updatedAt: string | number | null;
-            }>;
-            jurisdictions: Array<{
-                id: string;
-                name: string;
-                type: 'city' | 'zone' | 'area';
-                parentId: string | null;
-            }>;
+            taxSettings: TaxSettingsResource;
+            taxClasses: Array<TaxClassResource>;
+            taxRegions: Array<TaxRegionResource>;
         };
     };
 };
 
 export type GetApiV1AdminTaxesResponse = GetApiV1AdminTaxesResponses[keyof GetApiV1AdminTaxesResponses];
-
-export type GetApiV1AdminTaxesSettingsData = {
-    body?: never;
-    path?: never;
-    query?: never;
-    url: '/api/v1/admin/taxes/settings';
-};
-
-export type GetApiV1AdminTaxesSettingsErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-    /**
-     * Rate limit exceeded
-     */
-    429: ErrorResponse;
-    /**
-     * Server error
-     */
-    500: ErrorResponse;
-};
-
-export type GetApiV1AdminTaxesSettingsError = GetApiV1AdminTaxesSettingsErrors[keyof GetApiV1AdminTaxesSettingsErrors];
-
-export type GetApiV1AdminTaxesSettingsResponses = {
-    /**
-     * Tax settings
-     */
-    200: {
-        success: true;
-        data: {
-            settings: {
-                id: 'default';
-                enabled: boolean;
-                taxShipping: boolean;
-                defaultTaxClassId: string | null;
-                shippingTaxClassId: string | null;
-                displayLabel: string;
-                providerId: string;
-                version: number;
-                createdAt: string | number | null;
-                updatedAt: string | number | null;
-            };
-        };
-    };
-};
-
-export type GetApiV1AdminTaxesSettingsResponse = GetApiV1AdminTaxesSettingsResponses[keyof GetApiV1AdminTaxesSettingsResponses];
-
-export type PutApiV1AdminTaxesSettingsData = {
-    body: {
-        expectedVersion: number;
-        enabled: boolean;
-        taxShipping: boolean;
-        defaultTaxClassId: string | null;
-        shippingTaxClassId: string | null;
-        displayLabel: string;
-        /**
-         * The store-wide tax provider; omitted keeps the saved one.
-         */
-        providerId?: string;
-    };
-    path?: never;
-    query?: never;
-    url: '/api/v1/admin/taxes/settings';
-};
-
-export type PutApiV1AdminTaxesSettingsErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Conflict
-     */
-    409: ErrorResponse;
-    /**
-     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
-     */
-    413: {
-        success: false;
-        error: {
-            code: string;
-            message: string;
-            details?: unknown;
-        };
-    };
-};
-
-export type PutApiV1AdminTaxesSettingsError = PutApiV1AdminTaxesSettingsErrors[keyof PutApiV1AdminTaxesSettingsErrors];
-
-export type PutApiV1AdminTaxesSettingsResponses = {
-    /**
-     * Tax settings updated
-     */
-    200: {
-        success: true;
-        data: {
-            settings: {
-                id: 'default';
-                enabled: boolean;
-                taxShipping: boolean;
-                defaultTaxClassId: string | null;
-                shippingTaxClassId: string | null;
-                displayLabel: string;
-                providerId: string;
-                version: number;
-                createdAt: string | number | null;
-                updatedAt: string | number | null;
-            };
-        };
-    };
-};
-
-export type PutApiV1AdminTaxesSettingsResponse = PutApiV1AdminTaxesSettingsResponses[keyof PutApiV1AdminTaxesSettingsResponses];
-
-export type GetApiV1AdminTaxesClassesData = {
-    body?: never;
-    path?: never;
-    query?: {
-        page?: number;
-        limit?: number;
-        search?: string;
-    };
-    url: '/api/v1/admin/taxes/classes';
-};
-
-export type GetApiV1AdminTaxesClassesErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-    /**
-     * Rate limit exceeded
-     */
-    429: ErrorResponse;
-    /**
-     * Server error
-     */
-    500: ErrorResponse;
-};
-
-export type GetApiV1AdminTaxesClassesError = GetApiV1AdminTaxesClassesErrors[keyof GetApiV1AdminTaxesClassesErrors];
-
-export type GetApiV1AdminTaxesClassesResponses = {
-    /**
-     * Tax classes
-     */
-    200: {
-        success: true;
-        data: {
-            items: Array<{
-                id: string;
-                name: string;
-                description: string | null;
-                isExempt: boolean;
-                version: number;
-                createdAt: string | number | null;
-                updatedAt: string | number | null;
-                deletedAt: string | number | null;
-            }>;
-            total: number;
-            page: number;
-            limit: number;
-        };
-    };
-};
-
-export type GetApiV1AdminTaxesClassesResponse = GetApiV1AdminTaxesClassesResponses[keyof GetApiV1AdminTaxesClassesResponses];
-
-export type PostApiV1AdminTaxesClassesData = {
-    body: {
-        name: string;
-        description?: string | null;
-        isExempt?: boolean;
-    };
-    path?: never;
-    query?: never;
-    url: '/api/v1/admin/taxes/classes';
-};
-
-export type PostApiV1AdminTaxesClassesErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Conflict
-     */
-    409: ErrorResponse;
-    /**
-     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
-     */
-    413: {
-        success: false;
-        error: {
-            code: string;
-            message: string;
-            details?: unknown;
-        };
-    };
-};
-
-export type PostApiV1AdminTaxesClassesError = PostApiV1AdminTaxesClassesErrors[keyof PostApiV1AdminTaxesClassesErrors];
-
-export type PostApiV1AdminTaxesClassesResponses = {
-    /**
-     * Tax class created
-     */
-    201: {
-        success: true;
-        data: {
-            taxClass: {
-                id: string;
-                name: string;
-                description: string | null;
-                isExempt: boolean;
-                version: number;
-                createdAt: string | number | null;
-                updatedAt: string | number | null;
-                deletedAt: string | number | null;
-            };
-        };
-    };
-};
-
-export type PostApiV1AdminTaxesClassesResponse = PostApiV1AdminTaxesClassesResponses[keyof PostApiV1AdminTaxesClassesResponses];
-
-export type DeleteApiV1AdminTaxesClassesByIdData = {
-    body?: never;
-    path: {
-        id: string;
-    };
-    query: {
-        expectedVersion: number;
-    };
-    url: '/api/v1/admin/taxes/classes/{id}';
-};
-
-export type DeleteApiV1AdminTaxesClassesByIdErrors = {
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-    /**
-     * Conflict
-     */
-    409: ErrorResponse;
-};
-
-export type DeleteApiV1AdminTaxesClassesByIdError = DeleteApiV1AdminTaxesClassesByIdErrors[keyof DeleteApiV1AdminTaxesClassesByIdErrors];
-
-export type DeleteApiV1AdminTaxesClassesByIdResponses = {
-    /**
-     * Tax class deleted
-     */
-    200: {
-        success: true;
-        data: {
-            taxClass: {
-                id: string;
-                name: string;
-                description: string | null;
-                isExempt: boolean;
-                version: number;
-                createdAt: string | number | null;
-                updatedAt: string | number | null;
-                deletedAt: string | number | null;
-            };
-        };
-    };
-};
-
-export type DeleteApiV1AdminTaxesClassesByIdResponse = DeleteApiV1AdminTaxesClassesByIdResponses[keyof DeleteApiV1AdminTaxesClassesByIdResponses];
-
-export type PutApiV1AdminTaxesClassesByIdData = {
-    body: {
-        expectedVersion: number;
-        name: string;
-        description?: string | null;
-        isExempt?: boolean;
-    };
-    path: {
-        id: string;
-    };
-    query?: never;
-    url: '/api/v1/admin/taxes/classes/{id}';
-};
-
-export type PutApiV1AdminTaxesClassesByIdErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-    /**
-     * Conflict
-     */
-    409: ErrorResponse;
-    /**
-     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
-     */
-    413: {
-        success: false;
-        error: {
-            code: string;
-            message: string;
-            details?: unknown;
-        };
-    };
-};
-
-export type PutApiV1AdminTaxesClassesByIdError = PutApiV1AdminTaxesClassesByIdErrors[keyof PutApiV1AdminTaxesClassesByIdErrors];
-
-export type PutApiV1AdminTaxesClassesByIdResponses = {
-    /**
-     * Tax class updated
-     */
-    200: {
-        success: true;
-        data: {
-            taxClass: {
-                id: string;
-                name: string;
-                description: string | null;
-                isExempt: boolean;
-                version: number;
-                createdAt: string | number | null;
-                updatedAt: string | number | null;
-                deletedAt: string | number | null;
-            };
-        };
-    };
-};
-
-export type PutApiV1AdminTaxesClassesByIdResponse = PutApiV1AdminTaxesClassesByIdResponses[keyof PutApiV1AdminTaxesClassesByIdResponses];
-
-export type GetApiV1AdminTaxesRatesData = {
-    body?: never;
-    path?: never;
-    query?: {
-        page?: number;
-        limit?: number;
-        search?: string;
-        taxClassId?: string;
-        taxRegionId?: string;
-    };
-    url: '/api/v1/admin/taxes/rates';
-};
-
-export type GetApiV1AdminTaxesRatesErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-    /**
-     * Rate limit exceeded
-     */
-    429: ErrorResponse;
-    /**
-     * Server error
-     */
-    500: ErrorResponse;
-};
-
-export type GetApiV1AdminTaxesRatesError = GetApiV1AdminTaxesRatesErrors[keyof GetApiV1AdminTaxesRatesErrors];
-
-export type GetApiV1AdminTaxesRatesResponses = {
-    /**
-     * Tax rates
-     */
-    200: {
-        success: true;
-        data: {
-            items: Array<{
-                id: string;
-                taxClassId: string;
-                /**
-                 * The region the rate applies in.
-                 */
-                taxRegionId: string;
-                name: string;
-                rateBps: number;
-                priority: number;
-                isCompound: boolean;
-                /**
-                 * Applies with the broader regions' rates of its class instead of replacing them.
-                 */
-                combinable: boolean;
-                isActive: boolean;
-                version: number;
-                createdAt: string | number | null;
-                updatedAt: string | number | null;
-            }>;
-            total: number;
-            page: number;
-            limit: number;
-        };
-    };
-};
-
-export type GetApiV1AdminTaxesRatesResponse = GetApiV1AdminTaxesRatesResponses[keyof GetApiV1AdminTaxesRatesResponses];
-
-export type PostApiV1AdminTaxesRatesData = {
-    body: {
-        /**
-         * The rate's tax class. Send it or `newTaxClassName`, one of the two.
-         */
-        taxClassId?: string;
-        /**
-         * Starts a tax class of this name with the rate, in one step; the store's default class when it has none.
-         */
-        newTaxClassName?: string;
-        taxRegionId: string;
-        name: string;
-        rateBps: number;
-        priority?: number;
-        isCompound?: boolean;
-        combinable?: boolean;
-        isActive?: boolean;
-    };
-    path?: never;
-    query?: never;
-    url: '/api/v1/admin/taxes/rates';
-};
-
-export type PostApiV1AdminTaxesRatesErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Conflict
-     */
-    409: ErrorResponse;
-    /**
-     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
-     */
-    413: {
-        success: false;
-        error: {
-            code: string;
-            message: string;
-            details?: unknown;
-        };
-    };
-};
-
-export type PostApiV1AdminTaxesRatesError = PostApiV1AdminTaxesRatesErrors[keyof PostApiV1AdminTaxesRatesErrors];
-
-export type PostApiV1AdminTaxesRatesResponses = {
-    /**
-     * Tax rate created
-     */
-    201: {
-        success: true;
-        data: {
-            taxRate: {
-                id: string;
-                taxClassId: string;
-                /**
-                 * The region the rate applies in.
-                 */
-                taxRegionId: string;
-                name: string;
-                rateBps: number;
-                priority: number;
-                isCompound: boolean;
-                /**
-                 * Applies with the broader regions' rates of its class instead of replacing them.
-                 */
-                combinable: boolean;
-                isActive: boolean;
-                version: number;
-                createdAt: string | number | null;
-                updatedAt: string | number | null;
-            };
-        };
-    };
-};
-
-export type PostApiV1AdminTaxesRatesResponse = PostApiV1AdminTaxesRatesResponses[keyof PostApiV1AdminTaxesRatesResponses];
-
-export type DeleteApiV1AdminTaxesRatesByIdData = {
-    body?: never;
-    path: {
-        id: string;
-    };
-    query: {
-        expectedVersion: number;
-    };
-    url: '/api/v1/admin/taxes/rates/{id}';
-};
-
-export type DeleteApiV1AdminTaxesRatesByIdErrors = {
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-    /**
-     * Conflict
-     */
-    409: ErrorResponse;
-};
-
-export type DeleteApiV1AdminTaxesRatesByIdError = DeleteApiV1AdminTaxesRatesByIdErrors[keyof DeleteApiV1AdminTaxesRatesByIdErrors];
-
-export type DeleteApiV1AdminTaxesRatesByIdResponses = {
-    /**
-     * Tax rate deleted
-     */
-    200: {
-        success: true;
-        data: {
-            taxRate: {
-                id: string;
-                taxClassId: string;
-                /**
-                 * The region the rate applies in.
-                 */
-                taxRegionId: string;
-                name: string;
-                rateBps: number;
-                priority: number;
-                isCompound: boolean;
-                /**
-                 * Applies with the broader regions' rates of its class instead of replacing them.
-                 */
-                combinable: boolean;
-                isActive: boolean;
-                version: number;
-                createdAt: string | number | null;
-                updatedAt: string | number | null;
-            };
-        };
-    };
-};
-
-export type DeleteApiV1AdminTaxesRatesByIdResponse = DeleteApiV1AdminTaxesRatesByIdResponses[keyof DeleteApiV1AdminTaxesRatesByIdResponses];
-
-export type PutApiV1AdminTaxesRatesByIdData = {
-    body: {
-        expectedVersion: number;
-        taxClassId?: string;
-        name?: string;
-        rateBps?: number;
-        taxRegionId?: string;
-        priority?: number;
-        isCompound?: boolean;
-        combinable?: boolean;
-        isActive?: boolean;
-    };
-    path: {
-        id: string;
-    };
-    query?: never;
-    url: '/api/v1/admin/taxes/rates/{id}';
-};
-
-export type PutApiV1AdminTaxesRatesByIdErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-    /**
-     * Conflict
-     */
-    409: ErrorResponse;
-    /**
-     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
-     */
-    413: {
-        success: false;
-        error: {
-            code: string;
-            message: string;
-            details?: unknown;
-        };
-    };
-};
-
-export type PutApiV1AdminTaxesRatesByIdError = PutApiV1AdminTaxesRatesByIdErrors[keyof PutApiV1AdminTaxesRatesByIdErrors];
-
-export type PutApiV1AdminTaxesRatesByIdResponses = {
-    /**
-     * Tax rate updated
-     */
-    200: {
-        success: true;
-        data: {
-            taxRate: {
-                id: string;
-                taxClassId: string;
-                /**
-                 * The region the rate applies in.
-                 */
-                taxRegionId: string;
-                name: string;
-                rateBps: number;
-                priority: number;
-                isCompound: boolean;
-                /**
-                 * Applies with the broader regions' rates of its class instead of replacing them.
-                 */
-                combinable: boolean;
-                isActive: boolean;
-                version: number;
-                createdAt: string | number | null;
-                updatedAt: string | number | null;
-            };
-        };
-    };
-};
-
-export type PutApiV1AdminTaxesRatesByIdResponse = PutApiV1AdminTaxesRatesByIdResponses[keyof PutApiV1AdminTaxesRatesByIdResponses];
-
-export type GetApiV1AdminTaxesRegionsData = {
-    body?: never;
-    path?: never;
-    query?: {
-        countryCode?: string;
-    };
-    url: '/api/v1/admin/taxes/regions';
-};
-
-export type GetApiV1AdminTaxesRegionsErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-    /**
-     * Rate limit exceeded
-     */
-    429: ErrorResponse;
-    /**
-     * Server error
-     */
-    500: ErrorResponse;
-};
-
-export type GetApiV1AdminTaxesRegionsError = GetApiV1AdminTaxesRegionsErrors[keyof GetApiV1AdminTaxesRegionsErrors];
-
-export type GetApiV1AdminTaxesRegionsResponses = {
-    /**
-     * Tax regions
-     */
-    200: {
-        success: true;
-        data: {
-            regions: Array<{
-                id: string;
-                countryCode: string;
-                /**
-                 * `country` is where the store collects tax; the others are regions of it.
-                 */
-                kind: 'country' | 'admin_area' | 'postal_prefix' | 'place';
-                adminArea: string | null;
-                postalPrefix: string | null;
-                placeType: 'city' | 'zone' | 'area' | null;
-                placeId: string | null;
-                placeName: string | null;
-                /**
-                 * A country's tax provider; null uses the store-wide one.
-                 */
-                providerId: string | null;
-                rateCount: number;
-                version: number;
-                createdAt: string | number | null;
-                updatedAt: string | number | null;
-            }>;
-        };
-    };
-};
-
-export type GetApiV1AdminTaxesRegionsResponse = GetApiV1AdminTaxesRegionsResponses[keyof GetApiV1AdminTaxesRegionsResponses];
-
-export type PostApiV1AdminTaxesRegionsData = {
-    body: {
-        countryCode: string;
-        adminArea?: string | null;
-        postalPrefix?: string | null;
-        /**
-         * A Bangladesh delivery location (dashboard.taxes.jurisdictions_list).
-         */
-        placeId?: string | null;
-        /**
-         * `system` (the store's rates by region) or an installed app's tax provider, `<plugin id>:<provider id>`.
-         */
-        providerId?: string | null;
-    };
-    path?: never;
-    query?: never;
-    url: '/api/v1/admin/taxes/regions';
-};
-
-export type PostApiV1AdminTaxesRegionsErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Conflict
-     */
-    409: ErrorResponse;
-    /**
-     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
-     */
-    413: {
-        success: false;
-        error: {
-            code: string;
-            message: string;
-            details?: unknown;
-        };
-    };
-};
-
-export type PostApiV1AdminTaxesRegionsError = PostApiV1AdminTaxesRegionsErrors[keyof PostApiV1AdminTaxesRegionsErrors];
-
-export type PostApiV1AdminTaxesRegionsResponses = {
-    /**
-     * Tax region created
-     */
-    201: {
-        success: true;
-        data: {
-            region: {
-                id: string;
-                countryCode: string;
-                /**
-                 * `country` is where the store collects tax; the others are regions of it.
-                 */
-                kind: 'country' | 'admin_area' | 'postal_prefix' | 'place';
-                adminArea: string | null;
-                postalPrefix: string | null;
-                placeType: 'city' | 'zone' | 'area' | null;
-                placeId: string | null;
-                placeName: string | null;
-                /**
-                 * A country's tax provider; null uses the store-wide one.
-                 */
-                providerId: string | null;
-                rateCount: number;
-                version: number;
-                createdAt: string | number | null;
-                updatedAt: string | number | null;
-            };
-        };
-    };
-};
-
-export type PostApiV1AdminTaxesRegionsResponse = PostApiV1AdminTaxesRegionsResponses[keyof PostApiV1AdminTaxesRegionsResponses];
-
-export type DeleteApiV1AdminTaxesRegionsByIdData = {
-    body?: never;
-    path: {
-        id: string;
-    };
-    query: {
-        expectedVersion: number;
-    };
-    url: '/api/v1/admin/taxes/regions/{id}';
-};
-
-export type DeleteApiV1AdminTaxesRegionsByIdErrors = {
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-    /**
-     * Conflict
-     */
-    409: ErrorResponse;
-};
-
-export type DeleteApiV1AdminTaxesRegionsByIdError = DeleteApiV1AdminTaxesRegionsByIdErrors[keyof DeleteApiV1AdminTaxesRegionsByIdErrors];
-
-export type DeleteApiV1AdminTaxesRegionsByIdResponses = {
-    /**
-     * Tax region deleted
-     */
-    200: {
-        success: true;
-        data: {
-            id: string;
-            countryCode: string;
-        };
-    };
-};
-
-export type DeleteApiV1AdminTaxesRegionsByIdResponse = DeleteApiV1AdminTaxesRegionsByIdResponses[keyof DeleteApiV1AdminTaxesRegionsByIdResponses];
-
-export type GetApiV1AdminTaxesRegionsByIdData = {
-    body?: never;
-    path: {
-        id: string;
-    };
-    query?: never;
-    url: '/api/v1/admin/taxes/regions/{id}';
-};
-
-export type GetApiV1AdminTaxesRegionsByIdErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-    /**
-     * Rate limit exceeded
-     */
-    429: ErrorResponse;
-    /**
-     * Server error
-     */
-    500: ErrorResponse;
-};
-
-export type GetApiV1AdminTaxesRegionsByIdError = GetApiV1AdminTaxesRegionsByIdErrors[keyof GetApiV1AdminTaxesRegionsByIdErrors];
-
-export type GetApiV1AdminTaxesRegionsByIdResponses = {
-    /**
-     * Tax region
-     */
-    200: {
-        success: true;
-        data: {
-            region: {
-                id: string;
-                countryCode: string;
-                /**
-                 * `country` is where the store collects tax; the others are regions of it.
-                 */
-                kind: 'country' | 'admin_area' | 'postal_prefix' | 'place';
-                adminArea: string | null;
-                postalPrefix: string | null;
-                placeType: 'city' | 'zone' | 'area' | null;
-                placeId: string | null;
-                placeName: string | null;
-                /**
-                 * A country's tax provider; null uses the store-wide one.
-                 */
-                providerId: string | null;
-                rateCount: number;
-                version: number;
-                createdAt: string | number | null;
-                updatedAt: string | number | null;
-            };
-            subRegions: Array<{
-                id: string;
-                countryCode: string;
-                /**
-                 * `country` is where the store collects tax; the others are regions of it.
-                 */
-                kind: 'country' | 'admin_area' | 'postal_prefix' | 'place';
-                adminArea: string | null;
-                postalPrefix: string | null;
-                placeType: 'city' | 'zone' | 'area' | null;
-                placeId: string | null;
-                placeName: string | null;
-                /**
-                 * A country's tax provider; null uses the store-wide one.
-                 */
-                providerId: string | null;
-                rateCount: number;
-                version: number;
-                createdAt: string | number | null;
-                updatedAt: string | number | null;
-            }>;
-            rates: Array<{
-                id: string;
-                taxClassId: string;
-                /**
-                 * The region the rate applies in.
-                 */
-                taxRegionId: string;
-                name: string;
-                rateBps: number;
-                priority: number;
-                isCompound: boolean;
-                /**
-                 * Applies with the broader regions' rates of its class instead of replacing them.
-                 */
-                combinable: boolean;
-                isActive: boolean;
-                version: number;
-                createdAt: string | number | null;
-                updatedAt: string | number | null;
-            }>;
-        };
-    };
-};
-
-export type GetApiV1AdminTaxesRegionsByIdResponse = GetApiV1AdminTaxesRegionsByIdResponses[keyof GetApiV1AdminTaxesRegionsByIdResponses];
-
-export type PutApiV1AdminTaxesRegionsByIdData = {
-    body: {
-        expectedVersion: number;
-        /**
-         * Null uses the store-wide provider.
-         */
-        providerId: string | null;
-    };
-    path: {
-        id: string;
-    };
-    query?: never;
-    url: '/api/v1/admin/taxes/regions/{id}';
-};
-
-export type PutApiV1AdminTaxesRegionsByIdErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-    /**
-     * Conflict
-     */
-    409: ErrorResponse;
-    /**
-     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
-     */
-    413: {
-        success: false;
-        error: {
-            code: string;
-            message: string;
-            details?: unknown;
-        };
-    };
-};
-
-export type PutApiV1AdminTaxesRegionsByIdError = PutApiV1AdminTaxesRegionsByIdErrors[keyof PutApiV1AdminTaxesRegionsByIdErrors];
-
-export type PutApiV1AdminTaxesRegionsByIdResponses = {
-    /**
-     * Tax region updated
-     */
-    200: {
-        success: true;
-        data: {
-            region: {
-                id: string;
-                countryCode: string;
-                /**
-                 * `country` is where the store collects tax; the others are regions of it.
-                 */
-                kind: 'country' | 'admin_area' | 'postal_prefix' | 'place';
-                adminArea: string | null;
-                postalPrefix: string | null;
-                placeType: 'city' | 'zone' | 'area' | null;
-                placeId: string | null;
-                placeName: string | null;
-                /**
-                 * A country's tax provider; null uses the store-wide one.
-                 */
-                providerId: string | null;
-                rateCount: number;
-                version: number;
-                createdAt: string | number | null;
-                updatedAt: string | number | null;
-            };
-        };
-    };
-};
-
-export type PutApiV1AdminTaxesRegionsByIdResponse = PutApiV1AdminTaxesRegionsByIdResponses[keyof PutApiV1AdminTaxesRegionsByIdResponses];
-
-export type GetApiV1AdminTaxesJurisdictionsData = {
-    body?: never;
-    path?: never;
-    query?: {
-        page?: number;
-        limit?: number;
-        search?: string;
-        type?: 'city' | 'zone' | 'area';
-        parentId?: string;
-    };
-    url: '/api/v1/admin/taxes/jurisdictions';
-};
-
-export type GetApiV1AdminTaxesJurisdictionsErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-    /**
-     * Rate limit exceeded
-     */
-    429: ErrorResponse;
-    /**
-     * Server error
-     */
-    500: ErrorResponse;
-};
-
-export type GetApiV1AdminTaxesJurisdictionsError = GetApiV1AdminTaxesJurisdictionsErrors[keyof GetApiV1AdminTaxesJurisdictionsErrors];
-
-export type GetApiV1AdminTaxesJurisdictionsResponses = {
-    /**
-     * Tax jurisdictions
-     */
-    200: {
-        success: true;
-        data: {
-            items: Array<{
-                id: string;
-                name: string;
-                type: 'city' | 'zone' | 'area';
-                parentId: string | null;
-            }>;
-            total: number;
-            page: number;
-            limit: number;
-        };
-    };
-};
-
-export type GetApiV1AdminTaxesJurisdictionsResponse = GetApiV1AdminTaxesJurisdictionsResponses[keyof GetApiV1AdminTaxesJurisdictionsResponses];
-
-export type GetApiV1AdminTaxesClassificationsData = {
-    body?: never;
-    path?: never;
-    query?: {
-        kind?: 'product' | 'variant';
-        page?: number;
-        limit?: number;
-        search?: string;
-    };
-    url: '/api/v1/admin/taxes/classifications';
-};
-
-export type GetApiV1AdminTaxesClassificationsErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-    /**
-     * Rate limit exceeded
-     */
-    429: ErrorResponse;
-    /**
-     * Server error
-     */
-    500: ErrorResponse;
-};
-
-export type GetApiV1AdminTaxesClassificationsError = GetApiV1AdminTaxesClassificationsErrors[keyof GetApiV1AdminTaxesClassificationsErrors];
-
-export type GetApiV1AdminTaxesClassificationsResponses = {
-    /**
-     * Tax classifications
-     */
-    200: {
-        success: true;
-        data: {
-            items: Array<{
-                kind: 'product' | 'variant';
-                id: string;
-                productId: string;
-                productName: string;
-                label: string;
-                sku: string | null;
-                taxClassId: string | null;
-                taxClassName: string | null;
-                version: number;
-                aggregateRevision: number;
-            }>;
-            total: number;
-        };
-    };
-};
-
-export type GetApiV1AdminTaxesClassificationsResponse = GetApiV1AdminTaxesClassificationsResponses[keyof GetApiV1AdminTaxesClassificationsResponses];
-
-export type PutApiV1AdminTaxesClassificationsByKindByIdData = {
-    body: {
-        taxClassId: string | null;
-        expectedVersion: number;
-        expectedAggregateRevision: number;
-    };
-    path: {
-        kind: 'product' | 'variant';
-        id: string;
-    };
-    query?: never;
-    url: '/api/v1/admin/taxes/classifications/{kind}/{id}';
-};
-
-export type PutApiV1AdminTaxesClassificationsByKindByIdErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Conflict
-     */
-    409: ErrorResponse;
-    /**
-     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
-     */
-    413: {
-        success: false;
-        error: {
-            code: string;
-            message: string;
-            details?: unknown;
-        };
-    };
-};
-
-export type PutApiV1AdminTaxesClassificationsByKindByIdError = PutApiV1AdminTaxesClassificationsByKindByIdErrors[keyof PutApiV1AdminTaxesClassificationsByKindByIdErrors];
-
-export type PutApiV1AdminTaxesClassificationsByKindByIdResponses = {
-    /**
-     * Tax classification updated
-     */
-    200: {
-        success: true;
-        data: {
-            classification: {
-                kind: 'product' | 'variant';
-                id: string;
-                taxClassId: string | null;
-                version: number;
-                aggregateRevision: number;
-            };
-        };
-    };
-};
-
-export type PutApiV1AdminTaxesClassificationsByKindByIdResponse = PutApiV1AdminTaxesClassificationsByKindByIdResponses[keyof PutApiV1AdminTaxesClassificationsByKindByIdResponses];
 
 export type PostApiV1AdminTaxesPreviewData = {
     body: {
@@ -96626,6 +95356,10 @@ export type PostApiV1AdminAppsByIdUpdateResponses = {
             app: AppDetail;
             rolledBack: boolean;
             error: string | null;
+            /**
+             * The services the store uses that did not accept their keys when they were asked, and what became of each.
+             */
+            services: Array<ServiceAnswer>;
         };
     };
 };
@@ -96707,6 +95441,10 @@ export type PostApiV1AdminAppsUploadResponses = {
             updated: boolean;
             rolledBack: boolean;
             error: string | null;
+            /**
+             * The services the store uses that did not accept their keys when they were asked, and what became of each.
+             */
+            services: Array<ServiceAnswer>;
         };
     };
 };
@@ -97374,6 +96112,10 @@ export type PostApiV1AdminAppsByIdActivateResponses = {
         data: {
             app: AppDetail;
             hookError: string | null;
+            /**
+             * The services the store uses that did not accept their keys when they were asked, and what became of each.
+             */
+            services: Array<ServiceAnswer>;
         };
     };
 };
@@ -97652,6 +96394,10 @@ export type PostApiV1AdminAppsByIdFeaturesByFeatureIdEnableResponses = {
              */
             changed: boolean;
             hookError: string | null;
+            /**
+             * The services the store uses that did not accept their keys when they were asked, and what became of each.
+             */
+            services: Array<ServiceAnswer>;
         };
     };
 };
@@ -97732,6 +96478,10 @@ export type PostApiV1AdminAppsByIdFeaturesByFeatureIdDisableResponses = {
              */
             changed: boolean;
             hookError: string | null;
+            /**
+             * The services the store uses that did not accept their keys when they were asked, and what became of each.
+             */
+            services: Array<ServiceAnswer>;
         };
     };
 };
@@ -97817,9 +96567,9 @@ export type PutApiV1AdminAppsByIdSettingsResponses = {
         data: {
             app: AppDetail;
             /**
-             * The service that did not answer when its new keys were tried: they are saved, and it stays off until it is turned on again.
+             * The services the store uses that did not accept their keys when they were asked, and what became of each.
              */
-            notOn?: string;
+            services: Array<ServiceAnswer>;
         };
     };
 };

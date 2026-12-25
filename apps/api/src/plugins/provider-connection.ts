@@ -54,6 +54,8 @@ interface StoredTest {
   fingerprint: string;
   message?: AppText;
   timedOut?: true;
+  /** These settings were accepted by an earlier test; a silent one since leaves that true. */
+  accepted?: true;
 }
 
 /**
@@ -63,6 +65,28 @@ interface StoredTest {
  */
 export function failedConnectionTest(failure: { text: AppText; category: ProviderErrorCategory }): ProviderConnectionTest {
   return { ok: false, message: failure.text, ...(failure.category === "retryable" ? { timedOut: true } : {}) };
+}
+
+/** What a provider's service accepted no longer counts: its settings changed while it could not be asked. */
+export async function forgetProviderConnection(db: Database, installation: PluginInstallation, declaration: Declaration): Promise<void> {
+  await putSystemKv(db, `${KEY_PREFIX}${qualifiedProviderId(installation.pluginId, declaration.id)}`, JSON.stringify({ ok: false, at: 0, fingerprint: "" } satisfies StoredTest));
+}
+
+/**
+ * The providers whose service accepted exactly the settings they have now.
+ * One never tested at all (it has worked since before tests were kept)
+ * counts as accepted unless `untested` is false.
+ */
+export async function acceptedSettings(db: Database, installation: PluginInstallation, declarations: readonly Declaration[], untested = true): Promise<Set<string>> {
+  const ids = declarations.map((declaration) => qualifiedProviderId(installation.pluginId, declaration.id));
+  const rows = ids.length > 0 ? await getSystemKvMany(db, ids.map((id) => `${KEY_PREFIX}${id}`)) : new Map<string, string>();
+  const accepted = new Set<string>();
+  for (const [index, declaration] of declarations.entries()) {
+    const id = ids[index]!;
+    const stored = parseStored(rows.get(`${KEY_PREFIX}${id}`));
+    if (stored ? (stored.ok || stored.accepted === true) && stored.fingerprint === await settingsFingerprint(installation, declaration) : untested) accepted.add(id);
+  }
+  return accepted;
 }
 
 export function providerOffersConnectionTest(declaration: Declaration): boolean {
@@ -88,6 +112,7 @@ function parseStored(value: string | null | undefined): StoredTest | null {
           fingerprint: parsed.fingerprint,
           ...(isAppText(parsed.message) ? { message: parsed.message } : {}),
           ...(parsed.timedOut === true ? { timedOut: true as const } : {}),
+          ...(parsed.accepted === true ? { accepted: true as const } : {}),
         }
       : null;
   } catch {
@@ -102,10 +127,12 @@ export async function recordProviderConnectionTest(
   declaration: Declaration,
   result: ProviderConnectionTest,
 ): Promise<void> {
+  const accepted = result.ok || (result.timedOut === true && (await acceptedSettings(db, installation, [declaration], false)).size > 0);
   const stored: StoredTest = {
     ok: result.ok,
     at: Math.floor(Date.now() / 1000),
     fingerprint: await settingsFingerprint(installation, declaration),
+    ...(accepted ? { accepted: true as const } : {}),
     ...(result.ok ? {} : { message: mapAppText(result.message, (words) => words.slice(0, MESSAGE_MAX)), ...(result.timedOut ? { timedOut: true as const } : {}) }),
   };
   await putSystemKv(db, `${KEY_PREFIX}${qualifiedProviderId(installation.pluginId, declaration.id)}`, JSON.stringify(stored));
