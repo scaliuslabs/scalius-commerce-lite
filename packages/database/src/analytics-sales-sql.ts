@@ -87,6 +87,20 @@ export function lineKeptTaxSql(tax: string, quantity: string, returned: string):
 }
 
 /**
+ * The money an order gave back, in its own currency's minor units: its total,
+ * less what the store still holds of it and what the buyer still owes. The
+ * order row alone says it, for whatever the money was for: a refund and a
+ * bank's withdrawal are given back; the return of a payment that came twice is
+ * not (the store still holds the total), nor is one the buyer owes again (a
+ * part-paid invoice). Only an order whose payment status or dispute says money
+ * left it: a row from before balances were kept has none, and gave nothing back.
+ */
+export function orderMoneyBackSql(o: string): string {
+  const lacks = `(${o}.total_amount_minor - ${o}.balance_due_minor - ${o}.paid_amount_minor + ${o}.disputed_minor)`;
+  return `(case when (${o}.payment_status in ('refunded', 'partially_refunded') or ${o}.disputed_minor > 0) and ${lacks} > 0 then ${lacks} else 0 end)`;
+}
+
+/**
  * What an order gave back, in shop-currency minor units: the one definition
  * behind the projection's measures (`analyticsFactMeasureSql`), which every
  * reader takes its sales figures from, so they agree with the money the store
@@ -94,7 +108,7 @@ export function lineKeptTaxSql(tax: string, quantity: string, returned: string):
  *
  * - A reversed order (`returned`, `refunded`) returns all its merchandise,
  *   its delivery and its taxes.
- * - Once money went back, the money decides, whatever it was for (returned
+ * - Once money went back (`refund`: `orderMoneyBackSql`), the money decides, whatever it was for (returned
  *   goods, a goodwill refund, both, or a return less a restocking fee): it
  *   comes off the taxes the returned goods already took out, then off the
  *   merchandise (`returns`), and what is left over off the delivery

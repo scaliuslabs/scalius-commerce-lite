@@ -229,14 +229,9 @@ export function orderMetricsCtes(): SQL {
   ),
   om0 as (
     select so.*, (
-      select sum(given.amount) from (
-        select p.amount_minor as amount from order_payments p
-        where p.order_id = so.id and p.payment_type = 'refund' and p.status = 'refunded'
-        union all
-        -- Money a bank withdrew in a dispute and kept: lost revenue, like a refund.
-        select d.counted_minor as amount from payment_disputes d
-        where d.order_id = so.id and d.funds = 'withdrawn'
-      ) as given
+      -- What went back: the total, less what the store holds and is still owed.
+      select o.total_amount_minor - o.balance_due_minor - o.paid_amount_minor + o.disputed_minor from orders o
+      where o.id = so.id and (o.payment_status in ('refunded', 'partially_refunded') or o.disputed_minor > 0)
     ) as refunded_order_minor
     from so
   ),

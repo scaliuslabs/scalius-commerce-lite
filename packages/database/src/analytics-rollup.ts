@@ -16,14 +16,14 @@
 //   is copied into the projection, and phoneless guests never merge.
 import { currencyExponent, EXCLUDED_CURRENCY_CODES, SUPPORTED_CURRENCY_CODES } from "@scalius/shared/currency-policy";
 import {
-  COUNTED_RETURN_STATUSES, NON_SALES_STATUSES, REVERSED_STATUSES, lineKeptTaxSql, lineReturnsSql, orderGivenBackText,
+  COUNTED_RETURN_STATUSES, NON_SALES_STATUSES, REVERSED_STATUSES, lineKeptTaxSql, lineReturnsSql, orderGivenBackText, orderMoneyBackSql,
 } from "./analytics-sales-sql";
 import { symmetricDifference } from "./derived-projections";
 
 export const ANALYTICS_MEASURES = ["order_count", "placed", "cancelled", "gross", "disc", "returns", "shipping", "taxes", "net_units", "cod", "rts", "cod_delivered", "refunded"] as const;
 export const ANALYTICS_BUCKET_KEYS = ["grain_seconds", "dimension_kind", "bucket_start", "shop_currency", "key1", "key2"] as const;
 const DIMENSIONS = ["created_at", "shop_currency", "channel", "channel_source", "payment_method", "city_name", "shipping_method_id", "shipping_method_kind", "requires_shipping", "fulfillment_location_id"] as const;
-const ORDER_COLUMNS = ["order_id", "created_at", "shop_currency", "identity", "channel", "channel_source", "payment_method", "city_name", "shipping_method_id", "shipping_method_kind", "requires_shipping", "fulfillment_location_id", "order_count", "placed", "cancelled", "reversed", "delivered", "incl", "fx_rate", "fx_shift", "order_shipping", "order_discount", "order_tax"] as const;
+const ORDER_COLUMNS = ["order_id", "created_at", "shop_currency", "identity", "channel", "channel_source", "payment_method", "city_name", "shipping_method_id", "shipping_method_kind", "requires_shipping", "fulfillment_location_id", "order_count", "placed", "cancelled", "reversed", "delivered", "incl", "fx_rate", "fx_shift", "order_shipping", "order_discount", "order_tax", "given_sum"] as const;
 const LINE_SUMS = ["line_gross", "line_disc", "line_returns", "line_kept_tax", "line_units", "line_rev_returns", "line_rev_kept_tax", "line_disc_all", "line_tax_all"] as const;
 export const ANALYTICS_FACT_COLUMNS = [...ORDER_COLUMNS, ...LINE_SUMS, "refund_sum", "cod_collected", "dispute_sum"] as const;
 /** The columns without a default: an upsert that only moves sums still names them. */
@@ -81,6 +81,7 @@ function orderState(o: string, from = ""): string {
     `${flag(`${o}.prices_include_tax = 1`)} as incl`,
     `${o}.fx_rate as fx_rate`, `${orderFxShift(o)} as fx_shift`,
     `${o}.shipping_amount_minor as order_shipping`, `${o}.discount_amount_minor as order_discount`, `${o}.tax_amount_minor as order_tax`,
+    `${orderMoneyBackSql(o)} as given_sum`,
   ];
   const outer = ORDER_COLUMNS.map((c) => c.startsWith("order_") && c !== "order_id" && c !== "order_count" ? `${shop(`s.${c}`, "s")} as ${c}` : `s.${c}`);
   return `select ${outer.join(", ")} from (select ${inner.join(", ")}${from}) as s`;
@@ -156,8 +157,8 @@ export function analyticsFactMeasureSql(f: string): Record<(typeof ANALYTICS_MEA
     itemReturns: `${f}.line_returns`,
     reversedReturns: `${f}.line_rev_returns`,
     itemReturnsTax: `(${f}.line_tax_all - ${f}.line_kept_tax)`,
-    // Money a bank withdrew in a dispute and kept is lost revenue, counted once like money refunded.
-    refund: shop(`(${f}.refund_sum + ${f}.dispute_sum)`, f),
+    // Refunds, and money a bank took in a dispute (`orderMoneyBackSql`).
+    refund: shop(`${f}.given_sum`, f),
     shipping,
   });
   return {
@@ -199,15 +200,21 @@ export function analyticsFactMeasures(f: string): string {
 
 /**
  * What names a fact's delivery zone: its shipping method, or for an order that
- * ships with no rate (the order desk, Facebook) the places of its address as
- * `area|zone|city`, read from the order. Readers turn either into the zone as
- * it stands then. A sealed day keeps it as its delivery buckets' `key2`, so
- * only days not sealed yet read the orders behind their facts.
+ * ships with no rate (the order desk, Facebook) its address as zones compare
+ * one (`DeliveryDestination`), read from the order: Bangladesh's places, or
+ * another country with its region and postal code. Readers turn either into the
+ * zone as it stands then. A sealed day keeps it as its delivery buckets'
+ * `key2`, so only days not sealed yet read the orders behind their facts.
  */
 export function factDeliveryKeySql(f: string): string {
+  const country = "coalesce(o.shipping_country_code, 'BD')";
+  const inBangladesh = (column: string) => `case when ${country} = 'BD' then ${column} end`;
+  const abroad = (column: string) => `case when ${country} <> 'BD' then ${column} end`;
   return `(case when ${f}.shipping_method_id is not null then ${f}.shipping_method_id
     when ${f}.requires_shipping = 0 or ${f}.shipping_method_kind = 'pickup' then ''
-    else (select coalesce(o.area, '') || '|' || coalesce(o.zone, '') || '|' || coalesce(o.city, '') from orders o where o.id = ${f}.order_id) end)`;
+    else (select cast(json_object('country', ${country}, 'area', ${inBangladesh("o.area")}, 'zone', ${inBangladesh("o.zone")}, 'city', ${inBangladesh("o.city")},
+      'region', ${abroad("o.shipping_admin_area")}, 'postal', ${abroad("upper(replace(replace(o.shipping_postal_code, ' ', ''), '-', ''))")}) as text)
+      from orders o where o.id = ${f}.order_id) end)`;
 }
 
 /** Bucket-shaped rows of facts: dimension columns and signed measures. */
@@ -385,10 +392,10 @@ const changed = (columns: readonly string[]) => columns.map((c) => `OLD.${c} IS 
 const counted = (returnId: string) => `EXISTS (SELECT 1 FROM order_returns r WHERE r.id = ${returnId} AND r.status IN (${COUNTED}))`;
 const SIGNS = "(select 1 as sign union all select -1 as sign) as x";
 
-/** The maintenance triggers of the projection (migration 0146; `analytics_orders_update` again since, to follow the address). */
+/** The maintenance triggers of the projection (migration 0146; those of an order's address and money again since). */
 export function generateAnalyticsRollupTriggers(): AnalyticsRollupTrigger[] {
   // A moved address changes no fact column, but the zone its day's buckets name: the write unseals the day.
-  const orderColumns = ["created_at", "deleted_at", "status", "shop_currency", "currency_code", "currency_decimal_places", "fx_rate", "prices_include_tax", "shipping_amount_minor", "discount_amount_minor", "tax_amount_minor", "customer_id", "channel", "channel_source", "payment_method", "city_name", "shipping_method_id", "shipping_method_kind", "requires_shipping", "fulfillment_location_id", "area", "zone", "city"];
+  const orderColumns = ["created_at", "deleted_at", "status", "shop_currency", "currency_code", "currency_decimal_places", "fx_rate", "prices_include_tax", "shipping_amount_minor", "discount_amount_minor", "tax_amount_minor", "customer_id", "channel", "channel_source", "payment_method", "city_name", "shipping_method_id", "shipping_method_kind", "requires_shipping", "fulfillment_location_id", "area", "zone", "city", "shipping_country_code", "shipping_admin_area", "shipping_postal_code"];
   const fxColumns = ["shop_currency", "currency_code", "currency_decimal_places", "fx_rate", "prices_include_tax"];
   const upsertOrder = `insert into analytics_order_facts (${ORDER_COLUMNS.join(", ")})
     select * from (${orderState("NEW")}) as o where 1 = 1
@@ -442,6 +449,10 @@ export function generateAnalyticsRollupTriggers(): AnalyticsRollupTrigger[] {
   return [
     trigger("analytics_orders_insert", "INSERT", "orders", upsertOrder),
     trigger("analytics_orders_update", `UPDATE OF ${orderColumns.join(", ")}`, "orders", upsertOrder, changed(orderColumns)),
+    // A payment or a sealed day's order edited changes no fact until money was given back.
+    trigger("analytics_orders_money", "UPDATE OF total_amount_minor, balance_due_minor, paid_amount_minor, disputed_minor, payment_status", "orders",
+      `UPDATE analytics_order_facts SET given_sum = ${orderMoneyBackSql("NEW")} WHERE order_id = NEW.id`,
+      `${orderMoneyBackSql("OLD")} <> ${orderMoneyBackSql("NEW")}`),
     trigger("analytics_orders_reconvert", `UPDATE OF ${fxColumns.join(", ")}`, "orders", reconvert, changed(fxColumns)),
     trigger("analytics_order_items_insert", "INSERT", "order_items", applyLineSums(itemRow("NEW"))),
     trigger("analytics_order_items_update", `UPDATE OF ${itemColumns.join(", ")}`, "order_items",

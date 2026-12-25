@@ -254,6 +254,11 @@ export function createAnalyticsFixture(): AnalyticsFixture {
         epoch(input.createdAt ?? "2026-08-01T00:00:00+06:00"),
         epoch(input.createdAt ?? "2026-08-01T00:00:00+06:00"),
       );
+      // A settled refund leaves its order holding the rest and owed nothing, as `deriveOrderPaymentState` says of a paid one.
+      if (input.type === "refund" && input.status === "refunded") {
+        sqlite.prepare(`UPDATE orders SET payment_status = 'partially_refunded', balance_due_minor = 0, paid_amount_minor = max(0, total_amount_minor - (
+          SELECT sum(amount_minor) FROM order_payments WHERE order_id = orders.id AND payment_type = 'refund' AND status = 'refunded')) WHERE id = ?`).run(input.orderId);
+      }
     },
     cod(input) {
       sqlite.prepare(`

@@ -332,12 +332,13 @@ async function compareHome(agreement: Agreement, recount: Recount, db: Database,
 /** The order page and the customer page against the same recount. */
 async function comparePages(agreement: Agreement, recount: Recount, store: HistoryStore): Promise<void> {
   for (const order of recount.orders) {
-    // Once a paid order gave money back, its total sales is what its page says the store kept.
-    const paid = total(recount.rows.payments.filter((entry) => entry.order_id === order.id && entry.payment_type !== "refund" && entry.status === "confirmed"), (entry) => num(entry.amount_minor));
-    const back = total(recount.rows.payments.filter((entry) => entry.order_id === order.id && entry.payment_type === "refund" && entry.status === "refunded"), (entry) => num(entry.amount_minor));
+    // Once an order gave money back, its total sales is what its page says: kept and still due, up to its total (a second payment is no sale).
+    const paid = total(recount.rows.payments.filter((entry) => entry.order_id === order.id && !recount.setAside(entry) && entry.payment_type !== "refund" && entry.status === "succeeded"), (entry) => num(entry.amount_minor));
+    const back = total(recount.rows.payments.filter((entry) => entry.order_id === order.id && !recount.setAside(entry) && entry.payment_type === "refund" && entry.status === "refunded"), (entry) => num(entry.amount_minor));
     const plain = order.row.currency_code === order.row.shop_currency && !order.reversed && recount.isSale(order) && order.lines.length === recount.rows.items.filter((item) => item.order_id === order.id).length
       && !recount.rows.returnLines.some((line) => line.order_id === order.id) && !recount.rows.disputes.some((entry) => entry.order_id === order.id);
-    if (plain && back > 0 && back <= order.gross - order.disc + order.shipping) agreement.same("Order page", "kept", paid - back, order.total, order.id);
+    const whole = num(order.row.total_amount_minor);
+    if (plain && back > 0) agreement.same("Order page", "kept", Math.min(whole, paid - back + num(order.row.balance_due_minor)), order.total, order.id);
   }
   const stats = await store.all<Record<string, unknown>>("SELECT customer_id, orders_count, total_spent_minor FROM customer_order_stats");
   for (const row of stats) {
