@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "2e0653e3-6eca-447b-a2ba-0438dec7b641",
-  "prevId": "4d863053-df30-46a2-b605-8a03e487b6a3",
+  "id": "bd070429-c84f-467f-b41e-27a9b66eb869",
+  "prevId": "2e0653e3-6eca-447b-a2ba-0438dec7b641",
   "tables": {
     "account": {
       "name": "account",
@@ -13494,6 +13494,13 @@
           "notNull": false,
           "autoincrement": false
         },
+        "shipping_rate": {
+          "name": "shipping_rate",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
         "shipping_method_kind": {
           "name": "shipping_method_kind",
           "type": "text",
@@ -20652,6 +20659,20 @@
         "shipment_amount_minor": {
           "name": "shipment_amount_minor",
           "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "courier_charge_minor": {
+          "name": "courier_charge_minor",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "label_url": {
+          "name": "label_url",
+          "type": "text",
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
@@ -30183,6 +30204,14 @@
           ],
           "isUnique": false
         },
+        "gift_cards_created_idx": {
+          "name": "gift_cards_created_idx",
+          "columns": [
+            "created_at",
+            "id"
+          ],
+          "isUnique": false
+        },
         "gift_cards_live_idx": {
           "name": "gift_cards_live_idx",
           "columns": [
@@ -36113,6 +36142,15 @@
             "created_at"
           ],
           "isUnique": false
+        },
+        "bulk_runs_staff_created_idx": {
+          "name": "bulk_runs_staff_created_idx",
+          "columns": [
+            "created_at",
+            "id"
+          ],
+          "isUnique": false,
+          "where": "\"bulk_runs\".\"kind\" <> 'app.job'"
         }
       },
       "foreignKeys": {},

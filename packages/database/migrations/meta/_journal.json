@@ -1772,6 +1772,13 @@
       "when": 1798171800157,
       "tag": "0252_newest_first_lists",
       "breakpoints": true
+    },
+    {
+      "idx": 253,
+      "version": "6",
+      "when": 1798177368389,
+      "tag": "0253_courier_facts",
+      "breakpoints": true
     }
   ]
 }

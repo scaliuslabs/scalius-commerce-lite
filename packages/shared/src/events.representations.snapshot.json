@@ -2206,6 +2206,17 @@
      "minimum": -9007199254740991,
      "maximum": 9007199254740991
     },
+    "courierChargeMinor": {
+     "nullable": true,
+     "type": "integer",
+     "minimum": -9007199254740991,
+     "maximum": 9007199254740991
+    },
+    "labelUrl": {
+     "nullable": true,
+     "type": "string",
+     "maxLength": 4000
+    },
     "isFinal": {
      "type": "boolean"
     },
@@ -2242,6 +2253,8 @@
     "courierName",
     "currency",
     "amountMinor",
+    "courierChargeMinor",
+    "labelUrl",
     "isFinal",
     "lastCheckedAt",
     "createdAt",
