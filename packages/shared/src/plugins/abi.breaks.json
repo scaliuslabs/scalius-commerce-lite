@@ -5052,5 +5052,26 @@
   "change": "sdk.packages/shared/src/events-representations.d.ts#variable:EVENT_REPRESENTATION_SCHEMAS: an existing signature changed or gained a required member.",
   "reason": "Pre-release (a message in its reader's language, Dec 25, 2026): an order carries `language`, the one the buyer shopped in. A receiver changes nothing; a test that writes an order by hand adds it.",
   "type": "break"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "6b664d5bac9b8e1c",
+  "change": "tables.limits.messages.personPerDay: a new limit on apps (10).",
+  "reason": "Pre-release (ten messages a person a day, Dec 25, 2026): one app sends one person at most ten emails and SMS in 24 hours that are not marketing. The next answers `later` with the time: repeat the call then, or put what belongs together into one message.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "6b664d5bac9b8e1c",
+  "change": "providers.courier.cancelShipment output cancelled: the field is no longer accepted.",
+  "reason": "Pre-release (the store cancels a booking, Dec 25, 2026): the store calls `cancelShipment` now, for the first time, and a yes or no could not say \"I decide later\". Answer `{ outcome: \"cancelled\" | \"refused\" | \"requested\", message? }`. An app built with `{ cancelled, message }` goes on working: true reads as cancelled, false as refused.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "6b664d5bac9b8e1c",
+  "change": "providers.courier.cancelShipment output outcome: a new required field.",
+  "reason": "Pre-release (the store cancels a booking, Dec 25, 2026): the store calls `cancelShipment` now, for the first time, and a yes or no could not say \"I decide later\". Answer `{ outcome: \"cancelled\" | \"refused\" | \"requested\", message? }`. An app built with `{ cancelled, message }` goes on working: true reads as cancelled, false as refused.",
+  "type": "break"
  }
 ]

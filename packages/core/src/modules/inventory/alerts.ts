@@ -2,19 +2,26 @@
 // Low-stock alert creation and management.
 // Called after stock deductions to check if any variant has dropped below threshold.
 
-import { eq, and, ne, isNull, sql } from "drizzle-orm";
-import { productVariants, productLowStockAlerts, products } from "@scalius/database/schema";
+import { eq, and, asc, ne, inArray, isNotNull, isNull, or, sql, type SQL } from "drizzle-orm";
+import { inventoryRestock, productVariants, productLowStockAlerts, products } from "@scalius/database/schema";
 import { safeBatch, type Database } from "@scalius/database/client";
+import type { SelectedFields } from "drizzle-orm/sqlite-core";
 import {
+  buildNeedsRestockCondition,
   catalogBuyerStateRefreshStatementsForSkus,
   effectiveLowStockThresholdSql,
   inventorySettingsDocument,
   isLowStockThresholdEnabled,
   lowStockThresholdSchema,
   operationalSkuRowPredicate,
+  storeDefaultLowStockThresholdSql,
+  variantOptionLabelSql,
 } from "../products";
 import { NotFoundError, ValidationError } from "@scalius/core/errors";
-import { inJsonArray } from "../../utils/in-json-array";
+import { LIST_COUNT_CAP } from "@scalius/shared/pagination";
+import { filterEquals, filterNull, inJsonArray } from "../../utils/in-json-array";
+import { numberedPagination } from "../../utils/keyset";
+import { containsText } from "../../utils/text-match";
 
 /**
  * Result of a low-stock check, for observability.
@@ -312,11 +319,100 @@ export async function acknowledgeLowStockAlert(
   return acknowledged.length === 1;
 }
 
+export type AlertListStatus = "active" | "acknowledged" | "resolved" | "all";
+
+/**
+ * The dashboard's restock alerts: the SKUs to restock (`inventory_restock`,
+ * kept with each stock write) and, for the views of past alerts, those with an
+ * alert row. It never reads the SKUs in good stock, however many there are,
+ * and its totals stop at the lists' count cap: Home asks for them on every visit.
+ */
+export async function listRestockAlerts(db: Database, options: {
+  search: string;
+  status: AlertListStatus;
+  page: number;
+  limit: number;
+}) {
+  const { status, page, limit } = options;
+  // Made anew for each use: `union` adds to the very query it is called on.
+  const toRestock = () => db.select({ id: inventoryRestock.variantId }).from(inventoryRestock);
+  const everAlerted = () => db.select({ id: productLowStockAlerts.variantId }).from(productLowStockAlerts);
+  const needs = isNotNull(inventoryRestock.variantId);
+  // Marked as seen by the merchant; a stored alert row remembers only that, stock decides the rest.
+  const acknowledged = sql`CASE WHEN ${productLowStockAlerts.alertStatus} = 'acknowledged' THEN 1 ELSE 0 END = 1`;
+  const conditions: Record<AlertListStatus, SQL[]> = {
+    active: [inArray(productVariants.id, toRestock()), sql`NOT (${acknowledged})`],
+    acknowledged: [inArray(productVariants.id, toRestock()), acknowledged],
+    resolved: [inArray(productVariants.id, everAlerted()), isNull(inventoryRestock.variantId)],
+    all: [inArray(productVariants.id, toRestock().union(everAlerted()))],
+  };
+  const search = options.search.trim();
+  const where = and(
+    ...conditions[status],
+    filterNull(productVariants.deletedAt),
+    filterEquals(productVariants.trackInventory, true),
+    operationalSkuRowPredicate(),
+    // Only what a buyer can buy needs restocking: a draft's stock is no to-do (Home's count and its list agree).
+    filterNull(products.deletedAt),
+    filterEquals(products.isActive, true),
+    search ? or(containsText(productVariants.sku, search), containsText(products.name, search)) : undefined,
+  );
+  const available = sql<number>`(${productVariants.stock} - ${productVariants.reservedStock})`;
+  const order = [asc(available), asc(products.name), asc(productVariants.id)];
+  const matching = (fields: SelectedFields) => db
+    .select(fields)
+    .from(productVariants)
+    .innerJoin(products, eq(products.id, productVariants.productId))
+    .leftJoin(productLowStockAlerts, eq(productLowStockAlerts.variantId, productVariants.id))
+    .leftJoin(inventoryRestock, eq(inventoryRestock.variantId, productVariants.id));
+  const counted = matching({ productId: productVariants.productId }).where(where).limit(LIST_COUNT_CAP + 1).as("counted_alerts");
+  const [rows, [totals]] = await db.batch([
+    db.select({
+      id: sql<string>`COALESCE(${productLowStockAlerts.id}, ${productVariants.id})`,
+      variantId: productVariants.id,
+      productId: productVariants.productId,
+      currentQty: available,
+      threshold: sql<number>`COALESCE(${effectiveLowStockThresholdSql()}, 0)`,
+      alertStatus: sql<string>`CASE WHEN ${needs} THEN CASE WHEN ${acknowledged} THEN 'acknowledged' ELSE 'active' END ELSE 'resolved' END`,
+      alertSentAt: sql<number | null>`${productLowStockAlerts.alertSentAt}`,
+      acknowledgedAt: sql<number | null>`${productLowStockAlerts.acknowledgedAt}`,
+      resolvedAt: sql<number | null>`${productLowStockAlerts.resolvedAt}`,
+      createdAt: sql<number>`COALESCE(${productLowStockAlerts.createdAt}, ${productVariants.updatedAt})`,
+      updatedAt: sql<number>`COALESCE(${productLowStockAlerts.updatedAt}, ${productVariants.updatedAt})`,
+      productName: products.name,
+      variantSku: productVariants.sku,
+      variantLabel: variantOptionLabelSql(productVariants.id),
+    })
+      .from(productVariants)
+      .innerJoin(products, eq(products.id, productVariants.productId))
+      .leftJoin(productLowStockAlerts, eq(productLowStockAlerts.variantId, productVariants.id))
+      .leftJoin(inventoryRestock, eq(inventoryRestock.variantId, productVariants.id))
+      // The page's ids first, on the narrow row: the option label runs for the page only.
+      .where(inArray(productVariants.id, matching({ id: productVariants.id }).where(where).orderBy(...order).limit(limit + 1).offset((page - 1) * limit)))
+      .orderBy(...order),
+    db.select({
+      // SKUs (each alert row) and the products they belong to: a merchant restocks products.
+      skus: sql<number>`count(*)`,
+      products: sql<number>`count(DISTINCT ${counted.productId})`,
+      defaultLowStockThreshold: storeDefaultLowStockThresholdSql(),
+    }).from(counted),
+  ]);
+  const skus = Number(totals?.skus ?? 0);
+  const alerts = rows.slice(0, limit);
+  return {
+    alerts,
+    /** Every alert's SKU and product, not only this page's; `atLeast` when there are more than are counted. */
+    totals: { products: Number(totals?.products ?? 0), skus: Math.min(skus, LIST_COUNT_CAP), atLeast: skus > LIST_COUNT_CAP },
+    defaultLowStockThreshold: totals?.defaultLowStockThreshold ?? null,
+    pagination: numberedPagination({ counted: skus }, { number: page, limit, rows: alerts.length, more: rows.length > limit }),
+  };
+}
+
 /**
  * Save the store-wide alert level used by SKUs without their own (`null`
- * turns it off). The Low stock list reads live stock against it, so no SKU
- * is rewritten. The level shapes buyer availability bands; its route
- * requests a catalog projection rebuild.
+ * turns it off), and with it which of those need restocking. No SKU is
+ * rewritten. The level shapes buyer availability bands; its route requests a
+ * catalog projection rebuild.
  */
 export async function setDefaultLowStockThreshold(
   db: Database,
@@ -328,7 +424,19 @@ export async function setDefaultLowStockThreshold(
       field: "defaultLowStockThreshold",
     });
   }
-  const { value } = await inventorySettingsDocument.write(db, { defaultLowStockThreshold: parsed.data });
+  const live = and(
+    isNull(productVariants.deletedAt),
+    eq(productVariants.trackInventory, true),
+    isNull(productVariants.lowStockThreshold),
+    buildNeedsRestockCondition(),
+  );
+  const { value } = await inventorySettingsDocument.write(db, { defaultLowStockThreshold: parsed.data }, undefined, {
+    after: [
+      db.delete(inventoryRestock).where(sql`EXISTS (SELECT 1 FROM ${productVariants}
+        WHERE ${productVariants.id} = ${inventoryRestock.variantId} AND NOT ${buildNeedsRestockCondition()})`),
+      db.insert(inventoryRestock).select(db.select({ variantId: productVariants.id }).from(productVariants).where(live)).onConflictDoNothing(),
+    ],
+  });
   return { defaultLowStockThreshold: value.defaultLowStockThreshold };
 }
 

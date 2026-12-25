@@ -15,7 +15,6 @@ import {
   courierReportLine,
   PROVIDER_OUTCOME_UNKNOWN,
   shipmentMove,
-  updateOrderStatusFromShipment,
 } from "../delivery";
 import { isCourierShipmentStatus } from "@scalius/shared/shipment-state";
 import type { CourierShipmentStatus } from "@scalius/shared/plugins/providers";
@@ -39,7 +38,8 @@ import {
   type UnknownShipmentResolutionResult,
 } from "../orders";
 import { parseShipmentMetadata, clearShipmentClaim } from "./shared";
-import { commitCourierBooking, recordCourierBookingFulfilment, syncCourierFulfilmentFromShipment } from "./ledger";
+import { commitCourierBooking, recordCourierBookingFulfilment } from "./ledger";
+import { followParcel } from "./parcel-cancel";
 import { resolveExpiredShipmentClaim } from "./bulk";
 
 function asRecord(value: unknown): Record<string, unknown> | null {
@@ -598,9 +598,7 @@ async function restoreHeldShipment(db: Database, shipmentId: string, to: Courier
  */
 async function followCourierStatus(db: Database, orderId: string, shipmentId: string, status: string): Promise<string | null> {
     if (status === ShipmentStatus.PENDING) return null;
-    await syncCourierFulfilmentFromShipment(db, shipmentId, status);
-    await updateOrderStatusFromShipment(db, shipmentId, status);
-    await syncCourierFulfilmentFromShipment(db, shipmentId, status);
+    await followParcel(db, shipmentId, status);
     return (await db.select({ status: orders.status }).from(orders).where(eq(orders.id, orderId)).get())?.status ?? null;
 }
 
