@@ -1,24 +1,15 @@
-// The Noor footer: an optional sign-up band, the store's identity and
-// contact beside its footer menus (two columns on phones), then the legal line
-// with the payment methods it takes. A landing page in campaign mode gets
-// only the legal line.
+// The footer: an optional sign-up band, the store's identity, its words about
+// itself and its contact beside its menus (two columns on phones), then the
+// legal line with the payment methods it takes. A landing page in campaign
+// mode gets only the legal line.
 
 import { Image, Slot, editable, t, type FooterProps } from "@scalius/plugin-sdk/storefront";
 import { MenuLinks } from "./header";
 import { Icon, SocialIcon, socialNetworkName } from "./icons";
-import { choice, cx, digits, text } from "./ui";
+import { cx, digits, text, type SkinSettings } from "./ui";
 
-export interface FooterSettings {
-  newsletter_heading: string | null;
-  newsletter_text: string | null;
-  newsletter_button: string | null;
-  tagline: string | null;
-  payments: Array<{ name: string | null }>;
-  tone: string;
-  landing_footer: string;
-}
-
-type FooterStore = FooterProps<FooterSettings>["data"]["store"];
+type Settings = SkinSettings<"noor_footer">;
+type FooterStore = FooterProps<Settings>["data"]["store"];
 type Logo = NonNullable<FooterStore["logo"]>;
 
 /**
@@ -32,7 +23,7 @@ type Logo = NonNullable<FooterStore["logo"]>;
  * instead, set only when it differs; `knockout` names where the white
  * knockout applies.
  */
-export function footerLogos(store: Pick<FooterStore, "logo" | "darkLogo" | "footerLogo">, tone: "ink" | "soft" | "plain"): { light: Logo | null; dark: Logo | null; knockout: "always" | "dark-pages" | null } {
+export function footerLogos(store: Pick<FooterStore, "logo" | "darkLogo" | "footerLogo">, tone: Settings["tone"]): { light: Logo | null; dark: Logo | null; knockout: "always" | "dark-pages" | null } {
   // The merchant's own footer logo, or null: then the header's logo stands in.
   const own = store.footerLogo;
   if (tone === "ink") {
@@ -44,16 +35,20 @@ export function footerLogos(store: Pick<FooterStore, "logo" | "darkLogo" | "foot
   return { light, dark: null, knockout: light ? "dark-pages" : null };
 }
 
-export function Footer({ data, settings, context }: FooterProps<FooterSettings>) {
+export function Footer({ data, settings, context }: FooterProps<Settings>) {
   const heading = text(settings.newsletter_heading);
-  const payments = settings.payments.flatMap((payment) => (text(payment.name) ? [text(payment.name)!] : []));
-  const tone = choice(settings.tone, ["ink", "soft", "plain"] as const, "ink");
-  const logo = footerLogos(data.store, tone);
-  const campaign = context.page.kind === "landing" && choice(settings.landing_footer, ["full", "campaign"] as const, "campaign") === "campaign";
+  const payments = (settings.payments ?? []).flatMap((payment) => text(payment.name) ?? []);
+  const { store } = data;
+  const { tone } = settings;
+  const logo = footerLogos(store, tone);
+  const campaign = context.page.kind === "landing" && settings.landing_footer === "campaign";
+  // The line written for this footer, else the store's own (Online store, Footer).
+  const ownTagline = text(settings.tagline);
+  const tagline = ownTagline ?? store.tagline;
   const legal = (
     <div class="noor-footer-legal">
       <p>
-        © {digits(context, data.year)} {data.store.name}
+        © {digits(context, data.year)} {store.copyright ?? store.name}
         {data.policies.map((policy) => <><span aria-hidden="true"> · </span><a href={policy.url}>{policy.title}</a></>)}
       </p>
       {payments.length > 0 ? (
@@ -82,23 +77,24 @@ export function Footer({ data, settings, context }: FooterProps<FooterSettings>)
         ) : null}
         <div class="noor-footer-main" style={{ "--noor-menus": Math.max(1, Math.min(4, data.menus.length)) }}>
           <div class="noor-footer-brand">
-            <a class="noor-footer-logo" href={data.routes.home} aria-label={data.store.name}>
+            <a class="noor-footer-logo" href={data.routes.home} aria-label={store.name}>
               {logo.light ? (
-                <Image image={logo.light} alt={data.store.name} class={cx("noor-logo-img", logo.dark && "noor-logo-light", logo.knockout === "always" && "is-knockout", logo.knockout === "dark-pages" && "is-knockout-dark")} />
-              ) : <span class={cx("noor-logo-text", logo.dark && "noor-logo-light")}>{data.store.name}</span>}
+                <Image image={logo.light} alt={store.name} class={cx("noor-logo-img", logo.dark && "noor-logo-light", logo.knockout === "always" && "is-knockout", logo.knockout === "dark-pages" && "is-knockout-dark")} />
+              ) : <span class={cx("noor-logo-text", store.name.length > 18 && "is-long", logo.dark && "noor-logo-light")}>{store.name}</span>}
               {/* Dark pages show the store's logo for dark pages where the footer turns dark with them (CSS picks one). */}
-              {logo.dark ? <Image image={logo.dark} alt={data.store.name} class="noor-logo-img noor-logo-dark" /> : null}
+              {logo.dark ? <Image image={logo.dark} alt={store.name} class="noor-logo-img noor-logo-dark" /> : null}
             </a>
-            {text(settings.tagline) ? <p class="noor-footer-tagline" {...editable(context, "tagline")}>{settings.tagline}</p> : null}
+            {tagline ? <p class="noor-footer-tagline" {...(ownTagline ? editable(context, "tagline") : {})}>{tagline}</p> : null}
+            {store.about ? <p class="noor-footer-about">{store.about}</p> : null}
             <ul class="noor-contact">
-              {data.store.phone ? <li><Icon name="phone" size={16} /><a href={`tel:${data.store.phone.replace(/[^\d+]/g, "")}`}><bdi dir="ltr">{digits(context, data.store.phone)}</bdi></a></li> : null}
-              {data.store.email ? <li><Icon name="mail" size={16} /><a href={`mailto:${data.store.email}`}>{data.store.email}</a></li> : null}
-              {data.store.address ? <li><Icon name="pin" size={16} /><span>{data.store.address}</span></li> : null}
+              {store.phone ? <li><Icon name="phone" size={16} /><a href={`tel:${store.phone.replace(/[^\d+]/g, "")}`}><bdi dir="ltr">{digits(context, store.phone)}</bdi></a></li> : null}
+              {store.email ? <li><Icon name="mail" size={16} /><a href={`mailto:${store.email}`}>{store.email}</a></li> : null}
+              {store.address ? <li><Icon name="pin" size={16} /><span>{store.address}</span></li> : null}
             </ul>
-            {data.store.social.length > 0 ? (
+            {store.social.length > 0 ? (
               <ul class="noor-social">
                 {/* The store's profiles as saved: its label names the link, its icon from Files replaces the glyph. */}
-                {data.store.social.map((link) => {
+                {store.social.map((link) => {
                   const name = link.label?.trim() || socialNetworkName(link.network) || t(context, { en: "Social", bn: "সোশ্যাল" });
                   return (
                     <li>

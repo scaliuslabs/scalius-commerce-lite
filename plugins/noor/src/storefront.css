@@ -97,7 +97,7 @@
   font-family: var(--n-sans);
   font-size: 0.75rem;
   font-weight: 600;
-  letter-spacing: 0.14em;
+  letter-spacing: var(--theme-label-tracking, 0.14em);
   line-height: 1.4;
   text-transform: uppercase;
   color: var(--n-muted);
@@ -624,9 +624,6 @@
 /* Dark: the store's ink surface (the darker of page and text), so it stays dark when dark colours show. */
 .noor-footer.tone-ink { --n-ink: var(--theme-ink, var(--foreground, #1a1714)); --n-bg: var(--theme-ink-foreground, var(--background, #f7f3ec)); --n-muted: color-mix(in oklab, var(--n-bg) 66%, transparent); --n-line: color-mix(in oklab, var(--n-bg) 16%, transparent); color: var(--n-bg); background: var(--n-ink); }
 .noor-footer.tone-plain { background: var(--n-bg); border-block-start: 1px solid var(--n-line); }
-:where(.noor-footer) :where(h2, p, ul) { margin: 0; }
-:where(.noor-footer) :where(ul) { padding: 0; list-style: none; }
-:where(.noor-footer) :where(a) { color: inherit; text-decoration: none; }
 .noor-footer-band { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem 2rem; padding-block: var(--f-pad) calc(var(--f-pad) * 0.75); border-block-end: 1px solid var(--n-line); }
 .noor-footer-band p { margin-block-start: 0.375rem; color: var(--n-muted); }
 .noor-footer.tone-soft .noor-footer-band .noor-btn.is-light, .noor-footer.tone-plain .noor-footer-band .noor-btn.is-light { --b-bg: var(--n-ink); --b-ink: var(--n-bg); --b-line: var(--n-ink); }
@@ -646,8 +643,11 @@
 @media screen and (prefers-color-scheme: dark) {
   :root[data-color-scheme="system"] .noor-footer-logo .noor-logo-img.is-knockout-dark { filter: brightness(0) invert(1); }
 }
-.noor-footer-logo .noor-logo-text { font-size: 1.75rem; }
-.noor-footer-tagline { color: var(--n-muted); line-height: 1.6; }
+.noor-footer-logo .noor-logo-text { font-size: 1.75rem; text-align: start; }
+.noor-footer-logo .noor-logo-text.is-long { font-size: 1.375rem; }
+.noor-footer-tagline { line-height: 1.6; }
+/* The merchant's text about the store keeps its line breaks. */
+.noor-footer-about { color: var(--n-muted); line-height: 1.7; white-space: pre-line; overflow-wrap: anywhere; }
 .noor-contact { display: grid; gap: 0.5rem; color: var(--n-muted); }
 .noor-contact li { display: flex; gap: 0.5rem; align-items: flex-start; }
 .noor-contact .noor-icon { margin-block-start: 0.15em; }
@@ -657,7 +657,7 @@
 .noor-social a { display: grid; place-items: center; inline-size: 2.5rem; block-size: 2.5rem; border: 1px solid var(--n-line); border-radius: 999px; transition: border-color var(--n-fast), background-color var(--n-fast); }
 .noor-social a:hover { border-color: currentColor; }
 .noor-social-icon { inline-size: 1.25rem; block-size: 1.25rem; object-fit: contain; }
-.noor-footer-menu h2 { margin-block-end: 0.875rem; font-family: var(--n-sans); font-size: 0.75rem; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; }
+.noor-footer-menu h2 { margin-block-end: 0.875rem; font-family: var(--n-sans); font-size: 0.875rem; font-weight: 700; letter-spacing: 0; text-transform: none; }
 .noor-footer-menu ul { display: grid; gap: 0.25rem; }
 .noor-footer-menu :is(a, .noor-menu-heading) { display: inline-flex; min-block-size: 2rem; align-items: center; color: var(--n-muted); transition: color var(--n-fast); }
 .noor-footer-menu .noor-menu-heading { color: inherit; font-weight: 600; }
@@ -908,7 +908,7 @@ a.noor-split-media:hover .noor-cover:only-of-type { transform: scale(1.03); }
 .noor-timer-list { display: flex; gap: 0.5rem; margin: 0; padding: 0; list-style: none; }
 .noor-timer-list li { display: grid; justify-items: center; gap: 0.25rem; min-inline-size: 3.75rem; padding: 0.625rem 0.5rem 0.5rem; border-radius: var(--n-radius); background: color-mix(in oklab, currentColor 10%, transparent); }
 .noor-timer-value { font-family: var(--n-serif); font-size: 1.875rem; line-height: 1; font-variant-numeric: tabular-nums; }
-.noor-timer-label { font-size: 0.625rem; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; opacity: 0.7; }
+.noor-timer-label { font-size: 0.625rem; font-weight: 700; letter-spacing: var(--theme-label-tracking, 0.12em); text-transform: uppercase; opacity: 0.7; }
 .noor-timer.is-s .noor-timer-list li { min-inline-size: 3.25rem; padding: 0.5rem 0.375rem 0.375rem; background: var(--n-ink); color: var(--n-bg); }
 .noor-timer.is-s .noor-timer-value { font-family: var(--n-sans); font-size: 1.375rem; font-weight: 700; }
 [data-ended] .noor-timer-value { opacity: 0.4; }
