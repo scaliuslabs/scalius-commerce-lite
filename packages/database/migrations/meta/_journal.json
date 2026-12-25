@@ -1699,15 +1699,15 @@
     {
       "idx": 242,
       "version": "6",
-      "when": 1798149600003,
-      "tag": "0242_message_outcomes",
+      "when": 1798171800153,
+      "tag": "0242_order_list_shop_total",
       "breakpoints": true
     },
     {
-      "idx": 242,
+      "idx": 243,
       "version": "6",
-      "when": 1798171800153,
-      "tag": "0242_order_list_shop_total",
+      "when": 1798171800154,
+      "tag": "0243_message_outcomes",
       "breakpoints": true
     }
   ]
