@@ -2123,7 +2123,7 @@ export async function main() {
     if (!workers.includes("api") || (customWranglerConfigPath && flag === null)) return null;
     const { region, from } = apiRegion({
       flag, provider: databaseProvider, targetHost: databaseTargetHost,
-      readD1: () => execSync(`${pnpm} exec wrangler d1 execute ${d1Target} --remote --json --command "SELECT 1"${d1ConfigFlag}`, {
+      readD1: () => execSync(`${pnpm} exec wrangler d1 execute ${d1Target} --remote --json --command ${shellQuote("SELECT 1")}${d1ConfigFlag}`, {
         cwd: apiDir, encoding: "utf8", stdio: ["ignore", "pipe", "inherit"],
       }),
     });
@@ -2133,11 +2133,11 @@ export async function main() {
 
   if (changesCloudflare && !args.includes("--yes")) {
     const account = resolveAccount();
-    let region;
+    let region = "unknown until the account is";
     try {
-      region = placeApi();
+      if (account.ok) region = placeApi();
     } catch (error) {
-      region = `unknown, and a deploy would stop: ${errorMessage(error)}`;
+      region = `unknown (${errorMessage(error)}) A deploy stops here: name one with --api-region.`;
     }
     printDeployPlan({
       account, region,
