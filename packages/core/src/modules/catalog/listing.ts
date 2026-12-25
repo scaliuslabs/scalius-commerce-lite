@@ -411,8 +411,9 @@ async function readStorefrontCatalogResults(
     // Facet counts apply every selection except their own facet's, so they
     // read the scope conditions before the facet filters are applied.
     const setOptions = { drivenByIdSet: scope.drivenByIdSet };
-    const unfiltered = buildStorefrontBuyerStateConditions(db, { ...params, ...priceBounds }, setOptions);
-    const priceRange = buildStorefrontBuyerStateConditions(db, params, setOptions);
+    const searchLocale = translationScopeOf(pricing)?.locale;
+    const unfiltered = buildStorefrontBuyerStateConditions(db, { ...params, searchLocale, ...priceBounds }, setOptions);
+    const priceRange = buildStorefrontBuyerStateConditions(db, { ...params, searchLocale }, setOptions);
     const facetBaseConditions = unfiltered.conditions;
     const priceRangeConditions = priceRange.conditions;
     if (scope.condition) {
@@ -433,7 +434,7 @@ async function readStorefrontCatalogResults(
     const orderBy = scope.orderBy
         ? [scope.orderBy]
         : sort === "relevance" && search
-            ? [...productSearchRelevanceOrder(db, search), desc(buyerState.productCreatedAt)]
+            ? [...productSearchRelevanceOrder(db, search, searchLocale), desc(buyerState.productCreatedAt)]
             : [getStorefrontProductOrderBy(sort, scope.sortAfterScope)];
     // A `cursor` continues the keyset orders; any other order pages by number
     // (within the store's offset bound).

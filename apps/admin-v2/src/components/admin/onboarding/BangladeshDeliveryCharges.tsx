@@ -15,6 +15,7 @@ import { putApiV1AdminSettingsShippingMethodsTemplate } from "@scalius/api-clien
 import { DELIVERY_ZONE_TEMPLATE_FEES } from "@scalius/shared/delivery-zone-templates";
 import { Button } from "~/components/ui/button";
 import { Field } from "~/components/ui/field";
+import { Input } from "~/components/ui/input";
 import { MoneyInput } from "~/components/admin/shared/MoneyInput";
 import { useHasPermission } from "~/contexts/PermissionContext";
 import { useCurrency } from "~/hooks/use-currency";
@@ -48,13 +49,14 @@ export function BangladeshDeliveryCharges({ placesOn }: { placesOn: boolean }) {
   const placesReady = !canSeePlaces || ((counts.data?.cities ?? 0) > 0 && (counts.data?.zones ?? 0) > 0);
   const [inside, setInside] = useState<number | null>(STARTING.inside);
   const [outside, setOutside] = useState<number | null>(STARTING.outside);
+  const [times, setTimes] = useState({ inside: "", outside: "" });
   const [failure, setFailure] = useState<string | null>(null);
   const valid = [inside, outside].every((value) => value !== null && Number.isFinite(value) && value >= 0);
 
   const add = useCommand({
     mutationFn: () => apiData(putApiV1AdminSettingsShippingMethodsTemplate({
       // No language: the zone names are the storefront's, in the store's default language.
-      body: { template: "dhaka_two_zone", fees: { inside: inside!, outside: outside! } },
+      body: { template: "dhaka_two_zone", fees: { inside: inside!, outside: outside! }, deliveryTimes: times },
     })),
     onSuccess: async () => {
       setFailure(null);
@@ -101,6 +103,18 @@ export function BangladeshDeliveryCharges({ placesOn }: { placesOn: boolean }) {
         <Field id="bd-charge-outside" label={t("bdChargesOutside")} help={t("bdChargesOutsideHelp")}>
           <MoneyInput id="bd-charge-outside" currencyCode={code} value={outside} disabled={!canEdit} onValueChange={setOutside} />
         </Field>
+        {(["inside", "outside"] as const).map((zone) => (
+          <Field key={zone} id={`bd-time-${zone}`} label={t(zone === "inside" ? "bdTimeInside" : "bdTimeOutside")} help={t("bdTimeHelp")}>
+            <Input
+              id={`bd-time-${zone}`}
+              value={times[zone]}
+              maxLength={120}
+              placeholder={t("bdTimePlaceholder")}
+              disabled={!canEdit}
+              onChange={(event) => { const time = event.target.value; setTimes((current) => ({ ...current, [zone]: time })); }}
+            />
+          </Field>
+        ))}
       </div>
       {failure ? <p role="alert" className="text-body text-destructive">{failure}</p> : null}
       {waiting ? <p className="text-body text-muted-foreground" aria-live="polite">{waiting}</p> : null}
