@@ -26,7 +26,6 @@ import { safeBatch } from "@scalius/database/client";
 import {
     customerMarketingConsentEvents,
     customerMarketingConsents,
-    notificationOutbox,
     customers,
 } from "@scalius/database/schema";
 import {
@@ -48,7 +47,7 @@ import { and, desc, eq, inArray, sql, type SQL } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import { NotFoundError, ValidationError } from "@scalius/core/errors";
 import {
-  createNotificationOutboxInsertValues,
+  buildNotificationOutboxInsertWhen,
   type NotificationSender,
 } from "../notifications";
 import { deriveOptInToken, hashOptInToken, newOptInNonce, type MarketingLinkEnv } from "./links";
@@ -288,7 +287,7 @@ function unsubscribeStatement(db: Database, customerId: string, change: Extract<
 
 /** The opt-in outbox row, written only when the pending row carries this request's hash. */
 function optInOutboxStatement(db: Database, customerId: string, nonce: string, confirmationHash: string, source: string) {
-    const values = createNotificationOutboxInsertValues({
+    return buildNotificationOutboxInsertWhen(db, {
         subjectType: "customer",
         subjectId: customerId,
         audience: "customer",
@@ -296,37 +295,7 @@ function optInOutboxStatement(db: Database, customerId: string, nonce: string, c
         dedupeKey: `marketing_opt_in:${customerId}:${nonce}`,
         source,
         data: { nonce },
-    });
-    const select = db.select({
-        id: text(String(values.id)).as("id"),
-        dedupeKey: text(values.dedupeKey).as("dedupe_key"),
-        subjectType: text("customer").as("subject_type"),
-        subjectId: text(customerId).as("subject_id"),
-        orderId: text(null).as("order_id"),
-        conversationId: text(null).as("conversation_id"),
-        audience: text("customer").as("audience"),
-        notificationType: text(MARKETING_OPT_IN_NOTIFICATION).as("notification_type"),
-        source: text(source).as("source"),
-        payload: text(values.payload).as("payload"),
-        status: text("pending").as("status"),
-        attempts: int(0).as("attempts"),
-        nextAttemptAt: int(Number(values.nextAttemptAt)).as("next_attempt_at"),
-        claimId: text(null).as("claim_id"),
-        claimExpiresAt: int(null).as("claim_expires_at"),
-        lastError: text(null).as("last_error"),
-        heldAt: int(null).as("queued_at"),
-        sentAt: int(null).as("sent_at"),
-        createdAt: int(Number(values.createdAt)).as("created_at"),
-        updatedAt: int(Number(values.updatedAt)).as("updated_at"),
-    }).from(consents).where(and(
-        eq(consents.customerId, customerId),
-        eq(consents.channel, "email"),
-        eq(consents.confirmationHash, confirmationHash),
-    ));
-    return {
-        outboxId: String(values.id),
-        statement: db.insert(notificationOutbox).select(select).onConflictDoNothing({ target: notificationOutbox.dedupeKey }),
-    };
+    }, sql`EXISTS (SELECT 1 FROM ${consents} WHERE ${consents.customerId} = ${customerId} AND ${consents.channel} = 'email' AND ${consents.confirmationHash} = ${confirmationHash})`);
 }
 
 export interface PreparedConsentChanges {

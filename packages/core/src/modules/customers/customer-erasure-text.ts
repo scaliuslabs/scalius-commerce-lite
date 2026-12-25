@@ -166,7 +166,15 @@ function scrubMessageRecipients(db: Database, scope: ErasureTextScope, theirCard
       sql`${notificationDeliveryReceipts.outboxId} IN (SELECT ${notificationOutbox.id} FROM ${notificationOutbox} WHERE ${toTheBuyer})`,
       ne(notificationDeliveryReceipts.recipientHash, "erased"),
     )),
-    db.update(notificationOutbox).set({ lastError: null }).where(and(toTheBuyer, isNotNull(notificationOutbox.lastError))),
+    // `outcomes` stands for receipts already deleted: each channel and its result stay, the provider's answer goes.
+    db.update(notificationOutbox).set({
+      lastError: null,
+      outcomes: sql`CASE WHEN ${notificationOutbox.outcomes} IS NOT NULL THEN (SELECT json_group_array(json(json_remove(answer.value, '$.error')))
+        FROM (SELECT kept.value AS value FROM json_each(${notificationOutbox.outcomes}) AS kept ORDER BY CAST(kept.key AS INTEGER)) AS answer) END`,
+    }).where(and(toTheBuyer, or(
+      isNotNull(notificationOutbox.lastError),
+      sql`EXISTS (SELECT 1 FROM json_each(coalesce(${notificationOutbox.outcomes}, '[]')) AS kept WHERE json_type(kept.value, '$.error') IS NOT NULL)`,
+    ))),
   ] as unknown as SQLiteBatchItem[];
 }
 
