@@ -299,8 +299,7 @@ export const agentBrowserHandoffs = sqliteTable("agent_browser_handoffs", {
     check(
         "agent_browser_handoffs_expiry",
         // A change waits for its owner's approval up to 30 minutes; a browser continuation, up to 5.
-        sql`${table.expiresAt} > ${table.createdAt} AND ${table.expiresAt} <= ${table.createdAt}
-            + CASE WHEN substr(${table.operationId}, 1, 9) = 'approval:' THEN 1800 ELSE 300 END`,
+        sql`${table.expiresAt} > ${table.createdAt} AND ${table.expiresAt} <= ${table.createdAt} + CASE WHEN substr(${table.operationId}, 1, 9) = 'approval:' THEN 1800 ELSE 300 END`,
     ),
     check(
         "agent_browser_handoffs_state",
