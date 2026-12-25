@@ -79,8 +79,6 @@ export interface AppReadCommitTarget {
   id: string;
   /** Null: the record did not exist (the commit creates it). */
   revision: number | null;
-  /** Money in the store currency, as the read decoded it. */
-  context: CustomFieldCodecContext;
 }
 
 export type AppFunctionReadResult =
@@ -339,7 +337,6 @@ export function planAppFunctionReads(requests: readonly AppFunctionReadRequest[]
           try { data = objectDataWire(fn.request.objects[object] ?? { fields: [] }, JSON.parse(row.dataJson) as Record<string, unknown>, row.context); } catch { data = {}; }
           return { revision: row.revision, data };
         };
-        const fallbackContext = codecOf(null);
         for (const read of fn.reads) {
           if (read.kind === "fields") {
             const byOwner = fieldRows.get(read.group) ?? new Map<string, Record<string, unknown>>();
@@ -372,7 +369,7 @@ export function planAppFunctionReads(requests: readonly AppFunctionReadRequest[]
             reads[read.as] = row && hopId && row.dataJson !== null && row.revision !== null
               ? decode(read.object, { revision: Number(row.revision), dataJson: row.dataJson, context: codecOf(row.currencyCode) })
               : null;
-            if (hopId) targets[read.as] = { object: read.object, id: hopId, revision: row?.dataJson !== null && row?.revision != null ? Number(row.revision) : null, context: row ? codecOf(row.currencyCode) : fallbackContext };
+            if (hopId) targets[read.as] = { object: read.object, id: hopId, revision: row?.dataJson !== null && row?.revision != null ? Number(row.revision) : null };
             continue;
           }
           if (read.perLine) {
@@ -384,7 +381,7 @@ export function planAppFunctionReads(requests: readonly AppFunctionReadRequest[]
           }
           const row = read.single ? stored.get(`${read.typeId}\u0000${read.single}`) : undefined;
           reads[read.as] = row ? decode(read.object, row) : null;
-          if (read.single) targets[read.as] = { object: read.object, id: read.single, revision: row?.revision ?? null, context: row?.context ?? fallbackContext };
+          if (read.single) targets[read.as] = { object: read.object, id: read.single, revision: row?.revision ?? null };
         }
         const bytes = new TextEncoder().encode(JSON.stringify(reads)).byteLength;
         results.set(fn.key, bytes > FUNCTION_READ_BYTES_MAX

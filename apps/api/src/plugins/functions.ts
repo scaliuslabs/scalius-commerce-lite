@@ -101,6 +101,7 @@ import {
   functionInputProtectedPaths,
   pluginRunSchemas,
   pluginRunSource,
+  type FunctionCart,
   type FunctionReadDeclaration,
   type PluginFunctionInput,
   type PluginFunctionOutput,
@@ -517,7 +518,7 @@ export async function runPluginFunctions<P extends PluginRunPoint>(
       const result: PluginFunctionResult<P> = { pluginId: installation.pluginId, priority, output: outcome.value };
       const commit = (outcome.value as { commit?: Array<{ as: string; record: unknown }> }).commit;
       if (commit?.length) {
-        const prepared = await prepareCommits(host, installation, point, read, commit);
+        const prepared = await prepareCommits(host, installation, point, read, commit, (checked.data as { cart: FunctionCart }).cart.storeCurrency);
         if (!prepared) {
           failed("invalid_answer");
           continue;
@@ -539,6 +540,8 @@ async function prepareCommits(
   point: PluginRunPoint,
   read: Extract<AppFunctionReadResult, { ok: true }>,
   commits: ReadonlyArray<{ as: string; record: unknown }>,
+  /** What a record's money is in: from the cart, since a record that does not exist yet has no row to tell. */
+  storeCurrency: FunctionCart["storeCurrency"],
 ): Promise<AppObjectCommit[] | null> {
   const refuse = async (reason: string) => {
     await host.incident(installation, `function:${point}`, `${reason} The answer was skipped.`);
@@ -563,7 +566,7 @@ async function prepareCommits(
         id: target.id,
         expectedRevision: target.revision,
         record: commit.record,
-        context: target.context,
+        context: { currencyCode: storeCurrency.code, decimalPlaces: storeCurrency.decimalPlaces },
       }));
     } catch (error) {
       if (error instanceof PluginError || error instanceof ObjectError) return refuse(`The commit record for ${commit.as} was refused: ${error.message}`);
