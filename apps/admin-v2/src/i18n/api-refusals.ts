@@ -2,11 +2,9 @@ import { defineMessages } from "./index";
 
 /**
  * The API refusals the dashboard words itself, by the refusal's machine code
- * (`api-helpers.ts`). The API's own message is English and written for
- * developers and agents, so a screen shows it only for a code in
- * `SERVER_WORDS_CODES` (its message names the units, the SKU or the amount
- * that decide what to do next); every other code without an entry here gets
- * the screen's own fallback.
+ * (`api-helpers.ts`). A refusal without an entry here shows the screen's own
+ * words and the server's reason after them (`reason`), when that is a
+ * sentence for a person.
  */
 export const apiRefusalMessages = defineMessages({
   en: {
@@ -16,6 +14,8 @@ export const apiRefusalMessages = defineMessages({
     notFound: "This no longer exists. Reload the page.",
     rateLimited: "Too many tries in a short time. Wait a minute, then try again.",
     refused: "That didn't go through. Check it, then try again.",
+    reason: "{failed} {reason}",
+    reasonAlone: "{reason}",
     skuTaken: "Another product already uses this SKU.",
   },
   bn: {
@@ -25,11 +25,14 @@ export const apiRefusalMessages = defineMessages({
     notFound: "এটি আর নেই। পেজ রিলোড করুন।",
     rateLimited: "অল্প সময়ে অনেকবার চেষ্টা হয়েছে। এক মিনিট অপেক্ষা করে আবার চেষ্টা করুন।",
     refused: "এটি হয়নি। দেখে নিয়ে আবার চেষ্টা করুন।",
+    // The reason is the server's, in English; saying so keeps the sentence honest.
+    reason: "{failed} কারণ (ইংরেজিতে): {reason}",
+    reasonAlone: "এটি হয়নি। কারণ (ইংরেজিতে): {reason}",
     skuTaken: "অন্য একটি পণ্য এই SKU আগে থেকেই ব্যবহার করছে।",
   },
 });
 
-export type ApiRefusalKey = Exclude<keyof typeof apiRefusalMessages.en, "refused">;
+export type ApiRefusalKey = Exclude<keyof typeof apiRefusalMessages.en, "refused" | "reason">;
 
 const BY_CODE: Readonly<Record<string, ApiRefusalKey>> = {
   conflict: "conflict",
@@ -47,10 +50,3 @@ export function apiRefusalKey(code: string | null | undefined): ApiRefusalKey | 
   if (!code) return null;
   return BY_CODE[code] ?? (CHANGED.test(code) ? "changed" : null);
 }
-
-/**
- * Refusals whose English message carries what the merchant needs to act on
- * and is not worded by a catalog entry yet (a stock shortfall names the SKU,
- * the units free and the units committed). Shown as the API wrote it.
- */
-export const SERVER_WORDS_CODES: ReadonlySet<string> = new Set(["inventory_location_shortfall"]);
