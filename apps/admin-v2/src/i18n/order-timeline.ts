@@ -62,6 +62,8 @@ const timelineCopy = defineMessages({
     "timeline.codReturned": "Returned by the courier",
     // "via" is how the money came (Cash, Bank transfer, Card terminal), never who took it.
     "timeline.paymentRecorded": "Payment of {amount} recorded · {via}",
+    "timeline.paymentAlsoOn": "also recorded on order {order}",
+    "timeline.paymentShared": "This order's transaction was also recorded on order {order}, for {amount}",
     "timeline.paymentReference": "Reference {reference}",
     "timeline.refunded": "{amount} refunded",
     "timeline.refundedAndCancelled": "{amount} refunded and the order cancelled",
@@ -165,6 +167,8 @@ const timelineCopy = defineMessages({
     "timeline.codFailed": "ডেলিভারি ব্যর্থ: {reason}",
     "timeline.codReturned": "কুরিয়ার ফেরত দিয়েছে",
     "timeline.paymentRecorded": "{amount} পেমেন্ট রেকর্ড হয়েছে · {via}",
+    "timeline.paymentAlsoOn": "অর্ডার {order}-এও রেকর্ড করা আছে",
+    "timeline.paymentShared": "এই অর্ডারের ট্রানজ্যাকশনটি অর্ডার {order}-এও রেকর্ড হয়েছে, {amount}",
     "timeline.paymentReference": "রেফারেন্স {reference}",
     "timeline.refunded": "{amount} রিফান্ড করা হয়েছে",
     "timeline.refundedAndCancelled": "{amount} রিফান্ড ও অর্ডার বাতিল করা হয়েছে",

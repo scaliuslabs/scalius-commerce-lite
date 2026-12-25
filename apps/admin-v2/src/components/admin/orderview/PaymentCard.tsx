@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { orderHeldAmount } from "@scalius/shared/order-admin-actions";
 import { refundRecordedByHand } from "@scalius/shared/order-payment-methods";
+import { RECORDED_PAYMENT_METHOD } from "@scalius/shared/payment-terms";
 import { isQualifiedProviderId } from "@scalius/shared/plugins/providers/kinds";
 import { SETTLED_SHIPMENT_STATUSES } from "@scalius/shared/shipment-state";
 import { providerLabel } from "~/i18n/provider-copy";
@@ -49,7 +50,7 @@ import { fromMinor } from "@scalius/shared/money";
 const RefundDialog = lazy(() => import("./RefundDialog"));
 // So do the cash-on-delivery dialogs (collected, failed, returned).
 const CodDialogs = lazy(() => import("./CodDialogs").then((module) => ({ default: module.CodDialogs })));
-// And the invoice's record-a-payment dialog.
+// And the record-a-payment dialog.
 const RecordPaymentDialog = lazy(() => import("./RecordPaymentDialog").then((module) => ({ default: module.RecordPaymentDialog })));
 // And the one that sends the customer a payment link.
 const PaymentLinkDialog = lazy(() => import("./PaymentLinkDialog").then((module) => ({ default: module.PaymentLinkDialog })));
@@ -221,6 +222,8 @@ export function PaymentCard({ order, request }: { order: Order; request?: OrderA
   const badge = paymentBadge(order);
   // Whether a link would work now, and why not, is the server's answer when the dialog opens.
   const canSendPaymentLink = orderActions.canEditOrders && !presentation.collectionClosed && presentation.amountDue > 0;
+  // Money that came by hand (a bKash transfer, a cheque) on any order that still owes it.
+  const canRecordByHand = canRecordPayment && !presentation.collectionClosed && presentation.amountDue > 0;
   const courierToTell = order.cashAtDoor && !terms ? courierToldCashBefore(order, payments) : null;
 
   const openCod = (action: CodAction) => {
@@ -368,19 +371,6 @@ export function PaymentCard({ order, request }: { order: Order; request?: OrderA
                 </dd>
               </div>
             </dl>
-            {canRecordPayment && !presentation.collectionClosed && presentation.amountDue > 0 ? (
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={isRefundLocked}
-                onClick={() => {
-                  setRecordSession((session) => session + 1);
-                  setRecordOpen(true);
-                }}
-              >
-                {t("netTerms.recordPayment")}
-              </Button>
-            ) : null}
           </section>
         ) : null}
 
@@ -398,10 +388,28 @@ export function PaymentCard({ order, request }: { order: Order; request?: OrderA
           </Alert>
         ) : null}
 
-        {canSendPaymentLink ? (
-          <Button type="button" variant="outline" size="sm" disabled={isRefundLocked} onClick={() => setLinkOpen(true)}>
-            {t("paymentLink.send")}
-          </Button>
+        {canSendPaymentLink || canRecordByHand ? (
+          <div className="flex flex-wrap gap-2">
+            {canSendPaymentLink ? (
+              <Button type="button" variant="outline" size="sm" disabled={isRefundLocked} onClick={() => setLinkOpen(true)}>
+                {t("paymentLink.send")}
+              </Button>
+            ) : null}
+            {canRecordByHand ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={isRefundLocked}
+                onClick={() => {
+                  setRecordSession((session) => session + 1);
+                  setRecordOpen(true);
+                }}
+              >
+                {t("netTerms.recordPayment")}
+              </Button>
+            ) : null}
+          </div>
         ) : null}
 
         {webhookIssues.length > 0 || lateMoney.length > 0 ? (
@@ -594,7 +602,7 @@ export function PaymentCard({ order, request }: { order: Order; request?: OrderA
         </Suspense>
       ) : null}
 
-      {recordLoaded && terms ? (
+      {recordLoaded ? (
         <Suspense fallback={null}>
           <RecordPaymentDialog
             key={recordSession}
@@ -604,6 +612,7 @@ export function PaymentCard({ order, request }: { order: Order; request?: OrderA
             orderVersion={order.version}
             currencyCode={order.currencyCode}
             balanceDue={presentation.amountDue}
+            invoice={Boolean(terms)}
             money={money}
           />
         </Suspense>
@@ -634,14 +643,14 @@ const momentOf = (value: OrderTimestamp): number => new Date(typeof value === "n
 
 /**
  * The courier service or own rider holding a parcel sent before the customer
- * paid online: they still collect what they were told then. Null when there is none.
+ * paid online or by hand: they still collect what they were told then. Null when there is none.
  */
 function courierToldCashBefore(order: Pick<Order, "shipments">, payments: ReadonlyArray<Pick<Payment, "paymentMethod" | "paymentType" | "status" | "createdAt">>): string | null {
-  const online = payments.filter((payment) => payment.status === "succeeded" && payment.paymentType !== "refund"
-    && (payment.paymentMethod === "stripe" || isQualifiedProviderId(payment.paymentMethod)));
+  const paidSince = payments.filter((payment) => payment.status === "succeeded" && payment.paymentType !== "refund"
+    && (payment.paymentMethod === "stripe" || payment.paymentMethod === RECORDED_PAYMENT_METHOD || isQualifiedProviderId(payment.paymentMethod)));
   const parcel = (order.shipments ?? []).find((shipment) =>
     !(SETTLED_SHIPMENT_STATUSES as readonly string[]).includes(shipment.status)
-    && online.some((payment) => momentOf(payment.createdAt) > momentOf(shipment.createdAt)));
+    && paidSince.some((payment) => momentOf(payment.createdAt) > momentOf(shipment.createdAt)));
   return parcel ? (parcel.providerType === "manual" ? parcel.courierName : parcel.providerName ?? parcel.courierName) ?? "" : null;
 }
 

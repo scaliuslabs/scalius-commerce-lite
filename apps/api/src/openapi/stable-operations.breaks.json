@@ -4744,5 +4744,11 @@
   "change": "behaviour: order_timeline.list answers `body` and `data.reason` of a `request_submitted` event as null to an app without read_conversations.",
   "reason": "Pre-release (a buyer's own words, Dec 25, 2026): what a buyer writes with a request is what they write in a conversation, which an app reads only with `read_conversations`. The event, its time and its kind stay for every app that reads the order's timeline.",
   "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "behaviour: payments.create records money on any open order that owes it, not only on invoices, and refuses a reference another recorded payment has (409 payment_reference_used) or an order whose courier is being booked (409 courier_booking).",
+  "reason": "Pre-release (money received by hand, Dec 25, 2026): a bKash transfer for a cash on delivery or an unpaid online order could not be written down at all, and two people could record one transfer twice. `allowReusedReference` records a transfer that paid two orders; a booking stops it for at most its 15 minute lease, so the courier is never told an amount that is already paid."
  }
 ]

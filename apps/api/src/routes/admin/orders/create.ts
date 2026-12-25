@@ -5,8 +5,7 @@ import { adminRouter } from "../admin-router";
 import type { Context } from "hono";
 import {
     buildAppPaymentReviewHoldInsert,
-    buildOrderEventInsert,
-    orderEventIdForRequest,
+    recordedPaymentLines,
     confirmManualOrderAmendment,
     createManualOrder,
     previewManualOrderAmendment,
@@ -41,7 +40,6 @@ import type { Database } from "@scalius/database/client";
 import { orderItems, orders } from "@scalius/database/schema";
 import type { RecordedPaymentVia } from "@scalius/shared/payment-terms";
 import { recordOrderPayment } from "@scalius/core/modules/payments";
-import { fromMinor } from "@scalius/shared/money";
 import { minorMoney } from "@scalius/shared/money-field";
 import { eq } from "drizzle-orm";
 import { autoFulfilAfterResponse } from "../../../background/auto-fulfil";
@@ -404,19 +402,17 @@ async function recordPlacementPayment(
         note: null,
         recordedBy: appPrincipal ? `app:${appPrincipal.pluginId}` : `staff:${actingStaffId ?? "unknown"}`,
         requestKey: payment.requestKey,
-        timelineLine: async ({ paymentId, currency, landed }) => ({ statement: buildOrderEventInsert(db, {
-            id: await orderEventIdForRequest(orderId, "payment_recorded", paymentId),
+        // The order stands already: a transaction that paid another one too never leaves this one unpaid.
+        allowReusedReference: true,
+        timelineLines: (line) => recordedPaymentLines(db, {
             orderId,
-            kind: "payment_recorded",
             // An app's line names the app (app:<id>), never its approving admin.
             actorId: requestActorId(c),
-            data: {
-                amount: fromMinor(payment.amountMinor, currency.decimalPlaces),
-                via: payment.via,
-                reference: payment.reference,
-                ...(appPrincipal ? { appId: appPrincipal.pluginId } : {}),
-            },
-        }, landed) }),
+            amountMinor: payment.amountMinor,
+            via: payment.via,
+            reference: payment.reference,
+            ...(appPrincipal ? { appId: appPrincipal.pluginId } : {}),
+        }, line),
         ...(appPrincipal ? {
             reviewHold: ({ paymentId, landed }) => buildAppPaymentReviewHoldInsert(db, {
                 orderId,

@@ -77,7 +77,7 @@ function assertPositiveMinor(amountMinor: number): void {
 }
 
 /** Money for a merchant-facing sentence: "৳2,480" / "৳1,234.50" (lakh grouping for taka). */
-function formatOrderMoney(amountMinor: number, currency: { code: string; decimalPlaces: number }): string {
+export function formatOrderMoney(amountMinor: number, currency: { code: string; decimalPlaces: number }): string {
   const number = formatAmount(fromMinor(amountMinor, currency.decimalPlaces), moneyLocale(currency.code), currency.decimalPlaces, true);
   return currency.code === "BDT" ? `৳${number}` : `${currency.code} ${number}`;
 }

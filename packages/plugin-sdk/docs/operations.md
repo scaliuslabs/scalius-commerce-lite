@@ -3159,7 +3159,7 @@ Parameters:
 
 | Name | In | Type | Required | Notes |
 | --- | --- | --- | --- | --- |
-| `event` | path | "order_created" \| "order_confirmed" \| "order_processing" \| "order_shipped" \| "order_ready_for_pickup" \| "order_delivered" \| "order_completed" \| "order_cancelled" \| "order_returned" \| "order_updated" \| "return_approved" \| "return_received" \| "refund_processing" \| "refund_failed" \| "order_refunded" \| "order_partially_refunded" \| "payment_balance_paid" \| "support_request_submitted" \| "support_request_status_updated" \| "order_digital_delivered" \| "gift_card_issued" \| "gift_card_sent" \| "review_request" \| "conversation_reply" | yes | The message: an order event (`order_shipped`, `order_delivered`...), digital delivery, a gift card, a review request or a reply in the inbox. The list may grow |
+| `event` | path | "order_created" \| "order_confirmed" \| "order_processing" \| "order_shipped" \| "order_ready_for_pickup" \| "order_delivered" \| "order_completed" \| "order_cancelled" \| "order_returned" \| "order_updated" \| "return_approved" \| "return_received" \| "refund_processing" \| "refund_failed" \| "order_refunded" \| "order_partially_refunded" \| "payment_balance_paid" \| "support_request_submitted" \| "support_request_status_updated" \| "order_digital_delivered" \| "gift_card_issued" \| "gift_card_sent" \| "review_request" \| "payment_request" \| "conversation_reply" | yes | The message: an order event (`order_shipped`, `order_delivered`...), digital delivery, a gift card, a review request or a reply in the inbox. The list may grow |
 | `locale` | query | string |  | One of the store's languages (`languages.list`); omit for the store's default language; pattern `^[a-z]{2}$` |
 
 Response `data`:
@@ -3200,7 +3200,7 @@ Parameters:
 
 | Name | In | Type | Required | Notes |
 | --- | --- | --- | --- | --- |
-| `event` | path | "order_created" \| "order_confirmed" \| "order_processing" \| "order_shipped" \| "order_ready_for_pickup" \| "order_delivered" \| "order_completed" \| "order_cancelled" \| "order_returned" \| "order_updated" \| "return_approved" \| "return_received" \| "refund_processing" \| "refund_failed" \| "order_refunded" \| "order_partially_refunded" \| "payment_balance_paid" \| "support_request_submitted" \| "support_request_status_updated" \| "order_digital_delivered" \| "gift_card_issued" \| "gift_card_sent" \| "review_request" \| "conversation_reply" | yes | The message: an order event (`order_shipped`, `order_delivered`...), digital delivery, a gift card, a review request or a reply in the inbox. The list may grow |
+| `event` | path | "order_created" \| "order_confirmed" \| "order_processing" \| "order_shipped" \| "order_ready_for_pickup" \| "order_delivered" \| "order_completed" \| "order_cancelled" \| "order_returned" \| "order_updated" \| "return_approved" \| "return_received" \| "refund_processing" \| "refund_failed" \| "order_refunded" \| "order_partially_refunded" \| "payment_balance_paid" \| "support_request_submitted" \| "support_request_status_updated" \| "order_digital_delivered" \| "gift_card_issued" \| "gift_card_sent" \| "review_request" \| "payment_request" \| "conversation_reply" | yes | The message: an order event (`order_shipped`, `order_delivered`...), digital delivery, a gift card, a review request or a reply in the inbox. The list may grow |
 
 Body:
 
@@ -3460,7 +3460,7 @@ Response `data`:
 
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
-| `events` | { id: string, kind: "placed" \| "comment" \| "status_changed" \| "details_edited" \| "items_edited" \| "shipment_created" \| "cod_started" \| "cod_collected" \| "cod_failed" \| "cod_returned" \| "payment_recorded" \| "refund_recorded" \| "refund_kept" \| "return_created" \| "return_approved" \| "return_received" \| "parcel_returned" \| "request_submitted" \| "request_resolved" \| "archived" \| "unarchived" \| "invoice_issued" \| "fulfillment_location_changed" \| "prices_set" \| "pos_sale" \| "app_event" \| "stock_held" \| "late_payment" \| "payment_dispute" \| "delivery_message" \| "terms_accepted" \| "courier_report", body: string \| null, data: Record<string, unknown> \| null, actorName: string \| null, actorId: string \| null, own: boolean, createdAt: string }[] | yes |  |
+| `events` | { id: string, kind: "placed" \| "comment" \| "status_changed" \| "details_edited" \| "items_edited" \| "shipment_created" \| "cod_started" \| "cod_collected" \| "cod_failed" \| "cod_returned" \| "payment_recorded" \| "payment_shared" \| "refund_recorded" \| "refund_kept" \| "return_created" \| "return_approved" \| "return_received" \| "parcel_returned" \| "request_submitted" \| "request_resolved" \| "archived" \| "unarchived" \| "invoice_issued" \| "fulfillment_location_changed" \| "prices_set" \| "pos_sale" \| "app_event" \| "stock_held" \| "late_payment" \| "payment_link" \| "payment_dispute" \| "delivery_message" \| "terms_accepted" \| "courier_report", body: string \| null, data: Record<string, unknown> \| null, actorName: string \| null, actorId: string \| null, own: boolean, createdAt: string }[] | yes |  |
 | `nextCursor` | string \| null | yes |  |
 
 ## order_uploads
@@ -3978,9 +3978,10 @@ Body:
 | --- | --- | --- | --- |
 | `amountMinor` | integer | yes | What was received, in minor units of the order's `currency`; at most its `balanceDueMinor`; 1 to 9000000000000 |
 | `via` | "bank_transfer" \| "cash" \| "cheque" \| "card_terminal" \| "mobile_wallet" \| "other" | yes | How it was received |
-| `reference` | string \| null |  | The bank, cheque or transfer reference; at most 120 characters |
+| `reference` | string \| null |  | The transaction, bank or cheque reference, such as a bKash transaction id. One already recorded on another payment is refused with 409 `payment_reference_used` (`details.orderId`, `details.orderNumber`); capitals and spaces do not matter. Not checked for `cash` and `other`; at most 120 characters |
 | `note` | string \| null |  | at most 500 characters |
 | `expectedRevision` | integer |  | The order's revision you read: `revision` in the order orders.get and every order write answer (the dashboard's order page calls it `version`). A change since is refused with 409 `order_revision_conflict` and nothing changes. Omit it to act on the order as it is; at least 1 |
+| `allowReusedReference` | boolean |  | Record it although its reference is on another recorded payment: one transfer paid for both. Ask staff first |
 | `allowOpenAttempt` | boolean |  | Record it, for the amount given, even though the buyer has a payment page open for the order that could still be paid: the order's open payment pages are cancelled at their provider in the same write, whether or not one was open when you read the order. If the buyer still pays on one, that payment is applied to what the order then owes when it is exactly that; on an order already paid in full it is refunded automatically (a late payment, with a timeline line; the order shows it as received until the refund lands); any other amount is left on the order for staff to reconcile, never counted. Without it, an open page (one the buyer touched within the last 24 hours, or a provider still processing a payment on one), or a payment being set up or charged right now, refuses the payment with 409 `payment_in_progress` (`details.paymentAttemptId`, `details.status`); one being set up or charged is refused either way |
 
 Response `data`:
@@ -7381,7 +7382,7 @@ Type: { type: "resource", resourceType: "page" | "category" | "collection" | "pr
 
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
-| `event` | "order_created" \| "order_confirmed" \| "order_processing" \| "order_shipped" \| "order_ready_for_pickup" \| "order_delivered" \| "order_completed" \| "order_cancelled" \| "order_returned" \| "order_updated" \| "return_approved" \| "return_received" \| "refund_processing" \| "refund_failed" \| "order_refunded" \| "order_partially_refunded" \| "payment_balance_paid" \| "support_request_submitted" \| "support_request_status_updated" \| "order_digital_delivered" \| "gift_card_issued" \| "gift_card_sent" \| "review_request" \| "conversation_reply" | yes | The message: an order event (`order_shipped`, `order_delivered`...), digital delivery, a gift card, a review request or a reply in the inbox. The list may grow |
+| `event` | "order_created" \| "order_confirmed" \| "order_processing" \| "order_shipped" \| "order_ready_for_pickup" \| "order_delivered" \| "order_completed" \| "order_cancelled" \| "order_returned" \| "order_updated" \| "return_approved" \| "return_received" \| "refund_processing" \| "refund_failed" \| "order_refunded" \| "order_partially_refunded" \| "payment_balance_paid" \| "support_request_submitted" \| "support_request_status_updated" \| "order_digital_delivered" \| "gift_card_issued" \| "gift_card_sent" \| "review_request" \| "payment_request" \| "conversation_reply" | yes | The message: an order event (`order_shipped`, `order_delivered`...), digital delivery, a gift card, a review request or a reply in the inbox. The list may grow |
 | `locale` | string | yes | The store language it is in |
 | `email` | { subject: string, body: string } | yes |  |
 | `sms` | { body: string } | yes |  |

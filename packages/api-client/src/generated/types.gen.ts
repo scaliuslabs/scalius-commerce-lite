@@ -31119,7 +31119,7 @@ export type PostApiV1AdminResourcesOrdersByIdPaymentsData = {
          */
         via: 'bank_transfer' | 'cash' | 'cheque' | 'card_terminal' | 'mobile_wallet' | 'other';
         /**
-         * The bank, cheque or transfer reference.
+         * The transaction, bank or cheque reference, such as a bKash transaction id. One already recorded on another payment is refused with 409 `payment_reference_used` (`details.orderId`, `details.orderNumber`); capitals and spaces do not matter. Not checked for `cash` and `other`.
          */
         reference?: string | null;
         note?: string | null;
@@ -31127,6 +31127,10 @@ export type PostApiV1AdminResourcesOrdersByIdPaymentsData = {
          * The order's revision you read: `revision` in the order orders.get and every order write answer (the dashboard's order page calls it `version`). A change since is refused with 409 `order_revision_conflict` and nothing changes. Omit it to act on the order as it is.
          */
         expectedRevision?: number;
+        /**
+         * Record it although its reference is on another recorded payment: one transfer paid for both. Ask staff first.
+         */
+        allowReusedReference?: boolean;
         /**
          * Record it, for the amount given, even though the buyer has a payment page open for the order that could still be paid: the order's open payment pages are cancelled at their provider in the same write, whether or not one was open when you read the order. If the buyer still pays on one, that payment is applied to what the order then owes when it is exactly that; on an order already paid in full it is refunded automatically (a late payment, with a timeline line; the order shows it as received until the refund lands); any other amount is left on the order for staff to reconcile, never counted. Without it, an open page (one the buyer touched within the last 24 hours, or a provider still processing a payment on one), or a payment being set up or charged right now, refuses the payment with 409 `payment_in_progress` (`details.paymentAttemptId`, `details.status`); one being set up or charged is refused either way.
          */
@@ -78167,7 +78171,7 @@ export type GetApiV1AdminOrdersResponses = {
                  */
                 channelSource: string | null;
                 /**
-                 * The sales channel the order sold from (MARKETS-DESIGN D6): sc_online_store, sc_agents, or a channel staff picked.
+                 * The sales channel the order sold from: sc_online_store, sc_agents, or a channel staff picked.
                  */
                 salesChannelId: string;
                 openRequestType: 'cancel_pre_shipment' | 'return' | 'refund' | null;
@@ -78718,7 +78722,7 @@ export type GetApiV1AdminOrdersPaymentRecoveryResponses = {
                  */
                 channelSource: string | null;
                 /**
-                 * The sales channel the order sold from (MARKETS-DESIGN D6): sc_online_store, sc_agents, or a channel staff picked.
+                 * The sales channel the order sold from: sc_online_store, sc_agents, or a channel staff picked.
                  */
                 salesChannelId: string;
                 openRequestType: 'cancel_pre_shipment' | 'return' | 'refund' | null;
@@ -79816,7 +79820,7 @@ export type GetApiV1AdminOrdersByIdTimelineResponses = {
         data: {
             events: Array<{
                 id: string;
-                kind: 'placed' | 'comment' | 'status_changed' | 'details_edited' | 'items_edited' | 'shipment_created' | 'cod_started' | 'cod_collected' | 'cod_failed' | 'cod_returned' | 'payment_recorded' | 'refund_recorded' | 'refund_kept' | 'return_created' | 'return_approved' | 'return_received' | 'parcel_returned' | 'request_submitted' | 'request_resolved' | 'archived' | 'unarchived' | 'invoice_issued' | 'fulfillment_location_changed' | 'prices_set' | 'pos_sale' | 'app_event' | 'stock_held' | 'late_payment' | 'payment_link' | 'payment_dispute' | 'delivery_message' | 'terms_accepted' | 'courier_report';
+                kind: 'placed' | 'comment' | 'status_changed' | 'details_edited' | 'items_edited' | 'shipment_created' | 'cod_started' | 'cod_collected' | 'cod_failed' | 'cod_returned' | 'payment_recorded' | 'payment_shared' | 'refund_recorded' | 'refund_kept' | 'return_created' | 'return_approved' | 'return_received' | 'parcel_returned' | 'request_submitted' | 'request_resolved' | 'archived' | 'unarchived' | 'invoice_issued' | 'fulfillment_location_changed' | 'prices_set' | 'pos_sale' | 'app_event' | 'stock_held' | 'late_payment' | 'payment_link' | 'payment_dispute' | 'delivery_message' | 'terms_accepted' | 'courier_report';
                 /**
                  * The line's words. On `request_submitted` they are the buyer's own: an app without `read_conversations` gets null, here and in `data.reason`.
                  */
@@ -79903,7 +79907,7 @@ export type PostApiV1AdminOrdersByIdTimelineResponses = {
         success: true;
         data: {
             id: string;
-            kind: 'placed' | 'comment' | 'status_changed' | 'details_edited' | 'items_edited' | 'shipment_created' | 'cod_started' | 'cod_collected' | 'cod_failed' | 'cod_returned' | 'payment_recorded' | 'refund_recorded' | 'refund_kept' | 'return_created' | 'return_approved' | 'return_received' | 'parcel_returned' | 'request_submitted' | 'request_resolved' | 'archived' | 'unarchived' | 'invoice_issued' | 'fulfillment_location_changed' | 'prices_set' | 'pos_sale' | 'app_event' | 'stock_held' | 'late_payment' | 'payment_link' | 'payment_dispute' | 'delivery_message' | 'terms_accepted' | 'courier_report';
+            kind: 'placed' | 'comment' | 'status_changed' | 'details_edited' | 'items_edited' | 'shipment_created' | 'cod_started' | 'cod_collected' | 'cod_failed' | 'cod_returned' | 'payment_recorded' | 'payment_shared' | 'refund_recorded' | 'refund_kept' | 'return_created' | 'return_approved' | 'return_received' | 'parcel_returned' | 'request_submitted' | 'request_resolved' | 'archived' | 'unarchived' | 'invoice_issued' | 'fulfillment_location_changed' | 'prices_set' | 'pos_sale' | 'app_event' | 'stock_held' | 'late_payment' | 'payment_link' | 'payment_dispute' | 'delivery_message' | 'terms_accepted' | 'courier_report';
             /**
              * The line's words. On `request_submitted` they are the buyer's own: an app without `read_conversations` gets null, here and in `data.reason`.
              */
@@ -80076,7 +80080,7 @@ export type GetApiV1AdminOrdersByIdResponses = {
             currencyCode: string;
             currencyDecimalPlaces: number;
             /**
-             * The order was placed to be paid in cash at the door, or by a payment plan: a courier may have been told to collect its balance.
+             * Placed to be paid at the door or by a plan: a courier may have been told to collect its balance.
              */
             cashAtDoor?: boolean;
             paymentTerms: {
@@ -80293,7 +80297,7 @@ export type GetApiV1AdminOrdersByIdResponses = {
              */
             channelSource: string | null;
             /**
-             * The sales channel the order sold from (MARKETS-DESIGN D6): sc_online_store, sc_agents, or a channel staff picked.
+             * The sales channel the order sold from: sc_online_store, sc_agents, or a channel staff picked.
              */
             salesChannelId: string;
             openRequestType: 'cancel_pre_shipment' | 'return' | 'refund' | null;
@@ -80329,7 +80333,7 @@ export type GetApiV1AdminOrdersByIdResponses = {
             pickupReadyAt: NullableTimestamp;
             actions: OrderAdminActions;
             /**
-             * The delivery the returned items still owed for were charged (their shipping profile's share), suggested with refundDue; 0 when nothing is owed.
+             * Delivery suggested with refundDue: the returned items' share of what was charged.
              */
             returnDeliveryShare?: number;
             editReadiness: {

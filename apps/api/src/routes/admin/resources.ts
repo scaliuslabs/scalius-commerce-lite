@@ -74,6 +74,7 @@ import { handOverOrderLines, type HandOverInput } from "./orders/fulfilments";
 import { bookOrderShipment, createShipmentBodySchema } from "./orders-status";
 import { idempotencyKeyHeaderSchema, scopedRequestKey } from "./idempotency";
 import { autoFulfilAfterResponse } from "../../background/auto-fulfil";
+import { notificationSender } from "../../background/notification-sender";
 import { minorMoney } from "@scalius/shared/money-field";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
@@ -512,6 +513,7 @@ app.openapi(RECORD_PAYMENT.route, async (c) => {
   const result = await recordOrderPayment(db, await RECORD_PAYMENT.input(c, db, validatedRequest(c)));
   const payment = await readPaymentRepresentation(db, result.paymentId);
   if (!payment) throw new NotFoundError("Payment not found");
+  if (result.notificationOutboxId) await notificationSender(c)([result.notificationOutboxId]);
   // Paid in full settles the order: hand over its automatic lines (downloads, gift cards).
   if (!result.replayed && result.paymentStatus === "paid") await autoFulfilAfterResponse(c, db, orderId, "recorded-payment");
   return created(c, { payment });

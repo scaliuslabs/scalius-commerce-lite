@@ -373,7 +373,7 @@ const orderListFactsShape = {
     description: "Where it came in within the channel, as a lowercase slug: facebook, instagram, whatsapp, phone, walk_in, the merchant's own label, or an app id.",
   }),
   salesChannelId: z.string().openapi({
-    description: "The sales channel the order sold from (MARKETS-DESIGN D6): sc_online_store, sc_agents, or a channel staff picked.",
+    description: "The sales channel the order sold from: sc_online_store, sc_agents, or a channel staff picked.",
   }),
   openRequestType: z.enum(["cancel_pre_shipment", "return", "refund"]).nullable(),
   onHold: z.boolean().openapi({ description: "An app's hold for staff review is open: the order is not shipped or moved on until staff release it." }),
@@ -630,7 +630,7 @@ export const orderDetailSchema = z.object({
   discountAmount: z.number(),
   currencyCode: z.string(),
   currencyDecimalPlaces: z.number().int(),
-  cashAtDoor: z.boolean().optional().openapi({ description: "The order was placed to be paid in cash at the door, or by a payment plan: a courier may have been told to collect its balance." }),
+  cashAtDoor: z.boolean().optional().openapi({ description: "Placed to be paid at the door or by a plan: a courier may have been told to collect its balance." }),
   /** An invoice's terms (pay later): due `dueAt`, `overdue` once it passes with money due. Null when not paid by invoice. */
   paymentTerms: z.object({
     kind: z.literal("net"),
@@ -737,7 +737,7 @@ export const orderDetailSchema = z.object({
   refundAttempts: z.array(orderRefundAttemptSchema),
   activeRefundOperation: activeRefundOperationSchema.nullable(),
   ...orderListFactsShape,
-  returnDeliveryShare: z.number().optional().openapi({ description: "The delivery the returned items still owed for were charged (their shipping profile's share), suggested with refundDue; 0 when nothing is owed." }),
+  returnDeliveryShare: z.number().optional().openapi({ description: "Delivery suggested with refundDue: the returned items' share of what was charged." }),
   editReadiness: orderEditReadinessSchema,
   /** The order's own fulfilment location; null means the store default. */
   fulfillmentLocationId: z.string().nullable(),

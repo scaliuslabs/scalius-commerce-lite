@@ -18,6 +18,8 @@ export interface TimelineLine {
 
 const text = (value: unknown): string | null => (typeof value === "string" && value.trim() ? value.trim() : null);
 const count = (value: unknown): number => (typeof value === "number" && Number.isFinite(value) ? value : 0);
+/** Another order as a line names it: "#1201", or its id when it has no number. */
+const orderNamed = (value: unknown): string => (typeof value === "number" ? `#${value}` : text(value) ?? "");
 
 /** A courier's report staff set aside: what "apply after all" sends back, or null for any other line. */
 export function dismissedCourierReport(event: Pick<OrderTimelineEvent, "kind" | "data">): {
@@ -112,6 +114,14 @@ export function describeTimelineEvent(
           amount: money(count(data.amount)),
           via: orderDetailLabel(t, "netTerms.via.", text(data.via) ?? "other"),
         }),
+        detail: [
+          text(data.reference) ? t("timeline.paymentReference", { reference: text(data.reference)! }) : null,
+          data.alsoPaid ? t("timeline.paymentAlsoOn", { order: orderNamed(data.alsoPaid) }) : null,
+        ].filter(Boolean).join(" · ") || null,
+      };
+    case "payment_shared":
+      return {
+        text: t("timeline.paymentShared", { order: orderNamed(data.alsoPaid), amount: money(count(data.amount)) }),
         detail: text(data.reference) ? t("timeline.paymentReference", { reference: text(data.reference)! }) : null,
       };
     case "payment_link": {
