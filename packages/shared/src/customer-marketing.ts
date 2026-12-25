@@ -135,6 +135,7 @@ export async function marketingConsentTextVersion(surface: string, text: string)
 // ── Consent settings (settings document `marketing_consent`) ───────────────
 
 export const MARKETING_CONSENT_LABEL_MAX = 200;
+export const MARKETING_WEEKLY_LIMIT_MAX = 7;
 
 // Schemas are built inside pure IIFEs: a bundle that only reads this module's
 // constants (the dashboard's customer list) leaves them, and zod, out.
@@ -151,6 +152,16 @@ export const marketingConsentSettingsSchema = /* @__PURE__ */ (() => z.object({
   }).strict(),
   /** E-mail subscriptions from the storefront wait for a confirmation link. */
   emailDoubleOptIn: z.boolean(),
+  /**
+   * What every app's marketing messages keep to, together: at most
+   * `weeklyLimit` to one customer in any 7 days, and none from `quietFrom` to
+   * `quietTo` (hours of the customer's own clock; equal hours: no quiet time).
+   */
+  sending: z.object({
+    weeklyLimit: z.number().int().min(1).max(MARKETING_WEEKLY_LIMIT_MAX),
+    quietFrom: z.number().int().min(0).max(23),
+    quietTo: z.number().int().min(0).max(23),
+  }).strict(),
 }).strict())();
 
 export type MarketingConsentSettings = z.infer<typeof marketingConsentSettingsSchema>;
@@ -165,6 +176,7 @@ export const DEFAULT_MARKETING_CONSENT_SETTINGS: MarketingConsentSettings = {
     },
   },
   emailDoubleOptIn: true,
+  sending: { weeklyLimit: 2, quietFrom: 21, quietTo: 9 },
 };
 
 /** The label for a storefront language (`bn` or anything else → English). */

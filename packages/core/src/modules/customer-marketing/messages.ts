@@ -16,6 +16,7 @@ import {
   emailResultToDeliveryResult,
   maskEmail,
   MESSAGE_COPY,
+  type MessageLanguage,
   type OrderNotificationDispatchResult,
   buyerMessageScope,
   readStoreIdentity,
@@ -55,6 +56,24 @@ function latestOrderPresenceSql(customerId: AnyColumn) {
 function consentPresenceSql(customerId: AnyColumn) {
   return sql<string | null>`coalesce(${latestOrderPresenceSql(customerId)}, (
     SELECT CASE WHEN json_valid(consent_checkout.checkout_data) THEN json_extract(consent_checkout.checkout_data, '$.presence') END
+    FROM ${abandonedCheckouts} AS consent_checkout
+    WHERE consent_checkout.checkout_id = ${qualifiedColumn(customerMarketingConsents.checkoutSessionId)}
+  ))`;
+}
+
+/**
+ * The country a marketing message arrives in, for the customer's night: that of
+ * their latest order that has one (a download has none), else the one typed in the unsubmitted checkout that gave
+ * the consent, else unknown.
+ */
+function consentCountrySql(customerId: AnyColumn) {
+  return sql<string | null>`coalesce((
+    SELECT latest_order.shipping_country_code FROM ${orders} AS latest_order
+    WHERE latest_order.customer_id = ${qualifiedColumn(customerId)} AND latest_order.deleted_at IS NULL
+      AND latest_order.shipping_country_code IS NOT NULL
+    ORDER BY latest_order.created_at DESC LIMIT 1
+  ), (
+    SELECT CASE WHEN json_valid(consent_checkout.checkout_data) THEN json_extract(consent_checkout.checkout_data, '$.shippingCountryCode') END
     FROM ${abandonedCheckouts} AS consent_checkout
     WHERE consent_checkout.checkout_id = ${qualifiedColumn(customerMarketingConsents.checkoutSessionId)}
   ))`;
@@ -157,6 +176,10 @@ export interface MarketingSendPermission {
     headers: Record<string, string>;
     /** Footer lines in the store's language. */
     footer: { text: string; unsubscribeLabel: string };
+    /** The language the footer speaks, and the message should. */
+    language: MessageLanguage;
+    /** The customer's country (ISO 3166-1 alpha-2) when it is known, for their quiet hours. */
+    country: string | null;
     /**
      * The consent came from an unsubmitted checkout: it allows one marketing
      * message (the cart reminder), claimed with `claimSingleUseMarketingSend`.
@@ -185,6 +208,7 @@ export async function marketingSendPermission(
         source: customerMarketingConsents.source,
         reminderSentAt: customerMarketingConsents.reminderSentAt,
         presence: consentPresenceSql(customers.id),
+        country: consentCountrySql(customers.id),
     }).from(customers)
         .leftJoin(customerMarketingConsents, and(
             eq(customerMarketingConsents.customerId, customers.id),
@@ -193,21 +217,23 @@ export async function marketingSendPermission(
         .where(eq(customers.id, input.customerId))
         .get();
     const store = await readStoreIdentity(db);
-    const copy = MESSAGE_COPY[buyerMessageScope(store, row?.presence).language].marketing;
+    const { language } = buyerMessageScope(store, row?.presence);
+    const copy = MESSAGE_COPY[language].marketing;
+    const country = row?.country ?? null;
     const footer = { text: copy.footer(store.name), unsubscribeLabel: copy.unsubscribe };
     const contact = row ? marketingConsentContact(input.channel, row) : null;
     const singleUse = row?.source === "unsubmitted_checkout";
     // An unsubmitted checkout's consent whose one message was sent allows no other.
     const allowed = Boolean(row && !row.deletedAt && contact && row.state === "subscribed" && row.consentContact === contact
         && !(singleUse && row.reminderSentAt !== null));
-    if (!allowed) return { allowed: false, contact: null, unsubscribeUrl: null, headers: {}, footer, singleUse };
+    if (!allowed) return { allowed: false, contact: null, unsubscribeUrl: null, headers: {}, footer, language, country, singleUse };
     const unsubscribeUrl = marketingUnsubscribeUrl(
         runtime.storefrontUrl,
         await signUnsubscribeToken(runtime.env, { customerId: input.customerId, channel: input.channel }),
         row?.presence,
     );
     // Without a store URL there is no way to unsubscribe: do not send.
-    if (!unsubscribeUrl) return { allowed: false, contact: null, unsubscribeUrl: null, headers: {}, footer, singleUse };
+    if (!unsubscribeUrl) return { allowed: false, contact: null, unsubscribeUrl: null, headers: {}, footer, language, country, singleUse };
     return {
         allowed: true,
         contact,
@@ -216,6 +242,8 @@ export async function marketingSendPermission(
             ? { "List-Unsubscribe": `<${unsubscribeUrl}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" }
             : {},
         footer,
+        language,
+        country,
         singleUse,
     };
 }

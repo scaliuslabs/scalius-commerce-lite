@@ -406,9 +406,9 @@ export async function sendNotifications(db: Db, env: Env, ctx: ExecutionContext,
 }
 
 /** Before the scheduled drain: messages that waited for a blocked channel and may go now join it. */
-export async function releaseWaitingNotifications(db: Db, env: Env): Promise<void> {
+export async function releaseWaitingNotifications(db: Db, env: Env, limit: number): Promise<void> {
   const { goodsGivenUp } = await sweepHeldNotifications(db, {
-    limit: storeLimits().background.notificationsPerDrain,
+    limit,
     timeZone: normalizeTimeZone(env.PLATFORM_CONFIG?.timeZone),
   });
   if (!goodsGivenUp) return;
@@ -418,8 +418,13 @@ export async function releaseWaitingNotifications(db: Db, env: Env): Promise<voi
 }
 
 /** The scheduled drain: every due row, within the store's limit. */
-export async function drainNotificationOutbox(db: Db, env: Env, ctx: ExecutionContext): Promise<{ scanned: number }> {
-  const due = await listDueNotificationOutbox(db, storeLimits().background.notificationsPerDrain);
+export async function drainNotificationOutbox(
+  db: Db,
+  env: Env,
+  ctx: ExecutionContext,
+  limit = storeLimits().background.notificationsPerDrain,
+): Promise<{ scanned: number }> {
+  const due = await listDueNotificationOutbox(db, limit);
   await sendNotifications(db, env, ctx, due);
   return { scanned: due.length };
 }
