@@ -30,8 +30,6 @@ const HARNESS = /\b(?:createSqliteD1Database|createMigratedSqlite|createSqliteTu
 const MIGRATED = /\bcreateMigratedSqlite\(([^)]*)\)/g;
 const SKIPPED = new Set(["node_modules", "dist", ".git", ".claude", "audit", ".turbo", ".wrangler", ".astro"]);
 const CHUNK = 60;
-/** Every statement runs twice, on a second engine over a connection. */
-const PATIENCE = ["--testTimeout=240000", "--hookTimeout=240000"];
 
 function parseArguments(argv) {
   const options = { provider: undefined, files: [], update: false };
@@ -135,7 +133,7 @@ function main() {
   for (let start = 0; start < files.length; start += CHUNK) {
     const chunk = files.slice(start, start + CHUNK);
     const output = join(scratch, `results-${start}.json`);
-    spawnSync("pnpm", ["exec", "vitest", "run", ...chunk, "--reporter=dot", "--reporter=json", `--outputFile.json=${output}`, ...PATIENCE], {
+    spawnSync("pnpm", ["exec", "vitest", "run", ...chunk, "--reporter=dot", "--reporter=json", `--outputFile.json=${output}`], {
       cwd: ROOT,
       stdio: "inherit",
       env: { ...process.env, SCALIUS_TEST_SHADOW: options.provider, SCALIUS_TEST_SHADOW_REPORT: report },

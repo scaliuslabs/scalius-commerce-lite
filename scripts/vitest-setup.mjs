@@ -80,9 +80,11 @@ if (process.env.SCALIUS_TEST_SHADOW) {
     }
     if (mismatches.length > 0) throw new Error(mismatches.map(shadow.formatShadowMismatch).join("\n\n"));
   };
-  afterEach(report);
+  // A test that writes ten thousand rows waits here for each of them to cross a connection.
+  const limit = 900_000;
+  afterEach(report, limit);
   afterAll(async () => {
     await report();
     await shadow.closeShadows();
-  });
+  }, limit);
 }
