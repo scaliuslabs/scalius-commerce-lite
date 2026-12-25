@@ -587,7 +587,7 @@ function idempotencyKeyFor(operation: IndexedOperation, requested: string | unde
     }
     return requested;
   }
-  return support === "none" ? undefined : `sck_${randomUUID()}`;
+  return support === "none" ? undefined : randomUUID();
 }
 
 function dryRunEnvelope(result: ToolResult, preview?: WriteOptions["preview"]): Record<string, unknown> {
