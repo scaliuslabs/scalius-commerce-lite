@@ -2,14 +2,15 @@
  * Publishing, WordPress's save summary (research §3.8): what goes live,
  * grouped as the pages it touches and the store-wide settings (marked as
  * site-wide), a warning for AI-drafted sections no one has opened yet, and
- * a note for the version history. This one dialog is also the review point
+ * the sections still holding sample words (left out for buyers), and a note
+ * for the version history. This one dialog is also the review point
  * for AI drafts: it warns, it never forces a tick. A publish refused because
  * the theme draws with apps that are not ready lists them here, each with a
  * link to its page.
  */
 import { useEffect, useState } from "react";
 import { Sparkles, TriangleAlert } from "lucide-react";
-import { compareThemeDocuments, type StorefrontSection, type StorefrontThemeDocument } from "@scalius/shared/storefront-theme";
+import { compareThemeDocuments, storefrontSectionsWithSamples, type StorefrontSection, type StorefrontThemeDocument } from "@scalius/shared/storefront-theme";
 import { Alert, AlertDescription } from "~/components/ui/alert";
 import { Button } from "~/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "~/components/ui/dialog";
@@ -49,6 +50,7 @@ export function PublishDialog({ open, onOpenChange, live, draft, held, keptHere 
     if (!open) setNote("");
   }, [open]);
   const changes = open ? compareThemeDocuments(live, draft) : [];
+  const samples = open ? storefrontSectionsWithSamples(draft) : [];
   const text = useChangeText([draft, live], sectionName);
   const pages = changes.filter((change) => change.kind !== "settings-changed");
   const settings = changes.filter((change) => change.kind === "settings-changed");
@@ -85,6 +87,21 @@ export function PublishDialog({ open, onOpenChange, live, draft, held, keptHere 
                 <p>{unopenedAi.length === 1 ? t("publishAiWarningOne") : t("publishAiWarning", { count: unopenedAi.length })}</p>
                 <ul className="mt-1 space-y-0.5">
                   {unopenedAi.map((section) => (
+                    <li key={section.id}>
+                      <Button type="button" variant="link" size="sm" onClick={() => onOpenSection(section.id)}>{sectionName(section)}</Button>
+                    </li>
+                  ))}
+                </ul>
+              </AlertDescription>
+            </Alert>
+          ) : null}
+          {samples.length > 0 ? (
+            <Alert variant="warning" data-publish-samples>
+              <TriangleAlert aria-hidden="true" />
+              <AlertDescription>
+                <p>{t("publishSamples")}</p>
+                <ul className="mt-1 space-y-0.5">
+                  {samples.map((section) => (
                     <li key={section.id}>
                       <Button type="button" variant="link" size="sm" onClick={() => onOpenSection(section.id)}>{sectionName(section)}</Button>
                     </li>

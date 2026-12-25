@@ -54,6 +54,7 @@ import {
   isManualGroup,
   returnedByGroup,
   isReadyForPickup,
+  refundedUnsentUnits,
   unfulfilledGroups,
   type FulfilledGroup,
   type GroupLine,
@@ -162,11 +163,12 @@ export function OrderFulfilmentCards({ order, request, onRecordPayment }: {
   );
 }
 
-function LineRow({ line, money, order, returned }: {
+function LineRow({ line, money, order, returned, refunded }: {
   line: GroupLine;
   money: Money;
   order: Order;
   returned?: number;
+  refunded?: number;
 }) {
   const t = useMessages(orderDetailMessages);
   const { item, quantity } = line;
@@ -195,6 +197,7 @@ function LineRow({ line, money, order, returned }: {
           {free ? <><s>{unit}</s> {money.minor(0)}</> : unit} × {formatNumber(quantity)}
         </p>
         {returned ? <p className="text-muted-foreground">{t("items.returned", { count: returned })}</p> : null}
+        {refunded ? <p className="font-medium text-warning">{t("items.refunded", { count: refunded })}</p> : null}
       </div>
       <p className="shrink-0 font-medium tabular-nums" data-line-total>
         {free ? <><s className="font-normal text-muted-foreground">{total}</s> {money.minor(0)}</> : total}
@@ -330,7 +333,7 @@ function UnfulfilledCard({ order, group, money, request, onAwaitingPayment }: {
       <CardContent>
         {!closed && (group.type === "ship" || group.type === "pickup") ? <Suspense fallback={null}><OrderFulfillmentLocation order={order} /></Suspense> : null}
         <ul className="divide-y">
-          {group.lines.map((line) => <LineRow key={line.item.id} line={line} money={money} order={order} />)}
+          {group.lines.map((line) => <LineRow key={line.item.id} line={line} money={money} order={order} refunded={refundedUnsentUnits(line.item)} />)}
         </ul>
       </CardContent>
       {footer ? <CardFooter>{footer}</CardFooter> : null}

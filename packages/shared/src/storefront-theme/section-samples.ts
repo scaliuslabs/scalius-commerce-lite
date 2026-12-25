@@ -4,7 +4,10 @@
 // never invents a fact about the store: a review, an answer or a delivery
 // promise is a prompt, not a claim. The section library previews the same
 // sample the editor adds.
-import { STOREFRONT_COLLECTIONS_LIMIT, STOREFRONT_DEFAULT_FOCAL_POINT, storefrontSectionDefault, type StorefrontSectionOf, type StorefrontSectionType } from "./sections";
+// What a sample still asks for is never drawn for buyers
+// (`storefrontThemeWithoutSamples`), and the publish window names it.
+import type { StorefrontThemeDocument } from "./document";
+import { STOREFRONT_COLLECTIONS_LIMIT, STOREFRONT_DEFAULT_FOCAL_POINT, storefrontSectionBlockLists, storefrontSectionDefault, storefrontSectionNeedsContent, storefrontSettingAt, storefrontSettingWith, storefrontVisibleSection, type StorefrontSection, type StorefrontSectionOf, type StorefrontSectionType } from "./sections";
 
 export interface StorefrontSampleRecords {
   /** The store's language (`bn`, `en`...); another language starts in English. */
@@ -133,4 +136,86 @@ export function storefrontSectionSample<Type extends StorefrontSectionType>(type
     }
   })();
   return { ...section, settings: { ...(section.settings as Record<string, unknown>), ...settings } } as StorefrontSectionOf<Type>;
+}
+
+/** Whether `value` is one of the samples `pick` names, in any language. */
+const isSample = (value: unknown, pick: (words: SampleWords) => readonly string[]) =>
+  typeof value === "string" && Object.values(WORDS).some((words) => pick(words).includes(value));
+
+type Texts = Record<string, unknown>;
+
+/** A block without its sample prompts: null when nothing of the merchant's own is left to show. */
+function blockWithoutSample(path: string, block: Texts): Texts | null {
+  switch (path) {
+    case "hero.slides":
+      return isSample(block.text, (words) => [words.banner[1]]) ? { ...block, text: "" } : block;
+    case "usp_strip.source.items":
+      if (!isSample(block.detail, (words) => [words.point[1]])) return block;
+      return isSample(block.title, (words) => [words.point[0]]) ? null : { ...block, detail: "" };
+    case "editorial.columns":
+      if (!isSample(block.text, (words) => words.columns.map(([, text]) => text))) return block;
+      return isSample(block.title, (words) => words.columns.map(([title]) => title)) ? null : { ...block, text: "" };
+    case "editorial.quotes":
+      if (isSample(block.quote, (words) => [words.quote[0]])) return null;
+      return isSample(block.author, (words) => [words.quote[1]]) ? { ...block, author: "" } : block;
+    case "faq.items":
+      return isSample(block.answer, (words) => words.faq.map(([, answer]) => answer)) ? null : block;
+    case "specifications.rows":
+      return isSample(block.label, (words) => [words.row[0]]) && isSample(block.value, (words) => [words.row[1]]) ? null : block;
+    default:
+      return block;
+  }
+}
+
+/** A section's own words without its sample prompts; a sample heading goes with the text it introduced. */
+function textsWithoutSample(type: StorefrontSectionType, settings: Texts): Texts {
+  if (type === "banner") return isSample(settings.text, (words) => [words.banner[1]]) ? { ...settings, text: "" } : settings;
+  const pair = type === "editorial" ? "story" : type === "seo_text" ? "seo" : null;
+  if (!pair || !isSample(settings.body, (words) => [words[pair][1]])) return settings;
+  return { ...settings, body: "", ...(isSample(settings.heading, (words) => [words[pair][0]]) ? { heading: "" } : {}) };
+}
+
+/**
+ * The section without the sample words that only tell the merchant what to
+ * write; the same object when it has none. One with nothing else to show is hidden.
+ */
+function sectionWithoutSamples(section: StorefrontSection): StorefrontSection {
+  if (section.type === "app") return section;
+  let settings = textsWithoutSample(section.type, section.settings as Texts);
+  let emptied = false;
+  for (const { path } of storefrontSectionBlockLists(section.type)) {
+    const list = storefrontSettingAt(settings, path);
+    if (!Array.isArray(list)) continue;
+    const kept = list.map((block) => blockWithoutSample(`${section.type}.${path}`, block as Texts));
+    if (kept.every((block, index) => block === list[index])) continue;
+    const next = kept.filter((block) => block !== null);
+    emptied ||= next.length === 0;
+    settings = storefrontSettingWith(settings, path, next);
+  }
+  if (settings === section.settings) return section;
+  const own = { ...section, settings } as unknown as StorefrontSection;
+  // A strip of points must keep one to be valid; the others say themselves when they are empty.
+  return (emptied && section.type === "usp_strip") || storefrontSectionNeedsContent(own) ? { ...section, hidden: true } : own;
+}
+
+/** The published theme as buyers may see it: a forgotten sample is never drawn. The editor's preview draws the document itself. */
+export function storefrontThemeWithoutSamples(theme: StorefrontThemeDocument): StorefrontThemeDocument {
+  if (storefrontSectionsWithSamples(theme).length === 0) return theme;
+  const clean = <Page extends { sections: StorefrontSection[] }>(page: Page): Page => ({ ...page, sections: page.sections.map(sectionWithoutSamples) });
+  const pages = <Pages extends object>(all: Pages): Pages =>
+    Object.fromEntries(Object.entries(all).map(([key, page]) => [key, clean(page as { sections: StorefrontSection[] })])) as Pages;
+  return { ...theme, pages: { ...theme.pages, home: theme.pages.home.map(sectionWithoutSamples), landing: pages(theme.pages.landing), templates: pages(theme.pages.templates) } };
+}
+
+/** The shown sections still holding a sample buyers will not see. */
+export function storefrontSectionsWithSamples(theme: StorefrontThemeDocument): StorefrontSection[] {
+  return [
+    ...theme.pages.home,
+    ...Object.values(theme.pages.landing).flatMap((page) => page.sections),
+    ...Object.values(theme.pages.templates).flatMap((page) => page.sections),
+  ].filter((section) => {
+    if (section.hidden) return false;
+    const visible = storefrontVisibleSection(section);
+    return sectionWithoutSamples(visible) !== visible;
+  });
 }

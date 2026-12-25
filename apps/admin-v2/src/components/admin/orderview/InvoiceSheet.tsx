@@ -67,6 +67,7 @@ export function InvoiceSheet({ document, packingSlip = false }: { document: Invo
   const delivery = resolveDeliveryMethodPresentation(order, saved, format, cashPlace);
   const discount = order.discountAmount ?? 0;
   const issuedAt = unixToDate(document.issuedAt ?? order.createdAt);
+  const refundedUnits = new Map((document.refundedUnits ?? []).map((line) => [line.itemId, line.quantity]));
   const nothingDue = invoiceNothingDue(document);
   const paymentTerms = nothingDue ? null : order.paymentTerms ?? null;
   const dueAt = paymentTerms ? new Date(paymentTerms.dueAt) : null;
@@ -221,6 +222,9 @@ export function InvoiceSheet({ document, packingSlip = false }: { document: Invo
         </thead>
         <tbody>
           {order.items.map((item) => {
+            // A parcel never carries what the buyer already has the money back for.
+            const refunded = packingSlip ? Math.min(item.quantity, refundedUnits.get(item.id) ?? 0) : 0;
+            if (refunded > 0 && refunded === item.quantity) return null;
             const line = rowItemsOnly(resolveSavedOrderLineMoney(item, saved), item, addOnsInSummary);
             // A free gift prints free, its price struck (the discount row says which offer).
             const free = isFreeOrderLine(line);
@@ -241,8 +245,9 @@ export function InvoiceSheet({ document, packingSlip = false }: { document: Invo
                     <small key={`add-on-${index}`}>{row.label}: {row.value}</small>
                   )) : null}
                   {(item.returnedQuantity ?? 0) > 0 ? <small>{t("items.returned", { count: item.returnedQuantity ?? 0 })}</small> : null}
+                  {refunded > 0 ? <small>{t("items.refunded", { count: refunded })}</small> : null}
                 </td>
-                <td>{formatNumber(item.quantity)}</td>
+                <td>{formatNumber(item.quantity - refunded)}</td>
                 {/* A kit's item charged as two lines prints as one row; with no whole unit price, its total over its quantity. */}
                 {packingSlip ? null : <td>{line && line.unitPriceMinor !== null ? (free ? <><s>{minor(line.unitPriceMinor)}</s> {minor(0)}</> : minor(line.unitPriceMinor)) : line && addOnsInSummary ? "—" : money(item.price)}</td>}
                 {packingSlip ? null : <td>{line ? (free ? <><s>{minor(line.grossSubtotalMinor)}</s> {minor(0)}</> : minor(line.grossSubtotalMinor)) : money(item.price * item.quantity)}</td>}
