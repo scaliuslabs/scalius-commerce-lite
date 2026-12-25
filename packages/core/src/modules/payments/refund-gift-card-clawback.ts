@@ -370,7 +370,7 @@ export async function buildGiftCardClawbackSettlement(
     const aside = setAsideRowIds(ledger);
     const own = ledger.filter((row) => !aside.has(row.id));
     const received = own.filter((row) => row.paymentType !== "refund" && row.status === "succeeded")
-        .reduce((sum, row) => sum + row.amountMinor, 0) - paymentLedgerTotals(ledger, disputes).withdrawnMinor;
+        .reduce((sum, row) => sum + row.amountMinor, 0) - paymentLedgerTotals(ledger, disputes, 0).withdrawnMinor;
     const refundedBefore = own.filter((row) => row.paymentType === "refund" && row.status === "refunded" && !groupPayments.has(row.id))
         .reduce((sum, row) => sum + row.amountMinor, 0);
     const refundedMinor = after.filter((attempt) => attempt.status === "refunded" && !aside.has(attempt.refundPaymentId))

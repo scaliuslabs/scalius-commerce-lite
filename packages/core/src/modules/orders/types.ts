@@ -305,6 +305,8 @@ export interface OrderDetails extends OrderListItem, OrderBillingAddressFields {
     returnDeliveryShare?: number;
     /** Held beyond what the order may keep, its delivery charge having come down after it was paid (major units), beside `refundDue`. */
     overpaid?: number;
+    /** Items that came back before they were paid for: no part of what the buyer pays (major units). */
+    returnedNotCharged?: number;
     /** The order was placed to be paid in cash at the door, or by a payment plan: a courier may have been told to collect its balance. Stays true once an online payment changes its method. */
     cashAtDoor?: boolean;
     /** An invoice's terms (pay later): null when the order is not paid by invoice. */

@@ -41,13 +41,16 @@ function completedRefundCondition(orderId: string) {
   );
 }
 
-/** What an issued invoice's order is today: its refunds in minor units (the issued snapshot owns currency precision), state and note. */
+/** What an invoice's order is today: its money in minor units (the issued snapshot owns currency precision), state and note. */
 export async function readInvoiceOrderToday(db: Database, orderId: string) {
   return db
     .select({
       refundedMinor: sql<number>`CAST(COALESCE((
         SELECT SUM(${orderPayments.amountMinor}) FROM ${orderPayments} WHERE ${completedRefundCondition(orderId)}
       ), 0) AS BIGINT)`,
+      totalMinor: orders.totalAmountMinor,
+      paidMinor: orders.paidAmountMinor,
+      dueMinor: orders.balanceDueMinor,
       status: orders.status,
       notes: orders.notes,
     })

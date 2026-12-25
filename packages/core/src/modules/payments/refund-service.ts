@@ -49,6 +49,7 @@ import {
   markMoneyOwedBack,
   beyondTotalMinorSql,
   returnOwedMinorSql,
+  unsettledGoodsMinorSql,
   REFUND_ATTEMPT_CLAIM_LOST,
   REFUND_IN_PROGRESS_MESSAGE,
   RefundAttemptClaimLostError,
@@ -984,7 +985,7 @@ export async function finalizeAcceptedRefundAttemptIds(
             const paymentState = deriveOrderPaymentState({
                 totalAmountMinor: order.totalAmountMinor,
                 deferred: order.paymentTermsDays !== null,
-                ledger: paymentLedgerTotals(paymentRows, disputeRows),
+                ledger: paymentLedgerTotals(paymentRows, disputeRows, order.unsettledGoodsAfterMinor),
             });
             // Only money set aside goes back: the order's own, its status and its stock stay as they are.
             const orderMoneyMoves = orderAttempts.some((attempt) => !read.setAside.has(attempt.refundPaymentId));
@@ -1187,6 +1188,9 @@ interface FinalizeOrderRead {
         currencyDecimalPlaces: number;
         hasPurchasedGiftCards: number;
         nothingHandedOver: number;
+        /** Goods back that no refund paid for: now, and once these attempts' refunds are. */
+        unsettledGoodsMinor: number;
+        unsettledGoodsAfterMinor: number;
     };
     currency: OrderCurrencySnapshot;
     /** The ledger as it reads once these attempts' refund payments are refunded. */
@@ -1211,6 +1215,8 @@ async function readFinalizeOrder(db: Database, orderId: string, orderAttempts: r
             currencyDecimalPlaces: orders.currencyDecimalPlaces,
             hasPurchasedGiftCards: orderHasPurchasedGiftCardsSql(orderId),
             nothingHandedOver: sql<number>`${nothingHandedOverCondition(orderId)}`,
+            unsettledGoodsMinor: unsettledGoodsMinorSql(),
+            unsettledGoodsAfterMinor: unsettledGoodsMinorSql({ completed: orderAttempts.map((attempt) => attempt.refundPaymentId) }),
         })
         .from(orders)
         .where(eq(orders.id, orderId))
@@ -1243,7 +1249,7 @@ async function readFinalizeOrder(db: Database, orderId: string, orderAttempts: r
     return {
         order,
         currency,
-        readTotals: paymentLedgerTotals(ledgerRows, disputeRows),
+        readTotals: paymentLedgerTotals(ledgerRows, disputeRows, order.unsettledGoodsMinor),
         disputeRows,
         setAside: setAsideRowIds(ledgerRows),
         paymentRows: ledgerRows.map((payment) => refunding.has(payment.id) ? { ...payment, status: PaymentRecordStatus.REFUNDED } : payment),
@@ -2009,7 +2015,7 @@ export async function previewGiftCardRefundLimitMinor(
     const held = order ? heldMinor(order) : 0;
     if (!order || !Number(order.buysGiftCards) || held <= 0) return null;
     const [items, refundedUnits, cards, spent] = await db.batch(giftCardPurchaseReads(db, orderId));
-    const totals = paymentLedgerTotals(payments, disputes);
+    const totals = paymentLedgerTotals(payments, disputes, 0);
     const plan = planGiftCardClawback({
         state: giftCardPurchaseState(items, refundedUnits, cards, spent),
         refundLines: [],
@@ -2124,7 +2130,7 @@ export async function prepareRefund(
     } else {
         [paymentLedgerRows, disputes] = await db.batch([ledgerRead, orderDisputeLedgerRead(db, params.orderId)]);
     }
-    const ledgerTotals = paymentLedgerTotals(paymentLedgerRows, disputes);
+    const ledgerTotals = paymentLedgerTotals(paymentLedgerRows, disputes, 0);
     for (const payment of paymentLedgerRows) {
         assertOrderPaymentCurrency(payment.currency, currency, "Order payment ledger");
     }

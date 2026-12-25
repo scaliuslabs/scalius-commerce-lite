@@ -15,6 +15,7 @@ import { prepareInventoryForStatusChange } from "../inventory";
 import { isShipmentClaimHeld, isShipmentClaimLeaseLive, noActiveShipmentClaimCondition, noRefundLocksOrderForColumnCondition, validateTransition } from "../order-kernel";
 import {
     deriveOrderPaymentState,
+    NO_PAYMENTS,
     isOnlinePaymentMethod,
     lateMoneyToReturnSql,
     onlinePaymentMethodCondition,
@@ -269,7 +270,7 @@ export async function archiveStaleIncompleteOrders(
                 ? deriveOrderPaymentState({
                     totalAmountMinor: order.totalAmountMinor,
                     deferred: false,
-                    ledger: { receivedMinor: release.releasedMinor, returnedMinor: release.releasedMinor, notForgivenMinor: 0, withdrawnMinor: 0 },
+                    ledger: { ...NO_PAYMENTS, receivedMinor: release.releasedMinor, returnedMinor: release.releasedMinor },
                 })
                 : null;
             const finalPaymentStatus = released?.paymentStatus ?? paymentStatus;

@@ -9,22 +9,26 @@ interface InvoiceRefundDocument {
     refundedAmount?: number;
   };
   refundedSinceIssue?: number;
+  returnedNotCharged?: number;
 }
 
-/** Original sale and separate refund annotations, in the issued currency's minor units. */
-export function invoiceRefundSummary({ order, refundedSinceIssue = 0 }: InvoiceRefundDocument) {
+/** Original sale and what came off it since (refunds, items returned unpaid), in the issued currency's minor units. */
+export function invoiceRefundSummary({ order, refundedSinceIssue = 0, returnedNotCharged = 0 }: InvoiceRefundDocument) {
   const decimalPlaces = order.currencyDecimalPlaces ?? 2;
   const totalMinor = order.totalAmountMinor ?? toMinor(order.totalAmount, decimalPlaces);
   const refundedMinor = toMinor(order.refundedAmount ?? 0, decimalPlaces);
   const refundedSinceIssueMinor = toMinor(refundedSinceIssue, decimalPlaces);
+  const returnedNotChargedMinor = toMinor(returnedNotCharged, decimalPlaces);
   const totalRefundedMinor = refundedMinor + refundedSinceIssueMinor;
   return {
     decimalPlaces,
     totalMinor,
     refundedMinor,
     refundedSinceIssueMinor,
-    totalRefundedMinor,
-    netTotalMinor: Math.max(0, totalMinor - totalRefundedMinor),
+    returnedNotChargedMinor,
+    /** Whether anything came off the total. */
+    reduced: totalRefundedMinor + returnedNotChargedMinor > 0,
+    netTotalMinor: Math.max(0, totalMinor - totalRefundedMinor - returnedNotChargedMinor),
   };
 }
 

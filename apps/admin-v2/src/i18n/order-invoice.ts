@@ -22,7 +22,7 @@ export const orderInvoiceMessages = defineMessages({
     "invoice.businessMissing": "Your business name isn't set, so the invoice shows no seller name.",
     "invoice.noSignature": "Computer-generated invoice. No signature needed.",
     "invoice.refundedSinceIssue": "Refunded since issue",
-    "invoice.netPaid": "Total after refunds",
+    "invoice.netPaid": "Total after returns and refunds",
     "invoice.print": "Print",
     "invoice.back": "Back to order",
     "invoice.issue": "Issue invoice",

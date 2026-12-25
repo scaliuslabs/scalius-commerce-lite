@@ -42,6 +42,7 @@ export interface InvoiceCopy {
   total: string;
   refunded: string;
   refundedSinceIssue: string;
+  returnedNotCharged: string;
   totalAfterRefunds: string;
   noSignature: string;
 }
@@ -80,7 +81,8 @@ const EN: InvoiceCopy = {
   total: "Total",
   refunded: "Refunded",
   refundedSinceIssue: "Refunded since issue",
-  totalAfterRefunds: "Total after refunds",
+  returnedNotCharged: "Returned items, not charged",
+  totalAfterRefunds: "Total after returns and refunds",
   noSignature: "This is a computer-generated invoice and does not require a signature.",
 };
 
@@ -118,7 +120,8 @@ const BN: InvoiceCopy = {
   total: "মোট",
   refunded: "ফেরত দেওয়া হয়েছে",
   refundedSinceIssue: "ইস্যুর পর ফেরত",
-  totalAfterRefunds: "ফেরতের পর মোট",
+  returnedNotCharged: "ফেরত আসা পণ্য, দাম ধরা হয়নি",
+  totalAfterRefunds: "পণ্য ও টাকা ফেরতের পর মোট",
   noSignature: "এটি কম্পিউটারে তৈরি ইনভয়েস, স্বাক্ষরের প্রয়োজন নেই।",
 };
 

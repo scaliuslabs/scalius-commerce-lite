@@ -25,7 +25,7 @@ import { fromMinor } from "@scalius/shared/money";
 import { getDecimalPlaces } from "@scalius/shared/currency";
 import { unixToDate } from "@scalius/shared/utils";
 import type { OrderDetails, OrderShipmentSummary } from "../types";
-import { orderMoneyAmounts, orderMoneySelection } from "../money";
+import { orderMoneyAmounts, orderMoneySelection, returnedNotChargedMinor } from "../money";
 import { returnedDeliveryShareMinor } from "./return-delivery-share";
 import {
   listOrderPaymentSessionAttempts,
@@ -333,6 +333,9 @@ async function getOrderDetailsOnce(
     const beyondTotal = order.paidAmountMinor + (Number(order.refundedMinor) || 0) > order.totalAmountMinor
         ? await db.select({ minor: beyondTotalMinorSql() }).from(orders).where(eq(orders.id, id)).get()
         : null;
+    const notChargedMinor = await returnedNotChargedMinor(db, id, {
+        totalMinor: order.totalAmountMinor, refundedMinor: Number(order.refundedMinor) || 0, paidMinor: order.paidAmountMinor, dueMinor: order.balanceDueMinor,
+    });
     const {
         paymentRecoveryApplicable: _paymentRecoveryApplicable,
         codStatus: _codStatus,
@@ -372,6 +375,7 @@ async function getOrderDetailsOnce(
             : null,
         ...presentOrderListFacts(order),
         overpaid: fromMinor(beyondTotal?.minor ?? 0, order.currencyDecimalPlaces),
+        returnedNotCharged: fromMinor(notChargedMinor, order.currencyDecimalPlaces),
         returnDeliveryShare: fromMinor(returnDeliveryShareMinor, order.currencyDecimalPlaces),
         pickup: presentOrderPickup({
             shippingMethodKind: order.shippingMethodKind,

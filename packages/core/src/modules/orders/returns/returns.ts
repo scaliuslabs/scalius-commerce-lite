@@ -31,7 +31,7 @@ import {
 import { commandRefusal, commandSources } from "@scalius/shared/record-commands";
 import { RETURN_LIFECYCLE, returnActions, type ReturnActions, type ReturnCommand } from "@scalius/shared/record-lifecycles";
 import { applyClaimedInventoryEntryBatchWithImpact } from "../../inventory";
-import { markMoneyOwedBack } from "../../order-kernel";
+import { markMoneyOwedBack, owesLessForReturnedGoods } from "../../order-kernel";
 import { requestSessionCancelStatement } from "../../payments";
 import { inJsonArray } from "../../../utils/in-json-array";
 import { qualifiedColumn } from "../../../utils/qualified-column";
@@ -524,6 +524,19 @@ async function resultWithOrderStatus(
   return { ...result, wholeOrderReturned: order?.status === OrderStatus.RETURNED };
 }
 
+/** Whether units that were sent stay with the buyer once these come back too. */
+async function buyerKeepsSome(db: Database, orderId: string, lines: CreateOrderReturnInput["lines"]): Promise<boolean> {
+  const sent = await db.select({
+    ...returnableLineColumns,
+    comingBack: sql<number>`COALESCE((
+      SELECT SUM(CASE WHEN ${qualifiedColumn(orderReturns.status)} = 'requested' THEN ${qualifiedColumn(orderReturnLines.requestedQuantity)} ELSE ${qualifiedColumn(orderReturnLines.approvedQuantity)} END) FROM ${orderReturnLines}
+      INNER JOIN ${orderReturns} ON ${qualifiedColumn(orderReturns.id)} = ${qualifiedColumn(orderReturnLines.returnId)}
+      WHERE ${qualifiedColumn(orderReturnLines.orderItemId)} = ${qualifiedColumn(orderItems.id)} AND ${qualifiedColumn(orderReturns.status)} NOT IN ('cancelled', 'rejected')
+    ), 0)`.mapWith(Number),
+  }).from(orderItems).where(eq(orderItems.orderId, orderId));
+  return sent.reduce((left, item) => left + handedOverQuantity(item) - item.comingBack, 0) > lines.reduce((sum, line) => sum + line.quantity, 0);
+}
+
 export async function createOrderReturn(
   db: Database,
   orderId: string,
@@ -556,13 +569,16 @@ export async function createOrderReturn(
   if (order.version !== input.expectedOrderVersion) {
     throw orderChanged("Order changed while the return was being prepared. Reload and try again.");
   }
-  // A parcel still with the courier comes back with Mark returned; a return
-  // is for goods the customer received (R3-ORD-14). They may come back after
-  // the money did: a refunded order takes a return of what it handed over.
+  // A whole parcel still with the courier comes back with Mark returned; a
+  // return is for goods the customer received (R3-ORD-14), or for some items
+  // the rider brought back from the door while the buyer kept the rest. They
+  // may come back after the money did: a refunded order takes a return of
+  // what it handed over.
+  const partFromTheDoor = source === "admin" && order.status === OrderStatus.SHIPPED && await buyerKeepsSome(db, orderId, input.lines);
   const returnable = source === "cod_return_to_sender" ? COURIER_RETURNABLE_STATUSES : BUYER_RETURNABLE_STATUSES;
-  if (!returnable.has(order.status)) {
+  if (!returnable.has(order.status) && !partFromTheDoor) {
     throw new ValidationError(order.status === OrderStatus.SHIPPED
-      ? "This order hasn't been delivered yet. If the parcel is coming back, use Mark returned."
+      ? "This order hasn't been delivered yet. If the whole parcel is coming back, use Mark returned."
       : "Returns can be requested only after an order is delivered.");
   }
 
@@ -1242,6 +1258,9 @@ export async function receiveOrderReturn(
           requestSessionCancelStatement(db, orderId, sql`1 = 1`),
         ]
       : []),
+    // What came back is not part of what the buyer pays for: a page open for the amount before is closed.
+    requestSessionCancelStatement(db, orderId, sql`EXISTS (SELECT 1 FROM ${orders} WHERE ${orders.id} = ${orderId} AND ${orders.balanceDueMinor} > 0)`),
+    owesLessForReturnedGoods(db, orderId),
     ...markMoneyOwedBack(db, orderId),
   ];
   let finalizeResults: { id: string }[][];

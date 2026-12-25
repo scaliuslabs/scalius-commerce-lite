@@ -145,8 +145,8 @@ function validateFullPaymentState(
   if (order.paidAmountMinor > 0 || order.paymentStatus === PaymentStatus.PARTIAL) {
     return "Order has an outstanding balance; use a balance payment";
   }
-  if (incomingAmountMinor !== order.totalAmountMinor) {
-    return "Full payment amount must match the order total";
+  if (incomingAmountMinor !== order.balanceDueMinor) {
+    return "Full payment amount must match what the order owes";
   }
   return null;
 }
@@ -192,15 +192,7 @@ async function validateDepositPaymentState(
   return null;
 }
 
-/**
- * A balance with no payment plan is what the order still owes, whatever paid
- * the first part (a gift card, a recorded payment, cash, another gateway).
- */
-function planlessBalanceIssue(order: PayableOrderMoney, incomingAmountMinor: number): string | null {
-  if (order.balanceDueMinor <= 0) return "No balance due";
-  return incomingAmountMinor === order.balanceDueMinor ? null : "Balance payment amount must match the outstanding balance";
-}
-
+/** A balance is what the order owes now, whatever paid the first part, and whatever its plan's rest was when it was made. */
 async function validateBalancePaymentState(
   db: Database,
   order: PayableOrderMoney,
@@ -209,39 +201,10 @@ async function validateBalancePaymentState(
   if (order.paymentStatus !== PaymentStatus.PARTIAL || order.paidAmountMinor <= 0) {
     return "No partial payment has been recorded for this order";
   }
-
-  const plan = await db
-    .select({
-      status: paymentPlans.status,
-      balanceDueMinor: paymentPlans.balanceDueMinor,
-    })
-    .from(paymentPlans)
-    .where(eq(paymentPlans.orderId, order.id))
-    .get();
-
-  // A completed plan has nothing left to say: an order that owes again (its total was raised) owes a plain balance.
-  if (!plan || plan.status === PaymentPlanStatus.COMPLETED) {
-    return planlessBalanceIssue(order, incomingAmountMinor);
-  }
-  if (plan.status === PaymentPlanStatus.CANCELLED) {
-    return "No balance due";
-  }
-  if (plan.status !== PaymentPlanStatus.DEPOSIT_PAID) {
-    return "Deposit payment must be confirmed before balance payment";
-  }
-
-  const balanceDueMinor = plan.balanceDueMinor;
-  if (balanceDueMinor <= 0) {
-    return "No balance due";
-  }
-  if (balanceDueMinor !== order.balanceDueMinor) {
-    return "Payment plan balance does not match the order balance";
-  }
-  if (balanceDueMinor !== incomingAmountMinor) {
-    return "Balance payment amount must match the outstanding balance";
-  }
-
-  return null;
+  const plan = await db.select({ status: paymentPlans.status }).from(paymentPlans).where(eq(paymentPlans.orderId, order.id)).get();
+  if (plan?.status === PaymentPlanStatus.PENDING) return "Deposit payment must be confirmed before balance payment";
+  if (plan?.status === PaymentPlanStatus.CANCELLED || order.balanceDueMinor <= 0) return "No balance due";
+  return incomingAmountMinor === order.balanceDueMinor ? null : "Balance payment amount must match the outstanding balance";
 }
 
 export async function validateIncomingPaymentState(
@@ -268,15 +231,13 @@ export async function inferPaymentType(
   amountMinor: number,
 ): Promise<PaymentType | null> {
   const plan = await db
-    .select({ depositAmountMinor: paymentPlans.depositAmountMinor, balanceDueMinor: paymentPlans.balanceDueMinor })
+    .select({ depositAmountMinor: paymentPlans.depositAmountMinor })
     .from(paymentPlans)
     .where(and(eq(paymentPlans.orderId, order.id), ne(paymentPlans.status, PaymentPlanStatus.COMPLETED)))
     .get();
   if (plan && amountMinor === plan.depositAmountMinor) return "deposit";
-  const balanceDueMinor = plan ? plan.balanceDueMinor : order.balanceDueMinor;
-  if (balanceDueMinor > 0 && (plan || order.paidAmountMinor > 0) && amountMinor === balanceDueMinor) return "balance";
-  if (amountMinor === order.totalAmountMinor) return "full";
-  return null;
+  if (order.balanceDueMinor <= 0 || amountMinor !== order.balanceDueMinor) return null;
+  return order.paidAmountMinor > 0 ? "balance" : "full";
 }
 
 /**
@@ -759,7 +720,6 @@ export async function processPaymentConfirmed(
               SELECT 1 FROM payment_plans
               WHERE order_id = ${params.orderId}
                 AND status = ${PaymentPlanStatus.DEPOSIT_PAID}
-                AND balance_due_minor = ${incomingAmountMinor}
             )`
           : paymentType === "balance"
             ? sql`NOT EXISTS (

@@ -138,6 +138,7 @@ export interface AccountCopy {
     tax: string;
     taxIncluded: (label: string) => string;
     total: string;
+    returnedNotCharged: string;
     deliveryMethod: (name: string) => string;
     updated: (date: string) => string;
     paid: (amount: string) => string;
@@ -359,6 +360,7 @@ const EN: AccountCopy = {
     tax: "Tax",
     taxIncluded: (label) => `${label} (included)`,
     total: "Total",
+    returnedNotCharged: "Returned items, not charged",
     deliveryMethod: (name) => `Delivery method: ${name}`,
     updated: (date) => `Updated ${date}`,
     paid: (amount) => `${amount} paid`,
@@ -583,6 +585,7 @@ const BN: AccountCopy = {
     tax: "ট্যাক্স",
     taxIncluded: (label) => `${label} (দামে ধরা আছে)`,
     total: "মোট",
+    returnedNotCharged: "ফেরত আসা পণ্য, দাম ধরা হয়নি",
     deliveryMethod: (name) => `ডেলিভারির ধরন: ${name}`,
     updated: (date) => `আপডেট ${date}`,
     paid: (amount) => `${amount} পরিশোধিত`,

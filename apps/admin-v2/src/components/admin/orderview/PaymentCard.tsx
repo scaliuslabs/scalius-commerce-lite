@@ -44,7 +44,7 @@ import { giftCardTenderLines } from "./gift-card-tender-lines";
 import { getOrderItemName } from "./order-returns/shared";
 import { OrderSummaryRows } from "./OrderItemsCard";
 import type { Order, OrderRefundAttempt, OrderTimestamp } from "./types";
-import { fromMinor } from "@scalius/shared/money";
+import { fromMinor, toMinor } from "@scalius/shared/money";
 
 // The refund form loads the first time it opens.
 const RefundDialog = lazy(() => import("./RefundDialog"));
@@ -289,6 +289,7 @@ export function PaymentCard({ order, request }: { order: Order; request?: OrderA
 
         <dl className="space-y-1 tabular-nums">
           <OrderSummaryRows order={order} />
+          {(order.returnedNotCharged ?? 0) > 0 ? <Row label={t("payment.returnedNotCharged")} value={`−${money(order.returnedNotCharged!)}`} /> : null}
           {methodPaidMinor > 0 ? (
             <Row label={t("payment.paidWith", { method: methodLabel(order.paymentMethod ?? "cod") })} value={money(methodPaid)} />
           ) : order.paymentMethod === "gift_card" && giftCardHeldMinor > 0 ? null : (
@@ -340,7 +341,7 @@ export function PaymentCard({ order, request }: { order: Order; request?: OrderA
               />
               <Row
                 label={t("plan.balance")}
-                value={`${fmt(plan.balanceDue)} · ${plan.balancePaidAt
+                value={`${fmt(plan.status === "deposit_paid" ? presentation.amountDue : plan.balanceDue)} · ${plan.balancePaidAt
                   ? t("plan.paid")
                   : presentation.collectionClosed
                     ? t("plan.closed")

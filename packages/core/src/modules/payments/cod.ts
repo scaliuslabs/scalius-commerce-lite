@@ -218,7 +218,6 @@ export async function prepareCODCollection(
     .select({
       id: paymentPlans.id,
       status: paymentPlans.status,
-      balanceDueMinor: paymentPlans.balanceDueMinor,
     })
     .from(paymentPlans)
     .where(eq(paymentPlans.orderId, params.orderId))
@@ -306,15 +305,6 @@ export async function prepareCODCollection(
         "The online deposit must be paid before collecting the cash balance on delivery.",
       );
     }
-    if (paymentPlan.balanceDueMinor !== paysMinor) {
-      throw new ValidationError(
-        "Cash collected must match the remaining balance in the payment plan.",
-        {
-          expectedAmount: fromMinor(paymentPlan.balanceDueMinor, currency.decimalPlaces),
-          collectedAmount: fromMinor(collection.collectedAmountMinor, currency.decimalPlaces),
-        },
-      );
-    }
   } else if (order.paymentMethod !== PaymentMethod.COD && !tracking && !paymentPlan) {
     throw new ValidationError(
       "Cash collection is available only for cash-on-delivery orders or a paid-deposit balance.",
@@ -338,7 +328,6 @@ export async function prepareCODCollection(
           SELECT 1 FROM ${paymentPlans}
           WHERE ${paymentPlans.orderId} = ${params.orderId}
             AND ${paymentPlans.status} = ${PaymentPlanStatus.DEPOSIT_PAID}
-            AND ${paymentPlans.balanceDueMinor} = ${paysMinor}
         )`
       : undefined,
     // The rows the new state counts: as read, the cash not among them yet.

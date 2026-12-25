@@ -54,6 +54,7 @@ import {
 import {
   assertOrderPaymentCurrency,
   deriveOrderPaymentState,
+  NO_PAYMENTS,
   isCODCollectionConflictError,
   type OrderCurrencySnapshot,
   PAYMENT_BLOCKED_ORDER_STATUSES,
@@ -188,7 +189,7 @@ export async function releaseCancelledOrderGiftCards(
     const settled = deriveOrderPaymentState({
         totalAmountMinor: expected.totalAmountMinor,
         deferred: false,
-        ledger: { receivedMinor: release.releasedMinor, returnedMinor: release.releasedMinor, notForgivenMinor: 0, withdrawnMinor: 0 },
+        ledger: { ...NO_PAYMENTS, receivedMinor: release.releasedMinor, returnedMinor: release.releasedMinor },
     });
     const claim = and(
         eq(orders.id, orderId),

@@ -18869,6 +18869,10 @@ export type GetApiV1CustomerAuthOrdersByIdResponses = {
                 totalAmount: number;
                 paidAmount: number;
                 balanceDue: number;
+                /**
+                 * What the items that came back before they were paid for were worth: no part of what the buyer pays.
+                 */
+                returnedNotCharged: number;
                 shippingCharge: number;
                 discountAmount: number | null;
                 currencyCode: string | null;
@@ -77387,6 +77391,10 @@ export type GetApiV1AdminOrdersByIdInvoiceResponses = {
             orderVersion: number;
             refundedSinceIssue?: number;
             /**
+             * What the items that came back before they were paid for were worth: no part of what the buyer pays
+             */
+            returnedNotCharged?: number;
+            /**
              * The order was cancelled or came back since; nothing unpaid on it is due
              */
             orderClosedAs?: 'cancelled' | 'returned';
@@ -77646,6 +77654,10 @@ export type PostApiV1AdminOrdersByIdInvoiceResponses = {
             renderVersion: 'invoice-v1';
             orderVersion: number;
             refundedSinceIssue?: number;
+            /**
+             * What the items that came back before they were paid for were worth: no part of what the buyer pays
+             */
+            returnedNotCharged?: number;
             /**
              * The order was cancelled or came back since; nothing unpaid on it is due
              */

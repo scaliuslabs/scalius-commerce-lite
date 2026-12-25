@@ -317,7 +317,7 @@ async function assertPaymentEnds(world: EndsWorld, provider: EndsProvider, order
   const ownIds = new Set(own.map((row) => row.id));
   const notForgivenMinor = rows.filter((row) => row.paymentType === "refund" && row.status === "refunded" && ownIds.has(source(row) ?? ""))
     .reduce((sum, row) => sum + row.notForgivenMinor, 0);
-  const state = deriveOrderPaymentState({ totalAmountMinor: order.total, deferred: false, ledger: { receivedMinor, returnedMinor, notForgivenMinor, withdrawnMinor: 0 } });
+  const state = deriveOrderPaymentState({ totalAmountMinor: order.total, deferred: false, ledger: { receivedMinor, returnedMinor, notForgivenMinor, withdrawnMinor: 0, unsettledGoodsMinor: 0 } });
   expect({ paid: order.paid, due: order.due }, step).toEqual({ paid: state.paidAmountMinor, due: state.balanceDueMinor });
   if (receivedMinor > 0) expect(order.paymentStatus, step).toBe(state.paymentStatus);
   // The reports take off the sale only what of its own money went back: nothing for late money, or for a second payment returned.
