@@ -129,7 +129,7 @@ overrides:
   domutils@<4.1.0: 4.1.0
   semver@>=7.0.0 <7.8.6: 7.8.6
   semver@>=6.0.0 <6.3.2: 6.3.2
-  postcss-selector-parser: 7.1.8
+  postcss-selector-parser@>=7.0.0 <7.1.8: 7.1.8
   wrangler: 4.173.1
   '@cloudflare/vite-plugin>miniflare': 5.20261208.1
   seroval: 1.6.12
@@ -139,7 +139,7 @@ overrides:
   '@radix-ui/react-slot': 1.4.0
   css-what: 8.1.0
   cross-spawn@7: ^7.1.2
-  '@tailwindcss/typography@0.5.20>postcss-selector-parser': 7.1.6
+  '@tailwindcss/typography@0.5.20>postcss-selector-parser': 7.1.8
 
 patchedDependencies:
   '@cloudflare/workers-oauth-provider@1.4.2': 53d3eb71142b4d946b1734fe754abc281d05935ff8c6d1f98862120f800eafbe
@@ -4673,11 +4673,6 @@ packages:
     resolution: {integrity: sha512-P7VMq265N8+Qgb8o6dPpyGgq4oPa8kLaLKOadQva5Tk+JwPALXRh9TIqN3U4moxXJIUFrMFbgqg9D54FuWpGgQ==}
     engines: {node: '>=20.19.0'}
 
-  cssesc@3.0.0:
-    resolution: {integrity: sha512-/Tb/JcjK111nNScGob5MNtsntNM1aCNUDipB/TkwZFhyDrrE47SOx/18wF2bbjgc3ZzCSKW1T5nt5EbFoAz/Vg==}
-    engines: {node: '>=4'}
-    hasBin: true
-
   csso@5.0.5:
     resolution: {integrity: sha512-0LrrStPOdJj+SPCCrGhzryycLjwcgUSHBtxNA8aIDxf0GLsRh1cKYhB00Gd1lDOS4yGH69+SNn13+TWbVHETFQ==}
     engines: {node: ^10 || ^12.20.0 || ^14.13.0 || >=15.0.0, npm: '>=7.0.0'}
@@ -5815,10 +5810,6 @@ packages:
   pngjs@5.0.0:
     resolution: {integrity: sha512-40QW5YalBNfQo5yRYmiw7Yz6TKKVr3h6970B2YE+3fQpsWcrbj1PzJgxeJ19DRQjhMbKPIuMY8rFaXc8moolVw==}
     engines: {node: '>=10.13.0'}
-
-  postcss-selector-parser@7.1.6:
-    resolution: {integrity: sha512-7qASPzhKF2l2KLboRZux8CCTRMdGiV08vWmyKzPz22qZ7ZjQBOeY7rNzNoCLSUiftJ7HUq0GERHmxw/t0dCdMw==}
-    engines: {node: '>=4'}
 
   postcss-selector-parser@7.1.8:
     resolution: {integrity: sha512-4CrD1SdKVx3bWOXG6Mh5YI9s/NTEgMq4T+O0T4wj2JqGhxbi8BAPc8BJYDVrVOqXBbWGX7YMO3f3ldOSscdCew==}
@@ -9092,7 +9083,7 @@ snapshots:
 
   '@tailwindcss/typography@0.5.20(tailwindcss@4.3.5)':
     dependencies:
-      postcss-selector-parser: 7.1.6
+      postcss-selector-parser: 7.1.8
       tailwindcss: 4.3.5
 
   '@tailwindcss/vite@4.3.5(vite@8.4.2(@types/node@24.13.3)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))':
@@ -10220,8 +10211,6 @@ snapshots:
 
   css-what@8.1.0: {}
 
-  cssesc@3.0.0: {}
-
   csso@5.0.5:
     dependencies:
       css-tree: 2.2.1
@@ -11302,11 +11291,6 @@ snapshots:
       playwright-core: 1.64.0
 
   pngjs@5.0.0: {}
-
-  postcss-selector-parser@7.1.6:
-    dependencies:
-      cssesc: 3.0.0
-      util-deprecate: 1.0.2
 
   postcss-selector-parser@7.1.8:
     dependencies:
