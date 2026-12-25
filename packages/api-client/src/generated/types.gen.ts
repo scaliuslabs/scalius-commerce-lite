@@ -5160,6 +5160,7 @@ export type OrderResource = {
         sku: string | null;
         quantity: number;
         fulfilledQuantity: number;
+        fulfillableQuantity: number;
         unitPriceMinor: number;
         subtotalMinor: number;
         discountMinor: number;
@@ -8769,6 +8770,10 @@ export type AdminOrderLine = {
      * Returned units no refund names yet.
      */
     returnOwedQuantity?: number;
+    /**
+     * Units left to hand over: ordered, less handed over, less those a refund gave the money back for.
+     */
+    fulfillableQuantity: number;
     extras?: OrderLineExtras;
 };
 
@@ -77401,6 +77406,13 @@ export type GetApiV1AdminOrdersByIdInvoiceResponses = {
                 quantity: number;
             }>;
             /**
+             * Units already handed over while others are left, by line: the packing slip leaves them out
+             */
+            sentUnits?: Array<{
+                itemId: string;
+                quantity: number;
+            }>;
+            /**
              * The language the buyer's copy prints in: the order's presence's, else the store's (as the buyer's emails speak it). A staff copy prints in the staff member's.
              */
             buyerLanguage: 'en' | 'bn';
@@ -77657,6 +77669,13 @@ export type PostApiV1AdminOrdersByIdInvoiceResponses = {
              * Units refunded that never came back, by line: the packing slip leaves them out
              */
             refundedUnits?: Array<{
+                itemId: string;
+                quantity: number;
+            }>;
+            /**
+             * Units already handed over while others are left, by line: the packing slip leaves them out
+             */
+            sentUnits?: Array<{
                 itemId: string;
                 quantity: number;
             }>;
@@ -81567,6 +81586,10 @@ export type GetApiV1AdminOrdersByIdItemsResponses = {
              * Returned units no refund names yet.
              */
             returnOwedQuantity?: number;
+            /**
+             * Units left to hand over: ordered, less handed over, less those a refund gave the money back for.
+             */
+            fulfillableQuantity: number;
             /**
              * The order's currency: the line's amounts are in it.
              */

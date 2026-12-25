@@ -31,7 +31,7 @@ import {
 import { commandRefusal, commandSources } from "@scalius/shared/record-commands";
 import { RETURN_LIFECYCLE, returnActions, type ReturnActions, type ReturnCommand } from "@scalius/shared/record-lifecycles";
 import { applyClaimedInventoryEntryBatchWithImpact } from "../../inventory";
-import { markMoneyOwedBack } from "../../order-kernel";
+import { fulfilmentStatusAgain, markMoneyOwedBack } from "../../order-kernel";
 import { requestSessionCancelStatement } from "../../payments";
 import { inJsonArray } from "../../../utils/in-json-array";
 import { qualifiedColumn } from "../../../utils/qualified-column";
@@ -1241,7 +1241,8 @@ export async function receiveOrderReturn(
           }).where(orderStillReturnable),
           requestSessionCancelStatement(db, orderId, sql`1 = 1`),
         ]
-      : []),
+      // A unit back settles the refund that named it: one the order still owes may be left to send again.
+      : [fulfilmentStatusAgain(db, orderId)]),
     ...markMoneyOwedBack(db, orderId),
   ];
   let finalizeResults: { id: string }[][];

@@ -100,6 +100,13 @@ const orderLineSchema = z.object({
    */
   quantity: z.number().int(),
   fulfilledQuantity: z.number().int(),
+  /**
+   * Units left to hand over: ordered, less handed over, less those a refund
+   * gave the money back for. Ask for at most this many when you send or book;
+   * `quantity - fulfilledQuantity` counts units nobody may send any more.
+   * Always sent; optional only so an older fixture still reads.
+   */
+  fulfillableQuantity: z.number().int().optional(),
   unitPriceMinor: minor,
   subtotalMinor: minor,
   discountMinor: minor,
