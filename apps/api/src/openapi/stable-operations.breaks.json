@@ -4730,5 +4730,54 @@
   "change": "behaviour: variants.bulk_set_prices refuses a percent or amount change identical to one that failed part way within seven days (409 bulk_run_unfinished).",
   "reason": "Pre-release (failed bulk changes, Dec 25, 2026): sending the same change again under a new key changed the SKUs already done a second time (+10% twice is +21%). Finish the failed run: send its request again with `continueRunId` set to `details.runId`. A change to a fixed price, and every other bulk write, sets a target and may be repeated as before.",
   "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "tax_rates.create output data.taxRate.rateBps: type changed from integer to number.",
+  "reason": "Pre-release (tax rates, Dec 25, 2026): a rate had two decimals of a percent, so 9.975% (Quebec) and 8.875% (New York City) could not be entered. `rateBps` is still basis points, now with up to two decimals: 997.5 is 9.975%. Read it as a number, never as an integer, and round the tax, not the rate.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "tax_rates.get output data.taxRate.rateBps: type changed from integer to number.",
+  "reason": "Pre-release (tax rates, Dec 25, 2026): a rate had two decimals of a percent, so 9.975% (Quebec) and 8.875% (New York City) could not be entered. `rateBps` is still basis points, now with up to two decimals: 997.5 is 9.975%. Read it as a number, never as an integer, and round the tax, not the rate.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "tax_rates.update output data.taxRate.rateBps: type changed from integer to number.",
+  "reason": "Pre-release (tax rates, Dec 25, 2026): a rate had two decimals of a percent, so 9.975% (Quebec) and 8.875% (New York City) could not be entered. `rateBps` is still basis points, now with up to two decimals: 997.5 is 9.975%. Read it as a number, never as an integer, and round the tax, not the rate.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "tax_regions.create output data.taxRegion.rates[].rateBps: type changed from integer to number.",
+  "reason": "Pre-release (tax rates, Dec 25, 2026): a rate had two decimals of a percent, so 9.975% (Quebec) and 8.875% (New York City) could not be entered. `rateBps` is still basis points, now with up to two decimals: 997.5 is 9.975%. Read it as a number, never as an integer, and round the tax, not the rate.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "tax_regions.get output data.taxRegion.rates[].rateBps: type changed from integer to number.",
+  "reason": "Pre-release (tax rates, Dec 25, 2026): a rate had two decimals of a percent, so 9.975% (Quebec) and 8.875% (New York City) could not be entered. `rateBps` is still basis points, now with up to two decimals: 997.5 is 9.975%. Read it as a number, never as an integer, and round the tax, not the rate.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "tax_regions.list output data.taxRegions[].rates[].rateBps: type changed from integer to number.",
+  "reason": "Pre-release (tax rates, Dec 25, 2026): a rate had two decimals of a percent, so 9.975% (Quebec) and 8.875% (New York City) could not be entered. `rateBps` is still basis points, now with up to two decimals: 997.5 is 9.975%. Read it as a number, never as an integer, and round the tax, not the rate.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "tax_regions.update output data.taxRegion.rates[].rateBps: type changed from integer to number.",
+  "reason": "Pre-release (tax rates, Dec 25, 2026): a rate had two decimals of a percent, so 9.975% (Quebec) and 8.875% (New York City) could not be entered. `rateBps` is still basis points, now with up to two decimals: 997.5 is 9.975%. Read it as a number, never as an integer, and round the tax, not the rate.",
+  "type": "break"
  }
 ]

@@ -927,6 +927,15 @@ export type StorefrontSectionList = Array<{
     hidden?: boolean;
     aiDraft?: true;
     keptFrom?: string | string;
+    style?: {
+        scheme?: 'soft' | 'accent' | 'brand' | 'dark';
+        image?: string;
+        phoneImage?: string;
+        width?: 'narrow' | 'wide';
+        spaceAbove?: 'none' | 'small' | 'medium' | 'large' | 'extra';
+        spaceBelow?: 'none' | 'small' | 'medium' | 'large' | 'extra';
+        hideOn?: 'phone' | 'computer';
+    };
     settings: {
         layout: 'full-bleed' | 'contained-banners' | 'split' | 'full-screen' | 'wide-editorial';
         slides: Array<{
@@ -962,6 +971,13 @@ export type StorefrontSectionList = Array<{
             bindings?: StorefrontSettingBindings;
         }>;
         phoneHeight?: 'screen' | 'compact';
+        look?: {
+            placement?: 'top-start' | 'top' | 'top-end' | 'start' | 'center' | 'end' | 'bottom-start' | 'bottom' | 'bottom-end';
+            words?: 'dark';
+            shade?: 'light' | 'strong';
+            behind?: 'picture';
+            height?: 'short' | 'tall';
+        };
     };
     bindings?: StorefrontSettingBindings;
     skin?: StorefrontSkinRef;
@@ -972,6 +988,15 @@ export type StorefrontSectionList = Array<{
     hidden?: boolean;
     aiDraft?: true;
     keptFrom?: string | string;
+    style?: {
+        scheme?: 'soft' | 'accent' | 'brand' | 'dark';
+        image?: string;
+        phoneImage?: string;
+        width?: 'narrow' | 'wide';
+        spaceAbove?: 'none' | 'small' | 'medium' | 'large' | 'extra';
+        spaceBelow?: 'none' | 'small' | 'medium' | 'large' | 'extra';
+        hideOn?: 'phone' | 'computer';
+    };
     settings: {
         style: 'icons' | 'ticker';
         source: {
@@ -995,6 +1020,15 @@ export type StorefrontSectionList = Array<{
     hidden?: boolean;
     aiDraft?: true;
     keptFrom?: string | string;
+    style?: {
+        scheme?: 'soft' | 'accent' | 'brand' | 'dark';
+        image?: string;
+        phoneImage?: string;
+        width?: 'narrow' | 'wide';
+        spaceAbove?: 'none' | 'small' | 'medium' | 'large' | 'extra';
+        spaceBelow?: 'none' | 'small' | 'medium' | 'large' | 'extra';
+        hideOn?: 'phone' | 'computer';
+    };
     settings: {
         style: 'photo' | 'photo-grid' | 'round' | 'round-small' | 'round-row' | 'icons' | 'quad' | 'square';
         title: string;
@@ -1009,6 +1043,15 @@ export type StorefrontSectionList = Array<{
     hidden?: boolean;
     aiDraft?: true;
     keptFrom?: string | string;
+    style?: {
+        scheme?: 'soft' | 'accent' | 'brand' | 'dark';
+        image?: string;
+        phoneImage?: string;
+        width?: 'narrow' | 'wide';
+        spaceAbove?: 'none' | 'small' | 'medium' | 'large' | 'extra';
+        spaceBelow?: 'none' | 'small' | 'medium' | 'large' | 'extra';
+        hideOn?: 'phone' | 'computer';
+    };
     settings: {
         carousel: 'large' | 'compact';
         collectionIds: Array<string>;
@@ -1023,6 +1066,15 @@ export type StorefrontSectionList = Array<{
     hidden?: boolean;
     aiDraft?: true;
     keptFrom?: string | string;
+    style?: {
+        scheme?: 'soft' | 'accent' | 'brand' | 'dark';
+        image?: string;
+        phoneImage?: string;
+        width?: 'narrow' | 'wide';
+        spaceAbove?: 'none' | 'small' | 'medium' | 'large' | 'extra';
+        spaceBelow?: 'none' | 'small' | 'medium' | 'large' | 'extra';
+        hideOn?: 'phone' | 'computer';
+    };
     settings: {
         title: string;
         source: StorefrontProductSource;
@@ -1037,6 +1089,15 @@ export type StorefrontSectionList = Array<{
     hidden?: boolean;
     aiDraft?: true;
     keptFrom?: string | string;
+    style?: {
+        scheme?: 'soft' | 'accent' | 'brand' | 'dark';
+        image?: string;
+        phoneImage?: string;
+        width?: 'narrow' | 'wide';
+        spaceAbove?: 'none' | 'small' | 'medium' | 'large' | 'extra';
+        spaceBelow?: 'none' | 'small' | 'medium' | 'large' | 'extra';
+        hideOn?: 'phone' | 'computer';
+    };
     settings: {
         title: string;
         source: StorefrontProductSource;
@@ -1052,6 +1113,15 @@ export type StorefrontSectionList = Array<{
     hidden?: boolean;
     aiDraft?: true;
     keptFrom?: string | string;
+    style?: {
+        scheme?: 'soft' | 'accent' | 'brand' | 'dark';
+        image?: string;
+        phoneImage?: string;
+        width?: 'narrow' | 'wide';
+        spaceAbove?: 'none' | 'small' | 'medium' | 'large' | 'extra';
+        spaceBelow?: 'none' | 'small' | 'medium' | 'large' | 'extra';
+        hideOn?: 'phone' | 'computer';
+    };
     settings: {
         title: string;
         source: StorefrontProductSource;
@@ -1067,6 +1137,15 @@ export type StorefrontSectionList = Array<{
     hidden?: boolean;
     aiDraft?: true;
     keptFrom?: string | string;
+    style?: {
+        scheme?: 'soft' | 'accent' | 'brand' | 'dark';
+        image?: string;
+        phoneImage?: string;
+        width?: 'narrow' | 'wide';
+        spaceAbove?: 'none' | 'small' | 'medium' | 'large' | 'extra';
+        spaceBelow?: 'none' | 'small' | 'medium' | 'large' | 'extra';
+        hideOn?: 'phone' | 'computer';
+    };
     settings: {
         title: string;
         tabs: Array<{
@@ -1086,6 +1165,15 @@ export type StorefrontSectionList = Array<{
     hidden?: boolean;
     aiDraft?: true;
     keptFrom?: string | string;
+    style?: {
+        scheme?: 'soft' | 'accent' | 'brand' | 'dark';
+        image?: string;
+        phoneImage?: string;
+        width?: 'narrow' | 'wide';
+        spaceAbove?: 'none' | 'small' | 'medium' | 'large' | 'extra';
+        spaceBelow?: 'none' | 'small' | 'medium' | 'large' | 'extra';
+        hideOn?: 'phone' | 'computer';
+    };
     settings: {
         title: string;
         cards: Array<{
@@ -1106,6 +1194,15 @@ export type StorefrontSectionList = Array<{
     hidden?: boolean;
     aiDraft?: true;
     keptFrom?: string | string;
+    style?: {
+        scheme?: 'soft' | 'accent' | 'brand' | 'dark';
+        image?: string;
+        phoneImage?: string;
+        width?: 'narrow' | 'wide';
+        spaceAbove?: 'none' | 'small' | 'medium' | 'large' | 'extra';
+        spaceBelow?: 'none' | 'small' | 'medium' | 'large' | 'extra';
+        hideOn?: 'phone' | 'computer';
+    };
     settings: {
         tiles: Array<{
             mediaId: string;
@@ -1124,6 +1221,15 @@ export type StorefrontSectionList = Array<{
     hidden?: boolean;
     aiDraft?: true;
     keptFrom?: string | string;
+    style?: {
+        scheme?: 'soft' | 'accent' | 'brand' | 'dark';
+        image?: string;
+        phoneImage?: string;
+        width?: 'narrow' | 'wide';
+        spaceAbove?: 'none' | 'small' | 'medium' | 'large' | 'extra';
+        spaceBelow?: 'none' | 'small' | 'medium' | 'large' | 'extra';
+        hideOn?: 'phone' | 'computer';
+    };
     settings: {
         title: string;
         mediaId: string | null;
@@ -1139,6 +1245,15 @@ export type StorefrontSectionList = Array<{
     hidden?: boolean;
     aiDraft?: true;
     keptFrom?: string | string;
+    style?: {
+        scheme?: 'soft' | 'accent' | 'brand' | 'dark';
+        image?: string;
+        phoneImage?: string;
+        width?: 'narrow' | 'wide';
+        spaceAbove?: 'none' | 'small' | 'medium' | 'large' | 'extra';
+        spaceBelow?: 'none' | 'small' | 'medium' | 'large' | 'extra';
+        hideOn?: 'phone' | 'computer';
+    };
     settings: {
         layout: 'full' | 'two-up' | 'four-up';
         heading: string;
@@ -1148,6 +1263,13 @@ export type StorefrontSectionList = Array<{
             label: string;
             href: string;
         } | null;
+        look?: {
+            placement?: 'top-start' | 'top' | 'top-end' | 'start' | 'center' | 'end' | 'bottom-start' | 'bottom' | 'bottom-end';
+            words?: 'dark';
+            shade?: 'light' | 'strong';
+            behind?: 'picture';
+            height?: 'short' | 'tall';
+        };
     };
     bindings?: StorefrontSettingBindings;
     skin?: StorefrontSkinRef;
@@ -1158,6 +1280,15 @@ export type StorefrontSectionList = Array<{
     hidden?: boolean;
     aiDraft?: true;
     keptFrom?: string | string;
+    style?: {
+        scheme?: 'soft' | 'accent' | 'brand' | 'dark';
+        image?: string;
+        phoneImage?: string;
+        width?: 'narrow' | 'wide';
+        spaceAbove?: 'none' | 'small' | 'medium' | 'large' | 'extra';
+        spaceBelow?: 'none' | 'small' | 'medium' | 'large' | 'extra';
+        hideOn?: 'phone' | 'computer';
+    };
     settings: {
         title: string;
         style: 'grid' | 'rail';
@@ -1171,6 +1302,15 @@ export type StorefrontSectionList = Array<{
     hidden?: boolean;
     aiDraft?: true;
     keptFrom?: string | string;
+    style?: {
+        scheme?: 'soft' | 'accent' | 'brand' | 'dark';
+        image?: string;
+        phoneImage?: string;
+        width?: 'narrow' | 'wide';
+        spaceAbove?: 'none' | 'small' | 'medium' | 'large' | 'extra';
+        spaceBelow?: 'none' | 'small' | 'medium' | 'large' | 'extra';
+        hideOn?: 'phone' | 'computer';
+    };
     settings: {
         layout: 'rich-text';
         heading: string;
@@ -1208,6 +1348,15 @@ export type StorefrontSectionList = Array<{
     hidden?: boolean;
     aiDraft?: true;
     keptFrom?: string | string;
+    style?: {
+        scheme?: 'soft' | 'accent' | 'brand' | 'dark';
+        image?: string;
+        phoneImage?: string;
+        width?: 'narrow' | 'wide';
+        spaceAbove?: 'none' | 'small' | 'medium' | 'large' | 'extra';
+        spaceBelow?: 'none' | 'small' | 'medium' | 'large' | 'extra';
+        hideOn?: 'phone' | 'computer';
+    };
     settings: {
         heading: string;
         objectField?: string;
@@ -1227,6 +1376,15 @@ export type StorefrontSectionList = Array<{
     hidden?: boolean;
     aiDraft?: true;
     keptFrom?: string | string;
+    style?: {
+        scheme?: 'soft' | 'accent' | 'brand' | 'dark';
+        image?: string;
+        phoneImage?: string;
+        width?: 'narrow' | 'wide';
+        spaceAbove?: 'none' | 'small' | 'medium' | 'large' | 'extra';
+        spaceBelow?: 'none' | 'small' | 'medium' | 'large' | 'extra';
+        hideOn?: 'phone' | 'computer';
+    };
     settings: {
         heading: string;
         items: Array<{
@@ -1245,6 +1403,15 @@ export type StorefrontSectionList = Array<{
     hidden?: boolean;
     aiDraft?: true;
     keptFrom?: string | string;
+    style?: {
+        scheme?: 'soft' | 'accent' | 'brand' | 'dark';
+        image?: string;
+        phoneImage?: string;
+        width?: 'narrow' | 'wide';
+        spaceAbove?: 'none' | 'small' | 'medium' | 'large' | 'extra';
+        spaceBelow?: 'none' | 'small' | 'medium' | 'large' | 'extra';
+        hideOn?: 'phone' | 'computer';
+    };
     settings: {
         cards: Array<{
             title: string;
@@ -1263,9 +1430,41 @@ export type StorefrontSectionList = Array<{
     hidden?: boolean;
     aiDraft?: true;
     keptFrom?: string | string;
+    style?: {
+        scheme?: 'soft' | 'accent' | 'brand' | 'dark';
+        image?: string;
+        phoneImage?: string;
+        width?: 'narrow' | 'wide';
+        spaceAbove?: 'none' | 'small' | 'medium' | 'large' | 'extra';
+        spaceBelow?: 'none' | 'small' | 'medium' | 'large' | 'extra';
+        hideOn?: 'phone' | 'computer';
+    };
     settings: {
         title: string;
         pageSize: 12 | 24 | 36;
+    };
+    bindings?: StorefrontSettingBindings;
+    skin?: StorefrontSkinRef;
+} | {
+    id: string;
+    type: 'video';
+    version: 1;
+    hidden?: boolean;
+    aiDraft?: true;
+    keptFrom?: string | string;
+    style?: {
+        scheme?: 'soft' | 'accent' | 'brand' | 'dark';
+        image?: string;
+        phoneImage?: string;
+        width?: 'narrow' | 'wide';
+        spaceAbove?: 'none' | 'small' | 'medium' | 'large' | 'extra';
+        spaceBelow?: 'none' | 'small' | 'medium' | 'large' | 'extra';
+        hideOn?: 'phone' | 'computer';
+    };
+    settings: {
+        title: string;
+        video: string;
+        mediaId: string | null;
     };
     bindings?: StorefrontSettingBindings;
     skin?: StorefrontSkinRef;
@@ -1276,6 +1475,15 @@ export type StorefrontSectionList = Array<{
     hidden?: boolean;
     aiDraft?: true;
     keptFrom?: string | string;
+    style?: {
+        scheme?: 'soft' | 'accent' | 'brand' | 'dark';
+        image?: string;
+        phoneImage?: string;
+        width?: 'narrow' | 'wide';
+        spaceAbove?: 'none' | 'small' | 'medium' | 'large' | 'extra';
+        spaceBelow?: 'none' | 'small' | 'medium' | 'large' | 'extra';
+        hideOn?: 'phone' | 'computer';
+    };
     settings: {
         heading: string;
         body: string;
@@ -1289,6 +1497,15 @@ export type StorefrontSectionList = Array<{
     hidden?: boolean;
     aiDraft?: true;
     keptFrom?: string | string;
+    style?: {
+        scheme?: 'soft' | 'accent' | 'brand' | 'dark';
+        image?: string;
+        phoneImage?: string;
+        width?: 'narrow' | 'wide';
+        spaceAbove?: 'none' | 'small' | 'medium' | 'large' | 'extra';
+        spaceBelow?: 'none' | 'small' | 'medium' | 'large' | 'extra';
+        hideOn?: 'phone' | 'computer';
+    };
     settings: {
         title: string;
     };
@@ -1301,6 +1518,15 @@ export type StorefrontSectionList = Array<{
     hidden?: boolean;
     aiDraft?: true;
     keptFrom?: string | string;
+    style?: {
+        scheme?: 'soft' | 'accent' | 'brand' | 'dark';
+        image?: string;
+        phoneImage?: string;
+        width?: 'narrow' | 'wide';
+        spaceAbove?: 'none' | 'small' | 'medium' | 'large' | 'extra';
+        spaceBelow?: 'none' | 'small' | 'medium' | 'large' | 'extra';
+        hideOn?: 'phone' | 'computer';
+    };
     settings: {
         heading: string;
         typeId: string;
@@ -1316,6 +1542,15 @@ export type StorefrontSectionList = Array<{
     hidden?: boolean;
     aiDraft?: true;
     keptFrom?: string | string;
+    style?: {
+        scheme?: 'soft' | 'accent' | 'brand' | 'dark';
+        image?: string;
+        phoneImage?: string;
+        width?: 'narrow' | 'wide';
+        spaceAbove?: 'none' | 'small' | 'medium' | 'large' | 'extra';
+        spaceBelow?: 'none' | 'small' | 'medium' | 'large' | 'extra';
+        hideOn?: 'phone' | 'computer';
+    };
     settings: {
         heading: string;
         text: string;
@@ -1333,6 +1568,15 @@ export type StorefrontSectionList = Array<{
     hidden?: boolean;
     aiDraft?: true;
     keptFrom?: string | string;
+    style?: {
+        scheme?: 'soft' | 'accent' | 'brand' | 'dark';
+        image?: string;
+        phoneImage?: string;
+        width?: 'narrow' | 'wide';
+        spaceAbove?: 'none' | 'small' | 'medium' | 'large' | 'extra';
+        spaceBelow?: 'none' | 'small' | 'medium' | 'large' | 'extra';
+        hideOn?: 'phone' | 'computer';
+    };
     settings: {
         app: string;
         values: StorefrontAppSettingValues;
@@ -1352,6 +1596,9 @@ export type StorefrontProductSource = {
 } | {
     kind: 'category';
     categoryId: string;
+} | {
+    kind: 'products';
+    productIds: Array<string>;
 };
 
 export type StorefrontLandingPage = {
@@ -1699,6 +1946,14 @@ export type StorefrontCartValidation = {
      * Payment methods this cart may use. Cash on delivery is offered only when something is shipped, collected or performed.
      */
     allowedPaymentMethods: Array<string>;
+    /**
+     * Why no payment method can take this order; null when one can. `amount`: outside what the methods charge (`atLeast`, `atMost`, in this answer's currency, when known); `currency`: none charges it; `country`: none serves the delivery country; `lines`: only cash is left and an item is sent once paid; `buyer`: only for buyers the store approved; `store`: the store takes no payment.
+     */
+    noPaymentMethod: {
+        reason: 'amount' | 'currency' | 'country' | 'lines' | 'buyer' | 'store';
+        atLeast: number | null;
+        atMost: number | null;
+    } | null;
     giftCardIssues: Array<{
         handle: string | null;
         code: 'gift_card_unusable' | 'gift_card_duplicate' | 'gift_card_not_needed' | 'gift_card_not_eligible';
@@ -2085,6 +2340,24 @@ export type StorefrontCheckoutQuote = {
      * Payment methods for the amount due. Exactly ["gift_card"] when gift cards cover the whole order; cash on delivery only when something is shipped, collected or performed, and only for a delivery to a country it serves (Bangladesh).
      */
     allowedPaymentMethods: Array<string>;
+    /**
+     * What an online payment started now charges, in the quote's currency: the whole order (`full`), the store's advance (`deposit`, the rest `onDelivery` in cash) or what gift cards left (`balance`). The order and its payment ask exactly this.
+     */
+    due: {
+        type: 'full' | 'deposit' | 'balance';
+        nowMinor: number;
+        now: number;
+        onDeliveryMinor: number;
+        onDelivery: number;
+    };
+    /**
+     * Why no payment method can take this order; null when one can. `amount`: outside what the methods charge (`atLeast`, `atMost`, in this answer's currency, when known); `currency`: none charges it; `country`: none serves the delivery country; `lines`: only cash is left and an item is sent once paid; `buyer`: only for buyers the store approved; `store`: the store takes no payment.
+     */
+    noPaymentMethod: {
+        reason: 'amount' | 'currency' | 'country' | 'lines' | 'buyer' | 'store';
+        atLeast: number | null;
+        atMost: number | null;
+    } | null;
     /**
      * One line per applied discount (automatic and code), with its own amount.
      */
@@ -16276,6 +16549,9 @@ export type GetApiV1CheckoutConfigResponses = {
     200: {
         success: true;
         data: {
+            /**
+             * The methods that pay in this page's currency.
+             */
             gateways: Array<{
                 id: string;
                 name: string;
@@ -16291,6 +16567,19 @@ export type GetApiV1CheckoutConfigResponses = {
                     min: number;
                     max: number;
                 };
+            }>;
+            /**
+             * Every method the store takes, in any currency. An order is in its delivery country's currency, whatever page the buyer came from: its quote's `allowedPaymentMethods` names the ones that pay it.
+             */
+            storeGateways: Array<{
+                id: string;
+                name: string;
+                flow: 'card' | 'hosted' | 'cod' | 'deferred';
+                paymentKind: 'cash_on_delivery' | 'invoice' | 'paid_to_store' | 'gift_card' | 'online';
+                dueInDays?: number;
+                countries?: Array<string>;
+                testMode?: boolean;
+                publishableKey?: string;
             }>;
             activeDefaultMethod?: string;
             guestCheckoutEnabled: boolean;
@@ -39767,9 +40056,9 @@ export type PutApiV1AdminResourcesTaxClassificationsData = {
         items: Array<{
             productId: string;
             /**
-             * A SKU of the product; omitted or null: the product itself.
+             * A SKU of the product; null: the product itself, and with it every SKU without a class of its own.
              */
-            variantId?: string | null;
+            variantId: string | null;
             /**
              * An active class; null: a product uses the store's default class, a SKU its product's.
              */
